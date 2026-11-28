@@ -8,7 +8,9 @@ const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.me
 const nodeEntries = new Set(['./server/sql', './identity/repo', './identity/repo.authentication', './identity/repo.authorization',
   './project-keys/sql/attachments', './member-login/unlink-identity', './member-login/oidc-request','./server', './member-login/oidc-login', './member-login/link-service', './members/access-resolver', './members/member-challenge',
   './members/member-challenge-request', './members/member-credentials', './members/member-sign-in', './members/password-auth', './newsletter/unsubscribe',
-  './newsletter/send-pipeline', './members/write-service', './admin-http/auth', './identity/boot-session-token', './identity/api-key-secret', './identity/api-key-service']);
+  './newsletter/send-pipeline', './members/write-service', './admin-http/auth', './identity/boot-session-token', './identity/api-key-secret', './identity/api-key-service',
+  // Loads node:util (isDeepStrictEqual) at runtime.
+  './identity/tool-registrations']);
 
 test('every published entry has matching runtime metadata and a source module', () => {
   expect(typeof bindKernelUserTrashAdapter).toBe('function');
