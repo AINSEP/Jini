@@ -124,6 +124,9 @@ export async function backfillPostSearchIndex({ kernel, config }: { kernel: Post
           )
           .orderBy("p.id")
           .limit(batchSize)
+          // Same lock as the re-projection below: a concurrent save() of one of these posts waits,
+          // so its newer search document is never replaced by a projection of the row it replaced.
+          .$if(kernel.dialect === "postgres", (qb) => qb.forUpdate())
           .execute()
       );
       for (const row of missing) await search.upsert({ kernel, document: projectPostRow(row) });
