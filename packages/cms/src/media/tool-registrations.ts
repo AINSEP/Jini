@@ -35,7 +35,7 @@ import type { Clock } from "@jini-ai/core/primitives";
  * See docs/decisions/DR-004-journaled-blob-gc.md.
  */
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
 import { mediaAgentToolCatalog } from "./agent-tools.js";
 import { buildConvertVideoRegistrations, type VideoConversionToolOptions } from "./convert-video-tool.js";
