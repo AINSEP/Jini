@@ -244,14 +244,22 @@ export async function sealNewProviderKeys(
     if (submitted === undefined || submitted === "") continue;
     const apiKey = rethrowAsValidation({ credentialInputMessage: deps.credentialInputMessage, run: () => policy.normalizeCredentialToken({ value: submitted, field: "apiKey" }) });
     const scope = mediaVaultScope({ workspaceId: input.workspaceId, providerId, policy: deps.vaultPolicy });
-    if (!deps.repo.vault) throw new MediaProviderCredentialSecretStoreUnconfiguredError(deps.storageMessage);
-    const existing = (await deps.repo.vault.list(scope))[0];
-    fresh.set(providerId, await vault.prepare({ ...scope,
-      id: existing?.id ?? deps.idGen.newId(), expectedRevision: existing?.revision ?? null,
-      provider: providerId, label: providerId, meta: { ...existing?.meta, baseUrl: trimmedOrNull({ value: entry.baseUrl }), model: trimmedOrNull({ value: entry.model }) },
-      payload: { apiKey }, hintToken: apiKey }));
+    fresh.set(providerId, await prepareFreshKey({ deps, vault, scope, providerId, entry, apiKey }));
   }
   return fresh;
+}
+
+/** Seals one normalized key over the CURRENT row's id/revision/meta (a fresh id when none exists). */
+async function prepareFreshKey({ deps, vault, scope, providerId, entry, apiKey }: {
+  deps: MediaProviderCredentialSaveDeps; vault: ReturnType<MediaProviderCredentialSaveDeps["createVault"]>;
+  scope: ReturnType<typeof mediaVaultScope>; providerId: string; entry: MediaProviderCredentialInput; apiKey: string;
+}): Promise<VaultPutRecord> {
+  if (!deps.repo.vault) throw new MediaProviderCredentialSecretStoreUnconfiguredError(deps.storageMessage);
+  const existing = (await deps.repo.vault.list(scope))[0];
+  return vault.prepare({ ...scope,
+    id: existing?.id ?? deps.idGen.newId(), expectedRevision: existing?.revision ?? null,
+    provider: providerId, label: providerId, meta: { ...existing?.meta, baseUrl: trimmedOrNull({ value: entry.baseUrl }), model: trimmedOrNull({ value: entry.model }) },
+    payload: { apiKey }, hintToken: apiKey });
 }
 
 /**
