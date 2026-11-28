@@ -65,6 +65,22 @@ function groupWidgetInstancesByType(
   return byType;
 }
 
+/** Each placement override becomes its own instance (keyed by placement) over its saved widget's config. */
+function appendContentOverrides({ byType, widgetRows, overrides }: {
+  byType: Map<WidgetTypeKey, WidgetInstanceView[]>; widgetRows: readonly EntryRecord[];
+  overrides: readonly { key: string; widgetEntryId: string; content: JsonObject }[];
+}): void {
+  const rowsById = new Map(widgetRows.map(row => [row.id, row]));
+  for (const override of overrides) {
+    const row = rowsById.get(override.widgetEntryId);
+    const saved = row ? parseWidgetInstanceRow(row) : null;
+    if (!saved) continue;
+    const instances = byType.get(saved.widgetType) ?? [];
+    instances.push({ ...saved, id: override.key, config: { ...saved.config, ...override.content } });
+    byType.set(saved.widgetType, instances);
+  }
+}
+
 export async function resolveWidgetInstances(
   { deps, workspaceId, referencedIds, context }: {
     deps: WidgetInstanceResolutionDeps; workspaceId: UUID; referencedIds: ReadonlySet<UUID>; context: WidgetResolveContext;
@@ -77,16 +93,7 @@ export async function resolveWidgetInstances(
   const widgetRows =
     referencedIds.size > 0 ? await deps.entryRepo.listByWorkspace({ workspaceId }, { type: WIDGET_CONTENT_TYPE }) : [];
   const byType = groupWidgetInstancesByType(widgetRows, originalIds);
-  const rowsById = new Map(widgetRows.map(row => [row.id, row]));
-
-  for (const override of overrides) {
-    const row = rowsById.get(override.widgetEntryId);
-    const saved = row ? parseWidgetInstanceRow(row) : null;
-    if (!saved) continue;
-    const instances = byType.get(saved.widgetType) ?? [];
-    instances.push({ ...saved, id: override.key, config: { ...saved.config, ...override.content } });
-    byType.set(saved.widgetType, instances);
-  }
+  appendContentOverrides({ byType, widgetRows, overrides });
   const resolvedById = new Map<UUID, WidgetResolveResult>();
   for (const [typeKey, instances] of byType) {
     const results = await resolveWidgetType({ typeKey, instances, context });
