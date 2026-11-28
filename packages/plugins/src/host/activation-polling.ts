@@ -141,6 +141,9 @@ export function startPluginActivationPolling(
       if (record.workspaceId === deps.workspaceId && record.enabled) attachedIds.add(record.pluginId);
     }
   });
+  // Mark the rejection handled now: the first tick attaches its `.catch` only after `intervalMs`,
+  // and every tick still logs the failure through its own chain below.
+  seeded.catch(() => undefined);
 
   const timer = setInterval(() => {
     if (stopped) return;
