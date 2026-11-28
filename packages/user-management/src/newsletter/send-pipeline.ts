@@ -185,8 +185,15 @@ export async function freezeAudience(required: {
   if (campaign.audienceSnapshotId) {
     const existing = await deps.audienceSnapshotRepo.findById({ workspaceId: input.workspaceId, id: campaign.audienceSnapshotId });
     if (existing) {
-      const rows = await deps.sendRepo.listByCampaign({ workspaceId: input.workspaceId, campaignId: input.campaignId, limit: 100000 });
-      return { snapshot: existing, sendIds: rows.map((r) => r.id) };
+      // Paged by id so no audience size is silently cut off.
+      const sendIds: string[] = [];
+      for (let afterId: string | undefined; ;) {
+        const rows = await deps.sendRepo.listByCampaign({ workspaceId: input.workspaceId, campaignId: input.campaignId, ...(afterId === undefined ? {} : { afterId }), limit: 10000 });
+        sendIds.push(...rows.map((r) => r.id));
+        const last = rows.at(-1);
+        if (rows.length < 10000 || last === undefined) return { snapshot: existing, sendIds };
+        afterId = last.id;
+      }
     }
   }
 

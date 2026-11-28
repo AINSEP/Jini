@@ -235,7 +235,8 @@ export class InMemoryNewsletterSendRepo implements NewsletterSendRepoPort {
     let rows = this.rows
       .filter((r) => r.workspaceId === required.workspaceId && r.campaignId === required.campaignId)
       .slice()
-      .sort((a, b) => a.id.localeCompare(b.id));
+      // Code-unit order, the same order the `afterId` cursor below (and SQL `id >`) pages by.
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const afterId = required.afterId;
     if (afterId) {
       rows = rows.filter((r) => r.id > afterId);

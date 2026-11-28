@@ -46,7 +46,7 @@ function fixture(ids: string[]) {
       },
       claimPending: unexpected, markDelivered: unexpected, markFailed: unexpected,
     },
-    subscriberDirectory: { getContacts: unexpected },
+    subscriberDirectory: { getContact: unexpected, getContacts: unexpected },
     mailer: { capabilities: unexpected, send: unexpected, sendBatch: unexpected },
     bus: { publish: unexpected, publishBatch: unexpected, subscribe: unexpected, subscribeAll: unexpected },
     hooks: {} as SendPipelineDeps['hooks'], launchGateDeps: {} as SendPipelineDeps['launchGateDeps'],
