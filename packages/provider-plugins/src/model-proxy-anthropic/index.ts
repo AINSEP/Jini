@@ -3,7 +3,7 @@
  * The daemon's model proxy holds no provider list; the host imports `createAnthropicProxyRegistration` and injects the result.
  */
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
-import { COMMON_OPTIONAL_CHECKS, SYSTEM_CHECK, TOOLS_CHECK, extendParsed, isString, parseCommon, pickDefined, requiredFieldError, toolsOption, type OptionalFieldCheck, type ParsedProxyCommon } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
+import { SYSTEM_CHECK, TOOLS_CHECK, extendParsed, isString, parseCommon, pickDefined, requiredFieldError, toolsOption, type OptionalFieldCheck, type ParsedProxyCommon } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { err, type Result } from '@jini-ai/core/contracts/server';
 
 export interface ParsedAnthropicProxyRequest extends ParsedProxyCommon {
