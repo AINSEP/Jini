@@ -72,15 +72,13 @@ function statusQuery({ db, workspaceId, tables }: { db: Kysely<unknown>; workspa
     .where(JOB_WORKSPACE_ID, "=", workspaceId);
 }
 
-/** The job's outbox columns once its submission is purged: answers blanked, and an unfinished job
- * failed so the worker never claims it again. `failed` is terminal for the outbox worker. */
-function purgedJobColumns(row: { event_json: string; status: string }) {
+/** The job's event once its submission is purged: answers blanked. */
+function purgedJobEvent(row: { event_json: string }) {
   const event = JSON.parse(row.event_json) as DomainEvent<FormDeliveryQueuedJob>;
   const payload = "snapshot" in event.payload
     ? { ...event.payload, snapshot: { ...event.payload.snapshot, submission: { ...event.payload.snapshot.submission, answers: {} } } }
     : event.payload;
-  const scrubbed = { event_json: JSON.stringify({ ...event, payload }) };
-  return row.status === "pending" || row.status === "processing" ? { ...scrubbed, status: "failed", last_error: PURGED_JOB_ERROR } : scrubbed;
+  return { event_json: JSON.stringify({ ...event, payload }) };
 }
 
 function toStatusRow(row: StatusSqlRow): FormDeliveryStatusRow {
@@ -178,7 +176,12 @@ export class SqlFormDeliveryRepo implements FormDeliveryPlanPort {
       .select(["o.id", "o.event_json", "o.status"])
       .where(JOB_WORKSPACE_ID, "=", workspaceId).where(column, "=", id).execute());
     for (const job of jobs) {
-      await kernel.run(db => db.withTables<Record<string, OutboxRow>>().updateTable(this.required.tables.outboxEvents).set(purgedJobColumns(job)).where("id", "=", job.id).execute());
+      await kernel.run(db => db.withTables<Record<string, OutboxRow>>().updateTable(this.required.tables.outboxEvents).set(purgedJobEvent(job)).where("id", "=", job.id).execute());
+      // An unfinished job is failed so the worker never claims it again (`failed` is terminal for the
+      // outbox worker). The status is re-checked in the UPDATE itself, not taken from the read above:
+      // a worker outcome that committed in between must stand.
+      await kernel.run(db => db.withTables<Record<string, OutboxRow>>().updateTable(this.required.tables.outboxEvents)
+        .set({ status: "failed", last_error: PURGED_JOB_ERROR }).where("id", "=", job.id).where("status", "in", ["pending", "processing"]).execute());
     }
   }
 
