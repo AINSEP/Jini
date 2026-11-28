@@ -405,12 +405,24 @@ export async function updateContentTypeFields(required: UpdateContentTypeFieldsR
   const now = kernelNowIso({ clock: deps.clock });
   const updated: ContentTypeRecord = { ...current, fields: after, label: input.label ?? current.label, version: current.version + 1 };
 
-  await deps.repo.transaction({
-    fn: async () => {
-      optional.signal?.throwIfAborted();
-      await persistWithRevision({ deps, input, op: "field-change", row: updated, recordedAt: now });
-    }
-  });
+  try {
+    await deps.repo.transaction({
+      fn: async () => {
+        optional.signal?.throwIfAborted();
+        // The check above ran on an unlocked read; re-check inside the transaction so a concurrent
+        // edit that committed in between makes this one a version conflict, not a lost update.
+        const inTx = await deps.repo.findByKey({ workspaceId: input.workspaceId, key: input.key });
+        if (inTx?.status === "tombstone") throw new EntityNotLiveError({ entityType: "content type", entityId: input.key, state: "tombstoned" });
+        if (inTx?.version !== current.version) {
+          throw new VersionConflictError({ message: `expected version ${input.expectedVersion} for content type '${input.key}', found ${inTx?.version ?? "none"}` });
+        }
+        await persistWithRevision({ deps, input, op: "field-change", row: updated, recordedAt: now });
+      }
+    });
+  } catch (err) {
+    if (err instanceof VersionConflictError || err instanceof EntityNotLiveError) return { ok: false, error: err };
+    throw err;
+  }
 
   await deps.indexProvisioner.applyFieldIndexTransitions({
     workspaceId: input.workspaceId,
