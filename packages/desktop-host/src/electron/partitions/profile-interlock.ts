@@ -61,7 +61,7 @@ const WRITER_TIMEOUT_MS = 2000;
 type Fence = { state: 'clear' } | { state: 'busy'; seq: number | undefined };
 const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
 /** Electron names a persistent partition `persist:<dir>`; claims and files use the directory name. */
-export const partitionDirName = (partition: string): string => partition.replace(/^persist:/, '');
+export const partitionDirName = ({ partition }: { partition: string }, _optional: Record<string, never> = {}): string => partition.replace(/^persist:/, '');
 
 function parseTarget(text: string): { lockToken: string; target: FenceTarget; seq: number } | null {
   try {
@@ -241,7 +241,7 @@ function registerWith(ctx: InterlockContext<unknown>, heartbeatMs: number): { st
 
 /** Serializes acquisitions per partition in this process so one intent/held transition runs at a time. */
 function acquireSerialized(ctx: InterlockContext<unknown>, inflight: Map<string, Promise<unknown>>, partition: string, subjectDir: string): Promise<SiteSessionAcquired> {
-  const name = partitionDirName(partition);
+  const name = partitionDirName({ partition });
   if (!ctx.registry.registered) return Promise.reject(refuse(ctx.required.messages.unregistered({ directory: ctx.required.paths.interlockDir })));
   if (!ctx.required.isManaged(name)) return Promise.reject(refuse(ctx.required.messages.refused));
   const next = (inflight.get(name) ?? Promise.resolve()).catch(() => {}).then(() => acquireOnce(ctx, name, subjectDir));
@@ -264,7 +264,7 @@ export function createPartitionInterlock<Session>(
   };
   const inflight = new Map<string, Promise<unknown>>();
   let heartbeat: { cancel(): void } | null = null;
-  const isHeld = (partition: string) => registry.held.has(partitionDirName(partition));
+  const isHeld = (partition: string) => registry.held.has(partitionDirName({ partition }));
   return {
     registerHolder: () => {
       const result = registerWith(ctx, heartbeatMs);
@@ -276,7 +276,7 @@ export function createPartitionInterlock<Session>(
     acquireSiteSession: ({ partition, subjectDir }: { partition: string; subjectDir: string }, _optional: Record<string, never> = {}) =>
       acquireSerialized(ctx, inflight, partition, subjectDir),
     assertHeld: ({ partition }: { partition: string }, _optional: Record<string, never> = {}) => {
-      if (required.isManaged(partitionDirName(partition)) && !isHeld(partition)) throw new PartitionNotHeldError(partition);
+      if (required.isManaged(partitionDirName({ partition })) && !isHeld(partition)) throw new PartitionNotHeldError(partition);
     },
     siteSession: ({ partition }: { partition: string }, _optional: Record<string, never> = {}): Session => {
       if (!isHeld(partition)) throw new PartitionNotHeldError(partition);

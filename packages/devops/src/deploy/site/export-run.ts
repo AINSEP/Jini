@@ -121,6 +121,46 @@ function summarizeCompletedReport(report: ExportRunReportLike): ExportRunDiagnos
   };
 }
 
+/** Turns a failed run's caught value into the text the errored snapshot stores (host-owned wording). */
+export type DescribeExportError = (required: { error: unknown }) => string;
+
+function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, describeError, read, commit }: {
+  task: Promise<ExportRunReportLike>;
+  routeDeps: { clock: Clock };
+  startedAtIso: string;
+  outputDir: string;
+  optional: StartExportRunOptions | undefined;
+  describeError: DescribeExportError;
+  read: () => ExportRunSnapshot;
+  commit: (snapshot: ExportRunSnapshot) => void;
+}): void {
+  void task
+    .then((report) => {
+      commit({
+        status: "completed",
+        startedAtIso,
+        finishedAtIso: nowIso({ clock: routeDeps.clock }),
+        outputDir,
+        ...summarizeCompletedReport(report),
+      });
+    })
+    .catch((err: unknown) => {
+      commit({
+        status: "errored",
+        startedAtIso,
+        finishedAtIso: nowIso({ clock: routeDeps.clock }),
+        outputDir,
+        error: describeError({ error: err }),
+      });
+    })
+    .finally(() => {
+      const status = read().status === "completed" ? "completed" : "errored";
+      const event = optional?.productEvent;
+      void event?.tracker.capture({ name: "site_exported", userId: event.userId }, { properties: { outcome: status, operationId: event.operationId, eventId: `export:${event.operationId}`, source: event.source } });
+      optional?.onSettled?.({ status });
+    });
+}
+
 /**
  * Creates one export slot. The host creates exactly ONE per process and shares it between its
  * admin export route and the deployments agent tools — see this file's header for which callers
@@ -129,9 +169,6 @@ function summarizeCompletedReport(report: ExportRunReportLike): ExportRunDiagnos
  * @returns Closures over the instance's slot; safe to destructure.
  * @complexity O(1).
  */
-/** Turns a failed run's caught value into the text the errored snapshot stores (host-owned wording). */
-export type DescribeExportError = (required: { error: unknown }) => string;
-
 export function createExportRunner({ describeError }: { describeError: DescribeExportError }, _optional: Record<string, never> = {}): ExportRunner {
   /** The idle snapshot this runner reports before its first run. */
   const IDLE_RUN: ExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
@@ -189,31 +226,11 @@ export function createExportRunner({ describeError }: { describeError: DescribeE
     // snapshot immediately; a later poll observes the outcome via getExportRunSnapshot(). Both
     // branches always update currentRun, so a poller can never observe a stale "running" snapshot
     // after the promise has actually settled.
-    void runExportSite({ routeDeps, outputDir, clean, basePath: optional?.basePath })
-      .then((report) => {
-        currentRun = {
-          status: "completed",
-          startedAtIso,
-          finishedAtIso: nowIso({ clock: routeDeps.clock }),
-          outputDir,
-          ...summarizeCompletedReport(report),
-        };
-      })
-      .catch((err: unknown) => {
-        currentRun = {
-          status: "errored",
-          startedAtIso,
-          finishedAtIso: nowIso({ clock: routeDeps.clock }),
-          outputDir,
-          error: describeError({ error: err }),
-        };
-      })
-      .finally(() => {
-        const status = currentRun.status === "completed" ? "completed" : "errored";
-        const event = optional?.productEvent;
-        void event?.tracker.capture({ name: "site_exported", userId: event.userId }, { properties: { outcome: status, operationId: event.operationId, eventId: `export:${event.operationId}`, source: event.source } });
-        optional?.onSettled?.({ status });
-      });
+    observeExportRun({
+      task: runExportSite({ routeDeps, outputDir, clean, basePath: optional?.basePath }),
+      routeDeps, startedAtIso, outputDir, optional, describeError, read: getExportRunSnapshot,
+      commit: snapshot => { currentRun = snapshot; },
+    });
 
     return currentRun;
   }

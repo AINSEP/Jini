@@ -168,8 +168,30 @@ function createSignedObjectRequester({ config, send, host }) {
 }
 
 /**
+ * @param {{ config: S3ObjectStoreConfig, client: ReturnType<S3ObjectStoreHost["createSigV4Client"]>, sendStaged: SendFn | undefined, host: string }} required
+ * @returns {NonNullable<import("@jini-ai/core/object-store").ObjectStore["resolveStagedWriter"]>}
+ */
+function createStagedWriterResolver({ config, client, sendStaged, host }) {
+  return async function resolveStagedWriter(_required, _optional = {}) {
+    if (!client.sign || !sendStaged) return undefined;
+    return async ({ key, byteLength, sha256, openChunks }, { signal } = {}) => {
+      signal?.throwIfAborted();
+      const url = objectUrl({ host, config, key });
+      const signed = await client.sign(url, { method: "PUT", headers: {
+        "content-length": String(byteLength), "x-amz-content-sha256": sha256,
+      }, ...(signal ? { signal } : {}) });
+      signal?.throwIfAborted();
+      const response = await sendStaged(signed.url, { method: "PUT", headers: signed.headers,
+        body: openChunks({}, signal ? { signal } : {}), duplex: "half", redirect: "error", ...(signal ? { signal } : {}),
+      });
+      if (!response.ok) throw new Error(`S3ObjectStore.put: failed to write '${key}' — HTTP ${response.status}`);
+    };
+  };
+}
+
+/**
  * Builds the store over one signing `send`.
- * @param {{ config: S3ObjectStoreConfig, send: SendFn }} required
+ * @param {{ config: S3ObjectStoreConfig, send: SendFn, client: ReturnType<S3ObjectStoreHost["createSigV4Client"]>, sendStaged: SendFn | undefined }} required
  * @returns {import("@jini-ai/core/object-store").ObjectStore}
  * @complexity O(1) to build; each call is one signed HTTP request.
  */
@@ -179,21 +201,7 @@ function createS3ObjectStore(required) {
   const request = createSignedObjectRequester({ config, send, host });
 
   return {
-    async resolveStagedWriter(_required, _optional = {}) {
-      if (!client.sign || !sendStaged) return undefined;
-      return async ({ key, byteLength, sha256, openChunks }, { signal } = {}) => {
-        signal?.throwIfAborted();
-        const url = objectUrl({ host, config, key });
-        const signed = await client.sign(url, { method: "PUT", headers: {
-          "content-length": String(byteLength), "x-amz-content-sha256": sha256,
-        }, ...(signal ? { signal } : {}) });
-        signal?.throwIfAborted();
-        const response = await sendStaged(signed.url, { method: "PUT", headers: signed.headers,
-          body: openChunks({}, signal ? { signal } : {}), duplex: "half", redirect: "error", ...(signal ? { signal } : {}),
-        });
-        if (!response.ok) throw new Error(`S3ObjectStore.put: failed to write '${key}' — HTTP ${response.status}`);
-      };
-    },
+    resolveStagedWriter: createStagedWriterResolver({ config, client, sendStaged, host }),
     /**
      * `ifAbsent` sends `If-None-Match: *`, making this a conditional PUT: the object store itself
      * refuses the write (HTTP 412) when the key is already occupied, so there is no separate `head()`

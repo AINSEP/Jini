@@ -600,7 +600,7 @@ function parseMcpServers(
   const servers: Record<string, McpServerConfig> = Object.create(null);
   const warnings = [...readAgentPluginCompatibilityWarnings({ value: optional.pluginManifest }, { identityNamespace: namespace, legacyIdentity: optional.legacyIdentity })];
   const portable = isPortableAgentPluginNamespace({ namespace: extensionNamespace }, optional);
-  const readServerMetadata: AgentPluginServerMetadataReader | undefined = optional.readServerMetadata ?? (portable ? (required) => readCompatibleAgentPluginServerMetadata(required, { legacyMcpAliases: optional.legacyMcpAliases }) : undefined);
+  const readServerMetadata = selectMcpServerMetadataReader({ portable }, optional);
   for (const [serverId, rawServer] of entries) {
     const extension = Object.hasOwn(extensionServers, serverId) ? extensionServers[serverId] : undefined;
     collectLegacyServerWarning({ rawServer, extension, portable, warnings, legacyMcpAliases: optional.legacyMcpAliases });
@@ -609,6 +609,15 @@ function parseMcpServers(
   }
 
   return { ok: true, config: { serverIds: entries.map(([serverId]) => serverId), servers }, ...(warnings.length ? { warnings: [...new Set(warnings)] } : {}) };
+}
+
+function selectMcpServerMetadataReader({ portable }: { portable: boolean }, options: {
+  readonly readServerMetadata?: AgentPluginServerMetadataReader | undefined;
+  readonly legacyMcpAliases?: LegacyMcpAliases | undefined;
+}): AgentPluginServerMetadataReader | undefined {
+  return options.readServerMetadata ?? (portable
+    ? required => readCompatibleAgentPluginServerMetadata(required, { legacyMcpAliases: options.legacyMcpAliases })
+    : undefined);
 }
 
 function collectLegacyServerWarning({ rawServer, extension, portable, warnings, legacyMcpAliases }: { readonly rawServer: unknown; readonly extension: unknown; readonly portable: boolean; readonly warnings: string[]; readonly legacyMcpAliases?: LegacyMcpAliases | undefined }): void {

@@ -25,17 +25,7 @@ function parse(text: string): MarkerDoc | null {
   } catch { return null; }
 }
 
-/**
- * The per-profile maintenance record (`maintenance.json` in that profile's folder, so each profile keeps
- * its own). Writes are temp-then-rename and serialized within the process. Two processes can still lose
- * each other's update; that only ever leaves a partition pending again, never falsely done, because a
- * done mark is honoured only for the current `capBytes` and done → pending happens only when it changes.
- * @complexity O(partitions) per write (whole-document rewrite).
- */
-export function createMaintenanceMarker(
-  { file, fs }: { file: string; fs: MaintenanceMarkerFs },
-  _optional: Record<string, never> = {},
-) {
+function createMarkerDocumentStore({ file, fs }: { file: string; fs: MaintenanceMarkerFs }) {
   let queue: Promise<unknown> = Promise.resolve();
   let seq = 0;
   const load = async (): Promise<{ doc: MarkerDoc } | { unknown: string }> => {
@@ -58,6 +48,21 @@ export function createMaintenanceMarker(
     queue = next;
     return next;
   };
+  return { load, update };
+}
+
+/**
+ * The per-profile maintenance record (`maintenance.json` in that profile's folder, so each profile keeps
+ * its own). Writes are temp-then-rename and serialized within the process. Two processes can still lose
+ * each other's update; that only ever leaves a partition pending again, never falsely done, because a
+ * done mark is honoured only for the current `capBytes` and done → pending happens only when it changes.
+ * @complexity O(partitions) per write (whole-document rewrite).
+ */
+export function createMaintenanceMarker(
+  { file, fs }: { file: string; fs: MaintenanceMarkerFs },
+  _optional: Record<string, never> = {},
+) {
+  const { load, update } = createMarkerDocumentStore({ file, fs });
   const readCacheClear = async ({ partition }: { partition: string }): Promise<CacheClearMark> => {
     const loaded = await load();
     if ('unknown' in loaded) return { state: 'unknown', reason: loaded.unknown };

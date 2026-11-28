@@ -27,65 +27,34 @@ export class PackagePathViolation extends Error {
   constructor({ message }: { readonly message: string }, optional: ErrorOptions = {}) { super(message, optional); }
 }
 
-function buildModule(ports: Pick<AgentPluginLifecyclePorts, "filesystem">) {
-  const realpath = ports.filesystem.realpath.bind(ports.filesystem);
+function createOnDiskPackagePathResolver({ realpath, normalizePackageEntryPath }: {
+  realpath: AgentPluginLifecyclePorts["filesystem"]["realpath"];
+  normalizePackageEntryPath: (rawEntryPath: string) => string;
+}) {
   /**
- * Rejects an absolute path, a NUL byte, a Windows drive prefix, or a lexical `..`/`.` segment —
- * BEFORE any filesystem call. This is the cheap majority of attempts; {@link assertContainedOnDisk}
- * catches the rest (an entry that is lexically clean but is, or passes through, a symlink).
- *
- * Backslashes are normalized to `/` rather than rejected: the spec models paths as POSIX-style
- * (`./`-prefixed), and an archive built on Windows may use them as its own separator without any
- * hostile intent — the traversal segments that actually matter (`..`, an absolute prefix) are
- * checked after normalization either way.
- *
- * @throws {PackagePathViolation} If the path is unsafe by construction, independent of any
- * filesystem state.
- * @complexity O(n) in the path's own length.
- */
-  function normalizePackageEntryPath(rawEntryPath: string): string {
-    if (rawEntryPath.includes("\0")) {
-      throw new PackagePathViolation({ message: `package entry path contains a NUL byte: '${rawEntryPath}'` });
-    }
-
-    const portable = rawEntryPath.replaceAll("\\", "/");
-
-    if (path.posix.isAbsolute(portable) || /^[a-zA-Z]:/.test(portable)) {
-      throw new PackagePathViolation({ message: `package entry path must be relative: '${rawEntryPath}'` });
-    }
-
-    const normalized = path.posix.normalize(portable);
-    if (normalized === ".." || normalized.startsWith("../") || normalized === "." || normalized === "") {
-      throw new PackagePathViolation({ message: `package entry path escapes the package root: '${rawEntryPath}'` });
-    }
-
-    return normalized;
-  }
-
-  /**
- * Resolves `entryPath` against `packageRoot` and asserts the REAL, symlink-resolved result is still
- * inside the REAL, symlink-resolved root — the spec's "filesystem-resolved" requirement, not a
- * string comparison.
- *
- * `packageRoot` is `realpath`'d fresh on every call rather than accepted pre-resolved from the
- * caller, so a root whose own directory entry is later replaced by a symlink between two calls
- * cannot smuggle a stale trusted root in.
- *
- * Handles the case extraction needs and a plain read doesn't: the target may not exist yet (mid-
- * extraction, before this entry's own write), in which case the deepest EXISTING ancestor is
- * `realpath`'d instead — so a symlinked PARENT directory planted by an earlier archive entry is
- * still caught even though the leaf hasn't been created yet.
- *
- * @param packageRoot - Absolute path to the package root (extraction destination, or an already-
- * installed package's root).
- * @param entryPath - A package-relative path, as found in an archive entry name or a caller's own
- * read request. Lexically validated internally via {@link normalizePackageEntryPath}.
- * @returns The resolved (lexical, not yet realpath'd) absolute destination — safe for the caller to
- * `open`/`mkdir`/`stat` against.
- * @throws {PackagePathViolation} If the path is lexically unsafe, or the filesystem-resolved result
- * (direct or via a symlinked ancestor) falls outside `packageRoot`.
- * @complexity O(d) in path depth — one `realpath` per unresolved ancestor in the worst case.
- */
+   * Resolves `entryPath` against `packageRoot` and asserts the REAL, symlink-resolved result is still
+   * inside the REAL, symlink-resolved root — the spec's "filesystem-resolved" requirement, not a
+   * string comparison.
+   *
+   * `packageRoot` is `realpath`'d fresh on every call rather than accepted pre-resolved from the
+   * caller, so a root whose own directory entry is later replaced by a symlink between two calls
+   * cannot smuggle a stale trusted root in.
+   *
+   * Handles the case extraction needs and a plain read doesn't: the target may not exist yet (mid-
+   * extraction, before this entry's own write), in which case the deepest EXISTING ancestor is
+   * `realpath`'d instead — so a symlinked PARENT directory planted by an earlier archive entry is
+   * still caught even though the leaf hasn't been created yet.
+   *
+   * @param packageRoot - Absolute path to the package root (extraction destination, or an already-
+   * installed package's root).
+   * @param entryPath - A package-relative path, as found in an archive entry name or a caller's own
+   * read request. Lexically validated internally via {@link normalizePackageEntryPath}.
+   * @returns The resolved (lexical, not yet realpath'd) absolute destination — safe for the caller to
+   * `open`/`mkdir`/`stat` against.
+   * @throws {PackagePathViolation} If the path is lexically unsafe, or the filesystem-resolved result
+   * (direct or via a symlinked ancestor) falls outside `packageRoot`.
+   * @complexity O(d) in path depth — one `realpath` per unresolved ancestor in the worst case.
+   */
   async function assertContainedOnDisk(packageRoot: string, entryPath: string): Promise<string> {
     const normalized = normalizePackageEntryPath(entryPath);
     const realRoot = await realpath(packageRoot);
@@ -114,8 +83,8 @@ function buildModule(ports: Pick<AgentPluginLifecyclePorts, "filesystem">) {
   }
 
   /** Walks up from `candidate` until an existing ancestor is found, `realpath`s that ancestor, and
- * reattaches the non-existent tail — so a symlinked ancestor is caught even for a path whose leaf
- * (and possibly several parent segments) have not been created yet. */
+   * reattaches the non-existent tail — so a symlinked ancestor is caught even for a path whose leaf
+   * (and possibly several parent segments) have not been created yet. */
   async function realpathDeepestExistingAncestor(candidate: string): Promise<string> {
     let current = path.dirname(candidate);
     const tail: string[] = [path.basename(candidate)];
@@ -133,7 +102,46 @@ function buildModule(ports: Pick<AgentPluginLifecyclePorts, "filesystem">) {
     }
   }
 
-  return { normalizePackageEntryPath, assertContainedOnDisk };
+  return assertContainedOnDisk;
+}
+
+function buildModule(ports: Pick<AgentPluginLifecyclePorts, "filesystem">) {
+  const realpath = ports.filesystem.realpath.bind(ports.filesystem);
+
+  /**
+   * Rejects an absolute path, a NUL byte, a Windows drive prefix, or a lexical `..`/`.` segment —
+   * BEFORE any filesystem call. This is the cheap majority of attempts; {@link assertContainedOnDisk}
+   * catches the rest (an entry that is lexically clean but is, or passes through, a symlink).
+   *
+   * Backslashes are normalized to `/` rather than rejected: the spec models paths as POSIX-style
+   * (`./`-prefixed), and an archive built on Windows may use them as its own separator without any
+   * hostile intent — the traversal segments that actually matter (`..`, an absolute prefix) are
+   * checked after normalization either way.
+   *
+   * @throws {PackagePathViolation} If the path is unsafe by construction, independent of any
+   * filesystem state.
+   * @complexity O(n) in the path's own length.
+   */
+  function normalizePackageEntryPath(rawEntryPath: string): string {
+    if (rawEntryPath.includes("\0")) {
+      throw new PackagePathViolation({ message: `package entry path contains a NUL byte: '${rawEntryPath}'` });
+    }
+
+    const portable = rawEntryPath.replaceAll("\\", "/");
+
+    if (path.posix.isAbsolute(portable) || /^[a-zA-Z]:/.test(portable)) {
+      throw new PackagePathViolation({ message: `package entry path must be relative: '${rawEntryPath}'` });
+    }
+
+    const normalized = path.posix.normalize(portable);
+    if (normalized === ".." || normalized.startsWith("../") || normalized === "." || normalized === "") {
+      throw new PackagePathViolation({ message: `package entry path escapes the package root: '${rawEntryPath}'` });
+    }
+
+    return normalized;
+  }
+
+  return { normalizePackageEntryPath, assertContainedOnDisk: createOnDiskPackagePathResolver({ realpath, normalizePackageEntryPath }) };
 }
 
 const instances = new WeakMap<Pick<AgentPluginLifecyclePorts, "filesystem">, ReturnType<typeof buildModule>>();

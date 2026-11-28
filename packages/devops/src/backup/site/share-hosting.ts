@@ -87,8 +87,7 @@ function runtimeDelivery<P extends SharePeerDeps>(required: ShareDeliverySources
   }
 }
 
-/** Builds the share delivery constructors and the delivery selection from host values and collaborators. */
-export function createShareHosting<R extends ShareHostingRegistry, P extends SharePeerDeps>(deps: ShareHostingDeps<R, P>, _optional: Record<string, never> = {}): ShareHosting<R, P> {
+function createServerShareVerification<R extends ShareHostingRegistry, P extends SharePeerDeps>(deps: Pick<ShareHostingDeps<R, P>, "tokenPattern" | "artifactFilePattern">) {
   const artifactKey = new RegExp(`^_share/(${deps.tokenPattern})/(${deps.artifactFilePattern})$`);
 
   /** Validates a share artifact key and returns its token and file; refuses INVALID_INPUT otherwise. O(key). */
@@ -108,6 +107,12 @@ export function createShareHosting<R extends ShareHostingRegistry, P extends Sha
     if (!required.present) return response.status === 404 || response.status === 410;
     return isPublicAttachment({ response, bytes: required.bytes });
   }
+
+  return { parseArtifactKey, verifyServerShare };
+}
+
+function createServerShareDeliveries<R extends ShareHostingRegistry, P extends SharePeerDeps>(deps: ShareHostingDeps<R, P>): Pick<ShareHosting<R, P>, "createRuntimeShareDelivery" | "createPeerShareDelivery"> {
+  const { parseArtifactKey, verifyServerShare } = createServerShareVerification(deps);
 
   /** Public origin is an explicit operator capability, never inferred from a local request Host. */
   function createRuntimeShareDelivery(required: { registry: R; site: string; publicOrigin: string; http: HttpClientPort }, _optional: Record<string, never> = {}): ShareDelivery {
@@ -155,6 +160,13 @@ export function createShareHosting<R extends ShareHostingRegistry, P extends Sha
       verify: (input, options = {}) => verifyServerShare({ ...input, http: required.http, expectedUrl: deps.peerUrl({ baseUrl, path: `/${input.key}` }) }, options),
     } };
   }
+
+  return { createRuntimeShareDelivery, createPeerShareDelivery };
+}
+
+/** Builds the share delivery constructors and the delivery selection from host values and collaborators. */
+export function createShareHosting<R extends ShareHostingRegistry, P extends SharePeerDeps>(deps: ShareHostingDeps<R, P>, _optional: Record<string, never> = {}): ShareHosting<R, P> {
+  const { createRuntimeShareDelivery, createPeerShareDelivery } = createServerShareDeliveries(deps);
 
   /** The connected deployed peer, else this server's runtime delivery, when its binding matches. */
   async function resolveServerDelivery(required: ShareDeliverySources<P>, optional: SavedShareDelivery = {}): Promise<ShareDelivery | undefined> {

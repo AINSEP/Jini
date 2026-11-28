@@ -21,6 +21,18 @@ export class AgentPluginNotInstalledError extends Error {
   }
 }
 
+function notifyActivationChange({ ports, input, previous, enabled }: {
+  ports: Pick<AgentPluginLifecyclePorts, "onActivationChanged">;
+  input: SetAgentPluginEnabledInput;
+  previous: AgentPluginActivationVerdict;
+  enabled: boolean;
+}): void {
+  if ((previous.verdict === "active") !== enabled) {
+    try { ports.onActivationChanged?.({ pluginId: input.pluginId, workspaceId: input.workspaceId, enabled, actor: input.actor }, {}); }
+    catch { /* An optional observer cannot undo the committed activation. */ }
+  }
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const { setAgentPluginActivation, readAgentPluginActivations, resolveAgentPluginActivation, enableBundledAgentPluginUnlessOperatorDisabled, isAgentPluginDisabledByOperator } = createActivationModule(ports);
   const { listInstalledPlugins } = createResolveAgentPluginRefsModule(ports);
@@ -81,10 +93,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     // `?? input.enabled` fallback was unreachable).
     const enabled = await writeDecision({ input, workspaceRoot, unlessOperatorDisabled, previous });
 
-    if ((previous.verdict === "active") !== enabled) {
-      try { ports.onActivationChanged?.({ pluginId: input.pluginId, workspaceId: input.workspaceId, enabled, actor: input.actor }, {}); }
-      catch { /* An optional observer cannot undo the committed activation. */ }
-    }
+    notifyActivationChange({ ports, input, previous, enabled });
 
     return { pluginId: input.pluginId, enabled, ...(warnings.length ? { warnings } : {}) };
   }

@@ -1,6 +1,7 @@
 import { credentialChoice } from "./admin-publish-read.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { PublishJobSnapshot, DeployPublishProgress } from "@jini-ai/devops/deploy";
+import type { LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 import { publishStaticSite, type StaticPublishDeps, type StaticPublishInput } from "./adapter.js";
 import type { PublishHistoryEntry, PublishHistoryStore, PublishTrigger } from "./publish-history.js";
 import { publicPublishConfigFields } from "./publish-history.js";
@@ -179,14 +180,23 @@ async function recordHistoryIfPublished(
     await historyStore.recordSuccess({ workspaceId: input.workspaceId, entry: {
       ...entry,
       ...(credentialId !== undefined ? { credentialId } : {}),
-      ...(target !== undefined ? { configFields: publicPublishConfigFields({ descriptor: target.descriptor, config: {
-        ...input.config, ...target.module.destinationConfig?.(outcome.providerMetadata === undefined ? {} : { providerMetadata: outcome.providerMetadata }),
-      } }) } : {}),
+      ...historyDestinationFields({ target, input, outcome }),
     } });
   } catch (error) {
     // Keep the true publish result; database errors can embed secret parameters.
     deps.warn("[static-publish] destination history write failed after publish", describeErrorForLog({ err: error }));
   }
+}
+
+function historyDestinationFields({ target, input, outcome }: {
+  target: LoadedDeployTarget | undefined;
+  input: StaticPublishInput;
+  outcome: Exclude<StaticPublishOutcome, { ok: false }>;
+}): Pick<PublishHistoryEntry, "configFields"> {
+  if (target === undefined) return {};
+  return { configFields: publicPublishConfigFields({ descriptor: target.descriptor, config: {
+    ...input.config, ...target.module.destinationConfig?.(outcome.providerMetadata === undefined ? {} : { providerMetadata: outcome.providerMetadata }),
+  } }) };
 }
 
 /**

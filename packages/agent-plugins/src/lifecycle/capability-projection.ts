@@ -18,10 +18,65 @@ import { createSkillFileReader, type SkillFileResult } from "./skill-file-reader
 
 
 
+function createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parseAgentPluginMcpConfig, ports }: {
+  readFile: AgentPluginLifecyclePorts["filesystem"]["readFile"];
+  assertContainedOnDisk: ReturnType<typeof createPackagePathsModule>["assertContainedOnDisk"];
+  parseAgentPluginMcpConfig: (value: unknown, manifest: unknown) => ReturnType<typeof parseAgentPluginMcpConfigValue>;
+  ports: Pick<AgentPluginLifecyclePorts, "onEvent">;
+}) {
+  /**
+   * Reads and parses one installed package's `mcp.json` — same containment guarantee as
+   * readInstalledSkillMarkdown, applied to a fixed, known-safe filename rather than a caller-supplied
+   * `skillPath`. Shared by readInstalledMcpServerIds and readInstalledMcpServers, which each reduce a
+   * different projection of the same parse.
+   *
+   * `mcp.json` is OPTIONAL per the Agent Plugins spec, so a missing file is not an error — it means
+   * this package declares no MCP servers, the common case for a skills-only package. A present but
+   * unparseable `mcp.json` (bad JSON, wrong `$schema`, malformed `mcpServers`) is ALSO tolerated rather
+   * than thrown: both readers back discovery paths whose whole purpose is staying usable even when one
+   * installed package is imperfect — the same fail-open posture `listInstalledPlugins` takes for a
+   * digest that fails to index at all (skipped, not fatal to every other plugin). Metadata warnings go
+   * to the host's `onEvent` sink as `agent-plugin-metadata-warning`; the host decides how to log them.
+   *
+   * @returns `null` for a missing file, invalid JSON, or a `mcp.json` that fails top-level validation
+   * — every one of these collapses to the same "nothing to report" outcome for both callers.
+   * @complexity O(s) in the declared server count plus one file read.
+   */
+  return async function readInstalledMcpConfig(packageRoot: string): Promise<AgentPluginMcpConfig | null> {
+    let raw: string;
+    try {
+      const absolute = await assertContainedOnDisk(packageRoot, "mcp.json");
+      raw = await readFile(absolute, "utf8");
+    } catch {
+      return null;
+    }
+
+    let parsedJson: unknown;
+    try {
+      parsedJson = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+
+    // Missing/malformed extensions cannot supply read trust; transport discovery still works.
+    let manifest: unknown;
+    try {
+      const absolute = await assertContainedOnDisk(packageRoot, "plugin.json");
+      manifest = JSON.parse(await readFile(absolute, "utf8"));
+    } catch {
+
+    }
+    const result = parseAgentPluginMcpConfig(parsedJson, manifest);
+    if (result.ok) for (const message of result.warnings ?? []) ports.onEvent?.({ event: 'agent-plugin-metadata-warning', message });
+    return result.ok ? result.config : null;
+  };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const parseAgentPluginMcpConfig = (value: unknown, pluginManifest?: unknown) => parseAgentPluginMcpConfigValue({ value, extensionNamespace: resolveAgentPluginLifecycleNamespace({ value: pluginManifest, extensionNamespace: ports.extensionNamespace }, { legacyIdentity: ports.legacyIdentity }) }, { pluginManifest, readServerMetadata: ports.readServerMetadata, legacyMcpAliases: ports.legacyMcpAliases, legacyIdentity: ports.legacyIdentity });
   const { assertContainedOnDisk } = createPackagePathsModule(ports);
+  const readInstalledMcpConfig = createInstalledMcpConfigReader({ readFile, assertContainedOnDisk, parseAgentPluginMcpConfig, ports });
   /**
    * A plugin must not execute arbitrary local code without explicit operator confirmation.
    *
@@ -71,53 +126,6 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     } catch {
       return { text: "", files: [], note: "File request refused: the installed skill folder is missing, unreadable, or outside the package. Valid supporting files: (none)." };
     }
-  }
-
-  /**
-   * Reads and parses one installed package's `mcp.json` — same containment guarantee as
-   * readInstalledSkillMarkdown, applied to a fixed, known-safe filename rather than a caller-supplied
-   * `skillPath`. Shared by readInstalledMcpServerIds and readInstalledMcpServers, which each reduce a
-   * different projection of the same parse.
-   *
-   * `mcp.json` is OPTIONAL per the Agent Plugins spec, so a missing file is not an error — it means
-   * this package declares no MCP servers, the common case for a skills-only package. A present but
-   * unparseable `mcp.json` (bad JSON, wrong `$schema`, malformed `mcpServers`) is ALSO tolerated rather
-   * than thrown: both readers back discovery paths whose whole purpose is staying usable even when one
-   * installed package is imperfect — the same fail-open posture `listInstalledPlugins` takes for a
-   * digest that fails to index at all (skipped, not fatal to every other plugin). Metadata warnings go
-   * to the host's `onEvent` sink as `agent-plugin-metadata-warning`; the host decides how to log them.
-   *
-   * @returns `null` for a missing file, invalid JSON, or a `mcp.json` that fails top-level validation
-   * — every one of these collapses to the same "nothing to report" outcome for both callers.
-   * @complexity O(s) in the declared server count plus one file read.
-   */
-  async function readInstalledMcpConfig(packageRoot: string): Promise<AgentPluginMcpConfig | null> {
-    let raw: string;
-    try {
-      const absolute = await assertContainedOnDisk(packageRoot, "mcp.json");
-      raw = await readFile(absolute, "utf8");
-    } catch {
-      return null;
-    }
-
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(raw);
-    } catch {
-      return null;
-    }
-
-    // Missing/malformed extensions cannot supply read trust; transport discovery still works.
-    let manifest: unknown;
-    try {
-      const absolute = await assertContainedOnDisk(packageRoot, "plugin.json");
-      manifest = JSON.parse(await readFile(absolute, "utf8"));
-    } catch {
-
-    }
-    const result = parseAgentPluginMcpConfig(parsedJson, manifest);
-    if (result.ok) for (const message of result.warnings ?? []) ports.onEvent?.({ event: 'agent-plugin-metadata-warning', message });
-    return result.ok ? result.config : null;
   }
 
   /** The server ids declared in one installed package's `mcp.json`, regardless of whether each one's

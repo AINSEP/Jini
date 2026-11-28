@@ -97,7 +97,7 @@ export function buildStaticPublishRegistrations(deps: StaticPublishToolDeps, sur
       const loaded = requireStaticPublishTarget(raw, await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId }));
       const { descriptor, module } = loaded;
       if (module.hostingSetup === undefined) throw new ToolInputError({ message: `${descriptor.id} has no hosting-setup steps: publishing to it serves the site.` });
-      const fields = readCredentialHints(raw, descriptor, deps);
+      const fields = readCredentialHints({ raw, descriptor, deps });
 
       await deps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: DEPLOYMENTS_READ_PERMISSION }, { entityType: SITE_PUBLISH_ENTITY });
 

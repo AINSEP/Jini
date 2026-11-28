@@ -33,20 +33,20 @@ const GITHUB_WRITE_FILES_TIMEOUT_MS = 30_000;
 const CONTENTS_API_DIRECTORY_LISTING_CAP = 1000;
 const GITHUB_UNREACHABLE_MESSAGE = "GitHub could not be reached: the request failed before any response arrived (a network error or timeout).";
 
-/** @param {string} value */
-export function enc(value) {
+/** @param {{ value: string }} required */
+export function enc({ value }, _optional = {}) {
   return encodeURIComponent(value);
 }
 
 /** @param {{ path: string }} required */
 export function encPath({ path }, _optional = {}) {
-  return path.split("/").map(enc).join("/");
+  return path.split("/").map(value => enc({ value })).join("/");
 }
 
 /** `<baseUrl>/repos/<owner>/<repo>`. @param {Target} target */
 export function repoPathOf(target, _optional = {}) {
   const base = target.baseUrl.endsWith("/") ? target.baseUrl.slice(0, -1) : target.baseUrl;
-  return `${base}/repos/${enc(target.owner)}/${enc(target.repo)}`;
+  return `${base}/repos/${enc({ value: target.owner })}/${enc({ value: target.repo })}`;
 }
 
 /** @param {HttpResponse} response */
@@ -145,17 +145,8 @@ export function retryDelayMs({ result, attempt, policy }, _optional = {}) {
  * `maxWaitMs` caps one wait: GitHub asking for longer (an hourly limit) is reported, not slept on.
  */
 
-/**
- * The credentialed GitHub calls, bound to one kit.
- *
- * @param {Kit} kit
- * @param {{ timeoutMs?: number, retry?: RetryPolicy }} [options] - `timeoutMs` is each request's
- *   socket-idle budget (the egress policy may cap it lower). `retry` re-sends a request that failed
- *   transiently ({@link retryDelayMs}); every GitHub Git Data write is safe to repeat (a blob or tree
- *   is addressed by its content, and a non-force ref update to the same commit is a no-op). Without
- *   it a request is sent once, as `custom_credential_write_files` always has.
- */
-export function createGitDataClient(kit, options = {}) {
+/** @param {Kit} kit @param {{ timeoutMs?: number, retry?: RetryPolicy }} options */
+function createGitHubSender(kit, options) {
   const timeoutMs = options.timeoutMs ?? GITHUB_WRITE_FILES_TIMEOUT_MS;
   const sleep = kit.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
@@ -203,6 +194,11 @@ export function createGitDataClient(kit, options = {}) {
     }
   }
 
+  return send;
+}
+
+/** @param {ReturnType<typeof createGitHubSender>} send */
+function createGitHubJsonOperations(send) {
   /** @param {{ message: string, logDetail: string }} result @returns {Failure} */
   function nonResponseFailure(result) {
     return { ok: false, code: "network-unreachable", message: result.message, logDetail: result.logDetail };
@@ -231,6 +227,23 @@ export function createGitDataClient(kit, options = {}) {
     return { ok: true, json: parsed.json };
   }
 
+  return { getJson, postJson, nonResponseFailure };
+}
+
+/**
+ * The credentialed GitHub calls, bound to one kit.
+ *
+ * @param {Kit} kit
+ * @param {{ timeoutMs?: number, retry?: RetryPolicy }} [options] - `timeoutMs` is each request's
+ *   socket-idle budget (the egress policy may cap it lower). `retry` re-sends a request that failed
+ *   transiently ({@link retryDelayMs}); every GitHub Git Data write is safe to repeat (a blob or tree
+ *   is addressed by its content, and a non-force ref update to the same commit is a no-op). Without
+ *   it a request is sent once, as `custom_credential_write_files` always has.
+ */
+export function createGitDataClient(kit, options = {}) {
+  const send = createGitHubSender(kit, options);
+  const { getJson, postJson, nonResponseFailure } = createGitHubJsonOperations(send);
+
   /** @param {Target} target @param {string | Uint8Array} content @returns {Promise<{ ok: true, sha: string } | Failure>} */
   async function createBlob(target, content) {
     const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : Buffer.from(content.buffer, content.byteOffset, content.byteLength);
@@ -258,36 +271,47 @@ export function createGitDataClient(kit, options = {}) {
 
 /** @typedef {ReturnType<typeof createGitDataClient>} GitDataClient */
 
-/** The two write-files operations. @param {GitDataClient} git */
-export function createFileWriter(git, _optional = {}) {
+/** @param {string} path @param {unknown} entry */
+function stateFromListingEntry(path, entry) {
+  if (entry === undefined) return { ok: true, state: { path, exists: false } };
+  if (!isRegularFileEntry(entry)) return notRegularFileFailure(path);
+  return { ok: true, state: { path, exists: true } };
+}
+
+/** @param {{ files: readonly WriteFile[] }} required */
+function groupWriteFilesByDirectory({ files }, _options = {}) {
+  /** @type {Map<string, WriteFile[]>} */
+  const filesByDir = new Map();
+  for (const file of files) {
+    const { dir } = splitRepoPath(file.path);
+    const bucket = filesByDir.get(dir);
+    if (bucket) bucket.push(file);
+    else filesByDir.set(dir, [file]);
+  }
+
+  return filesByDir;
+}
+
+/** @param {{ entry: any }} required */
+function isModeDirectory({ entry }, _options = {}) {
+  return entry.type === "tree" && typeof entry.sha === "string" && !!entry.sha;
+}
+
+/** @param {{ entry: any, path: string }} required */
+function modeFromBlobEntry({ entry, path }, _options = {}) {
+  if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) return notRegularFileFailure(path);
+  return { ok: true, mode: entry.mode };
+}
+
+/** @param {GitDataClient} git */
+function createDirectoryFileStateReader(git) {
   /** @param {Target} target @param {string} branch @param {string} path */
   async function checkOneFileExistence(target, branch, path) {
-    const result = await git.getJson(target, `${repoPathOf(target)}/contents/${encPath({ path })}?ref=${enc(branch)}`, `GitHub lookup of '${path}' failed`);
+    const result = await git.getJson(target, `${repoPathOf(target)}/contents/${encPath({ path })}?ref=${enc({ value: branch })}`, `GitHub lookup of '${path}' failed`);
     if (!result.ok) return result;
     if (!result.found) return { ok: true, state: { path, exists: false } };
     if (Array.isArray(result.json) || result.json.type !== "file") return notRegularFileFailure(path);
     return { ok: true, state: { path, exists: true } };
-  }
-
-  /** @param {string} path @param {unknown} entry */
-  function stateFromListingEntry(path, entry) {
-    if (entry === undefined) return { ok: true, state: { path, exists: false } };
-    if (!isRegularFileEntry(entry)) return notRegularFileFailure(path);
-    return { ok: true, state: { path, exists: true } };
-  }
-
-  /** @param {{ files: readonly WriteFile[] }} required */
-  function groupWriteFilesByDirectory({ files }, _options = {}) {
-    /** @type {Map<string, WriteFile[]>} */
-    const filesByDir = new Map();
-    for (const file of files) {
-      const { dir } = splitRepoPath(file.path);
-      const bucket = filesByDir.get(dir);
-      if (bucket) bucket.push(file);
-      else filesByDir.set(dir, [file]);
-    }
-
-    return filesByDir;
   }
 
   /** @param {{ target: Target, branch: string, dirFiles: WriteFile[], entries: any[], stateByPath: Map<string, { path: string, exists: boolean }> }} required */
@@ -306,7 +330,7 @@ export function createFileWriter(git, _optional = {}) {
   /** @param {{ target: Target, branch: string, dir: string, dirFiles: WriteFile[], stateByPath: Map<string, { path: string, exists: boolean }> }} required */
   async function checkDirectoryFileExistence({ target, branch, dir, dirFiles, stateByPath }, _options = {}) {
     const directoryPath = dir ? `/${encPath({ path: dir })}` : "";
-    const listUrl = `${repoPathOf(target)}/contents${directoryPath}?ref=${enc(branch)}`;
+    const listUrl = `${repoPathOf(target)}/contents${directoryPath}?ref=${enc({ value: branch })}`;
     const listResult = await git.getJson(target, listUrl, `GitHub directory lookup of '${dir}' failed`);
     if (!listResult.ok) return listResult;
     if (!listResult.found) {
@@ -319,6 +343,13 @@ export function createFileWriter(git, _optional = {}) {
     }
     return resolveDirectoryFileStates({ target, branch, dirFiles, entries, stateByPath });
   }
+
+  return checkDirectoryFileExistence;
+}
+
+/** @param {GitDataClient} git */
+function createFileWritePlanner(git) {
+  const checkDirectoryFileExistence = createDirectoryFileStateReader(git);
 
   /** One directory listing per distinct parent directory, falling back to a per-file lookup only when
    *  a listing may be truncated. @param {Target} target @param {string} branch @param {readonly WriteFile[]} files */
@@ -343,7 +374,7 @@ export function createFileWriter(git, _optional = {}) {
     const parentCommitSha = extractStringField({ value: refJson.json.object, field: "sha" });
     if (!parentCommitSha) return { ok: false, code: PROVIDER_ERROR, message: "GitHub branch lookup response did not include a sha" };
 
-    const commitJson = await git.getJson(input, `${repoPath}/git/commits/${enc(parentCommitSha)}`, "GitHub parent-commit lookup failed");
+    const commitJson = await git.getJson(input, `${repoPath}/git/commits/${enc({ value: parentCommitSha })}`, "GitHub parent-commit lookup failed");
     if (!commitJson.ok) return commitJson;
     if (!commitJson.found) return { ok: false, code: PROVIDER_ERROR, message: "GitHub parent-commit lookup returned 404 for a sha this call just resolved" };
     const baseTreeSha = extractStringField({ value: commitJson.json.tree, field: "sha" });
@@ -354,11 +385,16 @@ export function createFileWriter(git, _optional = {}) {
     return { ok: true, plan: { parentCommitSha, baseTreeSha, fileStates: existence.fileStates } };
   }
 
+  return planFileWrite;
+}
+
+/** @param {GitDataClient} git */
+function createFileModeReader(git) {
   /** @param {{ target: Target, treeSha: string, trees: Map<string, any[]> }} required */
   async function readModeTree({ target, treeSha, trees }, _options = {}) {
     let tree = trees.get(treeSha);
     if (!tree) {
-      const result = await git.getJson(target, `${repoPathOf(target)}/git/trees/${enc(treeSha)}`, "GitHub file-mode lookup failed");
+      const result = await git.getJson(target, `${repoPathOf(target)}/git/trees/${enc({ value: treeSha })}`, "GitHub file-mode lookup failed");
       if (!result.ok) return result;
       if (!result.found || !Array.isArray(result.json.tree) || result.json.truncated === true) {
         return { ok: false, code: PROVIDER_ERROR, message: "GitHub returned an incomplete tree — refusing to guess file modes" };
@@ -367,17 +403,6 @@ export function createFileWriter(git, _optional = {}) {
       trees.set(treeSha, tree);
     }
     return { ok: true, tree };
-  }
-
-  /** @param {{ entry: any }} required */
-  function isModeDirectory({ entry }, _options = {}) {
-    return entry.type === "tree" && typeof entry.sha === "string" && !!entry.sha;
-  }
-
-  /** @param {{ entry: any, path: string }} required */
-  function modeFromBlobEntry({ entry, path }, _options = {}) {
-    if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode)) return notRegularFileFailure(path);
-    return { ok: true, mode: entry.mode };
   }
 
   /** @param {{ target: Target, baseTreeSha: string, file: WriteFile, trees: Map<string, any[]> }} required */
@@ -411,6 +436,14 @@ export function createFileWriter(git, _optional = {}) {
     }
     return { ok: true, modes };
   }
+
+  return readFileModes;
+}
+
+/** The two write-files operations. @param {GitDataClient} git */
+export function createFileWriter(git, _optional = {}) {
+  const planFileWrite = createFileWritePlanner(git);
+  const readFileModes = createFileModeReader(git);
 
   /** @param {{ input: Target & { files: readonly WriteFile[] }, modes: Map<string, string> }} required */
   async function buildWriteBlobEntries({ input, modes }, _options = {}) {

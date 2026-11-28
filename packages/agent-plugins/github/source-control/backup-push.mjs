@@ -79,23 +79,57 @@ function treeEntry(entry) {
   return "text" in entry ? { path: entry.path, mode: "100644", type: "blob", content: entry.text } : { path: entry.path, mode: "100644", type: "blob", sha: entry.blobSha };
 }
 
-/** @param {GitDataClient} git */
-export function createBackupPusher(git, _optional = {}) {
-  /** @param {{ json: any, name: string }} required */
-  function checkBackupPrivacy({ json, name }, _options = {}) {
-    const fallbackVisibility = json.private === true ? "private" : "public";
-    const visibility = typeof json.visibility === "string" ? json.visibility : fallbackVisibility;
-    if (json.private !== true || visibility !== "private") {
-      return {
-        ok: false,
-        code: "repo-not-private",
-        message:
-          `repository ${name} is ${visibility}. A site backup contains the whole database — members, form submissions, admin accounts — ` +
-          "which would be exposed to everyone who can read that repository. Back up only to a private repository.",
-      };
-    }
-    return undefined;
+/** @param {{ json: any, name: string }} required */
+function checkBackupPrivacy({ json, name }, _options = {}) {
+  const fallbackVisibility = json.private === true ? "private" : "public";
+  const visibility = typeof json.visibility === "string" ? json.visibility : fallbackVisibility;
+  if (json.private !== true || visibility !== "private") {
+    return {
+      ok: false,
+      code: "repo-not-private",
+      message:
+        `repository ${name} is ${visibility}. A site backup contains the whole database — members, form submissions, admin accounts — ` +
+        "which would be exposed to everyone who can read that repository. Back up only to a private repository.",
+    };
   }
+  return undefined;
+}
+
+/** @param {GitDataClient} git */
+function createBackupBranchReader(git) {
+  /** GitHub answers 409 for the ref of an EMPTY repository. @param {Target} target @param {string} branch */
+  async function readBranchTip(target, branch) {
+    const name = `${target.owner}/${target.repo}`;
+    const refResult = await git.send(target, { method: "GET", url: `${repoPathOf(target)}/git/ref/heads/${encPath({ path: branch })}` });
+    if (refResult.kind !== "response") return git.nonResponseFailure(refResult);
+    const refResponse = refResult.response;
+    if (refResponse.status === 409) {
+      return { ok: false, code: "repo-empty", message: `repository ${name} is empty. Add a first commit (for example a README) on GitHub, then back up again.` };
+    }
+    if (refResponse.status === 404) return { ok: false, code: "branch-not-found", message: `branch '${branch}' does not exist in ${name}` };
+    if (!isOk(refResponse)) return { ok: false, code: PROVIDER_ERROR, message: providerErrorMessage({ response: refResponse, fallback: "GitHub branch lookup failed" }) };
+    const refBody = parseJsonBody(refResponse);
+    const parentCommitSha = refBody.ok ? extractStringField({ value: refBody.json?.object, field: "sha" }) : "";
+    if (!parentCommitSha) return { ok: false, code: PROVIDER_ERROR, message: "GitHub branch lookup response did not include a sha" };
+
+    return readBackupParentTree({ target, parentCommitSha });
+  }
+
+  /** @param {{ target: Target, parentCommitSha: string }} required */
+  async function readBackupParentTree({ target, parentCommitSha }, _options = {}) {
+    const commitJson = await git.getJson(target, `${repoPathOf(target)}/git/commits/${enc({ value: parentCommitSha })}`, "GitHub parent-commit lookup failed");
+    if (!commitJson.ok) return commitJson;
+    const baseTreeSha = commitJson.found ? extractStringField({ value: commitJson.json.tree, field: "sha" }) : "";
+    if (!baseTreeSha) return { ok: false, code: PROVIDER_ERROR, message: "GitHub parent-commit lookup did not return a tree sha" };
+    return { ok: true, parentCommitSha, baseTreeSha };
+  }
+
+  return readBranchTip;
+}
+
+/** @param {GitDataClient} git */
+function createBackupRepositoryInspector(git) {
+  const readBranchTip = createBackupBranchReader(git);
 
   /** @param {Target} target */
   async function checkRepository(target) {
@@ -118,33 +152,6 @@ export function createBackupPusher(git, _optional = {}) {
     return { ok: true, defaultBranch, htmlUrl };
   }
 
-  /** GitHub answers 409 for the ref of an EMPTY repository. @param {Target} target @param {string} branch */
-  async function readBranchTip(target, branch) {
-    const name = `${target.owner}/${target.repo}`;
-    const refResult = await git.send(target, { method: "GET", url: `${repoPathOf(target)}/git/ref/heads/${encPath({ path: branch })}` });
-    if (refResult.kind !== "response") return git.nonResponseFailure(refResult);
-    const refResponse = refResult.response;
-    if (refResponse.status === 409) {
-      return { ok: false, code: "repo-empty", message: `repository ${name} is empty. Add a first commit (for example a README) on GitHub, then back up again.` };
-    }
-    if (refResponse.status === 404) return { ok: false, code: "branch-not-found", message: `branch '${branch}' does not exist in ${name}` };
-    if (!isOk(refResponse)) return { ok: false, code: PROVIDER_ERROR, message: providerErrorMessage({ response: refResponse, fallback: "GitHub branch lookup failed" }) };
-    const refBody = parseJsonBody(refResponse);
-    const parentCommitSha = refBody.ok ? extractStringField({ value: refBody.json?.object, field: "sha" }) : "";
-    if (!parentCommitSha) return { ok: false, code: PROVIDER_ERROR, message: "GitHub branch lookup response did not include a sha" };
-
-    return readBackupParentTree({ target, parentCommitSha });
-  }
-
-  /** @param {{ target: Target, parentCommitSha: string }} required */
-  async function readBackupParentTree({ target, parentCommitSha }, _options = {}) {
-    const commitJson = await git.getJson(target, `${repoPathOf(target)}/git/commits/${enc(parentCommitSha)}`, "GitHub parent-commit lookup failed");
-    if (!commitJson.ok) return commitJson;
-    const baseTreeSha = commitJson.found ? extractStringField({ value: commitJson.json.tree, field: "sha" }) : "";
-    if (!baseTreeSha) return { ok: false, code: PROVIDER_ERROR, message: "GitHub parent-commit lookup did not return a tree sha" };
-    return { ok: true, parentCommitSha, baseTreeSha };
-  }
-
   /** @param {Target & { branch?: string, folder: string }} input */
   async function inspectBackupRepository(input) {
     const repo = await checkRepository(input);
@@ -154,7 +161,7 @@ export function createBackupPusher(git, _optional = {}) {
     const tip = await readBranchTip(input, branch);
     if (!tip.ok) return tip;
 
-    const folderJson = await git.getJson(input, `${repoPathOf(input)}/contents/${encPath({ path: input.folder })}?ref=${enc(branch)}`, "GitHub folder lookup failed");
+    const folderJson = await git.getJson(input, `${repoPathOf(input)}/contents/${encPath({ path: input.folder })}?ref=${enc({ value: branch })}`, "GitHub folder lookup failed");
     if (!folderJson.ok) return folderJson;
     if (folderJson.found && !Array.isArray(folderJson.json)) {
       return { ok: false, code: "folder-is-file", message: `'${input.folder}' exists on branch '${branch}' but is not a folder — refusing to replace it` };
@@ -162,14 +169,11 @@ export function createBackupPusher(git, _optional = {}) {
     return { ok: true, state: { branch, parentCommitSha: tip.parentCommitSha, baseTreeSha: tip.baseTreeSha, htmlUrl: repo.htmlUrl, folderExists: folderJson.found } };
   }
 
-  /** @param {Target} target @param {{ path: string, content: Uint8Array }} file */
-  async function uploadBackupBlob(target, file) {
-    const result = await git.createBlob(target, file.content);
-    if (!result.ok) return result;
-    const sha256 = createHash("sha256").update(file.content).digest("hex");
-    return { ok: true, blob: { path: file.path, blobSha: result.sha, bytes: file.content.byteLength, sha256 } };
-  }
+  return inspectBackupRepository;
+}
 
+/** @param {GitDataClient} git */
+function createBackupFolderWriter(git) {
   /**
    * The backup folder's tree, built over chained requests: each one adds a chunk of entries on top of
    * the previous one's tree (`base_tree`), the first starting empty, so the folder still REPLACES
@@ -193,6 +197,22 @@ export function createBackupPusher(git, _optional = {}) {
       if (!folderTreeSha) return { ok: false, code: PROVIDER_ERROR, message: "GitHub folder tree creation response did not include a sha" };
     }
     return { ok: true, sha: /** @type {string} */ (folderTreeSha) };
+  }
+
+  return createFolderTree;
+}
+
+/** @param {GitDataClient} git */
+export function createBackupPusher(git, _optional = {}) {
+  const inspectBackupRepository = createBackupRepositoryInspector(git);
+  const createFolderTree = createBackupFolderWriter(git);
+
+  /** @param {Target} target @param {{ path: string, content: Uint8Array }} file */
+  async function uploadBackupBlob(target, file) {
+    const result = await git.createBlob(target, file.content);
+    if (!result.ok) return result;
+    const sha256 = createHash("sha256").update(file.content).digest("hex");
+    return { ok: true, blob: { path: file.path, blobSha: result.sha, bytes: file.content.byteLength, sha256 } };
   }
 
   /**

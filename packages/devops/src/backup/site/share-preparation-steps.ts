@@ -134,6 +134,13 @@ export function createShareSteps<TSources extends { siteDir: string }, TInclude 
     return content;
   }
 
+  return { addBuffered, captureProjectedDatabase, collectShareFiles, reportedBlobSize, fetchVerifiedBlob, addPortableSettings: createPortableSettingsStep<TFile>({ deps, addBuffered }) };
+}
+
+function createPortableSettingsStep<TFile extends SharePlannedFile>({ deps, addBuffered }: {
+  deps: Pick<ShareStepsDeps<{ siteDir: string }, object, TFile, ShareCollectedFiles<TFile>>, "limits" | "messages" | "readPlannedFile">;
+  addBuffered: (required: { ledger: ShareLedger; file: { path: string; content: Buffer } }) => void;
+}) {
   /** Read only the small, no-follow planned settings files; all other metadata is discarded. */
   async function readPortableJson(required: { file?: TFile | undefined }): Promise<Record<string, unknown>> {
     if (!required.file) return {};
@@ -159,7 +166,7 @@ export function createShareSteps<TSources extends { siteDir: string }, TInclude 
     return name;
   }
 
-  return { addBuffered, captureProjectedDatabase, collectShareFiles, reportedBlobSize, fetchVerifiedBlob, addPortableSettings };
+  return addPortableSettings;
 }
 
 function pickProvenance(required: { meta: Record<string, unknown> }, _options = {}): Record<string, unknown> {

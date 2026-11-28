@@ -72,12 +72,59 @@ function isGitHubTimeout({ err }, _options = {}) {
   return err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
 }
 
-/**
- * The commit operation, bound to one kit.
- *
- * @param {Kit} kit
+/** @param {Response} response @returns {Promise<{ ok: true, json: Record<string, any> } | { ok: false, message: string }>} */
+async function readJsonBody(response) {
+  try {
+    const json = await response.json();
+    // `null`, an array or a scalar is valid JSON but carries none of the fields callers read:
+    // treat it as an empty object so each caller's own missing-field handling applies.
+    return { ok: true, json: json !== null && typeof json === "object" && !Array.isArray(json) ? json : {} };
+  } catch {
+    return { ok: false, message: "GitHub returned a non-JSON response." };
+  }
+}
+
+/** @param {Response} response @param {string} fallback */
+async function providerErrorMessage(response, fallback) {
+  const body = await readJsonBody(response);
+  if (body.ok && typeof body.json.message === "string" && body.json.message.trim() !== "") return body.json.message;
+  return `${fallback} (${response.status}).`;
+}
+
+/** @param {{ kind: "network-unreachable" | "provider-rejected", message: string }} result @returns {StepFailure} */
+function nonResponseFailure(result) {
+  return { ok: false, code: result.kind === "network-unreachable" ? "network-unreachable" : PROVIDER_ERROR, message: result.message };
+}
+
+/** Prefix payloads once and reserve the local ownership manifest before any provider I/O.
+ * @param {{ kit: Kit, input: { folder?: string, previousManagedManifestPath?: string, files: readonly CommitFile[] } }} required
+ * @complexity O(file count + path bytes), no effects.
  */
-export function createSiteCommitter(kit, _optional = {}) {
+function prepareCommitScope({ input, kit }, _options = {}) {
+  try {
+    const folder = kit.repositoryPaths.normalizeFolder({ folder: input.folder });
+    const manifestPath = kit.repositoryPaths.prefixPath({ folder, path: MANAGED_MANIFEST_PATH });
+    const previousManagedManifestPath = input.previousManagedManifestPath ? kit.repositoryPaths.prefixPath({ folder, path: input.previousManagedManifestPath }) : undefined;
+    const files = input.files.map(file => ({ ...file, path: kit.repositoryPaths.prefixPath({ folder, path: file.path }) }));
+    if (files.some(file => file.path === manifestPath || file.path === previousManagedManifestPath)) return { ok: false, code: PROVIDER_ERROR, message: "Export cannot overwrite the managed manifest." };
+    return { ok: true, folder, manifestPath, previousManagedManifestPath, files };
+  } catch {
+    return { ok: false, code: PROVIDER_ERROR, message: "Invalid target folder or repository file path." };
+  }
+}
+
+/** @param {{ input: { branch?: string }, defaultBranch: string }} required */
+function siteCommitBranch({ input, defaultBranch }, _options = {}) {
+  return input.branch ?? defaultBranch;
+}
+
+/** @param {{ baseTreeSha: string | undefined, treeSha: string }} required */
+function unchangedSiteTree({ baseTreeSha, treeSha }, _options = {}) {
+  return baseTreeSha !== undefined && baseTreeSha === treeSha;
+}
+
+/** @param {Kit} kit */
+function createSiteCommitTransport(kit) {
   /**
    * One request, classified before any status interpretation.
    * @param {string} url @param {RequestInit} init
@@ -99,30 +146,6 @@ export function createSiteCommitter(kit, _optional = {}) {
     }
   }
 
-  /** @param {Response} response @returns {Promise<{ ok: true, json: Record<string, any> } | { ok: false, message: string }>} */
-  async function readJsonBody(response) {
-    try {
-      const json = await response.json();
-      // `null`, an array or a scalar is valid JSON but carries none of the fields callers read:
-      // treat it as an empty object so each caller's own missing-field handling applies.
-      return { ok: true, json: json !== null && typeof json === "object" && !Array.isArray(json) ? json : {} };
-    } catch {
-      return { ok: false, message: "GitHub returned a non-JSON response." };
-    }
-  }
-
-  /** @param {Response} response @param {string} fallback */
-  async function providerErrorMessage(response, fallback) {
-    const body = await readJsonBody(response);
-    if (body.ok && typeof body.json.message === "string" && body.json.message.trim() !== "") return body.json.message;
-    return `${fallback} (${response.status}).`;
-  }
-
-  /** @param {{ kind: "network-unreachable" | "provider-rejected", message: string }} result @returns {StepFailure} */
-  function nonResponseFailure(result) {
-    return { ok: false, code: result.kind === "network-unreachable" ? "network-unreachable" : PROVIDER_ERROR, message: result.message };
-  }
-
   /** POSTs JSON and reads back `sha`. @param {string} url @param {unknown} body @param {string} what
    *  @returns {Promise<{ ok: true, sha: string } | StepFailure>} */
   async function postForSha(url, body, what, token) {
@@ -137,6 +160,11 @@ export function createSiteCommitter(kit, _optional = {}) {
     return { ok: true, sha };
   }
 
+  return { githubFetch, postForSha };
+}
+
+/** @param {ReturnType<typeof createSiteCommitTransport>["githubFetch"]} githubFetch */
+function createCommitRepositoryReads(githubFetch) {
   /** @param {string} token @param {string} owner @param {string} repo */
   async function fetchRepo(token, owner, repo) {
     const result = await githubFetch(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}`, { headers: githubHeaders(token) });
@@ -184,6 +212,11 @@ export function createSiteCommitter(kit, _optional = {}) {
     return { ok: true, treeSha: sha };
   }
 
+  return { fetchRepo, fetchBranchTip, fetchParentTree };
+}
+
+/** @param {{ kit: Kit, githubFetch: ReturnType<typeof createSiteCommitTransport>["githubFetch"] }} required */
+function createManagedManifestReads({ kit, githubFetch }) {
   async function fetchManagedManifestResponse({ token, owner, repo, branch, scope }) {
     const result = await githubFetch(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/contents/${encPath(scope.manifestPath)}?ref=${enc(branch)}`, { headers: githubHeaders(token) });
     if (result.kind === "response" && result.response.status === 404 && scope.previousManagedManifestPath) {
@@ -237,6 +270,29 @@ export function createSiteCommitter(kit, _optional = {}) {
     return typeof body.json.sha === "string" ? { kind: "found", sha: body.json.sha } : { kind: "unverifiable" };
   }
 
+  return { fetchManagedManifest, fetchLiveBlobSha };
+}
+
+/** @param {Pick<ReturnType<typeof createCommitRepositoryReads>, "fetchParentTree"> & Pick<ReturnType<typeof createManagedManifestReads>, "fetchManagedManifest">} required */
+function createCommitPrerequisiteReader({ fetchParentTree, fetchManagedManifest }) {
+  /** A new branch has no parent, no base tree and no manifest. @param {string} token @param {string} owner
+   *  @param {string} repo @param {string} branch @param {string | undefined} parentSha */
+  async function resolveCommitPrerequisites(token, owner, repo, branch, parentSha, scope) {
+    if (parentSha === undefined) return /** @type {const} */ ({ ok: true, baseTreeSha: undefined, previousManagedFiles: undefined, parents: [], readRef: branch });
+
+    const parentTreeResult = await fetchParentTree(token, owner, repo, parentSha);
+    if (!parentTreeResult.ok) return parentTreeResult;
+    const readRef = scope.previousManagedManifestPath ? parentSha : branch;
+    const manifestResult = await fetchManagedManifest(token, owner, repo, readRef, scope);
+    if (!manifestResult.ok) return manifestResult;
+    return /** @type {const} */ ({ ok: true, baseTreeSha: parentTreeResult.treeSha, previousManagedFiles: manifestResult.files, parents: [parentSha], readRef });
+  }
+
+  return resolveCommitPrerequisites;
+}
+
+/** @param {Pick<ReturnType<typeof createSiteCommitTransport>, "postForSha"> & Pick<ReturnType<typeof createManagedManifestReads>, "fetchLiveBlobSha">} required */
+function createManagedTreeEntries({ postForSha, fetchLiveBlobSha }) {
   /** @param {string} token @param {string} owner @param {string} repo @param {string | Buffer} data */
   function createBlob(token, owner, repo, data) {
     return postForSha(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/blobs`, { content: Buffer.from(data).toString("base64"), encoding: "base64" }, "blob creation", token);
@@ -291,6 +347,13 @@ export function createSiteCommitter(kit, _optional = {}) {
     return { deletions, deletedPaths, divergedPaths };
   }
 
+  return { createBlob, buildFileTreeEntries, resolveDeletionCandidates };
+}
+
+/** @param {Pick<ReturnType<typeof createSiteCommitTransport>, "postForSha"> & Pick<ReturnType<typeof createManagedManifestReads>, "fetchLiveBlobSha">} required */
+function createManagedTreeWriter({ postForSha, fetchLiveBlobSha }) {
+  const { createBlob, buildFileTreeEntries, resolveDeletionCandidates } = createManagedTreeEntries({ postForSha, fetchLiveBlobSha });
+
   /** @param {string} token @param {string} owner @param {string} repo @param {string} branch
    *  @param {readonly CommitFile[]} files @param {string | undefined} baseTreeSha
    *  @param {readonly PreviouslyManagedFile[] | undefined} previousManagedFiles */
@@ -324,6 +387,11 @@ export function createSiteCommitter(kit, _optional = {}) {
     return /** @type {const} */ ({ ok: true, sha: treeResult.sha, deletedPaths, divergedPaths });
   }
 
+  return buildTree;
+}
+
+/** @param {ReturnType<typeof createSiteCommitTransport>["githubFetch"]} githubFetch */
+function createSiteRefWriter(githubFetch) {
   /** @param {string} token @param {string} owner @param {string} repo @param {string} branch
    *  @param {string} sha @param {"create" | "update"} mode */
   async function writeRef(token, owner, repo, branch, sha, mode) {
@@ -344,45 +412,21 @@ export function createSiteCommitter(kit, _optional = {}) {
     return { ok: false, code: PROVIDER_ERROR, message: await providerErrorMessage(response, `GitHub branch ${mode} failed`) };
   }
 
-  /** A new branch has no parent, no base tree and no manifest. @param {string} token @param {string} owner
-   *  @param {string} repo @param {string} branch @param {string | undefined} parentSha */
-  async function resolveCommitPrerequisites(token, owner, repo, branch, parentSha, scope) {
-    if (parentSha === undefined) return /** @type {const} */ ({ ok: true, baseTreeSha: undefined, previousManagedFiles: undefined, parents: [], readRef: branch });
+  return writeRef;
+}
 
-    const parentTreeResult = await fetchParentTree(token, owner, repo, parentSha);
-    if (!parentTreeResult.ok) return parentTreeResult;
-    const readRef = scope.previousManagedManifestPath ? parentSha : branch;
-    const manifestResult = await fetchManagedManifest(token, owner, repo, readRef, scope);
-    if (!manifestResult.ok) return manifestResult;
-    return /** @type {const} */ ({ ok: true, baseTreeSha: parentTreeResult.treeSha, previousManagedFiles: manifestResult.files, parents: [parentSha], readRef });
-  }
-
-  /** Prefix payloads once and reserve the local ownership manifest before any provider I/O.
-   * @param {{ input: { folder?: string, previousManagedManifestPath?: string, files: readonly CommitFile[] } }} required
-   * @complexity O(file count + path bytes), no effects.
-   */
-  function prepareCommitScope({ input }, _options = {}) {
-    try {
-      const folder = kit.repositoryPaths.normalizeFolder({ folder: input.folder });
-      const manifestPath = kit.repositoryPaths.prefixPath({ folder, path: MANAGED_MANIFEST_PATH });
-      const previousManagedManifestPath = input.previousManagedManifestPath ? kit.repositoryPaths.prefixPath({ folder, path: input.previousManagedManifestPath }) : undefined;
-      const files = input.files.map(file => ({ ...file, path: kit.repositoryPaths.prefixPath({ folder, path: file.path }) }));
-      if (files.some(file => file.path === manifestPath || file.path === previousManagedManifestPath)) return { ok: false, code: PROVIDER_ERROR, message: "Export cannot overwrite the managed manifest." };
-      return { ok: true, folder, manifestPath, previousManagedManifestPath, files };
-    } catch {
-      return { ok: false, code: PROVIDER_ERROR, message: "Invalid target folder or repository file path." };
-    }
-  }
-
-  /** @param {{ input: { branch?: string }, defaultBranch: string }} required */
-  function siteCommitBranch({ input, defaultBranch }, _options = {}) {
-    return input.branch ?? defaultBranch;
-  }
-
-  /** @param {{ baseTreeSha: string | undefined, treeSha: string }} required */
-  function unchangedSiteTree({ baseTreeSha, treeSha }, _options = {}) {
-    return baseTreeSha !== undefined && baseTreeSha === treeSha;
-  }
+/**
+ * The commit operation, bound to one kit.
+ *
+ * @param {Kit} kit
+ */
+export function createSiteCommitter(kit, _optional = {}) {
+  const { githubFetch, postForSha } = createSiteCommitTransport(kit);
+  const { fetchRepo, fetchBranchTip, fetchParentTree } = createCommitRepositoryReads(githubFetch);
+  const { fetchManagedManifest, fetchLiveBlobSha } = createManagedManifestReads({ kit, githubFetch });
+  const resolveCommitPrerequisites = createCommitPrerequisiteReader({ fetchParentTree, fetchManagedManifest });
+  const buildTree = createManagedTreeWriter({ postForSha, fetchLiveBlobSha });
+  const writeRef = createSiteRefWriter(githubFetch);
 
   /**
    * @param {{ token: string, owner: string, repo: string, branch?: string, commitMessage: string, folder?: string, previousManagedManifestPath?: string, files: readonly CommitFile[] }} input
@@ -390,7 +434,7 @@ export function createSiteCommitter(kit, _optional = {}) {
    */
   return async function commitSite(input) {
     const { token, owner, repo, commitMessage } = input;
-    const scope = prepareCommitScope({ input });
+    const scope = prepareCommitScope({ input, kit });
     if (!scope.ok) return scope;
     const files = scope.files;
 

@@ -98,7 +98,10 @@ export async function settleWithin(
 }
 
 /** True when any live holder record (this process included) lists the partition as intended or held. */
-export function listedByHolder(holders: readonly HolderRecord[], name: string): boolean {
+export function listedByHolder(
+  { holders, name }: { holders: readonly HolderRecord[]; name: string },
+  _optional: Record<string, never> = {},
+): boolean {
   return holders.some(h => h.intents.includes(name) || h.held.includes(name));
 }
 
@@ -117,7 +120,7 @@ export async function renameCacheAside(
     await interlock.writer.setTarget({ target: partition.name });
     const holders = await interlock.readHoldersStrict();
     if (holders.state === 'unknown') return { state: 'pending', reason: 'holders-unknown' };
-    if (listedByHolder(holders.value, partition.name)) return { state: 'pending', reason: 'held' };
+    if (listedByHolder({ holders: holders.value, name: partition.name })) return { state: 'pending', reason: 'held' };
     await interlock.writer.assertHeld();
     await fs.mkdir({ path: asideDir });
     await fs.rename({ oldPath: path.join(partition.dir, sub), newPath: aside });

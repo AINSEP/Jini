@@ -30,7 +30,10 @@ function requireCredentialTarget(raw: Record<string, unknown>, registry: DeployT
  * @throws {ToolInputError} naming the first refused key.
  * @complexity O(k·f) input keys by credential fields.
  */
-export function readCredentialHints(raw: Record<string, unknown>, descriptor: DeployTargetDescriptor, deps: StaticPublishToolDeps): Record<string, string> {
+export function readCredentialHints(
+  { raw, descriptor, deps }: { raw: Record<string, unknown>; descriptor: DeployTargetDescriptor; deps: StaticPublishToolDeps },
+  _optional: Record<string, never> = {},
+): Record<string, string> {
   const fields = descriptor.credential?.fields ?? [];
   const hints: Record<string, string> = {};
   for (const [key, value] of Object.entries(raw)) {
@@ -250,7 +253,7 @@ export function buildPublishHostCredentialHandler({ deps, surfaces }: { deps: St
   return async (ctx, optional = {}) => {
       const raw = requireInputRecord({ input: ctx.input });
       const { descriptor, credential } = requireCredentialTarget(raw, await deployTargetsLoader(deps)({ workspaceId: deps.workspaceId }));
-      const prefill = readCredentialHints(raw, descriptor, deps);
+      const prefill = readCredentialHints({ raw, descriptor, deps });
 
       await deps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "deployments.credentials.write" }, { entityType: SITE_PUBLISH_ENTITY });
 

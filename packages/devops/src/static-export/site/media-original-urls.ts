@@ -25,6 +25,11 @@ function originText({ scheme, host, port }: { scheme: string; host: string; port
   return `${scheme}://${host}${suffix}`;
 }
 
+function decodeOriginalMediaKey(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  try { return decodeURIComponent(raw); } catch { return undefined; }
+}
+
 /** Local paths need no origin lookup; absolute references must belong to the configured site.
  * With no verified origin, absolute references stay as written: a link must never fail the export. */
 async function localOriginalPaths<R extends { status: string; kind?: string | undefined; source: { sha256: string } }>({ body, deps, locations }: { body: string; deps: ExportMediaUrlDeps<R>; locations: readonly { start: number; end: number }[] }, _optional: Record<string, never> = {}): Promise<Map<string, { prefix: string; key: string }>> {
@@ -37,11 +42,7 @@ async function localOriginalPaths<R extends { status: string; kind?: string | un
         .then(configured => originText(configured), () => null);
       if (!origin || !sameOrigin({ url: match[0], origin })) continue;
     }
-    let key: string | undefined;
-    const raw = match[2];
-    if (raw !== undefined) {
-      try { key = decodeURIComponent(raw); } catch { /* Malformed escapes are not media keys. */ }
-    }
+    const key = decodeOriginalMediaKey(match[2]);
     // Absolute URLs stay absolute (sitemaps and og:image require them); only the path is upgraded.
     if (key !== undefined) paths.set(match[0], { prefix: match[1] ?? "", key });
   }

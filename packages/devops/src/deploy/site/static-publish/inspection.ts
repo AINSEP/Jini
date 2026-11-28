@@ -31,10 +31,7 @@ export async function inspectStaticPublish({ deps, input }: { deps: StaticPublis
   if (!plan.target.module.preview) return {};
   // Callers without a project label (the admin Static Site card) keep the local-only preview they
   // had before provider inspection existed; only a domain review cannot be answered without one.
-  if (!input.projectName.trim()) {
-    if (!input.config.customDomain) return {};
-    throw new ToolInputError({ message: 'PROJECT_NAME_REQUIRED: A custom-domain preview needs projectName. Pass the same project name to preview and execute.' });
-  }
+  if (!hasInspectionProject(input)) return {};
   const resolved = await resolveInspectionCredential({ deps, input });
   if (!resolved.ok) throw new ToolInputError({ message: `NO_CREDENTIALS_CONFIGURED: ${resolved.reason}` });
   const credential = toDeployTargetCredential(resolved);
@@ -42,12 +39,26 @@ export async function inspectStaticPublish({ deps, input }: { deps: StaticPublis
   const forms = await previewFormDestination({ deps, input, kit });
   try {
     const hostInspection = await plan.target.module.preview({ credential, config: input.config, projectName: input.projectName, kit, ...forms.hostInput });
-    return { inspection: forms.addFormLine({ inspection: hostInspection }), ...(resolved.credentialId === undefined ? {} : { credentialId: resolved.credentialId }),
-      credentialBinding: createHash('sha256').update(JSON.stringify(credential)).digest('hex') };
+    return inspectionResult({ inspection: forms.addFormLine({ inspection: hostInspection }), resolved, credential });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Provider inspection failed. Check the connection and preview again.';
     throw new ToolInputError({ message: redactDeployTargetMessage({ message, credential: resolved, target: plan.target }) });
   }
+}
+
+function inspectionResult({ inspection, resolved, credential }: {
+  inspection: DeployTargetInspection;
+  resolved: { readonly credentialId?: string | undefined };
+  credential: ReturnType<typeof toDeployTargetCredential>;
+}): StaticPublishInspection {
+  return { inspection, ...(resolved.credentialId === undefined ? {} : { credentialId: resolved.credentialId }),
+    credentialBinding: createHash('sha256').update(JSON.stringify(credential)).digest('hex') };
+}
+
+function hasInspectionProject(input: StaticPublishInspectionInput): boolean {
+  if (input.projectName.trim()) return true;
+  if (!input.config.customDomain) return false;
+  throw new ToolInputError({ message: 'PROJECT_NAME_REQUIRED: A custom-domain preview needs projectName. Pass the same project name to preview and execute.' });
 }
 
 /** The site's active forms for a preview: handed to the host when its deployment carries the

@@ -57,11 +57,7 @@ export function readDeclaredEnvKey(
   return Object.hasOwn(env, key) ? env[key] : undefined;
 }
 
-/** Bind the installed compiler and the hardwiring inspector whose helpers these rules reuse.
- * Inspection is one O(n) walk over the file's AST nodes; no I/O, no module state.
- * Only the env name (or the ambient object's own name) is hashed for debt identity.
- */
-export function createEnvAccessInspector({ compiler: c, inspector }: { compiler: typeof ts; inspector: HardwiringInspector }, _options: Record<string, never> = {}) {
+function createEnvAccessSyntax({ compiler: c, inspector }: { compiler: typeof ts; inspector: HardwiringInspector }) {
   function isImportMetaEnv({ node }: { node: ts.Node }): boolean {
     return c.isPropertyAccessExpression(node) && node.name.text === 'env' &&
       c.isMetaProperty(node.expression) && node.expression.keywordToken === c.SyntaxKind.ImportKeyword;
@@ -80,11 +76,6 @@ export function createEnvAccessInspector({ compiler: c, inspector }: { compiler:
     return undefined;
   }
 
-  /** Only the exact expression is a define: `process.env`, `process.env[name]` and other keys stay reads. */
-  function isBuildDefine({ input, owner, key }: { input: EnvAccessSource; owner: AmbientEnv; key: string | undefined }): boolean {
-    return input.buildDefine && owner === 'process.env' && key === 'NODE_ENV';
-  }
-
   /** A literal property name (`A`, `'A'`, `['A']`); a computed expression has no static key. */
   function propertyNameKey({ name }: { name: ts.PropertyName }): string | undefined {
     if (c.isIdentifier(name) || c.isStringLiteralLike(name) || c.isNumericLiteral(name)) return name.text;
@@ -92,6 +83,14 @@ export function createEnvAccessInspector({ compiler: c, inspector }: { compiler:
     return undefined;
   }
 
+  return { ambientEnv, staticKey, entryReads: createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }) };
+}
+
+function createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }: {
+  compiler: typeof ts;
+  staticKey: (required: { node: ts.Node }) => string | undefined;
+  propertyNameKey: (required: { name: ts.PropertyName }) => string | undefined;
+}) {
   /** `process.env.A`, `process.env['A']`, or a computed `process.env[name]`; undefined when the object is not indexed. */
   function memberReads({ node }: { node: ts.Node }): EntryRead[] | undefined {
     const parent = node.parent;
@@ -126,8 +125,21 @@ export function createEnvAccessInspector({ compiler: c, inspector }: { compiler:
 
   /** Forwarding the whole map (`{ env: process.env }`, `{ ...process.env }`) reads no key here; the
    * names its helpers read are inventoried in the entry's declaration instead. */
-  function entryReads({ node }: { node: ts.Node }): EntryRead[] {
+  return function entryReads({ node }: { node: ts.Node }): EntryRead[] {
     return memberReads({ node }) ?? [...bindingReads({ node }), ...assignmentReads({ node })];
+  };
+}
+
+/** Bind the installed compiler and the hardwiring inspector whose helpers these rules reuse.
+ * Inspection is one O(n) walk over the file's AST nodes; no I/O, no module state.
+ * Only the env name (or the ambient object's own name) is hashed for debt identity.
+ */
+export function createEnvAccessInspector({ compiler: c, inspector }: { compiler: typeof ts; inspector: HardwiringInspector }, _options: Record<string, never> = {}) {
+  const { ambientEnv, staticKey, entryReads } = createEnvAccessSyntax({ compiler: c, inspector });
+
+  /** Only the exact expression is a define: `process.env`, `process.env[name]` and other keys stay reads. */
+  function isBuildDefine({ input, owner, key }: { input: EnvAccessSource; owner: AmbientEnv; key: string | undefined }): boolean {
+    return input.buildDefine && owner === 'process.env' && key === 'NODE_ENV';
   }
 
   /** HW13: every key a process entry takes from the ambient object must be declared for that entry. */
