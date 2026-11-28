@@ -1,4 +1,4 @@
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, type DerivedRiskByToolId, type ToolHandler, type ToolExecutionOptions, type ToolMetadataById, type ToolRegistration , type AgentToolSideEffect } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, type ToolHandler, type ToolExecutionOptions, type ToolMetadataById, type ToolRegistration , type AgentToolSideEffect } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { DevRestartPort } from "@jini-ai/core/contracts/site/dev-supervisor-dev-restart";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
