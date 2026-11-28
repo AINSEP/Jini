@@ -33,7 +33,7 @@ export type IsInstallApiError = (error: unknown) => error is InstallApiError;
 
 function errorKey({ error, fallback, isApiError }: { error: unknown; fallback: string; isApiError: IsInstallApiError }, _optional = {}): string {
   if (!isApiError(error)) return fallback;
-  return (error.code ? ERROR_CODE_KEYS[error.code] : undefined) ?? ERROR_STATUS_KEYS[error.status] ?? fallback;
+  return (error.code && Object.hasOwn(ERROR_CODE_KEYS, error.code) ? ERROR_CODE_KEYS[error.code] : undefined) ?? ERROR_STATUS_KEYS[error.status] ?? fallback;
 }
 
 /** The sentence key for a failed preview or install: the error's own when it has one, else a generic one. */
