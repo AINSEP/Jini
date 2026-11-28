@@ -208,13 +208,8 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
   const onInteractiveSourceError = useCallback((_error?: Error) => {
     setError(boundT("Can't edit this source visually. Use HTML."));
   }, [boundT]);
-  // The edit the unchanged-Save preflight just flushed. Its `save()` runs from the same render, whose
-  // `html` predates that flush, and the second flush has nothing new, so it hands this over once.
-  const preflushedHtmlRef = useRef<string | undefined>(undefined);
   const flushInteractiveSafely = useCallback(async () => {
-    const preflushed = preflushedHtmlRef.current;
-    preflushedHtmlRef.current = undefined;
-    try { return { ok: true as const, html: (await flushInteractiveEdits()) ?? preflushed }; }
+    try { return { ok: true as const, html: await flushInteractiveEdits() }; }
     catch { onInteractiveSourceError(); return { ok: false as const }; }
   }, [flushInteractiveEdits, onInteractiveSourceError]);
   // Save with no visible change still checks an open Interactive text session first — see

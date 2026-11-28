@@ -22,10 +22,31 @@ const within = (p: Promise<unknown>, ms: number) => Promise.race([p, new Promise
 const quiet = (fn: () => void) => { try { fn(); } catch { /* a broken plugin or listener never blocks consent */ } };
 const durableEvidence = (evidence?: Evidence) => evidence?.mode === 'durable' ? evidence : null;
 
-type ConsentRuntimeContext = { doc: Document; ports: ClientPorts; anonymous: boolean };
-type ConsentAdapterContext = ConsentRuntimeContext & { getState: () => ConsentState };
+/** @example createCookieConsent({ config, ports: browserPorts({ win: window }) }, { evidence: { mode: 'local' } }) */
+export function createCookieConsent({ config, ports }: { config: ClientConfig; ports: ClientPorts }, options: ClientOptions = {}): JiniConsentApi {
+  const { doc } = ports;
+  const plugins = options.plugins ?? createPluginRegistry({}, { slots: [ADAPTER_SLOT] });
+  const durable = durableEvidence(options.evidence);
+  const slots = new Map<string, Slot>();
+  const listeners = new Set<(s: ConsentState) => void>();
+  const ran = new Set<Optional>();                                    // categories whose raw inert tags executed
+  const anonymous = config.banner === 'off';
+  const maxAgeMs = (config.maxAgeDays ?? 180) * DAY_MS;
+  const region = regionFrom({ configured: config.regionMode, hint: anonymous ? null : readCookie({ doc, name: REGION_COOKIE }) });
+  const fromCookie = () => anonymous ? null : parseStored({ raw: readCookie({ doc, name: CONSENT_COOKIE }) });
+  let stored = fromCookie();
+  let cookiePersisted = true;
+  let state = compute();
 
-function createAdapterRuns({ doc, ports, anonymous, getState }: ConsentAdapterContext) {
+  function compute(): ConsentState {
+    return effective({ stored, policy: config.policy, region, gpc: ports.gpc(), nowMs: ports.now() }, { maxAgeMs, durable: !!durable, anonymous });
+  }
+  function persist(): void {
+    const value = JSON.stringify(stored);
+    writeCookie({ doc, name: CONSENT_COOKIE, value, maxAgeS: maxAgeMs / 1000 }, { domain: config.cookieDomain });
+    cookiePersisted = readCookie({ doc, name: CONSENT_COOKIE }) === value;
+  }
+
   /** Off-mode adapters load for identity cleanup even at none; only permitted levels grant.
    * Abort is checked after the import and handed to grant(), so a withdrawal during either wait wins. */
   function start(slot: Slot): void {
@@ -33,9 +54,9 @@ function createAdapterRuns({ doc, ports, anonymous, getState }: ConsentAdapterCo
     const ctl = new AbortController();
     const load = Promise.resolve(slot.adapter ?? ports.importModule((slot.entry as LazyAdapter).src).then(m => (slot.adapter = m.default)));
     const result = load.then(adapter => {
-      quiet(() => adapter.onState?.({ state: getState(), purge: purgeStorage }));
-      if (ctl.signal.aborted || anonymous && getState().analyticsLevel === 'none') return null;                              // withdrawn first: nothing ran
-      return Promise.resolve().then(() => adapter.grant({ config: slot.entry.config ?? adapter.config, state: getState(), signal: ctl.signal, purge: purgeStorage }))
+      quiet(() => adapter.onState?.({ state, purge: purgeStorage }));
+      if (ctl.signal.aborted || anonymous && state.analyticsLevel === 'none') return null;                              // withdrawn first: nothing ran
+      return Promise.resolve().then(() => adapter.grant({ config: slot.entry.config ?? adapter.config, state, signal: ctl.signal, purge: purgeStorage }))
         .then((r = {}) => r, () => ({}));                            // a grant that threw may have run code
     }, () => null);                                                     // import failed: nothing ran
     slot.run = { ctl, result };
@@ -53,15 +74,6 @@ function createAdapterRuns({ doc, ports, anonymous, getState }: ConsentAdapterCo
     if (!anonymous && slot.generation === generation) purgeStorage({ doc, storage: slot.adapter?.storage ?? slot.entry.storage });
     return !clean;
   }
-
-  return { start, stop };
-}
-
-function createConsentAdapters({ doc, ports, anonymous, getState }: ConsentAdapterContext) {
-  const slots = new Map<string, Slot>();
-  const ran = new Set<Optional>(); // categories whose raw inert tags executed
-  const { start, stop } = createAdapterRuns({ doc, ports, anonymous, getState });
-
   function reconcile(next: ConsentState): void {
     const stops: Promise<boolean>[] = [];
     for (const slot of slots.values()) {
@@ -75,14 +87,52 @@ function createConsentAdapters({ doc, ports, anonymous, getState }: ConsentAdapt
     const rawRevoked = OPTIONAL.some(c => ran.has(c) && !next.allowed[c]);
     void Promise.all(stops).then(dirty => { if (rawRevoked || dirty.includes(true)) ports.reload(); });
   }
+  function apply(): ConsentState {
+    const next = (state = compute());
+    const html = doc.documentElement;
+    html.dataset.consent = next.status;
+    html.dataset.consentRegion = next.region;
+    html.toggleAttribute('data-consent-gpc', next.gpc);
+    reconcile(next);                                                    // stops start before any listener runs
+    listeners.forEach(fn => quiet(() => fn(next)));
+    doc.dispatchEvent(new CustomEvent(STATE_EVENT, { detail: next }));
+    return next;
+  }
+
+  async function confirm(choice: StoredChoice, previousId?: string): Promise<void> {
+    if (!durable) return;
+    const body = JSON.stringify({ policy: choice.p, choices: choice.c, action: choice.a, gpc: ports.gpc(), previousId });
+    const res = await ports.fetch(durable.endpoint, { method: 'POST', credentials: 'same-origin', keepalive: true,
+      headers: { 'content-type': 'application/json' }, body }).catch(() => null);
+    const out = res?.ok ? ((await res.json().catch(() => null)) as { id?: unknown } | null) : null;
+    // Superseded in this tab, or another tab wrote a newer choice (adopt it): the late receipt is ignored.
+    if (stored !== choice || adopt()) return;
+    if (typeof out?.id !== 'string' || !RECEIPT_ID.test(out.id)) return; // failed: q stays, retried at the next boot
+    // Keep the choice intact, replacing its pending marker with the confirmed receipt.
+    stored = { ...choice, r: out.id };
+    delete stored.q;
+    persist();
+    apply();                                                            // the receipt is what lets durable grants run
+  }
+
+  async function set({ action }: { action: ConsentAction }, { choices: picked = {} }: { choices?: Partial<Flags> } = {}): Promise<ConsentState> {
+    if (anonymous) return apply();
+    const previousId = stored?.r;
+    stored = { v: 1, p: config.policy, c: choicesFor({ action, picked }), t: ports.now(), a: action, ...(durable ? { q: 1 as const } : {}) };
+    persist();
+    const now = apply();                                                // denial is live here, before any network
+    const sent = confirm(stored, previousId);
+    if (durable && waiting({ state: now })) await within(sent, durable.waitMs ?? 1500);
+    return state;
+  }
 
   function addSlot(entry: AdapterContribution): void {
     if (anonymous && (!entry.supportsAnonymous || entry.category !== 'analytics')) return;
     const slot: Slot = { entry, generation: 0, adapter: typeof (entry as ConsentAdapter).grant === 'function' ? entry as ConsentAdapter : undefined };
     slots.set(entry.id, slot);
-    if (anonymous || getState().allowed[entry.category]) start(slot);
+    if (anonymous || state.allowed[entry.category]) start(slot);
     else purgeStorage({ doc, storage: entry.storage });                     // leftovers of an expired or withdrawn choice
-    quiet(() => slot.adapter?.onState?.({ state: getState(), purge: purgeStorage }));                    // lazy adapters get state once loaded
+    quiet(() => slot.adapter?.onState?.({ state, purge: purgeStorage }));                    // lazy adapters get state once loaded
   }
   function syncSlots(items: readonly Contribution[]): void {
     const ids = new Set(items.map(i => i.id));
@@ -93,28 +143,6 @@ function createConsentAdapters({ doc, ports, anonymous, getState }: ConsentAdapt
     }
     for (const item of items as readonly AdapterContribution[]) if (!slots.has(item.id)) addSlot(item);
   }
-
-  return { reconcile, syncSlots };
-}
-
-function createConsentChoiceState({ doc, ports, anonymous, config, durable, apply }: ConsentRuntimeContext & {
-  config: ClientConfig; durable: ReturnType<typeof durableEvidence>; apply: () => ConsentState;
-}) {
-  const maxAgeMs = (config.maxAgeDays ?? 180) * DAY_MS;
-  const region = regionFrom({ configured: config.regionMode, hint: anonymous ? null : readCookie({ doc, name: REGION_COOKIE }) });
-  const fromCookie = () => anonymous ? null : parseStored({ raw: readCookie({ doc, name: CONSENT_COOKIE }) });
-  let stored = fromCookie();
-  let cookiePersisted = true;
-
-  function compute(): ConsentState {
-    return effective({ stored, policy: config.policy, region, gpc: ports.gpc(), nowMs: ports.now() }, { maxAgeMs, durable: !!durable, anonymous });
-  }
-  function persist(): void {
-    const value = JSON.stringify(stored);
-    writeCookie({ doc, name: CONSENT_COOKIE, value, maxAgeS: maxAgeMs / 1000 }, { domain: config.cookieDomain });
-    cookiePersisted = readCookie({ doc, name: CONSENT_COOKIE }) === value;
-  }
-
   /** Another tab chose: adopt its cookie exactly as a page load would. Page-visible events only, no polling.
    * Returns true when the cookie held a different choice. */
   function adopt(): boolean {
@@ -127,94 +155,21 @@ function createConsentChoiceState({ doc, ports, anonymous, config, durable, appl
     return true;
   }
 
-  function write(choice: StoredChoice): void {
-    stored = choice;
-    persist();
-  }
-
-  return { compute, adopt, write, read: () => stored };
-}
-
-function createConsentActions({ ports, anonymous, getState, config, durable, apply, choices }: {
-  ports: ClientPorts; anonymous: boolean; getState: () => ConsentState; config: ClientConfig;
-  durable: ReturnType<typeof durableEvidence>; apply: () => ConsentState;
-  choices: ReturnType<typeof createConsentChoiceState>;
-}) {
-  async function confirm(choice: StoredChoice, previousId?: string): Promise<void> {
-    if (!durable) return;
-    const body = JSON.stringify({ policy: choice.p, choices: choice.c, action: choice.a, gpc: ports.gpc(), previousId });
-    const res = await ports.fetch(durable.endpoint, { method: 'POST', credentials: 'same-origin', keepalive: true,
-      headers: { 'content-type': 'application/json' }, body }).catch(() => null);
-    const out = res?.ok ? ((await res.json().catch(() => null)) as { id?: unknown } | null) : null;
-    // Superseded in this tab, or another tab wrote a newer choice (adopt it): the late receipt is ignored.
-    if (choices.read() !== choice || choices.adopt()) return;
-    if (typeof out?.id !== 'string' || !RECEIPT_ID.test(out.id)) return; // failed: q stays, retried at the next boot
-    // Keep the choice intact, replacing its pending marker with the confirmed receipt.
-    const confirmed = { ...choice, r: out.id };
-    delete confirmed.q;
-    choices.write(confirmed);
-    apply();                                                            // the receipt is what lets durable grants run
-  }
-
-  async function set({ action }: { action: ConsentAction }, { choices: picked = {} }: { choices?: Partial<Flags> } = {}): Promise<ConsentState> {
-    if (anonymous) return apply();
-    const previousId = choices.read()?.r;
-    choices.write({ v: 1, p: config.policy, c: choicesFor({ action, picked }), t: ports.now(), a: action, ...(durable ? { q: 1 as const } : {}) });
-    const now = apply();                                                // denial is live here, before any network
-    // A listener can replace the choice during apply(), so read the current one before confirming.
-    const sent = confirm(choices.read()!, previousId);
-    if (durable && waiting({ state: now })) await within(sent, durable.waitMs ?? 1500);
-    return getState();
-  }
-
-  function retryReceipt(): void {
-    const stored = choices.read();
-    if (stored?.q && stored.p === config.policy) void confirm(stored); // durable retry of an earlier failed receipt
-  }
-
-  return { set, retryReceipt };
-}
-
-/** @example createCookieConsent({ config, ports: browserPorts({ win: window }) }, { evidence: { mode: 'local' } }) */
-export function createCookieConsent({ config, ports }: { config: ClientConfig; ports: ClientPorts }, options: ClientOptions = {}): JiniConsentApi {
-  const { doc } = ports;
-  const plugins = options.plugins ?? createPluginRegistry({}, { slots: [ADAPTER_SLOT] });
-  const durable = durableEvidence(options.evidence);
-  const listeners = new Set<(s: ConsentState) => void>();
-  const anonymous = config.banner === 'off';
-  const choices = createConsentChoiceState({ doc, ports, anonymous, config, durable, apply });
-  let state = choices.compute();
-  const getState = () => state;
-  const adapters = createConsentAdapters({ doc, ports, anonymous, getState });
-  const actions = createConsentActions({ ports, anonymous, getState, config, durable, apply, choices });
-
-  function apply(): ConsentState {
-    const next = (state = choices.compute());
-    const html = doc.documentElement;
-    html.dataset.consent = next.status;
-    html.dataset.consentRegion = next.region;
-    html.toggleAttribute('data-consent-gpc', next.gpc);
-    adapters.reconcile(next);                                                    // stops start before any listener runs
-    listeners.forEach(fn => quiet(() => fn(next)));
-    doc.dispatchEvent(new CustomEvent(STATE_EVENT, { detail: next }));
-    return next;
-  }
-
   const api: JiniConsentApi = {
-    contract: 1, plugins, set: actions.set,
+    contract: 1, plugins, set,
     get: () => state,
     allows: ({ consent }) => allows({ state, consent }),
     subscribe: ({ listener }) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     open: () => { doc.dispatchEvent(new CustomEvent(OPEN_EVENT)); },
     setOpen: ({ open }) => { doc.documentElement.toggleAttribute('data-consent-open', open); },
   };
-  plugins.subscribe({ kind: ADAPTER_KIND, listener: adapters.syncSlots });
-  adapters.syncSlots(plugins.list({ kind: ADAPTER_KIND }));                     // registered before this client existed
+  plugins.subscribe({ kind: ADAPTER_KIND, listener: syncSlots });
+  syncSlots(plugins.list({ kind: ADAPTER_KIND }));                     // registered before this client existed
   config.plugins?.forEach(item => plugins.registerPlugin(item, { source: 'page' }));
   apply();
-  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') choices.adopt(); });
-  doc.defaultView?.addEventListener('pageshow', choices.adopt);
-  actions.retryReceipt();
+  doc.addEventListener('visibilitychange', () => { if (doc.visibilityState === 'visible') adopt(); });
+  doc.defaultView?.addEventListener('pageshow', adopt);
+  if (stored?.q && stored.p === config.policy) void confirm(stored);   // durable retry of an earlier failed receipt
   return api;
 }
 
