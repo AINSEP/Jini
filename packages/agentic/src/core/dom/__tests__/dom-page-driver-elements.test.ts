@@ -117,6 +117,12 @@ describe('click across the activatable elements', () => {
     expect((root.querySelector('input') as HTMLInputElement).checked).toBe(true);
   });
 
+  it('fills the one labelled control in a wrapper that also holds a label with no control', async () => {
+    mount('<div data-agent-element="target"><label>Orphan caption</label><label>Name <input type="text" /></label></div>');
+    await makeDriver().fill({ handle: 'target', text: 'Ada' });
+    expect((root.querySelector('input') as HTMLInputElement).value).toBe('Ada');
+  });
+
   it('toggles a <details> through its <summary>', async () => {
     // Clicking the <details> element itself dispatches an event the platform ignores, so the
     // disclosure would never open while the caller was told the click landed.
@@ -468,6 +474,26 @@ describe('TAG-A: inactive or disabled controls never receive effects', () => {
     expect(background).not.toHaveBeenCalled(); expect(modal).toHaveBeenCalledOnce();
     root.querySelector('[role="dialog"]')!.setAttribute('hidden', '');
     await makeDriver().click({ handle: 'background' }); expect(background).toHaveBeenCalledOnce();
+  });
+
+  it('in a browser whose CSS.supports reports no :modal support, guards with aria-modal dialogs alone', async () => {
+    // jsdom ships no window.CSS; this minimal stand-in plays a browser that has CSS.supports but
+    // predates the :modal selector. jsdom itself rejects ':modal', so querying it would throw.
+    const view = document.defaultView!;
+    const asked: string[] = [];
+    Object.defineProperty(view, 'CSS', { configurable: true, value: { supports: (condition: string) => { asked.push(condition); return false; } } });
+    try {
+      mount('<button data-agent-element="background">Background</button><div role="dialog" aria-modal="true"><button data-agent-element="modal">Confirm</button></div>');
+      const background = vi.fn(); const modal = vi.fn();
+      root.querySelector('[data-agent-element="background"]')!.addEventListener('click', background);
+      root.querySelector('[data-agent-element="modal"]')!.addEventListener('click', modal);
+      await expect(makeDriver().click({ handle: 'background' })).rejects.toThrow('"background" is behind the active modal');
+      await makeDriver().click({ handle: 'modal' });
+      expect(background).not.toHaveBeenCalled(); expect(modal).toHaveBeenCalledOnce();
+      expect(asked).toEqual(['selector(:modal)', 'selector(:modal)']);
+    } finally {
+      Reflect.deleteProperty(view, 'CSS');
+    }
   });
 
   it('rechecks eligibility immediately before an effect when a target becomes inactive', async () => {

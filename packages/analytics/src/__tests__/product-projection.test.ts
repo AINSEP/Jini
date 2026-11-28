@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { freezeProductEventCatalog, projectDeclaredProductEvent } from '../product/index.js';
+import { freezeProductEventCatalog, projectDeclaredProductEvent, type ProductEventCatalog } from '../product/index.js';
 
 const INSTALL = '00000000-0000-4000-8000-000000000001';
 const catalog = freezeProductEventCatalog({ catalog: {
@@ -42,6 +42,15 @@ describe('projectDeclaredProductEvent', () => {
     expect(projectDeclaredProductEvent({ catalog, installationId: INSTALL, event: { name: 'media_uploaded', userId: 'u', properties: { sizeKb: Number.POSITIVE_INFINITY } } })).toBeUndefined();
   });
 
+  it('preserves explicitly supplied false and zero but does not coerce a numeric string', () => {
+    const upload = { name: 'upload_result', userId: 'ignored' };
+    const mixedCatalog = freezeProductEventCatalog({ catalog: { upload_result: { sizeKb: 'number', cached: 'boolean' } } });
+    expect(projectDeclaredProductEvent({ catalog: mixedCatalog, installationId: INSTALL, event: { ...upload, properties: { sizeKb: 0, cached: false } } }))
+      .toEqual({ name: 'upload_result', userId: INSTALL, properties: { sizeKb: 0, cached: false } });
+    expect(projectDeclaredProductEvent({ catalog: mixedCatalog, installationId: INSTALL, event: { ...upload, properties: { sizeKb: '0', cached: false } } }))
+      .toBeUndefined();
+  });
+
   it('returns empty properties for a declared event without caller properties', () => {
     expect(projectDeclaredProductEvent({ catalog, installationId: INSTALL, event: { name: 'empty_event', userId: 'u', properties: { anything: 'x' } } }))
       .toEqual({ name: 'empty_event', userId: INSTALL, properties: {} });
@@ -57,5 +66,11 @@ describe('projectDeclaredProductEvent', () => {
   it('drops every event without an installation id', () => {
     expect(projectDeclaredProductEvent({ catalog, installationId: null, event: { name: 'app_started', userId: 'u' } })).toBeUndefined();
     expect(projectDeclaredProductEvent({ catalog, installationId: '', event: { name: 'app_started', userId: 'u' } })).toBeUndefined();
+  });
+
+  it('refuses a host-loaded catalog that names an event without declaring its rules', () => {
+    const loaded = JSON.parse('{"app_started":null}') as ProductEventCatalog;
+    expect(() => projectDeclaredProductEvent({ catalog: loaded, installationId: INSTALL, event: { name: 'app_started', userId: 'u' } }))
+      .toThrow(new Error('product event app_started has no declared rules'));
   });
 });
