@@ -1,5 +1,6 @@
 import { executeMigrateForward } from "../../recovery/migrate-forward-execute.js";
 import assert from 'node:assert/strict';
+import { humanConfirmedHandler } from '@jini-ai/core';
 import { test } from 'vitest';
 import { createDatabaseReadTools, getDatabaseAgentToolCatalog, defaultDbMessages } from '../../tools/index.js';
 import { buildDatabaseRegistrations, type DatabaseToolDeps } from '../tool-registrations.js';
@@ -16,14 +17,14 @@ function fixture(confirmed: boolean, costClass = 'cheap') {
     gatewayConfirm: async (input: unknown) => { confirmedAs.push(input); order.push('confirm'); return { confirmationToken: 'token' }; },
     gatewayExecute: async (input: unknown) => { assert.equal(locked, true); executedAs.push(input); order.push('restore-point', 'execute'); return { migrated: true }; },
     operationLock: { acquireOperationLock: async () => { order.push('lock'); locked = true; return { ok: true, value: { siteId: 'ws', operationKind: 'migration', acquiredAt: 'now' } }; }, releaseOperationLock: async () => { order.push('unlock'); locked = false; } },
-    humanConfirmedToolHandler: (_surfaces: unknown, steps: { prepare(input: { ctx: unknown }): Promise<unknown>; run(input: { ctx: unknown; prepared: unknown; confirmer: { id: string; kind: 'user' } }): Promise<unknown> }) => async (ctx: unknown) => {
-      const prepared = await steps.prepare({ ctx });
-      if (!confirmed) return { migrated: false };
-      return steps.run({ ctx, prepared, confirmer: { id: 'human', kind: 'user' } });
-    },
+    humanConfirmedToolHandler: (_surfaces: unknown, steps: Pick<Parameters<typeof humanConfirmedHandler>[0], 'prepare' | 'run'>) => humanConfirmedHandler({
+      prepare: steps.prepare,
+      askHuman: async () => (confirmed ? { confirmed: true } : { confirmed: false, result: { migrated: false } }),
+      run: steps.run,
+    }),
   } as unknown as DatabaseToolDeps;
   const tool = buildDatabaseRegistrations(deps).find(tool => tool.descriptor.id === 'database_execute_migrate_forward')!;
-  const call = () => tool.handler({ executionId: 'exec', principal: { id: 'agent' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal });
+  const call = () => tool.handler({ executionId: 'exec', principal: { id: 'human' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal });
   return { call, order, confirmedAs, executedAs };
 }
 
@@ -40,6 +41,7 @@ test('confirmation belongs to the human and execution to the agent inside the op
   assert.equal((f.confirmedAs[0] as { principalId: string }).principalId, 'human');
   assert.equal((f.confirmedAs[0] as { principalKind: string }).principalKind, 'user');
   assert.equal((f.executedAs[0] as { confirmationToken: string }).confirmationToken, 'token');
-  assert.equal((f.executedAs[0] as { principalId: string }).principalId, 'agent');
+  assert.equal((f.executedAs[0] as { principalId: string }).principalId, 'human');
+  assert.equal((f.executedAs[0] as { principalKind: string }).principalKind, 'agent');
   assert.deepEqual(f.order, ['plan', 'confirm', 'lock', 'restore-point', 'execute', 'unlock']);
 });
