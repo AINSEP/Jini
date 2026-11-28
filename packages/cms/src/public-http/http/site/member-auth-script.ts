@@ -127,6 +127,19 @@ export function memberAuthStyle({ names: n }: NamesArgs, _optional: NoOptions = 
     `.${n.authClass} .${n.signoutClass}{margin:32px 0 0;padding-top:24px;border-top:1px solid var(--border,#d1d5db);}` +
     // A 6-digit code needs a short box, not the full form width.
     `:where(.${n.authClass} input[autocomplete="one-time-code"]){max-width:12rem;letter-spacing:0.15em;font-variant-numeric:tabular-nums;}` +
+    memberIdentityStyle({ names: n }) +
+    // Mode-aware fallbacks for themes with no --danger/--success, same values and contrast reasoning
+    // as FORM_BASELINE_STYLE's private pair. Scoped, not :where(): a theme's bare `p{color:…}` would
+    // otherwise turn errors grey.
+    `:root{${n.dangerFallbackProp}:#f87171;${n.successFallbackProp}:#4ade80;}` +
+    `:root[data-theme="light"]{${n.dangerFallbackProp}:#b91c1c;${n.successFallbackProp}:#166534;}` +
+    `.${n.authClass} [data-member-error]{color:var(--danger,var(${n.dangerFallbackProp}));font-weight:600;font-size:0.9rem;}` +
+    `.${n.authClass} [data-member-ok]{color:var(--success,var(${n.successFallbackProp}));font-weight:600;font-size:0.9rem;}`);
+}
+
+/** Provider buttons, connected identities and the responsive account link. */
+function memberIdentityStyle({ names: n }: NamesArgs): string {
+  return (
     // Login providers: content-width buttons, then a quiet "or use your email" rule before the form.
     ":where([data-member-providers][hidden],[data-member-identities][hidden],[data-member-oidc-error][hidden]){display:none!important;}" +
     `:where(.${n.providerListClass}){display:flex;flex-direction:column;align-items:flex-start;gap:10px;}` +
@@ -148,14 +161,7 @@ export function memberAuthStyle({ names: n }: NamesArgs, _optional: NoOptions = 
     // the link reads "Account" there and Sign out lives on /account.
     `:where(.${n.accountShortClass}){display:none;}` +
     `@media (max-width:600px){[data-member-account] .${n.accountEmailClass}{display:none;}` +
-    `[data-member-account] .${n.accountShortClass}{display:inline;}button[data-member-nav-sign-out]{display:none;}}` +
-    // Mode-aware fallbacks for themes with no --danger/--success, same values and contrast reasoning
-    // as FORM_BASELINE_STYLE's private pair. Scoped, not :where(): a theme's bare `p{color:…}` would
-    // otherwise turn errors grey.
-    `:root{${n.dangerFallbackProp}:#f87171;${n.successFallbackProp}:#4ade80;}` +
-    `:root[data-theme="light"]{${n.dangerFallbackProp}:#b91c1c;${n.successFallbackProp}:#166534;}` +
-    `.${n.authClass} [data-member-error]{color:var(--danger,var(${n.dangerFallbackProp}));font-weight:600;font-size:0.9rem;}` +
-    `.${n.authClass} [data-member-ok]{color:var(--success,var(${n.successFallbackProp}));font-weight:600;font-size:0.9rem;}`);
+    `[data-member-account] .${n.accountShortClass}{display:inline;}button[data-member-nav-sign-out]{display:none;}}`);
 }
 
 /**

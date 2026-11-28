@@ -30,6 +30,14 @@ export function zipParserRefusal({ error, uploadLimitText }: { error: unknown; u
     : { status: 400, code: 'PLUGIN_ARCHIVE_INVALID', error: 'ZIP upload could not be read.' };
 }
 
+function readInstallIntent({ options, route }: { options: InstallOptions; route: InstallRoute }): { kind: 'preview' } | { kind: 'apply'; expectedDigest: string } | undefined {
+  if (!validReplacement({ replacement: options.replace, zip: route.zip })) return undefined;
+  const expectedDigest = options.expectedDigest;
+  if (route.preview) return { kind: 'preview' };
+  if (typeof expectedDigest === 'string' && REVIEWED_DIGEST.test(expectedDigest)) return { kind: 'apply', expectedDigest };
+  return undefined;
+}
+
 /** Validates the options, then reads the ZIP upload or folder source into the installer's input. */
 async function readInstallInput({ body, query, route, readZipUpload }: {
   body: unknown; query: Record<string, unknown>; route: InstallRoute;
@@ -38,12 +46,9 @@ async function readInstallInput({ body, query, route, readZipUpload }: {
   // ZIP options ride the query string; folder options are the JSON body.
   const options = (route.zip ? query : body) as InstallOptions | undefined;
   // `!options` is a wiring guard: `req.body` is undefined when the route is mounted without the host JSON parser.
-  if (!options || !validReplacement({ replacement: options.replace, zip: route.zip })) return { ok: false, refusal: OPTIONS_INVALID };
-  const expectedDigest = options.expectedDigest;
-  let digest: { kind: 'preview' } | { kind: 'apply'; expectedDigest: string };
-  if (route.preview) digest = { kind: 'preview' };
-  else if (typeof expectedDigest === 'string' && REVIEWED_DIGEST.test(expectedDigest)) digest = { kind: 'apply', expectedDigest };
-  else return { ok: false, refusal: OPTIONS_INVALID };
+  if (!options) return { ok: false, refusal: OPTIONS_INVALID };
+  const digest = readInstallIntent({ options, route });
+  if (!digest) return { ok: false, refusal: OPTIONS_INVALID };
   const source = route.zip ? await readZipUpload!({}) : readFolderSource({ source: options.source });
   if (!source.ok) return source;
   const input: PluginInstallInput = 'archive' in source ? { archive: source.archive, replace: options.replace === true || options.replace === 'true' } : { sourceDir: source.sourceDir, replace: options.replace === true || options.replace === 'true' };

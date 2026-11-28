@@ -138,6 +138,11 @@ export async function writeAssetFiles<Theme extends AssetTheme>({ deps, ctx, pre
     }
     return { written: files.map(({ path }) => path), skipped, media };
   }
+  return writeThemeFiles({ deps, destination, files, skipped });
+}
+
+/** A theme batch reloads its theme once, after all writes have succeeded. */
+function writeThemeFiles<Theme extends AssetTheme>({ deps, destination, files, skipped }: { deps: AssetDestinationDeps<Theme>; destination: AssetDestination; files: AssetFile<Buffer>[]; skipped: string[] }): AssetWriteResult {
   const themeId = destination.kind === "theme" ? destination.themeId : undefined;
   if (themeId === undefined) throw new ToolInputError({ message: "Theme asset destination has no theme ID" });
   const theme = deps.theme.findTheme({ themeId }, {});

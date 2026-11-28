@@ -70,13 +70,7 @@ const WIDGET_IR_RENDERERS: Partial<Record<string, (required: { ir: WidgetRenderI
   "recent-entries": ({ ir }) => renderWidgetRecentEntries({ ir, host: widgetHost.entries }),
   "entry-summary": ({ ir }) => renderWidgetEntrySummary({ props: ir.props, host: widgetHost.entries }),
   menu: ({ ir }) => renderWidgetMenu({ props: ir.props }),
-  "taxonomy-list": ({ ir }) => renderHtmlTaxonomy({
-    attributes: taxonomyAttributes,
-    id: str({ value: ir.props.id }), name: str({ value: ir.props.name }), hierarchical: ir.props.hierarchical === true,
-    terms: (Array.isArray(ir.props.terms) ? ir.props.terms : []).filter(isObject).map((term) => ({
-      id: str({ value: term.id }), name: str({ value: term.name }), parentId: typeof term.parentId === "string" ? term.parentId : null,
-    })),
-  }),
+  "taxonomy-list": ({ ir }) => renderTaxonomyWidget({ ir, taxonomyAttributes }),
   "contact-form": ({ ir }) => renderWidgetContactForm({ props: ir.props, host: widgetHost.contactForm }),
   "media-image": ({ ir }) => renderWidgetMediaImage({ props: ir.props, host: widgetHost.media }),
   "gallery": ({ ir }) => renderMediaWidget({ ir, docRendering: WIDGET_DOC_RENDERING, host: widgetHost.media }),
@@ -121,4 +115,17 @@ function renderWidgetRegion(
 }
 
 return { renderDocNode, renderDocBodyAsPageHtml, renderWidgetIr, renderWidgetRegion };
+}
+
+function renderTaxonomyWidget({ ir, taxonomyAttributes }: {
+  ir: WidgetRenderIR;
+  taxonomyAttributes: Parameters<typeof renderHtmlTaxonomy>[0]["attributes"];
+}): string {
+  return renderHtmlTaxonomy({
+    attributes: taxonomyAttributes,
+    id: str({ value: ir.props.id }), name: str({ value: ir.props.name }), hierarchical: ir.props.hierarchical === true,
+    terms: (Array.isArray(ir.props.terms) ? ir.props.terms : []).filter(isObject).map((term) => ({
+      id: str({ value: term.id }), name: str({ value: term.name }), parentId: typeof term.parentId === "string" ? term.parentId : null,
+    })),
+  });
 }

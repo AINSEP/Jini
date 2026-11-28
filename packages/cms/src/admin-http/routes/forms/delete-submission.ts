@@ -23,7 +23,7 @@ export const formsDeleteSubmissionRoute = defineJsonRoute<FormsSubmissionInput, 
   {
     method: "delete",
     path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId/submissions/:submissionId",
-    parse: (raw) => ok({ value: { formId: routeParam(raw.params, "formId"), submissionId: routeParam(raw.params, "submissionId") } }),
+    parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }), submissionId: routeParam({ params: raw.params, name: "submissionId" }) } }),
     handle: async ({ input, deps, context, authorize }) => {
       const { formId, submissionId } = input;
       const actorId = formsActorId({ context });

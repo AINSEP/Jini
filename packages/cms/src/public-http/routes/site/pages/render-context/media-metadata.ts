@@ -141,26 +141,7 @@ export async function resolveMediaAssetMetadataForRender({ deps, post }: { deps:
   }
   if (assetIds.size === 0) return new Map();
 
-  const entries = await Promise.all(
-    Array.from(assetIds).map(async (assetId): Promise<readonly [string, PendingMediaAssetMeta] | undefined> => {
-      const record = await deps.findMediaByIdOrSlug({ deps, input: { workspaceId: deps.workspaceId, idOrSlug: assetId } });
-      if (!record || record.status === "trashed") return undefined;
-      // G7-9: the doc-node video/audio renderer reads this resolved WebVTT track off the meta.
-      const captionsTrack = await deps.resolveMediaCaptionsTrack({ deps, input: { workspaceId: deps.workspaceId, captions: record.captions } });
-      return [
-        assetId,
-        {
-          width: record.width,
-          height: record.height,
-          cssClass: record.cssClass,
-          htmlAttributes: record.htmlAttributes,
-          slug: record.slug,
-          sha256: record.source.sha256,
-          ...(captionsTrack ? { captionsTrack } : {}),
-        },
-      ] as const;
-    })
-  );
+  const entries = await Promise.all(Array.from(assetIds).map((assetId) => readPendingMediaAssetMeta({ deps, assetId })));
   const pending = entries.filter((entry): entry is readonly [string, PendingMediaAssetMeta] => entry !== undefined);
   if (pending.length === 0) return new Map();
 
@@ -184,6 +165,29 @@ export async function resolveMediaAssetMetadataForRender({ deps, post }: { deps:
       },
     ])
   );
+}
+
+/** Resolves one live asset and its captions before the shared MIME lookup. */
+async function readPendingMediaAssetMeta({ deps, assetId }: {
+  deps: Parameters<typeof resolveMediaAssetMetadataForRender>[0]["deps"];
+  assetId: string;
+}): Promise<readonly [string, PendingMediaAssetMeta] | undefined> {
+  const record = await deps.findMediaByIdOrSlug({ deps, input: { workspaceId: deps.workspaceId, idOrSlug: assetId } });
+  if (!record || record.status === "trashed") return undefined;
+  // G7-9: the doc-node video/audio renderer reads this resolved WebVTT track off the meta.
+  const captionsTrack = await deps.resolveMediaCaptionsTrack({ deps, input: { workspaceId: deps.workspaceId, captions: record.captions } });
+  return [
+    assetId,
+    {
+      width: record.width,
+      height: record.height,
+      cssClass: record.cssClass,
+      htmlAttributes: record.htmlAttributes,
+      slug: record.slug,
+      sha256: record.source.sha256,
+      ...(captionsTrack ? { captionsTrack } : {}),
+    },
+  ] as const;
 }
 
 /**

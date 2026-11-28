@@ -34,12 +34,16 @@ export async function invokeLivePluginRoute({ workspaceId, snapshot, route, inpu
     const result: PluginRouteResult | void = await route.handler({ pluginId: snapshot.pluginId, sdk: snapshot.sdk, auth: context, body: input.body, params: input.params, query: input.query }, {});
     // A disable/reload while the handler awaited must not emit a retired generation's result.
     if (!ports.isLive({ snapshot }) || !(await ports.isActivated({ pluginId: snapshot.pluginId }))) return { kind: 'not-found', status: 404, body: { code: 'NOT_FOUND' } };
-    if (result === undefined) return { kind: 'result', cacheControl: 'no-store', response: 'empty', status: 204 };
-    return { kind: 'result', cacheControl: 'no-store', response: 'json', status: result.status ?? 200, body: result.body ?? null };
+    return pluginRouteReply({ result });
   } catch (error) {
     ports.reportError({ pluginId: snapshot.pluginId, error }, {});
     return { kind: 'failed', status: 500, body: { code: 'PLUGIN_ROUTE_FAILED' } };
   }
+}
+
+function pluginRouteReply({ result }: { result: PluginRouteResult | void }): PluginHttpReply {
+  if (result === undefined) return { kind: 'result', cacheControl: 'no-store', response: 'empty', status: 204 };
+  return { kind: 'result', cacheControl: 'no-store', response: 'json', status: result.status ?? 200, body: result.body ?? null };
 }
 
 export interface PluginRouteAuthPorts { readonly member: RequestHandler; readonly admin: RequestHandler }

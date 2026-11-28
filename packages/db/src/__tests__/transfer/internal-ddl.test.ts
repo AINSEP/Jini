@@ -19,8 +19,8 @@ function table(overrides: Partial<TransferTable> & { name: string }): TransferTa
 
 describe("quoting", () => {
   it("doubles embedded quotes in identifiers and literals", () => {
-    expect(quoteIdent('a"b')).toBe('"a""b"');
-    expect(quoteLiteral("it's")).toBe("'it''s'");
+    expect(quoteIdent({ name: 'a"b' })).toBe('"a""b"');
+    expect(quoteLiteral({ value: "it's" })).toBe("'it''s'");
     expect(qualified({ schema: 's"x', table: "t" })).toBe('"s""x"."t"');
   });
 });

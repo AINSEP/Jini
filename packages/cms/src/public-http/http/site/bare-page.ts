@@ -84,7 +84,7 @@ export function renderBareEntryDocument(required: RenderBareEntryDocumentRequire
   if (post.bodyFormat === "html") {
     const rawBodyHtml = post.bodyHtml ?? "";
     const resolvedBody = required.renderers.renderHtmlPageBody({ html: rawBodyHtml, resolved: required.pageHtmlEmbeds });
-    return renderBareDocument({ title, body: resolvedBody }, { authoredHtml: rawBodyHtml, ...(required.extraHead === undefined ? {} : { extraHead: required.extraHead }), ...(required.documentAssets === undefined ? {} : { documentAssets: required.documentAssets }) });
+    return renderBareDocument({ title, body: resolvedBody }, { authoredHtml: rawBodyHtml, ...bareDocumentOptions(required) });
   }
   const body = required.renderers.renderDocNode(
     { node: post.bodyJson },
@@ -94,5 +94,12 @@ export function renderBareEntryDocument(required: RenderBareEntryDocumentRequire
       mediaAssetMetadata: required.mediaAssetMetadata ?? EMPTY_MEDIA_ASSET_METADATA,
     },
   );
-  return renderBareDocument({ title, body }, { ...(required.extraHead === undefined ? {} : { extraHead: required.extraHead }), ...(required.documentAssets === undefined ? {} : { documentAssets: required.documentAssets }) });
+  return renderBareDocument({ title, body }, bareDocumentOptions(required));
+}
+
+function bareDocumentOptions(required: RenderBareEntryDocumentRequired): { extraHead?: string; documentAssets?: DocumentAssets } {
+  return {
+    ...(required.extraHead === undefined ? {} : { extraHead: required.extraHead }),
+    ...(required.documentAssets === undefined ? {} : { documentAssets: required.documentAssets }),
+  };
 }

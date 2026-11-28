@@ -79,7 +79,7 @@ export async function importTaxonomy(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   const existing = await deps.taxonomies.findByIdFull({ id: id });
   assertImportVersion({ entity: "taxonomy", id, expectedVersion, existing });
@@ -180,7 +180,7 @@ export async function importTerm(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   const taxonomy = await requireTaxonomy({ taxonomies: deps.taxonomies, taxonomyId });
 

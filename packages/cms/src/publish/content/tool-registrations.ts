@@ -223,22 +223,26 @@ async function connectWithTrust(
       nextStep: plainSentence({ text: grant.nextStep, fallback: "Put this site online once more for the change to take effect." }),
     };
   } catch (err) {
-    if (err instanceof PublishTrustHandshakeError) {
-      return {
-        connected: false,
-        message: plainSentence({ text: err.message, fallback: `${siteLabelFor({ baseUrl: baseUrl })} could not be reached, or it is not a site this can publish to.` }),
-        nextStep: "Check the address and that the site is online, then try connecting again.",
-      };
-    }
-    if (err instanceof routeDeps.PublishTrustConnectError) {
-      return {
-        connected: false,
-        message: "This site's publishing settings could not be saved on this computer.",
-        nextStep: "Check that this project's files can be written to, then try connecting again.",
-      };
-    }
-    throw err;
+    return publishTrustFailure({ err, routeDeps, baseUrl });
   }
+}
+
+function publishTrustFailure({ err, routeDeps, baseUrl }: PublishContentToolRoute & { err: unknown; baseUrl: string }): { connected: false; message: string; nextStep: string } {
+  if (err instanceof PublishTrustHandshakeError) {
+    return {
+      connected: false,
+      message: plainSentence({ text: err.message, fallback: `${siteLabelFor({ baseUrl: baseUrl })} could not be reached, or it is not a site this can publish to.` }),
+      nextStep: "Check the address and that the site is online, then try connecting again.",
+    };
+  }
+  if (err instanceof routeDeps.PublishTrustConnectError) {
+    return {
+      connected: false,
+      message: "This site's publishing settings could not be saved on this computer.",
+      nextStep: "Check that this project's files can be written to, then try connecting again.",
+    };
+  }
+  throw err;
 }
 
     async function planPublishContentPull(routeDeps: PublishContentToolDeps, ctx: Parameters<ToolHandler>[0]) {

@@ -21,7 +21,7 @@ export interface EmailTemplateRenameRouteDeps extends EmailTemplateErrorDeps {
 export const emailTemplateRenameRoute = defineJsonRoute<{ templateId: string; body: Record<string, unknown> }, object, EmailTemplateRenameRouteDeps, EmailTemplateRoutePrincipal>({
   method: "patch",
   path: `${EMAIL_TEMPLATES_BASE}/:templateId`,
-  parse: (raw) => ok({ value: { templateId: emailTemplateIdParam(raw.params), body: emailTemplateBody(raw.body) } }),
+  parse: (raw) => ok({ value: { templateId: emailTemplateIdParam(raw.params), body: emailTemplateBody({ raw: raw.body }) } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeEmailTemplates({ authorize, permission: deps.editHtmlPermission });
     try {

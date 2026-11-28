@@ -66,7 +66,7 @@ export function rejectEmailTemplateError({ err, deps }: { err: unknown; deps: Em
 }
 
 /** The request body as a record; a missing or non-object body reads as `{}` so validation names the field. @complexity O(1). */
-export function emailTemplateBody(raw: unknown): Record<string, unknown> {
+export function emailTemplateBody({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> {
   return raw !== null && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
 }
 

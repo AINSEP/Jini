@@ -3,7 +3,7 @@ import { ToolInputError } from "@jini-ai/core";
 
 import { PublishContentApplyRowError } from "../../publish/transfer/apply-errors.js";
 import { tombstonedAtDestination } from "@jini-ai/cms/publish/content/precheck-reasons";
-import type { createRepoPublishHandler, gatewayDeps, okOrThrow } from "@jini-ai/cms/publish/content/repo-handler";
+import type { createRepoPublishHandler, gatewayDeps, okOrThrow, RepoPublishTypeConfig } from "@jini-ai/cms/publish/content/repo-handler";
 import type { PublishContentContributor } from "@jini-ai/cms/publish/content/type-registry";
 import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports";
 
@@ -24,17 +24,19 @@ import type { registerContentType } from "../index.js";
  *  instantiated with the full product bag, which satisfies this slice, so this file names no other feature. */
 type ContentTypeBag = Pick<CmsPublishPorts, "content-type">;
 
+type ContentTypePublishDeps = {
+  createRepoPublishHandler: typeof createRepoPublishHandler; gatewayDeps: typeof gatewayDeps; okOrThrow: typeof okOrThrow;
+  seededKeys: ReadonlySet<string>; seededKeyRefusal(input: { key: string }): string | null;
+  permission: string; registerContentType: typeof registerContentType;
+};
+
 /**
  * @file `content-type` (a collection's schema) on the publish factory. Addressed by its `key`.
  *
  * `widget` and `widget_area` are seeded per instance, so they never travel. A tombstoned type does
  * not pack, and a tombstoned destination type refuses: tombstone is terminal (INV-06).
  */
-export const contributeContentTypePublish = (required: {
-  createRepoPublishHandler: typeof createRepoPublishHandler; gatewayDeps: typeof gatewayDeps; okOrThrow: typeof okOrThrow;
-  seededKeys: ReadonlySet<string>; seededKeyRefusal(input: { key: string }): string | null;
-  permission: string; registerContentType: typeof registerContentType;
-}, _optional = {}): PublishContentContributor<ContentTypeBag> => {
+export const contributeContentTypePublish = (required: ContentTypePublishDeps, _optional = {}): PublishContentContributor<ContentTypeBag> => {
   const { seededKeys: SEEDED_KEYS, seededKeyRefusal, permission, registerContentType } = required;
   return required.createRepoPublishHandler<ContentTypeRecord, ContentTypeBag["content-type"], ContentTypeBag>({
     entityType: "content-type",
@@ -59,30 +61,36 @@ export const contributeContentTypePublish = (required: {
     },
     validate: async ({ entity, existing }) =>
       seededKeyRefusal({ key: entity.id }) ?? (existing?.status === "tombstone" ? tombstonedAtDestination({ entityType: "content-type", id: entity.id }) : null),
-    write: async ({ ports, deps, workspaceId, id: key, state, existing, principalId: actorId }) => {
-      const seeded = seededKeyRefusal({ key });
-      if (seeded) throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: seeded });
-      const gateway = required.gatewayDeps({ deps, entityType: "content-type" });
-      const outbox = toContentTypeOutbox({ outbox: gateway.outbox, clock: deps.clock, idGen: deps.idGen, workspaceId });
-      // Preserve Jini's content-type scope along with the gateway's publish-type stamp.
-      const writeDeps = { repo: ports.repo, clock: deps.clock, ids: deps.idGen, authorize: adaptLegacyAuthorize({ authorize: gateway.authorize }), indexProvisioner: ports.indexProvisioner, outbox };
-      const label = state.label as string;
-      const fields = state.fields as ContentTypeFieldDef[];
-      let current = existing
-        ? existing
-        : required.okOrThrow({ result: await registerContentType({ deps: writeDeps, input: { workspaceId, actorId, key, label, fields } }) }).contentType;
-      if (existing && (existing.label !== label || JSON.stringify(existing.fields) !== JSON.stringify(fields))) {
-        const input = { workspaceId, actorId, key, label, fields, expectedVersion: existing.version };
-        current = required.okOrThrow({ result: await updateContentTypeFields({ deps: writeDeps, input }) }).contentType;
-      }
-      const status = state.status as ContentTypeStatus;
-      if (current.status !== status) {
-        const input = { workspaceId, actorId, key, expectedVersion: current.version };
-        const transition = status === "deprecated" ? deprecateContentType : reactivateContentType;
-        current = required.okOrThrow({ result: await transition({ deps: writeDeps, input }) }).contentType;
-      }
-      return { version: current.version };
-    },
+    write: createContentTypeWriter({ required, seededKeyRefusal, registerContentType }),
     errors: { conflict: [VersionConflictError, ContentTypeNotFoundError], blocked: [ToolInputError] },
   });
 };
+
+function createContentTypeWriter(
+  { required, seededKeyRefusal, registerContentType }: { required: ContentTypePublishDeps } & Pick<ContentTypePublishDeps, "seededKeyRefusal" | "registerContentType">,
+): RepoPublishTypeConfig<ContentTypeRecord, ContentTypeBag["content-type"], ContentTypeBag>["write"] {
+  return async ({ ports, deps, workspaceId, id: key, state, existing, principalId: actorId }): Promise<{ version: number }> => {
+    const seeded = seededKeyRefusal({ key });
+    if (seeded) throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: seeded });
+    const gateway = required.gatewayDeps({ deps, entityType: "content-type" });
+    const outbox = toContentTypeOutbox({ outbox: gateway.outbox, clock: deps.clock, idGen: deps.idGen, workspaceId });
+    // Preserve Jini's content-type scope along with the gateway's publish-type stamp.
+    const writeDeps = { repo: ports.repo, clock: deps.clock, ids: deps.idGen, authorize: adaptLegacyAuthorize({ authorize: gateway.authorize }), indexProvisioner: ports.indexProvisioner, outbox };
+    const label = state.label as string;
+    const fields = state.fields as ContentTypeFieldDef[];
+    let current = existing
+      ? existing
+      : required.okOrThrow({ result: await registerContentType({ deps: writeDeps, input: { workspaceId, actorId, key, label, fields } }) }).contentType;
+    if (existing && (existing.label !== label || JSON.stringify(existing.fields) !== JSON.stringify(fields))) {
+      const input = { workspaceId, actorId, key, label, fields, expectedVersion: existing.version };
+      current = required.okOrThrow({ result: await updateContentTypeFields({ deps: writeDeps, input }) }).contentType;
+    }
+    const status = state.status as ContentTypeStatus;
+    if (current.status !== status) {
+      const input = { workspaceId, actorId, key, expectedVersion: current.version };
+      const transition = status === "deprecated" ? deprecateContentType : reactivateContentType;
+      current = required.okOrThrow({ result: await transition({ deps: writeDeps, input }) }).contentType;
+    }
+    return { version: current.version };
+  };
+}

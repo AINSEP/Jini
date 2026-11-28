@@ -142,7 +142,7 @@ export type TargetInspection =
 /** Every marker on the server: schema, the site of its newest row, and whether any row names a different site. */
 async function readMarkers(target: PostgresTargetPort, TRANSFER_MARKER_TABLE: string): Promise<{ ok: true; value: { schema: string; copy: TransferCopyInfo | null; mixed: boolean }[] } | { ok: false; error: string }> {
   const listed = await target.query(
-    `SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname = ${quoteLiteral(TRANSFER_MARKER_TABLE)} AND c.relkind = 'r' ORDER BY 1`
+    `SELECT n.nspname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname = ${quoteLiteral({ value: TRANSFER_MARKER_TABLE })} AND c.relkind = 'r' ORDER BY 1`
   );
   if (!listed.ok) return listed;
   const markers = [];
@@ -176,7 +176,7 @@ export async function inspectTarget({ target, site, naming }: { target: Postgres
   if (own !== undefined) return { ...base, schemaState: "ours", schema: own.schema, lastCopy: own.copy };
 
   const candidates = schemaCandidates(site, naming);
-  const existing = await target.query(`SELECT nspname FROM pg_namespace WHERE nspname IN (${candidates.map(quoteLiteral).join(", ")})`);
+  const existing = await target.query(`SELECT nspname FROM pg_namespace WHERE nspname IN (${candidates.map((value) => quoteLiteral({ value })).join(", ")})`);
   if (!existing.ok) return { ok: false, error: existing.error };
   const taken = new Set(existing.value.map(([name]) => name));
   const free = candidates.find((candidate) => !taken.has(candidate)) ?? null;
@@ -195,7 +195,7 @@ function copyField(value: unknown, table: string, column: TransferColumn): strin
 function* copyTableData(source: TransferSource, schema: string, table: TransferTable): Generator<string> {
   const names = table.columns.map((column) => column.name);
   const columns = table.columns;
-  yield `COPY ${qualified({ schema, table: table.name })} (${names.map(quoteIdent).join(", ")}) FROM STDIN;\n`;
+  yield `COPY ${qualified({ schema, table: table.name })} (${names.map((name) => quoteIdent({ name })).join(", ")}) FROM STDIN;\n`;
   let batch = "";
   for (const row of source.rows(table.name, names, table.keep)) {
     batch += row.map((value, i) => copyField(value, table.name, columns[i]!)).join("\t") + "\n";
@@ -214,13 +214,13 @@ function* copyTableData(source: TransferSource, schema: string, table: TransferT
  * with dynamic SQL so a table merely named like it (other columns) also counts as someone else's.
  */
 function guardSql(schema: string, site: string, TRANSFER_MARKER_TABLE: string, sqlTag: string): string {
-  const marker = quoteLiteral(`${quoteIdent(schema)}.${quoteIdent(TRANSFER_MARKER_TABLE)}`);
+  const marker = quoteLiteral({ value: `${quoteIdent({ name: schema })}.${quoteIdent({ name: TRANSFER_MARKER_TABLE })}` });
   return (
     `DO $${sqlTag}$ DECLARE mine bigint; total bigint; BEGIN\n` +
-    `  IF to_regnamespace(${quoteLiteral(quoteIdent(schema))}) IS NULL THEN RETURN; END IF;\n` +
+    `  IF to_regnamespace(${quoteLiteral({ value: quoteIdent({ name: schema }) })}) IS NULL THEN RETURN; END IF;\n` +
     `  IF to_regclass(${marker}) IS NULL THEN RAISE EXCEPTION '${FOREIGN_SCHEMA_SIGNAL}'; END IF;\n` +
     `  BEGIN\n` +
-    `    EXECUTE format('SELECT count(*) FILTER (WHERE site = %L), count(*) FROM %s', ${quoteLiteral(site)}, ${marker}) INTO mine, total;\n` +
+    `    EXECUTE format('SELECT count(*) FILTER (WHERE site = %L), count(*) FROM %s', ${quoteLiteral({ value: site })}, ${marker}) INTO mine, total;\n` +
     `  EXCEPTION WHEN undefined_column THEN RAISE EXCEPTION '${FOREIGN_SCHEMA_SIGNAL}';\n` +
     `  END;\n` +
     `  IF mine = 0 OR mine <> total THEN RAISE EXCEPTION '${FOREIGN_SCHEMA_SIGNAL}'; END IF;\n` +
@@ -230,7 +230,7 @@ function guardSql(schema: string, site: string, TRANSFER_MARKER_TABLE: string, s
 
 function countCheckSql(schema: string, counts: readonly TableCount[], sqlTag: string): string {
   const checks = counts.map(
-    ({ table, rows }) => `SELECT count(*) INTO n FROM ${qualified({ schema, table: table.name })}; IF n <> ${rows} THEN RAISE EXCEPTION ${quoteLiteral(COUNT_MISMATCH_SIGNAL + " " + table.name)}; END IF;`
+    ({ table, rows }) => `SELECT count(*) INTO n FROM ${qualified({ schema, table: table.name })}; IF n <> ${rows} THEN RAISE EXCEPTION ${quoteLiteral({ value: COUNT_MISMATCH_SIGNAL + " " + table.name })}; END IF;`
   );
   return `DO $${sqlTag}$ DECLARE n bigint; BEGIN ${checks.join(" ")} END $${sqlTag}$;\n`;
 }
@@ -242,11 +242,11 @@ export interface CopyMarker {
 
 function markerSql(schema: string, marker: CopyMarker, counts: readonly TableCount[], naming: TransferNaming): string {
   const TRANSFER_MARKER_TABLE = naming.markerTable;
-  const UNVALIDATED_TABLE = naming.unvalidatedTable.split(".").map(quoteIdent).join(".");
+  const UNVALIDATED_TABLE = naming.unvalidatedTable.split(".").map((name) => quoteIdent({ name })).join(".");
   const tableCounts = JSON.stringify(Object.fromEntries(counts.map(({ table, rows }) => [table.name, rows])));
   return (
     `CREATE TABLE ${qualified({ schema, table: TRANSFER_MARKER_TABLE })} (site text NOT NULL, snapshot_at text NOT NULL, copied_at timestamptz NOT NULL DEFAULT now(), table_counts jsonb NOT NULL, unvalidated jsonb NOT NULL);\n` +
-    `INSERT INTO ${qualified({ schema, table: TRANSFER_MARKER_TABLE })} (site, snapshot_at, table_counts, unvalidated) VALUES (${quoteLiteral(marker.site)}, ${quoteLiteral(marker.snapshotAt)}, ${quoteLiteral(tableCounts)}::jsonb, ` +
+    `INSERT INTO ${qualified({ schema, table: TRANSFER_MARKER_TABLE })} (site, snapshot_at, table_counts, unvalidated) VALUES (${quoteLiteral({ value: marker.site })}, ${quoteLiteral({ value: marker.snapshotAt })}, ${quoteLiteral({ value: tableCounts })}::jsonb, ` +
     `(SELECT coalesce(jsonb_agg(name ORDER BY name), '[]'::jsonb) FROM ${UNVALIDATED_TABLE}));\n`
   );
 }
@@ -256,8 +256,8 @@ function* copyScript(sources: readonly { source: TransferSource; counts: readonl
   yield "BEGIN;\n";
   yield guardSql(schema, marker.site, naming.markerTable, sqlTag);
   // A first copy must fail if the schema appeared since planning, never delete it.
-  if (replaceExisting) yield `DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE;\n`;
-  yield `CREATE SCHEMA ${quoteIdent(schema)};\n`;
+  if (replaceExisting) yield `DROP SCHEMA IF EXISTS ${quoteIdent({ name: schema })} CASCADE;\n`;
+  yield `CREATE SCHEMA ${quoteIdent({ name: schema })};\n`;
   for (const { table } of counts) yield createTableSql({ schema, table });
   for (const { source, counts: sourceCounts } of sources) {
     for (const { table } of sourceCounts) yield* copyTableData(source, schema, table);

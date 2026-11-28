@@ -122,7 +122,10 @@ function readPublishScope({ body }: { body: unknown }, _options: Record<string, 
   const raw = bodyRecord({ body });
   if (raw.scope === undefined || raw.scope === null) return { scope: null };
   if (typeof raw.scope !== "object" || Array.isArray(raw.scope)) return { invalidField: "scope" };
-  const scopeBody = raw.scope as Record<string, unknown>;
+  return readScopeFields({ scopeBody: raw.scope as Record<string, unknown> });
+}
+
+function readScopeFields({ scopeBody }: { scopeBody: Record<string, unknown> }): { scope: PublishScope } | { invalidField: ScopeInvalidField } {
   // A present scope naming neither field (`{}`, or a typo like `{types: [...]}`) would otherwise
   // narrow nothing — silently widening a one-section dialog to "publish everything". Refused.
   if (scopeBody.entityTypes === undefined && scopeBody.entityKeys === undefined) return { invalidField: "scope" };

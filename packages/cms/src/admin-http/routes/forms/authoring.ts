@@ -46,7 +46,7 @@ function authoringPatch({ body }: { body: Record<string, unknown> }, _options = 
 export const formsAuthoringRoute = defineJsonRoute<FormsAuthoringInput, { data: AdminFormDefinitionDto }, FormsAuthoringRouteDeps, FormsRoutePrincipal>({
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId/authoring",
-  parse: (raw) => ok({ value: { formId: routeParam(raw.params, "formId"), body: (raw.body ?? {}) as Record<string, unknown>, idempotencyKey: idempotencyKeyOf({ headers: raw.headers }) } }),
+  parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }), body: (raw.body ?? {}) as Record<string, unknown>, idempotencyKey: idempotencyKeyOf({ headers: raw.headers }) } }),
   handle: async ({ input, deps, context, authorize }) => {
     const { formId, body, idempotencyKey } = input;
     try {
