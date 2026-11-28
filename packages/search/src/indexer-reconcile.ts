@@ -38,7 +38,13 @@ export function createIndexerSettleTask(
   return async (row: SearchIndexStateRow, resolved: Resolved, { taskId, awaitTask }: { taskId: string; awaitTask: NonNullable<SearchProvider['awaitTask']> }): Promise<number> => {
     const { settleObserved, settledRow } = dependencies();
     const result = await guarded({ call: () => awaitTask.call(resolved.provider, resolved.ctx, { taskId }) });
-    if (result.status !== 'ok' || result.value === 'pending') return 0;
+    if (result.status !== 'ok') return 0;
+    if (result.value === 'pending') {
+      // Re-stamp the still-running row (same task, compare-and-swapped) so it moves behind the rest of
+      // the oldest-first queue: a long task must not fill every bounded pass and starve finished ones.
+      await settleObserved(row, { ...settledRow(row, { status: 'pending', ...(row.lastError === undefined ? {} : { lastError: row.lastError }) }), taskId });
+      return 0;
+    }
     const succeeded = result.value === 'succeeded';
     const written = await settleObserved(row, settledRow(row, succeeded ? { status: 'indexed' } : { status: 'failed', lastError: 'task_failed' }));
     return succeeded && written ? 1 : 0;
