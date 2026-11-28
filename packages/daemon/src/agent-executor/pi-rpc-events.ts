@@ -10,7 +10,7 @@ import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { RunByteJournal } from '../continuation/journal.js';
 import type { TerminateChildTreeDeps, AgentCleanupFailureContext, ClassifyFailure,
-  CreateAgentExecutorOptions, FailBeforeSpawn } from './contracts.js';
+  FailBeforeSpawn } from './contracts.js';
 
 interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
   readonly runId: string;
