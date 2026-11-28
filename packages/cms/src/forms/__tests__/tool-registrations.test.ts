@@ -7,6 +7,7 @@ import { FormDefinitionNotFoundError } from "../errors.js";
 import { duplicateFormDefinition } from "../duplicate-form.js";
 import { createFormAuthoring } from "../html/authoring-adapter.js";
 import { formsAgentToolCatalog } from "../agent-tools.js";
+import { createFormCollectionRegistry } from "../provider.js";
 import type { FormsPackageToolDeps, FormsToolDeliveryStatusRow, FormsToolWriteDeps, FormsWriteOps } from "../tool-handlers.types.js";
 import { buildFormsToolRegistrations, formsDerivedRisk } from "../tool-registrations.js";
 import {
@@ -246,4 +247,133 @@ test("duplicating HTML preserves its authored form and uses the explicit name an
   assert.notEqual(result.definition.id, source.definition.id);
   const stored = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: result.definition.id }) as { mode?: string; html?: string } | null;
   assert.deepEqual({ mode: stored?.mode, html: stored?.html }, { mode: "html", html });
+});
+
+test("submission listing passes the validated cursor to the scoped repo and projects expired IPs", async () => {
+  const fixture = makeFixture();
+  const formId = await seedForm(fixture);
+  const submittedAt = "2026-11-18T00:00:00.000Z";
+  await fixture.submissions.create({ id: "s-1", workspaceId: WORKSPACE_ID, formDefinitionId: formId, data: { email: "first@example.test" }, sourceIp: null, submittedAt });
+  await fixture.submissions.create({ id: "s-2", workspaceId: WORKSPACE_ID, formDefinitionId: formId, data: { email: "second@example.test" }, sourceIp: "203.0.113.4", submittedAt });
+  const call = build(fixture);
+  for (const limit of ["1", 1.5, 0, 101]) {
+    await assert.rejects(call("forms_list_submissions", { formId, limit }), {
+      name: "ToolInputError", message: "'limit' must be an integer between 1 and 100",
+    });
+  }
+  const first = await call("forms_list_submissions", { formId, limit: 1 }) as { nextCursor: string };
+  assert.deepEqual(first, { submissions: [{ id: "s-2", formDefinitionId: formId, data: { email: "second@example.test" }, sourceIp: "203.0.113.4", submittedAt }], nextCursor: "s-2" });
+  assert.deepEqual(await call("forms_list_submissions", { formId, limit: 1, cursor: first.nextCursor }), {
+    submissions: [{ id: "s-1", formDefinitionId: formId, data: { email: "first@example.test" }, sourceIp: "", submittedAt }], nextCursor: null,
+  });
+});
+
+test("submission details preserve evidence and invalid classification but never reveal workspace internals", async () => {
+  const fixture = makeFixture();
+  const formId = await seedForm(fixture);
+  const evidence = { version: 1 as const, schemaHash: "a".repeat(64), fields: FIELDS, consent: [], capturedAt: "2026-11-17", source: "native" as const };
+  const validation = { status: "invalid" as const, fieldErrors: [] };
+  const submission = { id: "s-1", formDefinitionId: formId, data: { email: "old" }, sourceIp: "203.0.113.4", submittedAt: "2026-11-18", evidence, validation };
+  await fixture.submissions.create({ ...submission, workspaceId: WORKSPACE_ID });
+  assert.deepEqual(await build(fixture)("forms_get_submission", { formId, submissionId: "s-1" }), { submission });
+  await assert.rejects(build(fixture)("forms_get_submission", { formId, submissionId: "missing" }), { message: /submission 'missing' was not found/ });
+});
+
+test("recent delivery status uses the bounded workspace query and strips private row fields", async () => {
+  const fixture = makeFixture();
+  const calls: unknown[] = [];
+  const row = { bindingId: "warehouse", adapterId: "sql", formId: "bookings", submissionId: "s-7",
+    status: "failed" as const, attempts: 3, nextRetryAt: null, errorCode: "delivery-failed" as const };
+  fixture.deps.formDeliveryStatus = {
+    forSubmission: async () => { throw new Error("unexpected single submission query"); },
+    recentUnfinished: async (required, options) => { calls.push([required, options]); return [{ ...row, internalError: "not for tool callers" }]; },
+  };
+  const call = build(fixture);
+  for (const limit of ["1", 1.5, 0]) {
+    await assert.rejects(call("forms_delivery_status", { limit }), {
+      name: "ToolInputError", message: `'limit' must be an integer between 1 and ${DELIVERY_STATUS_MAX_LIMIT}`,
+    });
+  }
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await call("forms_delivery_status", {}), { deliveries: [row] });
+  assert.deepEqual(await call("forms_delivery_status", { limit: 2 }), { deliveries: [row] });
+  assert.deepEqual(calls, [[{ workspaceId: WORKSPACE_ID }, { limit: DELIVERY_STATUS_MAX_LIMIT }], [{ workspaceId: WORKSPACE_ID }, { limit: 2 }]]);
+});
+
+test("definition tools preserve supplied field, notification and provider patches in caller-visible and stored state", async () => {
+  const fixture = makeFixture();
+  const formId = await seedForm(fixture);
+  const fields: FieldDescriptor[] = [...FIELDS, { id: "note", type: "textarea", label: "Note", required: false }];
+  const notify = { enabled: true, recipients: ["ops@example.test"] };
+  const provider = { id: "builtin", config: {} };
+  const call = build(fixture);
+  assert.deepEqual(await call("forms_update_definition", { formId, expectedVersion: 1, fields, notify, provider }), {
+    definition: { id: formId, name: "Contact", slug: "contact", status: "active", version: 2, fields, notify, provider },
+  });
+  const stored = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: formId });
+  assert.deepEqual(stored?.fields, fields);
+  assert.deepEqual(stored?.notify, notify);
+  assert.equal(stored?.version, 2);
+});
+
+test("submission listing without a limit pages 50 at a time, and a plain submission read carries no evidence or validation keys", async () => {
+  const fixture = makeFixture();
+  const formId = await seedForm(fixture);
+  const submittedAt = "2026-11-18T00:00:00.000Z";
+  for (let index = 0; index < 51; index++) {
+    await fixture.submissions.create({ id: `s-${String(index).padStart(2, "0")}`, workspaceId: WORKSPACE_ID, formDefinitionId: formId, data: { n: String(index) }, sourceIp: "198.51.100.7", submittedAt });
+  }
+  const call = build(fixture);
+  const page = await call("forms_list_submissions", { formId }) as { submissions: unknown[]; nextCursor: string | null };
+  assert.equal(page.submissions.length, 50);
+  assert.notEqual(page.nextCursor, null);
+  assert.deepEqual(await call("forms_get_submission", { formId, submissionId: "s-07" }), {
+    submission: { id: "s-07", formDefinitionId: formId, data: { n: "7" }, sourceIp: "198.51.100.7", submittedAt },
+  });
+});
+
+test("the providers tool and create both consult the host's collection registry when one is bound", async () => {
+  const fixture = makeFixture();
+  const providers = createFormCollectionRegistry({});
+  providers.contribute({ pluginId: "test/collector", definition: { id: "collector", label: "Collector", provider: {
+    describe: () => ({ label: "Collector", fields: [], answers: "Remote inbox", validation: "Remote validation", frameOrigins: [] }),
+    plan: ({ config }) => ({ kind: "post", action: config.endpoint ?? "", external: true, capabilities: { answers: "external", validation: "external", spamProtection: "external" } }),
+  } } });
+  fixture.deps.formCollectionProviders = () => providers;
+  const call = build(fixture);
+  const listed = (await call("forms_list_providers", {})) as { providers: Array<{ id: string; available: boolean }> };
+  assert.deepEqual(listed.providers.map((provider) => [provider.id, provider.available]), [["builtin", true], ["collector", true]]);
+  await assert.rejects(
+    call("forms_create_definition", { name: "Lost", slug: "lost", fields: FIELDS, provider: { id: "nowhere", config: {} } }),
+    (error: Error) => error instanceof ToolInputError && error.message.startsWith("This form cannot send answers because its nowhere form provider is unavailable."),
+  );
+  assert.equal(await fixture.repo.findBySlug({ workspaceId: WORKSPACE_ID, slug: "lost" }), null);
+  const provider = { id: "collector", config: { endpoint: "https://collector.example/in" } };
+  const created = (await call("forms_create_definition", { name: "Remote", slug: "remote", fields: FIELDS, provider })) as { definition: { provider?: unknown } };
+  assert.deepEqual(created.definition.provider, provider);
+});
+
+test("without a bound registry the providers tool lists only the built-in collector", async () => {
+  const listed = (await build(makeFixture())("forms_list_providers", {})) as { providers: Array<{ id: string }> };
+  assert.deepEqual(listed.providers.map((provider) => provider.id), ["builtin"]);
+});
+
+test("create without a fields array falls back to an empty list and is refused by field validation, writing nothing", async () => {
+  const fixture = makeFixture();
+  await assert.rejects(
+    build(fixture)("forms_create_definition", { name: "Empty", slug: "empty", fields: "not-a-list" }),
+    (error: Error) => error instanceof ToolInputError && error.message.startsWith("one or more field descriptors are invalid."),
+  );
+  assert.equal(await fixture.repo.findBySlug({ workspaceId: WORKSPACE_ID, slug: "empty" }), null);
+});
+
+test("list definitions keeps an HTML form's authoring mode but drops its stored html body", async () => {
+  const fixture = makeFixture();
+  const formId = await seedForm(fixture);
+  const stored = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: formId });
+  assert.ok(stored);
+  await fixture.repo.update({ ...stored, mode: "html", html: "<form><input name=\"email\"></form>" } as typeof stored);
+  const result = (await build(fixture)("forms_list_definitions", {})) as { definitions: Array<Record<string, unknown>> };
+  assert.equal(result.definitions[0]?.mode, "html");
+  assert.equal("html" in result.definitions[0]!, false);
 });

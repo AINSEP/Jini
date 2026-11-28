@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { collectionMarkerKey, splitCollectionMarkerInner, injectCollectionEmbeds } from "../static-collections.js";
-import { markersOfType, COLLECTION_MARKER_TYPE } from "../../widgets/markers/marker.js";
+import { markersOfType, COLLECTION_MARKER_TYPE, MENU_MARKER_TYPE } from "../../widgets/markers/marker.js";
 
 test("splitCollectionMarkerInner: no <template> -> whole inner content is the fallback, no template returned", () => {
   const result = splitCollectionMarkerInner({ inner: "<p>empty state</p>" });
@@ -64,4 +64,22 @@ test("injectCollectionEmbeds: same-config markers with different templates each 
   assert.ok(rendered?.includes("<b>Chili</b>"), "the bold-template marker gets the bold rendering");
   assert.ok(rendered?.includes("<i>Chili</i>"), "the italic-template marker gets the italic rendering");
   assert.ok(!rendered.includes("data-embed-config"), "a hit removes the marker config");
+});
+
+test("only the built-in listing wrapper keeps the see-more identity", () => {
+  const config = '{"type":"collection","typeKey":"recipe"}';
+  const html = `<section class="recipes" data-jini-listing="3" data-embed-config='${config}'>No recipes yet</section>`;
+  const rendered = '<div data-jini-listing="3"><article>Chili</article></div>';
+  // A see-more marker is keyed by its listing key, so it never shares an entry with another marker.
+  const key = `listing:3:${config}`;
+  assert.equal(injectCollectionEmbeds({ html, lists: new Map([[key, rendered]]) }),
+    '<section class="recipes"><div data-jini-listing="3"><article>Chili</article></div></section>');
+  assert.equal(injectCollectionEmbeds({ html, lists: new Map([[key, undefined]]) }), html);
+});
+
+test("injectCollectionEmbeds leaves another widget's marker as authored even when a list is keyed exactly like it", () => {
+  const html = `<nav data-embed-config='{"type":"menu","location":"header"}'>Menu fallback</nav>`;
+  const [menu] = markersOfType({ html, type: MENU_MARKER_TYPE });
+  assert.ok(menu !== undefined);
+  assert.equal(injectCollectionEmbeds({ html, lists: new Map([[collectionMarkerKey(menu), "<b>hijacked</b>"]]) }), html);
 });
