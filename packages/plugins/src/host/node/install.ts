@@ -39,6 +39,8 @@ export interface PluginInstallDeps extends ManifestHostPorts {
   /** Internal authoring path only: append immutable versions while retaining rollback bytes.
    * Same-version replacement still refuses enabled plugins. Ordinary installs keep their policy. */
   readonly versionAppend?: boolean;
+  /** See {@link PluginInstallOptions.signal}. */
+  readonly signal?: AbortSignal;
   readonly warn?: (message: string) => void;
   readonly archiveReader: ArchiveReaderPort;
   readonly tierPolicy: PluginTierPolicy;
@@ -60,7 +62,11 @@ export interface PluginInstallerPort {
   install(required: PluginInstallInput & { expectedDigest: string }, optional?: PluginInstallOptions): Promise<PluginInstallPreview>;
 }
 /** Not a model input: the source authoring service opts into immutable version publication. */
-export interface PluginInstallOptions { readonly versionAppend?: boolean }
+export interface PluginInstallOptions {
+  readonly versionAppend?: boolean;
+  /** The caller's cancellation, checked before anything is staged and again before publication. */
+  readonly signal?: AbortSignal;
+}
 export interface PluginSnapshotLimits { readonly maxEntries?: number; readonly maxFileBytes?: number; readonly maxTotalBytes?: number }
 /** Retained bytes plus the entry count, including empty directories, for authoring preflight. */
 export interface PluginPackageSnapshot extends Map<string, Buffer> { readonly entryCount: number }
@@ -458,6 +464,7 @@ export async function installSitePlugin(required: PluginInstallInput & { expecte
   const root = path.resolve(optional.installDir);
   const { files, manifest, preview } = await inspect(required, optional);
   if (preview.digest !== required.expectedDigest) fail("PLUGIN_CHANGED_SINCE_PREVIEW", "Package changed since preview. Review it again.");
+  optional.signal?.throwIfAborted();
   for (const target of [root, root + "-staging", root + "-trash"]) {
     if (await exists(target)) assertRealDirectory(await lstat(target), "Install, staging and Trash roots must be real directories.");
   }
@@ -469,6 +476,7 @@ export async function installSitePlugin(required: PluginInstallInput & { expecte
       await writeStagedVersion({ versionDir: path.join(staging, "new", manifest.version), files }, optional);
       await checkDestination(manifest, required, optional);
       await mkdir(root, { recursive: true });
+      optional.signal?.throwIfAborted();
       await publishStaged({ live: path.join(root, manifest.id), staging, manifest, versionAppend: optional.versionAppend }).catch((error: unknown) => {
         // Never let cleanup erase the sole remaining copy when rollback itself fails.
         if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_RECOVERY_REQUIRED") staging = undefined;

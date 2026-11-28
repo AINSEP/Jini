@@ -19,7 +19,7 @@ test("BUG Q-JB04-25: cancelling during install inspection leaves the plugin unpu
     await mkdir(installDir);
     await writeFile(join(sourceDir, PLUGIN_MANIFEST_FILENAME), JSON.stringify({
       id: "demo", name: "Demo", version: "1.0.0", sdkRange: "^0.1.0", engine: 1, tier: "tier-1",
-      capabilities: [], hooks: [], fields: [], integrity: {}, extensions: { tovu: { id: "vendor/demo" } },
+      capabilities: [], hooks: [], fields: [], integrity: {}, extensions: { [manifestHost.identityNamespace]: { id: "vendor/demo" } },
     }));
     const deps: PluginInstallDeps = {
       ...manifestHost, installDir, builtInIds: [], repo: { listAll: async () => [] },

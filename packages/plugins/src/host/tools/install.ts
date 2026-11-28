@@ -58,7 +58,7 @@ export function buildPluginInstallRegistrations<Request>(deps: PluginInstallTool
         const preview = await previewOrRefuse({ installer, input });
         ctx.signal.throwIfAborted();
         try {
-          const plugin = await installer.install({ ...input, expectedDigest: preview.digest });
+          const plugin = await installer.install({ ...input, expectedDigest: preview.digest }, { signal: ctx.signal });
           deps.telemetry?.installed({ principalId: ctx.principal.id, pluginId: plugin.id });
           return installedResult({ plugin, deps });
         } catch (error) {
