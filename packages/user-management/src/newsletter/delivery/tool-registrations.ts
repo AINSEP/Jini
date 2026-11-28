@@ -162,8 +162,7 @@ async function fanOutNewsletterCampaign(deps: NewsletterDeliveryToolDeps, campai
     // An empty audience emits no batch event, so the subscriber cannot complete it for us.
     await completeIfDrained({ deps: toNewsletterSendPipelineDeps(deps), input: { workspaceId: deps.workspaceId, campaignId } });
   } catch (err) {
-    let errorDiagnostic = "[diagnostic unavailable]";
-    try { errorDiagnostic = describeErrorForLog({ err }); } catch { /* Keep the original failure path if diagnostics fail. */ }
+    const errorDiagnostic = describeErrorForLog({ err });
     deps.reportDeliveryFailure("[newsletter] delivery fan-out failed after launch; inspect the send log before retrying", errorDiagnostic);
     return processingAttentionResult({ campaignId, status: campaign.status, deps });
   }

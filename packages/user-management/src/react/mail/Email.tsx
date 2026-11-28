@@ -46,10 +46,8 @@ type ActivityPart = (typeof ACTIVITY_PARTS)[number];
 const ACTIVITY_PART_LABELS: Record<ActivityPart, string> = { sends: 'Recent sends', blocked: 'Blocked addresses', reports: 'Bounce and spam reports' };
 
 /** `p` when it names one of `parts`, else the first. Pure. */
-function pickPart<T extends string>({ parts, part }: { parts: readonly T[]; part: string | null | undefined }, _options = {}): T {
-  const selected = parts.find((id) => id === part) ?? parts[0];
-  if (selected === undefined) throw new Error('email section has no available parts');
-  return selected;
+function pickPart<T extends string>({ parts, part }: { parts: readonly [T, ...T[]]; part: string | null | undefined }, _options = {}): T {
+  return parts.find((id) => id === part) ?? parts[0];
 }
 
 /** A segmented pill over fixed parts, labelled through the dictionary. */

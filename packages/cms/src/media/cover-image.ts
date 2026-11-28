@@ -125,8 +125,7 @@ function* htmlCandidates({ html }: { html: string }, _options = {}): Generator<C
   const markers = new Map(scanEmbedMarkers({ html }).markers.map((marker) => [marker.index, marker]));
   const stack: HtmlNode[] = [...parseFragment(html, { sourceCodeLocationInfo: true }).childNodes].reverse();
   while (stack.length) {
-    const node = stack.pop();
-    if (node === undefined) throw new Error("Cover image scan has no HTML node to inspect");
+    const node = stack.pop()!;
     if (!("tagName" in node) || INERT_ELEMENTS.has(node.tagName)) continue;
     yield* htmlElementCandidates({ node, markers, stack });
   }
@@ -245,8 +244,7 @@ function withoutOccurrence({ body, selected }: { body: Record<string, unknown>; 
   const stack: BodyCopyFrame[] = [{ source: body, target: output }];
   let occurrence = 0;
   while (stack.length) {
-    const frame = stack.pop();
-    if (frame === undefined) throw new Error("Cover image copy has no body frame");
+    const frame = stack.pop()!;
     occurrence = copyBodyFrame({ ...frame, stack, selected, occurrence });
   }
   return output[0];

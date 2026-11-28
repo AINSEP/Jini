@@ -62,10 +62,9 @@ export function currentLanesDetail(required: { current?: MailProviderConfigurati
   return [{ label: "Currently", value: `Transactional: ${current.transactional ?? "none"}; bulk: ${current.bulk ?? "none"}. Both lanes will use the new provider.` }];
 }
 
-/** credential_save's non-secret prefill: create with the exact label/category, or rotate by label. */
+/** credential_save's non-secret prefill for creation with the exact label/category. */
 function credentialPrefill(plan: MailProviderCredentialPlan, _options: Record<string, never> = {}): Record<string, string> {
-  const { action, label, category, baseUrl } = plan.credential;
-  if (action === "rotate") return { kind: "api", target: label };
+  const { label, category, baseUrl } = plan.credential;
   return { kind: "api", label, category, ...(baseUrl ? { baseUrl } : {}) };
 }
 

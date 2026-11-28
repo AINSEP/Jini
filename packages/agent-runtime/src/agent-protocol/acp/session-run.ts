@@ -458,14 +458,6 @@ function finishCleanPrompt(run: AcpRun, { usageSource }: { usageSource?: unknown
   } });
 }
 
-function recoverFromModelSelectionError(run: AcpRun): void {
-  const { state } = run;
-  state.setModelRequestId = null;
-  state.activeModel = state.activeModel || 'default';
-  sendAgent({ run, payload: { type: 'status', label: 'model', model: state.activeModel } });
-  sendPrompt(run);
-}
-
 /** Binds the run to the side-effect bundle the exported ACP handlers consume. */
 export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<string, never> = {}): AcpSessionEffects {
   const { options, resolved } = run;
@@ -475,7 +467,6 @@ export function buildAcpEffects({ run }: { run: AcpRun }, _optional: Record<stri
     failWithPayload: (payload) => failWithPayload({ run, payload }),
     writeRpc: (id, method, params, timeoutLabel) => writeRpc({ run, id, method, params, timeoutLabel }),
     sendPrompt: () => sendPrompt(run),
-    recoverFromModelSelectionError: () => recoverFromModelSelectionError(run),
     finishCleanPrompt: (usageSource) => finishCleanPrompt(run, { usageSource }),
     emitVisibleTextDelta: (delta) => emitVisibleTextDelta(run, { delta }),
     noteArtifactTextSuppression: (reason) => noteArtifactTextSuppression(run, { reason }),

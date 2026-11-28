@@ -202,7 +202,7 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   let eventLog!: ClosableEventLog;
   let journalEventLog!: ClosableEventLog;
   let lifecycle!: RunLifecycle;
-  let disposeTracing = (): void => {};
+  let disposeTracing!: () => void;
   let journal!: ReturnType<typeof createRunByteJournal>;
   try {
     eventLog = openEventLog(eventsDbPath);
