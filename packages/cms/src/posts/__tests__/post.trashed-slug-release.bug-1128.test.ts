@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { createMediaAccessEvidence } from "../../media/site/access-evidence.js";
-import { PostVersionConflictError, type PostRecord } from "../post.js";
+import { PostVersionConflictError, type PostRecord } from "@jini-ai/cms/posts/post";
 import { retirePostForReplacement } from "../post-retire.js";
 import { bindInMemoryPostRepo } from "../repo.memory.js";
 import type { RemovePostFn } from "../post-trash.js";
