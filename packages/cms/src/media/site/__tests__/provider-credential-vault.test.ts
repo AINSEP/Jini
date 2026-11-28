@@ -14,7 +14,7 @@ it("a row whose kind, ownerKey, principalId or binding differs from the policy i
     const repo = new MediaProviderCredentialVaultRepo({ vault, policy, idGen: { newId: () => "fresh" } });
     const reader = mediaProviderVault({ vault, providerId: "p", policy });
     // The singleton adapter delegates ownership validation to the vault service, which refuses before opening.
-    const service = new SecretsVaultService({ repo: reader, keyring: { activeKey: async () => ({ keyId: "k" }), derive: async () => new Uint8Array(32), deriveSigningSecret: async () => new Uint8Array(32) },
+    const service = new SecretsVaultService({ repo: reader, keyring: { activeKey: async () => ({ keyId: "k" }) },
       sealer: { seal: async () => { throw new Error("never seals"); }, open: async () => { throw new Error("never opens"); } },
       metaParsers: createVaultMetaParsers({}), authorize: async () => {}, now: () => "now", newId: () => "id" });
     await expect(service.findOne(mediaVaultScope({ workspaceId: "w", providerId: "p", policy }))).rejects.toMatchObject({ code: "context" });
