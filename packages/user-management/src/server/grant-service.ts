@@ -247,9 +247,10 @@ async function findAssignableTargetOrThrow(required: {
 export async function createUser(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; callerPrincipalId: UUID; username: string; password: string };
-}, optional: { email?: string | undefined } = {}): Promise<{ principal: PrincipalRecord; user: UserRecord }> {
+}, optional: { email?: string | undefined; signal?: AbortSignal | undefined } = {}): Promise<{ principal: PrincipalRecord; user: UserRecord }> {
   const { deps } = required;
-  const input = { ...required.input, ...optional };
+  const { signal, ...rest } = optional;
+  const input = { ...required.input, ...rest };
 
   await assertCallerHasAnyPermission({
     deps,
@@ -276,6 +277,8 @@ export async function createUser(required: {
   }
 
   const passwordHash = await deps.hasher.hash({ password: input.password });
+  // Hashing is the slow step; a caller cancelled meanwhile must not get a new principal.
+  signal?.throwIfAborted();
   const nowIso = kernelNowIso({ clock: deps.clock });
   const principalId = deps.idGen.newId();
 

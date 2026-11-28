@@ -465,7 +465,7 @@ function createIdentityUserCreateHandler(routeDeps: IdentityToolDeps, serviceDep
           username: input.req("username"),
           password: input.req("password"),
         },
-      }, { email: input.opt("email") });
+      }, { email: input.opt("email"), signal: ctx.signal });
       // A brand-new principal has no assignments yet, so this is [] by construction, not a read.
       return { user: toIdentityUserView({ principal, user, roleIds: [] }) };
     };
