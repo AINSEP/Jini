@@ -46,7 +46,9 @@ import type {
  *   concurrent enqueues could both pass the scan before either commits).
  *
  * `claimPending` selects and marks rows `delivering` in one kernel transaction under
- * `lockKey("webhook_deliveries:claim")`, so two claimers never take the same row on any dialect.
+ * `lockKey("webhook_deliveries:claim")`, so two claimers never take the same row on any dialect;
+ * each mark is guarded on the status and attempt count it read, so an outcome settled between the
+ * read and the mark is never reopened.
  */
 
 /** Host-owned table names. No schema or product table defaults live in the adapter. */
@@ -300,16 +302,23 @@ export class SqlWebhookDeliveryRepo implements WebhookDeliveryRepoPort, Delivery
           .limit(required.batchSize)
           .execute()
       );
+      const claimed: typeof due = [];
       for (const row of due) {
-        await this.kernel.run((db) =>
+        // Guarded on what the read saw: the claim lock does not exclude a worker settling this
+        // row in between, and a settled row must not be reopened.
+        const result = await this.kernel.run((db) =>
           this.table(db)
             .updateTable(this.tables.webhookDeliveries)
             .set({ status: "delivering", attempts: row.attempts + 1, ...lease })
             .where("id", "=", row.id)
-            .execute()
+            .where("status", "=", row.status)
+            .where("attempts", "=", row.attempts)
+            .where("next_attempt_at", "<=", required.nowIso)
+            .executeTakeFirst()
         );
+        if (Number(result.numUpdatedRows) > 0) claimed.push(row);
       }
-      return due.map((row) => toDeliveryRecord({ ...row, status: "delivering", attempts: row.attempts + 1, ...lease }));
+      return claimed.map((row) => toDeliveryRecord({ ...row, status: "delivering", attempts: row.attempts + 1, ...lease }));
     });
   }
 
