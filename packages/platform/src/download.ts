@@ -135,15 +135,15 @@ export async function downloadCopyAndClear(options: DownloadCopyAndClearOptions)
   const lease = acquireCopyLease(target);
   try {
     const downloaded = await managedDownload(options);
-    const existingOutput = await statFileSize(outputPath);
+    const existingOutput = await statFileSize({ path: outputPath });
     if (existingOutput != null) {
-      const existingDigest = await hashFile(outputPath, target.checksum.algorithm).catch(() => null);
+      const existingDigest = await hashFile({ path: outputPath, algorithm: target.checksum.algorithm }).catch(() => null);
       if (existingDigest !== target.checksum.value) {
         throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.OUTPUT_CONFLICT, `output already exists with different bytes: ${outputPath}`);
       }
     } else {
       await atomicCopyFile({ sourcePath: downloaded.path, destinationPath: outputPath });
-      const copiedDigest = await hashFile(outputPath, target.checksum.algorithm);
+      const copiedDigest = await hashFile({ path: outputPath, algorithm: target.checksum.algorithm });
       if (copiedDigest !== target.checksum.value) {
         throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.CHECKSUM_MISMATCH, "copied output checksum did not match requested payload");
       }
@@ -153,7 +153,7 @@ export async function downloadCopyAndClear(options: DownloadCopyAndClearOptions)
     try {
       cleanup = await requestClearAfterCopy(target);
     } catch (error) {
-      cleanupWarning = errorMessage(error);
+      cleanupWarning = errorMessage({ error });
     }
     return {
       bytes: downloaded.bytes,

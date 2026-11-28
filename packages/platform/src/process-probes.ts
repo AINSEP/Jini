@@ -75,7 +75,7 @@ function validProcessUsage(usage: ProcessUsage): boolean {
 }
 
 /** @internal Read only comm, never args/command, so credentials cannot enter the result. */
-export function parsePsUsage(stdout: string): ProcessUsage[] {
+export function parsePsUsage({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): ProcessUsage[] {
   return stdout.split(/\r?\n/).flatMap((line) => {
     const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S.*)$/);
     if (!match) return [];
@@ -94,7 +94,7 @@ function cimNumber(value: unknown): number {
 }
 
 /** @internal Convert Windows 100ns CPU counters and retain nameless process rows. */
-export function parseCimUsage(stdout: string): ProcessUsage[] {
+export function parseCimUsage({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): ProcessUsage[] {
   if (!stdout.trim()) return [];
   const payload: unknown = JSON.parse(stdout);
   return (Array.isArray(payload) ? payload : [payload]).flatMap((record: unknown) => {
@@ -111,7 +111,7 @@ export function parseCimUsage(stdout: string): ProcessUsage[] {
 }
 
 /** @internal Fixed executable and argv, invoked directly without a command shell. */
-export function processUsageCommand(windows: boolean): { command: string; args: string[] } {
+export function processUsageCommand({ windows }: { windows: boolean }, _optional: Record<string, never> = {}): { command: string; args: string[] } {
   return windows
     ? { command: windowsPowerShell(), args: ["-NoProfile", "-NonInteractive", "-Command",
       "$ErrorActionPreference = 'Stop'; Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, WorkingSetSize, UserModeTime, KernelModeTime, Name | ConvertTo-Json -Compress"] }

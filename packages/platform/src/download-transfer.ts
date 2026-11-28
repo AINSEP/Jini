@@ -10,7 +10,7 @@ async function emitExistingProgress(path: string, totalBytes: number, emit: (pro
   // `acceptedResumeTotalBytes`) whose
   // last resort is arithmetic (`partialBytes + (contentLength(response) ??
   // 0)`) — never `undefined`.
-  const existing = await statFileSize(path);
+  const existing = await statFileSize({ path });
   if (existing == null || existing <= 0) return;
   emit({ receivedBytes: existing, sessionReceivedBytes: 0, totalBytes });
 }
@@ -121,7 +121,7 @@ async function tryResumeDownload(
   options: DownloadRequestOptions,
 ): Promise<DownloadAttemptResult | "restart"> {
   const { emit, fetchImpl, manifest, target } = input;
-  const partialBytes = await statFileSize(target.partialPath);
+  const partialBytes = await statFileSize({ path: target.partialPath });
   if (partialBytes == null || partialBytes <= 0) return "restart";
   const response = await fetchImpl(target.url, {
     headers: resumeRequestHeaders({ manifest, partialBytes }, options),
@@ -129,13 +129,16 @@ async function tryResumeDownload(
   const totalBytes = acceptedResumeTotalBytes({ manifest, partialBytes, response });
   if (totalBytes == null) return "restart";
   await emitExistingProgress(target.partialPath, totalBytes, emit);
-  await writeJson(target.manifestPath, {
-    ...manifest,
-    state: "partial",
-    totalBytes,
-    updatedAt: new Date().toISOString(),
-    validators: manifest.validators ?? validatorsFromResponse(response),
-  } satisfies DownloadManifest);
+  await writeJson({
+    path: target.manifestPath,
+    payload: {
+      ...manifest,
+      state: "partial",
+      totalBytes,
+      updatedAt: new Date().toISOString(),
+      validators: manifest.validators ?? validatorsFromResponse(response),
+    } satisfies DownloadManifest,
+  });
   await writeResponseBodyToPartial(response, target, { emit, startBytes: partialBytes, totalBytes });
   return { resumed: true, totalBytes };
 }
@@ -153,7 +156,10 @@ async function downloadFromZero(
   if (!response.ok) throw new Error(`download request returned HTTP ${response.status}`);
   const totalBytes = contentLength(response);
   const validators = validatorsFromResponse(response);
-  await writeJson(target.manifestPath, createManifest({ target, state: "partial", patch: { totalBytes, validators } }));
+  await writeJson({
+    path: target.manifestPath,
+    payload: createManifest({ target, state: "partial", patch: { totalBytes, validators } }),
+  });
   await writeResponseBodyToPartial(response, target, { emit, startBytes: 0, totalBytes });
   return { resumed: false, totalBytes };
 }
@@ -186,7 +192,7 @@ export async function downloadWithRetries({ target, manifest, options }: { targe
   }
   throw new ManagedDownloadError(
     MANAGED_DOWNLOAD_ERROR_CODES.NETWORK_EXHAUSTED,
-    `download failed after ${options.maxAttempts} attempts: ${errorMessage(lastError)}`,
+    `download failed after ${options.maxAttempts} attempts: ${errorMessage({ error: lastError })}`,
   );
 }
 
@@ -196,13 +202,13 @@ async function manifestAfterFailedAttempt(input: {
   target: NormalizedTarget;
 }): Promise<DownloadManifest | null> {
   const { manifest, target } = input;
-  const partialBytes = await statFileSize(target.partialPath);
+  const partialBytes = await statFileSize({ path: target.partialPath });
   if (partialBytes == null || partialBytes <= 0) return manifest;
   const next: DownloadManifest = {
     ...(manifest ?? createManifest({ target, state: "partial" })),
     state: "partial",
     updatedAt: new Date().toISOString(),
   };
-  await writeJson(target.manifestPath, next).catch(() => undefined);
+  await writeJson({ path: target.manifestPath, payload: next }).catch(() => undefined);
   return next;
 }

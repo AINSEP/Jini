@@ -97,28 +97,33 @@ export function createMailCaptureRepo<DB>(
       const newestAt = [...captures, ...attempts].reduce<string | null>((max, row) => (max === null || row.created_at > max ? row.created_at : max), null);
       return { plan: { count: distinctEmails({ rows: [...captures, ...attempts] }), newestAt }, captureIds, attemptIds, revision: captureSetRevision({ workspaceId, captureIds, attemptIds }) };
     },
-    clearReviewedCaptures: ({ workspaceId, captureIds, attemptIds }) => db.transaction(async () => {
-      const removed: KeyedRow[] = [];
-      for (let at = 0; at < captureIds.length; at += CLEAR_CHUNK) {
-        const ids = captureIds.slice(at, at + CLEAR_CHUNK);
-        // RETURNING reads deleted rows the same way on SQLite and Postgres.
-        removed.push(...await db.query<KeyedRow>(sql`DELETE FROM mail_capture WHERE workspace_id = ${workspaceId} AND id IN (${sql.join(ids)})
-          RETURNING id, created_at, idempotency_key, to_address AS recipient`));
-      }
-      for (let at = 0; at < attemptIds.length; at += CLEAR_CHUNK) {
-        const ids = attemptIds.slice(at, at + CLEAR_CHUNK);
-        // `outcome = 'captured'` again: an attempt upserted into a real send since the review is not a test email.
-        const rows = await db.query<KeyedRow>(sql`DELETE FROM mail_activity_attempts WHERE workspace_id = ${workspaceId} AND outcome = 'captured' AND id IN (${sql.join(ids)})
-          RETURNING id, created_at, idempotency_key, recipient`);
-        // The activity list falls back to a retained ledger row when its attempt is missing; retire it (as retention does) so the cleared send stays gone.
-        for (const row of rows) {
-          await db.execute(sql`UPDATE mail_send_ledger SET activity_retained = 0 WHERE workspace_id = ${workspaceId} AND idempotency_key = ${row.idempotency_key} AND recipient = ${row.recipient}`);
-        }
-        removed.push(...rows);
-      }
-      return { deleted: distinctEmails({ rows: removed }) };
-    }),
+    clearReviewedCaptures: ({ workspaceId, captureIds, attemptIds }) =>
+      db.transaction(() => deleteReviewedCaptureRows({ db, workspaceId, captureIds, attemptIds })),
   };
+}
+
+async function deleteReviewedCaptureRows<DB>(
+  { db, workspaceId, captureIds, attemptIds }: MailRepoDeps<DB> & Parameters<MailCaptureRepo["clearReviewedCaptures"]>[0],
+): Promise<{ deleted: number }> {
+  const removed: KeyedRow[] = [];
+  for (let at = 0; at < captureIds.length; at += CLEAR_CHUNK) {
+    const ids = captureIds.slice(at, at + CLEAR_CHUNK);
+    // RETURNING reads deleted rows the same way on SQLite and Postgres.
+    removed.push(...await db.query<KeyedRow>(sql`DELETE FROM mail_capture WHERE workspace_id = ${workspaceId} AND id IN (${sql.join(ids)})
+      RETURNING id, created_at, idempotency_key, to_address AS recipient`));
+  }
+  for (let at = 0; at < attemptIds.length; at += CLEAR_CHUNK) {
+    const ids = attemptIds.slice(at, at + CLEAR_CHUNK);
+    // `outcome = 'captured'` again: an attempt upserted into a real send since the review is not a test email.
+    const rows = await db.query<KeyedRow>(sql`DELETE FROM mail_activity_attempts WHERE workspace_id = ${workspaceId} AND outcome = 'captured' AND id IN (${sql.join(ids)})
+      RETURNING id, created_at, idempotency_key, recipient`);
+    // The activity list falls back to a retained ledger row when its attempt is missing; retire it (as retention does) so the cleared send stays gone.
+    for (const row of rows) {
+      await db.execute(sql`UPDATE mail_send_ledger SET activity_retained = 0 WHERE workspace_id = ${workspaceId} AND idempotency_key = ${row.idempotency_key} AND recipient = ${row.recipient}`);
+    }
+    removed.push(...rows);
+  }
+  return { deleted: distinctEmails({ rows: removed }) };
 }
 
 /**

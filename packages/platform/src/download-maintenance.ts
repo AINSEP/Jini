@@ -8,12 +8,12 @@ const DEFAULT_PRUNE_OLDER_THAN_MS = 24 * 60 * 60 * 1000;
 
 export async function inspectManagedDownload(options: RemoveManagedDownloadOptions): Promise<ManagedDownloadInspection> {
   const target = targetWithoutPayload(options);
-  await ensureManagedBase(target.basePath);
-  const rawManifest = await readManifest(target.manifestPath);
+  await ensureManagedBase({ basePath: target.basePath });
+  const rawManifest = await readManifest({ path: target.manifestPath });
   const manifest = rawManifest === "invalid" ? "unreadable" : rawManifest?.state ?? "missing";
   return {
     bucket: target.bucket,
-    complete: await pathExists(target.finalPath),
+    complete: await pathExists({ path: target.finalPath }),
     fileName: target.fileName,
     manifest,
     path: target.finalPath,
@@ -25,7 +25,7 @@ export async function removeManagedDownload(options: RemoveManagedDownloadOption
   if (activeTargets.has(targetActiveKey(target))) {
     throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.TARGET_LOCKED, `download target is active: ${target.bucket}/${target.fileName}`);
   }
-  await ensureManagedBase(target.basePath);
+  await ensureManagedBase({ basePath: target.basePath });
   await Promise.all([
     removePathBestEffort({ path: target.finalPath }),
     removePathBestEffort({ path: target.partialPath }, { recursive: false }),
@@ -55,8 +55,8 @@ async function removeEntriesOlderThan(root: string, olderThan: number): Promise<
 }
 
 export async function pruneManagedDownloads(options: PruneManagedDownloadsOptions): Promise<PruneManagedDownloadsResult> {
-  const basePath = normalizeBasePath(options.basePath);
-  await ensureManagedBase(basePath);
+  const basePath = normalizeBasePath({ basePath: options.basePath });
+  await ensureManagedBase({ basePath });
   const olderThan = (options.now?.getTime() ?? Date.now()) - (options.olderThanMs ?? DEFAULT_PRUNE_OLDER_THAN_MS);
   const roots = [join(basePath, STATE_DIR), join(basePath, PARTIAL_DIR), join(basePath, LOCK_DIR)];
   let removed = 0;
