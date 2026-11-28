@@ -31,10 +31,17 @@ export const MCP_BRIDGE_UNAVAILABLE = 'MCP_BRIDGE_UNAVAILABLE';
  * @complexity O(n) in the number of reported servers.
  */
 export function unavailableJiniBridgeStatus({ rawEvent }: { readonly rawEvent: unknown }): string | undefined {
-  if (!isRecord(rawEvent) || rawEvent.type !== 'status' || rawEvent.label !== 'initializing') return undefined;
-  if (!Array.isArray(rawEvent.mcpServers)) return undefined;
-  const bridge = rawEvent.mcpServers.find((server) => isRecord(server) && server.name === JINI_MCP_SERVER_KEY);
-  const status = isRecord(bridge) ? String(bridge.status) : 'missing';
+  const candidate = { value: rawEvent };
+  if (!isRecord(candidate)) return undefined;
+  const event = candidate.value;
+  if (event.type !== 'status' || event.label !== 'initializing') return undefined;
+  if (!Array.isArray(event.mcpServers)) return undefined;
+  const bridge = event.mcpServers.find((server) => {
+    const candidate = { value: server };
+    return isRecord(candidate) && candidate.value.name === JINI_MCP_SERVER_KEY;
+  });
+  const candidateBridge = { value: bridge };
+  const status = isRecord(candidateBridge) ? String(candidateBridge.value.status) : 'missing';
   return status === 'connected' ? undefined : status;
 }
 
@@ -194,6 +201,22 @@ function needsInheritedMcpConsent(input: { mechanism: McpBridgeMechanism | undef
 
 /** Phase 5: resolve credentials and delivery, then await agy's scoped MCP permission setup (the bound `mcpBridge` slot).
  * Setup errors release staged files and fail before spawn. @complexity O(settings bytes) for agy. */
+function buildRunBridgeDelivery({ input, deps, credential, newNonce }: Parameters<typeof resolveMcpBridgeForRun>[0] & {
+  credential: string | undefined; newNonce: () => string;
+}): McpBridgeDelivery {
+  return buildMcpBridgeDelivery({
+    cwd: input.cwd,
+    runId: input.runId,
+    mechanism: deps.mechanism,
+    options: deps.mcpJsonInjection,
+    credential,
+    ...(deps.mcpDelivery === undefined ? {} : { mcpDelivery: deps.mcpDelivery }),
+    ...(deps.mcpHome === undefined ? {} : { mcpHome: deps.mcpHome }),
+    ...(deps.mcpConfigFile === undefined ? {} : { mcpConfigFile: deps.mcpConfigFile }),
+    ...(supportsMessageRelay({ def: input.def }) ? { messageRelayNonce: newNonce() } : {}),
+  });
+}
+
 export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: { readonly runId: string; readonly cwd: string; readonly def: RuntimeAgentDef; readonly nativeCapabilities?: Partial<import('@jini-ai/core/contracts/agents').NativeCapabilities> }; readonly deps: {
     readonly mechanism: McpBridgeMechanism | undefined;
     readonly mcpJsonInjection: McpJsonInjectionOptions | undefined;
@@ -220,17 +243,7 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     // Awaited here rather than inside `buildMcpBridgeDelivery` so that function stays pure and
     // synchronous. `undefined` when the host supplied no resolver, which omits the token entirely.
     const credential = deps.mcpJsonInjection !== undefined ? await deps.mcpJsonInjection.credential?.({ runId: input.runId }) : undefined;
-    const delivery = buildMcpBridgeDelivery({
-      cwd: input.cwd,
-      runId: input.runId,
-      mechanism: deps.mechanism,
-      options: deps.mcpJsonInjection,
-      credential,
-      ...(deps.mcpDelivery === undefined ? {} : { mcpDelivery: deps.mcpDelivery }),
-      ...(deps.mcpHome === undefined ? {} : { mcpHome: deps.mcpHome }),
-      ...(deps.mcpConfigFile === undefined ? {} : { mcpConfigFile: deps.mcpConfigFile }),
-      ...(supportsMessageRelay({ def: input.def }) ? { messageRelayNonce: randomBytes(24).toString('hex') } : {}),
-    });
+    const delivery = buildRunBridgeDelivery({ input, deps, credential, newNonce: () => randomBytes(24).toString('hex') });
     if (deps.mcpBridge) await deps.mcpBridge.prepare({ delivery, serverName: JINI_MCP_SERVER_KEY, fileLock: deps.fileLock, writer: deps.writer });
     return delivery;
   } catch (err) {

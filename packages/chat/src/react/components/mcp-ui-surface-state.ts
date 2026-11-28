@@ -72,7 +72,7 @@ export function closedSurfaceLabel({ t, call, runStreaming, documentsForUri, exp
  *
  * @complexity O(1).
  */
-export function isDeliveredAnswer(result: unknown): boolean {
+export function isDeliveredAnswer({ result }: { result: unknown }, _optional: Record<string, never> = {}): boolean {
   return typeof result === 'object' && result !== null && (result as { delivered?: unknown }).delivered === true;
 }
 
@@ -91,7 +91,7 @@ export function reportDeliveredAnswer(
 ): McpUiToolCallHandler {
   return async (call) => {
     const result = await onToolCall(call);
-    if (isDeliveredAnswer(result)) {
+    if (isDeliveredAnswer({ result })) {
       const text = questionAnswerText({ answer: call.arguments, input });
       if (text !== undefined) onAnswerText?.(text);
       onAnswered();

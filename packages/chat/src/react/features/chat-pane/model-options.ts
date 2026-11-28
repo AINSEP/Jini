@@ -8,7 +8,7 @@ import { antigravityBarVendorWords } from './antigravity/model-options.js';
 // Model names and timestamps are metadata; only surrounding picker copy is translated.
 const passthrough: I18nAdapter['t'] = key => key;
 
-export function isConcretePickerModel(id: string): boolean {
+export function isConcretePickerModel({ id }: { id: string }, _optional: Record<string, never> = {}): boolean {
   return modelIdentityKind({ id }) === 'concrete';
 }
 /** Aliases are selectable only as their evidence-backed concrete ID. Never render a Default row.
@@ -23,12 +23,12 @@ export function pickerModelOptions(agent: ChatPaneAgent): ChatPaneAgentOption[] 
 export function configuredPickerModel(agent: ChatPaneAgent): string | undefined {
   if (agent.supportsConcreteModelSelection === false) return undefined;
   const resolution = agent.defaultModelResolution;
-  return resolution?.status === 'resolved' && isConcretePickerModel(resolution.id) ? resolution.id : undefined;
+  return resolution?.status === 'resolved' && isConcretePickerModel({ id: resolution.id }) ? resolution.id : undefined;
 }
 export function pickerModelLabel(agent: ChatPaneAgent | undefined, requested?: string, t: I18nAdapter['t'] = passthrough): string {
   if (!agent) return t('Choose model');
   const id = !requested || requested === 'default' ? configuredPickerModel(agent) : requested;
-  if (!id || !isConcretePickerModel(id)) return t('Choose model');
+  if (!id || !isConcretePickerModel({ id })) return t('Choose model');
   return pickerModelOptions(agent).find((row) => row.id === id)?.label || id;
 }
 export function pickerModelValue(agent: ChatPaneAgent, requested?: string): string {

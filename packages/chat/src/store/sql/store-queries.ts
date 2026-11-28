@@ -150,7 +150,7 @@ export async function messageRowsWithValidity({ ctx, conversationId }: { ctx: Sq
 function historyConversationFilter(
   { ctx, db, query, anchor }: { ctx: SqlStoreContext; db: Kysely<ChatDatabase>; query: string | undefined; anchor: readonly [number, string] | undefined },
 ) {
-  const id = ordinalId(ctx.kernel.dialect, 'c.id');
+  const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'c.id' });
   let statement = ownedConversations({ ctx, db }).select(eb => eb.selectFrom('ai_chat_messages as first')
     .select('first.content').whereRef('first.conversation_id', '=', 'c.id').where('first.role', '=', 'user')
     .orderBy('first.position').limit(1).as('first_user_line'));
@@ -181,7 +181,7 @@ export async function historyList({ ctx, options }: { ctx: SqlStoreContext; opti
   assertHistoryListInputs({ limit, query });
   const { scope } = ctx;
   const anchor = decodeCursor({ cursor: cursor ?? undefined, kind: 'conversations', scope, conversation: null });
-  const id = ordinalId(ctx.kernel.dialect, 'c.id');
+  const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'c.id' });
   const rows = await ctx.run(db => historyConversationFilter({ ctx, db, query, anchor })
     .orderBy(CONVERSATION_UPDATED_AT, 'desc').orderBy(id, 'asc').limit(limit + 1).execute());
   const items = rows.slice(0, limit).map(row => ({ ...toConversation(row as ConversationRow), firstUserLine: row.first_user_line ?? '' }));
@@ -214,7 +214,7 @@ export async function pageConversations({ ctx, options }: { ctx: SqlStoreContext
   const { scope } = ctx;
   const limit = pageLimit({ options: options });
   const anchor = decodeCursor({ cursor: options?.cursor, kind: 'conversations', scope: scope, conversation: null });
-  const id = ordinalId(ctx.kernel.dialect, 'c.id');
+  const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'c.id' });
   const rows = await ctx.run(db => {
     let query = ownedConversations({ ctx, db });
     if (anchor) query = query.where(eb => eb.or([
@@ -235,7 +235,7 @@ export async function pageMessages({ ctx, input, options }: { ctx: SqlStoreConte
   const { scope } = ctx;
   const limit = pageLimit({ options: options });
   const anchor = decodeCursor({ cursor: options?.cursor, kind: 'messages', scope: scope, conversation: input.conversationId });
-  const id = ordinalId(ctx.kernel.dialect, 'm.id');
+  const id = ordinalId({ dialect: ctx.kernel.dialect, column: 'm.id' });
   // One join, at most limit+1 rows, including the ownership check; no parent pre-read.
   const rows = await ctx.run(db => {
     let query = ownedMessages({ ctx, db, conversationId: input.conversationId }).select(MESSAGE_POSITION);

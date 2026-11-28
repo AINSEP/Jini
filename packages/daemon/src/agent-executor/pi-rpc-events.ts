@@ -69,12 +69,12 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): ReturnType<WirePiRp
 
   child.stdout?.on('data', (chunk: Buffer | string) => {
     const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry('stdout', text) }));
+    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
     enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stdout', data: { chunk: text } } }));
   });
   child.stderr?.on('data', (chunk: Buffer | string) => {
     const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry('stderr', text) }));
+    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stderr', content: text }) }));
     enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stderr', data: { chunk: text } } }));
   });
   child.stdin?.on('error', () => {});
@@ -84,7 +84,7 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): ReturnType<WirePiRp
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
     session?.abort();
-    void terminateChildTreeBestEffort(ctx, child, runId, 'cancel', ctx.onCleanupFailure);
+    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
   child.on('close', (code, signal) => {
@@ -201,13 +201,13 @@ export async function runPiRpcDispatch({ input, deps }: { readonly input: RunPiR
   } catch (err) {
     // Same discipline as the ACP attach-failure path above: await cleanup here rather than
     // fire-and-forget (SEC-007).
-    await terminateChildTreeBestEffort(
-      { listProcessSnapshots: deps.listProcessSnapshots, collectProcessTreePids: deps.collectProcessTreePids, stopProcesses: deps.stopProcesses },
-      input.child,
-      input.runId,
-      'pi-rpc-attach-failure',
-      deps.onCleanupFailure,
-    );
+    await terminateChildTreeBestEffort({
+      deps: { listProcessSnapshots: deps.listProcessSnapshots, collectProcessTreePids: deps.collectProcessTreePids, stopProcesses: deps.stopProcesses },
+      child: input.child,
+      runId: input.runId,
+      phase: 'pi-rpc-attach-failure',
+      onCleanupFailure: deps.onCleanupFailure,
+    });
     await deps.releaseStagedResources();
     await deps.failBeforeSpawn(
       { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessage({ err })}` },

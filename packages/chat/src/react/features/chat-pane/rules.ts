@@ -47,7 +47,7 @@ function resolveRequestedModel({ agent, requested, fallback }: {
   fallback: string | undefined;
 }): string | undefined {
   const acceptsCustom = agent.supportsCustomModel && agent.supportsConcreteModelSelection !== false;
-  if (requested && acceptsCustom && isConcretePickerModel(requested)) return requested;
+  if (requested && acceptsCustom && isConcretePickerModel({ id: requested })) return requested;
   return validatedOptionId(pickerModelOptions(agent), requested, fallback);
 }
 
@@ -175,7 +175,7 @@ function isModelUnresolved({ agent, model }: {
 }): boolean {
   const refusesConcrete = agent.supportsConcreteModelSelection === false;
   if (!agent.modelCatalog && !refusesConcrete) return false;
-  return refusesConcrete || !model || !isConcretePickerModel(model);
+  return refusesConcrete || !model || !isConcretePickerModel({ id: model });
 }
 
 /** The agent/model half of {@link findChatPaneSendBlocker}: a configured API mode stands in for a missing CLI. */

@@ -90,7 +90,7 @@ function registerAttachmentRecord({ records, maxAttachments, maxBatchBytes, maxS
     );
   }
   if (totalBytes(batchRecords) + info.size > maxBatchBytes) {
-    throw new AttachmentRejectedError({ reason: 'batch-too-large', message: `Attachments for one message must total ${formatByteLimit(maxBatchBytes)} or less` }
+    throw new AttachmentRejectedError({ reason: 'batch-too-large', message: `Attachments for one message must total ${formatByteLimit({ bytes: maxBatchBytes })} or less` }
     );
   }
   if (

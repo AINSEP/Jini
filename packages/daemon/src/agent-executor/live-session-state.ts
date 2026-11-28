@@ -12,7 +12,8 @@ function frameRecord(line: string): Record<string, unknown> | undefined {
   } catch {
     return undefined;
   }
-  return isRecord(value) ? value : undefined;
+  const candidate = { value };
+  return isRecord(candidate) ? candidate.value : undefined;
 }
 
 /** UUID attribution is a consumption receipt; an echoed user line or HTTP 202 is not. */
@@ -47,7 +48,7 @@ function publishTask(state: ReturnType<typeof createLiveSessionData>, task: Back
 }
 
 function taskDetails(frame: Record<string, unknown>, previous: BackgroundTask | undefined) {
-  const patch = isRecord(frame.patch) ? frame.patch : frame;
+  const patch = isRecord({ value: frame.patch }) ? frame.patch as Record<string, unknown> : frame;
   const description = typeof patch.description === 'string' ? patch.description : previous?.description;
   const detail = typeof frame.summary === 'string' ? frame.summary : previous?.detail;
   const local = isLocalTask({ frame, previous });
@@ -60,7 +61,7 @@ function isLocalTask({ frame, previous }: { frame: Record<string, unknown>; prev
 
 function nextTaskStatus(frame: Record<string, unknown>, previous: BackgroundTask | undefined): BackgroundTask['status'] {
   if (frame.subtype === 'task_started') return 'running';
-  const patch = isRecord(frame.patch) ? frame.patch : frame;
+  const patch = isRecord({ value: frame.patch }) ? frame.patch as Record<string, unknown> : frame;
   if (patch.status === undefined) return previous?.status ?? 'unknown';
   return taskStatus(patch.status);
 }
@@ -90,9 +91,10 @@ function updateMembership(state: ReturnType<typeof createLiveSessionData>, frame
   state.backgroundTasks = frame.tasks.length;
   const listed = new Set<string>();
   for (const task of frame.tasks) {
-    if (!isRecord(task)) continue;
-    if (typeof task.task_id === 'string') listed.add(task.task_id);
-    updateTask(state, { ...task, subtype: 'task_started' });
+    const candidate = { value: task };
+    if (!isRecord(candidate)) continue;
+    if (typeof candidate.value.task_id === 'string') listed.add(candidate.value.task_id);
+    updateTask(state, { ...candidate.value, subtype: 'task_started' });
   }
   // Level and edge notifications have unspecified ordering. Disappearance proves neither
   // completion nor cancellation; a later task_notification supplies the actual outcome.

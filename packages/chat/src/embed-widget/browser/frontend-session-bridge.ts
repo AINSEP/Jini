@@ -392,28 +392,15 @@ function createBridgeAccess(
   };
 }
 
-/**
- * Opens the surface's connection and starts routing invocations.
- *
- * @param options - What this page can serve and where the daemon is.
- * @returns The pane's bridge, the attach result, and a teardown.
- */
-export function createFrontendSessionBridge(
-  { baseUrl: base, openStream, request, fetch, endpointPrefix = '/api/frontend-sessions', headers }: FrontendSessionBridgeArgs,
-  options: FrontendSessionBridgeOptions = {},
-): FrontendSessionBridge {
-  const query = claimedCapabilities(options).map((id) => `capability=${encodeURIComponent(id)}`).join('&');
-  const { ready, resolveReady, rejectReady } = createReadySignal();
-  const core: SessionCore = { sessionId: undefined, bindToken: undefined, pageQueue: Promise.resolve(), pending: new Map(), attachments: new Set() };
-  const responder = createResponder({ core, send: resolveSend({ request, fetch }), base, endpointPrefix, headers, maxResponseBytes: options.maxResponseBytes });
-  /** Chat-pane listeners. The pane registers exactly one; a second host could register another. */
-  const chatListeners = new Set<(action: ChatPaneAgentToolAction) => void>();
-  const { handleInvocation, acceptRunInvocation } = createInvocationHandler({ deps: {
-    options, responder, pending: core.pending, chatListeners,
-    enqueuePage: (work) => { core.pageQueue = core.pageQueue.then(work).catch(error => options.onError?.(error)); },
-  } });
+function createFrontendStreamConnection({
+  openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
+}: {
+  openStream: FrontendSessionBridgeArgs['openStream']; base: string; endpointPrefix: string; query: string;
+  headers: FrontendSessionBridgeArgs['headers']; core: SessionCore;
+  resolveReady: (value: Attached) => void; rejectReady: (error: unknown) => void;
+  options: FrontendSessionBridgeOptions; handleInvocation: FrameActions['invocation'];
+}) {
   let source: ReturnType<FrontendSessionBridgeArgs['openStream']> | undefined;
-  let closed = false;
 
   function disconnect({ error }: { error: unknown }): void {
     const previous = source;
@@ -440,6 +427,34 @@ export function createFrontendSessionBridge(
     } });
   }
 
+  return { connect, disconnect, isIdle: () => !source };
+}
+
+/**
+ * Opens the surface's connection and starts routing invocations.
+ *
+ * @param options - What this page can serve and where the daemon is.
+ * @returns The pane's bridge, the attach result, and a teardown.
+ */
+export function createFrontendSessionBridge(
+  { baseUrl: base, openStream, request, fetch, endpointPrefix = '/api/frontend-sessions', headers }: FrontendSessionBridgeArgs,
+  options: FrontendSessionBridgeOptions = {},
+): FrontendSessionBridge {
+  const query = claimedCapabilities(options).map((id) => `capability=${encodeURIComponent(id)}`).join('&');
+  const { ready, resolveReady, rejectReady } = createReadySignal();
+  const core: SessionCore = { sessionId: undefined, bindToken: undefined, pageQueue: Promise.resolve(), pending: new Map(), attachments: new Set() };
+  const responder = createResponder({ core, send: resolveSend({ request, fetch }), base, endpointPrefix, headers, maxResponseBytes: options.maxResponseBytes });
+  /** Chat-pane listeners. The pane registers exactly one; a second host could register another. */
+  const chatListeners = new Set<(action: ChatPaneAgentToolAction) => void>();
+  const { handleInvocation, acceptRunInvocation } = createInvocationHandler({ deps: {
+    options, responder, pending: core.pending, chatListeners,
+    enqueuePage: (work) => { core.pageQueue = core.pageQueue.then(work).catch(error => options.onError?.(error)); },
+  } });
+  const { connect, disconnect, isIdle } = createFrontendStreamConnection({
+    openStream, base, endpointPrefix, query, headers, core, resolveReady, rejectReady, options, handleInvocation,
+  });
+  let closed = false;
+
   connect();
 
   return {
@@ -452,7 +467,7 @@ export function createFrontendSessionBridge(
       if (closed) throw new Error('the frontend bridge is closed');
       if (core.sessionId !== undefined && core.bindToken !== undefined) return { sessionId: core.sessionId, bindToken: core.bindToken };
       return awaitAttachment({ attachments: core.attachments, signal, connectIfIdle: () => {
-        if (!source) {
+        if (isIdle()) {
           try { connect(); } catch (error) { disconnect({ error }); }
         }
       } });

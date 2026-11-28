@@ -61,7 +61,7 @@ export function createStdoutDiagnostics({ ctx, enqueueEmit }: {
       if (projection && stdoutJournalBlobs) {
         enqueueEmit(() => stdoutJournalBlobs.record({ runId, chunk }));
       } else {
-        enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry('stdout', text) }));
+        enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
       }
     },
     feed({ text }: { text: string }): void {

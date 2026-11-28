@@ -151,11 +151,11 @@ function tryParseForm(body: string, attrs: Record<string, string>): QuestionForm
   } catch {
     return null;
   }
-  const obj = asRecord(data);
+  const obj = asRecord({ raw: data });
   if (!obj || !Array.isArray(obj.questions)) return null;
   const questions = obj.questions.flatMap((q: unknown, index) => mapRawQuestion({ q, index }) ?? []);
   if (questions.length === 0) return null;
-  return assembleForm({ attrs, top: obj, bodyId: stringOrUndefined(obj.id), bodyTitle: stringOrUndefined(obj.title), questions });
+  return assembleForm({ attrs, top: obj, bodyId: stringOrUndefined({ raw: obj.id }), bodyTitle: stringOrUndefined({ raw: obj.title }), questions });
 }
 
 // Form-level fields shared by the complete and streaming parsers: the open
@@ -171,8 +171,8 @@ function assembleForm({ attrs, top, bodyId, bodyTitle, questions }: {
     id: attrs.id ?? bodyId ?? 'discovery',
     title: attrs.title ?? bodyTitle ?? 'A few quick questions',
     questions,
-    description: nonEmptyString(top.description),
-    submitLabel: nonEmptyString(top.submitLabel),
+    description: nonEmptyString({ raw: top.description }),
+    submitLabel: nonEmptyString({ raw: top.submitLabel }),
   });
 }
 
@@ -201,8 +201,8 @@ export function parsePartialQuestionForm({ input }: { input: string }): Question
   // Derive form-level metadata from the *parsed top-level object*, not a
   // whole-body regex scan: a nested question/option `id`/`title`/`description`
   // must not masquerade as the form's own.
-  const top = asRecord(parsePartialJson({ buf: body })) ?? {};
-  const title = stringOrUndefined(top.title);
+  const top = asRecord({ raw: parsePartialJson({ buf: body }) }) ?? {};
+  const title = stringOrUndefined({ raw: top.title });
   // `id` keys a still-editable panel, so it must be stable for the whole
   // stream — don't adopt it until its string literal is fully terminated,
   // otherwise it would churn character-by-character and remount the panel.
@@ -301,7 +301,7 @@ function shapeStreamingQuestions(rawQuestions: unknown, closedCount: number): Fo
   if (!Array.isArray(rawQuestions)) return [];
   const out: FormQuestion[] = [];
   rawQuestions.forEach((raw, index) => {
-    const q = asRecord(raw);
+    const q = asRecord({ raw });
     if (!q) return;
     const label = q.label;
     if (typeof label !== 'string' || label.trim().length === 0) return;

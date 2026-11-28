@@ -143,20 +143,37 @@ function segmentHandlersFor({ turn, durable, settle }: { turn: LogicalTurn; dura
     } });
 }
 
+function forgetApprovalTurn({ turn, exchanges }: {
+  turn: LogicalTurn; exchanges: Map<string, { turn: LogicalTurn; parked: ParkedInterrupt }>;
+}): void {
+  for (const [exchangeId, entry] of exchanges) if (entry.turn === turn) exchanges.delete(exchangeId);
+  turn.pending = undefined;
+}
+
+function observeApprovalTurn({ turn, event, input, exchanges }: {
+  turn: LogicalTurn | undefined; event: unknown; input: RunAgentInput;
+  exchanges: Map<string, { turn: LogicalTurn; parked: ParkedInterrupt }>;
+}): void {
+  if (!turn || turn.settled) return;
+  noteCanonicalRun({ turn, event, input }, {});
+  releaseAnsweredPause({ turn, input }, {});
+  const interrupt = readConfirmationInterrupt({ event });
+  if (!interrupt) return;
+  const parked: ParkedInterrupt = { ...interrupt, claimed: false };
+  turn.pending = parked;
+  exchanges.set(parked.exchangeId, { turn, parked });
+}
+
 /** @complexity O(1) per callback; O(n) once at settle. */
 export function createAgUiApprovalRelay({ ports }: { ports: AgUiApprovalRelayPorts }, _optional: Record<string, never> = {}): AgUiApprovalRelay {
   const turns = new Map<string, LogicalTurn>();
   const runs = new Map<string, LogicalTurn>();
   const exchanges = new Map<string, { turn: LogicalTurn; parked: ParkedInterrupt }>();
   const durable = (turn: LogicalTurn) => turn.canonicalRunId !== undefined && ports.isAccepted({ runId: turn.canonicalRunId }, {});
-  const forget = (turn: LogicalTurn) => {
-    for (const [exchangeId, entry] of exchanges) if (entry.turn === turn) exchanges.delete(exchangeId);
-    turn.pending = undefined;
-  };
   const settle = (turn: LogicalTurn, final: AgentEvent[]) => {
     if (turn.settled) return;
     turn.settled = true;
-    forget(turn);
+    forgetApprovalTurn({ turn, exchanges });
     if (turns.get(turn.threadId) === turn) turns.delete(turn.threadId);
     turn.handlers.onDone(finalTranscript({ events: [...turn.carried, ...final] }));
   };
@@ -185,23 +202,13 @@ export function createAgUiApprovalRelay({ ports }: { ports: AgUiApprovalRelayPor
       turns.set(threadId, turn);
       return segmentHandlersFor({ turn, durable, settle });
     },
-    observe: ({ threadId, event, input }) => {
-      const turn = turns.get(threadId);
-      if (!turn || turn.settled) return;
-      noteCanonicalRun({ turn, event, input }, {});
-      releaseAnsweredPause({ turn, input }, {});
-      const interrupt = readConfirmationInterrupt({ event });
-      if (!interrupt) return;
-      const parked: ParkedInterrupt = { ...interrupt, claimed: false };
-      turn.pending = parked;
-      exchanges.set(parked.exchangeId, { turn, parked });
-    },
+    observe: ({ threadId, event, input }) => observeApprovalTurn({ turn: turns.get(threadId), event, input, exchanges }),
     bindRun: ({ threadId, runId }) => { const turn = turns.get(threadId); if (turn) runs.set(runId, turn); },
     release: ({ runId }) => {
       const turn = runs.get(runId);
       if (!turn) return undefined;
       runs.delete(runId);
-      forget(turn);
+      forgetApprovalTurn({ turn, exchanges });
       if (turn.heldDone) settle(turn, []);
       return turn.resumeRunId;
     },

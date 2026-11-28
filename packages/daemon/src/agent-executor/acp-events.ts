@@ -109,12 +109,12 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
 
   child.stdout?.on('data', (chunk: Buffer | string) => {
     const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry('stdout', text) }));
+    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
     enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stdout', data: { chunk: text } } }));
   });
   child.stderr?.on('data', (chunk: Buffer | string) => {
     const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry('stderr', text) }));
+    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stderr', content: text }) }));
     enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stderr', data: { chunk: text } } }));
   });
   child.stdin?.on('error', () => {});
@@ -124,7 +124,7 @@ function wireAcpLifecycle(ctx: WireAcpLifecycleContext): ReturnType<WireAcpLifec
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     state.cancelRequested = true;
     controller?.abort();
-    void terminateChildTreeBestEffort(ctx, child, runId, 'cancel', ctx.onCleanupFailure);
+    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
 
   child.on('close', (code, signal) => {
@@ -293,13 +293,13 @@ export async function runAcpDispatch({ input, deps }: { readonly input: RunAcpDi
     // Unlike the cancellation-listener call sites, we are already in an async function about to
     // call finish() and throw — nothing else races this, so cleanup is awaited here rather than
     // fired-and-forgotten (SEC-007: "await where lifecycle ordering allows it").
-    await terminateChildTreeBestEffort(
-      { listProcessSnapshots: deps.listProcessSnapshots, collectProcessTreePids: deps.collectProcessTreePids, stopProcesses: deps.stopProcesses },
-      input.child,
-      input.runId,
-      'acp-attach-failure',
-      deps.onCleanupFailure,
-    );
+    await terminateChildTreeBestEffort({
+      deps: { listProcessSnapshots: deps.listProcessSnapshots, collectProcessTreePids: deps.collectProcessTreePids, stopProcesses: deps.stopProcesses },
+      child: input.child,
+      runId: input.runId,
+      phase: 'acp-attach-failure',
+      onCleanupFailure: deps.onCleanupFailure,
+    });
     await deps.releaseStagedResources();
     // `failBeforeSpawn` always rejects (`Promise<never>`); awaiting it propagates that rejection.
     await deps.failBeforeSpawn(

@@ -148,5 +148,5 @@ function stopForUnavailableBridge({ ctx, bridge, enqueueEmit, initStatus, bridge
       message, error: { code: MCP_BRIDGE_UNAVAILABLE, message, ...(details ? { details } : {}) },
     } } });
   });
-  void terminateChildTreeBestEffort(ctx, child, runId, 'cancel', ctx.onCleanupFailure);
+  void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
 }

@@ -188,6 +188,27 @@ async function checkpointWatch({ watch, deps }: { watch: Watch; deps: Checkpoint
     });
 }
 
+async function followWatch({ watch, readStream, settle, settleInterrupted, daemon, scheduler, maxReconnects, reconnectDelayMs }: {
+  watch: Watch;
+  readStream: (watch: Watch) => Promise<StreamResult>;
+  settle: (watch: Watch, status: RunSettlement["status"], events: AgentEvent[]) => Promise<void>;
+  settleInterrupted: (watch: Watch) => Promise<void>;
+  daemon: RunDaemonClient;
+  scheduler: Scheduler;
+  maxReconnects: number;
+  reconnectDelayMs: number;
+}): Promise<void> {
+  for (let attempt = 0; attempt <= maxReconnects; attempt += 1) {
+    const result = await readStream(watch).catch((): StreamResult => ({ kind: "dropped" }));
+    if (result.kind === "ended") return settle(watch, result.status, watch.events);
+    if (result.kind === "gone") return settleInterrupted(watch);
+    if ((await daemon.runStatus({ runId: watch.runId, principalId: watch.principalId })) === 404) return settleInterrupted(watch);
+    await scheduler.sleep({ delayMs: reconnectDelayMs });
+  }
+  // Exhaustion alone is not evidence of a terminal run; the host can reattach or repair at boot.
+  return undefined;
+}
+
 /** Follow replayable run streams and save through atomic host ledger operations.
  * The host retains authorization, owner scope, kernel transactions, boot reconciliation, HTTP
  * credentials and excluded run-ID prefixes. Replay starts at zero; error-before-success and
@@ -225,18 +246,6 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
 
   const readStream = (watch: Watch) => readWatchStream({ daemon, watch, notices: args.notices, onFrame: () => { void checkpoint(watch); } });
 
-  async function follow(watch: Watch): Promise<void> {
-    for (let attempt = 0; attempt <= maxReconnects; attempt += 1) {
-      const result = await readStream(watch).catch((): StreamResult => ({ kind: "dropped" }));
-      if (result.kind === "ended") return settle(watch, result.status, watch.events);
-      if (result.kind === "gone") return settleInterrupted(watch);
-      if ((await daemon.runStatus({ runId: watch.runId, principalId: watch.principalId })) === 404) return settleInterrupted(watch);
-      await scheduler.sleep({ delayMs: reconnectDelayMs });
-    }
-    // Exhaustion alone is not evidence of a terminal run; the host can reattach or repair at boot.
-    return undefined;
-  }
-
   return {
     watch({ principalId, conversationId, message }) {
       if (!isWatchable({ message, runIdClassifier: args.runIdClassifier })) return;
@@ -244,7 +253,7 @@ export function createAssistantRunFinalizer(args: AssistantRunFinalizerArgs, opt
       if (active.has(runId)) return;
 
       const watch = newWatch({ principalId, conversationId, message, runId });
-      const done = follow(watch)
+      const done = followWatch({ watch, readStream, settle, settleInterrupted, daemon, scheduler, maxReconnects, reconnectDelayMs })
         .catch((error: unknown) => {
           reportError({ operation: "watch", runId, error });
         })

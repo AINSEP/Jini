@@ -16,11 +16,11 @@ describe('delivered answers (owner, 2026-10-11: "Waiting for your answer" outliv
   });
 
   it('reads only the route\'s {delivered: true} receipt as a delivered answer', () => {
-    expect(isDeliveredAnswer({ delivered: true })).toBe(true);
-    expect(isDeliveredAnswer({ delivered: false })).toBe(false);
-    expect(isDeliveredAnswer({ ok: true })).toBe(false);
-    expect(isDeliveredAnswer('delivered')).toBe(false);
-    expect(isDeliveredAnswer(null)).toBe(false);
+    expect(isDeliveredAnswer({ result: { delivered: true } })).toBe(true);
+    expect(isDeliveredAnswer({ result: { delivered: false } })).toBe(false);
+    expect(isDeliveredAnswer({ result: { ok: true } })).toBe(false);
+    expect(isDeliveredAnswer({ result: 'delivered' })).toBe(false);
+    expect(isDeliveredAnswer({ result: null })).toBe(false);
   });
 
   it('reports a delivered answer once and passes the result through unchanged', async () => {

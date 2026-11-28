@@ -13,21 +13,15 @@ export interface LazyChatLoaderArgs {
   readonly retryLabel: string;
 }
 
-/**
- * Activates a host-rendered button without importing chat, React, icons or storage.
- * One in-flight load serves repeated activation; failures remain retryable. Native button
- * keyboard activation also emits click; preventDefault avoids a second toggle after keydown.
- */
-export function installLazyChatLoader(args: LazyChatLoaderArgs, _options = {}) {
+function createLazyChatActivation({ args, initialContent, label, isDisposed }: {
+  args: LazyChatLoaderArgs; initialContent: string; label: string; isDisposed: () => boolean;
+}) {
   let pending: Promise<void> | null = null;
   let ready = false;
-  let disposed = false;
   let shouldOpen = false;
   let shouldFocus = false;
-  const initialContent = args.button.innerHTML;
-  const label = args.button.getAttribute(ARIA_LABEL) ?? '';
   const activate = async ({ open = true, focus = open }: { open?: boolean; focus?: boolean } = {}, _options = {}): Promise<void> => {
-    if (disposed) return undefined;
+    if (isDisposed()) return undefined;
     if (!pending) { shouldOpen = false; shouldFocus = false; }
     shouldOpen ||= open;
     shouldFocus ||= focus;
@@ -41,7 +35,7 @@ export function installLazyChatLoader(args: LazyChatLoaderArgs, _options = {}) {
       if (!ready) return args.load({});
       return undefined;
     }).then(() => {
-      if (disposed) return;
+      if (isDisposed()) return;
       // Asset readiness survives an open failure; retry must never evaluate the script twice.
       ready = true;
       if (shouldOpen) args.open({ focus: shouldFocus });
@@ -49,7 +43,7 @@ export function installLazyChatLoader(args: LazyChatLoaderArgs, _options = {}) {
       args.button.innerHTML = initialContent;
       args.button.hidden = true;
     }).catch(() => {
-      if (!disposed) {
+      if (!isDisposed()) {
         args.button.hidden = false;
         args.button.dataset.loadFailed = 'true';
         args.button.setAttribute(ARIA_LABEL, args.retryLabel);
@@ -61,6 +55,19 @@ export function installLazyChatLoader(args: LazyChatLoaderArgs, _options = {}) {
     });
     return pending;
   };
+  return activate;
+}
+
+/**
+ * Activates a host-rendered button without importing chat, React, icons or storage.
+ * One in-flight load serves repeated activation; failures remain retryable. Native button
+ * keyboard activation also emits click; preventDefault avoids a second toggle after keydown.
+ */
+export function installLazyChatLoader(args: LazyChatLoaderArgs, _options = {}) {
+  let disposed = false;
+  const initialContent = args.button.innerHTML;
+  const label = args.button.getAttribute(ARIA_LABEL) ?? '';
+  const activate = createLazyChatActivation({ args, initialContent, label, isDisposed: () => disposed });
   const click = () => { void activate({}); };
   const keydown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;

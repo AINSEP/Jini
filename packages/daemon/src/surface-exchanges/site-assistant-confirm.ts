@@ -23,6 +23,11 @@ function confirmationBody({ value }: { value: unknown }, _options = {}): { chall
   return { challengeId: body.challengeId, allow: body.allow };
 }
 
+function confirmationReply({ accepted, deps, headers }: { accepted: boolean; deps: SiteAssistantConfirmDeps; headers: HeadersInit }): Response {
+  if (accepted) return Response.json({ accepted: true }, { status: 200, headers });
+  return Response.json({ error: deps.refusalText }, { status: 400, headers });
+}
+
 /** Same-origin JSON plus the human-only bearer; malformed/stale/forged/replayed IDs share a refusal.
  * Origin uses the shared visitor policy, including the actual serving host.
  * @complexity O(Origin length) time/space and bounded I/O.
@@ -42,7 +47,7 @@ export const siteAssistantConfirmRoute = {
       if (!body || !deps.isJson({}) || !sameOrigin) return Response.json({ error: deps.refusalText }, { status: 400, headers });
       const owner = await deps.resolveOwner?.({});
       const accepted = await deps.confirm({ ...body, ...(owner ? { owner } : {}) });
-      return Response.json(accepted ? { accepted: true } : { error: deps.refusalText }, { status: accepted ? 200 : 400, headers });
+      return confirmationReply({ accepted, deps, headers });
     } catch (error) {
       deps.reportError({ error });
       return Response.json({ error: deps.refusalText }, { status: 400, headers });

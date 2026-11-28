@@ -3,7 +3,7 @@ import { AttachmentRejectedError } from './attachment-types.js';
 import { SIGNATURE_BYTES } from './attachment-signatures.js';
 
 /** Renders a byte cap the way a person would read it, for a message a user actually sees. */
-export function formatByteLimit(bytes: number): string {
+export function formatByteLimit({ bytes }: { bytes: number }, _optional: Record<string, never> = {}): string {
   const megabytes = bytes / (1024 * 1024);
   return Number.isInteger(megabytes) ? `${megabytes} MB` : `${bytes} bytes`;
 }
@@ -43,7 +43,7 @@ export async function writeBoundedAttachmentBody(requiredArgs: { request: AsyncI
       const buffer = chunkBuffer(chunk);
       total += buffer.byteLength;
       if (total > maxBytes) {
-        throw new AttachmentRejectedError({ reason: 'attachment-too-large', message: `Each attachment must be ${formatByteLimit(maxBytes)} or smaller` }
+        throw new AttachmentRejectedError({ reason: 'attachment-too-large', message: `Each attachment must be ${formatByteLimit({ bytes: maxBytes })} or smaller` }
         );
       }
       if (signature.byteLength < SIGNATURE_BYTES) {

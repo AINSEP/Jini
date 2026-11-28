@@ -56,7 +56,7 @@ export function createChildInput({ ctx, enqueueEmit, parserFeed }: {
   const scanner = createControlScanner({ feed: line => feedSessionLine({ state, session, parserFeed, closeStdinOnce, line }) });
   const sendUserMessage = createSendUserMessage({ ctx, state, session, relay, enqueueEmit });
   const recordSentBytes = (content: string): void => {
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: sentJournalEntry(content) }));
+    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: sentJournalEntry({ content }) }));
   };
   const handle: StdinCloseHandle = { closeStdinOnce, recordSentBytes, sendUserMessage };
   return {
@@ -132,7 +132,7 @@ function injectToolResultLine({ ctx, enqueueEmit, toolUseId, content, isError }:
     message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, content, ...(isError ? { is_error: true } : {}) }] },
   });
   stdin.write(`${line}\n`, 'utf8');
-  if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: sentJournalEntry(content) }));
+  if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: sentJournalEntry({ content }) }));
 }
 
 /** A tool_use end is intermediate: the CLI executes that batch itself and carries on.
@@ -248,7 +248,7 @@ function createSendUserMessage({ ctx, state, session, relay, enqueueEmit }: {
   function writeUserMessage(stdin: NonNullable<typeof child.stdin>, text: string, images: readonly MessageAttachmentImage[], id: string): void {
     session.queue({ id, text });
     stdin.write(`${JSON.stringify({ ...streamJsonUserMessage({ content: messageContentWithImages({ prompt: text, images }, {}) }), uuid: id })}\n`, 'utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId, entry: sentJournalEntry(text) }));
+    if (journal) enqueueEmit(() => journal.record({ runId, entry: sentJournalEntry({ content: text }) }));
   }
 
   return sendUserMessage;

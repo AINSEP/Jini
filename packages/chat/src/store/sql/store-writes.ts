@@ -166,7 +166,7 @@ async function upsertMessageRow({ ctx, conversationId, message, position }: { ct
 
 /** Every step of one message write, in order, on the ambient transaction and under the conversation lock. */
 async function writeMessageSteps({ ctx, conversationId, message }: { ctx: SqlStoreContext; conversationId: string; message: ChatMessage }): Promise<MessageRow | null> {
-  await ctx.kernel.lockKey(conversationLockKey(conversationId));
+  await ctx.kernel.lockKey(conversationLockKey({ conversationId }));
   if (!(await ownsConversation({ ctx, conversationId }))) return null;
 
   const position = await messagePosition({ ctx, conversationId, messageId: message.id });

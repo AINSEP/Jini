@@ -259,6 +259,10 @@ function acceptDurableTurn(
   return accepted;
 }
 
+function isDurableSegmentEnd({ event }: { event: AgUiEvent }): boolean {
+  return event.type === EventType.RUN_FINISHED || event.type === EventType.RUN_ERROR;
+}
+
 /** Durable mode settles start only on acceptance; returns the canonical ID once, else undefined. */
 function durableStartEvent(
   { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
@@ -268,13 +272,18 @@ function durableStartEvent(
   if (!durable) return { drop: false };
   if (durable.accepted) {
     ports.onLiveEvent?.({ event });
-    if (event.type === EventType.RUN_FINISHED || event.type === EventType.RUN_ERROR) settleRunOnce({ turn });
+    if (isDurableSegmentEnd({ event })) settleRunOnce({ turn });
     return { drop: true };
   }
   if (event.type !== EventType.RUN_STARTED) return { drop: false };
   const accepted = acceptDurableTurn({ turn, durable, event, runAgentInput });
   if (accepted) ports.onLiveEvent?.({ event });
   return accepted ? { accepted, drop: true } : { drop: false };
+}
+
+function waitsForLaunchedRunStart({ turn, frame, runAgentInput }: { turn: AgUiRunTurn; frame: AgUiEvent; runAgentInput: RunAgentInput }): boolean {
+  const launch = turn.durable?.start.launch;
+  return !!(launch?.messageId && launch.conversationId && !(frame.type === EventType.RUN_STARTED && frame.runId === runAgentInput.runId));
 }
 
 /**
@@ -312,8 +321,7 @@ function subscribeRun(
         if (step.drop) return;
         if (frame.type === EventType.RUN_ERROR && frame.code !== "abort") { finish(new Error(frame.message || "AG-UI run failed")); return; }
         if (!startSettled) {
-          const launch = turn.durable?.start.launch;
-          if (launch?.messageId && launch.conversationId && !(frame.type === EventType.RUN_STARTED && frame.runId === runAgentInput.runId)) return;
+          if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
           startSettled = true;
           resolve({ runId: turn.runId });
         }
