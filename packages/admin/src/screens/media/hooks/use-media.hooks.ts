@@ -179,6 +179,13 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
     ?? deps.translate({ locale, key: deps.describeApiError({ e: failure, fallback: "upload failed" }) });
 }
 
+function pendingUploadFile({ uploadInFlight, fileInputRef }: {
+  uploadInFlight: RefObject<boolean>; fileInputRef: RefObject<HTMLInputElement | null>;
+}): File | undefined {
+  if (uploadInFlight.current) return undefined;
+  return fileInputRef.current?.files?.[0];
+}
+
   async function upload({ event, uploadInFlight, fileInputRef, setUploading, setReadError, setConversionNotice, clearOtherWriteErrors, uploadMutation, altDraft, setAltDraft, setSelectedFileName, setUploadOpen, deps }: {
     event: Pick<React.FormEvent, "preventDefault"> | undefined; uploadInFlight: RefObject<boolean>; fileInputRef: RefObject<HTMLInputElement | null>;
     setUploading: Dispatch<SetStateAction<boolean>>; setReadError: Dispatch<SetStateAction<unknown>>;
@@ -189,8 +196,7 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
     setUploadOpen: Dispatch<SetStateAction<boolean>>; deps: MediaDependencies["deps"];
   }, _optional = {}) {
     event?.preventDefault();
-    if (uploadInFlight.current) return;
-    const file = fileInputRef.current?.files?.[0];
+    const file = pendingUploadFile({ uploadInFlight, fileInputRef });
     if (!file) return;
     // FileReader runs before the mutation. Take the guard synchronously so a second click
     // (including one before React renders the disabled button) cannot start another upload.

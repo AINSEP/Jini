@@ -92,40 +92,8 @@ function createMediaGridCalls({ request }: Pick<MediaApiDeps, "request">, _optio
   };
 }
 
-/** The admin API calls of the media feature, bound to the host's injected collaborators.
- *  @example const mediaApi = createMediaApi({ request, siteUrl }); */
-export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Record<string, never> = {}) {
-  const mediaOriginalUrl = ({ id }: { id: string }, _o: Record<string, never> = {}) => `${BASE}/workspaces/${WORKSPACE_ID}/media/${encodeURIComponent(id)}/original`;
+function createMediaWriteCalls({ request }: Pick<MediaApiDeps, "request">) {
   return {
-    listMedia: () => request<{ media: AdminMedia[] }>({ path: `/workspaces/${WORKSPACE_ID}/media` }),
-    ...createMediaProviderCalls({ request }),
-    ...createMediaGridCalls({ request }),
-    /** Byte-serving URL for an asset's original file (MSG-05) — authenticated, same-origin, so a
-     *  plain `<img src>`/`<video src>` sends the session cookie automatically with no `crossorigin`
-     *  attribute needed. Not wrapped in `request()` like the rest of this file's methods: callers
-     *  want the URL string itself to hand to a DOM element, not a parsed JSON response. `Content-Type`
-     *  is sniffed server-side from magic bytes (falls back to `application/octet-stream`, and a
-     *  sniffed HTML/SVG is deliberately served as a non-rendering attachment) — see `Media.tsx`'s
-     *  `MediaPreview` for how the client discovers which element type an asset actually needs. */
-    mediaOriginalUrl,
-    /** The image a public post shows as its cover: the `/m/` route's core `public` rendition (WebP,
-     *  uncropped, generated once and cached server-side — the host server's media bootstrap).
-     *  The Edit post cover slot shows this one so it matches the published page (owner 2026-10-11:
-     *  it showed the `og` 1200 × 630 share crop squeezed into a 220px band; the public page shows the
-     *  whole image). A browser that opened the post already has it cached. `v1` because that bootstrap
-     *  is find-or-create and never mints a second version; callers still fall back to
-     *  {@link mediaOriginalUrl} when this fails to load (no `sharp`, a gated asset, a newer version). */
-    mediaPreviewRenditionUrl: ({ id }: { id: string }, _optional: Record<string, never> = {}) => siteUrl({ path: `/m/${encodeURIComponent(id)}/public.v1/image.jpg` }),
-    /** The asset's real, server-sniffed `Content-Type`, read from a `HEAD` of {@link mediaOriginalUrl}
-     *  (no body transferred) — the same value the public renderer dispatches `<img>` vs `<video>` on.
-     *  Resolves `""` when the route answers non-2xx or sends no header. */
-    mediaContentType: async ({ id }: { id: string }, { fetch: fetchPort = fetch }: { fetch?: typeof fetch } = {}): Promise<string> => {
-      const res = await fetchPort(mediaOriginalUrl({ id }), {
-        method: "HEAD",
-        credentials: "same-origin",
-      });
-      return res.ok ? (res.headers.get("content-type") ?? "") : "";
-    },
     importMediaFromUrl: (
       input: { url: string },
       options: { filename?: string; alt?: string; caption?: string; credit?: string } = {}
@@ -168,6 +136,44 @@ export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Re
       request<{ purged: boolean }>({ path: `/workspaces/${WORKSPACE_ID}/media/${encodeURIComponent(id)}` }, { init: {
         method: "DELETE",
       } }),
+  };
+}
+
+/** The admin API calls of the media feature, bound to the host's injected collaborators.
+ *  @example const mediaApi = createMediaApi({ request, siteUrl }); */
+export function createMediaApi({ request, siteUrl }: MediaApiDeps, _optional: Record<string, never> = {}) {
+  const mediaOriginalUrl = ({ id }: { id: string }, _o: Record<string, never> = {}) => `${BASE}/workspaces/${WORKSPACE_ID}/media/${encodeURIComponent(id)}/original`;
+  return {
+    listMedia: () => request<{ media: AdminMedia[] }>({ path: `/workspaces/${WORKSPACE_ID}/media` }),
+    ...createMediaProviderCalls({ request }),
+    ...createMediaGridCalls({ request }),
+    /** Byte-serving URL for an asset's original file (MSG-05) — authenticated, same-origin, so a
+     *  plain `<img src>`/`<video src>` sends the session cookie automatically with no `crossorigin`
+     *  attribute needed. Not wrapped in `request()` like the rest of this file's methods: callers
+     *  want the URL string itself to hand to a DOM element, not a parsed JSON response. `Content-Type`
+     *  is sniffed server-side from magic bytes (falls back to `application/octet-stream`, and a
+     *  sniffed HTML/SVG is deliberately served as a non-rendering attachment) — see `Media.tsx`'s
+     *  `MediaPreview` for how the client discovers which element type an asset actually needs. */
+    mediaOriginalUrl,
+    /** The image a public post shows as its cover: the `/m/` route's core `public` rendition (WebP,
+     *  uncropped, generated once and cached server-side — the host server's media bootstrap).
+     *  The Edit post cover slot shows this one so it matches the published page (owner 2026-10-11:
+     *  it showed the `og` 1200 × 630 share crop squeezed into a 220px band; the public page shows the
+     *  whole image). A browser that opened the post already has it cached. `v1` because that bootstrap
+     *  is find-or-create and never mints a second version; callers still fall back to
+     *  {@link mediaOriginalUrl} when this fails to load (no `sharp`, a gated asset, a newer version). */
+    mediaPreviewRenditionUrl: ({ id }: { id: string }, _optional: Record<string, never> = {}) => siteUrl({ path: `/m/${encodeURIComponent(id)}/public.v1/image.jpg` }),
+    /** The asset's real, server-sniffed `Content-Type`, read from a `HEAD` of {@link mediaOriginalUrl}
+     *  (no body transferred) — the same value the public renderer dispatches `<img>` vs `<video>` on.
+     *  Resolves `""` when the route answers non-2xx or sends no header. */
+    mediaContentType: async ({ id }: { id: string }, { fetch: fetchPort = fetch }: { fetch?: typeof fetch } = {}): Promise<string> => {
+      const res = await fetchPort(mediaOriginalUrl({ id }), {
+        method: "HEAD",
+        credentials: "same-origin",
+      });
+      return res.ok ? (res.headers.get("content-type") ?? "") : "";
+    },
+    ...createMediaWriteCalls({ request }),
     /** Library documents (`kind=document`): private, active only, never in media pickers. */
     listDocuments: () => request<{ media: AdminMedia[] }>({ path: `/workspaces/${WORKSPACE_ID}/media?kind=document` }),
     /** The server takes the document type from the filename's extension and checks the bytes. */

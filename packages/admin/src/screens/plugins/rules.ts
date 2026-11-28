@@ -113,24 +113,16 @@ export interface PackageFilesViewState {
 export const PACKAGE_FILE_TREE_LOCALE = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" }).resolvedOptions().locale;
 
 /**
- * Builds the plugins screens' rule functions for one host. The host calls it once and exports the
- * returned names, so the screens import them as plain functions.
+ * @file Pure logic for the `plugins` feature — everything that computes a value rather than
+ * rendering one. Follows the `posts/rules.ts` convention: no React import, no hooks, directly
+ * testable.
+ *
+ * Moved here from `Plugins.tsx`: the screen's own `describeApiError` override, and the toggle
+ * cell's visibility/label decision (`pluginToggleControl`) — previously an inline double ternary
+ * inside a `DataTable` cell closure, reachable only by rendering the table.
  */
-export function createPluginRules({ productName, translate: t, describeApiError: describeApiErrorDefault, isApiError, isProviderSettingRequired }: PluginRulesDeps) {
-  /** Resource names on the existing assistant content-refresh bus. Unknown scope refreshes both. */
-  const PLUGINS_RESOURCE = "plugins";
-  const AGENT_PLUGINS_RESOURCE = "agent-plugins";
 
-  /**
-   * @file Pure logic for the `plugins` feature — everything that computes a value rather than
-   * rendering one. Follows the `posts/rules.ts` convention: no React import, no hooks, directly
-   * testable.
-   *
-   * Moved here from `Plugins.tsx`: the screen's own `describeApiError` override, and the toggle
-   * cell's visibility/label decision (`pluginToggleControl`) — previously an inline double ternary
-   * inside a `DataTable` cell closure, reachable only by rendering the table.
-   */
-
+function createPluginErrorRules({ productName, describeApiError: describeApiErrorDefault, isApiError }: Pick<PluginRulesDeps, "productName" | "describeApiError" | "isApiError">) {
   /** Overrides layered on the shared default (`lib/api.ts`'s `describeApiError`). Covers both this
    *  screen's routes: `PLUGIN_SET_ENABLED`'s three codes (unchanged) plus `PLUGIN_UNINSTALL`'s four
    *  (`PLUGIN_NOT_FOUND` is shared verbatim between both routes' error envelopes, so it needed no
@@ -168,12 +160,16 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     return describeApiErrorDefault({ e, fallback });
   }
 
-  /** Replaces each `{name}` in `template` with its value, literally — a function replacer, so a `$&`
-   *  or `$'` inside a plugin name or key is not read as a replacement pattern. */
-  function fillTemplate({ template, values }: { template: string; values: Readonly<Record<string, string>> }, _optional = {}): string {
-    return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => value), template);
-  }
+  return { describeApiError };
+}
 
+/** Replaces each `{name}` in `template` with its value, literally — a function replacer, so a `$&`
+ *  or `$'` inside a plugin name or key is not read as a replacement pattern. */
+function fillTemplate({ template, values }: { template: string; values: Readonly<Record<string, string>> }, _optional = {}): string {
+  return Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, () => value), template);
+}
+
+function createPluginConflictRules({ productName }: Pick<PluginRulesDeps, "productName">) {
   /** Display label (an i18n key) per conflict `kind` the server sends — `plugin-claims.ts`'s six
    *  `contributes` kinds, `hook`, and `content-type` (AW-7 Tier 1's declared types). A `Map` for the same prototype-key reason as
    *  {@link PLUGIN_ERROR_MESSAGES}; a kind not listed is shown verbatim (the server's `kind` is free
@@ -248,6 +244,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     };
   }
 
+  return { pluginConflictLines, pluginQuarantineHeadline, pluginRowDetailView };
+}
+
+function createPluginPresentationRules({ productName, pluginConflictLines }: Pick<PluginRulesDeps, "productName"> & Pick<ReturnType<typeof createPluginConflictRules>, "pluginConflictLines">) {
   /** One labelled fact in the row's detail panel — see {@link pluginRowFacts}. */
 
   const PLUGIN_SOURCE_COPY: Record<AdminPluginDto["source"], string> = {
@@ -316,7 +316,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     };
   }
 
+  return { pluginRowFacts, pluginInstallPreviewDisplay };
+}
 
+function createPluginActionRules({ translate: t }: Pick<PluginRulesDeps, "translate">) {
   function pluginToggleControl({ plugin, rowSavingId, locale }: { plugin: AdminPluginDto; rowSavingId: string | null; locale: string }, _optional = {}): PluginToggleControl {
     if (!(plugin.enabled || plugin.status === "valid")) {
       return { visible: false, disabled: false, label: "" };
@@ -412,6 +415,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     };
   }
 
+  return { pluginToggleControl, pluginToggleAriaLabel, pluginSubline, pluginRemoveBlocker, pluginRemoveAriaLabel, buildPluginRemoveConfirmCopy };
+}
+
+function createAgentPluginNameRules() {
   /**
    * Title-cases a kebab-case Agent Plugin id into a human display name (`"site-compliance"` ->
    * `"Site Compliance"`) — `AGENT_PLUGINS_LIST` (`server/inbound/admin-http/routes/agent-plugins/
@@ -459,6 +466,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     return plugin.displayName?.trim() || humanizeAgentPluginId({ pluginId: plugin.pluginId });
   }
 
+  return { humanizeAgentPluginId, agentPluginDisplayName };
+}
+
+function createAgentPluginGlyphRules() {
   /**
    * Vocabulary -> glyph family, in evaluation order. Ordered rather than a flat map because a package
    * can legitimately match two families, and a stable first-match beats whichever key an object
@@ -527,6 +538,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     return "package";
   }
 
+  return { agentPluginGlyphKind };
+}
+
+function createAgentPluginDisableRules({ productName, translate: t, agentPluginDisplayName }: Pick<PluginRulesDeps, "productName" | "translate"> & Pick<ReturnType<typeof createAgentPluginNameRules>, "agentPluginDisplayName">) {
   /**
    * The enable/disable switch's `aria-label`. Same reasoning as {@link pluginToggleAriaLabel} for the
    * sibling screen: every row's switch reads "Enable"/"Disable" identically, so without the plugin's
@@ -626,6 +641,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     return warning;
   }
 
+  return { agentPluginToggleAriaLabel, buildAgentPluginDisableConfirmCopy, agentPluginWarningText };
+}
+
+function createAgentPluginAvailabilityRules({ productName, translate: t, isProviderSettingRequired, agentPluginDisplayName }: Pick<PluginRulesDeps, "productName" | "translate" | "isProviderSettingRequired"> & Pick<ReturnType<typeof createAgentPluginNameRules>, "agentPluginDisplayName">) {
   /**
    * The row's compatibility lines, shown under its name: refused by this host version (the switch
    * then answers `PLUGIN_HOST_INCOMPATIBLE`), and capabilities no other enabled plugin provides
@@ -687,7 +706,10 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     return `${verb} ${agentPluginDisplayName(plugin)}`;
   }
 
+  return { agentPluginCompatibilityLines, updatableAgentPluginDigest, providerSettingRequiredHere, agentPluginRemoveOrEnableAriaLabel };
+}
 
+function createPackageFilesRules() {
   /** What the viewer's content pane says while no file is selected. */
 
   /** English source strings (the i18n keys) for each `PLUGIN_FILES` omission reason. */
@@ -773,38 +795,38 @@ export function createPluginRules({ productName, translate: t, describeApiError:
     };
   }
 
+  return { toPackageFileView, packageFilesStatus, packageFilesListNotice, packageFilesRead, selectPackageFile, packageFilesViewState };
+}
+
+/**
+ * Builds the plugins screens' rule functions for one host. The host calls it once and exports the
+ * returned names, so the screens import them as plain functions.
+ */
+export function createPluginRules({ productName, translate: t, describeApiError: describeApiErrorDefault, isApiError, isProviderSettingRequired }: PluginRulesDeps) {
+  /** Resource names on the existing assistant content-refresh bus. Unknown scope refreshes both. */
+  const PLUGINS_RESOURCE = "plugins";
+  const AGENT_PLUGINS_RESOURCE = "agent-plugins";
+  const errors = createPluginErrorRules({ productName, describeApiError: describeApiErrorDefault, isApiError });
+  const conflicts = createPluginConflictRules({ productName });
+  const presentation = createPluginPresentationRules({ productName, pluginConflictLines: conflicts.pluginConflictLines });
+  const actions = createPluginActionRules({ translate: t });
+  const names = createAgentPluginNameRules();
+  const glyphs = createAgentPluginGlyphRules();
+  const disable = createAgentPluginDisableRules({ productName, translate: t, agentPluginDisplayName: names.agentPluginDisplayName });
+  const availability = createAgentPluginAvailabilityRules({ productName, translate: t, isProviderSettingRequired, agentPluginDisplayName: names.agentPluginDisplayName });
   return {
     PLUGINS_RESOURCE,
     AGENT_PLUGINS_RESOURCE,
     PACKAGE_FILE_TREE_LOCALE,
-    describeApiError,
-    pluginConflictLines,
-    pluginQuarantineHeadline,
-    pluginRowDetailView,
-    pluginRowFacts,
-    pluginInstallPreviewDisplay,
-    pluginToggleControl,
-    pluginToggleAriaLabel,
-    pluginSubline,
-    pluginRemoveBlocker,
-    pluginRemoveAriaLabel,
-    buildPluginRemoveConfirmCopy,
-    humanizeAgentPluginId,
-    agentPluginDisplayName,
-    agentPluginGlyphKind,
-    agentPluginToggleAriaLabel,
-    buildAgentPluginDisableConfirmCopy,
-    agentPluginWarningText,
-    agentPluginCompatibilityLines,
-    updatableAgentPluginDigest,
-    providerSettingRequiredHere,
-    agentPluginRemoveOrEnableAriaLabel,
-    toPackageFileView,
-    packageFilesStatus,
-    packageFilesListNotice,
-    packageFilesRead,
-    selectPackageFile,
-    packageFilesViewState,
+    ...errors,
+    ...conflicts,
+    ...presentation,
+    ...actions,
+    ...names,
+    ...glyphs,
+    ...disable,
+    ...availability,
+    ...createPackageFilesRules(),
   };
 }
 

@@ -38,6 +38,26 @@ export interface FakeMenusPortOptions {
   menus?: AdminMenu[];
 }
 
+function buildFakeMenu({ input, createOptions, menuNumber }: {
+  input: Parameters<MenusPort["createMenu"]>[0]["input"];
+  createOptions: Parameters<MenusPort["createMenu"]>[0]["options"];
+  menuNumber: number;
+}): AdminMenu {
+  return {
+    id: `fake-${menuNumber}`,
+    workspaceId: "fake-ws",
+    slug: input.slug,
+    title: input.title,
+    status: "draft",
+    items: createOptions.items ?? [],
+    ...(createOptions.mode ? { mode: createOptions.mode } : {}),
+    ...(createOptions.html !== undefined ? { html: createOptions.html } : {}),
+    locations: [],
+    updatedAt: new Date(0).toISOString(),
+    version: 1,
+  };
+}
+
 /**
  * An in-memory {@link MenusPort} for tests — lets a test describe "there are these two menus"
  * directly, instead of hand-building `Response` objects and stubbing global `fetch`. Shipped
@@ -65,19 +85,7 @@ export function createFakeMenusPort(options: FakeMenusPortOptions = {}): MenusPo
     },
 
     async createMenu({ input, options: createOptions }, _optional = {}) {
-      const created: AdminMenu = {
-        id: `fake-${menus.length + 1}`,
-        workspaceId: "fake-ws",
-        slug: input.slug,
-        title: input.title,
-        status: "draft",
-        items: createOptions.items ?? [],
-        ...(createOptions.mode ? { mode: createOptions.mode } : {}),
-        ...(createOptions.html !== undefined ? { html: createOptions.html } : {}),
-        locations: [],
-        updatedAt: new Date(0).toISOString(),
-        version: 1,
-      };
+      const created = buildFakeMenu({ input, createOptions, menuNumber: menus.length + 1 });
       menus.push(created);
       return { menu: created };
     },

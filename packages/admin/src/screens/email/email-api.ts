@@ -23,18 +23,40 @@ export interface EmailApiDeps {
   workspaceId: string;
 }
 
+function query(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+function createEmailTemplateCalls({ TEMPLATES, workspaceId, get, send, enc }: {
+  TEMPLATES: string;
+  workspaceId: string;
+  enc: typeof encodeURIComponent;
+  get: <T>(required: { path: string }) => Promise<T>;
+  send: <T>(required: { method: string; path: string }, options?: { body?: unknown }) => Promise<T>;
+}) {
+  return {
+    listTemplates: () => get<{ templates: EmailTemplateSummary[]; nextCursor?: string }>({ path: `${TEMPLATES}?limit=100` }),
+    createTemplate: ({ name }: { name: string }) => send<EmailTemplateDetail>({ method: "POST", path: TEMPLATES }, { body: { name } }),
+    getTemplate: ({ id }: { id: string }) => get<EmailTemplateDetail>({ path: `${TEMPLATES}/${enc(id)}` }),
+    saveTemplateHtml: ({ id, html, expectedVersion }: { id: string; html: string; expectedVersion: number }) =>
+      send<EmailTemplateDetail>({ method: "PUT", path: `${TEMPLATES}/${enc(id)}/html` }, { body: { html, expectedVersion } }),
+    renameTemplate: ({ id, name, expectedVersion }: { id: string; name: string; expectedVersion: number }) =>
+      send<EmailTemplateDetail>({ method: "PATCH", path: `${TEMPLATES}/${enc(id)}` }, { body: { name, expectedVersion } }),
+    previewTemplate: ({ html, values, mode }: { html: string; values: Record<string, string>; mode: "admin" | "sent" }) =>
+      send<EmailTemplatePreview>({ method: "POST", path: `${TEMPLATES}/preview` }, { body: { html, values, mode } }),
+    /** Move through the scoped template registration; Trash owns marker, index and restore. */
+    trashTemplate: ({ id }: { id: string }, _options = {}) => send<{ ok: true }>({ method: "POST", path: `/workspaces/${workspaceId}/trash/items` }, { body: { type: "email-template", id } }),
+  };
+}
+
 /** The Email page's API port, bound to the host's injected collaborators: one object a test replaces wholesale.
  *  @example const emailApi = createEmailApi({ authenticatedAdminRequest, workspaceId }); */
 export function createEmailApi({ authenticatedAdminRequest, workspaceId }: EmailApiDeps, _optional: Record<string, never> = {}): EmailApi & Required<Pick<EmailApi, "clearCaptured">> {
   const SYSTEM = `/workspaces/${workspaceId}/system`;
   const TEMPLATES = `/workspaces/${workspaceId}/email-templates`;
-
-  const query = (params: Record<string, string | undefined>): string => {
-    const search = new URLSearchParams();
-    for (const [key, value] of Object.entries(params)) if (value) search.set(key, value);
-    const text = search.toString();
-    return text ? `?${text}` : "";
-  };
 
   const get = <T>({ path }: { path: string }, _options = {}) => authenticatedAdminRequest<T>({ method: "GET", path });
   const send = <T>(
@@ -75,17 +97,7 @@ export function createEmailApi({ authenticatedAdminRequest, workspaceId }: Email
       }),
     readFeedback: () => get<MailFeedbackSetupReport>({ path: `${SYSTEM}/mail-feedback` }),
 
-    listTemplates: () => get<{ templates: EmailTemplateSummary[]; nextCursor?: string }>({ path: `${TEMPLATES}?limit=100` }),
-    createTemplate: ({ name }: { name: string }) => send<EmailTemplateDetail>({ method: "POST", path: TEMPLATES }, { body: { name } }),
-    getTemplate: ({ id }: { id: string }) => get<EmailTemplateDetail>({ path: `${TEMPLATES}/${enc(id)}` }),
-    saveTemplateHtml: ({ id, html, expectedVersion }: { id: string; html: string; expectedVersion: number }) =>
-      send<EmailTemplateDetail>({ method: "PUT", path: `${TEMPLATES}/${enc(id)}/html` }, { body: { html, expectedVersion } }),
-    renameTemplate: ({ id, name, expectedVersion }: { id: string; name: string; expectedVersion: number }) =>
-      send<EmailTemplateDetail>({ method: "PATCH", path: `${TEMPLATES}/${enc(id)}` }, { body: { name, expectedVersion } }),
-    previewTemplate: ({ html, values, mode }: { html: string; values: Record<string, string>; mode: "admin" | "sent" }) =>
-      send<EmailTemplatePreview>({ method: "POST", path: `${TEMPLATES}/preview` }, { body: { html, values, mode } }),
-    /** Move through the scoped template registration; Trash owns marker, index and restore. */
-    trashTemplate: ({ id }: { id: string }, _options = {}) => send<{ ok: true }>({ method: "POST", path: `/workspaces/${workspaceId}/trash/items` }, { body: { type: "email-template", id } }),
+    ...createEmailTemplateCalls({ TEMPLATES, workspaceId, get, send, enc }),
 
     readSender: () =>
       authenticatedAdminRequest<{ data: { key: string; value: unknown }[] }>({ method: "GET", path: `/workspaces/${workspaceId}/settings/effective?namespace=core.mail` }),

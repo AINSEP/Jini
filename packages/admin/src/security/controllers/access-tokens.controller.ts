@@ -67,37 +67,13 @@ function createCredentialLoader(
     await Promise.all(tasks); if (isCurrent(ticket)) store.set({ patch: { loading: false } });
   }
 }
-/** Host collaborators (SEC-14): the content-refresh subscription, the failure describer and the draft token check. */
-export interface AccessTokensControllerOptions { readonly refreshSignal?: SecurityRefreshSignal | undefined; readonly describeError?: DescribeCredentialError | undefined; readonly draftError?: CredentialDraftError | undefined }
-export function createAccessTokensController({ api, permissions = [] }: { api: SecurityApiPort; permissions?: readonly string[] }, { refreshSignal, describeError, draftError }: AccessTokensControllerOptions = {}) {
-  const grants = new Set(permissions);
-  const store = createAccessTokenStore();
-  let generation = 0;
-  const allowed = (kind: CredentialKind) => !store.signal.aborted && grants.has('security.read') && grants.has(writePermission({ kind }));
-  const load = createCredentialLoader(api, store, { grants, nextGeneration: () => ++generation, isCurrent: ticket => ticket === generation });
-  const unsubscribe = refreshSignal?.subscribe({ onRefresh: () => { void load({}); } });
-  function begin({ row, kind, providerId }: { row?: CredentialSummary; kind?: CredentialKind; providerId?: string }, _optional = {}) {
-    const k = row?.kind ?? kind ?? 'custom'; if (!allowed(k) || store.getSnapshot().saving) return;
-    const draft = row ? draftFromRow({ row, providers: store.getSnapshot().providers }) : blankCredentialDraft({ kind: k, ...(providerId ? { providerId } : {}) });
-    store.set({ patch: { draft, error: null } });
-  }
-  /** The host's draft check: a create must carry a token, an edit may leave it blank. Its copy is cut against the typed draft. */
-  function refusedToken({ draft }: { draft: CredentialDraft }, _optional = {}) {
-    const text = draftError?.({ value: draft.token }, { required: !draft.id });
-    return text ? redactSecrets({ text, secrets: [draft.token] }) : null;
-  }
-  async function save(_required: Record<string, never>, _optional = {}) {
-    const state = store.getSnapshot(), draft = state.draft; if (!draft || !allowed(draft.kind) || state.saving) return false;
-    const error = validateCredentialDraft({ draft, rows: state.rows, providers: state.providers }) ?? refusedToken({ draft }); if (error) { store.set({ patch: { error } }); return false; }
-    const patch = pendingPatch({ draft, rows: state.rows, providers: state.providers })!; const target = credentialStore({ api, kind: draft.kind });
-    // An edit that changes nothing has no diff to send: no write, and the draft stays open.
-    if (draft.id && Object.keys(patch).length === 0) return false;
-    return mutate({ failure: 'Unable to save credential', secrets: [draft.token, ...Object.values(draft.values)], run: async () => {
-      const row = draft.id ? await target.update({ id: draft.id, patch }, { signal: store.signal }) : await target.create(withStorage({ draft, patch: patch as CredentialInput, available: state.projectKeysAvailable }), { signal: store.signal });
-      // Clear accepted secrets before any later read can fail. A successful save must never leave a saved secret visible.
-      store.set({ patch: { draft: null, rows: Object.freeze([...store.getSnapshot().rows.filter(r => !(r.kind === row.kind && r.id === row.id)), row]), ...rememberVerification({ verifications: store.getSnapshot().verifications, row }) } });
-    } });
-  }
+function createCredentialMutations({ api, store, allowed, load, describeError }: {
+  api: SecurityApiPort;
+  store: ReturnType<typeof createAccessTokenStore>;
+  allowed: (kind: CredentialKind) => boolean;
+  load: (required: Record<string, never>) => Promise<void>;
+  describeError: DescribeCredentialError | undefined;
+}) {
   async function write({ row, remove }: { row: CredentialSummary; remove: boolean }) {
     if (!allowed(row.kind) || store.getSnapshot().saving) return false;
     return mutate({ failure: 'Unable to update credential', run: async () => {
@@ -133,6 +109,42 @@ export function createAccessTokensController({ api, permissions = [] }: { api: S
     } catch (error) { store.set({ patch: { error: credentialFailureText({ error, fallback: failure, secrets }, { describeError }) } }); }
     finally { store.set({ patch: { saving: false } }); }
     return ok;
+  }
+
+  return { write, verify, attachKey, mutate };
+}
+
+/** Host collaborators (SEC-14): the content-refresh subscription, the failure describer and the draft token check. */
+export interface AccessTokensControllerOptions { readonly refreshSignal?: SecurityRefreshSignal | undefined; readonly describeError?: DescribeCredentialError | undefined; readonly draftError?: CredentialDraftError | undefined }
+export function createAccessTokensController({ api, permissions = [] }: { api: SecurityApiPort; permissions?: readonly string[] }, { refreshSignal, describeError, draftError }: AccessTokensControllerOptions = {}) {
+  const grants = new Set(permissions);
+  const store = createAccessTokenStore();
+  let generation = 0;
+  const allowed = (kind: CredentialKind) => !store.signal.aborted && grants.has('security.read') && grants.has(writePermission({ kind }));
+  const load = createCredentialLoader(api, store, { grants, nextGeneration: () => ++generation, isCurrent: ticket => ticket === generation });
+  const unsubscribe = refreshSignal?.subscribe({ onRefresh: () => { void load({}); } });
+  const { write, verify, attachKey, mutate } = createCredentialMutations({ api, store, allowed, load, describeError });
+  function begin({ row, kind, providerId }: { row?: CredentialSummary; kind?: CredentialKind; providerId?: string }, _optional = {}) {
+    const k = row?.kind ?? kind ?? 'custom'; if (!allowed(k) || store.getSnapshot().saving) return;
+    const draft = row ? draftFromRow({ row, providers: store.getSnapshot().providers }) : blankCredentialDraft({ kind: k, ...(providerId ? { providerId } : {}) });
+    store.set({ patch: { draft, error: null } });
+  }
+  /** The host's draft check: a create must carry a token, an edit may leave it blank. Its copy is cut against the typed draft. */
+  function refusedToken({ draft }: { draft: CredentialDraft }, _optional = {}) {
+    const text = draftError?.({ value: draft.token }, { required: !draft.id });
+    return text ? redactSecrets({ text, secrets: [draft.token] }) : null;
+  }
+  async function save(_required: Record<string, never>, _optional = {}) {
+    const state = store.getSnapshot(), draft = state.draft; if (!draft || !allowed(draft.kind) || state.saving) return false;
+    const error = validateCredentialDraft({ draft, rows: state.rows, providers: state.providers }) ?? refusedToken({ draft }); if (error) { store.set({ patch: { error } }); return false; }
+    const patch = pendingPatch({ draft, rows: state.rows, providers: state.providers })!; const target = credentialStore({ api, kind: draft.kind });
+    // An edit that changes nothing has no diff to send: no write, and the draft stays open.
+    if (draft.id && Object.keys(patch).length === 0) return false;
+    return mutate({ failure: 'Unable to save credential', secrets: [draft.token, ...Object.values(draft.values)], run: async () => {
+      const row = draft.id ? await target.update({ id: draft.id, patch }, { signal: store.signal }) : await target.create(withStorage({ draft, patch: patch as CredentialInput, available: state.projectKeysAvailable }), { signal: store.signal });
+      // Clear accepted secrets before any later read can fail. A successful save must never leave a saved secret visible.
+      store.set({ patch: { draft: null, rows: Object.freeze([...store.getSnapshot().rows.filter(r => !(r.kind === row.kind && r.id === row.id)), row]), ...rememberVerification({ verifications: store.getSnapshot().verifications, row }) } });
+    } });
   }
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, begin, save, verify, attachKey,

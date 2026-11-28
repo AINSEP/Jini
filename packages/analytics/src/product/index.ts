@@ -91,20 +91,11 @@ function generationContent({ input, output }: { input?: string; output?: string 
   return content;
 }
 
-/**
- * Wraps a vendor port with the rules every product-analytics vendor must get, so no adapter and no
- * call site can skip them: CONSENT first (no consent, nothing leaves — checked per event, so a
- * revoked consent stops the next one and invalidates pending approvals), then fixed event names,
- * pseudonymous ids, and the PII/secret property rules. Anything refused is dropped silently:
- * analytics must never fail the feature.
- * Browser configuration is forwarded; the browser consent bridge admits its SDKs.
- * @param required The vendor port and the host's consent decision.
- * @param options A synchronous host consent revision for revocation without a subsequent event.
- * @returns A guarded port; the noop stays the noop (zero cost when no vendor is configured).
- * @complexity O(p + t) per event for properties and opt-in text; O(d) in-flight consent decisions.
- */
-export function withProductAnalyticsGuards({ inner, consent }: { inner: ProductAnalyticsPort; consent: ProductAnalyticsConsent }, { consentRevision, report }: ProductAnalyticsGuardOptions = {}): ProductAnalyticsPort {
-  if (isNoopProductAnalytics({ port: inner })) return inner;
+function createConsentGate({ consent, consentRevision, report }: {
+  consent: ProductAnalyticsConsent;
+  consentRevision: ProductAnalyticsGuardOptions["consentRevision"];
+  report: ProductAnalyticsGuardOptions["report"];
+}) {
   // Keep generations only while decisions are in flight; past users do not accumulate here.
   const pending = new Map<string, { generation: number; count: number }>();
   let reportedMissingRevision = false;
@@ -120,7 +111,7 @@ export function withProductAnalyticsGuards({ inner, consent }: { inner: ProductA
     } catch { /* Diagnostics never fail the feature. */ }
   };
   /** Runs `send` only after a current explicit approval; synchronous answers stay synchronous. */
-  const whenAllowed = ({ userId, send }: { userId: string; send: () => void | Promise<void> }): void | Promise<void> => {
+  return ({ userId, send }: { userId: string; send: () => void | Promise<void> }): void | Promise<void> => {
     if (!isPseudonymousId(userId)) return;
     const state = pending.get(userId) ?? { generation: 0, count: 0 };
     pending.set(userId, state);
@@ -151,6 +142,23 @@ export function withProductAnalyticsGuards({ inner, consent }: { inner: ProductA
       return Promise.resolve(decision).then((allowed) => settle({ allowed: canSeeRevoke && allowed }), () => settle({ allowed: false }));
     } catch { settle({ allowed: false }); }
   };
+}
+
+/**
+ * Wraps a vendor port with the rules every product-analytics vendor must get, so no adapter and no
+ * call site can skip them: CONSENT first (no consent, nothing leaves — checked per event, so a
+ * revoked consent stops the next one and invalidates pending approvals), then fixed event names,
+ * pseudonymous ids, and the PII/secret property rules. Anything refused is dropped silently:
+ * analytics must never fail the feature.
+ * Browser configuration is forwarded; the browser consent bridge admits its SDKs.
+ * @param required The vendor port and the host's consent decision.
+ * @param options A synchronous host consent revision for revocation without a subsequent event.
+ * @returns A guarded port; the noop stays the noop (zero cost when no vendor is configured).
+ * @complexity O(p + t) per event for properties and opt-in text; O(d) in-flight consent decisions.
+ */
+export function withProductAnalyticsGuards({ inner, consent }: { inner: ProductAnalyticsPort; consent: ProductAnalyticsConsent }, { consentRevision, report }: ProductAnalyticsGuardOptions = {}): ProductAnalyticsPort {
+  if (isNoopProductAnalytics({ port: inner })) return inner;
+  const whenAllowed = createConsentGate({ consent, consentRevision, report });
   return {
     ...(inner.browserAnalytics ? { browserAnalytics: inner.browserAnalytics.bind(inner) } : {}),
     ...(inner.captureAiGeneration ? {

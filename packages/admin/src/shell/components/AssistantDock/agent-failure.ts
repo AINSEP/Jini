@@ -148,45 +148,46 @@ function redactedError({ error }: { error: unknown }, _options: Record<string, n
   return new Error(redactAgentFailure({ text: error instanceof Error ? error.message : String(error) }, {}));
 }
 
+function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId }: { agentId?: string | undefined } = {}): RunHandlers {
+  let events: AgentEvent[] = [];
+  let failed = false;
+  let errorEvent: Extract<AgentEvent, { kind: "status" }> | undefined;
+  const onCheckpoint = handlers.onCheckpoint;
+  return {
+    ...handlers,
+    onEvent(event) { events.push(event); handlers.onEvent(safeEvent(event)); },
+    ...(onCheckpoint ? { onCheckpoint(message: ChatMessage) {
+      events = message.events ?? [];
+      failed = message.runStatus === "failed";
+      agentId = message.agentId ?? agentId;
+      onCheckpoint(projectAgentFailureMessage({ message: { ...message, ...agentIdField({ agentId }) } }, {}));
+    } } : {}),
+    onError(error) {
+      failed = true;
+      errorEvent = { kind: "status", code: "agent_error", label: error.message };
+      events.push(errorEvent);
+      const failure = extractAgentFailure({ events, ...agentIdField({ agentId }) }, {});
+      if (failure) handlers.onEvent(failureEvent(failure));
+      handlers.onError(new Error(redactAgentFailure({ text: error.message }, {})));
+    },
+    onDone(finalEvents) {
+      // The durable final event array is authoritative, not a replay of the collected prefix.
+      if (finalEvents.length > 0) events = finalEvents;
+      const pending = errorEvent;
+      if (pending && !events.some(event => event.kind === "status" && event.label === pending.label)) {
+        events = [...events, pending];
+      }
+      handlers.onDone(projectEvents({ events, failed, agentId }));
+    },
+  };
+}
+
 /** Wrap the existing transport; preserve optional checkpoint support and every lifecycle effect. */
 export function withAgentFailureSurface({ transport, isAbortError }: { transport: ChatTransport; isAbortError: IsAbortError }, _optional = {}): ChatTransport {
-  function wrap({ handlers }: { handlers: RunHandlers }, { agentId }: { agentId?: string | undefined } = {}): RunHandlers {
-    let events: AgentEvent[] = [];
-    let failed = false;
-    let errorEvent: Extract<AgentEvent, { kind: "status" }> | undefined;
-    const onCheckpoint = handlers.onCheckpoint;
-    return {
-      ...handlers,
-      onEvent(event) { events.push(event); handlers.onEvent(safeEvent(event)); },
-      ...(onCheckpoint ? { onCheckpoint(message: ChatMessage) {
-        events = message.events ?? [];
-        failed = message.runStatus === "failed";
-        agentId = message.agentId ?? agentId;
-        onCheckpoint(projectAgentFailureMessage({ message: { ...message, ...agentIdField({ agentId }) } }, {}));
-      } } : {}),
-      onError(error) {
-        failed = true;
-        errorEvent = { kind: "status", code: "agent_error", label: error.message };
-        events.push(errorEvent);
-        const failure = extractAgentFailure({ events, ...agentIdField({ agentId }) }, {});
-        if (failure) handlers.onEvent(failureEvent(failure));
-        handlers.onError(new Error(redactAgentFailure({ text: error.message }, {})));
-      },
-      onDone(finalEvents) {
-        // The durable final event array is authoritative, not a replay of the collected prefix.
-        if (finalEvents.length > 0) events = finalEvents;
-        const pending = errorEvent;
-        if (pending && !events.some(event => event.kind === "status" && event.label === pending.label)) {
-          events = [...events, pending];
-        }
-        handlers.onDone(projectEvents({ events, failed, agentId }));
-      },
-    };
-  }
   return {
     ...transport,
     async startRun(input, handlers) {
-      const sink = wrap({ handlers }, { agentId: input.agentId });
+      const sink = wrapFailureHandlers({ handlers }, { agentId: input.agentId });
       try { return await transport.startRun(input, sink); }
       catch (error) {
         const safe = redactedError({ error });
@@ -199,7 +200,7 @@ export function withAgentFailureSurface({ transport, isAbortError }: { transport
       }
     },
     async reattachRun(runId, handlers, options) {
-      const sink = wrap({ handlers });
+      const sink = wrapFailureHandlers({ handlers });
       try { await transport.reattachRun(runId, sink, options); }
       catch (error) {
         const safe = redactedError({ error });

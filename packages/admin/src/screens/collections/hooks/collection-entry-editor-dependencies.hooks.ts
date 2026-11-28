@@ -38,6 +38,13 @@ function fakeEntry(overrides: Partial<AdminEntry> & { id: string }): AdminEntry 
   };
 }
 
+function locateFakeEntry({ entries, id }: { entries: readonly AdminEntry[]; id: string }) {
+  const index = entries.findIndex((e) => e.id === id);
+  const current = entries[index];
+  if (index < 0 || !current) throw new Error(`fake entry not found: ${id}`);
+  return { index, current };
+}
+
 /** Seed state for {@link createFakeCollectionEntryEditorPort}. */
 export interface FakeCollectionEntryEditorPortOptions {
   types?: AdminContentType[];
@@ -77,9 +84,7 @@ export function createFakeCollectionEntryEditorPort(
     },
     async updateEntry({ target: { id, expectedVersion }, patch }, _optional = {}) {
       if (options.saveError) throw options.saveError;
-      const index = entries.findIndex((e) => e.id === id);
-      const current = entries[index];
-      if (index < 0 || !current) throw new Error(`fake entry not found: ${id}`);
+      const { index, current } = locateFakeEntry({ entries, id });
       const updated = { ...current, ...patch, version: expectedVersion + 1 } as AdminEntry;
       entries[index] = updated;
       return { entry: updated };
@@ -98,9 +103,7 @@ export function createFakeCollectionEntryEditorPort(
     },
     async entryLifecycle({ id, op, expectedVersion }, _optional = {}) {
       if (options.lifecycleError) throw options.lifecycleError;
-      const index = entries.findIndex((e) => e.id === id);
-      const current = entries[index];
-      if (index < 0 || !current) throw new Error(`fake entry not found: ${id}`);
+      const { index, current } = locateFakeEntry({ entries, id });
       const updated: AdminEntry = {
         ...current,
         status: op === "publish" ? "published" : "unpublished",

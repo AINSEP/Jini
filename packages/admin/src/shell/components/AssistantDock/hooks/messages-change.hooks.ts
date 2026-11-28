@@ -47,6 +47,12 @@ export interface ToolProgressMark {
   readonly toolResultCount: number;
 }
 
+function publishedToolResultCount({ mark, toolResultCount }: {
+  mark: ToolProgressMark | null; toolResultCount: number;
+}): number {
+  return mark && mark.toolResultCount <= toolResultCount ? mark.toolResultCount : 0;
+}
+
 /**
  * Whether a newly-returned tool call should announce a content refresh right now, and what the
  * next {@link ToolProgressMark} the caller's ref should hold is.
@@ -83,7 +89,7 @@ export function shouldPublishContentOnToolProgress(
   // and `shouldPublishOnMessagesChange` cannot cover for it because its own `settledRunMessageId`
   // already holds the same id. Within one run `events` only ever grows, so a decrease is unambiguous.
   const mark = publishedToolProgress?.messageId === last.id ? publishedToolProgress : null;
-  const alreadyPublished = mark && mark.toolResultCount <= toolResultCount ? mark.toolResultCount : 0;
+  const alreadyPublished = publishedToolResultCount({ mark, toolResultCount });
   // A retry that has reset `events` to `[]` lowers the mark to 0 (nothing to announce yet), so the
   // retry's first tool result is not read as already announced.
   if (toolResultCount === 0) {

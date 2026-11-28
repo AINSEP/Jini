@@ -13,6 +13,61 @@ export interface SecurityApiDeps {
 
 
 
+function createCustomCredentialCalls({ request, workspaceId }: Pick<SecurityApiDeps, "request" | "workspaceId">) {
+  return {
+    // Access Tokens page → "Add custom provider" (the host's route) — a user-defined provider (name, base URL, token, optional username,
+    // category), stored encrypted server-side and never read back. Structurally mirrors the
+    // source-control-credentials block above. `custom-credentials.write`-gated on every verb
+    // server-side.
+    /** Every configured custom-provider credential for this workspace. */
+    listCustomCredentials: () => request<AdminCustomCredentialsSnapshot>({ path: `/workspaces/${workspaceId}/system/custom/credentials` }),
+    /** Creates one custom-provider credential. `409 DUPLICATE_LABEL` (surfaced as a thrown `ApiError`
+     *  with that `code`) if this workspace already has one with the same `label`. */
+    createCustomCredential: (input: {
+      scope?: "project" | "site";
+      worksFor?: string[];
+      label: string;
+      category: AdminCustomCredentialCategoryId;
+      baseUrl: string;
+      /** Omitted = no extra hosts beyond `baseUrl` (server-side default — see
+       *  `validateAdditionalHosts`'s own doc). */
+      additionalHosts?: readonly string[];
+      connection: AdminCustomConnectionInput;
+    }) =>
+      request<{ credential: AdminCustomCredentialSummary }>({ path: `/workspaces/${workspaceId}/system/custom/credentials` }, { init: {
+        method: "POST",
+        body: JSON.stringify(input),
+      } }),
+    /** Updates a credential's label, category, base URL, additional hosts, username, and/or
+     *  connection. Omitting `connection` entirely — never sending it as an empty object or blank
+     *  fields — is what keeps the stored secret untouched, same contract every sibling credential
+     *  update call documents. Omitting `additionalHosts` leaves it unchanged; supplying it REPLACES
+     *  the whole list (never merges), matching `updateCustomCredential`'s own server-side contract.
+     *  `username` is independent of `connection` (2026-09-01, the server store's own precedence doc): omit
+     *  it to leave the saved username exactly as `connection` (if sent) would otherwise set it, send
+     *  `null` to clear it, or a non-empty string to set it — with NO token retype required either
+     *  way. When both `username` and `connection` are sent in the same call, `username` wins for what
+     *  gets stored in the plaintext column (server-side precedence, not a client-side rule).
+     *  `worksFor` omitted preserves compatibility; [] clears it without a connection. */
+    updateCustomCredential: ({ id, input }: { id: string; input: {
+        worksFor?: string[];
+        label?: string;
+        category?: AdminCustomCredentialCategoryId;
+        baseUrl?: string;
+        additionalHosts?: readonly string[];
+        username?: string | null;
+        connection?: AdminCustomConnectionInput;
+      } }, _optional: Record<string, never> = {}
+    ) =>
+      request<{ credential: AdminCustomCredentialSummary }>({ path: `/workspaces/${workspaceId}/system/custom/credentials/${encodeURIComponent(id)}` }, { init: {
+        method: "PUT",
+        body: JSON.stringify(input),
+      } }),
+    /** `204`, idempotent. */
+    deleteCustomCredential: ({ id }: { id: string }, _optional: Record<string, never> = {}) => request<void>({ path: `/workspaces/${workspaceId}/system/custom/credentials/${encodeURIComponent(id)}` }, { init: { method: "DELETE" } }),
+  };
+}
+
 /** The admin API calls of the security feature. */
 export function createSecurityApi(deps: SecurityApiDeps, _optional: Record<string, never> = {}) {
   const { request, authenticatedRequest, workspaceId } = deps;
@@ -74,55 +129,6 @@ export function createSecurityApi(deps: SecurityApiDeps, _optional: Record<strin
       path: `/workspaces/${workspaceId}/system/credential-copy`, method: "POST", body: input,
     }, options),
 
-  // Access Tokens page → "Add custom provider" (the host's route) — a user-defined provider (name, base URL, token, optional username,
-  // category), stored encrypted server-side and never read back. Structurally mirrors the
-  // source-control-credentials block above. `custom-credentials.write`-gated on every verb
-  // server-side.
-  /** Every configured custom-provider credential for this workspace. */
-  listCustomCredentials: () => request<AdminCustomCredentialsSnapshot>({ path: `/workspaces/${workspaceId}/system/custom/credentials` }),
-  /** Creates one custom-provider credential. `409 DUPLICATE_LABEL` (surfaced as a thrown `ApiError`
-   *  with that `code`) if this workspace already has one with the same `label`. */
-  createCustomCredential: (input: {
-    scope?: "project" | "site";
-    worksFor?: string[];
-    label: string;
-    category: AdminCustomCredentialCategoryId;
-    baseUrl: string;
-    /** Omitted = no extra hosts beyond `baseUrl` (server-side default — see
-     *  `validateAdditionalHosts`'s own doc). */
-    additionalHosts?: readonly string[];
-    connection: AdminCustomConnectionInput;
-  }) =>
-    request<{ credential: AdminCustomCredentialSummary }>({ path: `/workspaces/${workspaceId}/system/custom/credentials` }, { init: {
-      method: "POST",
-      body: JSON.stringify(input),
-    } }),
-  /** Updates a credential's label, category, base URL, additional hosts, username, and/or
-   *  connection. Omitting `connection` entirely — never sending it as an empty object or blank
-   *  fields — is what keeps the stored secret untouched, same contract every sibling credential
-   *  update call documents. Omitting `additionalHosts` leaves it unchanged; supplying it REPLACES
-   *  the whole list (never merges), matching `updateCustomCredential`'s own server-side contract.
-   *  `username` is independent of `connection` (2026-09-01, the server store's own precedence doc): omit
-   *  it to leave the saved username exactly as `connection` (if sent) would otherwise set it, send
-   *  `null` to clear it, or a non-empty string to set it — with NO token retype required either
-   *  way. When both `username` and `connection` are sent in the same call, `username` wins for what
-   *  gets stored in the plaintext column (server-side precedence, not a client-side rule).
-   *  `worksFor` omitted preserves compatibility; [] clears it without a connection. */
-  updateCustomCredential: ({ id, input }: { id: string; input: {
-      worksFor?: string[];
-      label?: string;
-      category?: AdminCustomCredentialCategoryId;
-      baseUrl?: string;
-      additionalHosts?: readonly string[];
-      username?: string | null;
-      connection?: AdminCustomConnectionInput;
-    } }, _optional: Record<string, never> = {}
-  ) =>
-    request<{ credential: AdminCustomCredentialSummary }>({ path: `/workspaces/${workspaceId}/system/custom/credentials/${encodeURIComponent(id)}` }, { init: {
-      method: "PUT",
-      body: JSON.stringify(input),
-    } }),
-  /** `204`, idempotent. */
-  deleteCustomCredential: ({ id }: { id: string }, _optional: Record<string, never> = {}) => request<void>({ path: `/workspaces/${workspaceId}/system/custom/credentials/${encodeURIComponent(id)}` }, { init: { method: "DELETE" } }),
+  ...createCustomCredentialCalls({ request, workspaceId }),
   };
 }

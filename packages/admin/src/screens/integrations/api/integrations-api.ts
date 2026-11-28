@@ -126,6 +126,31 @@ function createWebhooksApi({ request, workspaceId }: IntegrationsApiDeps) {
   };
 }
 
+function createExternalMcpOAuthCalls({ request, workspaceId }: IntegrationsApiDeps) {
+  return {
+    /** Starts an OAuth sign-in for one saved server. `redirect_required` carries the provider URL to
+     *  open; `device_code` carries a code the operator types at `verificationUri`, then
+     *  {@link api.pollExternalMcpOAuthDevice} reports when it lands. */
+    connectExternalMcpOAuth: ({ serverId }: { serverId: string }, options: { destination?: "shared" } = {}) =>
+      request<{ auth: AdminExternalMcpConnectStart }>(
+        { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/connect` },
+        { init: { method: "POST", ...(options?.destination ? { body: JSON.stringify(options) } : {}) } }
+      ),
+    useLocalMcpConnection: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) => request<void>({ path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/shared` }, { init: { method: "DELETE" } }),
+    stopSharedMcpConnection: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) => request<void>({ path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth` }, { init: { method: "DELETE" } }),
+    listSharedMcpConnections: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) => request<{ available: boolean; connections: { credentialId: string; label: string }[]; current: { credentialId: string; status: string; granted: boolean } | null }>(
+      { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/shared` }),
+    useSharedMcpConnection: (input: { serverId: string; credentialId: string }) => request<{ connected: boolean }>(
+      { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(input.serverId)}/oauth/shared` }, { init: { method: "POST", body: JSON.stringify({ credentialId: input.credentialId }) } }),
+    /** One poll of a device sign-in; the caller owns the loop and waits `retryAfterSeconds`. */
+    pollExternalMcpOAuthDevice: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) =>
+      request<{ status: "pending"; retryAfterSeconds: number } | { status: "connected" }>(
+        { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/device/poll` },
+        { init: { method: "POST" } }
+      ),
+  };
+}
+
 /** The external MCP server roster, probe, OAuth and tool-approval calls. */
 function createExternalMcpApi({ request, workspaceId }: IntegrationsApiDeps) {
   return {
@@ -162,26 +187,7 @@ function createExternalMcpApi({ request, workspaceId }: IntegrationsApiDeps) {
       { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/probe` },
       { init: { method: "POST" } }
     ),
-  /** Starts an OAuth sign-in for one saved server. `redirect_required` carries the provider URL to
-   *  open; `device_code` carries a code the operator types at `verificationUri`, then
-   *  {@link api.pollExternalMcpOAuthDevice} reports when it lands. */
-  connectExternalMcpOAuth: ({ serverId }: { serverId: string }, options: { destination?: "shared" } = {}) =>
-    request<{ auth: AdminExternalMcpConnectStart }>(
-      { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/connect` },
-      { init: { method: "POST", ...(options?.destination ? { body: JSON.stringify(options) } : {}) } }
-    ),
-  useLocalMcpConnection: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) => request<void>({ path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/shared` }, { init: { method: "DELETE" } }),
-  stopSharedMcpConnection: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) => request<void>({ path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth` }, { init: { method: "DELETE" } }),
-  listSharedMcpConnections: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) => request<{ available: boolean; connections: { credentialId: string; label: string }[]; current: { credentialId: string; status: string; granted: boolean } | null }>(
-    { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/shared` }),
-  useSharedMcpConnection: (input: { serverId: string; credentialId: string }) => request<{ connected: boolean }>(
-    { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(input.serverId)}/oauth/shared` }, { init: { method: "POST", body: JSON.stringify({ credentialId: input.credentialId }) } }),
-  /** One poll of a device sign-in; the caller owns the loop and waits `retryAfterSeconds`. */
-  pollExternalMcpOAuthDevice: ({ serverId }: { serverId: string }, _optional: Record<string, never> = {}) =>
-    request<{ status: "pending"; retryAfterSeconds: number } | { status: "connected" }>(
-      { path: `/workspaces/${workspaceId}/mcp-servers/${encodeURIComponent(serverId)}/oauth/device/poll` },
-      { init: { method: "POST" } }
-    ),
+  ...createExternalMcpOAuthCalls({ request, workspaceId }),
   /**
    * What the RUNNING agent daemon actually admitted at its last boot, per connection (C-008,
    * outline §3.1 Source B) — the only route that can answer "you ticked 3 tools; the assistant is
