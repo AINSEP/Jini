@@ -140,7 +140,7 @@ const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
     return {
       bytes,
       providerNote: `nano-banana/${request.meta.wireModel} · ${request.meta.aspectRatio} · ${NANOBANANA_DEFAULT_IMAGE_SIZE} · ${bytes.length} bytes`,
-      suggestedExt: sniffImageExt(bytes),
+      suggestedExt: sniffImageExt({ bytes }),
     };
   },
 };

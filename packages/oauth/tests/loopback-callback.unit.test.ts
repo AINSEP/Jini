@@ -34,23 +34,23 @@ function read(query: string, optionalArgs: { readonly callbackFields?: readonly 
 
 describe('isCallbackFieldName', () => {
   test('accepts a short identifier that starts with a letter', () => {
-    expect(isCallbackFieldName('picked_ids')).toBe(true);
+    expect(isCallbackFieldName({ name: 'picked_ids' })).toBe(true);
   });
 
   test('accepts the longest allowed name of 64 characters', () => {
-    expect(isCallbackFieldName(`a${'b'.repeat(63)}`)).toBe(true);
+    expect(isCallbackFieldName({ name: `a${'b'.repeat(63)}` })).toBe(true);
   });
 
   test('refuses a 65-character name', () => {
-    expect(isCallbackFieldName(`a${'b'.repeat(64)}`)).toBe(false);
+    expect(isCallbackFieldName({ name: `a${'b'.repeat(64)}` })).toBe(false);
   });
 
   test.each(['code', 'state', 'error', 'error_description', 'error_uri', 'iss'])('refuses the protocol parameter %s', (name) => {
-    expect(isCallbackFieldName(name)).toBe(false);
+    expect(isCallbackFieldName({ name })).toBe(false);
   });
 
   test('refuses a name with characters outside the identifier set', () => {
-    expect(isCallbackFieldName('picked ids')).toBe(false);
+    expect(isCallbackFieldName({ name: 'picked ids' })).toBe(false);
   });
 });
 

@@ -51,56 +51,56 @@ describe('withRequestInit', () => {
 
 describe('sniffImageExt', () => {
   it('detects jpeg magic bytes', () => {
-    expect(sniffImageExt(Buffer.from([0xff, 0xd8, 0xff, 0x00]))).toBe('.jpg');
+    expect(sniffImageExt({ bytes: Buffer.from([0xff, 0xd8, 0xff, 0x00]) })).toBe('.jpg');
   });
 
   it('detects png magic bytes', () => {
-    expect(sniffImageExt(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]))).toBe('.png');
+    expect(sniffImageExt({ bytes: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0]) })).toBe('.png');
   });
 
   it('detects webp (RIFF....WEBP)', () => {
     const bytes = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP', 'ascii')]);
-    expect(sniffImageExt(bytes)).toBe('.webp');
+    expect(sniffImageExt({ bytes })).toBe('.webp');
   });
 
   it('defaults to png for unrecognized bytes', () => {
-    expect(sniffImageExt(Buffer.from([1, 2, 3]))).toBe('.png');
+    expect(sniffImageExt({ bytes: Buffer.from([1, 2, 3]) })).toBe('.png');
   });
 
   it('detects jpeg from exactly the three magic bytes', () => {
-    expect(sniffImageExt(Buffer.from([0xff, 0xd8, 0xff]))).toBe('.jpg');
+    expect(sniffImageExt({ bytes: Buffer.from([0xff, 0xd8, 0xff]) })).toBe('.jpg');
   });
 
   it('does not detect jpeg from a two-byte prefix (defaults to png)', () => {
-    expect(sniffImageExt(Buffer.from([0xff, 0xd8]))).toBe('.png');
+    expect(sniffImageExt({ bytes: Buffer.from([0xff, 0xd8]) })).toBe('.png');
   });
 
   it('does not detect jpeg when the third byte differs', () => {
-    expect(sniffImageExt(Buffer.from([0xff, 0xd8, 0x00]))).toBe('.png');
+    expect(sniffImageExt({ bytes: Buffer.from([0xff, 0xd8, 0x00]) })).toBe('.png');
   });
 
   it('defaults to png for an empty buffer', () => {
-    expect(sniffImageExt(Buffer.alloc(0))).toBe('.png');
+    expect(sniffImageExt({ bytes: Buffer.alloc(0) })).toBe('.png');
   });
 
   it('does not treat a RIFF header shorter than 12 bytes as webp', () => {
     const bytes = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEB', 'ascii')]);
-    expect(sniffImageExt(bytes)).toBe('.png');
+    expect(sniffImageExt({ bytes })).toBe('.png');
   });
 
   it('does not treat RIFF....WEBX as webp', () => {
     const bytes = Buffer.concat([Buffer.from('RIFF', 'ascii'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBX', 'ascii')]);
-    expect(sniffImageExt(bytes)).toBe('.png');
+    expect(sniffImageExt({ bytes })).toBe('.png');
   });
 
   it('does not treat RIFX....WEBP as webp', () => {
     const bytes = Buffer.concat([Buffer.from('RIFX', 'ascii'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP', 'ascii')]);
-    expect(sniffImageExt(bytes)).toBe('.png');
+    expect(sniffImageExt({ bytes })).toBe('.png');
   });
 
   it('detects jpeg ahead of any other signature check', () => {
     const bytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(9)]);
-    expect(sniffImageExt(bytes)).toBe('.jpg');
+    expect(sniffImageExt({ bytes })).toBe('.jpg');
   });
 });
 

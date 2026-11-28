@@ -95,7 +95,10 @@ function matchesSignature(bytes: Buffer, signature: ImageSignature): boolean {
 }
 
 /** Sniffs an image byte buffer's format from its magic bytes (jpg/png/webp), defaulting to `.png`. */
-export function sniffImageExt(bytes: Buffer): string {
+export function sniffImageExt(
+  { bytes }: { bytes: Buffer },
+  _optional: Record<string, never> = {},
+): string {
   return IMAGE_SIGNATURES.find((signature) => matchesSignature(bytes, signature))?.ext ?? '.png';
 }
 

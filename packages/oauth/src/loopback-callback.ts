@@ -45,7 +45,10 @@ function invalidConfiguration(message: string): OAuthError {
  * a protocol parameter the receiver reads itself. API-connection descriptors apply this same check
  * (and admin-surface declarations copy it), so a declaration valid on hosted is valid on desktop.
  */
-export function isCallbackFieldName(name: string): boolean {
+export function isCallbackFieldName(
+    { name }: { name: string },
+    _optional: Record<string, never> = {},
+): boolean {
     return CALLBACK_FIELD_NAME.test(name) && !RESERVED_CALLBACK_PARAMS.has(name);
 }
 
@@ -54,7 +57,7 @@ export function assertLoopbackConfiguration(requiredArgs: { readonly callbackFie
     if (requiredArgs.callbackFields.length > MAX_CALLBACK_FIELDS)
         throw invalidConfiguration(`at most ${MAX_CALLBACK_FIELDS} callback fields may be declared`);
     for (const name of requiredArgs.callbackFields) {
-        if (!isCallbackFieldName(name))
+        if (!isCallbackFieldName({ name }))
             throw invalidConfiguration(`'${name.slice(0, 64)}' cannot be declared as a callback field`);
     }
 }

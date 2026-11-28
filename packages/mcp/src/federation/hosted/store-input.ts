@@ -159,7 +159,10 @@ function readQuotedArg(raw: string, start: number): { readonly value: string; re
  *  type. Split out purely to keep {@link saveExternalMcpServer}'s complexity under the shop
  *  ceiling — reuses `trust.ts`'s rule rather than restating it, since this id becomes part of every
  *  federated tool id and two copies of that rule could drift. */
-export function assertValidExternalMcpServerId(serverId: string): void {
+export function assertValidExternalMcpServerId(
+  { serverId }: { serverId: string },
+  _optional: Record<string, never> = {},
+): void {
   try {
     assertValidConnectionId({ connectionId: serverId });
   } catch (err) {
@@ -167,7 +170,10 @@ export function assertValidExternalMcpServerId(serverId: string): void {
   }
 }
 
-export function assertSupportedExternalMcpTransport(transport: string): void {
+export function assertSupportedExternalMcpTransport(
+  { transport }: { transport: string },
+  _optional: Record<string, never> = {},
+): void {
   if (!SUPPORTED_EXTERNAL_MCP_TRANSPORTS.includes(transport as ExternalMcpTransport)) {
     throw new ExternalMcpValidationError(
       `transport '${transport}' is not supported — only ${SUPPORTED_EXTERNAL_MCP_TRANSPORTS.join(", ")} is implemented`,
@@ -240,9 +246,8 @@ function assertSafeRemoteMcpUrl(rawUrl: string, transport: ExternalMcpTransport,
  *  {@link saveExternalMcpServer}'s complexity under the shop ceiling.
  *  @throws {ExternalMcpValidationError} When the transport's own required field is missing or unsafe. */
 export function resolveTransportTarget(
-  transport: ExternalMcpTransport,
-  input: SaveExternalMcpServerInput,
-  ports: CredentialPorts,
+  { transport, input, ports }: { transport: ExternalMcpTransport; input: SaveExternalMcpServerInput; ports: CredentialPorts },
+  _optional: Record<string, never> = {},
 ): { readonly command: string | null; readonly url: string | null } {
   if (transport === "stdio") return { command: assertNonEmptyExternalMcpCommand(input.command), url: null };
 

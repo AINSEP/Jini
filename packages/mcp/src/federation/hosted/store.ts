@@ -185,10 +185,10 @@ export async function saveExternalMcpServer(
 ): Promise<ExternalMcpServerView<HostedMcpTokenHint>> {
   assertExternalMcpPlainInput({ input, ports: deps });
   const serverId = input.serverId.trim().toLowerCase();
-  assertValidExternalMcpServerId(serverId);
-  assertSupportedExternalMcpTransport(input.transport);
+  assertValidExternalMcpServerId({ serverId });
+  assertSupportedExternalMcpTransport({ transport: input.transport });
   const transport = input.transport as ExternalMcpTransport;
-  const { command, url } = resolveTransportTarget(transport, input, deps);
+  const { command, url } = resolveTransportTarget({ transport, input, ports: deps });
   const args = parseArgs({ raw: input.args });
   const allowedToolNames = parseAllowedToolNames({ raw: input.allowedToolNames });
   // `?? ""` is a defensive fallback, not the documented contract (the type requires the field): a
@@ -200,7 +200,7 @@ export async function saveExternalMcpServer(
   const parsed: ParsedSaveTarget = { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames };
   const key = { workspaceId: input.workspaceId, serverId };
   const record = await commitExternalMcpSave({ repo: deps.repo, key, expectedVersion: input.expectedVersion, build: existing => buildSavedRecord(deps, input, parsed, existing) });
-  return toView(record, deps, deps.sealer);
+  return toView({ record, ports: deps }, { sealer: deps.sealer });
 }
 
 /** The target fields {@link saveExternalMcpServer} parses and validates before it reads the stored row. */
@@ -212,10 +212,10 @@ async function buildSavedRecord(deps: HostedMcpStoreDeps, input: SaveExternalMcp
   const { serverId, transport, command, url, args, allowedToolNames, writeAllowedToolNames } = parsed;
   await assertUnderExternalMcpServerCap(deps, input.workspaceId, existing);
   const authMode = resolveSavedAuthMode(input, existing);
-  const oauthFields = resolveOAuthFields(authMode, transport, input, existing, deps.credential);
+  const oauthFields = resolveOAuthFields({ authMode, transport, input, existing, credential: deps.credential });
   const runtime = carryOAuthRuntimeState(authMode, oauthFields, existing);
   const aadIdentity: ExternalMcpIdentity = { workspaceId: input.workspaceId, serverId };
-  const { sealedEnv, envNames, aadVersion } = await resolveExternalMcpSealedEnv(deps, aadIdentity, input.env, existing);
+  const { sealedEnv, envNames, aadVersion } = await resolveExternalMcpSealedEnv({ deps, identity: aadIdentity, rawEnv: input.env, existing });
   const { sealedOAuth, oauthAadVersion, oauthTokenEnvName } = await resolveSavedCredentialColumns({ deps, identity: aadIdentity, context: { authMode, transport, input, oauthFields, keepToken: runtime.keepToken, existing } });
   const now = nowIso({ clock: deps.clock });
   const writeGrantAttribution = resolveWriteGrantAttribution({ input, writeAllowedToolNames, existing, nowIso: now });

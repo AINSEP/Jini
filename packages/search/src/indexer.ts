@@ -49,24 +49,24 @@ export function createSearchIndexer(required: SearchIndexerRequired, optional: S
   const { maxAttempts = 5, scanPageSize = 100 } = optional;
   const resolve = createIndexerResolve({ required, registry });
   const planRow = createIndexerPlanRow({ now });
-  const putPlan = createIndexerPutPlan({ state }, () => ({ planRow }));
+  const putPlan = createIndexerPutPlan({ state, dependencies: () => ({ planRow }) });
   const settleObserved = createIndexerSettleObserved({ state });
   const freshRecords = createIndexerFreshRecords({ state });
-  const settleCall = createIndexerSettleCall({ state }, () => ({ planRow }));
-  const writeChunks = createIndexerWriteChunks(() => ({ settleCall }));
-  const writeToTarget = createIndexerWriteToTarget(() => ({ resolve, putPlan, freshRecords, writeChunks }));
+  const settleCall = createIndexerSettleCall({ state, dependencies: () => ({ planRow }) });
+  const writeChunks = createIndexerWriteChunks({ dependencies: () => ({ settleCall }) });
+  const writeToTarget = createIndexerWriteToTarget({ dependencies: () => ({ resolve, putPlan, freshRecords, writeChunks }) });
   const currentTargets = createIndexerCurrentTargets({ targets });
   const settledRow = createIndexerSettledRow({ now });
-  const settleTask = createIndexerSettleTask(() => ({ settleObserved, settledRow }));
-  const checkRevisions = createIndexerCheckRevisions(() => ({ checkChunk }));
-  const checkChunk = createIndexerCheckChunk(() => ({ settleObserved, settledRow }));
-  const settleInFlight = createIndexerSettleInFlight(() => ({ settleTask, checkRevisions }));
-  const rewriteRow = createIndexerRewriteRow({ sources, now }, () => ({ settleObserved, writeToTarget, settledRow }));
-  const reconcileTarget = createIndexerReconcileTarget({ state, maxAttempts }, () => ({ resolve, settleInFlight, rewriteRow }));
-  const scanSource = createIndexerScanSource({ state, scanPageSize }, () => ({ writeToTarget }));
-  const promote = createIndexerPromote({ targets, state }, () => ({ dropRetired }));
-  const dropRetired = createIndexerDropRetired({ targets, state }, () => ({ resolve }));
-  const backfillTarget = createIndexerBackfillTarget({ sources }, () => ({ scanSource }));
+  const settleTask = createIndexerSettleTask({ dependencies: () => ({ settleObserved, settledRow }) });
+  const checkRevisions = createIndexerCheckRevisions({ dependencies: () => ({ checkChunk }) });
+  const checkChunk = createIndexerCheckChunk({ dependencies: () => ({ settleObserved, settledRow }) });
+  const settleInFlight = createIndexerSettleInFlight({ dependencies: () => ({ settleTask, checkRevisions }) });
+  const rewriteRow = createIndexerRewriteRow({ sources, now, dependencies: () => ({ settleObserved, writeToTarget, settledRow }) });
+  const reconcileTarget = createIndexerReconcileTarget({ state, maxAttempts, dependencies: () => ({ resolve, settleInFlight, rewriteRow }) });
+  const scanSource = createIndexerScanSource({ state, scanPageSize, dependencies: () => ({ writeToTarget }) });
+  const promote = createIndexerPromote({ targets, state, dependencies: () => ({ dropRetired }) });
+  const dropRetired = createIndexerDropRetired({ targets, state, dependencies: () => ({ resolve }) });
+  const backfillTarget = createIndexerBackfillTarget({ sources, dependencies: () => ({ scanSource }) });
   const readMarks = createIndexerReadMarks({ sources, state });
 
   return {
@@ -74,9 +74,9 @@ export function createSearchIndexer(required: SearchIndexerRequired, optional: S
 
     handleEvent: createIndexerHandleEvent({ required, sources }, () => ({ writeToTarget, currentTargets })),
 
-    reconcile: createIndexerReconcile({ state }, () => ({ currentTargets, reconcileTarget, dropRetired })),
+    reconcile: createIndexerReconcile({ state, dependencies: () => ({ currentTargets, reconcileTarget, dropRetired }) }),
 
-    backfill: createIndexerBackfill({ targets }, () => ({ resolve, promote, backfillTarget, readMarks })),
+    backfill: createIndexerBackfill({ targets, dependencies: () => ({ resolve, promote, backfillTarget, readMarks }) }),
 
     startRebuild: createIndexerStartRebuild({ targets }),
   };

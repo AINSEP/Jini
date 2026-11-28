@@ -87,7 +87,7 @@ const customImageAdapter: VendorAdapter<CustomImageMeta> = {
     return {
       bytes,
       providerNote: `custom-image/${request.meta.wireModel} · ${request.meta.size} · ${bytes.length} bytes`,
-      suggestedExt: sniffImageExt(bytes),
+      suggestedExt: sniffImageExt({ bytes }),
     };
   },
 };

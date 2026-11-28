@@ -135,10 +135,13 @@ async function sealFreshExternalMcpEnv(
 }
 
 export async function resolveExternalMcpSealedEnv(
-  deps: SealDeps,
-  identity: ExternalMcpIdentity,
-  rawEnv: string | undefined,
-  existing: ExternalMcpServerRecord | null,
+  { deps, identity, rawEnv, existing }: {
+    deps: SealDeps;
+    identity: ExternalMcpIdentity;
+    rawEnv: string | undefined;
+    existing: ExternalMcpServerRecord | null;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<{ readonly sealedEnv: SealedSecret | null; readonly envNames: string[]; readonly aadVersion: number }> {
   // Owner policy: an exact blank update keeps credentials; whitespace cannot clear them.
   if (rawEnv !== undefined && rawEnv !== '' && rawEnv.trim() === '') throw new ExternalMcpValidationError(deps.credential.messages.blank, 'env');
@@ -234,7 +237,7 @@ function resolveStaticAccessTokenEnvName(
   holdsToken: boolean,
 ): string | null {
   if (transport !== "stdio") return null;
-  const name = firstTrimmed(input.accessTokenEnvName, existing?.oauthTokenEnvName);
+  const name = firstTrimmed({ candidates: [input.accessTokenEnvName, existing?.oauthTokenEnvName] });
   if (name === "") {
     if (!holdsToken) return null;
     throw new ExternalMcpValidationError(

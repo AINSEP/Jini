@@ -18,7 +18,10 @@ interface Plan { readonly record: SearchSourceRecord; readonly attempts: number;
 export interface Settle { readonly status: SearchIndexStatus; readonly taskId?: string; readonly lastError?: string }
 interface WriteTally { readonly written: number; readonly indexed: number }
 /** Run one provider call; a provider that throws despite the contract becomes an `unknown`. */
-export async function guarded<T>(call: () => Promise<ProviderResult<T>>): Promise<ProviderResult<T>> {
+export async function guarded<T>(
+  { call }: { call: () => Promise<ProviderResult<T>> },
+  _optional: Record<string, never> = {},
+): Promise<ProviderResult<T>> {
   try {
     return await call();
   } catch {
@@ -26,7 +29,10 @@ export async function guarded<T>(call: () => Promise<ProviderResult<T>>): Promis
   }
 }
 
-export function chunks<T>(items: readonly T[], size: number): T[][] {
+export function chunks<T>(
+  { items, size }: { items: readonly T[]; size: number },
+  _optional: Record<string, never> = {},
+): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
   return out;
@@ -64,7 +70,13 @@ export function createIndexerPlanRow({ now }: { now: SearchIndexerRequired['now'
   });
 }
 
-export function createIndexerPutPlan({ state }: { state: SearchIndexStatePort }, dependencies: () => { planRow: ReturnType<typeof createIndexerPlanRow> }) {
+export function createIndexerPutPlan(
+  { state, dependencies }: {
+    state: SearchIndexStatePort;
+    dependencies: () => { planRow: ReturnType<typeof createIndexerPlanRow> };
+  },
+  _optional: Record<string, never> = {},
+) {
   return (target: SearchTarget, plan: Plan, settle: Settle) => {
     const { planRow } = dependencies();
     return state.put({ row: planRow(target, plan, settle) });
@@ -96,7 +108,13 @@ export function createIndexerFreshRecords({ state }: { state: SearchIndexStatePo
    * revision written meanwhile owns the row and is never overwritten by this older completion.
    */
   
-export function createIndexerSettleCall({ state }: { state: SearchIndexStatePort }, dependencies: () => { planRow: ReturnType<typeof createIndexerPlanRow> }) {
+export function createIndexerSettleCall(
+  { state, dependencies }: {
+    state: SearchIndexStatePort;
+    dependencies: () => { planRow: ReturnType<typeof createIndexerPlanRow> };
+  },
+  _optional: Record<string, never> = {},
+) {
   return async (target: SearchTarget, plans: readonly Plan[], result: ProviderResult<SearchWriteResult>): Promise<number> => {
     const { planRow } = dependencies();
     let indexed = 0;
@@ -109,12 +127,17 @@ export function createIndexerSettleCall({ state }: { state: SearchIndexStatePort
   };
 }
 
-export function createIndexerWriteChunks(dependencies: () => { settleCall: ReturnType<typeof createIndexerSettleCall> }) {
+export function createIndexerWriteChunks(
+  { dependencies }: {
+    dependencies: () => { settleCall: ReturnType<typeof createIndexerSettleCall> };
+  },
+  _optional: Record<string, never> = {},
+) {
   return async <T>(input: { target: SearchTarget; plans: readonly Plan[]; maxBatch: number; payload: (plan: Plan) => T; call: (items: T[]) => Promise<ProviderResult<SearchWriteResult>> }): Promise<number> => {
     const { settleCall } = dependencies();
     let indexed = 0;
-    for (const chunk of chunks(input.plans, input.maxBatch)) {
-      const result = await guarded(() => input.call(chunk.map(input.payload)));
+    for (const chunk of chunks({ items: input.plans, size: input.maxBatch })) {
+      const result = await guarded({ call: () => input.call(chunk.map(input.payload)) });
       indexed += await settleCall(input.target, chunk, result);
     }
     return indexed;
@@ -123,7 +146,17 @@ export function createIndexerWriteChunks(dependencies: () => { settleCall: Retur
 
 /** Write records to ONE target: mark pending, call the provider in batches, settle each row. */
   
-export function createIndexerWriteToTarget(dependencies: () => { resolve: ReturnType<typeof createIndexerResolve>; putPlan: ReturnType<typeof createIndexerPutPlan>; freshRecords: ReturnType<typeof createIndexerFreshRecords>; writeChunks: ReturnType<typeof createIndexerWriteChunks> }) {
+export function createIndexerWriteToTarget(
+  { dependencies }: {
+    dependencies: () => {
+      resolve: ReturnType<typeof createIndexerResolve>;
+      putPlan: ReturnType<typeof createIndexerPutPlan>;
+      freshRecords: ReturnType<typeof createIndexerFreshRecords>;
+      writeChunks: ReturnType<typeof createIndexerWriteChunks>;
+    };
+  },
+  _optional: Record<string, never> = {},
+) {
   return async (input: { target: SearchTarget; workspaceId: string; records: readonly SearchSourceRecord[]; retry: boolean }): Promise<WriteTally> => {
     const { resolve, putPlan, freshRecords, writeChunks } = dependencies();
     const { target } = input;

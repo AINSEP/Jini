@@ -22,7 +22,11 @@ export const SEARCH_PROVIDER_KEY = "provider";
 const PROVIDER_ID = /^[a-z][a-z0-9_]{0,63}$/;
 
 /** True for a value that can name a registered provider. @complexity O(1), bounded length. */
-export function isSearchProviderId(value: unknown): value is string {
+export function isSearchProviderId(
+  required: { value: unknown },
+  _optional: Record<string, never> = {},
+): required is { value: string } {
+  const { value } = required;
   return typeof value === "string" && PROVIDER_ID.test(value);
 }
 
@@ -55,9 +59,9 @@ export function readSearchProviderSetting(
 ): (input: { workspaceId: string }) => Promise<string> {
   return async ({ workspaceId }) => {
     const found = await required.getEffective({ deps: { repo: required.settingsRepo }, namespace: SEARCH_SETTINGS_NAMESPACE, key: SEARCH_PROVIDER_KEY, scopeContext: { workspaceId } });
-    const value = found?.value ?? BUILTIN_SEARCH_PROVIDER_ID;
-    if (!isSearchProviderId(value)) throw rejection({ value });
-    return value;
+    const stored = { value: found?.value ?? BUILTIN_SEARCH_PROVIDER_ID };
+    if (!isSearchProviderId(stored)) throw rejection(stored);
+    return stored.value;
   };
 }
 
@@ -76,7 +80,7 @@ export function writeSearchProviderSetting(
   _optional: Record<string, never> = {},
 ): (input: { workspaceId: string; callerPrincipalId: string; providerId: string }) => Promise<{ value: JsonValue; revisionSeq: number }> {
   return async ({ workspaceId, callerPrincipalId, providerId }) => {
-    if (!isSearchProviderId(providerId)) throw rejection({ value: providerId });
+    if (!isSearchProviderId({ value: providerId })) throw rejection({ value: providerId });
     return required.writeSetting({ deps: required.deps, input: {
       namespace: SEARCH_SETTINGS_NAMESPACE, key: SEARCH_PROVIDER_KEY, scope: "workspace", workspaceId, callerPrincipalId, value: providerId,
     } });

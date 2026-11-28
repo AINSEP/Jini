@@ -80,10 +80,6 @@ export function createApiConnectionVaultRecordStore(
   const scope = policy.scope({ workspaceId: required.workspaceId });
   const { vault } = required;
   const readPayload = async ({ id }: { id: string }, _optional = {}) => vault.get({ ...scope, id });
-  const readAttempt = async ({ state }: { state: string }, _optional = {}) => {
-    const found = await readPayload({ id: attemptId({ state, policy }) });
-    return found && isObject(found.payload?.attempt) ? { found, attempt: found.payload.attempt as unknown as ApiConnectionAttempt } : null;
-  };
   return {
     async read({ key }) {
       const found = await readPayload({ id: recordId({ key }) });
@@ -104,6 +100,25 @@ export function createApiConnectionVaultRecordStore(
         throw error;
       }
     },
+    ...createVaultAttemptOperations({ required, vault, scope, policy, readPayload }),
+  };
+}
+
+/** Keep single-use sign-in attempts separate from revisioned connection records. */
+function createVaultAttemptOperations(
+  { required, vault, scope, policy, readPayload }: {
+    required: Parameters<typeof createApiConnectionVaultRecordStore>[0];
+    vault: Parameters<typeof createApiConnectionVaultRecordStore>[0]["vault"];
+    scope: VaultContext;
+    policy: ApiConnectionVaultPolicy;
+    readPayload(required: { id: string }): ReturnType<Parameters<typeof createApiConnectionVaultRecordStore>[0]["vault"]["get"]>;
+  },
+): Pick<ApiConnectionVaultRecordStore, "putAttempt" | "takeAttempt" | "peekAttempt"> {
+  const readAttempt = async ({ state }: { state: string }, _optional = {}) => {
+    const found = await readPayload({ id: attemptId({ state, policy }) });
+    return found && isObject(found.payload?.attempt) ? { found, attempt: found.payload.attempt as unknown as ApiConnectionAttempt } : null;
+  };
+  return {
     async putAttempt({ attempt }) {
       await sweepExpiredAttempts(required, vault, scope);
       await vault.put({ ...scope, id: attemptId({ state: attempt.state, policy }), expectedRevision: null, provider: null, label: policy.attemptLabel({ attempt }),

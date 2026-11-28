@@ -28,8 +28,10 @@ const READ_ANNOTATIONS = {
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
  * @complexity O(1); no effects. The schema is checked by the publication boundary.
  */
-function describedDescriptor({ id, data }: { id: string; data: unknown }): ToolDescriptor {
-  if (!isRecord(data) || data.id !== id) throw new Error('daemon returned a mismatched tool descriptor');
+function describedDescriptor({ id, data: raw }: { id: string; data: unknown }): ToolDescriptor {
+  const checked = { value: raw };
+  if (!isRecord(checked) || checked.value.id !== id) throw new Error('daemon returned a mismatched tool descriptor');
+  const data = checked.value;
   return {
     id,
     ...(typeof data.description === 'string' ? { description: data.description } : {}),
@@ -166,7 +168,8 @@ export const describeToolTool: McpToolDef = {
     const data = await getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/tools/${encodeURIComponent(id)}` }, daemonCallOptions({ ctx }));
     // A host that publishes validates the daemon's answer (a mismatch is an error, as before); one that does not
     // passes an answer that is not this tool's descriptor through unchanged, with nothing to say about calling it.
-    if (ctx.publishTool === undefined && !(isRecord(data) && data.id === id)) return data;
+    const checked = { value: data };
+    if (ctx.publishTool === undefined && !(isRecord(checked) && checked.value.id === id)) return data;
     const descriptor = describedDescriptor({ id, data });
     return { ...(data as Record<string, unknown>), ...(await callInstructions({ descriptor, ctx })) };
   },

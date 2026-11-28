@@ -129,7 +129,7 @@ export async function mintClientForConnection({ deps, record, discovered, input 
   return deps.ports.withCopy({ call: () => deps.ports.flow.registerOAuthClientDynamically(
     {
       ...deps.httpPorts,
-      options: oauthClientOptions(deps.ports, record, input.redirectUri),
+      options: oauthClientOptions({ ports: deps.ports, record, redirectUri: input.redirectUri }),
       registrationEndpoint,
       scopes: input.scopes,
     },
