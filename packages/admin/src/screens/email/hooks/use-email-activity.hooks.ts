@@ -85,14 +85,19 @@ function usePaged<T>(required: { fetchPage: (cursor?: string) => Promise<Page<T>
   const { view, reload, setData } = required.useLoadHook({ ApiError, load: useCallback(() => fetchPage(), [fetchPage]) });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
+  // The current `fetchPage`: a page that lands after the filter changed belongs to the old list.
+  const currentFetchPage = useRef(fetchPage);
+  currentFetchPage.current = fetchPage;
   const loadMore = useCallback(async () => {
     if (view.kind !== "loaded" || !view.data.nextCursor) return;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const next = await fetchPage(view.data.nextCursor);
+      if (currentFetchPage.current !== fetchPage) return;
       setData({ ...next, items: [...view.data.items, ...next.items], empty: null });
     } catch (error) {
+      if (currentFetchPage.current !== fetchPage) return;
       setMoreError(errorMessage({ error, ApiError }));
     } finally {
       setLoadingMore(false);
