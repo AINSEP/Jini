@@ -125,8 +125,14 @@ export function useExternalMcpOAuthConnect(
     const w = win();
     const popup = grant === "device_code" ? null : w.open({ url: "about:blank" });
     setState({ phase: "starting" });
+    // A cancel (or unmount) while the start request is in flight closes the blank popup and must
+    // keep the late answer from resuming the flow.
+    let cancelled = false;
+    cleanup.current = () => { cancelled = true; popup?.close(); };
     try {
       const { auth } = await startConnection({ port, serverId, options });
+      if (cancelled) return;
+      cleanup.current = null;
       if (auth.kind === "redirect_required") {
         if (popup) popup.location.href = auth.authorizationUrl;
         else w.open({ url: auth.authorizationUrl });
@@ -139,6 +145,8 @@ export function useExternalMcpOAuthConnect(
       setState({ phase: "device", userCode: auth.userCode, verificationUri });
       pollDevice(auth.intervalSeconds);
     } catch (error) {
+      if (cancelled) return;
+      cleanup.current = null;
       popup?.close();
       setState({ phase: "idle", error: describeApiError({ e: error, fallback: fallbackError }) });
     }
