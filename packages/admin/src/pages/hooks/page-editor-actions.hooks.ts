@@ -102,7 +102,7 @@ export function usePageEditorSave(input: ReturnType<typeof usePageEditorPreviewW
 }
 
 export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>, _optional = {}) {
-  const { port, navigate, t, locale, readPage, write, page, setPage, setError, setConfirmingDelete, setDeleting, saveConflict, setSaveConflict, flushInteractiveSafely, runSave } = input;
+  const { port, navigate, t, locale, readPage, write, page, setPage, setError, setConfirmingDelete, setDeleting, saveConflict, setSaveConflict, flushInteractiveSafely, preflushedHtmlRef, runSave } = input;
 
   /**
    * Persists the working copy against the version this editor loaded — see {@link runSave}.
@@ -118,9 +118,11 @@ export function usePageEditorActions(input: ReturnType<typeof usePageEditorSave>
       // tab so its pending edit is part of this save, not lost. See `runSave`'s `htmlOverride` doc for
       // why the result is threaded through explicitly rather than left to `runSave`'s own `html`
       // closure.
+      const preflushed = preflushedHtmlRef.current;
+      preflushedHtmlRef.current = undefined;
       const flushed = await flushInteractiveSafely();
       if (!flushed.ok) return;
-      await runSave(nextStatus, page, flushed.html);
+      await runSave(nextStatus, page, flushed.html ?? preflushed);
     },
     [page, runSave, flushInteractiveSafely]
   );
