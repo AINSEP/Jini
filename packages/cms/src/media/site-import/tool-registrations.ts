@@ -227,8 +227,7 @@ async function persistLocalImport({ routeDeps, input, relativePath, provenancePa
   const title = optionalString({ input, key: "title" });
   // uploadMedia derives its title by stripping the final extension. A synthetic suffix lets
   // an explicit editorial title keep its punctuation and spaces; this is never a disk path.
-  const filename = title === undefined ? relativePath.split(/[\\/]/).at(-1) : `${title}.imported`;
-  if (filename === undefined) throw new Error("Media import path has no filename");
+  const filename = title === undefined ? relativePath.split(/[\\/]/).at(-1)! : `${title}.imported`;
   signal.throwIfAborted();
   const persistence = { storage: routeDeps.storage,
     ...(routeDeps.tracker === undefined ? {} : { tracker: routeDeps.tracker }), actorId,

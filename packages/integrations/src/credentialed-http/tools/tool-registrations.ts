@@ -419,8 +419,6 @@ interface CreateCredentialSubmission {
   readonly category: string;
   readonly username: string | undefined;
   readonly token: string;
-  /** `"site"` = saved "only for this site"; omitted = the project store when one is attached. */
-  readonly scope?: "site";
   /** A blank `label` still needs a human-readable name for the outcome surface's own "Label" detail
    *  row — `../sets/store.ts`'s own validation error (surfaced via {@link mapCreateCredentialError}) is what
    *  actually refuses the submission; this is display-only. */
@@ -530,7 +528,6 @@ async function saveCreateCard(
       category: submission.category,
       baseUrl: submission.baseUrl,
       ...(submission.additionalHosts === undefined ? {} : { additionalHosts: submission.additionalHosts }),
-      ...(submission.scope ? { scope: submission.scope } : {}),
       connection: { token: operations.policy.cleanToken({ token: submission.token }), ...(submission.username !== undefined ? { username: submission.username } : {}) },
     }
   );

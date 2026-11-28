@@ -255,8 +255,7 @@ async function buildCaptureResult(
   const saved = saveCaptureFiles ? await saveCaptures({
     save: saveCaptureFiles,
     files: tiles.map((tile, index) => {
-      const relPath = relPaths[index];
-      if (relPath === undefined) throw new Error(`Screenshot capture has no path for tile ${index}`);
+      const relPath = relPaths[index]!;
       return { relPath, bytes: tile.bytes };
     }),
   }) : {};
@@ -310,7 +309,7 @@ async function waitForScreenshotTurn(
   signal?.throwIfAborted();
   const started = ports.nowMs();
   let cancelTimer = () => {};
-  let onAbort = () => {};
+  let onAbort!: () => void;
   try {
     await new Promise<void>((resolve, reject) => {
       onAbort = () => reject(signal?.reason);

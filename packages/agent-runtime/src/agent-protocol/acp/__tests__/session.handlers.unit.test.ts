@@ -23,7 +23,6 @@ function fakeEffects(overrides: Partial<AcpSessionEffects> = {}): AcpSessionEffe
     failWithPayload: vi.fn(),
     writeRpc: vi.fn(),
     sendPrompt: vi.fn(),
-    recoverFromModelSelectionError: vi.fn(),
     finishCleanPrompt: vi.fn(),
     emitVisibleTextDelta: vi.fn(),
     noteArtifactTextSuppression: vi.fn(),
@@ -71,17 +70,6 @@ describe('createAcpSessionState', () => {
 });
 
 describe('handleRpcError', () => {
-  it('recovers model selection before treating an unexpected internal-error id as cleanup', () => {
-    const state = createAcpSessionState();
-    state.expectedId = 3;
-    state.setModelRequestId = 5;
-    const effects = fakeEffects({ model: 'default' });
-    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32603 }, rpcErr: 'model selection' });
-    expect(effects.recoverFromModelSelectionError).toHaveBeenCalledOnce();
-    expect(effects.fail).not.toHaveBeenCalled();
-    expect(effects.failWithPayload).not.toHaveBeenCalled();
-  });
-
   it('reports auth required before rejecting an explicit model selection', () => {
     const state = createAcpSessionState();
     state.expectedId = 5;
@@ -94,7 +82,6 @@ describe('handleRpcError', () => {
       error: { code: 'AUTH_REQUIRED', message, retryable: false, details: { kind: 'account_failure', action: 'sign_in' } },
     });
     expect(effects.fail).not.toHaveBeenCalled();
-    expect(effects.recoverFromModelSelectionError).not.toHaveBeenCalled();
   });
 
   it('rejects an explicit model with its current refusal instead of a generic RPC failure', () => {
@@ -108,25 +95,15 @@ describe('handleRpcError', () => {
       { details: { kind: 'model_unsupported', model: 'chosen-model-41' }, retryable: false },
     );
     expect(effects.failWithPayload).not.toHaveBeenCalled();
-    expect(effects.recoverFromModelSelectionError).not.toHaveBeenCalled();
   });
 
-  it('recovers a model-selection error when the request id matches an in-flight set_model and no prompt has been sent yet', () => {
-    const state = createAcpSessionState();
-    state.setModelRequestId = 5;
-    const effects = fakeEffects();
-    handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'bad model' });
-    expect(effects.recoverFromModelSelectionError).toHaveBeenCalledOnce();
-    expect(effects.fail).not.toHaveBeenCalled();
-  });
-
-  it('does not treat a recoverable-coded error as a model-selection recovery once a prompt is already in flight', () => {
+  it('reports an RPC failure for a late model-selection error once a prompt is in flight', () => {
     const state = createAcpSessionState();
     state.setModelRequestId = 5;
     state.promptRequestId = 9;
-    const effects = fakeEffects();
+    state.expectedId = 9;
+    const effects = fakeEffects({ model: 'chosen-model' });
     handleRpcError({ state, effects, obj: { id: 5 }, error: { code: -32602 }, rpcErr: 'bad model' });
-    expect(effects.recoverFromModelSelectionError).not.toHaveBeenCalled();
     expect(effects.fail).toHaveBeenCalled();
   });
 
@@ -137,7 +114,6 @@ describe('handleRpcError', () => {
     handleRpcError({ state, effects, obj: { id: 99 }, error: { code: -32603 }, rpcErr: 'noise' });
     expect(effects.fail).not.toHaveBeenCalled();
     expect(effects.failWithPayload).not.toHaveBeenCalled();
-    expect(effects.recoverFromModelSelectionError).not.toHaveBeenCalled();
   });
 
   it('promotes a matching opencode session error via failWithPayload', () => {

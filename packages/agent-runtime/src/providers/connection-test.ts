@@ -321,11 +321,6 @@ function buildProviderCall(input: ProviderConnectionTestRequest & { protocol: Su
         extractText: extractGoogleMessageText,
       };
     }
-    default: {
-      // Unreachable: every supported protocol has a case above, and a new one fails typecheck here.
-      const unsupported: never = input.protocol;
-      throw new TypeError(`Unsupported connection-test protocol: ${String(unsupported)}`);
-    }
   }
 }
 

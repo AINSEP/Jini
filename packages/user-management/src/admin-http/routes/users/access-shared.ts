@@ -71,7 +71,7 @@ export function accessExpectedVersion({ value }: { value: unknown }, _optional: 
     return parseExpectedVersion({ value });
   } catch (err) {
     // parseExpectedVersion throws only for a malformed basis; its message names the field.
-    return rejectRoute({ status: 400, error: err instanceof Error ? err.message : "expectedVersion is malformed", code: "VALIDATION_ERROR" });
+    return rejectRoute({ status: 400, error: (err as Error).message, code: "VALIDATION_ERROR" });
   }
 }
 

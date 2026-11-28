@@ -80,7 +80,6 @@ export async function ensureCoreMediaTransform(
     definitions.set(transform.name, definition);
   }
   // The fixed list above always resolves public; preserve this function's existing return contract.
-  const definition = definitions.get(CORE_PUBLIC_TRANSFORM_NAME);
-  if (definition === undefined) throw new Error('Media bootstrap has no public transform definition');
+  const definition = definitions.get(CORE_PUBLIC_TRANSFORM_NAME)!;
   return { definition };
 }

@@ -11,8 +11,7 @@ export function elements({ html }: { html: string }, _options = {}): Element[] {
   const pending: DefaultTreeAdapterMap["node"][] = [parse(html, { sourceCodeLocationInfo: true })];
   const found: Element[] = [];
   while (pending.length) {
-    const node = pending.pop();
-    if (node === undefined) throw new Error("Static export HTML scan has no pending node");
+    const node = pending.pop()!;
     if ("childNodes" in node) pending.push(...node.childNodes);
     if ("tagName" in node) found.push(node);
     if ("content" in node) pending.push(node.content);

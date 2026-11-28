@@ -44,8 +44,8 @@ export function createPluginInstaller<E, O>({ state }: RuntimeArgs<E, O>, _optio
 
 /** Callbacks for one row: only this workspace's rows touch live runtime state; other workspaces just re-seal. */
 function activationCallbacks<E, O>({ state, here }: RuntimeArgs<E, O> & { here: boolean }, _options = {}) {
-  if (!here) return { onEnabled: async () => {}, onDisabled: () => {} };
-  return { onEnabled: (pluginId: string) => onPluginEnabled({ state, pluginId }), onDisabled: (pluginId: string) => onPluginDisabled({ state, pluginId }) };
+  if (!here) return { onEnabled: async () => {} };
+  return { onEnabled: (pluginId: string) => onPluginEnabled({ state, pluginId }) };
 }
 
 async function reloadActivation<E, O>({ state, row, id, discovery }: RuntimeArgs<E, O> & {

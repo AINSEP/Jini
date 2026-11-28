@@ -69,12 +69,12 @@ function choiceFields({ field, value }: { field: PluginProviderSettingField; val
 
 /** A saved value that is none of the declared choices (so it was typed into "Custom…"). */
 function isCustomChoice({ field, value }: { field: PluginProviderSettingField; value?: string | undefined }, _optional = {}): boolean {
-  return Boolean(value) && !(field.options ?? []).some((option) => option.value === value);
+  return Boolean(value) && !field.options!.some((option) => option.value === value);
 }
 
 /** The select over the declared choices, plus the "Custom…" choice when allowed. */
 function choiceSelectOf({ field, selected }: { field: PluginProviderSettingField; selected?: string | undefined }, _optional = {}): SecretCardField {
-  const options = field.options ?? [];
+  const options = field.options!;
   return { kind: "enum", name: field.name, label: field.label, required: field.required === true,
     ...fieldRequirements({ field }),
     options: [...options, ...(field.allowCustom ? [{ value: CUSTOM, label: "Custom…" }] : [])], ...(selected !== undefined ? { value: selected } : {}) };

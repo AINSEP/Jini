@@ -172,7 +172,6 @@ export interface AcpSessionEffects {
   failWithPayload: (payload: UnknownRecord) => void;
   writeRpc: (id: JsonRpcId, method: string, params: unknown, timeoutLabel: string) => void;
   sendPrompt: () => void;
-  recoverFromModelSelectionError: () => void;
   finishCleanPrompt: (usageSource?: unknown) => void;
   emitVisibleTextDelta: (delta: string) => void;
   noteArtifactTextSuppression: (reason: string) => void;

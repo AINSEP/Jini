@@ -6,8 +6,7 @@ function hasBareMediaToken({ html }: { html: string }, _options = {}): boolean {
   const nodes: DefaultTreeAdapterMap['childNode'][] = [...parseFragment(html).childNodes];
   const token = /\{\{\s*media:/;
   while (nodes.length) {
-    const node = nodes.pop();
-    if (node === undefined) throw new Error('Page HTML scan has no node to inspect');
+    const node = nodes.pop()!;
     if (nodeHasBareMediaToken(node, token)) return true;
     if ('childNodes' in node) nodes.push(...node.childNodes);
     if ('content' in node) nodes.push(...node.content.childNodes);

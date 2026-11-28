@@ -111,10 +111,7 @@ export class SqlMemberSessionRepo implements MemberSessionRepoPort {
         .set({ revoked_at: required.revokedAt })
         .where("workspace_id", "=", required.workspaceId).where("member_id", "=", required.memberId)
         // Exclude in SQL: revoking then restoring the current row could resurrect a concurrent sign-out.
-        .$if(exceptSessionId !== undefined, query => {
-          if (exceptSessionId === undefined) throw new Error("Member session exclusion has no session ID");
-          return query.where("id", "!=", exceptSessionId);
-        })
+        .$if(exceptSessionId !== undefined, qb => qb.where("id", "!=", exceptSessionId!))
         .where("revoked_at", "is", null).execute());
     });
   }
