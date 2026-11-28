@@ -39,7 +39,7 @@ export function createSiteKeyringErrors(required: {
       });
     },
     rethrowKeyringError: ({ error }: { error: unknown }): never => {
-      if (error instanceof required.UnusableSiteKeyError) throw new UnusableSiteKeyError({ source: error.source, reason: error.reason, message: error.message.replace(required.copy.rootRefusal, required.copy.siteRefusal) });
+      if (error instanceof required.UnusableSiteKeyError) throw new UnusableSiteKeyError({ source: error.source, reason: error.reason, message: error.message.replace(required.copy.rootRefusal, () => required.copy.siteRefusal) });
       throw error;
     },
   };
