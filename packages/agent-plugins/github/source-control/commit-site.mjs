@@ -102,7 +102,10 @@ export function createSiteCommitter(kit, _optional = {}) {
   /** @param {Response} response @returns {Promise<{ ok: true, json: Record<string, any> } | { ok: false, message: string }>} */
   async function readJsonBody(response) {
     try {
-      return { ok: true, json: /** @type {Record<string, any>} */ (await response.json()) };
+      const json = await response.json();
+      // `null`, an array or a scalar is valid JSON but carries none of the fields callers read:
+      // treat it as an empty object so each caller's own missing-field handling applies.
+      return { ok: true, json: json !== null && typeof json === "object" && !Array.isArray(json) ? json : {} };
     } catch {
       return { ok: false, message: "GitHub returned a non-JSON response." };
     }
