@@ -78,7 +78,10 @@ export const CLAUDE_CODE_INITIALIZE_ARGS: readonly string[] = [
 
 /** Strips the bracketed context-window variant marker (`claude-fable-5-1[1m]`) —
  *  `models.ts#sanitizeCustomModel` rejects brackets, and `--model` accepts the bare name. */
-export function normalizeClaudePickerModelId(raw: string): string {
+export function normalizeClaudePickerModelId(
+  { raw }: { raw: string },
+  _optional: Record<string, never> = {},
+): string {
   return stripTrailingBracketGroup(raw).trim();
 }
 
@@ -117,7 +120,7 @@ export function parseClaudeCodePickerCache({ raw }: { raw: string }, _optional: 
   const ids = cached
     .map((entry) => (entry && typeof entry === 'object' ? (entry as { value?: unknown }).value : null))
     .filter((value): value is string => typeof value === 'string')
-    .map(normalizeClaudePickerModelId)
+    .map(raw => normalizeClaudePickerModelId({ raw }))
     .filter((id) => id.length > 0);
   return ids.length > 0 ? { ok: true, ids } : { ok: false, reason: 'no-usable-values' };
 }
@@ -154,7 +157,7 @@ function initializeEntryRows(entry: InitializeModelEntry): RuntimeModelOption[] 
   const rows: RuntimeModelOption[] = [];
   const displayName = typeof entry.displayName === 'string' ? entry.displayName : '';
   for (const raw of [entry.value, entry.resolvedModel]) {
-    const id = typeof raw === 'string' ? normalizeClaudePickerModelId(raw) : 'default';
+    const id = typeof raw === 'string' ? normalizeClaudePickerModelId({ raw }) : 'default';
     // A non-string value contributes nothing, same as the `default` sentinel.
     if (id === 'default' || sanitizeCustomModel({ id: id }) !== id) continue;
     const isAlias = !id.startsWith('claude-');

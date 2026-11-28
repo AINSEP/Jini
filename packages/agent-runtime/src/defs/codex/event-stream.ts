@@ -1,5 +1,5 @@
 import { sanitizeUntrustedText } from '@jini-ai/core/text';
-import { dispatchFrame, extractErrorMessage, isRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
+import { dispatchFrame, extractErrorMessage, getRecord, isRecord, nonEmptyString, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromItems, trimmedNonBlank } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type CodexStreamState = {
@@ -17,24 +17,27 @@ function parseJsonObjectsFromContent(value: string): JsonObject[] {
   // The caller requires CONNECTOR_TOOL_NOT_FOUND before parsing. Empty input also reaches the
   // existing [] fallback naturally, so no separate empty-string branch is needed.
   const trimmed = value.trim();
-  const direct = safeParseJson({ value: trimmed });
-  if (isRecord(direct)) return [direct];
+  const direct = getRecord({ value: safeParseJson({ value: trimmed }) });
+  if (direct) return [direct];
   const objects: JsonObject[] = [];
   for (const line of trimmed.split(/\r?\n/u)) {
-    const parsedLine = safeParseJson({ value: line.trim() });
-    if (isRecord(parsedLine)) objects.push(parsedLine);
+    const parsedLine = getRecord({ value: safeParseJson({ value: line.trim() }) });
+    if (parsedLine) objects.push(parsedLine);
   }
   return objects;
 }
 
+function isRecordElement(value: unknown): value is JsonObject {
+  return isRecord({ value });
+}
+
 function extractConnectorApiError(value: JsonObject): JsonObject | null {
-  if (isRecord(value.error)) {
-    if (typeof value.error.code === 'string') return value.error;
-    if (isRecord(value.error.data) && isRecord(value.error.data.error)) {
-      const wrappedError = value.error.data.error;
-      if (typeof wrappedError.code === 'string') return wrappedError;
-    }
-  }
+  const error = getRecord({ value: value.error });
+  if (!error) return null;
+  if (typeof error.code === 'string') return error;
+  const data = getRecord({ value: error.data });
+  const wrappedError = getRecord({ value: data?.error });
+  if (typeof wrappedError?.code === 'string') return wrappedError;
   return null;
 }
 
@@ -44,7 +47,7 @@ function connectorToolSelectionErrorMessage(content: string): string | null {
     .map(extractConnectorApiError)
     .find((parsedError) => parsedError?.code === 'CONNECTOR_TOOL_NOT_FOUND');
   if (!error) return null;
-  const details = isRecord(error.details) ? error.details : {};
+  const details = getRecord({ value: error.details }) ?? {};
   const connectorId = nonEmptyString({ value: details.connectorId });
   const toolName = nonEmptyString({ value: details.toolName }) ?? 'the requested connector tool';
   const target = connectorId
@@ -206,7 +209,7 @@ function completeCodexFileChange(item: CodexItem, onEvent: StreamEventHandler, s
 function emitCodexFileChange(item: CodexItem, onEvent: StreamEventHandler): void {
   const changes = Array.isArray(item.changes) ? item.changes : [];
   onEvent({ type: 'tool_use', id: item.id, name: 'apply_patch',
-    input: { paths: changes.filter(isRecord).map(change => change.path).filter(path => typeof path === 'string') } });
+    input: { paths: changes.filter(isRecordElement).map(change => change.path).filter(path => typeof path === 'string') } });
   onEvent({ type: 'tool_result', toolUseId: item.id, content: 'File change reported by Codex.', isError: item.status === 'failed' });
 }
 
@@ -234,10 +237,10 @@ function completeCodexCommand(item: CodexItem, onEvent: StreamEventHandler, stat
  */
 function codexMcpFailureContent({ item }: { item: CodexItem }, _options = {}): string {
   const error = trimmedNonBlank({ value: extractErrorMessage({ value: item.error, fallback: '' }) });
-  const result = isRecord(item.result) ? item.result : {};
+  const result = getRecord({ value: item.result }) ?? {};
   const blocks = Array.isArray(result.content) ? result.content : [];
   // Keep text verbatim until sanitizing so JSON error envelopes retain codes and recovery hints.
-  const text = blocks.filter(isRecord)
+  const text = blocks.filter(isRecordElement)
     .filter(block => block.type === 'text')
     .map(block => trimmedNonBlank({ value: block.text }))
     .filter(Boolean)
@@ -302,8 +305,8 @@ function codexItemFrame(
   handleItem: (item: JsonObject, onEvent: StreamEventHandler, state: ParserState) => boolean,
 ): FrameHandler {
   return (obj, onEvent, state) => {
-    if (!isRecord(obj.item)) return false;
-    const item = obj.item;
+    const item = getRecord({ value: obj.item });
+    if (!item) return false;
     if (item.type === 'collab_tool_call' && hasStringId(item)) {
       return emitCodexCollabToolCall(item, obj.type === 'item.completed', onEvent, state);
     }
@@ -356,8 +359,9 @@ const CODEX_USAGE_FIELDS: UsageFields = [
 ];
 
 function handleCodexTurnCompleted(obj: JsonObject, onEvent: StreamEventHandler): boolean {
-  if (!isRecord(obj.usage)) return false;
-  onEvent({ type: 'usage', usage: pickUsage({ source: obj.usage, fields: CODEX_USAGE_FIELDS }) });
+  const usage = getRecord({ value: obj.usage });
+  if (!usage) return false;
+  onEvent({ type: 'usage', usage: pickUsage({ source: usage, fields: CODEX_USAGE_FIELDS }) });
   return true;
 }
 
@@ -372,8 +376,12 @@ const CODEX_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknown
   ['turn.completed', handleCodexTurnCompleted],
 ]);
 
-export function handleCodexEvent(obj: unknown, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (!isRecord(obj)) return false;
+export function handleCodexEvent(
+  { obj: value, onEvent, state }: { obj: unknown; onEvent: StreamEventHandler; state: ParserState },
+  _optional: Record<string, never> = {},
+): boolean {
+  const obj = getRecord({ value });
+  if (!obj) return false;
   return dispatchFrame({ handlers: CODEX_FRAME_HANDLERS, obj, onEvent, state });
 }
 

@@ -39,8 +39,14 @@ export type FrameHandler = (obj: JsonObject, onEvent: StreamEventHandler, state:
 /** `[vendor field, Usage field]` pairs, in the emitted key order. */
 export type UsageFields = ReadonlyArray<readonly [string, keyof Usage]>;
 
-export function isRecord(value: unknown): value is JsonObject {
+export function isRecord(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonObject } {
+  const { value } = required;
   return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** Read a validated record without losing the type when the value is passed inline. */
+export function getRecord(required: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | undefined {
+  return isRecord(required) ? required.value : undefined;
 }
 
 export function nonEmptyString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {
@@ -110,12 +116,13 @@ function isNonNullObject(value: unknown): value is object {
 }
 
 /** Unwrap string/record error envelopes, retaining string or numeric codes alongside messages. */
-export function extractErrorMessage({ value, fallback }: { value: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
-  if (typeof value === 'string') {
-    const parsed = safeParseJson({ value });
-    return isNonNullObject(parsed) ? extractErrorMessage({ value: parsed, fallback: value }) : value;
+export function extractErrorMessage({ value: input, fallback }: { value: unknown; fallback: string }, _optional: Record<string, never> = {}): string {
+  if (typeof input === 'string') {
+    const parsed = safeParseJson({ value: input });
+    return isNonNullObject(parsed) ? extractErrorMessage({ value: parsed, fallback: input }) : input;
   }
-  if (!isRecord(value)) return fallback;
+  const value = getRecord({ value: input });
+  if (!value) return fallback;
   const message = extractRecordErrorMessage({ value, fallback: '' });
   const code = typeof value.code === 'number' ? String(value.code) : trimmedNonBlank({ value: value.code });
   return (code ? [code, message].filter(Boolean).join(': ') : message) || fallback;
@@ -158,8 +165,9 @@ function normalizeTodoStatus(value: unknown): string {
 /** Text fields of a to-do item in precedence order; the first string-typed one wins, even when empty. */
 const TODO_CONTENT_FIELDS = ['content', 'label', 'description', 'text'] as const;
 
-function todoFromItem(raw: unknown): JsonObject | null {
-  if (!isRecord(raw)) return null;
+function todoFromItem(value: unknown): JsonObject | null {
+  const raw = getRecord({ value });
+  if (!raw) return null;
   const field = TODO_CONTENT_FIELDS.find((key) => typeof raw[key] === 'string');
   const content = field ? (raw[field] as string) : '';
   if (!content) return null;
@@ -186,8 +194,9 @@ export function todoWriteInputFromItems({ items }: { items: unknown[] }, _option
 
 export function todoWriteInputFromParsedValue({ value }: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | null {
   if (Array.isArray(value)) return todoWriteInputFromItems({ items: value });
-  if (!isRecord(value)) return null;
-  if (Array.isArray(value.todos)) return todoWriteInputFromItems({ items: value.todos });
-  if (Array.isArray(value.todo)) return todoWriteInputFromItems({ items: value.todo });
+  const record = getRecord({ value });
+  if (!record) return null;
+  if (Array.isArray(record.todos)) return todoWriteInputFromItems({ items: record.todos });
+  if (Array.isArray(record.todo)) return todoWriteInputFromItems({ items: record.todo });
   return null;
 }

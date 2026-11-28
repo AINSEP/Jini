@@ -9,7 +9,7 @@ import { trimDashes } from "./lib/trim-dashes.mjs";
 import { errorClassLabel } from "./lib/diagnostic-labels.mjs";
 
 // Hard dependencies are ports with real defaults wired here at the CLI edge.
-const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium, ...createCliStreams({}), now: () => new Date() };
+const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium: (chromium) => launchChromium({ chromium }), ...createCliStreams({}), now: () => new Date() };
 
 export function usage({}, { log = createCliStreams({}).log } = {}) {
   log(`Usage:

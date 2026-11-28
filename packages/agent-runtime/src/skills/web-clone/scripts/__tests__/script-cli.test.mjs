@@ -108,7 +108,7 @@ describe("parseCliArgs", () => {
   });
 
   it("rejectUnknown throws the scripts' shared message", () => {
-    expect(() => rejectUnknown("--x")).toThrow("Unexpected argument: --x");
-    expect(() => rejectUnknown("--x")).toThrow(CliUsageError);
+    expect(() => rejectUnknown({ arg: "--x" })).toThrow("Unexpected argument: --x");
+    expect(() => rejectUnknown({ arg: "--x" })).toThrow(CliUsageError);
   });
 });

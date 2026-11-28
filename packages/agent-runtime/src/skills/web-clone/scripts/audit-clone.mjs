@@ -33,7 +33,7 @@ const ARG_SPEC = {
     "--recon": { key: "recon", read: textValue({}) },
     "--strict": flag({ key: "strict" }),
   },
-  onOther: rejectUnknown,
+  onOther: (arg) => rejectUnknown({ arg }),
 };
 
 export function parseArgs({ argv }, _optional = {}) {

@@ -1,4 +1,4 @@
-import { isRecord } from '../../json-event-stream-shared.js';
+import { getRecord } from '../../json-event-stream-shared.js';
 
 /** The bridge entry the daemon hands over, structurally its `McpJsonServerEntry`: the daemon owns that shape, this file only reads it. */
 type StdioBridgeEntry = { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> };
@@ -58,13 +58,12 @@ export function mergeEnvContentMcpConfig({ existingRaw, entry, serverName }: { r
   let doc: Record<string, unknown> = {};
   if (existingRaw !== undefined && existingRaw.length > 0) {
     try {
-      const parsed: unknown = JSON.parse(existingRaw);
-      if (isRecord(parsed)) doc = parsed;
+      doc = getRecord({ value: JSON.parse(existingRaw) }) ?? doc;
     } catch {
       doc = {};
     }
   }
-  const existingMcp = isRecord(doc.mcp) ? doc.mcp : {};
+  const existingMcp = getRecord({ value: doc.mcp }) ?? {};
   const mcp = {
     ...existingMcp,
     [serverName]: 'command' in entry ? {
@@ -118,8 +117,7 @@ export function mergeEnvContentInstructions({ existingRaw, instructionsFilePath 
   let doc: Record<string, unknown> = {};
   if (existingRaw !== undefined && existingRaw.length > 0) {
     try {
-      const parsed: unknown = JSON.parse(existingRaw);
-      if (isRecord(parsed)) doc = parsed;
+      doc = getRecord({ value: JSON.parse(existingRaw) }) ?? doc;
     } catch {
       doc = {};
     }

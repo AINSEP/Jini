@@ -191,7 +191,7 @@ describe("launchChromium", () => {
   it("launches headless bundled Chromium first", async () => {
     const calls = [];
     const chromium = { launch: async (options) => (calls.push(options), "browser") };
-    expect(await launchChromium(chromium)).toBe("browser");
+    expect(await launchChromium({ chromium })).toBe("browser");
     expect(calls).toEqual([{ headless: true }]);
   });
 
@@ -204,7 +204,7 @@ describe("launchChromium", () => {
         return "chrome";
       },
     };
-    expect(await launchChromium(chromium)).toBe("chrome");
+    expect(await launchChromium({ chromium })).toBe("chrome");
     expect(calls).toEqual([{ headless: true }, { headless: true, channel: "chrome" }]);
   });
 
@@ -218,13 +218,13 @@ describe("launchChromium", () => {
         throw new Error(`launch ${n}`);
       },
     };
-    const failure = await launchChromium(chromium).catch((error) => error);
+    const failure = await launchChromium({ chromium }).catch((error) => error);
     expect(failure).toBeInstanceOf(CliUsageError);
     expect(failure.message).toContain("npx playwright install chromium");
     expect(failure.message).not.toContain("launch");
     expect(failure.cause).toEqual(new Error("launch 1"));
     const lines = [];
-    await runCli({ label: "recon-site", body: () => launchChromium(chromium), report: (line) => lines.push(line) });
+    await runCli({ label: "recon-site", body: () => launchChromium({ chromium }), report: (line) => lines.push(line) });
     expect(lines.join("\n")).toContain("recon-site failed: Chromium could not start.");
   });
 });

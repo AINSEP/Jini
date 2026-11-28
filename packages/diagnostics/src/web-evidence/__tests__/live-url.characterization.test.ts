@@ -53,7 +53,7 @@ test("L131: live response projection preserves status edges, headers, cookie sha
     const { deps, calls } = liveFixture([{ status, headers: { "X-Test": "kept", "Set-Cookie": "sid=value", Location: "/next" }, setCookies: ["sid=value; Secure; Path=/"], bodyText: "hello" }]);
     // Nonredirect statuses retain a Location header but expose no separate location property.
     if (status === 302) deps.httpClient.send = async request => { calls.push(request); return { status, headers: { Location: "https://elsewhere.example/" }, bodyText: "hello" }; };
-    const result = await fetchLiveUrl(deps, { path: "/about?q=1", maxBytes: 3 });
+    const result = await fetchLiveUrl({ deps, input: { path: "/about?q=1", maxBytes: 3 } });
     assert.equal(result.ok, status >= 200 && status < 300);
     assert.equal(result.path, "/about?q=1");
     assert.equal(result.body, "hel"); assert.equal(result.truncated, true);
@@ -65,24 +65,24 @@ test("L131: live response projection preserves status edges, headers, cookie sha
     }
   }
   const emptyRedirect = liveFixture([{ status: 302, headers: { location: "" }, bodyText: "" }]);
-  assert.equal((await fetchLiveUrl(emptyRedirect.deps, { path: "/" })).location, undefined);
+  assert.equal((await fetchLiveUrl({ deps: emptyRedirect.deps, input: { path: "/" } })).location, undefined);
   assert.equal(emptyRedirect.calls[0]!.maxResponseBytes, 20_000);
   for (const options of [{ textOnly: true }, { find: "x" }]) {
     const f = liveFixture([{ status: 200, headers: {}, bodyText: "x", bodyTruncated: true }]);
-    assert.equal((await fetchLiveUrl(f.deps, { path: "/", ...options })).truncated, true);
+    assert.equal((await fetchLiveUrl({ deps: f.deps, input: { path: "/", ...options } })).truncated, true);
     assert.equal(f.calls[0]!.maxResponseBytes, 1_000_000);
   }
   const oversized = liveFixture([{ status: 200, headers: {}, bodyText: "x".repeat(1_000_001) }]);
-  const capped = await fetchLiveUrl(oversized.deps, { path: "/", maxBytes: 1_000_000 });
+  const capped = await fetchLiveUrl({ deps: oversized.deps, input: { path: "/", maxBytes: 1_000_000 } });
   assert.equal(capped.bodyBytes, 1_000_000); assert.equal(capped.truncated, true);
 });
 
 test("L131: live redirect loop stops at three hops or off-origin and returns final evidence", async () => {
   const chain = liveFixture(Array.from({ length: 4 }, (_, i) => ({ status: 302, headers: { location: "/hop" + i }, bodyText: "moved" })));
-  const stopped = await fetchLiveUrl(chain.deps, { path: "/" });
+  const stopped = await fetchLiveUrl({ deps: chain.deps, input: { path: "/" } });
   assert.deepEqual(stopped.redirects, [origin + "/hop0", origin + "/hop1", origin + "/hop2"]);
   assert.equal(stopped.url, origin + "/hop2"); assert.equal(stopped.location, "/hop3"); assert.equal(chain.calls.length, 4);
   const cross = liveFixture([{ status: 301, headers: { location: "https://elsewhere.example/" }, bodyText: "moved" }]);
-  assert.deepEqual((await fetchLiveUrl(cross.deps, { path: "/" })).redirects, []);
+  assert.deepEqual((await fetchLiveUrl({ deps: cross.deps, input: { path: "/" } })).redirects, []);
   assert.equal(cross.calls.length, 1);
 });

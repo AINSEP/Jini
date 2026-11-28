@@ -1,4 +1,4 @@
-import { dispatchFrame, extractErrorMessage, isRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
+import { dispatchFrame, extractErrorMessage, getRecord, nonEmptyString, optionalNumber, pickUsage, safeParseJson, stringifyContent } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, Usage, UsageFields } from '../../json-event-stream-shared.js';
 
 export type OpenCodeStreamState = { toolUses: Set<string> };
@@ -22,17 +22,17 @@ const OPENCODE_CACHE_USAGE_FIELDS: UsageFields = [
   ['write', 'cached_write_tokens'],
 ];
 
-function formatOpenCodeUsage(tokens: unknown): Usage | null {
-  if (!isRecord(tokens)) return null;
-  const usage: Usage = {
-    ...pickUsage({ source: tokens, fields: OPENCODE_USAGE_FIELDS }),
-    ...(isRecord(tokens.cache) ? pickUsage({ source: tokens.cache, fields: OPENCODE_CACHE_USAGE_FIELDS }) : {}),
-  };
+function formatOpenCodeUsage(value: unknown): Usage | null {
+  const tokens = getRecord({ value });
+  if (!tokens) return null;
+  const usage = pickUsage({ source: tokens, fields: OPENCODE_USAGE_FIELDS });
+  const cache = getRecord({ value: tokens.cache });
+  if (cache) Object.assign(usage, pickUsage({ source: cache, fields: OPENCODE_CACHE_USAGE_FIELDS }));
   return Object.keys(usage).length > 0 ? usage : null;
 }
 
 function openCodePart(obj: JsonObject): JsonObject {
-  return isRecord(obj.part) ? obj.part : {};
+  return getRecord({ value: obj.part }) ?? {};
 }
 
 function handleOpenCodeStepStart(obj: JsonObject, onEvent: StreamEventHandler): boolean {
@@ -55,7 +55,7 @@ function handleOpenCodeText(obj: JsonObject, onEvent: StreamEventHandler): boole
 function handleOpenCodeToolUse(obj: JsonObject, onEvent: StreamEventHandler, state: ParserState): boolean {
   const part = openCodePart(obj);
   if (typeof part.tool !== 'string' || typeof part.callID !== 'string') return false;
-  const statePart = isRecord(part.state) ? part.state : {};
+  const statePart = getRecord({ value: part.state }) ?? {};
   const key = `${obj.sessionID || 'session'}:${part.callID}`;
   if (!state.opencode.toolUses.has(key)) {
     state.opencode.toolUses.add(key);
@@ -111,8 +111,12 @@ const OPENCODE_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unkn
   ['error', handleOpenCodeError],
 ]);
 
-export function handleOpenCodeEvent(obj: unknown, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (!isRecord(obj)) return false;
+export function handleOpenCodeEvent(
+  { obj: value, onEvent, state }: { obj: unknown; onEvent: StreamEventHandler; state: ParserState },
+  _optional: Record<string, never> = {},
+): boolean {
+  const obj = getRecord({ value });
+  if (!obj) return false;
   return dispatchFrame({ handlers: OPENCODE_FRAME_HANDLERS, obj, onEvent, state });
 }
 

@@ -38,9 +38,10 @@ function packagedVelaOpenCodeCompanionTree(resourceRoot: string, options: Resolv
 }
 
 export function packagedAmrExecutable(
-  configuredEnv: Record<string, string>,
-  options: ResolvedExecutableOptions,
-  services: ExecutableResolutionHelpers,
+  { configuredEnv, options, services }: {
+    configuredEnv: Record<string, string>; options: ResolvedExecutableOptions; services: ExecutableResolutionHelpers;
+  },
+  _optional: Record<string, never> = {},
 ): string | null {
   const resourceRoot = services.resourceRootOf(options);
   if (!resourceRoot) return null;

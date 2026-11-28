@@ -2,7 +2,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promises as fs } from 'node:fs';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
-import { isRecord } from '../../json-event-stream-shared.js';
+import { getRecord } from '../../json-event-stream-shared.js';
 
 /** Read the current settings text; a missing file is undefined, every other failure rejects. */
 async function readSettingsText(settingsPath: string): Promise<string | undefined> {
@@ -15,10 +15,10 @@ async function readSettingsText(settingsPath: string): Promise<string | undefine
 
 /** Parse and validate the settings shape; anything unexpected rejects rather than widening permissions. */
 function parseSettings(raw: string | undefined): { settings: Record<string, unknown>; permissions: Record<string, unknown>; allow: unknown[] } {
-  const settings: unknown = raw === undefined ? {} : JSON.parse(raw);
-  if (!isRecord(settings)) throw new Error('Antigravity settings must be an object');
-  const permissions = settings.permissions === undefined ? {} : settings.permissions;
-  if (!isRecord(permissions) || (permissions.allow !== undefined && !Array.isArray(permissions.allow))) {
+  const settings = getRecord({ value: raw === undefined ? {} : JSON.parse(raw) });
+  if (!settings) throw new Error('Antigravity settings must be an object');
+  const permissions = getRecord({ value: settings.permissions === undefined ? {} : settings.permissions });
+  if (!permissions || (permissions.allow !== undefined && !Array.isArray(permissions.allow))) {
     throw new Error('Antigravity permissions.allow must be an array');
   }
   return { settings, permissions, allow: permissions.allow ?? [] };

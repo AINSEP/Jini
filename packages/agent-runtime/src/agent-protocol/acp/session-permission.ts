@@ -112,20 +112,21 @@ function askPermissionHandler(reply: PermissionReply, params: UnknownRecord): vo
 export function replyPermission({ run, raw }: { run: AcpRun; raw: UnknownRecord }, _optional: Record<string, never> = {}): void {
   const params = asObject({ value: raw.params });
   const toolCall = asObject({ value: params?.toolCall });
-  if (!isJsonRpcId(raw.id)) {
+  const id = { value: raw.id };
+  if (!isJsonRpcId(id)) {
     // No response can be correlated without a valid id; drop it rather
     // than failing the run.
     logPermissionDecision({ run, toolCall });
     return;
   }
   const reply: PermissionReply = {
-    run, requestId: raw.id, toolCall, optionRecords: offeredPermissionOptions(params),
+    run, requestId: id.value, toolCall, optionRecords: offeredPermissionOptions(params),
   };
   if (!params) {
     respondToPermission(reply, { outcome: 'cancelled' });
     return;
   }
-  run.pendingPermissionRequests.set(raw.id, () => logPermissionDecision({ run, toolCall }));
+  run.pendingPermissionRequests.set(id.value, () => logPermissionDecision({ run, toolCall }));
   // Human decision time is outside the agent's inactivity budget. All timer
   // resets stay paused until the last pending permission response is sent.
   clearStageTimer({ run });

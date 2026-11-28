@@ -11,7 +11,7 @@ import type { Writable } from 'node:stream';
 import { createJsonLineStream } from '../core/index.js';
 import { mapPiRpcEvent } from './events.js';
 import type { JsonRecord, SendAgentEvent } from './internal.js';
-import { isRecord, errorMessage, errorCode, getRecord } from './internal.js';
+import { errorMessage, errorCode, getRecord } from './internal.js';
 
 /** A base64-encoded image object in pi's RPC prompt format. */
 export type PiImagePayload = {
@@ -423,8 +423,9 @@ function handlePiAgentEnd(run: PiRun): void {
   }, gracefulShutdownMs);
 }
 
-function handlePiMessage({ run, raw }: { run: PiRun; raw: unknown }): void {
-  if (!isRecord(raw)) return;
+function handlePiMessage({ run, raw: value }: { run: PiRun; raw: unknown }): void {
+  const raw = getRecord({ value });
+  if (!raw) return;
   // Once finished (agent_end or abort), stop processing — the run is
   // over, so no more agent events should be emitted. We still drain
   // stdout via parser.feed() so the pipe doesn't break; we just skip

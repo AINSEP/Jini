@@ -310,7 +310,7 @@ export function resolveAgentExecutable({ def }: { def: RuntimeAgentDef }, option
 }
 
 function bundledExecutablePaths(def: RuntimeAgentDef, configuredEnv: Record<string, string>, resolved: ResolvedOptions) {
-  const builtInPath = PACKAGED_EXECUTABLES.get(def.id)?.(configuredEnv, resolved, EXECUTABLE_HELPERS) ?? null;
+  const builtInPath = PACKAGED_EXECUTABLES.get(def.id)?.({ configuredEnv, options: resolved, services: EXECUTABLE_HELPERS }) ?? null;
   const appBundlePath = APP_BUNDLE_EXECUTABLES.get(def.id)?.(resolved, EXECUTABLE_HELPERS) ?? null;
   return { builtInPath, appBundlePath };
 }

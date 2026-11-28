@@ -7,7 +7,7 @@ import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEven
 import { createLegacyGoogleStreamState, flushPendingArtifactText, handleLegacyGoogleStreamEvent } from './defs/gemini/event-stream.js';
 import { handleKimiEvent } from './defs/kimi/event-stream.js';
 import { createCursorStreamState, handleCursorEvent } from './defs/cursor-agent/event-stream.js';
-import { isRecord } from './json-event-stream-shared.js';
+import { getRecord } from './json-event-stream-shared.js';
 import type { ParserState, StreamEventHandler } from './json-event-stream-shared.js';
 
 const MODEL_RECEIPT_FRAME_TYPES: ReadonlySet<string> = new Set(['session.created', 'thread.started', 'turn.started', 'model.changed']);
@@ -15,16 +15,17 @@ const MODEL_RECEIPT_EXTRACTORS = [emitOpenCodeModelReceipt];
 
 // Preserve structured model receipts before vendor event translation. These fields describe
 // session/turn/assistant-message metadata; generated text is never used for model identity.
-function emitModelReceipts(obj: unknown, onEvent: StreamEventHandler): void {
-  if (!isRecord(obj)) return;
+function emitModelReceipts(value: unknown, onEvent: StreamEventHandler): void {
+  const obj = getRecord({ value });
+  if (!obj) return;
   for (const extract of MODEL_RECEIPT_EXTRACTORS) extract(obj, onEvent);
   if (typeof obj.model === 'string' && MODEL_RECEIPT_FRAME_TYPES.has(String(obj.type))) {
     onEvent({ type: 'status', label: 'model', model: obj.model });
   }
 }
 
-const PARSERS_BY_KIND: ReadonlyMap<string, (obj: unknown, onEvent: StreamEventHandler, state: ParserState) => boolean> = new Map([
-  ['antigravity', (frame, emit, state) => handleAntigravityEvent({ frame, emit, state: state.antigravity })],
+const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: StreamEventHandler; state: ParserState }) => boolean> = new Map([
+  ['antigravity', ({ obj: frame, onEvent: emit, state }) => handleAntigravityEvent({ frame, emit, state: state.antigravity })],
   ['opencode', handleOpenCodeEvent],
   ['legacy-google-stream-json', handleLegacyGoogleStreamEvent],
   ['kimi', handleKimiEvent],
@@ -56,7 +57,7 @@ export function createJsonEventStreamHandler({ kind, onEvent }: { kind: string; 
     }
 
     emitModelReceipts(obj, onEvent);
-    if (parse?.(obj, onEvent, state)) return;
+    if (parse?.({ obj, onEvent, state })) return;
 
     onEvent({ type: 'raw', line });
   }

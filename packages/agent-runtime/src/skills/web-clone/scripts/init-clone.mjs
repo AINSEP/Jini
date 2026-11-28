@@ -37,7 +37,7 @@ const ARG_SPEC = {
     "--in-place": flag({ key: "inPlace" }),
   },
   onOther: (arg, out) => {
-    if (out.slug) rejectUnknown(arg);
+    if (out.slug) rejectUnknown({ arg });
     out.slug = arg;
   },
 };

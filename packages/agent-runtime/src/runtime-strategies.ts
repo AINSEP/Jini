@@ -122,11 +122,14 @@ type StrategyDef = Pick<RuntimeAgentDef, 'id' | 'eventParser' | 'externalMcpInje
 
 /** The slots the declared `externalMcpInjection` strategy selects: how the MCP bridge reaches the CLI (an env-carried document, or a staged home). */
 function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<string, never> = {}) {
-  const mcpBridgeMechanism = def.externalMcpInjection !== undefined && Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, def.externalMcpInjection)
-    ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[def.externalMcpInjection] : undefined;
-  const envContentVar = def.externalMcpInjection === undefined ? undefined : ENV_CONTENT_VAR_BY_STRATEGY.get(def.externalMcpInjection);
-  const envContent = def.externalMcpInjection === undefined ? undefined : ENV_CONTENT_BY_STRATEGY.get(def.externalMcpInjection);
-  const mcpHome = def.externalMcpInjection === undefined ? undefined : MCP_HOME_BY_STRATEGY.get(def.externalMcpInjection);
+  const strategy = def.externalMcpInjection;
+  if (strategy === undefined) return {};
+
+  const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
+    ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;
+  const envContentVar = ENV_CONTENT_VAR_BY_STRATEGY.get(strategy);
+  const envContent = ENV_CONTENT_BY_STRATEGY.get(strategy);
+  const mcpHome = MCP_HOME_BY_STRATEGY.get(strategy);
   return {
     ...(mcpBridgeMechanism === undefined ? {} : { mcpBridgeMechanism }),
     ...(envContentVar ? { mcpDelivery: { envContentVar } } : {}),

@@ -205,8 +205,9 @@ function routeAcpMessage({ run, effects, obj, rawLine }: {
 }
 
 function replyMethodNotFound({ run, obj }: { run: AcpRun; obj: UnknownRecord }): void {
-  if (!isJsonRpcId(obj.id)) return;
+  const id = { value: obj.id };
+  if (!isJsonRpcId(id)) return;
   try {
-    sendRpcError({ writable: run.stdin, id: obj.id, code: -32601, message: `Method not found: ${String(obj.method)}` });
+    sendRpcError({ writable: run.stdin, id: id.value, code: -32601, message: `Method not found: ${String(obj.method)}` });
   } catch { /* broken pipe: transport lifecycle owns process failure */ }
 }

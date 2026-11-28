@@ -37,7 +37,7 @@ const ARG_SPEC = {
     ...Object.fromEntries(Object.entries(EVIDENCE_FLAGS).map(([arg, key]) => [arg, { key, read: text({}) }])),
     "--out": { key: "out", read: text({}, { fallback: "CLONE_REPORT.md" }) },
   },
-  onOther: rejectUnknown,
+  onOther: (arg) => rejectUnknown({ arg }),
 };
 
 export function parseArgs({ argv }, _optional = {}) {

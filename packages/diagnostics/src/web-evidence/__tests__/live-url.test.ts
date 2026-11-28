@@ -20,7 +20,7 @@ function fake(urls = [origin], responses: HttpResponse[] = [{ status: 200, heade
 }
 test("one known origin is selected and the page shape removes cookie values", async () => {
   const { deps, calls } = fake([origin], [{ status: 200, headers: { 'X-Test': 'yes', 'set-cookie': 'sid=SECRET' }, setCookies: ['sid=SECRET; Secure; HttpOnly', 'prefs=VALUE; Path=/'], bodyText: 'hello' }]);
-  assert.deepEqual(await fetchLiveUrl(deps, { path: '/about' }), { path: '/about', url: origin + '/about', origin, redirects: [], status: 200, ok: true, headers: { 'x-test': 'yes' }, cookies: [{ name: 'sid', attributes: ['Secure', 'HttpOnly'] }, { name: 'prefs', attributes: ['Path=/'] }], body: 'hello', bodyBytes: 5, truncated: false, untrusted: true });
+  assert.deepEqual(await fetchLiveUrl({ deps, input: { path: '/about' } }), { path: '/about', url: origin + '/about', origin, redirects: [], status: 200, ok: true, headers: { 'x-test': 'yes' }, cookies: [{ name: 'sid', attributes: ['Secure', 'HttpOnly'] }, { name: 'prefs', attributes: ['Path=/'] }], body: 'hello', bodyBytes: 5, truncated: false, untrusted: true });
   assert.equal(calls.length, 1);
 });
 test("none, several, or an unknown origin have exact actionable errors", async () => {
@@ -30,23 +30,23 @@ test("none, several, or an unknown origin have exact actionable errors", async (
     [[origin], 'https://evil.example', 'fetch_live_url: origin is not a known live address. Pass one of: https://site.example.'],
   ] as const) {
     const { deps, calls } = fake([...urls]);
-    await assert.rejects(fetchLiveUrl(deps, { path: '/', ...(supplied ? { origin: supplied } : {}) }), { message });
+    await assert.rejects(fetchLiveUrl({ deps, input: { path: '/', ...(supplied ? { origin: supplied } : {}) } }), { message });
     assert.deepEqual(calls, []);
   }
 });
 test("origins require HTTPS/443 and inputs cannot escape onto admin or API", async () => {
   for (const url of ['http://site.example', 'https://site.example:8443', 'https://user:secret@site.example']) {
     const { deps, calls } = fake([url]);
-    await assert.rejects(fetchLiveUrl(deps, { path: '/' }), { message: 'fetch_live_url: live origins must use HTTPS on port 443 without credentials.' });
+    await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } }), { message: 'fetch_live_url: live origins must use HTTPS on port 443 without credentials.' });
     assert.deepEqual(calls, []);
   }
   for (const path of ['//evil.example', '/api/data', '/%61dmin', '/a/../b']) {
-    const { deps, calls } = fake(); await assert.rejects(fetchLiveUrl(deps, { path })); assert.deepEqual(calls, []);
+    const { deps, calls } = fake(); await assert.rejects(fetchLiveUrl({ deps, input: { path } })); assert.deepEqual(calls, []);
   }
 });
 test("live path refusals remain model-visible validation errors", async () => {
   const { deps, calls } = fake();
-  await assert.rejects(fetchLiveUrl(deps, { path: '/api/data' }), {
+  await assert.rejects(fetchLiveUrl({ deps, input: { path: '/api/data' } }), {
     constructor: ToolInputError,
     message: "fetch_live_url: path must not target '/api' — that is the authenticated admin/API surface, not a published page.",
   });
@@ -54,7 +54,7 @@ test("live path refusals remain model-visible validation errors", async () => {
 });
 test("explicit known origins select one destination and preserve the query; 404 is evidence", async () => {
   const { deps, calls } = fake(['https://other.example', origin], [{ status: 404, headers: {}, bodyText: 'Missing' }]);
-  assert.deepEqual(await fetchLiveUrl(deps, { path: '/missing?lang=en', origin }), {
+  assert.deepEqual(await fetchLiveUrl({ deps, input: { path: '/missing?lang=en', origin } }), {
     path: '/missing?lang=en', status: 404, ok: false, headers: {}, cookies: [], body: 'Missing',
     bodyBytes: 7, truncated: false, url: origin + '/missing?lang=en', origin, redirects: [], untrusted: true,
   });
@@ -62,24 +62,24 @@ test("explicit known origins select one destination and preserve the query; 404 
 });
 test("same-origin redirects follow at most three; cross-origin is a result", async () => {
   const { deps, calls } = fake([origin], [{ status: 302, headers: { location: '/next', 'set-cookie': 'session=secret' }, bodyText: '' }, { status: 302, headers: { location: 'https://evil.example/' }, bodyText: 'moved' }]);
-  const result = await fetchLiveUrl(deps, { path: '/' });
+  const result = await fetchLiveUrl({ deps, input: { path: '/' } });
   assert.equal(result.status, 302); assert.equal(result.location, 'https://evil.example/'); assert.deepEqual(result.redirects, [origin + '/next']);
   assert.deepEqual(calls.map(x => x.url), [origin + '/', origin + '/next']);
   const chain = fake([origin], Array.from({ length: 4 }, (_, i) => ({ status: 302, headers: { location: '/hop' + i }, bodyText: '' })));
-  const stopped = await fetchLiveUrl(chain.deps, { path: '/' });
+  const stopped = await fetchLiveUrl({ deps: chain.deps, input: { path: '/' } });
   assert.equal(stopped.status, 302); assert.deepEqual(stopped.redirects, [origin + '/hop0', origin + '/hop1', origin + '/hop2']); assert.equal(chain.calls.length, 4);
 });
 test("redirects to API or credential URLs are never connected", async () => {
   for (const location of ['/api/private', origin.replace('https://', 'https://user:pass@') + '/']) {
     const { deps, calls } = fake([origin], [{ status: 302, headers: { location }, bodyText: 'stop' }]);
-    await assert.rejects(fetchLiveUrl(deps, { path: '/' })); assert.equal(calls.length, 1);
+    await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } })); assert.equal(calls.length, 1);
   }
 });
 test("redirect traversal is refused before URL normalization removes mixed encoded dot segments", async () => {
   for (const location of [origin + '/a/.%2e/b', origin + '/a/%2e./b', 'a/.%2e/b', 'a/%2e./b']) {
     const { deps, calls } = fake([origin], [{ status: 302, headers: { location }, bodyText: '' }]);
     const rawPath = location.startsWith(origin) ? location.slice(origin.length) : '/' + location;
-    await assert.rejects(fetchLiveUrl(deps, { path: '/' }), {
+    await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } }), {
       constructor: ToolInputError,
       message: `fetch_live_url: path must not contain a '..' segment (encoded or not): '${rawPath}'.`,
     });
@@ -91,7 +91,7 @@ test("a successful same-origin redirect never replays response cookies as reques
     { status: 302, headers: { location: '/next?fresh=1' }, setCookies: ['session=SECRET'], bodyText: '' },
     { status: 200, headers: {}, bodyText: 'Ready' },
   ]);
-  const result = await fetchLiveUrl(deps, { path: '/' });
+  const result = await fetchLiveUrl({ deps, input: { path: '/' } });
   assert.equal(result.body, 'Ready');
   assert.deepEqual(result.redirects, [origin + '/next?fresh=1']);
   assert.deepEqual(calls.map(call => ({ method: call.method, headers: call.headers, body: call.body })), [
@@ -100,13 +100,13 @@ test("a successful same-origin redirect never replays response cookies as reques
 });
 test("body shaping is bounded and textOnly precedes the requested output cap", async () => {
   const { deps } = fake([origin], [{ status: 200, headers: {}, bodyText: '<style>' + 'x'.repeat(300) + '</style><p>Hello there</p>' }]);
-  assert.equal((await fetchLiveUrl(deps, { path: '/', textOnly: true, maxBytes: 5 })).body, 'Hello');
+  assert.equal((await fetchLiveUrl({ deps, input: { path: '/', textOnly: true, maxBytes: 5 } })).body, 'Hello');
   const capped = fake([origin], [{ status: 200, headers: {}, bodyText: 'x'.repeat(200001) }]);
-  const result = await fetchLiveUrl(capped.deps, { path: '/' }); assert.equal(result.bodyBytes, 20000); assert.equal(result.truncated, true); assert.equal(result.body?.length, 20000);
+  const result = await fetchLiveUrl({ deps: capped.deps, input: { path: '/' } }); assert.equal(result.bodyBytes, 20000); assert.equal(result.truncated, true); assert.equal(result.body?.length, 20000);
 });
 test("live find counts only available text and reports the upstream raw-read ceiling", async () => {
   const { deps, calls } = fake([origin], [{ status: 200, headers: {}, bodyText: '<script>needle</script><p>Needle</p>', bodyTruncated: true }]);
-  assert.deepEqual(await fetchLiveUrl(deps, { path: '/', textOnly: true, find: 'needle' }), {
+  assert.deepEqual(await fetchLiveUrl({ deps, input: { path: '/', textOnly: true, find: 'needle' } }), {
     path: '/', url: origin + '/', origin, redirects: [], status: 200, ok: true, headers: {}, cookies: [],
     matches: [{ offset: 0, snippet: 'Needle' }], matchCount: 1, bodyBytes: 6, truncated: true, untrusted: true,
   });
@@ -159,7 +159,7 @@ test("one absolute deadline bounds stalled origin reads and stalled HTTP reads",
         });
       } },
     };
-    const work = fetchLiveUrl(deps, { path: '/' });
+    const work = fetchLiveUrl({ deps, input: { path: '/' } });
     await ready;
     controller.abort(new DOMException('deadline', 'TimeoutError'));
     await assert.rejects(work, { constructor: ToolInputError, message: 'fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.' });
@@ -180,7 +180,7 @@ test("deadline expiry between redirect hops is also a model-visible timeout", as
       return { status: 302, headers: { location: '/next' }, bodyText: '' };
     } },
   };
-  await assert.rejects(fetchLiveUrl(deps, { path: '/' }), { constructor: ToolInputError, message: 'fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.' });
+  await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } }), { constructor: ToolInputError, message: 'fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.' });
   assert.equal(requests, 1);
 });
 test("an injected egress refusal is projected as its caller-safe text and observed as refused", async () => {
@@ -188,16 +188,16 @@ test("an injected egress refusal is projected as its caller-safe text and observ
   const deps: FetchLiveUrlDeps = { reservedSegments, isEgressRefusal, listKnownOrigins: async () => [origin],
     httpClient: { send: async () => { throw egressRefusal({ callerSafeMessage: "egress to 'site.example' rejected: resolved address is private" }); } },
     observeFetch: event => { events.push(event.outcome); } };
-  await assert.rejects(fetchLiveUrl(deps, { path: '/' }), { constructor: ToolInputError, message: "fetch_live_url: egress to 'site.example' rejected: resolved address is private" });
+  await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } }), { constructor: ToolInputError, message: "fetch_live_url: egress to 'site.example' rejected: resolved address is private" });
   assert.deepEqual(events, ['refused']);
   const other = new Error('socket reset');
-  await assert.rejects(fetchLiveUrl({ ...deps, httpClient: { send: async () => { throw other; } } }, { path: '/' }), caught => caught === other);
+  await assert.rejects(fetchLiveUrl({ deps: { ...deps, httpClient: { send: async () => { throw other; } } }, input: { path: '/' } }), caught => caught === other);
   assert.deepEqual(events, ['refused', 'failed']);
 });
 test("the injected reserved segments are the only refused first segments", async () => {
   const { deps, calls } = fake([origin], [{ status: 200, headers: {}, bodyText: 'ok' }]);
-  await assert.rejects(fetchLiveUrl({ ...deps, reservedSegments: new Set(['private']) }, { path: '/private/x' }), { constructor: ToolInputError });
-  assert.equal((await fetchLiveUrl({ ...deps, reservedSegments: new Set(['private']) }, { path: '/api/data' })).status, 200);
+  await assert.rejects(fetchLiveUrl({ deps: { ...deps, reservedSegments: new Set(['private']) }, input: { path: '/private/x' } }), { constructor: ToolInputError });
+  assert.equal((await fetchLiveUrl({ deps: { ...deps, reservedSegments: new Set(['private']) }, input: { path: '/api/data' } })).status, 200);
   assert.deepEqual(calls.map(call => call.url), [origin + '/api/data']);
 });
 test("the connected peer is the row the injected rule returns, compared by identity", async () => {

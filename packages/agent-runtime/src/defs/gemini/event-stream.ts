@@ -1,4 +1,4 @@
-import { dispatchFrame, extractErrorMessage, initializingStatus, isRecord, optionalNumber, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromParsedValue } from '../../json-event-stream-shared.js';
+import { dispatchFrame, extractErrorMessage, getRecord, initializingStatus, isRecord, optionalNumber, pickUsage, safeParseJson, stringifyContent, todoWriteInputFromParsedValue } from '../../json-event-stream-shared.js';
 import type { FrameHandler, JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type LegacyGoogleStreamState = {
@@ -60,7 +60,7 @@ function handleGoogleToolUse(obj: JsonObject, onEvent: StreamEventHandler, state
 
 function handleGoogleToolResult(obj: JsonObject, onEvent: StreamEventHandler): boolean {
   if (typeof obj.tool_id !== 'string') return false;
-  const error = isRecord(obj.error) ? obj.error : null;
+  const error = getRecord({ value: obj.error });
   const errorMessage = error ? extractErrorMessage({ value: error, fallback: '' }) : '';
   const output = typeof obj.output === 'string'
     ? obj.output
@@ -95,7 +95,7 @@ const GOOGLE_USAGE_FIELDS: UsageFields = [
 ];
 
 function handleGoogleResult(obj: JsonObject, onEvent: StreamEventHandler): boolean {
-  if (obj.status === 'error' || isRecord(obj.error)) {
+  if (obj.status === 'error' || isRecord({ value: obj.error })) {
     onEvent({
       type: 'error',
       message: extractErrorMessage({ value: obj.error, fallback: 'Google stream error' }),
@@ -103,11 +103,12 @@ function handleGoogleResult(obj: JsonObject, onEvent: StreamEventHandler): boole
     });
     return true;
   }
-  if (!isRecord(obj.stats)) return true;
+  const stats = getRecord({ value: obj.stats });
+  if (!stats) return true;
   onEvent({
     type: 'usage',
-    usage: pickUsage({ source: obj.stats, fields: GOOGLE_USAGE_FIELDS }),
-    durationMs: optionalNumber({ value: obj.stats.duration_ms }),
+    usage: pickUsage({ source: stats, fields: GOOGLE_USAGE_FIELDS }),
+    durationMs: optionalNumber({ value: stats.duration_ms }),
   });
   return true;
 }
@@ -122,8 +123,12 @@ const GOOGLE_FRAME_HANDLERS: ReadonlyMap<unknown, FrameHandler> = new Map<unknow
 ]);
 
 // Retain the neutral legacy wire decoder for stored streams; no CLI agent uses this kind.
-export function handleLegacyGoogleStreamEvent(obj: unknown, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (!isRecord(obj)) return false;
+export function handleLegacyGoogleStreamEvent(
+  { obj: value, onEvent, state }: { obj: unknown; onEvent: StreamEventHandler; state: ParserState },
+  _optional: Record<string, never> = {},
+): boolean {
+  const obj = getRecord({ value });
+  if (!obj) return false;
   if (!isGoogleAssistantText(obj)) {
     flushPendingArtifactText({ state, onEvent });
   }
@@ -191,8 +196,9 @@ export function flushPendingArtifactText({ state, onEvent }: { state: ParserStat
   onEvent({ type: 'text_delta', delta });
 }
 
-function isFileWriteToolUse(toolName: string, input: unknown): boolean {
-  if (!isRecord(input)) return false;
+function isFileWriteToolUse(toolName: string, value: unknown): boolean {
+  const input = getRecord({ value });
+  if (!input) return false;
   const path = [input.file_path, input.path].find((value): value is string => typeof value === 'string') ?? '';
   const writesFile = toolName === 'write_file' ||
     toolName === 'write' ||
