@@ -167,7 +167,7 @@ export function EntryFieldsSection(props: {
           useJsonFieldControlHook={props.useJsonFieldControlHook}
           key={field.name}
           field={field}
-          value={extFields[field.name] ?? props.readStoredField({ fieldsJson: entry?.fieldsJson, name: field.name })}
+          value={Object.hasOwn(extFields, field.name) ? extFields[field.name] : props.readStoredField({ fieldsJson: entry?.fieldsJson, name: field.name })}
           onChange={(value) => onFieldChange(field.name, value)}
           agentBase={agentBase}
           setFieldValidity={setFieldValidity}
