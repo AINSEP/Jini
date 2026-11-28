@@ -50,5 +50,7 @@ export async function checkAgentPluginAccessToken(
   }
   const auth = plugin ? soleTokenAuth(plugin.servers) : null;
   if (!auth) return "unsupported";
-  return probeToken({ probeUrl: auth.probeUrl, token: input.token, credentials: deps.credentials, tokenValidator: deps.tokenValidator });
+  // A probe/credential fault (e.g. a closed socket) is an unreachable check, not a thrown error.
+  return probeToken({ probeUrl: auth.probeUrl, token: input.token, credentials: deps.credentials, tokenValidator: deps.tokenValidator })
+    .catch((): TokenCheckOutcome => "unavailable");
 }
