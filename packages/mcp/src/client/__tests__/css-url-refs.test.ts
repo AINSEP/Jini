@@ -9,5 +9,5 @@ it.each([
   ['unterminated input does not invent a reference', 'url(valid.svg) url("unfinished.svg', ['valid.svg']],
   ['embedded opener inside a consumed legacy capture', 'url(url(inner.svg) url(outer.svg)', ['url(inner.svg', 'outer.svg']],
 ] as const)('respects legacy CSS capture rules for %s', (_name, text, refs) => {
-  expect(cssUrlRefs(text)).toEqual(refs);
+  expect(cssUrlRefs({ text })).toEqual(refs);
 });

@@ -61,13 +61,13 @@ test("unexpected reserved-path policy failures are not converted into caller inp
       throw failure;
     }
   }
-  await assert.rejects(fetchLiveUrl({ ...deps, reservedSegments: new FailingPaths() }, { path: '/about' }),
+  await assert.rejects(fetchLiveUrl({ deps: { ...deps, reservedSegments: new FailingPaths() }, input: { path: '/about' } }),
     error => error === failure);
   assert.deepEqual(calls, []);
 });
 test("a malformed Location is reported as an invalid redirect without requesting another hop", async () => {
   const { deps, calls } = fake([origin], [{ status: 302, headers: { location: 'https://[' }, bodyText: '' }]);
-  await assert.rejects(fetchLiveUrl(deps, { path: '/start' }), {
+  await assert.rejects(fetchLiveUrl({ deps, input: { path: '/start' } }), {
     constructor: ToolInputError,
     message: 'fetch_live_url: the live site returned an invalid redirect address. Check the hosting service before retrying.',
   });

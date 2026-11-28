@@ -6,13 +6,13 @@ import { FakeRepo, makeHarness, makeRecord } from "./sign-in-harness.js";
 
 describe("small sign-in values", () => {
   it("binds owner keys to workspace and server and names the client-rejection codes", () => {
-    expect(ownerKeyOf("ws-1", "srv")).toBe("ws-1:srv");
+    expect(ownerKeyOf({ workspaceId: "ws-1", serverId: "srv" })).toBe("ws-1:srv");
     expect(CLIENT_REJECTED_PROVIDER_CODES).toEqual(["invalid_client", "unauthorized_client"]);
     expect(CONNECT_TIMEOUT_MS).toBe(15_000);
   });
   it("omits an absent resource rather than passing undefined", () => {
-    expect(resourceOption(undefined)).toEqual({});
-    expect(resourceOption("https://r.test")).toEqual({ resource: "https://r.test" });
+    expect(resourceOption({ resource: undefined })).toEqual({});
+    expect(resourceOption({ resource: "https://r.test" })).toEqual({ resource: "https://r.test" });
   });
 });
 

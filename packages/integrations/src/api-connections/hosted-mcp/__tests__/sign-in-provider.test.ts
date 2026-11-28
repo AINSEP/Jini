@@ -13,8 +13,8 @@ const built = { flow: { buildOperatorOAuthProvider: (...args: never[]) => ({ bui
 describe("oauthClientOptions / noOAuthProviderError", () => {
   it("registers exactly the given callback, or none", () => {
     const { deps } = makeHarness(new FakeRepo());
-    expect(oauthClientOptions(deps.ports, makeRecord(), "https://h.test/cb")).toEqual({ clientDisplayName: "client for Server", softwareId: "sw-id", redirectUris: ["https://h.test/cb"] });
-    expect(oauthClientOptions(deps.ports, makeRecord({ label: null }), undefined)).toEqual({ clientDisplayName: "client for srv", softwareId: "sw-id", redirectUris: [] });
+    expect(oauthClientOptions({ ports: deps.ports, record: makeRecord(), redirectUri: "https://h.test/cb" })).toEqual({ clientDisplayName: "client for Server", softwareId: "sw-id", redirectUris: ["https://h.test/cb"] });
+    expect(oauthClientOptions({ ports: deps.ports, record: makeRecord({ label: null }), redirectUri: undefined })).toEqual({ clientDisplayName: "client for srv", softwareId: "sw-id", redirectUris: [] });
   });
   it("names the server and the no-provider action", () => {
     const { deps } = makeHarness(new FakeRepo());
@@ -27,12 +27,12 @@ describe("requireOAuthRecord", () => {
   it("returns an oauth row", async () => {
     const row = makeRecord();
     const { deps } = makeHarness(new FakeRepo(row));
-    await expect(requireOAuthRecord(deps, "srv")).resolves.toBe(row);
+    await expect(requireOAuthRecord({ deps, serverId: "srv" })).resolves.toBe(row);
   });
   it("refuses a missing row and a non-oauth row", async () => {
     const { deps } = makeHarness(new FakeRepo(makeRecord({ serverId: "env", authMode: "static_env" })));
-    await expect(requireOAuthRecord(deps, "nope")).rejects.toThrow("validation(id): no external MCP server is configured as 'nope'");
-    await expect(requireOAuthRecord(deps, "env")).rejects.toThrow("validation(authMode): external MCP server 'env' is not configured to use OAuth");
+    await expect(requireOAuthRecord({ deps, serverId: "nope" })).rejects.toThrow("validation(id): no external MCP server is configured as 'nope'");
+    await expect(requireOAuthRecord({ deps, serverId: "env" })).rejects.toThrow("validation(authMode): external MCP server 'env' is not configured to use OAuth");
   });
 });
 
@@ -83,12 +83,12 @@ describe("resolveProviderDescriptor", () => {
 describe("resolveClient", () => {
   it("refuses a row with no client id", async () => {
     const { deps } = makeHarness(new FakeRepo());
-    await expect(resolveClient(deps, makeRecord(), provider("none"))).rejects.toMatchObject({ code: "OAUTH_INVALID_REQUEST", message: "external MCP server 'srv' has no OAuth client id", operatorAction: "act-client" });
+    await expect(resolveClient({ deps, record: makeRecord(), provider: provider("none") })).rejects.toMatchObject({ code: "OAUTH_INVALID_REQUEST", message: "external MCP server 'srv' has no OAuth client id", operatorAction: "act-client" });
   });
   it("includes the sealed secret only when there is one", async () => {
     const { deps } = makeHarness(new FakeRepo());
-    await expect(resolveClient(deps, makeRecord({ oauthClientId: "c1", sealedOAuth: sealed({ clientSecret: "pw-1" }) }), provider("client_secret_basic"))).resolves.toEqual({ clientId: "c1", clientSecret: "pw-1", authMethod: "client_secret_basic" });
-    await expect(resolveClient(deps, makeRecord({ oauthClientId: "c1" }), provider("none"))).resolves.toEqual({ clientId: "c1", authMethod: "none" });
+    await expect(resolveClient({ deps, record: makeRecord({ oauthClientId: "c1", sealedOAuth: sealed({ clientSecret: "pw-1" }) }), provider: provider("client_secret_basic") })).resolves.toEqual({ clientId: "c1", clientSecret: "pw-1", authMethod: "client_secret_basic" });
+    await expect(resolveClient({ deps, record: makeRecord({ oauthClientId: "c1" }), provider: provider("none") })).resolves.toEqual({ clientId: "c1", authMethod: "none" });
   });
 });
 

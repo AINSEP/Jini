@@ -46,16 +46,16 @@ test('credential hints refuse secret input, wrong shapes and undeclared fields b
     { name: 'region', label: 'Region', required: false },
     { name: 'bucket', label: 'Bucket', required: false },
   ]).descriptor;
-  assert.deepEqual(readCredentialHints({ target: 'host', region: ' ', bucket: 'docs' }, descriptor, inputDeps), { bucket: 'docs' });
-  assert.throws(() => readCredentialHints({ target: 'host', token: 'raw-secret' }, descriptor, inputDeps),
+  assert.deepEqual(readCredentialHints({ raw: { target: 'host', region: ' ', bucket: 'docs' }, descriptor, deps: inputDeps }), { bucket: 'docs' });
+  assert.throws(() => readCredentialHints({ raw: { target: 'host', token: 'raw-secret' }, descriptor, deps: inputDeps }),
     { name: 'ToolInputError', message: "'token' is secret: the person types it into the form, never into the chat." });
-  assert.throws(() => readCredentialHints({ target: 'host', otherSecret: 'raw-secret' }, descriptor, inputDeps),
+  assert.throws(() => readCredentialHints({ raw: { target: 'host', otherSecret: 'raw-secret' }, descriptor, deps: inputDeps }),
     { name: 'ToolInputError', message: "'otherSecret' is secret: the person types it into the form, never into the chat." });
-  assert.throws(() => readCredentialHints({ target: 'host', bucket: 123 }, descriptor, inputDeps),
+  assert.throws(() => readCredentialHints({ raw: { target: 'host', bucket: 123 }, descriptor, deps: inputDeps }),
     { name: 'ToolInputError', message: "'bucket' must be a string." });
-  assert.throws(() => readCredentialHints({ target: 'host', region: 'https://example.test/?token=sample' }, descriptor, inputDeps),
+  assert.throws(() => readCredentialHints({ raw: { target: 'host', region: 'https://example.test/?token=sample' }, descriptor, deps: inputDeps }),
     { name: 'CredentialInputError', message: 'Put credentials in the secret field, not in this field.' });
-  assert.throws(() => readCredentialHints({ target: 'host', label: 'Build' }, descriptor, inputDeps),
+  assert.throws(() => readCredentialHints({ raw: { target: 'host', label: 'Build' }, descriptor, deps: inputDeps }),
     { name: 'ToolInputError', message: "'label' is not a credential field of host. It takes: token, otherSecret, region, bucket." });
 });
 

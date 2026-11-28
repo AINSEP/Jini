@@ -51,7 +51,7 @@ function harness(options: { allowed?: boolean; found?: unknown; plans?: CaptureC
       readMailUseReadiness: record("readMailUseReadiness", "readiness-report"),
     },
   };
-  const regs = buildMailDeliveryRegistrations(deps, surfaces, collaborators);
+  const regs = buildMailDeliveryRegistrations({ deps, surfaces, collaborators });
   const call = (id: string, input: unknown = {}) => regs.find(r => r.descriptor.id === id)!.handler(ctx(input), {});
   const domainDeps = { workspaceId: "ws", authorize: deps.authorize, permissions: MAIL_PERMISSION_IDS, ownerPrincipalId: "owner" };
   return { deps, call, calls, cards, asks, flags, authorized, domainDeps, collaborators };
@@ -117,7 +117,7 @@ describe("approval-gated delivery tools", () => {
   it("names a bulk-only suppression as newsletters on the card", async () => {
     const h = harness();
     h.collaborators.deps.planMailSuppressionRemoval = async () => ({ ...plan, scope: "bulk" });
-    const regs = buildMailDeliveryRegistrations(h.deps, surfaces, h.collaborators);
+    const regs = buildMailDeliveryRegistrations({ deps: h.deps, surfaces, collaborators: h.collaborators });
     await regs.find(r => r.descriptor.id === "mail_remove_suppression")!.handler(ctx({ address: "a@b.example" }), {});
     expect((h.cards[0] as { details: unknown[] }).details[1]).toEqual({ label: "Scope", value: "Newsletters (bulk mail)" });
   });

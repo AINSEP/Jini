@@ -131,18 +131,18 @@ describe('emitTurnEndErrorIfPresent', () => {
 describe('handleTurnEnd', () => {
   it('emits both usage and error when both are present', () => {
     const send = vi.fn();
-    handleTurnEnd(
-      { message: { usage: { input: 1 }, stopReason: 'error', errorMessage: 'boom' } },
+    handleTurnEnd({
+      raw: { message: { usage: { input: 1 }, stopReason: 'error', errorMessage: 'boom' } },
       send,
-      ctx(),
-    );
+      ctx: ctx(),
+    });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ type: 'usage' }) });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ type: 'error', message: 'boom' }) });
   });
 
   it('sends nothing when there is no message at all', () => {
     const send = vi.fn();
-    expect(handleTurnEnd({}, send, ctx())).toBeNull();
+    expect(handleTurnEnd({ raw: {}, send, ctx: ctx() })).toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
 });
@@ -150,15 +150,15 @@ describe('handleTurnEnd', () => {
 describe('handleAssistantTextDelta', () => {
   it('sends nothing when delta is not a string', () => {
     const send = vi.fn();
-    handleAssistantTextDelta({ delta: 7 }, send, ctx());
+    handleAssistantTextDelta({ ev: { delta: 7 }, send, ctx: ctx() });
     expect(send).not.toHaveBeenCalled();
   });
 
   it('emits a streaming status once, then text_delta for every call', () => {
     const send = vi.fn();
     const c = ctx();
-    handleAssistantTextDelta({ delta: 'a' }, send, c);
-    handleAssistantTextDelta({ delta: 'b' }, send, c);
+    handleAssistantTextDelta({ ev: { delta: 'a' }, send, ctx: c });
+    handleAssistantTextDelta({ ev: { delta: 'b' }, send, ctx: c });
     expect(send).toHaveBeenNthCalledWith(1, { event: 'agent', payload: { type: 'status', label: 'streaming', ttftMs: expect.any(Number) } });
     expect(send).toHaveBeenNthCalledWith(2, { event: 'agent', payload: { type: 'text_delta', delta: 'a' } });
     expect(send).toHaveBeenNthCalledWith(3, { event: 'agent', payload: { type: 'text_delta', delta: 'b' } });
@@ -166,7 +166,7 @@ describe('handleAssistantTextDelta', () => {
 
   it('does not re-emit the streaming status once sentFirstToken is already true', () => {
     const send = vi.fn();
-    handleAssistantTextDelta({ delta: 'x' }, send, ctx({ sentFirstToken: { value: true } }));
+    handleAssistantTextDelta({ ev: { delta: 'x' }, send, ctx: ctx({ sentFirstToken: { value: true } }) });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'text_delta', delta: 'x' } });
   });
@@ -200,13 +200,13 @@ describe('handleAssistantError', () => {
   it('prefers reason, then delta, then a generic message', () => {
     const send = vi.fn();
     const raw = { type: 'message_update' };
-    handleAssistantError({ reason: 'r' }, send, ctx(), raw);
+    handleAssistantError({ ev: { reason: 'r' }, send, _ctx: ctx(), raw });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'error', message: 'r', raw } });
     send.mockClear();
-    handleAssistantError({ delta: 'd' }, send, ctx(), raw);
+    handleAssistantError({ ev: { delta: 'd' }, send, _ctx: ctx(), raw });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ message: 'd' }) });
     send.mockClear();
-    handleAssistantError({}, send, ctx(), raw);
+    handleAssistantError({ ev: {}, send, _ctx: ctx(), raw });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ message: 'Agent error' }) });
   });
 });
@@ -214,26 +214,26 @@ describe('handleAssistantError', () => {
 describe('handleMessageUpdate', () => {
   it('returns null and sends nothing when assistantMessageEvent is missing or not a record', () => {
     const send = vi.fn();
-    expect(handleMessageUpdate({}, send, ctx())).toBeNull();
-    expect(handleMessageUpdate({ assistantMessageEvent: 'nope' }, send, ctx())).toBeNull();
+    expect(handleMessageUpdate({ raw: {}, send, ctx: ctx() })).toBeNull();
+    expect(handleMessageUpdate({ raw: { assistantMessageEvent: 'nope' }, send, ctx: ctx() })).toBeNull();
     expect(send).not.toHaveBeenCalled();
   });
 
   it('returns null and sends nothing for a non-string ev.type', () => {
     const send = vi.fn();
-    handleMessageUpdate({ assistantMessageEvent: { type: 42 } }, send, ctx());
+    handleMessageUpdate({ raw: { assistantMessageEvent: { type: 42 } }, send, ctx: ctx() });
     expect(send).not.toHaveBeenCalled();
   });
 
   it('returns null and sends nothing for an unrecognised ev.type', () => {
     const send = vi.fn();
-    handleMessageUpdate({ assistantMessageEvent: { type: 'unknown' } }, send, ctx());
+    handleMessageUpdate({ raw: { assistantMessageEvent: { type: 'unknown' } }, send, ctx: ctx() });
     expect(send).not.toHaveBeenCalled();
   });
 
   it('dispatches to the matching sub-handler', () => {
     const send = vi.fn();
-    handleMessageUpdate({ assistantMessageEvent: { type: 'thinking_start' } }, send, ctx());
+    handleMessageUpdate({ raw: { assistantMessageEvent: { type: 'thinking_start' } }, send, ctx: ctx() });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'thinking_start' } });
   });
 });
