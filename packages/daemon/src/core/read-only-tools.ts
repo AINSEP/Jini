@@ -98,8 +98,9 @@ export function principalIsReadOnlyConstrained(
  * @param required - Per-call identity, live descriptors, and the existing catalog owner.
  * @returns A filtered catalog, or the original catalog for an unconstrained caller.
  * @example filterReadOnlyToolCatalog({ principal, registry, catalog });
- * @complexity O(n + h) per search for n live registrations and h ranked hits. Overfetch is bounded
- * by registered tool count so withheld writes cannot displace permitted reads at a small limit.
+ * @complexity O(n + h log h) per search for n live registrations and h ranked hits. Overfetch starts
+ * at the registered tool count and doubles while withheld or unregistered hits displace permitted
+ * reads, so neither can crowd a permitted read out of a small limit.
  */
 export function filterReadOnlyToolCatalog(
   required: { principal: Principal; registry: Pick<ToolRegistry, 'list'>; catalog: ToolCatalogQuery },
@@ -111,9 +112,16 @@ export function filterReadOnlyToolCatalog(
   return {
     search(input, { limit = 10 } = {}) {
       const allowed = allowedTools();
-      return required.catalog.search(input, { limit: Math.max(limit, required.registry.list({}).length) })
-        .filter(hit => allowed.has(hit.id)).slice(0, limit)
-        .map(hit => ({ ...hit, ...toolDiscoveryMetadata({ descriptor: allowed.get(hit.id) }) }));
+      // The index can also hold ids the live registry no longer has (retired aliases, guidance),
+      // so widen the page until enough permitted hits survive or the catalog is exhausted.
+      for (let fetchLimit = Math.max(limit, required.registry.list({}).length, 1); ; fetchLimit *= 2) {
+        const hits = required.catalog.search(input, { limit: fetchLimit });
+        const permitted = hits.filter(hit => allowed.has(hit.id));
+        if (permitted.length >= limit || hits.length < fetchLimit) {
+          return permitted.slice(0, limit)
+            .map(hit => ({ ...hit, ...toolDiscoveryMetadata({ descriptor: allowed.get(hit.id) }) }));
+        }
+      }
     },
     describe(input, options = {}) {
       const allowed = allowedTools();
