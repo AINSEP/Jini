@@ -374,11 +374,11 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
 
 /** The post repo for `kernel`, with its dialect's search projection. */
 export function bindPostRepoFor<TRawKernel>(required: Omit<ConstructorParameters<typeof SqlPostRepo>[0], "kernel" | "search" | "mediaAccessEvidence"> & {
-  searchHost: Parameters<typeof postSearchFor>[1];
+  searchHost: Parameters<typeof postSearchFor>[0]["config"];
   eraseKernel(required: { store: TRawKernel }, optional: Record<string, never>): PostSearchKernel;
 }, _optional: Record<string, never> = {}) {
   return ({ kernel, mediaAccessEvidence }: { kernel: TRawKernel; mediaAccessEvidence: MediaAccessEvidence }, _optional: Record<string, never> = {}): SqlPostRepo => {
     const erased = required.eraseKernel({ store: kernel }, {});
-    return new SqlPostRepo({ ...required, kernel: erased, mediaAccessEvidence, search: postSearchFor(erased, required.searchHost) });
+    return new SqlPostRepo({ ...required, kernel: erased, mediaAccessEvidence, search: postSearchFor({ kernel: erased, config: required.searchHost }) });
   };
 }

@@ -121,50 +121,7 @@ function mediaBlockNode({ tools }: { tools: PostSchemaToolNames }, _options: Rec
       required: ["type", "attrs"],
       properties: {
         type: { const: "media" },
-        attrs: {
-          type: "object",
-          additionalProperties: false,
-          required: ["assetId", "transformName"],
-          properties: {
-            assetId: {
-              type: "string",
-              minLength: 1,
-              description:
-                `The id of an EXISTING media asset already in the library — the 'id' returned by ${tools.mediaUpload}/` +
-                `${tools.mediaGenerate}/${tools.mediaImportFromUrl}, or by ${tools.mediaRead}. There is no way to embed an ` +
-                "arbitrary external URL through this tool: put it in the media library first, then reference it here by id.",
-            },
-            transformName: {
-              const: "public",
-              description:
-                "Always the literal string 'public' — required even for a video asset, which ignores it at render time (there is " +
-                "no transform pipeline for video). The SAME value the admin editor's own media insert command always writes.",
-            },
-            alt: {
-              type: "string",
-              description:
-                "Accessibility alt text for an image asset, or the <video> element's fallback text for a video asset. Also shown " +
-                "as the placeholder's label if the asset can no longer be resolved. Omit for empty alt text.",
-            },
-            cssClass: {
-              type: "string",
-              description:
-                "Optional CSS class applied to the rendered <img>/<video> tag for THIS post only (e.g. to left/right-align this " +
-                "one usage, or resize it, without changing the asset's own default styling used elsewhere). Wins over the asset's " +
-                "own class when both are set. Omit to inherit the asset's own class, if any.",
-            },
-            htmlAttributes: {
-              type: "string",
-              description:
-                "Optional extra HTML attributes applied to the rendered tag for THIS post only, e.g. 'style=\"opacity:0\"', " +
-                "'id=\"hero\"', 'data-kui=\"hero\"', or a bare boolean attribute like 'muted'. Wins over the asset's own " +
-                "htmlAttributes when both are set. class/id/style/data-*/aria-* and more are kept; event handler attributes " +
-                "(onclick, onerror, …), javascript:/vbscript:/data: URLs and unsafe style values are dropped one at a time at " +
-                "render time (every other attribute in the string still lands); malformed text drops the whole string. " +
-                "Omit to inherit the asset's own attributes, if any.",
-            },
-          },
-        },
+        attrs: mediaBlockAttributes({ tools }),
       },
       description:
         "A media embed referencing an EXISTING media asset by id — never a raw src URL (see this schema's own top-level doc for " +
@@ -174,6 +131,53 @@ function mediaBlockNode({ tools }: { tools: PostSchemaToolNames }, _options: Rec
         "path means image — either kind renders correctly through this one node either way.",
     }
   ) as const;
+}
+
+function mediaBlockAttributes({ tools }: { tools: PostSchemaToolNames }) {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["assetId", "transformName"],
+    properties: {
+      assetId: {
+        type: "string",
+        minLength: 1,
+        description:
+          `The id of an EXISTING media asset already in the library — the 'id' returned by ${tools.mediaUpload}/` +
+          `${tools.mediaGenerate}/${tools.mediaImportFromUrl}, or by ${tools.mediaRead}. There is no way to embed an ` +
+          "arbitrary external URL through this tool: put it in the media library first, then reference it here by id.",
+      },
+      transformName: {
+        const: "public",
+        description:
+          "Always the literal string 'public' — required even for a video asset, which ignores it at render time (there is " +
+          "no transform pipeline for video). The SAME value the admin editor's own media insert command always writes.",
+      },
+      alt: {
+        type: "string",
+        description:
+          "Accessibility alt text for an image asset, or the <video> element's fallback text for a video asset. Also shown " +
+          "as the placeholder's label if the asset can no longer be resolved. Omit for empty alt text.",
+      },
+      cssClass: {
+        type: "string",
+        description:
+          "Optional CSS class applied to the rendered <img>/<video> tag for THIS post only (e.g. to left/right-align this " +
+          "one usage, or resize it, without changing the asset's own default styling used elsewhere). Wins over the asset's " +
+          "own class when both are set. Omit to inherit the asset's own class, if any.",
+      },
+      htmlAttributes: {
+        type: "string",
+        description:
+          "Optional extra HTML attributes applied to the rendered tag for THIS post only, e.g. 'style=\"opacity:0\"', " +
+          "'id=\"hero\"', 'data-kui=\"hero\"', or a bare boolean attribute like 'muted'. Wins over the asset's own " +
+          "htmlAttributes when both are set. class/id/style/data-*/aria-* and more are kept; event handler attributes " +
+          "(onclick, onerror, …), javascript:/vbscript:/data: URLs and unsafe style values are dropped one at a time at " +
+          "render time (every other attribute in the string still lands); malformed text drops the whole string. " +
+          "Omit to inherit the asset's own attributes, if any.",
+      },
+    },
+  } as const;
 }
 
 const YOUTUBE_BLOCK_NODE = (

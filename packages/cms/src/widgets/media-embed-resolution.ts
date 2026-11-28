@@ -235,9 +235,8 @@ async function resolveOneMediaEmbed(
 }
 
 export async function resolveMediaTypeEmbeds(
-  refs: readonly PageHtmlEmbedRef[],
-  deps: ResolveHtmlPageEmbedsDeps,
-  context: WidgetResolveContext
+  { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const resolved = new Map<string, WidgetRenderIR>();
   const { mediaRepo, transformRepo, mediaContentTypeStore } = deps;
@@ -263,5 +262,5 @@ export function resolveGalleryWidgetMedia(
   { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
   _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
-  return resolveMediaTypeEmbeds(refs, deps, context);
+  return resolveMediaTypeEmbeds({ refs, deps, context });
 }

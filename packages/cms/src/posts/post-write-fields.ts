@@ -7,7 +7,8 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 export const MAX_TITLE_LENGTH = 200;
 
 /** Shared status-enum rule (`updatePost` and `createPost`'s explicit-status path both apply it). */
-export function isValidPostStatus(status: unknown): status is PostStatus {
+export function isValidPostStatus(required: { status: unknown }, _optional: Record<string, never> = {}): required is { status: PostStatus } {
+  const { status } = required;
   return status === "draft" || status === "published";
 }
 
@@ -203,6 +204,7 @@ export function savedPostContent(post: PostRecord) {
   };
 }
 
-export function isJsonObject(value: unknown): value is JsonObject {
+export function isJsonObject(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonObject } {
+  const { value } = required;
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

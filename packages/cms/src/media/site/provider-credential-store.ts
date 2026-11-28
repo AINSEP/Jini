@@ -231,9 +231,10 @@ export function assertValidEntry({ providerId, entry, catalog, policy, builtInPr
  * @complexity Catalogue-bounded reads/seals; no writes or per-row opens.
  */
 export async function sealNewProviderKeys(
-  deps: MediaProviderCredentialSaveDeps,
-  input: SaveMediaProviderCredentialsInput,
-  policy: MediaProviderCredentialPolicy,
+  { deps, input, policy }: {
+    deps: MediaProviderCredentialSaveDeps; input: SaveMediaProviderCredentialsInput; policy: MediaProviderCredentialPolicy;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<Map<string, VaultPutRecord>> {
   const fresh = new Map<string, VaultPutRecord>();
   const vault = deps.createVault({ repo: deps.repo, sealer: deps.sealer, keyring: deps.keyring, clock: deps.clock,
@@ -345,7 +346,7 @@ export async function saveMediaProviderCredentials(
 
   // Seal every new key BEFORE any write — see this function's doc for why the order matters, and
   // why this is the ONLY async step left before the transaction opens.
-  const sealedByProviderId = await sealNewProviderKeys(deps, input, policy);
+  const sealedByProviderId = await sealNewProviderKeys({ deps, input, policy });
   const migratedByProviderId = await migrateLegacyProviderKeys(deps, input);
 
   const submittedIds = new Set(entries.map(([providerId]) => providerId));
@@ -408,7 +409,7 @@ export async function patchMediaProvider(
   const policy = deps.credentialPolicy;
   assertValidEntry({ providerId, entry: fields, catalog: deps.providerCatalog, policy, builtInProviderIds: deps.builtInProviderIds, credentialInputMessage: deps.credentialInputMessage });
   const now = clockNowIso({ clock: deps.clock });
-  const fresh = (await sealNewProviderKeys(deps, { workspaceId, providers: { [providerId]: fields } }, policy)).get(providerId);
+  const fresh = (await sealNewProviderKeys({ deps, input: { workspaceId, providers: { [providerId]: fields } }, policy })).get(providerId);
   await deps.repo.replaceWorkspace({ workspaceId, plan: ({ existing: existingRows }) => {
     const existing = existingRows.find((row) => row.providerId === providerId);
     const entry = mergedPatchEntry({ fields, existing });

@@ -67,7 +67,7 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
   // safe to do but leave it unresolved — degrades to the REQ-28 placeholder like any other miss.
   if (!postRepo) return;
 
-  const entity = await findPublishedPostByRef(postRepo, ref, context, deps.host);
+  const entity = await findPublishedPostByRef({ postRepo, ref, context, host: deps.host });
   if (!entity) {
     widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "content" reference — no such published entity' }, { meta: { workspaceId: context.workspaceId, entityId: key } });
     return;
@@ -139,9 +139,8 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
  * mirroring every other resolver in this registry.
  */
 export async function resolveContentTypeEmbeds(
-  refs: readonly PageHtmlEmbedRef[],
-  deps: ResolveHtmlPageEmbedsDeps,
-  context: WidgetResolveContext
+  { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   // Keyed by `ref.id`, ONE staged IR per id — not per occurrence. Any prop set here from
   // occurrence-specific data (e.g. `header` in `props` below) is only a default: if the same id is

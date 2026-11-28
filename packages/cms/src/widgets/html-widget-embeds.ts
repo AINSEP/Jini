@@ -110,16 +110,15 @@ function buildResolvedWidgetMap(
     const resolvedId = ref.id ?? (ref.slug !== null ? idBySlug.get(ref.slug) : undefined);
     const lookupKey = ref.id ?? ref.slug;
     if (resolvedId !== undefined && lookupKey !== null && resolvedRaw.has(resolvedId)) {
-      resolved.set(lookupKey, toRenderIr(resolvedRaw.get(resolvedId)));
+      resolved.set(lookupKey, toRenderIr({ result: resolvedRaw.get(resolvedId) }));
     }
   }
   return resolved;
 }
 
 export async function resolveWidgetTypeEmbeds(
-  refs: readonly PageHtmlEmbedRef[],
-  deps: ResolveHtmlPageEmbedsDeps,
-  context: WidgetResolveContext
+  { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const slugRefs = refs.filter((ref) => ref.id === null && ref.slug !== null);
   const idBySlug = await resolveWidgetSlugsToIds(slugRefs, deps, context);
@@ -134,17 +133,16 @@ export async function resolveWidgetTypeEmbeds(
     const id = ref.id ?? (ref.slug ? idBySlug.get(ref.slug) : undefined);
     return id ? [id] : [];
   }));
-  const resolvedRaw = await resolveWidgetInstances(deps, context.workspaceId, ids, context, overrides, originalIds);
+  const resolvedRaw = await resolveWidgetInstances({ deps, workspaceId: context.workspaceId, referencedIds: ids, context }, { overrides, originalIds });
   const resolved = buildResolvedWidgetMap(refs, idBySlug, resolvedRaw);
-  for (const override of overrides) if (resolvedRaw.has(override.key)) resolved.set(override.key, toRenderIr(resolvedRaw.get(override.key)));
+  for (const override of overrides) if (resolvedRaw.has(override.key)) resolved.set(override.key, toRenderIr({ result: resolvedRaw.get(override.key) }));
   return resolved;
 }
 
 /** A form slug/id is a synthetic contact-form instance, resolved through the widget pipeline. */
 export async function resolveFormTypeEmbeds(
-  refs: readonly PageHtmlEmbedRef[],
-  _deps: ResolveHtmlPageEmbedsDeps,
-  context: WidgetResolveContext,
+  { refs, _deps, context }: { refs: readonly PageHtmlEmbedRef[]; _deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const keys = [...new Set(refs.map((ref) => ref.id ?? ref.slug).filter((key): key is string => key !== null))];
   const results = await resolveWidgetType({
@@ -152,5 +150,5 @@ export async function resolveFormTypeEmbeds(
     context,
     instances: keys.map((id) => ({ id, widgetType: "contact-form", config: { formDefinitionRef: id } })),
   });
-  return new Map(keys.map((key) => [key, toRenderIr(results.get(key))]));
+  return new Map(keys.map((key) => [key, toRenderIr({ result: results.get(key) })]));
 }

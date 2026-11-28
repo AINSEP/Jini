@@ -142,7 +142,7 @@ function resolveExplicitSlug(input: CreatePostInput, reservedSegments: ReadonlyS
 /** Validates and normalizes `createPost`'s caller-supplied `bodyJson`, defaulting to
  * {@link DEFAULT_BODY_JSON} when the caller omits it. */
 function resolveCreateBodyJson(input: CreatePostInput): JsonObject {
-  if (input.bodyJson !== undefined && !isJsonObject(input.bodyJson)) {
+  if (input.bodyJson !== undefined && !isJsonObject({ value: input.bodyJson })) {
     throw new PostValidationError("bodyJson must be a JSON object");
   }
   return input.bodyJson !== undefined ? input.bodyJson : DEFAULT_BODY_JSON;
@@ -151,7 +151,7 @@ function resolveCreateBodyJson(input: CreatePostInput): JsonObject {
 /** Validates and normalizes `createPost`'s caller-supplied `status`, defaulting to `"draft"`
  * when the caller omits it. */
 function resolveCreateStatus(input: CreatePostInput): PostStatus {
-  if (input.status !== undefined && !isValidPostStatus(input.status)) {
+  if (input.status !== undefined && !isValidPostStatus({ status: input.status })) {
     throw new PostValidationError("status must be 'draft' or 'published'");
   }
   return input.status !== undefined ? input.status : "draft";
