@@ -39,9 +39,11 @@ function serializeMessage({ level, message }: { level: LogLevel; message: string
     return `${JSON.stringify({ level, message, timestamp, ...(safeMeta === undefined ? {} : { meta: safeMeta }) })}\n`;
   } catch (error) {
     // The serializer's own error is described like any other: its text can name meta content.
+    // A non-string message may be the very value that failed (e.g. circular), so it is not
+    // re-serialized here: this fallback must not throw.
     return `${JSON.stringify({
       level,
-      message,
+      message: typeof message === 'string' ? message : '[unserializable message]',
       timestamp,
       meta: { serializationError: describeErrorForLog({ err: error }) },
     })}\n`;
