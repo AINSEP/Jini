@@ -13,7 +13,10 @@ export function setForwardedRef(ref: Ref<HTMLIFrameElement> | undefined, value: 
   if (ref) (ref as { current: HTMLIFrameElement | null }).current = value;
 }
 
-export function propNameToAttributeName(name: string): string {
+export function propNameToAttributeName(
+  { name }: { name: string },
+  _optional: Record<string, never> = {},
+): string {
   if (name === 'className') return 'class';
   if (name === 'htmlFor') return 'for';
   if (name === 'srcDoc') return 'srcdoc';
@@ -24,7 +27,10 @@ export function propNameToAttributeName(name: string): string {
   return name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`).toLowerCase();
 }
 
-export function setAttribute(frame: HTMLIFrameElement, name: string, value: unknown) {
+export function setAttribute(
+  { frame, name, value }: { frame: HTMLIFrameElement; name: string; value: unknown },
+  _optional: Record<string, never> = {},
+): void {
   if (value == null || value === false) {
     frame.removeAttribute(name);
     return;
@@ -59,10 +65,13 @@ function styleValueToString(cssKey: string, value: string | number): string {
 }
 
 export function syncStyle(
-  frame: HTMLIFrameElement,
-  style: CSSProperties | undefined,
-  appliedStyleKeys: Set<string>,
-) {
+  { frame, style, appliedStyleKeys }: {
+    frame: HTMLIFrameElement;
+    style: CSSProperties | undefined;
+    appliedStyleKeys: Set<string>;
+  },
+  _optional: Record<string, never> = {},
+): void {
   if (!style) {
     frame.removeAttribute('style');
     appliedStyleKeys.clear();
@@ -100,9 +109,9 @@ export function syncIframeProps(
     if (NON_ATTRIBUTE_PROPS.has(name) || name.startsWith('on')) {
       continue;
     }
-    const attributeName = propNameToAttributeName(name);
+    const attributeName = propNameToAttributeName({ name });
     nextAttributes.add(attributeName);
-    setAttribute(frame, attributeName, value);
+    setAttribute({ frame, name: attributeName, value });
   }
 
   for (const previous of Array.from(appliedAttributes)) {
@@ -111,11 +120,11 @@ export function syncIframeProps(
   appliedAttributes.clear();
   for (const attribute of nextAttributes) appliedAttributes.add(attribute);
 
-  syncStyle(frame, props.style, appliedStyleKeys);
+  syncStyle({ frame, style: props.style, appliedStyleKeys });
   frame.onload = props.onLoad
     ? (event) => props.onLoad?.(event as unknown as SyntheticEvent<HTMLIFrameElement>)
     : null;
-  setAttribute(frame, 'src', props.src);
+  setAttribute({ frame, name: 'src', value: props.src });
 }
 
 /** Parks a released iframe off-DOM instead of destroying it: strips test/interaction hooks and hides it from a11y trees and tab order. */

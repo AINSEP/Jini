@@ -13,7 +13,10 @@ export { withoutKey } from '../../../connectors/rules.js';
 
 /** `Set` counterpart to {@link withoutKey}: removes `value`, preserving
  *  referential identity when it was already absent. */
-export function withoutSetMember<T>(set: Set<T>, value: T): Set<T> {
+export function withoutSetMember<T>(
+  { set, value }: { set: Set<T>; value: T },
+  _optional: Record<string, never> = {},
+): Set<T> {
   if (!set.has(value)) return set;
   const next = new Set(set);
   next.delete(value);
