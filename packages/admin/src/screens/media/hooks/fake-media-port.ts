@@ -13,6 +13,42 @@ export interface FakeMediaPortOptions {
   media?: AdminMedia[];
 }
 
+function buildFakeMediaItem({ input, opts, itemNumber }: {
+  input: { filename: string; contentType: string; dataBase64: string };
+  opts: { alt?: string | undefined; caption?: string; credit?: string };
+  itemNumber: number;
+}): AdminMedia {
+  return {
+    id: `fake-${itemNumber}`,
+    workspaceId: "fake-ws",
+    status: "active",
+    sha256: `fake-sha-${itemNumber}`,
+    title: input.filename,
+    // Rough approximation of the real server's `slugifyMediaTitle` (`@jini-ai/cms/media`) — good
+    // enough for a fake store's own uniqueness-free happy path; a test needing a REAL collision or
+    // conflict must seed `options.media` directly with an explicit `slug`, same as `contentType`'s
+    // own disclosed limit above.
+    slug: asciiSlug({ text: input.filename, trimChars }) || "untitled",
+    alt: opts.alt ?? "",
+    caption: opts.caption ?? "",
+    credit: opts.credit ?? "",
+    width: null,
+    height: null,
+    cssClass: null,
+    htmlAttributes: null,
+    // The REAL server ignores this declared string and stores `sniffContentType(bytes)` instead
+    // (see the host server's upload route). This fake has no bytes to sniff — its input is
+    // an opaque base64 string a test made up — so it echoes what the caller declared. A test that
+    // needs the two to disagree (uploading bytes whose real type differs from the declared one)
+    // must seed `options.media` directly rather than rely on this path.
+    contentType: input.contentType,
+    publicUrl: null,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+    version: 1,
+  };
+}
+
 /**
  * An in-memory {@link MediaPort} for tests — lets a test describe "the library has these two
  * items" or "an upload with this alt text" directly, instead of hand-building `Response` objects
@@ -24,38 +60,6 @@ export function createFakeMediaPort(options: FakeMediaPortOptions = {}): MediaPo
   readonly items: AdminMedia[];
 } {
   const items = [...(options.media ?? [])];
-
-  function newItem(input: { filename: string; contentType: string; dataBase64: string }, opts: { alt?: string | undefined; caption?: string; credit?: string }): AdminMedia {
-    return {
-      id: `fake-${items.length + 1}`,
-      workspaceId: "fake-ws",
-      status: "active",
-      sha256: `fake-sha-${items.length + 1}`,
-      title: input.filename,
-      // Rough approximation of the real server's `slugifyMediaTitle` (`@jini-ai/cms/media`) — good
-      // enough for a fake store's own uniqueness-free happy path; a test needing a REAL collision or
-      // conflict must seed `options.media` directly with an explicit `slug`, same as `contentType`'s
-      // own disclosed limit above.
-      slug: asciiSlug({ text: input.filename, trimChars }) || "untitled",
-      alt: opts.alt ?? "",
-      caption: opts.caption ?? "",
-      credit: opts.credit ?? "",
-      width: null,
-      height: null,
-      cssClass: null,
-      htmlAttributes: null,
-      // The REAL server ignores this declared string and stores `sniffContentType(bytes)` instead
-      // (see the host server's upload route). This fake has no bytes to sniff — its input is
-      // an opaque base64 string a test made up — so it echoes what the caller declared. A test that
-      // needs the two to disagree (uploading bytes whose real type differs from the declared one)
-      // must seed `options.media` directly rather than rely on this path.
-      contentType: input.contentType,
-      publicUrl: null,
-      createdAt: new Date(0).toISOString(),
-      updatedAt: new Date(0).toISOString(),
-      version: 1,
-    };
-  }
 
   /** Index plus the item itself — the item is read through `find` so it is typed `AdminMedia`, not
    *  `AdminMedia | undefined` the way an indexed read is. */
@@ -74,7 +78,7 @@ export function createFakeMediaPort(options: FakeMediaPortOptions = {}): MediaPo
     },
 
     async uploadMedia(input, options = {}) {
-      const created = newItem(input, options);
+      const created = buildFakeMediaItem({ input, opts: options, itemNumber: items.length + 1 });
       items.push(created);
       return { media: created };
     },

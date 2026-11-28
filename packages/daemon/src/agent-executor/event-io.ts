@@ -15,7 +15,7 @@ function reportDroppedEmit(): void {
  * 'trusted'`, since these are bytes this driver itself composed and wrote, not agent output. See
  * `packages/daemon/src/continuation/journal.ts`'s module doc.
  */
-export function sentJournalEntry(content: string): JournalEntry {
+export function sentJournalEntry({ content }: { content: string }, _optional: Record<string, never> = {}): JournalEntry {
   return { content, provenance: { source: 'host', channel: 'stdin' }, trust: 'trusted' };
 }
 
@@ -24,7 +24,7 @@ export function sentJournalEntry(content: string): JournalEntry {
  * `trust: 'untrusted'`, since this is attacker-influenceable agent output the kernel does not
  * control (see `@jini-ai/protocol`'s `JournalEntry` doc on why `trust` exists).
  */
-export function receivedJournalEntry(channel: 'stdout' | 'stderr', content: string): JournalEntry {
+export function receivedJournalEntry({ channel, content }: { channel: 'stdout' | 'stderr'; content: string }, _optional: Record<string, never> = {}): JournalEntry {
   return { content, provenance: { source: 'agent', channel }, trust: 'untrusted' };
 }
 

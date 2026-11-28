@@ -18,26 +18,26 @@ import {
 
 describe('model-proxy-fields — primitive tests', () => {
   it('isRecord accepts plain objects only', () => {
-    expect([{}, { a: 1 }].map(isRecord)).toEqual([true, true]);
-    expect([null, [], 'x', 1, undefined].map(isRecord)).toEqual([false, false, false, false, false]);
+    expect([{}, { a: 1 }].map((value) => isRecord({ value }))).toEqual([true, true]);
+    expect([null, [], 'x', 1, undefined].map((value) => isRecord({ value }))).toEqual([false, false, false, false, false]);
   });
 
   it('nonEmptyString returns the original (untrimmed) string, or null for blank/non-strings', () => {
-    expect(nonEmptyString(' k ')).toBe(' k ');
-    expect([' ', '', 5, null].map(nonEmptyString)).toEqual([null, null, null, null]);
+    expect(nonEmptyString({ value: ' k ' })).toBe(' k ');
+    expect([' ', '', 5, null].map((value) => nonEmptyString({ value }))).toEqual([null, null, null, null]);
   });
 
   it('isString/isNumber/isArray are plain typeof/Array.isArray tests (NaN counts as a number)', () => {
-    expect([isString('s'), isString(1)]).toEqual([true, false]);
-    expect([isNumber(Number.NaN), isNumber('1')]).toEqual([true, false]);
-    expect([isArray([]), isArray({})]).toEqual([true, false]);
+    expect([isString({ value: 's' }), isString({ value: 1 })]).toEqual([true, false]);
+    expect([isNumber({ value: Number.NaN }), isNumber({ value: '1' })]).toEqual([true, false]);
+    expect([isArray({ value: [] }), isArray({ value: {} })]).toEqual([true, false]);
   });
 });
 
 describe('model-proxy-fields — firstOptionalFieldError', () => {
   const checks: OptionalFieldCheck[] = [
-    ['a', isString, 'a must be a string when provided'],
-    ['b', isNumber, 'b must be a number when provided'],
+    ['a', (value) => isString({ value }), 'a must be a string when provided'],
+    ['b', (value) => isNumber({ value }), 'b must be a number when provided'],
   ];
 
   it('returns undefined when every present field is well-typed and absent ones are skipped', () => {

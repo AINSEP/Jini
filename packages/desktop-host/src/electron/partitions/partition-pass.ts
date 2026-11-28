@@ -307,7 +307,7 @@ export async function runPartitionPass(
 
 function isConfirmed(confirmation: PartitionRemovalConfirmation | undefined, name: string): boolean {
   const c = confirmation as Partial<PartitionRemovalConfirmation> | undefined;
-  return c?.confirmed === true && c.evidence === 'owner-dialog' && typeof c.partition === 'string' && partitionDirName(c.partition) === name;
+  return c?.confirmed === true && c.evidence === 'owner-dialog' && typeof c.partition === 'string' && partitionDirName({ partition: c.partition }) === name;
 }
 
 const keptBecause = (reason: string | undefined): ManualRemovalResult => {
@@ -357,7 +357,7 @@ export async function removeAmbiguousPartition(
   required: ManualRemovalRequired,
   { asideDirName = DEFAULT_ASIDE_DIR_NAME }: { asideDirName?: string } = {},
 ): Promise<ManualRemovalResult> {
-  const name = partitionDirName(required.partition);
+  const name = partitionDirName({ partition: required.partition });
   if (!isConfirmed(required.confirmation, name)) return { state: 'refused', reason: 'unconfirmed' };
   if (!required.root.isManaged(name)) return { state: 'refused', reason: 'not-managed' };
   const deleteQueue: string[] = [];

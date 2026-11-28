@@ -29,7 +29,10 @@ type SearchSourceTables = SearchProjectionTables & {
 };
 
 /** The post search for `kernel`'s dialect. */
-export function postSearchFor(kernel: PostSearchKernel, config: PostSearchHostConfig, _optional: Record<string, never> = {}): PostSearchDialect {
+export function postSearchFor(
+  { kernel, config }: { kernel: PostSearchKernel; config: PostSearchHostConfig },
+  _optional: Record<string, never> = {},
+): PostSearchDialect {
   return kernel.dialect === "sqlite" ? sqlitePostSearch : pgPostSearchFor(config);
 }
 
@@ -56,7 +59,7 @@ export class PostSearchIndex implements PostSearchPort {
 
   async search(required: PostSearchQuery): Promise<PostSearchHit[]> {
     await this.ready;
-    return postSearchFor(this.kernel, this.config).search(this.kernel, required);
+    return postSearchFor({ kernel: this.kernel, config: this.config }).search(this.kernel, required);
   }
 }
 
@@ -106,7 +109,7 @@ export const BACKFILL_BATCH_SIZE = 50;
  * @overallScore 100
  */
 export async function backfillPostSearchIndex({ kernel, config }: { kernel: PostSearchKernel; config: PostSearchHostConfig }, optional: { batchSize?: number } = {}): Promise<number> {
-  const search = postSearchFor(kernel, config);
+  const search = postSearchFor({ kernel, config });
   const batchSize = optional.batchSize ?? BACKFILL_BATCH_SIZE;
   let indexed = 0;
   for (;;) {
@@ -167,7 +170,7 @@ export const POST_SEARCH_PROJECTION_VERSION = 2;
  */
 export async function reindexStalePostSearchIndex({ kernel, config }: { kernel: PostSearchKernel; config: PostSearchHostConfig }, optional: { batchSize?: number } = {}): Promise<number> {
   if ((await readProjectionVersion({ kernel, config })) >= POST_SEARCH_PROJECTION_VERSION) return 0;
-  const search = postSearchFor(kernel, config);
+  const search = postSearchFor({ kernel, config });
   const batchSize = optional.batchSize ?? BACKFILL_BATCH_SIZE;
   let reindexed = 0;
   let after: string | null = null;

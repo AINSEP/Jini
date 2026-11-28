@@ -67,6 +67,41 @@ export interface TrustedPluginPackagesQuery {
  *  the same order as the gate's. */
 export type TrustedPluginVerdict = { readonly trusted: TrustedPluginPackage } | { readonly refusal: string };
 
+function createTrustedPluginReaders({ assertContainedOnDisk, readFile }: {
+  assertContainedOnDisk: ReturnType<typeof createPackagePathsModule>["assertContainedOnDisk"];
+  readFile: AgentPluginLifecyclePorts["filesystem"]["readFile"];
+}) {
+  /** Reads one file at a trusted package's root as UTF-8. @complexity O(n) in the file size. */
+  async function readTrustedPluginFile(plugin: TrustedPluginPackage, filename: string): Promise<string> {
+    const absolute = await assertContainedOnDisk(plugin.packageRoot, filename);
+    return readFile(absolute, "utf8");
+  }
+
+  /**
+ * Imports one module from a trusted package after the containment check. Returns the module's
+ * default export, or the refusal reason. The caller validates the export's shape.
+ *
+ * @complexity One `realpath` walk plus one dynamic import (cached by Node per file URL).
+ */
+  async function importContainedModule(plugin: TrustedPluginPackage, modulePath: string): Promise<{ readonly exported: unknown } | string> {
+    let resolved: string;
+    try {
+      resolved = await assertContainedOnDisk(plugin.packageRoot, modulePath);
+    } catch (error) {
+      if (error instanceof PackagePathViolation) return `module path '${modulePath}' escapes the plugin root`;
+      throw error;
+    }
+    try {
+      const imported = (await import(pathToFileURL(resolved).href)) as { readonly default?: unknown };
+      return { exported: imported.default };
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  return { readTrustedPluginFile, importContainedModule };
+}
+
 function buildModule(ports: AgentPluginLifecyclePorts) {
   const readFile = ports.filesystem.readFile.bind(ports.filesystem);
   const { resolveAgentPluginActivation } = createActivationModule(ports);
@@ -119,35 +154,7 @@ function buildModule(ports: AgentPluginLifecyclePorts) {
     return null;
   }
 
-  /** Reads one file at a trusted package's root as UTF-8. @complexity O(n) in the file size. */
-  async function readTrustedPluginFile(plugin: TrustedPluginPackage, filename: string): Promise<string> {
-    const absolute = await assertContainedOnDisk(plugin.packageRoot, filename);
-    return readFile(absolute, "utf8");
-  }
-
-  /**
- * Imports one module from a trusted package after the containment check. Returns the module's
- * default export, or the refusal reason. The caller validates the export's shape.
- *
- * @complexity One `realpath` walk plus one dynamic import (cached by Node per file URL).
- */
-  async function importContainedModule(plugin: TrustedPluginPackage, modulePath: string): Promise<{ readonly exported: unknown } | string> {
-    let resolved: string;
-    try {
-      resolved = await assertContainedOnDisk(plugin.packageRoot, modulePath);
-    } catch (error) {
-      if (error instanceof PackagePathViolation) return `module path '${modulePath}' escapes the plugin root`;
-      throw error;
-    }
-    try {
-      const imported = (await import(pathToFileURL(resolved).href)) as { readonly default?: unknown };
-      return { exported: imported.default };
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-  }
-
-  return { findTrustedPluginPackages, readTrustedPluginFile, importContainedModule };
+  return { findTrustedPluginPackages, ...createTrustedPluginReaders({ assertContainedOnDisk, readFile }) };
 }
 
 const instances = new WeakMap<AgentPluginLifecyclePorts, ReturnType<typeof buildModule>>();

@@ -3,14 +3,14 @@ import { isRecord, errorMessage, errorCode, getRecord } from '../internal.js';
 
 describe('isRecord', () => {
   it('returns true for plain objects and arrays', () => {
-    expect(isRecord({})).toBe(true);
-    expect(isRecord([])).toBe(true);
+    expect(isRecord({ value: {} })).toBe(true);
+    expect(isRecord({ value: [] })).toBe(true);
   });
   it('returns false for null and primitives', () => {
-    expect(isRecord(null)).toBe(false);
-    expect(isRecord('x')).toBe(false);
-    expect(isRecord(42)).toBe(false);
-    expect(isRecord(undefined)).toBe(false);
+    expect(isRecord({ value: null })).toBe(false);
+    expect(isRecord({ value: 'x' })).toBe(false);
+    expect(isRecord({ value: 42 })).toBe(false);
+    expect(isRecord({ value: undefined })).toBe(false);
   });
 });
 

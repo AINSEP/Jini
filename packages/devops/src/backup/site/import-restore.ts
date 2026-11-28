@@ -83,13 +83,7 @@ export interface ImportRestore<K> {
   stagedImportWarnings(required: { root: string }, optional?: Record<string, never>): string[];
 }
 
-/**
- * Binds the staged-import restore to a host's archive rules, theme checks, plugin lifecycle and
- * content database.
- * @returns `stageVerifiedImport`, `restoreStagedImport` and `stagedImportWarnings`.
- * @complexity O(1) wiring; each returned function documents its own cost.
- */
-export function createImportRestore<K>({ host }: { host: ImportRestoreHost<K> }, _optional = {}): ImportRestore<K> {
+function createImportStager<K>(host: Pick<ImportRestoreHost<K>, "archivePaths" | "inspectThemeManifests" | "writeExclusive">): ImportRestore<K>["stageVerifiedImport"] {
   /** Persist only verified, freshly projected data; the stage is private and never served. */
   function stageVerifiedImport(required: { root: string; verified: VerifiedSiteImport }, _options: Record<string, never> = {}): void {
     fs.mkdirSync(required.root, { mode: 0o700 });
@@ -124,6 +118,16 @@ export function createImportRestore<K>({ host }: { host: ImportRestoreHost<K> },
     return host.archivePaths.archiveCodeUnit({ path: required.file });
   }
 
+  return stageVerifiedImport;
+}
+
+/**
+ * Binds the staged-import restore to a host's archive rules, theme checks, plugin lifecycle and
+ * content database.
+ * @returns `stageVerifiedImport`, `restoreStagedImport` and `stagedImportWarnings`.
+ * @complexity O(1) wiring; each returned function documents its own cost.
+ */
+export function createImportRestore<K>({ host }: { host: ImportRestoreHost<K> }, _optional = {}): ImportRestore<K> {
   /** Init's pre-commit restore port. Untrusted extensions never enter a discovery/activation root.
    * Static/declarative theme trees are eligible only when the whole tree contains supported assets;
    * executable themes and overrides remain preserved under the unserved quarantine directory.
@@ -188,5 +192,5 @@ export function createImportRestore<K>({ host }: { host: ImportRestoreHost<K> },
     return [...new Set([...(state.warnings ?? []), ...host.archivePaths.editedArchiveWarnings({ units: state.modified }), ...host.archivePaths.keptOffArchiveWarnings({ units: state.keptOff ?? [] })])];
   }
 
-  return { stageVerifiedImport, restoreStagedImport, stagedImportWarnings };
+  return { stageVerifiedImport: createImportStager(host), restoreStagedImport, stagedImportWarnings };
 }

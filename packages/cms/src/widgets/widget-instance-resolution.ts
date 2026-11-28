@@ -10,7 +10,7 @@ import type { InlineEmbedRef } from "./document-embed-refs.js";
 /** REQ-28: a widget resolution failure renders an isolated placeholder — no internal detail in public output. */
 const PLACEHOLDER_IR: WidgetRenderIR = { componentId: "widget-placeholder", props: {} };
 
-export function toRenderIr(result: WidgetResolveResult | undefined): WidgetRenderIR {
+export function toRenderIr({ result }: { result: WidgetResolveResult | undefined }, _optional: Record<string, never> = {}): WidgetRenderIR {
   return result?.ok ? result.ir : PLACEHOLDER_IR;
 }
 
@@ -66,12 +66,13 @@ function groupWidgetInstancesByType(
 }
 
 export async function resolveWidgetInstances(
-  deps: WidgetInstanceResolutionDeps,
-  workspaceId: UUID,
-  referencedIds: ReadonlySet<UUID>,
-  context: WidgetResolveContext,
-  overrides: readonly { key: string; widgetEntryId: string; content: JsonObject }[] = [],
-  originalIds: ReadonlySet<UUID> = referencedIds,
+  { deps, workspaceId, referencedIds, context }: {
+    deps: WidgetInstanceResolutionDeps; workspaceId: UUID; referencedIds: ReadonlySet<UUID>; context: WidgetResolveContext;
+  },
+  { overrides = [], originalIds = referencedIds }: {
+    overrides?: readonly { key: string; widgetEntryId: string; content: JsonObject }[] | undefined;
+    originalIds?: ReadonlySet<UUID> | undefined;
+  } = {},
 ): Promise<ReadonlyMap<UUID, WidgetResolveResult>> {
   const widgetRows =
     referencedIds.size > 0 ? await deps.entryRepo.listByWorkspace({ workspaceId }, { type: WIDGET_CONTENT_TYPE }) : [];
@@ -107,7 +108,7 @@ export function assembleInlineResolved(
 ): Map<UUID, WidgetRenderIR> {
   const inlineResolved = new Map<UUID, WidgetRenderIR>();
   for (const embed of inlineEmbeds) {
-    inlineResolved.set(embed.placementId, toRenderIr(resolvedById.get(embed.content ? embed.placementId : embed.widgetEntryId)));
+    inlineResolved.set(embed.placementId, toRenderIr({ result: resolvedById.get(embed.content ? embed.placementId : embed.widgetEntryId) }));
   }
   return inlineResolved;
 }

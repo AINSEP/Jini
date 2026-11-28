@@ -205,6 +205,40 @@ function runsForRoutine({ runs, routineId }: { readonly runs: readonly RoutineRu
     .sort((a, b) => b.startedAt - a.startedAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+function createInMemoryRunReaders({ runs }: { runs: RoutineRun[] }): Pick<InMemoryRoutineStore, 'listRuns' | 'getLatestRun'> {
+  return {
+    async listRuns({ routineId, limit = 20 }: { readonly routineId: string; readonly limit?: number }, optional: { readonly cursor?: string | null; readonly limit?: number } = {}): Promise<ListPage<RoutineRun>> {
+      return pageFromArray({ rows: runsForRoutine({ runs, routineId }), limit: optional.limit ?? limit, cursor: optional.cursor ?? null, positionOf: (run) => [-run.startedAt, run.id], shape: ['number', 'string'] });
+    },
+
+    async getLatestRun({ routineId }: { readonly routineId: string }): Promise<RoutineRun | null> {
+      return runsForRoutine({ runs, routineId })[0] ?? null;
+    },
+
+  };
+}
+
+function createInMemoryRunMutations({ runs }: { runs: RoutineRun[] }): Pick<InMemoryRoutineStore, 'setApproval' | 'recordRun' | 'patchRun'> {
+  return {
+    async setApproval({ runId, state }, { ref, expectedRef, since } = {}) {
+      const run = runs.find((r) => r.id === runId);
+      if (run?.status !== 'running' || (expectedRef !== undefined && run.approvalRef !== expectedRef)) return;
+      Object.assign(run, { approvalState: state, approvalRef: ref ?? run.approvalRef, approvalSince: since ?? run.approvalSince });
+    },
+
+    recordRun({ run }: { readonly run: RoutineRun }): boolean {
+      if (runs.some((existing) => existing.id === run.id)) return false;
+      runs.push({ ...run });
+      return true;
+    },
+
+    patchRun({ id, patch }: { readonly id: string; readonly patch: Partial<RoutineRun> }): void {
+      const run = runs.find((candidate) => candidate.id === id);
+      if (run) Object.assign(run, patch);
+    },
+  };
+}
+
 /**
  * Reference `RoutineStore` implementation: an in-process `Map` of routines plus a flat array of
  * runs, no durable copy — matching `createInMemoryEventLog`'s own scope (a real persistent
@@ -255,30 +289,8 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       return routines.delete(id);
     },
 
-    async listRuns({ routineId, limit = 20 }: { readonly routineId: string; readonly limit?: number }, optional: { readonly cursor?: string | null; readonly limit?: number } = {}): Promise<ListPage<RoutineRun>> {
-      return pageFromArray({ rows: runsForRoutine({ runs, routineId }), limit: optional.limit ?? limit, cursor: optional.cursor ?? null, positionOf: (run) => [-run.startedAt, run.id], shape: ['number', 'string'] });
-    },
-
-    async getLatestRun({ routineId }: { readonly routineId: string }): Promise<RoutineRun | null> {
-      return runsForRoutine({ runs, routineId })[0] ?? null;
-    },
-
+    ...createInMemoryRunReaders({ runs }),
     async setEnabled({ id, enabled }, optional = {}) { return this.update({ id, patch: { enabled } }, optional); },
-    async setApproval({ runId, state }, { ref, expectedRef, since } = {}) {
-      const run = runs.find((r) => r.id === runId);
-      if (run?.status !== 'running' || (expectedRef !== undefined && run.approvalRef !== expectedRef)) return;
-      Object.assign(run, { approvalState: state, approvalRef: ref ?? run.approvalRef, approvalSince: since ?? run.approvalSince });
-    },
-
-    recordRun({ run }: { readonly run: RoutineRun }): boolean {
-      if (runs.some((existing) => existing.id === run.id)) return false;
-      runs.push({ ...run });
-      return true;
-    },
-
-    patchRun({ id, patch }: { readonly id: string; readonly patch: Partial<RoutineRun> }): void {
-      const run = runs.find((candidate) => candidate.id === id);
-      if (run) Object.assign(run, patch);
-    },
+    ...createInMemoryRunMutations({ runs }),
   };
 }

@@ -16,12 +16,12 @@ export const MESSAGE_POSITION = 'm.position';
 export const CONVERSATION_UPDATED_AT = 'c.updated_at';
 
 /** UTF-8 byte ordinal ordering, identical on SQLite BINARY and PostgreSQL C collation. */
-export function ordinalId(dialect: 'sqlite' | 'postgres', column: 'c.id' | 'm.id') {
+export function ordinalId({ dialect, column }: { dialect: 'sqlite' | 'postgres'; column: 'c.id' | 'm.id' }, _optional: Record<string, never> = {}) {
   return dialect === 'sqlite' ? sql<string>`${sql.ref(column)} collate BINARY` : sql<string>`${sql.ref(column)} collate "C"`;
 }
 
 /** The lock every position-assigning append to one conversation takes. */
-export function conversationLockKey(conversationId: string): string {
+export function conversationLockKey({ conversationId }: { conversationId: string }, _optional: Record<string, never> = {}): string {
   return `chat-conversation:${conversationId}`;
 }
 
@@ -78,7 +78,7 @@ function safeParse(value: string): any {
 }
 
 /** A NULL (or empty) JSON column is absent; anything else goes through {@link safeParse}. */
-export function parseJsonColumn(value: string | null): any {
+export function parseJsonColumn({ value }: { value: string | null }, _optional: Record<string, never> = {}): any {
   return value ? safeParse(value) : undefined;
 }
 
@@ -142,7 +142,7 @@ export function assertHistoryReadBounds({ limit, fromPosition }: { limit: number
 export function toHistoryMessage(row: HistoryRow, { includeToolEvents }: { includeToolEvents: boolean }) {
   return { id: row.id, role: row.role as ChatMessage['role'], content: row.content,
     position: Number(row.position), createdAt: Number(row.created_at),
-    ...(includeToolEvents ? { events: parseJsonColumn(row.events_json) } : {}),
+    ...(includeToolEvents ? { events: parseJsonColumn({ value: row.events_json }) } : {}),
   };
 }
 

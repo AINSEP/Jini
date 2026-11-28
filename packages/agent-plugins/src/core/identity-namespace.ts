@@ -75,8 +75,17 @@ export function resolveAgentPluginLifecycleNamespace(
   if (!isObject(value) || !isObject(value.extensions)) return extensionNamespace;
   const extensions = value.extensions;
   if (Object.hasOwn(extensions, 'jini')) return 'jini';
-  if (!isPortableAgentPluginNamespace({ namespace: extensionNamespace }, { legacyIdentity }) && (Object.hasOwn(extensions, extensionNamespace) || legacyIdentity === undefined || !isObject(extensions[legacyIdentity.namespace]))) return extensionNamespace;
+  if (keepsLifecycleNamespace({ extensions, extensionNamespace, legacyIdentity })) return extensionNamespace;
   return legacyIdentity !== undefined && Object.hasOwn(extensions, legacyIdentity.namespace) ? legacyIdentity.namespace : extensionNamespace;
+}
+
+function keepsLifecycleNamespace({ extensions, extensionNamespace, legacyIdentity }: {
+  extensions: Readonly<Record<string, unknown>>;
+  extensionNamespace: string;
+  legacyIdentity: LegacyAgentPluginIdentity | undefined;
+}): boolean {
+  if (isPortableAgentPluginNamespace({ namespace: extensionNamespace }, { legacyIdentity })) return false;
+  return Object.hasOwn(extensions, extensionNamespace) || legacyIdentity === undefined || !isObject(extensions[legacyIdentity.namespace]);
 }
 
 type LegacyMcpField = 'authMode' | 'defaultTools' | 'tokenAuth' | 'renamedTools';

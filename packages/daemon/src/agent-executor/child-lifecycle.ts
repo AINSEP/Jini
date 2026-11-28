@@ -210,7 +210,7 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
   const { runId, child, lifecycle, journal } = ctx;
   child.stderr?.on('data', (chunk: Buffer | string) => {
     const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry('stderr', text) }));
+    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stderr', content: text }) }));
     enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stderr', data: { chunk: text } } }));
   });
 
@@ -227,7 +227,7 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
 
   const unsubscribeCancel = lifecycle.onCancelRequested({ runId: runId, listener: () => {
     signals.cancelRequested = true;
-    void terminateChildTreeBestEffort(ctx, child, runId, 'cancel', ctx.onCleanupFailure);
+    void terminateChildTreeBestEffort({ deps: ctx, child, runId, phase: 'cancel', onCleanupFailure: ctx.onCleanupFailure });
   } });
   return unsubscribeCancel;
 }

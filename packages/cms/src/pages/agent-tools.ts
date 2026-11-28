@@ -49,19 +49,29 @@ const EXPECTED_VERSION_SCHEMA = {
 export function createPagesAgentToolCatalog({ editHtmlPermission, authoringContract, editGuidance }: {
   editHtmlPermission: string; authoringContract: string; editGuidance: string;
 }, _optional = {}): AgentToolDefinition[] {
-/** Appended to both writers' descriptions so the conflict protocol is stated where it is used. */
-const VERSION_CONFLICT_GUIDANCE =
-  "\n\n" + editGuidance +
-  "\n\nCONCURRENCY: read with pages_read_html and pass its version as expectedVersion before " +
-  "editing it. On VERSION_CONFLICT nothing was written — read again and retry only if the affected content is unchanged. " +
-  "If it changed, show the overlap and ask which edit to keep." +
-  // Only a committed change-set record earns an Undo claim (P1-T2.T): the handler adds
-  // `changeSetId` after the record commits, and an unchanged write records nothing.
-  "\n\nUNDO: a result with changeSetId can be undone with change_sets_revert. No changeSetId means no recorded Undo " +
-  "(for example, nothing changed).";
+  /** Appended to both writers' descriptions so the conflict protocol is stated where it is used. */
+  const VERSION_CONFLICT_GUIDANCE =
+    "\n\n" + editGuidance +
+    "\n\nCONCURRENCY: read with pages_read_html and pass its version as expectedVersion before " +
+    "editing it. On VERSION_CONFLICT nothing was written — read again and retry only if the affected content is unchanged. " +
+    "If it changed, show the overlap and ask which edit to keep." +
+    // Only a committed change-set record earns an Undo claim (P1-T2.T): the handler adds
+    // `changeSetId` after the record commits, and an unchanged write records nothing.
+    "\n\nUNDO: a result with changeSetId can be undone with change_sets_revert. No changeSetId means no recorded Undo " +
+    "(for example, nothing changed).";
+  const writeCopy = { editHtmlPermission, authoringContract, versionConflictGuidance: VERSION_CONFLICT_GUIDANCE };
+  return [
+    readPageHtmlDefinition(),
+    writePageHtmlDefinition(writeCopy),
+    writePageRegionDefinition(writeCopy),
+    movePageRegionDefinition(writeCopy),
+  ];
+}
 
-return [
-  {
+type PageHtmlWriteCopy = { editHtmlPermission: string; authoringContract: string; versionConflictGuidance: string };
+
+function readPageHtmlDefinition(): AgentToolDefinition {
+  return {
     name: "pages_read_html",
     description:
       "Reads the bespoke HTML body of a page by id OR slug (including '/'). Send exactly one target. " +
@@ -89,8 +99,11 @@ return [
         regionId: { type: "string", minLength: 1, description: "Optional data-agent-element handle. Returns this region's outer HTML; version, theme and regions still describe the page." },
       },
     },
-  },
-  {
+  };
+}
+
+function writePageHtmlDefinition({ editHtmlPermission, authoringContract, versionConflictGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
+  return {
     name: "pages_write_html",
     description:
       "Replaces a page's ENTIRE HTML body with the markup you supply, and converts the page to " +
@@ -105,7 +118,7 @@ return [
       "is treated as malformed input rather than accepted with a note. Only <style> (and other " +
       "metadata elements) may sit at the top level untagged.\n\n" +
       authoringContract +
-      VERSION_CONFLICT_GUIDANCE,
+      versionConflictGuidance,
     sideEffects: "mutates-durable-state",
     // Declaration only — `buildDomainRegistrations` sets every registration's `policy.authorize` to a
     // pass-through so each permission is evaluated exactly once, by the handler's own
@@ -126,8 +139,11 @@ return [
         expectedVersion: EXPECTED_VERSION_SCHEMA,
       },
     },
-  },
-  {
+  };
+}
+
+function writePageRegionDefinition({ editHtmlPermission, authoringContract, versionConflictGuidance }: PageHtmlWriteCopy): AgentToolDefinition {
+  return {
     name: "pages_write_region",
     description:
       "Edit or update one section of a page — a hero headline, pricing block, or call to action — " +
@@ -146,7 +162,7 @@ return [
       "To reorder sections, use pages_move_region. To add a section or remove one, use pages_write_html " +
       "instead: this tool cannot change a region's own tag or attributes, and cannot create or delete a region.\n\n" +
       authoringContract +
-      VERSION_CONFLICT_GUIDANCE,
+      versionConflictGuidance,
     sideEffects: "mutates-durable-state",
     // Same declaration-only note as `pages_write_html` above: writing part of a page stores exactly
     // the same unsanitized markup into exactly the same public surface as writing all of it, so it
@@ -174,8 +190,11 @@ return [
         expectedVersion: EXPECTED_VERSION_SCHEMA,
       },
     },
-  },
-  {
+  };
+}
+
+function movePageRegionDefinition({ editHtmlPermission, versionConflictGuidance }: Omit<PageHtmlWriteCopy, "authoringContract">): AgentToolDefinition {
+  return {
     name: "pages_move_region",
     description:
       "Moves one whole section (region) of a page to sit immediately before or after another section — " +
@@ -187,7 +206,7 @@ return [
       "first. The result lists the handles in their new order.\n\n" +
       "This only reorders; to change what a section says use pages_write_region, and to add or remove a " +
       "section use pages_write_html." +
-      VERSION_CONFLICT_GUIDANCE,
+      versionConflictGuidance,
     sideEffects: "mutates-durable-state",
     // Same gate as the other two writers: it rewrites the same `body_html` of the same public page.
     authorization: { permission: editHtmlPermission },
@@ -215,6 +234,6 @@ return [
         expectedVersion: EXPECTED_VERSION_SCHEMA,
       },
     },
-  },
-];
+  };
 }
+

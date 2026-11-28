@@ -58,4 +58,4 @@ export function rejectFormSubmissionNotFound({ submissionId }: { submissionId: s
 }
 
 /** A route param as the hand-written routes read it: `String(param ?? "")`. */
-export const routeParam = (params: Record<string, string>, name: string): string => String(params[name] ?? "");
+export const routeParam = ({ params, name }: { params: Record<string, string>; name: string }, _optional: Record<string, never> = {}): string => String(params[name] ?? "");

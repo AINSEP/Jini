@@ -119,10 +119,16 @@ function youtubeIdOf({ source }: { source: string }, _optional: Record<string, n
   }
   // `URL` drops a default `:443`, so any remaining port is nonstandard; credentials are refused outright.
   if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") return undefined;
+  const candidate = youtubePathId({ url });
+  return candidate !== undefined && VIDEO_ID.test(candidate) ? candidate : undefined;
+}
+
+/** Short links name the id directly; long hosts must use the embed path. */
+function youtubePathId({ url }: { url: URL }): string | undefined {
   const segments = url.pathname.split("/");
-  if (url.hostname === SHORT_HOST) return segments.length === 2 && VIDEO_ID.test(segments[1] ?? "") ? segments[1] : undefined;
+  if (url.hostname === SHORT_HOST) return segments.length === 2 ? segments[1] : undefined;
   if (!LONG_HOSTS.has(url.hostname) || segments.length !== 3 || segments[1] !== "embed") return undefined;
-  return VIDEO_ID.test(segments[2] ?? "") ? segments[2] : undefined;
+  return segments[2];
 }
 
 /** Validated YouTube ids from the preview's iframe sources, deduplicated in first-seen order.

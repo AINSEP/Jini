@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 // 硬依赖(fs / Playwright / 输出)作为端口注入，默认值在 CLI 边界接好；测试传假实现。
-const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium, ...createCliStreams({}) };
+const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium: (chromium) => launchChromium({ chromium }), ...createCliStreams({}) };
 
 // 未知参数被静默忽略(与原脚本行为一致)，所以 strict: false。
 const ARG_SPEC = {

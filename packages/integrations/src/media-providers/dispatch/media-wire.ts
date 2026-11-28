@@ -26,7 +26,7 @@ export function createMediaWire(_required: Record<string, never> = {}, _optional
     parseJson: parseOpenAICompatibleJson,
     // The adapter's context IS the dispatch `RenderContext`, which carries the guarded outbound client a URL download needs.
     imageBytesFromData: ({ data, providerTag, ctx }) => bytesFromOpenAICompatibleData({ data, providerTag }, ctx as RenderContext),
-    sniffImageExt: ({ bytes }) => sniffImageExt(bytes),
+    sniffImageExt: ({ bytes }) => sniffImageExt({ bytes }),
     createRawBytesParser: (options) => createRawBytesParser(options) as never,
   };
 }

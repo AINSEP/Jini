@@ -15,6 +15,10 @@ function pushRefusal(refusal: Refusal, cancelledCode: string): PushResult {
   return refusal.code === cancelledCode ? { pushed: false, cancelled: false, reason: "abandoned" } : { pushed: false, cancelled: false, code: refusal.code, message: refusal.message };
 }
 
+function backupBlobUploadOptions(provider: { readonly backupInlineTextMaxBytes?: number | undefined }): { inlineTextMaxBytes?: number } {
+  return provider.backupInlineTextMaxBytes === undefined ? {} : { inlineTextMaxBytes: provider.backupInlineTextMaxBytes };
+}
+
 /**
  * The authorized push: re-resolve the credential, re-check the repository (still
  * private, branch not moved), upload, commit on the PLAN's parent. Stopping (`signal`) takes effect
@@ -45,7 +49,7 @@ async function pushPlannedBackup<TSource extends SiteBackupSources, TContent ext
       const uploaded = await credential.provider.uploadBackupBlob(target, file);
       return uploaded.ok ? { ok: true, blobSha: uploaded.blob.blobSha } : providerRefusal({ deps, toolId: SITE_BACKUP_PUSH_TOOL_ID, failure: uploaded });
     },
-  }, credential.provider.backupInlineTextMaxBytes === undefined ? {} : { inlineTextMaxBytes: credential.provider.backupInlineTextMaxBytes });
+  }, backupBlobUploadOptions(credential.provider));
   if (!uploaded.ok) return pushRefusal(uploaded, deps.cancelled.code);
   if (run.signal.aborted) return pushRefusal(deps.cancelled, deps.cancelled.code);
 

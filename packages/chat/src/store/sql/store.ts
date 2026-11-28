@@ -55,8 +55,8 @@ function agentFields(row: MessageRow): Pick<ChatMessage, 'agentId' | 'agentName'
 
 /** Unparseable or absent JSON columns are omitted rather than failing the read. */
 function jsonFields(row: MessageRow): Pick<ChatMessage, 'events' | 'attachments' | 'folders'> {
-  const events = parseJsonColumn(row.events_json);
-  const attachments = parseJsonColumn(row.attachments_json);
+  const events = parseJsonColumn({ value: row.events_json });
+  const attachments = parseJsonColumn({ value: row.attachments_json });
   const folders = foldersFromReceipts({ events });
   return {
     ...(events === undefined ? {} : { events }),

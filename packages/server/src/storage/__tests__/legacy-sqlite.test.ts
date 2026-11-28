@@ -941,14 +941,14 @@ describe('core helpers', () => {
   });
 
   it('row narrows a get() result to DbRow | null', () => {
-    expect(row({ a: 1 })).toEqual({ a: 1 });
-    expect(row(null)).toBeNull();
-    expect(row('x')).toBeNull();
-    expect(row(0)).toBeNull();
+    expect(row({ value: { a: 1 } })).toEqual({ a: 1 });
+    expect(row({ value: null })).toBeNull();
+    expect(row({ value: 'x' })).toBeNull();
+    expect(row({ value: 0 })).toBeNull();
   });
 
   it('rows maps an all() result, replacing non-objects with {}', () => {
-    expect(rows([{ a: 1 }, null, 'x'])).toEqual([{ a: 1 }, {}, {}]);
-    expect(rows([])).toEqual([]);
+    expect(rows({ value: [{ a: 1 }, null, 'x'] })).toEqual([{ a: 1 }, {}, {}]);
+    expect(rows({ value: [] })).toEqual([]);
   });
 });

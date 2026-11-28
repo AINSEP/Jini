@@ -5,8 +5,8 @@ const tag = (sqlTag = "transfer") => {
   if (!/^[a-z_][a-z0-9_]*$/.test(sqlTag)) throw new Error("invalid SQL dollar-quote tag");
   return sqlTag;
 };
-export function quoteIdent({ name }: { name: string }, _optional = {}) { return ddl.quoteIdent(name); }
-export function quoteLiteral({ value }: { value: string }, _optional = {}) { return ddl.quoteLiteral(value); }
+export function quoteIdent({ name }: { name: string }, _optional = {}) { return ddl.quoteIdent({ name }); }
+export function quoteLiteral({ value }: { value: string }, _optional = {}) { return ddl.quoteLiteral({ value }); }
 export function qualified({ schema, table }: { schema: string; table: string }, _optional = {}) { return ddl.qualified({ schema, table }); }
 export function fitIdentifier({ name }: { name: string }, _optional = {}) { return ddl.fitIdentifier({ name }); }
 export function createTableSql({ schema, table }: { schema: string; table: TransferTable }, _optional = {}) { return ddl.createTableSql({ schema, table }); }

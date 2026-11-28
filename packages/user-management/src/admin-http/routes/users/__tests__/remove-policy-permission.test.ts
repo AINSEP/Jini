@@ -46,7 +46,7 @@ describe("policyPermissionRemoveRoute", () => {
     const result = await policyPermissionRemoveRoute.handle({ input: { policyId: h.policy.id, policyPermissionId: "pp-read" }, deps: h.deps, context: h.OWNER });
     expect(result.ok).toBe(true);
     const value = (result as { value: unknown }).value;
-    expect(isRouteReply(value)).toBe(true);
+    expect(isRouteReply({ value })).toBe(true);
     expect(value).toEqual({ status: 204 });
     expect(await h.read()).toEqual(["pp-wild"]);
     expect(h.wildcardChecks).toEqual([]);

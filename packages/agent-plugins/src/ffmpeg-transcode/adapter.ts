@@ -108,11 +108,33 @@ function reasonOf(error: unknown): VideoTranscodeFailureReason {
 
 /** Refusals that need neither a binary nor scratch space (an aborted call or an oversize input), checked before the lock. */
 function earlyRefusal(
-  { input, maxInputBytes }: { input: Uint8Array; maxInputBytes: number },
+  { input, maxInputBytes }: { input: { readonly byteLength: number }; maxInputBytes: number },
   { signal }: { signal: AbortSignal | undefined },
 ): VideoTranscodeFailureReason | undefined {
   if (signal?.aborted) return "canceled";
   return input.byteLength > maxInputBytes ? "too-large" : undefined;
+}
+
+function stagedCommand({ input, maxOutputBytes, signal }: {
+  input: StagedMediaFile; maxOutputBytes: number; signal: AbortSignal | undefined;
+}): { path: string; args: string[] } {
+  signal?.throwIfAborted();
+  const path = join(input.root, "output.mp4");
+  return { path, args: buildVideoTranscodeArgs({ input: input.path, output: path, maxOutputBytes }) };
+}
+
+function stagedSignalOptions(signal: AbortSignal | undefined): { signal?: AbortSignal } {
+  return signal ? { signal } : {};
+}
+
+function stagedProcessFailureReason(error: unknown, signal: AbortSignal | undefined): VideoTranscodeFailureReason {
+  const reason = (error as { reason?: unknown } | null)?.reason;
+  if (signal?.aborted) return "canceled";
+  return reason === "too-large" ? "too-large" : reasonOf(error);
+}
+
+function stagedAbortRequested(signal: AbortSignal | undefined): boolean {
+  return Boolean(signal?.aborted);
 }
 
 /** Runs one conversion in a fresh private temp folder; the folder and the held lock are released in every outcome. */
@@ -148,8 +170,8 @@ export function createFfmpegMediaTranscoder(
   // Why-comment — conversion is a host capability with local process risk, not a dependency of portable media services.
   return {
     async transcodeStaged({ input, consume }, { signal, maxOutputBytes = maxInputBytes } = {}) {
-      if (signal?.aborted) return failure("canceled");
-      if (input.byteLength > maxInputBytes) return failure("too-large");
+      const refused = earlyRefusal({ input, maxInputBytes }, { signal });
+      if (refused) return failure(refused);
       const binaries = await findBinaries({}, { env });
       if (!binaries) return failure("unavailable");
       const release = lock.tryAcquire({}, {});
@@ -157,18 +179,15 @@ export function createFfmpegMediaTranscoder(
       try {
         let output: StagedMediaFile;
         try {
-          signal?.throwIfAborted();
-          const path = join(input.root, "output.mp4");
-          const args = buildVideoTranscodeArgs({ input: input.path, output: path, maxOutputBytes });
+          const { path, args } = stagedCommand({ input, maxOutputBytes, signal });
           await runProcess({ command: binaries.nice, args: ["-n", "19", binaries.ffmpeg, ...args] },
-            { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, ...(signal ? { signal } : {}) });
-          if (signal?.aborted) return failure("canceled");
-          output = await sealStagedFile({ root: input.root, path, maxBytes: maxOutputBytes }, signal ? { signal } : {});
+            { timeoutMs, maxOutputBytes: DIAGNOSTIC_OUTPUT_BYTES, ...stagedSignalOptions(signal) });
+          if (stagedAbortRequested(signal)) return failure("canceled");
+          output = await sealStagedFile({ root: input.root, path, maxBytes: maxOutputBytes }, stagedSignalOptions(signal));
         } catch (error) {
-          const reason = (error as { reason?: unknown } | null)?.reason;
-          return failure(signal?.aborted ? "canceled" : reason === "too-large" ? "too-large" : reasonOf(error));
+          return failure(stagedProcessFailureReason(error, signal));
         }
-        if (signal?.aborted) return failure("canceled");
+        if (stagedAbortRequested(signal)) return failure("canceled");
         return { ok: true, value: await consume(output) };
       } finally { release(); }
     },

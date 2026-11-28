@@ -114,11 +114,21 @@ function loadClient(input: { endpoint: string; load: () => Uint8Array; hash: (bo
       }
     }
 
+type PluginHttpWriter = { setHeader: (name: string, value: string) => void; status: (code: number) => void; end: (body?: string | Uint8Array) => void };
+
+function writePluginHttpResponse({ writer, facts, result }: {
+  writer: PluginHttpWriter; facts: { method: string }; result: Awaited<ReturnType<ConsentPluginHttp['handle']>>;
+}): void {
+  if (result.contentType) writer.setHeader('Content-Type', result.contentType);
+  writer.setHeader('Cache-Control', facts.method === 'GET' && result.cacheControl ? result.cacheControl : 'private, no-store');
+  writer.status(result.status); writer.end(result.body);
+}
+
 async function mountPluginHttp({ pluginBase, facts, plugins, siteOrigin, readState, rateAllowed, writer, next }: {
       pluginBase: string; facts: { method: string; path: string; body: Uint8Array; contentType: string | undefined; origin: string | undefined };
       plugins: Parameters<typeof matchConsentPluginHttp>[0]['plugins']; siteOrigin: () => string;
       readState: () => Promise<ConsentState>; rateAllowed: () => Promise<boolean>;
-      writer: { setHeader: (name: string, value: string) => void; status: (code: number) => void; end: (body?: string | Uint8Array) => void }; next: () => void;
+      writer: PluginHttpWriter; next: () => void;
     }, _optional = {}): Promise<void> {
       const full = pluginBase + facts.path;
       const plugin = matchConsentPluginHttp({ plugins, full });
@@ -128,9 +138,7 @@ async function mountPluginHttp({ pluginBase, facts, plugins, siteOrigin, readSta
         if (decision?.status) { writer.status(decision.status); writer.end(); return; }
         const result = await plugin.http.handle({ method: facts.method, path: full.slice(plugin.http.path.length), body: facts.body,
           contentType: facts.contentType ?? 'application/octet-stream', ...(decision && { analyticsLevel: decision.analyticsLevel }) });
-        if (result.contentType) writer.setHeader('Content-Type', result.contentType);
-        writer.setHeader('Cache-Control', facts.method === 'GET' && result.cacheControl ? result.cacheControl : 'private, no-store');
-        writer.status(result.status); writer.end(result.body);
+        writePluginHttpResponse({ writer, facts, result });
       } catch { writer.status(502); writer.end(); }
     }
 

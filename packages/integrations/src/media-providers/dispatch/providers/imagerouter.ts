@@ -78,7 +78,7 @@ const imageRouterImageAdapter: VendorAdapter<ImageRouterMeta> = {
     return {
       bytes,
       providerNote: `imagerouter/${request.meta.wireModel} · ${request.meta.size} · ${bytes.length} bytes`,
-      suggestedExt: sniffImageExt(bytes),
+      suggestedExt: sniffImageExt({ bytes }),
     };
   },
 };

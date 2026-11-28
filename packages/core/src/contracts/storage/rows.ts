@@ -33,7 +33,7 @@ export function parseJsonOrUndef({ s }: { s: unknown }, _optional: Record<string
  * Returns `null` for falsy or non-object returns so callers can distinguish "no row" from an empty row.
  * @param value - raw return from embedded SQLite driver's `.get()`
  */
-export function row(value: unknown): DbRow | null {
+export function row({ value }: { value: unknown }, _optional: Record<string, never> = {}): DbRow | null {
   return value && typeof value === 'object' ? value as DbRow : null;
 }
 
@@ -42,6 +42,6 @@ export function row(value: unknown): DbRow | null {
  * entries with an empty object so the array length is always preserved.
  * @param value - raw return from embedded SQLite driver's `.all()`
  */
-export function rows(value: unknown[]): DbRow[] {
-  return value.map((item) => row(item) ?? {});
+export function rows({ value }: { value: unknown[] }, _optional: Record<string, never> = {}): DbRow[] {
+  return value.map((item) => row({ value: item }) ?? {});
 }

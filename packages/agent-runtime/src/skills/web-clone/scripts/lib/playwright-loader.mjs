@@ -47,7 +47,7 @@ export function loadPlaywright({
 // Bundled Chromium first, then the system Chrome channel. When both fail, runCli would print only
 // the class of Playwright's error (its text can quote paths), so the agent would never learn the fix:
 // fixed install words go out as a CliUsageError, and the first (more useful) error stays as its cause.
-export async function launchChromium(chromium) {
+export async function launchChromium({ chromium }, _optional = {}) {
   try {
     return await chromium.launch({ headless: true });
   } catch (firstError) {

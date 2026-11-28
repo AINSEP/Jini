@@ -25,10 +25,13 @@ import { resolvePostContentRenderContext } from "./post-content-context.js";
  * @complexity O(1) — one guarded repo lookup (by id or by slug, never both), no iteration.
  */
 export async function findPublishedPostByRef(
-  postRepo: PostRepoPort,
-  ref: Pick<PageHtmlEmbedRef, "id" | "slug">,
-  context: WidgetResolveContext,
-  host: Pick<WidgetHostPorts, "posts">
+  { postRepo, ref, context, host }: {
+    postRepo: PostRepoPort;
+    ref: Pick<PageHtmlEmbedRef, "id" | "slug">;
+    context: WidgetResolveContext;
+    host: Pick<WidgetHostPorts, "posts">;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<PostRecord | null> {
   if (ref.id !== null) {
     return host.posts.findPublishedPostById({ deps: { repo: postRepo }, input: { workspaceId: context.workspaceId, id: ref.id } });
@@ -63,9 +66,8 @@ export async function findPublishedPostByRef(
  * resolver. See {@link findPublishedPostById}'s own doc for why this differs from the raw port call.
  */
 export async function resolvePostTypeEmbeds(
-  refs: readonly PageHtmlEmbedRef[],
-  deps: ResolveHtmlPageEmbedsDeps,
-  context: WidgetResolveContext
+  { refs, deps, context }: { refs: readonly PageHtmlEmbedRef[]; deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const resolved = new Map<string, WidgetRenderIR>();
   const { postRepo } = deps;
@@ -83,7 +85,7 @@ export async function resolvePostTypeEmbeds(
         widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "post" reference — missing or invalid "id"/"slug" in data-embed-config' }, { meta: { workspaceId: context.workspaceId } });
         return;
       }
-      const post = await findPublishedPostByRef(postRepo, ref, context, deps.host);
+      const post = await findPublishedPostByRef({ postRepo, ref, context, host: deps.host });
       if (!post) {
         widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "post" reference — no such published post' }, { meta: { workspaceId: context.workspaceId, postId: key } });
         return;

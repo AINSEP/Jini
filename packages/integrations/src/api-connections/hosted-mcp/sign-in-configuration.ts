@@ -46,7 +46,7 @@ async function persistSelfConfiguration(
   };
   if (options.configurationOnly) return build(record);
   // Sign-in configuration is an editor-visible change: compared on version, retried once (M4).
-  return (await updateRowOnce({ repo: deps.repo, key: record, build })) ?? requireOAuthRecord(deps, record.serverId);
+  return (await updateRowOnce({ repo: deps.repo, key: record, build })) ?? requireOAuthRecord({ deps, serverId: record.serverId });
 }
 
 /**

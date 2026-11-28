@@ -144,8 +144,9 @@ export interface McpToolDef<Args extends Record<string, unknown> = Record<string
  * this identical envelope shape one layer up, kept consistent here rather than reinvented.
  */
 function isMcpContentEnvelope(payload: unknown): payload is { content: readonly unknown[]; structuredContent?: unknown } {
-  if (!isRecord(payload)) return false;
-  const content = payload['content'];
+  const checked = { value: payload };
+  if (!isRecord(checked)) return false;
+  const content = checked.value['content'];
   return Array.isArray(content) && content.every(block => isPassthroughContentBlock({ block }));
 }
 
@@ -173,7 +174,7 @@ export function okResult({ payload }: { payload: unknown }): CallToolResult {
   const isError = isErrorPayload({ payload });
   if (isMcpContentEnvelope(payload)) {
     return { content: payload.content as CallToolResult['content'],
-      ...(isRecord(payload.structuredContent) ? { structuredContent: payload.structuredContent } : {}),
+      ...(isRecord({ value: payload.structuredContent }) ? { structuredContent: payload.structuredContent as Record<string, unknown> } : {}),
       ...(isError ? { isError: true } : {}) };
   }
   // Compact on the wire: indentation made nested results ~2.5x larger for the model to read. A view
@@ -262,8 +263,9 @@ async function normalizeCallArguments(
   }
   if (!tool.argumentNormalization?.schemaInput) return { args, notes: [] };
   const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } });
-  if (!isRecord(normalized.input)) throw new Error('normalization must produce one input object');
-  return { args: normalized.input, notes: normalized.notes };
+  const input = { value: normalized.input };
+  if (!isRecord(input)) throw new Error('normalization must produce one input object');
+  return { args: input.value, notes: normalized.notes };
 }
 
 /** Format a refused normalization with the same bounded contract used by schema validation.

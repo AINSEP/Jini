@@ -1,10 +1,10 @@
-import { isRecord, nonEmptyString, safeParseJson, stringifyContent, trimmedNonBlank } from '../../json-event-stream-shared.js';
+import { getRecord, nonEmptyString, safeParseJson, stringifyContent, trimmedNonBlank } from '../../json-event-stream-shared.js';
 import type { JsonObject, StreamEventHandler } from '../../json-event-stream-shared.js';
 
 function emitKimiToolCalls(toolCalls: unknown[], onEvent: StreamEventHandler): void {
   for (const rawCall of toolCalls) {
-    const call = isRecord(rawCall) ? rawCall : {};
-    const fn = isRecord(call.function) ? call.function : {};
+    const call = getRecord({ value: rawCall }) ?? {};
+    const fn = getRecord({ value: call.function }) ?? {};
     const id = trimmedNonBlank({ value: call.id });
     const name = trimmedNonBlank({ value: fn.name });
     if (!id || !name) continue;
@@ -36,8 +36,12 @@ function handleKimiToolResult(obj: JsonObject, onEvent: StreamEventHandler): boo
   return true;
 }
 
-export function handleKimiEvent(obj: unknown, onEvent: StreamEventHandler): boolean {
-  if (!isRecord(obj)) return false;
+export function handleKimiEvent(
+  { obj: value, onEvent }: { obj: unknown; onEvent: StreamEventHandler },
+  _optional: Record<string, never> = {},
+): boolean {
+  const obj = getRecord({ value });
+  if (!obj) return false;
   if (obj.role === 'assistant') return handleKimiAssistant(obj, onEvent);
   if (obj.role === 'tool') return handleKimiToolResult(obj, onEvent);
   return obj.role === 'meta' && obj.type === 'session.resume_hint';

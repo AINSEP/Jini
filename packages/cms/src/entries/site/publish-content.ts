@@ -138,21 +138,8 @@ export const contributeCollectionEntryPublish = (required: {
   ContentRecordNotFoundError: typeof ContentRecordNotFoundError; TaxonomyNotApplicableError: typeof TaxonomyNotApplicableError;
   TermRecordNotFoundError: typeof TermRecordNotFoundError;
 }, _optional: Record<string, never> = {}): PublishContentContributor<EntryBag> => {
-  const { excludedTypes, TERM_SYNC_PERMISSION, ContentRecordNotFoundError, TaxonomyNotApplicableError, TermRecordNotFoundError } = required;
-const ENTRY_PUBLISH_ERRORS = {
-    conflict: [VersionConflictError],
-    blocked: [
-      ForbiddenError,
-      ContentTypeNotFoundError,
-      ContentTypeNotActiveError,
-      EntryFieldValidationError,
-      EntrySlugConflictError,
-      // Term sync, when the destination changed between its pre-check and the assignment.
-      TermRecordNotFoundError,
-      ContentRecordNotFoundError,
-      TaxonomyNotApplicableError,
-    ],
-};
+  const { excludedTypes, TERM_SYNC_PERMISSION } = required;
+  const errors = collectionEntryPublishErrors(required);
 
   return required.createRepoPublishHandler<EntryRow, EntryPublishPorts, EntryBag>({
     entityType: "collection-entry",
@@ -187,6 +174,28 @@ const ENTRY_PUBLISH_ERRORS = {
     references: ({ entity }) => [{ entityType: "content-type", key: String(entity.state.type) }, ...required.collectBodyReferences({ state: entity.state })],
     validate: (required) => validateCollectionEntry({ ...required, excludedTypes }),
     write: (input) => writeCollectionEntry({ ...input, excludedTypes, policy: required }),
-    errors: ENTRY_PUBLISH_ERRORS,
+    errors,
   });
 };
+
+function collectionEntryPublishErrors(
+  { ContentRecordNotFoundError, TaxonomyNotApplicableError, TermRecordNotFoundError }: Pick<
+    Parameters<typeof contributeCollectionEntryPublish>[0],
+    "ContentRecordNotFoundError" | "TaxonomyNotApplicableError" | "TermRecordNotFoundError"
+  >,
+) {
+  return {
+    conflict: [VersionConflictError],
+    blocked: [
+      ForbiddenError,
+      ContentTypeNotFoundError,
+      ContentTypeNotActiveError,
+      EntryFieldValidationError,
+      EntrySlugConflictError,
+      // Term sync, when the destination changed between its pre-check and the assignment.
+      TermRecordNotFoundError,
+      ContentRecordNotFoundError,
+      TaxonomyNotApplicableError,
+    ],
+  };
+}

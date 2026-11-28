@@ -33,7 +33,7 @@ function inlineEmbedRef(node: Record<string, unknown>): InlineEmbedRef | undefin
 }
 
 /** Walks a TipTap-shaped bodyJson tree collecting every `widgetEmbed` node (REQ-21) — same shape `core/entry-refs/extractor.ts` walks, kept separate since this module has no dependency on `core/entry-refs`. */
-export function collectWidgetEmbeds(root: unknown, out: InlineEmbedRef[]): void {
+export function collectWidgetEmbeds({ root, out }: { root: unknown; out: InlineEmbedRef[] }, _optional: Record<string, never> = {}): void {
   // An explicit stack, not recursion: a stored document's nesting depth is attacker/import-controlled
   // and a 5000-deep list overflowed the call stack here (GET /:slug -> 500) before `render.ts`'s own
   // MAX_RENDER_DEPTH placeholder could ever apply. Children are pushed in reverse so the walk stays
@@ -64,7 +64,7 @@ function isRefBasedMediaNode(obj: Record<string, unknown>): obj is Record<string
   return (obj.type === "image" || obj.type === "media") && typeof obj.attrs === "object" && obj.attrs !== null;
 }
 
-export function collectMediaRefAssetIds(root: unknown, out: Set<string>): void {
+export function collectMediaRefAssetIds({ root, out }: { root: unknown; out: Set<string> }, _optional: Record<string, never> = {}): void {
   // Iterative for the same reason as {@link collectWidgetEmbeds} (a 5000-deep post overflowed here).
   forEachDocNode(root, (node) => {
     if (isRefBasedMediaNode(node) && typeof node.attrs.assetId === "string") out.add(node.attrs.assetId);

@@ -1,6 +1,6 @@
 import type { executeCommand } from "../../core/index.js";
 import { trashedAtDestination } from "@jini-ai/cms/publish/content/precheck-reasons";
-import type { createRepoPublishHandler, gatewayDeps } from "@jini-ai/cms/publish/content/repo-handler";
+import type { createRepoPublishHandler, gatewayDeps, RepoPublishTypeConfig } from "@jini-ai/cms/publish/content/repo-handler";
 import type { PublishContentContributor } from "@jini-ai/cms/publish/content/type-registry";
 import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports";
 
@@ -22,17 +22,18 @@ type FormBag = Pick<CmsPublishPorts, "form">;
  * form is found through `isSlugTaken` and refused rather than planned as a create that would collide.
  */
 
-/** Copy form structure through the existing publish factory; recipients remain site-local.
- * @complexity O(schema bytes) time/space per form; existing repo/command I/O only.
- * @overallScore 98 — Minor: the factory's typed state is trusted until existing command validation. */
-
-export const contributeFormPublish = (required: {
+type FormPublishDeps = {
   createRepoPublishHandler: typeof createRepoPublishHandler; gatewayDeps: typeof gatewayDeps;
   tableKey: string; permission: string; executeCommand: typeof executeCommand;
   createFormDefinition(input: { deps: Omit<FormWriteServiceDeps, 'permission' | 'reservedSlugs'> & { outbox?: OutboxPort }; input: Parameters<typeof createFormDefinition>[0]['input'] & { notify?: NotifyConfig } }): ReturnType<typeof createFormDefinition>;
   updateFormDefinition(input: { deps: Omit<FormWriteServiceDeps, 'permission' | 'reservedSlugs'> & { outbox?: OutboxPort }; input: Parameters<typeof updateFormDefinition>[0]['input'] }): ReturnType<typeof updateFormDefinition>;
   setFormDefinitionStatus(input: { deps: Omit<FormWriteServiceDeps, 'permission' | 'reservedSlugs'> & { outbox?: OutboxPort }; input: Parameters<typeof setFormDefinitionStatus>[0]['input'] }): ReturnType<typeof setFormDefinitionStatus>;
-}, _optional = {}): PublishContentContributor<FormBag> => {
+};
+
+/** Copy form structure through the existing publish factory; recipients remain site-local.
+ * @complexity O(schema bytes) time/space per form; existing repo/command I/O only.
+ * @overallScore 98 — Minor: the factory's typed state is trusted until existing command validation. */
+export const contributeFormPublish = (required: FormPublishDeps, _optional = {}): PublishContentContributor<FormBag> => {
   const { executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus } = required;
   return required.createRepoPublishHandler<HtmlFormDefinitionRecord, FormBag["form"], FormBag>({
     entityType: "form",
@@ -62,28 +63,33 @@ export const contributeFormPublish = (required: {
     },
     validate: async ({ ports, workspaceId, entity, existing }) =>
       !existing && (await ports.repo.isSlugTaken({ workspaceId, slug: entity.id })) ? trashedAtDestination({ entityType: "form", id: entity.id }) : null,
-    write: async ({ ports, deps, workspaceId, id, state, existing, principalId }) => {
-      const writeDeps = { ...required.gatewayDeps({ deps, entityType: "form" }), repo: ports.repo, executeCommand };
-      const actor = { id: principalId, kind: "user" as const };
-      const name = state.name as string;
-      const fields = state.fields as FieldDescriptor[];
-      const authoring = { ...(state.mode ? { mode: state.mode as NonNullable<FormAuthoring["mode"]> } : {}),
-        ...(state.mode === "html" && typeof state.html === "string" ? { html: state.html } : {}),
-        ...(state.provider ? { provider: state.provider as NonNullable<FormAuthoring["provider"]> } : {}) };
-      // Recipients stay local even when an older bundle includes a notify value.
-      const notify = existing?.notify;
-      const { definition } = existing
-        ? await updateFormDefinition({ deps: writeDeps, input: { workspaceId, actor, formId: existing.id, patch: { name, fields, ...(notify === undefined ? {} : { notify }), ...authoring } } })
-        : await createFormDefinition({ deps: writeDeps, input: { workspaceId, actor, name, slug: id, fields, ...authoring } });
-      const status = state.status as FormDefinitionStatus;
-      if (definition.status !== status) {
-        await setFormDefinitionStatus({ deps: writeDeps, input: { workspaceId, actor, formId: definition.id, status } });
-      }
-    },
+    write: createFormWriter({ required, executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus }),
     errors: { blocked: [FormFieldValidationError, FormSlugConflictError], conflict: [FormDefinitionNotFoundError] },
   });
 };
 
+function createFormWriter(
+  { required, executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus }: { required: FormPublishDeps } & Pick<FormPublishDeps, "executeCommand" | "createFormDefinition" | "updateFormDefinition" | "setFormDefinitionStatus">,
+): RepoPublishTypeConfig<HtmlFormDefinitionRecord, FormBag["form"], FormBag>["write"] {
+  return async ({ ports, deps, workspaceId, id, state, existing, principalId }): Promise<void> => {
+    const writeDeps = { ...required.gatewayDeps({ deps, entityType: "form" }), repo: ports.repo, executeCommand };
+    const actor = { id: principalId, kind: "user" as const };
+    const name = state.name as string;
+    const fields = state.fields as FieldDescriptor[];
+    const authoring = { ...(state.mode ? { mode: state.mode as NonNullable<FormAuthoring["mode"]> } : {}),
+      ...(state.mode === "html" && typeof state.html === "string" ? { html: state.html } : {}),
+      ...(state.provider ? { provider: state.provider as NonNullable<FormAuthoring["provider"]> } : {}) };
+    // Recipients stay local even when an older bundle includes a notify value.
+    const notify = existing?.notify;
+    const { definition } = existing
+      ? await updateFormDefinition({ deps: writeDeps, input: { workspaceId, actor, formId: existing.id, patch: { name, fields, ...(notify === undefined ? {} : { notify }), ...authoring } } })
+      : await createFormDefinition({ deps: writeDeps, input: { workspaceId, actor, name, slug: id, fields, ...authoring } });
+    const status = state.status as FormDefinitionStatus;
+    if (definition.status !== status) {
+      await setFormDefinitionStatus({ deps: writeDeps, input: { workspaceId, actor, formId: definition.id, status } });
+    }
+  };
+}
 
 /** Canonical defaults make legacy Builder/built-in definitions replace an external destination,
  * rather than accidentally preserving its previous mode/provider through an omitted patch.

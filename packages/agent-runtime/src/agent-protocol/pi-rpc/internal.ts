@@ -20,7 +20,8 @@ export type TokenUsage = {
  * Returns `true` when `value` is a non-null object, narrowing it to
  * `JsonRecord` for safe property access on RPC message payloads.
  */
-export function isRecord(value: unknown): value is JsonRecord {
+export function isRecord(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonRecord } {
+  const { value } = required;
   return typeof value === 'object' && value !== null;
 }
 /**
@@ -40,7 +41,8 @@ export function errorMessage({ err }: { err: unknown }, _optional: Record<string
  * @param err - Any caught value from a try/catch or error callback.
  */
 export function errorCode({ err }: { err: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return isRecord(err) && typeof err.code === 'string' ? err.code : undefined;
+  const record = getRecord({ value: err });
+  return typeof record?.code === 'string' ? record.code : undefined;
 }
 /**
  * Returns `value` cast to `JsonRecord` when it is a non-null object, or
@@ -48,6 +50,6 @@ export function errorCode({ err }: { err: unknown }, _optional: Record<string, n
  *
  * @param value - An arbitrary value from a parsed JSON payload.
  */
-export function getRecord({ value }: { value: unknown }, _optional: Record<string, never> = {}): JsonRecord | undefined {
-  return isRecord(value) ? value : undefined;
+export function getRecord(required: { value: unknown }, _optional: Record<string, never> = {}): JsonRecord | undefined {
+  return isRecord(required) ? required.value : undefined;
 }

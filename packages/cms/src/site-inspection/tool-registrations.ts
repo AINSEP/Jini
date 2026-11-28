@@ -162,6 +162,20 @@ function readSections<N extends string>(input: Record<string, unknown>, vocabula
 /** The live-fetch collaborators a composition supplies; this module binds the URL-space and egress policy. */
 type HostLiveUrlDeps = Omit<FetchLiveUrlDeps, "reservedSegments" | "isEgressRefusal">;
 
+async function fetchLiveUrlTool({ routeDeps, ctx, liveDeps }: {
+  routeDeps: Parameters<typeof buildSiteInspectionRegistrations>[0];
+  ctx: Parameters<ToolHandler>[0];
+  liveDeps: HostLiveUrlDeps | undefined;
+}): Promise<unknown> {
+  const input = requireInputRecord({ input: ctx.input });
+  const path = requireString({ input: input, key: "path" });
+  const options = routeDeps.readPageBodyOptions({ input });
+  if (input.origin !== undefined && typeof input.origin !== "string") throw new ToolInputError({ message: "fetch_live_url: origin must be a known HTTPS origin string." });
+  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.readPermission }, { entityType: "published-page" });
+  if (!liveDeps) throw new ToolInputError({ message: "fetch_live_url: the guarded live HTTP client is not wired on this host." });
+  return routeDeps.fetchLiveUrl({ ...liveDeps, reservedSegments: routeDeps.reservedSegments, isEgressRefusal: routeDeps.isEgressRefusal }, { path, origin: input.origin as string | undefined, ...options });
+}
+
 export function buildSiteInspectionRegistrations(routeDeps: {
   workspaceId: string; authorize: AuthorizeFn; catalog: readonly AgentToolDefinition[]; readPermission: string;
   reservedSegments: FetchPublishedPageDeps["reservedSegments"];
@@ -195,15 +209,7 @@ export function buildSiteInspectionRegistrations(routeDeps: {
           buildSiteCapabilities({ deps: routeDeps.toSiteCapabilitiesDeps(), input: { principalId: ctx.principal.id } }, { sections: readSections(input, SITE_CAPABILITIES_SECTION_NAMES) }) });
     },
 
-    fetch_live_url: async ctx => {
-      const input = requireInputRecord({ input: ctx.input });
-      const path = requireString({ input: input, key: "path" });
-      const options = routeDeps.readPageBodyOptions({ input });
-      if (input.origin !== undefined && typeof input.origin !== "string") throw new ToolInputError({ message: "fetch_live_url: origin must be a known HTTPS origin string." });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: routeDeps.readPermission }, { entityType: "published-page" });
-      if (!liveDeps) throw new ToolInputError({ message: "fetch_live_url: the guarded live HTTP client is not wired on this host." });
-      return routeDeps.fetchLiveUrl({ ...liveDeps, reservedSegments: routeDeps.reservedSegments, isEgressRefusal: routeDeps.isEgressRefusal }, { path, origin: input.origin as string | undefined, ...options });
-    },
+    fetch_live_url: (ctx) => fetchLiveUrlTool({ routeDeps, ctx, liveDeps }),
     fetch_published_page: async (ctx) => {
       const input = requireInputRecord({ input: ctx.input });
       const path = requireString({ input: input, key: "path" });

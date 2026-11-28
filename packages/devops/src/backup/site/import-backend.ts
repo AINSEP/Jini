@@ -281,19 +281,27 @@ async function completeImportOwner<W extends SiteImportWorkspace>({ ctx, input, 
   } });
 }
 
-/** Shared HTTP/tool application service. All effects enter as ports; CMS policy stays here.
- * Pending owner setup stores sanitized bytes privately without creating any site directory.
- * @complexity O(archive bytes + registry history), with one buffered job and four staged payloads.
- */
-export function createSiteImportBackend<W extends SiteImportWorkspace>(required: SiteImportBackendRequired<W>, optional: SiteImportBackendOptional<W> = {}): SiteImportBackend {
-  const ctx = createImportContext({ required, optional });
+function precedesImportCursor({ row, cursor }: { row: SiteImportRecord; cursor: ReturnType<typeof decodeCursor> | undefined }): boolean {
+  return !cursor || Date.parse(row.createdAt) < cursor.createdMs || Date.parse(row.createdAt) === cursor.createdMs && row.importId < cursor.importId;
+}
+
+function legacyImportPage<W extends SiteImportWorkspace>({ ctx, input }: { ctx: ImportBackendContext<W>; input: SiteImportPageInput }): SiteImportPage {
   const { registry } = ctx;
-  // Once indexed history is refused, failing closed is what prevents a second site: every method stops here.
-  const available = () => { const error = required.authority.refusal({}); if (error) throw error; };
-  const backend: SiteImportBackend = {
-    upload: async (input) => { available(); return uploadImportArchive({ ctx, input }); },
-    importBackup: async (input, options = {}) => { available(); return startImportFromSource({ ctx, input, options }); },
-    completeOwner: async (input, options = {}) => { available(); return completeImportOwner({ ctx, input, options }); },
+  // A cursor chooses a position, not a principal.
+  const cursor = input.cursor === undefined ? undefined : decodeCursor({ cursor: input.cursor });
+  const limit = Number.isInteger(input.limit) ? Math.max(1, Math.min(50, input.limit!)) : 50;
+  const rows = registry.list({ principalId: input.principalId }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.importId < b.importId ? 1 : a.importId > b.importId ? -1 : 0))
+    .filter(row => precedesImportCursor({ row, cursor }));
+  const imports = rows.slice(0, limit).map(ctx.view);
+  const last = rows[limit - 1];
+  return { imports, ...(rows.length > limit && last ? { nextCursor: encodeCursor({ createdMs: Date.parse(last.createdAt), importId: last.importId }) } : {}) };
+}
+
+function createImportHistoryReads<W extends SiteImportWorkspace>({ ctx, available }: {
+  ctx: ImportBackendContext<W>; available: () => void;
+}): Pick<SiteImportBackend, "list" | "listPage" | "get"> {
+  const { registry } = ctx;
+  return {
     async list(input) {
       available();
       const indexed = registry.history?.read({ run: (session, _optional = {}) => {
@@ -313,14 +321,7 @@ export function createSiteImportBackend<W extends SiteImportWorkspace>(required:
       if (indexed) return indexed;
       return ctx.exclusive({ run: async () => {
         registry.expire({});
-        // A cursor chooses a position, not a principal.
-        const cursor = input.cursor === undefined ? undefined : decodeCursor({ cursor: input.cursor });
-        const limit = Number.isInteger(input.limit) ? Math.max(1, Math.min(50, input.limit!)) : 50;
-        const rows = registry.list({ principalId: input.principalId }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.importId < b.importId ? 1 : a.importId > b.importId ? -1 : 0))
-          .filter(row => !cursor || Date.parse(row.createdAt) < cursor.createdMs || Date.parse(row.createdAt) === cursor.createdMs && row.importId < cursor.importId);
-        const imports = rows.slice(0, limit).map(ctx.view);
-        const last = rows[limit - 1];
-        return { imports, ...(rows.length > limit && last ? { nextCursor: encodeCursor({ createdMs: Date.parse(last.createdAt), importId: last.importId }) } : {}) };
+        return legacyImportPage({ ctx, input });
       } });
     },
     get(input) {
@@ -333,6 +334,23 @@ export function createSiteImportBackend<W extends SiteImportWorkspace>(required:
       } });
       return ctx.view(row);
     },
+  };
+}
+
+/** Shared HTTP/tool application service. All effects enter as ports; CMS policy stays here.
+ * Pending owner setup stores sanitized bytes privately without creating any site directory.
+ * @complexity O(archive bytes + registry history), with one buffered job and four staged payloads.
+ */
+export function createSiteImportBackend<W extends SiteImportWorkspace>(required: SiteImportBackendRequired<W>, optional: SiteImportBackendOptional<W> = {}): SiteImportBackend {
+  const ctx = createImportContext({ required, optional });
+  const { registry } = ctx;
+  // Once indexed history is refused, failing closed is what prevents a second site: every method stops here.
+  const available = () => { const error = required.authority.refusal({}); if (error) throw error; };
+  const backend: SiteImportBackend = {
+    upload: async (input) => { available(); return uploadImportArchive({ ctx, input }); },
+    importBackup: async (input, options = {}) => { available(); return startImportFromSource({ ctx, input, options }); },
+    completeOwner: async (input, options = {}) => { available(); return completeImportOwner({ ctx, input, options }); },
+    ...createImportHistoryReads({ ctx, available }),
     async tidy() {
       available();
       await ctx.exclusive({ run: async () => {

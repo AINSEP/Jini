@@ -147,10 +147,10 @@ function validateUpdatePostInput(
   // to send. `resolveUpdateBodyFields` ignores `input.bodyJson` on that branch anyway; this check
   // is what lets a caller legitimately omit it rather than inventing a dummy document to get past
   // a validation that does not apply to its content type.
-  if (existing.bodyFormat !== "html" && !isJsonObject(input.bodyJson)) {
+  if (existing.bodyFormat !== "html" && !isJsonObject({ value: input.bodyJson })) {
     throw new PostValidationError("bodyJson must be a JSON object");
   }
-  if (!isValidPostStatus(input.status)) {
+  if (!isValidPostStatus({ status: input.status })) {
     throw new PostValidationError("status must be 'draft' or 'published'");
   }
 

@@ -193,6 +193,80 @@ function throwIfUploadFailed({ firstError, signal }: { firstError: unknown; sign
   }
 }
 
+async function uploadOneAttachment({ file, batchId, signal, send, endpoint }: {
+  file: File; batchId: string; signal: AbortSignal; send: typeof globalThis.fetch; endpoint: string;
+}): Promise<ChatAttachment> {
+  const query = new URLSearchParams({ batch: batchId, name: file.name });
+  const response = await send(`${endpoint}?${query}`, {
+    method: 'POST',
+    // Fixed, not `file.type` — see this module's doc.
+    headers: { 'content-type': 'application/octet-stream' },
+    body: file,
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(await messageForFailedUpload(response, `Could not attach ${file.name}`));
+  }
+  const body = (await response.json()) as UploadResponse;
+  if (!body.attachment) {
+    throw new Error(`The daemon did not return an attachment for ${file.name}`);
+  }
+  return body.attachment;
+}
+
+async function deletePartialAttachments({ batchId, attachments, send, endpoint }: {
+  batchId: string; attachments: readonly ChatAttachment[]; send: typeof globalThis.fetch; endpoint: string;
+}): Promise<void> {
+  if (attachments.length === 0) return;
+  try {
+    // QUICK, not the upload's own composed timeout: this has no
+    // caller-supplied signal to compose with and no large body — it is a small best-effort JSON
+    // DELETE, and an unprotected `fetch` here would hang `uploadAttachments`'s rejection (the
+    // `await` below) on a stalled daemon instead of surfacing `firstError` promptly.
+    await send(
+      endpoint,
+      {
+        method: 'DELETE',
+        signal: AbortSignal.timeout(15_000),
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ batchId, paths: attachments.map((attachment) => attachment.path) }),
+      },
+    );
+  } catch {
+    // Best effort by design: the daemon expires unclaimed uploads on its own, so a failed cleanup
+    // costs disk until the TTL rather than leaking indefinitely. Never worth failing the turn for.
+  }
+}
+
+function reserveAttachmentBatch({ files, requestedBatch, quota, batchUsage, now, newBatchId }: {
+  files: File[]; requestedBatch: ChatPaneAttachmentUploadOptions | undefined; quota: UploadQuota;
+  batchUsage: Map<string, BatchUsage>; now: number; newBatchId: () => string;
+}): { batchId: string; current: BatchUsage } {
+  pruneBatchUsage(batchUsage, now);
+  const batchId = requestedBatch?.batchId ?? newBatchId();
+  const incomingBytes = files.reduce((total, file) => total + file.size, 0);
+  const current = batchUsage.get(batchId) ?? { count: 0, bytes: 0, touchedAt: now };
+  assertWithinQuota({ files, current, incomingBytes, quota });
+
+  // Reserved up front and rolled back on failure, so two overlapping calls for the same turn
+  // cannot each see the same free headroom.
+  batchUsage.set(batchId, {
+    count: current.count + files.length,
+    bytes: current.bytes + incomingBytes,
+    touchedAt: now,
+  });
+  return { batchId, current };
+}
+
+function resolveUploadQuota({ options }: { options: CreateDaemonAttachmentUploaderOptions }): UploadQuota {
+  return {
+    maxAttachmentBytes: options.maxAttachmentBytes ?? DEFAULTS.maxAttachmentBytes,
+    maxAttachmentBytesFor: options.maxAttachmentBytesFor,
+    maxAttachmentCount: options.maxAttachmentCount ?? DEFAULTS.maxAttachmentCount,
+    maxBatchBytes: options.maxBatchBytes ?? DEFAULTS.maxBatchBytes,
+  };
+}
+
 /**
  * Builds a `ChatPaneProps['uploadAttachments']` bound to one daemon.
  *
@@ -201,12 +275,7 @@ function throwIfUploadFailed({ firstError, signal }: { firstError: unknown; sign
  */
 export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: string; fetch?: typeof globalThis.fetch }, options: CreateDaemonAttachmentUploaderOptions = {}
 ): NonNullable<ChatPaneProps['uploadAttachments']> {
-  const quota: UploadQuota = {
-    maxAttachmentBytes: options.maxAttachmentBytes ?? DEFAULTS.maxAttachmentBytes,
-    maxAttachmentBytesFor: options.maxAttachmentBytesFor,
-    maxAttachmentCount: options.maxAttachmentCount ?? DEFAULTS.maxAttachmentCount,
-    maxBatchBytes: options.maxBatchBytes ?? DEFAULTS.maxBatchBytes,
-  };
+  const quota = resolveUploadQuota({ options });
   const timeoutMs = options.timeoutMs ?? DEFAULTS.timeoutMs;
   const concurrency = options.concurrency ?? DEFAULTS.concurrency;
   const endpoint = `${baseUrl.replace(/\/$/u, '')}/api/attachments`;
@@ -215,68 +284,13 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: st
   // Per-uploader, not module-level: two panes pointed at two daemons must not share a quota.
   const batchUsage = new Map<string, BatchUsage>();
 
-  async function uploadOne(file: File, batchId: string, signal: AbortSignal): Promise<ChatAttachment> {
-    const query = new URLSearchParams({ batch: batchId, name: file.name });
-    const response = await send(`${endpoint}?${query}`, {
-      method: 'POST',
-      // Fixed, not `file.type` — see this module's doc.
-      headers: { 'content-type': 'application/octet-stream' },
-      body: file,
-      signal,
-    });
-    if (!response.ok) {
-      throw new Error(await messageForFailedUpload(response, `Could not attach ${file.name}`));
-    }
-    const body = (await response.json()) as UploadResponse;
-    if (!body.attachment) {
-      throw new Error(`The daemon did not return an attachment for ${file.name}`);
-    }
-    return body.attachment;
-  }
-
-  async function deletePartialUpload(
-    batchId: string,
-    attachments: readonly ChatAttachment[],
-  ): Promise<void> {
-    if (attachments.length === 0) return;
-    try {
-      // QUICK, not `uploadOne`'s own composed timeout: unlike the upload itself, this has no
-      // caller-supplied signal to compose with and no large body — it is a small best-effort JSON
-      // DELETE, and an unprotected `fetch` here would hang `uploadAttachments`'s rejection (the
-      // `await` below) on a stalled daemon instead of surfacing `firstError` promptly.
-      await send(
-        endpoint,
-        {
-          method: 'DELETE',
-          signal: AbortSignal.timeout(15_000),
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ batchId, paths: attachments.map((attachment) => attachment.path) }),
-        },
-      );
-    } catch {
-      // Best effort by design: the daemon expires unclaimed uploads on its own, so a failed cleanup
-      // costs disk until the TTL rather than leaking indefinitely. Never worth failing the turn for.
-    }
-  }
-
   return async function uploadAttachments(
     files: File[],
     uploadOptions?: ChatPaneAttachmentUploadOptions,
   ): Promise<ChatAttachment[]> {
     if (files.length === 0) return [];
-    const now = Date.now();
-    pruneBatchUsage(batchUsage, now);
-    const batchId = uploadOptions?.batchId ?? crypto.randomUUID();
-    const incomingBytes = files.reduce((total, file) => total + file.size, 0);
-    const current = batchUsage.get(batchId) ?? { count: 0, bytes: 0, touchedAt: now };
-    assertWithinQuota({ files, current, incomingBytes, quota });
-
-    // Reserved up front and rolled back on failure, so two overlapping calls for the same turn
-    // cannot each see the same free headroom.
-    batchUsage.set(batchId, {
-      count: current.count + files.length,
-      bytes: current.bytes + incomingBytes,
-      touchedAt: now,
+    const { batchId, current } = reserveAttachmentBatch({
+      files, requestedBatch: uploadOptions, quota, batchUsage, now: Date.now(), newBatchId: () => crypto.randomUUID(),
     });
     const controller = new AbortController();
     const unlinkParentAbort = linkParentAbort({ controller, parent: uploadOptions?.signal });
@@ -299,7 +313,7 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: st
         concurrency,
         controller,
         uploaded,
-        uploadOne: (file) => uploadOne(file, batchId, controller.signal),
+        uploadOne: (file) => uploadOneAttachment({ file, batchId, signal: controller.signal, send, endpoint }),
       });
       throwIfUploadFailed({ firstError, signal: controller.signal });
       succeeded = true;
@@ -312,7 +326,7 @@ export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: st
     if (succeeded) return settled();
     // Roll the reservation back only after the daemon-side files are gone, so a retry of this turn
     // starts from a clean slate on both sides.
-    await deletePartialUpload(batchId, settled());
+    await deletePartialAttachments({ batchId, attachments: settled(), send, endpoint });
     batchUsage.set(batchId, current);
     throw failure;
   };

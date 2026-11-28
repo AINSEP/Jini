@@ -13,23 +13,23 @@ import type { DirectionCard, FormOption, FormQuestion, QuestionType } from './ty
 import { formOptionValueForLabel } from './format.js';
 
 /** `raw` viewed as a record of fields, or `null` when it isn't an object at all. */
-export function asRecord(raw: unknown): Record<string, unknown> | null {
+export function asRecord({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | null {
   return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
 }
 
 /** `raw` when it is a string, else `undefined`. */
-export function stringOrUndefined(raw: unknown): string | undefined {
+export function stringOrUndefined({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): string | undefined {
   return typeof raw === 'string' ? raw : undefined;
 }
 
 /** `raw` when it is a non-empty string, else `undefined`. */
-export function nonEmptyString(raw: unknown): string | undefined {
-  return stringOrUndefined(raw) || undefined;
+export function nonEmptyString({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): string | undefined {
+  return stringOrUndefined({ raw }) || undefined;
 }
 
 /** `raw` trimmed when it is a string with visible content, else `undefined`. */
 function trimmedNonBlank(raw: unknown): string | undefined {
-  return nonEmptyString(stringOrUndefined(raw)?.trim());
+  return nonEmptyString({ raw: stringOrUndefined({ raw })?.trim() });
 }
 
 /** The string entries of `raw` when it is an array, else an empty list. */
@@ -51,7 +51,7 @@ export function omitUndefined<T extends Record<string, unknown>>(obj: T): OmitUn
 }
 
 export function mapRawQuestion({ q, index }: { q: unknown; index: number }): FormQuestion | null {
-  const qo = asRecord(q);
+  const qo = asRecord({ raw: q });
   if (!qo) return null;
   const id = trimmedNonBlank(qo.id) ?? `q${index + 1}`;
   const type = normalizeType(qo.type);
@@ -59,23 +59,23 @@ export function mapRawQuestion({ q, index }: { q: unknown; index: number }): For
   const isFile = type === 'file';
   return omitUndefined({
     id,
-    name: stringOrUndefined(qo.name),
-    label: stringOrUndefined(qo.label) ?? id,
+    name: stringOrUndefined({ raw: qo.name }),
+    label: stringOrUndefined({ raw: qo.label }) ?? id,
     type,
     options,
-    placeholder: nonEmptyString(qo.placeholder),
-    help: nonEmptyString(qo.help),
+    placeholder: nonEmptyString({ raw: qo.placeholder }),
+    help: nonEmptyString({ raw: qo.help }),
     required: qo.required === true || undefined,
     defaultValue: parseDefaultValue(qo, options),
     maxSelections: type === 'checkbox' ? positiveInteger(qo.maxSelections) : undefined,
     allowCustom: parseAllowCustom(qo),
-    customLabel: nonEmptyString(qo.customLabel),
-    customPlaceholder: nonEmptyString(qo.customPlaceholder),
+    customLabel: nonEmptyString({ raw: qo.customLabel }),
+    customPlaceholder: nonEmptyString({ raw: qo.customPlaceholder }),
     min: parseNumberAttr(qo.min),
     max: parseNumberAttr(qo.max),
     step: parseNumberAttr(qo.step),
     multiple: (isFile && qo.multiple === true) || undefined,
-    accept: isFile ? nonEmptyString(qo.accept) : undefined,
+    accept: isFile ? nonEmptyString({ raw: qo.accept }) : undefined,
     cards: parseDirectionCards(qo.cards),
   });
 }
@@ -136,7 +136,7 @@ function parseOption(raw: unknown): FormOption | null {
     const label = trimmedNonBlank(raw);
     return label ? { label, value: label } : null;
   }
-  const obj = asRecord(raw) ?? {};
+  const obj = asRecord({ raw }) ?? {};
   const label = trimmedNonBlank(obj.label);
   if (!label) return null;
   return omitUndefined({ label, value: trimmedNonBlank(obj.value) ?? label, description: trimmedNonBlank(obj.description) });
@@ -155,7 +155,7 @@ function parseDefaultValue(
 
 function scalarString(raw: unknown): string | undefined {
   if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
-  return stringOrUndefined(raw);
+  return stringOrUndefined({ raw });
 }
 
 /** `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`. */
@@ -193,21 +193,21 @@ export function isRenderableColor({ value }: { value: string }): boolean {
 
 function parseDirectionCards(raw: unknown): DirectionCard[] | undefined {
   if (!Array.isArray(raw)) return undefined;
-  const out = raw.flatMap((entry: unknown) => parseDirectionCard(asRecord(entry) ?? {}) ?? []);
+  const out = raw.flatMap((entry: unknown) => parseDirectionCard(asRecord({ raw: entry }) ?? {}) ?? []);
   return out.length > 0 ? out : undefined;
 }
 
 function parseDirectionCard(e: Record<string, unknown>): DirectionCard | null {
   const id = trimmedNonBlank(e.id);
-  const label = stringOrUndefined(e.label);
+  const label = stringOrUndefined({ raw: e.label });
   if (id === undefined || label === undefined) return null;
   return {
     id,
     label,
-    mood: stringOrUndefined(e.mood) ?? '',
+    mood: stringOrUndefined({ raw: e.mood }) ?? '',
     references: stringsOnly(e.references).slice(0, 6),
     palette: stringsOnly(e.palette).filter((value) => isRenderableColor({ value })).slice(0, 8),
-    displayFont: stringOrUndefined(e.displayFont) ?? 'Georgia, serif',
-    bodyFont: stringOrUndefined(e.bodyFont) ?? '-apple-system, system-ui, sans-serif',
+    displayFont: stringOrUndefined({ raw: e.displayFont }) ?? 'Georgia, serif',
+    bodyFont: stringOrUndefined({ raw: e.bodyFont }) ?? '-apple-system, system-ui, sans-serif',
   };
 }

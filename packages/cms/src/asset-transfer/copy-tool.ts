@@ -126,19 +126,19 @@ async function prepare<Theme extends AssetTheme>({ deps, ctx }: { deps: FilesCop
   if (!Array.isArray(input.sources) || !input.sources.length || input.sources.length > FILES_COPY_LIMITS.maxFiles) throw new ToolInputError({ message: "sources must list 1..50 entries" });
   const { destination, prefix } = await requireCopyDestination({ deps, ctx, input: input.destination });
   const maxFileBytes = destination.kind === "library" ? deps.documents.maxBytes : destination.kind === "media" && input.sources.length === 1 ? deps.mediaVideoMaxBytes : FILES_COPY_LIMITS.maxFileBytes;
-  let policy: OverwritePolicy;
-  switch (input.overwrite ?? "skip") {
-    case "skip": policy = "skip"; break;
-    case "overwrite": policy = "overwrite"; break;
-    case "rename": policy = "rename"; break;
-    default: throw new ToolInputError({ message: "overwrite must be skip, overwrite or rename" });
-  }
+  const policy = readOverwritePolicy({ overwrite: input.overwrite });
   const files: AssetFile<Buffer>[] = [];
   for (const raw of input.sources) {
     const group = await readGroup({ deps, ctx, raw, kind: destination.kind, maxFileBytes });
     appendFiles({ files, group, prefix }, { maxFileBytes });
   }
   return prepareAssetWrites({ deps: deps.destination, destination, files: destination.kind === "library" ? await prepareLibraryFiles({ deps, files }) : files, policy });
+}
+
+function readOverwritePolicy({ overwrite }: { overwrite: unknown }): OverwritePolicy {
+  const policy = overwrite ?? "skip";
+  if (policy === "skip" || policy === "overwrite" || policy === "rename") return policy;
+  throw new ToolInputError({ message: "overwrite must be skip, overwrite or rename" });
 }
 
 /** Preflight every document before saving any; Jini owns type/signature/archive and size guards.
@@ -171,10 +171,15 @@ async function readGroup<Theme extends AssetTheme>({ deps, ctx, raw, kind, maxFi
   const files = source.root === "url"
     ? [await readUrl({ deps, source, media: kind === "media", maxBytes: maxFileBytes })]
     : await readLocal({ deps, ctx, source, maxBytes: readLimit });
-  if (kind === "media" && files.some(file => file.bytes.length > FILES_COPY_LIMITS.maxFileBytes && !deps.destination.media.validateBytes({ source: file.path, bytes: file.bytes, bytesTruncated: false }, {}).startsWith("video/"))) {
+  if (kind === "media") requireMediaCopySizes({ deps, files });
+  return files;
+}
+
+/** Media can exceed the ordinary per-file cap only if its validated type is video. */
+function requireMediaCopySizes<Theme extends AssetTheme>({ deps, files }: { deps: FilesCopyToolDeps<Theme>; files: AssetFile<Buffer>[] }): void {
+  if (files.some(file => file.bytes.length > FILES_COPY_LIMITS.maxFileBytes && !deps.destination.media.validateBytes({ source: file.path, bytes: file.bytes, bytesTruncated: false }, {}).startsWith("video/"))) {
     throw new ToolInputError({ message: "Copy exceeds the byte cap for non-video assets" });
   }
-  return files;
 }
 
 /** Aggregate caps count all sources together; failure occurs before destination persistence. */

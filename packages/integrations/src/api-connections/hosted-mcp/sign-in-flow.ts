@@ -14,13 +14,19 @@ export const CLIENT_REJECTED_PROVIDER_CODES: readonly string[] = ["invalid_clien
 /** The binding key an authorization `state` is issued against. Workspace-scoped so a state minted in
  *  one workspace cannot be redeemed in another, and server-scoped so it cannot be redeemed against a
  *  different connection in the same workspace. */
-export function ownerKeyOf(workspaceId: UUID, serverId: string): string {
+export function ownerKeyOf(
+  { workspaceId, serverId }: { workspaceId: UUID; serverId: string },
+  _optional: Record<string, never> = {},
+): string {
   return `${workspaceId}:${serverId}`;
 }
 
 /** EXTRACT-S5 H3 (moved under `exactOptionalPropertyTypes`): an absent audience is omitted instead of passed as
  *  `undefined`; the OAuth operations treat both the same (`input.resource === undefined`). No I/O. */
-export function resourceOption(resource: string | undefined): { resource?: string } {
+export function resourceOption(
+  { resource }: { resource: string | undefined },
+  _optional: Record<string, never> = {},
+): { resource?: string } {
   return resource === undefined ? {} : { resource };
 }
 
@@ -28,10 +34,10 @@ export function resourceOption(resource: string | undefined): { resource?: strin
 export async function beginDeviceCodeConnect({ deps, record, provider, client, scopes, resource }: { deps: ExternalMcpOAuthServiceDeps; record: ExternalMcpServerRecord; provider: OAuthProviderDescriptor; client: OAuthClient; scopes: string[]; resource: string | undefined }): Promise<ExternalMcpConnectStart> {
   const authorization = await deps.ports.withCopy({ call: () => deps.ports.flow.beginDeviceAuthorization(
     { ...deps.httpPorts, provider, clock: deps.clock, client },
-    { scopes, ...resourceOption(resource), timeoutMs: CONNECT_TIMEOUT_MS },
+    { scopes, ...resourceOption({ resource }), timeoutMs: CONNECT_TIMEOUT_MS },
   ) });
   await deps.devices.put(record.serverId, authorization);
-  await setOAuthStatus(deps, record.serverId, "pending");
+  await setOAuthStatus({ deps, serverId: record.serverId, status: "pending" });
   const { userCode, verificationUri, verificationUriComplete, expiresAt, intervalSeconds } = authorization;
   return { kind: "device_code", userCode, verificationUri, verificationUriComplete, expiresAt, intervalSeconds };
 }

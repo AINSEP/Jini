@@ -39,7 +39,7 @@ import { buildDomainRegistrations, indexCatalogById, requireInputRecord, require
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
 import { mediaAgentToolCatalog } from "./agent-tools.js";
 import { buildConvertVideoRegistrations, type VideoConversionToolOptions } from "./convert-video-tool.js";
-import { MediaValidationError, rollbackUploadedMedia, trashMedia, updateMediaMetadata, uploadMedia } from "./media-service.js";
+import { MediaValidationError, rollbackUploadedMedia, trashMedia, updateMediaMetadata, uploadMedia, type UploadMediaInput } from "./media-service.js";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
 import { MediaNotFoundError, type MediaRecord } from "./types.js";
 
@@ -271,6 +271,22 @@ function mediaListHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler
   };
 }
 
+function mediaUploadInput({ routeDeps, input, bytes, ctx }: {
+  routeDeps: MediaToolDeps; input: Record<string, unknown>; bytes: Uint8Array; ctx: Parameters<ToolHandler>[0];
+}): UploadMediaInput {
+  return {
+    workspaceId: routeDeps.workspaceId,
+    bytes,
+    filename: requireString({ input, key: "filename" }),
+    contentType: requireString({ input, key: "contentType" }),
+    alt: typeof input.alt === "string" ? input.alt : undefined,
+    caption: typeof input.caption === "string" ? input.caption : undefined,
+    description: typeof input.description === "string" ? input.description : undefined,
+    credit: typeof input.credit === "string" ? input.credit : undefined,
+    createdByPrincipal: ctx.principal.id,
+  };
+}
+
 function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
   const mediaWriteDeps = () => ({
     createHash: routeDeps.createHash,
@@ -293,17 +309,7 @@ function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandl
         const bytes = new Uint8Array(Buffer.from(requireString({ input, key: "dataBase64" }), "base64"));
         const { media } = await uploadMedia({
           deps: mediaWriteDeps(),
-          input: {
-            workspaceId: routeDeps.workspaceId,
-            bytes,
-            filename: requireString({ input, key: "filename" }),
-            contentType: requireString({ input, key: "contentType" }),
-            alt: typeof input.alt === "string" ? input.alt : undefined,
-            caption: typeof input.caption === "string" ? input.caption : undefined,
-            description: typeof input.description === "string" ? input.description : undefined,
-            credit: typeof input.credit === "string" ? input.credit : undefined,
-            createdByPrincipal: ctx.principal.id,
-          },
+          input: mediaUploadInput({ routeDeps, input, bytes, ctx }),
         }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes });
         if (routeDeps.recordUploadContentType) {
           try {

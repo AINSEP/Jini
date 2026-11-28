@@ -2,7 +2,10 @@ import { accessSync, closeSync, constants, openSync, readdirSync, readSync, real
 import path from 'node:path';
 import type { AgentLaunchResolution } from '@jini-ai/core/contracts/agents';
 
-export function resolveCodexLaunch(selectedPath: string, childPathPrepend: string[]): Pick<AgentLaunchResolution, 'launchPath' | 'launchKind' | 'childPathPrepend' | 'diagnostic'> {
+export function resolveCodexLaunch(
+  { selectedPath, childPathPrepend }: { selectedPath: string; childPathPrepend: string[] },
+  _optional: Record<string, never> = {},
+): Pick<AgentLaunchResolution, 'launchPath' | 'launchKind' | 'childPathPrepend' | 'diagnostic'> {
   const native = tryResolveCodexNativeBinary(selectedPath);
   return {
     launchPath: native.path ?? selectedPath,

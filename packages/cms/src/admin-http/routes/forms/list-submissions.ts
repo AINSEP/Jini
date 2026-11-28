@@ -51,7 +51,7 @@ function parseSubmissionsQuery(query: { limit: unknown; cursor: unknown }): Pars
 export const formsListSubmissionsRoute = defineJsonRoute<FormsListSubmissionsInput, ReturnType<typeof toAdminFormSubmissionListResponse>, FormsListSubmissionsRouteDeps, FormsRoutePrincipal>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId/submissions",
-  parse: (raw) => ok({ value: { formId: routeParam(raw.params, "formId"), limit: raw.query.limit, cursor: raw.query.cursor } }),
+  parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }), limit: raw.query.limit, cursor: raw.query.cursor } }),
   handle: async ({ input, deps, authorize }) => {
     const { formId } = input;
     await authorizeForms({ authorize, permission: "admin.forms.submissions.read", entityType: "form_submission" });

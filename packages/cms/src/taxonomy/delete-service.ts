@@ -129,7 +129,7 @@ export async function deleteTerm(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   return deps.transaction({
     fn: async () => {
@@ -218,7 +218,7 @@ export async function deleteTaxonomy(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   return deps.transaction({
     fn: async () => {

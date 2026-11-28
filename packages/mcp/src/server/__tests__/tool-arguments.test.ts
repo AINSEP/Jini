@@ -54,7 +54,7 @@ describe('normalizeToolArguments', () => {
 
 describe('isRecord', () => {
   it.each([[{}, true], [[], false], [null, false], ['x', false]])('classifies %j as %s', (value, expected) => {
-    expect(isRecord(value)).toBe(expected);
+    expect(isRecord({ value })).toBe(expected);
   });
 });
 

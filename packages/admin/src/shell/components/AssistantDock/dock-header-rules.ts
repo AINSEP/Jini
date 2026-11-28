@@ -141,19 +141,7 @@ export function dockSettingsMenuSections(
     off: t("Stop the assistant from loading plugins automatically. You can still choose a plugin yourself when you want it."),
   };
   const sections: DockSettingsMenuSection[] = [
-    {
-      key: "tool-calls",
-      label: t("Tool calls"),
-      description: t("How tool calls appear in the chat."),
-      items: toolCallOptions.map((option) => ({
-        key: `tool-calls-${option.value}`,
-        label: t(option.label),
-        role: "menuitemradio",
-        checked: preferences.toolCalls === option.value,
-        tooltip: toolCallTooltips[option.value],
-        onSelect: () => update({ toolCalls: option.value }),
-      })),
-    },
+    toolCallsSection({ t, toolCallOptions, preferences, update, toolCallTooltips }),
     {
       key: "transcript",
       items: [
@@ -181,6 +169,28 @@ export function dockSettingsMenuSections(
   ];
   // Every section passes through `groupOptionTooltips`, so a radio group added above gets one tip.
   return sections.map(groupOptionTooltips);
+}
+
+function toolCallsSection({ t, toolCallOptions, preferences, update, toolCallTooltips }: {
+  t: (key: string) => string;
+  toolCallOptions: DockToolCallOptions;
+  preferences: DockChatDisplay["preferences"];
+  update: DockChatDisplay["update"];
+  toolCallTooltips: Record<DockToolCallOptions[number]["value"], string>;
+}): DockSettingsMenuSection {
+  return {
+    key: "tool-calls",
+    label: t("Tool calls"),
+    description: t("How tool calls appear in the chat."),
+    items: toolCallOptions.map((option) => ({
+      key: `tool-calls-${option.value}`,
+      label: t(option.label),
+      role: "menuitemradio",
+      checked: preferences.toolCalls === option.value,
+      tooltip: toolCallTooltips[option.value],
+      onSelect: () => update({ toolCalls: option.value }),
+    })),
+  };
 }
 
 /** Runtime preferences and their saver, plus which switches the selected runtime supports. */

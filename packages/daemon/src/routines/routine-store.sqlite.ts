@@ -52,12 +52,7 @@ function encodeRunsCursor(last: DurableRoutineRun): string {
   return Buffer.from(JSON.stringify({ s: last.startedAt, i: last.id })).toString('base64url');
 }
 
-export function createSqliteRoutineStore(
-  { db, scope }: { db: SqliteDb; scope: string },
-  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100 }:
-  { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number } = {},
-): { store: RoutineStore; persistence: RoutineDurablePersistence } {
-  assertMigrationHistory(db, schemaSetup);
+function prepareRoutineReaders({ db, scope }: { db: SqliteDb; scope: string }) {
   const rows = db.prepare<[string], Omit<DurableRoutine, 'schedule' | 'target' | 'context' | 'enabled'> &
     { schedule: string; target: string; context: string; enabled: number }>(`SELECT id,name,prompt,schedule,target,
       skill_id AS skillId,agent_id AS agentId,model,context,creator_id AS creatorId,enabled,next_run_at AS nextRunAt,
@@ -68,6 +63,14 @@ export function createSqliteRoutineStore(
     agent_id AS agentId,model,started_at AS startedAt,completed_at AS completedAt,summary,error,error_code AS errorCode,
     approval_state AS approvalState,approval_ref AS approvalRef,approval_since AS approvalSince
     FROM jini_routine_runs WHERE scope=? AND routine_id=? ORDER BY started_at DESC,id DESC`);
+  const listRuns = (routineId: string): DurableRoutineRun[] => runRows.all(scope, routineId).map((r) => ({ ...r, catchUp: Boolean(r.catchUp) }));
+  const list = (): DurableRoutine[] => rows.all(scope).map((r) => ({ ...r, schedule: JSON.parse(r.schedule),
+    target: JSON.parse(r.target), context: JSON.parse(r.context), enabled: Boolean(r.enabled),
+    lastRun: summarizeLastRun({ run: listRuns(r.id)[0] ?? null }) }));
+  return { list, listRuns };
+}
+
+function prepareRunStatements({ db, scope, historyLimit }: { db: SqliteDb; scope: string; historyLimit: number }) {
   const lease = db.prepare<[string, string, number], { holder_id: string }>(
     'SELECT holder_id FROM jini_routine_leases WHERE scope=? AND holder_id=? AND expires_at>?');
   const insert = db.prepare(`INSERT INTO jini_routine_runs (scope,id,routine_id,trigger,status,catch_up,slot_at,holder_id,
@@ -87,10 +90,14 @@ export function createSqliteRoutineStore(
       run.approvalState ?? 'none', run.approvalRef ?? null, run.approvalSince ?? null);
     prune.run(scope, run.routineId, scope, run.routineId, historyLimit);
   };
-  const listRuns = (routineId: string): DurableRoutineRun[] => runRows.all(scope, routineId).map((r) => ({ ...r, catchUp: Boolean(r.catchUp) }));
-  const list = (): DurableRoutine[] => rows.all(scope).map((r) => ({ ...r, schedule: JSON.parse(r.schedule),
-    target: JSON.parse(r.target), context: JSON.parse(r.context), enabled: Boolean(r.enabled),
-    lastRun: summarizeLastRun({ run: listRuns(r.id)[0] ?? null }) }));
+  return { lease, advance, active, duplicate, prune, insertRun };
+}
+
+type RoutineReaders = ReturnType<typeof prepareRoutineReaders>;
+type RunStatements = ReturnType<typeof prepareRunStatements>;
+
+function prepareDueSlotClaim({ db, scope, list, statements }: { db: SqliteDb; scope: string; list: RoutineReaders['list']; statements: RunStatements }) {
+  const { lease, advance, active, duplicate, insertRun } = statements;
   const slotRejection = (routine: DurableRoutine | undefined, input: Parameters<RoutineDurablePersistence['claimDueSlot']>[0]): 'gone' | 'disabled' | 'slot-moved' | null => {
     if (!routine) return 'gone';
     if (!routine.enabled) return 'disabled';
@@ -107,6 +114,10 @@ export function createSqliteRoutineStore(
     insertRun(input.run);
     return { claimed: true };
   });
+  return claimDueSlot;
+}
+
+function prepareRoutineUpdate({ db, scope, list, now }: { db: SqliteDb; scope: string; list: RoutineReaders['list']; now: () => number }) {
   const update = db.transaction(({ id, patch }: { id: string; patch: RoutineUpdateInput }, { expectedRevision }: { expectedRevision?: number }) => {
     const row = list().find((r) => r.id === id);
     if (!row) return null;
@@ -121,9 +132,14 @@ export function createSqliteRoutineStore(
       pick(patch.model, row.model), JSON.stringify(patch.context ?? row.context), Number(enabled), next, now(), scope, id);
     return list().find((r) => r.id === id)!;
   });
-  const store: RoutineStore = {
-    async list(_required = {}, _optional = {}) { return list(); },
-    async get({ id }, _optional = {}) { return list().find((r) => r.id === id) ?? null; },
+  return update;
+}
+
+function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
+  db: SqliteDb; scope: string; list: RoutineReaders['list']; now: () => number; newId: () => string;
+  update: ReturnType<typeof prepareRoutineUpdate>;
+}): Pick<RoutineStore, 'create' | 'update' | 'setEnabled' | 'delete'> {
+  return {
     async create(required: RoutineCreateInput, { creatorId, ...options } = {}) {
       if (!creatorId) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: 'A trusted creator is required' } });
       return db.transaction(() => {
@@ -151,6 +167,13 @@ export function createSqliteRoutineStore(
         return true;
       }).immediate();
     },
+  };
+}
+
+function createRoutineHistoryMethods({ db, scope, listRuns }: {
+  db: SqliteDb; scope: string; listRuns: RoutineReaders['listRuns'];
+}): Pick<RoutineStore, 'listRuns' | 'getLatestRun' | 'setApproval'> {
+  return {
     async listRuns({ routineId, limit: legacyLimit }, { cursor, limit = legacyLimit ?? 20 } = {}) {
       const position = cursor == null ? undefined : decodeRunsCursor(cursor);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new ToolInputError({ message: 'Invalid routine history limit' });
@@ -171,7 +194,35 @@ export function createSqliteRoutineStore(
       }).immediate();
     },
   };
-  const persistence: RoutineDurablePersistence = {
+}
+
+function updateRecordedRun({ db, scope, prune, historyLimit, required }: {
+  db: SqliteDb; scope: string; prune: RunStatements['prune']; historyLimit: number;
+  required: Parameters<RoutineDurablePersistence['updateRun']>[0];
+}): void {
+  const { id, patch } = required;
+  db.transaction(() => {
+    const fields: Record<string, string> = { status: 'status', projectId: 'project_id', conversationId: 'conversation_id',
+      agentRunId: 'agent_run_id', assistantMessageId: 'assistant_message_id', agentId: 'agent_id', model: 'model',
+      completedAt: 'completed_at', summary: 'summary', error: 'error', errorCode: 'error_code' };
+    const entries = Object.entries(patch).filter(([key, value]) => fields[key] !== undefined && value !== undefined);
+    if (entries.length) db.prepare(`UPDATE jini_routine_runs SET ${entries.map(([key]) => `${fields[key]}=?`).join(',')}
+      WHERE scope=? AND id=? AND status IN ('queued','running')`).run(...entries.map(([, value]) => value), scope, id);
+    if (patch.status && !['queued', 'running'].includes(patch.status)) {
+      db.prepare("UPDATE jini_routine_runs SET approval_state='expired' WHERE scope=? AND id=? AND approval_state='waiting'").run(scope, id);
+      const row = db.prepare<[string, string], { routine_id: string }>('SELECT routine_id FROM jini_routine_runs WHERE scope=? AND id=?').get(scope, id);
+      if (row) prune.run(scope, row.routine_id, scope, row.routine_id, historyLimit);
+    }
+  }).immediate();
+}
+
+function createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, holderId, now, historyLimit }: {
+  db: SqliteDb; scope: string; readers: RoutineReaders; statements: RunStatements;
+  claimDueSlot: ReturnType<typeof prepareDueSlotClaim>; holderId: string | undefined; now: () => number; historyLimit: number;
+}): RoutineDurablePersistence {
+  const { list, listRuns } = readers;
+  const { lease, advance, active, prune, insertRun } = statements;
+  return {
     list,
     claimDueSlot(required, _optional = {}) { return claimDueSlot.immediate(required); },
     insertRun({ run }, { holderId: holder = holderId, now: time = now() } = {}) {
@@ -182,21 +233,7 @@ export function createSqliteRoutineStore(
         insertRun({ ...run, holderId: holder }); return true;
       }).immediate();
     },
-    updateRun({ id, patch }) {
-      db.transaction(() => {
-        const fields: Record<string, string> = { status: 'status', projectId: 'project_id', conversationId: 'conversation_id',
-          agentRunId: 'agent_run_id', assistantMessageId: 'assistant_message_id', agentId: 'agent_id', model: 'model',
-          completedAt: 'completed_at', summary: 'summary', error: 'error', errorCode: 'error_code' };
-        const entries = Object.entries(patch).filter(([key, value]) => fields[key] !== undefined && value !== undefined);
-        if (entries.length) db.prepare(`UPDATE jini_routine_runs SET ${entries.map(([key]) => `${fields[key]}=?`).join(',')}
-          WHERE scope=? AND id=? AND status IN ('queued','running')`).run(...entries.map(([, value]) => value), scope, id);
-        if (patch.status && !['queued', 'running'].includes(patch.status)) {
-          db.prepare("UPDATE jini_routine_runs SET approval_state='expired' WHERE scope=? AND id=? AND approval_state='waiting'").run(scope, id);
-          const row = db.prepare<[string, string], { routine_id: string }>('SELECT routine_id FROM jini_routine_runs WHERE scope=? AND id=?').get(scope, id);
-          if (row) prune.run(scope, row.routine_id, scope, row.routine_id, historyLimit);
-        }
-      }).immediate();
-    },
+    updateRun(required) { updateRecordedRun({ db, scope, prune, historyLimit, required }); },
     getLatestRun({ routineId }) { return listRuns(routineId)[0] ?? null; },
     setNextRunAt({ routineId, expected, nextRunAt, holderId: holder, now: time }, _optional = {}) {
       return db.transaction(() => {
@@ -226,5 +263,23 @@ export function createSqliteRoutineStore(
       db.transaction(() => { db.prepare('DELETE FROM jini_routine_leases WHERE scope=? AND holder_id=?').run(scope, holder); }).immediate();
     },
   };
-  return { store, persistence };
+}
+
+export function createSqliteRoutineStore(
+  { db, scope }: { db: SqliteDb; scope: string },
+  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100 }:
+  { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number } = {},
+): { store: RoutineStore; persistence: RoutineDurablePersistence } {
+  assertMigrationHistory(db, schemaSetup);
+  const readers = prepareRoutineReaders({ db, scope });
+  const statements = prepareRunStatements({ db, scope, historyLimit });
+  const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });
+  const update = prepareRoutineUpdate({ db, scope, list: readers.list, now });
+  const store: RoutineStore = {
+    async list(_required = {}, _optional = {}) { return readers.list(); },
+    async get({ id }, _optional = {}) { return readers.list().find((r) => r.id === id) ?? null; },
+    ...createRoutineMutationMethods({ db, scope, list: readers.list, now, newId, update }),
+    ...createRoutineHistoryMethods({ db, scope, listRuns: readers.listRuns }),
+  };
+  return { store, persistence: createRoutineRunPersistence({ db, scope, readers, statements, claimDueSlot, holderId, now, historyLimit }) };
 }

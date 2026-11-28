@@ -7,7 +7,7 @@ const PID_REUSE_GRACE_MS = 1000;
 const PROCESS_STARTED_AT_MS = Date.now() - process.uptime() * 1000;
 
 function isDownloadLockFile(value: unknown): value is DownloadLockFile {
-  if (!isPlainObject(value)) return false;
+  if (!isPlainObject({ value })) return false;
   const record = value as Partial<DownloadLockFile>;
   const validPid = typeof record.pid === "number" && Number.isInteger(record.pid) && record.pid > 0;
   const validStartedAt = record.processStartedAt == null || typeof record.processStartedAt === "string";
@@ -65,19 +65,19 @@ async function tryCreateLockFile(target: NormalizedTarget): Promise<boolean> {
     );
     return true;
   } catch (error) {
-    if (errorCode(error) === "EEXIST") return false;
+    if (errorCode({ error }) === "EEXIST") return false;
     throw error;
   }
 }
 
 async function clearStaleLock(target: NormalizedTarget): Promise<boolean> {
-  const lock = await readJson<unknown>(target.lockPath);
+  const lock = await readJson<unknown>({ path: target.lockPath });
   if (!isDownloadLockFile(lock) || isLockProcessAlive(lock)) return false;
   await rm(target.lockPath, { force: true }).catch(() => undefined);
   return true;
 }
 
-export async function releaseLock(lock: AcquiredLock | null): Promise<void> {
+export async function releaseLock({ lock }: { lock: AcquiredLock | null }, _optional: Record<string, never> = {}): Promise<void> {
   if (lock == null) return;
   await rm(lock.path, { force: true }).catch(() => undefined);
 }

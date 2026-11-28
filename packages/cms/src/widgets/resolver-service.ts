@@ -29,27 +29,27 @@ export const HTML_EMBED_RESOLVERS: Readonly<Record<string, HtmlEmbedResolver>> =
   // `resolveHtmlPageEmbeds` (`html/resolve-html-page-embeds.ts`) overrides this entry with the real
   // resolver. Reached from here, every plugin occurrence keeps its authored fallback.
   plugin: async () => new Map(),
-  widget: resolveWidgetTypeEmbeds,
-  form: resolveFormTypeEmbeds,
+  widget: (refs, deps, context) => resolveWidgetTypeEmbeds({ refs, deps, context }),
+  form: (refs, _deps, context) => resolveFormTypeEmbeds({ refs, _deps, context }),
   taxonomy: (refs, deps) => resolveTaxonomyEmbeds({ refs, deps }),
   media: async (refs, deps, context) => {
     const inline = refs.filter(ref => ref.config?.content !== undefined || ref.config?.items !== undefined || ref.config?.html !== undefined);
     const ordinary = refs.filter(ref => !inline.includes(ref));
-    const media = await resolveMediaTypeEmbeds(ordinary, deps, context);
+    const media = await resolveMediaTypeEmbeds({ refs: ordinary, deps, context });
     const content = await resolveGalleryEmbeds({
       refs: inline.map(ref => ({ ...ref, config: (ref.config?.content ?? ref.config) as Readonly<Record<string, unknown>> })),
-      resolveMedia: ({ refs }) => resolveMediaTypeEmbeds(refs, deps, context),
+      resolveMedia: ({ refs }) => resolveMediaTypeEmbeds({ refs, deps, context }),
     }, { reportIssue: ({ key, messages }) => widgetReport({ context }).warn({ message: 'unresolved media content' }, { meta: { key, messages } }) });
     return new Map([...media, ...content]);
   },
   gallery: (refs, deps, context) => resolveGalleryEmbeds({
     refs,
-    resolveMedia: ({ refs: mediaRefs }) => resolveMediaTypeEmbeds(mediaRefs, deps, context),
+    resolveMedia: ({ refs: mediaRefs }) => resolveMediaTypeEmbeds({ refs: mediaRefs, deps, context }),
   }, {
     reportIssue: ({ key, messages }) => widgetReport({ context }).warn({ message: 'unresolved gallery embed' }, { meta: { workspaceId: context.workspaceId, key, messages } }),
   }),
-  post: resolvePostTypeEmbeds,
-  content: resolveContentTypeEmbeds,
+  post: (refs, deps, context) => resolvePostTypeEmbeds({ refs, deps, context }),
+  content: (refs, deps, context) => resolveContentTypeEmbeds({ refs, deps, context }),
 } satisfies Record<PageEmbedType, HtmlEmbedResolver>;
 
 /**

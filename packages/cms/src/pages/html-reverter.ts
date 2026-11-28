@@ -12,6 +12,10 @@ import { PAGE_HTML_ENTITY_TYPE, parsePageHtmlInverse } from "./html-inverse.js";
 const RESTORE_CONFLICT_MESSAGE =
   "This page changed after that edit was made, so it was not undone and the newer version was kept. Edit the page again instead.";
 
+function isRestoreConflict({ error }: { error: unknown }): boolean {
+  return error instanceof PageConcurrentEditError || error instanceof PageNotFoundError;
+}
+
 /**
  * @file The `page-html/update` reverter (P1-T2.T).
  *
@@ -45,7 +49,7 @@ export function createPageHtmlReverter(
         // The CAS stays even after the gateway's version preflight: a save can land in between.
         await scoped.restore({ inverse, expectedVersion: item.entityVersionAtApply });
       } catch (err) {
-        if (!(err instanceof PageConcurrentEditError) && !(err instanceof PageNotFoundError)) throw err;
+        if (!isRestoreConflict({ error: err })) throw err;
         const row = await postRepo.findById({ workspaceId, id: item.entityId });
         throw new RevertConflictError(RESTORE_CONFLICT_MESSAGE, PAGE_HTML_ENTITY_TYPE, item.entityId, row && !isTrashed(row) ? row.version : null);
       }

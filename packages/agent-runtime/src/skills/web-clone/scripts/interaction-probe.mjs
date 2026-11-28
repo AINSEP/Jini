@@ -10,7 +10,7 @@ import { errorClassLabel } from "./lib/diagnostic-labels.mjs";
 
 // Hard dependencies are ports with real defaults wired here at the CLI edge;
 // tests pass fakes (no real browser, captured output, fixed clock).
-const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium, ...createCliStreams({}), now: () => new Date() };
+const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium: (chromium) => launchChromium({ chromium }), ...createCliStreams({}), now: () => new Date() };
 
 export function usage({}, { log = createCliStreams({}).log } = {}) {
   log(`Usage:
@@ -124,72 +124,65 @@ export async function hashSnapshot({ page, state }, _optional = {}) {
   return { ...state, htmlHash };
 }
 
-export async function candidates({ page }, _optional = {}) {
-  return page.evaluate(() => {
-    function selectorFor(node) {
-      if (node.id && !/\s/.test(node.id)) return `#${CSS.escape(node.id)}`;
-      const parts = [];
-      let current = node;
-      while (current && current.nodeType === Node.ELEMENT_NODE && parts.length < 6) {
-        const tag = current.tagName.toLowerCase();
-        const parent = current.parentElement;
-        if (!parent) {
-          parts.unshift(tag);
-          break;
-        }
-        const sameTag = Array.from(parent.children).filter((child) => child.tagName === current.tagName);
-        const index = sameTag.indexOf(current) + 1;
-        parts.unshift(`${tag}:nth-of-type(${index})`);
-        current = parent;
-      }
-      return parts.join(" > ");
+// Playwright serializes this function without its module scope.
+function collectCandidatesInPage() {
+  function selectorFor(node) {
+    if (node.id && !/\s/.test(node.id)) return `#${CSS.escape(node.id)}`;
+    const parts = [];
+    for (let current = node; current && current.nodeType === Node.ELEMENT_NODE && parts.length < 6;) {
+      const tag = current.tagName.toLowerCase();
+      const parent = current.parentElement;
+      if (!parent) return [tag, ...parts].join(" > ");
+      const sameTag = Array.from(parent.children).filter((child) => child.tagName === current.tagName);
+      parts.unshift(`${tag}:nth-of-type(${sameTag.indexOf(current) + 1})`);
+      current = parent;
     }
-    const text = (node) => (node.innerText || node.textContent || node.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
-    const visible = (node) => {
-      const rect = node.getBoundingClientRect();
-      const style = getComputedStyle(node);
-      return rect.width >= 8 && rect.height >= 8 && style.visibility !== "hidden" && style.display !== "none";
+    return parts.join(" > ");
+  }
+  function roundedRect({ x, y, width, height }) {
+    return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+  }
+
+  function visible(node) {
+    const rect = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    return rect.width >= 8 && rect.height >= 8 && style.visibility !== "hidden" && style.display !== "none";
+  }
+
+  const canClick = (node, tag, href) =>
+    tag === "button" || tag === "summary" || node.getAttribute("role") === "button" || href.startsWith("#") || href.startsWith(location.origin);
+
+  function describeInteractive(node) {
+    const rect = node.getBoundingClientRect();
+    const tag = node.tagName.toLowerCase();
+    const href = node.href || node.getAttribute("href") || "";
+    const safeClick = canClick(node, tag, href);
+    return {
+      selector: selectorFor(node),
+      tag,
+      type: node.getAttribute("type") || "",
+      role: node.getAttribute("role") || "",
+      href,
+      text: (node.innerText || node.textContent || node.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 120),
+      ariaLabel: node.getAttribute("aria-label") || "",
+      safeClick,
+      rect: roundedRect(rect),
     };
-    const interactive = Array.from(document.querySelectorAll("button,a[href],summary,input,textarea,select,[role='button'],[tabindex]"))
-      .filter(visible)
-      .slice(0, 80)
-      .map((node) => {
-        const rect = node.getBoundingClientRect();
-        const tag = node.tagName.toLowerCase();
-        const href = node.href || node.getAttribute("href") || "";
-        const buttonLike = tag === "button" || tag === "summary" || node.getAttribute("role") === "button";
-        const safeClick = buttonLike || href.startsWith("#") || href.startsWith(location.origin);
-        return {
-          selector: selectorFor(node),
-          tag,
-          type: node.getAttribute("type") || "",
-          role: node.getAttribute("role") || "",
-          href,
-          text: text(node).slice(0, 120),
-          ariaLabel: node.getAttribute("aria-label") || "",
-          safeClick,
-          rect: {
-            x: Math.round(rect.x),
-            y: Math.round(rect.y),
-            width: Math.round(rect.width),
-            height: Math.round(rect.height),
-          },
-        };
-      });
-    const canvases = Array.from(document.querySelectorAll("canvas")).filter(visible).slice(0, 4).map((node) => {
-      const rect = node.getBoundingClientRect();
-      return {
-        selector: selectorFor(node),
-        rect: {
-          x: Math.round(rect.x),
-          y: Math.round(rect.y),
-          width: Math.round(rect.width),
-          height: Math.round(rect.height),
-        },
-      };
-    });
-    return { interactive, canvases };
-  });
+  }
+
+  function describeCanvas(node) {
+    const rect = node.getBoundingClientRect();
+    return { selector: selectorFor(node), rect: roundedRect(rect) };
+  }
+
+  const interactive = Array.from(document.querySelectorAll("button,a[href],summary,input,textarea,select,[role='button'],[tabindex]"))
+    .filter(visible).slice(0, 80).map(describeInteractive);
+  const canvases = Array.from(document.querySelectorAll("canvas")).filter(visible).slice(0, 4).map(describeCanvas);
+  return { interactive, canvases };
+}
+
+export async function candidates({ page }, _optional = {}) {
+  return page.evaluate(collectCandidatesInPage);
 }
 
 export function hasChanged({ before, after }, _optional = {}) {

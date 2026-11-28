@@ -234,7 +234,7 @@ export function resolveMetricsEndpoint(
   { tracesEndpoint }: { tracesEndpoint: string },
   { endpoint }: { endpoint?: string | undefined } = {},
 ): string {
-  if (endpoint?.trim()) return `${trimTrailingSlashes(endpoint.trim())}/v1/metrics`;
+  if (endpoint?.trim()) return `${trimTrailingSlashes({ text: endpoint.trim() })}/v1/metrics`;
   if (/\/v1\/traces(?=[?#]|$)/.test(tracesEndpoint)) return tracesEndpoint.replace(/\/v1\/traces(?=[?#]|$)/, "/v1/metrics");
   return new URL("/v1/metrics", tracesEndpoint).href;
 }

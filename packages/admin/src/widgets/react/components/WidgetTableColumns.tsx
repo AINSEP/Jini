@@ -4,6 +4,26 @@ import type { DataTableColumn } from "../../../react/components/DataTable.js";
 import type { AdminWidget, WidgetTypeOption, WidgetsTranslate } from "../../models.js";
 import { widgetTypeLabel } from "../../rules.js";
 
+function widgetTitleColumn({ t, rowHandleById }: {
+  t: Translate; rowHandleById: ReadonlyMap<string, string>;
+}): DataTableColumn<AdminWidget> {
+  return {
+    key: "title",
+    header: t("Title"),
+    cell: (widget) => (
+      <a
+        // Slug, not id (2026-09-22, URL-uses-slug — mirrors `FormsList.tsx`'s
+        // `/admin/forms/${form.slug}` row link): the editor resolves either
+        // (`read-service.ts`'s `getWidgetInstance`), but the slug is the readable one.
+        href={`/admin/widgets/${widget.slug}`}
+        {...agentHandle({ handle: `${rowHandleById.get(widget.id)}-edit` }, { role: "link", label: `Edit the "${widget.title}" widget` })}
+      >
+        {widget.title}
+      </a>
+    ),
+  };
+}
+
 /** The widgets library table's columns, moved out of the page function so it stays within the size limit. */
 export function widgetsLibraryColumns(
   { t, widgetTypes, statusLabel, rowHandleById, requestTrash }: {
@@ -13,21 +33,7 @@ export function widgetsLibraryColumns(
   _optional: Record<string, never> = {},
 ): DataTableColumn<AdminWidget>[] {
   return [
-    {
-      key: "title",
-      header: t("Title"),
-      cell: (widget) => (
-        <a
-          // Slug, not id (2026-09-22, URL-uses-slug — mirrors `FormsList.tsx`'s
-          // `/admin/forms/${form.slug}` row link): the editor resolves either
-          // (`read-service.ts`'s `getWidgetInstance`), but the slug is the readable one.
-          href={`/admin/widgets/${widget.slug}`}
-          {...agentHandle({ handle: `${rowHandleById.get(widget.id)}-edit` }, { role: "link", label: `Edit the "${widget.title}" widget` })}
-        >
-          {widget.title}
-        </a>
-      ),
-    },
+    widgetTitleColumn({ t, rowHandleById }),
     {
       key: "type",
       header: t("Type"),

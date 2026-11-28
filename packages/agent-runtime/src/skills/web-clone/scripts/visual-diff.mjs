@@ -6,7 +6,7 @@ import { HELP_OPTIONS, num, parseCliArgs, text } from "./lib/cli-args.mjs";
 import { createCliStreams, runCli, runIfMain } from "./lib/main-guard.mjs";
 
 // fs / Playwright / output are ports with real defaults wired here at the CLI edge.
-const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium, ...createCliStreams({}) };
+const DEFAULT_DEPS = { fs, loadPlaywright, launchChromium: (chromium) => launchChromium({ chromium }), ...createCliStreams({}) };
 
 export function usage({}, { log = createCliStreams({}).log } = {}) {
   log(`Usage:
@@ -53,92 +53,63 @@ export function scoreFromDiff({ diffRatio, meanAbsDiff }, _optional = {}) {
   return band ? band[2] : 1;
 }
 
-export async function compareInBrowser({ page, original, clone, threshold }, _optional = {}) {
-  return page.evaluate(async ({ original, clone, threshold }) => {
-    const loadImage = (src) => {
-      const image = new Image();
-      const loaded = new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = reject;
-      });
-      image.src = src;
-      return loaded.then(
-        () => image,
-        () => { throw new Error(`Failed to load image: ${src.slice(0, 80)}`); },
-      );
-    };
+// Playwright serializes this function without its module scope.
+async function compareScreenshotsInPage({ original, clone, threshold }) {
+  function loadImage(src) {
+    const image = new Image();
+    const loaded = new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = reject;
+    });
+    image.src = src;
+    return loaded.then(() => image, () => { throw new Error(`Failed to load image: ${src.slice(0, 80)}`); });
+  }
 
-    const [left, right] = await Promise.all([loadImage(original), loadImage(clone)]);
-    const width = Math.max(left.naturalWidth, right.naturalWidth);
-    const height = Math.max(left.naturalHeight, right.naturalHeight);
-
-    const canvasA = document.createElement("canvas");
-    const canvasB = document.createElement("canvas");
-    const canvasD = document.createElement("canvas");
-    for (const canvas of [canvasA, canvasB, canvasD]) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-
-    const ctxA = canvasA.getContext("2d");
-    const ctxB = canvasB.getContext("2d");
-    const ctxD = canvasD.getContext("2d");
-    ctxA.fillStyle = "white";
-    ctxB.fillStyle = "white";
-    ctxA.fillRect(0, 0, width, height);
-    ctxB.fillRect(0, 0, width, height);
-    ctxA.drawImage(left, 0, 0);
-    ctxB.drawImage(right, 0, 0);
-
-    const a = ctxA.getImageData(0, 0, width, height);
-    const b = ctxB.getImageData(0, 0, width, height);
-    const d = ctxD.createImageData(width, height);
-    let changed = 0;
-    let sumAbs = 0;
-    let sumSq = 0;
-
-    for (let i = 0; i < a.data.length; i += 4) {
-      const dr = Math.abs(a.data[i] - b.data[i]);
-      const dg = Math.abs(a.data[i + 1] - b.data[i + 1]);
-      const db = Math.abs(a.data[i + 2] - b.data[i + 2]);
-      const da = Math.abs(a.data[i + 3] - b.data[i + 3]);
-      const delta = (dr + dg + db + da) / 1020;
+  function comparePixels(a, b, diff, pixels) {
+    let changedPixels = 0, sumAbs = 0, sumSq = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      let delta = 0;
+      for (let channel = 0; channel < 4; channel++) delta += Math.abs(a[i + channel] - b[i + channel]);
+      delta /= 1020;
       sumAbs += delta;
       sumSq += delta * delta;
-      if (delta > threshold) changed += 1;
-
-      if (delta > threshold) {
-        d.data[i] = 255;
-        d.data[i + 1] = Math.max(0, 80 - delta * 80);
-        d.data[i + 2] = Math.max(0, 80 - delta * 80);
-        d.data[i + 3] = 255;
-      } else {
-        d.data[i] = Math.round(a.data[i] * 0.25 + 245 * 0.75);
-        d.data[i + 1] = Math.round(a.data[i + 1] * 0.25 + 245 * 0.75);
-        d.data[i + 2] = Math.round(a.data[i + 2] * 0.25 + 245 * 0.75);
-        d.data[i + 3] = 255;
-      }
+      const changed = delta > threshold;
+      if (changed) changedPixels++;
+      const tint = changed ? Math.max(0, 80 - delta * 80) : 0;
+      diff[i] = changed ? 255 : shade(a[i]);
+      diff[i + 1] = changed ? tint : shade(a[i + 1]);
+      diff[i + 2] = changed ? tint : shade(a[i + 2]);
+      diff[i + 3] = 255;
     }
+    return { changedPixels, totalPixels: pixels, diffPixelRatio: changedPixels / pixels, meanAbsDiff: sumAbs / pixels, rmse: Math.sqrt(sumSq / pixels) };
+  }
 
-    ctxD.putImageData(d, 0, 0);
-    const pixels = width * height;
-    const diffPixelRatio = changed / pixels;
-    const meanAbsDiff = sumAbs / pixels;
-    const rmse = Math.sqrt(sumSq / pixels);
+  function shade(channel) { return Math.round(channel * 0.25 + 245 * 0.75); }
 
-    return {
-      original: { width: left.naturalWidth, height: left.naturalHeight },
-      clone: { width: right.naturalWidth, height: right.naturalHeight },
-      comparedCanvas: { width, height },
-      threshold,
-      changedPixels: changed,
-      totalPixels: pixels,
-      diffPixelRatio,
-      meanAbsDiff,
-      rmse,
-      diffPngDataUrl: canvasD.toDataURL("image/png"),
-    };
-  }, { original, clone, threshold });
+  const [left, right] = await Promise.all([loadImage(original), loadImage(clone)]);
+  const width = Math.max(left.naturalWidth, right.naturalWidth);
+  const height = Math.max(left.naturalHeight, right.naturalHeight);
+  const canvases = Array.from({ length: 3 }, () => document.createElement("canvas"));
+  for (const canvas of canvases) Object.assign(canvas, { width, height });
+  const [ctxA, ctxB, ctxDiff] = canvases.map(canvas => canvas.getContext("2d"));
+  for (const ctx of [ctxA, ctxB]) ctx.fillStyle = "white";
+  for (const ctx of [ctxA, ctxB]) ctx.fillRect(0, 0, width, height);
+  ctxA.drawImage(left, 0, 0);
+  ctxB.drawImage(right, 0, 0);
+  const [a, b] = [ctxA, ctxB].map(ctx => ctx.getImageData(0, 0, width, height));
+  const diff = ctxDiff.createImageData(width, height);
+  const metrics = comparePixels(a.data, b.data, diff.data, width * height);
+  ctxDiff.putImageData(diff, 0, 0);
+  return {
+    original: { width: left.naturalWidth, height: left.naturalHeight },
+    clone: { width: right.naturalWidth, height: right.naturalHeight },
+    comparedCanvas: { width, height }, threshold, ...metrics,
+    diffPngDataUrl: canvases[2].toDataURL("image/png"),
+  };
+}
+
+export async function compareInBrowser({ page, original, clone, threshold }, _optional = {}) {
+  return page.evaluate(compareScreenshotsInPage, { original, clone, threshold });
 }
 
 function writeDiffPng(file, diffDataUrl, fsPort) {

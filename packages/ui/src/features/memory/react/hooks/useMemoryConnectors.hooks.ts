@@ -126,7 +126,7 @@ export function applyMemoryConnectorConnectThrown(
   },
 ): void {
   setConnectorConnectErrors((prev) => ({ ...prev, [connectorId]: err instanceof Error ? err.message : String(err) }));
-  setPendingConnectorAuthIds((prev) => withoutSetMember(prev, connectorId));
+  setPendingConnectorAuthIds((prev) => withoutSetMember({ set: prev, value: connectorId }));
 }
 
 /** `onConnectMemoryConnector`'s "the port call resolved" path: decides and
@@ -168,11 +168,11 @@ export function applyMemoryConnectorConnectResult(
   invalidateCatalogueGuard();
   if (result.error) {
     setConnectorConnectErrors((prev) => ({ ...prev, [connectorId]: result.error! }));
-    setPendingConnectorAuthIds((prev) => withoutSetMember(prev, connectorId));
+    setPendingConnectorAuthIds((prev) => withoutSetMember({ set: prev, value: connectorId }));
     return false;
   }
   setPendingConnectorAuthIds((prev) =>
-    requiresAuthorizationCompletion ? new Set(prev).add(connectorId) : withoutSetMember(prev, connectorId),
+    requiresAuthorizationCompletion ? new Set(prev).add(connectorId) : withoutSetMember({ set: prev, value: connectorId }),
   );
   return true;
 }

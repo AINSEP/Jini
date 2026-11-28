@@ -10,7 +10,7 @@ import {
 import { VaultError } from '@jini-ai/core/contracts/vault';
 import type { ApiConnectionOAuthCapabilities } from '../../index.js';
 
-export const realCallbackFieldRules = { maxFields: MAX_CALLBACK_FIELDS, maxLength: MAX_CALLBACK_FIELD_LENGTH, acceptsName: isCallbackFieldName };
+export const realCallbackFieldRules = { maxFields: MAX_CALLBACK_FIELDS, maxLength: MAX_CALLBACK_FIELD_LENGTH, acceptsName: (name: string) => isCallbackFieldName({ name }) };
 
 export const realOAuthCapabilities: ApiConnectionOAuthCapabilities = {
   flow: oauthFlowOperations, generateState: generateOAuthState, pendingStateBytes: PENDING_AUTHORIZATION_STATE_BYTES,

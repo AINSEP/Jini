@@ -40,7 +40,8 @@ export function sendRpcError({ writable, id, code, message }: { writable: RpcWri
  * Type guard that returns `true` when `value` is a valid JSON-RPC id
  * (a `number` or `string`). Used before replying to incoming requests.
  */
-export function isJsonRpcId(value: unknown): value is JsonRpcId {
+export function isJsonRpcId(required: { value: unknown }, _optional: Record<string, never> = {}): required is { value: JsonRpcId } {
+  const { value } = required;
   return typeof value === 'number' || typeof value === 'string';
 }
 /**

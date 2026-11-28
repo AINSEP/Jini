@@ -63,7 +63,7 @@ export const list = () => (raw) => (raw || "").split(",").map((s) => s.trim()).f
 export const flag = ({ key }, _optional = {}) => ({ key, read: null });
 
 /** Unknown-argument policy shared by the strict scripts. */
-export function rejectUnknown(arg) {
+export function rejectUnknown({ arg }, _optional = {}) {
   throw new CliUsageError(`Unexpected argument: ${arg}`);
 }
 

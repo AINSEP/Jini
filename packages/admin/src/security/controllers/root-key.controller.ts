@@ -1,4 +1,4 @@
-import { createControllerStore } from '@jini-ai/core/admin-runtime';
+import { createControllerStore, type WritableControllerStore } from '@jini-ai/core/admin-runtime';
 import type { RootKeyPort } from '../ports.js';
 import type { RootKeyStatus, RootKeyPreview, RootKeyResult } from '../models.js';
 import { englishSecurity, type SecurityTranslator } from '../messages.en.js';
@@ -26,6 +26,22 @@ function initialState(_required: Record<string, never> = {}, _optional = {}) {
   return { status: null as RootKeyStatus | null, preview: null as RootKeyPreview | null, token: '', confirm: '', loading: false, saving: false, error: null as string | null, result: null as string | null, confirming: false, generateFailure: null as RootKeyGenerateFailure | null, ...REVEAL_IDLE };
 }
 type Patch = Partial<ReturnType<typeof initialState>>;
+function createRootKeyExecutor({ allowed, store, load, t, refusal }: {
+  allowed: () => boolean;
+  store: WritableControllerStore<ReturnType<typeof initialState>>;
+  load: (required: Record<string, never>) => Promise<void>;
+  t: SecurityTranslator;
+  refusal: (fallback: string) => (error: unknown) => string;
+}) {
+  return async function execute(run: () => Promise<RootKeyResult>, success: (response: RootKeyResult) => string, failed: (error: unknown) => Patch = (error) => ({ error: refusal(RECOVERY_REFUSED)(error) })) {
+    if (!allowed() || store.getSnapshot().saving) return false;
+    store.set({ patch: { saving: true, error: null } }); let ok = false;
+    try { const response = await run(); store.set({ patch: { token: '', confirm: '', preview: null, confirming: false, generateFailure: null, result: resultMessage({ result: success(response), response, t }) } }); await load({}); ok = !store.signal.aborted; }
+    catch (error) { store.set({ patch: failed(error) }); }
+    finally { store.set({ patch: { saving: false } }); }
+    return ok;
+  };
+}
 /** `previewRequired: false` lets a failed preview still open the confirm step (DC-5); the typed phrase stays required. */
 export interface RootKeyControllerOptions {
   readonly describeError?: DescribeRootKeyError; readonly describeRefusal?: DescribeRootKeyRefusal;
@@ -49,14 +65,7 @@ export function createRootKeyController({ api, permissions = [] }: { api: RootKe
     catch { if (ticket === generation) store.set({ patch: { error: 'Root key status unavailable' } }); }
     finally { if (ticket === generation) store.set({ patch: { loading: false } }); }
   }
-  async function execute(run: () => Promise<RootKeyResult>, success: (response: RootKeyResult) => string, failed: (error: unknown) => Patch = (error) => ({ error: refusal(RECOVERY_REFUSED)(error) })) {
-    if (!allowed() || store.getSnapshot().saving) return false;
-    store.set({ patch: { saving: true, error: null } }); let ok = false;
-    try { const response = await run(); store.set({ patch: { token: '', confirm: '', preview: null, confirming: false, generateFailure: null, result: resultMessage({ result: success(response), response, t }) } }); await load({}); ok = !store.signal.aborted; }
-    catch (error) { store.set({ patch: failed(error) }); }
-    finally { store.set({ patch: { saving: false } }); }
-    return ok;
-  }
+  const execute = createRootKeyExecutor({ allowed, store, load, t, refusal });
   /** Without a required preview, a failed preview still opens the confirm step and shows why. */
   const previewFailed = (error: unknown): Patch => ({ error: refusal(PREVIEW_UNAVAILABLE)(error), ...(previewRequired ? {} : { confirming: true, preview: null }) });
   return {

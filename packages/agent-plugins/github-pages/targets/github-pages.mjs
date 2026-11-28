@@ -38,169 +38,85 @@ function withNoJekyll(files) {
   return files.some((file) => file.file === NOJEKYLL_FILE) ? files : [...files, { file: NOJEKYLL_FILE, data: "" }];
 }
 
+const GITHUB_API = 'https://api.github.com';
+/** Pinned per GitHub's own recommendation (`X-GitHub-Api-Version` header) so a future server-side default bump can't silently change this file's response shapes underneath it. */
+const GITHUB_API_VERSION = '2026-03-10';
+/** The long-standing GitHub Pages convention branch name (used by `gh-pages`-the-npm-package, `JamesIves/github-pages-deploy-action`, etc.) — deliberately distinct from a repo's default/production branch so a publish never touches source code. */
+const DEFAULT_GITHUB_PAGES_BRANCH = 'gh-pages';
 /**
- * Binds the ported GitHub Pages code to one host kit.
- *
- * @param {{ fetch(url: string, init: RequestInit, options: { timeoutMs: number }): Promise<Response>,
- *   timeouts: { QUICK: number, DEPLOY: number, UPLOAD: number }, sleep(ms: number): Promise<void> } & Record<string, any>} kit
- *   The host's deploy kit in the positional ABI installed modules are written against (devops'
- *   `DeployHostKit` helpers, called positionally; `DeployError` is `new (message, status?, details?)`).
- * @returns The target class, constructed with `{ token, owner, repo, branch? }` as in devops.
+ * The only two terminal values this file commits to, independently
+ * cross-validated against `GET /repos/{owner}/{repo}/pages`'s own confirmed
+ * clean enum (`built | building | errored | null` — documented as "the
+ * status of the most recent build", the same underlying concept
+ * `builds/latest`'s `status` field represents). Any other value —
+ * `'building'`, `null`, or an unlisted future value — is treated as
+ * in-progress; see `pollGitHubPagesBuild`'s doc comment for why this file
+ * does not commit to `builds/latest`'s full enum (GitHub's own docs render
+ * that field's enum widget client-side and it did not come through cleanly
+ * via a direct fetch of the docs page during this file's research pass).
  */
-export function bindGitHubPages(kit, _optional = {}) {
-  const { fetch: fetchWithTimeout, timeouts: FETCH_TIMEOUT_MS, sleep, DeployError, checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, assertNotRedirected, redirectGuardInit } = kit;
-  const GITHUB_PAGES_TARGET_ID = 'github-pages';
-  const GITHUB_API = 'https://api.github.com';
-  /** Pinned per GitHub's own recommendation (`X-GitHub-Api-Version` header) so a future server-side default bump can't silently change this file's response shapes underneath it. */
-  const GITHUB_API_VERSION = '2026-03-10';
-  /** The long-standing GitHub Pages convention branch name (used by `gh-pages`-the-npm-package, `JamesIves/github-pages-deploy-action`, etc.) — deliberately distinct from a repo's default/production branch so a publish never touches source code. */
-  const DEFAULT_GITHUB_PAGES_BRANCH = 'gh-pages';
-  /**
-   * The only two terminal values this file commits to, independently
-   * cross-validated against `GET /repos/{owner}/{repo}/pages`'s own confirmed
-   * clean enum (`built | building | errored | null` — documented as "the
-   * status of the most recent build", the same underlying concept
-   * `builds/latest`'s `status` field represents). Any other value —
-   * `'building'`, `null`, or an unlisted future value — is treated as
-   * in-progress; see `pollGitHubPagesBuild`'s doc comment for why this file
-   * does not commit to `builds/latest`'s full enum (GitHub's own docs render
-   * that field's enum widget client-side and it did not come through cleanly
-   * via a direct fetch of the docs page during this file's research pass).
-   */
-  const GITHUB_PAGES_BUILD_SUCCESS = 'built';
-  const GITHUB_PAGES_BUILD_FAILURE = 'errored';
-  /**
-   * `DeployTarget` adapter for GitHub Pages, built on the Git Data API (create
-   * blobs → a tree → a commit → create/update a branch ref) rather than the
-   * newer artifact-based "Pages deployments" API
-   * (`POST /repos/{owner}/{repo}/pages/deployments`). See
-   * `packages/devops/source-map.md`'s 2026-07-21 addition for the full
-   * research trail; in short: that endpoint requires an `oidc_token` "issued
-   * by GitHub Actions certifying the origin of the deployment" — a token this
-   * package (running outside an Actions runner, authenticating with a plain
-   * PAT) has no way to mint. The Git Data API has no such requirement: any
-   * token with repo write access can push a commit and (once the branch
-   * exists) enable/observe Pages against it, which is exactly what
-   * `actions/deploy-pages`'s *predecessor* tooling (and every non-Actions
-   * GitHub Pages deploy tool in the wild, e.g. `gh-pages`/
-   * `JamesIves/github-pages-deploy-action` in non-artifact mode) has always
-   * done.
-   *
-   * Unlike `VercelDeployTarget`/`NetlifyDeployTarget`/`CloudflarePagesDeployTarget`,
-   * this target does not derive a project/site identity from
-   * `input.projectName` — a GitHub Pages "site" is intrinsically the
-   * `{owner, repo}` the caller configures, not a freely-named resource this
-   * package could create on the fly. `input.projectName` is used only as a
-   * human label in the generated commit message.
-   */
-  class GitHubPagesDeployTarget {
-      config;
-      id = GITHUB_PAGES_TARGET_ID;
-      constructor(config) {
-          this.config = config;
-      }
-      /** Existing Pages sites can use a custom domain; read it before rendering. A new site has
-       * GitHub's fixed owner/repository address until its first Pages branch exists.
-       * @complexity One bounded read, no branch writes or Pages provisioning.
-       */
-      async resolvePublicUrl(_required, _options = {}) {
-          const { owner, repo } = this.config;
-          const response = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/pages`, redirectGuardInit({ headers: githubHeaders(this.config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
-          assertNotRedirected(response, 'GitHub Pages public URL lookup');
-          const body = await readGitHubJson(response);
-          if (response.status === 404) return `https://${owner.toLowerCase()}.github.io${repo.toLowerCase() === `${owner.toLowerCase()}.github.io` ? '' : `/${repo}`}`;
-          if (!response.ok) throw githubError(body, response.status, 'GitHub Pages site lookup failed.');
-          const url = githubPagesUrlCandidates(body)[0];
-          if (!url) throw new DeployError('GitHub Pages did not report a public URL.', 502);
-          return url;
-      }
-      /**
-       * Publishes `input.files` as a new commit on the configured Pages branch
-       * (creating the branch if it doesn't exist yet), ensures the repository's
-       * Pages site is enabled against that branch, waits for GitHub's own build
-       * of that exact commit to finish, then waits for the resulting URL to
-       * become publicly reachable.
-       *
-       * Sequencing note: the branch is pushed to *before* Pages is
-       * enabled/verified, not after. `POST /repos/{owner}/{repo}/pages` requires
-       * `source.branch` to already exist in the repository — enabling Pages
-       * against a branch that doesn't exist yet fails, so the branch must be
-       * created first via the Git Data API flow below.
-       *
-       * @param input - File set plus a caller-chosen label used only for the commit message.
-       * @throws {DeployError} If `config.token`/`config.owner`/`config.repo` is
-       *   missing, or GitHub's API rejects any step of the blob/tree/commit/ref/
-       *   pages flow, or the resulting Pages build reaches `status: 'errored'`.
-       */
-      async publish(input) {
-          if (!this.config.token) {
-              throw new DeployError('GitHub token is required.', 400);
-          }
-          const { owner, repo } = this.config;
-          if (!owner || !repo) {
-              throw new DeployError('GitHub Pages owner and repo are required.', 400);
-          }
-          const branch = this.config.branch || DEFAULT_GITHUB_PAGES_BRANCH;
-          const { parentSha, commitSha } = await pushGitHubPagesFiles({ config: this.config, owner, repo, branch, input });
-          const { site, sourceBranchMismatch } = await prepareGitHubPagesSite({ config: this.config, owner, repo, branch, commitSha });
-          const candidates = githubPagesUrlCandidates(site);
-          const link = await waitForReachableDeploymentUrl(candidates, { providerLabel: 'GitHub Pages' });
-          return {
-              targetId: this.id,
-              url: link.url || candidates[0] || '',
-              deploymentId: commitSha,
-              status: link.status,
-              statusMessage: link.statusMessage,
-              ...(link.reachableAt !== undefined ? { reachableAt: link.reachableAt } : {}),
-              providerMetadata: {
-                  owner,
-                  repo,
-                  branch,
-                  commitSha,
-                  branchCreated: !parentSha,
-                  ...(sourceBranchMismatch ? { sourceBranchMismatch: true } : {}),
-              },
-          };
-      }
-      /** Probes `url` with the shared reachability checker — no documented GitHub Pages equivalent to Vercel's Deployment Protection auth wall was found, same reasoning `netlify.ts`/`cloudflare-pages.ts` already applied to their own `checkReachability`. */
-      async checkReachability(url) {
-          return checkDeploymentUrl(url);
-      }
-  }
-  async function pushGitHubPagesFiles({ config, owner, repo, branch, input }, _options = {}) {
-      const parentSha = await getGitHubRefSha(config, owner, repo, branch);
-      const treeSha = await createGitHubTreeFromFiles(config, owner, repo, input.files);
-      const label = typeof input.projectName === 'string' && input.projectName.trim() ? input.projectName.trim() : 'site';
-      const commitSha = await createGitHubCommit(config, owner, repo, `Deploy ${label} via @jini-ai/deploy`, treeSha, parentSha ? [parentSha] : []);
-      if (parentSha) {
-          await updateGitHubRef(config, owner, repo, branch, commitSha);
-      }
-      else {
-          await createGitHubRef(config, owner, repo, branch, commitSha);
-      }
-      return { parentSha, commitSha };
-  }
-  async function prepareGitHubPagesSite({ config, owner, repo, branch, commitSha }, _options = {}) {
-      const site = await ensureGitHubPagesSite(config, owner, repo, branch);
-      const configuredBranch = typeof site.source?.branch === 'string' ? site.source.branch : undefined;
-      const sourceBranchMismatch = configuredBranch !== undefined && configuredBranch !== branch;
-      const build = await pollGitHubPagesBuild(config, owner, repo, commitSha);
-      if (build?.status === GITHUB_PAGES_BUILD_FAILURE) {
-          throw new DeployError(build.errorMessage || 'GitHub Pages build errored.', 502, build.raw);
-      }
-      return { site, sourceBranchMismatch };
-  }
-  function enc(value) {
-      return encodeURIComponent(value);
-  }
-  function githubHeaders(token, extra = {}) {
-      return {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/vnd.github+json',
-          'X-GitHub-Api-Version': GITHUB_API_VERSION,
-          ...extra,
-      };
-  }
+const GITHUB_PAGES_BUILD_SUCCESS = 'built';
+const GITHUB_PAGES_BUILD_FAILURE = 'errored';
+
+function enc(value) {
+    return encodeURIComponent(value);
+}
+
+function githubHeaders(token, extra = {}) {
+    return {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': GITHUB_API_VERSION,
+        ...extra,
+    };
+}
+
+function sha256Hex(data) {
+    return createHash('sha256').update(Buffer.from(data)).digest('hex');
+}
+
+function pagesBuildState({ json }, _options = {}) {
+    const status = typeof json.status === 'string' ? json.status : '';
+    const errorObj = json.error;
+    const errorMessage = typeof errorObj?.message === 'string' ? errorObj.message : undefined;
+    return { status, ...(errorMessage ? { errorMessage } : {}), raw: json };
+}
+
+function isPagesBuildForCommit({ json, commitSha }, _options = {}) {
+    const commit = typeof json.commit === 'string' ? json.commit : '';
+    return commit === commitSha;
+}
+
+/** Collects candidate public URLs from a Pages site response, preferring `html_url` (the browser-facing field, standard GitHub REST convention) over the bare `url` field (the API resource URL, which happens to also be public-reachable for Pages but is documented separately). */
+function githubPagesUrlCandidates(site, normalizeDeploymentUrl) {
+    const urls = [];
+    if (site && typeof site.html_url === 'string')
+        urls.push(site.html_url);
+    if (site && typeof site.url === 'string')
+        urls.push(site.url);
+    return [...new Set(urls.map(normalizeDeploymentUrl).filter(Boolean))];
+}
+
+function pagesPublishResult({ targetId, link, candidates, commitSha, owner, repo, branch, parentSha, sourceBranchMismatch }) {
+  return {
+    targetId,
+    url: link.url || candidates[0] || '',
+    deploymentId: commitSha,
+    status: link.status,
+    statusMessage: link.statusMessage,
+    ...(link.reachableAt !== undefined ? { reachableAt: link.reachableAt } : {}),
+    providerMetadata: {
+      owner,
+      repo,
+      branch,
+      commitSha,
+      branchCreated: !parentSha,
+      ...(sourceBranchMismatch ? { sourceBranchMismatch: true } : {}),
+    },
+  };
+}
+
+function createPagesResponseReaders(DeployError) {
   async function readGitHubJson(resp) {
       try {
           return (await resp.json());
@@ -209,6 +125,7 @@ export function bindGitHubPages(kit, _optional = {}) {
           throw new DeployError('GitHub returned a non-JSON response.', resp.status || 502);
       }
   }
+
   /**
    * `fallback` (the second operand of the `||`) is unreachable today: every
    * one of this file's 8 call sites passes a non-empty string literal — same
@@ -220,21 +137,11 @@ export function bindGitHubPages(kit, _optional = {}) {
       const message = typeof json?.message === 'string' && json.message ? json.message : fallback || `GitHub request failed (${status}).`;
       return new DeployError(message, status, json);
   }
-  function sha256Hex(data) {
-      return createHash('sha256').update(Buffer.from(data)).digest('hex');
-  }
-  /** Looks up the tip commit sha of `heads/{branch}`, or `undefined` if the branch does not exist yet (a brand-new Pages publish). */
-  async function getGitHubRefSha(config, owner, repo, branch) {
-      const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${enc(branch)}`, redirectGuardInit({ headers: githubHeaders(config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
-      assertNotRedirected(resp, 'GitHub Pages branch lookup');
-      if (resp.status === 404)
-          return undefined;
-      const json = await readGitHubJson(resp);
-      if (!resp.ok)
-          throw githubError(json, resp.status, 'GitHub Pages branch lookup failed.');
-      const object = json.object;
-      return typeof object?.sha === 'string' ? object.sha : undefined;
-  }
+
+  return { readGitHubJson, githubError };
+}
+
+function createPagesTreeWriter({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError, DeployError }) {
   async function createGitHubBlob(config, owner, repo, data) {
       const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/blobs`, redirectGuardInit({
           method: 'POST',
@@ -250,6 +157,7 @@ export function bindGitHubPages(kit, _optional = {}) {
           throw new DeployError('GitHub blob response did not include a sha.', 502, json);
       return sha;
   }
+
   /**
    * Creates one blob per distinct file content (deduped by a local sha256 key
    * — a plain dedup key, not a wire-protocol requirement the way Netlify's
@@ -287,21 +195,24 @@ export function bindGitHubPages(kit, _optional = {}) {
           throw new DeployError('GitHub tree response did not include a sha.', 502, json);
       return sha;
   }
-  async function createGitHubCommit(config, owner, repo, message, treeSha, parents) {
-      const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/commits`, redirectGuardInit({
-          method: 'POST',
-          headers: githubHeaders(config.token, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ message, tree: treeSha, parents }),
-      }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
-      assertNotRedirected(resp, 'GitHub commit creation');
+
+  return createGitHubTreeFromFiles;
+}
+
+function createPagesRefOperations({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError }) {
+  /** Looks up the tip commit sha of `heads/{branch}`, or `undefined` if the branch does not exist yet (a brand-new Pages publish). */
+  async function getGitHubRefSha(config, owner, repo, branch) {
+      const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/ref/heads/${enc(branch)}`, redirectGuardInit({ headers: githubHeaders(config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
+      assertNotRedirected(resp, 'GitHub Pages branch lookup');
+      if (resp.status === 404)
+          return undefined;
       const json = await readGitHubJson(resp);
       if (!resp.ok)
-          throw githubError(json, resp.status, 'GitHub commit creation failed.');
-      const sha = typeof json.sha === 'string' ? json.sha : '';
-      if (!sha)
-          throw new DeployError('GitHub commit response did not include a sha.', 502, json);
-      return sha;
+          throw githubError(json, resp.status, 'GitHub Pages branch lookup failed.');
+      const object = json.object;
+      return typeof object?.sha === 'string' ? object.sha : undefined;
   }
+
   async function createGitHubRef(config, owner, repo, branch, sha) {
       const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/refs`, redirectGuardInit({
           method: 'POST',
@@ -313,6 +224,7 @@ export function bindGitHubPages(kit, _optional = {}) {
       if (!resp.ok)
           throw githubError(json, resp.status, 'GitHub Pages branch creation failed.');
   }
+
   /**
    * `force: true` even though `sha` is always a direct child of the branch's
    * current tip (`createGitHubCommit`'s `parents` was seeded from this exact
@@ -335,35 +247,45 @@ export function bindGitHubPages(kit, _optional = {}) {
       if (!resp.ok)
           throw githubError(json, resp.status, 'GitHub Pages branch update failed.');
   }
-  /**
-   * Finds the repository's Pages site config, creating it (pointed at
-   * `branch`, `build_type: 'legacy'` — the branch-based build model, matching
-   * this file's Git Data API publish mechanism rather than the Actions
-   * `'workflow'` build type) if none exists yet. Never mutates an
-   * already-enabled site's configuration — see `publish()`'s
-   * `sourceBranchMismatch` handling for what happens when the existing site
-   * is configured against a different branch than this call targets.
-   */
-  async function ensureGitHubPagesSite(config, owner, repo, branch) {
-      const getResp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/pages`, redirectGuardInit({ headers: githubHeaders(config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
-      assertNotRedirected(getResp, 'GitHub Pages site lookup');
-      if (getResp.status === 404) {
-          const createResp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/pages`, redirectGuardInit({
-              method: 'POST',
-              headers: githubHeaders(config.token, { 'Content-Type': 'application/json' }),
-              body: JSON.stringify({ source: { branch, path: '/' }, build_type: 'legacy' }),
-          }), { timeoutMs: FETCH_TIMEOUT_MS.DEPLOY });
-          assertNotRedirected(createResp, 'GitHub Pages site creation');
-          const created = await readGitHubJson(createResp);
-          if (!createResp.ok)
-              throw githubError(created, createResp.status, 'GitHub Pages site creation failed.');
-          return created;
-      }
-      const json = await readGitHubJson(getResp);
-      if (!getResp.ok)
-          throw githubError(json, getResp.status, 'GitHub Pages site lookup failed.');
-      return json;
+
+  return { getGitHubRefSha, createGitHubRef, updateGitHubRef };
+}
+
+function createPagesCommitPusher({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError, DeployError, createGitHubTreeFromFiles, getGitHubRefSha, createGitHubRef, updateGitHubRef }) {
+  async function createGitHubCommit(config, owner, repo, message, treeSha, parents) {
+      const resp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/git/commits`, redirectGuardInit({
+          method: 'POST',
+          headers: githubHeaders(config.token, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ message, tree: treeSha, parents }),
+      }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
+      assertNotRedirected(resp, 'GitHub commit creation');
+      const json = await readGitHubJson(resp);
+      if (!resp.ok)
+          throw githubError(json, resp.status, 'GitHub commit creation failed.');
+      const sha = typeof json.sha === 'string' ? json.sha : '';
+      if (!sha)
+          throw new DeployError('GitHub commit response did not include a sha.', 502, json);
+      return sha;
   }
+
+  async function pushGitHubPagesFiles({ config, owner, repo, branch, input }, _options = {}) {
+      const parentSha = await getGitHubRefSha(config, owner, repo, branch);
+      const treeSha = await createGitHubTreeFromFiles(config, owner, repo, input.files);
+      const label = typeof input.projectName === 'string' && input.projectName.trim() ? input.projectName.trim() : 'site';
+      const commitSha = await createGitHubCommit(config, owner, repo, `Deploy ${label} via @jini-ai/deploy`, treeSha, parentSha ? [parentSha] : []);
+      if (parentSha) {
+          await updateGitHubRef(config, owner, repo, branch, commitSha);
+      }
+      else {
+          await createGitHubRef(config, owner, repo, branch, commitSha);
+      }
+      return { parentSha, commitSha };
+  }
+
+  return pushGitHubPagesFiles;
+}
+
+function createPagesBuildPoller({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError, sleep }) {
   async function readPagesBuildResponse({ resp }, _options = {}) {
       if (resp.status === 404)
           return undefined;
@@ -391,16 +313,7 @@ export function bindGitHubPages(kit, _optional = {}) {
           throw githubError(json, resp.status, 'GitHub Pages build status check failed.');
       return { json };
   }
-  function pagesBuildState({ json }, _options = {}) {
-      const status = typeof json.status === 'string' ? json.status : '';
-      const errorObj = json.error;
-      const errorMessage = typeof errorObj?.message === 'string' ? errorObj.message : undefined;
-      return { status, ...(errorMessage ? { errorMessage } : {}), raw: json };
-  }
-  function isPagesBuildForCommit({ json, commitSha }, _options = {}) {
-      const commit = typeof json.commit === 'string' ? json.commit : '';
-      return commit === commitSha;
-  }
+
   /**
    * Polls `GET /repos/{owner}/{repo}/pages/builds/latest` — deliberately not
    * the Pages site resource's own `status` field (`GET
@@ -443,15 +356,163 @@ export function bindGitHubPages(kit, _optional = {}) {
       }
       return last;
   }
-  /** Collects candidate public URLs from a Pages site response, preferring `html_url` (the browser-facing field, standard GitHub REST convention) over the bare `url` field (the API resource URL, which happens to also be public-reachable for Pages but is documented separately). */
-  function githubPagesUrlCandidates(site) {
-      const urls = [];
-      if (site && typeof site.html_url === 'string')
-          urls.push(site.html_url);
-      if (site && typeof site.url === 'string')
-          urls.push(site.url);
-      return [...new Set(urls.map(normalizeDeploymentUrl).filter(Boolean))];
+
+  return pollGitHubPagesBuild;
+}
+
+function createPagesSitePreparer({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError, DeployError, pollGitHubPagesBuild }) {
+  /**
+   * Finds the repository's Pages site config, creating it (pointed at
+   * `branch`, `build_type: 'legacy'` — the branch-based build model, matching
+   * this file's Git Data API publish mechanism rather than the Actions
+   * `'workflow'` build type) if none exists yet. Never mutates an
+   * already-enabled site's configuration — see `publish()`'s
+   * `sourceBranchMismatch` handling for what happens when the existing site
+   * is configured against a different branch than this call targets.
+   */
+  async function ensureGitHubPagesSite(config, owner, repo, branch) {
+      const getResp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/pages`, redirectGuardInit({ headers: githubHeaders(config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
+      assertNotRedirected(getResp, 'GitHub Pages site lookup');
+      if (getResp.status === 404) {
+          const createResp = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/pages`, redirectGuardInit({
+              method: 'POST',
+              headers: githubHeaders(config.token, { 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ source: { branch, path: '/' }, build_type: 'legacy' }),
+          }), { timeoutMs: FETCH_TIMEOUT_MS.DEPLOY });
+          assertNotRedirected(createResp, 'GitHub Pages site creation');
+          const created = await readGitHubJson(createResp);
+          if (!createResp.ok)
+              throw githubError(created, createResp.status, 'GitHub Pages site creation failed.');
+          return created;
+      }
+      const json = await readGitHubJson(getResp);
+      if (!getResp.ok)
+          throw githubError(json, getResp.status, 'GitHub Pages site lookup failed.');
+      return json;
   }
+
+  async function prepareGitHubPagesSite({ config, owner, repo, branch, commitSha }, _options = {}) {
+      const site = await ensureGitHubPagesSite(config, owner, repo, branch);
+      const configuredBranch = typeof site.source?.branch === 'string' ? site.source.branch : undefined;
+      const sourceBranchMismatch = configuredBranch !== undefined && configuredBranch !== branch;
+      const build = await pollGitHubPagesBuild(config, owner, repo, commitSha);
+      if (build?.status === GITHUB_PAGES_BUILD_FAILURE) {
+          throw new DeployError(build.errorMessage || 'GitHub Pages build errored.', 502, build.raw);
+      }
+      return { site, sourceBranchMismatch };
+  }
+
+  return prepareGitHubPagesSite;
+}
+
+function createGitHubPagesTarget({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, readGitHubJson, githubError, DeployError,
+  checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, pushGitHubPagesFiles, prepareGitHubPagesSite }) {
+  /**
+   * `DeployTarget` adapter for GitHub Pages, built on the Git Data API (create
+   * blobs → a tree → a commit → create/update a branch ref) rather than the
+   * newer artifact-based "Pages deployments" API
+   * (`POST /repos/{owner}/{repo}/pages/deployments`). See
+   * `packages/devops/source-map.md`'s 2026-07-21 addition for the full
+   * research trail; in short: that endpoint requires an `oidc_token` "issued
+   * by GitHub Actions certifying the origin of the deployment" — a token this
+   * package (running outside an Actions runner, authenticating with a plain
+   * PAT) has no way to mint. The Git Data API has no such requirement: any
+   * token with repo write access can push a commit and (once the branch
+   * exists) enable/observe Pages against it, which is exactly what
+   * `actions/deploy-pages`'s *predecessor* tooling (and every non-Actions
+   * GitHub Pages deploy tool in the wild, e.g. `gh-pages`/
+   * `JamesIves/github-pages-deploy-action` in non-artifact mode) has always
+   * done.
+   *
+   * Unlike `VercelDeployTarget`/`NetlifyDeployTarget`/`CloudflarePagesDeployTarget`,
+   * this target does not derive a project/site identity from
+   * `input.projectName` — a GitHub Pages "site" is intrinsically the
+   * `{owner, repo}` the caller configures, not a freely-named resource this
+   * package could create on the fly. `input.projectName` is used only as a
+   * human label in the generated commit message.
+   */
+  class GitHubPagesDeployTarget {
+      config;
+      id = GITHUB_PAGES_TARGET_ID;
+      constructor(config) {
+          this.config = config;
+      }
+      /** Existing Pages sites can use a custom domain; read it before rendering. A new site has
+       * GitHub's fixed owner/repository address until its first Pages branch exists.
+       * @complexity One bounded read, no branch writes or Pages provisioning.
+       */
+      async resolvePublicUrl(_required, _options = {}) {
+          const { owner, repo } = this.config;
+          const response = await fetchWithTimeout(`${GITHUB_API}/repos/${enc(owner)}/${enc(repo)}/pages`, redirectGuardInit({ headers: githubHeaders(this.config.token) }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
+          assertNotRedirected(response, 'GitHub Pages public URL lookup');
+          const body = await readGitHubJson(response);
+          if (response.status === 404) return `https://${owner.toLowerCase()}.github.io${repo.toLowerCase() === `${owner.toLowerCase()}.github.io` ? '' : `/${repo}`}`;
+          if (!response.ok) throw githubError(body, response.status, 'GitHub Pages site lookup failed.');
+          const url = githubPagesUrlCandidates(body, normalizeDeploymentUrl)[0];
+          if (!url) throw new DeployError('GitHub Pages did not report a public URL.', 502);
+          return url;
+      }
+      /**
+       * Publishes `input.files` as a new commit on the configured Pages branch
+       * (creating the branch if it doesn't exist yet), ensures the repository's
+       * Pages site is enabled against that branch, waits for GitHub's own build
+       * of that exact commit to finish, then waits for the resulting URL to
+       * become publicly reachable.
+       *
+       * Sequencing note: the branch is pushed to *before* Pages is
+       * enabled/verified, not after. `POST /repos/{owner}/{repo}/pages` requires
+       * `source.branch` to already exist in the repository — enabling Pages
+       * against a branch that doesn't exist yet fails, so the branch must be
+       * created first via the Git Data API flow below.
+       *
+       * @param input - File set plus a caller-chosen label used only for the commit message.
+       * @throws {DeployError} If `config.token`/`config.owner`/`config.repo` is
+       *   missing, or GitHub's API rejects any step of the blob/tree/commit/ref/
+       *   pages flow, or the resulting Pages build reaches `status: 'errored'`.
+       */
+      async publish(input) {
+          if (!this.config.token) {
+              throw new DeployError('GitHub token is required.', 400);
+          }
+          const { owner, repo } = this.config;
+          if (!owner || !repo) {
+              throw new DeployError('GitHub Pages owner and repo are required.', 400);
+          }
+          const branch = this.config.branch || DEFAULT_GITHUB_PAGES_BRANCH;
+          const { parentSha, commitSha } = await pushGitHubPagesFiles({ config: this.config, owner, repo, branch, input });
+          const { site, sourceBranchMismatch } = await prepareGitHubPagesSite({ config: this.config, owner, repo, branch, commitSha });
+          const candidates = githubPagesUrlCandidates(site, normalizeDeploymentUrl);
+          const link = await waitForReachableDeploymentUrl(candidates, { providerLabel: 'GitHub Pages' });
+          return pagesPublishResult({ targetId: this.id, link, candidates, commitSha, owner, repo, branch, parentSha, sourceBranchMismatch });
+      }
+      /** Probes `url` with the shared reachability checker — no documented GitHub Pages equivalent to Vercel's Deployment Protection auth wall was found, same reasoning `netlify.ts`/`cloudflare-pages.ts` already applied to their own `checkReachability`. */
+      async checkReachability(url) {
+          return checkDeploymentUrl(url);
+      }
+  }
+
+  return GitHubPagesDeployTarget;
+}
+
+/**
+ * Binds the ported GitHub Pages code to one host kit.
+ *
+ * @param {{ fetch(url: string, init: RequestInit, options: { timeoutMs: number }): Promise<Response>,
+ *   timeouts: { QUICK: number, DEPLOY: number, UPLOAD: number }, sleep(ms: number): Promise<void> } & Record<string, any>} kit
+ *   The host's deploy kit in the positional ABI installed modules are written against (devops'
+ *   `DeployHostKit` helpers, called positionally; `DeployError` is `new (message, status?, details?)`).
+ * @returns The target class, constructed with `{ token, owner, repo, branch? }` as in devops.
+ */
+export function bindGitHubPages(kit, _optional = {}) {
+  const { fetch: fetchWithTimeout, timeouts: FETCH_TIMEOUT_MS, sleep, DeployError, checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, assertNotRedirected, redirectGuardInit } = kit;
+  const transport = { fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, ...createPagesResponseReaders(DeployError) };
+  const createGitHubTreeFromFiles = createPagesTreeWriter({ ...transport, DeployError });
+  const refs = createPagesRefOperations(transport);
+  const pushGitHubPagesFiles = createPagesCommitPusher({ ...transport, ...refs, DeployError, createGitHubTreeFromFiles });
+  const pollGitHubPagesBuild = createPagesBuildPoller({ ...transport, sleep });
+  const prepareGitHubPagesSite = createPagesSitePreparer({ ...transport, DeployError, pollGitHubPagesBuild });
+  const GitHubPagesDeployTarget = createGitHubPagesTarget({ ...transport, DeployError, checkDeploymentUrl, normalizeDeploymentUrl,
+    waitForReachableDeploymentUrl, pushGitHubPagesFiles, prepareGitHubPagesSite });
 
   return { GitHubPagesDeployTarget };
 }

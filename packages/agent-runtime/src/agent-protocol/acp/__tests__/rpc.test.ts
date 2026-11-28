@@ -43,14 +43,14 @@ describe('sendRpcResult', () => {
 
 describe('isJsonRpcId', () => {
   it('accepts numbers and strings', () => {
-    expect(isJsonRpcId(1)).toBe(true);
-    expect(isJsonRpcId('abc')).toBe(true);
+    expect(isJsonRpcId({ value: 1 })).toBe(true);
+    expect(isJsonRpcId({ value: 'abc' })).toBe(true);
   });
   it('rejects everything else', () => {
-    expect(isJsonRpcId(null)).toBe(false);
-    expect(isJsonRpcId(undefined)).toBe(false);
-    expect(isJsonRpcId({})).toBe(false);
-    expect(isJsonRpcId(true)).toBe(false);
+    expect(isJsonRpcId({ value: null })).toBe(false);
+    expect(isJsonRpcId({ value: undefined })).toBe(false);
+    expect(isJsonRpcId({ value: {} })).toBe(false);
+    expect(isJsonRpcId({ value: true })).toBe(false);
   });
 });
 

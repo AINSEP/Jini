@@ -1,5 +1,5 @@
 import { parse } from 'smol-toml';
-import { isRecord } from '../../json-event-stream-shared.js';
+import { getRecord } from '../../json-event-stream-shared.js';
 import { JINI_MCP_SERVER_KEY } from './contracts.js';
 
 /** A run with personal MCP off that Codex cannot keep to the bridge alone: refused, never run with a leak. */
@@ -61,7 +61,8 @@ export function assertStagedHomeIsolated({ homeConfig, path }: { readonly homeCo
   } catch {
     throw refusal;
   }
-  const ids = isRecord(config.mcp_servers) ? Object.keys(config.mcp_servers) : [];
+  const servers = getRecord({ value: config.mcp_servers });
+  const ids = servers ? Object.keys(servers) : [];
   if (ids.some(id => id !== JINI_MCP_SERVER_KEY)) throw refusal;
   assertTrustsNoProject(config, path);
 }

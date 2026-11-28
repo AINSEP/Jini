@@ -22,7 +22,7 @@ export function resolveAgentLaunch({ def }: { def: RuntimeAgentDef }, options: E
     ? [path.dirname(resolution.selectedPath)]
     : [];
   const adapt = LAUNCH_ADAPTERS.get(def.id);
-  return { ...resolution, ...(adapt?.(resolution.selectedPath, childPathPrepend) ?? {
+  return { ...resolution, ...(adapt?.({ selectedPath: resolution.selectedPath, childPathPrepend }) ?? {
     launchPath: resolution.selectedPath, launchKind: 'selected', childPathPrepend, diagnostic: null,
   }) };
 }

@@ -138,6 +138,16 @@ async function requestAndConfirmConsent({ capability, subscription, tokenId, wor
   return { status: result.status, revisionId: result.consentRevisionId };
 }
 
+function requireUnconsumedConfirmationToken({ token }: { token: ConfirmationTokenRecord | null }): ConfirmationTokenRecord {
+  if (!token) throw new NewsletterConfirmTokenInvalidError({ message: "confirmation token was not found", reason: "not_found" });
+  // EC-02: a second click on an already-consumed token is invalid, not a repeat success (unlike
+  // the unsubscribe EC-03 carve-out — deliberately different semantics, see `unsubscribe.ts`).
+  if (token.consumedAt !== null) {
+    throw new NewsletterConfirmTokenInvalidError({ message: "confirmation token was already consumed", reason: "already_consumed" });
+  }
+  return token;
+}
+
 /**
  * Validate the raw token, then call `MembersConsentCapability.request`/`.confirm` — the local
  * `SubscriptionRow.status` flip to `subscribed` happens STRICTLY AFTER a `granted` response, never
@@ -149,13 +159,9 @@ export async function consumeConfirmationToken(required: {
 }, _optional: Record<string, never> = {}): Promise<{ subscription: SubscriptionRow; changed: boolean; eventId: string }> {
   const { deps, input } = required;
   const tokenHash = deps.hashToken({ raw: input.rawToken });
-  const token = await deps.tokenRepo.findByTokenHash({ workspaceId: input.workspaceId, tokenHash });
-  if (!token) throw new NewsletterConfirmTokenInvalidError({ message: "confirmation token was not found", reason: "not_found" });
-  // EC-02: a second click on an already-consumed token is invalid, not a repeat success (unlike the
-  // unsubscribe EC-03 carve-out — deliberately different semantics, see `unsubscribe.ts`).
-  if (token.consumedAt !== null) {
-    throw new NewsletterConfirmTokenInvalidError({ message: "confirmation token was already consumed", reason: "already_consumed" });
-  }
+  const token = requireUnconsumedConfirmationToken({
+    token: await deps.tokenRepo.findByTokenHash({ workspaceId: input.workspaceId, tokenHash }),
+  });
 
   const now = deps.clock.nowIso();
   // Boundary rule: a token submitted at EXACTLY `expiresAt` is treated as expired (closed-below/open-above).

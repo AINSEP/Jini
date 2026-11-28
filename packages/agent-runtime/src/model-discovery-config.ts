@@ -54,7 +54,7 @@ export function modelConfigFiles({ agentId, context }: { agentId: string; contex
 function dotted(value: unknown, key: string): unknown {
   return key.split('.').reduce<unknown>((item, part) => item && typeof item === 'object' ? (item as Record<string, unknown>)[part] : undefined, value);
 }
-const JSON_MODEL_PARSERS: ReadonlyMap<string, (model: unknown, settings: Record<string, unknown> | null) => string | undefined> = new Map([
+const JSON_MODEL_PARSERS: ReadonlyMap<string, (required: { model: unknown; settings: Record<string, unknown> | null }) => string | undefined> = new Map([
   ['recent', parseOpenCodeRecentModel],
   ['defaultModel', parsePiDefaultModel],
 ]);
@@ -63,7 +63,7 @@ function parseJsonModel(file: ConfigFile, raw: string): string | undefined {
   const model = dotted(settings, file.key || 'model');
   // Cursor's model object subkeys are undocumented: never guess which one is the effective id.
   const parse = file.key ? JSON_MODEL_PARSERS.get(file.key) : undefined;
-  return parse ? parse(model, settings) : scalar({ value: model });
+  return parse ? parse({ model, settings }) : scalar({ value: model });
 }
 /** Every quoted `model = "..."` assignment with the TOML section it appears in. */
 function tomlModelAssignments(raw: string): { section: string; model: string }[] {

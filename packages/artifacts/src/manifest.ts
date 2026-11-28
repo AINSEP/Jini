@@ -363,4 +363,7 @@ export function parsePersistedManifest(
 export type ManifestInferrer = (required: { entry: string }) => Partial<ArtifactManifest> | null;
 
 /** Infers nothing — every create call must supply an explicit manifest. */
-export const noopManifestInferrer: ManifestInferrer = (_required) => null;
+export const noopManifestInferrer = (
+  _required: Parameters<ManifestInferrer>[0],
+  _optional: Record<string, never> = {},
+): ReturnType<ManifestInferrer> => null;

@@ -11,13 +11,13 @@ import { parseToolsProxyRequest, pickDefined, toolsOption, type ParsedToolsProxy
 export function createOllamaProxyRegistration(): ProxyProviderRegistration<ParsedToolsProxyRequest> {
   return {
     id: 'ollama',
-    parse: parseToolsProxyRequest,
+    parse: (body) => parseToolsProxyRequest({ body }),
     run: (parsed, { toolTurns, onEvent, shared }) =>
       toolTurns.ollama(
         { apiKey: parsed.apiKey, model: parsed.model, messages: parsed.messages, onEvent },
         {
           ...pickDefined({ source: parsed, keys: ['baseUrl', 'temperature', 'maxTokens', 'maxToolTurns', 'extraHeaders'] }),
-          ...toolsOption(parsed.tools),
+          ...toolsOption({ tools: parsed.tools }),
           ...shared,
         },
       ),

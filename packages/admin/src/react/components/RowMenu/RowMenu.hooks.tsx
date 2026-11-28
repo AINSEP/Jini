@@ -34,6 +34,29 @@ export interface RowMenuState {
   readonly selectItem: (item: { readonly onSelect: () => void }) => void;
 }
 
+function openMenuPosition({ trigger, menu, window }: {
+  trigger: HTMLElement; menu: HTMLElement; window: Pick<RowMenuWindow, 'innerWidth' | 'innerHeight'>;
+}): Position {
+  const rect = trigger.getBoundingClientRect();
+  const menuHeight = menu.offsetHeight;
+  const menuWidth = menu.offsetWidth;
+  const spaceBelow = window.innerHeight - rect.bottom;
+  const fitsBelow = spaceBelow >= menuHeight + VIEWPORT_MARGIN;
+  const placement: Position['placement'] =
+    fitsBelow || rect.top < menuHeight + VIEWPORT_MARGIN ? 'below' : 'above';
+  // Right-aligned to the trigger by default (the trigger is the table's last column), clamped
+  // so it never overflows the viewport's left or right edge.
+  const left = Math.min(
+    Math.max(VIEWPORT_MARGIN, rect.right - menuWidth),
+    window.innerWidth - menuWidth - VIEWPORT_MARGIN,
+  );
+  return {
+    top: placement === 'below' ? rect.bottom + 4 : rect.top - 4,
+    left,
+    placement,
+  };
+}
+
 /**
  * Starts the listeners one open menu needs and returns the matching stop. Called from the menu's
  * callback ref, so both elements are in hand: `trigger` is the button the menu opened from and
@@ -63,24 +86,7 @@ function trackOpenMenu(
   },
 ): () => void {
   function reposition() {
-    const rect = trigger.getBoundingClientRect();
-    const menuHeight = menu.offsetHeight;
-    const menuWidth = menu.offsetWidth;
-    const spaceBelow = window.innerHeight - rect.bottom;
-    const fitsBelow = spaceBelow >= menuHeight + VIEWPORT_MARGIN;
-    const placement: Position['placement'] =
-      fitsBelow || rect.top < menuHeight + VIEWPORT_MARGIN ? 'below' : 'above';
-    // Right-aligned to the trigger by default (the trigger is the table's last column), clamped
-    // so it never overflows the viewport's left or right edge.
-    const left = Math.min(
-      Math.max(VIEWPORT_MARGIN, rect.right - menuWidth),
-      window.innerWidth - menuWidth - VIEWPORT_MARGIN,
-    );
-    onPosition({
-      top: placement === 'below' ? rect.bottom + 4 : rect.top - 4,
-      left,
-      placement,
-    });
+    onPosition(openMenuPosition({ trigger, menu, window }));
   }
   function onDocMouseDown(e: globalThis.MouseEvent) {
     const target = e.target as Node;

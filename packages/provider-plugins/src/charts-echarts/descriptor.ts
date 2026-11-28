@@ -15,7 +15,10 @@ export function isPartToWhole({ kind }: { kind: string }, _options: Record<strin
   return kind === 'pie' || kind === 'donut';
 }
 
-export const isFiniteNumber = (value: ChartValue | undefined): value is number => typeof value === 'number' && Number.isFinite(value);
+export const isFiniteNumber = (input: { value: ChartValue | undefined }, _optional: Record<string, never> = {}): input is { value: number } => {
+  const { value } = input;
+  return typeof value === 'number' && Number.isFinite(value);
+};
 
 /** Intl throws a RangeError for a malformed locale tag; refuse it here rather than fail at render time. */
 function formatSupported(format: ChartFormat | undefined): boolean {
@@ -35,7 +38,10 @@ function formatsSupported(spec: ChartSpec): boolean {
 function partToWholeSupported({ spec }: { spec: ChartSpec }, _options: Record<string, never> = {}): boolean {
   return spec.series.every(({ key }) => {
     const values = spec.data.map((row) => row[key]);
-    return values.every((value) => isFiniteNumber(value) && value >= 0) && values.some((value) => value !== 0);
+    return values.every((value) => {
+      const candidate = { value };
+      return isFiniteNumber(candidate) && candidate.value >= 0;
+    }) && values.some((value) => value !== 0);
   });
 }
 
@@ -44,8 +50,8 @@ function partToWholeSupported({ spec }: { spec: ChartSpec }, _options: Record<st
 function axisSupported(spec: ChartSpec): boolean {
   const keys = spec.series.map(({ key }) => key);
   const values = spec.data.flatMap((row) => keys.map((key) => row[key] ?? null));
-  if (!values.every((value) => value === null || isFiniteNumber(value)) || !values.some((value) => value !== null)) return false;
-  return spec.kind !== 'scatter' || spec.data.every((row) => isFiniteNumber(row[spec.categoryKey!]));
+  if (!values.every((value) => value === null || isFiniteNumber({ value })) || !values.some((value) => value !== null)) return false;
+  return spec.kind !== 'scatter' || spec.data.every((row) => isFiniteNumber({ value: row[spec.categoryKey!] }));
 }
 
 /** Do not claim specifications this artifact would render incompletely; the host then tries the next

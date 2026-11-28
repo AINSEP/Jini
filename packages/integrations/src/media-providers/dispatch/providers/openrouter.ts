@@ -106,7 +106,7 @@ const openRouterImageAdapter: VendorAdapter<OpenRouterImageMeta> = {
     return {
       bytes,
       providerNote: `openrouter/${wireModel} · ${aspectRatio} · ${bytes.length} bytes`,
-      suggestedExt: sniffImageExt(bytes),
+      suggestedExt: sniffImageExt({ bytes }),
     };
   },
 };

@@ -86,7 +86,10 @@ const NO_OAUTH_FIELDS: ResolvedOAuthFields = {
  *
  * @complexity O(n) in the number of candidates, each trimmed once.
  */
-export function firstTrimmed(...candidates: readonly (string | null | undefined)[]): string {
+export function firstTrimmed(
+  { candidates }: { candidates: readonly (string | null | undefined)[] },
+  _optional: Record<string, never> = {},
+): string {
   for (const candidate of candidates) {
     const trimmed = candidate?.trim();
     if (trimmed) return trimmed;
@@ -211,7 +214,7 @@ function resolveOAuthProviderIdentity(
   existing: ExternalMcpServerRecord | null,
   selfConfigurable: boolean,
 ): { readonly oauthProviderId: string | null; readonly oauthEndpointsJson: string | null } {
-  const providerId = firstTrimmed(oauth.providerId, existing?.oauthProviderId);
+  const providerId = firstTrimmed({ candidates: [oauth.providerId, existing?.oauthProviderId] });
   const endpoints = resolveOAuthEndpoints(oauth, existing);
   assertOAuthProviderIdentity(providerId, endpoints, selfConfigurable);
 
@@ -237,7 +240,7 @@ function resolveOAuthTokenEnvName(
 ): string | null {
   if (transport !== "stdio") return null;
 
-  const tokenEnvName = firstTrimmed(oauth.tokenEnvName, existing?.oauthTokenEnvName);
+  const tokenEnvName = firstTrimmed({ candidates: [oauth.tokenEnvName, existing?.oauthTokenEnvName] });
   if (tokenEnvName === "") {
     throw new ExternalMcpValidationError(
       "a stdio server authenticated with OAuth needs the name of the environment variable that receives its access token",
@@ -261,11 +264,14 @@ function resolveSavedOAuthScopes(oauth: SaveExternalMcpOAuthInput, existing: Ext
 }
 
 export function resolveOAuthFields(
-  authMode: ExternalMcpAuthMode,
-  transport: ExternalMcpTransport,
-  input: SaveExternalMcpServerInput,
-  existing: ExternalMcpServerRecord | null,
-  credential: HostedMcpStorePorts["credential"],
+  { authMode, transport, input, existing, credential }: {
+    authMode: ExternalMcpAuthMode;
+    transport: ExternalMcpTransport;
+    input: SaveExternalMcpServerInput;
+    existing: ExternalMcpServerRecord | null;
+    credential: HostedMcpStorePorts["credential"];
+  },
+  _optional: Record<string, never> = {},
 ): ResolvedOAuthFields {
   if (authMode !== "oauth") return NO_OAUTH_FIELDS;
 
@@ -277,8 +283,8 @@ export function resolveOAuthFields(
 
   return {
     ...resolveOAuthProviderIdentity(oauth, existing, selfConfigurable),
-    oauthGrant: assertOAuthGrant(firstTrimmed(oauth.grant, existing?.oauthGrant), selfConfigurable),
-    oauthClientId: assertOAuthClientId(firstTrimmed(oauth.clientId, existing?.oauthClientId), selfConfigurable),
+    oauthGrant: assertOAuthGrant(firstTrimmed({ candidates: [oauth.grant, existing?.oauthGrant] }), selfConfigurable),
+    oauthClientId: assertOAuthClientId(firstTrimmed({ candidates: [oauth.clientId, existing?.oauthClientId] }), selfConfigurable),
     oauthScopesJson: JSON.stringify(resolveSavedOAuthScopes(oauth, existing)),
     oauthTokenEnvName: resolveOAuthTokenEnvName(transport, oauth, existing),
     clientSecret: oauth.clientSecret === '' || oauth.clientSecret === undefined ? undefined : normalizeOAuthClientSecret({ value: oauth.clientSecret, credential }),

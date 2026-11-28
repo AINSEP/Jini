@@ -181,12 +181,12 @@ describe('withoutKey', () => {
 
 describe('withoutSetMember', () => {
   it('removes the value when present', () => {
-    const result = withoutSetMember(new Set(['a', 'b']), 'a');
+    const result = withoutSetMember({ set: new Set(['a', 'b']), value: 'a' });
     expect([...result]).toEqual(['b']);
   });
 
   it('returns the same reference when the value is already absent', () => {
     const set = new Set(['a']);
-    expect(withoutSetMember(set, 'missing')).toBe(set);
+    expect(withoutSetMember({ set, value: 'missing' })).toBe(set);
   });
 });

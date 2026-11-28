@@ -14,7 +14,7 @@ export interface FormsGetInput { formId: string }
 export const formsGetRoute = defineJsonRoute<FormsGetInput, { data: AdminFormDefinitionDto }, FormsGetRouteDeps, FormsRoutePrincipal>({
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId",
-  parse: (raw) => ok({ value: { formId: routeParam(raw.params, "formId") } }),
+  parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }) } }),
   handle: async ({ input, deps, authorize }) => {
     const { formId } = input;
     await authorizeForms({ authorize, permission: FORMS_MANAGE, entityType: "form_definition" }, { entityId: formId });

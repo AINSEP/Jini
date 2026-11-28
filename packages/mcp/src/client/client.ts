@@ -168,7 +168,7 @@ const HTML_REF_PATTERNS = [
 ];
 
 /** A reference finder: a pattern whose first group is the reference, or a scanner returning them. */
-type RefPattern = RegExp | ((text: string) => string[]);
+type RefPattern = RegExp | ((required: { text: string }) => string[]);
 
 const CSS_REF_PATTERNS: RefPattern[] = [
   cssUrlRefs,
@@ -226,7 +226,7 @@ function collectPatternCandidates(text: string, patterns: RefPattern[]): string[
 }
 
 function patternRefs(text: string, pattern: RefPattern): string[] {
-  if (typeof pattern === 'function') return pattern(text);
+  if (typeof pattern === 'function') return pattern({ text });
   // The capture group is required in every pattern, so `m[1]` is always a
   // matched string here (the `!` only satisfies noUncheckedIndexedAccess).
   return Array.from(text.matchAll(pattern), (m) => m[1]!);

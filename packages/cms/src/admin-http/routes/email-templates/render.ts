@@ -18,7 +18,7 @@ export interface EmailTemplateRenderRouteDeps extends EmailTemplateErrorDeps {
 export const emailTemplateRenderRoute = defineJsonRoute<{ templateId: string; body: Record<string, unknown> }, object, EmailTemplateRenderRouteDeps, EmailTemplateRoutePrincipal>({
   method: "post",
   path: `${EMAIL_TEMPLATES_BASE}/:templateId/render`,
-  parse: (raw) => ok({ value: { templateId: emailTemplateIdParam(raw.params), body: emailTemplateBody(raw.body) } }),
+  parse: (raw) => ok({ value: { templateId: emailTemplateIdParam(raw.params), body: emailTemplateBody({ raw: raw.body }) } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeEmailTemplates({ authorize, permission: EMAIL_TEMPLATE_RENDER_PERMISSION });
     try {

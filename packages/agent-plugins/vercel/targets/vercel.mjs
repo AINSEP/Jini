@@ -76,131 +76,172 @@ function vercelFileManifest(files) {
   return { refs, blobs };
 }
 
-/**
- * Binds the ported Vercel code to one host kit.
- *
- * @param {{ fetch(url: string, init: RequestInit, options: { timeoutMs: number }): Promise<Response>,
- *   timeouts: { QUICK: number, DEPLOY: number, UPLOAD: number }, sleep(ms: number): Promise<void> } & Record<string, any>} kit
- *   The host's deploy kit in the positional ABI installed modules are written against (devops'
- *   `DeployHostKit` helpers, called positionally; `DeployError` is `new (message, status?, details?)`).
- * @returns The target class (constructed with `{ token, teamId?, teamSlug? }`, as in devops) and the
- * protected-response detector.
+const VERCEL_API = 'https://api.vercel.com';
+const VERCEL_PROTECTED_MESSAGE = 'Deployment is protected by Vercel. Disable Deployment Protection or use a custom domain to make this link public.';
+
+/** Preserve accepted deployment facts on verification failures; known build errors still reject.
+ * @complexity O(message bytes), no I/O; reuses the confirmed progress snapshot.
  */
-export function bindVercel(kit, _optional = {}) {
-  const { fetch: fetchWithTimeout, timeouts: FETCH_TIMEOUT_MS, sleep, DeployError, checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, safeProjectLabel, assertNotRedirected, redirectGuardInit } = kit;
-  const VERCEL_TARGET_ID = 'vercel';
-  const VERCEL_API = 'https://api.vercel.com';
-  const VERCEL_PROTECTED_MESSAGE = 'Deployment is protected by Vercel. Disable Deployment Protection or use a custom domain to make this link public.';
-  /**
-   * Heuristically detects Vercel's own Deployment Protection auth wall from a
-   * 401 response, so `checkReachability` can report `status: 'protected'`
-   * (an actionable, non-error outcome) instead of `reachable: false` with a
-   * generic message.
-   *
-   * @param resp - The HTTP response received from probing a deployment URL.
-   * @param body - The response body (only read for 401s by the caller).
-   * @returns `true` if the response looks like Vercel's SSO/auth gate.
-   * @complexity O(1) — a handful of regex tests over already-fetched strings.
-   * @overallScore 100/100
-   */
-  function isVercelProtectedResponse(resp, body = '') {
-      const { server, setCookie } = protectionHeaders({ resp });
-      const text = String(body || '');
-      if (/vercel/i.test(server) || /_vercel_sso_nonce/i.test(setCookie)) return true;
-      return /Authentication Required|Vercel Authentication|vercel\.com\/sso-api/i.test(text);
-  }
-  function protectionHeaders({ resp }, _options = {}) {
-      return { server: resp.headers?.get?.('server') || '', setCookie: resp.headers?.get?.('set-cookie') || '' };
-  }
-  /**
-   * `DeployTarget` adapter for Vercel's v13 deployments API. Publishes a
-   * caller-supplied file set as a single deployment, polls until Vercel
-   * reports a terminal `readyState`, then waits for the resulting URL to
-   * become publicly reachable.
-   *
-   * Genericized from the origin product's daemon deploy module's
-   * `deployToVercel`: the origin's product-specific deployment-name
-   * convention is replaced by `input.projectName` (sanitized the same way);
-   * token/team config is supplied by the caller instead of being read from a
-   * product-owned local config file — persistence of that config is now the
-   * caller's concern, not this package's.
-   */
-  class VercelDeployTarget {
-      config;
-      id = VERCEL_TARGET_ID;
-      resolvedProjectName;
-      resolvedPublicUrl;
-      constructor(config) {
-          this.config = config;
+function publishFailure({ progress, name, error, token, DeployError }, _options = {}) {
+    // An existing deployment remains a real provider fact even if polling/reachability fails.
+    if (progress.deploymentCreated === true && progress.providerStatus !== 'ERROR') return unfinishedDeployment({ progress, name, error, token });
+    const detail = safeFailureMessage({ error, token });
+    throw new DeployError(`${detail} ${publishFacts({ progress })} ${retryGuidance({ progress, name })}`, error?.status ?? 502);
+}
+
+/** Map a verified public link without changing the provider's deployment identity. */
+function publishedResult({ link, ready, initialUrl, deploymentId }, _options = {}) {
+    return { targetId: VERCEL_TARGET_ID, url: link.url || deploymentUrl(ready) || initialUrl,
+        ...(deploymentId ? { deploymentId } : {}), status: link.status, statusMessage: link.statusMessage,
+        ...(link.reachableAt !== undefined ? { reachableAt: link.reachableAt } : {}) };
+}
+
+/** Only confirmed, value-free facts cross the failure boundary; no raw upstream body.
+ * @complexity O(1) formatting, independent of export bytes.
+ */
+function publishFacts({ progress }, _options = {}) {
+    const created = progress.deploymentCreated === true ? 'created' : progress.deploymentCreated === false ? 'not created' : 'unknown';
+    return `Deployment: ${created}. ${progress.uploadedFiles} of ${progress.totalFiles} distinct files uploaded this attempt; ${progress.reusedFiles} already stored. Deployment ID: ${progress.deploymentId ?? 'unknown'}; URL: ${progress.url || 'unknown'}; provider status: ${progress.providerStatus ?? 'unknown'}.`;
+}
+
+function retryGuidance({ progress, name }, _options = {}) {
+    if (progress.deploymentCreated !== false) return `Check deployment ${progress.deploymentId ?? ''} in the Vercel dashboard for project '${name}' before publishing again. A public site's 200 can belong to the previous deployment.`;
+    return 'Retry the publish to upload only missing hashes; acknowledged files are reused.';
+}
+
+function safeFailureMessage({ error, token }, _options = {}) {
+    return String(error?.message ?? 'Vercel did not finish the request.').split(token).join('[redacted]');
+}
+
+/** Accepted deployment with incomplete verification: retain its own URL, never prove it with
+ * an old production alias. Known provider errors remain failed rather than becoming a timeout.
+ */
+function unfinishedDeployment({ progress, name, error, token }, _options = {}) {
+    const fallback = progress.providerStatus === 'ERROR' ? 'Vercel deployment failed.' : 'Vercel has not confirmed this deployment is ready yet.';
+    const detail = error ? safeFailureMessage({ error, token }) : fallback;
+    return { targetId: VERCEL_TARGET_ID, url: progress.url || '', deploymentId: progress.deploymentId,
+        status: progress.providerStatus === 'ERROR' ? 'failed' : 'link-delayed',
+        statusMessage: `${detail} ${publishFacts({ progress })} ${retryGuidance({ progress, name })}` };
+}
+
+function vercelTeamQuery(config) {
+    const params = new URLSearchParams();
+    if (config.teamId)
+        params.set('teamId', config.teamId);
+    else if (config.teamSlug)
+        params.set('slug', config.teamSlug);
+    else {
+        // Personal deployments need no team query parameter.
+    }
+    const s = params.toString();
+    return s ? `?${s}` : '';
+}
+
+/**
+ * Derives a Vercel-safe project name from a caller-supplied label, falling
+ * back to a random id if the label sanitizes to nothing. Replaces the OD
+ * origin's hardcoded `od-${projectId}` convention.
+ */
+function safeVercelProjectName(projectName, safeProjectLabel) {
+    return safeProjectLabel(projectName, 80) || `deploy-${randomInt(36 ** 8).toString(36).padStart(8, '0')}`;
+}
+
+function vercelErrorField({ json, field }, _options = {}) {
+    return json?.error && typeof json.error === 'object' ? json.error[field] : undefined;
+}
+
+function deploymentUrl(json) {
+    const url = json?.url || json?.alias?.[0] || '';
+    if (!url)
+        return '';
+    return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+}
+
+function appendDeploymentAlias({ alias, urls }, _options = {}) {
+    if (typeof alias === 'string') {
+        urls.push(alias);
+        return;
+    }
+    if (alias && typeof alias === 'object') {
+        const a = alias;
+        if (typeof a.domain === 'string')
+            urls.push(a.domain);
+        else if (typeof a.url === 'string')
+            urls.push(a.url);
+        else {
+            // Objects without a domain or URL are not deployment aliases.
+        }
+    }
+}
+
+function appendDeploymentAliases({ json, urls }, _options = {}) {
+    for (const alias of json.alias ?? []) {
+        if (typeof alias === 'string')
+            urls.push(alias);
+    }
+    for (const alias of json.aliases ?? []) {
+        appendDeploymentAlias({ alias, urls });
+    }
+}
+
+/**
+ * `if (!json) continue` skips a response that is not there. Of this file's one call site,
+ * `deploymentUrlCandidates(normalizeDeploymentUrl, publicHost, ready, created)` in `publish()`, `created` is always a parsed
+ * `JsonObject` (`readVercelJson` returns one or throws), but `ready` is `null` when every one of
+ * `pollVercelDeployment`'s 30 status reads was unparseable (each such read is skipped with
+ * `continue`, so `last` is never assigned) — then only `created` supplies candidates. Same guard
+ * `netlify.ts`'s own `netlifyUrlCandidates` keeps for the same reason.
+ */
+function deploymentUrlCandidates(normalizeDeploymentUrl, publicHost, ...responses) {
+    // Aliases (the production `<project>.vercel.app` among them) are tried before `url`: `url` is the
+    // per-deployment address, which Deployment Protection puts behind Vercel's login by default.
+    const urls = [];
+    const deploymentUrls = [];
+    for (const json of responses) {
+        if (!json)
+            continue;
+        if (typeof json.url === 'string')
+            deploymentUrls.push(json.url);
+        appendDeploymentAliases({ json, urls });
+    }
+    const candidates = [...new Set([...urls, ...deploymentUrls].map(normalizeDeploymentUrl).filter(Boolean))];
+    // The public `<project>.vercel.app` alias goes first when Vercel lists it. Vercel orders aliases
+    // its own way, so the team-scoped `<project>-<team>.vercel.app` (behind Deployment Protection)
+    // can come first, and the reachability wait stops at the first `protected` answer: a publish
+    // whose public alias served 200 was reported `protected` (2026-10-11).
+    const publicUrl = normalizeDeploymentUrl(publicHost);
+    return candidates.includes(publicUrl) ? [publicUrl, ...candidates.filter((url) => url !== publicUrl)] : candidates;
+}
+
+function protectionHeaders({ resp }, _options = {}) {
+    return { server: resp.headers?.get?.('server') || '', setCookie: resp.headers?.get?.('set-cookie') || '' };
+}
+
+function createVercelResponseReaders(DeployError) {
+  async function readVercelJson(resp) {
+      try {
+          return (await resp.json());
       }
-      /** Resolve the host-assigned production domain before rendering. A first publish creates
-       * the same project publish() would create, then reads its actual alias (names may collide).
-       * @complexity At most three bounded API calls, at most 100 domain records; no file uploads.
-       * @throws DeployError for refused/ambiguous inventories; never fabricates a public URL.
-       */
-      async resolvePublicUrl({ projectName }, _options = {}) {
-          this.resolvedProjectName = safeVercelProjectName(projectName);
-          this.resolvedPublicUrl = await resolveVercelPublicUrl({ config: this.config, name: this.resolvedProjectName });
-          return this.resolvedPublicUrl;
-      }
-      /**
-       * Publishes `input.files`, asking Vercel for missing hashes before uploading. The optional
-       * synchronous `input.onProgress` receives credential-free counts and deployment facts.
-       *
-       * @param input - File set, project name, optional security headers and progress observer.
-       * @returns The verified URL/status, or a partial result retaining the accepted deployment's
-       *   ID/URL and next steps when readiness cannot be confirmed.
-       * @throws {DeployError} For a failed build or before a deployment is known to exist; includes confirmed
-       *   upload counts, whether creation is false/unknown, and how to safely continue.
-       * @complexity O(files) to hash and upload them, plus a bounded poll loop
-       *   (`pollVercelDeployment`) and the reachability wait's own bound.
-       * @overallScore 100/100
-       */
-      async publish(input) {
-          if (!this.config.token) {
-              throw new DeployError('Vercel token is required.', 400);
-          }
-          const { refs, blobs } = vercelFileManifest(withVercelConfigFile(input.files, input.responseHeaders));
-          const name = this.resolvedProjectName ?? safeVercelProjectName(input.projectName);
-          const progress = { phase: 'creating', totalFiles: blobs.size, uploadedFiles: 0, reusedFiles: 0, deploymentCreated: false };
-          const report = patch => { Object.assign(progress, patch); input.onProgress?.({ ...progress }); };
-          try {
-              const created = await createUploadedVercelDeployment({ config: this.config, name, refs, blobs, report });
-              const deploymentId = typeof created.id === 'string' ? created.id : created.uid;
-              const initialUrl = deploymentUrl(created);
-              report({ phase: 'polling', deploymentCreated: true, deploymentId, url: initialUrl, providerStatus: created.readyState ?? 'unknown' });
-              const ready = await readyVercelDeployment({ config: this.config, deploymentId, created, report });
-              if (ready?.readyState !== 'READY') return unfinishedDeployment({ progress, name });
-              report({ phase: 'checking', providerStatus: 'READY' });
-              const link = await publicVercelLink({ name, ready, created, initialUrl, publicUrl: this.resolvedPublicUrl });
-              return publishedResult({ link, ready, initialUrl, deploymentId });
-          } catch (error) {
-              return publishFailure({ progress, name, error, token: this.config.token });
-          }
-      }
-      /** Probes `url`, recognizing Vercel's own Deployment Protection auth wall. */
-      async checkReachability(url) {
-          return checkDeploymentUrl(url, {
-              detectProtected: isVercelProtectedResponse,
-              protectedMessage: VERCEL_PROTECTED_MESSAGE,
-          });
+      catch {
+          throw new DeployError('Vercel returned a non-JSON response.', resp.status || 502);
       }
   }
-  /** Preserve accepted deployment facts on verification failures; known build errors still reject.
-   * @complexity O(message bytes), no I/O; reuses the confirmed progress snapshot.
-   */
-  function publishFailure({ progress, name, error, token }, _options = {}) {
-      // An existing deployment remains a real provider fact even if polling/reachability fails.
-      if (progress.deploymentCreated === true && progress.providerStatus !== 'ERROR') return unfinishedDeployment({ progress, name, error, token });
-      const detail = safeFailureMessage({ error, token });
-      throw new DeployError(`${detail} ${publishFacts({ progress })} ${retryGuidance({ progress, name })}`, error?.status ?? 502);
+
+  function vercelError(json, status) {
+      const code = vercelErrorField({ json, field: 'code' });
+      const message = vercelErrorField({ json, field: 'message' }) ||
+          json?.message ||
+          `Vercel request failed (${status}).`;
+      if (code === 'forbidden' || /permission/i.test(String(message))) {
+          return new DeployError("You don't have permission to create a project.", status, json);
+      }
+      return new DeployError(String(message), status, json);
   }
-  /** Map a verified public link without changing the provider's deployment identity. */
-  function publishedResult({ link, ready, initialUrl, deploymentId }, _options = {}) {
-      return { targetId: VERCEL_TARGET_ID, url: link.url || deploymentUrl(ready) || initialUrl,
-          ...(deploymentId ? { deploymentId } : {}), status: link.status, statusMessage: link.statusMessage,
-          ...(link.reachableAt !== undefined ? { reachableAt: link.reachableAt } : {}) };
-  }
+
+  return { readVercelJson, vercelError };
+}
+
+function createVercelDomainResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, DeployError, readVercelJson, vercelError }) {
   /** Read the provider's production-only, verified, nonredirecting domains. Refuse a partial
    * inventory rather than select a different canonical URL on different pages of the result.
    * @complexity One bounded request; response limited to 100 records by the provider.
@@ -210,6 +251,7 @@ export function bindVercel(kit, _optional = {}) {
       for (const [key, value] of Object.entries({ production: 'true', redirects: 'false', verified: 'true', limit: '100' })) url.searchParams.set(key, value);
       return fetchWithTimeout(url.href, redirectGuardInit({ method: 'GET', headers: { Authorization: `Bearer ${config.token}` } }), { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
   }
+
   /** Provision only after an authoritative not-found response; permission/network failures never create.
    * @complexity One POST with the same project name and framework as the existing publish request.
    */
@@ -221,6 +263,7 @@ export function bindVercel(kit, _optional = {}) {
       const body = await readVercelJson(response);
       if (!response.ok) throw vercelError(body, response.status);
   }
+
   /** Actual domain evidence, never a name-derived hostname; preparation stays inside this provider.
    * @complexity At most three API requests and O(domains), capped at 100; errors propagate.
    */
@@ -237,6 +280,7 @@ export function bindVercel(kit, _optional = {}) {
       if (!response.ok) throw vercelError(body, response.status);
       return publicDomainUrl({ body, name });
   }
+
   /** Select a complete, bounded inventory. Missing evidence is a refusal, never a guessed alias.
    * @complexity O(domains), capped at 100 records; pure, throws DeployError for missing evidence.
    */
@@ -248,6 +292,98 @@ export function bindVercel(kit, _optional = {}) {
       if (!domain) throw new DeployError('Vercel did not report a verified public domain for this project.', 400);
       return `https://${domain.name}`;
   }
+
+  return resolveVercelPublicUrl;
+}
+
+function createVercelUploadAttempt({ fetchWithTimeout, FETCH_TIMEOUT_MS, redirectGuardInit, DeployError, sleep }) {
+  function vercelUploadTransportError({ err }, _options = {}) {
+      // Node's fetch reports every transport failure as a bare "fetch failed"; the cause (a
+      // reset socket, a TLS or DNS error) is the only part that says what happened.
+      const cause = err?.cause?.message || err?.cause?.code;
+      const detail = cause ? ` (${cause})` : '';
+      return new DeployError(`Vercel file upload failed: ${err?.message ?? err}${detail}`, 502);
+  }
+
+  async function tryVercelFileUpload({ config, sha, data, attempt }, _options = {}) {
+      try {
+          return await fetchWithTimeout(`${VERCEL_API}/v2/files${vercelTeamQuery(config)}`, redirectGuardInit({
+              method: 'POST',
+              headers: {
+                  Authorization: `Bearer ${config.token}`,
+                  'Content-Type': 'application/octet-stream',
+                  'Content-Length': String(data.length),
+                  'x-vercel-digest': sha,
+              },
+              body: data,
+          }), { timeoutMs: FETCH_TIMEOUT_MS.UPLOAD });
+      }
+      catch (err) {
+          // A dropped connection is retried like a 5xx (the first real plannie publish lost one of
+          // ~200 uploads that way); a timeout is not, since each try already waited the full bound.
+          if (attempt < VERCEL_UPLOAD_ATTEMPTS && !/timed out/i.test(String(err?.message))) {
+              await sleep(1000 * attempt);
+              return undefined;
+          }
+          throw vercelUploadTransportError({ err });
+      }
+  }
+
+  return tryVercelFileUpload;
+}
+
+function createVercelFileUploader({ tryVercelFileUpload, assertNotRedirected, sleep, readVercelJson, vercelError }) {
+  /**
+   * Uploads `shas` (keys of `blobs`) to `POST /v2/files`, {@link VERCEL_UPLOAD_CONCURRENCY} at a
+   * time. The first failure stops the remaining queue; active sends drain before rejection.
+   *
+   * @complexity O(n) requests, plus at most `VERCEL_UPLOAD_ATTEMPTS - 1` retries each.
+   */
+  async function uploadVercelFiles(config, blobs, shas, onUploaded) {
+      let cursor = 0;
+      let stopped = false;
+      const worker = async () => {
+          while (!stopped && cursor < shas.length) {
+              const sha = shas[cursor++];
+              try {
+                  await uploadVercelFile(config, sha, blobs.get(sha));
+                  onUploaded();
+              } catch (err) {
+                  stopped = true;
+                  throw err;
+              }
+          }
+      };
+      // Drain already-started sends before reporting a failure, so acknowledged counts are final
+      // and no upload from this attempt can race a retry and charge the same bytes twice.
+      const results = await Promise.allSettled(Array.from({ length: Math.min(VERCEL_UPLOAD_CONCURRENCY, shas.length) }, worker));
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+  }
+
+  async function uploadVercelFile(config, sha, data) {
+      for (let attempt = 1; ; attempt += 1) {
+          const resp = await tryVercelFileUpload({ config, sha, data, attempt });
+          if (resp === undefined) continue;
+          assertNotRedirected(resp, 'Vercel file upload');
+          if (resp.ok) {
+              // Drain the small JSON ack so the connection goes back to the pool.
+              await resp.arrayBuffer().catch(() => undefined);
+              return;
+          }
+          if (attempt < VERCEL_UPLOAD_ATTEMPTS && (resp.status === 429 || resp.status >= 500)) {
+              await resp.arrayBuffer().catch(() => undefined);
+              await sleep(1000 * attempt);
+          } else {
+              throw vercelError(await readVercelJson(resp), resp.status);
+          }
+      }
+  }
+
+  return uploadVercelFiles;
+}
+
+function createVercelDeploymentCreator({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, uploadVercelFiles, readVercelJson, vercelError }) {
   /** Let the provider's content store select missing hashes before sending bytes. A retry on
    * another target/process reuses provider acknowledgements, including a prior partial upload.
    * @complexity At most two O(file references) create requests plus one upload per missing hash.
@@ -280,30 +416,24 @@ export function bindVercel(kit, _optional = {}) {
       }
       return created;
   }
-  /** Only confirmed, value-free facts cross the failure boundary; no raw upstream body.
-   * @complexity O(1) formatting, independent of export bytes.
-   */
-  function publishFacts({ progress }, _options = {}) {
-      const created = progress.deploymentCreated === true ? 'created' : progress.deploymentCreated === false ? 'not created' : 'unknown';
-      return `Deployment: ${created}. ${progress.uploadedFiles} of ${progress.totalFiles} distinct files uploaded this attempt; ${progress.reusedFiles} already stored. Deployment ID: ${progress.deploymentId ?? 'unknown'}; URL: ${progress.url || 'unknown'}; provider status: ${progress.providerStatus ?? 'unknown'}.`;
+
+  async function createVercelDeployment(config, body) {
+      const resp = await fetchWithTimeout(`${VERCEL_API}/v13/deployments${vercelTeamQuery(config)}`, redirectGuardInit({
+          method: 'POST',
+          headers: {
+              Authorization: `Bearer ${config.token}`,
+              'Content-Type': 'application/json',
+          },
+          body,
+      }), { timeoutMs: FETCH_TIMEOUT_MS.UPLOAD });
+      assertNotRedirected(resp, 'Vercel deployment creation');
+      return resp;
   }
-  function retryGuidance({ progress, name }, _options = {}) {
-      if (progress.deploymentCreated !== false) return `Check deployment ${progress.deploymentId ?? ''} in the Vercel dashboard for project '${name}' before publishing again. A public site's 200 can belong to the previous deployment.`;
-      return 'Retry the publish to upload only missing hashes; acknowledged files are reused.';
-  }
-  function safeFailureMessage({ error, token }, _options = {}) {
-      return String(error?.message ?? 'Vercel did not finish the request.').split(token).join('[redacted]');
-  }
-  /** Accepted deployment with incomplete verification: retain its own URL, never prove it with
-   * an old production alias. Known provider errors remain failed rather than becoming a timeout.
-   */
-  function unfinishedDeployment({ progress, name, error, token }, _options = {}) {
-      const fallback = progress.providerStatus === 'ERROR' ? 'Vercel deployment failed.' : 'Vercel has not confirmed this deployment is ready yet.';
-      const detail = error ? safeFailureMessage({ error, token }) : fallback;
-      return { targetId: VERCEL_TARGET_ID, url: progress.url || '', deploymentId: progress.deploymentId,
-          status: progress.providerStatus === 'ERROR' ? 'failed' : 'link-delayed',
-          statusMessage: `${detail} ${publishFacts({ progress })} ${retryGuidance({ progress, name })}` };
-  }
+
+  return createUploadedVercelDeployment;
+}
+
+function createVercelDeploymentWaiter({ fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit, DeployError, sleep, readVercelJson, vercelError }) {
   async function readyVercelDeployment({ config, deploymentId, created, report }, _options = {}) {
       const ready = deploymentId ? await pollVercelDeployment(config, deploymentId, report) : created;
       if (ready?.readyState === 'ERROR') {
@@ -327,120 +457,7 @@ export function bindVercel(kit, _optional = {}) {
       }
       return ready;
   }
-  async function publicVercelLink({ name, ready, created, initialUrl, publicUrl }, _options = {}) {
-      const aliases = deploymentUrlCandidates(`${name}.vercel.app`, ready, created);
-      const candidates = publicUrl ? [publicUrl, ...aliases.filter(alias => alias !== publicUrl)] : aliases;
-      let link = await waitForReachableDeploymentUrl(candidates.length ? candidates : [initialUrl], {
-          providerLabel: 'Vercel',
-          detectProtected: isVercelProtectedResponse,
-          protectedMessage: VERCEL_PROTECTED_MESSAGE,
-      });
-      // The kit counts any 3xx as reachable, but Deployment Protection answers a per-deployment
-      // URL with a redirect to Vercel's login, which is not a public link.
-      if (link.status === 'ready' && await redirectsToVercelLogin(link.url)) {
-          link = { status: 'protected', url: link.url, statusMessage: VERCEL_PROTECTED_MESSAGE };
-      }
-      return link;
-  }
-  /** One HEAD, redirects not followed: does `url` send visitors to Vercel's SSO/login wall? Any
-   *  failure answers `false`, leaving the reachability result as it was. */
-  async function redirectsToVercelLogin(url) {
-      try {
-          const resp = await fetchWithTimeout(url, { method: 'HEAD', redirect: 'manual' }, { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
-          await resp.arrayBuffer().catch(() => undefined);
-          return resp.status >= 300 && resp.status < 400 && /vercel\.com\/(sso-api|login)/i.test(resp.headers.get('location') || '');
-      }
-      catch {
-          return false;
-      }
-  }
-  async function createVercelDeployment(config, body) {
-      const resp = await fetchWithTimeout(`${VERCEL_API}/v13/deployments${vercelTeamQuery(config)}`, redirectGuardInit({
-          method: 'POST',
-          headers: {
-              Authorization: `Bearer ${config.token}`,
-              'Content-Type': 'application/json',
-          },
-          body,
-      }), { timeoutMs: FETCH_TIMEOUT_MS.UPLOAD });
-      assertNotRedirected(resp, 'Vercel deployment creation');
-      return resp;
-  }
-  /**
-   * Uploads `shas` (keys of `blobs`) to `POST /v2/files`, {@link VERCEL_UPLOAD_CONCURRENCY} at a
-   * time. The first failure stops the remaining queue; active sends drain before rejection.
-   *
-   * @complexity O(n) requests, plus at most `VERCEL_UPLOAD_ATTEMPTS - 1` retries each.
-   */
-  async function uploadVercelFiles(config, blobs, shas, onUploaded) {
-      let cursor = 0;
-      let stopped = false;
-      const worker = async () => {
-          while (!stopped && cursor < shas.length) {
-              const sha = shas[cursor++];
-              try {
-                  await uploadVercelFile(config, sha, blobs.get(sha));
-                  onUploaded();
-              } catch (err) {
-                  stopped = true;
-                  throw err;
-              }
-          }
-      };
-      // Drain already-started sends before reporting a failure, so acknowledged counts are final
-      // and no upload from this attempt can race a retry and charge the same bytes twice.
-      const results = await Promise.allSettled(Array.from({ length: Math.min(VERCEL_UPLOAD_CONCURRENCY, shas.length) }, worker));
-      const failure = results.find(result => result.status === 'rejected');
-      if (failure) throw failure.reason;
-  }
-  function vercelUploadTransportError({ err }, _options = {}) {
-      // Node's fetch reports every transport failure as a bare "fetch failed"; the cause (a
-      // reset socket, a TLS or DNS error) is the only part that says what happened.
-      const cause = err?.cause?.message || err?.cause?.code;
-      const detail = cause ? ` (${cause})` : '';
-      return new DeployError(`Vercel file upload failed: ${err?.message ?? err}${detail}`, 502);
-  }
-  async function tryVercelFileUpload({ config, sha, data, attempt }, _options = {}) {
-      try {
-          return await fetchWithTimeout(`${VERCEL_API}/v2/files${vercelTeamQuery(config)}`, redirectGuardInit({
-              method: 'POST',
-              headers: {
-                  Authorization: `Bearer ${config.token}`,
-                  'Content-Type': 'application/octet-stream',
-                  'Content-Length': String(data.length),
-                  'x-vercel-digest': sha,
-              },
-              body: data,
-          }), { timeoutMs: FETCH_TIMEOUT_MS.UPLOAD });
-      }
-      catch (err) {
-          // A dropped connection is retried like a 5xx (the first real plannie publish lost one of
-          // ~200 uploads that way); a timeout is not, since each try already waited the full bound.
-          if (attempt < VERCEL_UPLOAD_ATTEMPTS && !/timed out/i.test(String(err?.message))) {
-              await sleep(1000 * attempt);
-              return undefined;
-          }
-          throw vercelUploadTransportError({ err });
-      }
-  }
-  async function uploadVercelFile(config, sha, data) {
-      for (let attempt = 1; ; attempt += 1) {
-          const resp = await tryVercelFileUpload({ config, sha, data, attempt });
-          if (resp === undefined) continue;
-          assertNotRedirected(resp, 'Vercel file upload');
-          if (resp.ok) {
-              // Drain the small JSON ack so the connection goes back to the pool.
-              await resp.arrayBuffer().catch(() => undefined);
-              return;
-          }
-          if (attempt < VERCEL_UPLOAD_ATTEMPTS && (resp.status === 429 || resp.status >= 500)) {
-              await resp.arrayBuffer().catch(() => undefined);
-              await sleep(1000 * attempt);
-          } else {
-              throw vercelError(await readVercelJson(resp), resp.status);
-          }
-      }
-  }
+
   /**
    * Polls a just-created Vercel deployment until it reaches a terminal
    * `readyState` (`READY`/`ERROR`) or the fixed 30-attempt budget is spent
@@ -486,107 +503,164 @@ export function bindVercel(kit, _optional = {}) {
       }
       return last;
   }
-  function vercelTeamQuery(config) {
-      const params = new URLSearchParams();
-      if (config.teamId)
-          params.set('teamId', config.teamId);
-      else if (config.teamSlug)
-          params.set('slug', config.teamSlug);
-      else {
-          // Personal deployments need no team query parameter.
+
+  return readyVercelDeployment;
+}
+
+function createVercelPublicLinkResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, waitForReachableDeploymentUrl, normalizeDeploymentUrl, isVercelProtectedResponse }) {
+  async function publicVercelLink({ name, ready, created, initialUrl, publicUrl }, _options = {}) {
+      const aliases = deploymentUrlCandidates(normalizeDeploymentUrl, `${name}.vercel.app`, ready, created);
+      const candidates = publicUrl ? [publicUrl, ...aliases.filter(alias => alias !== publicUrl)] : aliases;
+      let link = await waitForReachableDeploymentUrl(candidates.length ? candidates : [initialUrl], {
+          providerLabel: 'Vercel',
+          detectProtected: isVercelProtectedResponse,
+          protectedMessage: VERCEL_PROTECTED_MESSAGE,
+      });
+      // The kit counts any 3xx as reachable, but Deployment Protection answers a per-deployment
+      // URL with a redirect to Vercel's login, which is not a public link.
+      if (link.status === 'ready' && await redirectsToVercelLogin(link.url)) {
+          link = { status: 'protected', url: link.url, statusMessage: VERCEL_PROTECTED_MESSAGE };
       }
-      const s = params.toString();
-      return s ? `?${s}` : '';
-  }
-  /**
-   * Derives a Vercel-safe project name from a caller-supplied label, falling
-   * back to a random id if the label sanitizes to nothing. Replaces the OD
-   * origin's hardcoded `od-${projectId}` convention.
-   */
-  function safeVercelProjectName(projectName) {
-      return safeProjectLabel(projectName, 80) || `deploy-${randomInt(36 ** 8).toString(36).padStart(8, '0')}`;
-  }
-  async function readVercelJson(resp) {
-      try {
-          return (await resp.json());
-      }
-      catch {
-          throw new DeployError('Vercel returned a non-JSON response.', resp.status || 502);
-      }
-  }
-  function vercelErrorField({ json, field }, _options = {}) {
-      return json?.error && typeof json.error === 'object' ? json.error[field] : undefined;
-  }
-  function vercelError(json, status) {
-      const code = vercelErrorField({ json, field: 'code' });
-      const message = vercelErrorField({ json, field: 'message' }) ||
-          json?.message ||
-          `Vercel request failed (${status}).`;
-      if (code === 'forbidden' || /permission/i.test(String(message))) {
-          return new DeployError("You don't have permission to create a project.", status, json);
-      }
-      return new DeployError(String(message), status, json);
-  }
-  function deploymentUrl(json) {
-      const url = json?.url || json?.alias?.[0] || '';
-      if (!url)
-          return '';
-      return /^https?:\/\//i.test(url) ? url : `https://${url}`;
-  }
-  function appendDeploymentAlias({ alias, urls }, _options = {}) {
-      if (typeof alias === 'string') {
-          urls.push(alias);
-          return;
-      }
-      if (alias && typeof alias === 'object') {
-          const a = alias;
-          if (typeof a.domain === 'string')
-              urls.push(a.domain);
-          else if (typeof a.url === 'string')
-              urls.push(a.url);
-          else {
-              // Objects without a domain or URL are not deployment aliases.
-          }
-      }
-  }
-  function appendDeploymentAliases({ json, urls }, _options = {}) {
-      for (const alias of json.alias ?? []) {
-          if (typeof alias === 'string')
-              urls.push(alias);
-      }
-      for (const alias of json.aliases ?? []) {
-          appendDeploymentAlias({ alias, urls });
-      }
-  }
-  /**
-   * `if (!json) continue` skips a response that is not there. Of this file's one call site,
-   * `deploymentUrlCandidates(publicHost, ready, created)` in `publish()`, `created` is always a parsed
-   * `JsonObject` (`readVercelJson` returns one or throws), but `ready` is `null` when every one of
-   * `pollVercelDeployment`'s 30 status reads was unparseable (each such read is skipped with
-   * `continue`, so `last` is never assigned) — then only `created` supplies candidates. Same guard
-   * `netlify.ts`'s own `netlifyUrlCandidates` keeps for the same reason.
-   */
-  function deploymentUrlCandidates(publicHost, ...responses) {
-      // Aliases (the production `<project>.vercel.app` among them) are tried before `url`: `url` is the
-      // per-deployment address, which Deployment Protection puts behind Vercel's login by default.
-      const urls = [];
-      const deploymentUrls = [];
-      for (const json of responses) {
-          if (!json)
-              continue;
-          if (typeof json.url === 'string')
-              deploymentUrls.push(json.url);
-          appendDeploymentAliases({ json, urls });
-      }
-      const candidates = [...new Set([...urls, ...deploymentUrls].map(normalizeDeploymentUrl).filter(Boolean))];
-      // The public `<project>.vercel.app` alias goes first when Vercel lists it. Vercel orders aliases
-      // its own way, so the team-scoped `<project>-<team>.vercel.app` (behind Deployment Protection)
-      // can come first, and the reachability wait stops at the first `protected` answer: a publish
-      // whose public alias served 200 was reported `protected` (2026-10-11).
-      const publicUrl = normalizeDeploymentUrl(publicHost);
-      return candidates.includes(publicUrl) ? [publicUrl, ...candidates.filter((url) => url !== publicUrl)] : candidates;
+      return link;
   }
 
+  /** One HEAD, redirects not followed: does `url` send visitors to Vercel's SSO/login wall? Any
+   *  failure answers `false`, leaving the reachability result as it was. */
+  async function redirectsToVercelLogin(url) {
+      try {
+          const resp = await fetchWithTimeout(url, { method: 'HEAD', redirect: 'manual' }, { timeoutMs: FETCH_TIMEOUT_MS.QUICK });
+          await resp.arrayBuffer().catch(() => undefined);
+          return resp.status >= 300 && resp.status < 400 && /vercel\.com\/(sso-api|login)/i.test(resp.headers.get('location') || '');
+      }
+      catch {
+          return false;
+      }
+  }
+
+  return publicVercelLink;
+}
+
+function createVercelTarget({ DeployError, checkDeploymentUrl, safeProjectLabel, isVercelProtectedResponse,
+  resolveVercelPublicUrl, createUploadedVercelDeployment, readyVercelDeployment, publicVercelLink }) {
+  /**
+   * `DeployTarget` adapter for Vercel's v13 deployments API. Publishes a
+   * caller-supplied file set as a single deployment, polls until Vercel
+   * reports a terminal `readyState`, then waits for the resulting URL to
+   * become publicly reachable.
+   *
+   * Genericized from the origin product's daemon deploy module's
+   * `deployToVercel`: the origin's product-specific deployment-name
+   * convention is replaced by `input.projectName` (sanitized the same way);
+   * token/team config is supplied by the caller instead of being read from a
+   * product-owned local config file — persistence of that config is now the
+   * caller's concern, not this package's.
+   */
+  class VercelDeployTarget {
+      config;
+      id = VERCEL_TARGET_ID;
+      resolvedProjectName;
+      resolvedPublicUrl;
+      constructor(config) {
+          this.config = config;
+      }
+      /** Resolve the host-assigned production domain before rendering. A first publish creates
+       * the same project publish() would create, then reads its actual alias (names may collide).
+       * @complexity At most three bounded API calls, at most 100 domain records; no file uploads.
+       * @throws DeployError for refused/ambiguous inventories; never fabricates a public URL.
+       */
+      async resolvePublicUrl({ projectName }, _options = {}) {
+          this.resolvedProjectName = safeVercelProjectName(projectName, safeProjectLabel);
+          this.resolvedPublicUrl = await resolveVercelPublicUrl({ config: this.config, name: this.resolvedProjectName });
+          return this.resolvedPublicUrl;
+      }
+      /**
+       * Publishes `input.files`, asking Vercel for missing hashes before uploading. The optional
+       * synchronous `input.onProgress` receives credential-free counts and deployment facts.
+       *
+       * @param input - File set, project name, optional security headers and progress observer.
+       * @returns The verified URL/status, or a partial result retaining the accepted deployment's
+       *   ID/URL and next steps when readiness cannot be confirmed.
+       * @throws {DeployError} For a failed build or before a deployment is known to exist; includes confirmed
+       *   upload counts, whether creation is false/unknown, and how to safely continue.
+       * @complexity O(files) to hash and upload them, plus a bounded poll loop
+       *   (`pollVercelDeployment`) and the reachability wait's own bound.
+       * @overallScore 100/100
+       */
+      async publish(input) {
+          if (!this.config.token) {
+              throw new DeployError('Vercel token is required.', 400);
+          }
+          const { refs, blobs } = vercelFileManifest(withVercelConfigFile(input.files, input.responseHeaders));
+          const name = this.resolvedProjectName ?? safeVercelProjectName(input.projectName, safeProjectLabel);
+          const progress = { phase: 'creating', totalFiles: blobs.size, uploadedFiles: 0, reusedFiles: 0, deploymentCreated: false };
+          const report = patch => { Object.assign(progress, patch); input.onProgress?.({ ...progress }); };
+          try {
+              const created = await createUploadedVercelDeployment({ config: this.config, name, refs, blobs, report });
+              const deploymentId = typeof created.id === 'string' ? created.id : created.uid;
+              const initialUrl = deploymentUrl(created);
+              report({ phase: 'polling', deploymentCreated: true, deploymentId, url: initialUrl, providerStatus: created.readyState ?? 'unknown' });
+              const ready = await readyVercelDeployment({ config: this.config, deploymentId, created, report });
+              if (ready?.readyState !== 'READY') return unfinishedDeployment({ progress, name });
+              report({ phase: 'checking', providerStatus: 'READY' });
+              const link = await publicVercelLink({ name, ready, created, initialUrl, publicUrl: this.resolvedPublicUrl });
+              return publishedResult({ link, ready, initialUrl, deploymentId });
+          } catch (error) {
+              return publishFailure({ progress, name, error, token: this.config.token, DeployError });
+          }
+      }
+      /** Probes `url`, recognizing Vercel's own Deployment Protection auth wall. */
+      async checkReachability(url) {
+          return checkDeploymentUrl(url, {
+              detectProtected: isVercelProtectedResponse,
+              protectedMessage: VERCEL_PROTECTED_MESSAGE,
+          });
+      }
+  }
+
+  return VercelDeployTarget;
+}
+
+/**
+ * Binds the ported Vercel code to one host kit.
+ *
+ * @param {{ fetch(url: string, init: RequestInit, options: { timeoutMs: number }): Promise<Response>,
+ *   timeouts: { QUICK: number, DEPLOY: number, UPLOAD: number }, sleep(ms: number): Promise<void> } & Record<string, any>} kit
+ *   The host's deploy kit in the positional ABI installed modules are written against (devops'
+ *   `DeployHostKit` helpers, called positionally; `DeployError` is `new (message, status?, details?)`).
+ * @returns The target class (constructed with `{ token, teamId?, teamSlug? }`, as in devops) and the
+ * protected-response detector.
+ */
+export function bindVercel(kit, _optional = {}) {
+  const { fetch: fetchWithTimeout, timeouts: FETCH_TIMEOUT_MS, sleep, DeployError, checkDeploymentUrl, normalizeDeploymentUrl, waitForReachableDeploymentUrl, safeProjectLabel, assertNotRedirected, redirectGuardInit } = kit;
+  const transport = { fetchWithTimeout, FETCH_TIMEOUT_MS, assertNotRedirected, redirectGuardInit };
+  const responses = createVercelResponseReaders(DeployError);
+  const resolveVercelPublicUrl = createVercelDomainResolver({ ...transport, ...responses, DeployError });
+  const tryVercelFileUpload = createVercelUploadAttempt({ ...transport, DeployError, sleep });
+  const uploadVercelFiles = createVercelFileUploader({ ...responses, tryVercelFileUpload, assertNotRedirected, sleep });
+  const createUploadedVercelDeployment = createVercelDeploymentCreator({ ...transport, ...responses, uploadVercelFiles });
+  const readyVercelDeployment = createVercelDeploymentWaiter({ ...transport, ...responses, DeployError, sleep });
+  const publicVercelLink = createVercelPublicLinkResolver({ fetchWithTimeout, FETCH_TIMEOUT_MS, waitForReachableDeploymentUrl, normalizeDeploymentUrl, isVercelProtectedResponse });
+  const VercelDeployTarget = createVercelTarget({ DeployError, checkDeploymentUrl, safeProjectLabel, isVercelProtectedResponse,
+    resolveVercelPublicUrl, createUploadedVercelDeployment, readyVercelDeployment, publicVercelLink });
+
+  /**
+   * Heuristically detects Vercel's own Deployment Protection auth wall from a
+   * 401 response, so `checkReachability` can report `status: 'protected'`
+   * (an actionable, non-error outcome) instead of `reachable: false` with a
+   * generic message.
+   *
+   * @param resp - The HTTP response received from probing a deployment URL.
+   * @param body - The response body (only read for 401s by the caller).
+   * @returns `true` if the response looks like Vercel's SSO/auth gate.
+   * @complexity O(1) — a handful of regex tests over already-fetched strings.
+   * @overallScore 100/100
+   */
+  function isVercelProtectedResponse(resp, body = '') {
+      const { server, setCookie } = protectionHeaders({ resp });
+      const text = String(body || '');
+      if (/vercel/i.test(server) || /_vercel_sso_nonce/i.test(setCookie)) return true;
+      return /Authentication Required|Vercel Authentication|vercel\.com\/sso-api/i.test(text);
+  }
   return { VercelDeployTarget, isVercelProtectedResponse };
 }
 

@@ -66,19 +66,22 @@ function credentialPatterns(extraPatterns: readonly SecretRedactionPattern[]): S
 
 function collectPatterns({ text, add, patterns }: SpanPass & { patterns: readonly SecretRedactionPattern[] }): void {
   for (const { name, regex } of patterns) {
-    collectMatches({ text, add }, regex, (match, index) => ({ start: index, end: index + match[0].length, category: name }));
+    collectMatches({ pass: { text, add }, regex, spanOf: (match, index) => ({ start: index, end: index + match[0].length, category: name }) });
   }
 }
 
 /** URL userinfo and signed query values: credentials recognized by their URL context. */
 function collectUrlCredentials(pass: SpanPass): void {
-  collectMatches(pass, URL_CREDENTIALS_RE, (match, index) => {
-    const userinfo = match[1] ?? '';
-    if (isMaskedValue(userinfo)) return undefined;
-    const start = index + '//'.length;
-    return { start, end: start + userinfo.length, category: CATEGORY.urlCredentials };
+  collectMatches({
+    pass, regex: URL_CREDENTIALS_RE,
+    spanOf: (match, index) => {
+      const userinfo = match[1] ?? '';
+      if (isMaskedValue({ value: userinfo })) return undefined;
+      const start = index + '//'.length;
+      return { start, end: start + userinfo.length, category: CATEGORY.urlCredentials };
+    },
   });
-  collectMatches(pass, SIGNED_QUERY_RE, trailingValue({ category: CATEGORY.signedQuery, group: 2 }));
+  collectMatches({ pass, regex: SIGNED_QUERY_RE, spanOf: trailingValue({ category: CATEGORY.signedQuery, group: 2 }) });
 }
 
 /** Values named by a header, query parameter or bearer prefix. Each rule matches the original
@@ -86,44 +89,56 @@ function collectUrlCredentials(pass: SpanPass): void {
  * before) merge into one span instead of one leaving a credential suffix beside the other's marker. */
 function collectKeyedCredentials(pass: SpanPass): void {
   collectApiKeyHeaders(pass);
-  collectMatches(pass, PROVIDER_API_KEY_QUERY, trailingValue({ category: CATEGORY.apiKeyQuery, group: 2 }));
-  collectMatches(pass, API_KEY_QUERY, (match, index) => {
-    const start = index + (match[1] ?? '').length;
-    const end = index + match[0].length;
-    return isMaskedValue(match[0].slice(start - index)) ? undefined : { start, end, category: CATEGORY.apiKeyQuery };
+  collectMatches({ pass, regex: PROVIDER_API_KEY_QUERY, spanOf: trailingValue({ category: CATEGORY.apiKeyQuery, group: 2 }) });
+  collectMatches({
+    pass, regex: API_KEY_QUERY,
+    spanOf: (match, index) => {
+      const start = index + (match[1] ?? '').length;
+      const end = index + match[0].length;
+      return isMaskedValue({ value: match[0].slice(start - index) }) ? undefined : { start, end, category: CATEGORY.apiKeyQuery };
+    },
   });
-  collectMatches(pass, SHORT_BEARER_RE, (match, index) => {
-    const start = index + match[0].length;
-    return { start, end: start + (match[1] ?? '').length, category: CATEGORY.bearerToken };
+  collectMatches({
+    pass, regex: SHORT_BEARER_RE,
+    spanOf: (match, index) => {
+      const start = index + match[0].length;
+      return { start, end: start + (match[1] ?? '').length, category: CATEGORY.bearerToken };
+    },
   });
-  collectMatches(pass, BASIC_AUTH_RE, trailingValue({ category: CATEGORY.labeledSecret, group: 1 }));
-  collectMatches(pass, COOKIE_HEADER_RE, trailingValue({ category: CATEGORY.labeledSecret, group: 1 }));
+  collectMatches({ pass, regex: BASIC_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
+  collectMatches({ pass, regex: COOKIE_HEADER_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
   collectUrlSecretParams(pass);
 }
 
 /** Header values stop at their quotes; an empty quoted hint cannot borrow the next field.
  * @complexity O(n) over input characters, no I/O. */
 function collectApiKeyHeaders(pass: SpanPass): void {
-  const hints = emptyAssignmentRanges(pass.text);
-  collectMatches(pass, API_KEY_HEADER, (match, index) => {
-    const labelStart = index + (match[1] ?? '').length;
-    if (hints.has(labelStart)) return undefined;
-    const value = match[5] ?? '';
-    if (isMaskedValue(value)) return undefined;
-    const end = index + match[0].length;
-    // A quoted value keeps its quotes around the marker.
-    const quoted = /^["']/.test(value) ? 1 : 0;
-    return { start: end - value.length + quoted, end: end - quoted, category: CATEGORY.apiKeyHeader };
+  const hints = emptyAssignmentRanges({ text: pass.text });
+  collectMatches({
+    pass, regex: API_KEY_HEADER,
+    spanOf: (match, index) => {
+      const labelStart = index + (match[1] ?? '').length;
+      if (hints.has(labelStart)) return undefined;
+      const value = match[5] ?? '';
+      if (isMaskedValue({ value })) return undefined;
+      const end = index + match[0].length;
+      // A quoted value keeps its quotes around the marker.
+      const quoted = /^["']/.test(value) ? 1 : 0;
+      return { start: end - value.length + quoted, end: end - quoted, category: CATEGORY.apiKeyHeader };
+    },
   });
 }
 
 /** Secret-named URL query/fragment values; values already masked keep their category. */
 function collectUrlSecretParams(pass: SpanPass): void {
-  collectMatches(pass, URL_SECRET_PARAM_RE, (match, index) => {
-    const separator = match[0].indexOf('=') + 1;
-    if (isMaskedValue(match[0].slice(separator))) return undefined;
-    const category = LABELED_URL_PARAM_NAME_RE.test(match[1] ?? '') ? CATEGORY.labeledSecret : CATEGORY.urlSecretParam;
-    return { start: index + separator, end: index + match[0].length, category };
+  collectMatches({
+    pass, regex: URL_SECRET_PARAM_RE,
+    spanOf: (match, index) => {
+      const separator = match[0].indexOf('=') + 1;
+      if (isMaskedValue({ value: match[0].slice(separator) })) return undefined;
+      const category = LABELED_URL_PARAM_NAME_RE.test(match[1] ?? '') ? CATEGORY.labeledSecret : CATEGORY.urlSecretParam;
+      return { start: index + separator, end: index + match[0].length, category };
+    },
   });
 }
 
@@ -145,9 +160,15 @@ function collectOpaqueTokens({ text, add }: SpanPass, trustedIds: ReadonlySet<st
 function collectPii(pass: SpanPass, earlier: readonly Span[]): void {
   const userinfoEnds = new Set(earlier.filter(({ category }) => category === CATEGORY.urlCredentials).map(({ end }) => end));
   for (const { name, regex } of PII_PATTERNS) {
-    collectMatches(pass, regex, (match, index) => name === 'email' && userinfoEnds.has(index) ? undefined
-      : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name });
+    collectMatches({
+      pass, regex,
+      spanOf: (match, index) => name === 'email' && userinfoEnds.has(index) ? undefined
+        : { start: index - (match.groups?.local?.length ?? 0), end: index + match[0].length, category: name },
+    });
   }
-  collectMatches(pass, CARD_CANDIDATE, (match, index) =>
-    isLuhnValid(match[0].replace(/\D/g, '')) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined);
+  collectMatches({
+    pass, regex: CARD_CANDIDATE,
+    spanOf: (match, index) =>
+      isLuhnValid(match[0].replace(/\D/g, '')) ? { start: index, end: index + match[0].length, category: CATEGORY.creditCard } : undefined,
+  });
 }

@@ -14,7 +14,7 @@ export interface ParsedAnthropicProxyRequest extends ParsedProxyCommon {
 }
 
 const ANTHROPIC_OPTIONAL_CHECKS: readonly OptionalFieldCheck[] = [
-  ['apiVersion', isString, 'apiVersion must be a string when provided'],
+  ['apiVersion', (value) => isString({ value }), 'apiVersion must be a string when provided'],
   SYSTEM_CHECK,
   TOOLS_CHECK,
 ];
@@ -23,8 +23,8 @@ function isPositiveFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
-export function parseAnthropicProxyRequest(body: unknown): Result<ParsedAnthropicProxyRequest> {
-  const common = parseCommon(body);
+export function parseAnthropicProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedAnthropicProxyRequest> {
+  const common = parseCommon({ body });
   if (!common.ok) return common;
   const record = body as Record<string, unknown>;
   if (!isPositiveFiniteNumber(record.maxTokens)) {
@@ -37,13 +37,13 @@ export function parseAnthropicProxyRequest(body: unknown): Result<ParsedAnthropi
 export function createAnthropicProxyRegistration(): ProxyProviderRegistration<ParsedAnthropicProxyRequest> {
   return {
     id: 'anthropic',
-    parse: parseAnthropicProxyRequest,
+    parse: (body) => parseAnthropicProxyRequest({ body }),
     run: (parsed, { toolTurns, onEvent, shared }) =>
       toolTurns.anthropic(
         { apiKey: parsed.apiKey, model: parsed.model, maxTokens: parsed.maxTokens, messages: parsed.messages, onEvent },
         {
           ...pickDefined({ source: parsed, keys: ['baseUrl', 'apiVersion', 'system', 'temperature', 'maxToolTurns', 'extraHeaders'] }),
-          ...toolsOption(parsed.tools),
+          ...toolsOption({ tools: parsed.tools }),
           ...shared,
         },
       ),

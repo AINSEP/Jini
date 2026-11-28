@@ -20,6 +20,55 @@ export interface VanillaChatControllerArgs {
   readonly onChange: (args: { state: VanillaChatState }) => void;
 }
 
+function createReplyHandlers({ reply, abort, isCurrent, clearActive, getState, setState, publish }: {
+  reply: ChatMessage; abort: AbortController; isCurrent: () => boolean; clearActive: () => void;
+  getState: () => VanillaChatState; setState: (input: { state: VanillaChatState }) => void;
+  publish: (options: { persist?: boolean }) => void;
+}) {
+  let events: AgentEvent[] = [];
+  let failed = false;
+  let settled = false;
+  const current = () => isCurrent() && !settled;
+  const updateReply = (next: ChatMessage, { persist = false }: { persist?: boolean } = {}) => {
+    const state = getState();
+    setState({ state: { ...state, messages: state.messages.map(message => message.id === reply.id ? next : message) } });
+    publish({ persist });
+  };
+  const fail = (_error: Error) => {
+    if (!current()) return;
+    failed = true;
+    const state = { ...getState(), error: 'The message could not be sent to the agent; send it again.' };
+    setState({ state });
+    updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: 'failed' });
+  };
+  const done = (final: AgentEvent[]) => {
+    if (!current()) return;
+    settled = true;
+    clearActive();
+    events = final;
+    setState({ state: { ...getState(), busy: false } });
+    const completedStatus = abort.signal.aborted ? 'canceled' : 'succeeded';
+    updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events],
+      runStatus: failed ? 'failed' : completedStatus }, { persist: true });
+  };
+  const handlers: Parameters<ChatTransport['startRun']>[1] = {
+    onEvent(event) {
+      if (!current()) return;
+      events = [...events, event];
+      updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: failed ? 'failed' : 'running' });
+    },
+    onError: fail,
+    onDone: done,
+  };
+  return {
+    handlers,
+    transportFailed(error: unknown) {
+      fail(error instanceof Error ? error : new Error(String(error)));
+      done(events);
+    },
+  };
+}
+
 /**
  * Framework-free visitor state over the existing transport/session owners.
  * Restored messages never replay effects; page control belongs to the shared frontend bridge.
@@ -51,41 +100,13 @@ export function createVanillaChatController(args: VanillaChatControllerArgs, _op
       const reply: ChatMessage = { id: args.ids({}), role: 'assistant', content: '', events: [], runStatus: 'running' };
       state = { ...state, messages: [...history, reply], busy: true, error: null };
       publish({ persist: false });
-      let events: AgentEvent[] = [];
-      let failed = false;
-      let settled = false;
-      const current = () => token === generation && !settled;
-      const updateReply = (next: ChatMessage, { persist = false }: { persist?: boolean } = {}) => {
-        state = { ...state, messages: state.messages.map(message => message.id === reply.id ? next : message) };
-        publish({ persist });
-      };
-      const fail = (_error: Error) => {
-        if (!current()) return;
-        failed = true;
-        state = { ...state, error: 'The message could not be sent to the agent; send it again.' };
-        updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: 'failed' });
-      };
-      const done = (final: AgentEvent[]) => {
-        if (!current()) return;
-        settled = true;
-        active = null;
-        events = final;
-        state = { ...state, busy: false };
-        const completedStatus = abort.signal.aborted ? 'canceled' : 'succeeded';
-        updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events],
-          runStatus: failed ? 'failed' : completedStatus }, { persist: true });
-      };
+      const { handlers, transportFailed } = createReplyHandlers({
+        reply, abort, isCurrent: () => token === generation, clearActive: () => { active = null; },
+        getState: () => state, setState: ({ state: next }) => { state = next; }, publish,
+      });
       try {
-        await args.transport.startRun({ history, agentId: args.agentId, assistantMessageId: reply.id, signal: abort.signal }, {
-          onEvent(event) {
-            if (!current()) return;
-            events = [...events, event];
-            updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: failed ? 'failed' : 'running' });
-          },
-          onError: fail,
-          onDone: done,
-        });
-      } catch (error) { fail(error instanceof Error ? error : new Error(String(error))); done(events); }
+        await args.transport.startRun({ history, agentId: args.agentId, assistantMessageId: reply.id, signal: abort.signal }, handlers);
+      } catch (error) { transportFailed(error); }
       return true;
     },
     cancel(_input: Record<string, never> = {}, _opts = {}) { active?.abort(); },

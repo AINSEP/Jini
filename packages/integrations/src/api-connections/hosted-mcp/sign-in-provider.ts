@@ -13,14 +13,20 @@ export type ExternalMcpOAuthServiceDeps = SignInDeps & { readonly providers: OAu
 /** Stable registration identity; callback URLs come only from the host's trusted origin policy.
  * Device-only clients deliberately register no redirect URI (RFC 7591).
  */
-export function oauthClientOptions(ports: HostedMcpSignInPorts, record: ExternalMcpServerRecord, redirectUri: string | undefined): OAuthAppOptions {
+export function oauthClientOptions(
+  { ports, record, redirectUri }: { ports: HostedMcpSignInPorts; record: ExternalMcpServerRecord; redirectUri: string | undefined },
+  _optional: Record<string, never> = {},
+): OAuthAppOptions {
   return { clientDisplayName: ports.registrationIdentity.clientName(record), softwareId: ports.registrationIdentity.softwareId,
     redirectUris: redirectUri === undefined ? [] : [redirectUri] };
 }
 
 /** Loads an OAuth-authenticated row, or explains why it cannot be used.
  *  @throws {ExternalMcpValidationError} */
-export async function requireOAuthRecord(deps: SignInDeps, serverId: string): Promise<ExternalMcpServerRecord> {
+export async function requireOAuthRecord(
+  { deps, serverId }: { deps: SignInDeps; serverId: string },
+  _optional: Record<string, never> = {},
+): Promise<ExternalMcpServerRecord> {
   const record = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId });
   if (!record) {
     throw deps.ports.errors.validation(`no external MCP server is configured as '${serverId}'`, "id");
@@ -145,9 +151,8 @@ export function resolveProviderDescriptor(deps: ExternalMcpOAuthServiceDeps, rec
  *  @throws {OAuthError} When the row carries no client id — a state `saveExternalMcpServer` refuses
  *  to create, so reaching it means the row was written by something else. */
 export async function resolveClient(
-  deps: SignInDeps,
-  record: ExternalMcpServerRecord,
-  provider: OAuthProviderDescriptor,
+  { deps, record, provider }: { deps: SignInDeps; record: ExternalMcpServerRecord; provider: OAuthProviderDescriptor },
+  _optional: Record<string, never> = {},
 ): Promise<OAuthClient> {
   if (record.oauthClientId === null) {
     throw deps.ports.errors.oauth({ code: "OAUTH_INVALID_REQUEST", message: `external MCP server '${record.serverId}' has no OAuth client id`, operatorAction: deps.ports.copy.actions.noClientId, });

@@ -83,24 +83,24 @@ function createConnectionTokenRefresher(deps: ExternalMcpOAuthServiceDeps) {
       },
 
       async refresh({ key: serverId, refreshToken }) {
-        const record = await requireOAuthRecord(deps, serverId);
+        const record = await requireOAuthRecord({ deps, serverId });
         const provider = resolveProviderDescriptor(deps, record);
         return deps.ports.withCopy({ call: async () => deps.ports.flow.refreshAccessToken(
           { ...deps.httpPorts, clock: deps.clock, tokenEndpoint: provider.tokenEndpoint,
-            client: await resolveClient(deps, record, provider), refreshToken },
-          { scopes: readStoredScopes(record), ...resourceOption(readStoredEndpoints(record).resource), timeoutMs: CONNECT_TIMEOUT_MS },
+            client: await resolveClient({ deps, record, provider }), refreshToken },
+          { scopes: readStoredScopes(record), ...resourceOption({ resource: readStoredEndpoints(record).resource }), timeoutMs: CONNECT_TIMEOUT_MS },
         ) });
       },
 
       async persist({ key: serverId, tokens }) {
-        const record = await requireOAuthRecord(deps, serverId);
+        const record = await requireOAuthRecord({ deps, serverId });
         await persistTokens({ deps, record, tokens });
       },
 
       async markNeedsReauth({ key: serverId }) {
         // The token is CLEARED, not kept: it is known dead, and a dead credential sitting in the
         // row is one accidental read away from being sent to a provider that will reject it.
-        await setOAuthStatus(deps, serverId, "needs_reauth", { clearToken: true });
+        await setOAuthStatus({ deps, serverId, status: "needs_reauth" }, { clearToken: true });
       },
 
       async tryAcquireRefreshLease({ key: serverId }) {
@@ -122,10 +122,10 @@ function createConnectionTokenRefresher(deps: ExternalMcpOAuthServiceDeps) {
 
 function createSharedConnectionService(deps: ExternalMcpOAuthServiceDeps) {
   return deps.shared ? createSharedExternalMcpOAuth({ deps, shared: deps.shared, ports: deps.ports, resolveProvider: record => resolveProviderDescriptor(deps, record), configure: async input => {
-    const record = await selfConfigureConnection({ deps, record: await requireOAuthRecord(deps, input.serverId), redirectUri: input.redirectUri, options: { configurationOnly: true } });
+    const record = await selfConfigureConnection({ deps, record: await requireOAuthRecord({ deps, serverId: input.serverId }), redirectUri: input.redirectUri, options: { configurationOnly: true } });
     const provider = resolveProviderDescriptor(deps, record);
     const endpoints = readStoredEndpoints(record);
-    return { record, provider, client: await resolveClient(deps, record, provider), scopes: readStoredScopes(record),
+    return { record, provider, client: await resolveClient({ deps, record, provider }), scopes: readStoredScopes(record),
       resource: endpoints.resource ?? record.url ?? undefined, issuer: endpoints.issuer };
   } }) : undefined;
 }
@@ -140,9 +140,9 @@ async function beginConnectionAuthorization({ deps, shared }: SignInContext, inp
       if (shared && (input.destination === 'shared' || await shared.hasBinding(input))) return shared.beginConnect(input);
       // Self-configuration first: a row that names no endpoints or no client id gets them here, once,
       // and every step below then reads an ordinary fully-specified connection.
-      const record = await selfConfigureConnection({ deps, record: await requireOAuthRecord(deps, input.serverId), redirectUri: input.redirectUri });
+      const record = await selfConfigureConnection({ deps, record: await requireOAuthRecord({ deps, serverId: input.serverId }), redirectUri: input.redirectUri });
       const provider = resolveProviderDescriptor(deps, record);
-      const client = await resolveClient(deps, record, provider);
+      const client = await resolveClient({ deps, record, provider });
       const scopes = readStoredScopes(record);
       // Keep the advertised audience across grants; the MCP URL need not be the resource id.
       const resource = readStoredEndpoints(record).resource;
@@ -160,7 +160,7 @@ async function beginConnectionAuthorization({ deps, shared }: SignInContext, inp
       // The authenticated GET sets the shared browser-binding cookie before revealing a provider
       // URL. This also works when the daemon prepared the connection in another process.
       if (input.delivery === 'hosted') {
-        await setOAuthStatus(deps, record.serverId, 'pending');
+        await setOAuthStatus({ deps, serverId: record.serverId, status: 'pending' });
         return {
           kind: 'redirect_required',
           authorizationUrl: deps.ports.signInLink({ callbackUrl: redirectUri, workspaceId: deps.workspaceId, serverId: record.serverId }),
@@ -170,32 +170,32 @@ async function beginConnectionAuthorization({ deps, shared }: SignInContext, inp
       const started = await deps.ports.withCopy({ call: () => deps.ports.flow.beginAuthorizationCode(
         { provider, stateless: sealedRedirectState({ deps, serverId: record.serverId, browserBinding: input.browserBinding, config: record }), guard: deps.httpPorts.guard,
           randomBytesFn: ({ byteLength }) => randomBytes(byteLength),
-          options: oauthClientOptions(deps.ports, record, redirectUri),
-          ownerKey: ownerKeyOf(deps.workspaceId, record.serverId),
+          options: oauthClientOptions({ ports: deps.ports, record, redirectUri }),
+          ownerKey: ownerKeyOf({ workspaceId: deps.workspaceId, serverId: record.serverId }),
           client,
           redirectUri,
         }, {
           scopes,
-          ...resourceOption(resource),
+          ...resourceOption({ resource }),
           messages: deps.ports.oauthMessages,
         },
       ) });
-      await setOAuthStatus(deps, record.serverId, "pending");
+      await setOAuthStatus({ deps, serverId: record.serverId, status: "pending" });
       return { kind: "redirect_required", authorizationUrl: started.authorizationUrl, expiresAt: started.expiresAt };
     }
 
 async function completeConnectionAuthorization({ deps, shared }: SignInContext, input: Parameters<ExternalMcpOAuthService['completeAuthorizationCallback']>[0], _options: Parameters<ExternalMcpOAuthService['completeAuthorizationCallback']>[1] = {}): ReturnType<ExternalMcpOAuthService['completeAuthorizationCallback']> {
       if (shared && await shared.hasBinding(input)) { await shared.completeAuthorizationCallback(input); await notifyConnected(deps, input.serverId); return; }
-      const record = await requireOAuthRecord(deps, input.serverId);
+      const record = await requireOAuthRecord({ deps, serverId: input.serverId });
       const provider = resolveProviderDescriptor(deps, record);
-      const client = await resolveClient(deps, record, provider);
+      const client = await resolveClient({ deps, record, provider });
 
       let tokens: OAuthTokenSet;
       try {
         tokens = await deps.ports.withCopy({ call: () => deps.ports.flow.completeAuthorizationCode(
           { ...deps.httpPorts, provider, stateless: sealedRedirectState({ deps, serverId: record.serverId, browserBinding: input.browserBinding, config: record }), clock: deps.clock,
             redirectUri: input.redirectUri,
-            ownerKey: ownerKeyOf(deps.workspaceId, record.serverId),
+            ownerKey: ownerKeyOf({ workspaceId: deps.workspaceId, serverId: record.serverId }),
             client,
             params: input.params,
           }, {
@@ -207,7 +207,7 @@ async function completeConnectionAuthorization({ deps, shared }: SignInContext, 
         // so a self-registered one is dropped and the next connect mints a fresh one. The provider's
         // error still reaches the caller.
         if (deps.ports.errors.isOAuthError(error) && CLIENT_REJECTED_PROVIDER_CODES.includes(error.providerErrorCode ?? "")) {
-          await setOAuthStatus(deps, record.serverId, "disconnected", { clearToken: true, forgetSelfRegisteredClient: true, callbackRecord: record });
+          await setOAuthStatus({ deps, serverId: record.serverId, status: "disconnected" }, { clearToken: true, forgetSelfRegisteredClient: true, callbackRecord: record });
         }
         throw error;
       }
@@ -221,14 +221,14 @@ async function pollConnectionAuthorization({ deps, shared }: SignInContext, inpu
         if (result.status === "connected") await notifyConnected(deps, input.serverId);
         return result;
       }
-      const record = await requireOAuthRecord(deps, input.serverId);
+      const record = await requireOAuthRecord({ deps, serverId: input.serverId });
       const authorization = await deps.devices.get(input.serverId);
       if (!authorization) {
         throw deps.ports.errors.oauth({ code: "OAUTH_INVALID_STATE", message: `no device authorization is in progress for '${input.serverId}'`, operatorAction: deps.ports.copy.actions.restartDevice, });
       }
 
       const provider = resolveProviderDescriptor(deps, record);
-      const client = await resolveClient(deps, record, provider);
+      const client = await resolveClient({ deps, record, provider });
       try {
         const tokens = await deps.ports.withCopy({ call: () => deps.ports.flow.pollDeviceAuthorizationOnce(
           { ...deps.httpPorts, provider, clock: deps.clock,
@@ -237,7 +237,7 @@ async function pollConnectionAuthorization({ deps, shared }: SignInContext, inpu
             expiresAt: authorization.expiresAt,
           }, {
             // The token request names the same audience the device start asked for (RFC 8707).
-            ...resourceOption(readStoredEndpoints(record).resource),
+            ...resourceOption({ resource: readStoredEndpoints(record).resource }),
             timeoutMs: CONNECT_TIMEOUT_MS,
           },
         ) });
@@ -252,7 +252,7 @@ async function pollConnectionAuthorization({ deps, shared }: SignInContext, inpu
           return { status: "pending", retryAfterSeconds: error.retryAfterSeconds ?? authorization.intervalSeconds };
         }
         await deps.devices.delete(input.serverId);
-        await setOAuthStatus(deps, input.serverId, "disconnected");
+        await setOAuthStatus({ deps, serverId: input.serverId, status: "disconnected" });
         throw error;
       }
     }
@@ -265,7 +265,7 @@ async function disconnectConnection({ deps, shared }: SignInContext, input: Para
       await deps.devices.delete(input.serverId);
       // A self-registered client goes too, so a reconnect is a clean one: a client the vendor has
       // since dropped would otherwise be reused forever. An operator-typed client is kept.
-      await setOAuthStatus(deps, input.serverId, "disconnected", { clearToken: true, forgetSelfRegisteredClient: true });
+      await setOAuthStatus({ deps, serverId: input.serverId, status: "disconnected" }, { clearToken: true, forgetSelfRegisteredClient: true });
     }
 
 async function reportConnectionAuthFailure({ deps, shared }: SignInContext, serverId: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[0], error: Parameters<ExternalMcpOAuthService['reportAuthFailure']>[1]): ReturnType<ExternalMcpOAuthService['reportAuthFailure']> {
@@ -294,7 +294,7 @@ async function reportConnectionAuthFailure({ deps, shared }: SignInContext, serv
       // grant must not re-clear an already-cleared token or bump `updatedAt` needlessly.
       if (deps.ports.projections.oauthStatus(record) !== "needs_reauth") {
         try {
-          await setOAuthStatus(deps, serverId, "needs_reauth", { clearToken: true });
+          await setOAuthStatus({ deps, serverId, status: "needs_reauth" }, { clearToken: true });
         } catch (writeError) {
           statusWriteFailure = writeError;
         }

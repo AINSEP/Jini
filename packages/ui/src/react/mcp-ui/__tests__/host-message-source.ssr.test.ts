@@ -13,7 +13,7 @@ describe('host-message-source under SSR', () => {
     expect(module.viewMessageBacklogSize()).toBe(0);
 
     const handler = vi.fn();
-    const unsubscribe = module.subscribeToViewMessages(handler);
+    const unsubscribe = module.subscribeToViewMessages({ handler });
     expect(handler).not.toHaveBeenCalled();
     expect(() => unsubscribe()).not.toThrow();
   });

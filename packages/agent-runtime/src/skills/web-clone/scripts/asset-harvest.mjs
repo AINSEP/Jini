@@ -74,7 +74,7 @@ const ARG_SPEC = {
     "--recon-only": flag({ key: "reconOnly" }),
     "--all-external": flag({ key: "allExternal" }),
   },
-  onOther: rejectUnknown,
+  onOther: (arg) => rejectUnknown({ arg }),
 };
 
 export function parseArgs({ argv }, _optional = {}) {
@@ -365,7 +365,7 @@ async function harvest(argv, io, session) {
   return 0;
 }
 
-const PLAYWRIGHT = { load: loadPlaywright, launch: launchChromium };
+const PLAYWRIGHT = { load: loadPlaywright, launch: (chromium) => launchChromium({ chromium }) };
 
 /** Real-browser launcher (the default `launchBrowser` port). */
 export async function launchBrowser(loaders = {}) {

@@ -1,4 +1,5 @@
 import { ToolInputError, requireInputRecord, requireString, type ToolHandler } from "@jini-ai/core";
+import type { PageHtmlRegionPorts } from "@jini-ai/core/contracts/site/html-region-ports";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/index.js";
 import type { PagesToolDeps, buildPagesRegistrations } from "./tool-registrations.js";
 // Core keeps missing/malformed bases model-facing: ToolInputError survives delegated transport's
@@ -9,6 +10,28 @@ import { describeScriptRevealedContent } from "./hidden-until-script.js";
 import { PageNotFoundError } from "./html-document-store.js";
 import { requireCapturedVersion, assertExpectedVersion, toModelFacingWriteError, describeRegionProblem, requireRegion, describeUnsafeRegions, joinWarnings, describeHandleCollision, parseMovePlacement, describeMoveProblem, writeOnBasis, recordPageWrite, undoField, embedWarningMessages } from "./tool-registrations.shared.js";
 
+
+function planPageRegionReplacement({ host, current, id, handle, fragment }: {
+  host: { regions: PageHtmlRegionPorts }; current: string; id: string; handle: string; fragment: string;
+}): { next: string; nextScan: ReturnType<PageHtmlRegionPorts["scanHtmlRegions"]> } | { reason: string } {
+  const scan = host.regions.scanHtmlRegions({ html: current });
+  const lookup = host.regions.locateRegion({ scan, handle });
+  if ("problem" in lookup) throw new ToolInputError({ message: describeRegionProblem({ id, handle, problem: lookup.problem }) });
+
+  // Inner-only replacement preserves the address, classes and aria attributes by construction;
+  // asking the model to re-emit the whole element would let a typo erase the address being edited.
+  const next = host.regions.replaceRegionInner({ html: current, region: lookup.region, fragment });
+  const nextScan = next === current ? scan : host.regions.scanHtmlRegions({ html: next });
+  // Check every handle brought in by the fragment, not only the target. Comparing with the
+  // stored scan keeps legacy duplicates editable elsewhere; only worsened ambiguity is refused.
+  const madeAmbiguous = host.regions.handlesMadeAmbiguous({ before: scan, after: nextScan });
+  if (madeAmbiguous.length > 0) {
+    // Returned, not thrown, like the other refusals the model fixes by changing its own input:
+    // here it only has to drop or rename the reused handle in its fragment.
+    return { reason: describeHandleCollision({ id, handle, collisions: madeAmbiguous }) };
+  }
+  return { next, nextScan };
+}
 
     /**
      * The one-section edit. Read, splice, version-conditioned write — server-side, so the model
@@ -48,22 +71,9 @@ import { requireCapturedVersion, assertExpectedVersion, toModelFacingWriteError,
       const basis = requireCapturedVersion(store);
       assertExpectedVersion({ id, expectedVersion, basis });
 
-      const scan = host.regions.scanHtmlRegions({ html: current });
-      const lookup = host.regions.locateRegion({ scan, handle });
-      if ("problem" in lookup) throw new ToolInputError({ message: describeRegionProblem({ id, handle, problem: lookup.problem }) });
-
-      // Inner-only replacement preserves the address, classes and aria attributes by construction;
-      // asking the model to re-emit the whole element would let a typo erase the address being edited.
-      const next = host.regions.replaceRegionInner({ html: current, region: lookup.region, fragment });
-      const nextScan = next === current ? scan : host.regions.scanHtmlRegions({ html: next });
-      // Check every handle brought in by the fragment, not only the target. Comparing with the
-      // stored scan keeps legacy duplicates editable elsewhere; only worsened ambiguity is refused.
-      const madeAmbiguous = host.regions.handlesMadeAmbiguous({ before: scan, after: nextScan });
-      if (madeAmbiguous.length > 0) {
-        // Returned, not thrown, like the other refusals the model fixes by changing its own input:
-        // here it only has to drop or rename the reused handle in its fragment.
-        return { written: false, reason: describeHandleCollision({ id, handle, collisions: madeAmbiguous }) };
-      }
+      const replacement = planPageRegionReplacement({ host, current, id, handle, fragment });
+      if ("reason" in replacement) return { written: false, reason: replacement.reason };
+      const { next, nextScan } = replacement;
       let changeSetId: string | undefined;
       try {
         ({ changeSetId } = await recordPageWrite({ routeDeps, host, ctx, id, expectedVersion, operation: "pages_write_region", write: () => writeOnBasis({ store, html: next, basis }) }));

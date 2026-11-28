@@ -24,6 +24,15 @@ export async function fetchSources({ deps, port, locale, lastKnown }: { deps: Pa
   return items;
 }
 
+/** An untouched transport saves as STDIO; require a header token only for hosted rows. */
+function hostedTokenDraftIssue(
+  { input, deps, locale }: { input: { fields: Record<string, string> }; deps: Parameters<typeof useExternalMcp>[0]["deps"]; locale: string },
+): string | null {
+  if (deps.resolveExternalMcpEffectiveAuthMode(input.fields) !== 'static_env') return null;
+  if (deps.resolveExternalMcpEffectiveTransport(input.fields) === 'stdio') return null;
+  return deps.credentialDraftError({ value: fieldOrEmpty({ fields: input.fields, key: 'accessToken' }) }, { locale, required: true });
+}
+
 export async function addSource({ input, deps, port, locale, lastKnown, setRestartRequired, t }: { input: { fields: Record<string, string>; trust?: string }; deps: Parameters<typeof useExternalMcp>[0]["deps"]; port: ExternalMcpPort; locale: string; lastKnown: { current: Map<string, SourceConfigItem> }; setRestartRequired: (value: boolean) => void; t: (key: string) => string; }, _optional = {}): Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }> {
   const serverId = (input.fields.id ?? "").trim();
   if (serverId === "") return { ok: false, message: t("An ID is required.") };
@@ -32,11 +41,8 @@ export async function addSource({ input, deps, port, locale, lastKnown, setResta
   if (lastKnown.current.has(serverId)) {
     return { ok: false, message: t("A server with this ID already exists. Edit that server instead.") };
   }
-  // An untouched transport saves as STDIO; require a header token only for hosted rows.
-  if (deps.resolveExternalMcpEffectiveAuthMode(input.fields) === 'static_env' && deps.resolveExternalMcpEffectiveTransport(input.fields) !== 'stdio') {
-    const tokenIssue = deps.credentialDraftError({ value: fieldOrEmpty({ fields: input.fields, key: 'accessToken' }) }, { locale, required: true });
-    if (tokenIssue) return { ok: false, message: tokenIssue };
-  }
+  const tokenIssue = hostedTokenDraftIssue({ input, deps, locale });
+  if (tokenIssue) return { ok: false, message: tokenIssue };
   const oauthIdentityIssue = deps.validateExternalMcpOAuthIdentity(input.fields, { t });
   if (oauthIdentityIssue) return { ok: false, message: oauthIdentityIssue };
   try {

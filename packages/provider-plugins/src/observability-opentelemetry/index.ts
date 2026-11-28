@@ -37,7 +37,7 @@ function headersFromText(value: string): Record<string, string> | undefined {
 }
 
 /** Generic OTLP headers (a collector's auth header), never a vendor-specific option: an object, or the card's text form. */
-export function otlpHeadersOf(value: unknown): Record<string, string> | undefined {
+export function otlpHeadersOf({ value }: { value: unknown }, _optional: Record<string, never> = {}): Record<string, string> | undefined {
   if (value === undefined) return undefined;
   if (typeof value === 'string') return headersFromText(value);
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('headers must be an object of strings');
@@ -123,11 +123,11 @@ export function createOpenTelemetryProvider(required: Readonly<Record<string, un
     serviceName: serviceName ?? '', tracerName: text(required.tracerName, 'tracerName') ?? serviceName ?? '',
   }, { ...(endpoint === undefined ? {} : { endpoint }), ...(tracesEndpoint === undefined ? {} : { tracesEndpoint }) });
   if (!config.enabled) throw new TypeError('an OTLP endpoint is required');
-  const headers = otlpAuthHeaders({ auth: text(required.auth, 'auth'), username: text(required.username, 'username'), token: text(required.token, 'token'), headers: otlpHeadersOf(required.headers) });
+  const headers = otlpAuthHeaders({ auth: text(required.auth, 'auth'), username: text(required.username, 'username'), token: text(required.token, 'token'), headers: otlpHeadersOf({ value: required.headers }) });
   const spanProcessors = optional.spanProcessors as OtelAdapterOptions['spanProcessors'];
   const metricReaders = optional.metricReaders as OtelAdapterOptions['metricReaders'];
   // General endpoint is the shared collector base; signal overrides select only their own route.
-  const resourceAttributes = attributionOf(required.attribution).attributes;
+  const resourceAttributes = attributionOf({ value: required.attribution }).attributes;
   const options: OtelAdapterOptions = { exportEnabled: optional.exportEnabled === true, endpoint, metricReaders, ...(headers ? { headers } : {}), ...(spanProcessors ? { spanProcessors } : {}), resourceAttributes,
     signal: optional.signal as AbortSignal | undefined,
     reportTelemetry: optional.reportTelemetry as OtelAdapterOptions['reportTelemetry'], info: optional.info as OtelAdapterOptions['info'] };

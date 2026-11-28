@@ -219,6 +219,6 @@ export const LABELED_URL_PARAM_NAME_RE = new RegExp(`(?:^|[.-])(?:${SECRET_LABEL
 // Only an entire generated marker is already masked. A secret glued onto marker-like text still
 // needs masking; a substring check would preserve credential suffixes in echoed header/query values.
 const MASKED_VALUE_RE = new RegExp(`^["']?${GENERATED_MARKER}["']?$`);
-export function isMaskedValue(value: string): boolean {
+export function isMaskedValue({ value }: { value: string }, _optional: Record<string, never> = {}): boolean {
   return MASKED_VALUE_RE.test(value);
 }

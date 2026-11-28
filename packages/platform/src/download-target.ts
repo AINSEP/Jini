@@ -5,7 +5,7 @@ import { type ManagedDownloadChecksum, ManagedDownloadError, MANAGED_DOWNLOAD_ER
 import { errorMessage } from './download-store.js';
 export const activeTargets = new Map<string, string>();
 
-export function digest(value: string): string {
+export function digest({ value }: { value: string }, _optional: Record<string, never> = {}): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
@@ -48,11 +48,11 @@ function normalizeUrl(value: string): string {
     }
     return url.toString();
   } catch (error) {
-    throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.INVALID_TARGET, errorMessage(error));
+    throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.INVALID_TARGET, errorMessage({ error }));
   }
 }
 
-export function normalizeBasePath(basePath: string): string {
+export function normalizeBasePath({ basePath }: { basePath: string }, _optional: Record<string, never> = {}): string {
   if (typeof basePath !== "string" || basePath.length === 0 || basePath.includes("\0")) {
     throw new ManagedDownloadError(MANAGED_DOWNLOAD_ERROR_CODES.INVALID_TARGET, "basePath must be a non-empty path");
   }
@@ -63,14 +63,14 @@ export function normalizeBasePath(basePath: string): string {
 }
 
 export function targetFromOptions(options: Pick<ManagedDownloadOptions, "basePath" | "bucket" | "fileName" | "payload">): NormalizedTarget {
-  const basePath = normalizeBasePath(options.basePath);
+  const basePath = normalizeBasePath({ basePath: options.basePath });
   const bucket = normalizeSegment(options.bucket, "bucket");
   const fileName = normalizeSegment(options.fileName, "fileName");
   const checksum = normalizeChecksum(options.payload.checksum);
   const url = normalizeUrl(options.payload.url);
-  const urlDigest = digest(url);
-  const identityDigest = digest(`${url}\0${checksum.algorithm}\0${checksum.value}`);
-  const targetKey = digest(`${bucket}\0${fileName}`);
+  const urlDigest = digest({ value: url });
+  const identityDigest = digest({ value: `${url}\0${checksum.algorithm}\0${checksum.value}` });
+  const targetKey = digest({ value: `${bucket}\0${fileName}` });
   const finalPath = resolve(basePath, bucket, fileName);
   const manifestPath = resolve(basePath, STATE_DIR, `${targetKey}.json`);
   const partialPath = resolve(basePath, PARTIAL_DIR, `${targetKey}.partial`);

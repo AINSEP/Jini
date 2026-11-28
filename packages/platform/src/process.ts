@@ -312,14 +312,15 @@ export async function listProcessUsage(
   options: ProcessUsageOptions = {},
 ): Promise<ProcessUsage[]> {
   const windows = (input.platform ?? process.platform) === "win32";
-  const { command, args } = processUsageCommand(windows);
+  const { command, args } = processUsageCommand({ windows });
   try {
     const result = await (input.run ?? execFileBuffered)(command, args, {
       encoding: "utf8", timeout: options.timeoutMs ?? 5000, maxBuffer: 8 * 1024 * 1024,
       windowsHide: true,
     });
     if (!result.ok) return [];
-    return windows ? parseCimUsage(result.stdout) : parsePsUsage(result.stdout);
+    const { stdout } = result;
+    return windows ? parseCimUsage({ stdout }) : parsePsUsage({ stdout });
   } catch {
     return [];
   }

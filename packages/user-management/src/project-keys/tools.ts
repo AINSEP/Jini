@@ -16,7 +16,7 @@ export function createProjectKeysCatalog({ readPermission, restartPermission, de
 }
 export const projectKeysRisk: ReadonlyMap<string, AgentToolSideEffect> = new Map<string, AgentToolSideEffect>([["project_keys_list", "none"], ["project_key_use", "mutates-durable-state"], ["site_restart", "mutates-durable-state"]]);
 
-export function buildProjectKeyRegistrations({ keys, authorize, loadCards, surfaces, restart, host }: {
+type ProjectKeyRegistrationInput = {
   keys?: ProjectKeysPort; authorize: (input: { ctx: ToolExecutionContext; permission: string }) => Promise<void>;
   loadCards: () => Promise<readonly PluginCredentialCard[]>; surfaces: AssistantSurfaceDeps; restart: DevRestartPort | null;
   host: {
@@ -37,7 +37,12 @@ export function buildProjectKeyRegistrations({ keys, authorize, loadCards, surfa
       declined: (required: { reason: string }) => unknown;
     }) => ToolHandler;
   };
-}, _optional: Record<string, never> = {}): ToolRegistration[] {
+};
+
+export function buildProjectKeyRegistrations(
+  { keys, authorize, loadCards, surfaces, restart, host }: ProjectKeyRegistrationInput,
+  _optional: Record<string, never> = {},
+): ToolRegistration[] {
   const available = () => {
     if (!keys) throw new ToolInputError({ message: host.copy.unavailable });
     return keys;
@@ -63,23 +68,31 @@ export function buildProjectKeyRegistrations({ keys, authorize, loadCards, surfa
         ctx.signal.throwIfAborted();
         return { ...await available().use({ keyId: row.keyId, use: false }), usedBy: [] };
       },
-      // The shared Jini approval lifecycle freezes the call and binds the actor; no supervisor = no card.
-      site_restart: host.approvalToolHandler({ surfaces,
-        prepare: async ({ ctx }) => {
-          empty({ input: ctx.input });
-          await authorize({ ctx, permission: host.restartPermission });
-          return { restart };
-        },
-        describe: () => ({ toolId: "site_restart", errorCode: "SITE_RESTART", title: host.copy.restartTitle, warning: host.copy.restartWarning, details: [], confirmLabel: host.copy.restartLabel }),
-        run: async ({ ctx, prepared }) => {
-          if (!prepared.restart) return { restarted: false, message: host.copy.restartUnavailable };
-          ctx.signal.throwIfAborted();
-          await authorize({ ctx, permission: host.restartPermission });
-          const decision = await prepared.restart.requestRestart({ reason: host.restartReason }, { awaitAcceptance: true });
-          if (!decision) return { restarted: false, reason: host.copy.restartUnconfirmed };
-          if (!decision.accepted) return { restarted: false, reason: decision.reason };
-          return { restartRequested: true, message: host.copy.restartAccepted };
-        },
-      }, { ask: ({ prepared }) => prepared.restart !== null, declined: ({ reason }) => ({ restarted: false, reason }) }),
+      site_restart: createRestartApprovalHandler({ surfaces, restart, authorize, host, empty }),
     } });
+}
+
+function createRestartApprovalHandler(
+  { surfaces, restart, authorize, host, empty }: Pick<ProjectKeyRegistrationInput, "surfaces" | "restart" | "authorize" | "host"> & {
+    empty: (required: { input: unknown }) => void;
+  },
+): ToolHandler {
+  // The shared Jini approval lifecycle freezes the call and binds the actor; no supervisor = no card.
+  return host.approvalToolHandler({ surfaces,
+    prepare: async ({ ctx }) => {
+      empty({ input: ctx.input });
+      await authorize({ ctx, permission: host.restartPermission });
+      return { restart };
+    },
+    describe: () => ({ toolId: "site_restart", errorCode: "SITE_RESTART", title: host.copy.restartTitle, warning: host.copy.restartWarning, details: [], confirmLabel: host.copy.restartLabel }),
+    run: async ({ ctx, prepared }) => {
+      if (!prepared.restart) return { restarted: false, message: host.copy.restartUnavailable };
+      ctx.signal.throwIfAborted();
+      await authorize({ ctx, permission: host.restartPermission });
+      const decision = await prepared.restart.requestRestart({ reason: host.restartReason }, { awaitAcceptance: true });
+      if (!decision) return { restarted: false, reason: host.copy.restartUnconfirmed };
+      if (!decision.accepted) return { restarted: false, reason: decision.reason };
+      return { restartRequested: true, message: host.copy.restartAccepted };
+    },
+  }, { ask: ({ prepared }) => prepared.restart !== null, declined: ({ reason }) => ({ restarted: false, reason }) });
 }

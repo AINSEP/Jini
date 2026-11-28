@@ -55,7 +55,7 @@ import { POST_KIND_SCHEMA, PUBLISH_AT_SCHEMA, POST_LIST_FIELDS, TIPTAP_TEXT_BODY
  *   `title`/`slug`/`bodyJson`/`status` are each independently optional,
  *   matching `collections_entry_update`/`forms_update_definition`'s shape. `updatePost` (`post.ts`)
  *   itself still has NO partial-update capability — it still reads `input.title.trim()`/`input.slug.
- *   trim()`/`isJsonObject(input.bodyJson)`/`isValidPostStatus(input.status)` unconditionally, so this
+ *   trim()`/`isJsonObject({ value: input.bodyJson })`/`isValidPostStatus({ status: input.status })` unconditionally, so this
  *   tool's handler fills every field the caller omitted from the stored row (inside the same
  *   `captureInverse` read `posts/update.ts`/`pages/update.ts` never needed a partial-patch version
  *   of, because their save button always sends the full record) before calling it. A caller sending
@@ -208,35 +208,39 @@ function postSearchDefinition(required: Parameters<typeof createPostAgentToolCat
       "an empty result means no post or page contains any of your terms, so try fewer or more general words.",
     sideEffects: "none",
     authorization: { permission: "content.read" },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["query"],
-      properties: {
-        query: {
-          type: "string",
-          minLength: 1,
-          description:
-            "Words to search for. Plain words only — this is not a query language, and punctuation/operators are " +
-            "stripped rather than interpreted. Terms are OR'd, so a result matching only one of several words can " +
-            "still rank; more specific queries simply rank better than broader ones. Rejected only if it contains " +
-            "no letter or digit at all.",
-        },
-        kind: {
-          ...POST_KIND_SCHEMA,
-          description: `${POST_KIND_SCHEMA.description} Omit to search posts AND pages together.`,
-        },
-        status: {
-          type: "string",
-          enum: ["draft", "published"],
-          description: "Omit to search drafts and published entries together. Set to 'published' to search only what is live on the public site.",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: MAX_POST_SEARCH_LIMIT, clamp: true,
-          description: `Maximum results to return. Defaults to ${DEFAULT_POST_SEARCH_LIMIT}; values above ${MAX_POST_SEARCH_LIMIT} are clamped to ${MAX_POST_SEARCH_LIMIT} rather than rejected.`,
-        },
+    inputSchema: postSearchInputSchema(),
+  };
+}
+
+function postSearchInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["query"],
+    properties: {
+      query: {
+        type: "string",
+        minLength: 1,
+        description:
+          "Words to search for. Plain words only — this is not a query language, and punctuation/operators are " +
+          "stripped rather than interpreted. Terms are OR'd, so a result matching only one of several words can " +
+          "still rank; more specific queries simply rank better than broader ones. Rejected only if it contains " +
+          "no letter or digit at all.",
+      },
+      kind: {
+        ...POST_KIND_SCHEMA,
+        description: `${POST_KIND_SCHEMA.description} Omit to search posts AND pages together.`,
+      },
+      status: {
+        type: "string",
+        enum: ["draft", "published"],
+        description: "Omit to search drafts and published entries together. Set to 'published' to search only what is live on the public site.",
+      },
+      limit: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_POST_SEARCH_LIMIT, clamp: true,
+        description: `Maximum results to return. Defaults to ${DEFAULT_POST_SEARCH_LIMIT}; values above ${MAX_POST_SEARCH_LIMIT} are clamped to ${MAX_POST_SEARCH_LIMIT} rather than rejected.`,
       },
     },
   };
@@ -263,38 +267,42 @@ function postListDefinition(required: Parameters<typeof createPostAgentToolCatal
       "never silent.",
     sideEffects: "none",
     authorization: { permission: "content.read" },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: [],
-      properties: {
-        kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to list both public kinds.` },
-        query: {
-          type: "string",
-          aliases: ["search"],
-          description: "Case-insensitive substring of title or slug (alias: search). Applied over the loaded list before limit; total counts matches. If both query and search are supplied, their values must agree.",
-        },
-        status: {
-          type: "string",
-          enum: ["draft", "published"],
-          description: "Filter the loaded list by status before limit. Omit to include both drafts and published entries.",
-        },
-        fields: {
-          anyOf: [{ type: "array", items: { type: "string", enum: POST_LIST_FIELDS } }, { type: "string" }],
-          description: "Return only these keys per row, plus id (always included). A comma-separated string is also accepted. An empty array returns ids only. Overrides includeBody.",
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: MAX_POST_LIST_LIMIT, clamp: true,
-          description: `Maximum rows to return. Defaults to ${DEFAULT_POST_LIST_LIMIT}; values above ${MAX_POST_LIST_LIMIT} are clamped to ${MAX_POST_LIST_LIMIT} rather than rejected.`,
-        },
-        includeBody: {
-          type: "boolean",
-          description:
-            "Listing only. true returns each row's full TipTap bodyJson (large) instead of the plain-text excerpt/bodyChars. " +
-            "Default false. Prefer reading one post by id when you need only a few full bodies.",
-        },
+    inputSchema: postListInputSchema(),
+  };
+}
+
+function postListInputSchema(): NonNullable<AgentToolDefinition["inputSchema"]> {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: [],
+    properties: {
+      kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to list both public kinds.` },
+      query: {
+        type: "string",
+        aliases: ["search"],
+        description: "Case-insensitive substring of title or slug (alias: search). Applied over the loaded list before limit; total counts matches. If both query and search are supplied, their values must agree.",
+      },
+      status: {
+        type: "string",
+        enum: ["draft", "published"],
+        description: "Filter the loaded list by status before limit. Omit to include both drafts and published entries.",
+      },
+      fields: {
+        anyOf: [{ type: "array", items: { type: "string", enum: POST_LIST_FIELDS } }, { type: "string" }],
+        description: "Return only these keys per row, plus id (always included). A comma-separated string is also accepted. An empty array returns ids only. Overrides includeBody.",
+      },
+      limit: {
+        type: "integer",
+        minimum: 1,
+        maximum: MAX_POST_LIST_LIMIT, clamp: true,
+        description: `Maximum rows to return. Defaults to ${DEFAULT_POST_LIST_LIMIT}; values above ${MAX_POST_LIST_LIMIT} are clamped to ${MAX_POST_LIST_LIMIT} rather than rejected.`,
+      },
+      includeBody: {
+        type: "boolean",
+        description:
+          "Listing only. true returns each row's full TipTap bodyJson (large) instead of the plain-text excerpt/bodyChars. " +
+          "Default false. Prefer reading one post by id when you need only a few full bodies.",
       },
     },
   };
@@ -391,40 +399,46 @@ function postUpdateDefinition(required: Parameters<typeof createPostAgentToolCat
       editGuidance,
     sideEffects: "mutates-durable-state",
     authorization: { permission: "content.write" },
-    inputSchema: {
-      type: "object",
-      additionalProperties: false,
-      required: ["id"],
-      properties: {
-        id: postIdSchema,
-        kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive kind from the id.` },
-        title: { type: "string", minLength: 1, maxLength: MAX_TITLE_LENGTH, description: "Optional — omit to leave the title unchanged. Non-empty when sent (unlike create, an empty title is rejected here rather than defaulted)." },
-        slug: {
-          type: "string",
-          pattern: SLUG_OR_ROOT_PATTERN.source,
-          maxLength: MAX_SLUG_LENGTH,
-          description: `Optional — omit to leave the slug unchanged. Lowercase letters, numbers, and dashes; max ${MAX_SLUG_LENGTH} characters when sent. Or exactly '/' for the site homepage (kind:'page' only).`,
-        },
-        bodyJson: { ...tiptapDocSchema, description: `Optional — omit to leave the body unchanged. The COMPLETE replacement body when sent, not a diff. ${tiptapDocSchema.description}` },
-        status: { type: "string", enum: ["draft", "published"], description: "Optional — omit to leave the status unchanged. Setting this to 'published' from 'draft' is how a post/page is published; back to 'draft' is how it is unpublished." },
-        publishAt: { ...PUBLISH_AT_SCHEMA, description: `Optional — omit to leave the schedule unchanged; null clears it. ${PUBLISH_AT_SCHEMA.description}` },
-        featuredImage: { ...featuredImageSchema, description: `Optional — omit to leave the featured image unchanged. ${featuredImageSchema.description}` },
-        author: { type: ["string", "null"], description: "Optional display credit — omit to keep the stored name; null or an empty string clears it. Does not change ownership or permissions." },
-        showAuthor: { type: "boolean", description: "Optional — omit to keep the byline setting; true shows the stored author, false hides it." },
-        template: { type: ["string", "null"], description: "Optional — omit to keep the saved template. Use a filename from " + copy.postPreview + ".availableTemplates for this post/page; invalid choices return the valid list. A landing page for a different brand or product takes a template without the site header and footer (pages-blank.html in the bundled themes) when the list offers one. Empty string selects no template; null resets the choice to the renderer's default behavior." },
-        // OPTIONAL, and it must stay optional: making it required would break every caller that
-        // predates it, and the domain guard itself is opt-in (`updatePost` treats an absent basis as
-        // "no basis sent" and keeps its original last-write-wins behavior).
-        expectedVersion: {
-          type: "integer",
-          minimum: 0,
-          description:
-            "OPTIONAL optimistic-concurrency basis — the 'version' of the row you read before making this edit. Omit it and " +
-            "this update simply overwrites whatever is currently stored, INCLUDING a human's unseen changes. Send it and the " +
-            "update is rejected with VERSION_CONFLICT (nothing written) if anyone saved in the meantime. Send it whenever you " +
-            "have a version to send. On conflict, read again and retry only if the affected content is unchanged. " +
-            "If it changed, show the overlap and ask which edit to keep.",
-        },
+    inputSchema: postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSchema, copy }),
+  };
+}
+
+function postUpdateInputSchema({ featuredImageSchema, postIdSchema, tiptapDocSchema, copy }: Pick<
+  Parameters<typeof createPostAgentToolCatalog>[0], "featuredImageSchema" | "postIdSchema" | "tiptapDocSchema" | "copy"
+>): NonNullable<AgentToolDefinition["inputSchema"]> {
+  return {
+    type: "object",
+    additionalProperties: false,
+    required: ["id"],
+    properties: {
+      id: postIdSchema,
+      kind: { ...POST_KIND_SCHEMA, description: `${POST_KIND_SCHEMA.description} Optional; omit to derive kind from the id.` },
+      title: { type: "string", minLength: 1, maxLength: MAX_TITLE_LENGTH, description: "Optional — omit to leave the title unchanged. Non-empty when sent (unlike create, an empty title is rejected here rather than defaulted)." },
+      slug: {
+        type: "string",
+        pattern: SLUG_OR_ROOT_PATTERN.source,
+        maxLength: MAX_SLUG_LENGTH,
+        description: `Optional — omit to leave the slug unchanged. Lowercase letters, numbers, and dashes; max ${MAX_SLUG_LENGTH} characters when sent. Or exactly '/' for the site homepage (kind:'page' only).`,
+      },
+      bodyJson: { ...tiptapDocSchema, description: `Optional — omit to leave the body unchanged. The COMPLETE replacement body when sent, not a diff. ${tiptapDocSchema.description}` },
+      status: { type: "string", enum: ["draft", "published"], description: "Optional — omit to leave the status unchanged. Setting this to 'published' from 'draft' is how a post/page is published; back to 'draft' is how it is unpublished." },
+      publishAt: { ...PUBLISH_AT_SCHEMA, description: `Optional — omit to leave the schedule unchanged; null clears it. ${PUBLISH_AT_SCHEMA.description}` },
+      featuredImage: { ...featuredImageSchema, description: `Optional — omit to leave the featured image unchanged. ${featuredImageSchema.description}` },
+      author: { type: ["string", "null"], description: "Optional display credit — omit to keep the stored name; null or an empty string clears it. Does not change ownership or permissions." },
+      showAuthor: { type: "boolean", description: "Optional — omit to keep the byline setting; true shows the stored author, false hides it." },
+      template: { type: ["string", "null"], description: "Optional — omit to keep the saved template. Use a filename from " + copy.postPreview + ".availableTemplates for this post/page; invalid choices return the valid list. A landing page for a different brand or product takes a template without the site header and footer (pages-blank.html in the bundled themes) when the list offers one. Empty string selects no template; null resets the choice to the renderer's default behavior." },
+      // OPTIONAL, and it must stay optional: making it required would break every caller that
+      // predates it, and the domain guard itself is opt-in (`updatePost` treats an absent basis as
+      // "no basis sent" and keeps its original last-write-wins behavior).
+      expectedVersion: {
+        type: "integer",
+        minimum: 0,
+        description:
+          "OPTIONAL optimistic-concurrency basis — the 'version' of the row you read before making this edit. Omit it and " +
+          "this update simply overwrites whatever is currently stored, INCLUDING a human's unseen changes. Send it and the " +
+          "update is rejected with VERSION_CONFLICT (nothing written) if anyone saved in the meantime. Send it whenever you " +
+          "have a version to send. On conflict, read again and retry only if the affected content is unchanged. " +
+          "If it changed, show the overlap and ask which edit to keep.",
       },
     },
   };

@@ -51,7 +51,7 @@ const ACCOUNT = { permissionId: 'perm-ada-01', emailAddress: 'ada@studio.example
 const clock: Clock = { nowMs: () => Date.now() };
 
 /** The host's one binding of the real `@jini-ai/oauth` exports the API-connection entry requires. */
-const callbackFieldRules: ApiConnectionCallbackFieldRules = { maxFields: MAX_CALLBACK_FIELDS, maxLength: MAX_CALLBACK_FIELD_LENGTH, acceptsName: isCallbackFieldName };
+const callbackFieldRules: ApiConnectionCallbackFieldRules = { maxFields: MAX_CALLBACK_FIELDS, maxLength: MAX_CALLBACK_FIELD_LENGTH, acceptsName: name => isCallbackFieldName({ name }) };
 const oauth: ApiConnectionOAuthCapabilities = {
   flow: oauthFlowOperations, generateState: generateOAuthState, pendingStateBytes: PENDING_AUTHORIZATION_STATE_BYTES,
   invalidPendingState: invalidPendingAuthorizationState, secureEquals: secureEqualsForOwnerBinding, isOAuthError,

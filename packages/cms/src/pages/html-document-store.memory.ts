@@ -22,6 +22,10 @@ import {
   PageNotFoundError,
 } from "./html-document-store.js";
 
+function isUnchangedHtmlRestore({ inverse, row }: { inverse: PageHtmlInverse; row: PostRecord }): boolean {
+  return inverse.format === "html" && row.bodyFormat === "html" && row.bodyHtml === inverse.html;
+}
+
 /**
  * @file The `PostRepoPort`-backed twin of `html-document-store.sqlite.ts`, for `app.ts`'s hermetic
  * in-memory composition root.
@@ -238,7 +242,7 @@ export class InMemoryPagesHtmlDocumentStore {
     const conflict = () => new PageConcurrentEditError(`page '${this.scope.postId}' changed after this edit was made — the newer version was kept`);
     const row = await this.load();
     if (!row || isTrashed(row) || !this.allowedKinds.has(row.kind) || row.version !== expectedVersion) throw conflict();
-    if (inverse.format === "html" && row.bodyFormat === "html" && row.bodyHtml === inverse.html) return;
+    if (isUnchangedHtmlRestore({ inverse, row })) return;
     const nextVersion = expectedVersion + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
     const body = inverse.format === "html"

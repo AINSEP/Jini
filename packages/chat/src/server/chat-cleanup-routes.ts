@@ -12,10 +12,34 @@ export type ChatCleanupPreviewDeps = Omit<ChatCleanupPatchDeps, 'readPatchInput'
 export type ChatCleanupApplyDeps = ChatCleanupPreviewDeps;
 export type ChatCleanupSelectedDeps = ChatCleanupPreviewDeps;
 
+type BulkDeletionForScope = (required: { principal: string; scope: ChatOwnerScope }) => ReturnType<typeof createChatBulkDeletion>;
+
+function defineCleanupApplyRoute({ path, bulkDeletionFor, previewStore }: {
+  path: string;
+  bulkDeletionFor: BulkDeletionForScope;
+  previewStore: CleanupPreviewStore;
+}) {
+  return defineJsonRoute<{ body: unknown }, object, ChatCleanupApplyDeps>({
+    method: 'post', path, parse: raw => ok({ value: { body: raw.body } }),
+    handle: async ({ input, deps }) => {
+      const body = input.body as { previewToken?: unknown; confirm?: unknown } | null;
+      if (body?.confirm !== true || typeof body.previewToken !== 'string') return err({ error: { code: 'INVALID_INPUT', message: deps.copy.invalidInput } });
+      const taken = previewStore.take({ token: body.previewToken, principal: deps.principal, kind: 'chat-cleanup', scope: JSON.stringify(deps.scope) }, {});
+      if (!taken) return err({ error: { code: 'INVALID_INPUT', message: deps.copy.expired } });
+      const ids = taken.payload.ids as string[];
+      const before = taken.payload.before as number;
+      const result = await bulkDeletionFor(deps).apply({ ids: ids.slice(0, 500), before }, {});
+      if (ids.length <= 500) return ok({ value: result });
+      const next = previewStore.put({ principal: deps.principal, kind: 'chat-cleanup', scope: JSON.stringify(deps.scope), payload: { ids: ids.slice(500), before, deadline: taken.deadline } }, {});
+      return ok({ value: { ...result, previewToken: next.token } });
+    },
+  }, { requireSameOrigin: true });
+}
+
 export function createChatCleanupRoutes(
   { paths, bulkDeletionFor, previewStore, store }: {
     paths: { patch: string; preview: string; apply: string; deleteSelected: string };
-    bulkDeletionFor: (required: { principal: string; scope: ChatOwnerScope }) => ReturnType<typeof createChatBulkDeletion>;
+    bulkDeletionFor: BulkDeletionForScope;
     previewStore: CleanupPreviewStore;
     store: (required: { principal: string; scope: ChatOwnerScope }) => ChatStore;
   }, _optional = {},
@@ -40,21 +64,7 @@ export function createChatCleanupRoutes(
         return ok({ value: { ...preview, previewToken: token.token } });
       },
     }, { requireSameOrigin: true }),
-    apply: defineJsonRoute<{ body: unknown }, object, ChatCleanupApplyDeps>({
-      method: 'post', path: paths.apply, parse: raw => ok({ value: { body: raw.body } }),
-      handle: async ({ input, deps }) => {
-        const body = input.body as { previewToken?: unknown; confirm?: unknown } | null;
-        if (body?.confirm !== true || typeof body.previewToken !== 'string') return err({ error: { code: 'INVALID_INPUT', message: deps.copy.invalidInput } });
-        const taken = previewStore.take({ token: body.previewToken, principal: deps.principal, kind: 'chat-cleanup', scope: JSON.stringify(deps.scope) }, {});
-        if (!taken) return err({ error: { code: 'INVALID_INPUT', message: deps.copy.expired } });
-        const ids = taken.payload.ids as string[];
-        const before = taken.payload.before as number;
-        const result = await bulkDeletionFor(deps).apply({ ids: ids.slice(0, 500), before }, {});
-        if (ids.length <= 500) return ok({ value: result });
-        const next = previewStore.put({ principal: deps.principal, kind: 'chat-cleanup', scope: JSON.stringify(deps.scope), payload: { ids: ids.slice(500), before, deadline: taken.deadline } }, {});
-        return ok({ value: { ...result, previewToken: next.token } });
-      },
-    }, { requireSameOrigin: true }),
+    apply: defineCleanupApplyRoute({ path: paths.apply, bulkDeletionFor, previewStore }),
     deleteSelected: defineJsonRoute<{ body: unknown }, object, ChatCleanupSelectedDeps>({
       method: 'post', path: paths.deleteSelected, parse: raw => ok({ value: { body: raw.body } }),
       handle: async ({ input, deps }) => {

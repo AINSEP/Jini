@@ -20,7 +20,7 @@ export interface EmailTemplateCreateRouteDeps extends EmailTemplateErrorDeps {
 export const emailTemplateCreateRoute = defineJsonRoute<{ body: Record<string, unknown> }, object, EmailTemplateCreateRouteDeps, EmailTemplateRoutePrincipal>({
   method: "post",
   path: EMAIL_TEMPLATES_BASE,
-  parse: (raw) => ok({ value: { body: emailTemplateBody(raw.body) } }),
+  parse: (raw) => ok({ value: { body: emailTemplateBody({ raw: raw.body }) } }),
   handle: async ({ input, deps, context, authorize }) => {
     const actorId = emailTemplateActorId({ context });
     await authorizeEmailTemplates({ authorize, permission: deps.editHtmlPermission });

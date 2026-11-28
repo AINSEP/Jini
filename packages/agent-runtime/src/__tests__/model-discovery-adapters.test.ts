@@ -128,7 +128,7 @@ describe('probeProviderApi', () => {
     const fake = fakeDeps();
     let seenModel: string | undefined;
     fake.deps.credential.connection = async ({ context: effective }) => { seenModel = effective.model; return { protocol: 'openai', apiKey: 'k', baseUrl: 'https://p.example' }; };
-    const result = await probeProviderApi('qwen', { ...context, env: { HOME: '/home/fake', QWEN_MODEL: 'qwen-x' } }, fake.deps, signal);
+    const result = await probeProviderApi({ agentId: 'qwen', context: { ...context, env: { HOME: '/home/fake', QWEN_MODEL: 'qwen-x' } }, deps: fake.deps, signal });
     expect(seenModel).toBe('qwen-x');
     expect(result).toEqual({ models: [{ id: 'model-api', label: 'Model API' }], source: 'provider-api', coverage: 'provider' });
   });
@@ -136,30 +136,30 @@ describe('probeProviderApi', () => {
     const fake = fakeDeps();
     let seen: ModelDiscoveryContext | undefined;
     fake.deps.credential.connection = async ({ context: effective }) => { seen = effective; return { protocol: 'openai', apiKey: 'k', baseUrl: 'https://p.example' }; };
-    await probeProviderApi('mimo', context, fake.deps, signal);
+    await probeProviderApi({ agentId: 'mimo', context, deps: fake.deps, signal });
     expect(seen).toBe(context);
   });
   it('prefixes Aider rows with the provider of a qualified selection unless already prefixed', async () => {
     const fake = fakeDeps();
     fake.deps.http.list = async () => ({ ok: true, kind: 'success', latencyMs: 1, models: [{ id: 'gpt-x', label: 'X' }, { id: 'openai/gpt-y', label: 'Y' }] });
-    const result = await probeProviderApi('aider', { ...context, env: { HOME: '/home/fake', AIDER_MODEL: 'openai/gpt-x' } }, fake.deps, signal);
+    const result = await probeProviderApi({ agentId: 'aider', context: { ...context, env: { HOME: '/home/fake', AIDER_MODEL: 'openai/gpt-x' } }, deps: fake.deps, signal });
     expect(result.models.map(row => row.id)).toEqual(['openai/gpt-x', 'openai/gpt-y']);
   });
   it('does not prefix Aider rows for an unqualified selection', async () => {
     const fake = fakeDeps();
-    const result = await probeProviderApi('aider', { ...context, env: { HOME: '/home/fake', AIDER_MODEL: 'gpt-x' } }, fake.deps, signal);
+    const result = await probeProviderApi({ agentId: 'aider', context: { ...context, env: { HOME: '/home/fake', AIDER_MODEL: 'gpt-x' } }, deps: fake.deps, signal });
     expect(result.models.map(row => row.id)).toEqual(['model-api']);
   });
   it('refuses a missing credential as auth-missing', async () => {
     const fake = fakeDeps();
     fake.deps.credential.connection = async () => null;
-    expect(await probeError(probeProviderApi('qwen', context, fake.deps, signal))).toBe('auth-missing');
+    expect(await probeError(probeProviderApi({ agentId: 'qwen', context, deps: fake.deps, signal }))).toBe('auth-missing');
   });
   it('refuses Bedrock and Azure protocols as unsupported', async () => {
     const fake = fakeDeps();
     for (const protocol of ['bedrock', 'azure'] as const) {
       fake.deps.credential.connection = async () => ({ protocol, apiKey: 'k', baseUrl: 'https://p.example' });
-      expect(await probeError(probeProviderApi('qwen', context, fake.deps, signal))).toBe('unsupported-version');
+      expect(await probeError(probeProviderApi({ agentId: 'qwen', context, deps: fake.deps, signal }))).toBe('unsupported-version');
     }
     expect(fake.calls).not.toContain('http');
   });
@@ -168,7 +168,7 @@ describe('probeProviderApi', () => {
     const outcomes: string[] = [];
     for (const [ok, kind] of [[false, 'auth_failed'], [false, 'timeout'], [false, 'forbidden'], [true, 'success']] as const) {
       fake.deps.http.list = async () => ({ ok, kind, latencyMs: 1 });
-      outcomes.push(await probeError(probeProviderApi('qwen', context, fake.deps, signal)));
+      outcomes.push(await probeError(probeProviderApi({ agentId: 'qwen', context, deps: fake.deps, signal })));
     }
     expect(outcomes).toEqual(['auth-missing', 'timeout', 'offline', 'offline']);
   });

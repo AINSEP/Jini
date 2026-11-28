@@ -30,6 +30,7 @@ export function routeReply<Body = never>({ status, body, headers }: { readonly s
 }
 
 /** True only for a value built by `routeReply`; a plain object shaped like one stays an ordinary value. */
-export function isRouteReply(value: unknown, _optional: Record<string, never> = {}): value is RouteReply {
+export function isRouteReply(input: { value: unknown }, _optional: Record<string, never> = {}): input is { value: RouteReply } {
+  const { value } = input;
   return typeof value === 'object' && value !== null && (value as { readonly [ROUTE_REPLY]?: unknown })[ROUTE_REPLY] === true;
 }

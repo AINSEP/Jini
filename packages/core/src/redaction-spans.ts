@@ -84,9 +84,12 @@ function orderedSpanRanks({ spans }: { spans: readonly Span[] }): Uint32Array {
 
 /** Adds one span per match of `regex`; `spanOf` maps a match to its value range, or skips it. */
 export function collectMatches(
-  { text, add }: SpanPass,
-  regex: RegExp,
-  spanOf: (match: RegExpMatchArray, index: number) => Span | undefined,
+  { pass: { text, add }, regex, spanOf }: {
+    pass: SpanPass;
+    regex: RegExp;
+    spanOf: (match: RegExpMatchArray, index: number) => Span | undefined;
+  },
+  _optional: Record<string, never> = {},
 ): void {
   // Clone so a caller-owned or shared regex never carries lastIndex state across requests;
   // non-global extra patterns use the same every-occurrence contract as the built-ins.
@@ -102,7 +105,7 @@ export function collectMatches(
 export function trailingValue({ category, group }: { category: string; group: number }, _optional = {}) {
   return (match: RegExpMatchArray, index: number): Span | undefined => {
     const value = match[group] ?? '';
-    if (isMaskedValue(value)) return undefined;
+    if (isMaskedValue({ value })) return undefined;
     const end = index + match[0].length;
     return { start: end - value.length, end, category };
   };

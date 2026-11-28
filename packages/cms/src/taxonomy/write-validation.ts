@@ -44,7 +44,7 @@ export class TaxonomyVersionConflictError extends Error {
 
 /** `admin.taxonomy.manage` (the flat-string permission convention) — must run before any other
  * side effect of every write-service export in this file. */
-export async function authorizeTaxonomyManage(deps: WriteServiceDeps, principalId: string): Promise<void> {
+export async function authorizeTaxonomyManage({ deps, principalId }: { deps: WriteServiceDeps; principalId: string }, _optional: Record<string, never> = {}): Promise<void> {
   const result = await deps.authorize({ principalId, permission: "admin.taxonomy.manage" });
   if (!result.allowed) {
     throw new ForbiddenError({

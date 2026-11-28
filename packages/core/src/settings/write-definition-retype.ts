@@ -93,9 +93,9 @@ export async function retypeDefinition(
   required: RetypeDefinitionRequired
 ): Promise<{ settingId: string; version: number }> {
   const { deps, input } = required;
-  await authorizeDefinitionsManage(deps, input.callerPrincipalId, input.authWorkspaceId);
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
 
-  const current = await resolveActiveDefinitionOrThrow(deps, input, "retype");
+  const current = await resolveActiveDefinitionOrThrow({ deps, input, verb: "retype" });
 
   const namespaceOrKeyChanged =
     (input.newNamespace !== undefined && input.newNamespace !== current.namespace) ||
@@ -134,8 +134,8 @@ export async function extendDefinitionScopes({ deps, input }: {
   deps: SettingsWriteServiceDeps;
   input: { namespace: string; key: string; workspaceId: UUID | null; scopes: number; callerPrincipalId: UUID; authWorkspaceId: UUID };
 }, _options = {}): Promise<void> {
-  await authorizeDefinitionsManage(deps, input.callerPrincipalId, input.authWorkspaceId);
-  const current = await resolveActiveDefinitionOrThrow(deps, input, "extend the scopes of");
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
+  const current = await resolveActiveDefinitionOrThrow({ deps, input, verb: "extend the scopes of" });
   const validBits = SCOPE_BIT.global | SCOPE_BIT.workspace | SCOPE_BIT.user;
   if (current.ownerKind !== "core" || !Number.isInteger(input.scopes) || input.scopes <= 0 || input.scopes > validBits) {
     throw new DefinitionInvalidError("Only core definitions can gain valid source-declared scope bits");

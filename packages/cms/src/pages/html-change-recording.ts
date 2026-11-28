@@ -49,6 +49,16 @@ class UnrecordedPageHtmlWrite<T> extends Error {
   }
 }
 
+function requireRecordableHtmlWrite<T>({ outcome, basis, expectedVersion, target }: {
+  outcome: PageHtmlWriteOutcome<T>; basis: PostRecord | null; expectedVersion: number; target: { pageId: string };
+}): PageHtmlWriteOutcome<T> {
+  if (!outcome.changed) throw new UnrecordedPageHtmlWrite(outcome);
+  if (!basis || basis.version !== expectedVersion) {
+    throw new PageConcurrentEditError(`page '${target.pageId}' was edited elsewhere since this turn started — re-read and retry`);
+  }
+  return outcome;
+}
+
 /**
  * Runs one assistant HTML store operation and records exactly one scoped `page-html` change set for
  * it, both inside one outer transaction: a change-set insert failure rolls the page write, its
@@ -101,15 +111,9 @@ export async function recordAssistantPageHtmlWrite<T>(
           captured = await deps.postRepo.findById({ workspaceId: target.workspaceId, id: target.pageId });
           return captured ? (pageHtmlInverseOf({ row: captured }) as JsonObject | null) : null;
         },
-        execute: async () => {
-          const outcome = await write();
-          if (!outcome.changed) throw new UnrecordedPageHtmlWrite(outcome);
-          const basis = captured as PostRecord | null;
-          if (!basis || basis.version !== expectedVersion) {
-            throw new PageConcurrentEditError(`page '${target.pageId}' was edited elsewhere since this turn started — re-read and retry`);
-          }
-          return outcome;
-        },
+        execute: async () => requireRecordableHtmlWrite({
+          outcome: await write(), basis: captured as PostRecord | null, expectedVersion, target,
+        }),
         captureEntityVersion: ({ result }) => result.version,
       },
     }) });

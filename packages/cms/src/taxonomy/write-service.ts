@@ -60,7 +60,7 @@ export async function createTaxonomy(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   const now = kernelNowIso({ clock: deps.clock });
   const taxonomy: Taxonomy = {
@@ -115,7 +115,7 @@ export async function createTerm(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   const taxonomy = await requireTaxonomy({ taxonomies: deps.taxonomies, taxonomyId });
 
@@ -178,7 +178,7 @@ export async function renameTerm(
   // The execution channel supplies attribution, the principal ID still governs authorization, and
   // the two are not interchangeable: refuse an actor naming someone else before any write.
   const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage(deps, principalId);
+  await authorizeTaxonomyManage({ deps, principalId });
 
   // The narrow taxonomy repo stays independent; the host binds the shared transaction explicitly.
   const transaction = deps.transaction;

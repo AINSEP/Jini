@@ -47,7 +47,7 @@ export interface FetchLiveUrlDeps {
   /** Optional host instrumentation; receives no body, headers, credentials or query parameters. */
   observeFetch?: (event: { origin: string; status?: number; durationMs: number; outcome: "response" | "refused" | "failed" }) => void;
 }
-export interface FetchLiveUrlInput extends PageBodyOptions { path: string; origin?: string }
+export interface FetchLiveUrlInput extends PageBodyOptions { path: string; origin?: string | undefined }
 export type LivePageResult = PublishedPageResult & { url: string; origin: string; redirects: string[]; untrusted: true; location?: string };
 const REDIRECTS: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 const NO_LIVE_ADDRESS = "fetch_live_url: this site has no known live address yet. Publish it first, or use fetch_published_page to check the local render.";
@@ -134,7 +134,10 @@ function redirectTarget({ location, current, origin, reservedSegments }: { locat
  * @returns Visitor response evidence; third-party text is explicitly untrusted, cookie values omitted.
  * @throws ToolInputError for address selection, unsafe input/egress, or timeout.
  */
-export async function fetchLiveUrl(deps: FetchLiveUrlDeps, input: FetchLiveUrlInput, _optional = {}): Promise<LivePageResult> {
+export async function fetchLiveUrl(
+  { deps, input }: { deps: FetchLiveUrlDeps; input: FetchLiveUrlInput },
+  _optional = {},
+): Promise<LivePageResult> {
   const options = readPageBodyOptions({ input: input as unknown as Record<string, unknown> });
   const deadline = AbortSignal.timeout(15_000);
   return awaitWithDeadline({ work: fetchWithinDeadline({ deps, input, options, deadline }), signal: deadline });

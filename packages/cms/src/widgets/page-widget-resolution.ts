@@ -125,7 +125,7 @@ export async function resolvePageWidgets(required: ResolvePageWidgetsRequired, _
 
   // 2. Inline embeds from the host document's bodyJson (REQ-21/23).
   const inlineEmbeds: InlineEmbedRef[] = [];
-  if (input.pageBodyJson !== undefined) collectWidgetEmbeds(input.pageBodyJson, inlineEmbeds);
+  if (input.pageBodyJson !== undefined) collectWidgetEmbeds({ root: input.pageBodyJson, out: inlineEmbeds });
 
   // 3. One batched widget-instance load for every distinct widget referenced on the page (REQ-24 —
   // see this file's header for why `listByWorkspace` stands in for a literal `WHERE id IN (...)`).
@@ -137,12 +137,12 @@ export async function resolvePageWidgets(required: ResolvePageWidgetsRequired, _
   // than inlined here.
   const allPlacements = [...inlineEmbeds, ...[...regionPlacements.values()].flat()];
   const originalIds = new Set(allPlacements.filter(placement => !placement.content).map(placement => placement.widgetEntryId));
-  const resolvedById = await resolveWidgetInstances(deps, input.workspaceId, referencedIds, context, inlineContentOverrides(allPlacements), originalIds);
+  const resolvedById = await resolveWidgetInstances({ deps, workspaceId: input.workspaceId, referencedIds, context }, { overrides: inlineContentOverrides(allPlacements), originalIds });
 
   // 6. Assemble region -> IR[] (missing/failed placements degrade to the REQ-28 placeholder).
   const regions: Record<WidgetRegionKey, WidgetRenderIR[]> = {};
   for (const [regionKey, placements] of regionPlacements) {
-    regions[regionKey] = placements.map((placement) => toRenderIr(resolvedById.get(placement.content ? placement.placementId : placement.widgetEntryId)));
+    regions[regionKey] = placements.map((placement) => toRenderIr({ result: resolvedById.get(placement.content ? placement.placementId : placement.widgetEntryId) }));
   }
 
   // 7. Assemble placementId -> IR for inline embeds.

@@ -157,9 +157,8 @@ export async function registerDefinitions(
  * permission also gates `purge`/`coerce` per §7 — high privilege, human-only).
  */
 export async function authorizeDefinitionsManage(
-  deps: SettingsWriteServiceDeps,
-  callerPrincipalId: UUID,
-  authWorkspaceId: UUID
+  { deps, callerPrincipalId, authWorkspaceId }: { deps: SettingsWriteServiceDeps; callerPrincipalId: UUID; authWorkspaceId: UUID },
+  _optional: Record<string, never> = {},
 ): Promise<void> {
   const authResult = await deps.authorize({
     principalId: callerPrincipalId,
@@ -176,9 +175,8 @@ export async function authorizeDefinitionsManage(
 
 /** Resolves the canonical active definition at (namespace,key,workspaceId), rejecting anything but `status='active'`. */
 export async function resolveActiveDefinitionOrThrow(
-  deps: SettingsWriteServiceDeps,
-  input: { namespace: string; key: string; workspaceId: UUID | null },
-  verb: string
+  { deps, input, verb }: { deps: SettingsWriteServiceDeps; input: { namespace: string; key: string; workspaceId: UUID | null }; verb: string },
+  _optional: Record<string, never> = {},
 ): Promise<SettingDefinitionRecord> {
   const current = await deps.repo.findActiveDefinition(input);
   if (!current) {

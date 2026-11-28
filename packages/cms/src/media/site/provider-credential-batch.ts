@@ -35,8 +35,8 @@ export async function applyMediaProviderChanges(
       builtInProviderIds: deps.builtInProviderIds, credentialInputMessage: deps.credentialInputMessage });
   }
   const now = nowIso({ clock: deps.clock });
-  const sealed = await sealNewProviderKeys(deps, { workspaceId,
-    providers: Object.fromEntries(patches.map(({ providerId, fields }) => [providerId, fields])) }, policy);
+  const sealed = await sealNewProviderKeys({ deps, input: { workspaceId,
+    providers: Object.fromEntries(patches.map(({ providerId, fields }) => [providerId, fields])) }, policy });
   await deps.repo.replaceWorkspace({ workspaceId, plan: ({ existing: existingRows }) => {
     const existingByProviderId = new Map(existingRows.map(row => [row.providerId, row]));
     const upserts = patches.map(({ providerId, fields }) => {

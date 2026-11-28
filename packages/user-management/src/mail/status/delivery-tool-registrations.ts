@@ -184,7 +184,10 @@ function permission({ deps, ctx, name }: { deps: MailDeliveryToolDeps; ctx: Tool
  * @throws {ToolInputError} For malformed input, a refusal or a missing activity record.
  * @complexity One readiness pass or one activity read per call.
  */
-export function buildMailDeliveryRegistrations(deps: MailDeliveryToolDeps, surfaces: AssistantSurfaceDeps, collaborators: MailDeliveryToolCollaborators): ToolRegistration[] {
+export function buildMailDeliveryRegistrations(
+  { deps, surfaces, collaborators }: { deps: MailDeliveryToolDeps; surfaces: AssistantSurfaceDeps; collaborators: MailDeliveryToolCollaborators },
+  _optional: Record<string, never> = {},
+): ToolRegistration[] {
   const { planCaptureClear, approvalToolHandler } = collaborators;
   const { getMailActivity, listMailActivity, listMailSuppressions, MailActivityForbiddenError, MailActivityUnavailableError, MailSuppressionsUnavailableError,
     planMailSuppressionRemoval, readMailActivityId, readMailActivityQuery, readMailSuppressionQuery, readMailSuppressionRemoval, runMailSuppressionRemoval,
@@ -234,5 +237,5 @@ export function buildMailDeliveryRegistrations(deps: MailDeliveryToolDeps, surfa
 
 /** Registers the delivery visibility tools under their own contributor domain, with the host-bound capture-clear planner. */
 export function contributeMailDeliveryTools(collaborators: MailDeliveryToolCollaborators, _optional = {}): ToolContributor<MailDeliveryToolDeps, AssistantSurfaceDeps> {
-  return { domain: "system-mail-delivery", build: (deps, surfaces) => buildMailDeliveryRegistrations(deps, surfaces, collaborators), risk: mailDeliveryDerivedRisk };
+  return { domain: "system-mail-delivery", build: (deps, surfaces) => buildMailDeliveryRegistrations({ deps, surfaces, collaborators }), risk: mailDeliveryDerivedRisk };
 }

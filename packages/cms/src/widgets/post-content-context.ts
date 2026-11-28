@@ -72,7 +72,7 @@ async function resolvePostContentMediaContext(
 ): Promise<{ mediaTransformVersions: JsonObject; mediaAssetMetadata: JsonObject }> {
   const { mediaRepo, transformRepo, mediaContentTypeStore } = deps;
   const assetIds = new Set<string>();
-  collectMediaRefAssetIds(bodyJson, assetIds);
+  collectMediaRefAssetIds({ root: bodyJson, out: assetIds });
   if (assetIds.size === 0 || !mediaRepo || !transformRepo) {
     return { mediaTransformVersions: {}, mediaAssetMetadata: {} };
   }
@@ -134,10 +134,13 @@ async function resolvePostContentWidgetContext(
   context: WidgetResolveContext
 ): Promise<{ inlineWidgets: JsonObject }> {
   const inlineEmbeds: InlineEmbedRef[] = [];
-  collectWidgetEmbeds(bodyJson, inlineEmbeds);
+  collectWidgetEmbeds({ root: bodyJson, out: inlineEmbeds });
   if (inlineEmbeds.length === 0) return { inlineWidgets: {} };
   const referencedIds = new Set(inlineEmbeds.map((embed) => embed.widgetEntryId));
-  const resolvedById = await resolveWidgetInstances(deps, context.workspaceId, referencedIds, context, inlineContentOverrides(inlineEmbeds), new Set(inlineEmbeds.filter(embed => !embed.content).map(embed => embed.widgetEntryId)));
+  const resolvedById = await resolveWidgetInstances({ deps, workspaceId: context.workspaceId, referencedIds, context }, {
+    overrides: inlineContentOverrides(inlineEmbeds),
+    originalIds: new Set(inlineEmbeds.filter(embed => !embed.content).map(embed => embed.widgetEntryId)),
+  });
   const inlineResolved = assembleInlineResolved(inlineEmbeds, resolvedById);
   return { inlineWidgets: Object.fromEntries(inlineResolved) as unknown as JsonObject };
 }

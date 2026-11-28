@@ -31,7 +31,7 @@ export type ExportStatus =
  * the three regex branches captures a non-empty group, so a successful match
  * always yields a defined `raw`.
  */
-export function fileNameFromHeader(header: string | null): string | null {
+export function fileNameFromHeader({ header }: { header: string | null }, _optional: Record<string, never> = {}): string | null {
   if (header == null) return null;
   const match = /filename\*=UTF-8''([^;\n]+)|filename="([^"]+)"|filename=([^;\n]+)/i.exec(header);
   if (match == null) return null;
@@ -44,7 +44,7 @@ export function fileNameFromHeader(header: string | null): string | null {
 }
 
 /** Timestamped `<prefix>-<iso>.zip` name for the browser-download fallback. */
-export function fallbackFilename(prefix: string): string {
+export function fallbackFilename({ prefix }: { prefix: string }, _optional: Record<string, never> = {}): string {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   return `${prefix}-${stamp}.zip`;
 }
@@ -72,7 +72,7 @@ export async function exportViaHttp(
     throw new Error(message);
   }
   const blob = await res.blob();
-  const filename = fileNameFromHeader(res.headers.get('content-disposition')) ?? fallbackFilename(filenamePrefix);
+  const filename = fileNameFromHeader({ header: res.headers.get('content-disposition') }) ?? fallbackFilename({ prefix: filenamePrefix });
   const url = URL.createObjectURL(blob);
   try {
     const link = document.createElement('a');

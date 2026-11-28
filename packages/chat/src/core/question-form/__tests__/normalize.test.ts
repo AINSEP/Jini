@@ -4,22 +4,22 @@ import { asRecord, mapRawQuestion, stringOrUndefined } from '../normalize.js';
 describe('asRecord', () => {
   it('returns an object unchanged', () => {
     const obj = { a: 1 };
-    expect(asRecord(obj)).toBe(obj);
+    expect(asRecord({ raw: obj })).toBe(obj);
   });
 
   it('returns null for null and for primitives', () => {
-    for (const raw of [null, undefined, 0, 'x', true]) expect(asRecord(raw)).toBeNull();
+    for (const raw of [null, undefined, 0, 'x', true]) expect(asRecord({ raw })).toBeNull();
   });
 });
 
 describe('stringOrUndefined', () => {
   it('returns a string unchanged, including an empty one', () => {
-    expect(stringOrUndefined('')).toBe('');
-    expect(stringOrUndefined('x')).toBe('x');
+    expect(stringOrUndefined({ raw: '' })).toBe('');
+    expect(stringOrUndefined({ raw: 'x' })).toBe('x');
   });
 
   it('returns undefined for a non-string', () => {
-    expect(stringOrUndefined(1)).toBeUndefined();
+    expect(stringOrUndefined({ raw: 1 })).toBeUndefined();
   });
 });
 

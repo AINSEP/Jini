@@ -66,7 +66,10 @@ async function externalMcpAccessTokenHint({ record, sealer, ports }: { record: E
   return accessTokenHint;
 }
 
-export async function toView(record: ExternalMcpServerRecord, ports: HostedMcpStorePorts, sealer?: SecretSealerPort): Promise<ExternalMcpServerView<HostedMcpTokenHint>> {
+export async function toView(
+  { record, ports }: { record: ExternalMcpServerRecord; ports: HostedMcpStorePorts },
+  { sealer }: { sealer?: SecretSealerPort | undefined } = {},
+): Promise<ExternalMcpServerView<HostedMcpTokenHint>> {
   const envTokenHints = await externalMcpEnvHints({ record, sealer, ports });
   const accessTokenHint = await externalMcpAccessTokenHint({ record, sealer, ports });
   return {
@@ -115,5 +118,5 @@ export async function listExternalMcpServerViews(
   _optional: Record<string, never> = {},
 ): Promise<ExternalMcpServerView<HostedMcpTokenHint>[]> {
   const records = await deps.repo.listByWorkspaceId(workspaceId);
-  return Promise.all(records.map(record => toView(record, deps, deps.sealer)));
+  return Promise.all(records.map(record => toView({ record, ports: deps }, { sealer: deps.sealer })));
 }

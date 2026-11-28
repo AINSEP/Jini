@@ -56,7 +56,7 @@ describe("formsAuthoringRoute", () => {
       optional: { expectedVersion: 4 },
     }]);
     expect(result.ok && result.value.data).toMatchObject({ id: "form-1", version: 2 });
-    expect(result.ok && isRouteReply(result.value)).toBe(false);
+    expect(result.ok && isRouteReply({ value: result.value })).toBe(false);
   });
 
   it("sends an empty patch and no expected version for an unusable body", async () => {

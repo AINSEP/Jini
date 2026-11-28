@@ -97,7 +97,7 @@ async function resolveFormUpdateResult({ deps, target, body, expectedVersion }: 
 export const formsUpdateRoute = defineJsonRoute<FormsUpdateInput, { data: AdminFormDefinitionDto }, FormsUpdateRouteDeps, FormsRoutePrincipal>({
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/forms/:formId",
-  parse: (raw) => ok({ value: { formId: routeParam(raw.params, "formId"), body: (raw.body ?? {}) as Record<string, unknown> } }),
+  parse: (raw) => ok({ value: { formId: routeParam({ params: raw.params, name: "formId" }), body: (raw.body ?? {}) as Record<string, unknown> } }),
   handle: async ({ input, deps, context, authorize }) => {
     const { formId, body } = input;
     const actorId = formsActorId({ context });

@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import { json } from '../../model-discovery-config-types.js';
 import { parseSettingsJson, qualified, scalar } from '../../model-discovery-config-types.js';
 
-export function parsePiDefaultModel(model: unknown, settings: Record<string, unknown> | null): string | undefined {
+export function parsePiDefaultModel(
+  { model, settings }: { model: unknown; settings: Record<string, unknown> | null },
+  _optional: Record<string, never> = {},
+): string | undefined {
   const id = scalar({ value: model });
   return id ? qualified({ provider: scalar({ value: settings?.defaultProvider }), id }) : id;
 }

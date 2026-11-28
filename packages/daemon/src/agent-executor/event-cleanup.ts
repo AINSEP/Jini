@@ -109,11 +109,14 @@ export async function classifyFailureSafely({ ctx, classifyFailure, context }: {
  * child is still worth trying even when tree enumeration/escalation failed.
  */
 export function terminateChildTreeBestEffort(
-  deps: TerminateChildTreeDeps,
-  child: ChildProcess,
-  runId: string,
-  phase: AgentCleanupFailurePhase,
-  onCleanupFailure: (context: AgentCleanupFailureContext) => void,
+  { deps, child, runId, phase, onCleanupFailure }: {
+    deps: TerminateChildTreeDeps;
+    child: ChildProcess;
+    runId: string;
+    phase: AgentCleanupFailurePhase;
+    onCleanupFailure: (context: AgentCleanupFailureContext) => void;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<void> {
   return terminateChildTree(deps, child).catch((error: unknown) => {
     // `terminateChildTree` only reaches a rejecting call (rather than its own early return) once

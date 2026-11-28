@@ -47,10 +47,13 @@ const buffer = createEarlyMessageBuffer({});
 forwardWindowMessages(globalThis as { readonly window?: MessageEventTarget }, buffer);
 
 /** How a Host receives raw window messages. Injectable so a test can drive one without a real `postMessage`. */
-export type ViewMessageSource = (handler: (message: BufferedWindowMessage) => void) => () => void;
+export type ViewMessageSource = (
+  required: { handler: (message: BufferedWindowMessage) => void },
+  _optional?: Record<string, never>,
+) => () => void;
 
 /** The default {@link ViewMessageSource}: the shared, module-scope buffer above. */
-export const subscribeToViewMessages: ViewMessageSource = (handler) => buffer.subscribe(handler);
+export const subscribeToViewMessages: ViewMessageSource = ({ handler }, _optional = {}) => buffer.subscribe(handler);
 
 /** Backlogged message count — diagnostics and tests only. */
 export function viewMessageBacklogSize(): number {

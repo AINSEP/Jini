@@ -1,14 +1,17 @@
-import { initializingStatus, isRecord, optionalNumber, pickUsage } from '../../json-event-stream-shared.js';
+import { getRecord, initializingStatus, optionalNumber, pickUsage } from '../../json-event-stream-shared.js';
 import type { JsonObject, ParserState, StreamEventHandler, UsageFields } from '../../json-event-stream-shared.js';
 
 export type CursorStreamState = { textSoFar: string; turnStart: number };
 export function createCursorStreamState(): CursorStreamState { return { textSoFar: '', turnStart: 0 }; }
 
 function extractCursorText(message: unknown): string {
-  const content = isRecord(message) ? message.content : undefined;
+  const content = getRecord({ value: message })?.content;
   const blocks = Array.isArray(content) ? content : [];
   return blocks
-    .filter((block): block is { type: 'text'; text: string } => isRecord(block) && block.type === 'text' && typeof block.text === 'string')
+    .filter((block): block is { type: 'text'; text: string } => {
+      const record = getRecord({ value: block });
+      return record?.type === 'text' && typeof record.text === 'string';
+    })
     .map((block) => block.text)
     .join('');
 }
@@ -89,8 +92,12 @@ const CURSOR_USAGE_FIELDS: UsageFields = [
   ['cacheWriteTokens', 'cached_write_tokens'],
 ];
 
-export function handleCursorEvent(obj: unknown, onEvent: StreamEventHandler, state: ParserState): boolean {
-  if (!isRecord(obj)) return false;
+export function handleCursorEvent(
+  { obj: value, onEvent, state }: { obj: unknown; onEvent: StreamEventHandler; state: ParserState },
+  _optional: Record<string, never> = {},
+): boolean {
+  const obj = getRecord({ value });
+  if (!obj) return false;
 
   if (obj.type === 'system' && obj.subtype === 'init') {
     onEvent(initializingStatus({ obj }));
@@ -99,10 +106,12 @@ export function handleCursorEvent(obj: unknown, onEvent: StreamEventHandler, sta
 
   if (obj.type === 'assistant' && obj.message) return handleCursorAssistant(obj, onEvent, state);
 
-  if (obj.type === 'result' && isRecord(obj.usage)) {
+  if (obj.type === 'result') {
+    const usage = getRecord({ value: obj.usage });
+    if (!usage) return false;
     onEvent({
       type: 'usage',
-      usage: pickUsage({ source: obj.usage, fields: CURSOR_USAGE_FIELDS }),
+      usage: pickUsage({ source: usage, fields: CURSOR_USAGE_FIELDS }),
       durationMs: optionalNumber({ value: obj.duration_ms }),
     });
     return true;

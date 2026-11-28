@@ -44,7 +44,7 @@ async function withNotificationDelivery({ deps, response, submissionId }: {
 
 /** The `:formId`/`:submissionId` params as the hand-written routes read them. */
 const parseSubmissionParams = (params: Record<string, string>): FormsSubmissionInput => ({
-  formId: routeParam(params, "formId"), submissionId: routeParam(params, "submissionId"),
+  formId: routeParam({ params, name: "formId" }), submissionId: routeParam({ params, name: "submissionId" }),
 });
 
 /** GET one submission's full field values (`FORMS_GET_SUBMISSION`, REQ-13). */

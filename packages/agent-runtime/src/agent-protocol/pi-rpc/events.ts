@@ -82,7 +82,10 @@ export function emitTurnEndErrorIfPresent({ message, raw, send }: { message: Jso
   send({ event: 'agent', payload: { type: 'error', message: messageText, raw } });
 }
 
-export function handleTurnEnd(raw: JsonRecord, send: SendAgentEvent, ctx: PiRpcContext): null {
+export function handleTurnEnd(
+  { raw, send, ctx }: { raw: JsonRecord; send: SendAgentEvent; ctx: PiRpcContext },
+  _optional: Record<string, never> = {},
+): null {
   const message = getRecord({ value: raw.message });
   const messageUsage = getRecord({ value: message?.usage });
   if (messageUsage) emitTurnEndUsage({ u: messageUsage, send, ctx });
@@ -90,7 +93,10 @@ export function handleTurnEnd(raw: JsonRecord, send: SendAgentEvent, ctx: PiRpcC
   return null;
 }
 
-export function handleAssistantTextDelta(ev: JsonRecord, send: SendAgentEvent, ctx: PiRpcContext): void {
+export function handleAssistantTextDelta(
+  { ev, send, ctx }: { ev: JsonRecord; send: SendAgentEvent; ctx: PiRpcContext },
+  _optional: Record<string, never> = {},
+): void {
   if (typeof ev.delta !== 'string') return;
   if (!ctx.sentFirstToken.value) {
     ctx.sentFirstToken.value = true;
@@ -120,7 +126,10 @@ export function handleAssistantThinkingEnd(_ev: JsonRecord, send: SendAgentEvent
 // the model returns an error (e.g. aborted, context overflow).
 // Surface it so sendAgentEvent's error-handling path sets
 // agentStreamError and the run flips to `failed` on close.
-export function handleAssistantError(ev: JsonRecord, send: SendAgentEvent, _ctx: PiRpcContext, raw: JsonRecord): void {
+export function handleAssistantError(
+  { ev, send, _ctx, raw }: { ev: JsonRecord; send: SendAgentEvent; _ctx: PiRpcContext; raw: JsonRecord },
+  _optional: Record<string, never> = {},
+): void {
   const message = nonEmptyString(ev.reason) ?? nonEmptyString(ev.delta) ?? 'Agent error';
   send({ event: 'agent', payload: { type: 'error', message, raw } });
 }
@@ -129,14 +138,17 @@ export function handleAssistantError(ev: JsonRecord, send: SendAgentEvent, _ctx:
 type PiAssistantEventHandler = (ev: JsonRecord, send: SendAgentEvent, ctx: PiRpcContext, raw: JsonRecord) => void;
 
 const ASSISTANT_MESSAGE_EVENT_HANDLERS: Record<string, PiAssistantEventHandler> = {
-  text_delta: handleAssistantTextDelta,
+  text_delta: (ev, send, ctx) => handleAssistantTextDelta({ ev, send, ctx }),
   thinking_delta: handleAssistantThinkingDelta,
   thinking_start: handleAssistantThinkingStart,
   thinking_end: handleAssistantThinkingEnd,
-  error: handleAssistantError,
+  error: (ev, send, ctx, raw) => handleAssistantError({ ev, send, _ctx: ctx, raw }),
 };
 
-export function handleMessageUpdate(raw: JsonRecord, send: SendAgentEvent, ctx: PiRpcContext): null {
+export function handleMessageUpdate(
+  { raw, send, ctx }: { raw: JsonRecord; send: SendAgentEvent; ctx: PiRpcContext },
+  _optional: Record<string, never> = {},
+): null {
   const ev = getRecord({ value: raw.assistantMessageEvent });
   const handler = typeof ev?.type === 'string' ? ASSISTANT_MESSAGE_EVENT_HANDLERS[ev.type] : undefined;
   if (ev && handler) handler(ev, send, ctx, raw);
@@ -211,8 +223,8 @@ const PI_RPC_EVENT_HANDLERS: Record<string, PiRpcEventHandler> = {
   agent_start: handleAgentStart,
   agent_end: handleAgentEnd,
   turn_start: handleTurnStart,
-  turn_end: handleTurnEnd,
-  message_update: handleMessageUpdate,
+  turn_end: (raw, send, ctx) => handleTurnEnd({ raw, send, ctx }),
+  message_update: (raw, send, ctx) => handleMessageUpdate({ raw, send, ctx }),
   message_end: handleMessageEnd,
   tool_execution_start: handleToolExecutionStart,
   tool_execution_end: handleToolExecutionEnd,

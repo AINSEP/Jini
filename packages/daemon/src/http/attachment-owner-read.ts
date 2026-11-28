@@ -284,6 +284,20 @@ function exceedsPreviewCap({ size, maxBytes }: { size: number; maxBytes?: number
   return maxBytes !== undefined && (!Number.isFinite(size) || size < 0 || size > maxBytes);
 }
 
+type PreviewReadOptions = {
+  selectRead?: (required: { prefix: Uint8Array }, optional: Record<string, never>) => "prefix" | "full";
+  maxFullBytes?: number;
+};
+
+function selectPreviewReadResult({ prefix, info, selectRead, maxFullBytes }: {
+  prefix: Uint8Array; info: { size: number };
+  selectRead: NonNullable<PreviewReadOptions["selectRead"]>; maxFullBytes: number | undefined;
+}): ChatAttachmentReadResult | undefined {
+  if (selectRead({ prefix }, {}) === "prefix") return { ok: true, bytes: prefix };
+  if (exceedsPreviewCap({ size: info.size, ...(maxFullBytes === undefined ? {} : { maxBytes: maxFullBytes }) })) return refuse("too-large");
+  return undefined;
+}
+
 /** Validates the path, then checks and reads one descriptor. Open/identity failures refuse;
  * stat/read/close faults propagate. The handle is closed even when reading fails.
  * Both observations carry timestamps so Jini can reject same-size rewrites, including
@@ -292,7 +306,7 @@ function exceedsPreviewCap({ size, maxBytes }: { size: number; maxBytes?: number
  */
 async function readUnchangedAttachment(
   { loaded, io }: { loaded: { record: SidecarRecord; filePath: string }; io: AttachmentReadPorts },
-  { selectRead, maxFullBytes }: { selectRead?: (required: { prefix: Uint8Array }, optional: Record<string, never>) => "prefix" | "full"; maxFullBytes?: number } = {},
+  { selectRead, maxFullBytes }: PreviewReadOptions = {},
 ): Promise<ChatAttachmentReadResult> {
   const observed = await observeAttachment({ filePath: loaded.filePath, io });
   if (observed === undefined) return refuse("integrity");
@@ -318,8 +332,8 @@ async function readUnchangedAttachment(
       const buffer = new Uint8Array(Math.min(info.size, 64 * 1024));
       const { bytesRead } = await handle.read({ buffer, position: 0, length: buffer.byteLength });
       const prefix = buffer.subarray(0, bytesRead);
-      if (selectRead({ prefix }, {}) === "prefix") return { ok: true, bytes: prefix };
-      if (exceedsPreviewCap({ size: info.size, ...(maxFullBytes === undefined ? {} : { maxBytes: maxFullBytes }) })) return refuse("too-large");
+      const result = selectPreviewReadResult({ prefix, info, selectRead, maxFullBytes });
+      if (result) return result;
     }
     const bytes = await handle.readFile();
     return bytes.byteLength === observed.size ? { ok: true, bytes } : refuse("integrity");

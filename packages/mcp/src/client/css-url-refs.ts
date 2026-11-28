@@ -51,7 +51,10 @@ function refAt(text: string, start: number): FoundRef | null {
 }
 
 /** Every `url(...)` reference in `text`, in order, exactly as the pattern's group captured it. */
-export function cssUrlRefs(text: string): string[] {
+export function cssUrlRefs(
+  { text }: { text: string },
+  _optional: Record<string, never> = {},
+): string[] {
   const refs: string[] = [];
   const opener = /url\(/gi;
   for (let open = opener.exec(text); open; open = opener.exec(text)) {

@@ -124,6 +124,50 @@ export function methodLabelForClient({ clientId }: { clientId: McpClientId }, _o
   }
 }
 
+function buildSharedJsonClientSnippet(
+  { clientId, serverName, info, method }: {
+    clientId: 'cursor' | 'antigravity' | 'windsurf';
+    serverName: string;
+    info: McpInstallInfo;
+    method: McpClientSnippet['method'];
+  },
+): McpClientSnippet {
+  const snippet = buildSharedMcpJson({ serverName, info });
+  switch (clientId) {
+    case 'cursor':
+      return {
+        snippet,
+        language: 'json',
+        method,
+        instructionTemplate: 'Paste this into {path}, or use one-click install below.',
+        instructionVars: { path: homeConfigPath({ platform: info.platform, posix: '~/.cursor/mcp.json', windows: '%USERPROFILE%\\.cursor\\mcp.json' }) },
+        deeplink: buildCursorDeeplink({ serverName, info }),
+      };
+    case 'antigravity':
+      return {
+        snippet,
+        language: 'json',
+        method,
+        instructionTemplate: 'Add this to your MCP server configuration.',
+        instructionVars: {},
+      };
+    case 'windsurf':
+      return {
+        snippet,
+        language: 'json',
+        method,
+        instructionTemplate: 'Paste this into {path}.',
+        instructionVars: {
+          path: homeConfigPath({
+            platform: info.platform,
+            posix: '~/.codeium/windsurf/mcp_config.json',
+            windows: '%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json',
+          }),
+        },
+      };
+  }
+}
+
 /**
  * Resolves the full install snippet + language + method label + (templated)
  * instruction copy + optional deeplink for one client. The instruction is
@@ -150,15 +194,6 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
         instructionTemplate: 'Paste this into {path}.',
         instructionVars: { path: homeConfigPath({ platform: info.platform, posix: '~/.codex/config.toml', windows: '%USERPROFILE%\\.codex\\config.toml' }) },
       };
-    case 'cursor':
-      return {
-        snippet: buildSharedMcpJson({ serverName, info }),
-        language: 'json',
-        method,
-        instructionTemplate: 'Paste this into {path}, or use one-click install below.',
-        instructionVars: { path: homeConfigPath({ platform: info.platform, posix: '~/.cursor/mcp.json', windows: '%USERPROFILE%\\.cursor\\mcp.json' }) },
-        deeplink: buildCursorDeeplink({ serverName, info }),
-      };
     case 'vscode':
       return {
         snippet: buildVsCodeSnippet({ serverName, info }),
@@ -166,14 +201,6 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
         method,
         instructionTemplate: 'Open the command palette ({shortcut}), run "MCP: Add Server", and paste this.',
         instructionVars: { shortcut: commandPaletteShortcut({ platform: info.platform }) },
-      };
-    case 'antigravity':
-      return {
-        snippet: buildSharedMcpJson({ serverName, info }),
-        language: 'json',
-        method,
-        instructionTemplate: 'Add this to your MCP server configuration.',
-        instructionVars: {},
       };
     case 'zed':
       return {
@@ -183,19 +210,9 @@ export function snippetForClient({ clientId, serverName, info }: { clientId: Mcp
         instructionTemplate: 'Open settings ({shortcut}) and paste this into your context servers.',
         instructionVars: { shortcut: settingsShortcut({ platform: info.platform }) },
       };
+    case 'cursor':
+    case 'antigravity':
     case 'windsurf':
-      return {
-        snippet: buildSharedMcpJson({ serverName, info }),
-        language: 'json',
-        method,
-        instructionTemplate: 'Paste this into {path}.',
-        instructionVars: {
-          path: homeConfigPath({
-            platform: info.platform,
-            posix: '~/.codeium/windsurf/mcp_config.json',
-            windows: '%USERPROFILE%\\.codeium\\windsurf\\mcp_config.json',
-          }),
-        },
-      };
+      return buildSharedJsonClientSnippet({ clientId, serverName, info, method });
   }
 }

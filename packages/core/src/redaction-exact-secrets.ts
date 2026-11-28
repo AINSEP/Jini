@@ -46,11 +46,10 @@ function exactSyntaxRanges({ text }: { text: string }, _options = {}): Span[] {
   const ranges: Span[] = [];
   const add: AddSpan = (start, end) => { ranges.push({ start, end, category: 'syntax' }); };
   const pass = { text, add };
-  collectMatches(pass, new RegExp(`${GENERATED_MARKER}|\\[redacted\\]`, 'gi'), (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }));
-  collectMatches(pass, MASK_AWARE_LABELED_SECRET_RE, (m, at) => ({ start: at, end: at + m[0].length - 1, category: 'syntax' }));
-  collectMatches(pass, /\bBearer\s+|\bhttps?:\/\/|(?:x-api-key|api-key|x-goog-api-key)\s*[:=]\s*/gi,
-    (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }));
-  collectMatches(pass, URL_SECRET_PARAM_RE, (m, at) => ({ start: at, end: at + m[0].indexOf('=') + 1, category: 'syntax' }));
+  collectMatches({ pass, regex: new RegExp(`${GENERATED_MARKER}|\\[redacted\\]`, 'gi'), spanOf: (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }) });
+  collectMatches({ pass, regex: MASK_AWARE_LABELED_SECRET_RE, spanOf: (m, at) => ({ start: at, end: at + m[0].length - 1, category: 'syntax' }) });
+  collectMatches({ pass, regex: /\bBearer\s+|\bhttps?:\/\/|(?:x-api-key|api-key|x-goog-api-key)\s*[:=]\s*/gi, spanOf: (m, at) => ({ start: at, end: at + m[0].length, category: 'syntax' }) });
+  collectMatches({ pass, regex: URL_SECRET_PARAM_RE, spanOf: (m, at) => ({ start: at, end: at + m[0].indexOf('=') + 1, category: 'syntax' }) });
   return mergeSpans(ranges);
 }
 

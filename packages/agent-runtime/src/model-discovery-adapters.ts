@@ -128,7 +128,10 @@ const PROVIDER_LIST_FAILURES: Partial<Record<ProviderModelsKind, ModelProbeError
 function aiderProviderPrefix(agentId: string, selection: string | undefined): string {
   return agentId === 'aider' && selection?.includes('/') ? selection.slice(0, selection.indexOf('/') + 1) : '';
 }
-export async function probeProviderApi(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
+export async function probeProviderApi(
+  { agentId, context, deps, signal }: { agentId: string; context: ModelDiscoveryContext; deps: ModelDiscoveryDeps; signal: AbortSignal },
+  _optional: Record<string, never> = {},
+): Promise<ModelProbeResult> {
   const config = await readModelConfiguration({ agentId, context, deps, signal });
   const effectiveContext = config.selection ? { ...context, model: config.selection } : context;
   const input = await deps.credential.connection({ agentId, context: effectiveContext, signal });
@@ -192,12 +195,13 @@ function parseGenericCliModels(stdout: string): DiscoveredModel[] {
   });
 }
 type AgentProbe = (agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal) => Promise<ModelProbeResult>;
+const probeProviderCatalog: AgentProbe = (agentId, context, deps, signal) => probeProviderApi({ agentId, context, deps, signal });
 const probeRpc: AgentProbe = (agentId, context, deps, signal) => deps.rpc.probe({ agentId, context, signal });
 async function probeClaudeCatalog(agentId: string, context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
   try {
     return await probeClaudeInitialize({ context, deps, signal });
   } catch {
-    try { return await probeProviderApi(agentId, context, deps, signal); }
+    try { return await probeProviderApi({ agentId, context, deps, signal }); }
     catch { return probeCliCache({ agentId, context, deps, signal }); }
   }
 }
@@ -212,7 +216,7 @@ const AGENT_PROBES: ReadonlyMap<string, AgentProbe> = new Map<string, AgentProbe
   ['claude', probeClaudeCatalog],
   ['pi', probeRpc], ['droid', probeRpc],
   // UNVERIFIED CLI-owned effective credential adapters; OAuth/unknown endpoints require host ports.
-  ['aider', probeProviderApi], ['qwen', probeProviderApi], ['mimo', probeProviderApi],
+  ['aider', probeProviderCatalog], ['qwen', probeProviderCatalog], ['mimo', probeProviderCatalog],
   ['codebuddy', probeCodeBuddyCatalog],
 ]);
 const DISK_CACHE_LISTINGS: ReadonlySet<string> = new Set(['codex', 'opencode']);

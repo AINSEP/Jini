@@ -27,8 +27,8 @@ function ledger() {
 }
 
 test("the id grammar", () => {
-  for (const id of ["builtin", "meilisearch", "a", `a${"b".repeat(63)}`, "algolia_v2"]) assert.equal(isSearchProviderId(id), true, id);
-  for (const id of ["", "Builtin", "1meili", "meili-search", `a${"b".repeat(64)}`, 7, null]) assert.equal(isSearchProviderId(id), false, String(id));
+  for (const id of ["builtin", "meilisearch", "a", `a${"b".repeat(63)}`, "algolia_v2"]) assert.equal(isSearchProviderId({ value: id }), true, id);
+  for (const id of ["", "Builtin", "1meili", "meili-search", `a${"b".repeat(64)}`, 7, null]) assert.equal(isSearchProviderId({ value: id }), false, String(id));
 });
 
 test("reads the builtin default before and after registration; a typed write is read back", async () => {

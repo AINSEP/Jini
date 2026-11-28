@@ -149,9 +149,7 @@ async function resealClearedOAuthToken(
 /** Moves a row into a terminal or reset OAuth state without touching anything else on it. See
  *  {@link resolveClearedTokenPatch} for the `clearToken` decision tree. */
 export async function setOAuthStatus(
-  deps: SignInDeps,
-  serverId: string,
-  status: ExternalMcpOAuthStatus,
+  { deps, serverId, status }: { deps: SignInDeps; serverId: string; status: ExternalMcpOAuthStatus },
   options: SetOAuthStatusOptions = {},
 ): Promise<void> {
   const key = { workspaceId: deps.workspaceId, serverId };

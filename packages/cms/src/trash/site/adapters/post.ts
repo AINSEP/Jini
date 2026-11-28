@@ -16,6 +16,11 @@ const POST_REVISIONS_TABLE = "post_revisions";
 /** Ordinary projection table behind the FTS5 index; its triggers keep `post_search_fts` in step. */
 const POST_SEARCH_DOCUMENT_TABLE = "post_search_document";
 
+type PostTrashAdapterDeps<DB> = {
+  store: MarkerStore<DB>;
+  tableExists: (required: { kernel: MarkerStore<DB>; table: string }, optional?: Record<string, never>) => Promise<boolean>;
+};
+
 /**
  * Builds the post adapter over the shared `content.db` connection.
  *
@@ -23,14 +28,9 @@ const POST_SEARCH_DOCUMENT_TABLE = "post_search_document";
  *        every statement joins whatever transaction the caller opened.
  * @complexity O(1) to build.
  */
-export function createPostTrashAdapter<DB>({ store, tableExists }: {
-  store: MarkerStore<DB>;
-  tableExists: (required: { kernel: MarkerStore<DB>; table: string }, optional?: Record<string, never>) => Promise<boolean>;
-}, _optional: Record<string, never> = {}): TrashAdapter {
+export function createPostTrashAdapter<DB>({ store, tableExists }: PostTrashAdapterDeps<DB>, _optional: Record<string, never> = {}): TrashAdapter {
   const kernel = lazyKernel({ store });
-  // The search projection exists only where the database has a full-text index built on it (SQLite's
-  // FTS5); asked once, on the first purge.
-  let hasSearchDocument: Promise<boolean> | undefined;
+  const cascade = createPostPurgeCascade({ kernel, tableExists });
   return {
     entityType: POST_ENTITY_TYPE,
 
@@ -76,19 +76,30 @@ export function createPostTrashAdapter<DB>({ store, tableExists }: {
         workspaceId: required.workspaceId,
         entityId: required.entityId,
         expectedVersion: required.expectedVersion,
-        cascade: async ({ workspaceId, entityId }) => {
-          await kernel().run((db) =>
-            loose(db).deleteFrom(POST_REVISIONS_TABLE).where("workspace_id", "=", workspaceId).where("post_id", "=", entityId).execute()
-          );
-          hasSearchDocument ??= tableExists({ kernel: kernel(), table: POST_SEARCH_DOCUMENT_TABLE }).catch((error: unknown) => {
-            hasSearchDocument = undefined; // a failed probe is not an answer; ask again next time
-            throw error;
-          });
-          if (await hasSearchDocument) {
-            await kernel().run((db) => loose(db).deleteFrom(POST_SEARCH_DOCUMENT_TABLE).where("post_id", "=", entityId).execute());
-          }
-        },
+        cascade,
       });
     },
+  };
+}
+
+/** Removes dependent rows and lazily caches whether this backend has the search projection. */
+function createPostPurgeCascade<DB>({ kernel, tableExists }: {
+  kernel: () => MarkerStore<DB>;
+  tableExists: PostTrashAdapterDeps<DB>["tableExists"];
+}): (required: { workspaceId: string; entityId: string }) => Promise<void> {
+  // The search projection exists only where the database has a full-text index built on it (SQLite's
+  // FTS5); asked once, on the first purge.
+  let hasSearchDocument: Promise<boolean> | undefined;
+  return async ({ workspaceId, entityId }) => {
+    await kernel().run((db) =>
+      loose(db).deleteFrom(POST_REVISIONS_TABLE).where("workspace_id", "=", workspaceId).where("post_id", "=", entityId).execute()
+    );
+    hasSearchDocument ??= tableExists({ kernel: kernel(), table: POST_SEARCH_DOCUMENT_TABLE }).catch((error: unknown) => {
+      hasSearchDocument = undefined; // a failed probe is not an answer; ask again next time
+      throw error;
+    });
+    if (await hasSearchDocument) {
+      await kernel().run((db) => loose(db).deleteFrom(POST_SEARCH_DOCUMENT_TABLE).where("post_id", "=", entityId).execute());
+    }
   };
 }
