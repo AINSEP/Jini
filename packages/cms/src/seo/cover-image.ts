@@ -27,7 +27,7 @@ export async function resolveSeoCoverImage(
 /** Decode stored overrides for the detached cover projection; reject non-object JSON values.
  * @complexity O(s) time and space for the stored SEO JSON; no effects.
  */
-function readCoverSeoOverrides(
+export function readCoverSeoOverrides(
   { seoExtJson }: Pick<SeoPostRecord, "seoExtJson">,
   _optional: Record<string, never> = {},
 ): Record<string, unknown> {
