@@ -79,6 +79,8 @@ export interface DeployPublishOptions {
   onProgress?: (progress: DeployPublishProgress) => void;
   metadata?: UnknownRecord;
   responseHeaders?: ResponseHeaderSet;
+  /** The caller's cancellation; a target checks it before each irreversible step (upload, promote). */
+  signal?: AbortSignal;
 }
 
 /** HTTP response headers by name, as a caller asks a target to serve them. */

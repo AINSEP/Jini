@@ -180,7 +180,7 @@ describe('createDeployPublishToolRegistration', () => {
       signal: new AbortController().signal,
     });
 
-    expect(target.lastOptions).toEqual({ metadata });
+    expect(target.lastOptions).toEqual({ metadata, signal: expect.any(AbortSignal) });
     expect(target.lastInput).toEqual({ files: [{ file: 'index.html', data: 'x' }], projectName: 'demo' });
   });
 
@@ -196,7 +196,7 @@ describe('createDeployPublishToolRegistration', () => {
       signal: new AbortController().signal,
     });
 
-    expect(target.lastOptions).toEqual({});
+    expect(target.lastOptions).toEqual({ signal: expect.any(AbortSignal) });
   });
 });
 

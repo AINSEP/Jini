@@ -111,14 +111,11 @@ export interface CreateDeployPublishToolRegistrationOptions {
  * input, signal)` — never by a route or agent calling `publishDeploy`
  * directly, which would bypass authorization and the audit trail entirely.
  *
- * The handler ignores the `ToolExecutionContext.signal` `ToolExecutor`
- * supplies: `DeployTarget.publish`/`checkReachability` (`types.ts`) take no
- * `AbortSignal` today, so there is nothing to forward it to. A `ToolExecutor`
- * `timeoutMs`/external cancellation still aborts the *call* from the
- * executor's perspective (the audit trail records `timed-out`/`cancelled`),
- * it just cannot interrupt an in-flight HTTP request inside a target's own
- * `publish` implementation — flagged as a follow-up in the archived extraction source map
- * rather than silently assumed away.
+ * The handler forwards the `ToolExecutionContext.signal` `ToolExecutor`
+ * supplies as `DeployPublishOptions.signal`, so a `timeoutMs`/external
+ * cancellation reaches the target before it publishes, not only the executor's
+ * view of the call (the audit trail records `timed-out`/`cancelled`). A target
+ * that never checks the signal still publishes; `checkReachability` takes none.
  *
  * @complexity O(1) to build the registration; the handler's own cost is `publishDeploy`'s (O(targets) dispatch plus the matched target's `publish`).
  * @overallScore 100/100
@@ -146,7 +143,7 @@ export function createDeployPublishToolRegistration(
       // already reject a malformed `targetId`/`files`/`projectName` on
       // their own terms (e.g. `DeployError` for an unknown target).
       const { metadata, ...input } = ctx.input as DeployPublishToolInput;
-      return publishDeploy({ ...input, targets }, metadata === undefined ? {} : { metadata });
+      return publishDeploy({ ...input, targets }, { ...(metadata === undefined ? {} : { metadata }), signal: ctx.signal });
     },
   };
 }
