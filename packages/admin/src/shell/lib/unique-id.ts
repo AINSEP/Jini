@@ -20,7 +20,8 @@ function fallbackSuffix({ webCrypto }: { webCrypto: Partial<Crypto> | undefined 
     const words = webCrypto.getRandomValues(new Uint32Array(2));
     const [first, second] = words;
     if (first === undefined || second === undefined) throw new Error("unique id random source returned fewer than two values");
-    return first.toString(36) + second.toString(36);
+    // Fixed width (a uint32 is at most 7 base-36 digits), so the concatenation stays injective.
+    return first.toString(36).padStart(7, "0") + second.toString(36).padStart(7, "0");
   }
   fallbackSequence += 1;
   return fallbackSequence.toString(36);
