@@ -295,6 +295,12 @@ export async function updatePost(
       const current = await unchangedLiveRow({ repo: deps.repo, input, post, isDeepStrictEqual: deps.isDeepStrictEqual });
       if (current) return { post: current, revisionId: null, previousRevisionId: null };
     }
+    if (input.expectedVersion === undefined) {
+      // An unversioned save is last-write-wins, but its upsert must not revive a post trashed (or
+      // removed) since the read above — e.g. during the before-save hook. Re-read in the transaction.
+      const current = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
+      if (!current || isTrashed(current)) throw new PostNotFoundError(`post '${input.id}' was not found`);
+    }
     if (trashedHolder) await releaseTrashedSlug({ repo: deps.repo, holder: trashedHolder });
     await persistUpdatedPost({ repo: deps.repo, post, expectedVersion: input.expectedVersion });
     await captureSlugChange({ lookup: deps.slugChangeCapture, existing, post, actor: input.actorId ?? SYSTEM_ACTOR_ID, postPublicPath: deps.postPublicPath });
