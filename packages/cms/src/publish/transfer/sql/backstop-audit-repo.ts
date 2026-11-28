@@ -54,11 +54,14 @@ export function createBackstopAuditSqlPort<K extends BackstopAuditSqlKernel>(
   return {
     ready: async () => tableExists({ kernel, table: tables.log }),
     save: async ({ record }) => {
+      // The DO UPDATE's WHERE: a landed send's receipt is settled, so a duplicate send of the same
+      // plan (both passed the route's planned check) cannot turn it back into pending or failure.
       await kernel.execute(sql`INSERT INTO ${log}
         (id, workspace_id, direction, actor_id, destination, reason, at, items_json, gap_labels_json, result, run_id, details_json, inverses_json)
         VALUES (${record.id}, ${record.workspaceId}, ${record.direction}, ${record.actorId}, ${record.destination}, ${record.reason}, ${record.at},
           ${JSON.stringify(record.items)}, ${JSON.stringify(record.gapLabels)}, ${record.result}, ${record.runId}, ${JSON.stringify(record.details)}, ${JSON.stringify(record.inverses)})
-        ON CONFLICT(id) DO UPDATE SET result=excluded.result, run_id=excluded.run_id, details_json=excluded.details_json, inverses_json=excluded.inverses_json, items_json=excluded.items_json`);
+        ON CONFLICT(id) DO UPDATE SET result=excluded.result, run_id=excluded.run_id, details_json=excluded.details_json, inverses_json=excluded.inverses_json, items_json=excluded.items_json
+        WHERE ${log}.result NOT IN ('success', 'undone') OR excluded.result IN ('success', 'undone')`);
     },
     get: async ({ workspaceId, id }) => {
       const [row] = await kernel.query<Record<string, unknown>>(sql`SELECT * FROM ${log} WHERE workspace_id=${workspaceId} AND (id=${id} OR run_id=${id}) ORDER BY direction ASC LIMIT 1`);
