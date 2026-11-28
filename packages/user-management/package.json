@@ -156,7 +156,7 @@
       "./project-keys/sql/attachments": "node",
       "./identity/sql/user-trash-adapter": "universal",
       "./identity/sql/kernel-user-trash-store": "universal",
-      "./admin-http/owner/passkey-routes": "node",
+      "./admin-http/owner/passkey-routes": "universal",
       "./react/auth/RecoveryCodesCard": "browser",
       "./mail/status/provider-operations": "universal",
       "./mail/status/provider-tool-registrations": "universal",

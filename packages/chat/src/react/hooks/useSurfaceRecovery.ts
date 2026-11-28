@@ -69,7 +69,10 @@ export function useSurfaceRecovery({ resource, call, runStreaming, onToolCall }:
     answerController.current = controller;
     try {
       return await caller.answer({ call: submitted, signal: controller.signal, onSurface });
-    } finally { if (answerController.current === controller) answerController.current = undefined; }
+    } finally {
+      // An older answer settling must not drop the newer answer's controller (unmount aborts it).
+      if (answerController.current === controller) answerController.current = undefined;
+    }
   } : onToolCall;
   return { resource: restored ?? resource, restored: restored !== undefined, live, onToolCall: toolCall };
 }

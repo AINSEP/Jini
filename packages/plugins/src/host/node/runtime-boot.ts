@@ -45,7 +45,7 @@ async function initializeBootDefaults<E, O>({ state }: RuntimeArgs<E, O>, _optio
     deps: { clock: required.clock, repo: required.activationRepo, discovery: optional.bundledEnabledIds?.length ? await discoverPlugins({ state }).catch((error: unknown) => {
       console.warn("[plugin-runtime] bundled discovery failed; chart providers remain unavailable", describeErrorForLog({ err: error }));
       return [];
-    }) : [], onEnabled: (pluginId) => onPluginEnabled({ state, pluginId }), onDisabled: (pluginId) => onPluginDisabled({ state, pluginId }) },
+    }) : [], onEnabled: (pluginId) => onPluginEnabled({ state, pluginId }) },
     input: { workspaceId: required.workspaceId, pluginIds: optional.bundledEnabledIds ?? [] },
   });
   for (const failure of initialized.failed) console.warn(redactSecrets({ input: `[plugin-runtime] bundled initialization failed for '${failure.pluginId}'` }, { redactPii: false }), describeErrorForLog({ err: failure.error }));

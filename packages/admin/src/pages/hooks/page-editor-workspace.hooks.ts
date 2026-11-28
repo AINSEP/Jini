@@ -218,8 +218,12 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
     catch { onInteractiveSourceError(); return { ok: false as const }; }
   }, [flushInteractiveEdits, onInteractiveSourceError]);
   // Save with no visible change still checks an open Interactive text session first — see
-  // `unchangedSaveHandlers`' `flushPendingEdits`.
+  // `unchangedSaveHandlers`' `flushPendingEdits`. A "changed" preflush has already consumed the
+  // canvas edit, and the `save` that follows runs from this render's closure (stale `html`), so the
+  // flushed body is carried in `preflushedHtmlRef` for `save` to use when its own flush finds nothing.
+  const preflushedHtmlRef = useRef<string | undefined>(undefined);
   const flushPendingEdits = useCallback(async () => {
+    preflushedHtmlRef.current = undefined;
     const flushed = await flushInteractiveSafely();
     if (!flushed.ok) return "failed" as const;
     if (flushed.html === undefined || flushed.html === savedHtml) return "unchanged" as const;
@@ -255,7 +259,7 @@ export function usePageEditorHtmlWorkspace(input: ReturnType<typeof usePageEdito
     }
     setContentRevision((n) => n + 1);
   }, [deps.isDevMode, prettifyHtml, pageEditableHtml]);
-  return { ...input, draftHtml, setDraftHtml, htmlScrollTopRef, onHtmlScroll, contentRevision, setContentRevision, onInteractiveSourceError, flushInteractiveSafely, flushPendingEdits, onRequestEditHtml, htmlTextareaRef, consumeJumpFormatting, applyExternalPage };
+  return { ...input, draftHtml, setDraftHtml, htmlScrollTopRef, onHtmlScroll, contentRevision, setContentRevision, onInteractiveSourceError, flushInteractiveSafely, flushPendingEdits, preflushedHtmlRef, onRequestEditHtml, htmlTextareaRef, consumeJumpFormatting, applyExternalPage };
 }
 
 export function usePageEditorFlush(input: ReturnType<typeof usePageEditorRestore>, _optional = {}) {

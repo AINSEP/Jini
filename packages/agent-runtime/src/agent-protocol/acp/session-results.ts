@@ -3,7 +3,7 @@ import { ACP_AUTH_REQUIRED_ERROR_CODE, unsupportedAcpProtocolVersionMessage } fr
 import { accountFailureDetails } from './account-failure.js';
 import type { UnknownRecord } from './types.js';
 import { rpcErrorData, rpcErrorRetryable, promotedOpenCodeSessionErrorPayload, formatUsage } from './rpc.js';
-import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionResult, modelSelectionErrorIsRecoverable } from './models.js';
+import { findEffortConfigOption, findModelConfigOption, currentModelFromSessionResult } from './models.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
 /** `typeof value === 'string' ? value : null` as a named predicate — too trivial to export on its own. */
@@ -14,9 +14,9 @@ function asOptionalString(value: unknown): string | null {
 /**
  * Handles a JSON-RPC error frame from the agent.
  *
- * -32603 unexpected-id errors are cleanup noise. Expected-id model selection
- * failures are recoverable; all other RPC errors are real protocol failures
- * for initialize/session/new/session/prompt.
+ * -32603 unexpected-id errors are cleanup noise. A model selection request
+ * is only sent for an explicit non-default model, so a rejected selection
+ * cannot fall back to the default.
  */
 export function handleRpcError({
   state,
@@ -31,10 +31,6 @@ export function handleRpcError({
   error: UnknownRecord | null;
   rpcErr: string;
 }, _optional: Record<string, never> = {}): void {
-  if (isRecoverableModelSelectionError({ state, effects, obj, error })) {
-    effects.recoverFromModelSelectionError();
-    return;
-  }
   if (isUnexpectedInternalError({ state, obj, error })) {
     return;
   }
@@ -74,22 +70,6 @@ function failAuthRequired({ effects, rpcErr }: { effects: AcpSessionEffects; rpc
 
 function awaitingModelSelectionReply({ state, obj }: { state: AcpSessionState; obj: UnknownRecord }): boolean {
   return state.setModelRequestId !== null && obj.id === state.setModelRequestId && state.promptRequestId === null;
-}
-
-/** True when `obj` is a recoverable error answering our own `session/set_model`
- * request, sent before any prompt, for a run that asked for no specific model. */
-function isRecoverableModelSelectionError({
-  state,
-  effects,
-  obj,
-  error,
-}: {
-  state: AcpSessionState;
-  effects: AcpSessionEffects;
-  obj: UnknownRecord;
-  error: UnknownRecord | null;
-}): boolean {
-  return awaitingModelSelectionReply({ state, obj }) && modelSelectionErrorIsRecoverable({ code: error?.code }) && (!effects.model || effects.model === 'default');
 }
 
 /** Fails the run for a real RPC error, promoting a known OpenCode session error

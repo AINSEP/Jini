@@ -65,9 +65,7 @@ export function attachedOnlyVault({ vault, siteId, attachments, policy }: {
       const rows = await list(input);
       const selected = rows.find(row => row.isDefault);
       if (selected || rows.length !== 1) return selected ?? null;
-      const only = rows[0];
-      if (only === undefined) throw new Error("Shared key inventory has no sole row");
-      return only;
+      return rows[0]!;
     },
     put: refuse, patchMeta: refuse, delete: refuse, applyBatch: refuse,
   };

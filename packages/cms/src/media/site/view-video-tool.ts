@@ -66,8 +66,7 @@ function isFiniteNumber(value: unknown): value is number {
 /** Exactly one owned source id, never anything path-shaped. */
 function readSource({ record }: { record: Record<string, unknown> }, _optional: Record<string, never> = {}) {
   const refs = ['mediaId', 'attachmentRef'].filter(key => record[key] !== undefined);
-  const key = refs.length === 1 ? refs[0] : '';
-  if (key === undefined) throw refusal({ message: 'the video source reference is missing.' });
+  const key = refs.length === 1 ? refs[0]! : '';
   const value = record[key];
   if (!key || typeof value !== 'string' || !value) {
     throw refusal({ message: 'pass exactly one mediaId or attachmentRef (attachment:<uuid>); filesystem paths are refused.' });
@@ -197,8 +196,7 @@ async function previewEnvelope({ result, sheetMode, prepareImages }: { result: E
     let name: string;
     if (sheets) name = `Video contact sheet ${index + 1}`;
     else {
-      const frame = result.frames[index];
-      if (frame === undefined) throw new Error('Video preview has no frame for its attachment');
+      const frame = image as ExtractedVideo['frames'][number];
       name = `Video frame at ${frame.at}s`;
     }
     return { name, mimeType: image.mimeType, bytes: image.bytes };

@@ -1,5 +1,5 @@
 import { buildHeadElements, type GetEntryMetaDeps, type PageHeadHook } from "../index.js";
-import { hasAuthoredOgImage, withCoverReadDeps } from "../cover-image.js";
+import { readCoverSeoOverrides, withCoverReadDeps } from "../cover-image.js";
 
 /**
  * @file SEO's host PageHeadHook (ADR-PIPE-008 Decision, C-003). Ordered descriptor production
@@ -33,8 +33,9 @@ export function createSeoPageHeadHook(
       const ogImage = elements.find((element) => element.kind === "og" && element.property === "og:image");
       if (ogImage?.kind !== "og") return elements;
       // The owner permits an external body URL for OG only; it is not a schema image fallback.
-      // A stored override equal to that URL is still authored and stays authoritative.
-      if (cover?.url === ogImage.content && !hasAuthoredOgImage({ rawPost })) return elements;
+      // A stored ogImage override is authored, so it still counts even when it equals that URL.
+      const authored = rawPost !== null && Boolean(readCoverSeoOverrides({ seoExtJson: rawPost.seoExtJson }).ogImage);
+      if (cover?.url === ogImage.content && !authored) return elements;
       // JSON-LD's entry image is the evaluator's final OG choice, including explicit overrides.
       return elements.map((element) => element.kind === "jsonld" && element.data["@type"] !== "BreadcrumbList"
         ? { ...element, data: { ...element.data, image: ogImage.content } }

@@ -17,7 +17,7 @@ import type { PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
  *
  * @complexity O(f) declared public fields; mail retains its original one-field form.
  */
-export function buildPluginCredentialForm({ card, app }: { card: PluginCredentialCard; app: SurfaceCardApp }, _optional = {}): SecretCardForm & { preferredFrameSize: readonly [string, string]; description: string } {
+export function buildPluginCredentialForm({ card, app }: { card: PluginCredentialCard; app: SurfaceCardApp }, _optional = {}): SecretCardForm & { preferredFrameSize: readonly [string, string]; description: string; details: NonNullable<SecretCardForm['details']> } {
   return {
     title: card.title,
     description: `${card.intro ? card.intro + " " : ""}The key is sealed on the server the moment you submit — the assistant never sees it.`,
@@ -42,7 +42,7 @@ export function buildPluginCredentialForm({ card, app }: { card: PluginCredentia
 export function applyPluginCredentialCard({ card, form, app }: { card?: PluginCredentialCard | undefined; form: SecretCardForm; app: SurfaceCardApp }, _options = {}): SecretCardForm {
   if (!card) return form;
   const pluginForm = buildPluginCredentialForm({ card, app });
-  return { ...form, title: pluginForm.title, description: form.description ? `${card.intro ?? ""} ${form.description}`.trim() : pluginForm.description, details: [...(form.details ?? []), ...(pluginForm.details ?? [])],
+  return { ...form, title: pluginForm.title, description: form.description ? `${card.intro ?? ""} ${form.description}`.trim() : pluginForm.description, details: [...(form.details ?? []), ...pluginForm.details],
     fields: form.fields.map(field => field.kind === "string" && field.name === "token" && field.secret ? { ...field, ...(card.keyHint === undefined ? {} : { hint: card.keyHint }) } : field) };
 }
 

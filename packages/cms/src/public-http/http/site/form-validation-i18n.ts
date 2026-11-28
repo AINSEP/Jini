@@ -30,6 +30,11 @@ export const FORM_VALIDATION_COPY: Record<string, FormValidationCopy> = {
   bn: ["অনুগ্রহ করে {label} পূরণ করুন।", "অনুগ্রহ করে {label} নির্বাচন করুন।", "অনুগ্রহ করে {label} সংক্ষিপ্ত করুন।", "অনুগ্রহ করে {label} যাচাই করুন।", "এই ঘর", "অনুগ্রহ করে {label} সর্বোচ্চ {max} অক্ষরে সংক্ষিপ্ত করুন।"],
 };
 
+/** Own keys only: a locale such as "constructor" must not resolve to an Object.prototype member. */
+function ownCopy({ key }: { key: string }, _optional = {}) {
+  return Object.hasOwn(FORM_VALIDATION_COPY, key) ? FORM_VALIDATION_COPY[key] : undefined;
+}
+
 export function formValidationCopy({ locale }: { locale: string }, _optional = {}) {
   const normalized = locale.toLowerCase();
   let key = Object.keys(FORM_VALIDATION_COPY).find((key) => key.toLowerCase() === normalized);
@@ -37,7 +42,5 @@ export function formValidationCopy({ locale }: { locale: string }, _optional = {
     if (normalized.startsWith("zh")) key = /(tw|hk|hant)/.test(normalized) ? "zh-TW" : "zh-CN";
     else key = normalized.split("-")[0] ?? normalized;
   }
-  // Own rows only: a locale named like an Object.prototype key ("constructor") must not resolve to it.
-  const row = (name: string) => (Object.hasOwn(FORM_VALIDATION_COPY, name) ? FORM_VALIDATION_COPY[name] : undefined);
-  return row(key) ?? (key === "pt" ? row("pt-BR") : undefined) ?? ENGLISH_COPY;
+  return ownCopy({ key }) ?? (key === "pt" ? FORM_VALIDATION_COPY["pt-BR"] : undefined) ?? ENGLISH_COPY;
 }

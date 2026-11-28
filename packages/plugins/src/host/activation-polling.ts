@@ -141,8 +141,8 @@ export function startPluginActivationPolling(
       if (record.workspaceId === deps.workspaceId && record.enabled) attachedIds.add(record.pluginId);
     }
   });
-  // Each tick reports a seeding failure; without this handler a readiness rejection before the
-  // first tick is an unhandled rejection, which Node's default mode turns into a process crash.
+  // Mark the rejection handled now: the first tick attaches its `.catch` only after `intervalMs`,
+  // and every tick still logs the failure through its own chain below.
   seeded.catch(() => undefined);
 
   const timer = setInterval(() => {

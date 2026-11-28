@@ -67,8 +67,8 @@ export function atomicCreateSiteKeyFile({ filePath, hex, fs, pid, randomHex, dir
   mkdirSync(dir, { recursive: true, mode: directoryMode });
   const tmpPath = join(dir, `.${basename(filePath)}.tmp-${pid}-${randomHex({ bytes: 4 })}`);
   const fd = openSync(tmpPath, "w", fileMode);
-  // Every step after the temp file exists sits inside this `try`, so a failed write, fsync or
-  // chmod never leaves candidate key bytes behind in the key directory.
+  // The temp file holds key material from the moment it is opened, so every exit (a write, fsync,
+  // chmod or link fault included) removes it — not only the link step's.
   try {
     try {
       writeSync(fd, hex);
@@ -77,10 +77,12 @@ export function atomicCreateSiteKeyFile({ filePath, hex, fs, pid, randomHex, dir
       closeSync(fd);
     }
     chmodSync(tmpPath, fileMode);
-    linkSync(tmpPath, filePath);
-  } catch (err) {
-    if (!isErrorCode({ err, code: "EEXIST" })) throw err;
-    // Lost the race — another process's file is now canonical; fall through to read it back.
+    try {
+      linkSync(tmpPath, filePath);
+    } catch (err) {
+      if (!isErrorCode({ err, code: "EEXIST" })) throw err;
+      // Lost the race — another process's file is now canonical; fall through to read it back.
+    }
   } finally {
     try {
       unlinkSync(tmpPath);

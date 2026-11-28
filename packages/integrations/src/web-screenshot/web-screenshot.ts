@@ -255,8 +255,7 @@ async function buildCaptureResult(
   const saved = saveCaptureFiles ? await saveCaptures({
     save: saveCaptureFiles,
     files: tiles.map((tile, index) => {
-      const relPath = relPaths[index];
-      if (relPath === undefined) throw new Error(`Screenshot capture has no path for tile ${index}`);
+      const relPath = relPaths[index]!;
       return { relPath, bytes: tile.bytes };
     }),
   }) : {};
@@ -310,7 +309,7 @@ async function waitForScreenshotTurn(
   signal?.throwIfAborted();
   const started = ports.nowMs();
   let cancelTimer = () => {};
-  let onAbort = () => {};
+  let onAbort!: () => void;
   try {
     await new Promise<void>((resolve, reject) => {
       onAbort = () => reject(signal?.reason);
@@ -393,8 +392,9 @@ function createScreenshotRunner(ports: WebScreenshotPorts) {
     const preset = VIEWPORT_PRESETS[input.viewport];
     const started = ports.nowMs();
     const site = input.target.kind === "site" ? await openSite({ openOwnSite, themeId: input.themeId }) : null;
+    // Everything after the open sits inside the `finally`: a malformed origin from the injected
+    // port must still close the loopback server it opened.
     try {
-      // Inside the try: a site path that escapes the opened origin must still close that server.
       const url = site === null ? (input.target as { url: string }).url : ownSiteUrl({ origin: site.origin, path: (input.target as { path: string }).path });
       const where = site === null ? new URL(url).origin : "this site";
       const observe = (

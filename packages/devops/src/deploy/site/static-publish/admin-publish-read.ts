@@ -64,8 +64,7 @@ export async function httpPublishPreview(required: {
 }, _options = {}) {
   const { deps, credentialSource, registry, config, query } = required;
   const plan = deps.planStaticPublish({ registry, config });
-  // Readiness is judged for the connection the operator chose (as the chat preview does), so a chosen
-  // saved row counts even when the target has no implicit default.
+  // A chosen connection wins over the default one for readiness too (decision J-O25).
   const choice = credentialChoice({ value: query.credentialId });
   const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target: config.target, ...choice });
   const inspected = plan.ok && credential.configured ? await deps.inspectStaticPublish({

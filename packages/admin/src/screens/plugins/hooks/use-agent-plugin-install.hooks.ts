@@ -55,7 +55,6 @@ function errorKey(required: { error: unknown; retry: string; host: Pick<AgentPlu
   const { error, retry, host } = required;
   if (!host.isApiError(error)) return retry;
   const keys = errorKeys(host.productName);
-  // Own keys only: a server code such as "toString" must not resolve to an Object.prototype member.
   const known = error.code && Object.hasOwn(keys, error.code) ? keys[error.code] : undefined;
   if (known) return known;
   if (error.status === 403) return "You don't have permission to install plugins.";

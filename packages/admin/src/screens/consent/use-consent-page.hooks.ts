@@ -99,8 +99,7 @@ function createConsentPublisher(
     // canPublish implies a saved, loaded draft: draftId, the value and autosave all exist.
     const draftId = heads.draftId;
     if (draftId === null) throw new Error('cookie consent publish has no draft id');
-    // The server publishes the draft as it stands now, so this snapshot (not whatever the operator
-    // types while the request is in flight) is what goes live.
+    // Read before the await: the published row is this draft as it stood now, not an edit made mid-publish.
     const publishedValue = valueRef.current;
     if (publishedValue === null) throw new Error('cookie consent publish has no settings');
     const saver = autosave.current;

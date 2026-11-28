@@ -322,7 +322,6 @@ function docNodeContent(node: JsonObject): JsonValue[] | undefined {
 /** {@link renderDocNode}'s own handler lookup, pulled out for the same reason as
  *  {@link docNodeContent} just above. */
 function resolveDocNodeHandler(node: JsonObject): DocNodeHandler | undefined {
-  // Own handlers only (as content-html.ts does): a node named "constructor" must fall through to its children.
   return typeof node.type === "string" && Object.hasOwn(DOC_NODE_HANDLERS, node.type) ? DOC_NODE_HANDLERS[node.type] : undefined;
 }
 

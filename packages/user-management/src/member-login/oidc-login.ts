@@ -154,7 +154,7 @@ function validEmail({ email }: { email: string }, _optional: Record<string, neve
   if (email.length > 320 || /\s/.test(email)) return false;
   const parts = email.split("@");
   if (parts.length !== 2 || !parts[0]) return false;
-  const domain = parts[1] ?? ""; // length === 2 above, so the default is never taken (strict index typing)
+  const domain = parts[1]!;
   const dot = domain.lastIndexOf(".");
   return dot > 0 && dot < domain.length - 1;
 }

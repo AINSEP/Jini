@@ -54,8 +54,7 @@ export function navigateTabList(
   if (index < 0) return;
   const next = nextTabListIndex({ key: event.key, index, count: tabs.length });
   if (next === undefined) return;
-  const tab = tabs[next];
-  if (!tab) throw new Error('tab strip navigation has no target tab');
+  const tab = tabs[next]!;
   event.preventDefault();
   tab.focus();
   tab.click();

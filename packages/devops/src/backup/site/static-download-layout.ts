@@ -66,25 +66,28 @@ function withoutExportPrefix({ url, basePath }: { url: URL; basePath?: string | 
   return url;
 }
 
+/** The index just past the comma that ends the candidate at `from`, or the end of the list. */
+function dropCandidateTail({ value, from }: { value: string; from: number }, _options = {}): number {
+  const comma = value.indexOf(",", from);
+  return comma < 0 ? value.length : comma + 1;
+}
+
 /** Reuse the exporter's candidate parser, including data URLs and descriptors. O(srcset bytes). */
 function rewriteSrcset({ value, rewrite, parsing }: { value: string; rewrite: RewriteUrl; parsing: StaticUrlParsing }, _options = {}): string {
   // Ranges contain the original HTML spelling; protect the wrapper quote without double-escaping &amp;.
   const refs = parsing.extractHtmlReferences({ html: `<img srcset="${value.replaceAll('"', "&quot;")}">` });
   let cursor = 0;
-  const kept: string[] = [];
+  const parts: string[] = [];
   for (const { url } of refs) {
     const start = value.indexOf(url, cursor);
     if (start < 0) continue;
-    // A candidate runs from its URL to the next comma; data URL commas sit inside `url` and are skipped.
-    const comma = value.indexOf(",", start + url.length);
-    const end = comma < 0 ? value.length : comma;
-    const replacement = rewrite({ value: url });
-    // An emptied URL drops its whole candidate: a bare leftover descriptor (" 2x") would parse as a URL.
-    if (replacement !== "") kept.push(value.slice(cursor, start) + replacement + value.slice(start + url.length, end));
-    cursor = comma < 0 ? end : comma + 1;
+    const rewritten = rewrite({ value: url });
+    parts.push(value.slice(cursor, start), rewritten);
+    cursor = start + url.length;
+    // A dropped (missing) candidate takes its descriptor and separator with it.
+    if (rewritten === "") cursor = dropCandidateTail({ value, from: cursor });
   }
-  const tail = value.slice(cursor);
-  return kept.join(",") + (cursor > 0 && value[cursor - 1] === "," ? `,${tail}` : tail);
+  return parts.join("") + value.slice(cursor);
 }
 
 /** Jini supplies linear CSS token ranges; only the URL inside each token changes. */

@@ -7,7 +7,6 @@ import {
   findEffortConfigOption,
   normalizeModelConfigOptions,
   normalizeModels,
-  modelSelectionErrorIsRecoverable,
   currentModelFromSessionResult,
   detectAcpModels,
   detectAcpModelMetadata,
@@ -215,19 +214,6 @@ describe('normalizeModels', () => {
     const result = normalizeModels({ models: {}, defaultModelOption: defaultOption }, { configOptions: [{ id: 'model', category: 'model', options: [] }] }
     );
     expect(result).toEqual([defaultOption]);
-  });
-});
-
-describe('modelSelectionErrorIsRecoverable', () => {
-  it('returns true for the known recoverable codes', () => {
-    for (const code of [-32603, -32602, -32601, -32002]) {
-      expect(modelSelectionErrorIsRecoverable({ code })).toBe(true);
-    }
-  });
-
-  it('returns false for other codes', () => {
-    expect(modelSelectionErrorIsRecoverable({ code: -1 })).toBe(false);
-    expect(modelSelectionErrorIsRecoverable({ code: 'nope' })).toBe(false);
   });
 });
 

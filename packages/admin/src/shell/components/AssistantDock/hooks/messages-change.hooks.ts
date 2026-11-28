@@ -62,8 +62,8 @@ export interface ToolProgressMark {
  * @param input.messages - The full transcript as of this `onMessagesChange` event.
  * @param input.publishedToolProgress - The mark already published for, or `null`.
  * @returns `publish` (whether to announce now) and `nextPublishedToolProgress` (what the caller's
- *   ref should hold next — unchanged when `publish` is `false`, except that a retry's reset to zero
- *   results lowers the mark).
+ *   ref should hold next — unchanged when `publish` is `false`, except that a same-id count of 0
+ *   below the mark lowers it).
  */
 export function shouldPublishContentOnToolProgress(
   { messages, publishedToolProgress }: {
@@ -84,11 +84,13 @@ export function shouldPublishContentOnToolProgress(
   // already holds the same id. Within one run `events` only ever grows, so a decrease is unambiguous.
   const mark = publishedToolProgress?.messageId === last.id ? publishedToolProgress : null;
   const alreadyPublished = mark && mark.toolResultCount <= toolResultCount ? mark.toolResultCount : 0;
+  // A retry that has reset `events` to `[]` lowers the mark to 0 (nothing to announce yet), so the
+  // retry's first tool result is not read as already announced.
+  if (toolResultCount === 0) {
+    return { publish: false, nextPublishedToolProgress: mark ? { messageId: last.id, toolResultCount } : publishedToolProgress };
+  }
   if (toolResultCount <= alreadyPublished) {
-    // A retry's reset (`events: []`) must lower the mark now; otherwise its first result is
-    // compared against the failed run's count and reads as already announced.
-    const lowered = mark !== null && mark.toolResultCount > toolResultCount;
-    return { publish: false, nextPublishedToolProgress: lowered ? { messageId: last.id, toolResultCount } : publishedToolProgress };
+    return { publish: false, nextPublishedToolProgress: publishedToolProgress };
   }
   return { publish: true, nextPublishedToolProgress: { messageId: last.id, toolResultCount } };
 }

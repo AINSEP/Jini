@@ -35,9 +35,10 @@ type SourceConfigItem = Awaited<ReturnType<ExternalMcpController["dependencies"]
  */
 
 /** Joins stored argv back into the one-line field the operator edits, double-quoting any argument
- *  that is empty or contains whitespace — the one quoting form the server's `parseArgs` reads — so a re-save
- *  (e.g. toggling `enabled`) splits it back into the same arguments instead of breaking a path like
- *  `C:\\Users\\John Smith\\...` in two. @complexity O(n) in the total arg length. */
+ *  that contains whitespace or is empty — the one quoting form the server's `parseArgs` reads — so a
+ *  re-save (e.g. toggling `enabled`) splits it back into the same arguments instead of breaking a path
+ *  like `C:\\Users\\John Smith\\...` in two or dropping an empty argument. @complexity O(n) in the
+ *  total arg length. */
 function joinArgs(args: readonly string[]): string {
   return args.map((arg) => (arg === "" || /\s/.test(arg) ? `"${arg}"` : arg)).join(" ");
 }

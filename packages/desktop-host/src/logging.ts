@@ -32,17 +32,18 @@ function projectForLog({ meta, error }: { meta?: Record<string, unknown>; error?
 }
 
 // `safeMeta` is already projected (plain JSON values only), so the stringify below cannot throw on
-// it; the catch stays for a host that hands a non-string message. That message is what failed to
-// serialize, so the fallback line replaces it with fixed text instead of retrying it.
+// it; the catch stays for a host that hands a non-string message.
 function serializeMessage({ level, message }: { level: LogLevel; message: string }, { safeMeta }: { safeMeta?: Record<string, unknown> } = {}): string {
   const timestamp = new Date().toISOString();
   try {
     return `${JSON.stringify({ level, message, timestamp, ...(safeMeta === undefined ? {} : { meta: safeMeta }) })}\n`;
   } catch (error) {
     // The serializer's own error is described like any other: its text can name meta content.
+    // A non-string message may be the very value that failed (e.g. circular), so it is not
+    // re-serialized here: this fallback must not throw.
     return `${JSON.stringify({
       level,
-      message: 'Log message could not be serialized',
+      message: typeof message === 'string' ? message : '[unserializable message]',
       timestamp,
       meta: { serializationError: describeErrorForLog({ err: error }) },
     })}\n`;

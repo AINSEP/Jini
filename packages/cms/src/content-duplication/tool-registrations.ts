@@ -36,8 +36,7 @@ import { adaptLegacyAuthorize } from "@jini-ai/core";
  * `build(...)` time — once per real composition, after boot registration has finished — is what makes
  * the registry's contents visible here at all.
  */
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { isNonArrayRecord } from "@jini-ai/core/records";
+import { buildDomainRegistrations, indexCatalogById, isNonArrayRecord, requireInputRecord, requireString, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { ToolInputError } from "@jini-ai/core";

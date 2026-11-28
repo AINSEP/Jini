@@ -2,7 +2,7 @@ import { type UUID, type Clock as ClockPort, nowIso as clockNowIso } from "@jini
 import { type PostRepoPort, type PostRecord, PostNotFoundError, ROOT_SLUG, PostConflictError, PostVersionConflictError, SYSTEM_ACTOR_ID } from "@jini-ai/cms/posts/post";
 import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import type { RemovePostFn } from "./post-trash.js";
-import { versionConflictMessage, appendPostRevision, emitPublicTransitionEvent, persistUpdatedPost } from "@jini-ai/cms/posts/post-write-effects";
+import { versionConflictMessage, appendPostRevision, emitPublicTransitionEvent } from "@jini-ai/cms/posts/post-write-effects";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import { releaseTrashedSlug } from "@jini-ai/cms/posts/post-slugs";
 
@@ -124,9 +124,10 @@ function persistRetirement(
   _optional: Record<string, never> = {}
 ) {
   return deps.repo.transaction({ fn: async () => {
-    // Compare-and-set on the version the preflight read: a save landing during the slug search
-    // above must win, not be overwritten by this rename (same guard `updatePost` uses).
-    await persistUpdatedPost({ repo: deps.repo, post: renamed, expectedVersion: existing.version });
+    // Conditional on the version read above: a writer that landed during the slug lookup owns the
+    // row now, and an unconditional save would overwrite (then trash) that edit.
+    const { applied } = await deps.repo.saveIfVersion({ record: renamed, ifVersion: existing.version });
+    if (!applied) await throwRetireVersionConflict({ deps, input });
     await appendPostRevision({ repo: deps.repo, post: renamed, op: "update", attribution: input });
 
     // `expectedVersion` here is the CAS basis `remove` compares against the row's version RIGHT NOW
@@ -152,4 +153,17 @@ function persistRetirement(
     await emitPublicTransitionEvent({ outbox: deps.outbox, previous: existing, next: trashed, nowIso: now });
     return { post: trashed, id: deleteRevision.id, previousId: deleteRevision.previousId };
   } });
+}
+
+async function throwRetireVersionConflict(
+  { deps, input }: { deps: RetirePostForReplacementDeps; input: RetirePostForReplacementInput },
+  _optional: Record<string, never> = {}
+): Promise<never> {
+  const current = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
+  if (!current) throw new PostNotFoundError(`post '${input.id}' was not found`);
+  throw new PostVersionConflictError({
+    message: versionConflictMessage({ id: current.id, expectedVersion: input.expectedVersion, currentVersion: current.version }),
+    expectedVersion: input.expectedVersion,
+    currentVersion: current.version,
+  });
 }

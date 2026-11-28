@@ -206,6 +206,7 @@ export class SqliteMigrationRunsRepo implements MigrationRunsRepoPort {
         .set({ status: "RESTORED", updated_at: new Date().toISOString() })
         .where("site_id", "=", this.deps.siteId)
         .where("id", "=", params.id)
+        .where("site_id", "=", this.deps.siteId)
         .execute()
     );
   }

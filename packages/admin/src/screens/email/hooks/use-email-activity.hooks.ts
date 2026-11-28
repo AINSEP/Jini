@@ -85,19 +85,20 @@ function usePaged<T>(required: { fetchPage: (cursor?: string) => Promise<Page<T>
   const { view, reload, setData } = required.useLoadHook({ ApiError, load: useCallback(() => fetchPage(), [fetchPage]) });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
-  // The query a page belongs to: a page still in flight when the filter changes must not land on
-  // (and replace) the new filter's first page.
-  const currentFetch = useRef(fetchPage);
-  useEffect(() => { currentFetch.current = fetchPage; }, [fetchPage]);
+  // The current `fetchPage`: a page that lands after the filter changed belongs to the old list.
+  const currentFetchPage = useRef(fetchPage);
+  currentFetchPage.current = fetchPage;
   const loadMore = useCallback(async () => {
     if (view.kind !== "loaded" || !view.data.nextCursor) return;
     setLoadingMore(true);
     setMoreError(null);
     try {
       const next = await fetchPage(view.data.nextCursor);
-      if (currentFetch.current === fetchPage) setData({ ...next, items: [...view.data.items, ...next.items], empty: null });
+      if (currentFetchPage.current !== fetchPage) return;
+      setData({ ...next, items: [...view.data.items, ...next.items], empty: null });
     } catch (error) {
-      if (currentFetch.current === fetchPage) setMoreError(errorMessage({ error, ApiError }));
+      if (currentFetchPage.current !== fetchPage) return;
+      setMoreError(errorMessage({ error, ApiError }));
     } finally {
       setLoadingMore(false);
     }

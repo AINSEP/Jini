@@ -179,6 +179,8 @@ function useEmailTemplateWorkingCopy(
     setHtml(detail.html);
     setName(detail.name);
     setValues(Object.fromEntries(detail.fields.map((field) => [field.name, field.sample ?? ""])));
+    // The previous template's preview (and the fields it reported) must not show for this one.
+    setPreview({ data: null, error: null, pending: true });
     // Keyed on the id on purpose: a save's refreshed detail must not replace the working copy.
   }, [detail, loadedId]);
   return {

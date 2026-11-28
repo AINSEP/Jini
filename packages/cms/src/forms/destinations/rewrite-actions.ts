@@ -47,7 +47,6 @@ export function rewriteFormActions<F extends FormActionFile>(required: { files: 
   });
   return required.files.map((file) => {
     if (!file.file.toLowerCase().endsWith(".html")) return file;
-    // TextDecoder, not toString: a plain Uint8Array's toString ignores the encoding and yields "60,112,...".
     const text = typeof file.data === "string" ? file.data : new TextDecoder().decode(file.data);
     const rewritten = text.replace(FORM_ACTION, (_match, slug: string) => `action="${base}/forms/${slug}/submit"`);
     if (rewritten === text) return file;

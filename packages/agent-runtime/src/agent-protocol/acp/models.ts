@@ -220,16 +220,6 @@ function legacyModelOptions({
   return buildModelOptions({ defaultModelOption, currentId, entries: available.map(legacyModelEntry) });
 }
 /**
- * Returns `true` for JSON-RPC error codes that indicate a model-selection
- * failure from which the session can recover by falling back to the default
- * model and sending the prompt anyway.
- *
- * @param code - The `error.code` value from a JSON-RPC error response.
- */
-export function modelSelectionErrorIsRecoverable({ code }: { code: unknown }, _optional: Record<string, never> = {}): boolean {
-  return code === -32603 || code === -32602 || code === -32601 || code === -32002;
-}
-/**
  * Reads the currently active model id from a `session/new` (or
  * `session/set_model`) result object, checking `configOptions` first and
  * falling back to `models.currentModelId`. Returns `null` when neither is set.
