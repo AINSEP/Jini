@@ -107,10 +107,12 @@ async function settleOne(required: ShareRetentionRequired & { shareId: string; n
  * The `share-files` retention policy (kind `old-copy`): expires own-folder links past their stated date
  * and retries the local ZIP of revoked links. Metadata, token reservations, tombstones and remote copies
  * are never removed. `showExpired` is the owner's listing choice (expired rows stay visible by default).
- * @complexity O(rows) per measure/sweep, at most `limit` rows changed per sweep.
+ * @complexity O(rows) per measure/sweep, at most `limit` rows changed per sweep; successive sweeps
+ * rotate through the candidates, so rows that keep failing cannot starve the rest.
  */
 export function createShareRetention(required: ShareRetentionRequired, { limit = 50, showExpired = true }: { limit?: number; showExpired?: boolean } = {}): RetentionPolicy & { readonly showExpired: boolean } {
   const { registry, fs, clock, signal, shareMutex, isOwnShareFolder } = required;
+  let resumeAfter: string | null = null;
   return {
     id: "share-files",
     kind: "old-copy",
@@ -121,8 +123,12 @@ export function createShareRetention(required: ShareRetentionRequired, { limit =
     },
     async sweep({ now }): Promise<RetentionSweepResult> {
       let removed = 0, freedBytes = 0;
-      for (const { row } of (await listCandidates({ registry, fs, now, isOwnShareFolder })).slice(0, limit)) {
+      const candidates = await listCandidates({ registry, fs, now, isOwnShareFolder });
+      // Resume after the last share this policy tried, so a ZIP held open (EBUSY) cannot take every bounded pass.
+      const start = candidates.findIndex(candidate => candidate.row.shareId === resumeAfter) + 1;
+      for (const { row } of [...candidates.slice(start), ...candidates.slice(0, start)].slice(0, limit)) {
         if (signal.aborted) break;
+        resumeAfter = row.shareId;
         const freed = await shareMutex({ key: `shares:${row.shareId}`, criticalSection: () => settleOne({ ...required, shareId: row.shareId, now }) });
         if (freed > 0) { removed += 1; freedBytes += freed; }
       }
