@@ -73,12 +73,11 @@ async function compareScreenshotsInPage({ original, clone, threshold }) {
       delta /= 1020;
       sumAbs += delta;
       sumSq += delta * delta;
-      const changed = delta > threshold;
-      if (changed) changedPixels++;
-      const tint = changed ? Math.max(0, 80 - delta * 80) : 0;
-      diff[i] = changed ? 255 : shade(a[i]);
-      diff[i + 1] = changed ? tint : shade(a[i + 1]);
-      diff[i + 2] = changed ? tint : shade(a[i + 2]);
+      if (delta > threshold) {
+        changedPixels++;
+        diff[i] = 255;
+        diff[i + 1] = diff[i + 2] = Math.max(0, 80 - delta * 80);
+      } else for (let channel = 0; channel < 3; channel++) diff[i + channel] = shade(a[i + channel]);
       diff[i + 3] = 255;
     }
     return { changedPixels, totalPixels: pixels, diffPixelRatio: changedPixels / pixels, meanAbsDiff: sumAbs / pixels, rmse: Math.sqrt(sumSq / pixels) };
