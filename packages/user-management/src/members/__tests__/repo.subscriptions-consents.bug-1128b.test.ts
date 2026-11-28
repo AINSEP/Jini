@@ -17,7 +17,7 @@ beforeEach(async () => { db = await membersDb(); });
 afterEach(async () => { await db.close(); });
 
 const subscription = (over: Partial<MemberSubscriptionRecord> = {}): MemberSubscriptionRecord => ({
-  id: "s1", workspaceId: "w1", memberId: "m1", tierId: "t1", status: "active", source: "manual",
+  id: "s1", workspaceId: "w1", memberId: "m1", tierId: "t1", status: "active", source: "comp",
   startedAt: "t0", createdAt: "t0", updatedAt: "t0", version: 1, ...over,
 });
 const consent = (over: Partial<MemberConsentRecord> = {}): MemberConsentRecord => ({
