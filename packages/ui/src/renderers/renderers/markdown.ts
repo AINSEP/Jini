@@ -10,7 +10,7 @@ import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
 import { trimTrailingWhere } from '../../utils/trim-chars.js';
 
-export function renderMarkdownToSafeHtml(markdown: string): string {
+export function renderMarkdownToSafeHtml({ markdown }: { markdown: string }, _optional: Record<string, never> = {}): string {
   return postProcessMarkdownHtml(
     micromark(escapeTableCodePipes(markdown), {
       extensions: [gfm()],
@@ -124,7 +124,7 @@ function escapeHtmlAttribute(value: string): string {
 export const MarkdownRenderer: ArtifactRenderer = {
   id: 'markdown',
   supportsStreaming: true,
-  renderPartial: renderMarkdownToSafeHtml,
+  renderPartial: (markdown) => renderMarkdownToSafeHtml({ markdown }),
   canRender: ({ file }) => {
     const manifest = resolveArtifactManifest({ file: file });
     if (!manifest) return false;

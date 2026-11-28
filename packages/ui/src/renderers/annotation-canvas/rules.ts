@@ -68,41 +68,22 @@ export interface DockPlacementInput {
   anchor: Rect | null;
 }
 
-/**
- * Computes where the floating toolbar should sit so it stays near the
- * user's last mark without covering it. Tries right → left → bottom → top of
- * the anchor rect, in that order, picking the first side that both fits
- * inside the host's safe area and doesn't overlap the anchor; falls back to
- * `dockedStyle` (bottom-center, non-floating) when nothing fits (small host,
- * no anchor, or the dock/host haven't measured yet).
- */
-export function computeDockPlacement(input: DockPlacementInput): DockPlacement {
-  const docked: DockPlacement = { layout: 'docked', side: null, style: input.dockedStyle };
-  const { hostRect, wrapRect, dockRect, anchor } = input;
-
-  if (!anchor) return docked;
+function dockFitsHost(hostRect: Rect, dockRect: Rect): boolean {
   const hostTooSmall = hostRect.width <= DRAW_DOCK_MARGIN * 2 || hostRect.height <= DRAW_DOCK_MARGIN * 2;
   const dockEmpty = dockRect.width <= 0 || dockRect.height <= 0;
   const dockDoesNotFit = hostRect.width < Math.max(DRAW_DOCK_MIN_WIDTH, dockRect.width) + DRAW_DOCK_MARGIN * 2
     || hostRect.height < Math.max(DRAW_DOCK_MIN_HEIGHT, dockRect.height) + DRAW_DOCK_MARGIN * 2;
-  if (hostTooSmall || dockEmpty || dockDoesNotFit) {
-    return docked;
-  }
+  return !(hostTooSmall || dockEmpty || dockDoesNotFit);
+}
 
-  const anchorInHost: Rect = {
-    x: wrapRect.x - hostRect.x + anchor.x,
-    y: wrapRect.y - hostRect.y + anchor.y,
-    width: anchor.width,
-    height: anchor.height,
-  };
-  const safeLeft = DRAW_DOCK_MARGIN;
-  const safeTop = DRAW_DOCK_MARGIN;
-  const safeRight = Math.max(safeLeft, hostRect.width - dockRect.width - DRAW_DOCK_MARGIN);
-  const safeBottom = Math.max(safeTop, hostRect.height - dockRect.height - DRAW_DOCK_MARGIN);
+function buildDockCandidates(
+  anchorInHost: Rect,
+  hostRect: Rect,
+  dockRect: Rect,
+): Array<{ side: DrawDockSide; left: number; top: number; fits: boolean }> {
   const centeredLeft = anchorInHost.x + anchorInHost.width / 2 - dockRect.width / 2;
   const centeredTop = anchorInHost.y + anchorInHost.height / 2 - dockRect.height / 2;
-
-  const candidates: Array<{ side: DrawDockSide; left: number; top: number; fits: boolean }> = [
+  return [
     {
       side: 'right',
       left: anchorInHost.x + anchorInHost.width + DRAW_DOCK_GAP,
@@ -128,6 +109,33 @@ export function computeDockPlacement(input: DockPlacementInput): DockPlacement {
       fits: anchorInHost.y - DRAW_DOCK_GAP - dockRect.height >= DRAW_DOCK_MARGIN,
     },
   ];
+}
+
+/**
+ * Computes where the floating toolbar should sit so it stays near the
+ * user's last mark without covering it. Tries right → left → bottom → top of
+ * the anchor rect, in that order, picking the first side that both fits
+ * inside the host's safe area and doesn't overlap the anchor; falls back to
+ * `dockedStyle` (bottom-center, non-floating) when nothing fits (small host,
+ * no anchor, or the dock/host haven't measured yet).
+ */
+export function computeDockPlacement(input: DockPlacementInput): DockPlacement {
+  const docked: DockPlacement = { layout: 'docked', side: null, style: input.dockedStyle };
+  const { hostRect, wrapRect, dockRect, anchor } = input;
+
+  if (!anchor || !dockFitsHost(hostRect, dockRect)) return docked;
+
+  const anchorInHost: Rect = {
+    x: wrapRect.x - hostRect.x + anchor.x,
+    y: wrapRect.y - hostRect.y + anchor.y,
+    width: anchor.width,
+    height: anchor.height,
+  };
+  const safeLeft = DRAW_DOCK_MARGIN;
+  const safeTop = DRAW_DOCK_MARGIN;
+  const safeRight = Math.max(safeLeft, hostRect.width - dockRect.width - DRAW_DOCK_MARGIN);
+  const safeBottom = Math.max(safeTop, hostRect.height - dockRect.height - DRAW_DOCK_MARGIN);
+  const candidates = buildDockCandidates(anchorInHost, hostRect, dockRect);
 
   for (const candidate of candidates) {
     if (!candidate.fits) continue;

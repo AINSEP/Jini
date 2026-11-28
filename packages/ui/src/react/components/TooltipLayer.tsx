@@ -38,7 +38,7 @@ export function isTooltipTarget(el: Element | null): el is HTMLElement {
     && el.getAttribute('aria-expanded') !== 'true';
 }
 
-export function readTooltipTarget(start: EventTarget | null): HTMLElement | null {
+export function readTooltipTarget({ start }: { start: EventTarget | null }, _optional: Record<string, never> = {}): HTMLElement | null {
   if (!(start instanceof Element)) return null;
   const candidate = start.closest('.jini-tooltip[data-tooltip]');
   return isTooltipTarget(candidate) ? candidate : null;
@@ -49,14 +49,13 @@ export function tooltipPlacement(target: HTMLElement): TooltipPlacement {
   return raw === 'bottom' || raw === 'left' || raw === 'right' ? raw : 'top';
 }
 
-export function clamp(value: number, min: number, max: number): number {
+export function clamp({ value, min, max }: { value: number; min: number; max: number }, _optional: Record<string, never> = {}): number {
   return Math.max(min, Math.min(max, value));
 }
 
 export function positionTooltip(
-  target: HTMLElement,
-  tooltip: HTMLElement,
-  placement: TooltipPlacement,
+  { target, tooltip, placement }: { target: HTMLElement; tooltip: HTMLElement; placement: TooltipPlacement },
+  _optional: Record<string, never> = {},
 ): TooltipState['style'] {
   const rect = target.getBoundingClientRect();
   const tip = tooltip.getBoundingClientRect();
@@ -81,8 +80,8 @@ export function positionTooltip(
   }
 
   return {
-    x: Math.round(clamp(left, TOOLTIP_MARGIN, maxLeft)),
-    y: Math.round(clamp(top, TOOLTIP_MARGIN, maxTop)),
+    x: Math.round(clamp({ value: left, min: TOOLTIP_MARGIN, max: maxLeft })),
+    y: Math.round(clamp({ value: top, min: TOOLTIP_MARGIN, max: maxTop })),
     visibility: 'visible',
   };
 }
@@ -135,7 +134,7 @@ function nextStateForPosition({ current, node }: {
   if (!node) return current;
   const placement = tooltipPlacement(current.target);
   const nextText = current.target.dataset.tooltip?.trim() ?? current.text;
-  const nextStyle = positionTooltip(current.target, node, placement);
+  const nextStyle = positionTooltip({ target: current.target, tooltip: node, placement });
   if (
     current.text === nextText
     && current.placement === placement
@@ -233,12 +232,12 @@ function createPointerHandlers(deps: TooltipEventDeps) {
     onPointerOver: (event: PointerEvent) => {
       lastInputRef.current = 'pointer';
       if (event.pointerType === 'touch') return;
-      const target = readTooltipTarget(event.target);
+      const target = readTooltipTarget({ start: event.target });
       if (target) showTooltip(target);
     },
     onTargetExit: (event: PointerEvent | FocusEvent) => {
       if ('pointerType' in event && event.pointerType === 'touch') return;
-      const target = readTooltipTarget(event.target);
+      const target = readTooltipTarget({ start: event.target });
       if (!target) return;
       const next = event.relatedTarget;
       if (next instanceof Node && target.contains(next)) return;
@@ -246,7 +245,7 @@ function createPointerHandlers(deps: TooltipEventDeps) {
     },
     onPointerDown: (event: PointerEvent) => {
       lastInputRef.current = 'pointer';
-      const target = readTooltipTarget(event.target);
+      const target = readTooltipTarget({ start: event.target });
       touchTapRef.current = null;
       if (event.pointerType === 'touch' && target) {
         touchTapRef.current = { target, wasOpen: openTargetRef.current === target };
@@ -260,7 +259,7 @@ function createPointerHandlers(deps: TooltipEventDeps) {
       hideTooltip();
     },
     onClick: (event: MouseEvent) => {
-      const target = readTooltipTarget(event.target);
+      const target = readTooltipTarget({ start: event.target });
       const touchTap = touchTapRef.current;
       touchTapRef.current = null;
       if (target && touchTap?.target === target && !touchTap.wasOpen) {
@@ -284,7 +283,7 @@ function createFocusKeyHandlers(deps: TooltipEventDeps) {
   };
   return {
     onFocusIn: (event: FocusEvent) => {
-      const target = readTooltipTarget(event.target);
+      const target = readTooltipTarget({ start: event.target });
       if (!target) return;
       if (shouldShowForFocus(target)) {
         showTooltip(target);
@@ -296,7 +295,7 @@ function createFocusKeyHandlers(deps: TooltipEventDeps) {
       lastInputRef.current = 'keyboard';
       if (event.key === 'Escape') hideTooltip();
       if (event.key === 'Enter' || event.key === ' ' || event.key === 'Spacebar') {
-        hideTooltipForActivation(readTooltipTarget(event.target));
+        hideTooltipForActivation(readTooltipTarget({ start: event.target }));
       }
     },
   };

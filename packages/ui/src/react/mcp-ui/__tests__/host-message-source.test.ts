@@ -15,7 +15,7 @@ describe('host-message-source', () => {
     expect(viewMessageBacklogSize()).toBeGreaterThan(0);
 
     const handler = vi.fn();
-    const unsubscribe = subscribeToViewMessages(handler);
+    const unsubscribe = subscribeToViewMessages({ handler });
     expect(handler).toHaveBeenCalled();
     expect(viewMessageBacklogSize()).toBe(0);
     expect(handler.mock.calls[0]?.[0]).toMatchObject({ data: { jsonrpc: '2.0', method: 'ui/notifications/initialized' } });
@@ -25,7 +25,7 @@ describe('host-message-source', () => {
 
   it('delivers live messages to a subscriber, with the origin and source the browser reported', async () => {
     const handler = vi.fn();
-    const unsubscribe = subscribeToViewMessages(handler);
+    const unsubscribe = subscribeToViewMessages({ handler });
     window.postMessage({ hello: 'world' }, '*');
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(handler).toHaveBeenCalledTimes(1);

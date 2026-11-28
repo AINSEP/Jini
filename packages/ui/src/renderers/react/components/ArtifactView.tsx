@@ -86,7 +86,7 @@ function renderBuiltIn(
     case 'svg':
       return <SrcDocSandbox className={className} html={content} options={srcDocOptions} title={match.manifest.title} />;
     case 'markdown': {
-      const html = match.renderer.renderPartial ? match.renderer.renderPartial(content) : renderMarkdownToSafeHtml(content);
+      const html = match.renderer.renderPartial ? match.renderer.renderPartial(content) : renderMarkdownToSafeHtml({ markdown: content });
       // eslint-disable-next-line react/no-danger -- html is produced by renderMarkdownToSafeHtml, which escapes/allow-lists links; see markdown.ts.
       return <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
     }

@@ -171,9 +171,9 @@ describe('TooltipLayer on touch', () => {
 // The exported pure helpers — now directly unit-testable without rendering.
 describe('tooltip helpers', () => {
   it('clamp keeps a value within [min, max]', () => {
-    expect(clamp(5, 0, 10)).toBe(5);
-    expect(clamp(-3, 0, 10)).toBe(0);
-    expect(clamp(42, 0, 10)).toBe(10);
+    expect(clamp({ value: 5, min: 0, max: 10 })).toBe(5);
+    expect(clamp({ value: -3, min: 0, max: 10 })).toBe(0);
+    expect(clamp({ value: 42, min: 0, max: 10 })).toBe(10);
   });
 
   it('sameStyle compares x, y, and visibility', () => {
@@ -218,9 +218,9 @@ describe('tooltip helpers', () => {
     const inner = document.createElement('span');
     trigger.appendChild(inner);
     document.body.appendChild(trigger);
-    expect(readTooltipTarget(inner)).toBe(trigger);
-    expect(readTooltipTarget(document.body)).toBeNull();
-    expect(readTooltipTarget(null)).toBeNull();
+    expect(readTooltipTarget({ start: inner })).toBe(trigger);
+    expect(readTooltipTarget({ start: document.body })).toBeNull();
+    expect(readTooltipTarget({ start: null })).toBeNull();
     trigger.remove();
   });
 });
@@ -248,26 +248,26 @@ describe('positionTooltip', () => {
   it('centers above the target for "top"', () => {
     const target = withRect(100, 200, 40, 20);
     const tip = withRect(0, 0, 60, 30);
-    expect(positionTooltip(target, tip, 'top')).toEqual({ x: 90, y: 163, visibility: 'visible' });
+    expect(positionTooltip({ target, tooltip: tip, placement: 'top' })).toEqual({ x: 90, y: 163, visibility: 'visible' });
   });
 
   it('drops below the target for "bottom"', () => {
     const target = withRect(100, 200, 40, 20);
     const tip = withRect(0, 0, 60, 30);
-    expect(positionTooltip(target, tip, 'bottom')).toEqual({ x: 90, y: 227, visibility: 'visible' });
+    expect(positionTooltip({ target, tooltip: tip, placement: 'bottom' })).toEqual({ x: 90, y: 227, visibility: 'visible' });
   });
 
   it('sits to the side and vertically centers for "left" and "right"', () => {
     const target = withRect(100, 200, 40, 20);
     const tip = withRect(0, 0, 60, 30);
-    expect(positionTooltip(target, tip, 'left')).toEqual({ x: 33, y: 195, visibility: 'visible' });
-    expect(positionTooltip(target, tip, 'right')).toEqual({ x: 147, y: 195, visibility: 'visible' });
+    expect(positionTooltip({ target, tooltip: tip, placement: 'left' })).toEqual({ x: 33, y: 195, visibility: 'visible' });
+    expect(positionTooltip({ target, tooltip: tip, placement: 'right' })).toEqual({ x: 147, y: 195, visibility: 'visible' });
   });
 
   it('clamps to the viewport margin when the target is at the corner', () => {
     const target = withRect(0, 0, 0, 0);
     const tip = withRect(0, 0, 60, 30);
-    expect(positionTooltip(target, tip, 'top')).toEqual({ x: 8, y: 8, visibility: 'visible' });
+    expect(positionTooltip({ target, tooltip: tip, placement: 'top' })).toEqual({ x: 8, y: 8, visibility: 'visible' });
   });
 });
 

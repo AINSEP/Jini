@@ -23,31 +23,31 @@ afterEach(() => {
 // ── Pure helpers: fileNameFromHeader ──────────────────────────────────────
 describe('fileNameFromHeader', () => {
   it('returns null for a null header or a header with no filename token', () => {
-    expect(fileNameFromHeader(null)).toBeNull();
-    expect(fileNameFromHeader('attachment')).toBeNull();
+    expect(fileNameFromHeader({ header: null })).toBeNull();
+    expect(fileNameFromHeader({ header: 'attachment' })).toBeNull();
   });
 
   it('reads the quoted filename="…" form', () => {
-    expect(fileNameFromHeader('attachment; filename="report.zip"')).toBe('report.zip');
+    expect(fileNameFromHeader({ header: 'attachment; filename="report.zip"' })).toBe('report.zip');
   });
 
   it("reads the RFC5987 filename*=UTF-8'' form and percent-decodes it", () => {
-    expect(fileNameFromHeader("attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.zip")).toBe('résumé.zip');
+    expect(fileNameFromHeader({ header: "attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.zip" })).toBe('résumé.zip');
   });
 
   it('reads the bare unquoted filename=… form', () => {
-    expect(fileNameFromHeader('attachment; filename=plain.zip')).toBe('plain.zip');
+    expect(fileNameFromHeader({ header: 'attachment; filename=plain.zip' })).toBe('plain.zip');
   });
 
   it('returns the raw (trimmed) value when percent-decoding fails', () => {
-    expect(fileNameFromHeader('attachment; filename="bad-%E0%A4.zip"')).toBe('bad-%E0%A4.zip');
+    expect(fileNameFromHeader({ header: 'attachment; filename="bad-%E0%A4.zip"' })).toBe('bad-%E0%A4.zip');
   });
 });
 
 // ── Pure helpers: fallbackFilename / resolveExportLabels ───────────────────
 describe('fallbackFilename & resolveExportLabels', () => {
   it('fallbackFilename returns a timestamped zip name with the given prefix', () => {
-    expect(fallbackFilename('diag')).toMatch(/^diag-[\dTZ-]+\.zip$/);
+    expect(fallbackFilename({ prefix: 'diag' })).toMatch(/^diag-[\dTZ-]+\.zip$/);
   });
 
   it('resolveExportLabels merges overrides onto the defaults', () => {
