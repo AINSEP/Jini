@@ -212,7 +212,10 @@ function createRecoveryRestoreRun<D extends RecoveryToolDeps>(routeDeps: D, host
           input: { principalId: confirmer.id, principalKind: confirmer.kind, planId: plan.planId, planHash: plan.planHash, disclosureAcknowledged: true },
         });
         if (!confirmed.ok) throw new Error(confirmed.error.message ?? confirmed.error.code);
-        const { confirmationToken } = confirmed.value as { confirmationToken: string };
+        // `Result<unknown>` admits a value with no token; refuse before taking the operation lock.
+        const confirmedValue = { value: confirmed.value };
+        const confirmationToken = isRecord(confirmedValue) ? confirmedValue.value.confirmationToken : undefined;
+        if (typeof confirmationToken !== "string" || confirmationToken === "") throw new Error("restore confirmation returned no confirmation token");
 
         const executed = await executeRestore({
           deps: {
