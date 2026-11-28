@@ -32,7 +32,7 @@ async function boundFixture() {
   await blobStore.put({ workspaceId: "site", sha256, bytes });
   const createBlobWriteBindings = vi.fn(createHostBlobWriteBindings);
   const uploadCaps = { maxUploadBytes: 1024, maxVideoUploadBytes: 2048 };
-  const deps = { workspaceId: "site", clock: { nowMs: () => 0 }, idGen: { newId: () => "change" },
+  const deps = { workspaceId: "site", clock: { nowMs: () => 0 }, idGen: { newId: () => "change" }, mutationActor: { id: "human", kind: "user" as const },
     authorize: async () => ({ allowed: true, reason: "grant" }), outbox: new InMemoryOutbox(), changeSets: new InMemoryChangeSetRepo(), ports: { media } };
   const record: MediaRecord = { id: "video", workspaceId: "site", kind: "media", title: "Video", slug: "video", alt: "", caption: "", credit: "",
     source: { sha256 }, status: "active", createdAt: "now", updatedAt: "now", version: 1, width: null, height: null, cssClass: null, htmlAttributes: null };
