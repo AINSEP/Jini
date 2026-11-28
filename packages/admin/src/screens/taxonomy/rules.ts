@@ -283,7 +283,9 @@ export function termListView(required: {
     (term) => !pinned.has(term.id) && (selected.has(term.id) || term.name.toLocaleLowerCase().includes(query)),
   );
   const room = (limit: number) => Math.max(0, limit - lead.length);
-  const take = room(expanded ? TERM_PICKER_MAX_SHOWN : TERM_PICKER_COLLAPSED_COUNT);
+  const limit = expanded ? TERM_PICKER_MAX_SHOWN : TERM_PICKER_COLLAPSED_COUNT;
+  // A search's matches get the whole limit: pinned terms filling it must not hide what was searched for.
+  const take = query ? limit : room(limit);
   const tickedPastLimit = rest.slice(take).filter((term) => selected.has(term.id));
   return {
     shown: [...lead, ...rest.slice(0, take), ...tickedPastLimit],
