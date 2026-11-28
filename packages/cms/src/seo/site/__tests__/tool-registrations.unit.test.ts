@@ -99,6 +99,7 @@ test("the contributor’s settings writer uses the host ledger and requests work
   assert.deepEqual(writes, [{
     namespace: "site.seo", key: "sitemap_enabled", scope: "workspace", value: false,
     workspaceId: WORKSPACE, authWorkspaceId: WORKSPACE, callerPrincipalId: "editor", requiredPermissionOverride: "admin.seo.manage",
+    skipTransaction: true,
   }]);
   const result = await read.handler({ ...context, input: {} }) as { settings: { sitemapEnabled: boolean } };
   assert.equal(result.settings.sitemapEnabled, false);
