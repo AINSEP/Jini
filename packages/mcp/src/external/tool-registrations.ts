@@ -315,6 +315,8 @@ export function buildExternalMcpRegistrations(routeDeps: ExternalMcpToolDeps, su
       const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
       if (!record) return { ok: false, reason: `no external MCP server is configured as '${id}'` };
       if (!record.enabled) return { ok: false, reason: "this server is disabled" };
+      // The probe is classed mutates-durable-state; a call cancelled during the lookup must not start it.
+      ctx.signal.throwIfAborted();
 
       if (routeDeps.externalMcpProbe) {
         const probe = await routeDeps.externalMcpProbe({ serverId: id });
