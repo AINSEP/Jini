@@ -176,7 +176,7 @@ export async function clearPartitionCacheOnce(
   required: ClearPartitionCacheRequired,
   { fallbackMultiplier = 2, timeoutMs = 10_000, asideDirName = DEFAULT_ASIDE_DIR_NAME }: ClearPartitionCacheOptional = {},
 ): Promise<CacheClearResult> {
-  const { partition, interlock, evidence, capBytes } = required;
+  const { partition, evidence, capBytes } = required;
   if (evidence.clearOps.clearCache !== 'go') return evidenceSkip(evidence.clearOps.clearCache);
   const plan = planClear(evidence, capBytes, fallbackMultiplier);
   if (plan.mode === 'one-time' && (await alreadyDone(required.marker, partition.name, capBytes))) return { state: 'already-done' };
