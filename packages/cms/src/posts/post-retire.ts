@@ -124,7 +124,10 @@ function persistRetirement(
   _optional: Record<string, never> = {}
 ) {
   return deps.repo.transaction({ fn: async () => {
-    await deps.repo.save(renamed);
+    // Conditional on the version read above: a writer that landed during the slug lookup owns the
+    // row now, and an unconditional save would overwrite (then trash) that edit.
+    const { applied } = await deps.repo.saveIfVersion({ record: renamed, ifVersion: existing.version });
+    if (!applied) await throwRetireVersionConflict({ deps, input });
     await appendPostRevision({ repo: deps.repo, post: renamed, op: "update", attribution: input });
 
     // `expectedVersion` here is the CAS basis `remove` compares against the row's version RIGHT NOW
@@ -150,4 +153,17 @@ function persistRetirement(
     await emitPublicTransitionEvent({ outbox: deps.outbox, previous: existing, next: trashed, nowIso: now });
     return { post: trashed, id: deleteRevision.id, previousId: deleteRevision.previousId };
   } });
+}
+
+async function throwRetireVersionConflict(
+  { deps, input }: { deps: RetirePostForReplacementDeps; input: RetirePostForReplacementInput },
+  _optional: Record<string, never> = {}
+): Promise<never> {
+  const current = await deps.repo.findById({ workspaceId: input.workspaceId, id: input.id });
+  if (!current) throw new PostNotFoundError(`post '${input.id}' was not found`);
+  throw new PostVersionConflictError({
+    message: versionConflictMessage({ id: current.id, expectedVersion: input.expectedVersion, currentVersion: current.version }),
+    expectedVersion: input.expectedVersion,
+    currentVersion: current.version,
+  });
 }
