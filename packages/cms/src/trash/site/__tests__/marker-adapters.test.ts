@@ -86,10 +86,10 @@ test("failed member credential revocation rolls back both marker and credential 
 test("redirect marker flips preserve an independently disabled redirect and purge revisions before hits", async () => {
   const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
   try {
-    await kernel.execute(sql`CREATE TABLE redirects (id TEXT, workspace_id TEXT, status TEXT, version INTEGER, updated_at TEXT)`);
+    await kernel.execute(sql`CREATE TABLE redirects (id TEXT, workspace_id TEXT, status TEXT, version INTEGER, updated_at TEXT, match_type TEXT DEFAULT 'exact')`);
     await kernel.execute(sql`CREATE TABLE redirect_revisions (redirect_id TEXT, workspace_id TEXT, tombstoned INTEGER)`);
     await kernel.execute(sql`CREATE TABLE redirect_hits (redirect_id TEXT, workspace_id TEXT)`);
-    await kernel.execute(sql`INSERT INTO redirects VALUES ('member','site','active',1,'old'), ('disabled','site','disabled',4,'old')`);
+    await kernel.execute(sql`INSERT INTO redirects (id, workspace_id, status, version, updated_at) VALUES ('member','site','active',1,'old'), ('disabled','site','disabled',4,'old')`);
     await kernel.execute(sql`INSERT INTO redirect_revisions VALUES ('member','site',1), ('disabled','site',0)`);
     await kernel.execute(sql`INSERT INTO redirect_hits VALUES ('member','site')`);
     await kernel.execute(sql`CREATE TRIGGER refuse_hits_before_revisions BEFORE DELETE ON redirect_hits WHEN EXISTS(SELECT 1 FROM redirect_revisions WHERE redirect_id=OLD.redirect_id) BEGIN SELECT RAISE(ABORT,'revisions first'); END`);
@@ -148,8 +148,8 @@ test("post purge rolls back a failed search probe and a retry removes only the t
 test("a redirect restore reactivates the addressed marker only", async () => {
   const kernel = openMemorySqliteKernel<unknown>({ open: () => new Database(":memory:") });
   try {
-    await kernel.execute(sql`CREATE TABLE redirects (id TEXT, workspace_id TEXT, status TEXT, version INTEGER, updated_at TEXT)`);
-    await kernel.execute(sql`INSERT INTO redirects VALUES ('member','site','disabled',1,'old'),('member','elsewhere','disabled',1,'old')`);
+    await kernel.execute(sql`CREATE TABLE redirects (id TEXT, workspace_id TEXT, status TEXT, version INTEGER, updated_at TEXT, match_type TEXT DEFAULT 'exact')`);
+    await kernel.execute(sql`INSERT INTO redirects (id, workspace_id, status, version, updated_at) VALUES ('member','site','disabled',1,'old'),('member','elsewhere','disabled',1,'old')`);
     const adapter = createRedirectTrashAdapter({ store: kernel, tables: { redirects: "redirects", revisions: "unused_revisions", hits: "unused_hits" } });
     expect(await adapter.unhide(input)).toEqual({ ok: true, version: 2 });
     expect(await kernel.query(sql`SELECT workspace_id,status,version,updated_at FROM redirects ORDER BY workspace_id`)).toEqual([

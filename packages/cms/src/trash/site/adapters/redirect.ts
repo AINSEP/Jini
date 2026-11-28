@@ -12,6 +12,8 @@ import type { TrashAdapter, TrashMarkerResult, TrashPurgeOutcome } from "@jini-a
 import { compareAndDelete, flipMarker, lazyKernel } from "@jini-ai/cms/trash/site/adapters/marker-sql";
 import type { MarkerStore } from "./marker-sql.js";
 import { loose } from "@jini-ai/cms/trash/sql";
+import { DYNAMIC_SET_LIMIT } from "../../../redirects/resolver.js";
+import { RedirectValidationError } from "../../../redirects/types.js";
 
 export const REDIRECT_ENTITY_TYPE = "redirect";
 
@@ -40,6 +42,18 @@ export function createRedirectTrashAdapter({ store, tables }: { store: MarkerSto
     },
 
     async unhide(required): Promise<TrashMarkerResult> {
+      // The same cap `createRedirect`/`updateRedirect` enforce: past it the resolver's dynamic set is
+      // truncated, so a restored 501st wildcard would be "active" yet never match.
+      const [row] = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select(["match_type", "status"])
+        .where("workspace_id", "=", required.workspaceId).where("id", "=", required.entityId).execute());
+      if (row?.match_type === "wildcard" && row.status !== REDIRECT_LIVE_STATUS) {
+        const [active] = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select((eb) => eb.fn.countAll<number>().as("count"))
+          .where("workspace_id", "=", required.workspaceId).where("match_type", "=", "wildcard")
+          .where("status", "=", REDIRECT_LIVE_STATUS).execute());
+        if (Number(active?.count ?? 0) >= DYNAMIC_SET_LIMIT) {
+          throw new RedirectValidationError("This site already has 500 active wildcard redirects, the most it can use. Turn off or merge some before restoring another.");
+        }
+      }
       return flipMarker({
         kernel: kernel(),
         table: REDIRECTS_TABLE,
