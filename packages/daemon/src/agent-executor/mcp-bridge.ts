@@ -203,7 +203,7 @@ function needsInheritedMcpConsent(input: { mechanism: McpBridgeMechanism | undef
  * Setup errors release staged files and fail before spawn. @complexity O(settings bytes) for agy. */
 function buildRunBridgeDelivery({ input, deps, credential, newNonce }: Parameters<typeof resolveMcpBridgeForRun>[0] & {
   credential: string | undefined; newNonce: () => string;
-}): McpBridgeDelivery {
+}): McpBridgeDelivery | null {
   return buildMcpBridgeDelivery({
     cwd: input.cwd,
     runId: input.runId,

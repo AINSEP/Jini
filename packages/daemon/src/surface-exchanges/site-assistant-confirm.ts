@@ -23,7 +23,7 @@ function confirmationBody({ value }: { value: unknown }, _options = {}): { chall
   return { challengeId: body.challengeId, allow: body.allow };
 }
 
-function confirmationReply({ accepted, deps, headers }: { accepted: boolean; deps: SiteAssistantConfirmDeps; headers: HeadersInit }): Response {
+function confirmationReply({ accepted, deps, headers }: { accepted: boolean; deps: SiteAssistantConfirmDeps; headers: Record<string, string> }): Response {
   if (accepted) return Response.json({ accepted: true }, { status: 200, headers });
   return Response.json({ error: deps.refusalText }, { status: 400, headers });
 }

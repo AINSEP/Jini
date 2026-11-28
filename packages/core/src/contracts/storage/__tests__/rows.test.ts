@@ -7,7 +7,7 @@ it('tolerates invalid JSON while retaining every valid JSON value',()=>{
 });
 it('row and rows preserve object identity and positions without changing input',()=>{
   const object={x:1}, input=[object,null,false,undefined,[],1];
-  expect(row(object)).toBe(object);expect(row(null)).toBeNull();expect(row(0)).toBeNull();
-  const result=rows(input);expect(result).toEqual([object,{},{},{},[],{}]);
+  expect(row({ value: object })).toBe(object);expect(row({ value: null })).toBeNull();expect(row({ value: 0 })).toBeNull();
+  const result=rows({ value: input });expect(result).toEqual([object,{},{},{},[],{}]);
   expect(result[0]).toBe(object);expect(input).toEqual([object,null,false,undefined,[],1]);
 });

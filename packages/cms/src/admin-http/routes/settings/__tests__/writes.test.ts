@@ -132,6 +132,10 @@ it.each([
   expect(await refusalOf(() => invoke(settingsClearRoute, { deps, body, authorize: auth.authorize }))).toStrictEqual({
     status: 400, body: { error, code: "VALIDATION_ERROR" },
   });
+  expect(auth.calls).toEqual([]);
+  expect(calls).toEqual([]);
+});
+
 function ledgerDeps() {
   const base = baseDeps();
   let sequence = 0;

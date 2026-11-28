@@ -88,7 +88,7 @@ describe('provider request boundary', () => {
   const common = { apiKey: 'local-test-key', model: 'custom-model', messages: [{ speaker: 'user', text: 'hello' }] };
 
   it.each([null, [], 'not an object'])('rejects a non-object JSON body (%j)', body => {
-    expect(parseCommon(body)).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } });
+    expect(parseCommon({ body })).toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' } });
   });
 
   it.each([
@@ -97,7 +97,7 @@ describe('provider request boundary', () => {
     { path: 'messages', value: [], type: 'array' },
     { path: 'messages', value: {}, type: 'array' },
   ])('names the required field when $path has value $value', ({ path, value, type }) => {
-    expect(parseToolsProxyRequest({ ...common, [path]: value })).toEqual({
+    expect(parseToolsProxyRequest({ body: { ...common, [path]: value } })).toEqual({
       ok: false,
       error: {
         code: 'BAD_REQUEST',
@@ -115,7 +115,7 @@ describe('provider request boundary', () => {
     ['extraHeaders', [], 'an object'],
     ['tools', {}, 'an array'],
   ])('rejects a malformed optional %s without coercion', (field, value, type) => {
-    expect(parseToolsProxyRequest({ ...common, [String(field)]: value })).toEqual({
+    expect(parseToolsProxyRequest({ body: { ...common, [String(field)]: value } })).toEqual({
       ok: false, error: { code: 'BAD_REQUEST', message: `${field} must be ${type} when provided` },
     });
   });
@@ -123,10 +123,10 @@ describe('provider request boundary', () => {
   it('preserves supported options and drops fields unknown to the provider parser', () => {
     const options = { baseUrl: 'https://example.test/v2', temperature: 0, maxTokens: 300, maxToolTurns: 4,
       extraHeaders: { 'x-client': 'demo' }, tools: [{ providerSpecific: true }] };
-    expect(parseToolsProxyRequest({ ...common, ...options, ignored: 'do not forward' })).toStrictEqual({
+    expect(parseToolsProxyRequest({ body: { ...common, ...options, ignored: 'do not forward' } })).toStrictEqual({
       ok: true, value: { ...common, ...options },
     });
-    expect(parseToolsProxyRequest({ ...common, tools: undefined })).toStrictEqual({ ok: true, value: common });
+    expect(parseToolsProxyRequest({ body: { ...common, tools: undefined } })).toStrictEqual({ ok: true, value: common });
   });
 
   it('merges required provider fields, forwarding only recognized optional fields', () => {
@@ -137,7 +137,7 @@ describe('provider request boundary', () => {
   });
 
   it('distinguishes omitted tools from an explicit empty list', () => {
-    expect(toolsOption(undefined)).toStrictEqual({});
-    expect(toolsOption([])).toStrictEqual({ tools: [] });
+    expect(toolsOption({ tools: undefined })).toStrictEqual({});
+    expect(toolsOption({ tools: [] })).toStrictEqual({ tools: [] });
   });
 });

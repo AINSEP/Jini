@@ -211,6 +211,8 @@ it("uses create for a new draft and update with the displayed revision for an ed
   await act(async () => { expect(await result.current.save({ draft: change, row: created })).toBe(true); });
   expect(update).toHaveBeenCalledExactlyOnceWith({ id: "routine", patch: change, expectedRevision: 1 });
   expect(result.current.view).toEqual({ kind: "ready", routines: [edited] });
+});
+
 const t = createDictionaryTranslator({ featureDictionary: {} });
 
 it.each([
