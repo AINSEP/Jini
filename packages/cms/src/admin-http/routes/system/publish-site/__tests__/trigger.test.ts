@@ -63,8 +63,9 @@ function triggerFixture() {
     const parsed = await route.parse({ body, params: { workspaceId: "ws-1" }, query: {} });
     if (!parsed.ok) throw new Error("the route parser does not validate the body");
     const result = await route.handle({ input: parsed.value, deps, context: { id: "editor-9" }, authorize: async () => {} });
-    if (!result.ok || !isRouteReply(result.value)) throw new Error("expected a branded refusal");
-    return result.value;
+    const reply = result.ok ? { value: result.value } : undefined;
+    if (!reply || !isRouteReply(reply)) throw new Error("expected a branded refusal");
+    return reply.value;
   };
   return { post, readConfig, snapshot, start, onBlocked };
 }

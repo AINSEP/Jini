@@ -41,8 +41,9 @@ async function call(
 }
 
 function refusal(value: unknown) {
-  if (!isRouteReply(value)) throw new Error("expected a branded refusal reply");
-  return { status: value.status, body: value.body };
+  const reply = { value };
+  if (!isRouteReply(reply)) throw new Error("expected a branded refusal reply");
+  return { status: reply.value.status, body: reply.value.body };
 }
 
 it("lists only picker-facing fields, preserving an explicitly zero omitted count", async () => {

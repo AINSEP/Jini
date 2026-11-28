@@ -88,7 +88,7 @@ it.each<[unknown, number, string, string]>([
   [{ type: 'error', route: '/admin', stack: '', message: 'm'.repeat(1001) }, 413, 'PAYLOAD_TOO_LARGE', "'message' is too long"],
 ])('applies the budget before rejecting telemetry body %j', async (body, status, code, error) => {
   const result = await post(body);
-  expect(isRouteReply(result.value)).toBe(true);
+  expect(isRouteReply({ value: result.value })).toBe(true);
   expect(result.value).toEqual({ status, body: { code, error } });
   expect(result.keys).toEqual(['user-1']);
   expect(result.captured).toEqual([]);

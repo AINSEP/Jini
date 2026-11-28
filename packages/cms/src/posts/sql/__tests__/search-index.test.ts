@@ -54,7 +54,7 @@ async function verifyDialect(kernel: PostSearchKernel) {
   ] as const) {
     await execute(sql`INSERT INTO posts VALUES (${id},${workspace},${kind},${status},${deleted},${time},
       ${id}, ${id + "-slug"}, 'doc', NULL, NULL)`);
-    await postSearchFor(kernel, config).upsert({ kernel, document: { postId: id, slug: id + "-slug", ...text } });
+    await postSearchFor({ kernel, config }).upsert({ kernel, document: { postId: id, slug: id + "-slug", ...text } });
   }
 
   const index = postSearchIndexFor({ kernel, config });
@@ -72,12 +72,12 @@ async function verifyDialect(kernel: PostSearchKernel) {
   await execute(sql`UPDATE posts SET status = 'published' WHERE id = 'pear'`);
   expect((await index.search({ ...query, kind: "page", status: "published" })).map(({ id }) => id)).toEqual(["pear"]);
 
-  await postSearchFor(kernel, config).upsert({ kernel, document: {
+  await postSearchFor({ kernel, config }).upsert({ kernel, document: {
     postId: "cafe", title: "Orange", slug: "orange", bodyText: "Orange zest.",
   } });
   expect((await index.search(query)).map(({ id }) => id)).toEqual(["pear"]);
   expect((await index.search({ ...query, terms: ["orange"] })).map(({ id }) => id)).toEqual(["cafe"]);
-  await postSearchFor(kernel, config).remove({ kernel, postId: "pear" });
+  await postSearchFor({ kernel, config }).remove({ kernel, postId: "pear" });
   expect(await index.search(query)).toEqual([]);
   if (kernel.dialect === "postgres") {
     expect(await index.search({ ...query, terms: ["\u0301"] })).toEqual([]);
@@ -109,7 +109,7 @@ test("boot repairs stale and malformed projections in batches before filling war
       ('a','site','page','published',NULL,${time},'Article','article','html','<p>Tamarind chutney</p>','{}'),
       ('b','site','post','draft',NULL,${time},'Damaged','damaged',NULL,NULL,'not JSON'),
       ('c','site','post','draft',NULL,${time},'Legacy','legacy','doc',NULL,'{"type":"text","text":"Mulberry jam"}')`);
-    await postSearchFor(kernel, config).upsert({ kernel, document: {
+    await postSearchFor({ kernel, config }).upsert({ kernel, document: {
       postId: "a", title: "Article", slug: "article", bodyText: "obsolete",
     } });
     await execute(sql`INSERT INTO setting_values_global (setting_id,value_json) VALUES (${config.projectionVersionSettingId}, 'invalid json')`);
@@ -122,7 +122,7 @@ test("boot repairs stale and malformed projections in batches before filling war
     expect(await kernel.query(sql`SELECT setting_id, value_json, updated_by FROM setting_values_global`)).toEqual([
       { setting_id: "cms.test.post-search", value_json: "2", updated_by: "system:post-search-reindex" },
     ]);
-    await postSearchFor(kernel, config).remove({ kernel, postId: "c" });
+    await postSearchFor({ kernel, config }).remove({ kernel, postId: "c" });
     expect(await preparePostSearchIndex({ kernel, config })).toEqual({ reindexed: 0, backfilled: 1 });
     expect(await backfillPostSearchIndex({ kernel, config })).toBe(0);
     expect((await postSearchIndexFor({ kernel, config }).search({ ...query, terms: ["mulberry"] })).map(({ id }) => id)).toEqual(["c"]);

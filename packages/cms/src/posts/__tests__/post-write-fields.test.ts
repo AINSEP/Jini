@@ -66,8 +66,8 @@ it("validates display credits and keeps the byline flag tri-state", () => {
 });
 
 it("accepts only the two writer statuses and object bodies", () => {
-  expect(["draft", "published", "scheduled", null, {}].map(isValidPostStatus)).toEqual([true, true, false, false, false]);
-  expect([{}, { content: [] }, [], null, "doc"].map(isJsonObject)).toEqual([true, true, false, false, false]);
+  expect(["draft", "published", "scheduled", null, {}].map(status => isValidPostStatus({ status }))).toEqual([true, true, false, false, false]);
+  expect([{}, { content: [] }, [], null, "doc"].map(value => isJsonObject({ value }))).toEqual([true, true, false, false, false]);
 });
 
 it("does not convert a raw HTML page when updating ordinary post fields", () => {

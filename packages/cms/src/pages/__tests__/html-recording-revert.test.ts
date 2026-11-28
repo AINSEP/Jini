@@ -8,7 +8,6 @@ import { createRevertRegistry } from "../../core/commands/index.js";
 import { RevertConflictError, RevertNotPossibleError } from "@jini-ai/cms/core/commands";
 import type { PostRecord } from "../../posts/post.js";
 // Same specifier as production so the error class identity matches (src vs package self-reference).
-import { PageConcurrentEditError } from "@jini-ai/cms/pages/html-document-store";
 import { PageConcurrentEditError, PageNotFoundError } from "@jini-ai/cms/pages/html-document-store";
 import { recordAssistantPageHtmlWrite, type PageHtmlRecordingDeps } from "../html-change-recording.js";
 import { pageHtmlInverseOf, parsePageHtmlInverse, restoredEntryRefs } from "../html-inverse.js";

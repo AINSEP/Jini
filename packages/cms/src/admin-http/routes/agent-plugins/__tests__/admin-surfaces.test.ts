@@ -88,7 +88,7 @@ it("bootstraps an admitted surface with an explicit no-store reply and exact cal
     status: 200, body: { surfaceId: "report", data: { tile: "activity" }, expiresAt: 110_000 },
     headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
   } });
-  expect(result.ok && isRouteReply(result.value)).toBe(true);
+  expect(result.ok && isRouteReply({ value: result.value })).toBe(true);
   expect(authorize.mock.calls).toEqual([[{ permission: "admin.plugins.enable" }]]);
   expect(deps.findSurface.mock.calls).toEqual([[lookup]]);
   expect(deps.bootstrapData.mock.calls).toEqual([[{ context }]]);
@@ -158,7 +158,7 @@ it("dispatches a named action for the admitted surface and returns the host's si
   expect(result).toStrictEqual({ ok: true, value: { status: 200, headers: { "Cache-Control": "no-store" },
     body: { outcome: { queued: true }, hostSignIns: [{ url: "https://login.example.test/verify" }] },
   } });
-  expect(result.ok && isRouteReply(result.value)).toBe(true);
+  expect(result.ok && isRouteReply({ value: result.value })).toBe(true);
   expect(authorize.mock.calls).toEqual([[{ permission: "admin.plugins.enable" }]]);
   expect(deps.dispatcherFor.mock.calls).toEqual([[{ surface }]]);
   expect(deps.dispatch.mock.calls).toEqual([[{ action: "run", payload: { report: "quarterly" }, context }]]);
