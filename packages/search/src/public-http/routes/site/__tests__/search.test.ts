@@ -33,8 +33,8 @@ async function call(query: Record<string, unknown>, deps: SiteSearchRouteDeps) {
   if (!parsed.ok) throw new Error('parse never refuses');
   const result = await siteSearchRoute.handle({ input: parsed.value, deps, context: undefined });
   if (!result.ok) throw new Error('handle never returns a failure');
-  const value = result.value;
-  return isRouteReply(value) ? { status: value.status, body: value.body } : { status: 200, body: value };
+  const candidate = { value: result.value };
+  return isRouteReply(candidate) ? { status: candidate.value.status, body: candidate.value.body } : { status: 200, body: candidate.value };
 }
 
 describe('siteSearchRoute', () => {

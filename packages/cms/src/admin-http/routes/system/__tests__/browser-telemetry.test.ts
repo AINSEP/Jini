@@ -43,25 +43,25 @@ describe('browserTelemetryRoute', () => {
 
   it('refuses a machine credential with 403 before the budget or the body is read', async () => {
     const out = await post({ type: 'pageview', route: '/admin' }, { kind: 'api_key' });
-    expect(isRouteReply(out.value) && out.value).toMatchObject({ status: 403, body: { error: 'browser telemetry requires a signed-in session', code: 'FORBIDDEN' } });
+    expect(isRouteReply({ value: out.value }) && out.value).toMatchObject({ status: 403, body: { error: 'browser telemetry requires a signed-in session', code: 'FORBIDDEN' } });
     expect(out.keys).toEqual([]);
   });
 
   it('refuses a declared oversize body with 413 before the budget', async () => {
     const out = await post({ type: 'pageview', route: '/admin' }, { contentLength: MAX_TELEMETRY_BODY_BYTES + 1 });
-    expect(isRouteReply(out.value) && out.value).toMatchObject({ status: 413, body: { error: 'telemetry body is too large', code: 'PAYLOAD_TOO_LARGE' } });
+    expect(isRouteReply({ value: out.value }) && out.value).toMatchObject({ status: 413, body: { error: 'telemetry body is too large', code: 'PAYLOAD_TOO_LARGE' } });
     expect(out.keys).toEqual([]);
   });
 
   it('answers 429 with Retry-After when the budget is spent, even for a malformed body', async () => {
     const out = await post({ type: 'nope' }, { allowed: false });
-    expect(isRouteReply(out.value) && out.value).toMatchObject({ status: 429, headers: { 'Retry-After': '7' }, body: { code: 'RATE_LIMIT_EXCEEDED' } });
+    expect(isRouteReply({ value: out.value }) && out.value).toMatchObject({ status: 429, headers: { 'Retry-After': '7' }, body: { code: 'RATE_LIMIT_EXCEEDED' } });
     expect(out.captured).toEqual([]);
   });
 
   it('answers a validation failure after the budget with its own status and code', async () => {
     const out = await post({ type: 'pageview', route: '/elsewhere' });
-    expect(isRouteReply(out.value) && out.value).toMatchObject({ status: 400, body: { error: 'route must be an admin path', code: 'INVALID_INPUT' } });
+    expect(isRouteReply({ value: out.value }) && out.value).toMatchObject({ status: 400, body: { error: 'route must be an admin path', code: 'INVALID_INPUT' } });
     expect(out.keys).toEqual(['user-1']);
   });
 

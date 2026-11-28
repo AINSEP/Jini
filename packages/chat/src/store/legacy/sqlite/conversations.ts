@@ -92,9 +92,10 @@ function conversationSummarySql(filterColumn: 'project_id' | 'id') {
  * @param projectId The project whose conversations to list.
  */
 export function listConversations({ db, projectId }: { db: SqliteDb; projectId: string }) {
-  return rows(db
+  const value = db
     .prepare(`${conversationSummarySql('project_id')}\n         ORDER BY c.updatedAt DESC`)
-    .all(projectId)).map(normalizeConversation);
+    .all(projectId);
+  return rows({ value }).map(normalizeConversation);
 }
 
 /**

@@ -13,17 +13,18 @@
 import { err, ok, validationError, type Result } from '../server.js';
 import type { ServerApiError as ApiError } from '../server/api-error.js';
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(input: { value: unknown }, _optional: Record<string, never> = {}): input is { value: Record<string, unknown> } {
+  const { value } = input;
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function nonEmptyString(value: unknown): string | null {
+export function nonEmptyString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
-export const isString = (value: unknown): boolean => typeof value === 'string';
-export const isNumber = (value: unknown): boolean => typeof value === 'number';
-export const isArray = (value: unknown): boolean => Array.isArray(value);
+export const isString = ({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean => typeof value === 'string';
+export const isNumber = ({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean => typeof value === 'number';
+export const isArray = ({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean => Array.isArray(value);
 
 /** One optional body field: its name, the primitive-type test it must pass when present, and the 400 message when it does not. */
 export type OptionalFieldCheck = readonly [field: string, isValid: (value: unknown) => boolean, message: string];
@@ -48,16 +49,16 @@ export function pickDefined<T extends object, K extends keyof T>({ source, keys 
   return picked;
 }
 
-export const TOOLS_CHECK: OptionalFieldCheck = ['tools', isArray, 'tools must be an array when provided'];
-export const SYSTEM_CHECK: OptionalFieldCheck = ['system', isString, 'system must be a string when provided'];
+export const TOOLS_CHECK: OptionalFieldCheck = ['tools', (value) => isArray({ value }), 'tools must be an array when provided'];
+export const SYSTEM_CHECK: OptionalFieldCheck = ['system', (value) => isString({ value }), 'system must be a string when provided'];
 
 /** The shared optional fields, in the order `parseCommon` reports them. */
 export const COMMON_OPTIONAL_CHECKS: readonly OptionalFieldCheck[] = [
-  ['baseUrl', isString, 'baseUrl must be a string when provided'],
-  ['temperature', isNumber, 'temperature must be a number when provided'],
-  ['maxTokens', isNumber, 'maxTokens must be a number when provided'],
-  ['maxToolTurns', isNumber, 'maxToolTurns must be a number when provided'],
-  ['extraHeaders', isRecord, 'extraHeaders must be an object when provided'],
+  ['baseUrl', (value) => isString({ value }), 'baseUrl must be a string when provided'],
+  ['temperature', (value) => isNumber({ value }), 'temperature must be a number when provided'],
+  ['maxTokens', (value) => isNumber({ value }), 'maxTokens must be a number when provided'],
+  ['maxToolTurns', (value) => isNumber({ value }), 'maxToolTurns must be a number when provided'],
+  ['extraHeaders', (value) => isRecord({ value }), 'extraHeaders must be an object when provided'],
 ];
 
 export interface ParsedProxyCommon {
@@ -74,8 +75,8 @@ export interface ParsedProxyCommon {
 
 /** The required shared fields, in the order `parseCommon` reports them. */
 export function firstRequiredFieldError(body: Record<string, unknown>): ApiError | undefined {
-  if (!nonEmptyString(body.apiKey)) return requiredFieldError({ path: 'apiKey', message: 'apiKey must be a non-empty string', issue: 'required non-empty string' });
-  if (!nonEmptyString(body.model)) return requiredFieldError({ path: 'model', message: 'model must be a non-empty string', issue: 'required non-empty string' });
+  if (!nonEmptyString({ value: body.apiKey })) return requiredFieldError({ path: 'apiKey', message: 'apiKey must be a non-empty string', issue: 'required non-empty string' });
+  if (!nonEmptyString({ value: body.model })) return requiredFieldError({ path: 'model', message: 'model must be a non-empty string', issue: 'required non-empty string' });
   if (!Array.isArray(body.messages) || body.messages.length === 0) {
     return requiredFieldError({ path: 'messages', message: 'messages must be a non-empty array', issue: 'required non-empty array' });
   }
@@ -103,16 +104,18 @@ export function firstRequiredFieldError(body: Record<string, unknown>): ApiError
  * remove that same-origin enforcement without first moving `apiKey` to a
  * header — a body-carried credential is not safe to accept cross-origin.
  */
-export function parseCommon(body: unknown): Result<ParsedProxyCommon> {
-  if (!isRecord(body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const error = firstRequiredFieldError(body) ?? firstOptionalFieldError({ record: body, checks: COMMON_OPTIONAL_CHECKS });
+export function parseCommon({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedProxyCommon> {
+  const input = { value: body };
+  if (!isRecord(input)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const { value: record } = input;
+  const error = firstRequiredFieldError(record) ?? firstOptionalFieldError({ record, checks: COMMON_OPTIONAL_CHECKS });
   if (error) return err({ error });
   return ok({
     value: {
-      apiKey: body.apiKey as string,
-      model: body.model as string,
-      messages: body.messages as unknown[],
-      ...(pickDefined({ source: body, keys: COMMON_OPTIONAL_CHECKS.map(([field]) => field) }) as Partial<ParsedProxyCommon>),
+      apiKey: record.apiKey as string,
+      model: record.model as string,
+      messages: record.messages as unknown[],
+      ...(pickDefined({ source: record, keys: COMMON_OPTIONAL_CHECKS.map(([field]) => field) }) as Partial<ParsedProxyCommon>),
     },
   });
 }
@@ -143,13 +146,13 @@ export interface ParsedToolsProxyRequest extends ParsedProxyCommon {
   readonly tools?: unknown[];
 }
 
-export function parseToolsProxyRequest(body: unknown): Result<ParsedToolsProxyRequest> {
-  const common = parseCommon(body);
+export function parseToolsProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedToolsProxyRequest> {
+  const common = parseCommon({ body });
   if (!common.ok) return common;
   return extendParsed<ParsedToolsProxyRequest>({ base: common.value, record: body as Record<string, unknown>, checks: [TOOLS_CHECK] });
 }
 
 /** `tools` cast to the turn-runner's own tool-definition type, forwarded only when present (the parser never inspects tool contents — see `parseCommon`); the cast itself now happens at the host-bound port. */
-export function toolsOption(tools: unknown[] | undefined): { tools?: readonly unknown[] } {
+export function toolsOption({ tools }: { tools: unknown[] | undefined }, _optional: Record<string, never> = {}): { tools?: readonly unknown[] } {
   return tools !== undefined ? { tools } : {};
 }

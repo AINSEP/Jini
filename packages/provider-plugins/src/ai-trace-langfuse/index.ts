@@ -22,7 +22,7 @@ export function createLangfuseProvider(required: Readonly<Record<string, unknown
     .map((name) => [name, textOf(required[name], name, { required: false })] as const).filter(([, value]) => value !== undefined));
   const borrowed = optional.client as LangfuseClientPort | undefined;
   const client = borrowed ? borrowedView({ client: borrowed }) : createLangfuseClient({ ...config, ...extras }, { signal: optional.signal as AbortSignal | undefined });
-  const port = createLangfuseAiTraceSink({ client, attribution: attributionOf(required.attribution) });
+  const port = createLangfuseAiTraceSink({ client, attribution: attributionOf({ value: required.attribution }) });
   return { port, dispose: async (_required: Record<string, never>, _optional: Record<string, never> = {}) => { await client.shutdownAsync(); } };
 }
 

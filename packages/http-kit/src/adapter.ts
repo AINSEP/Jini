@@ -347,7 +347,11 @@ function routeResultAnswer<Output>({ res, result, spec, signal }: {
   if (signal.aborted) return answer({ verdict: { outcome: 'cancelled', failed: false }, status: CLIENT_CLOSED_STATUS, write: noWrite });
   if (!result.ok) return returnedFailureAnswer({ res, onReturnedError: spec.onReturnedError, error: result.error, phase: 'handle' });
   const value = result.value;
-  if (isRouteReply(value)) return answer({ verdict: COMPLETED, status: value.status, write: () => sendRouteReply({ res, reply: value }) });
+  const candidate = { value };
+  if (isRouteReply(candidate)) {
+    const { value: reply } = candidate;
+    return answer({ verdict: COMPLETED, status: reply.status, write: () => sendRouteReply({ res, reply }) });
+  }
   const status = spec.successStatus ?? 200;
   // A no-content status forbids a body: end the response instead of serializing `result.value`
   // through `res.json`, matching hand-mounted handlers that answered `res.status(204).end()`.

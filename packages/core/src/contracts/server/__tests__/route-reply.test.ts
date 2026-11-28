@@ -8,15 +8,15 @@ describe('routeReply', () => {
     const reply = routeReply({ status: 429, body: { error: 'slow down' }, headers: { 'retry-after': '30' } });
     expect([reply.status, reply.body, reply.headers]).toEqual([429, { error: 'slow down' }, { 'retry-after': '30' }]);
     expect(Object.isFrozen(reply)).toBe(true);
-    expect(isRouteReply(reply)).toBe(true);
+    expect(isRouteReply({ value: reply })).toBe(true);
     const empty = routeReply({ status: 204 });
     expect(Object.keys(empty).sort()).toEqual(['status']);
-    expect(isRouteReply(empty)).toBe(true);
+    expect(isRouteReply({ value: empty })).toBe(true);
   });
 
   it('does not mistake an ordinary value, even one shaped like a reply, for a reply', () => {
     for (const value of [undefined, null, 0, 'x', [], { status: 204 }, { status: 200, body: {}, headers: {} }]) {
-      expect(isRouteReply(value)).toBe(false);
+      expect(isRouteReply({ value })).toBe(false);
     }
   });
 

@@ -504,6 +504,7 @@ export async function createLocalNodeDaemon<const Packs extends readonly AnyPack
     (MissingTokenIds<Packs, KernelBoundIds> extends never
       ? unknown
       : { readonly __missingBindings: MissingTokenIds<Packs, KernelBoundIds> }),
+  _optional?: Record<string, never>,
 ): Promise<LocalNodeDaemon>;
 export async function createLocalNodeDaemon<const Packs extends readonly AnyPack[], BoundIds extends string>(
   config: CreateLocalNodeDaemonConfig<Packs, BoundIds> &
@@ -511,9 +512,11 @@ export async function createLocalNodeDaemon<const Packs extends readonly AnyPack
     (MissingTokenIds<Packs, BoundIds> extends never
       ? unknown
       : { readonly __missingBindings: MissingTokenIds<Packs, BoundIds> }),
+  _optional?: Record<string, never>,
 ): Promise<LocalNodeDaemon>;
 export async function createLocalNodeDaemon(
   config: CreateLocalNodeDaemonConfig<readonly AnyPack[], string>,
+  _optional: Record<string, never> = {},
 ): Promise<LocalNodeDaemon> {
   const host = normalizeDaemonBindHost({ input: config.host ?? DEFAULT_HOST });
   // Origin checks must retain this daemon's bind host without mutating the caller or process env.

@@ -43,7 +43,7 @@ export function redactRequestTarget({ path }: { path: string }, { routePattern }
 }
 
 /** Scheme, host and explicit port only. Paths carry bot tokens and signed-URL keys; userinfo carries passwords. */
-export function outboundTargetAttributes(url: string): Attributes {
+export function outboundTargetAttributes({ url }: { url: string }, _optional: Record<string, never> = {}): Attributes {
  let parsed: URL;
  try { parsed = new URL(url); } catch { return { 'server.address': 'invalid-url' }; }
  return {
@@ -131,7 +131,7 @@ function trackDbQuery({ ctx, system }: { ctx: OtelCtx; system: string }): Return
 }
 
 function trackOutboundCall({ ctx, method, url }: { ctx: OtelCtx; method: string; url: string }): ReturnType<ObservabilityPort['trackOutboundCall']> {
- const target = outboundTargetAttributes(url);
+ const target = outboundTargetAttributes({ url });
  const span = start({ ctx, name: `${method} ${target['server.address']}`, kind: 'client', attributes: { 'http.request.method': method, ...target } });
  return { run: runIn({ ctx, span }), end: once(({ statusCode, error }) => {
   const attributes = statusCode !== undefined ? { 'http.response.status_code': statusCode } : {};

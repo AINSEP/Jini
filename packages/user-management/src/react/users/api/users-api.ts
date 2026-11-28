@@ -50,6 +50,12 @@ export function createUsersApi({ request, workspaceId }: UsersApiDeps, _optional
         method: "POST",
         body: JSON.stringify({ password }),
       } }),
+    ...createUserAccessApi({ request, workspaceId }),
+  };
+}
+
+function createUserAccessApi({ request, workspaceId }: UsersApiDeps) {
+  return {
     assignRole: (
       { principalId, roleId }: { principalId: string; roleId: string },
       _options: Record<string, never> = {}

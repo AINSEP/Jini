@@ -88,7 +88,7 @@ describe("mediaGetProvidersRoute", () => {
     const asked: unknown[] = [];
     const deps = { workspaceId: WORKSPACE_ID, getProviders: async (input: { workspaceId: string }) => { asked.push(input); return READ_MODEL; } };
     const result = await mediaGetProvidersRoute.handle({ input: {}, deps, context: PRINCIPAL, authorize }, { signal });
-    expect(result.ok && isRouteReply(result.value)).toBe(true);
+    expect(result.ok && isRouteReply({ value: result.value })).toBe(true);
     expect(result).toEqual({ ok: true, value: REPLY });
     expect(calls).toEqual([{ permission: "media.read", entityType: "media" }]);
     expect(asked).toEqual([{ workspaceId: WORKSPACE_ID }]);

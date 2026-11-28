@@ -98,12 +98,16 @@ function axisSeries({ spec, index }: { spec: ChartSpec; index: number }): BarSer
   const shared = { name: series.label ?? series.key, emphasis: NO_EMPHASIS, ...(series.color !== undefined ? { itemStyle: { color: series.color } } : {}) };
   if (spec.kind === 'scatter') {
     const points = spec.data.flatMap((row): [number, number][] => {
-      const x = row[spec.categoryKey!]; const y = row[series.key];
-      return isFiniteNumber(x) && isFiniteNumber(y) ? [[x, y]] : [];
+      const x = { value: row[spec.categoryKey!] };
+      const y = { value: row[series.key] };
+      return isFiniteNumber(x) && isFiniteNumber(y) ? [[x.value, y.value]] : [];
     });
     return { ...shared, type: 'scatter', symbolSize: 10, data: points };
   }
-  const values = spec.data.map((row) => { const value = row[series.key]; return isFiniteNumber(value) ? value : null; });
+  const values = spec.data.map((row) => {
+    const candidate = { value: row[series.key] };
+    return isFiniteNumber(candidate) ? candidate.value : null;
+  });
   if (spec.kind === 'line' || spec.kind === 'area') {
     return { ...shared, type: 'line', symbol: 'circle', symbolSize: 6, data: values, ...(spec.kind === 'area' ? { areaStyle: { opacity: 0.2 } } : {}) };
   }
@@ -148,7 +152,10 @@ function partToWholeRadius({ spec, index }: { spec: ChartSpec; index: number }, 
  */
 function partToWholeSeries({ spec, index }: { spec: ChartSpec; index: number }, _options: Record<string, never> = {}): PieSeriesOption {
   const series = spec.series[index]!;
-  const data = spec.data.map((row) => { const value = row[series.key]; return { name: categoryLabel(row[spec.categoryKey!]), value: isFiniteNumber(value) ? value : 0 }; });
+  const data = spec.data.map((row) => {
+    const candidate = { value: row[series.key] };
+    return { name: categoryLabel(row[spec.categoryKey!]), value: isFiniteNumber(candidate) ? candidate.value : 0 };
+  });
   return {
     type: 'pie', name: series.label ?? series.key, radius: partToWholeRadius({ spec, index }), center: ['50%', '45%'],
     label: { show: false }, labelLine: { show: false }, emphasis: NO_EMPHASIS, itemStyle: { borderColor: SURFACE_COLOR, borderWidth: 2 }, data,

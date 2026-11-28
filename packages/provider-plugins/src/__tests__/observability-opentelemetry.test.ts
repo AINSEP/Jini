@@ -45,12 +45,12 @@ function createPortUnderTest() {
 const setup = createPortUnderTest;
 
 test('OTLP header parsing treats blank settings as absent and refuses mixed value types', () => {
-  assert.equal(otlpHeadersOf('  '), undefined);
+  assert.equal(otlpHeadersOf({ value: '  ' }), undefined);
   assert.equal(otlpAuthHeaders({ auth: 'none' }), undefined);
   for (const value of [null, [], 0, true, { Authorization: 7 }]) {
-    assert.throws(() => otlpHeadersOf(value), new TypeError('headers must be an object of strings'));
+    assert.throws(() => otlpHeadersOf({ value }), new TypeError('headers must be an object of strings'));
   }
-  assert.throws(() => otlpHeadersOf('ok=value,broken'), new TypeError('headers must be Name=Value pairs separated by commas'));
+  assert.throws(() => otlpHeadersOf({ value: 'ok=value,broken' }), new TypeError('headers must be Name=Value pairs separated by commas'));
   assert.deepEqual(otlpAuthHeaders({ auth: 'bearer', username: 'ignored', token: ' token ',
     headers: { authorization: 'old', 'X-Scope': 'scope' } }), { 'X-Scope': 'scope', Authorization: 'Bearer token' });
 });
@@ -450,10 +450,10 @@ test("the factory without headers or test processors builds a plain OTLP exporte
 });
 
 test("settings-card headers: the OTLP `Name=Value,Name=Value` text form becomes the same generic headers object", () => {
-  assert.deepEqual(otlpHeadersOf("Authorization=Basic b3duZXI6dG9rZW4=, X-Scope-OrgID = tenant=a "), { Authorization: "Basic b3duZXI6dG9rZW4=", "X-Scope-OrgID": "tenant=a" });
-  assert.deepEqual(otlpHeadersOf(""), undefined);
-  assert.deepEqual(otlpHeadersOf({ a: "b" }), { a: "b" });
-  for (const bad of ["novalue", "=x", "a=b,,c"]) assert.throws(() => otlpHeadersOf(bad), { name: "TypeError", message: "headers must be Name=Value pairs separated by commas" });
+  assert.deepEqual(otlpHeadersOf({ value: "Authorization=Basic b3duZXI6dG9rZW4=, X-Scope-OrgID = tenant=a " }), { Authorization: "Basic b3duZXI6dG9rZW4=", "X-Scope-OrgID": "tenant=a" });
+  assert.deepEqual(otlpHeadersOf({ value: "" }), undefined);
+  assert.deepEqual(otlpHeadersOf({ value: { a: "b" } }), { a: "b" });
+  for (const bad of ["novalue", "=x", "a=b,,c"]) assert.throws(() => otlpHeadersOf({ value: bad }), { name: "TypeError", message: "headers must be Name=Value pairs separated by commas" });
 });
 
 test("card auth: username + token → Basic, token alone → Bearer, replacing any Authorization in the extra headers", () => {
@@ -584,8 +584,8 @@ test('the plugin owns legacy read migrations and only declared auth headers sati
     const values = { auth, username: '123', headers };
     const missing = isProviderSettingRequired({ field, values });
     assert.equal(missing, headers.startsWith('X-Scope'));
-    if (missing) assert.throws(() => otlpAuthHeaders({ ...values, headers: otlpHeadersOf(headers) }), /Token is required/);
-    else assert.deepEqual(otlpAuthHeaders({ ...values, headers: otlpHeadersOf(headers) }), otlpHeadersOf(headers));
+    if (missing) assert.throws(() => otlpAuthHeaders({ ...values, headers: otlpHeadersOf({ value: headers }) }), /Token is required/);
+    else assert.deepEqual(otlpAuthHeaders({ ...values, headers: otlpHeadersOf({ value: headers }) }), otlpHeadersOf({ value: headers }));
   }
 });
 

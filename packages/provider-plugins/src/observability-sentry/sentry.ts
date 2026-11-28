@@ -93,7 +93,7 @@ function privateClient({ config }: { config: SentryConfigEnabled }, { transport,
 function minidumpEndpoint({ dsn }: { dsn: string }, _options = {}): string | undefined {
   try {
     const url = new URL(dsn);
-    const parts = trimTrailingSlashes(url.pathname).split('/');
+    const parts = trimTrailingSlashes({ text: url.pathname }).split('/');
     const project = parts.pop();
     if (!/^https?:$/.test(url.protocol) || !url.username || !/^\d+$/.test(project ?? '')) return undefined;
     return `${url.protocol}//${url.host}${parts.join('/')}/api/${project}/minidump/?sentry_key=${encodeURIComponent(decodeURIComponent(url.username))}`;

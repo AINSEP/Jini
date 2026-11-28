@@ -53,7 +53,7 @@ describe("mediaPatchProviderRoute", () => {
     const { log, authorize } = orderedLog();
     const calls: unknown[] = [];
     const result = await mediaPatchProviderRoute.handle({ input: { providerId: "openai", body: { apiKey: "test-token-1", model: "m-1" } }, deps: patchDeps(log, calls), context: PRINCIPAL, authorize }, { signal });
-    expect(result.ok && isRouteReply(result.value)).toBe(true);
+    expect(result.ok && isRouteReply({ value: result.value })).toBe(true);
     expect(result).toEqual({ ok: true, value: { status: 200, body: MARKERS, headers: { etag: '"rev-7"' } } });
     expect(calls).toEqual([{ workspaceId: WORKSPACE_ID, providerId: "openai", fields: { apiKey: "test-token-1", model: "m-1" } }]);
     expect(JSON.stringify(result)).not.toContain("test-token-1");

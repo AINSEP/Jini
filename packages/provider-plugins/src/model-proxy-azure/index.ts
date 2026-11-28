@@ -14,8 +14,8 @@ export interface ParsedAzureProxyRequest extends ParsedProxyCommon {
   readonly tools?: unknown[];
 }
 
-export function parseAzureProxyRequest(body: unknown): Result<ParsedAzureProxyRequest> {
-  const common = parseCommon(body);
+export function parseAzureProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedAzureProxyRequest> {
+  const common = parseCommon({ body });
   if (!common.ok) return common;
   const record = body as Record<string, unknown>;
   const { baseUrl } = common.value;
@@ -24,7 +24,7 @@ export function parseAzureProxyRequest(body: unknown): Result<ParsedAzureProxyRe
   if (!baseUrl) {
     return err({ error: requiredFieldError({ path: 'baseUrl', message: 'baseUrl must be a non-empty string', issue: 'required non-empty string' }) });
   }
-  const apiVersion = nonEmptyString(record.apiVersion);
+  const apiVersion = nonEmptyString({ value: record.apiVersion });
   if (!apiVersion) {
     return err({ error: requiredFieldError({ path: 'apiVersion', message: 'apiVersion must be a non-empty string', issue: 'required non-empty string' }) });
   }
@@ -35,14 +35,14 @@ export function parseAzureProxyRequest(body: unknown): Result<ParsedAzureProxyRe
 export function createAzureProxyRegistration(): ProxyProviderRegistration<ParsedAzureProxyRequest> {
   return {
     id: 'azure',
-    parse: parseAzureProxyRequest,
+    parse: (body) => parseAzureProxyRequest({ body }),
     run: (parsed, { toolTurns, onEvent, shared }) =>
       toolTurns.azure(
         { apiKey: parsed.apiKey, baseUrl: parsed.baseUrl, model: parsed.model, messages: parsed.messages, onEvent },
         {
           apiVersion: parsed.apiVersion,
           ...pickDefined({ source: parsed, keys: ['temperature', 'maxTokens', 'maxToolTurns', 'extraHeaders'] }),
-          ...toolsOption(parsed.tools),
+          ...toolsOption({ tools: parsed.tools }),
           ...shared,
         },
       ),

@@ -26,7 +26,7 @@ export function createSentryProvider(required: Readonly<Record<string, unknown>>
   if (typeof dsn !== 'string' || !dsn.trim()) throw new TypeError('dsn must be a non-empty string');
   if (typeof environment !== 'string') throw new TypeError('environment must be a string');
   const sampleRate = validatedSampleRate({ tracesSampleRate });
-  const tags = attributionOf(required.attribution).attributes;
+  const tags = attributionOf({ value: required.attribution }).attributes;
   const resolvedEnvironment = environment || tags['deployment.environment'];
   const config = { enabled: true as const, dsn: dsn.trim(), tracesSampleRate: sampleRate, tags, ...releaseInput(required), ...(resolvedEnvironment ? { environment: resolvedEnvironment } : {}) };
   const { port, dispose } = createSentryObservabilityAdapter({ config, context: readSentryContext({ context: optional.context }) }, optional as SentryAdapterOptions);

@@ -25,7 +25,7 @@ function stringMap(value: unknown, name: string): Readonly<Record<string, string
  * Reads the factory's `attribution` input. Absent → empty (no attribution); malformed → TypeError.
  * @complexity O(n) in the attribution's entries.
  */
-export function attributionOf(value: unknown): ProviderAttribution {
+export function attributionOf({ value }: { value: unknown }, _optional: Record<string, never> = {}): ProviderAttribution {
   if (value === undefined) return EMPTY;
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('attribution must be an object');
   const { attributes, groups, tags } = value as Record<string, unknown>;

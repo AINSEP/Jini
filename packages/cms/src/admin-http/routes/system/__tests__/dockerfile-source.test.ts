@@ -23,7 +23,7 @@ async function run(spec: JsonRouteSpec<any, RouteReply<any>, DockerfileSourceRou
   if (!parsed.ok) throw new Error('parse must be total');
   const result = await spec.handle({ input: parsed.value, deps, context: { id: 'p1' }, authorize }, {});
   if (!result.ok) throw new Error('handle never returns an error result');
-  expect(isRouteReply(result.value)).toBe(true);
+  expect(isRouteReply({ value: result.value })).toBe(true);
   return { asked, reply: result.value };
 }
 

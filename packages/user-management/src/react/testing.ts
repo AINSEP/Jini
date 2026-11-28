@@ -98,6 +98,25 @@ export function createFakeUsersPort(_required: Record<string, never>, options: F
     async listPolicies() {
       return { policies: [...policies] };
     },
+    ...createFakeUserWriteMethods({ users, options, requireUser, replaceUser }),
+    async deleteUser({ principalId }) {
+      if (options.deleteUserError) throw options.deleteUserError;
+      requireUser(principalId);
+
+      // Mirrors the real DELETE route's effect on `listUsers()`: a trashed user no longer lists. Removing it from this fake's backing array reproduces that without modeling the Trash itself.
+      const index = users.findIndex((u) => u.principalId === principalId);
+      users.splice(index, 1);
+    },
+  };
+}
+
+function createFakeUserWriteMethods({ users, options, requireUser, replaceUser }: {
+  users: AdminIdentityUser[];
+  options: FakeUsersPortOptions;
+  requireUser: (principalId: string) => AdminIdentityUser;
+  replaceUser: (updated: AdminIdentityUser) => AdminIdentityUser;
+}): Pick<UsersPort, "createUser" | "updateUser" | "disableUser" | "enableUser" | "resetUserPassword" | "assignRole" | "attachPolicy"> {
+  return {
     async createUser(input, opts) {
       if (options.createUserError) throw options.createUserError;
       const created = fakeUser({
@@ -137,14 +156,6 @@ export function createFakeUsersPort(_required: Record<string, never>, options: F
       const current = requireUser(input.principalId);
       replaceUser({ ...current, policyIds: [...current.policyIds, input.policyId] });
       return { attachment: {} };
-    },
-    async deleteUser({ principalId }) {
-      if (options.deleteUserError) throw options.deleteUserError;
-      requireUser(principalId);
-
-      // Mirrors the real DELETE route's effect on `listUsers()`: a trashed user no longer lists. Removing it from this fake's backing array reproduces that without modeling the Trash itself.
-      const index = users.findIndex((u) => u.principalId === principalId);
-      users.splice(index, 1);
     },
   };
 }

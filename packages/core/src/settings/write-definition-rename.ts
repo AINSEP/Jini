@@ -140,9 +140,9 @@ export async function renameDefinition(
   required: RenameDefinitionRequired
 ): Promise<{ settingId: string; markerSettingId: string }> {
   const { deps, input } = required;
-  await authorizeDefinitionsManage(deps, input.callerPrincipalId, input.authWorkspaceId);
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
 
-  const current = await resolveActiveDefinitionOrThrow(deps, input, "rename");
+  const current = await resolveActiveDefinitionOrThrow({ deps, input, verb: "rename" });
   await assertRenameTargetFree(deps, input);
 
   const result = await deps.repo.transaction(() => applyRenameInTransaction({ deps, input, current }));

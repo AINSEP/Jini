@@ -10,7 +10,7 @@ import type { Span, SpanPass } from './redaction-spans.js';
  * ends come from forward-only finders, so no run is rescanned. */
 export function collectLabeledSecrets({ text, add }: SpanPass, earlier: readonly Span[]): void {
   const covered = coveredLabelFields({ earlier });
-  const hints = emptyAssignmentRanges(text);
+  const hints = emptyAssignmentRanges({ text });
   const extentOf = labelValueExtents(text);
   const regex = new RegExp(MASK_AWARE_LABELED_SECRET_RE.source, MASK_AWARE_LABELED_SECRET_RE.flags);
   const chained = new RegExp(CHAINED_LABEL_RE.source, CHAINED_LABEL_RE.flags);
@@ -31,7 +31,7 @@ export function collectLabeledSecrets({ text, add }: SpanPass, earlier: readonly
       continue;
     }
     const value = extentOf(start);
-    if (covered(start, value) || isMaskedValue(text.slice(start, value.end))) {
+    if (covered(start, value) || isMaskedValue({ value: text.slice(start, value.end) })) {
       regex.lastIndex = start;
       continue;
     }
@@ -142,7 +142,7 @@ function forwardFinder(text: string, pattern: RegExp): (from: number) => number 
 }
 
 /** Quoted empty credential hints must not borrow the next field's key as their value. */
-export function emptyAssignmentRanges(text: string): Set<number> {
+export function emptyAssignmentRanges({ text }: { text: string }, _optional: Record<string, never> = {}): Set<number> {
   const starts = new Set<number>();
   for (const match of text.matchAll(new RegExp(QUOTED_SECRET_VALUE, 'g'))) {
     if (!EMPTY_QUOTED_ASSIGNMENT_RE.test(match[0].slice(1, -1))) continue;

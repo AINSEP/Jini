@@ -53,7 +53,7 @@ describe("contentPostGetRoute", () => {
   it("answers an ungated post at 200 with private, no-store and the content payload", async () => {
     const result = await call(deps()) as { ok: true; value: unknown };
     expect(result.ok).toBe(true);
-    expect(isRouteReply(result.value)).toBe(true);
+    expect(isRouteReply({ value: result.value })).toBe(true);
     expect(result.value).toEqual({ status: 200, body: toContentPostResponse({ post: post(), activeThemeId: "theme-a" }), headers: { "Cache-Control": "private, no-store" } });
   });
 

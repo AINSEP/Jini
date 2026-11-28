@@ -52,9 +52,9 @@ export async function reconcileDefinitionDefault(
   required: ReconcileDefinitionDefaultRequired
 ): Promise<{ settingId: string; changed: boolean }> {
   const { deps, input } = required;
-  await authorizeDefinitionsManage(deps, input.callerPrincipalId, input.authWorkspaceId);
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
 
-  const current = await resolveActiveDefinitionOrThrow(deps, input, "reconcile the default of");
+  const current = await resolveActiveDefinitionOrThrow({ deps, input, verb: "reconcile the default of" });
 
   if (current.ownerKind !== "core") {
     throw new DefinitionInvalidError(
@@ -134,9 +134,9 @@ async function transitionDefinitionStatus(
   input: { namespace: string; key: string; workspaceId: UUID | null; callerPrincipalId: UUID; authWorkspaceId: UUID },
   target: { status: "deprecated" | "tombstone"; revisionOp: "deprecate" | "tombstone" }
 ): Promise<{ settingId: string; version: number }> {
-  await authorizeDefinitionsManage(deps, input.callerPrincipalId, input.authWorkspaceId);
+  await authorizeDefinitionsManage({ deps, callerPrincipalId: input.callerPrincipalId, authWorkspaceId: input.authWorkspaceId });
 
-  const current = await resolveActiveDefinitionOrThrow(deps, input, target.revisionOp);
+  const current = await resolveActiveDefinitionOrThrow({ deps, input, verb: target.revisionOp });
 
   const result = await deps.repo.transaction(async () => {
     const now = kernelNowIso({ clock: deps.clock });
