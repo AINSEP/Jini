@@ -114,3 +114,19 @@ it("treats a repeated key-only upsert as a no-op instead of generating an invali
   await rows.upsert(record);
   expect(sqlite.prepare("SELECT id FROM parent").all()).toEqual([{ id: "sole-key" }]);
 });
+
+it("refuses a live table whose name later SQL could not quote, before any statement runs", async () => {
+  const { rows, tableInfo, execute } = port();
+  tableInfo.mockResolvedValueOnce([{ name: "id", type: "TEXT", pk: 1, notnull: 0 }]);
+  await expect(rows.columns({ table: 'notes"; DROP TABLE parent; --' })).rejects.toThrow(new BackstopRefusal({ message: "Invalid raw database identifier." }));
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it("refuses to build over a non-SQLite kernel", () => {
+  const unused = async () => { throw new Error("never called"); };
+  expect(() => createRawRowSqlitePort({
+    kernel: { dialect: "postgres", inTransaction: () => false, query: unused, execute: unused },
+    tableInfo: unused, checkedTransaction: unused, checkTable: () => undefined,
+    copy: { notSqlite: "SQLite required", foreignKeyViolation: ({ table }) => `FK: ${table}` },
+  })).toThrow(new Error("SQLite required"));
+});
