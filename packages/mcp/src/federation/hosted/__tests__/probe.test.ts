@@ -65,3 +65,14 @@ test.each([
   const p = ports({ connect: async () => { throw error; } });
   expect(await probe(p)).toStrictEqual({ ok: false, failure: { kind } });
 });
+
+test("a listing failure after connecting still closes the session, and a failing close never changes the category", async () => {
+  let closes = 0;
+  const p = ports({ connect: async () => ({
+    listTools: async () => { throw Object.assign(new Error("upstream token sk_secret"), { status: 401 }); },
+    callTool: async () => { throw new Error("never"); },
+    close: async () => { closes += 1; throw new Error("close failed"); },
+  }) as never });
+  expect(await probe(p)).toStrictEqual({ ok: false, failure: { kind: "auth" } });
+  expect(closes).toBe(1);
+});
