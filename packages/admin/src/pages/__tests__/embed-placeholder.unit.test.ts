@@ -244,3 +244,13 @@ it("uses the marker's plugin identity when the host row names a different compon
     guidanceLabel: "Preview shows the current button or your fallback. Static exports always use your fallback.",
   });
 });
+
+it("names a plugin marker missing its plugin and component with the unknown-identity copy, matching no host row", () => {
+  const describe_ = createEmbedPlaceholderDescriber({ t, ...markerReaders }, {
+    pluginEmbeds: () => [{ plugin: "example/share", component: "share-link", displayName: "Share", availability: "ready" }],
+  });
+  expect(describe_(markerElement({ type: "plugin", plugin: 7, component: null, version: 1, props: {} }))).toEqual({
+    kindLabel: "Unknown plugin", identityLabel: "Unknown component — check Preview for availability",
+    guidanceLabel: "Preview shows the current button or your fallback. Static exports always use your fallback.",
+  });
+});
