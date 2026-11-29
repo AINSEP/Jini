@@ -1,34 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { createMediaDictionary } from "../create-media-dictionary.js";
+import { MEDIA_LIBRARY_I18N } from "../media-library-i18n.js";
+import { MEDIA_TOOLBAR_BASE_I18N } from "../media-toolbar-i18n.js";
+import { MEDIA_EDIT_PANEL_I18N } from "../media-edit-panel-i18n.js";
+import { MEDIA_HTML_ATTRIBUTES_I18N } from "../media-html-attributes-i18n.js";
+import { MEDIA_DIALOGS_BASE_I18N } from "../media-dialogs-i18n.js";
+import { MEDIA_HOOKS_I18N } from "../media-hooks-i18n.js";
+import {
+  MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
+  MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS,
+} from "../media-addons-i18n.js";
 
-// Hard-coded from the host's single-file `media-i18n.ts` as it was BEFORE it was split (evaluated, with every
-// overlay merged in): the split must not drop or add a key in any locale. Mutation: drop one slice from the
-// factory's `overlays` (or its `base`) and both the per-locale counts and that slice's sentinel go red.
-// 100 at the split, +2 when 643621126 added the media Trash retention notice and per-row countdown to
-// media-addons in every locale (both keys are rendered by MediaLibraryPanel/MediaCards; pinned below).
-const EXPECTED_KEYS_PER_LOCALE: Record<string, number> = {
-  es: 102,
-  id: 102,
-  de: 102,
-  "zh-CN": 102,
-  "zh-TW": 102,
-  "pt-BR": 102,
-  ru: 102,
-  fa: 102,
-  ar: 102,
-  ja: 102,
-  ko: 102,
-  pl: 102,
-  hu: 102,
-  fr: 102,
-  uk: 102,
-  tr: 102,
-  th: 102,
-  it: 102,
-  hi: 102,
-  ur: 102,
-  bn: 102,
-};
+// The source key set is derived from the slice modules themselves (the union of every slice's keys over
+// every locale), not hard-coded: a slice that gains keys raises it automatically, while the factory must
+// still carry every one of them in every locale. Mutation: drop one slice from the factory's `overlays`
+// (or its `base`) and every locale misses that slice's keys; drop a key from one locale's table and that
+// locale alone goes red.
+const SLICES = [
+  MEDIA_LIBRARY_I18N, MEDIA_TOOLBAR_BASE_I18N, MEDIA_EDIT_PANEL_I18N, MEDIA_HTML_ATTRIBUTES_I18N, MEDIA_DIALOGS_BASE_I18N,
+  MEDIA_HOOKS_I18N, MEDIA_AUDIT_STRINGS, MEDIA_IMPORT_STRINGS, MEDIA_PROVENANCE_STRINGS, MEDIA_DIALOG_STRINGS,
+  MEDIA_TRASH_STRINGS, MEDIA_SHAPE_STRINGS, MEDIA_LINK_STRINGS, MEDIA_TOOLBAR_STRINGS,
+];
+const SOURCE_KEYS = [...new Set(SLICES.flatMap((slice) => Object.values(slice).flatMap((entries) => Object.keys(entries))))].sort();
+const LOCALES = ["es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"];
 
 // One `es` entry per slice, so a slice that goes missing is named by the failing row.
 const SENTINELS: ReadonlyArray<readonly [slice: string, key: string, es: string]> = [
@@ -44,10 +38,12 @@ const SENTINELS: ReadonlyArray<readonly [slice: string, key: string, es: string]
 describe("createMediaDictionary", () => {
   const commonDictionary = { es: { "Zzz shared word": "Palabra compartida" } };
   const keysPerLocale = (dictionary: Record<string, Record<string, string>>) =>
-    Object.fromEntries(Object.entries(dictionary).map(([locale, entries]) => [locale, Object.keys(entries).length]));
+    Object.fromEntries(Object.entries(dictionary).map(([locale, entries]) => [locale, Object.keys(entries).sort()]));
 
-  it("composes every slice: same key count per locale as the single-file dictionary", () => {
-    expect(keysPerLocale(createMediaDictionary({ commonDictionary }).dictionary)).toEqual(EXPECTED_KEYS_PER_LOCALE);
+  it("composes every slice: every locale carries exactly the source key set", () => {
+    expect(SOURCE_KEYS.length).toBeGreaterThan(0);
+    expect(keysPerLocale(createMediaDictionary({ commonDictionary }).dictionary))
+      .toEqual(Object.fromEntries(LOCALES.map((locale) => [locale, SOURCE_KEYS])));
   });
 
   it.each(SENTINELS)("carries the %s slice (es: %s)", (_slice, key, es) => {
@@ -75,6 +71,6 @@ describe("createMediaDictionary", () => {
     });
     expect(dictionary.es?.["Media"]).toBe("Texto del producto");
     expect(dictionary.es?.["Zzz product"]).toBe("Producto");
-    expect(Object.keys(dictionary.es ?? {})).toHaveLength(102 + 1);
+    expect(Object.keys(dictionary.es ?? {})).toHaveLength(SOURCE_KEYS.length + 1);
   });
 });
