@@ -120,7 +120,7 @@ export function asChallengeResponse({ body }: { body: unknown }, _optional: Reco
 
 /** The request facts every handshake needs. This site's own origin is built from the request rather
  *  than configured, so a site behind one hostname in dev and another in production needs no second
- *  setting; no Host header means an empty origin.
+ *  setting; no Host header (or no reported protocol) means an empty origin.
  * @throws When the host mounted the spec without its request facts — a wiring bug, refused rather
  *   than rate limiting every caller under one anonymous key.
  * @complexity O(1). */
@@ -128,7 +128,9 @@ function parseHandshake(raw: RouteInputContext): Result<PublishTrustHandshakeInp
   const facts = raw.facts;
   if (!facts) throw new Error("publish-trust handshake: the host mounted this route without its request facts");
   const host = facts.host ?? "";
-  return ok({ value: { clientAddress: facts.clientAddress, origin: host === "" ? "" : `${facts.protocol ?? ""}://${host}`, body: raw.body } });
+  const protocol = facts.protocol ?? "";
+  // An origin needs both halves: without either, answer empty rather than a malformed `://host`.
+  return ok({ value: { clientAddress: facts.clientAddress, origin: host === "" || protocol === "" ? "" : `${protocol}://${host}`, body: raw.body } });
 }
 
 /** Every handler answers instead of throwing: the real error goes to the host's log only, the

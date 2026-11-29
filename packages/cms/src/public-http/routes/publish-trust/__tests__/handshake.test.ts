@@ -95,6 +95,11 @@ describe("publish-trust handshake specs", () => {
     expect(await run(publishTrustIdentityRoute, deps, { facts: { clientAddress: "1", protocol: "https" } })).toEqual({ status: 200, body: { installationId: "dest-1", workspaceId: "w-1", origin: "" } });
   });
 
+  it("identity answers an empty origin, never a scheme-less '://host', when the host reports no protocol", async () => {
+    const { deps } = identityDeps();
+    expect(await run(publishTrustIdentityRoute, deps, { facts: { clientAddress: "1", host: "dest.example" } })).toEqual({ status: 200, body: { installationId: "dest-1", workspaceId: "w-1", origin: "" } });
+  });
+
   it("every route answers the injected 503 on a keyless install", async () => {
     const keyless = base({ id: null });
     expect(await run(publishTrustIdentityRoute, { ...keyless, workspaceId: "w-1" })).toEqual({ status: 503, body: COPY.noSiteKey });
