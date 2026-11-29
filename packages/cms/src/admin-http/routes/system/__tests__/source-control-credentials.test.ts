@@ -113,6 +113,11 @@ describe("source-control credential routes", () => {
     warn.mockRestore();
   });
 
+  it("answers an empty switchedOff list when the loaded registry reports none", async () => {
+    const deps = { workspaceId: "ws-1", storeErrors, loadSourceControlProviders: async () => ({ refusals: [], list: () => [] }) };
+    expect(await sourceControlProvidersRoute.handle({ input: { id: "", body: {} }, deps, authorize: recording().authorize })).toEqual({ ok: true, value: { providers: [], switchedOff: [], refusals: [] } });
+  });
+
   it("lists through the injected store for this workspace", async () => {
     const deps = { workspaceId: "ws-1", storeErrors, listCredentials: async ({ workspaceId }: { workspaceId: string }) => [{ id: workspaceId }] };
     expect(await sourceControlListRoute.handle({ input: { id: "", body: {} }, deps, authorize: recording().authorize })).toEqual({ ok: true, value: { credentials: [{ id: "ws-1" }] } });
