@@ -145,3 +145,32 @@ test("clears an ordinary workspace value and resets only the requested namespace
   assert.equal((await read("density"))?.state, "cleared");
   assert.equal((await read("locale"))?.valueJson, "locale-custom");
 });
+
+test("set and clear resolve a global or workspace-less coordinate against the global definition and still refuse its writer", async () => {
+  const f = fixture();
+  const refused = (error: unknown) => error instanceof ForbiddenError && error.message === "Use the host's dedicated path.";
+  const { workspaceId: _omitted, ...workspaceLess } = f.input;
+  for (const input of [{ ...f.input, scope: "global" as const }, workspaceLess]) {
+    await assert.rejects(set({ deps: f.deps, input, writePolicies: f.writePolicies }), refused);
+    await assert.rejects(clear({ deps: f.deps, input, writePolicies: f.writePolicies }), refused);
+  }
+  assert.equal(f.calls.length, 0);
+});
+
+test("namespace reset lists the partition by scope, falling back to the caller's workspace, and passes keys without a writer", async () => {
+  const wsOwned = { ...definition("ws.only", "locked"), settingId: "ws.only.locked.ws", workspaceId: WS };
+  const f = fixture([definition("core.ui", "palette"), definition("core.ui", "density"), wsOwned]);
+  const writer: DedicatedSettingsWriter = { namespace: "ws.only", key: "locked", permissionOverride: "host.manage", reason: "Workspace path only.",
+    normalize: (args) => args.required };
+  const writePolicies: SiteSettingsWritePolicies = { dedicatedWriters: [writer] };
+  const reset = (input: { namespace: string; scope: "global" | "workspace"; workspaceId?: string; authWorkspaceId?: string }) =>
+    refuseDedicatedSettingReset({ repo: f.repo, input, writePolicies });
+  await reset({ namespace: "core.ui", scope: "global" });
+  await assert.rejects(reset({ namespace: "ws.only", scope: "workspace", authWorkspaceId: WS }),
+    (error: unknown) => error instanceof ForbiddenError && error.message === "Workspace path only.");
+  await reset({ namespace: "ws.only", scope: "workspace", workspaceId: "ws-other", authWorkspaceId: WS });
+  await reset({ namespace: "ws.only", scope: "workspace" });
+  await reset({ namespace: "ws.only", scope: "global", workspaceId: WS });
+  await assert.rejects(reset({ namespace: "host.policy", scope: "global", workspaceId: WS }),
+    (error: unknown) => error instanceof ForbiddenError && error.message === "Use the host's dedicated path.");
+});
