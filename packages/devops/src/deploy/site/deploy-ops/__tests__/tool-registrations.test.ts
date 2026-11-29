@@ -219,3 +219,29 @@ test('a non-truncated write forwards headers and body without adding an absent s
     { headers: { 'content-type': 'application/json' }, body: '{"active":true}' });
   assert.deepEqual(result, { executed: true, status: 204, headers: {}, bodyText: '', bodyTruncated: false });
 });
+
+test('no confirmation surface means no secret card; a permitted live replacement names its source and confirms', async () => {
+  const ctx: ToolExecutionContext = { executionId: 'e', principal: { id: 'person' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+  const deps = {
+    removeDescription: 'Remove one.', replaceDescription: 'Replace one.',
+    notConfirmedResult: () => assert.fail('a permitted live replacement is confirmed'),
+    approvalToolHandler: (steps: Parameters<Parameters<typeof secretConfirm>[0]['deps']['approvalToolHandler']>[0]) => async (snapshot: ToolExecutionContext) => {
+      cards.push(steps.describe({ prepared: await steps.prepare() }).details ?? []);
+      return steps.run({ ctx: snapshot });
+    },
+  };
+  const cards: unknown[] = [];
+  const permits: string[] = [];
+  assert.equal(secretConfirm({ ctx, surfaces: undefined, options: undefined, permit: async () => assert.fail('no card, no permit'), deps }), undefined);
+  const confirm = secretConfirm({ ctx, surfaces: {} as ChatDeleteSurfaceDeps, options: undefined, permit: async permission => { permits.push(permission); }, deps });
+  if (!confirm) assert.fail('confirmation surface is installed');
+  const request = { action: 'overwrite', platform: 'cloud', target: 'docs', name: 'API_KEY', source: 'env API_KEY', appliesOn: 'immediately' } as const;
+  assert.deepEqual(await confirm({ ...request, comparison: 'unknown' }), { confirmed: true });
+  assert.deepEqual(await confirm({ ...request, comparison: 'different' }), { confirmed: true });
+  const fixed = [{ label: 'Count', value: '1' }, { label: 'Platform', value: 'cloud' }, { label: 'Target', value: 'docs' }, { label: 'Secret', value: 'API_KEY' }, { label: 'New value from', value: 'env API_KEY' }];
+  assert.deepEqual(cards, [
+    [...fixed, { label: 'Current value', value: 'could not be read to compare' }, { label: 'Takes effect', value: 'immediately' }],
+    [...fixed, { label: 'Current value', value: 'different from the new value' }, { label: 'Takes effect', value: 'immediately' }],
+  ]);
+  assert.deepEqual(permits, ['custom-credentials.write', 'custom-credentials.write']);
+});
