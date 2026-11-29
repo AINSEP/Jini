@@ -104,3 +104,14 @@ it('treats an empty prefix as global and a trailing slash as part of the mount s
     expect([response.status, await response.text()]).toEqual([503, 'maintenance']);
   }
 });
+
+describe('withServerMiddleware pathPrefix without a trailing slash', () => {
+  it('gates the prefix itself and its sub-paths, but not a sibling that merely shares its letters', async () => {
+    const routes: ServerRoute[] = [];
+    const deny: ServerMiddleware = () => new Response('denied', { status: 401 });
+    const gated = withServerMiddleware({ server: { route: (route: ServerRoute) => { routes.push(route); } }, middleware: [deny] }, { pathPrefix: '/api' });
+    for (const path of ['/api', '/api/users', '/apix']) gated.route({ method: 'GET', path, handler: text('open') });
+    const statuses = await Promise.all(routes.map(async (r) => (await r.handler({ request: new Request('http://l/'), params: {} })).status));
+    expect(statuses).toEqual([401, 401, 200]);
+  });
+});
