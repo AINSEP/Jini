@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { DummyDriver, Kysely, PostgresAdapter, PostgresIntrospector, PostgresQueryCompiler, type CompiledQuery, type RawBuilder } from "kysely";
 import { VaultError, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
-import { externalMcpAccessSnapshot, externalMcpVaultEnvelope } from "../index.js";
+import { externalMcpAccessSnapshot, externalMcpVaultEnvelope, externalMcpVaultRecord } from "../index.js";
 import { SqlExternalMcpServerRepo } from "../external-mcp-repo.js";
 import { toRow } from "../external-mcp-repo.writes.js";
 
@@ -253,4 +253,71 @@ it("refreshing OAuth retires the old envelope and releasing a lease changes only
     sql: 'update "servers" set "oauth_refresh_lease_until" = $1 where "workspace_id" = $2 and "server_id" = $3',
     parameters: [null, "ws", "server"],
   });
+});
+
+it("an absent row reads as null, refuses an access approval without writing, and upserts with nothing to unlink", async () => {
+  const key = { workspaceId: "ws", serverId: "server" };
+  const f = fixture({ exists: false });
+  expect(await f.repo.findByServerId(key)).toBeNull();
+  expect(await f.repo.updateAccessIfCurrent({ ...key, expected: externalMcpAccessSnapshot({ record: f.record }),
+    access: { enabled: false, allowedToolNames: "[]", writeAllowedToolNames: "[]" }, principalId: "actor", nowIso: "now" })).toBe(false);
+  expect(f.queries.some(query => query.sql.startsWith("update"))).toBe(false);
+  const vaultFind = vi.spyOn(f.vaultRepo, "find");
+  await f.repo.upsert(f.record);
+  expect(f.queries.filter(query => query.sql.startsWith("insert"))).toHaveLength(1);
+  expect(vaultFind).not.toHaveBeenCalled();
+  expect(f.vaultDeletes).toEqual([]);
+});
+
+it("an access approval over recorded grants compares each prior value by equality in the write", async () => {
+  const recorded = { allowed_tool_names: '["read"]', write_allowed_tool_names: '["read"]', write_grants_updated_by_principal_id: "actor-0",
+    write_grants_updated_at: "earlier", provisioned_by_plugin_id: "docs-plugin" };
+  const f = fixture({ joined: recorded }); f.setAffected(1n);
+  const current = (await f.repo.findByServerId({ workspaceId: "ws", serverId: "server" }))!;
+  expect(await f.repo.updateAccessIfCurrent({ workspaceId: "ws", serverId: "server", expected: externalMcpAccessSnapshot({ record: current }),
+    access: { enabled: true, allowedToolNames: '["read","write"]', writeAllowedToolNames: '["write"]' }, principalId: "actor", nowIso: "now" })).toBe(true);
+  const update = f.queries.find(query => query.sql.startsWith("update"))!;
+  const where = update.sql.split(" where ")[1]!;
+  for (const column of Object.keys(recorded)) expect(where).toMatch(new RegExp(`"${column}" = \\$\\d+`));
+  expect(where).not.toMatch(/ is null/);
+  expect(update.parameters.slice(-5)).toEqual(['["read"]', '["read"]', "actor-0", "earlier", "docs-plugin"]);
+});
+
+it("hydration reads a null enabled/default flag as off and accepts an already-parsed vault meta object", async () => {
+  const f = fixture({ pointers: { env_secret_id: "env-1", oauth_secret_id: null }, joined: { ...joinedEnv, enabled: null, env_is_default: null, env_meta: { source: "driver" } } });
+  const record = (await f.repo.findByServerId({ workspaceId: "ws", serverId: "server" }))!;
+  expect(record.enabled).toBe(false);
+  const vault = externalMcpVaultRecord({ sealed: record.sealedEnv!, identity: record, kind: "mcp-env", vaultErrors: { create: ({ code }) => new VaultError({ code }) } });
+  expect([vault.isDefault, vault.meta]).toEqual([false, { source: "driver" }]);
+});
+
+it("an editor write replacing recorded credentials compares both pointers by equality and retires the replaced envelopes", async () => {
+  const f = fixture({ pointers: { env_secret_id: "old-env", oauth_secret_id: "old-auth" } }); f.setAffected(1n);
+  const oldEnv = vaultRow("old-env", "mcp-env"); const oldAuth = vaultRow("old-auth", "mcp-auth"); const nextEnv = vaultRow("next-env", "mcp-env");
+  for (const old of [oldEnv, oldAuth]) await f.vaultRepo.put({ record: old, expectedRevision: null });
+  const replaces = { sealedEnv: externalMcpVaultEnvelope({ record: oldEnv }), sealedOAuth: externalMcpVaultEnvelope({ record: oldAuth }) };
+  expect(await f.repo.updateIfVersion({ record: { ...f.record, sealedEnv: externalMcpVaultEnvelope({ record: nextEnv }, { staged: true }) }, expectedVersion: 1, replaces })).toBe(true);
+  const update = f.queries.find(query => query.sql.startsWith("update"))!;
+  expect(update.sql.split(" where ")[1]).toMatch(/"env_secret_id" = \$\d+ and "oauth_secret_id" = \$\d+$/);
+  expect(update.parameters.slice(-2)).toEqual(["old-env", "old-auth"]);
+  expect(f.vaultDeletes.map(deleted => deleted.id)).toEqual(["old-env", "old-auth"]);
+  expect(await f.vaultRepo.find({ workspaceId: "ws", id: "next-env" })).toEqual({ ...nextEnv, revision: 1 });
+});
+
+it("editor and runtime writes refuse a moved credential or configuration before any statement or vault write", async () => {
+  const f = fixture({ pointers: { env_secret_id: null, oauth_secret_id: "old-auth" } }); f.setAffected(1n);
+  const oldAuth = vaultRow("old-auth", "mcp-auth");
+  await f.vaultRepo.put({ record: oldAuth, expectedRevision: null });
+  const none = { sealedEnv: null, sealedOAuth: null };
+  expect(await f.repo.updateIfVersion({ record: f.record, expectedVersion: 1, replaces: none })).toBe(false);
+  expect(await f.repo.updateIfVersion({ record: f.record, expectedVersion: 1, expectedCreatedAt: "other-stamp",
+    replaces: { ...none, sealedOAuth: externalMcpVaultEnvelope({ record: oldAuth }) } })).toBe(false);
+  const patch = { sealedOAuth: null, oauthStatus: "connected" as const, oauthExpiresAt: null, oauthRefreshLeaseUntil: null, oauthAadVersion: 1, updatedAt: "now" };
+  expect(await f.repo.updateOAuthRuntime({ key: f.record, expectedSealedOAuth: null, patch })).toBe(false);
+  for (const expectedConfig of [{ createdAt: "stamp", version: 2 }, { createdAt: "other-stamp", version: 1 }]) {
+    expect(await f.repo.updateOAuthRuntime({ key: f.record, expectedSealedOAuth: externalMcpVaultEnvelope({ record: oldAuth }), expectedConfig, patch })).toBe(false);
+  }
+  expect(f.queries.some(query => query.sql.startsWith("update"))).toBe(false);
+  expect(f.vaultDeletes).toEqual([]);
+  expect(await f.vaultRepo.find({ workspaceId: "ws", id: "old-auth" })).toEqual(oldAuth);
 });
