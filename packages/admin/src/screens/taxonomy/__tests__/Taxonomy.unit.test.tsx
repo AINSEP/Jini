@@ -407,3 +407,46 @@ it("selects a term row only for Enter or Space pressed on the row itself", async
   await user.keyboard(" ");
   expect(screen.getByRole("textbox", { name: "Rename" })).toHaveValue("Weather");
 });
+
+it("shows an unlisted parent by id, hides merge with no other term, and reports a refused rename", async () => {
+  const user = userEvent.setup();
+  const h = setup([taxonomy("topics", "Topics", true, [term("orphan", "Orphan", "gone")])]);
+  const rename = vi.fn(async (_target: { termId: string; newName: string }): Promise<never> => {
+    throw new AdminApiError({ message: "Name already taken", status: 409 });
+  });
+  h.port.renameTerm = rename;
+  render(<Taxonomy {...h.props} />);
+  await user.click(await screen.findByRole("button", { name: "Orphan" }));
+  expect(screen.getByRole("heading", { name: "Orphan" })).toBeVisible();
+  expect(screen.getByText("Parent").nextElementSibling).toHaveTextContent("gone");
+  expect(screen.queryByRole("heading", { name: "Merge into another term" })).toBeNull();
+  const input = screen.getByRole("textbox", { name: "Rename" });
+  await user.clear(input);
+  await user.type(input, "Stray");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const failure = await screen.findByText("Name already taken");
+  expect(failure).toHaveClass("jini-save-error");
+  expect(rename.mock.calls).toEqual([[{ termId: "orphan", newName: "Stray" }]]);
+  expect(screen.getByRole("heading", { name: "Orphan" })).toBeVisible();
+  expect(screen.queryByText("Renamed.")).toBeNull();
+});
+
+it("shows a refused merge plan inside the merge section and stays on the idle step", async () => {
+  const user = userEvent.setup();
+  const h = setup();
+  const plan = vi.fn(async (_target: { fromTermId: string; intoTermId: string }): Promise<never> => {
+    throw new AdminApiError({ message: "Plan store offline", status: 503 });
+  });
+  h.merge.planMergeTerm = plan;
+  render(<Taxonomy {...h.props} />);
+  await user.click(await screen.findByRole("button", { name: "Weather" }));
+  expect(screen.getByText("Parent").nextElementSibling).toHaveTextContent("—");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Merge into" }), screen.getByRole("option", { name: "Nature" }));
+  await user.click(screen.getByRole("button", { name: "Plan merge" }));
+  const section = screen.getByRole("heading", { name: "Merge into another term" }).parentElement;
+  if (!section) throw new Error("merge section not found");
+  expect(await within(section).findByText("Plan store offline")).toHaveClass("jini-save-error");
+  expect(within(section).getByRole("button", { name: "Plan merge" })).toBeEnabled();
+  expect(plan.mock.calls).toEqual([[{ fromTermId: "weather", intoTermId: "nature" }]]);
+  expect(screen.queryByRole("button", { name: "Confirm merge" })).toBeNull();
+});
