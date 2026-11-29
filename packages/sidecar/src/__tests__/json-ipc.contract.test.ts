@@ -422,6 +422,24 @@ describe("reporter mode (errors option)", () => {
     expect(host.sidecarLog.entries, "the sidecar's own logger adds no second incident").toEqual([]);
   });
 
+  it("traces go to the host logger only, with an error class moved to errorSummary", async () => {
+    process.env.JINI_JSON_IPC_TRACE = "1";
+    const host = reporterHost();
+    const socketPath = join(root, "report-trace.sock");
+    const server = await createJsonIpcServer({ handler: async () => 0, socketPath }, { errors: host.errors, logger: host.sidecarLog.logger });
+    try {
+      await rawExchange(socketPath, "{nope\n");
+    } finally {
+      await server.close();
+    }
+    const warns = host.sidecarLog.entries.filter((entry) => entry.level === "warn");
+    expect(warns.every((entry) => entry.message === "[jini sidecar] json ipc trace")).toBe(true);
+    const metaOf = (event: string) => warns.find((entry) => entry.meta?.event === event)?.meta;
+    expect(metaOf("server.connection")).toEqual({ event: "server.connection", socketPath, traceId: expect.any(String) });
+    expect(metaOf("server.frame_parse_failed")).toEqual({ event: "server.frame_parse_failed", ...base(socketPath), traceId: expect.any(String), errorSummary: "SyntaxError", frameBytes: 5 });
+    expect(traces, "reporter mode writes no raw trace line").toEqual([]);
+  });
+
   it("without errors the legacy reply keeps traceId as requestId and logs once", async () => {
     delete process.env.JINI_JSON_IPC_TRACE;
     const socketPath = join(root, "legacy.sock");
