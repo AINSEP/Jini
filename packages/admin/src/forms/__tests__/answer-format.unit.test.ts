@@ -214,6 +214,16 @@ describe('captured historical evidence',()=>{
     const answerColumns=formAnswerColumns({fields:[{id:'choice',label:'Changed question',type:'select',required:false,options:[{value:'a',label:'Changed meaning'}]}]});
     expect(formSubmissionRows({data:{choice:'a'},answerColumns,evidence})).toEqual([{key:'choice',label:'Original question',value:'Original answer',file:null}]);
   });
+
+  it('table cells read captured option meanings, and fall back to current descriptors for an uncaptured field', () => {
+    const evidence = { version: 1 as const, fields: [{ id: 'choice', label: 'Original question', type: 'select' as const, required: false, options: [{ value: 'a', label: 'Original answer' }] }], consent: [], schemaHash: 'a'.repeat(64), capturedAt: 'now', source: 'native' as const };
+    const [choice, added] = formAnswerColumns({ fields: [
+      { id: 'choice', label: 'Changed question', type: 'select', required: false, options: [{ value: 'a', label: 'Changed meaning' }] },
+      { id: 'added', label: 'Added later', type: 'select', required: false, options: [{ value: 'b', label: 'Current label' }] },
+    ] });
+    const row: AdminFormSubmission = { ...submission({ choice: 'a', added: 'b' }), evidence };
+    expect([choice!.cell(row), added!.cell(row)]).toEqual(['Original answer', 'Current label']);
+  });
 });
 
 it("does not interpret a bare datetime separator as an epoch date", () => {
