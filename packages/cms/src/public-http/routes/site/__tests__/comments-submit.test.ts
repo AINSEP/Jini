@@ -22,6 +22,9 @@ describe("commentFormReturnTo", () => {
     ["a backslash", "/\\evil.test"],
     ["a carriage return", "/a\rb"],
     ["a line feed", "/a\nb"],
+    // A tab passes the character filter but the URL parser strips it, turning "/\t/host" into the
+    // network-path "//host"; the parsed-origin check is what catches it.
+    ["a tab that the URL parser strips into a network-path", "/\t/evil.test/x"],
     ["a non-string", 42],
     ["undefined", undefined],
   ])("falls back to the site root for %s", (_label, value) => {
