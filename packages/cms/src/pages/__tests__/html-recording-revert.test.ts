@@ -145,6 +145,13 @@ it("does not capture a placeholder doc as the inverse of a page with missing raw
   expect(pageHtmlInverseOf({ row: { bodyFormat: "html", bodyHtml: null, bodyJson: {} } })).toBeNull();
 });
 
+it("captures a doc page's object body as its inverse and refuses a doc page whose body is not an object", () => {
+  expect(pageHtmlInverseOf({ row: { bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc", content: [] } } })).toEqual({ format: "doc", bodyJson: { type: "doc", content: [] } });
+  for (const bodyJson of [null, "doc", ["doc"]]) {
+    expect(pageHtmlInverseOf({ row: { bodyFormat: "doc", bodyHtml: "<p>x</p>", bodyJson } })).toBeNull();
+  }
+});
+
 it("indexes references from the restored HTML and reports an unreadable marker against that page", () => {
   const report = vi.fn();
   const refs = restoredEntryRefs({
