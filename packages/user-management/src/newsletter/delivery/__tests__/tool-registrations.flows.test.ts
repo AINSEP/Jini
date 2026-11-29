@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
-import { claimBatch, completeIfDrained, freezeAudience, resumeCampaign, sendTestCampaign } from "@jini-ai/user-management/newsletter/send-pipeline";
+import { claimBatch, completeIfDrained, freezeAudience, resumeCampaign, sendTestCampaign } from "../../send-pipeline.js";
 import { InMemoryNewsletterCampaignRepo, InMemoryNewsletterListRepo } from "../../repo.memory.js";
 import type { CampaignRecord, CampaignStatus } from "../../types.js";
 import {
@@ -12,9 +12,9 @@ import {
   type NewsletterDeliveryToolDeps,
 } from "../tool-registrations.js";
 
-// The unit imports the pipeline through its package specifier, so the mock names that specifier.
+// The unit imports the pipeline relatively (one module graph), so the mock names that same module.
 // Only the fan-out pipeline is replaced; scheduling, the launch gate and the handlers run for real.
-vi.mock("@jini-ai/user-management/newsletter/send-pipeline", () => ({
+vi.mock("../../send-pipeline.js", () => ({
   authorizeSend: vi.fn(async () => ({ campaign: { id: "camp", listId: "list", status: "sending" } })),
   resumeCampaign: vi.fn(async () => ({ campaign: { id: "camp", listId: "list", status: "sending" }, requeueFailed: false })),
   freezeAudience: vi.fn(async () => undefined), claimBatch: vi.fn(async () => undefined), completeIfDrained: vi.fn(async () => undefined),
