@@ -68,6 +68,7 @@
       "entries": {
         "./transports/http": "core",
         "./transports/ag-ui": "core",
+        "./server/ag-ui/resume": "core",
         "./browser/frontend-session-bridge": "core",
         "./react/components/RoutedA2uiSurfaceCard": "react",
         "./react/admin-execution/ai-agent-presentation": "react",
