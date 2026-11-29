@@ -45,6 +45,17 @@ describe('run-bound chat settings', () => {
       }
     }
   });
+  it('records an absent model, effort and inventory as null and empty, not as truncation', () => {
+    const { model: _model, effort: _effort, toolIds: _toolIds, servers: _servers, ...bare } = input;
+    const snapshot = createChatSettingsSnapshot(bare, {});
+    expect([snapshot.model, snapshot.effort, snapshot.toolIds, snapshot.servers, snapshot.truncated]).toEqual([null, null, [], [], false]);
+  });
+  it('names a remote server with neither host nor URL as an unknown address', () => {
+    const { toolIds: _toolIds, ...noTools } = input;
+    const snapshot = createChatSettingsSnapshot({ ...noTools, servers: [{ id: 'bare', transport: 'http' }] }, {});
+    expect(snapshot.toolIds).toEqual([]);
+    expect(snapshot.servers).toEqual([{ id: 'bare', host: 'unknown' }]);
+  });
   it('labels truncation of any launch scalar explicitly', () => {
     for (const fields of [{ agentId: 'x'.repeat(1000) }, { model: 'x'.repeat(1000) }, { effort: 'x'.repeat(1000) }]) {
       expect(createChatSettingsSnapshot({ ...input, ...fields }, {}).truncated).toBe(true);
