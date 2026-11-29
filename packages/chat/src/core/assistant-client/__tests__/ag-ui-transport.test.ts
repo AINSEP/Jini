@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { EventType, type RunAgentInput } from "@ag-ui/core";
-import { createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
+import { createAgUiApprovalRunClient, guardTerminalOutcome, createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
 import { createAssistantTransportClient } from "../transport.js";
 import { notices } from "../../run-events/__tests__/fixture.js";
 import { createAgUiToAgentTranslationState } from "../../ag-ui/event-reduction.js";
@@ -611,4 +611,99 @@ describe("AG-UI run edges: caller-driven failures, pre-start drops and Stop list
     expect(binding.cancelPendingRun).not.toHaveBeenCalled();
     expect(client.isAcceptedAgUiRun?.({ runId: "run-canon" })).toBe(false);
   });
+});
+
+describe("terminal outcomes at the AG-UI adapter", () => {
+  it("reports actionable copy when a run finishes without any reply", () => {
+    const { handlers: recorder } = setup();
+    const guarded = guardTerminalOutcome({ copy: { noReply: "The assistant did not reply. Send your message again." }, handlers: recorder, intentionalStop: () => false });
+    guarded.onDone([]);
+    expect(recorder.onError.mock.calls.map(([error]) => error.message)).toEqual(["The assistant did not reply. Send your message again."]);
+    expect(recorder.onDone.mock.calls.map(([events]) => events)).toEqual([[]]);
+  });
+
+  it("does not turn an intentional Stop into a missing-reply error", () => {
+    const { handlers: recorder } = setup();
+    const canceled = new AbortController();
+    const guarded = guardTerminalOutcome({ copy: { noReply: "The assistant did not reply. Send your message again." }, handlers: recorder, intentionalStop: () => canceled.signal.aborted });
+    canceled.abort();
+    guarded.onDone([]);
+    expect(recorder.onError).not.toHaveBeenCalled();
+    expect(recorder.onDone.mock.calls.map(([events]) => events)).toEqual([[]]);
+  });
+
+  it("accepts a canonical final reply even without a live event", () => {
+    const { handlers: recorder } = setup();
+    const final: Parameters<RunHandlers["onDone"]>[0] = [{ kind: "text", text: "Recovered from checkpoint." }];
+    guardTerminalOutcome({ copy: { noReply: "The assistant did not reply. Send your message again." }, handlers: recorder, intentionalStop: () => false }).onDone(final);
+    expect(recorder.onError).not.toHaveBeenCalled();
+    expect(recorder.onDone.mock.calls.map(([events]) => events)).toEqual([final]);
+  });
+
+  it("does not duplicate the first error or replace it with generic missing-reply copy", () => {
+    const { handlers: recorder } = setup();
+    const guarded = guardTerminalOutcome({ copy: { noReply: "The assistant did not reply. Send your message again." }, handlers: recorder, intentionalStop: () => false });
+    const first = new Error("Assistant connection expired.");
+    guarded.onError(first);
+    guarded.onError(new Error("Second copy from the same attempt."));
+    guarded.onDone([]);
+    expect(recorder.onError).toHaveBeenCalledExactlyOnceWith(first);
+    expect(recorder.onDone.mock.calls.map(([events]) => events)).toEqual([[]]);
+  });
+});
+
+it("Stop for one segment does not suppress another segment’s error", async () => {
+  const agents: ReturnType<typeof fakeAgent>[] = [];
+  let id = 0;
+  const client = createAgUiApprovalRunClient({ ports: {
+    endpoint: "/wire", runIdPrefix: "ag-", customEventNames: NAMES, mintId: () => String(++id),
+    createAgent: () => { const agent = fakeAgent(); agents.push(agent); return agent; },
+  }, copy: { noReply: "No reply", expired: "Expired", unsent: "Unsent" } });
+  const a = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
+  const b = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
+  const start = (conversationId: string, handlers: RunHandlers) =>
+    client.startAgUiRun({ input: { history, conversationId, signal: new AbortController().signal }, handlers });
+  const first = start("one", a);
+  const second = start("two", b);
+  agents[0]!.observer!.next({ type: "RUN_STARTED", threadId: "one", runId: "ag-1" });
+  // Stop can arrive before start's promise callbacks run.
+  const stopping = client.stopAgUiRun({ runId: "ag-1" });
+  agents[1]!.observer!.next({ type: "RUN_STARTED", threadId: "two", runId: "ag-2" });
+  agents[1]!.observer!.next({ type: "RUN_ERROR", message: "Only the second failed." });
+  agents[1]!.observer!.next({ type: "RUN_ERROR", message: "duplicate" });
+  agents[0]!.observer!.complete();
+  await Promise.all([first, second, stopping]);
+  expect(a.onError).not.toHaveBeenCalled();
+  expect(a.onDone).toHaveBeenCalledExactlyOnceWith([]);
+  expect(b.onError).toHaveBeenCalledExactlyOnceWith(new Error("Only the second failed."));
+  expect(b.onDone).toHaveBeenCalledExactlyOnceWith([]);
+});
+
+it("pre-start failure cleans up the relay without turning P26 into success", async () => {
+  const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
+  const cancelPendingRun = vi.fn(async () => {});
+  const controller = new AbortController();
+  const client = createAgUiApprovalRunClient({ ports: {
+    endpoint: "/wire", runIdPrefix: "ag-", customEventNames: NAMES, mintId: () => "id",
+    createAgent: () => ({ abortController: controller, abortRun: () => controller.abort(),
+      run: () => ({ subscribe: observer => {
+        observer.next({ type: "RUN_FINISHED", threadId: "thread", runId: "ag-id", outcome: { type: "interrupt",
+          interrupts: [{ id: "pause", reason: "confirmation", metadata: { exchangeId: "exchange" } }] } });
+        observer.complete();
+      } }),
+    }),
+    durableLocalCli: { prepareRunInput: ({ wire }) => wire, readAcceptedRun: () => undefined, followAcceptedRun: vi.fn(),
+      cancelAcceptedRun: async () => {}, cancelPendingRun },
+  }, copy: { noReply: "No reply", expired: "Expired", unsent: "Unsent" } });
+  const cancel = new AbortController();
+  const detached = new AbortController();
+  const start = client.startAgUiRun({ handlers, input: { history, conversationId: "thread", signal: detached.signal, cancelSignal: cancel.signal },
+    durable: { launch: { contextRef: {}, messageId: "msg", conversationId: "thread" }, bindRun: vi.fn() } });
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+  await expect(start).rejects.toThrow(/^The assistant stopped before replying\. Send your message again\.$/);
+  cancel.abort();
+  detached.abort();
+  expect(cancelPendingRun).not.toHaveBeenCalled();
+  expect(handlers.onDone).not.toHaveBeenCalled();
+  expect(handlers.onError).not.toHaveBeenCalled();
 });

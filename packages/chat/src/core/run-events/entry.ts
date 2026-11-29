@@ -416,8 +416,12 @@ export function parseFrame({ rawFrame }: { rawFrame: string }, _options: Record<
 
 
 /** Decode complete named frames; cancellation always releases its reader. Inherits shared framing costs. */
-export async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array> }, _options: Record<string, never> = {}): AsyncGenerator<{ event: string; data: string }> {
-  const reader = body.getReader();
+export async function* readSseFrames(
+  source: { body: ReadableStream<Uint8Array> } | { reader: ReadableStreamDefaultReader<Uint8Array> },
+  { includeCursor = false }: { includeCursor?: boolean } = {},
+): AsyncGenerator<{ event: string; data: string; cursor?: string | undefined }> {
+  const reader = 'body' in source ? source.body.getReader() : source.reader;
+  let cursor: string | undefined;
   let ended = false;
   async function* chunks(): AsyncGenerator<Uint8Array> {
     for (;;) {
@@ -429,7 +433,8 @@ export async function* readSseFrames({ body }: { body: ReadableStream<Uint8Array
   try {
     for await (const decoded of decodeSseFrames({ source: chunks() }, { flushFinalFrame: false })) {
       const frame = chatFrame(decoded);
-      if (frame) yield frame;
+      cursor = decoded.id ?? cursor;
+      if (frame) yield includeCursor ? { ...frame, cursor } : frame;
     }
   } finally {
     if (!ended) await reader.cancel().catch(() => undefined);
@@ -632,10 +637,10 @@ function endOutcome(raw: string | undefined, notices: RunNotices): RunFrameOutco
  * @complexity O(size of the frame).
  */
 /** Fold one named daemon frame into events, a failure and an optional terminal status. */
-export function translateRunFrame({ kind, raw, notices }: { kind: string; raw: string | undefined; notices: RunNotices }, { carry }: { carry?: RunFrameCarry } = {}): RunFrameOutcome {
+export function translateRunFrame({ kind, raw, notices }: { kind: string; raw: string | undefined; notices: RunNotices }, { carry, onAgentPayload }: { carry?: RunFrameCarry; onAgentPayload?: (payload: Record<string, unknown>) => void } = {}): RunFrameOutcome {
   switch (kind) {
     case "agent":
-      return { events: agentFrameEvents(raw) };
+      return { events: agentFrameEvents(raw, onAgentPayload) };
     // The agent CLI's own output. `stderr` is where a dying CLI says WHY it is dying.
     case "stdout":
     case "stderr":
@@ -649,10 +654,12 @@ export function translateRunFrame({ kind, raw, notices }: { kind: string; raw: s
   }
 }
 
-function agentFrameEvents(raw: string | undefined): AgentEvent[] {
+function agentFrameEvents(raw: string | undefined, onAgentPayload?: (payload: Record<string, unknown>) => void): AgentEvent[] {
   const payload = parseWirePayload(raw);
   const translated = typeof payload?.type === "string" ? translateRunAgentPayload({ payload: payload as RunAgentPayload }) : null;
-  return translated ? [translated] : [];
+  if (!translated || !payload) return [];
+  onAgentPayload?.(payload);
+  return [translated];
 }
 
 // Shown AND saved as a status line, not only reported: the error is live-only state, so without

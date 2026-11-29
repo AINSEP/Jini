@@ -281,3 +281,21 @@ describe('translateRunFrame — stdout/stderr chunks', () => {
     expect(openEchoChannels.size).toBe(0);
   });
 });
+
+it('opt-in cursor uses the complete record and preserves the old frame shape', async () => {
+  const bytes = new TextEncoder().encode('id: old\r\nid: été\r\nevent: agent\r\ndata: café\r\n\r\n: beat\r\n\r\nevent: ping\n\nevent: agent\ndata: inherited\n\nid:\n\ndata: reset\n\nid: next\ndata: next\n\n');
+  const collect = async (includeCursor: boolean) => {
+    const body = new ReadableStream<Uint8Array>({ start(c) {
+      for (let i = 0; i < 42; i++) c.enqueue(bytes.slice(i, i + 1));
+      c.enqueue(bytes.slice(42));
+      c.close();
+    } });
+    const frames = [];
+    for await (const frame of readSseFrames({ body }, { includeCursor })) frames.push(frame);
+    return frames;
+  };
+  const bare = [{ event: 'agent', data: 'café' }, { event: 'agent', data: 'inherited' },
+    { event: 'message', data: 'reset' }, { event: 'message', data: 'next' }];
+  expect(await collect(true)).toStrictEqual(bare.map((frame, i) => ({ ...frame, cursor: ['été', 'été', '', 'next'][i] })));
+  expect(await collect(false)).toStrictEqual(bare);
+});

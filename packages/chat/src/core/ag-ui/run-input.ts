@@ -126,3 +126,63 @@ export function resolveAgUiRunInput(
     messages,
   };
 }
+
+const LAUNCH_KEYS = ['attachmentIds', 'pluginRefIds', 'model', 'reasoning', 'pageContext', 'folders', 'agentPluginState'] as const;
+type LaunchKey = typeof LAUNCH_KEYS[number];
+
+export interface AgUiLaunchFields<PageContext> {
+  readonly attachmentIds?: readonly string[];
+  readonly pluginRefIds?: readonly string[];
+  readonly model?: string;
+  readonly reasoning?: string;
+  readonly pageContext?: PageContext | undefined;
+  readonly folders?: unknown;
+  readonly agentPluginState?: unknown;
+}
+
+/** Put only portable launch fields on the durable wire, without copying authority. */
+export function projectAgUiLaunchFields(
+  { contextRef }: { contextRef: Record<string, unknown> }, _optional: Record<string, never> = {},
+): Partial<Record<LaunchKey, unknown>> {
+  const fields: Partial<Record<LaunchKey, unknown>> = {};
+  for (const key of LAUNCH_KEYS) {
+    if (Object.hasOwn(contextRef, key) && contextRef[key] !== undefined) fields[key] = contextRef[key];
+  }
+  return fields;
+}
+
+function boundedString(value: unknown, max: number): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= max;
+}
+
+function readLaunchRefs(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const refs: string[] = [];
+  for (const ref of value) {
+    if (boundedString(ref, 512)) refs.push(ref);
+    if (refs.length === 32) break;
+  }
+  return refs.length ? refs : undefined;
+}
+
+/** Read and bound launch fields while leaving page-context admission to the host. */
+export function readAgUiLaunchFields<PageContext>(
+  { durable, readPageContext }: { durable: unknown; readPageContext: (required: { value: unknown }) => PageContext | undefined },
+  _optional: Record<string, never> = {},
+): AgUiLaunchFields<PageContext> {
+  if (typeof durable !== 'object' || durable === null) return {};
+  const { launch } = durable as { launch?: unknown };
+  if (typeof launch !== 'object' || launch === null) return {};
+  const raw = projectAgUiLaunchFields({ contextRef: launch as Record<string, unknown> });
+  const attachmentIds = readLaunchRefs(raw.attachmentIds);
+  const pluginRefIds = readLaunchRefs(raw.pluginRefIds);
+  return {
+    ...(attachmentIds ? { attachmentIds } : {}),
+    ...(pluginRefIds ? { pluginRefIds } : {}),
+    ...(boundedString(raw.model, 200) ? { model: raw.model } : {}),
+    ...(boundedString(raw.reasoning, 200) ? { reasoning: raw.reasoning } : {}),
+    pageContext: readPageContext({ value: raw.pageContext }),
+    folders: raw.folders,
+    agentPluginState: raw.agentPluginState,
+  };
+}
