@@ -128,6 +128,15 @@ describe('AgentExecutor.sendUserMessage — a message sent during a run reaches 
     await expect(harness.executor.sendUserMessage({ runId, text: 'too late' })).resolves.toBe('not-running');
   });
 
+  it('keeps a relayed message that names attachments out of tool-result claims', async () => {
+    const harness = createHarness(createDef({ streamFormat: 'json-event-stream', eventParser: 'codex', promptInputFormat: 'text', externalMcpInjection: 'env-passthrough' }), { bridge: true });
+    const runId = await startRun(harness, { userMcp: true });
+    await expect(harness.executor.sendUserMessage({ runId, id: 'with-file', text: 'see file', attachmentIds: ['attachment:one'] })).resolves.toBe('delivered');
+    expect(harness.executor.claimUserMessages({ runId, via: 'tool-result' })).toEqual([]);
+    harness.child.emit('close', 0, null);
+    await harness.lifecycle.waitForTerminal({ runId });
+  });
+
   it('writes screenshot pixels with the mid-run text in the same structured user message as an idle send', async () => {
     const harness = createHarness(createDef({}));
     const runId = await startRun(harness);
