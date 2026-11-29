@@ -101,3 +101,18 @@ it("does not delete a renewed share or count a ZIP another sweep already removed
   expect(markExpired).not.toHaveBeenCalled();
   expect(unlink).not.toHaveBeenCalled();
 });
+
+it("skips a share deleted after listing, and stops a sweep once the host aborts it", async () => {
+  const now = Date.parse("2026-03-01");
+  const rows = ["deleted", "first", "second"].map(shareId => ({ shareId, status: "revoked" as const })) as SiteShareRecord[];
+  const controller = new AbortController();
+  const unlinked: string[] = [];
+  const retention = createShareRetention({
+    registry: { list: async () => rows, get: async ({ shareId }) => (shareId === "deleted" ? null : rows.find(row => row.shareId === shareId) ?? null),
+      markExpired: async () => { throw new Error("Revoked rows do not need an expiry marker"); }, artifactPath: ({ shareId }) => shareId },
+    fs: { stat: async () => ({ size: 5 }), unlink: async file => { unlinked.push(file); if (file === "first") controller.abort(); } },
+    clock: { now: () => now }, signal: controller.signal, shareMutex: createShareMutex({}), isOwnShareFolder: () => false, reportError: () => {},
+  });
+  expect(await retention.sweep({ now })).toEqual({ removed: 1, freedBytes: 5 });
+  expect(unlinked).toEqual(["first"]);
+});
