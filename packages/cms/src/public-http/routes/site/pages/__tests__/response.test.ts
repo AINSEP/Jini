@@ -87,6 +87,14 @@ it.each([true, false])('uses the static-export cache policy only for a flagged r
   expect(staticExport).toHaveBeenCalledExactlyOnceWith({});
 });
 
+it("forces a live comments surface to private, no-store before the pre-consent policy sees it", () => {
+  const preConsentCacheControl = vi.fn(({ cacheControl }: { html: string; cacheControl: string }) => cacheControl);
+  const html = '<section data-comments-surface="post-1"></section>';
+  expect(publicPageCache({ html, cacheControl: "public, max-age=60", preConsentCacheControl, hasConsentGatedScripts: () => true }))
+    .toEqual({ cacheControl: "private, no-store", varyCookie: false });
+  expect(preConsentCacheControl).toHaveBeenCalledWith({ html, cacheControl: "private, no-store" });
+});
+
 it('adds plugin origins only to their directives in the existing report-only policy', () => {
   const header = 'Content-Security-Policy-Report-Only';
   const getHeader = vi.fn(() => "default-src 'self'; script-src 'self'; frame-src 'self'; connect-src 'self'");
