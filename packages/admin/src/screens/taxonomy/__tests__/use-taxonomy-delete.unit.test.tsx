@@ -115,6 +115,19 @@ describe("useTaxonomy delete term", () => {
     expect(hook.result.current.selectedTermId).toBe("c1");
     expect(hook.result.current.deleteTermBlocked).toBeNull();
   });
+
+  it("treats a non-Error rejection as a hard failure: no quiet re-read, selection kept", async () => {
+    const hook = await loaded({ override: { trashTerm: vi.fn(() => Promise.reject("offline")) } });
+    const reads = vi.mocked(hook.port.listTaxonomies).mock.calls.length;
+    act(() => { hook.result.current.setSelectedTermId("c1"); hook.result.current.requestDeleteTerm(pick(hook, "c1")); });
+    await act(async () => { await hook.result.current.confirmDeleteTerm(); });
+    expect(hook.result.current.pendingDeleteTerm).toBeNull();
+    expect(hook.result.current.selectedTermId).toBe("c1");
+    expect(hook.result.current.deleteTermBlocked).toBeNull();
+    expect(vi.mocked(hook.port.listTaxonomies).mock.calls.length).toBe(reads);
+    expect(termIds(hook)).toEqual(["c1", "c2", "g1"]);
+    expect(vi.mocked(hook.port.trashTerm).mock.calls).toEqual([[{ id: "c1" }]]);
+  });
 });
 
 describe("useTaxonomy delete taxonomy", () => {
