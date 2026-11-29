@@ -117,6 +117,28 @@ describe("AllSitesTab", () => {
     expect(screen.getByText("Your saved list choices could not be loaded: disk full. Changes apply until you reload.")).toHaveClass("jini-notice-error");
   });
 
+  it("shows the created notice without a token line when the create gave no tokens", () => {
+    const { container } = renderWithAdminKit(<AllSitesTab {...props({ createdName: "boreal", createdAdminLogin: null })} />);
+    const notice = container.querySelector(".jini-save-ok")!;
+    expect(notice.textContent).toBe("boreal was created. Start it to open its admin.");
+    expect([...notice.querySelectorAll("strong")].map((node) => node.textContent)).toEqual(["boreal"]);
+  });
+
+  it("offers Show in list for a hidden site the list view still draws", () => {
+    const toggleHidden = vi.fn();
+    const showAll: UseSitesListViewHook<Prefs, SitesListView> = ({ items, prefs }) => ({
+      visible: items, allCount: items.length, hiddenCount: prefs.hidden.length,
+      isPinned: () => false, togglePin: () => {}, isHidden: (id) => prefs.hidden.includes(id), toggleHidden,
+    });
+    renderWithAdminKit(<AllSitesTab {...props({ useSiteListViewHook: showAll, listPrefs: { prefs: { hidden: ["boreal"] }, ready: true, onPrefsChange: () => {}, loadError: null, saveError: null } })} />);
+    fireEvent.click(screen.getByRole("button", { name: "More actions for boreal" }));
+    expect(screen.queryByRole("menuitem", { name: "Hide from list" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in list" }));
+    expect(toggleHidden.mock.calls).toEqual([["boreal"]]);
+    fireEvent.click(screen.getByRole("button", { name: "More actions for atlas" }));
+    expect(screen.getByRole("menuitem", { name: "Hide from list" })).toBeInTheDocument();
+  });
+
   it("waits for the remembered list choices before drawing the grid", () => {
     renderWithAdminKit(<AllSitesTab {...props({ listPrefs: { prefs: { hidden: [] }, ready: false, onPrefsChange: () => {}, loadError: null, saveError: null } })} />);
     expect(screen.queryByRole("group", { name: "Sites" })).toBeNull();
