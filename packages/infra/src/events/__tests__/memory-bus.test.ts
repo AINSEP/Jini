@@ -17,6 +17,17 @@ test("unknown outbox updates leave the real pending row claimable and acknowledg
 });
 
 
+test("a repeated event id is an enqueue no-op that keeps the first envelope", async () => {
+  const outbox = new InMemoryOutbox();
+  const nowIso = "2026-02-21T00:00:00.000Z";
+  const first = { id: "evt-dup", name: "entry.published", workspaceId: "workspace-1", occurredAt: nowIso, payload: { value: 1 } };
+  await outbox.enqueue(first);
+  await outbox.enqueue({ ...first, payload: { value: 2 } });
+  assert.deepEqual(await outbox.claimPending({ batchSize: 5, nowIso }), [{
+    id: "evt-dup", event: first, status: "processing", attempts: 1, nextAttemptAt: nowIso, createdAt: nowIso,
+  }]);
+});
+
 test("subscribeAll delivers events of several different names to one handler", async () => {
   const bus = new InMemoryEventBus();
   const seen: string[] = [];
