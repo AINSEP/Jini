@@ -207,7 +207,7 @@ it('prefers the discovered refusal reason over generic guidance for a configured
 
 it('shows a configuration field\'s own help text and an empty value for an unset key, and stays inert without a change handler', () => {
   const hinted = { ...providers[1]!, fields: [{ key: 'endpoint', label: 'Public form endpoint', type: 'url' as const, helpText: 'Paste the endpoint from your vendor dashboard.' }] };
-  const p = props({ providers: [providers[0]!, hinted], provider: { id: 'formspree', config: {} }, onProviderChange: undefined });
+  const p = props({ providers: [providers[0]!, hinted], provider: { id: 'formspree', config: {} } });
   render(<FormEditorFieldsBody {...p} />);
   const endpoint = screen.getByLabelText('Public form endpoint') as HTMLInputElement;
   expect(endpoint.value).toBe('');
