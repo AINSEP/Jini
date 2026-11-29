@@ -57,6 +57,7 @@ describe.each(["sqlite", "postgres"] as const)("settings sql repo [%s]", (dialec
     assert.equal((await repo.findActiveDefinition({ namespace: "core.t", key: "k2", workspaceId: "ws-a" }))?.settingId, "scoped");
     assert.equal(await repo.findActiveDefinition({ namespace: "core.t", key: "k3", workspaceId: null }), null);
     assert.deepEqual((await repo.listActiveDefinitions({ workspaceId: null })).map((d) => d.settingId), ["platform"]);
+    assert.deepEqual((await repo.listActiveDefinitions({ workspaceId: "ws-a" })).map((d) => d.settingId), ["scoped"]);
   });
 
   test("two writes of one setting at one scope: the second wins and one row remains", async () => {
@@ -120,6 +121,13 @@ describe.each(["sqlite", "postgres"] as const)("settings sql repo [%s]", (dialec
     assert.deepEqual(await page(0, 2), [1, 2]);
     assert.equal(await repo.maxRevisionSeq(), 5);
     assert.deepEqual((await repo.listRevisions({ settingId: "s-1" })).map((r) => r.afterJson), [1, 2, 3, 4, 5]);
+  });
+
+  test("a revision's prior JSON round-trips and a cleared value stores no after-JSON", async () => {
+    const repo = await make();
+    await repo.appendRevision(revision({ op: "clear", beforeJson: { mode: "on", items: [1, "two"] }, afterJson: null }));
+    const [stored] = await repo.listRevisions({ settingId: "s-1" });
+    assert.deepEqual([stored?.op, stored?.beforeJson, stored?.afterJson], ["clear", { mode: "on", items: [1, "two"] }, null]);
   });
 
   test("a platform-wide revision (null workspace) reaches every workspace", async () => {
