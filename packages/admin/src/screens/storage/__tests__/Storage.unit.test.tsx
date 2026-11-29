@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import userEvent from "@testing-library/user-event";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createStorageClient, type RetentionPassResult, type StorageClient, type StorageReport } from "../api/storage-api.js";
@@ -204,4 +204,73 @@ it("never offers live cleanup for a stopped or all-failed preview and can retry 
   expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Clean" })).toBeNull();
   expect(cleanupStorage.mock.calls).toEqual([[{ dryRun: true }, {}], [{ dryRun: true }, {}]]);
+});
+
+describe("useWiredStorage", () => {
+  const kindLabels = { cache: "Cache", derived: "Derived", "old-copy": "Old copies" } as const;
+  function wired(client: StorageClient) {
+    const reportErrors = vi.fn(({ error }: { error: unknown }) => `reported: ${String(error)}`);
+    const hook = renderHook(() => useWiredStorage({
+      client, reportErrors, locale: "en", links: [{ label: "Media", href: "/media", categories: ["uploads"] }],
+      t: ({ key }) => key, categoryLabels: { uploads: "Uploads" }, kindLabels,
+    }));
+    return { reportErrors, ...hook };
+  }
+
+  it("reports a failed load as a notice on the ready phase and sizes a zero-byte category in bytes", async () => {
+    const failing = wired({ report: vi.fn().mockRejectedValue("disk unreadable"), cleanup: vi.fn() });
+    await waitFor(() => expect(failing.result.current.phase).toBe("ready"));
+    expect(failing.result.current.notice).toBe("reported: disk unreadable");
+    expect(failing.reportErrors).toHaveBeenCalledExactlyOnceWith({ error: "disk unreadable" });
+    failing.unmount();
+
+    const finished = { status: "completed", dryRun: false, startedAt: 1, finishedAt: Date.UTC(2026, 7, 1, 9, 5), policies: [] } as const;
+    const zero = wired({
+      report: async () => ({ categories: { uploads: { bytes: 0, knownBytes: 0, files: 2, class: "yours" } }, lastPass: finished }),
+      cleanup: vi.fn(),
+    });
+    await waitFor(() => expect(zero.result.current.classes.yours).toEqual([{ id: "uploads", label: "Uploads (Media)", bytes: "0 byte" }]));
+    expect(zero.result.current.lastAutomaticPass).toMatch(/^Aug 1, 2026, \d{1,2}:05\s[AP]M$/);
+    expect(zero.result.current.notice).toBeUndefined();
+  });
+
+  it("ignores confirm and clean outside their phases, sends only measured kinds without a grant, and keeps outcomes on failures", async () => {
+    const cleanupStorage = vi.fn<StorageClient["cleanup"]>()
+      .mockRejectedValueOnce("preview refused")
+      .mockResolvedValueOnce({
+        status: "completed", dryRun: true, startedAt: 1, finishedAt: 2,
+        policies: [
+          { id: "logs", kind: "old-copy", status: "measured", measurement: { bytes: 2048 } },
+          { id: "tmp", kind: "cache", status: "failed", message: "Busy" },
+        ],
+      })
+      .mockRejectedValueOnce("live refused");
+    const h = wired({ report: async () => report(), cleanup: cleanupStorage });
+    await waitFor(() => expect(h.result.current.phase).toBe("ready"));
+    act(() => h.result.current.confirm());
+    act(() => h.result.current.cleanup());
+    expect(h.result.current.phase).toBe("ready");
+    expect(cleanupStorage).not.toHaveBeenCalled();
+
+    act(() => h.result.current.dryRun());
+    await waitFor(() => expect(h.result.current.notice).toBe("reported: preview refused"));
+    expect(h.result.current.phase).toBe("ready");
+
+    act(() => h.result.current.dryRun());
+    await waitFor(() => expect(h.result.current.phase).toBe("outcomes"));
+    expect(h.result.current.outcomes).toEqual([
+      { id: "logs", label: "Old copies", outcome: "would free 2 kB" },
+      { id: "tmp", label: "Cache", outcome: "Could not clean: Busy" },
+    ]);
+    act(() => h.result.current.cleanup());
+    expect(h.result.current.phase).toBe("outcomes");
+    expect(cleanupStorage).toHaveBeenCalledTimes(2);
+    act(() => h.result.current.confirm());
+    expect(h.result.current.phase).toBe("confirm");
+    act(() => h.result.current.cleanup());
+    await waitFor(() => expect(h.result.current.notice).toBe("reported: live refused"));
+    expect(h.result.current.phase).toBe("outcomes");
+    expect(h.result.current.outcomes).toHaveLength(2);
+    expect(cleanupStorage.mock.calls).toStrictEqual([[{ dryRun: true }, {}], [{ dryRun: true }, {}], [{ dryRun: false, classes: ["old-copy"] }, {}]]);
+  });
 });
