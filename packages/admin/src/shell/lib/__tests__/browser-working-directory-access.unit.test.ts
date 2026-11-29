@@ -64,6 +64,14 @@ describe("createAccess().pickWorkingDirectory", () => {
     await expect(access!.pickWorkingDirectory()).resolves.toBeNull();
   });
 
+  it("rejects (it does not report a cancel) when the picker is gone by the time the operator picks", async () => {
+    window.showDirectoryPicker = async () => ({ name: "never-picked" }) as FileSystemDirectoryHandle;
+    const access = createAccess();
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+    // Mutation: resolve null for this case and the hook's error UI never learns the picker vanished.
+    await expect(access!.pickWorkingDirectory()).rejects.toThrow("working directory picker is unavailable");
+  });
+
   it("resolves the picked folder's name, and records it as the most recent directory", async () => {
     window.showDirectoryPicker = async () => ({ name: "my-real-project" }) as FileSystemDirectoryHandle;
     const access = createAccess();
