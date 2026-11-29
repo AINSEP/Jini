@@ -139,7 +139,7 @@ test("in-memory subscription and consent saves compare-and-set like the SQL adap
   await assert.rejects(subscriptions.save({ ...subscription, status: "expired", version: 4 }), MemberConflictError);
   assert.deepEqual(await subscriptions.findById({ workspaceId: WORKSPACE_ID, id: "s1" }), { ...subscription, status: "canceled", version: 2 });
 
-  const consents = new InMemoryMemberConsentRepo({});
+  const consents = new InMemoryMemberConsentRepo();
   const consent = { id: "c1", workspaceId: WORKSPACE_ID, memberId: "m1", purpose: "newsletter", status: "pending", evidence: { source: "form" },
     createdAt: "t0", updatedAt: "t0", version: 1 } as MemberConsentRecord;
   await consents.save(consent);
