@@ -223,6 +223,17 @@ it("PUT value sends a named user target through the other-user permission and wr
   } }]);
 });
 
+it("DELETE value sends a named user target through the other-user permission and clear port", async () => {
+  const { deps, calls } = writeDeps();
+  const auth = recordingAuthorize();
+  expect(await invoke(settingsClearRoute, { deps, authorize: auth.authorize, body: { namespace: "n", key: "k", scope: "user", principalId: "editor-2" } }))
+    .toEqual({ key: "n.k", scope: "user", value: null, revisionSeq: 8 });
+  expect(auth.calls).toEqual([{ permission: "settings.user.write", entityType: "setting-value" }]);
+  expect(calls).toEqual([{ method: "clear", input: {
+    namespace: "n", key: "k", scope: "user", workspaceId: "ws-1", principalId: "editor-2", callerPrincipalId: PRINCIPAL.id, authWorkspaceId: "ws-1",
+  } }]);
+});
+
 it("POST reset rejects a foreign workspace before authorization or reset", async () => {
   const { deps, calls } = writeDeps();
   const auth = recordingAuthorize();
