@@ -123,6 +123,12 @@ test("load: a row the host rule calls not live is a tombstone, and a row of the 
   assert.deepEqual([missing.document, missing.revision], [null, T0 * 1000 + 999]);
 });
 
+test("load: an id with no row at all is missing, never a document", async () => {
+  const [posts] = sources();
+  const absent = await posts.load({ siteId: "s", workspaceId: WS, documentId: "nope", occurredAtMs: T0 });
+  assert.deepEqual(absent, { key: { siteId: "s", workspaceId: WS, collection: "post", documentId: "nope" }, revision: T0 * 1000 + 999, document: null });
+});
+
 async function withPosts(rows: CmsSearchPostRow[], check: (kernel: ReturnType<typeof sqliteKernel<CmsSearchDatabase>>) => Promise<void>) {
   const db = new Database(":memory:");
   try {
