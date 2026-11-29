@@ -253,3 +253,9 @@ it("continues past a colon with no same-line message but preserves whitespace-on
   });
   expect(summarizeErrorMessage({ message: "Save failed\nError: across\u2028lines\nRangeError: disk full" }).summary).toBe("Save failed — disk full");
 });
+
+it("does not take an error name without a colon as the thrown error's line", () => {
+  expect(summarizeErrorMessage({ message: "Save failed\nTypeError raised while saving\nRangeError: disk full" })).toEqual({
+    scope: null, summary: "Save failed — disk full",
+  });
+});
