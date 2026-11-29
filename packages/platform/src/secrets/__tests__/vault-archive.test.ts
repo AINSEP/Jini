@@ -92,3 +92,16 @@ test("archive rejects an over-limit restore without preparing even the first ent
   await assert.rejects(prepareVaultArchiveRestore({ vault: target.vault, workspaceId: "recipient", entries }), { code: "invalid-record" });
   assert.deepEqual(await target.repo.list(target.scope), []);
 });
+
+test("archive capture refuses more than 2,000 rows in total across every query", async () => {
+  const source = fixture("source");
+  await source.vault.put(source.put);
+  const own = (await source.repo.find({ workspaceId: "source", id: "key" }))!;
+  const pages = [Array.from({ length: 2000 }, (_, index) => ({ ...own, id: `gone-${index}` })), [own]];
+  const queries: unknown[] = [];
+  const twice = [source.scope, { ...source.scope, ownerKey: "second" }];
+  await assert.rejects(captureVaultArchive({ vault: source.vault, queries: twice, repo: {
+    list: async query => { queries.push(query); return pages[queries.length - 1]!; },
+  } }), { code: "invalid-record" });
+  assert.deepEqual(queries, twice);
+}, 20000);
