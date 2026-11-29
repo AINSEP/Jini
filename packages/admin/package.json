@@ -1182,34 +1182,34 @@
   "types": "./dist/core/index.d.ts",
   "exports": {
     "./security/host/hooks/use-other-credentials.hooks": {
-      "types": "./src/security/host/hooks/use-other-credentials.hooks.ts",
-      "import": "./src/security/host/hooks/use-other-credentials.hooks.ts",
-      "default": "./src/security/host/hooks/use-other-credentials.hooks.ts"
+      "types": "./dist/security/host/hooks/use-other-credentials.hooks.d.ts",
+      "import": "./dist/security/host/hooks/use-other-credentials.hooks.js",
+      "default": "./dist/security/host/hooks/use-other-credentials.hooks.js"
     },
     "./screens/media/Media": {
-      "types": "./src/screens/media/Media.tsx",
-      "import": "./src/screens/media/Media.tsx",
-      "default": "./src/screens/media/Media.tsx"
+      "types": "./dist/screens/media/Media.d.ts",
+      "import": "./dist/screens/media/Media.js",
+      "default": "./dist/screens/media/Media.js"
     },
     "./screens/media/hooks/use-media.hooks": {
-      "types": "./src/screens/media/hooks/use-media.hooks.ts",
-      "import": "./src/screens/media/hooks/use-media.hooks.ts",
-      "default": "./src/screens/media/hooks/use-media.hooks.ts"
+      "types": "./dist/screens/media/hooks/use-media.hooks.d.ts",
+      "import": "./dist/screens/media/hooks/use-media.hooks.js",
+      "default": "./dist/screens/media/hooks/use-media.hooks.js"
     },
     "./screens/media/hooks/use-edit-media-panel.hooks": {
-      "types": "./src/screens/media/hooks/use-edit-media-panel.hooks.ts",
-      "import": "./src/screens/media/hooks/use-edit-media-panel.hooks.ts",
-      "default": "./src/screens/media/hooks/use-edit-media-panel.hooks.ts"
+      "types": "./dist/screens/media/hooks/use-edit-media-panel.hooks.d.ts",
+      "import": "./dist/screens/media/hooks/use-edit-media-panel.hooks.js",
+      "default": "./dist/screens/media/hooks/use-edit-media-panel.hooks.js"
     },
     "./posts/Posts": {
-      "types": "./src/posts/Posts.tsx",
-      "import": "./src/posts/Posts.tsx",
-      "default": "./src/posts/Posts.tsx"
+      "types": "./dist/posts/Posts.d.ts",
+      "import": "./dist/posts/Posts.js",
+      "default": "./dist/posts/Posts.js"
     },
     "./screens/providers/Providers": {
-      "types": "./src/screens/providers/Providers.tsx",
-      "import": "./src/screens/providers/Providers.tsx",
-      "default": "./src/screens/providers/Providers.tsx"
+      "types": "./dist/screens/providers/Providers.d.ts",
+      "import": "./dist/screens/providers/Providers.js",
+      "default": "./dist/screens/providers/Providers.js"
     },
     "./themes/default/admin.css": "./src/themes/default/admin.css",
     "./themes/default/chat.css": "./src/themes/default/chat.css",
@@ -1250,9 +1250,9 @@
       "default": "./dist/browser/shell-navigation.js"
     },
     "./core/settings-tabs": {
-      "types": "./src/core/settings-tabs.ts",
-      "import": "./src/core/settings-tabs.ts",
-      "default": "./src/core/settings-tabs.ts"
+      "types": "./dist/core/settings-tabs.d.ts",
+      "import": "./dist/core/settings-tabs.js",
+      "default": "./dist/core/settings-tabs.js"
     },
     "./core/module": {
       "types": "./dist/core/module/index.d.ts",
@@ -3507,9 +3507,9 @@
       "default": "./dist/screens/settings/settings-execution-i18n.js"
     },
     "./screens/settings/SettingsUi": {
-      "types": "./src/screens/settings/SettingsUi.tsx",
-      "import": "./src/screens/settings/SettingsUi.tsx",
-      "default": "./src/screens/settings/SettingsUi.tsx"
+      "types": "./dist/screens/settings/SettingsUi.d.ts",
+      "import": "./dist/screens/settings/SettingsUi.js",
+      "default": "./dist/screens/settings/SettingsUi.js"
     },
     "./screens/settings/SettingsUi.hooks": {
       "types": "./dist/screens/settings/SettingsUi.hooks.d.ts",
@@ -5112,74 +5112,74 @@
       "default": "./dist/shell/components/AssistantDock/assistant-dock-props.js"
     },
     "./pages/page-route-rules": {
-      "types": "./src/pages/page-route-rules.ts",
-      "import": "./src/pages/page-route-rules.ts",
-      "default": "./src/pages/page-route-rules.ts"
+      "types": "./dist/pages/page-route-rules.d.ts",
+      "import": "./dist/pages/page-route-rules.js",
+      "default": "./dist/pages/page-route-rules.js"
     },
     "./pages/PageEditorPreview": {
-      "types": "./src/pages/PageEditorPreview.tsx",
-      "import": "./src/pages/PageEditorPreview.tsx",
-      "default": "./src/pages/PageEditorPreview.tsx"
+      "types": "./dist/pages/PageEditorPreview.d.ts",
+      "import": "./dist/pages/PageEditorPreview.js",
+      "default": "./dist/pages/PageEditorPreview.js"
     },
     "./posts/hooks/use-posts.hooks": {
-      "types": "./src/posts/hooks/use-posts.hooks.ts",
-      "import": "./src/posts/hooks/use-posts.hooks.ts",
-      "default": "./src/posts/hooks/use-posts.hooks.ts"
+      "types": "./dist/posts/hooks/use-posts.hooks.d.ts",
+      "import": "./dist/posts/hooks/use-posts.hooks.js",
+      "default": "./dist/posts/hooks/use-posts.hooks.js"
     },
     "./screens/storage/storage-screen-bindings": {
-      "types": "./src/screens/storage/storage-screen-bindings.tsx",
-      "import": "./src/screens/storage/storage-screen-bindings.tsx",
-      "default": "./src/screens/storage/storage-screen-bindings.tsx"
+      "types": "./dist/screens/storage/storage-screen-bindings.d.ts",
+      "import": "./dist/screens/storage/storage-screen-bindings.js",
+      "default": "./dist/screens/storage/storage-screen-bindings.js"
     },
     "./security/host/AccessTokensTab.hooks": {
-      "types": "./src/security/host/AccessTokensTab.hooks.ts",
-      "import": "./src/security/host/AccessTokensTab.hooks.ts",
-      "default": "./src/security/host/AccessTokensTab.hooks.ts"
+      "types": "./dist/security/host/AccessTokensTab.hooks.d.ts",
+      "import": "./dist/security/host/AccessTokensTab.hooks.js",
+      "default": "./dist/security/host/AccessTokensTab.hooks.js"
     },
     "./pages/PageEditor": {
-      "types": "./src/pages/PageEditor.tsx",
-      "import": "./src/pages/PageEditor.tsx",
-      "default": "./src/pages/PageEditor.tsx"
+      "types": "./dist/pages/PageEditor.d.ts",
+      "import": "./dist/pages/PageEditor.js",
+      "default": "./dist/pages/PageEditor.js"
     },
     "./pages/hooks/use-page-editor.hooks": {
-      "types": "./src/pages/hooks/use-page-editor.hooks.ts",
-      "import": "./src/pages/hooks/use-page-editor.hooks.ts",
-      "default": "./src/pages/hooks/use-page-editor.hooks.ts"
+      "types": "./dist/pages/hooks/use-page-editor.hooks.d.ts",
+      "import": "./dist/pages/hooks/use-page-editor.hooks.js",
+      "default": "./dist/pages/hooks/use-page-editor.hooks.js"
     },
     "./security/host/AccessTokensTab": {
-      "types": "./src/security/host/AccessTokensTab.tsx",
-      "import": "./src/security/host/AccessTokensTab.tsx",
-      "default": "./src/security/host/AccessTokensTab.tsx"
+      "types": "./dist/security/host/AccessTokensTab.d.ts",
+      "import": "./dist/security/host/AccessTokensTab.js",
+      "default": "./dist/security/host/AccessTokensTab.js"
     },
     "./security/host/hooks/use-access-tokens.hooks": {
-      "types": "./src/security/host/hooks/use-access-tokens.hooks.ts",
-      "import": "./src/security/host/hooks/use-access-tokens.hooks.ts",
-      "default": "./src/security/host/hooks/use-access-tokens.hooks.ts"
+      "types": "./dist/security/host/hooks/use-access-tokens.hooks.d.ts",
+      "import": "./dist/security/host/hooks/use-access-tokens.hooks.js",
+      "default": "./dist/security/host/hooks/use-access-tokens.hooks.js"
     },
     "./shell/components/AssistantDock/AssistantDock": {
-      "types": "./src/shell/components/AssistantDock/AssistantDock.tsx",
-      "import": "./src/shell/components/AssistantDock/AssistantDock.tsx",
-      "default": "./src/shell/components/AssistantDock/AssistantDock.tsx"
+      "types": "./dist/shell/components/AssistantDock/AssistantDock.d.ts",
+      "import": "./dist/shell/components/AssistantDock/AssistantDock.js",
+      "default": "./dist/shell/components/AssistantDock/AssistantDock.js"
     },
     "./shell/components/AssistantDock/AssistantDock.state.hooks": {
-      "types": "./src/shell/components/AssistantDock/AssistantDock.state.hooks.ts",
-      "import": "./src/shell/components/AssistantDock/AssistantDock.state.hooks.ts",
-      "default": "./src/shell/components/AssistantDock/AssistantDock.state.hooks.ts"
+      "types": "./dist/shell/components/AssistantDock/AssistantDock.state.hooks.d.ts",
+      "import": "./dist/shell/components/AssistantDock/AssistantDock.state.hooks.js",
+      "default": "./dist/shell/components/AssistantDock/AssistantDock.state.hooks.js"
     },
     "./shell/components/AssistantDock/DockChatPane": {
-      "types": "./src/shell/components/AssistantDock/DockChatPane.tsx",
-      "import": "./src/shell/components/AssistantDock/DockChatPane.tsx",
-      "default": "./src/shell/components/AssistantDock/DockChatPane.tsx"
+      "types": "./dist/shell/components/AssistantDock/DockChatPane.d.ts",
+      "import": "./dist/shell/components/AssistantDock/DockChatPane.js",
+      "default": "./dist/shell/components/AssistantDock/DockChatPane.js"
     },
     "./screens/plugins/AgentPlugins": {
-      "types": "./src/screens/plugins/AgentPlugins.tsx",
-      "import": "./src/screens/plugins/AgentPlugins.tsx",
-      "default": "./src/screens/plugins/AgentPlugins.tsx"
+      "types": "./dist/screens/plugins/AgentPlugins.d.ts",
+      "import": "./dist/screens/plugins/AgentPlugins.js",
+      "default": "./dist/screens/plugins/AgentPlugins.js"
     },
     "./screens/plugins/Plugins": {
-      "types": "./src/screens/plugins/Plugins.tsx",
-      "import": "./src/screens/plugins/Plugins.tsx",
-      "default": "./src/screens/plugins/Plugins.tsx"
+      "types": "./dist/screens/plugins/Plugins.d.ts",
+      "import": "./dist/screens/plugins/Plugins.js",
+      "default": "./dist/screens/plugins/Plugins.js"
     }
   },
   "files": [
