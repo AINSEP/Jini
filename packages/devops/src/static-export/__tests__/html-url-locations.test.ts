@@ -19,6 +19,10 @@ it('marks canonical and feed discovery references so portable copies preserve th
   const body = '<link rel="canonical" href="https://site.test/about"><link rel="alternate" type="application/rss+xml" href="https://site.test/feed.xml"><a href="https://site.test/about">About</a>';
   const locations = exportUrlLocations({ body, contentType: 'text/html' });
   expect(locations.map(location => location.identity === true)).toEqual([true, true, false]);
+  // An Atom feed is identity too; another alternate type and a rel-less link are relocatable.
+  const more = '<link rel="alternate" type="application/atom+xml" href="https://site.test/atom.xml"><link rel="alternate" type="text/html" href="https://site.test/fr/"><link href="https://site.test/style.css">';
+  expect(exportUrlLocations({ body: more, contentType: 'text/html' }).map(location => [more.slice(location.start, location.end), location.identity === true]))
+    .toEqual([['https://site.test/atom.xml', true], ['https://site.test/fr/', false], ['https://site.test/style.css', false]]);
 });
 
 it('locates namespaced sitemap URLs and valid JSON link values without capturing prose', () => {
