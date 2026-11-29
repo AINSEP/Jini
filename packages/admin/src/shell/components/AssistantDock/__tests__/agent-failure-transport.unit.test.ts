@@ -178,3 +178,8 @@ it("uses literal case-insensitive hint alternatives, ignores empty patterns and 
   expect(suggestedFailureAgent({ hint: wanted, agents: [unrelated, available] })).toBe(available);
   expect(suggestedFailureAgent({ hint: empty, agents: [available] })).toBeUndefined();
 });
+
+it("reports no failure for a run that has not recorded any events yet", () => {
+  // `events` is undefined until the transcript has loaded; that is "nothing failed", not a crash.
+  expect(extractAgentFailure({ events: undefined, agentId: "cli" })).toBeNull();
+});
