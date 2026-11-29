@@ -215,7 +215,9 @@ function createRecoveryRestoreRun<D extends RecoveryToolDeps>(routeDeps: D, host
         // `Result<unknown>` admits a value with no token; refuse before taking the operation lock.
         const confirmedValue = { value: confirmed.value };
         const confirmationToken = isRecord(confirmedValue) ? confirmedValue.value.confirmationToken : undefined;
-        if (typeof confirmationToken !== "string" || confirmationToken === "") throw new Error("restore confirmation returned no confirmation token");
+        if (typeof confirmationToken !== "string" || confirmationToken === "") {
+          throw new Error("RESTORE_CONFIRM_MALFORMED: the confirmation step returned no confirmation token, so nothing was restored.");
+        }
 
         const executed = await executeRestore({
           deps: {

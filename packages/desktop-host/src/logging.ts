@@ -43,7 +43,7 @@ function serializeMessage({ level, message }: { level: LogLevel; message: string
     // re-serialized here: this fallback must not throw.
     return `${JSON.stringify({
       level,
-      message: typeof message === 'string' ? message : '[unserializable message]',
+      message: typeof message === 'string' ? message : 'Log message could not be serialized',
       timestamp,
       meta: { serializationError: describeErrorForLog({ err: error }) },
     })}\n`;
