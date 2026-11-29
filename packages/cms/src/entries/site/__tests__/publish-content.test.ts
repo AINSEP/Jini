@@ -17,7 +17,7 @@ async function fixture() {
   await contentTypes.save({ workspaceId: "site", key: "recipe", label: "Recipes", fields: [], status: "active", version: 1, tombstonedAt: null });
   const save = vi.spyOn(entries, "save");
   const authorize = vi.fn(async (_input: { permission: string }) => ({ allowed: true, reason: "grant" }));
-  const terms = { entryTerms: { listForContent: async () => [] }, terms: { findAnyById: vi.fn(async () => null) } };
+  const terms = { entryTerms: { listForContent: vi.fn(async (_input: { contentType: string; contentId: string }): Promise<{ termId: string }[]> => []) }, terms: { findAnyById: vi.fn(async () => null) } };
   const ports = { entries: Object.assign(entries, {
     findAnyById: async (input: { workspaceId: string; id: string }) => { const found = await entries.findById(input); return found && { ...found, deletedAt: null }; },
     findAnyBySlug: vi.fn(async () => null),
@@ -79,4 +79,18 @@ test("imports collection state through the entry service into the receiving work
     fieldsJson: { ext: { site: {} } }, bodyJson: null, publishedAt: null, version: 1,
   });
   expect(await f.entries.findById({ workspaceId: "sending-site", id: "entry" })).toBeNull();
+});
+
+test("packs an entry's sorted term ids, inspects a missing id as absent and references the entry's collection", async () => {
+  const f = await fixture();
+  await f.entries.save(row);
+  const listForContent = f.terms.entryTerms.listForContent;
+  listForContent.mockResolvedValue([{ termId: "tag-b" }, { termId: "cat-a" }]);
+  const packed = [];
+  for await (const item of f.handler.pack()) packed.push(item);
+  expect(packed.map(item => item.state.termIds)).toEqual([["cat-a", "tag-b"]]);
+  expect(listForContent).toHaveBeenCalledWith({ contentType: "recipe", contentId: "entry" });
+  expect(await f.handler.inspect({ id: "no-such-entry" })).toBeNull();
+  expect(await f.handler.inspect({ id: "entry" })).toMatchObject({ version: 1 });
+  expect(f.handler.references?.({ entity })).toEqual([{ entityType: "content-type", key: "recipe" }]);
 });
