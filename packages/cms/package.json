@@ -5602,83 +5602,103 @@
     },
     "./publish/content/tool-registrations": {
       "types": "./dist/publish/content/tool-registrations.d.ts",
-      "import": "./dist/publish/content/tool-registrations.js"
+      "import": "./dist/publish/content/tool-registrations.js",
+      "default": "./dist/publish/content/tool-registrations.js"
     },
     "./posts/post-create": {
       "types": "./dist/posts/post-create.d.ts",
-      "import": "./dist/posts/post-create.js"
+      "import": "./dist/posts/post-create.js",
+      "default": "./dist/posts/post-create.js"
     },
     "./posts/post-update": {
       "types": "./dist/posts/post-update.d.ts",
-      "import": "./dist/posts/post-update.js"
+      "import": "./dist/posts/post-update.js",
+      "default": "./dist/posts/post-update.js"
     },
     "./posts/post-retire": {
       "types": "./dist/posts/post-retire.d.ts",
-      "import": "./dist/posts/post-retire.js"
+      "import": "./dist/posts/post-retire.js",
+      "default": "./dist/posts/post-retire.js"
     },
     "./posts/post-trash": {
       "types": "./dist/posts/post-trash.d.ts",
-      "import": "./dist/posts/post-trash.js"
+      "import": "./dist/posts/post-trash.js",
+      "default": "./dist/posts/post-trash.js"
     },
     "./posts/reverters": {
       "types": "./dist/posts/reverters.d.ts",
-      "import": "./dist/posts/reverters.js"
+      "import": "./dist/posts/reverters.js",
+      "default": "./dist/posts/reverters.js"
     },
     "./posts/sql/revision-refs": {
       "types": "./dist/posts/sql/revision-refs.d.ts",
-      "import": "./dist/posts/sql/revision-refs.js"
+      "import": "./dist/posts/sql/revision-refs.js",
+      "default": "./dist/posts/sql/revision-refs.js"
     },
     "./posts/sql/revision-thinning": {
       "types": "./dist/posts/sql/revision-thinning.d.ts",
-      "import": "./dist/posts/sql/revision-thinning.js"
+      "import": "./dist/posts/sql/revision-thinning.js",
+      "default": "./dist/posts/sql/revision-thinning.js"
     },
     "./posts/post-tool-delete": {
       "types": "./dist/posts/post-tool-delete.d.ts",
-      "import": "./dist/posts/post-tool-delete.js"
+      "import": "./dist/posts/post-tool-delete.js",
+      "default": "./dist/posts/post-tool-delete.js"
     },
     "./posts/post-tool-deps": {
       "types": "./dist/posts/post-tool-deps.d.ts",
-      "import": "./dist/posts/post-tool-deps.js"
+      "import": "./dist/posts/post-tool-deps.js",
+      "default": "./dist/posts/post-tool-deps.js"
     },
     "./posts/post-tool-duplicate": {
       "types": "./dist/posts/post-tool-duplicate.d.ts",
-      "import": "./dist/posts/post-tool-duplicate.js"
+      "import": "./dist/posts/post-tool-duplicate.js",
+      "default": "./dist/posts/post-tool-duplicate.js"
     },
     "./posts/post-tool-input": {
       "types": "./dist/posts/post-tool-input.d.ts",
-      "import": "./dist/posts/post-tool-input.js"
+      "import": "./dist/posts/post-tool-input.js",
+      "default": "./dist/posts/post-tool-input.js"
     },
     "./posts/post-tool-list": {
       "types": "./dist/posts/post-tool-list.d.ts",
-      "import": "./dist/posts/post-tool-list.js"
+      "import": "./dist/posts/post-tool-list.js",
+      "default": "./dist/posts/post-tool-list.js"
     },
     "./posts/post-tool-policy": {
       "types": "./dist/posts/post-tool-policy.d.ts",
-      "import": "./dist/posts/post-tool-policy.js"
+      "import": "./dist/posts/post-tool-policy.js",
+      "default": "./dist/posts/post-tool-policy.js"
     },
     "./posts/post-tool-update": {
       "types": "./dist/posts/post-tool-update.d.ts",
-      "import": "./dist/posts/post-tool-update.js"
+      "import": "./dist/posts/post-tool-update.js",
+      "default": "./dist/posts/post-tool-update.js"
     },
     "./posts/preview-tool": {
       "types": "./dist/posts/preview-tool.d.ts",
-      "import": "./dist/posts/preview-tool.js"
+      "import": "./dist/posts/preview-tool.js",
+      "default": "./dist/posts/preview-tool.js"
     },
     "./posts/publish-content": {
       "types": "./dist/posts/publish-content.d.ts",
-      "import": "./dist/posts/publish-content.js"
+      "import": "./dist/posts/publish-content.js",
+      "default": "./dist/posts/publish-content.js"
     },
     "./posts/tool-registrations": {
       "types": "./dist/posts/tool-registrations.d.ts",
-      "import": "./dist/posts/tool-registrations.js"
+      "import": "./dist/posts/tool-registrations.js",
+      "default": "./dist/posts/tool-registrations.js"
     },
     "./media/site-generation/generation-credentials": {
       "types": "./dist/media/site-generation/generation-credentials.d.ts",
-      "import": "./dist/media/site-generation/generation-credentials.js"
+      "import": "./dist/media/site-generation/generation-credentials.js",
+      "default": "./dist/media/site-generation/generation-credentials.js"
     },
     "./site/keep-off-content-store": {
       "types": "./dist/site/keep-off-content-store.d.ts",
-      "import": "./dist/site/keep-off-content-store.js"
+      "import": "./dist/site/keep-off-content-store.js",
+      "default": "./dist/site/keep-off-content-store.js"
     },
     "./public-http/routes/site/pages/render-context/media-metadata": {
       "types": "./dist/public-http/routes/site/pages/render-context/media-metadata.d.ts",
