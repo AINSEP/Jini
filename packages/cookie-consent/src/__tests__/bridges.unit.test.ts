@@ -81,3 +81,18 @@ test('refuses a malformed bridge without remounting its valid neighbour', () => 
     expect(builtin).not.toHaveBeenCalled();
   } finally { temporary(); unregister(); }
 });
+
+test('an imported bridge removed before its module loads is never mounted', async () => {
+  const mounted = vi.fn();
+  document.addEventListener('jini:test-lazy-mounted', mounted);
+  const src = 'data:text/javascript,' + encodeURIComponent('export default { mount() { document.dispatchEvent(new CustomEvent("jini:test-lazy-mounted")); } }');
+  const { api } = bridgePage([]);
+  const removeLate = api.plugins.registerPlugin({ id: 'removed-before-load', kind: BRIDGE_KIND, src });
+  removeLate();
+  // Same module URL: by the time the witness mounts, the removed bridge's import has settled too.
+  api.plugins.registerPlugin({ id: 'witness', kind: BRIDGE_KIND, src });
+  await vi.waitFor(() => expect(mounted).toHaveBeenCalled());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(mounted).toHaveBeenCalledOnce();
+  document.removeEventListener('jini:test-lazy-mounted', mounted);
+});
