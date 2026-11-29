@@ -3,7 +3,7 @@ import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { createToolGapCollector, decodeToolGapEntry } from '../core/tool-gaps.js';
 import type { RunLifecycle, Unsubscribe } from '../run-lifecycle.js';
 import type { ConversationStorePort } from './conversation-store.js';
-import { AssistantHostError, type AssistantHostRequired, type Pad } from './ports.js';
+import { assistantHostError, type AssistantHostRequired, type Pad } from './ports.js';
 
 type Identity = AssistantHostRequired<unknown, unknown, unknown>['identity'];
 type GapStore = Pick<ConversationStorePort<unknown>, 'appendToolGap' | 'listToolGaps'>;
@@ -65,7 +65,7 @@ export function createRunAudit(
         },
       });
       if (result.kind !== 'ok') {
-        throw new AssistantHostError({ code: 'audit-subscription', message: `Tool-gap subscription refused (${result.kind}).` });
+        throw assistantHostError({ message: `Tool-gap subscription refused (${result.kind}).` });
       }
       if (stopped) result.unsubscribe();
       else unsubscribe = result.unsubscribe;

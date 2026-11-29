@@ -103,12 +103,7 @@ export interface AssistantHost<Scope> {
   close(required: Pad, optional?: Pad): Promise<void>;
 }
 
-export class AssistantHostError extends Error {
-  readonly code: 'closed' | 'bridge-url' | 'audit-subscription' | 'turn-start';
-
-  constructor({ code, message }: { code: AssistantHostError['code']; message: string }, _optional: Pad = {}) {
-    super(message);
-    this.name = 'AssistantHostError';
-    this.code = code;
-  }
+/** Host failures are plain `Error`s named `AssistantHostError`; the message is safe to show. */
+export function assistantHostError({ message }: { message: string }, _optional: Pad = {}): Error {
+  return Object.assign(new Error(message), { name: 'AssistantHostError' });
 }

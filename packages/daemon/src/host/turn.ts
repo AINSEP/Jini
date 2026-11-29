@@ -3,7 +3,7 @@ import { isTerminalRunState } from '@jini-ai/protocol';
 import type { AgentExecutor } from '../agent-executor.js';
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
-import { AssistantHostError, type AssistantHostRequired, type ApprovedAttachments, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
+import { assistantHostError, type AssistantHostRequired, type ApprovedAttachments, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
 import { createRunAudit, type RunAudit } from './tool-gaps.js';
 
 export interface HostRun<Scope> {
@@ -30,7 +30,7 @@ type TurnDependencies<Scope, Signals, Message> = {
 };
 
 function assertOpen({ accepting }: { accepting: boolean }, _optional: Pad = {}): void {
-  if (!accepting) throw new AssistantHostError({ code: 'closed', message: 'The assistant host is closed.' });
+  if (!accepting) throw assistantHostError({ message: 'The assistant host is closed.' });
 }
 
 async function preflight<Scope, Signals, Message>(
@@ -165,7 +165,7 @@ export function bindStartTurn<Scope, Signals, Message>(
       assertOpen(state);
       const message = required.diagnostics.startFailureMessage;
       await recoverStart({ state, run, reporter, message, error });
-      throw new AssistantHostError({ code: 'turn-start', message });
+      throw assistantHostError({ message });
     }
     assertOpen(state);
     run.visible = true;

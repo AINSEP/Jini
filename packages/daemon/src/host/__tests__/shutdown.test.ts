@@ -51,7 +51,7 @@ it('cancels and revokes a live run, drains its audit, and closes one listener ac
   const closing = host.close({});
   expect(host.close({})).toBe(closing);
   expect(auth({ authorization })).toMatchObject({ allowed: false, status: 401 });
-  await expect(host.startTurn({ agentId: 'agent-a', prompt: 'too late' })).rejects.toThrow(/closed/);
+  await expect(host.startTurn({ agentId: 'agent-a', prompt: 'too late' })).rejects.toMatchObject({ name: 'AssistantHostError', message: 'The assistant host is closed.' });
   await cancellation.promise;
   expect((await host.lifecycle.waitForTerminal({ runId })).state).toBe('cancelled');
   expect(f.appendToolGap).toHaveBeenCalledTimes(1);

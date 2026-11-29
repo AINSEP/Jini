@@ -113,7 +113,7 @@ it('terminalizes a created run when audit subscription fails, without dispatch o
   const run = vi.fn(async () => {});
   const make = stubExecutor(run);
   const host = await boot(f.required, { makeAgentExecutor: make });
-  await expect(host.startTurn(turn, { scope: { name: 'Alpha' } })).rejects.toThrow('The assistant could not start this turn.');
+  await expect(host.startTurn(turn, { scope: { name: 'Alpha' } })).rejects.toMatchObject({ name: 'AssistantHostError', message: 'The assistant could not start this turn.' });
   const [runId] = await f.eventLog.listRunIds({});
   expect(runId).toBeTypeOf('string');
   expect((await host.lifecycle.get({ runId: runId! }))?.state).toBe('failed');

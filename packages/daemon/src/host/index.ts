@@ -9,7 +9,6 @@ import { registerToolGapList } from './tool-gaps.js';
 import { bindStartTurn, type TurnState } from './turn.js';
 
 export type { ConversationStorePort, ConversationSummary } from './conversation-store.js';
-export { AssistantHostError } from './ports.js';
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
 
 function bindExecutor(

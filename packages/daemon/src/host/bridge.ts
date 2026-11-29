@@ -6,7 +6,7 @@ import { toolCatalogRoutes, type ToolCatalogQuery } from '../http/tool-catalog.j
 import { authorizeRunBearer, type RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import type { DaemonRunServices } from '../run-services.js';
-import { AssistantHostError, type AssistantBridgeAppPort, type Pad } from './ports.js';
+import { assistantHostError, type AssistantBridgeAppPort, type Pad } from './ports.js';
 
 type PreparedApp = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>;
 export type ListenerLease = Awaited<ReturnType<PreparedApp['listen']>>;
@@ -44,7 +44,7 @@ export async function listenForBridge(
 export function validateBridgeUrl({ url }: Pick<ListenerLease, 'url'>, _optional: Pad = {}): string {
   const match = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/?$/.exec(url);
   if (!match || Number(match[1]) > 65_535 || match[0] !== url) {
-    throw new AssistantHostError({ code: 'bridge-url', message: 'Assistant bridge must return an HTTP IPv4 loopback origin with a nonzero port.' });
+    throw assistantHostError({ message: 'Assistant bridge must return an HTTP IPv4 loopback origin with a nonzero port.' });
   }
   return url.endsWith('/') ? url.slice(0, -1) : url;
 }
