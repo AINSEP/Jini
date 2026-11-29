@@ -53,6 +53,11 @@ it('recovery text distinguishes unknown creation and acknowledged bytes without 
   expect(unknown).toContain('uploaded files: unknown');
   expect(unknown).toContain('could not be confirmed');
   expect(unknown).not.toContain('No publish job was recorded');
+  // A created deployment whose upload count was never reported says so instead of guessing a number.
+  const recorded = jobs.get({ scopeId: 'a' });
+  if (!recorded) throw new Error('fixture job was not recorded');
+  const created = publishJobRecoveryMessage({ job: { ...recorded, progress: { phase: 'creating', deploymentCreated: true, totalFiles: 3 } }, statusToolId: 'get_publish_status' });
+  expect(created).toContain('Deployment: created; uploaded files: unknown of 3 distinct files');
 });
 
 it.each([0, 1.5, 1001])('rejects a retention limit outside the integer 1–1000 range (%s)', maxCompleted => {
