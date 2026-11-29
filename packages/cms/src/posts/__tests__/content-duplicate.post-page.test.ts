@@ -20,5 +20,7 @@ it("duplicates an HTML page through the injected HTML store without losing its b
   const handler = contributePostDuplicateHandlers({ deriveDuplicateName: vi.fn() }).find(row => row.resource === "page")!.build(deps);
   await handler.duplicate({ principalId: "owner", id: "source", overrides: { title: "Copy", slug: "copy" } });
   expect(order).toEqual(["read:source", "format:copy:<h1>Body</h1>"]);
-  expect(createPost).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ kind: "page", creatorKind: "agent", bodyJson: undefined }) }));
+  expect(createPost).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ kind: "page", creatorKind: "agent" }) }));
+  // The HTML branch omits bodyJson entirely (exactOptionalPropertyTypes), so the key itself must be absent.
+  expect(vi.mocked(createPost).mock.calls[0]![0].input).not.toHaveProperty("bodyJson");
 });
