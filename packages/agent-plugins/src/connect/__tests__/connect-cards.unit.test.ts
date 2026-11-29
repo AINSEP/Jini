@@ -36,6 +36,20 @@ it('uses one encoded connect URI across waiting, connected and skipped states, w
   expect(connected).not.toHaveProperty('signInUrl');
 });
 
+const { intro: _intro, keyHint: _keyHint, permissions: _permissions, ...bareCredentialCard } = credentialCard;
+it.each([
+  { label: 'no intro, key hint stands in for absent permissions', card: { ...bareCredentialCard, keyHint: 'Read only' }, description: 'Read only' },
+  { label: 'intro only', card: { ...bareCredentialCard, intro: 'Use a team account.' }, description: 'Use a team account.' },
+  { label: 'nothing but a title', card: bareCredentialCard, description: '' },
+])('waiting copy from a declared credential card with $label', ({ card, description }) => {
+  const cards = { ...formBuilders, buildSignInCard: (
+    spec: Parameters<AgentPluginCardsPort<unknown>['buildSignInCard']>[0],
+  ) => spec, buildFormSurface: unused };
+  const waiting = buildAgentPluginConnectCardWithPorts({ identity: identity.connect, cards, spec: { pluginId: 'team-sync', pluginDisplayName: 'Team Sync', state: 'waiting', signInUrl: '/oauth/start', exchangeId: 'e', credentialCard: card } });
+  expect(waiting.waiting.title).toBe('Allow Studio to sync');
+  expect(waiting.waiting.description).toBe(description);
+});
+
 it('builds an empty masked token field and an outcome carrying only the supplied safe copy', () => {
   expect(identity.token).toEqual({ formApp: { appName: 'Token entry', appVersion: '1' }, outcomeApp: { appName: 'Token result', appVersion: '1' } });
   const apply = vi.fn(({ form }: { form: SurfaceCardSecretForm }) => form);
