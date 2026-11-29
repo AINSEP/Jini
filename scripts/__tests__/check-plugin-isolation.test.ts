@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  assertAgentPluginSubpathExports, assertPluginBundleIsolation, assertPluginPackageIsolation, type PluginIsolationManifest,
+  assertAgentPluginSubpathExports, assertPluginBundleIsolation, assertPluginPackageIsolation, isProviderLibraryModule,
+  type PluginIsolationManifest,
 } from '../check-plugin-isolation.js';
 
 const name = '@jini-ai/plugin-analytics-posthog';
@@ -195,6 +196,30 @@ describe('plugin package installation isolation', () => {
         manifest: { ...distribution, exports: { './future-plugin/port': './dist/future-plugin/x.js' } },
         packedPaths: [...docs, 'package/dist/future-plugin/x.js'], pluginIds,
       }, { providerSourceExists, agentPluginPackages })).toThrow('unexpected packed file dist/future-plugin/x.js');
+    });
+
+    // K06: `model-proxy-<vendor>` folders are provider LIBRARY modules (tsc-emitted dist subpaths), never plugins.
+    describe('model-proxy library modules', () => {
+      const withProxy = ({ id }: { id: string }) => id === 'model-proxy-openai' || providerSourceExists({ id });
+      const packWithProxy = (paths: string[]) => () => assertPluginPackageIsolation({ manifest: distribution,
+        packedPaths: [...docs, ...paths], pluginIds }, { providerSourceExists: withProxy, agentPluginPackages });
+
+      it('accepts a model-proxy folder as an emitted dist library next to real payloads', () => {
+        expect(isProviderLibraryModule({ name: 'model-proxy-openai' })).toBe(true);
+        expect(isProviderLibraryModule({ name: 'charts-echarts' })).toBe(false);
+        expect(packWithProxy(['package/dist/model-proxy-openai/index.js', 'package/dist/model-proxy-openai/index.d.ts',
+          'package/plugins/charts-echarts/0.6.19/client/provider.js'])).not.toThrow();
+      });
+
+      it.each(['dist/charts-echarts/client/provider.js', 'dist/analytics-posthog/index.js', 'plugins/model-proxy-openai/0.6.19/index.js',
+        'dist/model-proxy-openai/nested/index.js'])('still refuses a mis-packed real plugin or a model-proxy payload: %s', path => {
+        expect(packWithProxy([`package/${path}`])).toThrow(`@jini-ai/provider-plugins: unexpected packed file ${path}`);
+      });
+
+      it.each(['dist/not-a-module/index.js', 'dist/model-proxy-unknown/index.js', 'lib/model-proxy-openai/index.js'])(
+        'still refuses an unknown non-plugin folder: %s', path => {
+          expect(packWithProxy([`package/${path}`])).toThrow(`@jini-ai/provider-plugins: unexpected packed file ${path}`);
+        });
     });
 
     it.each(['scripts/build.ts', 'src/charts-recharts/index.ts', 'plugins/unknown-provider/1.0.0/server/index.mjs'])(

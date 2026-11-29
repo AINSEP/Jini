@@ -6,7 +6,7 @@ import * as semver from 'semver';
 import { isDeepStrictEqual } from 'node:util';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { assertAgentPluginSubpathExports, assertPluginPackageIsolation, type PluginIsolationManifest } from './check-plugin-isolation.js';
+import { assertAgentPluginSubpathExports, assertPluginPackageIsolation, isProviderLibraryModule, type PluginIsolationManifest } from './check-plugin-isolation.js';
 import { AGENT_PLUGINS_PACKAGE, isPublishedAgentPluginFile } from './lib/agent-plugin-packages.js';
 import { discoverJiniPackages, type JiniPackageEntry } from './lib/pack-jini-packages.js';
 import { parseNpmPackJson } from './lib/npm-pack-json.js';
@@ -67,7 +67,8 @@ export function checkPluginPackages(
 ): PluginPackageViolation[] {
   const packages = [...discoverJiniPackages({ workspaceRoot: required.repoRoot }).values()];
   const sourceRoot = join(required.repoRoot, 'packages/provider-plugins/src');
-  const providerIds = existsSync(sourceRoot) ? readdirSync(sourceRoot, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.name.startsWith('__')).map(entry => entry.name) : [];
+  const providerIds = existsSync(sourceRoot) ? readdirSync(sourceRoot, { withFileTypes: true }).filter(entry => entry.isDirectory() && !entry.name.startsWith('__')
+    && !isProviderLibraryModule({ name: entry.name })).map(entry => entry.name) : [];
   const pluginIds = [...providerIds, ...packages.map(entry => entry.pkg.name!)
     .filter(name => name.startsWith('@jini-ai/plugin-') && name !== '@jini-ai/plugin-catalog')
     .map(name => name.slice('@jini-ai/plugin-'.length))];

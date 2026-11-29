@@ -190,6 +190,14 @@ function assertAgentPluginsPackage(
 /** Every provider runtime ships here, each with its own `plugins/<id>/` folder and subpath. */
 export const PROVIDER_PLUGINS_PACKAGE = '@jini-ai/provider-plugins';
 
+/** Whether a `provider-plugins/src/<name>` folder is a provider LIBRARY module, not a plugin: the K06
+ * `model-proxy-<vendor>` registrations a host injects into the daemon model proxy. Such a folder is never a
+ * plugin id and never a payload; it ships only as its tsc-emitted `dist/<name>/` files. The single owner used by
+ * the packed guard, the release plugin-id list and the catalog generator. O(1). */
+export function isProviderLibraryModule(required: { name: string }, _optional: Record<string, never> = {}): boolean {
+  return /^model-proxy-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(required.name);
+}
+
 /** Whether `<version>/licenses/<npm-package>/<file>` is a license record retained by the provider build
  * (license/notice/copying text, `LICENSE-SOURCE`, a supplement's `SOURCE` note, `package-license.json`). O(1). */
 function isRetainedLicenseRecord(required: { rest: readonly string[] }): boolean {
@@ -210,7 +218,9 @@ function assertProviderDistributionPath(required: {
   const libraryPort = Object.entries(required.exports ?? {}).some(([key, target]) =>
     root === 'dist' && rest.length === 1 && key === `./${id}/port`
     && exportTargets({ target }).some(target => target.startsWith(`./dist/${id}/`)));
-  if ((!libraryPort && root !== 'plugins') || !required.providerSourceExists({ id })) throw new TypeError(`${PROVIDER_PLUGINS_PACKAGE}: unexpected packed file ${path}`);
+  const library = isProviderLibraryModule({ name: id });
+  const allowed = root === 'plugins' ? !library : libraryPort || (library && root === 'dist' && rest.length === 1);
+  if (!allowed || !required.providerSourceExists({ id })) throw new TypeError(`${PROVIDER_PLUGINS_PACKAGE}: unexpected packed file ${path}`);
   // `<version>/licenses/<npm-package>/<record>`: the folder is named after a bundled npm package
   // (`licenses/langfuse/`), which may equal an agent plugin name; only that segment is exempt, and
   // only for the license records build.ts writes there.
