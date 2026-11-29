@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
 import { buildDnsChangeRegistrations, contributeDomainDnsAndChangeTools, readDnsChangeInput } from '../dns-tools.js';
-import { dnsFixture, hostname, publicNames, runTool, now } from './site-dns.fixture.js';
+import { dnsFixture, hostname, mailRequirement, publicNames, runTool, now } from './site-dns.fixture.js';
 
 const aRecord = { type: 'A', name: hostname, value: '192.0.2.18' };
 const request = { hostname, requirements: [{ purpose: 'site', records: [aRecord] }] };
@@ -104,4 +104,25 @@ test('the domain contributor assembles all tools with independent read and write
   expect(regs.map(({ descriptor }) => descriptor.id)).toEqual(expected.map(([id]) => id));
   expect([...contributor.risk]).toEqual(expected);
   expect(createChecks.mock.calls).toEqual([]);
+});
+
+test('plan forwards the mail requirements port, and verify reports why no nameserver could be checked', async () => {
+  const f = dnsFixture();
+  const mailRequirements = vi.fn(async () => mailRequirement);
+  const regs = buildDnsChangeRegistrations({ ...f.deps, publicNames, mailRequirements });
+  expect(await runTool(regs, 'dns_plan', { hostname, include: ['mail'] })).toMatchObject({
+    hostname, changes: [
+      expect.objectContaining({ op: 'create', after: expect.objectContaining({ name: `_dmarc.${hostname}`, type: 'TXT' }) }),
+      expect.objectContaining({ op: 'create', after: { name: hostname, ttl: 120, type: 'MX', values: [{ exchange: 'mx.mail.test', priority: 17 }] } }),
+    ],
+  });
+  expect(mailRequirements.mock.calls).toEqual([[{ workspaceId: 'ws' }]]);
+
+  // The provider finds the zone, the delegation read (NS read 1) succeeds, then the authoritative NS read (2) answers nothing.
+  let nsReads = 0;
+  const flaky = { ...f.resolver, queryNs: async (args: { zone: string }) => (++nsReads > 1 ? { status: 'ok' as const, value: [] } : f.resolver.queryNs(args)) };
+  const verifyRegs = buildDnsChangeRegistrations({ ...f.deps, resolver: flaky, publicNames });
+  expect(await runTool(verifyRegs, 'dns_verify', request)).toMatchObject({
+    hostname, delegation: { state: 'delegated' }, nameservers: [], reason: `${hostname} has no authoritative nameservers.`, records: [{ ...aRecord, state: 'unknown' }],
+  });
 });
