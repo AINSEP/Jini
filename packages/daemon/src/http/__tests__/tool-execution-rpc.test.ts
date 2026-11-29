@@ -393,7 +393,16 @@ describe('remote tool RPC — body parser and gate order', () => {
     const { baseUrl } = await serve({ executor: { ...executorWith(), execute } });
     expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body: JSON.stringify({ toolId: 'x' }) })).status).toBe(400);
     expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body: '{not json' })).status).toBe(400);
+    // A principal is present but the run carries no string id.
+    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body: JSON.stringify({ executionId: 'e', principal, run: { id: 7 }, toolId: 'x', input: {} }) })).status).toBe(400);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('reads the caller secret from the host-named tokenEnvVar instead of the default', async () => {
+    const { baseUrl } = await serve({ executor: executorWith(tool('x', async () => ({ done: true }))) }, { tokenEnvVar: 'HOST_TOOL_SECRET', env: { HOST_TOOL_SECRET: 'host-secret', JINI_TOOL_EXEC_TOKEN: TOKEN } });
+    const body = JSON.stringify({ executionId: 'e', principal, run, toolId: 'x', input: {} });
+    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: TOKEN, body })).status).toBe(401);
+    expect((await rawRequest(baseUrl, { method: 'POST', path: '/internal/tool-executions', token: 'host-secret', body })).status).toBe(200);
   });
 });
 
