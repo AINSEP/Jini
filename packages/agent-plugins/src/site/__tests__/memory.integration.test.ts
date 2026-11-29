@@ -147,3 +147,35 @@ test('bound migration quarantines a legacy package whose manifest the injected p
     assert.ok(quarantined[0]?.message.endsWith(': Error: name is required; version is required'));
   } finally { await filesystem.rm(root, { recursive: true, force: true }); }
 });
+
+test('bound sibling migration skips the active workspace, and bound site migration under a held lock migrates only the active one without relocking', async () => {
+  const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(tmpdir(), 'jini-site-memory-')));
+  try {
+    const layout = { ...createAgentPluginLayout({ root }), workspacesDir: path.join(root, 'ws') };
+    const contain = async ({ root, entryPath }: { root: string; entryPath: string }) => path.resolve(root, entryPath);
+    const locks: string[] = [];
+    const withLock = async <T>({ lockPath, run }: { lockPath: string; run(): Promise<T> }): Promise<T> => { locks.push(lockPath); return run(); };
+    const bindings = createPluginMemoryBindings({
+      filesystem, withLock, parseManifest: parseAgentPluginManifest, onEvent: () => {},
+      warnInvalidWorkspace: ({ error }) => { throw error; }, warnMigration: ({ error }) => { throw error; },
+    });
+    const activeRoot = layout.forWorkspace({ workspaceId: 'active' }).root;
+    const siblingRoot = layout.forWorkspace({ workspaceId: 'sibling' }).root;
+    await filesystem.mkdir(activeRoot, { recursive: true });
+    await filesystem.mkdir(siblingRoot, { recursive: true });
+    const marker = (workspaceRoot: string) => filesystem.readFile(path.join(workspaceRoot, '.agent-plugin-layout-migrated'), 'utf8').then(JSON.parse, () => 'absent');
+
+    await bindings.migrateSiblingAgentPluginLayouts({ layout, workspaceId: 'active', contain });
+    assert.deepEqual(await marker(siblingRoot), { layoutVersion: 2 });
+    assert.equal(await marker(activeRoot), 'absent');
+    assert.equal(locks.length, 1);
+    assert.ok(locks[0]!.startsWith(siblingRoot));
+
+    const result = await withWorkspaceMigrationLock({ filesystem, withLock, workspaceRoot: activeRoot,
+      run: ({ ownership }) => bindings.migrateSiteAgentPluginLayouts({ layout, workspaceId: 'active', contain }, { ownership }) });
+    assert.deepEqual(result, { complete: true, moved: 0 });
+    assert.deepEqual(await marker(activeRoot), { layoutVersion: 2 });
+    assert.equal(locks.length, 2, 'the held ownership is reused, not reacquired');
+    assert.ok(locks[1]!.startsWith(activeRoot));
+  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+});
