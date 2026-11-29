@@ -167,4 +167,24 @@ describe("backstop service", () => {
     expect(() => readBackstopMetadata({ entities: [...rows, raw("raw-file", "snippets/footer.html", {})] }))
       .toThrow("Choose at most 200 rows and 50 files totaling at most 50 MB per send.");
   });
+  it("refuses every malformed row shape with the selection text", () => {
+    const base = { reason: "Emergency footer fix", typedHost: "live.example", files: [] as string[] };
+    const malformed: unknown[] = [null, "widgets:7", { table: 7, pk: { id: "x" } }, { table: "widgets" }, { table: "widgets", pk: null }, { table: "widgets", pk: "x" }, { table: "widgets", pk: {} }];
+    for (const row of malformed) {
+      expect(validateBackstopRequest({ body: { ...base, rows: [row] }, destinationHost: "live.example" }))
+        .toEqual({ error: "Choose rows by their complete primary keys and files by their site-relative paths." });
+    }
+  });
+
+  it("refuses destination metadata whose mode, source actor or destination host is malformed, or whose host is not canonical", () => {
+    const details = { mode: "backstop", reason: "Emergency footer fix", sourceActor: "a", destinationHost: "live.example" };
+    const entity = (backstop: unknown) => ({ entityType: "raw-file", id: "a", state: { size: 1 }, backstop }) as unknown as PackedEntity;
+    const missing = "This send is missing its reason, destination confirmation or source actor.";
+    for (const bad of [
+      { ...details, mode: "normal" }, { ...details, sourceActor: 7 }, { ...details, sourceActor: "" }, { ...details, sourceActor: "a".repeat(513) },
+      { ...details, destinationHost: 7 }, { ...details, destinationHost: "a".repeat(513) },
+    ]) expect(() => readBackstopMetadata({ entities: [entity(bad)] })).toThrow(missing);
+    expect(readBackstopMetadata({ entities: [entity({ ...details, sourceActor: "a".repeat(512) })] })).toMatchObject({ sourceActor: "a".repeat(512) });
+    expect(() => readBackstopMetadata({ entities: [entity({ ...details, destinationHost: "Live.Example" })] })).toThrow("This send has an invalid destination address.");
+  });
 });
