@@ -11,6 +11,11 @@ describe('parseDeployOpsFile', () => {
 
   it('refuses escaping modules, bad hosts, duplicates and oversized manifests', () => {
     expect(parseDeployOpsFile({ raw: 'nope' })).toEqual({ ok: false, reason: 'not valid JSON' });
+    expect(parseDeployOpsFile({ raw: '[]' })).toEqual({ ok: false, reason: 'schemaVersion must be 1' });
+    expect(parseDeployOpsFile({ raw: JSON.stringify({ schemaVersion: 2, platforms: [] }) })).toEqual({ ok: false, reason: 'schemaVersion must be 1' });
+    expect(parseDeployOpsFile({ raw: file([entry, null]) })).toEqual({ ok: false, reason: 'platforms[1] must be an object' });
+    expect(parseDeployOpsFile({ raw: file([{ ...entry, module: 42 }]) })).toEqual({ ok: false, reason: 'platforms[0].module must be a contained relative .mjs path' });
+    expect(parseDeployOpsFile({ raw: file([{ ...entry, module: 'ops/app-host.js' }]) })).toEqual({ ok: false, reason: 'platforms[0].module must be a contained relative .mjs path' });
     expect(parseDeployOpsFile({ raw: file([{ ...entry, module: 'ops/../x.mjs' }]) })).toEqual({ ok: false, reason: 'platforms[0].module must be a contained relative .mjs path' });
     expect(parseDeployOpsFile({ raw: file([{ ...entry, hosts: ['http://x'] }]) })).toEqual({ ok: false, reason: 'platforms[0].hosts must be a non-empty array of HTTPS hostnames' });
     expect(parseDeployOpsFile({ raw: file([entry, entry]) })).toEqual({ ok: false, reason: "platforms[1].id 'app-host' is declared twice" });
