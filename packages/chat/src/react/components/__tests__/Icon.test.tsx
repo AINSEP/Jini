@@ -65,4 +65,13 @@ describe('Icon', () => {
     const svg = container.querySelector('svg')!;
     expect([svg.getAttribute('width'), svg.getAttribute('stroke-width'), svg.getAttribute('aria-hidden'), svg.getAttribute('class')]).toEqual(['14', '1.6', 'true', null]);
   });
+
+  it('fills the pin from the caller and draws the broom as four strokes', () => {
+    const { container } = render(<><Icon name="pin" fill="currentColor" /><Icon name="broom" /></>);
+    const [pin, broom] = container.querySelectorAll('svg');
+    expect(pin).toHaveAttribute('fill', 'currentColor');
+    expect(pin!.querySelectorAll('path')).toHaveLength(2);
+    expect(broom).toHaveAttribute('fill', 'none');
+    expect(broom!.querySelectorAll('path')).toHaveLength(4);
+  });
 });

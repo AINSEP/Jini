@@ -1992,6 +1992,22 @@
     {
       "id": "c07b8764dcb8",
       "reason": "Superseded by the 9cac715ed behaviour fix (combine-23 new bug 6): refusals now reach the response; the rewritten providerList doc explains why (empty list with no reason) and that they carry no credential."
+    },
+    {
+      "id": "27ae1cafab69",
+      "reason": "2026-11-29 pin/broom fix: DockCleanupHeader no longer takes a `useChatCleanup` hook (DockChatPane calls it once so the More settings dialog shares the state); the replacement `chatCleanup` and `UseDockChatCleanup` docs say what it takes now."
+    },
+    {
+      "id": "db86e773e9c8",
+      "reason": "2026-11-29 pin/broom fix: DockConversationTools lost its `accessory` slot beside the switcher (the header row is icon-only, owner); the rewritten doc block describes the remaining fields and why there is no slot."
+    },
+    {
+      "id": "9b58fd4f5257",
+      "reason": "2026-11-29 pin/broom fix: the conversationTools doc mentioned the removed accessory; it now reads 'the host's switcher extras'."
+    },
+    {
+      "id": "4df436e9f15e",
+      "reason": "2026-11-29 pin/broom fix: ChatCleanupPanel no longer sits beside the switcher or holds delete-selected; its rewritten header explains the settings-dialog home and why the toggle is not the kit button, and ChatCleanupSelectionActions documents delete-selected."
     }
   ]
 }

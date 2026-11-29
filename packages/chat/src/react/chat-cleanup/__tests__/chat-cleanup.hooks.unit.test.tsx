@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultConversationListHooks } from "../../components/ConversationList.js";
-import { ChatCleanupPanel } from "../ChatCleanupPanel.js";
+import { ChatCleanupPanel, ChatCleanupSelectionActions } from "../ChatCleanupPanel.js";
 import {
   cleanupErrorText, useChatListOverlay, useCleanupPreview, useSelectedDeletion,
   type ChatCleanupClient, type ChatCleanupCopy, type ChatCleanupResult, type WiredChatCleanup,
@@ -13,7 +13,7 @@ afterEach(cleanup);
 const DAY_MS = 86_400_000;
 const copy: ChatCleanupCopy = {
   dialog: { preview: "Preview", confirm: "Delete", expired: "Expired", choose: "Choose", partial: "Partial", count: ({ count }) => `Count ${count}` },
-  open: "Cleanup", olderThan: "Age", deleteSelected: ({ count }) => `Delete selected (${count})`,
+  open: "Cleanup", done: "Done", olderThan: "Age", deleteSelected: ({ count }) => `Delete selected (${count})`,
   deleteSelectedBody: "Delete these?", untitled: "Untitled", reason: ({ reason }) => `because ${reason}`,
   errors: { notConfigured: "Unavailable", invalid: "Invalid", failed: "Failed" },
 };
@@ -203,14 +203,14 @@ describe("ChatCleanupPanel", () => {
   it("closed, it shows only the toggle, which opens it", () => {
     const setOpen = vi.fn();
     render(<ChatCleanupPanel cleanup={wired({ open: false, setOpen })} confirm={async () => true} />);
-    const toggle = screen.getByText("Cleanup");
+    const toggle = screen.getByRole("button", { name: "Cleanup" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByText("Age")).toBeNull();
     fireEvent.click(toggle);
     expect(setOpen).toHaveBeenCalledWith(true);
   });
 
-  it("open, it edits the day count, disables delete with nothing ticked, closes, and shows an error", () => {
+  it("open, it edits the day count, closes, and shows an error", () => {
     const setOpen = vi.fn();
     const setOlderThanDays = vi.fn();
     const { rerender } = render(<ChatCleanupPanel cleanup={wired({ setOpen, setOlderThanDays, error: "Failed" })} confirm={async () => true} />);
@@ -218,19 +218,24 @@ describe("ChatCleanupPanel", () => {
     expect(input.value).toBe("90");
     fireEvent.change(input, { target: { value: "45" } });
     expect(setOlderThanDays).toHaveBeenCalledWith(45);
-    expect((screen.getByText("Delete selected (0)") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByRole("alert").textContent).toBe("Failed");
-    fireEvent.click(screen.getByText("Cleanup"));
+    fireEvent.click(screen.getByRole("button", { name: "Cleanup" }));
     expect(setOpen).toHaveBeenCalledWith(false);
     rerender(<ChatCleanupPanel cleanup={wired({ olderThanDays: Number.NaN })} confirm={async () => true} />);
     expect((screen.getByRole("spinbutton") as HTMLInputElement).value).toBe("");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("delete passes the admin confirm through to the wired deletion", () => {
+  it("the list's delete is disabled with nothing ticked and shows the cleanup error", () => {
+    render(<ChatCleanupSelectionActions cleanup={wired({ error: "Failed" })} confirm={async () => true} />);
+    expect((screen.getByText("Delete selected (0)") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("alert").textContent).toBe("Failed");
+  });
+
+  it("the list's delete passes the admin confirm through to the wired deletion", () => {
     const deleteSelected = vi.fn(async () => {});
     const confirm = async () => true;
-    render(<ChatCleanupPanel cleanup={wired({ selectedIds: ["a"], deleteSelected })} confirm={confirm} />);
+    render(<ChatCleanupSelectionActions cleanup={wired({ selectedIds: ["a"], deleteSelected })} confirm={confirm} />);
     fireEvent.click(screen.getByText("Delete selected (1)"));
     expect(deleteSelected).toHaveBeenCalledExactlyOnceWith({ confirm });
   });

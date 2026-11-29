@@ -66,6 +66,8 @@ export interface KitChatPermissionsPort {
 }
 export interface KitChatSettingsDialogProps {
   open: boolean; onClose: () => void; displaySections: readonly KitChatSettingsSection[]; permissions: KitChatPermissionsPort; t?: (key: string) => string;
+  /** A host control after the display groups (the dock mounts its chat cleanup here). */
+  displayExtra?: ReactNode;
 }
 export interface KitJiniChatProviderProps {
   transport: ChatTransport; i18n?: I18nAdapter; extEventRendererRegistry?: ExtEventRendererRegistry; children: ReactNode;
@@ -84,6 +86,8 @@ export interface KitConversationListProps {
   selectable?: boolean | undefined; selectedIds?: readonly string[] | undefined;
   onTogglePin?: ((required: { id: string; pinned: boolean }) => void) | undefined;
   onSelectionChange?: ((required: { ids: string[] }) => void) | undefined;
+  /** The host's actions over ticked rows, at the foot of the open list while `selectable` is on. */
+  selectionActions?: ReactNode;
 }
 /** Opaque list-view hooks a host's conversation switcher understands; see {@link KitConversationListProps.hooks}. */
 export type KitConversationListHooks = object;

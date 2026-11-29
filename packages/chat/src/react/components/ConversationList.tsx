@@ -71,6 +71,11 @@ export interface ConversationListProps {
    * the icon (the browser's dark tip would otherwise show on top of it). Defaults to true.
    */
   nativeTitle?: boolean;
+  /**
+   * Shown at the foot of the open menu while `selectable` is on: the host's actions over the ticked
+   * rows (e.g. "Delete selected"). They live beside the ticks they act on rather than in a header.
+   */
+  selectionActions?: React.ReactNode;
 }
 
 function relativeTime(updatedAt: number | undefined, now: number): string {
@@ -84,7 +89,32 @@ function relativeTime(updatedAt: number | undefined, now: number): string {
   return `${Math.round(hours / 24)}d ago`;
 }
 
-/** Only the host-supported actions are rendered; row selection remains independent. */
+/**
+ * The row's pin toggle: an icon button like rename and delete, outline while unpinned and filled once
+ * pinned. It was a bare text button ("Pin" / "Unpin"), which the admin's global button styles painted
+ * as a full-size filled accent button on every row (owner, 2026-11-29). The visible tooltip is the
+ * short verb; the accessible name keeps the chat's title so a screen reader knows which row it pins.
+ */
+function PinButton({ item, t, onTogglePin }: {
+  item: ConversationListItem;
+  t: (key: string) => string;
+  onTogglePin: NonNullable<ConversationListProps['onTogglePin']>;
+}) {
+  const verb = t(item.pinned ? 'Unpin' : 'Pin');
+  return <button
+    type="button"
+    className={item.pinned ? 'jini-conv-item-pin jini-conv-item-pin--pinned' : 'jini-conv-item-pin'}
+    aria-label={`${verb} ${item.title ?? t('Untitled')}`}
+    title={verb}
+    data-testid={`conversation-pin-${item.id}`}
+    onClick={() => onTogglePin({ id: item.id, pinned: !item.pinned })}
+  >
+    <Icon name="pin" size={12} fill={item.pinned ? 'currentColor' : 'none'} />
+  </button>;
+}
+
+/** Only the host-supported actions are rendered; row selection remains independent. Icon-only, so
+ *  each carries a hover tooltip naming what it does. */
 function ConversationActions({ itemId, editing, canRename, canDelete, onRename, onDelete, t }: {
   itemId: string;
   editing: boolean;
@@ -99,6 +129,7 @@ function ConversationActions({ itemId, editing, canRename, canDelete, onRename, 
       type="button"
       className="jini-conv-item-rename"
       aria-label={t('Rename chat')}
+      title={t('Rename chat')}
       data-testid={`conversation-rename-button-${itemId}`}
       onClick={onRename}
     >
@@ -108,6 +139,7 @@ function ConversationActions({ itemId, editing, canRename, canDelete, onRename, 
       type="button"
       className="jini-conv-item-delete"
       aria-label={t('Delete conversation')}
+      title={t('Delete conversation')}
       data-testid={`conversation-delete-${itemId}`}
       onClick={(event) => {
         event.stopPropagation();
@@ -151,7 +183,7 @@ function SelectCheckbox({ item, view, t, selectedIds, onSelectionChange }: {
   onSelectionChange: ConversationListProps['onSelectionChange'];
 }) {
   const { visible, selectionAnchor } = view;
-  return <button type="button" role="checkbox" aria-checked={selectedIds?.includes(item.id) ?? false}
+  return <button type="button" role="checkbox" className="jini-conv-item-check" aria-checked={selectedIds?.includes(item.id) ?? false}
     aria-label={`${t('Select')} ${item.title ?? t('Untitled')}`}
     onClick={event => {
       // Optimistic state belongs to the host, which also owns persistence and rejection handling.
@@ -215,14 +247,81 @@ function ConversationRow({ item, view, t, activeConversationId, selectable, sele
       data-testid={`conversation-item-${item.id}`}
     >
       {selectable ? <SelectCheckbox item={item} view={view} t={t} selectedIds={selectedIds} onSelectionChange={onSelectionChange} /> : null}
-      {onTogglePin ? <button type="button" aria-label={`${t(item.pinned ? 'Unpin' : 'Pin')} ${item.title ?? t('Untitled')}`}
-        onClick={() => onTogglePin({ id: item.id, pinned: !item.pinned })}>{t(item.pinned ? 'Unpin' : 'Pin')}</button> : null}
       <ConversationItemBody item={item} view={view} t={t} onRename={onRename} />
+      {/* After the title with rename and delete, so all row icons share one column. */}
+      {onTogglePin ? <PinButton item={item} t={t} onTogglePin={onTogglePin} /> : null}
       <ConversationActions itemId={item.id} editing={editingId === item.id}
         canRename={Boolean(onRename)} canDelete={Boolean(onDelete)}
         onRename={() => startRename(item.id)} onDelete={() => requestDelete(item)} t={t} />
     </div>
   );
+}
+
+/** The open menu's heading with its count and "New", then the search field. */
+function ConversationMenuHead({ view, t, createDisabled }: { view: ConversationListView; t: (key: string) => string; createDisabled: boolean }) {
+  const { query, setQuery, conversations, createConversation } = view;
+  return <>
+    <div className="jini-conv-head">
+      <span className="jini-conv-heading">
+        {t('Conversations')}
+        {/* A separate element, not string concatenation: as one text node it rendered as
+            "Conversations0" with nothing to space or style the number against. */}
+        <span className="jini-conv-count" data-testid="conversation-count">
+          {conversations.length}
+        </span>
+      </span>
+      <button
+        type="button"
+        className="jini-conv-new"
+        disabled={createDisabled}
+        data-testid="conversation-new"
+        // `disabled` alone guards this: a disabled button never dispatches a click.
+        onClick={createConversation}
+      >
+        <Icon name="plus" size={12} />
+        <span>{t('New')}</span>
+      </button>
+    </div>
+
+    <label className="jini-conv-search">
+      <Icon name="search" size={13} />
+      <input
+        type="search"
+        value={query}
+        placeholder={t('Search conversations')}
+        data-testid="conversation-search"
+        onChange={(event) => setQuery(event.currentTarget.value)}
+      />
+    </label>
+  </>;
+}
+
+/** The menu's scrolling rows (or its empty line), then the host's selection actions while ticking. */
+function ConversationRows({ view, t, selectionActions, ...rowProps }: {
+  view: ConversationListView;
+  t: (key: string) => string;
+  activeConversationId: string | null;
+  selectable: boolean | undefined;
+  selectedIds: readonly string[] | undefined;
+  onSelectionChange: ConversationListProps['onSelectionChange'];
+  onTogglePin: ConversationListProps['onTogglePin'];
+  onRename: ConversationListProps['onRename'];
+  onDelete: ConversationListProps['onDelete'];
+  selectionActions: ConversationListProps['selectionActions'];
+}) {
+  const { conversations, visible, emptyLabel } = view;
+  return <>
+    <div className="jini-conv-list" data-testid="conversation-list">
+      {conversations.length === 0 || visible.length === 0 ? (
+        <div className="jini-conv-empty">{emptyLabel()}</div>
+      ) : (
+        visible.map((item) => <ConversationRow key={item.id} item={item} view={view} t={t} {...rowProps} />)
+      )}
+    </div>
+    {rowProps.selectable && selectionActions ? (
+      <div className="jini-conv-selection-actions" data-testid="conversation-selection-actions">{selectionActions}</div>
+    ) : null}
+  </>;
 }
 
 export function ConversationList({
@@ -237,11 +336,11 @@ export function ConversationList({
   createDisabled = false,
   emptyState,
   triggerLabel,
-  nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange,
+  nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
 }: ConversationListProps, _optional = {}) {
   const t = hooks.useT();
   const view = hooks.useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, onDelete, onRename, onSearch, confirmDelete, emptyState, t }, { report });
-  const { open, setOpen, query, setQuery, conversations, visible, now, active, emptyLabel, createConversation, rootRef } = view;
+  const { open, setOpen, active, rootRef } = view;
 
   return (
     <div className="jini-conv" ref={rootRef}>
@@ -262,50 +361,11 @@ export function ConversationList({
 
       {open ? (
         <div className="jini-conv-menu" role="menu" data-testid="conversation-menu">
-          <div className="jini-conv-head">
-            <span className="jini-conv-heading">
-              {t('Conversations')}
-              {/* A separate element, not string concatenation: as one text node it rendered as
-                  "Conversations0" with nothing to space or style the number against. */}
-              <span className="jini-conv-count" data-testid="conversation-count">
-                {conversations.length}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="jini-conv-new"
-              disabled={createDisabled}
-              data-testid="conversation-new"
-              // `disabled` alone guards this: a disabled button never dispatches a click.
-              onClick={createConversation}
-            >
-              <Icon name="plus" size={12} />
-              <span>{t('New')}</span>
-            </button>
-          </div>
+          <ConversationMenuHead view={view} t={t} createDisabled={createDisabled} />
 
-          <label className="jini-conv-search">
-            <Icon name="search" size={13} />
-            <input
-              type="search"
-              value={query}
-              placeholder={t('Search conversations')}
-              data-testid="conversation-search"
-              onChange={(event) => setQuery(event.currentTarget.value)}
-            />
-          </label>
-
-          <div className="jini-conv-list" data-testid="conversation-list">
-            {conversations.length === 0 || visible.length === 0 ? (
-              <div className="jini-conv-empty">{emptyLabel()}</div>
-            ) : (
-              visible.map((item) => (
-                <ConversationRow key={item.id} item={item} view={view} t={t} activeConversationId={activeConversationId}
-                  selectable={selectable} selectedIds={selectedIds} onSelectionChange={onSelectionChange}
-                  onTogglePin={onTogglePin} onRename={onRename} onDelete={onDelete} />
-              ))
-            )}
-          </div>
+          <ConversationRows view={view} t={t} activeConversationId={activeConversationId} selectable={selectable}
+            selectedIds={selectedIds} onSelectionChange={onSelectionChange} onTogglePin={onTogglePin}
+            onRename={onRename} onDelete={onDelete} selectionActions={selectionActions} />
         </div>
       ) : null}
     </div>

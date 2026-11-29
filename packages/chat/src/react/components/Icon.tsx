@@ -26,7 +26,9 @@ export type IconName =
   | 'pencil'
   | 'copy'
   | 'external-link'
-  | 'retry';
+  | 'retry'
+  | 'pin'
+  | 'broom';
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName;
@@ -60,6 +62,11 @@ const ICON_GLYPHS: Record<IconName, ReactNode> = {
   copy: <><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>,
   /** The small "open in new tab" arrow after a link to the owner's own site or admin (MarkdownLink.tsx). */
   'external-link': <><path d="M7 17 17 7" /><path d="M8 7h9v9" /></>,
+  /** A conversation row's pin toggle (ConversationList.tsx). Drawn as one closed head so a caller's
+   *  `fill="currentColor"` turns the outline (unpinned) into the solid pin (pinned) with no second glyph. */
+  pin: <><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></>,
+  /** "Clean up chats" in the chat settings (ChatCleanupPanel.tsx): a broom reads as tidying, not deleting. */
+  broom: <><path d="m16 22-1-4" /><path d="M19 14a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2h-3a1 1 0 0 1-1-1V4a2 2 0 0 0-4 0v5a1 1 0 0 1-1 1H6a2 2 0 0 0-2 2v1a1 1 0 0 0 1 1" /><path d="M5 14h14l1.97 6.77A1 1 0 0 1 20 22H4a1 1 0 0 1-.97-1.23z" /><path d="m8 22 1-4" /></>,
 };
 
 export function Icon({ name, size = 14, strokeWidth = 1.6, ...rest }: IconProps) {

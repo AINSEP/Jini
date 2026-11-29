@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { TabBar } from '@jini-ai/ui/tab-strip';
 import { InfoTip } from '@jini-ai/ui/admin-widgets';
 import { useChatSettingsView, type ChatPermissionsPort, type ChatSettingsSection } from './ChatSettingsDialog.hooks.js';
@@ -38,6 +38,8 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
   useChatSettingsViewHook?: typeof useChatSettingsView;
   open: boolean; onClose: () => void; displaySections: readonly ChatSettingsSection[];
   permissions: ChatPermissionsPort; t?: (key: string) => string;
+  /** A host control after the display groups (the dock's chat cleanup); absent shows nothing extra. */
+  displayExtra?: ReactNode;
 }) {
   const vm = useChatSettingsViewHook(required);
   const dialogRef = useRef<HTMLDialogElement>(null), closeRef = useRef<HTMLButtonElement>(null), titleId = useId();
@@ -76,7 +78,7 @@ export function ChatSettingsDialog({ useChatSettingsViewHook = useChatSettingsVi
       const verticalOutside = y < box.top || y > box.bottom;
       if ((x === 0 && y === 0) || horizontalOutside || verticalOutside) required.onClose();
     }}>
-    <ChatSettingsBody vm={vm} titleId={titleId} closeRef={closeRef} onClose={required.onClose} />
+    <ChatSettingsBody vm={vm} titleId={titleId} closeRef={closeRef} onClose={required.onClose} displayExtra={required.displayExtra} />
   </dialog>;
 }
 
@@ -118,8 +120,9 @@ function renderPermissions(vm: ReturnType<typeof useChatSettingsView>) {
   </>;
 }
 
-function ChatSettingsBody({ vm, titleId, closeRef, onClose }: {
+function ChatSettingsBody({ vm, titleId, closeRef, onClose, displayExtra }: {
   vm: ReturnType<typeof useChatSettingsView>; titleId: string; closeRef: React.RefObject<HTMLButtonElement | null>; onClose: () => void;
+  displayExtra: ReactNode;
 }) {
   return <>
     <header className="jini-chat-settings-header">
@@ -130,7 +133,7 @@ function ChatSettingsBody({ vm, titleId, closeRef, onClose }: {
     <TabBar tabs={vm.tabs} activeId={vm.tab} onChange={vm.setTab} ariaLabel={vm.t('Chat settings')} />
     <div className="jini-chat-settings-body" role="tabpanel"
       aria-label={vm.tab === 'display' ? vm.t('Display') : vm.t('Agent permissions')}>
-      {vm.tab === 'display' ? vm.display.map(renderDisplaySection)
+      {vm.tab === 'display' ? <>{vm.display.map(renderDisplaySection)}{displayExtra}</>
       : renderPermissions(vm)}
     </div>  </>;
 }

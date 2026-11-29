@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
-import { useContext, useEffect, useState, type ComponentProps } from "react";
+import { useContext, useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { bindAssistantDock } from "../AssistantDock.js";
 import { bindAssistantDockState, useAssistantDockState } from "../AssistantDock.state.hooks.js";
@@ -136,7 +136,7 @@ const input: Parameters<typeof useAssistantDockState>[0] = {
 
 const paneInput: Parameters<typeof bindDockChatPane>[0] = {
     kit: { FailureSurfaceProvider: FailureSurfaceContext.Provider, DockLeadingAccessory, FolderPathButton, JiniChatProvider: ({ children }) => <>{children}</>, ChatSettingsDialog: () => null, ConversationTitle: () => null,
-      DockCleanupHeader: () => null, ChatCleanupPanel: () => null, SkillInstallConfirmation: () => null, ConfirmDialog: () => null,
+      DockCleanupHeader: () => null, ChatCleanupPanel: () => null, ChatCleanupSelectionActions: () => null, SkillInstallConfirmation: () => null, ConfirmDialog: () => null,
       PushToTalkMicButton: () => null, chat: { useT: () => key => key } },
     hooks: { useDockChatCleanup: vi.fn(), useWiredAssistantSubagentsSettings: vi.fn() },
     deps: { dockSettingsMenuSections, toolCallOptions: CHAT_TOOL_CALL_OPTIONS, replyLengthOptions: REPLY_LENGTH_OPTIONS, chatPaneDisplayProps, createAdminTypedAnswerPoster: () => Object.assign(async () => "not-pending" as const, { toolName: "ask" }),
@@ -441,4 +441,23 @@ test("bound execution config turns a dock mode pick into the stored mode and wir
   expect(keyRevalidate).toHaveBeenCalledOnce();
   unmount();
   for (const unsubscribe of unsubscribes) expect(unsubscribe).toHaveBeenCalledOnce();
+});
+
+test("the chat cleanup is wired once and lives in the More settings dialog, sharing its state with the switcher", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const dock = { ...result.current, ChatPaneView: (props: { header?: ReactNode }) => <>{props.header}</> };
+  const chatCleanup = { listHooks: {}, open: false, selectedIds: [], select: vi.fn(), togglePin: vi.fn(), visibleConversations: vi.fn() };
+  const useDockChatCleanup = vi.fn(() => chatCleanup);
+  const header = vi.fn((_props: ComponentProps<typeof paneInput.kit.DockCleanupHeader>) => null);
+  const dialog = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatSettingsDialog>) => null);
+  const panel = vi.fn((_props: ComponentProps<typeof paneInput.kit.ChatCleanupPanel>) => <p>broom</p>);
+  const PaneView = bindDockChatPane({ ...paneInput, hooks: { ...paneInput.hooks, useDockChatCleanup },
+    kit: { ...paneInput.kit, DockCleanupHeader: header, ChatSettingsDialog: dialog, ChatCleanupPanel: panel } });
+  render(<PaneView dock={dock} />);
+  expect(useDockChatCleanup).toHaveBeenCalledExactlyOnceWith({ t: dock.t, locale: dock.locale, untitled: dock.chatI18n.t("Untitled") });
+  expect(header.mock.calls[0]![0]).toEqual(expect.objectContaining({ chatCleanup, ChatCleanupSelectionActions: paneInput.kit.ChatCleanupSelectionActions }));
+  expect(header.mock.calls[0]![0]).not.toHaveProperty("ChatCleanupPanel");
+  render(<>{dialog.mock.calls[0]![0].displayExtra}</>);
+  expect(screen.getByText("broom")).toBeTruthy();
+  expect(panel.mock.calls[0]![0]).toEqual({ cleanup: chatCleanup, confirm: dock.conversationDelete.confirm });
 });

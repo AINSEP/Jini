@@ -28,6 +28,8 @@ export interface ChatCleanupResult { deleted: string[]; kept: ChatCleanupKept[];
 export interface ChatCleanupCopy {
   dialog: { preview: string; confirm: string; expired: string; choose: string; partial: string; count: (required: { count: number; bytes: number }) => string };
   open: string;
+  /** Leaves row ticking from the chat list's selection actions. */
+  done: string;
   olderThan: string;
   deleteSelected: (required: { count: number }) => string;
   deleteSelectedBody: string;
@@ -43,6 +45,10 @@ export interface ChatCleanupClient {
   apply: (required: { previewToken: string }) => Promise<ChatCleanupResult>;
   deleteSelected: (required: { ids: readonly string[]; confirm: true }) => Promise<ChatCleanupResult>;
 }
+/**
+ * The host's action button. Callers pass `data-variant` ("secondary" | "danger" | "ghost") for the
+ * look; a hyphenated attribute keeps a plain `"button"` a valid kit, which simply ignores it.
+ */
 export type ChatCleanupKit = { Button: ElementType<ButtonHTMLAttributes<HTMLButtonElement>> };
 /** The admin confirm dialog's request (`useConfirmRequest().confirm`). */
 export type ChatCleanupConfirm = (required: { dialog: { title: string; body: string; confirmLabel: string; tone: "danger" } }) => Promise<boolean>;

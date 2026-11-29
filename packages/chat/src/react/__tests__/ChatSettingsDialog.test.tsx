@@ -137,3 +137,17 @@ it('renders panel copy from the injected settings view', () => {
   expect(screen.getByRole('dialog', { name: 'injected:Chat settings' })).toBeInTheDocument();
   expect(screen.getByRole('tabpanel', { name: 'injected:Display' })).toBeInTheDocument();
 });
+
+describe('host extras in the Display tab', () => {
+  it('mounts the host extra after the display groups and keeps it out of the permissions tab', async () => {
+    render(<ChatSettingsDialog open onClose={vi.fn()} displaySections={[
+      { key: 'transcript', items: [{ key: 'done', label: 'Done line', role: 'menuitemcheckbox', checked: true, onSelect: vi.fn() }] },
+    ]} permissions={{ enabled: true, canEdit: true, capabilities: [], onChange: vi.fn() }}
+      displayExtra={<button type="button">Clean up chats</button>} />);
+    const panel = screen.getByRole('tabpanel');
+    const extra = within(panel).getByRole('button', { name: 'Clean up chats' });
+    expect(panel.lastElementChild?.contains(extra)).toBe(true);
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Agent permissions' }));
+    expect(screen.queryByRole('button', { name: 'Clean up chats' })).toBeNull();
+  });
+});

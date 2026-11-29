@@ -1,5 +1,6 @@
 import type { KitChatPaneProps } from "../../../react/kit.js";
 import type { DockChatPane } from "./DockChatPane.js";
+import type { DockChatCleanup } from "./DockCleanupHeader.js";
 import { composerFooterLeading, executionChatPaneProps, folderWindowOpenElsewhere, optionalChatPaneProps, voiceFooterAccessory } from "./assistant-dock-props.js";
 
 type PaneProps = Partial<KitChatPaneProps>;
@@ -70,18 +71,18 @@ export function chatPaneSessionProps({ dock, deps }: Parameters<typeof DockChatP
          * the title where a history control is looked for.
          */
 /** The header, copy, run context and agent-control wiring. */
-export function chatPaneChromeProps({ dock, kit, hooks, deps }: Parameters<typeof DockChatPane>[0], _optional = {}) {
-  const { DockCleanupHeader, ChatCleanupPanel, ConversationTitle } = kit;
-  const { useDockChatCleanup, useWiredAssistantSubagentsSettings } = hooks;
+export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup }: Parameters<typeof DockChatPane>[0] & { chatCleanup: DockChatCleanup }, _optional = {}) {
+  const { DockCleanupHeader, ChatCleanupSelectionActions, ConversationTitle } = kit;
+  const { useWiredAssistantSubagentsSettings } = hooks;
   const { translateAiAssistant, assistantTitleKey, toolCallOptions, replyLengthOptions } = deps;
   const { agentBridge, webMcpEnabled, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, runtime, agentPermissions, executionConfig, localCliSelection, chats, runContext, activeTitle, emptyState } = dock;
   return {
-        header: <DockCleanupHeader ChatCleanupPanel={ChatCleanupPanel} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
+        header: <DockCleanupHeader ChatCleanupSelectionActions={ChatCleanupSelectionActions} chats={chats} activeTitle={activeTitle} mode={executionConfig.mode} agentId={localCliSelection.agentId}
             locale={locale} t={t} chatI18n={chatI18n} conversationDelete={conversationDelete} chatDisplay={chatDisplay}
             agentPlugins={agentPlugins} runtime={runtime} onMoreSettings={agentPermissions.onMoreSettings} empty={emptyState.empty}
             toolCallOptions={toolCallOptions} replyLengthOptions={replyLengthOptions}
             translateAiAssistant={translateAiAssistant} useSubagentsSettingsHook={useWiredAssistantSubagentsSettings} ConversationTitle={ConversationTitle}
-            useChatCleanup={useDockChatCleanup} />
+            chatCleanup={chatCleanup} />
         ,
         title: t({ key: assistantTitleKey }),
         placeholder: t({ key: "Ask the assistant to do something…" }),

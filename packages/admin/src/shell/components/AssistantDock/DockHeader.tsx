@@ -1,4 +1,4 @@
-import { useCallback, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { useCallback, type ComponentProps, type ComponentType } from "react";
 
 import { ChatSettingsSegmented, ConversationList, type I18nAdapter, type KitConversationListProps } from "../../../react/kit.js";
 import type { useConfirmRequest } from "../../../react/index.js";
@@ -16,13 +16,13 @@ type DockConversationRow = UseAssistantChats["conversations"][number];
 
 /**
  * What a host adds to the dock's conversation switcher: the extra switcher props it binds (list-view
- * hooks, pinning, row ticking), a filter over the rows it shows (e.g. rows the host just removed),
- * and an accessory mounted beside the switcher (e.g. a bulk-tidy panel). The dock owns none of it.
+ * hooks, pinning, row ticking and the actions over ticked rows) and a filter over the rows it shows
+ * (e.g. rows the host just removed). The dock owns none of it. There is deliberately no slot beside
+ * the switcher: the header row holds only icon buttons (owner, 2026-11-29).
  */
 export interface DockConversationTools {
-  readonly listProps: Pick<KitConversationListProps, "hooks" | "selectable" | "selectedIds" | "onTogglePin" | "onSelectionChange">;
+  readonly listProps: Pick<KitConversationListProps, "hooks" | "selectable" | "selectedIds" | "onTogglePin" | "onSelectionChange" | "selectionActions">;
   readonly visibleConversations: (required: { conversations: DockConversationRow[] }) => DockConversationRow[];
-  readonly accessory: ReactNode;
 }
 
 export interface DockHeaderProps {
@@ -57,7 +57,7 @@ export interface DockHeaderProps {
   readonly useSubagentsSettingsHook: UseSubagentsIndicatorSettings;
   /** The chat library's inline title editor (the kit has no slot for it), injected by the host. */
   readonly ConversationTitle: ComponentType<{ title: string | null; displayTitle: string; disabled: boolean; onRename: (title: string) => void | Promise<void> }>;
-  /** Required, `null` for none: the host's switcher extras and the accessory mounted beside the switcher. */
+  /** Required, `null` for none: the host's switcher extras. */
   readonly conversationTools: DockConversationTools | null;
 }
 
@@ -145,7 +145,6 @@ export function DockHeader({
             nativeTitle={false}
           />
         </DockHeaderTip>
-        {conversationTools?.accessory}
         {/* Right of the switcher; the bar's ✕ (App.tsx) sits to its right. */}
         <DockHeaderTip label={t({ key: "Settings" })}>
           <DockSettingsMenu label={t({ key: "Settings" })} sections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins, runtime, onMoreSettings })}

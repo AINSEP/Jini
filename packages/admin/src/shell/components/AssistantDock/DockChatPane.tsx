@@ -2,7 +2,7 @@ import type { ComponentProps, ComponentType } from "react";
 import type { KitChatPaneProps, KitChatSettingsDialogProps, KitJiniChatProviderProps } from "../../../react/kit.js";
 import type { ConfirmDialog } from "../../../react/index.js";
 import type { SkillInstallConfirmation } from "../../../screens/skills/SkillInstallConfirmation.js";
-import type { DockCleanupHeaderProps, DockChatCleanup } from "./DockCleanupHeader.js";
+import type { DockCleanupHeaderProps, DockChatCleanup, DockChatCleanupPanel, UseDockChatCleanup } from "./DockCleanupHeader.js";
 import type { AssistantDockState } from "./AssistantDock.state.hooks.js";
 import type { FailureSurfaceContext } from "./AgentFailureCard.hooks.js";
 import type { DockLeadingAccessory } from "./DockLeadingAccessory.js";
@@ -23,13 +23,16 @@ type PaneProps = {
     ChatSettingsDialog: ComponentType<KitChatSettingsDialogProps>;
     ConversationTitle: DockCleanupHeaderProps<DockChatCleanup>["ConversationTitle"];
     DockCleanupHeader: ComponentType<Omit<DockCleanupHeaderProps<DockChatCleanup>, "DockHeader">>;
-    ChatCleanupPanel: DockCleanupHeaderProps<DockChatCleanup>["ChatCleanupPanel"];
+    /** The settings-dialog half of the chat cleanup (broom toggle and age cleanup). */
+    ChatCleanupPanel: DockChatCleanupPanel<DockChatCleanup>;
+    /** The chat-list half ("Delete selected", "Done"), shown while rows are ticked. */
+    ChatCleanupSelectionActions: DockChatCleanupPanel<DockChatCleanup>;
     SkillInstallConfirmation: ComponentType<ComponentProps<typeof SkillInstallConfirmation>>;
     ConfirmDialog: ComponentType<ComponentProps<typeof ConfirmDialog>>;
     PushToTalkMicButton: ComponentType<{ onTranscript: (text: string) => void }>;
     chat: { useT: () => (key: string) => string };
   };
-  hooks: { useDockChatCleanup: DockCleanupHeaderProps<DockChatCleanup>["useChatCleanup"]; useWiredAssistantSubagentsSettings: DockCleanupHeaderProps<DockChatCleanup>["useSubagentsSettingsHook"] };
+  hooks: { useDockChatCleanup: UseDockChatCleanup<DockChatCleanup>; useWiredAssistantSubagentsSettings: DockCleanupHeaderProps<DockChatCleanup>["useSubagentsSettingsHook"] };
   deps: {
     dockSettingsMenuSections: typeof dockSettingsMenuSections;
     toolCallOptions: typeof CHAT_TOOL_CALL_OPTIONS;
@@ -82,9 +85,12 @@ export function bindDockChatPane({ kit, hooks, deps }: {
 
 /** The dock's view: providers, the failure/skill surfaces, the drop zone around the chat pane, and its dialogs. */
 export function DockChatPane({ dock, kit, hooks, deps }: PaneProps, _optional = {}) {
-  const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog } = kit;
+  const { JiniChatProvider, FailureSurfaceProvider, SkillInstallConfirmation, ConfirmDialog, ChatSettingsDialog, ChatCleanupPanel } = kit;
   const { skillInstallConfirmationHost: SKILL_INSTALL_CONFIRMATION_HOST, dockSettingsMenuSections, toolCallOptions, replyLengthOptions } = deps;
   const { ChatPaneView, renderers, locale, t, chatI18n, conversationDelete, chatDisplay, agentPlugins, chatSettings, agentPermissions, executionPolicy, pageActivationError, chats, skillInstall, discoveryDraft, captureComposerClick, folderDrop, failureSurface } = dock;
+  // One cleanup per dock, here rather than in the header: its toggle lives in the More settings
+  // dialog while its ticking and pins drive the header's switcher, so both must read one state.
+  const chatCleanup = hooks.useDockChatCleanup({ t, locale, untitled: chatI18n.t("Untitled") });
   return (
     <JiniChatProvider transport={failureSurface.transport} i18n={chatI18n} extEventRendererRegistry={renderers.registry}>
       <FailureSurfaceProvider value={failureSurface.actions}>
@@ -99,12 +105,13 @@ export function DockChatPane({ dock, kit, hooks, deps }: PaneProps, _optional = 
         // gets in — pushing new messages into a live pane would fight its own state.
         key={chats.paneKey}
         {...chatPaneSessionProps({ dock, kit, hooks, deps })}
-        {...chatPaneChromeProps({ dock, kit, hooks, deps })}
+        {...chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup })}
         {...chatPaneComposerProps({ dock, kit, hooks, deps })}
       />
       <ConfirmDialog {...conversationDelete.dialog} />
       <ChatSettingsDialog open={chatSettings.open} onClose={chatSettings.close} t={(key) => t({ key })}
-        displaySections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins })} permissions={agentPermissions} />
+        displaySections={dockSettingsMenuSections({ t: (key) => t({ key }), toolCallOptions, replyLengthOptions }, { display: chatDisplay, agentPlugins })} permissions={agentPermissions}
+        displayExtra={<ChatCleanupPanel cleanup={chatCleanup} confirm={conversationDelete.confirm} />} />
       </div>
       </FailureSurfaceProvider>
     </JiniChatProvider>

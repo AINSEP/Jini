@@ -59,26 +59,26 @@ async function openSettingsMenu() {
 }
 
 describe("DockHeader", () => {
-  it("uses the injected cleanup header without forwarding its binding fields", () => {
+  it("feeds the host's chat cleanup to the switcher, with its selection actions in the list, never in the header row", () => {
     const props = headerProps();
     const Header = vi.fn((_props: DockHeaderProps) => null);
-    const cleanup: DockChatCleanup = { listHooks: {}, open: true, selectedIds: ["b"], select: vi.fn(),
+    const chatCleanup: DockChatCleanup = { listHooks: {}, open: true, selectedIds: ["b"], select: vi.fn(),
       togglePin: vi.fn(), visibleConversations: ({ conversations }) => conversations };
-    const useChatCleanup = vi.fn(() => cleanup);
-    const ChatCleanupPanel = vi.fn((_props: { cleanup: DockChatCleanup; confirm: DockHeaderProps["conversationDelete"]["confirm"] }) => <p>cleanup</p>);
-    render(<DockCleanupHeader {...props} DockHeader={Header} useChatCleanup={useChatCleanup} ChatCleanupPanel={ChatCleanupPanel} />);
-    expect(useChatCleanup).toHaveBeenCalledExactlyOnceWith({ t: props.t, locale: props.locale, untitled: "Untitled" });
+    const ChatCleanupSelectionActions = vi.fn((_props: { cleanup: DockChatCleanup; confirm: DockHeaderProps["conversationDelete"]["confirm"] }) => <p>delete selected</p>);
+    render(<DockCleanupHeader {...props} DockHeader={Header} chatCleanup={chatCleanup} ChatCleanupSelectionActions={ChatCleanupSelectionActions} />);
     const forwarded = Header.mock.calls[0]![0];
     expect(forwarded).not.toHaveProperty("DockHeader");
-    expect(forwarded).not.toHaveProperty("useChatCleanup");
-    expect(forwarded).not.toHaveProperty("ChatCleanupPanel");
+    expect(forwarded).not.toHaveProperty("chatCleanup");
+    expect(forwarded).not.toHaveProperty("ChatCleanupSelectionActions");
     expect(forwarded).toEqual(expect.objectContaining({ activeTitle: props.activeTitle, chats: props.chats }));
-    expect(forwarded.conversationTools?.listProps).toEqual({ hooks: cleanup.listHooks, onTogglePin: cleanup.togglePin,
-      selectable: true, selectedIds: cleanup.selectedIds, onSelectionChange: cleanup.select });
-    expect(forwarded.conversationTools?.visibleConversations).toBe(cleanup.visibleConversations);
-    render(<>{forwarded.conversationTools?.accessory}</>);
-    expect(screen.getByText("cleanup")).toBeTruthy();
-    expect(ChatCleanupPanel.mock.calls[0]![0]).toEqual({ cleanup, confirm: props.conversationDelete.confirm });
+    const { selectionActions, ...listProps } = forwarded.conversationTools!.listProps;
+    expect(listProps).toEqual({ hooks: chatCleanup.listHooks, onTogglePin: chatCleanup.togglePin,
+      selectable: true, selectedIds: chatCleanup.selectedIds, onSelectionChange: chatCleanup.select });
+    expect(forwarded.conversationTools).not.toHaveProperty("accessory");
+    expect(forwarded.conversationTools?.visibleConversations).toBe(chatCleanup.visibleConversations);
+    render(<>{selectionActions}</>);
+    expect(screen.getByText("delete selected")).toBeTruthy();
+    expect(ChatCleanupSelectionActions.mock.calls[0]![0]).toEqual({ cleanup: chatCleanup, confirm: props.conversationDelete.confirm });
   });
 
   it("names the heading after the active conversation's display title, as text and tooltip", () => {
@@ -124,11 +124,11 @@ describe("DockHeader conversation tools", () => {
   const conversations = [{ id: "a", title: "Alpha" }, { id: "b", title: "Beta" }] as DockHeaderProps["chats"]["conversations"];
   const chats = { conversations, activeId: "a", select: vi.fn(), create: vi.fn(), remove: vi.fn(), rename: vi.fn() };
 
-  it("mounts the host's accessory beside the conversation switcher", () => {
-    const tools: DockConversationTools = { accessory: <button type="button">Tidy chats</button>, listProps: {}, visibleConversations: ({ conversations: rows }) => rows };
+  it("keeps the header row to its icon buttons: the host's tools add no control beside the switcher", () => {
+    const tools: DockConversationTools = { listProps: { selectable: true, selectionActions: <button type="button">Tidy chats</button> },
+      visibleConversations: ({ conversations: rows }) => rows };
     render(<DockHeader {...headerProps({ chats, conversationTools: tools })} />);
-    const accessory = screen.getByRole("button", { name: "Tidy chats" });
-    expect(accessory.closest(".jini-chat-pane__header")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Tidy chats" })).toBeNull();
   });
 
   it("forwards the host's switcher extras and row filter to the conversation list", () => {
@@ -137,9 +137,9 @@ describe("DockHeader conversation tools", () => {
     const listHooks = { useConversationListView: vi.fn() };
     const onTogglePin = vi.fn();
     const onSelectionChange = vi.fn();
+    const selectionActions = <button type="button">Delete selected</button>;
     const tools: DockConversationTools = {
-      accessory: null,
-      listProps: { hooks: listHooks, selectable: true, selectedIds: ["b"], onTogglePin, onSelectionChange },
+      listProps: { hooks: listHooks, selectable: true, selectedIds: ["b"], onTogglePin, onSelectionChange, selectionActions },
       visibleConversations: ({ conversations: rows }) => rows.filter((row) => row.id !== "a"),
     };
     rtlRender(<DockHeader {...headerProps({ chats, conversationTools: tools })} />, { wrapper: ({ children }) => <AdminKitProvider kit={listKit}>{children}</AdminKitProvider> });
@@ -149,6 +149,7 @@ describe("DockHeader conversation tools", () => {
     expect(props.selectedIds).toEqual(["b"]);
     expect(props.onTogglePin).toBe(onTogglePin);
     expect(props.onSelectionChange).toBe(onSelectionChange);
+    expect(props.selectionActions).toBe(selectionActions);
     expect(props.conversations.map((row) => row.id)).toEqual(["b"]);
   });
 
