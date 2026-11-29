@@ -14,6 +14,8 @@ const TABLE: ReadonlyArray<readonly [string, string, string]> = [
   ["script and style content is dropped", "<style>.a{color:red}</style><p>Prose</p><script>secret()</script>after", "  Prose  after"],
   ["unclosed tag keeps its text", "<p>Before <b unclosed", " Before <b unclosed"],
   ["stray angle bracket pair", "<p>a < b and c > d</p>", " a   d "],
+  ["a lone closing bracket is prose", "<p>5 > 3</p>", " 5 > 3 "],
+  ["an empty bracket pair is not a tag and stays literal", "x <> y", "x <> y"],
   ["unclosed detail header keeps the remainder", '<div class="post-detail-header">Unclosed<p>Body</p>', " Unclosed Body "],
   [
     "nested detail headers are removed, prose around them kept",
