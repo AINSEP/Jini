@@ -62,6 +62,7 @@
    "buildToolCatalogQuery": "function:eb201328ee",
    "collectDeclaredToolKeywords": "function:7dacc629fc",
    "createLiveToolCatalogQuery": "function:2c6908c299",
+   "createMemoryCatalogStoreFactory": "function:76a2db8bde",
    "createPrefixSourceClassifier": "function:537b81aa87",
    "createRefreshingToolCatalogQuery": "function:b10c96ac77",
    "createScopedToolCatalog": "function:3ee77e5043",
