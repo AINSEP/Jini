@@ -82,7 +82,7 @@ function fixturePorts() {
   }));
   const controller = new AbortController();
   const dispose = vi.fn();
-  const deadline = vi.fn(() => ({ signal: controller.signal, dispose }));
+  const deadline = vi.fn<Required['shutdown']['deadline']>(() => ({ signal: controller.signal, dispose }));
   return { eventLog, ensureDirectory, prepareMcp, readSignals, plan, controller, dispose, deadline };
 }
 
