@@ -72,6 +72,14 @@ describe("posts delete spec", () => {
     expect(f.store.restored).toEqual(["p1"]);
     await expect(run(fixture({ fail: new Error("boom") }))).rejects.toThrow("boom");
   });
+
+  it("a post that appears between the inverse read and the trash is not restored when the change-set insert fails", async () => {
+    const f = fixture();
+    f.deps.findEntry = async () => null;
+    f.gateway.changeSets.insert = async () => { throw new Error("insert failed"); };
+    await expect(run(f)).rejects.toThrow("insert failed");
+    expect(f.store.restored).toEqual([]);
+  });
 });
 
 it("does not interpret a transient slug lookup failure as a missing post id", async () => {
