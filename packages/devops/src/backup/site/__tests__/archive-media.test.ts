@@ -102,6 +102,11 @@ describe('bufferArchiveMedia', () => {
     expect(copies[0]!.path).toBe('media/x.pdf');
   });
 
+  it('files a document that has no original filename under the .bin extension', async () => {
+    const copies = await bufferArchiveMedia({ sources: [{ ...source('n', 'notes', pdf), kind: 'document', originalFilename: null }], blobStore: new Map([['n', pdf]]), imageTransformer: transformer({ n: 0 }), ledger: ledger(), host });
+    expect(copies.map(copy => copy.path)).toEqual(['media/notes.bin']);
+  });
+
   it('refuses a raster with no webp public transform, a non-webp rendition and a failing transform, never falling back to raw bytes', async () => {
     const store: Store = new Map([['p', png]]);
     const l = ledger();
