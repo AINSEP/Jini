@@ -78,6 +78,16 @@ describe("createExportRunner", () => {
     expect(() => runner.assertExportNotRunning({})).not.toThrow();
   });
 
+  it("a diagnostic carries the engine's base-path rewrite warning through to its summary", async () => {
+    const runner = createExportRunner(DESCRIBE);
+    const warning = "Some absolute links could not be moved under /docs.";
+    const result = await runner.diagnoseStaticExport({ routeDeps: deps(), runExportSite: async () => ({ ...emptyReport(), basePath: "/docs", basePathRewriteWarning: warning }) });
+    expect(result).toEqual({
+      basePath: "/docs", ok: true, counts: { routesSucceeded: 0, routesFailed: 0, assetsSucceeded: 0, assetsFailed: 0 },
+      failedRoutes: [], failedAssets: [], skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [], basePathRewriteWarning: warning,
+    });
+  });
+
   it("two runners own independent slots", () => {
     const first = createExportRunner(DESCRIBE);
     const second = createExportRunner(DESCRIBE);
