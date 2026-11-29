@@ -182,6 +182,20 @@ test('confirmed no-effect uses existing fallback backoff and seals at the retry 
   expect(await processFencedOutbox(f.args, options)).toBe(0);
 });
 
+test('a claim already past the retry cap is sealed failed without authorization or transport', async () => {
+  const f = await fencedFixture();
+  f.args.dispatch.mockResolvedValue({ kind: 'confirmed-no-effect' });
+  const backoffMs = vi.fn(() => 25);
+  await processFencedOutbox(f.args, { ...bounds, retryPolicyForEvent: () => ({ maxAttempts: 3, backoffMs }) });
+  expect(f.stored()).toMatchObject({ status: 'pending', attempts: 1 });
+  f.advance(1000);
+  // The host lowers the cap: the second claim (attempt 2) is already beyond it.
+  expect(await processFencedOutbox(f.args, { ...bounds, retryPolicyForEvent: () => ({ maxAttempts: 1, backoffMs }) })).toBe(1);
+  expect(f.stored()).toMatchObject({ status: 'failed', attempts: 2 });
+  expect(f.args.authorize).toHaveBeenCalledTimes(1);
+  expect(f.args.dispatch).toHaveBeenCalledTimes(1);
+});
+
 test('timeout stays uncertain after late success and is never automatically reclaimed', async () => {
   const f = await fencedFixture();
   const entered = deferredValue<void>();
