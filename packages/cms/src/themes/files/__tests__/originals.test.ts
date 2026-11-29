@@ -76,6 +76,14 @@ test("different sizes return before either file is opened", () => {
   assert.equal(themeFileDiffersFromOriginal(f), true);
 });
 
+test("a live file with no original (missing or not a regular file) has no comparison", () => {
+  const f = fixture();
+  write(f.themeDir, f.relativePath, Buffer.from("red"));
+  assert.equal(themeFileDiffersFromOriginal(f), null);
+  mkdirSync(join(f.originalDir, f.relativePath));
+  assert.equal(themeFileDiffersFromOriginal(f), null);
+});
+
 test("reset checks a missing original before resolving live; comparison resolves live first", () => {
   const f = fixture(), reached: string[] = [];
   const resolvePath = f.ports.resolvePath;
