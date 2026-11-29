@@ -275,3 +275,11 @@ it('uses the host mount path for inherited route templates and withholds parent 
     },
   ]);
 });
+
+it('mounts a root-hosted panel so its route templates do not double the leading slash', () => {
+  const home = p('home', { routes: [{ pattern: '/welcome', view: 'welcome' }, { pattern: '', view: 'index' }] });
+  expect(buildAgentScreens({ panels: [home] }, { defaultReachable: true, paths: { home: '/?tab=overview' } })).toEqual([{
+    id: 'home', label: 'Home', description: 'Manage home.', path: '/?tab=overview',
+    routeTemplates: ['/', '/welcome'], allowedQueryParams: {}, entityTargets: [],
+  }]);
+});
