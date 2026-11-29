@@ -119,3 +119,35 @@ it('a failed terminal endpoint close is reported once without publishing the lis
   expect(warn.mock.calls).toEqual([['[agent-executor] MCP HTTP cleanup failed']]);
   await f.lifecycle.finish({ runId: f.runId, status: 'cancelled', code: null, signal: null, resumable: false });
 });
+
+it('a cancellation requested before the endpoint is watched closes it at once, exactly once', async () => {
+  const close = vi.fn(async () => {});
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'http-precancelled' });
+  await lifecycle.cancel({ runId: run.id, reason: 'user' });
+  const subscribe = lifecycle.onCancelRequested.bind(lifecycle);
+  const unsubscribe = vi.fn();
+  vi.spyOn(lifecycle, 'onCancelRequested').mockImplementation((args) => { const real = subscribe(args); unsubscribe.mockImplementation(real); return unsubscribe; });
+  const prepared = await prepareHttpMcpForRun({ ...boundMcpConfigFile(), runId: run.id, cwd: '/fixture', def, lifecycle,
+    injection: { command: 'stdio-fallback', daemonUrl: 'http://daemon.invalid', prepareHttp: async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'listener', close }) } });
+  expect(close).toHaveBeenCalledTimes(1);
+  // The replayed cancellation ran before the handle existed, so the handle is dropped right after.
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+  await lifecycle.cancel({ runId: run.id, reason: 'user' });
+  await lifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false });
+  await prepared?.cleanup();
+  expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('snapshots host-selected startup and diagnostic tool ids into the HTTP launch options', async () => {
+  const prepareHttp = vi.fn(async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'listener', close: async () => {} }));
+  const startupToolIds = vi.fn(() => ['site_read']);
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'http-tool-ids' });
+  const prepared = await prepareHttpMcpForRun({ ...boundMcpConfigFile(), runId: run.id, cwd: '/fixture', def, lifecycle,
+    injection: { command: 'stdio-fallback', daemonUrl: 'http://daemon.invalid', prepareHttp, startupToolIds, diagnosticToolIds: () => ['diagnose'] } });
+  expect(startupToolIds.mock.calls).toEqual([[{ runId: run.id }]]);
+  expect(prepareHttp.mock.calls).toEqual([[{ runId: run.id }, { messageRelayNonce: expect.stringMatching(/^[0-9a-f]{48}$/), startupToolIds: ['site_read'], diagnosticToolIds: ['diagnose'] }]]);
+  await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+  await prepared?.cleanup();
+});
