@@ -96,3 +96,20 @@ test('a host public-field rejection reaches the caller unchanged', () => {
     [{ field: 'baseUrl', value: 'https://customer.example' }], [{ field: 'username', value: 'not-public' }],
   ]);
 });
+
+test('a card with neither a fixed nor a declared server field refuses the empty destination', () => {
+  const ops = makeOperations();
+  const { fields: _fields, ...bare } = dynamic;
+  expect(() => ops.readPluginCredentialValues({ card: bare, values: { baseUrl: 'https://customer.example', token: 'demo-key' } }))
+    .toThrow(new TypeError('Server URL must use HTTPS'));
+  expect(ops.assertFreeField.mock.calls).toEqual([]);
+});
+
+test('a broken card catalog with no injected warning sink reports the safe copy on the console', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const loadCards = async () => { throw new Error('/private/credential-card/path'); };
+    await expect(loadPluginCredentialCardsSafely({ loadCards, workspaceId: 'tenant-b' })).resolves.toEqual([]);
+    expect(warn.mock.calls.map(call => call.join(' ').trim())).toEqual(['[plugin-credential-cards] Optional card lookup failed; using the default credential form.']);
+  } finally { warn.mockRestore(); }
+});
