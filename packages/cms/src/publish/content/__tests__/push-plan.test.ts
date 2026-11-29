@@ -16,6 +16,8 @@ function entity(entityType: string, id: string, state: Record<string, unknown>):
 
 function setup(entities: PackedEntity[]) {
   const pushed: Array<{ keys: string[]; origin?: string; overwrite?: readonly string[] }> = [];
+  const pushedMeta: Array<{ sourceLabel: string; storageKey: string }> = [];
+  let publicPathless = new Set<unknown>();
   const catalogReads: unknown[] = [];
   const urlCalls: Array<{ id: unknown; origin: string | undefined }> = [];
   const references: NonNullable<PublishContentHandler["references"]> = ({ entity }) =>
@@ -32,13 +34,15 @@ function setup(entities: PackedEntity[]) {
         return { handlers, handlerByType: new Map(handlers.map((h) => [h.entityType, h])), applyOrder: handlers.map((h) => h.entityType) };
       },
     },
-    pushBundleToPeer: (async ({ required }: { deps: { credential: typeof credential }; required: { bundle: { entities: PackedEntity[] }; overwriteEntityKeys?: readonly string[] } }) => {
+    pushBundleToPeer: (async ({ deps: transport, required }: { deps: { credential: typeof credential; computeStorageKey: (input: { sha256: string }) => string }; required: { bundle: { entities: PackedEntity[]; sourceLabel: string }; overwriteEntityKeys?: readonly string[] } }) => {
+      pushedMeta.push({ sourceLabel: required.bundle.sourceLabel, storageKey: transport.computeStorageKey({ sha256: "abcdef" }) });
       pushed.push({ keys: required.bundle.entities.map((e) => `${e.entityType}:${e.id}`), ...(required.overwriteEntityKeys ? { overwrite: required.overwriteEntityKeys } : {}) });
       return { bundleId: "bundle-9", blobsUploaded: [], blobsUnavailable: [], notSupportedByLive: [{ entityType: "gizmo", count: 1 }], liveCanOverwrite: true,
         plan: { domain: "d", planId: "plan-1", planHash: "h", details: { refused: false, rows: [] } } };
     }) as never,
     entryPublicPath: ({ post, ctx }) => {
       urlCalls.push({ id: (post as { id?: unknown }).id, origin: ctx.originOverride });
+      if (publicPathless.has((post as { slug?: unknown }).slug)) return null;
       return { canonicalUrl: `${ctx.originOverride}/${(post as { slug?: string }).slug}` };
     },
   };
@@ -54,7 +58,7 @@ function setup(entities: PackedEntity[]) {
     peer: { credential, httpClient: { send: async () => ({}) } as never },
     principalId: "owner",
   }, input);
-  return { run, pushed, catalogReads, urlCalls };
+  return { run, pushed, pushedMeta, catalogReads, urlCalls, withoutPublicPath: (ids: unknown[]) => { publicPathless = new Set(ids); } };
 }
 
 describe("createPlanPublishToPeer", () => {
@@ -96,4 +100,22 @@ it("stages only the selected scoped page and the out-of-scope cover it reference
   await s.run({ scope: { entityTypes: ["page"] }, selectedEntityKeys: ["page:p1"] });
   // Staging order follows the bundle's dependency order, not the selection; the SET is the contract.
   expect(s.pushed.map(push => ({ ...push, keys: [...push.keys].sort() }))).toEqual([{ keys: ["media:cover", "page:p1"] }]);
+});
+
+it("labels the bundle with the workspace name, falling back to its id, and keys blobs under the local workspace", async () => {
+  const s = setup([entity("post", "p1", { slug: "a" })]);
+  await s.run({}, "Riverside Bakery");
+  await s.run();
+  expect(s.pushedMeta).toEqual([
+    { sourceLabel: "Riverside Bakery", storageKey: "ws/local/blobs/ab/abcdef" },
+    { sourceLabel: "local", storageKey: "ws/local/blobs/ab/abcdef" },
+  ]);
+});
+
+it("leaves out a post the public-path resolver has no URL for", async () => {
+  const s = setup([entity("post", "p1", { slug: "hello" }), entity("page", "g1", { slug: "draft" })]);
+  s.withoutPublicPath(["draft"]);
+  const out = await s.run();
+  expect(out.publicUrls).toEqual({ "post:p1": "https://peer.example/hello" });
+  expect(s.urlCalls).toHaveLength(2);
 });
