@@ -14,6 +14,17 @@ test("TOC anchors come from the injected slugify, de-duplicated, empty ones omit
   expect(report.toc.map((row) => row.anchor)).toEqual(["getting-started", "getting-started-2"]);
 });
 
+test("a whitespace-only heading never reaches the host slugify and stays out of the TOC", () => {
+  const slugged: string[] = [];
+  const report = analyzeContent({
+    title: "A title that is long enough to pass the check",
+    blocks: [{ kind: "heading", level: 2, text: " \t " }, { kind: "heading", level: 2, text: "  Real  " }, prose(10)],
+    slugify: ({ text }) => { slugged.push(text); return slugify({ text }); },
+  });
+  expect(slugged).toEqual(["Real"]);
+  expect(report.toc.map((row) => row.anchor)).toEqual(["real"]);
+});
+
 test("an empty body scores zero words and the summary says so in English", () => {
   const report = analyzeContent({ title: "Short", blocks: [], slugify });
   expect(report).toMatchObject({ v: 1, wordCount: 0 });
