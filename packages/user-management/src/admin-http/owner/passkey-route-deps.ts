@@ -25,7 +25,7 @@ export async function resolveOwnerPasskeyRouteDeps(required: {
   webauthn: () => OwnerPasskeyDeps["webauthn"];
   site: Parameters<typeof ownerPasskeySite>[0];
   unavailableMessage: string;
-}, _optional = {}): Promise<OwnerPasskeyDeps> {
+}, _optional: Record<string, never> = {}): Promise<OwnerPasskeyDeps> {
   const credentials = required.store();
   if (!credentials) throw new IdentityValidationError({ message: required.unavailableMessage });
   return { mfa: await required.mfa(), credentials, webauthn: required.webauthn(), site: ownerPasskeySite(required.site) };
@@ -37,7 +37,7 @@ export function answerOwnerPasskeyFailure({ error, json, incident, operation, in
   incident: (error: unknown, options: { operation: string; code: string; message: string; failure: { step: string; action: string } }) => void;
   operation: string;
   incidentOptions: { operation: string; code: string; message: string; failure: { step: string; action: string } };
-}, _optional = {}): void {
+}, _optional: Record<string, never> = {}): void {
   const expected = error instanceof IdentityValidationError || error instanceof OwnerRequiredError;
   if (!expected) {
     incident(error, incidentOptions);

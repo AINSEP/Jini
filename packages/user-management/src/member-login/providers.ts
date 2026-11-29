@@ -4,7 +4,7 @@ import type { LoginProviderPreset } from "../server/login-types.js";
 
 export const LOGIN_PROVIDERS_FILENAME = "jini-login-providers.json";
 
-export function fingerprint({ value, sha256Hex }: { value: LoginProviderPreset; sha256Hex: (required: { text: string }) => string }, _optional = {}): string {
+export function fingerprint({ value, sha256Hex }: { value: LoginProviderPreset; sha256Hex: (required: { text: string }) => string }, _optional: Record<string, never> = {}): string {
   return sha256Hex({ text: JSON.stringify(value) });
 }
 
@@ -28,7 +28,7 @@ export async function loadBundledLoginProviders(required: {
       onReadError: (required: { error: unknown }) => readonly string[] | undefined;
     };
   }) => Promise<{ items: readonly LoginProvider[] }>;
-}, _options = {}): Promise<readonly LoginProvider[]> {
+}, _options: Record<string, never> = {}): Promise<readonly LoginProvider[]> {
   const contribution: Parameters<typeof required.loadPluginContributionsFromSource>[0]["definition"] = {
     filename: LOGIN_PROVIDERS_FILENAME, contribution: "member login providers", kind: "data", parse: required.parseLoginProviders,
     load: ({ descriptor, plugin }) => ({ ...descriptor, pluginId: plugin.pluginId, configurationVersion: fingerprint({ value: descriptor, sha256Hex: required.sha256Hex }) }),

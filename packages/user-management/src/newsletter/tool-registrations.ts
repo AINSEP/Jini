@@ -193,6 +193,6 @@ export function buildNewsletterRegistrations(deps: NewsletterToolDeps, _surfaces
  * `tool-contribution-registry.ts`'s header for why: this edge used to close a module cycle with
  * `assistant`, and a one-directional `newsletter -> assistant` registration call does not).
  */
-export function contributeNewsletterTools(): ToolContributor<NewsletterToolDeps, AssistantSurfaceDeps> {
+export function contributeNewsletterTools(_optional: Record<string, never> = {}): ToolContributor<NewsletterToolDeps, AssistantSurfaceDeps> {
   return { domain: "newsletter", build: buildNewsletterRegistrations, risk: newsletterDerivedRisk };
 }

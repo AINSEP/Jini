@@ -203,6 +203,6 @@ export function buildMailStatusRegistrations(deps: MailStatusToolDeps, surfaces:
 }
 
 /** Keeps the diagnostic and its controls under a unique contributor domain. */
-export function contributeMailStatusTools(): ToolContributor<MailStatusToolDeps, AssistantSurfaceDeps> {
+export function contributeMailStatusTools(_optional: Record<string, never> = {}): ToolContributor<MailStatusToolDeps, AssistantSurfaceDeps> {
   return { domain: "system-mail", build: buildMailStatusRegistrations, risk: mailStatusDerivedRisk };
 }

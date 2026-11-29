@@ -245,7 +245,7 @@ export async function activeMemberFromSession({ deps }: { deps: {
   workspaceId: string;
   sessionToken: () => string | undefined;
   nowIso: () => string;
-} }, _optional = {}): Promise<string | null> {
+} }, _optional: Record<string, never> = {}): Promise<string | null> {
   let sessionToken: string | undefined;
   try { sessionToken = deps.sessionToken(); }
   catch (error) {

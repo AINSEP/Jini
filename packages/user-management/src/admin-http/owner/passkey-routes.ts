@@ -34,7 +34,7 @@ type Admission = {
 };
 
 /** Authenticate management calls separately; login calls require the password-created pending proof. */
-async function admit({ admission, action, deps }: { admission: Admission; action: Action; deps: OwnerPasskeyDeps }, _optional = {}) {
+async function admit({ admission, action, deps }: { admission: Admission; action: Action; deps: OwnerPasskeyDeps }, _optional: Record<string, never> = {}) {
   if (action === 'begin-login' || action === 'login') return;
   const caller = await admission.authenticate();
   if (caller?.kind !== 'session' || caller.principal.id !== deps.mfa.seededOwnerPrincipalId) {
@@ -45,7 +45,7 @@ async function admit({ admission, action, deps }: { admission: Admission; action
 /** One single-send ceremony action; cap encoded registration/assertion input before verification.
  * @complexity O(b+n), b <= 16 KiB request bytes and n <= 5 credentials; no polling.
  */
-export async function ownerPasskeyActionRoute({ admission, action }: { admission: Admission; action: Action }, _optional = {}): Promise<void> {
+export async function ownerPasskeyActionRoute({ admission, action }: { admission: Admission; action: Action }, _optional: Record<string, never> = {}): Promise<void> {
   admission.noStore();
   try {
     const deps = await admission.passkeyDeps();
@@ -65,7 +65,7 @@ export async function ownerPasskeyActionRoute({ admission, action }: { admission
 
 /** Transport-only dispatch; scope never comes from the request body. */
 async function execute(admission: Admission, action: Action, deps: OwnerPasskeyDeps) {
-  const value = ({ key }: { key: string }, _optional = {}) => typeof admission.body()?.[key] === 'string' ? admission.body()[key] as string : '';
+  const value = ({ key }: { key: string }, _optional: Record<string, never> = {}) => typeof admission.body()?.[key] === 'string' ? admission.body()[key] as string : '';
   const input = { workspaceId: admission.workspaceId, principalId: deps.mfa.seededOwnerPrincipalId,
     password: value({ key: 'password' }), code: value({ key: 'code' }), pendingToken: value({ key: 'pendingToken' }), response: admission.body()?.response, id: value({ key: 'id' }) };
   switch (action) {
@@ -79,7 +79,7 @@ async function execute(admission: Admission, action: Action, deps: OwnerPasskeyD
 }
 
 /** Status reads only public credential identifiers for the signed-in owner, once per settings load. */
-export async function ownerPasskeyStatusRoute({ admission }: { admission: Pick<Admission, 'noStore' | 'authenticate' | 'ownerPrincipalId' | 'json' | 'passkeyDeps' | 'workspaceId' | 'failure'> }, _optional = {}): Promise<void> {
+export async function ownerPasskeyStatusRoute({ admission }: { admission: Pick<Admission, 'noStore' | 'authenticate' | 'ownerPrincipalId' | 'json' | 'passkeyDeps' | 'workspaceId' | 'failure'> }, _optional: Record<string, never> = {}): Promise<void> {
   admission.noStore();
   try {
     const caller = await admission.authenticate();
@@ -130,8 +130,8 @@ export function bindOwnerPasskeyRoutes<Request, Response, Host>(required: {
   signedIn(required: { host: Host; req: Request; res: Response; result: Awaited<ReturnType<typeof completeOwnerPasskeyLogin>> }): Promise<void>;
   services: Admission['services']; copy: Admission['copy']; operation: string;
   incidentOptions: Parameters<typeof answerOwnerPasskeyFailure>[0]['incidentOptions'];
-}, _optional = {}) {
-  return (host: Host, _optional = {}): void => registerOwnerPasskeyRoutes({ root: required.root,
+}, _optional: Record<string, never> = {}) {
+  return (host: Host, _optional: Record<string, never> = {}): void => registerOwnerPasskeyRoutes({ root: required.root,
     mount: route => required.mount({ host, method: route.method, path: route.path,
       handle: (req, res) => route.handle(createOwnerPasskeyAdmission({ required, host, req, res })),
     }),

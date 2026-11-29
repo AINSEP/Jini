@@ -123,7 +123,7 @@ export function createNewsletterListSubscriptionsHandler(deps: NewsletterToolDep
 };
 }
 
-export function createNewsletterListSendLogHandler({ deps }: { deps: NewsletterToolDeps }, _optional = {}): ToolHandler {
+export function createNewsletterListSendLogHandler({ deps }: { deps: NewsletterToolDeps }, _optional: Record<string, never> = {}): ToolHandler {
   return async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   const campaignId = requireString({ input, key: "campaignId" });

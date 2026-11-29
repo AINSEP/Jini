@@ -10,7 +10,7 @@ import type { MemberSignInResult } from '../members/ports.js';
  */
 export async function requireOidcContinuationDelivery(required: {
   check: () => Promise<boolean>;
-}, _optional = {}): Promise<void> {
+}, _optional: Record<string, never> = {}): Promise<void> {
   const allowed = await required.check();
   if (!allowed) throw new MemberLoginError({ code: 'LOGIN_UNAVAILABLE' });
 }
@@ -21,7 +21,7 @@ export async function requireOidcContinuationDelivery(required: {
  */
 export function readOidcCallbackParams({ query, cancelled }: {
   query: Readonly<Record<string, unknown>>; cancelled: (required: Record<string, never>) => Error;
-}, _optional = {}): { code: string; state: string } {
+}, _optional: Record<string, never> = {}): { code: string; state: string } {
   const { code, state, error } = query;
   if (error === 'access_denied') throw cancelled({});
   if (error !== undefined || typeof code !== 'string' || typeof state !== 'string') throw new MemberLoginError({ code: 'LOGIN_INVALID' });
@@ -30,7 +30,7 @@ export function readOidcCallbackParams({ query, cancelled }: {
 }
 
 /** Strict JSON DTO; callers cannot inject claims, intent or proof booleans. O(k) body keys. */
-export function readOidcEmailProof({ body }: { body: unknown }, _optional = {}): { continuation: string; challengeId: string; code: string } {
+export function readOidcEmailProof({ body }: { body: unknown }, _optional: Record<string, never> = {}): { continuation: string; challengeId: string; code: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new MemberLoginError({ code: 'LOGIN_INVALID' });
   const record = body as Record<string, unknown>;
   if (Object.keys(record).length !== 3 || !Object.keys(record).every(key => ['continuation', 'challengeId', 'code'].includes(key))) throw new MemberLoginError({ code: 'LOGIN_INVALID' });
@@ -41,7 +41,7 @@ export function readOidcEmailProof({ body }: { body: unknown }, _optional = {}):
 }
 
 /** Bound opaque handles before cryptography or challenge repository work. O(1). */
-function proofString({ value, maxLength }: { value: unknown; maxLength: number }, _optional = {}): string {
+function proofString({ value, maxLength }: { value: unknown; maxLength: number }, _optional: Record<string, never> = {}): string {
   if (typeof value !== 'string' || !value || value.length > maxLength) throw new MemberLoginError({ code: 'LOGIN_INVALID' });
   return value;
 }
@@ -62,7 +62,7 @@ export async function completeMemberOidcCallback(required: {
   userAgent: string | undefined; ip: string;
   deliveryAllowed: (required: { email: string }) => Promise<void>;
   continuationLocation: (required: { providerId: string; challengeId: string; continuation: string }) => string;
-}, _optional = {}): Promise<OidcCallbackResult> {
+}, _optional: Record<string, never> = {}): Promise<OidcCallbackResult> {
   const { context, protocol, browserBinding: readBinding, query, cancelled, deliveryAllowed, continuationLocation } = required;
   const browserBinding = readBinding({});
   const login = await completeOidcLogin({ deps: protocol, input: { ...context, browserBinding, params: readOidcCallbackParams({ query: query({}), cancelled }) } });
@@ -92,7 +92,7 @@ export async function completeMemberOidcCallback(required: {
 export async function verifyMemberOidcEmailProof(required: {
   context: LoginContext; protocol: OidcLoginDeps; links: MemberLoginLinkDeps; browserBinding: string;
   proof: { continuation: string; challengeId: string; code: string }; userAgent: string | undefined; ip: string;
-}, _optional = {}): Promise<MemberLoginLinkResult> {
+}, _optional: Record<string, never> = {}): Promise<MemberLoginLinkResult> {
   const { context, protocol, browserBinding, proof } = required;
   const login = await openLoginEmailContinuation({ deps: protocol, input: { ...context, browserBinding, continuation: proof.continuation } });
   const { links, userAgent, ip } = required;

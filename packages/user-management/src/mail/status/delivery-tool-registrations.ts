@@ -170,7 +170,7 @@ async function runCaptureClear({ deps, ctx, prepared, planCaptureClear }: { deps
   return fresh.clear();
 }
 
-function permission({ deps, ctx, name }: { deps: MailDeliveryToolDeps; ctx: ToolExecutionContext; name: string }, _optional = {}): Promise<unknown> {
+function permission({ deps, ctx, name }: { deps: MailDeliveryToolDeps; ctx: ToolExecutionContext; name: string }, _optional: Record<string, never> = {}): Promise<unknown> {
   return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: name }, { entityType: "mail" });
 }
 
@@ -236,6 +236,6 @@ export function buildMailDeliveryRegistrations(
 }
 
 /** Registers the delivery visibility tools under their own contributor domain, with the host-bound capture-clear planner. */
-export function contributeMailDeliveryTools(collaborators: MailDeliveryToolCollaborators, _optional = {}): ToolContributor<MailDeliveryToolDeps, AssistantSurfaceDeps> {
+export function contributeMailDeliveryTools(collaborators: MailDeliveryToolCollaborators, _optional: Record<string, never> = {}): ToolContributor<MailDeliveryToolDeps, AssistantSurfaceDeps> {
   return { domain: "system-mail-delivery", build: (deps, surfaces) => buildMailDeliveryRegistrations({ deps, surfaces, collaborators }), risk: mailDeliveryDerivedRisk };
 }

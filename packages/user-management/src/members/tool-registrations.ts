@@ -390,6 +390,6 @@ export function buildMembersRegistrations(deps: MembersToolDeps): ToolRegistrati
  * rollout — no sibling domain still statically wired through `assistant` imports `members`, so this
  * one-directional `members -> assistant` call closes no new cycle).
  */
-export function contributeMembersTools(): ToolContributor<MembersToolDeps, unknown> {
+export function contributeMembersTools(_optional: Record<string, never> = {}): ToolContributor<MembersToolDeps, unknown> {
   return { domain: "members", build: buildMembersRegistrations, risk: membersDerivedRisk };
 }

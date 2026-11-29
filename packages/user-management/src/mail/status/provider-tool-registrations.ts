@@ -8,6 +8,9 @@ import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { MailProviderControl } from "./provider-operations.js";
 import type { MailProviderConfigurationReport } from "@jini-ai/core/contracts/mail";
+
+/** Optional second argument of {@link buildMailProviderRegistrations}: the host surfaces, or nothing. */
+export type MailProviderRegistrationOptions = AssistantSurfaceDeps | Record<string, never>;
 import { mailProviderAgentToolCatalog } from "@jini-ai/user-management/mail/status/provider-agent-tools";
 import { MailProviderOperationError, planMailProviderCredential, readMailProviderConfigurations, type MailProviderCredentialPlan } from "./provider-operations.js";
 
@@ -98,7 +101,7 @@ function readProviderId({ input }: { input: unknown }, _options: Record<string, 
  * @throws {ToolInputError} For malformed input, a refusal or a denied permission.
  * @complexity One catalog load and one credential list per call.
  */
-export function buildMailProviderRegistrations(deps: MailProviderToolDeps, _options: import("@jini-ai/core/contracts/site/daemon-surface-exchanges").AssistantSurfaceDeps | Record<string, never> = {}): ToolRegistration[] {
+export function buildMailProviderRegistrations(deps: MailProviderToolDeps, _options: MailProviderRegistrationOptions = {}): ToolRegistration[] {
   return buildDomainRegistrations({ metadata: toolMetadata, domain: "system-mail-providers", catalogModule: "features/mail-status/provider-agent-tools.ts", catalog: indexCatalogById({ catalog: mailProviderAgentToolCatalog }), derivedRisk: mailProviderDerivedRisk, handlers: withModelFacingErrors({ handlers: {
     mail_list_providers: async (ctx) => {
       requireInputRecord({ input: ctx.input });
@@ -127,6 +130,6 @@ export function buildMailProviderRegistrations(deps: MailProviderToolDeps, _opti
 }
 
 /** Registers the provider configuration tools under their own contributor domain. */
-export function contributeMailProviderTools(): ToolContributor<MailProviderToolDeps, AssistantSurfaceDeps> {
+export function contributeMailProviderTools(_optional: Record<string, never> = {}): ToolContributor<MailProviderToolDeps, AssistantSurfaceDeps> {
   return { domain: "system-mail-providers", build: buildMailProviderRegistrations, risk: mailProviderDerivedRisk };
 }

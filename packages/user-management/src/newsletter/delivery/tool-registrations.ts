@@ -235,6 +235,6 @@ export function buildNewsletterDeliveryRegistrations(deps: NewsletterDeliveryToo
 }
 
 /** Registers delivery under its own key so it cannot replace the existing newsletter catalog. */
-export function contributeNewsletterDeliveryTools(): ToolContributor<NewsletterDeliveryToolDeps, AssistantSurfaceDeps> {
+export function contributeNewsletterDeliveryTools(_optional: Record<string, never> = {}): ToolContributor<NewsletterDeliveryToolDeps, AssistantSurfaceDeps> {
   return { domain: "newsletter-delivery", build: buildNewsletterDeliveryRegistrations, risk: newsletterDeliveryDerivedRisk };
 }

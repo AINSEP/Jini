@@ -68,7 +68,7 @@ export const USER_CREATE_DESCRIPTION_SUFFIX =
  * Validates `input` against the tool's published schema BEFORE any dialog is drawn, with the same
  * schema-bearing message Jini's own handlers give, so a malformed call never reaches the human.
  */
-function validated({ toolId, schema, input, parseIdentityToolInput }: { toolId: string; schema: unknown; input: unknown; parseIdentityToolInput: IdentityToolDeps["parseIdentityToolInput"] }, _options = {}): Readonly<Record<string, string>> {
+function validated({ toolId, schema, input, parseIdentityToolInput }: { toolId: string; schema: unknown; input: unknown; parseIdentityToolInput: IdentityToolDeps["parseIdentityToolInput"] }, _options: Record<string, never> = {}): Readonly<Record<string, string>> {
   const parsed = parseIdentityToolInput({ schema: schema as Record<string, unknown>, input });
   if (!parsed.ok) {
     throw new ToolInputError({ message: `${parsed.error.message}. Fix the input and retry — this will not resolve on retry without an input change. ` +
@@ -84,7 +84,7 @@ function validated({ toolId, schema, input, parseIdentityToolInput }: { toolId: 
  * hand-copied expectation (which could silently drift from this function) or a blind id-based skip
  * (which would stop catching a real regression, e.g. `password` ceasing to be stripped).
  */
-export function withoutPassword({ schema }: { schema: unknown }, _options = {}): unknown {
+export function withoutPassword({ schema }: { schema: unknown }, _options: Record<string, never> = {}): unknown {
   const { properties, required, ...rest } = schema as { properties: Record<string, unknown>; required?: string[] };
   const { password: _password, ...kept } = properties;
   return { ...rest, required: (required ?? []).filter((key) => key !== "password"), properties: kept };
@@ -101,7 +101,7 @@ function identityReferenceDetails(
   });
 }
 
-function userCreateForm(required: { username: string; emailSuffix: string; ports: Pick<IdentityToolDeps, "secretField" | "formApp"> }, _optional = {}): SecretCardForm {
+function userCreateForm(required: { username: string; emailSuffix: string; ports: Pick<IdentityToolDeps, "secretField" | "formApp"> }, _optional: Record<string, never> = {}): SecretCardForm {
   const { username, emailSuffix } = required;
   return {
     title: `Create the user ${username}?`,
@@ -114,7 +114,7 @@ function userCreateForm(required: { username: string; emailSuffix: string; ports
   };
 }
 
-function userCreateOutcome(required: { run: SecretCardRun<Record<string, unknown>>; username: string; app: SurfaceOutcomeSpec["app"] }, _optional = {}): SurfaceOutcomeSpec | undefined {
+function userCreateOutcome(required: { run: SecretCardRun<Record<string, unknown>>; username: string; app: SurfaceOutcomeSpec["app"] }, _optional: Record<string, never> = {}): SurfaceOutcomeSpec | undefined {
   const { run, username } = required;
   if (run.status !== "saved" && run.status !== "blank" && run.status !== "failed") return undefined;
   let message: string;
@@ -136,7 +136,7 @@ function userCreateOutcome(required: { run: SecretCardRun<Record<string, unknown
   
 
 function createIdentityDeleteReferences(routeDeps: IdentityToolDeps) {
-  return async ({ kind, id }: { kind: "role" | "policy"; id: string }, _options = {}): Promise<Record<string, readonly { id: string; permission?: string }[]>> => {
+  return async ({ kind, id }: { kind: "role" | "policy"; id: string }, _options: Record<string, never> = {}): Promise<Record<string, readonly { id: string; permission?: string }[]>> => {
     const references: Record<string, readonly { id: string; permission?: string }[]> = kind === "role"
       ? { principals: await routeDeps.principalRoleRepo.listByRoleId({ workspaceId: routeDeps.workspaceId, roleId: id }), policies: await routeDeps.rolePolicyRepo.listByRoleId({ workspaceId: routeDeps.workspaceId, roleId: id }) }
       : { principals: await routeDeps.principalPolicyRepo.listByPolicyId({ workspaceId: routeDeps.workspaceId, policyId: id }), roles: await routeDeps.rolePolicyRepo.listByPolicyId({ workspaceId: routeDeps.workspaceId, policyId: id }), permissions: await routeDeps.policyPermissionRepo.listByPolicyId({ workspaceId: routeDeps.workspaceId, policyId: id }) };
@@ -149,7 +149,7 @@ function createIdentityDeleteReferences(routeDeps: IdentityToolDeps) {
 }
 
 function createConfirmedIdentityDelete({ routeDeps, surfaces, identity, deleteReferences }: { routeDeps: IdentityToolDeps; surfaces: ChatDeleteSurfaceDeps; identity: Parameters<typeof assertUserAccountAction>[0]['deps']; deleteReferences: ReturnType<typeof createIdentityDeleteReferences> }) {
-  return ({ registration, kind }: { registration: ToolRegistration; kind: "role" | "policy" }, _options = {}): ToolRegistration => ({
+  return ({ registration, kind }: { registration: ToolRegistration; kind: "role" | "policy" }, _options: Record<string, never> = {}): ToolRegistration => ({
     ...registration,
     handler: routeDeps.approvalToolHandler({ surfaces,
       prepare: async ({ ctx }) => {
@@ -184,7 +184,7 @@ function createConfirmedIdentityDelete({ routeDeps, surfaces, identity, deleteRe
 }
 
 function createHumanPasswordUserHandler({ routeDeps, surfaces, identity }: { routeDeps: IdentityToolDeps; surfaces: ChatDeleteSurfaceDeps; identity: Parameters<typeof assertUserAccountAction>[0]['deps'] }) {
-  return ({ inner, publishedSchema }: { inner: ToolHandler; publishedSchema: unknown }, _options = {}): ToolHandler => async (ctx, options = {}) => {
+  return ({ inner, publishedSchema }: { inner: ToolHandler; publishedSchema: unknown }, _options: Record<string, never> = {}): ToolHandler => async (ctx, options = {}) => {
     if (typeof ctx.input === "object" && ctx.input !== null && "password" in ctx.input) {
       throw new ToolInputError({ message: `IDENTITY_PASSWORD_NOT_ACCEPTED: ${USER_CREATE_TOOL_ID}: do not pass a password. The user types the new ` +
           "user's first password into the form this tool shows. Nothing was created." });
@@ -226,7 +226,7 @@ function createHumanPasswordUserHandler({ routeDeps, surfaces, identity }: { rou
 /** Runs the owner account guard in the same transaction as the wrapped disable/enable tool, and
  *  turns its refusals into plain tool errors that say nothing was changed. */
 function gateAccountActionTool({ registration, routeDeps, identity, action }: { registration: ToolRegistration; routeDeps: IdentityToolDeps;
-  identity: Parameters<typeof assertUserAccountAction>[0]['deps']; action: "disable" | "enable" }, _optional = {}): ToolRegistration {
+  identity: Parameters<typeof assertUserAccountAction>[0]['deps']; action: "disable" | "enable" }, _optional: Record<string, never> = {}): ToolRegistration {
   const toolId = registration.descriptor.id;
   return { ...registration, handler: async (ctx, options = {}) => {
     const input = validated({ parseIdentityToolInput: routeDeps.parseIdentityToolInput, toolId, schema: registration.descriptor.inputSchema, input: ctx.input });
@@ -313,6 +313,6 @@ export function buildGatedIdentityRegistrations(
  * module. `assistant/tool-registrations.ts` no longer imports `buildIdentityRegistrations`/
  * `identityDerivedRisk` by name; this is the seam that replaced it.
  */
-export function contributeIdentityTools(required: Pick<IdentityToolDeps, 'identityDerivedRisk'>, _optional = {}): ToolContributor<IdentityToolDeps, ChatDeleteSurfaceDeps> {
+export function contributeIdentityTools(required: Pick<IdentityToolDeps, 'identityDerivedRisk'>, _optional: Record<string, never> = {}): ToolContributor<IdentityToolDeps, ChatDeleteSurfaceDeps> {
   return { domain: "identity", build: buildGatedIdentityRegistrations, risk: required.identityDerivedRisk };
 }
