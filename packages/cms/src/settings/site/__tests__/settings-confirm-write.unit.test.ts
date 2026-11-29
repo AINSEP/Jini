@@ -24,7 +24,7 @@ const copy: SettingsConfirmWriteCopy = {
 const agent = { id: "fixture", defaultModelResolution: { status: "resolved", id: "model-a" } } as unknown as DetectedAgent;
 const surfaces = { marker: "surfaces" } as unknown as AssistantSurfaceDeps;
 
-function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true }: { identityKeys?: string[]; aborted?: boolean; confirm?: boolean } = {}) {
+function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true, versioned = true }: { identityKeys?: string[]; aborted?: boolean; confirm?: boolean; versioned?: boolean } = {}) {
   const definitions = CHAT_EXECUTION_KEYS.map((key, index) => ({
     settingId: key, version: 1, workspaceId: null, namespace: "core.execution", key, ownerKind: "core", ownerId: null,
     schema: { type: "string" }, defaultValue: ["fixture", "", ""][index], scopes: 6, secret: false,
@@ -39,7 +39,7 @@ function fixture({ identityKeys = ["plugin@1"], aborted = false, confirm = true 
     assistantAgentInventory: { listAssistantAgents: async () => [], listDetectedAssistantAgents: async () => [agent] },
     ...(identityKeys.length ? { approvalIdentityForRun: async () => {
       const key = identityKeys[Math.min(identityCall++, identityKeys.length - 1)]!;
-      return { key, label: "Fixture plugin", version: "1.0" };
+      return { key, label: "Fixture plugin", ...(versioned ? { version: "1.0" } : {}) };
     } } : {}),
   } as unknown as SettingsToolDeps;
   const seen: { surfaces?: AssistantSurfaceDeps; card?: SettingsConfirmCard; declined?: unknown } = {};
@@ -113,4 +113,10 @@ test("an omitted proposal displays as null and can be confirmed without plugin d
   assert.equal(await f.confirmWrite(proposal), true);
   assert.equal(f.seen.card?.access.resources[0]?.proposed, null);
   assert.deepEqual(f.seen.card?.details, [{ label: "S", value: "core.site.title" }, { label: "SC", value: "workspace" }]);
+});
+
+test("a plugin identity without a version lists the plugin but no version row", async () => {
+  const f = fixture({ versioned: false });
+  assert.equal(await f.confirmWrite(request(f.ctx)), true);
+  assert.deepEqual(f.seen.card?.details, [{ label: "P", value: "Fixture plugin" }, { label: "S", value: "core.site.title" }, { label: "SC", value: "workspace" }]);
 });
