@@ -27,7 +27,7 @@ describe("assistantTestAgentRoute", () => {
 
   it("parses and trims agentId/model, defaulting absent fields to empty strings", () => {
     expect(assistantTestAgentRoute.parse(raw({ agentId: "  cli-a ", model: " m1 " }))).toEqual({ ok: true, value: { agentId: "cli-a", model: "m1" } });
-    expect(assistantTestAgentRoute.parse(raw(undefined))).toEqual({ ok: true, value: { agentId: "", model: "" } });
+    expect(assistantTestAgentRoute.parse({ ...raw(), body: undefined })).toEqual({ ok: true, value: { agentId: "", model: "" } });
   });
 
   it("authorizes before refusing a blank agentId with the flat BAD_REQUEST body", async () => {
