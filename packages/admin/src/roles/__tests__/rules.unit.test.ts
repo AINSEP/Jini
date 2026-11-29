@@ -331,3 +331,16 @@ it("sends a typed error with no code and an unfamiliar code to the host's defaul
   }
   expect(describeDefault.mock.calls).toEqual([[{ e: missing, fallback: "No se guardó" }], [{ e: unfamiliar, fallback: "No se guardó" }]]);
 });
+
+it("answers validation and listed codes itself, and hands an untyped error to the host's default describer", () => {
+  const describeDefault = vi.fn(() => "Host diagnostic");
+  const isApiError = (e: unknown): e is Error & { code?: string } => e instanceof Error;
+  const errors = { isApiError, describeDefault };
+  const validation = (message: string) => Object.assign(new Error(message), { code: "VALIDATION_ERROR" });
+  expect(describeApiError({ e: validation("Name is required"), locale: "es", fallback: "x", errors })).toBe("Name is required");
+  expect(describeApiError({ e: validation(""), locale: "en", fallback: "x", errors })).toBe("Please correct the highlighted fields.");
+  expect(describeApiError({ e: Object.assign(new Error("raw"), { code: "FORBIDDEN" }), locale: "es", fallback: "x", errors })).toBe("No tienes permiso para hacer eso.");
+  expect(describeDefault).not.toHaveBeenCalled();
+  expect(describeApiError({ e: "boom", locale: "es", fallback: "No se guardó", errors })).toBe("Host diagnostic");
+  expect(describeDefault).toHaveBeenCalledExactlyOnceWith({ e: "boom", fallback: "No se guardó" });
+});
