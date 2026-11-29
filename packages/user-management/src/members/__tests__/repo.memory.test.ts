@@ -3,11 +3,12 @@ import { test } from "vitest";
 
 import {
   InMemoryMagicLinkTokenRepo,
+  InMemoryMemberConsentRepo,
   InMemoryMemberRepo,
   InMemoryMemberSessionRepo,
   InMemoryMemberSubscriptionRepo,
 } from "../repo.memory.js";
-import { MemberConflictError, type MemberRecord } from "../types.js";
+import { MemberConflictError, type MemberConsentRecord, type MemberRecord, type MemberSubscriptionRecord } from "../types.js";
 
 const WORKSPACE_ID = "ws-1";
 
@@ -126,4 +127,24 @@ test("InMemoryMemberSessionRepo.save replaces a session by id, and revoke of an 
   await repo.revoke({ workspaceId: WORKSPACE_ID, id: "no-such-session", revokedAt: "2026-02-01T00:00:00.000Z" });
   await repo.revoke({ workspaceId: "ws-other", id: "session-1", revokedAt: "2026-02-01T00:00:00.000Z" });
   assert.equal((await repo.listByMember({ workspaceId: WORKSPACE_ID, memberId: "member-1" }))[0]!.revokedAt, undefined);
+});
+
+test("in-memory subscription and consent saves compare-and-set like the SQL adapters (Q-JB03-1/2)", async () => {
+  const subscriptions = new InMemoryMemberSubscriptionRepo({});
+  const subscription: MemberSubscriptionRecord = { id: "s1", workspaceId: WORKSPACE_ID, memberId: "m1", tierId: "t1", status: "active", source: "comp",
+    startedAt: "t0", createdAt: "t0", updatedAt: "t0", version: 1 };
+  await subscriptions.save(subscription);
+  await subscriptions.save({ ...subscription, status: "canceled", version: 2 });
+  await assert.rejects(subscriptions.save({ ...subscription, status: "expired", version: 2 }), MemberConflictError);
+  await assert.rejects(subscriptions.save({ ...subscription, status: "expired", version: 4 }), MemberConflictError);
+  assert.deepEqual(await subscriptions.findById({ workspaceId: WORKSPACE_ID, id: "s1" }), { ...subscription, status: "canceled", version: 2 });
+
+  const consents = new InMemoryMemberConsentRepo({});
+  const consent = { id: "c1", workspaceId: WORKSPACE_ID, memberId: "m1", purpose: "newsletter", status: "pending", evidence: { source: "form" },
+    createdAt: "t0", updatedAt: "t0", version: 1 } as MemberConsentRecord;
+  await consents.save(consent);
+  await consents.save({ ...consent, status: "revoked", revokedAt: "t1", version: 2 });
+  await assert.rejects(consents.save({ ...consent, status: "granted", grantedAt: "t2", version: 2 }), MemberConflictError);
+  assert.deepEqual(await consents.findByMemberAndPurpose({ workspaceId: WORKSPACE_ID, memberId: "m1", purpose: "newsletter" }),
+    { ...consent, status: "revoked", revokedAt: "t1", version: 2 });
 });
