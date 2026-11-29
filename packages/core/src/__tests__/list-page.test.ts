@@ -135,3 +135,12 @@ it('refuses a syntactically valid cursor whose numeric position overflows to inf
   const cursor = btoa('[1e999,"id"]').replace(/=+$/, '');
   expect(() => decodeListCursor({ cursor, shape: ['number', 'string'] })).toThrow(ToolInputError);
 });
+
+describe('pageFromArray numeric keyset', () => {
+  it('sorts unsorted numbers numerically and keeps only rows numerically after the cursor', () => {
+    const rows = [{ n: 30 }, { n: 4 }, { n: 200 }, { n: 1 }];
+    const first = pageFromArray({ rows, limit: 2, cursor: null, positionOf: (r) => [r.n], shape: ['number'] });
+    expect(first.items).toEqual([{ n: 1 }, { n: 4 }]);
+    expect(pageFromArray({ rows, limit: 5, cursor: first.nextCursor, positionOf: (r) => [r.n], shape: ['number'] }).items).toEqual([{ n: 30 }, { n: 200 }]);
+  });
+});
