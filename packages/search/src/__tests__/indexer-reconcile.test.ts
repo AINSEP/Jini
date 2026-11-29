@@ -26,6 +26,16 @@ describe('createSearchIndexer — reconcile', () => {
     expect(result).toEqual({ settled: 1, remaining: 3 });
   });
 
+  it('a still-running task keeps the row pending with its task and its earlier lastError', async () => {
+    const vendor = makeProvider({ id: 'vendor', asyncIndexing: true, withAwaitTask: true });
+    const { indexer, state } = setup({ providers: [vendor] });
+    await state.put({ row: { ...row({ status: 'pending', taskId: 't-wait' }), lastError: 'task_failed' } });
+    vendor.next('awaitTask', async () => providerOk({ value: 'pending' as const }));
+    const result = await indexer.reconcile({ siteId: SITE, workspaceId: WS });
+    expect(state.row(ACTIVE, key('a'))).toMatchObject({ status: 'pending', taskId: 't-wait', lastError: 'task_failed' });
+    expect(result).toEqual({ settled: 0, remaining: 1 });
+  });
+
   it('an older task completing while a newer revision is pending never overwrites the newer row (CAS settle)', async () => {
     const vendor = makeProvider({ id: 'vendor', asyncIndexing: true, withAwaitTask: true });
     const { indexer, state, source } = setup({ providers: [vendor] });
