@@ -30,7 +30,7 @@ function definition(namespace: string, key: string): SettingDefinitionRecord {
 type Principals = { readonly tag: "host-principals" };
 type Deps = SiteSettingPublishDeps<Principals>;
 
-async function fixture({ writePolicies = { dedicatedWriters: [] }, includeImage = false }: { writePolicies?: SiteSettingsWritePolicies; includeImage?: boolean } = {}) {
+async function fixture({ writePolicies = { dedicatedWriters: [] }, includeImage = false, extraAllowlist = {} }: { writePolicies?: SiteSettingsWritePolicies; includeImage?: boolean; extraAllowlist?: Record<string, string> } = {}) {
   const repo = new InMemorySettingsRepo({ definitions: [definition("site", "title"), definition("site", "testing"), definition("site.seo", "default_og_image")] });
   let next = 0;
   const clock = { nowIso: () => NOW, nowMs: () => Date.parse(NOW) } as unknown as SetValueRequired["deps"]["clock"];
@@ -48,7 +48,7 @@ async function fixture({ writePolicies = { dedicatedWriters: [] }, includeImage 
   const config = contributeSiteSettingPublish<Principals, Deps, SiteSettingRepoPublishConfig<Principals, Deps>>({
     createRepoPublishHandler: (cfg) => cfg,
     gatewayDeps: ({ entityType }) => { seen.gateway.push(entityType); return { authorize }; },
-    publishableSettings: { "site:title": "Site title", ...(includeImage ? { "site.seo:default_og_image": "Share image" } : {}) },
+    publishableSettings: { "site:title": "Site title", ...(includeImage ? { "site.seo:default_og_image": "Share image" } : {}), ...extraAllowlist },
     writePolicies,
     principalLookup: ({ repo: principalRepo }) => { seen.lookups.push(principalRepo); return principals; },
   });
@@ -123,4 +123,23 @@ test("applying a cleared source value clears the existing destination and packs 
     key: id, label: "Site title", value: null, cleared: true, version: result.version,
   });
   assert.equal((await ports.settings.getWorkspaceValue({ workspaceId: WS, settingId: "site.title" }))?.state, "cleared");
+});
+
+test("an allowlisted key with no live definition never packs and is refused again at the write", async () => {
+  const f = await fixture({ extraAllowlist: { "site:retired": "Retired setting" } });
+  assert.equal(await f.config.find({ ports: f.ports, workspaceId: WS, id: "site:retired" }), null);
+  assert.equal(await f.config.validate({ ports: f.ports, workspaceId: WS, entity: packed("site:retired", "x") }), "site-setting 'site:retired' is not one this site publishes");
+  await assert.rejects(f.config.write({ ports: f.ports, deps: f.deps, workspaceId: WS, id: "site:retired", state: { value: "x" }, principalId: "owner" }),
+    (error: unknown) => error instanceof PublishContentApplyRowError && error.rowOutcome === "blocked" && error.message === "site-setting 'site:retired' is not one this site publishes");
+  assert.deepEqual(f.seen.gateway, []);
+});
+
+test("the config reads the site-setting ports from deps, addresses rows by key and submits an absent value as null", async () => {
+  const f = await fixture();
+  assert.equal(f.config.ports({ deps: f.deps }), f.ports);
+  assert.equal(f.config.idOf({ row: { key: "site:title", label: "Site title", value: "x", version: 1 } }), "site:title");
+  // The absent value reaches the settings writer as JSON null, which this definition's schema refuses.
+  await assert.rejects(f.config.write({ ports: f.ports, deps: f.deps, workspaceId: WS, id: "site:title", state: {}, principalId: "owner" }),
+    { message: "value for 'site.title' does not match the definition schema" });
+  assert.equal((await f.config.find({ ports: f.ports, workspaceId: WS, id: "site:title" }))?.value, "title-value");
 });
