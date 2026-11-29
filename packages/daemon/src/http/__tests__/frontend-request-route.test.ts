@@ -138,3 +138,15 @@ it('refuses a JSON array envelope without resolving or binding a frontend owner'
   expect(f.bindRequest).not.toHaveBeenCalled();
   expect(f.execute).not.toHaveBeenCalled();
 });
+
+it('refuses an unparseable JSON body with the envelope 400, before the owner is asked', async () => {
+  const f = fixture();
+  const [route] = f.routes;
+  if (!route) throw new Error('frontend request route must be mounted');
+  const response = await route.handler({ request: new Request('http://local/page-requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{not json' }), params: {} });
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: 'Expected an allowed capabilityId, object input and frontend bindToken.' });
+  expect(f.resolveOwner).not.toHaveBeenCalled();
+  expect(f.bindRequest).not.toHaveBeenCalled();
+  expect(f.execute).not.toHaveBeenCalled();
+});
