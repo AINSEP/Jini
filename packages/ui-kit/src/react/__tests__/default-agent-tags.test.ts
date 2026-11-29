@@ -220,3 +220,13 @@ it('keeps a private active tab from inheriting a legacy parent address', () => {
   expect(selected.getAttribute('data-agent-label')).toBeNull();
   expect(selected.getAttribute('data-agent-private')).toBe('');
 });
+
+it('leaves a dialog close leaf unaddressed when the injected attrs port publishes no element handle', () => {
+  const port = vi.fn((_spec: { handle: string }) => ({ 'data-agent-page': 'editor' }));
+  render(h(KitProvider, { agent: port, children: h(Dialog, { open: true, title: 'Details', onClose: noop }) }));
+  expect(port).toHaveBeenCalledWith({ handle: expect.stringMatching(/^kit-h-[0-9a-f]{16}-dialog$/) }, {});
+  // No composite base: the close leaf falls back to its own button default instead of a derived `<base>-close`.
+  expect(port).toHaveBeenCalledWith({ handle: expect.stringMatching(/^kit-h-[0-9a-f]{16}-button$/) }, { role: 'button' });
+  const closeButton = screen.getByRole('button', { name: 'Close' });
+  expect(closeButton.getAttributeNames().filter(name => name.startsWith('data-agent-'))).toEqual(['data-agent-page']);
+});
