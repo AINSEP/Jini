@@ -51,6 +51,14 @@ test("encoded and normalised traversal that a browser resolves out of /m/ is ref
   }
 });
 
+test("an encoded dot segment that collapses but stays inside /m/ is refused as a changed path", () => {
+  // `/m/a/%2e%2e/b.vtt` resolves to `/m/b.vtt` and `/m/a/%2E/b.vtt` to `/m/a/b.vtt`: still on the media
+  // route with no empty or dot segment left, so only the raw-versus-resolved segment count catches them.
+  for (const src of ["/m/a/%2e%2e/b.vtt", "/m/a/%2E/b.vtt"]) {
+    assert.equal(isSafeCaptionTrackSrc({ src }), false, src);
+  }
+});
+
 test("a percent-encoded but non-traversing name stays accepted", () => {
   for (const src of ["/m/clip%20one/original.vtt", "/m/clip/caf%C3%A9.vtt?v=1", "/m/clip/a..b/original.vtt"]) {
     assert.equal(isSafeCaptionTrackSrc({ src }), true, src);
