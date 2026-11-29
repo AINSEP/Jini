@@ -61,6 +61,13 @@ describe("FormSubmissionDetail rendering", () => {
     expect(screen.queryByText('original schema/consent unavailable')).toBeNull();
   });
 
+  it("shows consent wording alone when the captured consent carried no help text", () => {
+    const evidence={version:1 as const,fields:[],consent:[{fieldId:'accept',wording:'Bare consent'},{fieldId:'news',wording:'Newsletter',helpText:''}],schemaHash:'b'.repeat(64),capturedAt:'now',source:'native' as const};
+    render(<FormSubmissionDetail {...props} useFormSubmissionDetailHook={hook({submission:{...submission,evidence}})} />);
+    expect(screen.getByText('Bare consent').textContent).toBe('Bare consent');
+    expect(screen.getByText('Newsletter').textContent).toBe('Newsletter');
+  });
+
   it("keeps delete disabled while the selected submission is being moved to trash", async () => {
     const user = userEvent.setup();
     const requestDelete = vi.fn();
