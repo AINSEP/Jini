@@ -160,3 +160,39 @@ it("switches the active editor by item ID, toggles the same item closed and clos
   act(() => result.current.onMetadataSaved());
   expect(result.current.editingId).toBeNull();
 });
+
+it("returns a t bound to the host locale, and clears the chosen file name when the picker comes back empty", () => {
+  const { result } = mediaHookSetup();
+  const picked = document.createElement("input");
+  Object.defineProperty(picked, "files", { value: [new File(["a"], "logo.png", { type: "image/png" })] });
+  act(() => result.current.onFileChange({ currentTarget: picked } as React.ChangeEvent<HTMLInputElement>));
+  expect(result.current.selectedFileName).toBe("logo.png");
+  const emptied = document.createElement("input");
+  Object.defineProperty(emptied, "files", { value: [] });
+  act(() => result.current.onFileChange({ currentTarget: emptied } as React.ChangeEvent<HTMLInputElement>));
+  expect(result.current.selectedFileName).toBe("");
+  const textInput = document.createElement("input");
+  expect(textInput.files).toBeNull();
+  act(() => result.current.onFileChange({ currentTarget: textInput } as React.ChangeEvent<HTMLInputElement>));
+  expect(result.current.selectedFileName).toBe("");
+});
+
+it("translates through the host translator with the hook's locale", () => {
+  const translate = vi.fn(({ locale, key }: { locale: string; key: string }) => `${locale}:${key}`);
+  const mutation = { error: null, reset: vi.fn(), mutate: vi.fn() };
+  const hooks = {
+    useLocaleHook: () => "fr", useInvalidate: () => vi.fn(), useContentRefreshSubscription: vi.fn(),
+    useGridPages: () => ({ items: [], error: null, exactItem: null }),
+    useMediaWrites: () => ({ uploadMutation: mutation, trashMutation: mutation, purgeMutation: mutation,
+      restoreMutation: mutation, clearOtherWriteErrors: vi.fn() }),
+  } as unknown as MediaDependencies["hooks"] & { useLocaleHook: () => string };
+  const useBoundMedia = bindMedia({ hooks, deps: {
+    port: {} as MediaDependencies["port"], maxJsonUploadBytes: 1, readFileAsBase64,
+    translate, describeApiError: () => "x", sizeRefusalFromError: () => null,
+  } });
+  const { result } = renderHook(() => useBoundMedia({ tab: "all" }));
+  expect(result.current.locale).toBe("fr");
+  translate.mockClear();
+  expect(result.current.t("Upload")).toBe("fr:Upload");
+  expect(translate).toHaveBeenCalledExactlyOnceWith({ locale: "fr", key: "Upload" });
+});
