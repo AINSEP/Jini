@@ -204,3 +204,16 @@ it('prefers the discovered refusal reason over generic guidance for a configured
   rerender(<FormEditorFieldsBody {...p} providers={[providers[0]!, { ...providers[1]!, available: false }]} />);
   expect(screen.getByText(STORED_PROVIDER_OFF)).toBeVisible();
 });
+
+it('shows a configuration field\'s own help text and an empty value for an unset key, and stays inert without a change handler', () => {
+  const hinted = { ...providers[1]!, fields: [{ key: 'endpoint', label: 'Public form endpoint', type: 'url' as const, helpText: 'Paste the endpoint from your vendor dashboard.' }] };
+  const p = props({ providers: [providers[0]!, hinted], provider: { id: 'formspree', config: {} }, onProviderChange: undefined });
+  render(<FormEditorFieldsBody {...p} />);
+  const endpoint = screen.getByLabelText('Public form endpoint') as HTMLInputElement;
+  expect(endpoint.value).toBe('');
+  expect(screen.getByText('Paste the endpoint from your vendor dashboard.')).not.toBeNull();
+  fireEvent.change(endpoint, { target: { value: 'https://formspree.io/f/x' } });
+  fireEvent.change(screen.getByLabelText('Where answers go'), { target: { value: 'builtin' } });
+  expect(p.onFieldsChange).not.toHaveBeenCalled();
+  expect(endpoint.value).toBe('');
+});
