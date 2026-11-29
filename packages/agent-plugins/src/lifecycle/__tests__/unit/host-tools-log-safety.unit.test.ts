@@ -61,3 +61,22 @@ test.each([
     .rejects.toThrow(/^The installed plugin identity manifest could not be read\.$/);
   expect(readText.mock.calls).toEqual([['/nonexistent/alpha/plugin.json']]);
 });
+
+test('unknown maturity and malformed provider links read as absent and warn through the injected sink or the console', () => {
+  const manifest = { name: 'alpha', extensions: { jini: { id: 'publisher/alpha', maturity: 'beta', providerPlugin: 'Not An Id' } } };
+  const sink = vi.fn();
+  expect(readPluginMaturity({ manifest }, { warn: sink })).toBeUndefined();
+  expect(readProviderPluginLink({ manifest }, { warn: sink })).toBeUndefined();
+  expect(sink.mock.calls).toEqual([
+    ['[agent-plugins] Unknown extensions.jini.maturity ignored; expected "untested" or "soon".'],
+    ['[agent-plugins] Invalid extensions.jini.providerPlugin ignored; expected a plugin id.'],
+  ]);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  expect(readPluginMaturity({ manifest })).toBeUndefined();
+  expect(readProviderPluginLink({ manifest: { extensions: { jini: { providerPlugin: 7 } } } })).toBeUndefined();
+  expect(warn.mock.calls.map(call => call.join(' ').trim())).toEqual([
+    '[agent-plugins] Unknown extensions.jini.maturity ignored; expected "untested" or "soon".',
+    '[agent-plugins] Invalid extensions.jini.providerPlugin ignored; expected a plugin id.',
+  ]);
+  expect(readPluginMaturity({ manifest: { extensions: { jini: { maturity: 'untested' } } } })).toBe('untested');
+});
