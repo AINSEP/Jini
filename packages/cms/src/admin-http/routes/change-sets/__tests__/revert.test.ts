@@ -208,6 +208,13 @@ describe("changeSetRevertRoute per-item policy", () => {
     await expect(run(broken.deps, { changeSetId: "cs-1", force: false }, PRINCIPAL, async ({ permission }) => { if (permission !== "changeset.revert") throw failure; })).rejects.toBe(failure);
     expect(broken.writes).toEqual([]);
   });
+
+  it("passes a non-403 item-check refusal through unchanged instead of reclassifying it", async () => {
+    const { deps, writes } = policySetup();
+    const unavailable = new RouteRefusalError({ status: 503, body: { error: "grants unavailable", code: "UNAVAILABLE" } });
+    await expect(run(deps, { changeSetId: "cs-1", force: false }, PRINCIPAL, async ({ permission }) => { if (permission !== "changeset.revert") throw unavailable; })).rejects.toBe(unavailable);
+    expect(writes).toEqual([]);
+  });
 });
 
 it("preserves a system principal's audit attribution when it reverts another principal's change", async () => {
