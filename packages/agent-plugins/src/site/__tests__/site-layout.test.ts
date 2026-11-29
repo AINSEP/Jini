@@ -32,3 +32,13 @@ test('learned memory and notes use separate plugin-owned directories and reject 
     pluginId: 'mailer', kind: 'other' as Parameters<typeof pluginMemoryDir>[0]['kind'],
   }), { message: 'Invalid plugin memory kind' });
 });
+
+test('without an override the plugin root lives under the site directory, and package trees nest under the plugin root', () => {
+  const layout = createAgentPluginSiteLayout({ siteDir: '/srv/site', rootOverride: undefined, diagnostics });
+  assert.equal(layout.root, '/srv/site/agent-plugins');
+  assert.equal(layout.workspacesDir, '/srv/site/agent-plugins/ws');
+  const workspace = layout.forWorkspace({ workspaceId: 'workspace-local' });
+  assert.equal(workspace.root, '/srv/site/agent-plugins/ws/workspace-local');
+  assert.equal(workspace.pluginPackagesDir({ pluginId: 'mailer' }), '/srv/site/agent-plugins/ws/workspace-local/mailer/package/sha256');
+  assert.throws(() => workspace.pluginPackagesDir({ pluginId: 'Mailer' }), { message: "'Mailer' is not a valid Agent Plugin id" });
+});
