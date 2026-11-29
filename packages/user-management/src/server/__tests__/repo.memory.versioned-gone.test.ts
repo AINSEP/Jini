@@ -16,6 +16,19 @@ describe("in-memory versioned identity write — basis for a deleted row", () =>
   });
 });
 
+describe("in-memory versioned identity write — stale basis for a live row", () => {
+  it("refuses with the row's current version and keeps the stored row unchanged", async () => {
+    const repo = new InMemoryRoleRepo({ assertVersionedWrite });
+    const role = { id: "role-live", workspaceId: "w1", name: "Editors", isBuiltin: false, version: 1 };
+    await repo.save(role);
+    const stored = await repo.findById({ workspaceId: "w1", id: "role-live" });
+    const error = await repo.save({ ...role, name: "Renamed" }, { expectedVersion: (stored?.version ?? 0) + 5 }).then(() => null, (caught: unknown) => caught);
+    expect(error).toBeInstanceOf(RecordVersionConflictError);
+    expect(error).toMatchObject({ recordKind: "role", recordId: "role-live", expectedVersion: (stored?.version ?? 0) + 5, currentVersion: stored?.version });
+    expect(await repo.findById({ workspaceId: "w1", id: "role-live" })).toEqual(stored);
+  });
+});
+
 // The exported base class's generic upsert, used by any subclass that does not version its rows.
 class NoteRows extends InMemoryWorkspaceRecords<{ workspaceId: string; id: string; text: string }> {}
 
