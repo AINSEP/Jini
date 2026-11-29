@@ -55,7 +55,8 @@ function nodeApp(): AssistantBridgeAppPort {
   };
 }
 
-const search = '/api/tools/search';
+// The existing search route requires a non-empty `q`; the fixture catalog ignores it.
+const search = '/api/tools/search?q=scope';
 const delegated = '/API/Delegated-Tool-Calls/';
 
 function post(base: string, authorization: string, runId: string, toolId: string) {
@@ -118,7 +119,7 @@ it('binds the matched delegated route to its bearer, keeps concurrent run scopes
     expect(aBearer).not.toBe(bBearer);
     const wrong = await post(host.daemonUrl, aBearer, b, 'scope_probe');
     expect(wrong.status).toBe(403);
-    expect(await wrong.json()).toEqual({ error: 'credential belongs to a different run' });
+    expect(await wrong.json()).toEqual({ error: { code: 'FORBIDDEN', message: 'credential belongs to a different run' } });
     expect(f.handler).not.toHaveBeenCalled();
     for (const [bearer, runId, name] of [[aBearer, a, 'Alpha'], [bBearer, b, 'Beta']] as const) {
       const own = await post(host.daemonUrl, bearer, runId, 'scope_probe');
