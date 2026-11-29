@@ -91,3 +91,19 @@ it("preserves an existing token only on a compatible provider-only move", () => 
     { providerId: "archive", bucket: "docs" }]) expect(move(rejected)).toBeUndefined();
   expect(move({ providerId: "archive" }, "needs-bucket")).toBeUndefined();
 });
+
+it("passes through a port failure that is not an input error instead of relabelling it as invalid input", () => {
+  const { deps, registry } = validationFixture();
+  const outage = new Error("vault parser crashed");
+  const raw = { providerId: "docs", bucket: "docs", accessKey: "valid-token" };
+  expect(() => validatedWorksFor({ deps: { ...deps, normalizeCredentialWorksFor: () => { throw outage; } }, value: ["docs"] })).toThrow(outage);
+  expect(() => validateConnection({ deps: { ...deps, normalizeCredentialToken: () => { throw outage; } }, registry, raw })).toThrow(outage);
+  expect(() => validateConnection({ deps: { ...deps, assertCredentialFreeField: () => { throw outage; } }, registry, raw })).toThrow(outage);
+});
+
+it("names only the targets that accept a credential when the provider is unknown", () => {
+  const plain = credentialTarget("static", "unused");
+  const { credential: _credential, ...descriptor } = plain.descriptor;
+  const { deps, registry } = storeFixture([credentialTarget("docs", "docs-vendor"), { ...plain, descriptor }]);
+  expect(() => validateConnection({ deps, registry, raw: { providerId: "static", token: "valid-token" } })).toThrow(/^connection\.providerId must be one of: docs$/);
+});
