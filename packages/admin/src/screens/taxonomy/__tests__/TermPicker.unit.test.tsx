@@ -75,6 +75,20 @@ describe("TermPicker", () => {
     expect(container.querySelector('[data-agent-element="term-picker-add-term-tax1"]')).not.toBeNull();
   });
 
+  it("labels a row creating its term and a saving box, and shows the save failure beside Save", () => {
+    const creating = vi.fn((id: string) => id === "tax1");
+    const { container } = renderPicker(controller({ creating, saving: true, message: null, error: "Save refused." }));
+    const rowButton = container.querySelector('[data-agent-element="term-picker-add-term-tax1"]');
+    expect(rowButton?.textContent).toBe("Saving…");
+    expect(rowButton).toHaveProperty("disabled", true);
+    const save = container.querySelector('[data-agent-element="term-picker-save"]');
+    expect(save?.textContent).toBe("Saving…");
+    expect(save).toHaveProperty("disabled", true);
+    expect(container.querySelector(".jini-term-picker-actions .jini-save-error")?.textContent).toBe("Save refused.");
+    expect(container.querySelector(".jini-term-picker-actions .jini-save-ok")).toBeNull();
+    expect(creating).toHaveBeenCalledWith("tax1");
+  });
+
   it("reads each row's fold state from the injected reveal hook", () => {
     const toggleExpanded = vi.fn();
     const useReveal = vi.fn((): TermListReveal => ({
