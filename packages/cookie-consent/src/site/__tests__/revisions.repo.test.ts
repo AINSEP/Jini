@@ -110,3 +110,42 @@ it('keeps an immutable draft separate from the published head, and refuses stale
     expect(writes).toEqual(['revision:rev-1', 'draft:rev-1', 'published:rev-1', 'revision:rev-2', 'draft:rev-2']);
   } finally { await db.destroy(); }
 });
+
+function pointerKernel({ revisionRows }: { revisionRows: (id: unknown) => unknown[] }) {
+  const db = new Kysely<unknown>({ dialect: {
+    createAdapter: () => new PostgresAdapter(), createDriver: () => new DummyDriver(),
+    createIntrospector: db => new PostgresIntrospector(db), createQueryCompiler: () => new PostgresQueryCompiler(),
+  } });
+  const executed: unknown[][] = [];
+  const kernel = {
+    async query<Row>(statement: RawBuilder<Row>): Promise<Row[]> {
+      const compiled = statement.compile(db);
+      if (compiled.sql.includes('"heads"')) return [{ draft_id: "draft", published_id: "published" }] as unknown as Row[];
+      return revisionRows(compiled.parameters[1]) as Row[];
+    },
+    async execute(statement: RawBuilder<unknown>) { executed.push([...statement.compile(db).parameters]); },
+    async lockKey() {},
+    transaction<T>(fn: () => Promise<T>): Promise<T> { return fn(); },
+  };
+  return { db, executed, store: createSiteConsentStore({ kernel, workspaceId: "ws", tables: { revisions: "revisions", heads: "heads" } }) };
+}
+
+it("refuses a head that points at a missing or oversized stored revision", async () => {
+  const missing = pointerKernel({ revisionRows: () => [] });
+  await expect(missing.store.readPublished({})).rejects.toThrow("Stored consent revision is unavailable.");
+  const oversized = pointerKernel({ revisionRows: id => [{ id, config_json: `"${"x".repeat(32_767)}"`, actor_id: "actor", created_at: "stamp" }] });
+  await expect(oversized.store.readPublished({})).rejects.toThrow("Stored consent revision is unavailable.");
+  const atLimit = pointerKernel({ revisionRows: id => [{ id, config_json: `"${"x".repeat(32_766)}"`, actor_id: "actor", created_at: "stamp" }] });
+  expect((await atLimit.store.readPublished({}))?.config).toBe("x".repeat(32_766));
+  await Promise.all([missing.db.destroy(), oversized.db.destroy(), atLimit.db.destroy()]);
+});
+
+it("publishes under a live signal and refuses, without writing, once that signal is aborted", async () => {
+  const { db, executed, store } = pointerKernel({ revisionRows: id => [{ id, config_json: "{}", actor_id: "actor", created_at: "stamp" }] });
+  await store.publish({ draftId: "draft", expectedPublishedId: "published", signal: new AbortController().signal });
+  expect(executed).toEqual([["draft", "ws"]]);
+  const aborted = new AbortController(); aborted.abort(new Error("caller gave up"));
+  await expect(store.publish({ draftId: "draft", expectedPublishedId: "published", signal: aborted.signal })).rejects.toThrow("caller gave up");
+  expect(executed).toHaveLength(1);
+  await db.destroy();
+});
