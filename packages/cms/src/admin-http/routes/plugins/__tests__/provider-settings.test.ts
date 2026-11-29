@@ -71,6 +71,16 @@ describe("plugin provider settings specs", () => {
     ] } });
   });
 
+  it("GET passes a field's requiredUnless and requiredWhen conditions through to the card", async () => {
+    const requiredUnless = { field: "mode", equals: "local", orPresent: "token" };
+    const requiredWhen = { field: "mode", in: ["cloud", "hybrid"] };
+    const conditional: PluginProviderSettingField[] = [{ name: "region", label: "Region", requiredUnless, requiredWhen }];
+    const result = await get(deps({ declaredFields: () => conditional }).value);
+    expect(result).toMatchObject({ ok: true, value: { fields: [
+      { name: "region", label: "Region", secret: false, required: false, requiredUnless, requiredWhen, saved: false },
+    ] } });
+  });
+
   it("GET carries appliesAt, the legacy-credential and unreadable notices; a failing legacy check never breaks the card", async () => {
     const legacy = await get(deps({ providerAppliesAt: () => "restart", legacyProviderCredential: async () => true }).value);
     expect(legacy).toMatchObject({ value: { appliesAt: "restart", legacyCredential: true } });
