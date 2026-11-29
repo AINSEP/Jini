@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
-import { requireString, ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
+import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import { createAgentPluginLayout } from '../../lifecycle/layout.js';
 import { prepareCustomizedAgentPluginArchive } from '../customize-tool.js';
 
@@ -65,19 +65,16 @@ test.each([0, 2])('refuses a source with %d selected revisions without starting 
   expect(maxAgentPluginInstallArchiveBytes.mock.calls).toEqual([]);
 });
 
-test('passes a non-archive failure (a missing edit field) through unchanged instead of re-labelling it', async () => {
+test('passes a non-archive failure through as the same error instead of re-labelling it as bad input', async () => {
   const agentPluginLayout = createAgentPluginLayout({ root: '/archive-fixture' });
+  const outage = new RangeError('archive limit unavailable');
   const lifecycle = {
     listInstalledPlugins: async () => [{ pluginId: 'stock', packageRoot: '/fixtures/revision-0' }],
     readBundledAgentPluginDigests: async () => new Map<string, string>(),
     preferBundledAgentPluginDigests: (installed: readonly { pluginId: string; packageRoot: string }[]) => installed,
-    maxAgentPluginInstallArchiveBytes: () => 4096,
+    maxAgentPluginInstallArchiveBytes: () => { throw outage; },
   };
-  const { path: _omitted, ...input } = baseInput;
-  const expected = (() => { try { return requireString({ input, key: 'path' }); } catch (error) { return error; } })();
-  const error = await prepareCustomizedAgentPluginArchive({ deps: { workspaceId, agentPluginLayout }, ctx: context(input), lifecycle })
+  const error = await prepareCustomizedAgentPluginArchive({ deps: { workspaceId, agentPluginLayout }, ctx: context(baseInput), lifecycle })
     .then(() => undefined, (caught: unknown) => caught);
-  expect(error).toBeInstanceOf(Error);
-  expect(error).toEqual(expected);
-  expect((error as Error).constructor).toBe((expected as Error).constructor);
+  expect(error).toBe(outage);
 });
