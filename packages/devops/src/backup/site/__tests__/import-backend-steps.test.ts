@@ -64,6 +64,13 @@ describe("downloadShareArchive", () => {
     expect(archive.equals(ZIP)).toBe(true);
     expect(seen[0]).toMatchObject({ method: "GET", url, maxResponseBytes: 1024, bodyAs: "bytes", headers: { Accept: "application/zip", "Accept-Encoding": "identity" }, idleTimeoutMs: 30_000, totalDeadlineMs: 240_000 });
   });
+  it("wraps a plain byte view as a Buffer over exactly its window of the backing memory", async () => {
+    const backing = new Uint8Array([9, 9, ...ZIP, 9]);
+    const view = new Uint8Array(backing.buffer, 2, ZIP.length);
+    const archive = await downloadShareArchive({ http: httpReturning({ status: 200, headers: { "content-type": "application/octet-stream" }, bodyBytes: view, bodyBytesTruncated: false }), url, signal, host: host() });
+    expect(Buffer.isBuffer(archive)).toBe(true);
+    expect(archive.toString()).toBe("zip-bytes");
+  });
   it("names only the origin and the host-reported seconds when the download times out", async () => {
     const http: ImportHttpClient = { send: async () => { throw new Error("slow"); } };
     const failure = downloadShareArchive({ http, url, signal, host: host({ timeoutMsOf: ({ error }) => (error instanceof Error ? 45_000 : undefined) }) });
