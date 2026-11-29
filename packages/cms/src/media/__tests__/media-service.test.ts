@@ -1220,3 +1220,37 @@ test("a staged video uploaded without a signal hands the writer an empty options
   assert.equal(Object.keys(options[0] as object).length, 0);
   assert.equal(media.source.sha256, input.staged.sha256);
 });
+
+/**
+ * Q-TB01-21: the edit is read, validated (the slug check awaits the repo) and then written. A caption
+ * edit that lands inside that window must survive: the write is a compare-and-set on the read
+ * version, and a miss re-reads and re-applies this call's own fields on top of the newer row.
+ */
+test("updateMediaMetadata keeps a caption edit that lands between its read and its save", async () => {
+  const { deps } = makeDeps();
+  const { media } = await uploadMedia({
+    deps,
+    input: { workspaceId: WORKSPACE_ID, bytes: bytesFrom("photo"), filename: "photo.jpg", contentType: "image/jpeg", createdByPrincipal: "user-1" },
+  });
+  const repo = deps.mediaRepo;
+  let raced = false;
+  const racingRepo = Object.assign(Object.create(repo) as InMemoryMediaRepo, {
+    findBySlug: async (required: { workspaceId: string; slug: string }) => {
+      if (!raced) {
+        raced = true;
+        await updateMediaMetadata({ deps: { clock: deps.clock, mediaRepo: repo }, input: { workspaceId: WORKSPACE_ID, id: media.id, caption: "Concurrent caption" } });
+      }
+      return repo.findBySlug(required);
+    },
+  });
+
+  const { media: renamed } = await updateMediaMetadata({ deps: { clock: deps.clock, mediaRepo: racingRepo }, input: { workspaceId: WORKSPACE_ID, id: media.id, slug: "renamed-photo" } });
+
+  assert.equal(raced, true);
+  const stored = await repo.findById({ workspaceId: WORKSPACE_ID, id: media.id });
+  assert.deepEqual(
+    { slug: stored?.slug, caption: stored?.caption, version: stored?.version },
+    { slug: "renamed-photo", caption: "Concurrent caption", version: 3 },
+  );
+  assert.deepEqual(renamed, stored);
+});

@@ -59,6 +59,15 @@ export class InMemoryMediaRepo implements MediaRepoPort {
     this.rows[index] = preserveMediaCreator({ record, original: this.rows[index]! });
   }
 
+  /** Compare-and-set on workspace + id + version; no `await` between the compare and the write. */
+  async saveIfVersion(required: { record: MediaRecord; ifVersion: number }): Promise<{ applied: boolean }> {
+    const { record, ifVersion } = required;
+    const index = this.rows.findIndex((row) => row.workspaceId === record.workspaceId && row.id === record.id);
+    if (index === -1 || this.rows[index]!.version !== ifVersion) return { applied: false };
+    this.rows[index] = preserveMediaCreator({ record, original: this.rows[index]! });
+    return { applied: true };
+  }
+
   async remove(required: { workspaceId: UUID; id: UUID }): Promise<void> {
     this.rows = this.rows.filter(record => !matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, id: required.id } }));
   }

@@ -82,6 +82,7 @@ import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRep
 import { withSha256Lock } from "./blob-gc-lock.js";
 import { tombstoneBlobIfUnreferenced } from "./blob-gc.js";
 import { describeMediaHtmlAttributeError, parseMediaHtmlAttributes } from "./html-attributes.js";
+import type { VersionedMediaRepoPort } from "./versioned-repo.js";
 import type { VideoCodec, VideoCodecProbePort } from "@jini-ai/core/contracts/site/cms-media";
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 
@@ -690,7 +691,8 @@ export interface UpdateMediaMetadataInput {
 
 export interface UpdateMediaMetadataDeps {
   clock: Clock;
-  mediaRepo: MediaRepoPort;
+  /** `saveIfVersion` makes the edit a compare-and-set on the version it read. */
+  mediaRepo: MediaRepoPort & Pick<VersionedMediaRepoPort, "saveIfVersion">;
 }
 
 export interface UpdateMediaMetadataRequired {
@@ -813,10 +815,8 @@ function applyMetadataEdits(
   };
 }
 
-export async function updateMediaMetadata(
-  required: UpdateMediaMetadataRequired,
-  _optional: Record<string, never> = {}
-): Promise<{ media: MediaRecord }> {
+/** Reads the asset, validates every edit against it and builds the next record (no write). */
+async function buildMetadataEdit(required: UpdateMediaMetadataRequired): Promise<MediaRecord> {
   const { deps, input } = required;
   const existing = await deps.mediaRepo.findById({ workspaceId: input.workspaceId, id: input.id });
   if (!existing) throw new MediaNotFoundError({ message: `media '${input.id}' was not found` });
@@ -831,12 +831,29 @@ export async function updateMediaMetadata(
       ? await resolveSlugForUpdate(deps.mediaRepo, input.workspaceId, input.id, input.slug)
       : existing.slug;
   // Validated BEFORE the record is built (same "fail before any write" discipline `assertPositive
-  // IntegerOrThrow` above already follows) — an invalid value must never reach `save()`.
+  // IntegerOrThrow` above already follows) — an invalid value must never reach a write.
   const htmlAttributes = resolveHtmlAttributesEdit(input.htmlAttributes, existing.htmlAttributes);
+  return applyMetadataEdits({ existing, input, slug, htmlAttributes, updatedAt: kernelNowIso({ clock: deps.clock }) });
+}
 
-  const media = applyMetadataEdits({ existing, input, slug, htmlAttributes, updatedAt: kernelNowIso({ clock: deps.clock }) });
-  await deps.mediaRepo.save(media);
-  return { media };
+/** Attempts before a still-racing edit gives up with `MediaConflictError`. */
+const METADATA_EDIT_ATTEMPTS = 3;
+
+/**
+ * The write is a compare-and-set on the version it read (Q-TB01-21): an edit that landed between the
+ * read and the write is never overwritten. On a miss this call re-reads and re-applies only its own
+ * fields on top of the newer row, at most {@link METADATA_EDIT_ATTEMPTS} times.
+ */
+export async function updateMediaMetadata(
+  required: UpdateMediaMetadataRequired,
+  _optional: Record<string, never> = {}
+): Promise<{ media: MediaRecord }> {
+  for (let attempt = 0; attempt < METADATA_EDIT_ATTEMPTS; attempt += 1) {
+    const media = await buildMetadataEdit(required);
+    const { applied } = await required.deps.mediaRepo.saveIfVersion({ record: media, ifVersion: media.version - 1 });
+    if (applied) return { media };
+  }
+  throw new MediaConflictError({ message: `media '${required.input.id}' kept changing; re-read it and retry` });
 }
 
 // ---------------------------------------------------------------------------

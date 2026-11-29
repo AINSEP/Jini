@@ -40,7 +40,7 @@ import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index
 import { mediaAgentToolCatalog } from "./agent-tools.js";
 import { buildConvertVideoRegistrations, type VideoConversionToolOptions } from "./convert-video-tool.js";
 import { MediaValidationError, rollbackUploadedMedia, trashMedia, updateMediaMetadata, uploadMedia, type UploadMediaInput } from "./media-service.js";
-import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
+import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort } from "./ports.js";
 import { MediaNotFoundError, type MediaRecord } from "./types.js";
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: mediaAgentToolCatalog });
@@ -59,7 +59,7 @@ export interface MediaToolDeps {
   workspaceId: string;
   clock: Clock;
   idGen: IdGenerator;
-  mediaRepo: MediaRepoPort;
+  mediaRepo: import("./media-service.js").UpdateMediaMetadataDeps["mediaRepo"];
   assetBlobRepo: AssetBlobRepoPort;
   assetRenditionRepo: AssetRenditionRepoPort;
   blobStore: BlobStorePort;
@@ -134,7 +134,7 @@ export const mediaDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Ma
   ["library_read", "none"],
   // -> uploadMedia (media-service.ts): blobRepo.save (maybe) + mediaRepo.save + renditionRepo.save.
   ["media_upload_asset", "mutates-durable-state"],
-  // -> updateMediaMetadata (media-service.ts): mediaRepo.save, editorial fields only.
+  // -> updateMediaMetadata (media-service.ts): mediaRepo.saveIfVersion (compare-and-set), editorial fields only.
   ["media_update_metadata", "mutates-durable-state"],
   // -> trashMedia (media-service.ts): mediaRepo.save, status flip. Never a purge: purgeMedia is
   //    deliberately not exposed at all (see media/agent-tools.ts's file header).
