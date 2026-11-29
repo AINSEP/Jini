@@ -74,3 +74,10 @@ it("shows load and save failures separately and reloads a deleted version withou
   expect(reload.mock.calls).toEqual([[]]);
   expect((screen.getByRole("textbox", { name: "Dockerfile contents" }) as HTMLTextAreaElement).value).toBe(draft);
 });
+
+it("shows Saving… on a disabled save button while a save is in flight", () => {
+  render(<DockerfileTab {...props} useDockerfileSourceHook={() => ({ ...defaultController, snapshot: { exists: true, contents: "FROM a", etag: '"1"' }, draft: "FROM b", isDirty: true, saving: true })} />);
+  const button = screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement;
+  expect(button.disabled).toBe(true);
+  expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+});
