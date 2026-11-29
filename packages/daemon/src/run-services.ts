@@ -17,18 +17,21 @@ export interface DaemonRunServices {
 /**
  * Pair a registry with its tool executor and bind agent executors to the host's lifecycle.
  * @param required - The caller-owned lifecycle, already configured for its storage and tracing.
- * @param optional - Options for the paired tool executor.
+ * @param optional - Tool-executor options and an explicit agent-executor test seam.
  * @returns The paired services. Registrations added later are resolved at execution time.
  */
 export function createDaemonRunServices(
   { lifecycle }: { readonly lifecycle: RunLifecycle },
-  { toolExecutorOptions = {} }: { readonly toolExecutorOptions?: ToolExecutorOptions } = {},
+  { toolExecutorOptions = {}, makeAgentExecutor = createAgentExecutor }: {
+    readonly toolExecutorOptions?: ToolExecutorOptions;
+    readonly makeAgentExecutor?: typeof createAgentExecutor;
+  } = {},
 ): DaemonRunServices {
   const registry = createToolRegistry({});
   const toolExecutor = createToolExecutor({ registry }, toolExecutorOptions);
   return {
     registry,
     toolExecutor,
-    bindAgentExecutor: (required, optional = {}) => createAgentExecutor({ ...required, lifecycle }, optional),
+    bindAgentExecutor: (required, optional = {}) => makeAgentExecutor({ ...required, lifecycle }, optional),
   };
 }

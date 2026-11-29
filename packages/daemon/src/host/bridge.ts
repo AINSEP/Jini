@@ -1,0 +1,50 @@
+import type { Principal } from '@jini-ai/core';
+import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
+import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
+import { delegatedToolRoutes } from '../http/delegated-tools.js';
+import { toolCatalogRoutes, type ToolCatalogQuery } from '../http/tool-catalog.js';
+import { authorizeRunBearer, type RunScopedCredentials } from '../run-credentials.js';
+import type { RunLifecycle } from '../run-lifecycle.js';
+import type { DaemonRunServices } from '../run-services.js';
+import { AssistantHostError, type AssistantBridgeAppPort, type Pad } from './ports.js';
+
+type PreparedApp = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>;
+export type ListenerLease = Awaited<ReturnType<PreparedApp['listen']>>;
+
+export async function listenForBridge(
+  { app, reporter, principal, lifecycle, services, credentials, catalog, correlation }: {
+    app: AssistantBridgeAppPort;
+    reporter: ErrorReporter;
+    principal: Principal;
+    lifecycle: RunLifecycle;
+    services: DaemonRunServices;
+    credentials: RunScopedCredentials;
+    catalog: ToolCatalogQuery;
+    correlation: DelegatedResultCorrelation | undefined;
+  },
+  _optional: Pad = {},
+): Promise<ListenerLease> {
+  const prepared = await app.prepare({
+    reporter,
+    authenticate: ({ authorization }, _optional = {}) => authorizeRunBearer({ authorization, runScopedCallers: credentials }),
+  });
+  const host = prepared.routeHost;
+  const { registry, toolExecutor } = services;
+  prepared.mount({ routes: [
+    ...toolCatalogRoutes({ deps: { catalog, unscoped: true }, host }),
+    ...delegatedToolRoutes({ deps: {
+      lifecycle, toolExecutor, toolRegistry: registry, resolvePrincipal: () => principal,
+      ...(correlation === undefined ? {} : { delegatedResultCorrelation: correlation }),
+    }, host }, { runScopedCallers: credentials }),
+  ] });
+  return prepared.listen({ host: '127.0.0.1', port: 0 });
+}
+
+/** The adapter returns a bare HTTP origin, never a hostname alias, credentials or a URL path. */
+export function validateBridgeUrl({ url }: Pick<ListenerLease, 'url'>, _optional: Pad = {}): string {
+  const match = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/?$/.exec(url);
+  if (!match || Number(match[1]) > 65_535 || match[0] !== url) {
+    throw new AssistantHostError({ code: 'bridge-url', message: 'Assistant bridge must return an HTTP IPv4 loopback origin with a nonzero port.' });
+  }
+  return url.endsWith('/') ? url.slice(0, -1) : url;
+}
