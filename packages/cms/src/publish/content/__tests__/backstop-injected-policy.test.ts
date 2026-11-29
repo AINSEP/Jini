@@ -115,3 +115,50 @@ it.each([
   expect(check).toHaveBeenCalledExactlyOnceWith({ relPath: "a.txt" });
   expect(read).toHaveBeenCalledExactlyOnceWith({ relPath: "a.txt" });
 });
+
+it("withholds a row whose table the injected table policy refuses, passing every column and value name", async () => {
+  const { entity, backstop, read, warn } = rowPreviewFixture();
+  const checkRawTable = vi.fn<RawBackstopPolicy["checkRawTable"]>(() => "Table is private.");
+  expect(await buildBackstopPreview({ entities: [entity], backstop, warn, workspaceId: "ws", policy: { ...allowAll, checkRawTable } }))
+    .toEqual([{ entityType: "raw-row", entityId: "notes:n-7", before: null, after: null, unavailableReason: "Table is private." }]);
+  expect(checkRawTable.mock.calls).toEqual([[{ table: "notes", columns: ["id", "workspace_id", "body", "id", "workspace_id", "body"] }]]);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("previews a row that does not exist live yet with an empty before", async () => {
+  const { incoming, entity, backstop, read, warn } = rowPreviewFixture();
+  expect(await buildBackstopPreview({ entities: [entity], backstop, warn, workspaceId: "ws", policy: allowAll }))
+    .toEqual([{ entityType: "raw-row", entityId: "notes:n-7", before: null, after: incoming.values, unavailableReason: null }]);
+  expect(read).toHaveBeenCalledExactlyOnceWith({ table: "notes", pk: { id: "n-7" } });
+});
+
+it.each([
+  { scenario: "the covered root itself", id: "Themes", coveredRoots: ["themes/"] },
+  { scenario: "a file under a covered root", id: "THEMES/site.css", coveredRoots: ["themes/"] },
+  { scenario: "a file under a covered root written without a slash", id: "themes/site.css", coveredRoots: ["Themes"] },
+])("withholds $scenario as already publishing normally", async ({ id, coveredRoots }) => {
+  const check = vi.fn<RawFilePort["check"]>(async () => null);
+  const files: RawFilePort = { read: vi.fn(), check, replace: vi.fn(), capture: vi.fn(), restore: vi.fn() };
+  const entity = { ...fileEntity, id } as PackedEntity;
+  expect(await buildBackstopPreview({ entities: [entity], backstop: { coveredTables: [], coveredRoots, files }, workspaceId: "ws", policy: allowAll, warn: vi.fn() }))
+    .toEqual([{ entityType: "raw-file", entityId: id, before: null, after: null, unavailableReason: "This file already publishes normally." }]);
+  expect(check).not.toHaveBeenCalled();
+});
+
+it("does not treat a sibling path that merely shares a covered root's prefix as covered", async () => {
+  const read = vi.fn<RawFilePort["read"]>(async () => null);
+  const files: RawFilePort = { read, check: async () => null, replace: vi.fn(), capture: vi.fn(), restore: vi.fn() };
+  const entity = { ...fileEntity, id: "themes-old/a.txt" } as PackedEntity;
+  expect(await buildBackstopPreview({ entities: [entity], backstop: { coveredTables: [], coveredRoots: ["themes/"], files }, workspaceId: "ws", policy: allowAll, warn: vi.fn() }))
+    .toEqual([{ entityType: "raw-file", entityId: "themes-old/a.txt", before: null, after: { path: "a.txt", sha256: "x", size: 1, mode: 0o644 }, unavailableReason: null }]);
+  expect(read).toHaveBeenCalledExactlyOnceWith({ relPath: "themes-old/a.txt" });
+});
+
+it("refuses with the live file port's own check reason and reports a missing file port", async () => {
+  const files: RawFilePort = { read: vi.fn(), check: async () => "File is private.", replace: vi.fn(), capture: vi.fn(), restore: vi.fn() };
+  const required = { entities: [fileEntity], workspaceId: "ws", policy: allowAll, warn: vi.fn() };
+  expect(await buildBackstopPreview({ ...required, backstop: { coveredTables: [], coveredRoots: [], files } }))
+    .toEqual([{ entityType: "raw-file", entityId: "a.txt", before: null, after: null, unavailableReason: "File is private." }]);
+  expect(await buildBackstopPreview({ ...required, backstop: { coveredTables: [], coveredRoots: [] } }))
+    .toEqual([{ entityType: "raw-file", entityId: "a.txt", before: null, after: null, unavailableReason: "Live file values are not available." }]);
+});
