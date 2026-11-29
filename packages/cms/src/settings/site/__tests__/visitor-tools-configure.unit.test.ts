@@ -46,6 +46,19 @@ test("invalid input throws the host's injected ValidationError class", () => {
   assert.throws(() => parseVisitorToolsConfigure({ value: { toolId: "site", expectedRevisionSeq: 0, limits: { perIpPerHour: 0 } }, visitorTools }), HostValidationError);
 });
 
+test("each missing or out-of-range field is refused with its own host-error message", () => {
+  const visitorTools = fakeContract();
+  for (const [value, message] of [
+    [{ toolId: "site", expectedRevisionSeq: -1, mode: "off" }, "List visitor tools first and supply expectedRevisionSeq."],
+    [{ toolId: "site", expectedRevisionSeq: 0 }, "Supply mode or limits."],
+    [{ toolId: "site", expectedRevisionSeq: 0, limits: {} }, "Supply at least one limit."],
+  ] as const) {
+    assert.throws(() => parseVisitorToolsConfigure({ value, visitorTools }), (error: unknown) => error instanceof HostValidationError && error.message === message);
+  }
+  assert.deepEqual(parseVisitorToolsConfigure({ value: { toolId: "site", expectedRevisionSeq: 0, limits: { perSitePerDay: 7 } }, visitorTools }),
+    { toolId: "site", expectedRevisionSeq: 0, limits: { perSitePerDay: 7 } });
+});
+
 test("closed-object checks run through the injected `object` guard with the transport's keys", () => {
   const seen: (readonly string[] | undefined)[] = [];
   const base = fakeContract();
