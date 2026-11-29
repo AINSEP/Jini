@@ -384,3 +384,61 @@ test("shows translated startup feedback only while starting and projects a store
   rerender(<View dock={{ ...starting, daemonStarting: false, hasStoredAdminKey: null, executionConfig: { ...dock.executionConfig, mode: "local-cli" } }} />);
   expect(screen.getByLabelText("Runtime status").textContent).toBe("local/missing/ready");
 });
+
+test("bound execution config turns a dock mode pick into the stored mode and wires both refreshes to the settings bus", () => {
+  const listeners: Array<(scope: readonly string[] | null) => void> = [];
+  const unsubscribes: Array<ReturnType<typeof vi.fn>> = [];
+  const subscribeToSettingsRefresh = vi.fn((listener: (scope: readonly string[] | null) => void) => {
+    listeners.push(listener);
+    const unsubscribe = vi.fn();
+    unsubscribes.push(unsubscribe);
+    return unsubscribe;
+  });
+  const localCli: ExecutionConfig = { ...config, mode: "local-cli" };
+  const nexts: ExecutionConfig[] = [];
+  const applyChange = vi.fn(({ change }: { change: (previous: ExecutionConfig) => ExecutionConfig }) => {
+    const next = change(localCli);
+    nexts.push(next);
+    return next === localCli ? null : { previous: localCli, next };
+  });
+  const persistWrite = vi.fn(async () => true);
+  const ledgerRevalidate = vi.fn();
+  const keyRevalidate = vi.fn();
+  const port = { loadConfig: async () => localCli, loadCredential: async () => ({ isSet: false }), now: () => 1 };
+  const useBound = bindExecutionConfig({ hooks: {
+    useBootScopeHook: () => ({ queryScope: "owner", principalId: "owner", checking: false }),
+    useCachedLoaderHook: () => ({ load: async () => { throw new Error("unused loader"); }, peek: () => undefined, replace: vi.fn() }),
+    useInvalidateHook: () => vi.fn(),
+    useLedgerHook: ({ subscribeRefresh }) => {
+      useEffect(() => subscribeRefresh({ revalidate: ledgerRevalidate }), [subscribeRefresh]);
+      return { ...input.hooks.useExecutionConfig({}), executionConfig: localCli, readExecutionConfigForSend: async () => localCli };
+    },
+    useStoredKeyHook: ({ subscribeRefresh }) => {
+      useEffect(() => subscribeRefresh({ revalidate: keyRevalidate }), [subscribeRefresh]);
+      return true;
+    },
+  }, deps: { port, initialConfig: localCli, namespace: "execution", applyChange,
+    retry: ({ load }) => load(), onConfigLoadFailure: vi.fn(), onStoredKeyLoadFailure: vi.fn(), persistWrite,
+    modeFailureLog: "mode save failed",
+    refresh: { window, document, subscribeToSettingsRefresh, EXECUTION_NAMESPACE: "core.execution" },
+  } });
+  const { result, unmount } = renderHook(() => useBound({}));
+  expect(result.current.hasStoredAdminKey).toBe(true);
+
+  act(() => result.current.handleExecutionModeChange("local"));
+  expect(nexts).toEqual([localCli]);
+  expect(persistWrite).not.toHaveBeenCalled();
+  act(() => result.current.handleExecutionModeChange("api"));
+  expect(nexts[1]).toEqual({ ...localCli, mode: "byok" });
+  expect(persistWrite.mock.calls).toEqual([[{ write: { previous: localCli, next: { ...localCli, mode: "byok" } }, failureLog: "mode save failed" }]]);
+
+  expect(subscribeToSettingsRefresh).toHaveBeenCalledTimes(2);
+  for (const listener of listeners) listener(["unrelated"]);
+  expect(ledgerRevalidate).not.toHaveBeenCalled();
+  expect(keyRevalidate).not.toHaveBeenCalled();
+  for (const listener of listeners) listener(["core.execution"]);
+  expect(ledgerRevalidate).toHaveBeenCalledOnce();
+  expect(keyRevalidate).toHaveBeenCalledOnce();
+  unmount();
+  for (const unsubscribe of unsubscribes) expect(unsubscribe).toHaveBeenCalledOnce();
+});
