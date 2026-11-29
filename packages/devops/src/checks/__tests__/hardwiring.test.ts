@@ -178,3 +178,25 @@ it('distinguishes positional array binding holes in declaration debt identity', 
   expect(diff.added).toEqual(shifted);
   expect(diff.removed).toEqual(baseline);
 });
+
+describe('inspector helpers exposed to sibling audits', () => {
+  const firstExpression = (source: string) => {
+    const tree = inspector.parse({ file: 'entry.ts', source });
+    let found: ts.Identifier | undefined;
+    const visit = (node: ts.Node): void => { if (!found && ts.isIdentifier(node) && node.text === 'process' && ts.isExpressionStatement(node.parent)) found = node; ts.forEachChild(node, visit); };
+    visit(tree);
+    if (!found) throw new Error('fixture has no bare `process` statement');
+    return found;
+  };
+
+  it('imports() without includeTypeOnly reports runtime imports and skips type-only ones', () => {
+    const tree = inspector.parse({ file: 'entry.ts', source: 'import type { A } from "types-only";\nimport { b } from "runtime";' });
+    expect(inspector.imports({ tree }).map((ref) => ref.specifier)).toEqual(['runtime']);
+    expect(inspector.imports({ tree, includeTypeOnly: true }).map((ref) => ref.specifier)).toEqual(['types-only', 'runtime']);
+  });
+
+  it('hasLocalBinding() sees a parameter that shadows the global, and nothing when it is unbound', () => {
+    expect(inspector.hasLocalBinding({ node: firstExpression('function f(process) { process; }'), name: 'process' })).toBe(true);
+    expect(inspector.hasLocalBinding({ node: firstExpression('function f(other) { process; }'), name: 'process' })).toBe(false);
+  });
+});
