@@ -88,3 +88,12 @@ it('does not overwrite a URL the owner saves while defaults are being prepared',
   expect(h.setUrl).not.toHaveBeenCalled();
   expect(h.pages.size).toBe(0);
 });
+
+it('refuses with a named error and creates nothing when every candidate slug is already taken', async () => {
+  const taken: PrivacyPageRow[] = [{ slug: 'privacy', kind: 'post', title: 'Taken', status: 'published' }, { slug: 'privacy-policy', kind: 'post', title: 'Taken', status: 'published' }];
+  for (let suffix = 2; suffix <= 1000; suffix += 1) taken.push({ slug: `privacy-policy-${suffix}`, kind: 'post', title: 'Taken', status: 'published' });
+  const h = site(taken);
+  await expect(ensureSitePrivacyDefaults(h.deps)).rejects.toThrow('No available Privacy Policy slug.');
+  expect(h.pages.size).toBe(0);
+  expect(h.setUrl).not.toHaveBeenCalled();
+});
