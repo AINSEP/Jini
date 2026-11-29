@@ -67,6 +67,14 @@ it.each(["principal", "authorizer"] as const)("fails closed when the mount omits
   expect(f.projectKeys.mock.calls).toEqual([]);
 });
 
+it("refuses a non-owner grant before reading the key selection or any key store", async () => {
+  const f = fixture();
+  expect(refusal(await call(credentialCopyGrantRoute, { ...f, context: { id: "editor-2" } }, { keyId: "release-key" })))
+    .toEqual({ status: 403, body: { reasonCode: "owner-only" } });
+  expect(f.permissionFor.mock.calls).toEqual([]);
+  expect(f.use.mock.calls).toEqual([]);
+});
+
 it("refuses non-owners before RBAC or key-store discovery", async () => {
   const f = fixture();
   expect(refusal(await call(credentialCopyListRoute, { ...f, context: { id: "editor-2" } })))
