@@ -460,3 +460,54 @@ it("does not treat an inherited JavaScript property name as a service refusal", 
   const api = createRoutinesApi({ requestAdminJson: request, basePath: "/routines" });
   await expect(api.list()).rejects.toMatchObject({ name: "RoutinesApiError", status: 503, reason: "constructor" });
 });
+
+it("reports a write failure that is not a routines error as a plain save failure without reloading", async () => {
+  const list = vi.fn<RoutinesApi["list"]>().mockResolvedValue({ state: "ready", routines: [row] });
+  const ports = controllerPorts(list);
+  const remove = vi.fn<RoutinesApi["remove"]>().mockRejectedValueOnce(new Error("socket closed"))
+    .mockRejectedValueOnce(new RoutinesApiError({ message: "Store write failed", status: 500, reason: null, errorId: "write-5" }));
+  const api = { ...ports.api, remove };
+  const { result } = renderHook(() => useRoutinesController({ ...ports, api, visible: true }));
+  await waitFor(() => expect(result.current.view).toEqual({ kind: "ready", routines: [row] }));
+  await act(async () => { expect(await result.current.remove({ row })).toBe(false); });
+  expect(remove).toHaveBeenCalledExactlyOnceWith({ id: "routine", revision: 3 });
+  expect(result.current.notice).toEqual({ key: "save-failed", errorId: null });
+  expect(result.current.busyId).toBeNull();
+  expect(list).toHaveBeenCalledTimes(1);
+  await act(async () => { expect(await result.current.remove({ row })).toBe(false); });
+  expect(result.current.notice).toEqual({ key: "save-failed", errorId: "write-5" });
+  expect(remove).toHaveBeenCalledTimes(2);
+  expect(list).toHaveBeenCalledTimes(1);
+});
+
+it("ignores a confirm click that lands while the dialog is already closing", async () => {
+  const user = userEvent.setup();
+  const { props, controller } = routinesProps({ kind: "ready", routines: [row] });
+  const closing: RoutinesKit = {
+    ...kit,
+    ConfirmDialog: ({ open, title, confirmLabel, onConfirm }) => (
+      <div role="dialog" aria-label={String(title)} data-open={String(open)}>
+        <button type="button" onClick={() => onConfirm()}>{confirmLabel}</button>
+      </div>
+    ),
+  };
+  render(<Routines {...props} kit={closing} />);
+  await user.click(screen.getByRole("button", { name: "Routines: Digest" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Pause routine" }));
+  const dialog = screen.getByRole("dialog", { name: "Pause routine" });
+  expect(dialog).toHaveAttribute("data-open", "true");
+  await user.click(within(dialog).getByRole("button", { name: "Pause routine" }));
+  expect(controller.setEnabled.mock.calls).toEqual([[{ row, enabled: false }]]);
+  expect(dialog).toHaveAttribute("data-open", "false");
+  const thrown: unknown[] = [];
+  const onError = (event: ErrorEvent) => { thrown.push(event.error); event.preventDefault(); };
+  window.addEventListener("error", onError);
+  try {
+    await user.click(within(dialog).getByRole("button", { name: "Pause routine" }));
+  } finally {
+    window.removeEventListener("error", onError);
+  }
+  expect(thrown).toEqual([]);
+  expect(controller.setEnabled).toHaveBeenCalledTimes(1);
+  expect(controller.remove).not.toHaveBeenCalled();
+});
