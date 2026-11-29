@@ -38,6 +38,7 @@
       "./folder-zip/node": "node",
       "./ffmpeg-transcode": "universal",
       "./ffmpeg-transcode/adapter": "node",
+      "./ffmpeg-transcode/*": "universal",
       "./admin-surfaces": "universal",
       "./admin-surfaces/client": "universal",
       "./charts-echarts": "universal",
@@ -321,6 +322,7 @@
       "import": "./dist/ffmpeg-transcode/adapter.js",
       "default": "./dist/ffmpeg-transcode/adapter.js"
     },
+    "./ffmpeg-transcode/*": "./ffmpeg-transcode/*",
     "./charts-echarts": "./charts-echarts/plugin.json",
     "./charts-echarts/*": "./charts-echarts/*",
     "./charts-recharts": "./charts-recharts/plugin.json",
