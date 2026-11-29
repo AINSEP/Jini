@@ -34,6 +34,22 @@ describe("InstallTabFieldRow", () => {
     fireEvent.submit(input.closest("form")!);
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
+
+  it("styles the card's main action as primary and any other action as secondary, honouring disabled", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn((event: { preventDefault(): void }) => event.preventDefault());
+    const { unmount } = render(<InstallTabFieldRow inputId="url" label="GitHub URL" value="" onChange={() => {}} onSubmit={onSubmit} action={{ label: "Install", primary: true }} />);
+    const primary = screen.getByRole("button", { name: "Install" });
+    expect(primary.className).toBe("btn-primary");
+    await user.click(primary);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<InstallTabFieldRow inputId="url" label="GitHub URL" value="" onChange={() => {}} onSubmit={onSubmit} action={{ label: "Check", disabled: true }} />);
+    const secondary = screen.getByRole("button", { name: "Check" });
+    expect(secondary.className).toBe("btn-secondary");
+    await user.click(secondary);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("InstallTabCard", () => {
