@@ -227,6 +227,12 @@ describe('createChatRunLedger().reconcileInterrupted', () => {
     expect(log).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(log.mock.calls)).not.toContain('private prompt and context');
   });
+  it('admission rejection goes to console.error by default, as the code alone', async () => {
+    const { ledger, history } = setup(); await seed(history());
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await ledger.reconcileInterrupted({}, { admit: async () => { throw new Error('private prompt and context'); }, recover: async () => true })).toBe(0);
+    expect(consoleError.mock.calls).toEqual([['CHAT_RUN_RECOVERY_ADMISSION_FAILED']]);
+  });
   it('ordinary interrupted chat recovery without an admission port', async () => {
     const { ledger, history } = setup(); await seed(history());
     const recover = vi.fn(async () => true);
