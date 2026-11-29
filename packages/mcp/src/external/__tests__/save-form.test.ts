@@ -399,3 +399,13 @@ test("without a proposed executable, the stdio card warns about local access wit
   });
   assert.deepEqual(form.details?.find(detail => detail.label === "Connection access"), { label: "Connection access", value: "Disabled" });
 });
+
+test("buildExternalMcpSaveForm: the Credentials detail names the auth mode the card will collect", () => {
+  const credentialsOf = (authMode?: ExternalMcpSaveInput["authMode"]) =>
+    buildExternalMcpSaveForm({ save: { id: "srv-1", transport: "streamable_http", ...(authMode ? { authMode } : {}) }, isUpdate: false, appName: APP_NAME })
+      .details?.find((detail) => detail.label === "Credentials")?.value;
+  assert.equal(credentialsOf("oauth"), "Connect via OAuth");
+  assert.equal(credentialsOf("none"), "None needed");
+  assert.equal(credentialsOf("static_env"), "API key / token");
+  assert.equal(credentialsOf(), "API key / token");
+});
