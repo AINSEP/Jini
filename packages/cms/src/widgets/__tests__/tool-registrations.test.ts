@@ -284,6 +284,61 @@ test("reading a stale binding and trashing a non-widget report the specific not-
   assert.deepEqual(await fixture.entryRepo.findById({ workspaceId: WORKSPACE_ID, id: retained.id }), retained);
 });
 
+test("region reads mark placements whose widget is gone or is not a widget as broken, and count no placements for a missing area", async () => {
+  const fixture = makeFixture();
+  const call = caller(buildWidgetsToolRegistrations({ deps: fixture.deps }));
+  await call("widgets_create_instance", { widgetType: "text", title: "Note", config: { body: "hi" } });
+  const second = (await call("widgets_create_instance", { widgetType: "text", title: "Gone", config: { body: "bye" } })) as { instance: { id: string } };
+  const bound = (await call("widgets_bind_region", { regionKey: "footer" })) as { area: { id: string } };
+  await call("widgets_set_region_placements", { regionKey: "footer", baseVersion: 1, placements: [
+    { placementId: "kept", widgetEntryId: "id-2", enabled: true }, { placementId: "ghost", widgetEntryId: second.instance.id, enabled: false },
+  ] });
+  await fixture.entryRepo.save(article("id-2"));
+  const gone = await fixture.entryRepo.findById({ workspaceId: WORKSPACE_ID, id: second.instance.id });
+  assert.ok(gone);
+  await fixture.entryRepo.saveAny({ ...gone, deletedAt: NOW });
+  const region = (await call("widgets_get_region", { regionKey: "footer" })) as { placements: unknown[] };
+  assert.deepEqual(region.placements, [
+    { placementId: "kept", widgetEntryId: "id-2", enabled: true, widgetTitle: "Article", widgetType: null, broken: true },
+    { placementId: "ghost", widgetEntryId: second.instance.id, enabled: false, widgetTitle: null, widgetType: null, broken: true },
+  ]);
+
+  await fixture.deps.widgetBindingRepo.upsert({ workspaceId: WORKSPACE_ID, regionKey: "header", areaEntryId: "missing-area", updatedAt: NOW });
+  assert.deepEqual(await call("widgets_list_regions", {}), { regions: [
+    { regionKey: "footer", areaEntryId: bound.area.id, updatedAt: NOW, placementCount: 2 },
+    { regionKey: "header", areaEntryId: "missing-area", updatedAt: NOW, placementCount: 0 },
+  ] });
+
+  const unbound = await rejection(call("widgets_set_region_placements", { regionKey: "sidebar", baseVersion: 1, placements: [] }));
+  assert.ok(unbound instanceof ToolInputError);
+  assert.equal(unbound.message, "WIDGETS_AREA_NOT_FOUND: region 'sidebar' is not bound");
+});
+
+test("instance tools treat a non-object list input as no filter, keep an authored slug, route skipped rows to the injected report, and fall back to the read version", async () => {
+  const fixture = makeFixture();
+  const warnings: unknown[] = [];
+  const removals: unknown[] = [];
+  const deps: WidgetsPackageToolDeps = {
+    ...fixture.deps,
+    report: { warn: (entry) => { warnings.push(entry); } },
+    composeWriteDeps: () => ({ ...fixture.deps.composeWriteDeps(), remove: async (required) => { removals.push(required.id); return { ok: true, version: null }; } }),
+  };
+  const call = caller(buildWidgetsToolRegistrations({ deps }));
+  const created = (await call("widgets_create_instance", { widgetType: "text", title: "Note", slug: "authored-note", config: { body: "hi" } })) as { instance: { id: string; slug: string } };
+  assert.equal(created.instance.slug, "authored-note");
+  await fixture.entryRepo.save({ ...article("corrupt-widget"), type: "widget", fieldsJson: { widgetType: 42 } });
+
+  const listed = (await call("widgets_list_instances", null)) as { instances: Array<{ id: string; slug: string }> };
+  assert.deepEqual(listed.instances.map(({ id, slug }) => ({ id, slug })), [{ id: created.instance.id, slug: "authored-note" }]);
+  assert.deepEqual(warnings, [{ message: "Skipping malformed widget-instance row." }]);
+  const fetched = (await call("widgets_get_instance", { widgetInstanceId: created.instance.id })) as { instance: { slug: string } };
+  assert.equal(fetched.instance.slug, "authored-note");
+
+  assert.deepEqual(await call("widgets_trash_instance", { widgetInstanceId: created.instance.id }),
+    { trashed: true, cancelled: false, widgetInstanceId: created.instance.id, title: "Note", slug: "authored-note", version: 1 });
+  assert.deepEqual(removals, [created.instance.id]);
+});
+
 test("embed tools return the saved entry version and persist placements and reference changes", async () => {
   const fixture = makeFixture();
   const call = caller(buildWidgetsToolRegistrations({ deps: fixture.deps }));
