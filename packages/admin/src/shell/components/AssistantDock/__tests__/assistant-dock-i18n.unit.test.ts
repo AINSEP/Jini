@@ -70,3 +70,14 @@ describe("createChatI18nAdapter", () => {
     expect(adapter.t("Choose a folder")).toBe("Carpeta");
   });
 });
+
+describe("the conversation row's pin tooltip", () => {
+  it("is translated in every dock locale, so the icon's hover text is never English-only", () => {
+    for (const locale of LOCALES) {
+      const adapter = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
+      expect(adapter.t("Pin"), locale).not.toBe("Pin");
+      expect(adapter.t("Unpin"), locale).not.toBe("Unpin");
+    }
+    expect(createChatI18nAdapter({ locale: "fr", ...NO_HOST, ...SETTINGS }).t("Unpin")).toBe("Désépingler");
+  });
+});
