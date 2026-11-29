@@ -204,6 +204,20 @@ describe('import index mode resolution', () => {
     expect(early.events).toEqual(['open', 'retry:damaged', 'write:legacy']);
   });
 
+  it('a damaged DB whose close also throws is still classified by the read error, not the close error', () => {
+    const corrupt = fakeHandle({ metaError: Object.assign(new Error('malformed'), { code: 'SQLITE_CORRUPT' }) });
+    corrupt.close.mockImplementation(() => { throw new Error('close failed'); });
+    expect(resolve({ read: valid(indexed), open: () => corrupt }).result).toEqual(refusedWith('IMPORT_HISTORY_DAMAGED'));
+    expect(corrupt.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no state file, a legacy put is allowed only while no DB artifacts and no indexed witness exist', () => {
+    const missing: ImportIndexStateRead = { kind: 'missing' };
+    expect(() => confirmLegacyAuthority({ state: missing, evidence: { dbArtifactsPresent: false, indexedWitnessPresent: false } })).not.toThrow();
+    expect(() => confirmLegacyAuthority({ state: missing, evidence: { dbArtifactsPresent: true, indexedWitnessPresent: false } })).toThrow(expect.objectContaining({ code: 'IMPORT_HISTORY_MISSING' }));
+    expect(() => confirmLegacyAuthority({ state: missing, evidence: { dbArtifactsPresent: false, indexedWitnessPresent: true } })).toThrow(expect.objectContaining({ code: 'IMPORT_HISTORY_MISSING' }));
+  });
+
   it('read access never writes, backfills or quarantines', () => {
     for (const read of [{ kind: 'missing' } as const, valid(legacy), valid(cutover)]) {
       const run = resolve({ read, db: false, access: 'read' });
