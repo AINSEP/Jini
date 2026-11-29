@@ -94,3 +94,56 @@ test('workspace discovery skips files and invalid ids, reports failed siblings a
     assert.deepEqual(migrated, [good]);
   } finally { await filesystem.rm(root, { recursive: true, force: true }); }
 });
+
+test('a site with no workspaces directory yet migrates only the active workspace', async () => {
+  const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(tmpdir(), 'jini-site-memory-')));
+  try {
+    const layout = createAgentPluginLayout({ root });
+    const migrated: string[] = [];
+    const result = await migrateSiteAgentPluginLayouts({
+      filesystem, layout, workspaceId: 'active',
+      migrateAgentPluginLayout: async ({ workspaceId }) => { migrated.push(workspaceId); return { complete: true, moved: 3 }; },
+      warnInvalidWorkspace: ({ error }) => { throw error; }, warnMigration: ({ error }) => { throw error; },
+    });
+    assert.deepEqual(migrated, ['active']);
+    assert.deepEqual(result, { complete: true, moved: 3 });
+  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+});
+
+for (const [label, failure] of [['null', null], ['a string', 'disk gone'], ['an error without a code', new Error('no code')], ['a non-ENOENT code', Object.assign(new Error('denied'), { code: 'EACCES' })]] as const) {
+  test(`workspace discovery rethrows ${label} from the directory read and migrates nothing`, async () => {
+    const layout = createAgentPluginLayout({ root: '/site-fixture' });
+    const migrated: string[] = [];
+    const readdir = async (directory: string) => { assert.equal(directory, path.join('/site-fixture', 'ws')); throw failure; };
+    const outcome = await migrateSiteAgentPluginLayouts({
+      filesystem: { ...filesystem, readdir: readdir as typeof filesystem.readdir }, layout, workspaceId: 'active',
+      migrateAgentPluginLayout: async ({ workspaceId }) => { migrated.push(workspaceId); return { complete: true, moved: 0 }; },
+      warnInvalidWorkspace: () => {}, warnMigration: () => {},
+    }).then(() => 'resolved', (error: unknown) => error);
+    assert.equal(outcome, failure);
+    assert.deepEqual(migrated, []);
+  });
+}
+
+test('bound migration quarantines a legacy package whose manifest the injected parser refuses, naming its errors', async () => {
+  const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(tmpdir(), 'jini-site-memory-')));
+  try {
+    const layout = createAgentPluginLayout({ root });
+    const contain = async ({ root, entryPath }: { root: string; entryPath: string }) => path.resolve(root, entryPath);
+    const events: { event: string; message: string }[] = [];
+    const bindings = createPluginMemoryBindings({
+      filesystem, withLock: async ({ run }) => run(),
+      parseManifest: () => ({ ok: false, errors: ['name is required', 'version is required'] }),
+      onEvent: (event) => { events.push(event); },
+      warnInvalidWorkspace: ({ error }) => { throw error; }, warnMigration: ({ error }) => { throw error; },
+    });
+    const legacy = path.join(layout.forWorkspace({ workspaceId: 'active' }).root, 'packages', 'sha256', 'd'.repeat(64));
+    await filesystem.mkdir(legacy, { recursive: true });
+    await filesystem.writeFile(path.join(legacy, 'plugin.json'), '{}');
+    await bindings.migrateAgentPluginLayout({ layout, workspaceId: 'active', contain });
+    const quarantined = events.filter(({ event }) => event === 'migration-quarantined');
+    assert.equal(quarantined.length, 1);
+    assert.ok(quarantined[0]?.message.startsWith(`${legacy} -> `));
+    assert.ok(quarantined[0]?.message.endsWith(': Error: name is required; version is required'));
+  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+});
