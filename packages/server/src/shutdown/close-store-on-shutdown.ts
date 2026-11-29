@@ -36,13 +36,12 @@ const DEFAULT_CLOSE_TIMEOUT_MS = 4_000;
  * Shared with the CLI serve command's shutdown.
  */
 export function closeWithinBound(
-  required: { close: () => Promise<void>; label: string; logger: Logger },
+  { close, label, logger }: { close: () => Promise<void>; label: string; logger: Logger },
   { timeoutMs = DEFAULT_CLOSE_TIMEOUT_MS }: { timeoutMs?: number } = {}
 ): Promise<void> {
-  const { close, label } = required;
   return new Promise<void>((resolve) => {
     const timer = setTimeout(() => {
-      required.logger.error({ message: `[shutdown] ${label} did not close within ${timeoutMs} ms; exiting anyway` });
+      logger.error({ message: `[shutdown] ${label} did not close within ${timeoutMs} ms; exiting anyway` });
       resolve();
     }, timeoutMs);
     timer.unref();
@@ -53,7 +52,7 @@ export function closeWithinBound(
       },
       (error: unknown) => {
         clearTimeout(timer);
-        required.logger.error({ message: `[shutdown] closing ${label} failed` }, { error });
+        logger.error({ message: `[shutdown] closing ${label} failed` }, { error });
         resolve();
       }
     );
