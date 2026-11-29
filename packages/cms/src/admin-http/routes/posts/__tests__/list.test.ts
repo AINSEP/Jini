@@ -27,6 +27,12 @@ describe("postListRoute", () => {
     expect(result).toEqual({ ok: true, value: { posts: [{ post: { id: "p1" } }, { post: { id: "p2" } }] } });
   });
 
+  it("fails closed without an authorizer, reading nothing", async () => {
+    const d = deps();
+    await expect(postListRoute.handle({ input: {}, deps: d, context: PRINCIPAL })).rejects.toThrow("posts admin route has no authorizer");
+    expect(d.reads).toEqual([]);
+  });
+
   it("does not read posts when authorization refuses", async () => {
     const d = deps();
     await expect(postListRoute.handle({ input: {}, deps: d, context: PRINCIPAL, authorize: async () => { throw new Error("denied"); } })).rejects.toThrow("denied");
