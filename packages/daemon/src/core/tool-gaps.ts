@@ -245,7 +245,8 @@ export function createToolGapCollector(required: {
       if (event.kind !== 'agent') return;
       const payload = event.payload;
       if (payload.type === 'text_delta') state = afterDelta({ state, delta: payload.delta, safe });
-      if (payload.type === 'tool_use') recordToolUse(payload, event.ts);
+      // A bridge-origin tool_use is a registered tool the delegated bridge already executed and audited.
+      if (payload.type === 'tool_use' && payload.toolOrigin !== 'bridge') recordToolUse(payload, event.ts);
     },
     /** Await outstanding audit writes during graceful shutdown/tests. */
     flush: () => pending,

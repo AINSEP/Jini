@@ -30,6 +30,15 @@ describe('automatic tool gap auditing', () => {
     expect(JSON.parse(rows[1]!.detail)).toMatchObject({ type: 'native_tool_used', toolUsed: 'mcp__vendor__Bash', gapLine: null });
     expect(JSON.stringify(rows)).not.toContain('supersecret');
   });
+  it('does not audit a registered tool the delegated bridge executed as a native tool', async () => {
+    const { audit, rows } = collector();
+    audit.observe({ event: event({ type: 'tool_use', id: 'b', name: 'probe.whoami', input: {}, toolOrigin: 'bridge' }) });
+    audit.observe({ event: event({ type: 'tool_use', id: 'n', name: 'probe.whoami', input: {} }) });
+    await audit.flush();
+    expect(rows).toHaveLength(1);
+    expect(JSON.parse(rows[0]!.detail)).toMatchObject({ type: 'native_tool_used', toolUsed: 'probe.whoami' });
+  });
+
   it('captures an explanation split across text chunks and attaches a later explanation as a revision', async () => {
     const { audit, rows } = collector();
     audit.observe({ event: event({ type: 'text_delta', delta: 'Tool ga' }) });
