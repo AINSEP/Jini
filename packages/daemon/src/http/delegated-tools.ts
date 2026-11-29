@@ -34,14 +34,19 @@ import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult,
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
 import {
+  ClientFacingError,
   defineJsonRoute,
   err,
+  internalErrorMessage,
+  jsonResponse,
   ok,
+  statusForError,
   validationError,
   type ReportRouteInternalError,
   type Result,
   type RouteInputContext,
 } from '@jini-ai/core/contracts/server';
+import { authorizeRunBearer, type BridgeAuthDecision, type RunScopedCallerResolver } from '../run-credentials.js';
 import * as readOnlyTools from '../core/read-only-tools.js';
 import { resolveToolTarget, unknownToolDetails, unknownToolMessage } from '../core/tool-target.js';
 import { withValidationGuidance } from './validation-guidance.js';
@@ -470,7 +475,54 @@ export const delegatedToolExecuteRoute = defineJsonRoute<
   }
 }, { requireSameOrigin: true });
 
-/** `POST /api/delegated-tool-calls` as data, behind the same-origin gate its spec declares. Internal failures are reported through the host's reporter. */
-export function delegatedToolRoutes({ deps, host }: { readonly deps: Omit<DelegatedToolsHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
-  return [gatedJsonRoute({ spec: delegatedToolExecuteRoute, deps: withHostReporter({ deps, host }), host })];
+class DelegatedRunRefusal extends Error {
+  constructor({ decision }: { decision: Extract<BridgeAuthDecision, { allowed: false }> }, _optional: Record<string, never> = {}) {
+    super(decision.error);
+    this.status = decision.status;
+  }
+
+  readonly status: 401 | 403;
+}
+
+function authenticateDelegatedRun(
+  { request, body, runScopedCallers }: { request: Request; body: unknown; runScopedCallers: RunScopedCallerResolver },
+  _optional: Record<string, never> = {},
+): void {
+  const decision = authorizeRunBearer({ authorization: request.headers.get('authorization') ?? undefined, runScopedCallers }, { delegated: { body } });
+  if (!decision.allowed) throw new DelegatedRunRefusal({ decision });
+}
+
+function answerRunBoundRouteError({ error, host }: { error: unknown; host: DaemonRouteHost }, _optional: Record<string, never> = {}): Response {
+  if (error instanceof DelegatedRunRefusal) {
+    // Match the outer embedded bridge gate's wire format, without rereading the request body.
+    return jsonResponse({ status: error.status, body: { error: error.message } });
+  }
+  if (error instanceof ClientFacingError) {
+    return jsonResponse({ status: statusForError({ error: error.apiError }), body: { error: error.apiError } });
+  }
+  const { method, path } = delegatedToolExecuteRoute;
+  const apiError = host.reportInternalError({
+    report: { method, path, error }, logSource: `${method.toUpperCase()} ${path}`, message: internalErrorMessage({ method }),
+  }, { onInternalError: host.context.errors === undefined ? host.context.onInternalError : undefined });
+  return jsonResponse({ status: statusForError({ error: apiError }), body: { error: apiError } });
+}
+
+/**
+ * Return the same-origin delegated route with the host's reporter.
+ * @param required - The route dependencies and host.
+ * @param optional - Run-only hosts can recheck the bearer and decoded body on the matched route.
+ * They must also authenticate before their body parser. Standalone proxy hosts keep their existing gate.
+ */
+export function delegatedToolRoutes(
+  { deps, host }: { readonly deps: Omit<DelegatedToolsHttpDeps, 'reportInternalError'>; readonly host: DaemonRouteHost },
+  { runScopedCallers }: { readonly runScopedCallers?: RunScopedCallerResolver } = {},
+): DaemonRoute[] {
+  const spec: typeof delegatedToolExecuteRoute = runScopedCallers === undefined ? delegatedToolExecuteRoute : {
+    ...delegatedToolExecuteRoute,
+    ports: {
+      authenticate: ({ raw, request }) => authenticateDelegatedRun({ request, body: raw.body, runScopedCallers }),
+      onError: ({ error }) => answerRunBoundRouteError({ error, host }),
+    },
+  };
+  return [gatedJsonRoute({ spec, deps: withHostReporter({ deps, host }), host })];
 }

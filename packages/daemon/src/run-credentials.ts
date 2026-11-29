@@ -122,6 +122,34 @@ export type AccessDecision =
   | { allowed: true; principalHeader?: { name: string; value: string } }
   | { allowed: false; status: 400 | 401 | 403 | 404 | 503; body: unknown };
 const bearerPattern = /^Bearer[ \t]+(\S+)[ \t]*$/i;
+function bearerToken({ authorization }: { authorization: string | undefined }, _optional: Record<string, never> = {}): string | undefined {
+  return bearerPattern.exec(authorization ?? '')?.[1];
+}
+
+export type BridgeAuthDecision =
+  | { allowed: true; caller: RunScopedCaller }
+  | { allowed: false; status: 401 | 403; error: string };
+
+/**
+ * Authenticate an embedded bridge request without accepting a proxy credential or a claimed identity.
+ * @param required - The authorization header and resolver for live run callers.
+ * @param optional - The decoded JSON body when binding a matched delegated call to its run.
+ * @returns The verified caller or a caller-safe refusal.
+ */
+export function authorizeRunBearer(
+  { authorization, runScopedCallers }: { authorization: string | undefined; runScopedCallers: RunScopedCallerResolver },
+  { delegated }: { delegated?: { body: unknown } } = {},
+): BridgeAuthDecision {
+  const token = bearerToken({ authorization: authorization?.trim() });
+  if (token === undefined) return { allowed: false, status: 401, error: 'missing bearer credential' };
+  const caller = runScopedCallers.resolveCaller({ token });
+  if (caller === undefined) return { allowed: false, status: 401, error: 'credential is not valid for any live run' };
+  if (delegated !== undefined && bodyRunId(delegated.body) !== caller.runId) {
+    return { allowed: false, status: 403, error: 'credential belongs to a different run' };
+  }
+  return { allowed: true, caller };
+}
+
 function notFound(runId: string, stream: boolean): AccessDecision {
   return { allowed: false, status: 404, body: { error: { code: 'NOT_FOUND', message: stream ? 'run was not found' : `run "${runId}" was not found` } } };
 }
@@ -135,7 +163,7 @@ type GateRequest = Parameters<typeof authorizeDaemonRequest>[0]['request'];
 function presentedCredential({ authorization, expected, crypto, runScopedCallers }: {
   authorization: string | undefined; expected: string; crypto: Pick<CredentialCryptoPort, 'tokensMatch'>; runScopedCallers: RunScopedCallerResolver | undefined;
 }): PresentedCredential {
-  const token = bearerPattern.exec(authorization ?? '')?.[1];
+  const token = bearerToken({ authorization });
   if (token === undefined) return undefined;
   if (crypto.tokensMatch({ presented: token, expected })) return { kind: 'proxy' };
   const caller = runScopedCallers?.resolveCaller({ token });

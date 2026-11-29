@@ -82,6 +82,7 @@ export * from './event-log.js';
 export * from './close-status.js';
 export * from './idle-monitor.js';
 export * from './run-lifecycle.js';
+export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
 export {
   DEFAULT_TERMINAL_RETENTION_MS,
   DEFAULT_MAX_TERMINAL_RUNS,
