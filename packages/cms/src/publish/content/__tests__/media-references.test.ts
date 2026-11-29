@@ -143,6 +143,12 @@ test("a gallery marker with no images array contributes nothing and does not thr
   assert.deepEqual([...collectReferencedMediaKeys({ state: { bodyHtml: `<div data-embed-config='{"type":"gallery","layout":"grid"}'></div>` } })], []);
 });
 
+test("a gallery marker's authored items contribute their media id or slug; an attributed non-media node contributes nothing", () => {
+  const bodyHtml = `<div data-embed-config='{"type":"gallery","items":[{"mediaId":"gallery-a"},{"slug":"gallery-b"}]}'></div>`;
+  const bodyJson = { type: "doc", content: [{ type: "heading", attrs: { level: 2, src: "/m/not-media/x" }, content: [{ type: "text", text: "Title" }] }] };
+  assert.deepEqual(keys({ bodyHtml, bodyJson }), ["gallery-a", "gallery-b"]);
+});
+
 test("a targetless widget marker does not require a saved widget lookup", () => {
   const bodyHtml = `<div data-embed-config='{"type":"widget","id":"","slug":7}'></div>`;
   assert.deepEqual(collectPlacedWidgetMediaKeys({ bodyHtml }), { keys: new Set(), readable: true });
