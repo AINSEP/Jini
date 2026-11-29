@@ -32,6 +32,20 @@ it('database is first and manifest is last', async () => {
   if (result.ok) expect(result.entries.map(entry => entry.path)).toEqual(['database/snapshot.db', file.path, 'manifest.json']);
 });
 
+it('a plan without a database snapshot counts and uploads only its disk files', async () => {
+  const plan = { files: [file], database: null, totalBytes: 4 };
+  expect(initialPushProgress({ plan })).toEqual({ filesDone: 0, filesTotal: 1, bytesDone: 0, bytesTotal: 4 });
+  const uploaded: string[] = [];
+  const result = await uploadBackupPlan({ plan, signal: new AbortController().signal, progress: initialPushProgress({ plan }),
+    databasePath: 'database/snapshot.db', readPlannedFile: async () => ({ ok: true, bytes: new Uint8Array([2]) }),
+    uploadBlob: async ({ path }) => { uploaded.push(path); return { ok: true, blobSha: path }; },
+    buildManifest: ({ entries }) => { expect(entries.map(entry => entry.path)).toEqual([file.path]); return { path: 'manifest.json', content: new Uint8Array([3]) }; },
+    cancelled: { ok: false, code: 'CANCELLED', message: 'stopped' },
+  }, { concurrency: 1 });
+  expect(uploaded).toEqual([file.path, 'manifest.json']);
+  expect(result.ok).toBe(true);
+});
+
 it('commit uses the reviewed parent and base tree', async () => {
   const commitBackupTree = vi.fn().mockResolvedValue({ ok: true, commitSha: 'commit', commitUrl: 'https://repo/commit' });
   const target = { baseUrl: 'https://repo', authorization: 'secret', owner: 'owner', repo: 'repo' };
