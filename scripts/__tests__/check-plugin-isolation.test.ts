@@ -185,6 +185,20 @@ describe('plugin package installation isolation', () => {
       }, { providerSourceExists, agentPluginPackages })).not.toThrow();
     });
 
+    it('accepts every folder of a reviewed provider\'s explicit dist exports, nested ones included (xai)', () => {
+      const xai = { ...distribution, exports: {
+        './analytics-posthog/routes': { types: './dist/analytics-posthog/routes.d.ts', import: './dist/analytics-posthog/routes.js' },
+        './analytics-posthog/media': { import: './dist/analytics-posthog/media/index.js' },
+      } };
+      const packXai = (paths: string[]) => () => assertPluginPackageIsolation({ manifest: xai, packedPaths: [...docs, ...paths], pluginIds },
+        { providerSourceExists, agentPluginPackages });
+      expect(packXai(['package/dist/analytics-posthog/routes.js', 'package/dist/analytics-posthog/preset.d.ts',
+        'package/dist/analytics-posthog/media/index.js'])).not.toThrow();
+      for (const path of ['dist/analytics-posthog/secret/x.js', 'dist/analytics-posthog/media/deep/x.js']) {
+        expect(packXai([`package/${path}`])).toThrow(`unexpected packed file ${path}`);
+      }
+    });
+
     it('refuses a reviewed provider library without its port export', () => {
       expect(pack(['package/plugins/observability-opentelemetry/0.6.19/server/index.mjs',
         'package/dist/observability-opentelemetry/contract.js']))
