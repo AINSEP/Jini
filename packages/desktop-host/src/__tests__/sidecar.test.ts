@@ -65,6 +65,25 @@ describe('createNodeSidecarLauncher', () => {
     expect(exitInfo!.signal).not.toBe('SIGKILL');
   });
 
+  it('shutdown returns at once, without a SIGKILL, when requestShutdown already saw the child exit', async () => {
+    const launcher = createNodeSidecarLauncher({});
+    const handle = await launcher.launch({ command: node }, { args: ['-e', 'setInterval(() => {}, 1000)'] });
+    const exits: { code: number | null; signal: NodeJS.Signals | null }[] = [];
+    handle.process.onExit({ listener: (info) => { exits.push(info); } });
+    const started = Date.now();
+    await handle.shutdown({}, {
+      requestShutdown: async () => {
+        const exited = waitForExit(handle);
+        handle.process.kill({}, { signal: 'SIGTERM' });
+        await exited;
+      },
+      gracefulTimeoutMs: 4000,
+    });
+    // An exit that already happened must not be awaited again until the graceful deadline.
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(exits).toEqual([{ code: null, signal: 'SIGTERM' }]);
+  }, 15_000);
+
   it('shutdown force-kills a child that never exits on its own', async () => {
     const launcher = createNodeSidecarLauncher({});
     const dir = await mkdtemp(join(tmpdir(), 'jini-desktop-host-force-kill-'));
