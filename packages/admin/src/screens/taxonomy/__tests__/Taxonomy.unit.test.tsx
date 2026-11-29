@@ -329,3 +329,34 @@ it("selects an existing suggestion without creating a duplicate and keeps Enter 
   expect(await screen.findByText("Categories & tags saved.")).toBeVisible();
   await expect(port.assignedTerms({ contentType: "page", contentId: "entry-17" })).resolves.toEqual({ termIds: ["birds", "trees"] });
 });
+
+it("cancels a term Trash without calling the port and shows a hard Trash failure above the loaded list", async () => {
+  const user = userEvent.setup();
+  const h = setup();
+  const trash = vi.fn(async (_input: { id: string }): Promise<never> => {
+    throw new AdminApiError({ message: "Trash store offline", status: 500 });
+  });
+  h.port.trashTerm = trash;
+  render(<Taxonomy {...h.props} />);
+  await screen.findByRole("heading", { name: "Topics" });
+  async function confirmWeather() {
+    const weather = group("Topics").getByRole("button", { name: "Weather" });
+    await user.click(within(weather).getByRole("button", { name: 'Actions for term "Weather"' }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete term" }));
+    return within(screen.getByRole("dialog", { name: "Move to trash?" }));
+  }
+  const first = await confirmWeather();
+  expect(first.getByText('Move "Weather" to trash?')).toBeVisible();
+  await user.click(first.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Move to trash?" })).toBeNull();
+  expect(trash).not.toHaveBeenCalled();
+  expect(screen.queryByText("Trash store offline")).toBeNull();
+
+  const second = await confirmWeather();
+  await user.click(second.getByRole("button", { name: "Move to trash" }));
+  const banner = await screen.findByText("Trash store offline");
+  expect(banner).toHaveClass("jini-notice", "jini-notice-error");
+  expect(trash.mock.calls).toEqual([[{ id: "weather" }]]);
+  expect(group("Topics").getByRole("button", { name: "Weather" })).toBeVisible();
+  expect(group("Topics").queryByRole("alert")).toBeNull();
+});
