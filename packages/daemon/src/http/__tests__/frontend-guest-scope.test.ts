@@ -86,3 +86,21 @@ it('rejects incomplete or oversized tab credentials and does not issue credentia
   expect(await scope.resolveGuest(input({ cookie }))).toBeUndefined();
   expect(await scope.resolveOwner(input({ cookie, tab: issued.tabCredential }))).toBeNull();
 });
+
+it('resolves no owner for a request that sends no tab credential header at all', async () => {
+  const scope = createFrontendGuestScope({
+    workspaceId: 'site', cookieName: 'visitor', cookiePath: '/public',
+    allowsRequest: async () => true, isSecureRequest: () => true,
+  }, { now: () => 50, lifetimeMs: 1000 });
+  const issued = await scope.issue(input());
+  if (!issued) throw new Error('guest must be issued a credential');
+  const cookie = cookieOf(issued.setCookie);
+  const headerReads: string[] = [];
+  const noTabHeader: FrontendHookInput = {
+    request: { method: 'GET', headers: { get: (name: string) => { headerReads.push(name); return name === 'cookie' ? cookie : null; } } as unknown as Headers },
+    locals: {},
+  };
+  expect(await scope.resolveOwner(noTabHeader)).toBeNull();
+  expect(headerReads).toContain('x-frontend-tab');
+  expect(await scope.resolveOwner(input({ cookie, tab: issued.tabCredential }))).not.toBeNull();
+});
