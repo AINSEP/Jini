@@ -42,6 +42,11 @@ it("builds the installed row from named fields only", () => {
   expect(installedAgentPluginRow({ candidate: undefined })).toBeNull();
 });
 
+it("answers an explicit null displayName when the candidate omits one", () => {
+  const candidate = { pluginId: "bare", keywords: [], skills: [], mcpServerIds: [], enabled: true };
+  expect(installedAgentPluginRow({ candidate })).toMatchObject({ pluginId: "bare", displayName: null, summary: null, version: null, description: null });
+});
+
 it("preserves provided installed-plugin summary, version and description verbatim", () => {
   const candidate = { pluginId: "calendar", keywords: [], skills: [], mcpServerIds: [], enabled: false,
     displayName: "Calendar", summary: "Sync team events", description: "Read the team calendar", version: "2.1.0" };
