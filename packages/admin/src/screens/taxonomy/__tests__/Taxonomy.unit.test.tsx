@@ -360,3 +360,50 @@ it("cancels a term Trash without calling the port and shows a hard Trash failure
   expect(group("Topics").getByRole("button", { name: "Weather" })).toBeVisible();
   expect(group("Topics").queryByRole("alert")).toBeNull();
 });
+
+it("scopes a blocked taxonomy Trash to its own card", async () => {
+  const user = userEvent.setup();
+  const h = setup();
+  const trash = vi.fn(async (_input: { id: string }): Promise<never> => {
+    throw new AdminApiError({ message: "Term has children", status: 409 }, { code: "TERM_HAS_CHILDREN", body: { count: 3 } });
+  });
+  h.port.trashTaxonomy = trash;
+  render(<Taxonomy {...h.props} />);
+  await screen.findByRole("heading", { name: "Topics" });
+  await user.click(screen.getByRole("button", { name: 'Actions for taxonomy "Topics"' }));
+  await user.click(await screen.findByRole("menuitem", { name: "Delete taxonomy" }));
+  await user.click(within(screen.getByRole("dialog", { name: "Move to trash?" })).getByRole("button", { name: "Move to trash" }));
+  expect(await group("Topics").findByRole("alert")).toHaveTextContent(
+    'Can\'t delete "Topics": This term has 3 sub-terms. Move them under another parent or delete them first.',
+  );
+  expect(group("Formats").queryByRole("alert")).toBeNull();
+  expect(screen.queryByText("Term has children")).toBeNull();
+  expect(trash.mock.calls).toEqual([[{ id: "topics" }]]);
+});
+
+it("announces a parent only on a hierarchical taxonomy whose parent term is still listed", async () => {
+  const flat = taxonomy("formats", "Formats", false, [term("video", "Video"), term("clip", "Clip", "video")]);
+  const tree = taxonomy("topics", "Topics", true, [term("orphan", "Orphan", "gone")]);
+  render(<Taxonomy {...setup([tree, flat]).props} />);
+  await screen.findByRole("heading", { name: "Topics" });
+  expect(group("Formats").getByRole("button", { name: "Clip" })).toBeVisible();
+  expect(group("Formats").queryByRole("button", { name: /subcategory of/ })).toBeNull();
+  expect(group("Topics").getByRole("button", { name: "Orphan" })).toBeVisible();
+});
+
+it("selects a term row only for Enter or Space pressed on the row itself", async () => {
+  const user = userEvent.setup();
+  render(<Taxonomy {...setup().props} />);
+  const weather = await screen.findByRole("button", { name: "Weather" });
+  weather.focus();
+  await user.keyboard("a");
+  expect(screen.queryByRole("textbox", { name: "Rename" })).toBeNull();
+  within(weather).getByRole("button", { name: 'Actions for term "Weather"' }).focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByRole("menuitem", { name: "Delete term" })).toBeVisible();
+  expect(screen.queryByRole("textbox", { name: "Rename" })).toBeNull();
+  await user.keyboard("{Escape}");
+  weather.focus();
+  await user.keyboard(" ");
+  expect(screen.getByRole("textbox", { name: "Rename" })).toHaveValue("Weather");
+});
