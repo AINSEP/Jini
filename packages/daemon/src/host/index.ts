@@ -26,9 +26,7 @@ function bindExecutor(
   return services.bindAgentExecutor({ hostEnv, runtime, agentRuntime }, {
     ...executorOptions,
     mcpJsonInjection: {
-      command: launch.command,
-      ...(launch.args === undefined ? {} : { args: launch.args }),
-      ...(launch.env === undefined ? {} : { env: launch.env }),
+      ...launch,
       daemonUrl, toolApprovalOwner: 'host',
       credential: ({ runId }) => credentials.mint({ runId }),
     },
