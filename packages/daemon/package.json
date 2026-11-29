@@ -45,7 +45,11 @@
       "./core-rpc-schema": "universal"
     },
     "isolation": {
+      "entries": {
+        "./host": "http"
+      },
       "shared": [
+        "src/run-credentials.ts",
         "src/tool-executor.ts",
         "src/surface-exchanges.ts",
         "src/surface-exchanges/site-assistant-confirm.ts",
