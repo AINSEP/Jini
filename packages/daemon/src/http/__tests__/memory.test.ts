@@ -185,6 +185,13 @@ describe('memoryUpdateTreeNodeRoute.handle', () => {
     expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'note not found' } });
   });
 
+  it('recognises the "note not found" refusal when a store throws it as a bare string', async () => {
+    const notes = makeNoteStore({ updateTreeNode: vi.fn(async () => { throw 'note not found'; }) });
+    const deps = makeDeps({ notes });
+    const result = await memoryUpdateTreeNodeRoute.handle({ input: { id: 'missing', patch: {} }, deps });
+    expect(result).toEqual({ ok: false, error: { code: 'NOT_FOUND', message: 'note not found' } });
+  });
+
   it('answers any other thrown error with the fixed sentence and a request ID, and gives the sink the text', async () => {
     const notes = makeNoteStore({ updateTreeNode: vi.fn(async () => { throw new Error('folders are derived'); }) });
     const deps = makeDeps({ notes });
