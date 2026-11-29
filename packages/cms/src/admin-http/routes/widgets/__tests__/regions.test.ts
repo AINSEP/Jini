@@ -40,6 +40,7 @@ describe("widgetRegionsListRoute", () => {
     const { authorize, calls } = recordingPort();
     const deps = { workspaceId: WORKSPACE_ID, outwardErrorMessage: plainOutward, entryRepo: { findById: async () => null } as never, widgetBindingRepo: { listByWorkspace: async () => [binding] } };
     expect(widgetRegionsListRoute.path).toBe("/api/admin/v1/workspaces/:workspaceId/widgets/regions");
+    expect(widgetRegionsListRoute.parse({ body: { ignored: true }, query: { q: "x" }, params: { workspaceId: WORKSPACE_ID } })).toEqual({ ok: true, value: {} });
     const result = await widgetRegionsListRoute.handle({ input: {}, deps, context: PRINCIPAL, authorize }, { signal });
     expect(calls).toEqual([READ]);
     expect(result).toEqual({ ok: true, value: { regions: [{ ...binding, placementCount: 0 }] } });

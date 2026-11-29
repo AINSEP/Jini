@@ -159,6 +159,12 @@ describe("widget admin instance contracts", () => {
     expect(await f.read(widget.id)).toEqual(stored);
   });
 
+  it("refuses an absent update body with the baseVersion 400 before any title check", async () => {
+    expect(await refusalOf(() => widgetUpdateRoute.parse(raw(undefined, { id: "w-1" })))).toEqual({
+      status: 400, body: { error: "baseVersion is required", code: "VALIDATION_ERROR" },
+    });
+  });
+
   it("returns the Trash version and removes the widget from live reads", async () => {
     const f = fixture();
     const widget = await f.create();
@@ -188,6 +194,15 @@ describe("widget region contracts", () => {
     expect(await f.deps.widgetBindingRepo.listByWorkspace({ workspaceId: WORKSPACE_ID })).toEqual([
       { workspaceId: WORKSPACE_ID, regionKey: "footer", areaEntryId: area.id, updatedAt: NOW },
     ]);
+  });
+
+  it("parses an absent bind body to an empty one, so the handler answers the regionKey 400", async () => {
+    const f = fixture();
+    const input = valueOf(widgetRegionBindRoute.parse(raw(undefined)));
+    expect(input).toEqual({ body: {} });
+    expect(await refusalOf(() => widgetRegionBindRoute.handle({ ...f.run, input }))).toEqual({
+      status: 400, body: { error: "regionKey is required", code: "VALIDATION_ERROR" },
+    });
   });
 
   it("writes the normalized whole area document and reports its placement count", async () => {
