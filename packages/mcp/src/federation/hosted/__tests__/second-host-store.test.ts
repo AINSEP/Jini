@@ -697,3 +697,22 @@ test("a shared grant lookup failure never falls back to the locally owned OAuth 
   expect(resolveSharedAccessToken).toHaveBeenCalledExactlyOnceWith({ serverId: input.serverId });
   expect(resolveAccessToken).not.toHaveBeenCalled();
 });
+
+test("the admin view keeps listing a stored access token whose unseal fails, without a hint", async () => {
+  const deps = setupStore();
+  const input = { ...stdioInput, authMode: "static_env", accessToken: "acme-token-123456789", accessTokenEnvName: "DOCS_TOKEN" };
+  await entry.saveExternalMcpServer(deps, input);
+  const failingSealer = { ...deps.sealer, open: async () => { throw new Error("old key was retired"); } };
+  const view = (await entry.listExternalMcpServerViews({ deps: { ...deps, sealer: failingSealer }, workspaceId: WS })).find(row => row.serverId === input.serverId);
+  expect(view).toMatchObject({ serverId: input.serverId, authMode: "static_env", hasAccessToken: true, accessTokenHint: null, accessTokenEnvName: "DOCS_TOKEN" });
+  expect(JSON.stringify(view)).not.toMatch(/acme-token|old key/);
+});
+
+test("a re-save that omits the auth mode keeps the stored row's mode instead of defaulting to static_env", async () => {
+  const deps = setupStore();
+  await entry.saveExternalMcpServer(deps, { ...hostedInput, authMode: "none" });
+  const first = (await deps.repo.findByServerId(hostedInput))!;
+  await entry.saveExternalMcpServer(deps, { ...hostedInput, label: "Docs again", expectedVersion: first.version } as never);
+  const [view] = await entry.listExternalMcpServerViews({ deps, workspaceId: WS });
+  expect([view!.label, view!.authMode, view!.version]).toEqual(["Docs again", "none", first.version + 1]);
+});
