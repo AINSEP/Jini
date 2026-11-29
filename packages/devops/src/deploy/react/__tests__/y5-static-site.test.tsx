@@ -668,6 +668,26 @@ test("late poll settlements after unmount do not schedule more export or publish
   expect(getPublishStatus).toHaveBeenCalledTimes(1);
 });
 
+test("a publish status that arrives after unmount is ignored and schedules no further poll", async () => {
+  vi.useFakeTimers();
+  let resolvePublish!: (run: Awaited<ReturnType<Parameters<typeof publishBinding>[0]["getPublishStatus"]>>) => void;
+  const getPublishStatus = vi.fn<Parameters<typeof publishBinding>[0]["getPublishStatus"]>(() => new Promise(resolve => { resolvePublish = resolve; }));
+  const usePublish = publishBinding({ getPublishStatus, listPublishTargets: vi.fn(), getPublishPreview: vi.fn(),
+    triggerPublish: async () => ({ status: "running", target: "first", startedAtIso: null, finishedAtIso: null }),
+  });
+  const mounted = renderHook(() => usePublish({}));
+  await act(async () => { await mounted.result.current.publish(); });
+  await act(() => vi.advanceTimersByTimeAsync(1500));
+  expect(getPublishStatus).toHaveBeenCalledExactlyOnceWith();
+  const before = mounted.result.current.run;
+  mounted.unmount();
+  await act(async () => { resolvePublish({ status: "running", target: "first", startedAtIso: "2026-01-01T00:00:00Z", finishedAtIso: null }); });
+  expect(vi.getTimerCount()).toBe(0);
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(getPublishStatus).toHaveBeenCalledTimes(1);
+  expect(mounted.result.current.run).toBe(before);
+});
+
 const useInitialRead: FetchQueryAdapter["useFetchQuery"] = <T,>({ fetch, key }: { fetch: () => Promise<T>; key: readonly unknown[] }) => {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<Error | null>(null);
