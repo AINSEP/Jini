@@ -35,7 +35,7 @@ describe("memberRequestMagicLinkRoute", () => {
     expect(memberRequestMagicLinkRoute.successStatus).toBeUndefined();
     expect(memberRequestMagicLinkRoute.maxBodyBytes).toBeUndefined();
     expect(memberRequestMagicLinkRoute.parse(raw({}, {}, { email: " A@B.co ", redirectPath: "/account" }))).toEqual({ ok: true, value: { body: { email: " A@B.co ", redirectPath: "/account" } } });
-    expect(memberRequestMagicLinkRoute.parse(raw({}, {}, undefined))).toEqual({ ok: true, value: { body: {} } });
+    expect(memberRequestMagicLinkRoute.parse({ ...raw({}), body: undefined })).toEqual({ ok: true, value: { body: {} } });
   });
 
   it("authorizes member.manage on `member` with no entity id, then checks the trimmed lower-cased email, then sends the raw email", async () => {
@@ -59,6 +59,15 @@ describe("memberRequestMagicLinkRoute", () => {
     const { authorize } = recordingAuthorize();
     await memberRequestMagicLinkRoute.handle({ input: { body: { email: 7, redirectPath: "" } }, deps, context: PRINCIPAL, authorize });
     expect(order).toEqual([{ key: "7" }, { workspaceId: WORKSPACE_ID, email: "7", redirectPath: undefined }]);
+  });
+
+  it("refuses an absent email as the empty address, touching neither the limiter nor the mailer", async () => {
+    const { deps, order } = fixture();
+    const { authorize } = recordingAuthorize();
+    expect(await refusalOf(() => memberRequestMagicLinkRoute.handle({ input: { body: {} }, deps, context: PRINCIPAL, authorize }))).toEqual({
+      status: 400, body: { error: "'' is not a valid email address" },
+    });
+    expect(order).toEqual([]);
   });
 
   it("answers a denied caller the legacy 403 even when field coercion would throw (mutation: coerce-magic-link-before-authorize)", async () => {
