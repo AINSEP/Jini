@@ -33,6 +33,13 @@ test('scopes registry loading, logs unrelated refusals, and translates a loader 
   expect(f.warn.mock.calls).toEqual([['[static-publish] unrelated plugin failed']]);
 });
 
+test('a loader that rejects with a non-Error value is reported by its string form', async () => {
+  const f = publishFixture();
+  f.loadDeployTargets.mockRejectedValueOnce('plugin host unreachable');
+  await expect(resolvePublishPlan(f.deps, f.input)).resolves.toEqual({ ok: false, message: 'publish targets could not be loaded: plugin host unreachable' });
+  expect(f.warn.mock.calls).toEqual([]);
+});
+
 test('same-target runs get separate export paths', () => {
   const parent = path.resolve('publish');
   expect(publishOutputDir({ parent, target: 'host', runId: 'one' })).toBe(path.join(parent, 'host', 'one'));
