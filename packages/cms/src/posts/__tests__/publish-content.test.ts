@@ -213,3 +213,20 @@ test("an audit failure reverses term changes before restoring the previously pub
     expect(await f.changes.listByWorkspace({ workspaceId: "destination" })).toEqual([]);
   } finally { insert.mockRestore(); }
 });
+
+test("an audit failure on a brand-new import removes the created post and its revisions", async () => {
+  const f = fixture();
+  const auditFailure = new Error("audit ledger unavailable");
+  const insert = vi.spyOn(f.changes, "insert").mockRejectedValueOnce(auditFailure);
+  try {
+    const handler = contributePagePublish(policy).build(f.deps);
+    await expect(handler.apply({ entity: entity({ kind: "page" }), expectedVersion: undefined,
+      principalId: "importer", idempotencyKey: "failed-create-audit" })).rejects.toBe(auditFailure);
+    expect(insert).toHaveBeenCalledOnce();
+    expect(await f.repo.findById(key)).toBeNull();
+    expect(await f.repo.findBySlug({ workspaceId: "destination", slug: "story" })).toBeNull();
+    expect(await f.repo.listRevisions({ workspaceId: "destination", postId: "story" })).toEqual([]);
+    expect(await f.changes.listByWorkspace({ workspaceId: "destination" })).toEqual([]);
+    expect(f.reportRollbackError).not.toHaveBeenCalled();
+  } finally { insert.mockRestore(); }
+});
