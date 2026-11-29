@@ -125,3 +125,28 @@ it("shows an empty template list, announces a refused create, and opens the crea
   expect(h.api.createTemplate.mock.calls).toEqual([[{ name: "Fresh draft" }], [{ name: "Fresh draft" }]]);
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
+
+it("opens the editor from the row menu, renames with the dialog button, and cancels a rename without writing", async () => {
+  const h = setup();
+  h.render();
+  const user = userEvent.setup();
+  await screen.findByRole("link", { name: "Footer" });
+  await choose(user, "Footer", "Edit");
+  expect(window.location.pathname).toBe("/admin/email/templates/footer-2");
+
+  await choose(user, "Footer", "Rename");
+  const dialog = within(screen.getByRole("dialog", { name: "Rename template" }));
+  await user.clear(dialog.getByRole("textbox", { name: "Name" }));
+  await user.type(dialog.getByRole("textbox", { name: "Name" }), "Signature");
+  await user.click(dialog.getByRole("button", { name: "Rename" }));
+  expect(await screen.findByRole("link", { name: "Signature" })).toHaveAttribute("href", "/admin/email/templates/footer-2");
+  expect(h.api.renameTemplate.mock.calls).toEqual([[{ id: "footer-2", name: "Signature", expectedVersion: footer.version }]]);
+
+  await choose(user, "Welcome", "Rename");
+  const second = within(screen.getByRole("dialog", { name: "Rename template" }));
+  await user.type(second.getByRole("textbox", { name: "Name" }), " draft");
+  await user.click(second.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Rename template" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Welcome" })).toBeInTheDocument();
+  expect(h.api.renameTemplate).toHaveBeenCalledTimes(1);
+});
