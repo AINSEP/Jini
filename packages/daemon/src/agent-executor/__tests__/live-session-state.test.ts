@@ -75,6 +75,17 @@ describe('background task outcomes', () => {
     expect(h.events.at(-1)).toEqual({ type: 'background_task', id: 'remote', status: 'unknown', description: 'Hosted work', detail: 'status unknown' });
   });
 
+  it('counts every membership entry but projects only record entries that carry a task id', () => {
+    const h = fixture();
+    h.observe({ type: 'system', subtype: 'background_tasks_changed', tasks: [
+      null, { description: 'No id' }, { task_id: 'kept', task_type: 'local_agent', description: 'Kept' },
+    ] });
+    expect(h.session.backgroundTaskCount()).toBe(3);
+    expect(h.events).toEqual([{ type: 'background_task', id: 'kept', status: 'running', description: 'Kept' }]);
+    h.observe({ type: 'system', subtype: 'task_updated', patch: { status: 'completed' } });
+    expect(h.events).toHaveLength(1);
+  });
+
   it('keeps a resumed task running when a prior run reports a late stop', () => {
     const h = fixture();
     h.observe({ type: 'system', subtype: 'task_started', task_id: 'agent', run_id: '002', task_type: 'local_agent' });
