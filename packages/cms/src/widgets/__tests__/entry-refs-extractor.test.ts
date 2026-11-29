@@ -44,3 +44,17 @@ test("indexes repeated gallery media at its authored positions even with an inva
     { ...source, sourceKind: "page-html-embed", fieldPath: "bodyHtml[embed:gallery#1].images[2].mediaId", targetKind: "asset", targetId: "cover" },
   ]);
 });
+
+test("reports each rejected embed marker to the host as an unindexed reference while still indexing the valid ones", () => {
+  const html = `<div data-embed-config='[1]'></div><div data-embed-config='{"layout":"grid"}'></div>` +
+    `<div data-embed-config='{"type":"gallery","images":[{"mediaId":"cover"}]}'></div>`;
+  const reports: { message: string; sourceEntryId: string }[] = [];
+  const refs = extractHtmlEntryRefs({ ...source, html }, { report: (entry) => { reports.push(entry); } });
+  assert.deepEqual(reports, [
+    { sourceEntryId: "source-a", message: "[entry-refs] extractHtmlEntryRefs: UNINDEXED reference — embed marker #1: data-embed-config must be a JSON object — [1]. Safe-delete cannot see it, so a target it references may be deleted as unused." },
+    { sourceEntryId: "source-a", message: "[entry-refs] extractHtmlEntryRefs: UNINDEXED reference — embed marker #2: data-embed-config is missing a \"type\" — {\"layout\":\"grid\"}. Safe-delete cannot see it, so a target it references may be deleted as unused." },
+  ]);
+  assert.deepEqual(refs, [
+    { ...source, sourceKind: "page-html-embed", fieldPath: "bodyHtml[embed:gallery#3].images[0].mediaId", targetKind: "asset", targetId: "cover" },
+  ]);
+});
