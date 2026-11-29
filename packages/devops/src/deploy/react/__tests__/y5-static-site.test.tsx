@@ -461,7 +461,7 @@ test("publish view scopes credentials to the active tab and submits the selected
 test("a project-name field without help copy labels its agent handle with the field label and shows no help line", () => {
   const props = viewProps();
   const basePublish = props.hooks.useStaticPublishHook();
-  props.hooks.useStaticPublishHook = () => ({ ...basePublish, target: "docs", selectedTarget: docsTarget, targets: [docsTarget], projectNameCopy: { labelKey: "Site label" } });
+  props.hooks.useStaticPublishHook = () => ({ ...basePublish, target: "docs", selectedTarget: docsTarget, targets: [docsTarget], projectNameCopy: { labelKey: "Site label", helpKey: undefined } });
   render(<StaticSiteTab {...props} />);
   const field = screen.getByRole("textbox", { name: "Site label" });
   expect(field.getAttribute("data-agent-label")).toBe("Human-facing label for this publish — Site label");
