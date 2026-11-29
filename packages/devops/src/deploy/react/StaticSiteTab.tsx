@@ -13,7 +13,7 @@ import { StaticPublishForm } from "./StaticPublishForm.js";
 
 /**
  * @file Static Site tab — what a static export produces, a real trigger+poll build action, and a
- * real per-provider publish flow to GitHub Pages, Vercel, Netlify, or Cloudflare Pages.
+ * real per-provider publish flow to the four host-supplied static-hosting providers.
  *
  * ## Third pass (2026-08-15) — the two "not wired up yet" halves both got wired
  *
@@ -36,17 +36,17 @@ import { StaticPublishForm } from "./StaticPublishForm.js";
  * alongside the CLI-first assistant route rather than replacing it — see that card's own doc for how
  * the two relate.
  *
- * The CLI-first assistant route (a `gh`/`vercel` PATH probe per provider) was removed 2026-09-29
+ * The CLI-first assistant route (a vendor-CLI PATH probe per provider) was removed 2026-09-29
  * (owner decision: publishing goes through the hosting plugins, not a server CLI).
  *
  * ## Fourth pass (2026-08-15) — the picker catches up to all four providers the credential form
  * already saved for
  *
- * The third pass wired a real picker, but `STATIC_PUBLISH_TARGETS` still only listed github-pages
- * and vercel even though `PUBLISH_CREDENTIAL_PROVIDERS` (below, in `rules.ts`) already covered all
- * four — a saved Netlify or Cloudflare Pages credential had no tab that could ever use it. Closed by
+ * The third pass wired a real picker, but `STATIC_PUBLISH_TARGETS` still only listed the two
+ * CLI-backed providers even though `PUBLISH_CREDENTIAL_PROVIDERS` (below, in `rules.ts`) already covered all
+ * four — a saved credential for either of the other two had no tab that could ever use it. Closed by
  * widening `STATIC_PUBLISH_TARGETS`/`AdminStaticPublishTargetId` to the full four-provider set the
- * server (`static-publish/adapter.ts`) already published to. Netlify and Cloudflare Pages have no
+ * server (`static-publish/adapter.ts`) already published to. Those two providers have no
  * CLI this codebase drives, so their tab shows no CLI-first row at all (`StaticPublishTargetFields`'s
  * own doc) — the token-based credential form below is their only publish path today.
  *
@@ -72,7 +72,7 @@ import { StaticPublishForm } from "./StaticPublishForm.js";
  * 1. "Publish directly from here" named nothing — a reader had no way to tell it apart from the
  *    credential above it. Renamed to "Where this publish goes", with a line contrasting it against
  *    the credential explicitly (`StaticPublishForm` below).
- * 2. `PublishCredentialRow`'s two-field layout (Cloudflare Pages only, today) broke under uneven
+ * 2. `PublishCredentialRow`'s two-field layout (one provider only, today) broke under uneven
  *    field heights — see that component's own doc.
  * 3. Neither `StaticExportController.pollError` nor `StaticPublishController.pollError` was rendered
  *    ANYWHERE on this tab before this pass, despite both hooks having shipped it — a stalled poll
@@ -80,12 +80,11 @@ import { StaticPublishForm } from "./StaticPublishForm.js";
  *    `BuildExportCard` and `StaticPublishForm` below now both render it, same `notice warning`
  *    treatment `PublishCredentialsSection`'s own hosted-mode notice already established on this tab.
  *
- * A fifth publish target (S3-compatible: AWS S3, Cloudflare R2, Backblaze B2, DigitalOcean Spaces,
- * Wasabi, MinIO) is being spec'd separately and is NOT built here. It matters to this pass because it
+ * A fifth publish target (any S3-compatible object store) is being spec'd separately and is NOT built here. It matters to this pass because it
  * will need roughly five credential fields (endpoint, access key id, secret access key, bucket,
  * region) with uneven hint lengths of its own — exactly the shape `PublishCredentialRow`'s single-
  * column fix (fix 2 above) exists to tolerate, and exactly why that fix did not just special-case
- * Cloudflare Pages' two fields.
+ * that one provider's two fields.
  *
  * ## Seventh pass (2026-08-16) — the sixth pass polished the boxes; the owner's actual complaint was
  * that there were sixteen fields of them on screen at once
@@ -94,7 +93,7 @@ import { StaticPublishForm } from "./StaticPublishForm.js";
  * surfacing `pollError`) shipped, the owner looked at the running app, and the verdict was "it looks
  * just awful" — followed by the real diagnosis: `PublishCredentialsSection` rendered ALL FOUR
  * providers' credential forms simultaneously, regardless of which tab was selected. A reader on the
- * GitHub Pages tab saw GitHub Pages' fields, then Vercel's, then Netlify's, then Cloudflare Pages',
+ * first provider's tab saw its fields, then the second's, the third's and the fourth's,
  * all inside one `<details>` — a wall of "ACCESS TOKEN" boxes nobody but that one reader's own
  * provider needed. Three changes, all in this file plus `TabBar.tsx`/`styles.css`:
  *

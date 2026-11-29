@@ -13,13 +13,13 @@ import type { StaticSiteTabProps } from "./StaticSiteTab.js";
  *
  * Every hint here renders BELOW its input as a `.field-hint`, never as placeholder text inside it —
  * grey placeholder text sitting in an empty box reads as a saved value at a glance, which was the
- * owner's own "why is the access token prepopulated for Netlify and Cloudflare" complaint about this
+ * owner's own "why is the access token prepopulated for these providers" complaint about this
  * section's earlier shape. The token and Account ID inputs below carry NO `placeholder` prop at all,
  * connected or not — an empty box always looks empty.
  *
  * Fields render in a single stacked column (`.deployment-credential-fields`), NOT the shared
  * `.field-row` two-up grid every target-config field set on this tab uses — that grid gives both
- * columns of a row the SAME height, and Cloudflare Pages' own two fields never have the same height
+ * columns of a row the SAME height, and a two-field provider's fields never have the same height
  * (Access token carries two hint lines plus a link; Account ID carries one short hint). A single
  * column can't break this way regardless of field count — see this file's header for the Custom/S3
  * provider (~5 fields) this same layout will need to hold once it lands.

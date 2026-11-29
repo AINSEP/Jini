@@ -131,8 +131,8 @@ export interface PublishCredentialsController {
   /** Every saved connection for one provider, not just its default — `rows` above only ever carries
    *  {@link defaultCredentialForProvider}'s pick, which is enough for the always-visible credential
    *  row but not for the picker `StaticSiteTab.tsx`'s "which saved token publishes" dropdown needs
-   *  once a provider has more than one (the owner's own original ask: "GitHub pages... will have a
-   *  dropdown where you can choose which GitHub access tokens"). Added rather than widening `rows`
+   *  once a provider has more than one (the owner's own original ask: a dropdown to choose which of a
+   *  provider's saved access tokens publishes). Added rather than widening `rows`
    *  itself so every existing caller of `rows` keeps reading exactly the one row it always has. */
   credentialsForProvider: (providerId: AdminPublishCredentialProviderId) => readonly AdminPublishCredentialSummary[];
   /** Promotes one already-saved connection to this provider's default — the same `isDefault`

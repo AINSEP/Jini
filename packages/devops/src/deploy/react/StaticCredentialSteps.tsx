@@ -211,8 +211,8 @@ function CredentialVerifyAction({
 
 /**
  * The "which saved token publishes" picker (the owner's own original ask, per
- * `use-publish-credentials.hooks.ts`'s `credentialsForProvider` doc: "GitHub pages... will have a
- * dropdown where you can choose which GitHub access tokens"). Renders nothing when this provider has
+ * `use-publish-credentials.hooks.ts`'s `credentialsForProvider` doc: a provider with several saved
+ * access tokens gets a dropdown to choose which one publishes). Renders nothing when this provider has
  * at most one saved connection — the common case — since there is nothing to choose between; a lone
  * credential is already what {@link CredentialStepDone}'s summary line describes, and a picker with
  * one option would just repeat that fact as a control.
