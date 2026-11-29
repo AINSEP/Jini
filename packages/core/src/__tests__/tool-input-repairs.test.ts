@@ -83,3 +83,10 @@ describe('assertRepairKeywords', () => {
     expect(() => assertRepairKeywords({ inputSchema })).toThrow(`clamp on '${path}'`);
   });
 });
+
+describe('assertRepairKeywords non-object properties', () => {
+  it('skips a null or boolean property schema and still checks the properties after it', () => {
+    expect(() => assertRepairKeywords({ inputSchema: { type: 'object', properties: { anything: true, nothing: null } } })).not.toThrow();
+    expect(() => assertRepairKeywords({ inputSchema: { type: 'object', properties: { nothing: null, size: { type: 'integer', clamp: true } } } })).toThrow('size');
+  });
+});
