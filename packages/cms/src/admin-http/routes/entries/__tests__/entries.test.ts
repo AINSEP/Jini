@@ -121,6 +121,16 @@ describe("entryLifecycleRoute", () => {
     });
   });
 
+  it("answers a stale expectedVersion with the write-failure refusal and drains nothing", async () => {
+    const { deps, events } = await seeded();
+    const created = await createSoup(deps);
+    const before = events.length;
+    const { authorize } = recordingAuthorize();
+    const refusal = await refusalOf(() => entryLifecycleRoute.handle({ input: { id: created.entry.id, body: { op: "publish", expectedVersion: created.entry.version + 5 } }, deps, context: PRINCIPAL, authorize }));
+    expect(refusal).toEqual({ status: 409, body: { error: `expected version ${created.entry.version + 5} for entry '${created.entry.id}', found ${created.entry.version}`, code: "VERSION_CONFLICT" } });
+    expect(events.length).toBe(before);
+  });
+
   it("rethrows an unmapped repo failure to the host error port", async () => {
     const { deps } = await seeded();
     deps.entryRepo.findById = async () => { throw new Error("db down"); };
