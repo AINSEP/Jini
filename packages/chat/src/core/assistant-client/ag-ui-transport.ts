@@ -392,6 +392,17 @@ async function startRun(
   if (input.signal.aborted) throw new DOMException("Run cancelled", "AbortError");
   const durable = ports.durableLocalCli && start ? durableTurn({ binding: ports.durableLocalCli, start, acceptedRuns, input }) : undefined;
   const wire = requestBody({ input, runId, threadId, resume, durable });
+  return subscribeSegment({ ports, turns, acceptedRuns, runId, agent, input, handlers, durable, wire }, { prepare });
+}
+
+/** Let the host wrap this segment's handlers, register the turn, then subscribe. */
+function subscribeSegment(
+  { ports, turns, acceptedRuns, runId, agent, input, handlers, durable, wire }: {
+    ports: AgUiClientPorts; turns: Map<string, AgUiRunTurn>; acceptedRuns: Map<string, AcceptedEntry>; runId: string; agent: AgUiClient;
+    input: StartRunInput; handlers: RunHandlers; durable: DurableTurn | undefined; wire: RunAgentInput;
+  },
+  { prepare }: { prepare?: SegmentHook | undefined },
+): Promise<{ runId: string }> {
   const segment = prepare?.({ wire, input, handlers });
   const turn = attachTurn({ turns, runId, agent, signal: input.signal, handlers: segment?.handlers ?? handlers, durable, acceptedRuns });
   const state = createAgUiToAgentTranslationState({ customEventNames: ports.customEventNames }, {});
