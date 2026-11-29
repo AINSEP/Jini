@@ -142,3 +142,14 @@ test('reset retains the rate-limit deadline but starts a fresh memory series', (
   expect(observe(12, 420)).toEqual([]);
   expect(observe(14, 350)).toEqual([{ kind: 'renderer', reason: 'rss-limit', series: [{ at: 8, rssMb: 320 }, { at: 12, rssMb: 420 }, { at: 14, rssMb: 350 }] }]);
 });
+
+test('samples older than the window are pruned, keeping exactly one predecessor at the window edge', () => {
+  let at = 0;
+  const detector = createMemoryGrowthDetector({ now: () => at }, { floorMs: 0, windowMs: 60, limitMb: 250, rateLimitMs: 10 });
+  const observe = (timestamp: number, rssMb: number) => { at = timestamp; return detector.observe({ processes: [row(7, rssMb)] }); };
+  expect(observe(0, 100)).toEqual([]);
+  expect(observe(50, 100)).toEqual([]);
+  expect(observe(100, 100)).toEqual([]);
+  // At 150 the window starts at 90: the sample at 0 goes, and 50 stays as the predecessor of 100.
+  expect(observe(150, 400)).toEqual([{ kind: 'renderer', reason: 'rss-limit', series: [{ at: 50, rssMb: 100 }, { at: 100, rssMb: 100 }, { at: 150, rssMb: 400 }] }]);
+});
