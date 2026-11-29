@@ -2,7 +2,7 @@ import type { TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { renameTerm, TermRecordNotFoundError, type TaxonomyRepoPort, type Term } from "../../../taxonomy/index.js";
+import { renameTerm, TermRecordNotFoundError, type ImportableTermRepoPort, type TaxonomyRepoPort, type Term } from "../../../taxonomy/index.js";
 import {
   FORBIDDEN_REFUSAL,
   postContentTargets,
@@ -17,6 +17,8 @@ import {
  *  transaction the rename runs in. */
 export interface TaxonomyRenameTermRouteDeps extends TaxonomyWriteRouteDeps {
   taxonomyRepo: TaxonomyRepoPort & TransactionalRepoPort;
+  /** The rename reads the whole term row (`findByIdFull`), so parent and status survive it. */
+  termRepo: TaxonomyWriteRouteDeps["termRepo"] & ImportableTermRepoPort;
 }
 
 /** The term to rename and its new name. */
@@ -40,6 +42,7 @@ export const taxonomyRenameTermRoute = defineJsonRoute<TaxonomyRenameTermInput, 
       const term = await renameTerm({
         deps: {
           ...taxonomyWriteServiceDeps({ deps, contentTargets: postContentTargets({ deps }) }),
+          terms: deps.termRepo,
           transaction: (required) => deps.taxonomyRepo.transaction(required),
         },
         principalId: principal.id,

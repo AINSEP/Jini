@@ -27,7 +27,9 @@ function fixture(failAt?: "revision" | "watermark" | "outbox") {
     workspaceId: "ws-1", clock: { nowMs: () => Date.parse("2026-10-02T00:00:00.000Z")}, idGen: { newId: () => "id" },
     transaction,
     taxonomies: { findById: async () => null, insert: async () => {} },
-    terms: { findById: async () => { check("lookup"); return { ...state.term }; }, insert: async () => {},
+    // The rename must read the whole row; the narrow `findById` would drop parent and status.
+    terms: { findById: async () => { throw new Error("renameTerm must read the full row"); },
+      findByIdFull: async () => { check("lookup"); return { ...state.term }; }, insert: async () => {},
       update: async (row) => { check("update"); state.term = row; } },
     entryTerms: { upsert: async () => {} }, contentLookup: { resolve: async () => null },
     revisions: { insert: async (row) => { check("revision"); state.revisions.push(row); } },

@@ -3,6 +3,7 @@ import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateHierarchyAssignment } from "./validation-chain.js";
 import type { Taxonomy, Term, WriteServiceDeps } from "./write-contracts.js";
+import type { ImportableTermRepoPort } from "./import-service.js";
 import { TermRecordNotFoundError, authorizeTaxonomyManage, requireTaxonomy, resolveCandidateParent } from "./write-validation.js";
 
 /**
@@ -155,6 +156,8 @@ export interface RenameTermRequired {
     /** Required shared transaction. All repos, the watermark and outbox
      * must share the store/connection opened by this port. */
     transaction: TransactionalRepoPort["transaction"];
+    /** `findByIdFull` reads the whole row, so a rename keeps the term's parent, status and version line. */
+    terms: WriteServiceDeps["terms"] & ImportableTermRepoPort;
   };
   principalId: string;
   /** Trusted attribution from the caller's execution channel (admin route `user`, assistant tool
@@ -185,21 +188,14 @@ export async function renameTerm(
   if (!transaction) throw new Error("term rename requires a transaction port");
   return transaction({
     fn: async () => {
-      const current = await deps.terms.findById({ id: termId });
+      const current = await deps.terms.findByIdFull({ id: termId });
       if (!current) {
         throw new TermRecordNotFoundError({ message: `term '${termId}' was not found` });
       }
 
       const now = kernelNowIso({ clock: deps.clock });
-      const updated: Term = {
-        id: current.id,
-        taxonomyId: current.taxonomyId,
-        parentId: (current as { parentId?: string | null }).parentId ?? null,
-        name: newName,
-        status: (current as { status?: string }).status ?? "active",
-        updatedAt: now,
-        version: ((current as { version?: number }).version ?? 1) + 1,
-      };
+      const { id, taxonomyId, parentId, status, version } = current;
+      const updated: Term = { id, taxonomyId, parentId, name: newName, status, updatedAt: now, version: version + 1 };
 
       await deps.terms.update(updated);
       await deps.revisions.insert({

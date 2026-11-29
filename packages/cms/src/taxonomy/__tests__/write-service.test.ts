@@ -64,6 +64,17 @@ import { toTaxonomyOutbox } from "../repo.memory.js";
  * See docs/decisions/DR-005-ordered-taxonomy-validation.md.
  */
 
+/** A term repo for rename tests: the rename reads the whole row through `findByIdFull`. */
+function renamableTerms(name: string) {
+  const row = { id: "term-1", taxonomyId: "tax-1", parentId: null, name, status: "active", updatedAt: "2026-07-01T00:00:00.000Z", version: 1 };
+  return {
+    async findById() { return { id: row.id, name, taxonomyId: row.taxonomyId }; },
+    async findByIdFull() { return { ...row }; },
+    async insert(created: unknown) { return created; },
+    async update(updated: unknown) { return updated; },
+  };
+}
+
 function baseDeps(overrides: Partial<Record<string, unknown>> = {}) {
   const revisionsInserted: unknown[] = [];
   const outboxEvents: unknown[] = [];
@@ -90,6 +101,9 @@ function baseDeps(overrides: Partial<Record<string, unknown>> = {}) {
         // Default: any `term-*` id resolves against `tax-1` — matches the. See docs/decisions/DR-005-ordered-taxonomy-validation.md.
         // assignTerms fixtures below, which don't override `terms` themselves.
         return id.startsWith("term-") ? { id, taxonomyId: "tax-1" } : null;
+      },
+      async findByIdFull({ id }: { id: string }) {
+        return id.startsWith("term-") ? { id, taxonomyId: "tax-1", parentId: null, name: id, status: "active", updatedAt: "2026-07-01T00:00:00.000Z", version: 1 } : null;
       },
       async insert(row: unknown) {
         return row;
@@ -184,14 +198,7 @@ test("AC-03: createTerm accepts a valid same-taxonomy parentId on a hierarchical
 
 test("AC-15: renameTerm produces exactly one taxonomy_revisions row carrying the pre-rename state", async () => {
   const deps = baseDeps({
-    terms: {
-      async findById() {
-        return { id: "term-1", name: "old-name", taxonomyId: "tax-1" };
-      },
-      async update(row: unknown) {
-        return row;
-      },
-    },
+    terms: renamableTerms("old-name"),
   });
 
   await renameTerm({ deps, principalId: "u-1", termId: "term-1", newName: "new-name" });
@@ -221,14 +228,7 @@ test("AC-17 / INV-05: assignTerms produces zero taxonomy_revisions rows", async 
 
 test("AC-19: renameTerm's commit includes exactly one watermark stamp and one outbox enqueue", async () => {
   const deps = baseDeps({
-    terms: {
-      async findById() {
-        return { id: "term-1", name: "old", taxonomyId: "tax-1" };
-      },
-      async update(row: unknown) {
-        return row;
-      },
-    },
+    terms: renamableTerms("old"),
   });
 
   await renameTerm({ deps, principalId: "u-1", termId: "term-1", newName: "new" });
@@ -483,11 +483,7 @@ test("A2 / REQ-07: a wrong resolved kind rejects with ContentTypeMismatchError, 
 test("AC-25 / REQ-17: an unauthorized renameTerm call is rejected before any other side effect (no revision, no watermark stamp, no outbox event)", async () => {
   const deps = baseDeps({
     authorize: async () => ({ allowed: false, reason: "no_grant" }),
-    terms: {
-      async findById() {
-        return { id: "term-1", name: "old", taxonomyId: "tax-1" };
-      },
-    },
+    terms: renamableTerms("old"),
   });
 
   await assert.rejects(
@@ -564,6 +560,11 @@ function deletableTermsDeps(
       recorder.mark("terms.findById");
       const row = seed.find((t) => t.id === id);
       return row ? { id: row.id, taxonomyId: row.taxonomyId, name: row.name } : null;
+    },
+    async findByIdFull({ id }: { id: string }) {
+      recorder.mark("terms.findByIdFull");
+      const row = seed.find((t) => t.id === id);
+      return row ? { id: row.id, taxonomyId: row.taxonomyId, parentId: row.parentId ?? null, name: row.name ?? row.id, status: "active", updatedAt: "now", version: 1 } : null;
     },
     async listByTaxonomy(params: { taxonomyId: string }) {
       recorder.mark("terms.listByTaxonomy");
@@ -955,14 +956,7 @@ test("async stamp: renameTerm does not resolve before the watermark stamp finish
   const stamp = slowStamp();
   const deps = Object.assign(baseDeps(), {
     stampWatermark: stamp.stampWatermark,
-    terms: {
-      async findById() {
-        return { id: "term-1", name: "old-name", taxonomyId: "tax-1" };
-      },
-      async update(row: unknown) {
-        return row;
-      },
-    },
+    terms: renamableTerms("old-name"),
   });
 
   await renameTerm({ deps, principalId: "u-1", termId: "term-1", newName: "new-name" });

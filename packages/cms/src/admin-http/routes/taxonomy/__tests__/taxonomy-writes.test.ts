@@ -29,7 +29,7 @@ function writeDeps(overrides: Record<string, unknown> = {}) {
     idGen: { newId: () => "id-new" },
     outbox: { enqueue: async () => {} },
     taxonomyRepo: { insert: async (row: unknown) => { calls.inserted.push(row); }, findById: async () => ({ id: "tax-1", hierarchical: true }), transaction: ({ fn }: { fn: () => Promise<unknown> }) => fn() },
-    termRepo: { insert: async (row: unknown) => { calls.inserted.push(row); }, findById: async () => null },
+    termRepo: { insert: async (row: unknown) => { calls.inserted.push(row); }, findById: async () => null, findByIdFull: async () => null },
     entryTermRepo: { listForContent: async () => [{ termId: "t-2" }, { termId: "t-1" }] },
     taxonomyRevisionRepo: { insert: async () => {} },
     stampWatermark: async () => {},
@@ -163,7 +163,8 @@ describe("taxonomyRenameTermRoute", () => {
         },
       },
       termRepo: {
-        findById: async ({ id }: { id: string }) => id === previous.id ? previous : null,
+        // The rename reads the whole row (parent, status, version) through findByIdFull.
+        findByIdFull: async ({ id }: { id: string }) => id === previous.id ? previous : null,
         update: async (row: unknown) => { calls.push(row); },
       },
     });
@@ -194,7 +195,7 @@ describe("taxonomy term writes — body and actor edges", () => {
     const { deps } = writeDeps({
       mutationActor: (params: unknown) => { actorCalls.push(params); return { id: "principal-7", kind: "agent" }; },
       outbox: { enqueue: async (event: unknown) => { events.push(event); } },
-      termRepo: { findById: async ({ id }: { id: string }) => id === previous.id ? previous : null, update: async () => {}, insert: async () => {} },
+      termRepo: { findByIdFull: async ({ id }: { id: string }) => id === previous.id ? previous : null, update: async () => {}, insert: async () => {} },
     });
     await taxonomyRenameTermRoute.handle({ input: { termId: "term-1", newName: "New" }, deps, context: PRINCIPAL, authorize: unusedPortAuthorize });
     await taxonomyCreateTermRoute.handle({ input: { taxonomyId: "tax-1", name: "Fresh", parentId: null }, deps, context: PRINCIPAL, authorize: unusedPortAuthorize });

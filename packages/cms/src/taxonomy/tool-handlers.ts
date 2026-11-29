@@ -125,7 +125,7 @@ export const taxonomyCreateTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHa
 export const taxonomyRenameTermHandler = ({ deps }: TaxonomyHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   const term = await renameTerm({
-    deps: { ...taxonomyDeps(deps), transaction: (required) => deps.taxonomyRepo.transaction(required) },
+    deps: { ...taxonomyDeps(deps), terms: deps.termRepo, transaction: (required) => deps.taxonomyRepo.transaction(required) },
     principalId: ctx.principal.id,
     actor: deps.mutationActor?.({ principalId: ctx.principal.id }),
     termId: requireString({ input: input, key: "termId" }),
