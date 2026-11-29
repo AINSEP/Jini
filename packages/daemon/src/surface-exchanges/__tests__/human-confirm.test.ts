@@ -75,6 +75,18 @@ it("does not select an unoffered choice and observes non-restorable receipts", a
   expect(retry).not.toHaveBeenCalled();
 });
 
+it("passes a non-restorable emitter with no exchange lifetime through unchanged", async () => {
+  const store = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 0 }, idGenerator: { newId: () => "exchange" }, defaultChannel: "mcp-ui" });
+  const open = vi.spyOn(store, "open");
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "person" }, run: { id: "run" }, input: {}, signal: new AbortController().signal };
+  const receipt = vi.fn();
+  const emit: SurfaceEmitter = async () => { store.deliver({ exchangeId: "exchange", principalId: "person", params: { decision: "confirm" } }, { toolId: "delete" }); };
+  const outcome = await requireHumanConfirm({ ctx, surfaces: { surfaceExchanges: store, assertAccessApprover: async () => {}, approvalReceiptsFor: () => ({ onApprovalReceipt: receipt, restorable: false }) }, spec, requireDeleteGrant: async () => {}, render: () => CARD }, { emitSurface: emit });
+  expect(outcome).toEqual({ confirmed: true });
+  expect(open.mock.calls[0]?.[0].emit).toBe(emit);
+  expect(open.mock.calls[0]?.[0].emit.exchangeLifetime).toBeUndefined();
+});
+
 function approvalFixture(input: unknown = {}) {
   const surfaceExchanges = createSurfaceExchangeStore({
     scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 0 },
