@@ -101,6 +101,8 @@ async function main(): Promise<void> {
     const entry = registry.get(name)!;
     console.log(`--- publishing ${name} ---`);
     const args = ['publish', tarballs.get(name)!, '--no-git-checks'];
+    // Same rule as publish-pending's npmPublishArgs: a prerelease goes to `next`, never `latest` (npm refuses it untagged).
+    if (String(entry.pkg.version).includes('-')) args.push('--tag', 'next');
     if (dryRun) args.push('--dry-run');
     execFileSync('pnpm', args, { cwd: entry.dir, stdio: 'inherit' });
   }
