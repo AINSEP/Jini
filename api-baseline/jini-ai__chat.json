@@ -72,6 +72,7 @@
    "RunContext": "type:bcee77acb9",
    "RunHandlers": "interface:bc7716f611",
    "SECRET_REDACTED_NOTICE": "variable:b9cf573583",
+   "SURFACE_EXCHANGE_META": "variable:a108394bf9",
    "SURFACE_EXPIRY_TICK_MS": "variable:019639d2f9",
    "SURFACE_QUESTION_META_KEY": "variable:1df191bdcd",
    "SecretRedactionSignal": "interface:dcdfefb06a",
@@ -316,6 +317,7 @@
    "RunContext": "type:bcee77acb9",
    "RunHandlers": "interface:bc7716f611",
    "SECRET_REDACTED_NOTICE": "variable:b9cf573583",
+   "SURFACE_EXCHANGE_META": "variable:a108394bf9",
    "SURFACE_EXPIRY_TICK_MS": "variable:019639d2f9",
    "SURFACE_QUESTION_META_KEY": "variable:1df191bdcd",
    "SecretRedactionSignal": "interface:dcdfefb06a",
@@ -442,11 +444,11 @@
    "CustomEventNames": "interface:5e0d9dd150",
    "EventIdGenerator": "interface:eebab26b20",
    "closeAgUiRun": "function:8abb007214",
-   "confirmationInterrupt": "function:887eb685e8",
-   "createAgUiPauseStore": "function:906166a389",
+   "confirmationInterrupt": "function:274789d692",
+   "createAgUiPauseStore": "function:2b8278d878",
    "createAgUiTranslationState": "function:9f3f65fe3c",
-   "drainRunFramesToAgUi": "function:443a80115e",
-   "readConfirmationResume": "function:1ee8952982",
+   "drainRunFramesToAgUi": "function:c9380c3835",
+   "readConfirmationResume": "function:194c3ae014",
    "translateAgentEventToAgUi": "function:f5da5df6c5"
   }
  },
@@ -454,9 +456,23 @@
   "types": "./dist/core/ag-ui/event-reduction.d.ts",
   "symbols": {
    "AgUiOpenToolCall": "interface:b1c00b797a",
-   "AgUiToAgentTranslationState": "interface:98a40a23e5",
-   "createAgUiToAgentTranslationState": "function:557852fdee",
+   "AgUiToAgentTranslationState": "interface:8b0e47806f",
+   "createAgUiToAgentTranslationState": "function:14835de0f4",
    "translateAgUiEventToAgentEvent": "function:f12838d4e8"
+  }
+ },
+ "./core/assistant-client/ag-ui-approval-relay": {
+  "types": "./dist/core/assistant-client/ag-ui-approval-relay.d.ts",
+  "symbols": {
+   "AgUiApprovalPoster": "interface:93deaea4bf",
+   "AgUiApprovalRelay": "interface:7481a99e6b",
+   "AgUiApprovalRelayPorts": "interface:6c35f19566",
+   "AgUiConfirmationInterrupt": "interface:3185277849",
+   "createAgUiAnswerOnce": "function:690a4a87d4",
+   "createAgUiApprovalRelay": "function:94289a487d",
+   "createAgUiResumeInput": "function:2b2918f0f0",
+   "readAgUiConfirmationInterrupt": "function:3aa5a167d6",
+   "routeApprovalToolCall": "function:cb9d9853b1"
   }
  },
  "./core/assistant-tool-metadata": {
@@ -496,7 +512,7 @@
    "isDaemonRunId": "function:541cc348e7",
    "parseFrame": "function:2515e17c92",
    "parseUsageEvent": "function:ce806cccb0",
-   "readSseFrames": "function:f8212992f7",
+   "readSseFrames": "function:3efdc6e4ce",
    "readTerminalOutcome": "function:dc39b61077",
    "readTerminalReason": "function:33784d650b",
    "runContentFromEvents": "function:9bb7df57a6",
@@ -506,7 +522,7 @@
    "terminalOutcomeNotice": "function:df866c2b1a",
    "terminalReasonNotice": "function:b100d90bf8",
    "translateRunAgentPayload": "function:122ddeec77",
-   "translateRunFrame": "function:fee3292842"
+   "translateRunFrame": "function:25385af9f1"
   }
  },
  "./react": {
@@ -818,6 +834,30 @@
    "useBridgedChatTransport": "function:a4290500d9"
   }
  },
+ "./react/chat-cleanup/chat-cleanup.hooks": {
+  "types": "./dist/react/chat-cleanup/chat-cleanup.hooks.d.ts",
+  "symbols": {
+   "ChatCleanupClient": "interface:bd6445cb5d",
+   "ChatCleanupConfirm": "type:ec64e2bb4e",
+   "ChatCleanupCopy": "interface:882ba3b2dd",
+   "ChatCleanupDialogState": "type:3c02fae484",
+   "ChatCleanupKept": "interface:4cce3d636b",
+   "ChatCleanupKit": "type:83aa241ac9",
+   "ChatCleanupPreview": "interface:1d7a698ff8",
+   "ChatCleanupResult": "interface:3bd489ad48",
+   "WiredChatCleanup": "interface:6a8ee7962c",
+   "cleanupErrorText": "function:0b080b5da6",
+   "useChatListOverlay": "function:d9edac21fe",
+   "useCleanupPreview": "function:0520cffd09",
+   "useSelectedDeletion": "function:ea1dfe95c5"
+  }
+ },
+ "./react/chat-cleanup/ChatCleanupPanel": {
+  "types": "./dist/react/chat-cleanup/ChatCleanupPanel.d.ts",
+  "symbols": {
+   "ChatCleanupPanel": "function:f9fdeef098"
+  }
+ },
  "./react/chat-pane": {
   "types": "./dist/react/chat-pane.d.ts",
   "symbols": {
@@ -950,13 +990,40 @@
   "types": null,
   "symbols": {}
  },
+ "./server/ag-ui": {
+  "types": "./dist/core/ag-ui/server.d.ts",
+  "symbols": {
+   "AgUiSegmentOutcome": "type:98a6a1544e",
+   "AgUiSseEncoder": "interface:c7130f4af9",
+   "AgUiSseWriter": "interface:db262757f9",
+   "AgUiTextSegment": "interface:f54d26ec01",
+   "createAgUiSseWriter": "function:774b06ed82",
+   "createAgUiTextSegment": "function:be870b6679"
+  }
+ },
+ "./server/ag-ui/resume": {
+  "types": "./dist/core/ag-ui/resume.d.ts",
+  "symbols": {
+   "AgUiApprovalCard": "interface:d47797ac5d",
+   "AgUiResumeRecord": "interface:2beeb44bb0",
+   "AgUiResumeRegistry": "interface:656027d52b",
+   "confirmationInterrupt": "function:274789d692",
+   "createAgUiPauseStore": "function:2b8278d878",
+   "createAgUiResumeRegistry": "function:225effcb98",
+   "readAgUiApprovalCard": "function:f72408693e",
+   "readConfirmationResume": "function:194c3ae014"
+  }
+ },
  "./server/ag-ui/run-input": {
   "types": "./dist/core/ag-ui/run-input.d.ts",
   "symbols": {
    "AgUiChatMessage": "interface:9e7c5dee2a",
+   "AgUiLaunchFields": "interface:3d9be5d20a",
    "AgUiRunBody": "interface:3cb6f89905",
    "AgUiRunIdPort": "interface:9803f4caf8",
    "AgUiRunInput": "interface:2786920692",
+   "projectAgUiLaunchFields": "function:3f51515a2f",
+   "readAgUiLaunchFields": "function:74eafcd6ed",
    "resolveAgUiMessages": "function:fcfaf2db4d",
    "resolveAgUiRunInput": "function:fc716f3a3f"
   }
@@ -968,7 +1035,7 @@
    "ChatCleanupPatchDeps": "interface:b727b9dd68",
    "ChatCleanupPreviewDeps": "type:f62ed55811",
    "ChatCleanupSelectedDeps": "type:38fc151506",
-   "createChatCleanupRoutes": "function:0e14ec661b"
+   "createChatCleanupRoutes": "function:705cb45810"
   }
  },
  "./server/durable-runs": {
@@ -1167,15 +1234,17 @@
   "symbols": {
    "AcceptedAgUiRun": "interface:d8050a8378",
    "AgUiClient": "interface:36f67235bc",
-   "AgUiClientPorts": "interface:73d183330a",
-   "AgUiDurableLocalCliBinding": "interface:6b4371fab1",
+   "AgUiClientPorts": "interface:c66a642cd3",
+   "AgUiDurableLocalCliBinding": "interface:c9a032b39f",
    "AgUiDurableStart": "interface:dfce6191eb",
    "AgUiEventContext": "interface:98f709f96f",
    "AgUiFetchAgent": "interface:b44eb23f10",
    "AgUiRunClient": "interface:31b448be5f",
    "LocalRunLaunch": "interface:26d648d735",
+   "createAgUiApprovalRunClient": "function:642cf0e7eb",
    "createAgUiFetchAgent": "function:46e6de53c0",
-   "createAgUiRunClient": "function:7a36a31c21"
+   "createAgUiRunClient": "function:075f883a87",
+   "guardTerminalOutcome": "function:0e0360cf19"
   }
  },
  "./transports/fetch-sse": {
@@ -1200,8 +1269,8 @@
    "A2uiActionPosterInput": "interface:697bb49188",
    "AcceptedAgUiRun": "interface:d8050a8378",
    "AgUiClient": "interface:36f67235bc",
-   "AgUiClientPorts": "interface:73d183330a",
-   "AgUiDurableLocalCliBinding": "interface:6b4371fab1",
+   "AgUiClientPorts": "interface:c66a642cd3",
+   "AgUiDurableLocalCliBinding": "interface:c9a032b39f",
    "AgUiDurableStart": "interface:dfce6191eb",
    "AgUiEventContext": "interface:98f709f96f",
    "AgUiRunClient": "interface:31b448be5f",
@@ -1219,6 +1288,7 @@
    "LocalRunLaunch": "interface:26d648d735",
    "activeRunStub": "function:4d82ef5211",
    "browserDurableSubscriptionPorts": "function:02d767ee90",
+   "browserTimeoutSchedule": "function:5dbbf6f2d6",
    "createA2uiActionPoster": "function:f84793846b",
    "createAssistantTransportClient": "function:321270c57a",
    "createChatAttachmentValidator": "function:3cc377685f",
