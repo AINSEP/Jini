@@ -52,3 +52,21 @@ describe('root key copy (SEC-7)', () => {
     expect(c.revealedValue({})).toBeNull();
   });
 });
+
+describe('root key reveal (SEC-7)', () => {
+  it('a reveal that fails after the key was hidden shows no error and leaves the idle state alone', async () => {
+    let fail!: (error: unknown) => void;
+    const api = createMemoryRootKey({ status: status({ active: true, state: 'active' }), revealHex: HEX });
+    api.reveal = () => new Promise((_resolve, reject) => { fail = reject; });
+    const c = createRootKeyController({ api, permissions: GRANT }); await c.load({});
+    const revealing = c.reveal({});
+    expect(c.getSnapshot()).toMatchObject({ revealing: true, revealError: null });
+    c.hide({});
+    fail(new Error('network down'));
+    expect(await revealing).toBe(false);
+    // Mutation: drop the `mine === ticket` guard in the catch and the stale failure surfaces here.
+    expect(c.getSnapshot()).toMatchObject({ revealed: false, revealing: false, revealError: null });
+    expect(c.revealedValue({})).toBeNull();
+  });
+
+});
