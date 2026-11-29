@@ -15,6 +15,13 @@ describe('mail provider setup', () => {
     expect(parseMailProviderSetupProperty({ value: undefined, at: 'a', credentialKeys: ['token'] })).toEqual({});
   });
 
+  it('fills every field from the defaults when a setup declares only a help link', () => {
+    expect(parseMailProviderSetupProperty({ value: { helpUrl: 'https://help.example' }, at: 'a', credentialKeys: ['token'] })).toEqual({ setup: {
+      helpUrl: 'https://help.example',
+      fields: defaultMailProviderSetup({ credentialKeys: ['token'] }).fields,
+    } });
+  });
+
   it('refuses a plain-text token, a secret default and an undeclared key', () => {
     expect(parseMailProviderSetupProperty({ value: { fields: [{ key: 'token', label: 'Key', type: 'text' }] }, at: 'a', credentialKeys: ['token'] })).toBe('a.setup.fields[0]: the token field must be type secret');
     expect(parseMailProviderSetupProperty({ value: { fields: [{ key: 'token', label: 'Key', type: 'secret', defaultValue: 'x' }] }, at: 'a', credentialKeys: ['token'] })).toBe('a.setup.fields[0].defaultValue is not allowed on a secret field');
