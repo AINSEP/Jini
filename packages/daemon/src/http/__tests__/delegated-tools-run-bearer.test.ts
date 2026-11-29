@@ -72,7 +72,7 @@ it.each([path, `${path}/`, '/API/Delegated-Tool-Calls', '/API/Delegated-Tool-Cal
     const f = await fixture();
     const refused = await f.post(pathname, f.sibling.id, f.authorization);
     expect(refused.status).toBe(403);
-    expect(await refused.json()).toEqual({ error: 'credential belongs to a different run' });
+    expect(await refused.json()).toEqual({ error: { code: 'FORBIDDEN', message: 'credential belongs to a different run' } });
     f.expectNoEffects();
     expect(f.entries).toEqual([]);
 
@@ -90,8 +90,9 @@ it.each([
   const f = await fixture();
   const response = await f.post(path, f.own.id, credential);
   expect(response.status).toBe(401);
-  expect(await response.json()).toEqual({ error: message });
+  expect(await response.json()).toEqual({ error: { code: 'UNAUTHORIZED', message } });
   f.expectNoEffects();
+  expect(f.entries).toEqual([]);
 });
 
 it('rechecks a previously admitted bearer on the matched route after revocation', async () => {
@@ -101,7 +102,7 @@ it('rechecks a previously admitted bearer on the matched route after revocation'
 
   const response = await f.post(`${path}/`, f.own.id, f.authorization);
   expect(response.status).toBe(401);
-  expect(await response.json()).toEqual({ error: 'credential is not valid for any live run' });
+  expect(await response.json()).toEqual({ error: { code: 'UNAUTHORIZED', message: 'credential is not valid for any live run' } });
   f.expectNoEffects();
 });
 
@@ -109,7 +110,7 @@ it('refuses a missing body run even with a live bearer', async () => {
   const f = await fixture();
   const response = await f.post(path, undefined, f.authorization);
   expect(response.status).toBe(403);
-  expect(await response.json()).toEqual({ error: 'credential belongs to a different run' });
+  expect(await response.json()).toEqual({ error: { code: 'FORBIDDEN', message: 'credential belongs to a different run' } });
   f.expectNoEffects();
 });
 
