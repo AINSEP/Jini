@@ -6717,7 +6717,7 @@ interface OverlayDeliveryProbe {
  */
 async function probeOverlayDelivery(
   def: RuntimeAgentDef,
-  options: { readonly overlay?: string | null; readonly resumeSessionId?: string } = {},
+  options: { readonly overlay?: string | null; readonly resumeSessionId?: string; readonly systemPromptOverlay?: string } = {},
 ): Promise<OverlayDeliveryProbe> {
   const eventLog = createInMemoryEventLog({});
   const lifecycle = createRunLifecycle({ eventLog });
@@ -6763,7 +6763,11 @@ async function probeOverlayDelivery(
     }) as unknown as typeof attachPiRpcSession }) }, { promptAugmenter: createOverlayAugmenter(options.overlay === undefined ? OVERLAY_TEXT : options.overlay), onCleanupFailure: vi.fn() });
 
   const { run } = await lifecycle.start({ contextRef: `ctx-overlay-${def.id}` });
-  const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, { ...(options.resumeSessionId !== undefined ? { resumeSessionId: options.resumeSessionId } : {}) });
+  const { resumeSessionId, systemPromptOverlay } = options;
+  const runPromise = executor.run({ runId: run.id, agentId: def.id, prompt: OVERLAY_USER_PROMPT, cwd: '/work' }, {
+    ...(resumeSessionId === undefined ? {} : { resumeSessionId }),
+    ...(systemPromptOverlay === undefined ? {} : { systemPromptOverlay }),
+  });
   await flushAsync();
   await runPromise;
 
@@ -6877,6 +6881,18 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
       expect(totalOverlayDeliveries(probe)).toBe(1);
     },
   );
+
+  it('ACP: the per-run overlay replaces the fallback on a new session but is not replayed on resume', async () => {
+    const def = registryDef('amr');
+    const systemPromptOverlay = 'Instructions for this turn only.';
+    const fresh = await probeOverlayDelivery(def, { systemPromptOverlay });
+    const resumed = await probeOverlayDelivery(def, { systemPromptOverlay, resumeSessionId: 'prior-acp-session' });
+
+    expect(fresh.acpPrompt).toBe(`${systemPromptOverlay}\n\n---\n\n${OVERLAY_USER_PROMPT}`);
+    expect(resumed.acpPrompt).toBe(OVERLAY_USER_PROMPT);
+    expect(totalOverlayDeliveries(fresh)).toBe(0); // Counts only the fallback text.
+    expect(totalOverlayDeliveries(resumed)).toBe(0);
+  });
 
   // Transport 3 of 4: a staged prompt file. grok-build's `buildArgs` passes only the PATH
   // (`--prompt-file <path>`), so the overlay has to be in the staged bytes or it is nowhere.

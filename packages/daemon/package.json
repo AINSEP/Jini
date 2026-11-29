@@ -20,6 +20,7 @@
       "./ports/process": "node",
       "./ports/runtime": "node",
       "./routines/sqlite": "node",
+      "./host/store/json": "node",
       "./store/event-log/sqlite": "node",
       "./store/agent-sessions": "universal",
       "./store/agent-sessions/sqlite": "node",
@@ -102,6 +103,11 @@
       "types": "./dist/routines/routine-store.sqlite.d.ts",
       "import": "./dist/routines/routine-store.sqlite.js",
       "default": "./dist/routines/routine-store.sqlite.js"
+    },
+    "./host/store/json": {
+      "types": "./dist/host/store/json.d.ts",
+      "import": "./dist/host/store/json.js",
+      "default": "./dist/host/store/json.js"
     },
     "./store/event-log/sqlite": {
       "types": "./dist/store/event-log/sqlite.d.ts",

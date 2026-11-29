@@ -140,6 +140,80 @@ it('removes the staged system-prompt overlay file when the spawn itself throws',
   expect(existsSync(dirname(overlayFile))).toBe(false);
 });
 
+function overlayLaunchFixture(required: {
+  children: readonly FakeChild[];
+}, { resolveModelForLaunch = fixtureLaunchModel }: { resolveModelForLaunch?: typeof fixtureLaunchModel } = {}) {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const calls: SpawnRecord[] = [];
+  const def = createDef({ systemPromptDelivery: { strategy: 'env-var', varName: 'FAKE_SYSTEM_OVERLAY' } });
+  const spawn = ((command: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }) => {
+    const child = required.children[calls.length];
+    if (!child) throw new Error('Unexpected spawn');
+    return recordingSpawn(child, calls)(command, args, options);
+  }) as unknown as typeof nodeSpawn;
+  const systemOverlay = vi.fn(() => 'Fallback instructions');
+  const executor = createAgentExecutor({
+    lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }),
+    agentRuntime: agentRuntimeFixture({
+      getAgentDef: () => def, resolveAgentLaunch: fixedLaunch, ensureAgentCapabilities: async () => {},
+      applyAgentLaunchEnv: ({ env }) => env, resolveModelForLaunch,
+    }),
+  }, { promptAugmenter: { contextKinds: () => [], augmentUserRequest: ({ basePrompt }) => basePrompt, systemOverlay } });
+  return { lifecycle, executor, calls, systemOverlay, agentId: def.id };
+}
+
+function launchGate() {
+  let open!: () => void;
+  const ready = new Promise<void>(resolve => { open = resolve; });
+  return { ready, open };
+}
+
+it('delivers separate per-run overlays when the second start overtakes the first', async () => {
+  const children = [createFakeChild(4310), createFakeChild(4311)];
+  const held = launchGate();
+  const entered = launchGate();
+  const resolveModelForLaunch = vi.fn(fixtureLaunchModel).mockImplementationOnce(async (required, optional) => {
+    entered.open();
+    await held.ready;
+    return fixtureLaunchModel(required, optional);
+  });
+  const { lifecycle, executor, calls, systemOverlay, agentId } = overlayLaunchFixture({ children }, { resolveModelForLaunch });
+  const first = await lifecycle.start({ contextRef: 'first' });
+  const second = await lifecycle.start({ contextRef: 'second' });
+  const firstStart = executor.run({ runId: first.run.id, agentId, prompt: 'one', cwd: scratch }, {
+    env: { RUN_LABEL: 'first' }, systemPromptOverlay: 'First instructions',
+  });
+  try {
+    await Promise.race([entered.ready, firstStart]);
+    await executor.run({ runId: second.run.id, agentId, prompt: 'two', cwd: scratch }, {
+      env: { RUN_LABEL: 'second' }, systemPromptOverlay: 'Second instructions',
+    });
+  } finally {
+    held.open();
+    try { await firstStart; } finally { for (const child of children) child.emit('close', 0, null); }
+  }
+  await Promise.all([first, second].map(({ run }) => lifecycle.waitForTerminal({ runId: run.id })));
+  expect(calls.map(({ env }) => [env.RUN_LABEL, env.FAKE_SYSTEM_OVERLAY])).toEqual([
+    ['second', 'Second instructions'], ['first', 'First instructions'],
+  ]);
+  expect(systemOverlay).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: 'uses the augmenter if the per-run overlay is omitted', options: {}, expected: 'Fallback instructions', fallbackCalls: 1 },
+  { name: 'suppresses the augmenter for an explicitly empty per-run overlay', options: { systemPromptOverlay: '' }, expected: undefined, fallbackCalls: 0 },
+])('$name', async ({ options, expected, fallbackCalls }) => {
+  const child = createFakeChild(4312);
+  const { lifecycle, executor, calls, systemOverlay, agentId } = overlayLaunchFixture({ children: [child] });
+  const { run } = await lifecycle.start({ contextRef: 'overlay-selection' });
+  await executor.run({ runId: run.id, agentId, prompt: 'hello', cwd: scratch }, options);
+  child.emit('close', 0, null);
+  await lifecycle.waitForTerminal({ runId: run.id });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.env.FAKE_SYSTEM_OVERLAY).toBe(expected);
+  expect(systemOverlay).toHaveBeenCalledTimes(fallbackCalls);
+});
+
 describe('prepareSystemPromptOverlayFileIfNeeded', () => {
   const def = createDef({ systemPromptDelivery: { strategy: 'config-instructions-file', varName: 'FAKE_CONFIG_CONTENT' } });
 
