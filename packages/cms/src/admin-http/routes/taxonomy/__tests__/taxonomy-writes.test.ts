@@ -174,6 +174,34 @@ describe("taxonomyRenameTermRoute", () => {
   });
 });
 
+describe("taxonomy term writes — body and actor edges", () => {
+  it("refuses a rename whose body is absent with the same 400 as a missing newName", async () => {
+    expect(await refusalOf(() => taxonomyRenameTermRoute.parse({ ...RAW, params: { id: "term-1" }, body: undefined }))).toEqual({
+      status: 400, body: { error: "'newName' (string) is required", code: "VALIDATION_ERROR" },
+    });
+  });
+
+  it("threads the host's mutationActor into the rename and create events", async () => {
+    const actorCalls: unknown[] = [];
+    const events: unknown[] = [];
+    const previous = { id: "term-1", taxonomyId: "tax-1", parentId: null, name: "Old", status: "active", updatedAt: "2026-10-20T00:00:00.000Z", version: 4 };
+    const { deps } = writeDeps({
+      mutationActor: (params: unknown) => { actorCalls.push(params); return { id: "principal-7", kind: "agent" }; },
+      outbox: { enqueue: async (event: unknown) => { events.push(event); } },
+      termRepo: { findById: async ({ id }: { id: string }) => id === previous.id ? previous : null, update: async () => {}, insert: async () => {} },
+    });
+    await taxonomyRenameTermRoute.handle({ input: { termId: "term-1", newName: "New" }, deps, context: PRINCIPAL, authorize: unusedPortAuthorize });
+    await taxonomyCreateTermRoute.handle({ input: { taxonomyId: "tax-1", name: "Fresh", parentId: null }, deps, context: PRINCIPAL, authorize: unusedPortAuthorize });
+    expect(actorCalls).toEqual([{ principalId: "principal-7" }, { principalId: "principal-7" }]);
+    const actor = { id: "principal-7", kind: "agent" };
+    const at = "2026-10-21T00:00:00.000Z";
+    expect(events).toEqual([
+      { id: "id-new", workspaceId: "ws-7", name: "taxonomy.term_renamed", occurredAt: at, actorId: "principal-7", actor, payload: { name: "taxonomy.term_renamed", termId: "term-1", actorId: "principal-7", actor, occurredAt: at } },
+      { id: "id-new", workspaceId: "ws-7", name: "taxonomy.term_created", occurredAt: at, actorId: "principal-7", actor, payload: { name: "taxonomy.term_created", termId: "id-new", actorId: "principal-7", actor, occurredAt: at } },
+    ]);
+  });
+});
+
 function deleteTermDeps(found: boolean, removed: Awaited<ReturnType<TaxonomyDeleteTermRouteDeps["removeTerm"]>>): TaxonomyDeleteTermRouteDeps {
   return {
     workspaceId: "ws-7",
