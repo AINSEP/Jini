@@ -68,3 +68,23 @@ test('requires a stream body and a positive restoration confirmation', async () 
     .rejects.toThrow('The card could not be restored.');
   expect(onSurface).not.toHaveBeenCalled();
 });
+
+test('rejects a complete frame over 5 MiB before parsing it, emitting nothing', async () => {
+  const oversized = `{"value":"${'x'.repeat(5 * 1024 * 1024)}"}\n`;
+  const onFrame = vi.fn();
+  await expect(readSurfaceFrames({ response: new Response(oversized), onFrame })).rejects.toThrow('The interactive card is too large.');
+  expect(onFrame).not.toHaveBeenCalled();
+});
+
+test('rejects an unfinished frame once its buffer passes 5 MiB, cancelling the still-open stream', async () => {
+  const cancel = vi.fn();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) { controller.enqueue(new TextEncoder().encode(`{"value":"${'x'.repeat(5 * 1024 * 1024)}`)); },
+    cancel,
+  });
+  const onFrame = vi.fn();
+  await expect(readSurfaceFrames({ response: new Response(stream), onFrame })).rejects.toThrow('The interactive card is too large.');
+  expect(onFrame).not.toHaveBeenCalled();
+  expect(cancel.mock.calls).toEqual([[undefined]]);
+  expect(stream.locked).toBe(false);
+});
