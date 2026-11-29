@@ -20,6 +20,17 @@ describe("formsListSubmissionsRoute", () => {
     expect(result.value.data.map((s) => s.id)).toEqual(["sub-1"]);
   });
 
+  it("forwards a string cursor to the repository's optional bag", async () => {
+    const repos = await seededRepos();
+    const listCalls: unknown[] = [];
+    const listByDefinition = repos.formSubmissionRepo.listByDefinition.bind(repos.formSubmissionRepo);
+    const formSubmissionRepo = Object.assign(Object.create(repos.formSubmissionRepo), {
+      listByDefinition: (required: Parameters<typeof listByDefinition>[0], optional: Parameters<typeof listByDefinition>[1]) => { listCalls.push([required, optional]); return listByDefinition(required, optional); },
+    });
+    await formsListSubmissionsRoute.handle({ input: { formId: "contact", limit: "5", cursor: "page-2" }, deps: { workspaceId: WORKSPACE_ID, ...repos, formSubmissionRepo }, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+    expect(listCalls).toEqual([[{ workspaceId: WORKSPACE_ID, formDefinitionId: "form-1", limit: 5 }, { cursor: "page-2" }]]);
+  });
+
   it("checks the definition before the query, then refuses a bad limit or cursor with field details", async () => {
     const deps = { workspaceId: WORKSPACE_ID, ...(await seededRepos()) };
     const call = (input: { formId: string; limit: unknown; cursor: unknown }) => formsListSubmissionsRoute.handle({ input, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
