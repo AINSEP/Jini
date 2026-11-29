@@ -396,3 +396,77 @@ it("refuses undeclared portable columns and exposes only safe text for a DDL ada
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name='p_library__titles'").all()).toEqual([]);
   } finally { await target.close(); }
 });
+
+it("checks the caller's signal, the expanded-size cap and staging space before reading the snapshot", async () => {
+  const snapshot = mediaSnapshot();
+  const stopped = new AbortController();
+  const reason = new Error("share cancelled");
+  stopped.abort(reason);
+  const { projection } = projectionFixture();
+  const untouched = vi.fn<StagingSpacePort>(async () => ({ bavail: 100000, bsize: 4096 }));
+  await expect(projection.sanitizeShareDatabase({ snapshot, modules: [], searchHost: shareConfig }, { signal: stopped.signal, statfs: untouched })).rejects.toBe(reason);
+  expect(untouched).not.toHaveBeenCalled();
+  await expect(projectionFixture({ SHARE_LIMITS: { maxExpandedBytes: snapshot.length - 1 } } as Partial<ShareProjectionHost>).projection
+    .sanitizeShareDatabase({ snapshot, modules: [], searchHost: shareConfig })).rejects.toMatchObject({ code: "LIMIT_EXCEEDED", message: "too large" });
+  const statfsCalls: string[] = [];
+  const tight: StagingSpacePort = async root => { statfsCalls.push(root); return { bavail: 1, bsize: snapshot.length + 16 * 1024 * 1024 - 1 }; };
+  await expect(projection.sanitizeShareDatabase({ snapshot, modules: [], searchHost: shareConfig }, { statfs: tight })).rejects.toMatchObject({ code: "INSUFFICIENT_STORAGE", message: "not enough space" });
+  expect(statfsCalls).toHaveLength(1);
+});
+
+it("a live signal lets projection and media rewrite finish; a new archive hash with an unknown type stays octet-stream", async () => {
+  const { projection } = projectionFixture();
+  const live = new AbortController().signal;
+  const projected = await projection.sanitizeShareDatabase({ snapshot: mediaSnapshot(), modules: [], searchHost: shareConfig, omittedMediaIds: ["omitted"] }, { signal: live });
+  const hashE = "e".repeat(64);
+  const copies: ArchiveMediaCopy[] = [
+    { id: "image", slug: "photo", workspaceId: "ws", path: "media/photo.bin", storageKey: "archive/photo.bin", sha256: hashE, contentType: "application/octet-stream" },
+    { id: "doc", slug: "guide", workspaceId: "ws", path: "media/guide.pdf", storageKey: "archive/guide.pdf", sha256: hashB, contentType: "application/pdf" },
+  ];
+  const rewritten = new Database(await projection.rewriteArchiveMedia({ bytes: projected.bytes, copies }, { signal: live }));
+  try {
+    expect(rewritten.prepare("SELECT storage_key, content_type FROM asset_blobs ORDER BY storage_key").all()).toEqual([
+      { storage_key: "archive/guide.pdf", content_type: "application/pdf" },
+      { storage_key: "archive/photo.bin", content_type: "application/octet-stream" },
+    ]);
+  } finally { rewritten.close(); }
+  const stopped = new AbortController();
+  stopped.abort(new Error("rewrite cancelled"));
+  await expect(projection.rewriteArchiveMedia({ bytes: projected.bytes, copies }, { signal: stopped.signal })).rejects.toThrow("rewrite cancelled");
+});
+
+it("a trashed media row sharing a document's bytes does not make them public, and no transform definition means no public rendition", async () => {
+  const { projection } = projectionFixture();
+  const snapshot = mediaSnapshot(db => {
+    db.prepare("INSERT INTO media VALUES ('old', 'ws', 'media', 'trash', NULL, 'old', ?, 'source-user', 't0', NULL)").run(hashB);
+    db.exec("DELETE FROM transform_registry");
+  });
+  const result = await projection.sanitizeShareDatabase({ snapshot, modules: [], searchHost: shareConfig, omittedMediaIds: ["omitted"] });
+  expect(result.documents).toEqual([{ storageKey: mediaPath(hashB), sha256: hashB, originalFilename: "guide.pdf" }]);
+  const doc = result.archiveMedia?.find(item => item.id === "doc");
+  expect(doc).toMatchObject({ documentOwned: true });
+  expect(result.archiveMedia?.every(item => !("public" in item))).toBe(true);
+});
+
+it("scans BLOB column bytes for secrets, and refuses a snapshot missing a required table", async () => {
+  const { projection } = projectionFixture();
+  const withBlob = mediaSnapshot(db => { db.exec("INSERT INTO media_slug_history VALUES ('ws', 'image', CAST('fixture-marker' AS BLOB))"); });
+  const result = await projection.sanitizeShareDatabase({ snapshot: withBlob, modules: [], searchHost: shareConfig, omittedMediaIds: ["omitted"] });
+  expect(result.credentialWarnings).toEqual([{ path: "content.db:media_slug_history.slug", kind: "labeled secret" }]);
+  const withoutHistory = mediaSnapshot(db => { db.exec("DROP TABLE media_slug_history"); });
+  await expect(projection.sanitizeShareDatabase({ snapshot: withoutHistory, modules: [], searchHost: shareConfig })).rejects.toMatchObject({
+    code: "UNSUPPORTED_SCHEMA", message: "Share requires current table 'media_slug_history'. Update this site first.",
+  });
+});
+
+it("logs a fixed diagnostic when the DDL adapter refuses without an error message", async () => {
+  const { host } = projectionFixture();
+  const db = new Database(":memory:");
+  const target = host.deps.sqliteKernel({ source: db });
+  const error = vi.fn();
+  const bound = { ...host, deps: { ...host.deps, declareDataModule: vi.fn<ShareProjectionHost["deps"]["declareDataModule"]>(async () => ({ ok: false })) } };
+  try {
+    await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]), modules: [moduleDecl] }, { logger: { error } })).rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA" });
+    expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema" }, { meta: { diagnostic: "Declaration refused" } }]]);
+  } finally { await target.close(); }
+});
