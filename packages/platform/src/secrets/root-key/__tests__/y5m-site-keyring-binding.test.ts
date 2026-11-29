@@ -54,6 +54,8 @@ it('derives byte-identical signing and purpose secrets through all three configu
   expect(await fixed.deriveSigningSecret(signing)).toEqual(await base.deriveSigningSecret(signing));
   expect(await ordered.deriveSigningSecret(signing)).toEqual(await fixed.deriveSigningSecret(signing));
   expect(await ordered.derive(input)).toEqual(await fixed.derive(input));
+  expect(await fixed.activeKey()).toEqual({ keyId: 'v1' });
+  expect(await new f.bound.FixedSiteKeyKeyring({ hex: f.env.KEY! }, { keyId: 'v7' }).activeKey()).toEqual({ keyId: 'v7' });
 });
 
 it('preserves status and reveal field order and reader override signatures', () => {
