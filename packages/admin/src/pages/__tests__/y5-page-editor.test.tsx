@@ -64,6 +64,8 @@ test("preview keeps draft HTML in the hidden POST form across refresh remounts a
   expect(first.getAttribute("referrerpolicy")).toBe("no-referrer");
   expect(first.getAttribute("src")).toBeNull();
   expect(first.getAttribute("name")).toBe("pending-page");
+  fireEvent.load(first);
+  expect(base.onFrameLoad).toHaveBeenCalledExactlyOnceWith(first);
   expect(mounted.container.querySelector("form")?.getAttribute("method")).toBe("post");
   expect(mounted.container.querySelector("form")?.getAttribute("target")).toBe("pending-page");
   expect(mounted.container.querySelector("form")?.getAttribute("action")).toBe("/preview?r=1");
@@ -86,6 +88,8 @@ test("preview keeps draft HTML in the hidden POST form across refresh remounts a
   expect(live.getAttribute("src")).toBe("/preview?r=2");
   expect(live.getAttribute("sandbox")).toBe("allow-scripts");
   expect(mounted.container.querySelector("form")).toBeNull();
+  fireEvent.load(live);
+  expect(base.onFrameLoad).toHaveBeenLastCalledWith(live);
   mounted.rerender(<PagePreview {...base} hooks={hooks} status="published" dirty={false} version={2} />);
   expect(screen.getByTitle("Page preview")).not.toBe(live);
 });
