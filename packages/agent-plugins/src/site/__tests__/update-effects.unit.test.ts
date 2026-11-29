@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
+import { AgentPluginUpdateError } from '../../core/update-error.js';
 import { createDeferredAgentPluginUpdateEffects, type UpdateMcpDeps } from '../update-effects.js';
 
 test('recovery dependencies are read only when each effect is invoked', async () => {
@@ -38,4 +39,18 @@ test('deferred recovery refuses removal and fails explicitly when the host omitt
     { message: 'Use the shared activation/removal owner.' });
   assert.equal(reads, 2);
   assert.equal(notified, false);
+});
+
+test('a failed MCP server provision refuses the update with the named restore code', async () => {
+  const deps = { workspaceId: 'ws', agentPluginLayout: {}, mcp: { repo: {}, saveServer: async () => {} }, notifyExternalMcpRosterChanged: async () => {} } as unknown as UpdateMcpDeps;
+  const port = createDeferredAgentPluginUpdateEffects({ resolveDeps: () => deps, actor: 'system:recovery',
+    resolveServers: async () => ({}),
+    provisionServers: async () => ({ provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [{ serverKey: 'main', reason: 'refused' }] }),
+  });
+  await assert.rejects(port.provision({ workspaceId: 'ws', installed: { pluginId: 'demo' } } as Parameters<typeof port.provision>[0]), (error: unknown) => {
+    assert.ok(error instanceof AgentPluginUpdateError);
+    assert.equal(error.code, 'PLUGIN_MCP_PROVISION_FAILED');
+    assert.equal(error.message, 'The new version\'s MCP servers could not be set up; the previous version was restored.');
+    return true;
+  });
 });
