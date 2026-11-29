@@ -61,3 +61,17 @@ test('isolates manifest faults and reads PNG bytes only through the lifecycle co
     { packageRoot: '/trusted/gallery', entryPath: 'exports/logo.png' }, contained,
   ]);
 });
+
+test('a refusal in the active discovery marks nothing enabled while the trusted active package still does', async () => {
+  const on = { pluginId: 'on', packageRoot: '/trusted/on' };
+  const off = { pluginId: 'off', packageRoot: '/trusted/off' };
+  const source = createPluginExportSource({
+    lifecycle: {
+      findTrustedPluginPackages: async ({ requireActive }) => requireActive ? [{ refusal: 'digest changed' }, { trusted: on }] : [{ trusted: off }, { trusted: on }],
+      readTrustedPluginFile: async ({ plugin }) => JSON.stringify({ '$schema': 'https://agent-plugins.org/schemas/1.1.0/plugin.schema.json', name: plugin.pluginId, description: 'Export demo', extensions: { jini: { id: `acme/${plugin.pluginId}` } } }),
+      assertContainedOnDisk: async () => { throw new Error('no asset read expected'); },
+    }, parseAgentPluginManifest, readAssetFile: async () => { throw new Error('no asset read expected'); },
+  });
+  const packages = await source.list({ workspaceId: 'ws' });
+  assert.deepEqual(packages.map(({ id, enabled }) => ({ id, enabled })), [{ id: 'acme/off', enabled: false }, { id: 'acme/on', enabled: true }]);
+});
