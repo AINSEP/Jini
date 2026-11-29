@@ -36,3 +36,16 @@ test("a guarded update reports a deleted workspace without recreating it", async
   assert.equal(await repo.findById({ id: "first" }), null);
   assert.deepEqual(await repo.findById({ id: "second" }), other);
 });
+
+test("a guarded update against a newer live row reports the live version and leaves the row untouched", async () => {
+  const live = { ...first, version: 4 };
+  const repo = new InMemoryWorkspaceRepo({}, { initialRows: [live] });
+  await assert.rejects(
+    repo.update({ ...first, name: "Stale rename", version: 3 }, { expectedVersion: 2 }),
+    (error: unknown) => error instanceof RecordVersionConflictError && error.recordKind === "workspace" &&
+      error.recordId === "first" && error.expectedVersion === 2 && error.currentVersion === 4,
+  );
+  assert.deepEqual(await repo.list(), [live]);
+  await repo.update({ ...first, name: "Fresh rename", version: 5 }, { expectedVersion: 4 });
+  assert.deepEqual(await repo.list(), [{ ...first, name: "Fresh rename", version: 5 }]);
+});
