@@ -94,6 +94,21 @@ test("registered search authorizes the workspace and returns only ranked summari
   expect(f.postSearch.search).toHaveBeenCalledTimes(1);
 });
 
+test("registered search sends only the query when no filters are given and decorates a validation refusal with the tool schema", async () => {
+  const f = fixture();
+  f.postSearch.search.mockResolvedValueOnce([]);
+  expect(await f.call("content_post_search", { query: "Opening hours" })).toEqual({ hits: [] });
+  expect(f.postSearch.search).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", terms: ["opening", "hours"], limit: 8 });
+  const schema = JSON.stringify(catalog.find(definition => definition.name === "content_post_search")?.inputSchema);
+  await expect(f.call("content_post_search", { query: "?!" })).rejects.toThrow(
+    `query must contain at least one letter or digit — punctuation-only queries match nothing. `);
+  await expect(f.call("content_post_search", { query: "?!" })).rejects.toThrow(`Schema for 'content_post_search': ${schema}`);
+  const outage = new Error("search index unavailable");
+  f.postSearch.search.mockRejectedValueOnce(outage);
+  await expect(f.call("content_post_search", { query: "hours" })).rejects.toBe(outage);
+  expect(f.postSearch.search).toHaveBeenCalledTimes(2);
+});
+
 test("registered get enforces page kind while the default get exposes the actual article body and admin link", async () => {
   const f = fixture();
   expect(await f.call("content_post_get", { id: "story" })).toMatchObject({
