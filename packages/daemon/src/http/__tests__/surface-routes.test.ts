@@ -70,6 +70,21 @@ describe('A2UI actions route', () => {
     expect((await answer).status).toBe('received');
   });
 
+  it('answers 499 with no body when the caller is already gone, after the action is still delivered', async () => {
+    const store = makeStore();
+    const exchange = store.open({ binding: { toolId: 't', principalId: 'alice', channel: 'a2ui' }, emit: async () => undefined });
+    const answer = exchange.receive({});
+    const { fetch } = setup(store);
+    const gone = new AbortController();
+    gone.abort();
+    const response = await fetch(new Request('http://local/a2ui', {
+      method: 'POST', signal: gone.signal, headers: { 'content-type': 'application/json', [HEADER]: 'alice' },
+      body: JSON.stringify({ exchangeId: exchange.id, message: action(exchange.id) }),
+    }));
+    expect([response.status, await response.text()]).toEqual([499, '']);
+    expect((await answer).status).toBe('received');
+  });
+
   it('answers 401 before it judges the body', async () => {
     const { fetch } = setup();
     for (const body of [{}, { exchangeId: 'e', message: action('e') }]) {
