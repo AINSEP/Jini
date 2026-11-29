@@ -69,7 +69,7 @@ test.each<{ name: string; change: (store: Store) => unknown }>([
   const disk = memory({ initial, unreadable: true });
   const store = disk.open();
 
-  await expect(Promise.resolve().then(() => change(store))).rejects.toMatchObject({ name: 'ConversationFileUnreadableError' });
+  await expect(Promise.resolve().then(() => change(store))).rejects.toMatchObject({ message: 'Conversation data is unreadable. Nothing was written.' });
   expect(disk.writes()).toBe(0);
   expect(disk.bytes()).toBe(initial);
   expect(disk.readsUnderLock).toEqual([true]);

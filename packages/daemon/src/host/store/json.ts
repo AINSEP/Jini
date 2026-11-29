@@ -1,34 +1,22 @@
 import type { Clock } from '@jini-ai/core/primitives';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
-import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
-import type { DurableJsonFile } from '@jini-ai/platform/fs/durable-json';
+import type { FileLockOptions, JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import { decodeToolGapEntry } from '../../core/tool-gaps.js';
 import type { ConversationStorePort, ConversationSummary } from '../conversation-store.js';
 
-export type { ConversationStorePort, ConversationSummary } from '../conversation-store.js';
-
 type Pad = Record<string, never>;
 type TranscriptMessage = { id: string; role: string; content: string };
-export type JsonConversationFilePort = Pick<DurableJsonFile, 'read' | 'write' | 'withLock'>;
+/** The read, write and lock slice of the durable JSON file contract; the host injects the file. */
+export interface JsonConversationFilePort {
+  read(required: Pad): JsonFileRead;
+  write(required: { value: unknown }): void;
+  withLock<T>(required: { critical: () => T }, optional?: FileLockOptions): T;
+}
 export type ConversationIdPort = (required: Pad, optional?: Pad) => string;
 
 type StoredConversation<Message> = Omit<ConversationSummary, 'messageCount'> & { messages: readonly Message[] };
 type StoredFile<Message> = { conversations: StoredConversation<Message>[]; toolGaps: ToolGapEntry[] };
 type JsonPayload = { conversations?: unknown; toolGaps?: unknown };
-
-class ConversationFileUnreadableError extends Error {
-  constructor() {
-    super('Conversation data is unreadable. Nothing was written.');
-    this.name = 'ConversationFileUnreadableError';
-  }
-}
-
-class ConversationNotFoundError extends Error {
-  constructor({ id }: { id: string }, _optional: Pad = {}) {
-    super(`Conversation ${id} does not exist.`);
-    this.name = 'ConversationNotFoundError';
-  }
-}
 
 function readPayload({ read }: { read: JsonFileRead }, _optional: Pad = {}): JsonPayload | null {
   return read.state === 'ok' ? read.value as JsonPayload | null : null;
@@ -55,7 +43,7 @@ function mutateFile<Message, Result>({ file, change }: {
 }, _optional: Pad = {}): Result {
   return file.withLock({ critical: () => {
     const read = file.read({});
-    if (read.state === 'unreadable') throw new ConversationFileUnreadableError();
+    if (read.state === 'unreadable') throw new Error('Conversation data is unreadable. Nothing was written.');
     const value = readPayload({ read });
     const snapshot: StoredFile<Message> = { conversations: readConversations({ value }), toolGaps: readToolGaps({ value }) };
     const result = change(snapshot);
@@ -75,7 +63,7 @@ function updateConversation<Message>({ snapshot, id, now, change }: {
 }, _optional: Pad = {}): void {
   const index = snapshot.conversations.findIndex(row => row.id === id);
   const row = snapshot.conversations[index];
-  if (row === undefined) throw new ConversationNotFoundError({ id });
+  if (row === undefined) throw new Error(`Conversation ${id} does not exist.`);
   const changed = change({ row });
   snapshot.conversations = snapshot.conversations.with(index, { ...changed, updatedAt: now() });
 }
