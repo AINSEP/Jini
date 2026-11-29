@@ -492,3 +492,10 @@ test('the recording tracker provides its trace and preserves the result and fail
   tracker.end({ outcome: 'failed', failed: true });
   expect(reports).toEqual([]);
 });
+
+test('describeThrownValue names an unavailable message when an Error has neither a stack nor a string message', () => {
+  const error = new Error('placeholder');
+  Object.defineProperty(error, 'stack', { value: undefined });
+  Object.defineProperty(error, 'message', { value: 42 });
+  expect(describeThrownValue({ value: error })).toBe('Error: [message unavailable]');
+});
