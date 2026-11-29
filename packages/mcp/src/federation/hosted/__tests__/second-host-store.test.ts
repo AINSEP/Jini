@@ -798,3 +798,21 @@ test("a provisioning plugin and reviewed read-only names carry through to the re
   const [plain] = entry.toResolvedFederatedConnections({ configs }, { readOnlyRemoteNamesByServer: new Map([["other", readOnly]]) });
   expect(plain!.config).not.toHaveProperty("readOnlyRemoteNames");
 });
+
+test("an env block skips blank and comment lines, and keeps every value it was given", () => {
+  expect(entry.parseEnvBlock({ text: "# region first\n\n  \nREGION = eu-1\r\n   # trailing note\nMODE=a=b", ports })).toEqual({ REGION: "eu-1", MODE: "a=b" });
+});
+
+test.each([
+  { name: "a line value over the host limit", text: `REGION=${"x".repeat(4097)}`, message: "The token exceeds the 4096-character limit. Copy only the token." },
+  { name: "JSON that does not parse", text: "{not json", message: "Acme: bad env." },
+  { name: "a JSON entry with an invalid name", text: JSON.stringify({ "9REGION": "eu-1" }), message: "Acme: bad env." },
+  { name: "a JSON entry with a non-string value", text: JSON.stringify({ REGION: 1 }), message: "Acme: bad env." },
+  { name: "a JSON value carrying a NUL byte", text: JSON.stringify({ REGION: "eu\u0000-1" }), message: "Acme: bad env." },
+  { name: "a JSON value over the host limit", text: JSON.stringify({ REGION: "x".repeat(4097) }), message: "The token exceeds the 4096-character limit. Copy only the token." },
+])("an env block refuses $name on the env field without echoing it", ({ text, message }) => {
+  let caught: unknown;
+  try { entry.parseEnvBlock({ text, ports }); } catch (error) { caught = error; }
+  expect(caught).toBeInstanceOf(entry.ExternalMcpValidationError);
+  expect(caught).toMatchObject({ field: "env", message });
+});

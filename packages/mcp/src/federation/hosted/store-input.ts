@@ -76,7 +76,7 @@ export function parseEnvBlock({ text, ports }: { text: string; ports: Credential
     if (Object.keys(env).length >= MAX_ENV_VARS) {
       throw new ExternalMcpValidationError(`at most ${MAX_ENV_VARS} environment variables are supported`, "env");
     }
-    if (parsed.value.length > ports.credential.limit) throw new ExternalMcpValidationError("The token exceeds the 8192-character limit. Copy only the token.", "env");
+    if (parsed.value.length > ports.credential.limit) throw new ExternalMcpValidationError(`The token exceeds the ${ports.credential.limit}-character limit. Copy only the token.`, "env");
     assertExternalMcpPlainField({ value: parsed.name, field: "env" }, ports);
     env[parsed.name] = parsed.value;
   }
@@ -87,7 +87,7 @@ export function parseEnvBlock({ text, ports }: { text: string; ports: Credential
 function assertJsonEnvEntry({ name, value, ports }: { name: string; value: unknown; ports: CredentialPorts }, _options = {}): void {
   if (!ENV_NAME_PATTERN.test(name) || typeof value !== 'string' || value.includes('\0')) throw new ExternalMcpValidationError(ports.credential.messages.env, 'env');
   assertExternalMcpPlainField({ value: name, field: 'env' }, ports);
-  if (value.length > ports.credential.limit) throw new ExternalMcpValidationError('The token exceeds the 8192-character limit. Copy only the token.', 'env');
+  if (value.length > ports.credential.limit) throw new ExternalMcpValidationError(`The token exceeds the ${ports.credential.limit}-character limit. Copy only the token.`, 'env');
 }
 
 function parseJsonEnvBlock({ text, ports }: { text: string; ports: CredentialPorts }, _options = {}): Record<string, string> {
