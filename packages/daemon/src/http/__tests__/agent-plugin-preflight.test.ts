@@ -28,6 +28,14 @@ async function post(deps: AgentPluginPreflightRouteDeps, body: unknown) {
 }
 
 describe('agent plugin preflight route', () => {
+  it('passes no signal option to the ports when the handler is called without a signal', async () => {
+    const { prepare, commit, deps } = makeDeps();
+    await agentPluginPreflightRoute.handle({ input: { op: 'offer', runId: 'run-1' }, deps });
+    expect(prepare.mock.calls).toStrictEqual([[{ runId: 'run-1', mode: 'offer' }, {}]]);
+    await agentPluginPreflightRoute.handle({ input: { op: 'commit', runId: 'run-1', offerId: 'offer-1', deliveredIds: ['p-a'] }, deps });
+    expect(commit.mock.calls).toStrictEqual([[{ runId: 'run-1', offerId: 'offer-1', deliveredIds: ['p-a'] }, {}]]);
+  });
+
   it('plugin preflight preserves the legacy wire shape and dispatches offer and commit separately', async () => {
     expect(httpEntry.agentPluginPreflightRoute).toBe(agentPluginPreflightRoute);
     const { prepare, commit, deps } = makeDeps();
