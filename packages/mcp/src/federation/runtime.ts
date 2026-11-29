@@ -210,7 +210,8 @@ export function createFederationRuntime(required: CreateFederationRuntimeRequire
       const attached = await required.boot({ extraConnections: connections, logger });
       accounting.seed(attached, connections);
     } catch (error) {
-      logger.warn({ message: `mcp-federation: boot pass failed, continuing without federated tools — ${messageOf({ error })}` });
+      // The error goes in the logger's error bag (the host sink describes it), never into the line text.
+      logger.warn({ message: "mcp-federation: boot pass failed, continuing without federated tools" }, { error });
     } finally {
       accounting.complete();
     }
@@ -224,10 +225,4 @@ export function createFederationRuntime(required: CreateFederationRuntimeRequire
   return { start, reload: accounting.reload, reports: accounting.reports, connectFailures: accounting.connectFailures,
     refusalPrefix: accounting.refusalPrefix, configuredConnectionIds: accounting.configuredConnectionIds,
     get started() { return accounting.started; } };
-}
-
-/** Local copy of `bootstrap.ts`'s private helper of the same name — a one-line reduction, not a
- *  policy this module needs to stay byte-identical with. */
-function messageOf({ error }: { error: unknown }, _optional = {}): string {
-  return error instanceof Error ? error.message : String(error);
 }

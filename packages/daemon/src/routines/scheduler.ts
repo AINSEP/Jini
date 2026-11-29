@@ -21,7 +21,7 @@
  * the race-safe scheduled-slot claim below.
  */
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
-import { describeErrorForLog } from '@jini-ai/core';
+import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
 import { RoutineActiveError, ScheduledRunPersistenceError } from './routine-errors.js';
@@ -76,6 +76,17 @@ interface ResolvedServiceOptions {
   onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
 
+/** Default `log` sink. Callers pass a constant code and an already-described detail; both still go
+ *  through the shared redactor, since an injected caller may pass anything. */
+function logToConsole(code: string, detail: unknown): void {
+  console.error(redactSecrets({ input: code }), redactSecrets({ input: logDetailText(detail) }));
+}
+
+function logDetailText(detail: unknown): string {
+  if (typeof detail === 'string') return detail;
+  try { return JSON.stringify(detail) ?? String(detail); } catch { return describeErrorForLog({ err: detail }); }
+}
+
 /** Destructuring-default semantics: `undefined` falls back, everything else (including `null`) passes through; the fallback is only evaluated when used. */
 function orDefault<T>(value: T | undefined, fallback: () => T): T {
   return value === undefined ? fallback() : value;
@@ -92,7 +103,7 @@ function resolveServiceOptions(options: RoutineServiceOptions): ResolvedServiceO
     maxArmMs: orDefault(options.maxArmMs, () => 300_000),
     leaseTtlMs: orDefault(options.leaseTtlMs, () => 90_000),
     policy: orDefault(options.policy, () => ({})),
-    log: orDefault(options.log, () => (code: string, detail: unknown) => console.error(code, detail)),
+    log: orDefault(options.log, () => logToConsole),
     onInterrupted: orDefault(options.onInterrupted, () => async () => {}),
   };
 }

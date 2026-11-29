@@ -28,10 +28,9 @@ export function awaitBootWorkWithinBound(
   optional: { timeoutMs?: number } = {}
 ): Promise<void> {
   const timeoutMs = optional.timeoutMs ?? DEFAULT_BOOT_WORK_TIMEOUT_MS;
-  const { logger } = required;
   return new Promise<void>((resolve) => {
     const timer = setTimeout(() => {
-      logger.error({ message: `[shutdown] boot work did not settle within ${timeoutMs} ms; closing the store anyway` });
+      required.logger.error({ message: `[shutdown] boot work did not settle within ${timeoutMs} ms; closing the store anyway` });
       resolve();
     }, timeoutMs);
     timer.unref();

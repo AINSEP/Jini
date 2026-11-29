@@ -59,11 +59,13 @@ describe("createFederationRuntime", () => {
 
   test("a failed roster read still completes boot and logs through the host logger", async () => {
     const warn = vi.fn();
-    const { required } = setup({ resolveConnections: async () => { throw new Error("db down"); } });
+    const failure = new Error("db down");
+    const { required } = setup({ resolveConnections: async () => { throw failure; } });
     const runtime = createFederationRuntime({ ...required, logger: { info: vi.fn(), warn } });
     await expect(runtime.start()).resolves.toBeUndefined();
     expect(runtime.started).toBe(true);
-    expect(warn).toHaveBeenCalledWith({ message: "mcp-federation: boot pass failed, continuing without federated tools — db down" });
+    // The caught error rides in the logger's error bag, never in the line text.
+    expect(warn.mock.calls).toEqual([[{ message: "mcp-federation: boot pass failed, continuing without federated tools" }, { error: failure }]]);
   });
 
   test("reload before start reads nothing and returns an empty pass", async () => {
