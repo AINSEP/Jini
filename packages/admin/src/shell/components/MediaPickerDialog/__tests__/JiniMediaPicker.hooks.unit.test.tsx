@@ -57,6 +57,22 @@ describe('useJiniMediaPicker', () => {
     expect(errorIdOf).toHaveBeenCalledWith(cause);
     expect(JSON.stringify(result.current.error)).not.toContain('PICKER_CANARY_SECRET');
   });
+
+  it('drops a lookup failure that lands after the picker was closed, recording no error', async () => {
+    const { picker, resolvers } = deferredPicker();
+    let fail!: (cause: unknown) => void;
+    const listMedia = vi.fn(() => new Promise<{ media: Row[] }>((_resolve, reject) => { fail = reject; }));
+    const errorIdOf = vi.fn(() => 'incident-late');
+    const onSelect = vi.fn();
+    const { unmount } = renderHook(() => useJiniMediaPicker(args({ picker, port: { listMedia }, errorIdOf, onSelect })), { wrapper });
+    await act(async () => { resolvers[0]!({ id: 'a' }); });
+    await waitFor(() => expect(listMedia).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => { fail(new Error('late network failure')); });
+    // Mutation: drop the catch's `abort.signal.aborted` guard and the closed picker still describes the failure.
+    expect(errorIdOf).not.toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
 });
 
 it('cancels a dismissed picker without reading media and discards a late pick after unmount', async () => {
