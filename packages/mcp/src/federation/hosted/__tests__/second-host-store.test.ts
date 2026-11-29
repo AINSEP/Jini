@@ -716,3 +716,85 @@ test("a re-save that omits the auth mode keeps the stored row's mode instead of 
   const [view] = await entry.listExternalMcpServerViews({ deps, workspaceId: WS });
   expect([view!.label, view!.authMode, view!.version]).toEqual(["Docs again", "none", first.version + 1]);
 });
+
+test.each([
+  { name: "stdio row without a command", input: { ...stdioInput, authMode: "none" }, patch: { command: null }, reason: "no command is configured to launch it" },
+  { name: "hosted row without a URL", input: { ...hostedInput, authMode: "none" }, patch: { url: null }, reason: "no URL is configured to reach it" },
+])("boot excludes a $name left by another writer", async ({ input, patch, reason }) => {
+  const deps = setupStore();
+  await entry.saveExternalMcpServer(deps, input);
+  const row = (await deps.repo.findByServerId(input))!;
+  await deps.repo.upsert({ ...row, ...patch });
+  expect(await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS }))
+    .toEqual({ configs: [], failures: [{ serverId: input.serverId, reason }] });
+});
+
+test("a connected stdio OAuth row with no wired resolver is excluded instead of launching without its token", async () => {
+  const deps = setupStore();
+  const input = { ...stdioInput, authMode: "oauth", oauth: { providerId: "acme-docs", clientId: "client", grant: "device_code", tokenEnvName: "DOCS_TOKEN" } };
+  await entry.saveExternalMcpServer(deps, input);
+  const row = (await deps.repo.findByServerId(input))!;
+  await deps.repo.upsert({ ...row, oauthStatus: "connected" });
+  expect(await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS })).toEqual({ configs: [], failures: [{ serverId: input.serverId,
+    reason: "this process was not wired with an OAuth token resolver, so its access token cannot be obtained" }] });
+});
+
+test("a re-save of a stdio OAuth row that omits the token variable keeps the stored one", async () => {
+  const deps = setupStore();
+  const input = { ...stdioInput, authMode: "oauth", oauth: { providerId: "acme-docs", clientId: "client", grant: "device_code", tokenEnvName: "DOCS_TOKEN" } };
+  await entry.saveExternalMcpServer(deps, input);
+  await entry.saveExternalMcpServer(deps, { ...input, oauth: { providerId: "acme-docs", clientId: "client", grant: "device_code" } });
+  expect(await deps.repo.findByServerId(input)).toMatchObject({ oauthTokenEnvName: "DOCS_TOKEN", version: 2 });
+});
+
+test.each(["[1,2]", "null", "7"])("a stored endpoints column holding non-object JSON %s is dropped on the next save", async stored => {
+  const deps = setupStore();
+  const input = { ...hostedInput, authMode: "oauth", oauth: { tokenEndpoint: "https://idp.acme.test/token" } };
+  await entry.saveExternalMcpServer(deps, input);
+  const before = (await deps.repo.findByServerId(input))!;
+  await deps.repo.upsert({ ...before, oauthEndpointsJson: stored });
+  await entry.saveExternalMcpServer(deps, { ...input, oauth: {} });
+  expect((await deps.repo.findByServerId(input))!.oauthEndpointsJson).toBeNull();
+});
+
+test("a re-save of a public OAuth client carries its stored tokens without inventing a client secret", async () => {
+  const deps = setupStore();
+  const input = { ...hostedInput, authMode: "oauth", oauth: { clientId: "acme-public", tokenEndpoint: "https://idp.acme.test/token" } };
+  await entry.saveExternalMcpServer(deps, input);
+  const before = (await deps.repo.findByServerId(input))!;
+  expect(before.sealedOAuth).toBeNull();
+  const tokens = { accessToken: "kept-token", refreshToken: "kept-refresh", tokenType: "Bearer", scopes: [], expiresAt: null };
+  const sealed = await entry.sealExternalMcpOAuthPayload({ deps, identity: before, payload: { tokens } });
+  await deps.repo.upsert({ ...before, ...sealed, oauthStatus: "connected" });
+  await entry.saveExternalMcpServer(deps, { ...input, label: "Docs renamed", oauth: {} });
+  const saved = (await deps.repo.findByServerId(input))!;
+  expect(await entry.openExternalMcpOAuthPayload(deps, saved)).toStrictEqual({ tokens });
+  expect([saved.label, saved.oauthStatus]).toEqual(["Docs renamed", "connected"]);
+});
+
+test("a static_env row whose blob holds no access token boots without a bearer header", async () => {
+  const deps = setupStore();
+  const input = { ...hostedInput, authMode: "static_env", accessToken: "acme-token-123456789" };
+  await entry.saveExternalMcpServer(deps, input);
+  const before = (await deps.repo.findByServerId(input))!;
+  const sealed = await entry.sealExternalMcpOAuthPayload({ deps, identity: before, payload: { clientSecret: "not-a-token" } });
+  await deps.repo.upsert({ ...before, ...sealed });
+  const { configs, failures } = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect(failures).toEqual([]);
+  expect(configs.map(config => config.target)).toEqual([{ kind: "streamable_http", url: "https://docs.example/mcp", headers: {} }]);
+});
+
+test("a provisioning plugin and reviewed read-only names carry through to the resolved connection", async () => {
+  const deps = setupStore();
+  const input = { ...hostedInput, authMode: "none" };
+  await entry.saveExternalMcpServer(deps, input);
+  const row = (await deps.repo.findByServerId(input))!;
+  await deps.repo.upsert({ ...row, provisionedByPluginId: "acme-docs-plugin" });
+  const { configs } = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: WS });
+  expect(configs[0]).toMatchObject({ serverId: "docs", provisionedByPluginId: "acme-docs-plugin" });
+  const readOnly = new Set(["read"]);
+  const [resolved] = entry.toResolvedFederatedConnections({ configs }, { readOnlyRemoteNamesByServer: new Map([["docs", readOnly]]) });
+  expect(resolved!.config).toMatchObject({ connectionId: "docs", provisionedByPluginId: "acme-docs-plugin", readOnlyRemoteNames: readOnly });
+  const [plain] = entry.toResolvedFederatedConnections({ configs }, { readOnlyRemoteNamesByServer: new Map([["other", readOnly]]) });
+  expect(plain!.config).not.toHaveProperty("readOnlyRemoteNames");
+});
