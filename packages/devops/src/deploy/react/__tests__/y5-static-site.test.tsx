@@ -458,6 +458,16 @@ test("publish view scopes credentials to the active tab and submits the selected
   expect(navigate).toHaveBeenCalledExactlyOnceWith({ routePath: "/tokens" });
 });
 
+test("a project-name field without help copy labels its agent handle with the field label and shows no help line", () => {
+  const props = viewProps();
+  const basePublish = props.hooks.useStaticPublishHook();
+  props.hooks.useStaticPublishHook = () => ({ ...basePublish, target: "docs", selectedTarget: docsTarget, targets: [docsTarget], projectNameCopy: { labelKey: "Site label" } });
+  render(<StaticSiteTab {...props} />);
+  const field = screen.getByRole("textbox", { name: "Site label" });
+  expect(field.getAttribute("data-agent-label")).toBe("Human-facing label for this publish — Site label");
+  expect(field.parentElement!.querySelector("p.deployment-action-reason")).toBeNull();
+});
+
 test("publish view distinguishes discovery failures, a missing connection and an empty plugin catalog", () => {
   const props = viewProps();
   const publish = props.hooks.useStaticPublishHook();
