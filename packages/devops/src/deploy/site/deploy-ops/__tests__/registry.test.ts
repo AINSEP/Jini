@@ -17,6 +17,22 @@ test('duplicate operation IDs drop all claimants and inactive metadata is not ex
   assert.equal(registry.switchedOff?.get('off-host'), 'off');
 });
 
+test('a switched-off plugin whose manifest is unreadable or invalid names nothing and refuses no active platform', async () => {
+  const manifests = ['{not json', JSON.stringify({ schemaVersion: 1, platforms: [{ id: 'off-host', label: 'Off host', module: 'ops.mjs', hosts: ['api.example.com'] }] })];
+  const registry = await loadDeployOpsRegistry({ workspaceId: 'ws', sourceRoot: '/bundled',
+    bundledContributionSources: () => [],
+    readTrustedPluginFile: async ({ plugin }) => plugin.pluginId === 'broken' ? manifests[0]! : manifests[1]!,
+    loadContributions: async (_input, options) => {
+      await options.onInactive({ plugin: { pluginId: 'broken', packageRoot: '/broken' } });
+      await options.onInactive({ plugin: { pluginId: 'off', packageRoot: '/off' } });
+      return { items: [], refusals: [] };
+    },
+    warn: error => { throw error; },
+  });
+  assert.deepEqual([...registry.switchedOff ?? []], [['off-host', 'off']]);
+  assert.deepEqual(registry.refusals, []);
+});
+
 const descriptor = { id: 'cloud', label: 'Cloud', module: 'ops.mjs', hosts: ['api.example.com'] };
 const alternate = { id: 'other', label: 'Other', module: 'other.mjs', hosts: ['other.example.com'] };
 const manifest = (...platforms: typeof descriptor[]) => JSON.stringify({ schemaVersion: 1, platforms });
