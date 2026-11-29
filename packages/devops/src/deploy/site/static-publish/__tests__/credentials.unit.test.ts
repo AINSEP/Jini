@@ -36,6 +36,9 @@ test('environment readiness explains missing token alternatives and required ext
   const alone = { ...f.target, descriptor: { ...f.target.descriptor, env: { tokenVars: ['ONLY_TOKEN'] } } };
   f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: id => id === 'host' ? alone : undefined });
   expect(await source.resolve(input)).toEqual({ ok: false, reason: 'ONLY_TOKEN is not set — publishing to host requires a token with write access configured in the server environment' });
+  // A target declaring no extra fields resolves on its token alone.
+  const tokenOnly = createEnvPublishCredentialSource({ workspaceId: input.workspaceId, loadDeployTargets: f.loadDeployTargets, env: { ONLY_TOKEN: ' t ' } });
+  expect(await tokenOnly.resolve(input)).toEqual({ ok: true, token: 't', basis: { kind: 'env' } });
 });
 
 test('environment resolution refuses explicit choices and foreign workspaces before looking up targets', async () => {
@@ -43,6 +46,7 @@ test('environment resolution refuses explicit choices and foreign workspaces bef
   const input = { workspaceId: 'workspace-7', target: 'host' };
   const source = createEnvPublishCredentialSource({ workspaceId: input.workspaceId, loadDeployTargets: f.loadDeployTargets, env: { PRIMARY_KEY: 'present' } });
   expect(await source.resolve({ ...input, credentialId: 'other-row' })).toEqual({ ok: false, reason: "a saved connection was chosen for this publish, but this install resolves 'host' credentials from server environment variables, which have no saved connections to choose from" });
+  expect(await source.isConfigured({ ...input, credentialId: 'other-row' })).toEqual({ configured: false, reason: "a saved connection was chosen for this publish, but this install resolves 'host' credentials from server environment variables, which have no saved connections to choose from" });
   expect(await source.isConfigured({ ...input, workspaceId: 'foreign' })).toEqual({ configured: false, reason: "this credential source is bound to workspace 'workspace-7' and refuses to resolve a token for workspace 'foreign'" });
   expect(f.loadDeployTargets).not.toHaveBeenCalled();
   expect(await source.resolve({ ...input, target: 'unknown' })).toEqual({ ok: false, reason: "'unknown' is not a deploy target this workspace knows — turn on a hosting plugin under Agent Plugins" });
