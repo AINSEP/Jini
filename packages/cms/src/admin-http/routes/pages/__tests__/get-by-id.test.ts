@@ -61,6 +61,11 @@ describe("pageGetRoute", () => {
     expect(await refusalOf(() => run(d, "missing"))).toEqual({ status: 404, body: { error: "post 'missing' was not found", code: "ENTRY_NOT_FOUND" } });
   });
 
+  it("answers a non-Error not-found value with its string form", async () => {
+    const d = deps({ readPage: async () => { throw "page row vanished"; }, isPostNotFound: ({ err }) => err === "page row vanished" });
+    expect(await refusalOf(() => run(d, "gone"))).toEqual({ status: 404, body: { error: "page row vanished", code: "ENTRY_NOT_FOUND" } });
+  });
+
   it("rethrows any other failure unchanged for the host's error port", async () => {
     const failure = new Error("private store failure");
     await expect(run(deps({ readPage: async () => { throw failure; } }))).rejects.toBe(failure);
