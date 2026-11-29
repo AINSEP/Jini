@@ -13,6 +13,7 @@ import {
   ReservedContentTypeKeyError,
   StorageOnlyFieldNotQueryableError,
   ValidationError,
+  VersionConflictError,
 } from "../errors.js";
 import type { ContentTypeFieldDef, ContentTypeFieldKind, ContentTypeRecord } from "../types.js";
 import {
@@ -339,4 +340,21 @@ test("update: a supplied label, provenance and watermark port are carried throug
   assert.equal(h.revisions[0]?.delegatedByWorkspaceId, "ws-0");
   assert.equal(h.revisions[0]?.delegatedById, "user-9");
   assert.deepEqual(h.stamps, ["ws-1"]);
+});
+
+test("update: a type deleted between the unlocked read and the transaction is a version conflict naming 'none'; nothing is written", async () => {
+  const h = harness({ existing: activeType(), existingInTx: null });
+  const result = await updateContentTypeFields({ deps: h.deps, input: updateInput() });
+  expectError(result, { type: VersionConflictError, message: "expected version 2 for content type 'recipe', found none" });
+  assert.deepEqual([h.saved, h.revisions, h.transitions], [[], [], []]);
+});
+
+test("update: a type tombstoned or bumped inside the transaction is refused; nothing is written", async () => {
+  const tombstoned = harness({ existing: activeType(), existingInTx: activeType({ status: "tombstone" }) });
+  const dead = await updateContentTypeFields({ deps: tombstoned.deps, input: updateInput() });
+  assert.ok(!dead.ok && dead.error instanceof EntityNotLiveError);
+  const bumped = harness({ existing: activeType(), existingInTx: activeType({ version: 3 }) });
+  const stale = await updateContentTypeFields({ deps: bumped.deps, input: updateInput() });
+  expectError(stale, { type: VersionConflictError, message: "expected version 2 for content type 'recipe', found 3" });
+  assert.deepEqual([tombstoned.saved, bumped.saved, bumped.transitions], [[], [], []]);
 });
