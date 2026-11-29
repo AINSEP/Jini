@@ -68,3 +68,12 @@ test('does not pack local seeded or tombstoned collection types', async () => {
     state: { key: 'gone', label: 'Revived', fields: [], status: 'active' },
   } }), "content-type 'gone' is permanently removed at this destination and cannot be republished over");
 });
+
+test('precheck admits a key absent at the destination and an existing live type', async () => {
+  const repo = new InMemoryContentTypeRepo();
+  await repo.save(row);
+  const entityFor = (id: string) => ({ entityType: 'content-type', id, schemaVersion: 1, contentHash: 'x', hashVersion: 1, requiredBlobs: [],
+    state: { key: id, label: 'Any', fields: [], status: 'active' } });
+  assert.equal(await handler(repo).precheck({ entity: entityFor('brand-new') }), null);
+  assert.equal(await handler(repo).precheck({ entity: entityFor('recipe') }), null);
+});
