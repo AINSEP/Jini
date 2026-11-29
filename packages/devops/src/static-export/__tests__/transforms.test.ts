@@ -183,7 +183,7 @@ test('manifest and sitemap crawling require their explicit response formats', ()
 });
 
 test('asset bodies other than JSON or CSS are returned untouched under a base path', () => {
-  const body = '<svg><image href="/assets/a.png"/></svg>';
+  const body = '<svg><rect style="fill:url(/assets/a.svg#g)"/></svg>';
   assert.equal(rewriteAssetBodyForBasePath({ body, contentType: 'image/svg+xml', basePath: '/docs' }), body);
   assert.equal(rewriteAssetBodyForBasePath({ body: 'a{background:url(/assets/a.png)}', contentType: 'text/css; charset=utf-8', basePath: '/docs' }), 'a{background:url(/docs/assets/a.png)}');
 });
