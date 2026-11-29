@@ -69,6 +69,10 @@ test.each([
   assert.deepEqual(ruleIds({ [field]: value }), [rule]);
 });
 
+test.each(["declarative", "templated", "handlebars", "static", "code"])("accepts the recognized tier %s with no issue", (tier) => {
+  assert.deepEqual(validate({ tier }), []);
+});
+
 test("rejects unknown top-level keys while disclosing recognized fields the loader ignores", () => {
   assert.deepEqual(validate({ madeUp: true, assets: {}, ai: {} }), [
     { ruleId: "v2-unknown-field", message: "theme.json: unrecognized top-level field 'madeUp' (schema v2 is additionalProperties: false)" },
