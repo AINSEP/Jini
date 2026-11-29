@@ -104,6 +104,16 @@ describe("createSiteShare", () => {
     await expect(service().createSiteShare({ registry: registry(), site: "ws", name: "Site", archive: ARCHIVE }, { delivery: delivery(other.store, { provider: "s3", binding: path.resolve(reg.directory) }) })).rejects.toThrow("down");
     expect(other.calls.deletes).toHaveLength(1);
   });
+
+  it("purges and refuses an upload whose share was revoked while it was being verified", async () => {
+    const reg = registry();
+    const fake = store({ verify: async () => { const [pending] = await reg.list({}); await reg.disable({ shareId: pending!.shareId, site: "ws" }); return true; } });
+    await expect(service().createSiteShare({ registry: reg, site: "ws", name: "Site", archive: ARCHIVE }, { delivery: delivery(fake.store) }))
+      .rejects.toMatchObject({ code: "REVOKED", message: "Share was revoked during upload." });
+    const [row] = await reg.list({});
+    expect(fake.calls.deletes).toEqual([`_share/${row!.token}/site.pkg.zip`]);
+    expect(row!.url).toBeNull();
+  });
 });
 
 describe("isOwnShareFolder and revokeSiteShare", () => {
@@ -132,6 +142,14 @@ describe("isOwnShareFolder and revokeSiteShare", () => {
 });
 
 describe("acknowledgeSiteShare", () => {
+  it("refuses an unknown share and a revoked one as not found", async () => {
+    const reg = registry();
+    await expect(service().acknowledgeSiteShare({ registry: reg, site: "ws", shareId: "00000000-0000-0000-0000-000000000000" })).rejects.toMatchObject({ code: "NOT_FOUND", message: "This export is missing or was revoked." });
+    const row = await service().createSiteShare({ registry: reg, site: "ws", name: "Site", archive: ARCHIVE });
+    await reg.disable({ shareId: row.shareId, site: "ws" });
+    await expect(service().acknowledgeSiteShare({ registry: reg, site: "ws", shareId: row.shareId })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("persists consent before delivering a warned export's original storage", async () => {
     const reg = registry(), fake = store();
     const row = await service().createSiteShare({ registry: reg, site: "ws", name: "Site", archive: ARCHIVE }, { delivery: delivery(fake.store), credentialWarnings: [{ path: "a", kind: "k" } as never] });
