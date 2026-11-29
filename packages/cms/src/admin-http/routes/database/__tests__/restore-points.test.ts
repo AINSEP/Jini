@@ -108,6 +108,15 @@ describe('adminDatabaseRestorePointsCreateRoute', () => {
     }]);
   });
 
+  it('persists a null watermark and no artifact when the service mints without invoking capture', async () => {
+    const deps = createDeps({ createRestorePoint: async ({ costClass, kind }) => ({ id: 'ledger-rp', costClass, kind }) });
+    await adminDatabaseRestorePointsCreateRoute.handle({ input: parseCreate({ idempotencyKey: 'k2' }), deps, context: { id: 'p-1' }, authorize: async () => undefined });
+    expect(deps.saved).toEqual([{
+      restorePointId: 'ledger-rp', idempotencyKey: 'k2', trigger: 'manual', createdAt: '2026-02-02T00:00:00.000Z', createdBy: 'p-1',
+      costClass: 'cheap', kind: 'file-snapshot', watermarkAtCapture: null, artifactRef: undefined,
+    }]);
+  });
+
   it('returns the original restore point for a repeated idempotency key without capturing', async () => {
     const capture = vi.fn();
     const deps = createDeps();
