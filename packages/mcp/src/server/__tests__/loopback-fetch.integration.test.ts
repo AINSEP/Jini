@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { postDaemonJson } from '../daemon-client.js';
 import { createLoopbackFetch } from '../loopback-fetch.js';
@@ -125,4 +125,15 @@ it('resolves Request input, defaults to GET and preserves repeated raw response 
   expect(response.status).toBe(205);
   expect(response.body).toBeNull();
   expect(response.headers.getSetCookie()).toEqual(['first=1', 'second=2']);
+});
+
+it('with no fallback a non-loopback URL goes to the global fetch with the same arguments', async () => {
+  const calls: Array<[unknown, unknown]> = [];
+  const answer = new Response('global');
+  vi.stubGlobal('fetch', async (input: unknown, init: unknown) => { calls.push([input, init]); return answer; });
+  try {
+    const init = { method: 'PUT' };
+    expect(await createLoopbackFetch()('https://daemon.example/api', init)).toBe(answer);
+    expect(calls).toEqual([['https://daemon.example/api', init]]);
+  } finally { vi.unstubAllGlobals(); }
 });
