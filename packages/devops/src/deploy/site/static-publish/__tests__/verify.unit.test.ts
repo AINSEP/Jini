@@ -1,3 +1,4 @@
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { expect, it, vi } from 'vitest';
 import type { DeployCredentialCheck, DeployTargetRegistry, LoadedDeployTarget } from '../../deploy-targets/types.js';
 import { canYieldAccountLabel, InMemoryPublishCredentialVerificationCache,
@@ -41,6 +42,18 @@ it('checks the primary and declared secondary secrets, then caches only the publ
   expect(f.createDeployHostKit).toHaveBeenCalledExactlyOnceWith({ fetchFn: f.fetchFn,
     timeouts: expect.objectContaining({ QUICK: 10_000 }),
   });
+});
+
+it('passes the observability port to the verification kit, and checks only the primary token for a target with no credential spec', async () => {
+  const f = verificationFixture();
+  const observability = createNoopObservabilityPort({});
+  const { credential: _spec, ...specless } = f.target.descriptor;
+  const target: LoadedDeployTarget = { ...f.target, descriptor: specless };
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: id => id === 'host' ? target : undefined, list: () => [target] });
+  f.resolve.mockResolvedValueOnce({ ok: true, token: 'primary-secret', secondaryKey: 'second-secret', account: 'media', basis: envBasis });
+  expect(await verifyPublishCredential({ ...f.deps, observability }, input)).toMatchObject({ status: 'valid', checkedAt });
+  expect(f.assertCredentialToken.mock.calls).toEqual([[{ value: 'primary-secret' }]]);
+  expect(f.createDeployHostKit).toHaveBeenCalledExactlyOnceWith({ fetchFn: f.fetchFn, observability, timeouts: expect.objectContaining({ QUICK: 10_000 }) });
 });
 
 const responseCases: [string, DeployCredentialCheck, string, string][] = [
