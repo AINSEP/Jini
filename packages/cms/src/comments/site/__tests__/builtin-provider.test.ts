@@ -182,6 +182,12 @@ test('fallback for an unregistered choice preserves the stored revision, while e
   const request = { workspaceId: 's', id: 'c', expectedVersion: 1, actorPrincipalId: 'owner', note: 'approved for publishing', action: 'approve' as const, toStatus: 'approved' as const };
   assert.deepEqual(await writeService.applyModeration(request), { ok: true });
   assert.deepEqual(f.calls.apply, request);
+  // The stored adapter moderates only approve/mark_spam/trash/restore; a submit/unspam/purge action never reaches it.
+  for (const action of ['submit', 'unspam', 'purge'] as const) {
+    f.calls.apply = undefined;
+    await assert.rejects(writeService.applyModeration({ ...request, action }), { message: 'Unsupported comments moderation action' });
+    assert.equal(f.calls.apply, undefined);
+  }
   await writeService.applyModeration({ ...request, workspaceId: 'other' }).then(
     () => assert.fail('foreign-site moderation unexpectedly succeeded'),
     (error: unknown) => assert.equal((error as Error).message, 'Comments site mismatch'),
