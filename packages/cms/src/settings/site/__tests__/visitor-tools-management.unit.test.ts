@@ -162,6 +162,21 @@ it("does not substitute an upgrade-policy default for an unregistered definition
   await expect(f.management.list({ callerPrincipalId })).rejects.toBe(outage);
 });
 
+it("a site-wide limits-only change targets only available tools and keeps each tool's mode", async () => {
+  const askChoice = { mode: "ask", limits: defaults } as const;
+  const f = fixture({ initial: { version: 1, tools: { lookup: askChoice, retired: { mode: "auto", limits: defaults } } } });
+  const prepared = await f.management.prepare(buildInput({ toolId: "site", mode: undefined, limits: { perIpPerHour: 5 } }));
+  const next = { mode: "ask", limits: { perIpPerHour: 5, perSitePerDay: 10 } };
+  expect(prepared.changes).toEqual([{ tool: { ...tool, ...askChoice }, previous: askChoice, next }]);
+  expect(prepared.policy.tools).toEqual({ lookup: next, retired: { mode: "auto", limits: defaults } });
+});
+
+it("a policy parse fault that is not a validation error propagates instead of disarming the policy", async () => {
+  const f = fixture({ initial: { version: 1, tools: {} } });
+  const fault = new TypeError("parser crashed");
+  await expect(readVisitorToolsSnapshot({ ...f.store, visitorTools: { ...visitorTools, parsePolicy: () => { throw fault; } } })).rejects.toBe(fault);
+});
+
 it("rejects duplicate, reserved and out-of-bounds source catalogs instead of presenting ambiguous targets", async () => {
   for (const [catalog, message] of [
     [[tool, { ...tool, sourceRevision: "other" }], "Invalid visitor catalog identity."],
