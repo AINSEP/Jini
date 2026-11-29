@@ -209,3 +209,37 @@ it('error labels fall back to Error for an empty error name', () => {
   const error = new Error('safe'); error.name = '';
   expect(errorType({ error })).toBe('Error');
 });
+
+describe('combineObservabilityPorts db-query and outbound-call fan-out', () => {
+  function recordingAdapter(name: string, log: unknown[][]): ObservabilityPort {
+    const tracker = (input: unknown) => ({ run: <T>(work: () => T): T => work(), end: (outcome: unknown) => { log.push([name, 'end', input, outcome]); } });
+    return { ...createNoopObservabilityPort({}),
+      trackDbQuery: (input) => { log.push([name, 'trackDbQuery', input]); return tracker(input); },
+      trackOutboundCall: (input) => { log.push([name, 'trackOutboundCall', input]); return tracker(input); } };
+  }
+  it('starts and ends a db-query and an outbound-call tracker on every adapter, in order', () => {
+    const log: unknown[][] = [];
+    const port = combineObservabilityPorts({ ports: [recordingAdapter('a', log), recordingAdapter('b', log)] });
+    port.trackDbQuery({ system: 'sqlite' }).end({ operation: 'SELECT', table: 'rows' });
+    port.trackOutboundCall({ method: 'GET', url: 'https://api.example.test/x' }).end({ statusCode: 204 });
+    expect(log).toEqual([
+      ['a', 'trackDbQuery', { system: 'sqlite' }], ['b', 'trackDbQuery', { system: 'sqlite' }],
+      ['a', 'end', { system: 'sqlite' }, { operation: 'SELECT', table: 'rows' }], ['b', 'end', { system: 'sqlite' }, { operation: 'SELECT', table: 'rows' }],
+      ['a', 'trackOutboundCall', { method: 'GET', url: 'https://api.example.test/x' }], ['b', 'trackOutboundCall', { method: 'GET', url: 'https://api.example.test/x' }],
+      ['a', 'end', { method: 'GET', url: 'https://api.example.test/x' }, { statusCode: 204 }], ['b', 'end', { method: 'GET', url: 'https://api.example.test/x' }, { statusCode: 204 }],
+    ]);
+  });
+  it('a throwing onFailure is swallowed, and the remaining adapters still receive the signal', () => {
+    const log: unknown[][] = [];
+    const onFailure = vi.fn(() => { throw new Error('fault sink broke'); });
+    const broken: ObservabilityPort = { ...createNoopObservabilityPort({}), trackDbQuery: () => { throw new Error('provider'); } };
+    const port = combineObservabilityPorts({ ports: [broken, recordingAdapter('b', log)] }, { onFailure });
+    expect(() => port.trackDbQuery({ system: 'pg' }).end({ operation: 'INSERT' })).not.toThrow();
+    expect(onFailure).toHaveBeenCalledTimes(1);
+    expect(log).toEqual([['b', 'trackDbQuery', { system: 'pg' }], ['b', 'end', { system: 'pg' }, { operation: 'INSERT' }]]);
+  });
+});
+
+it('error labels fall back to Error when the describer yields an empty code', () => {
+  expect(errorType({ error: new Error('x') }, { describer: { describeErrorParts: () => ({ label: 'Ignored', code: '' }) } })).toBe('Error');
+});
