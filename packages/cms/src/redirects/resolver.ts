@@ -53,8 +53,9 @@ import type {
 } from "./ports.js";
 import type { RedirectRecord, RedirectRequest, RedirectResolution } from "./types.js";
 
-/** The bounded dynamic (wildcard) set cap (behavior.spec.md §3/§4, OQ-01). */
-export const DYNAMIC_SET_LIMIT = 500;
+/** The bounded dynamic (wildcard) set cap (behavior.spec.md §3/§4, OQ-01); defined in core so Trash restore shares it. */
+import { DYNAMIC_SET_LIMIT } from "../core/redirect-wildcard-cap.js";
+export { DYNAMIC_SET_LIMIT };
 
 export interface RedirectPhaseHandlerDeps {
   repo: RedirectRepoPort;

@@ -12,8 +12,7 @@ import type { TrashAdapter, TrashMarkerResult, TrashPurgeOutcome } from "@jini-a
 import { compareAndDelete, flipMarker, lazyKernel } from "@jini-ai/cms/trash/site/adapters/marker-sql";
 import type { MarkerStore } from "./marker-sql.js";
 import { loose } from "@jini-ai/cms/trash/sql";
-import { DYNAMIC_SET_LIMIT } from "../../../redirects/resolver.js";
-import { RedirectValidationError } from "../../../redirects/types.js";
+import { DYNAMIC_SET_LIMIT, RedirectValidationError } from "../../../core/redirect-wildcard-cap.js";
 
 export const REDIRECT_ENTITY_TYPE = "redirect";
 

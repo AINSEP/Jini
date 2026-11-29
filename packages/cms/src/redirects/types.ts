@@ -213,7 +213,7 @@ export interface ListRedirectsFilter {
 
 /** Validation / safety failures raised by the redirects chokepoint. */
 export class RedirectNotFoundError extends Error {}
-export class RedirectValidationError extends Error {}
+export { RedirectValidationError } from "../core/redirect-wildcard-cap.js";
 export class RedirectConflictError extends Error {}
 /** Raised when a create/update would introduce a cycle that cannot be collapsed. */
 export class RedirectLoopError extends Error {}
