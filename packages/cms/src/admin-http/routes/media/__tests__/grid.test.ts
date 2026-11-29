@@ -173,10 +173,16 @@ describe("parseMediaGridInput", () => {
     [{ tab: "all", orderBy: "created", cursor: "not a cursor" }, "the cursor is not valid"],
     [{ tab: "all", orderBy: "created", cursor: Buffer.from("{\"v\":1}").toString("base64url") }, "the cursor is not valid"],
     [{ tab: "all", orderBy: "created", cursor: Buffer.from("[1").toString("base64url") }, "the cursor is not valid"],
+    [{ tab: "all", orderBy: "created", cursor: Buffer.from("null").toString("base64url") }, "the cursor is not valid"],
+    [{ tab: "all", orderBy: "created", cursor: Buffer.from("7").toString("base64url") }, "the cursor is not valid"],
     [{ tab: "all", orderBy: "created", cursor: "a".repeat(2000) }, "the cursor is not valid"],
     [{ tab: "all", orderBy: "created", itemId: "" }, "itemId must not be empty"],
   ])("refuses %j with a plain 400", async (query, error) => {
     expect(await refusalOf(() => parseMediaGridInput({ query }))).toEqual({ status: 400, body: { error } });
+  });
+
+  it("parses a request without a :workspaceId param to the empty workspace id", () => {
+    expect(mediaGridRoute.parse({ body: {}, query: { tab: "all", orderBy: "created" }, params: {} })).toMatchObject({ ok: true, value: { workspaceId: "" } });
   });
 
   it("refuses an exact lookup combined with a cursor", async () => {
