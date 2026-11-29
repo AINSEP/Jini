@@ -175,6 +175,12 @@ describe("taxonomyRenameTermRoute", () => {
 });
 
 describe("taxonomy term writes — body and actor edges", () => {
+  it("refuses an absent assignment body with the shared 400", async () => {
+    expect(await refusalOf(() => taxonomyAssignTermsRoute.parse({ ...RAW, body: undefined }))).toEqual({
+      status: 400, body: { error: "'contentType', 'contentId' (strings), and 'termIds' (array) are required", code: "VALIDATION_ERROR" },
+    });
+  });
+
   it("refuses a rename whose body is absent with the same 400 as a missing newName", async () => {
     expect(await refusalOf(() => taxonomyRenameTermRoute.parse({ ...RAW, params: { id: "term-1" }, body: undefined }))).toEqual({
       status: 400, body: { error: "'newName' (string) is required", code: "VALIDATION_ERROR" },
