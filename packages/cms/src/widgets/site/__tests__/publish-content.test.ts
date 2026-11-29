@@ -2,6 +2,7 @@ import { applyRunActor, createRepoPublishHandler, gatewayDeps } from "../../../p
 import { ContentTypeNotActiveError, EntryFieldValidationError, EntrySlugConflictError, TrashAwareInMemoryEntryRepo, VersionConflictError } from "../../../entries/index.js";
 import { expect, it, vi } from "vitest";
 import * as widgets from "../../index.js";
+import * as publicWidgets from "@jini-ai/cms/widgets";
 import type { EntryRecord } from "../../../entries/index.js";
 import { InMemoryContentTypeRepo } from "../../../content-types/index.js";
 import { InMemoryFormDefinitionRepo } from "../../../forms/repo.memory.js";
@@ -41,7 +42,8 @@ it("unknown destination widget schemas refuse before a widget is written", async
 });
 
 it("destination form ids swap only for the matching widget type", async () => {
-  const importWidgetInstance = vi.spyOn(widgets, "importWidgetInstance").mockResolvedValue({ instance: { version: 1 } } as never);
+  // publish-content.ts imports the writer through the package's public `./widgets` entry.
+  const importWidgetInstance = vi.spyOn(publicWidgets, "importWidgetInstance").mockResolvedValue({ instance: { version: 1 } } as never);
   try {
     const forms = { findBySlug: async () => ({ id: "destination-form" }) };
     const ports = { entries: { findAnyById: async () => null }, forms } as never;
