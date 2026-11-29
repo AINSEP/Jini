@@ -39,6 +39,11 @@ it("returns a versioned cover URL only when the media and public transform are a
   });
   expect(featuredImageView({ ctx: { ...ctx, mediaTransformVersions: new Map([["private", 7]]) }, post })).toBeNull();
   expect(featuredImageView({ ctx: { ...ctx, mediaAssetMetadata: new Map() }, post })).toBeNull();
+  // Metadata without a recorded hash still resolves, just without the cache-busting `?v=` suffix.
+  const unhashed = { slug: "ridge-view", width: 720, height: 480, contentType: "image/webp", cssClass: null, htmlAttributes: null };
+  expect(featuredImageView({ ctx: { ...ctx, mediaAssetMetadata: new Map([["cover7", unhashed]]) }, post })).toEqual({
+    url: "/m/ridge-view/public.v7/image.jpg", alt: "Rain & sun", width: 720, height: 480,
+  });
 });
 
 it("publishes the selected product price ID alongside its independently formatted current and comparison prices", () => {
