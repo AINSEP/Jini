@@ -94,3 +94,9 @@ it('uses the error name and message when there is no stack and prints BigInt fie
   Object.defineProperty(error, 'bytes', { value: 9007199254740993n });
   expect(formatErrorForLog({ error })).toBe('TypeError: invalid byte count\n{"bytes":"9007199254740993"}');
 });
+
+describe('formatErrorForLog when JSON has no representation', () => {
+  it('falls back to the string form of a thrown object whose toJSON yields undefined', () => {
+    expect(formatErrorForLog({ error: { toJSON: () => undefined } })).toBe('[object Object]');
+  });
+});
