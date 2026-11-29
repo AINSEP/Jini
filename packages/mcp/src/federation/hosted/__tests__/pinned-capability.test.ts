@@ -236,3 +236,16 @@ test.each([null, 'http://127.0.0.1:4100/mcp', false])('invalid handoff input %j 
   expect(runtime.accept(cap)).toBe(true);
   expect(runtime.endpointUrl({})).toBe(cap.url);
 });
+
+test("startCapabilityDelivery cancels an answered response body instead of reading it", async () => {
+  let listener: ((c: PinnedCapability) => void | Promise<void>) | undefined;
+  const cancelled = vi.fn();
+  const body = new ReadableStream({ cancel: reason => { cancelled(reason); } });
+  startCapabilityDelivery({ endpoint: new URL("http://127.0.0.1:9/h"), handoffToken: "h".repeat(64), onUnavailable: () => {},
+    fetch: (async () => new Response(body, { status: 200 })) as unknown as typeof fetch,
+    host: Promise.resolve({ subscribe: ({ listener: l }) => { listener = l; return () => {}; } }) });
+  await vi.waitFor(() => expect(listener).toBeDefined());
+  await expect(listener!(cap)).resolves.toBeUndefined();
+  expect(cancelled).toHaveBeenCalledOnce();
+  expect(body.locked).toBe(false);
+});
