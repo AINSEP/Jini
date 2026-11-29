@@ -132,3 +132,12 @@ it("reports undeclared and rest reads in an environment destructuring assignment
   ]);
   expect(rules('export function forward() { let env; env = process.env; return env; }', { envRoot: true })).toEqual([]);
 });
+
+it("reads a string-literal computed key in a binding pattern as that name, and only a non-literal one as computed", () => {
+  const source = "export function read(name: string) {\n  const { ['PORT']: port,\n    ['REGION']: zone,\n    [name]: other } = process.env;\n  return { port, zone, other };\n}";
+  const findings = scan(source, { envRoot: true, declaredEnvNames: new Set(['PORT']) });
+  expect(findings.map(({ rule, line, reason }) => ({ rule, line, reason }))).toEqual([
+    { rule: 'HW13-env-undeclared-entry', line: 3, reason: 'This process entry reads an environment name that is not declared for it; declare the name for this entry or take the value from the host.' },
+    { rule: 'HW13-env-undeclared-entry', line: 4, reason: 'This process entry reads the environment with a computed key or an unbounded rest; read declared names, and use readDeclaredEnvKey for a computed key.' },
+  ]);
+});
