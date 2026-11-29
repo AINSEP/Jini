@@ -30,6 +30,16 @@ describe('media-html diagnostics reach the injected report, never a console', ()
     expect(events).toEqual([{ code: 'raw-html-dropped', detail: '{"iframe":1}' }]);
   });
 
+  it('keeps an authored stylesheet byte for byte and drops one the stylesheet policy refuses', () => {
+    const events: MediaHtmlEvent[] = [];
+    const kept = '<style>.card::before { content: "\\2192"; color: red; }</style><p>ok</p>';
+    expect(sanitizePageHtml({ html: kept }, { report: event => events.push(event) })).toBe(kept);
+    expect(events).toEqual([]);
+    expect(sanitizePageHtml({ html: '<style>.x { background: url(javascript:alert(1)); }</style><p>ok</p>' }, { report: event => events.push(event) }))
+      .toBe('<p>ok</p>');
+    expect(events).toEqual([{ code: 'raw-html-dropped', detail: '{"style":1}' }]);
+  });
+
   it('a custom reportDrops replaces the event for drops', () => {
     const events: MediaHtmlEvent[] = [];
     const drops: Record<string, number>[] = [];
