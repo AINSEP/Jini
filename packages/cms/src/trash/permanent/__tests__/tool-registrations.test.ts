@@ -66,3 +66,22 @@ it("holds a fixed row through the card and does not execute after a confirmation
   })));
   expect(execute).not.toHaveBeenCalled();
 });
+
+it("refuses a whitespace-only target id before authorizing, preparing or opening a card", async () => {
+  const specs = createPermanentDeleteSpecs({ customCredentialIdSource: "read_key" });
+  const authorize = vi.fn<PermanentDeleteToolDeps["authorize"]>(async () => ({ allowed: true, reason: "grant" }));
+  const prepare = vi.fn<PermanentDeleteToolDeps["prepare"]>(async () => ({ details: [], execute: async () => ({ removed: true }) }));
+  const deps: PermanentDeleteToolDeps = {
+    workspaceId: "w", specs, catalog: createPermanentDeleteAgentToolCatalog({ specs }), prepare, authorize,
+    refuseUnexpectedKeys: () => {}, notConfirmedResult: () => ({ cancelled: true }),
+    approvalToolHandler: (contract) => async (ctx, executionOptions = {}) => {
+      const prepared = await contract.prepare({ ctx }, executionOptions);
+      return contract.run({ ctx, prepared, confirmer: { id: "owner", kind: "user" } }, executionOptions);
+    },
+  };
+  const tool = buildPermanentDeleteRegistrations(deps, { surfaceExchanges: {} as never }).find(item => item.descriptor.id === "comments_purge_comment")!;
+  await expect(tool.handler({ ...ctx, input: { commentId: " \t " } }))
+    .rejects.toThrow("comments_purge_comment: 'commentId' must be a non-empty id.");
+  expect(authorize).not.toHaveBeenCalled();
+  expect(prepare).not.toHaveBeenCalled();
+});
