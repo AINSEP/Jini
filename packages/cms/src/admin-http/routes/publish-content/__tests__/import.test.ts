@@ -175,3 +175,11 @@ it("passes an already-worded route refusal through import without reclassifying 
   });
   await expect(plan({ bundleId: "b1" }, deps)).rejects.toBe(failure);
 });
+
+it("fails closed without an authenticated principal before planning", async () => {
+  const { deps, calls } = planDeps();
+  const parsed = importPlanRoute.parse(raw({ bundleId: "b1" }));
+  if (!parsed.ok) throw new Error("parse refused");
+  await expect(importPlanRoute.handle({ input: parsed.value, deps, context: undefined })).rejects.toThrow("publish-content admin route has no authenticated principal");
+  expect(calls.filter((call) => call.startsWith("plan:"))).toEqual([]);
+});
