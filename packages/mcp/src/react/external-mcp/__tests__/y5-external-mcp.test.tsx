@@ -534,3 +534,33 @@ test("an unrelated edit round-trips empty and whitespace-bearing stdio arguments
     serverId: request.serverId, enabled: request.body.enabled, args: request.body.args,
   }))).toEqual([{ serverId: "saved", enabled: false, args: '"" "path with spaces" --quiet' }]);
 });
+
+test("a built-in row lists as built in, a non-conflict update failure keeps the row with the server's reason, and a stdio static add needs no header token", async () => {
+  const ports = controllerPorts();
+  ports.listExternalMcpServers.mockResolvedValue({ servers: [{ ...server, builtIn: true }] });
+  const credentialDraftError = vi.fn<ControllerDeps["credentialDraftError"]>(() => "Enter a token.");
+  const { result } = renderController({ ...controllerDeps(ports), credentialDraftError });
+  const port = result.current.dependencies.port;
+  const [item] = await port.fetchSources();
+  expect(item!.fields.builtIn).toBe("true");
+  ports.saveExternalMcpServer.mockRejectedValueOnce(new Error("disk full"));
+  let updated;
+  await act(async () => { updated = await port.updateSource("saved", { enabled: false }); });
+  expect(updated).toEqual({ ...item, statusMessage: "Error: disk full" });
+  ports.saveExternalMcpServer.mockResolvedValueOnce({ server: { ...server, serverId: "local", authMode: "static_env", version: 1 } });
+  await act(async () => { expect(await port.addSource({ fields: { id: "local", command: "local-server", authMode: "static_env" } })).toMatchObject({ ok: true }); });
+  expect(credentialDraftError).not.toHaveBeenCalled();
+  expect(ports.probeExternalMcpServer).not.toHaveBeenCalled();
+});
+
+test("updating a row this screen never listed saves the patch and, with no token in it, does not probe", async () => {
+  const ports = controllerPorts();
+  ports.saveExternalMcpServer.mockResolvedValue({ server: { ...server, serverId: "unlisted", transport: "streamable_http", command: "", url: "https://example.test/mcp", label: "Renamed", version: 2 } });
+  const { result } = renderController(controllerDeps(ports));
+  let updated;
+  await act(async () => { updated = await result.current.dependencies.port.updateSource("unlisted", { label: "Renamed" }); });
+  expect(updated).toMatchObject({ id: "unlisted", label: "Renamed", enabled: true, fields: { version: "2" } });
+  expect(ports.saveExternalMcpServer.mock.calls[0]?.[0]).toMatchObject({ serverId: "unlisted", body: { label: "Renamed", enabled: true } });
+  expect(ports.saveExternalMcpServer.mock.calls[0]?.[0].body).not.toHaveProperty("expectedVersion");
+  expect(ports.probeExternalMcpServer).not.toHaveBeenCalled();
+});
