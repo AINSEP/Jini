@@ -171,6 +171,6 @@ test("namespace reset lists the partition by scope, falling back to the caller's
   await reset({ namespace: "ws.only", scope: "workspace", workspaceId: "ws-other", authWorkspaceId: WS });
   await reset({ namespace: "ws.only", scope: "workspace" });
   await reset({ namespace: "ws.only", scope: "global", workspaceId: WS });
-  await assert.rejects(reset({ namespace: "host.policy", scope: "global", workspaceId: WS }),
+  await assert.rejects(refuseDedicatedSettingReset({ repo: f.repo, input: { namespace: "host.policy", scope: "global", workspaceId: WS }, writePolicies: f.writePolicies }),
     (error: unknown) => error instanceof ForbiddenError && error.message === "Use the host's dedicated path.");
 });
