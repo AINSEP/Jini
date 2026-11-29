@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createApplyConnectDefaults, recordAgentPluginAccessDeclined, type ApplyConnectDefaultsDeps } from '../apply-connect-defaults.js';
-import { previewAgentPluginEnableAccess } from '../enable-access.js';
+import { previewAgentPluginEnableAccess, validatedAgentPluginToolGrant } from '../enable-access.js';
 import { grantDeclaredToolsAtBoot, grantDeclaredToolsToSignedInRows } from '../grant-signed-in-defaults.js';
 import { endpoint, memoryRepo, projections, row, sealed } from './mcp-fixture.js';
 
@@ -132,4 +132,49 @@ it('an explicit enable cannot hide a grant failure after approval', async () => 
     { approvedEnable: { principalId: 'approver', accessKey: key } })).rejects.toThrow('Could not grant main: store read-only');
   expect(onConnected.mock.calls).toEqual([['main']]);
   expect(deps.warn.mock.calls).toEqual([]);
+});
+
+it('a declaration with no default allow list plans no grant and never reaches the store validator', () => {
+  const validateToolNames = vi.fn(projections.validateToolNames);
+  const classifyError = vi.fn(() => 'validation' as const);
+  const grant = validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { write: [] },
+    ports: { projections: { ...projections, validateToolNames }, classifyError }, messages });
+  expect(grant).toBeNull();
+  expect(validateToolNames.mock.calls).toEqual([]);
+  expect(classifyError.mock.calls).toEqual([]);
+});
+
+it('a store failure that is not a validation refusal propagates as-is, not as repair copy', () => {
+  const outage = new Error('store offline');
+  const classifyError = vi.fn(() => 'other' as const);
+  const call = () => validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { allow: ['read'], write: [] },
+    ports: { projections: { ...projections, validateToolNames: () => { throw outage; } }, classifyError }, messages });
+  expect(call).toThrow(outage);
+  expect(classifyError.mock.calls).toEqual([[{ error: outage }]]);
+});
+
+const { defaultTools: _declaredDefaults, ...declaredWithoutDefaults } = declared;
+it.each([
+  { label: 'no stored row for the connection', serverId: 'missing', resolves: false },
+  { label: 'a row no plugin provisioned', initial: row({ provisionedByPluginId: null }), resolves: false },
+  { label: 'a declaration with no default tools', servers: { main: declaredWithoutDefaults }, resolves: true },
+  { label: 'a declaration at another endpoint', servers: { main: { ...declared, url: 'https://other.example.test/mcp' } }, resolves: true },
+  { label: 'grants already matching the empty declaration', initial: row({ enabled: true }), servers: { main: { ...declared, defaultTools: { allow: [], write: [] } } }, resolves: true },
+])('a sign-in with $label writes nothing and never enables the plugin', async ({ serverId = 'main', initial, servers, resolves }) => {
+  const { deps, effects } = fixture(initial);
+  if (servers) deps.resolveServers.mockImplementation(async () => servers as unknown as { main: typeof declared });
+  await createApplyConnectDefaults(deps)(serverId);
+  expect(effects).toEqual([]);
+  expect(deps.enablePlugin.mock.calls).toEqual([]);
+  expect(deps.resolveServers.mock.calls).toEqual(resolves ? [[{ workspaceId: 'studio', pluginId: 'sync' }]] : []);
+  expect(deps.isPluginOffByOperator.mock.calls).toEqual([]);
+});
+
+it('a sign-in for a plugin the operator turned off completes without enabling or granting', async () => {
+  const { deps, effects } = fixture();
+  deps.isPluginOffByOperator.mockImplementation(async () => true);
+  await createApplyConnectDefaults(deps)('main');
+  expect(deps.isPluginOffByOperator.mock.calls).toEqual([['sync']]);
+  expect(effects).toEqual([]);
+  expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toEqual(row());
 });
