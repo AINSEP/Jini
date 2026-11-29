@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { ToolInputError } from '@jini-ai/core';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { expect, it, vi } from 'vitest';
 import type { StaticPublishFormDestinationPort } from '../adapter.js';
 import { inspectStaticPublish } from '../inspection.js';
@@ -83,4 +84,16 @@ it('returns the external receiver form verdict without sending form definitions 
     projectName: 'Studio', config: { target: 'host', bucket: 'studio' }, kit: f.kit, credential: { token: 'fixture-token-93481' },
   });
   expect(formDestination.prepare).not.toHaveBeenCalled();
+});
+
+it('builds its host kit from the observability port when no kit is injected, and without one when none is wired', async () => {
+  const f = publishFixture();
+  const preview = vi.fn(async () => ({ targetId: 'host', resourceName: 'studio', hostingChanges: [] }));
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: id => id === 'host' ? { ...f.target, module: { ...f.target.module, preview } } : undefined });
+  const createDeployHostKit = vi.fn(() => f.kit);
+  const observability = createNoopObservabilityPort({});
+  await inspectStaticPublish({ deps: { ...f.deps, createDeployHostKit, observability }, input: f.input });
+  await inspectStaticPublish({ deps: { ...f.deps, createDeployHostKit }, input: f.input });
+  expect(createDeployHostKit.mock.calls).toEqual([[{ observability }], [{}]]);
+  expect(preview).toHaveBeenCalledTimes(2);
 });
