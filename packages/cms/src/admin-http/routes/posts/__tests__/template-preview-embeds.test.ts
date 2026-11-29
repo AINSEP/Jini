@@ -63,6 +63,13 @@ describe("createTemplatePreviewEmbedsRoute", () => {
     expect(route.responseHeaders).toEqual({ "Cache-Control": "no-store" });
   });
 
+  it("parses a params object without :postId to the empty post id, passing the choice and body through", () => {
+    const route = createTemplatePreviewEmbedsRoute<Projection>({});
+    expect(route.parse({ params: { workspaceId: "ws" }, query: { templateChoice: "wide" }, body: { draft: true } })).toEqual({
+      ok: true, value: { postId: "", rawTemplateChoice: "wide", body: { draft: true } },
+    });
+  });
+
   it("template preview embed inspection checks content.read before rendering", async () => {
     const allowed = recording();
     const { deps, renders, projections } = fakeDeps();
