@@ -148,7 +148,6 @@ export function bindStartTurn<Scope, Signals, Message>(
   return async (input, options = {}) => {
     assertOpen(state);
     const scope = required.turn.snapshotScope({ scope: options.scope ?? null });
-    assertOpen(state);
     const plan = await preflight({ state, required, input, scope });
     assertOpen(state);
     const run = await beginRun({ state, contextRef: required.identity.contextRef, agentId: input.agentId, scope });
