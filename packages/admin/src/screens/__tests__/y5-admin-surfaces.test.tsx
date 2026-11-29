@@ -18,6 +18,7 @@ import { PluginRemoveConfirmDialog } from "../plugins/PluginRemoveConfirmDialog.
 import { PluginRow } from "../plugins/PluginRow.js";
 import { AddPluginPanel } from "../plugins/AddPluginPanel.js";
 import { InstalledTabIcon, DownloadedTabIcon, MarketplaceTabIcon, PluginTrashIcon } from "../plugins/plugins-visuals.js";
+import { renderWithAdminKit } from "../../react/__tests__/render-with-admin-kit.js";
 
 afterEach(cleanup);
 
@@ -282,7 +283,7 @@ test("plugin Add falls back to Installed when folder installation is unavailable
   const rules = createPluginRules({ productName: "Host", translate: ({ key }) => key,
     describeApiError: ({ fallback }) => fallback, isApiError: (_error): _error is Error => false,
     isProviderSettingRequired: () => false });
-  render(<Plugins tabId="add" hooks={{ usePluginsHook: () => controller, useAdminLocale: () => "en",
+  renderWithAdminKit(<Plugins tabId="add" hooks={{ usePluginsHook: () => controller, useAdminLocale: () => "en",
     useWiredPluginPackageFiles: () => { throw new Error("no inspector"); },
     useWiredPluginProviderSettings: () => { throw new Error("no settings"); }, useProviderSettingsFocus: () => {} }}
     kit={{ TabBar, Toast: () => null, PluginProviderSettingsDialog: () => null, PluginRulesProvider, PluginPackageFilesModal,

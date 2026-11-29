@@ -235,7 +235,11 @@ test("the live tab preserves combined search counts and disables custom Save unt
       removeDialogTitle: vi.fn(), removeDialogBody: vi.fn(),
     },
   };
-  const { rerender } = render(<AccessTokensTab {...bindings} showCopyKeysEntry={false} />);
+  const { AdminKitProvider } = await import("../../../react/kit.js");
+  const { fakeAdminKit } = await import("../../../react/testing-kit.js");
+  const kit = fakeAdminKit();
+  const wrapper = ({ children }: { children: import("react").ReactNode }) => <AdminKitProvider kit={kit}>{children}</AdminKitProvider>;
+  const { rerender } = render(<AccessTokensTab {...bindings} showCopyKeysEntry={false} />, { wrapper });
   expect(screen.getByText("2 of 5 tokens")).toBeTruthy();
   expect(screen.getByRole("searchbox").getAttribute("autocomplete")).toBe("off");
   expect(screen.getByLabelText("Access token").getAttribute("autocomplete")).toBe("new-password");
