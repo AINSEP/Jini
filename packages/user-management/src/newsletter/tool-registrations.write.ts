@@ -77,7 +77,8 @@ export async function resendPendingSubscriptionConfirmation(
       });
     }
   } catch (error) {
-    const errorDiagnostic = describeErrorForLog({ err: error });
+    let errorDiagnostic = "[diagnostic unavailable]";
+    try { errorDiagnostic = describeErrorForLog({ err: error }); } catch { /* Keep the original failure path if diagnostics fail. */ }
     // A contact-specific failure must not turn this acknowledgement into an enumeration oracle.
     // Keep diagnostics free of addresses, tokens and provider endpoints.
     console.error("[newsletter] confirmation request could not be processed; inspect mail configuration", errorDiagnostic);
