@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveAgUiMessages, resolveAgUiRunInput, type AgUiRunBody } from '../run-input.js';
+import { projectAgUiLaunchFields, readAgUiLaunchFields, resolveAgUiMessages, resolveAgUiRunInput, type AgUiRunBody } from '../run-input.js';
 
 function ids() {
   let n = 0;
@@ -56,4 +56,22 @@ describe('resolveAgUiRunInput', () => {
       expect(parse({ messages: [user('hi')], forwardedProps: bad })).toMatchObject({ agentId: undefined, secretRedacted: false });
     }
   });
+});
+
+it('launch write and read share an allowlist without accepting authority', () => {
+  const refs = Array.from({ length: 32 }, (_, i) => String(i));
+  const wire = projectAgUiLaunchFields({ contextRef: {
+    attachmentIds: ['', 'x'.repeat(513), ...refs, '33rd'], pluginRefIds: ['x'.repeat(512), false],
+    model: 'm'.repeat(200), reasoning: 'r'.repeat(201), pageContext: { path: '/allowed' },
+    folders: ['folder'], agentPluginState: { plugin: true }, principal: 'other', recovery: 'force', prompt: 'override',
+  } });
+  expect(Object.keys(wire).sort()).toEqual(['agentPluginState', 'attachmentIds', 'folders', 'model', 'pageContext', 'pluginRefIds', 'reasoning']);
+  const readPageContext = ({ value }: { value: unknown }) => (value as { path?: unknown } | null)?.path === '/allowed' ? { path: '/allowed' } : undefined;
+  expect(readAgUiLaunchFields({ durable: { launch: { ...wire, owner: 'other' } }, readPageContext })).toEqual({
+    attachmentIds: refs, pluginRefIds: ['x'.repeat(512)], model: 'm'.repeat(200), pageContext: { path: '/allowed' },
+    folders: ['folder'], agentPluginState: { plugin: true },
+  });
+  expect(readAgUiLaunchFields({ durable: { launch: { pluginRefIds: 'not-array', model: 12, pageContext: null } }, readPageContext }))
+    .toStrictEqual({ pageContext: undefined, folders: undefined, agentPluginState: undefined });
+  expect(readAgUiLaunchFields({ durable: { launch: false }, readPageContext })).toStrictEqual({});
 });

@@ -73,7 +73,12 @@ test('hands an interrupt to the live consumer before finish and resumes on the s
   let id = 0;
   const order: string[] = [];
   const client = createAgUiRunClient({ ports: { endpoint: '/agent', runIdPrefix: 'ag-', customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext.' },
-    mintId: () => String(++id), onLiveEvent: ({ event }) => { expect(EventSchemas.parse(event)).toMatchObject({ outcome: { type: 'interrupt' } }); order.push('interrupt'); return true; },
+    mintId: () => String(++id), onLiveEvent: ({ event }) => {
+      if (event.type !== EventType.RUN_FINISHED || event.outcome?.type !== 'interrupt') return false;
+      expect(EventSchemas.parse(event)).toMatchObject({ outcome: { type: 'interrupt' } });
+      order.push('interrupt');
+      return true;
+    },
     createAgent: () => ({ abortController: new AbortController(), abortRun: () => {}, run: input => { inputs.push(input); return { subscribe: observer => { observers.push(observer); } }; } }) } });
   const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn(() => { order.push('done'); }) };
   const event = confirmationInterrupt({ threadId: 'thread', runId: 'ag-1', interrupt: { id: 'approval', reason: 'confirmation', toolCallId: 'tool', message: 'Allow action?' } });
@@ -89,6 +94,9 @@ test('hands an interrupt to the live consumer before finish and resumes on the s
   const continued = client.resumeAgUiRun({ input: { history: [], signal: new AbortController().signal }, handlers,
     threadId: 'thread', parentRunId: 'ag-1', resume: [{ interruptId: 'approval', status: 'resolved', payload: 'allow' }] });
   expect(inputs[1]).toMatchObject({ threadId: 'thread', runId: 'ag-2', parentRunId: 'ag-1', resume: resume.resume });
+  observers[1]!.next({ type: EventType.RUN_STARTED, threadId: 'thread', runId: 'ag-2', parentRunId: 'ag-1' });
+  observers[1]!.next({ type: EventType.RUN_FINISHED, threadId: 'thread', runId: 'ag-2' });
   observers[1]!.complete();
-  await continued;
+  await expect(continued).resolves.toEqual({ runId: 'ag-2' });
+  expect(handlers.onError).not.toHaveBeenCalled();
 });

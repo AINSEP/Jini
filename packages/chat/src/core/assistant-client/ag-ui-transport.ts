@@ -11,6 +11,7 @@ import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
  */
 import type { Message, RunAgentInput, RunStartedEvent } from "@ag-ui/core";
 import { EventType } from "@ag-ui/core";
+import { createAgUiApprovalRelay, type AgUiApprovalPoster, type AgUiApprovalRelayPorts } from "./ag-ui-approval-relay.js";
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from "../ag-ui/event-reduction.js";
 import type { AgUiToAgentTranslationState } from "../ag-ui/event-reduction.js";
 import type { AgUiEvent, CustomEventNames } from "../ag-ui/event-projection.js";
@@ -28,6 +29,8 @@ export interface AgUiClient {
  run(input: RunAgentInput): { subscribe(observer: { next: (event: unknown) => void; error: (error: unknown) => void; complete: () => void }): unknown };
 }
 export interface AgUiClientPorts {
+ /** Observe the request and raw, SDK-validated frame before durable delivery drops it. */
+ readonly observe?: (required: { threadId: string; event: unknown; input: RunAgentInput }, optional: Record<string, never>) => void;
  readonly onLiveEvent?: (required: { event: AgUiEvent }) => boolean;
  readonly endpoint: string; readonly runIdPrefix: string; readonly customEventNames: CustomEventNames;
  readonly mintId: (required: Record<string, never>, optional: Record<string, never>) => string;
@@ -104,7 +107,7 @@ interface AgUiRunTurn {
   readonly abort: () => void;
   readonly handlers: RunHandlers;
   readonly collected: AgentEvent[];
-  readonly agents: Map<string, AgUiClient>;
+  readonly turns: Map<string, AgUiRunTurn>;
   settled: boolean;
   readonly durable?: DurableTurn;
 }
@@ -185,7 +188,7 @@ function toRunAgentInput(
 /** Drops the segment's registry entry so `stopAgUiRun` cannot reach a dead agent; an accepted
  *  follower keeps its signal listeners until completion or detach. Safe to repeat. */
 function forgetRun({ turn }: { turn: AgUiRunTurn }, _optional: Record<string, never> = {}): void {
-  turn.agents.delete(turn.runId);
+  turn.turns.delete(turn.runId);
   if (turn.durable?.accepted) return;
   turn.signal.removeEventListener("abort", turn.abort);
   turn.durable?.cancelSignal?.removeEventListener("abort", turn.durable.requestStop);
@@ -286,59 +289,85 @@ function waitsForLaunchedRunStart({ turn, frame, runAgentInput }: { turn: AgUiRu
   return !!(launch?.messageId && launch.conversationId && !(frame.type === EventType.RUN_STARTED && frame.runId === runAgentInput.runId));
 }
 
-/**
- * Deliberately racing the Observable's first `next`/`error`/`complete` against this Promise rather than
- * awaiting it directly — `HttpAgent.run()` returns a cold Observable, never a Promise (module
- * doc). The subscription itself keeps running after this Promise settles, driving `handlers`
- * through to `settleRunOnce` in the background — matching `startByokRun`'s "resolves once STARTED, not
- * once finished" contract.
- */
+const INTERRUPTED = "The assistant stopped before replying. Send your message again.";
+
+interface SegmentSubscription {
+  turn: AgUiRunTurn;
+  runAgentInput: RunAgentInput;
+  state: AgUiToAgentTranslationState;
+  ports: AgUiClientPorts;
+  onRejected?: (() => void) | undefined;
+  onStarted?: ((runId: string) => void) | undefined;
+}
+
+function segmentAborted(turn: AgUiRunTurn): boolean {
+  return turn.signal.aborted || turn.agent.abortController.signal.aborted;
+}
+
+/** Subscribe once. The start promise and the later delivery transcript settle independently. */
 function subscribeRun(
-  { turn, runAgentInput, state, ports }: { turn: AgUiRunTurn; runAgentInput: RunAgentInput; state: AgUiToAgentTranslationState; ports: AgUiClientPorts },
+  { turn, runAgentInput, state, ports, onRejected, onStarted }: SegmentSubscription,
   _optional: Record<string, never> = {},
 ): Promise<{ runId: string }> {
   return new Promise<{ runId: string }>((resolve, reject) => {
-    let startSettled = false;
-    const finish = (error?: Error) => {
-      if (turn.settled) return;
-      if (!startSettled) {
-        turn.settled = true;
-        forgetRun({ turn });
-        reject(error ?? new DOMException("Run cancelled", "AbortError"));
-        return;
-      }
-      settleRunOnce({ turn, ...(error ? { error } : {}) });
+    let started = false;
+    const noteStart = (runId: string): void => {
+      started = true;
+      onStarted?.(runId);
+      resolve({ runId });
     };
-    turn.agent.run(runAgentInput).subscribe({
-      next: (event) => {
-        if (turn.settled) return;
-        const frame = event as AgUiEvent;
-        const step = durableStartEvent({ turn, event: frame, runAgentInput, ports });
-        if (step.accepted) {
-          startSettled = true;
-          resolve({ runId: step.accepted.runId });
-        }
-        if (step.drop) return;
-        if (frame.type === EventType.RUN_ERROR && frame.code !== "abort") { finish(new Error(frame.message || "AG-UI run failed")); return; }
-        if (!startSettled) {
-          if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
-          startSettled = true;
-          resolve({ runId: turn.runId });
-        }
-        handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
-      },
-      error: (error: unknown) => {
-        // Aborting BEFORE headers arrive rejects the underlying fetch() itself, surfacing here
-        // rather than through `handleAgUiEvent`'s `code: "abort"` check (module doc). After a
-        // durable acceptance a lost segment is not a failed run: the follower owns the outcome.
-        finish(turn.agent.abortController.signal.aborted || turn.durable?.accepted ? undefined : runStreamError({ error }));
-      },
-      complete: () => {
-        // An empty stream has no first notification to settle the start promise.
-        finish(turn.agent.abortController.signal.aborted || turn.durable?.accepted ? undefined : new Error("The assistant stopped before replying. Send your message again."));
-      },
-    });
+    const finish = (error?: Error): void => {
+      if (turn.settled) return;
+      if (started) { settleRunOnce({ turn, ...(error ? { error } : {}) }); return; }
+      turn.settled = true;
+      forgetRun({ turn });
+      onRejected?.();
+      reject(error ?? new DOMException("Run cancelled", "AbortError"));
+    };
+    const failed = (error: unknown): void => {
+      finish(segmentAborted(turn) || turn.durable?.accepted ? undefined : runStreamError({ error }));
+    };
+    try {
+      turn.agent.run(runAgentInput).subscribe({
+        next: (frame): void => receiveFrame({ turn, runAgentInput, state, ports, frame, started, noteStart, finish }),
+        error: failed,
+        complete: (): void => { finish(segmentAborted(turn) || turn.durable?.accepted ? undefined : new Error(INTERRUPTED)); },
+      });
+    } catch (error) { failed(error); }
   });
+}
+
+function streamFrameError(frame: AgUiEvent): Error | undefined {
+  if (frame.type !== EventType.RUN_ERROR || frame.code === "abort") return undefined;
+  return new Error(frame.message || "AG-UI run failed");
+}
+
+function observeFrame(
+  { turn, event, runAgentInput, ports }: { turn: AgUiRunTurn; event: AgUiEvent; runAgentInput: RunAgentInput; ports: AgUiClientPorts },
+): ReturnType<typeof durableStartEvent> {
+  ports.observe?.({ threadId: runAgentInput.threadId, event, input: runAgentInput }, {});
+  return durableStartEvent({ turn, event, runAgentInput, ports });
+}
+
+function receiveFrame(
+  { turn, runAgentInput, state, ports, frame: raw, started, noteStart, finish }: SegmentSubscription & {
+    frame: unknown; started: boolean; noteStart: (id: string) => void; finish: (error?: Error) => void;
+  },
+): void {
+  if (turn.settled) return;
+  const frame = raw as AgUiEvent;
+  if (turn.signal.aborted && frame.type !== EventType.RUN_STARTED) { finish(); return; }
+  const step = observeFrame({ turn, event: frame, runAgentInput, ports });
+  if (step.accepted) noteStart(step.accepted.runId);
+  if (step.drop) return;
+  if (segmentAborted(turn)) { finish(); return; }
+  const error = streamFrameError(frame);
+  if (error) { finish(error); return; }
+  if (!started) {
+    if (waitsForLaunchedRunStart({ turn, frame, runAgentInput })) return;
+    noteStart(turn.runId);
+  }
+  handleAgUiEvent({ event: frame, onLiveEvent: ports.onLiveEvent, ctx: { collected: turn.collected, handlers: turn.handlers, state, finish } });
 }
 
 function runStreamError({ error }: { error: unknown }, _optional: Record<string, never> = {}): Error {
@@ -346,27 +375,36 @@ function runStreamError({ error }: { error: unknown }, _optional: Record<string,
   return new Error(`The agent run stream stopped with an error (${status}${describeErrorForLog({ err: error })}); send the message again.`, { cause: error });
 }
 
-/**
- * The AG-UI canary run path (ADR-059) — drives a real `@ag-ui/client` `HttpAgent` against
- * `assistant-ag-ui.ts`'s route, same one-turn-per-call shape as `startByokRun`. `credentials:
- * "same-origin"` is explicit even though modern `fetch()` already defaults to it for same-origin
- * requests, matching this transport's other paths' explicitness about the session cookie.
- */
+type ResumeRequest = Pick<Parameters<AgUiRunClient["resumeAgUiRun"]>[0], "threadId" | "parentRunId" | "resume">;
+type SegmentHook = (required: { wire: RunAgentInput; input: StartRunInput; handlers: RunHandlers }) =>
+  { handlers: RunHandlers; reject?: () => void; started?: (runId: string) => void };
+
 async function startRun(
-  { ports, agents, input, handlers, resume, durable: start, acceptedRuns }: { ports: AgUiClientPorts; agents: Map<string, AgUiClient>; input: StartRunInput; handlers: RunHandlers; resume?: { threadId: string; parentRunId: string; resume: NonNullable<RunAgentInput["resume"]> }; durable?: AgUiDurableStart | undefined; acceptedRuns: Map<string, AcceptedEntry> },
-  _optional: Record<string, never> = {},
+  { ports, turns, input, handlers, resume, durable: start, acceptedRuns }: {
+    ports: AgUiClientPorts; turns: Map<string, AgUiRunTurn>; input: StartRunInput; handlers: RunHandlers;
+    resume?: ResumeRequest; durable?: AgUiDurableStart | undefined; acceptedRuns: Map<string, AcceptedEntry>;
+  },
+  { prepare }: { prepare?: SegmentHook } = {},
 ): Promise<{ runId: string }> {
   const runId = `${ports.runIdPrefix}${ports.mintId({}, {})}`;
-  // The conversation-level id, stable across turns — a genuine AG-UI `threadId`, distinct from the
-  // per-turn `runId` minted fresh above. Falls back to minting one only for a conversation that has
-  // none yet (e.g. the very first turn).
   const threadId = resume?.threadId ?? input.conversationId ?? ports.mintId({}, {});
-
   const agent = ports.createAgent({ url: ports.endpoint, threadId }, {});
   if (input.signal.aborted) throw new DOMException("Run cancelled", "AbortError");
-  agents.set(runId, agent);
   const durable = ports.durableLocalCli && start ? durableTurn({ binding: ports.durableLocalCli, start, acceptedRuns, input }) : undefined;
-  const abort = () => {
+  const wire = requestBody({ input, runId, threadId, resume, durable });
+  const segment = prepare?.({ wire, input, handlers });
+  const turn = attachTurn({ turns, runId, agent, signal: input.signal, handlers: segment?.handlers ?? handlers, durable, acceptedRuns });
+  const state = createAgUiToAgentTranslationState({ customEventNames: ports.customEventNames }, {});
+  return subscribeRun({ turn, runAgentInput: wire, state, ports, onRejected: segment?.reject, onStarted: segment?.started });
+}
+
+function attachTurn(
+  { turns, runId, agent, signal, handlers, durable, acceptedRuns }: {
+    turns: Map<string, AgUiRunTurn>; runId: string; agent: AgUiClient; signal: AbortSignal; handlers: RunHandlers;
+    durable: DurableTurn | undefined; acceptedRuns: Map<string, AcceptedEntry>;
+  },
+): AgUiRunTurn {
+  const abort = (): void => {
     agent.abortRun();
     if (!durable?.accepted) return;
     const entry = durable.accepted;
@@ -374,10 +412,12 @@ async function startRun(
     if (entry.cancel) void entry.cancel.finally(() => acceptedRuns.delete(entry.accepted.runId)).catch(() => undefined);
     else acceptedRuns.delete(entry.accepted.runId);
   };
-  input.signal.addEventListener("abort", abort, { once: true });
-  const turn: AgUiRunTurn = { runId, agent, signal: input.signal, abort, handlers, collected: [], agents, settled: false, ...(durable ? { durable } : {}) };
-  const state = createAgUiToAgentTranslationState({ customEventNames: ports.customEventNames }, {});
-  return subscribeRun({ turn, runAgentInput: requestBody({ input, runId, threadId, resume, durable }), state, ports });
+  signal.addEventListener("abort", abort, { once: true });
+  const turn: AgUiRunTurn = { runId, agent, signal, abort, handlers,
+    collected: [], turns, settled: false, ...(durable ? { durable } : {}) };
+  turns.set(runId, turn);
+  if (durable) listenForDurableStop(durable);
+  return turn;
 }
 
 /** The wire request: the delivery segment's own body, projected by the durable binding when present. */
@@ -396,9 +436,13 @@ function durableTurn(
   _optional: Record<string, never> = {},
 ): DurableTurn {
   const durable: DurableTurn = { binding, start, acceptedRuns, input, cancelSignal: input.cancelSignal, stopRequested: false, requestStop: () => requestDurableStop({ durable }) };
-  if (input.cancelSignal?.aborted) durable.requestStop();
-  else input.cancelSignal?.addEventListener("abort", durable.requestStop, { once: true });
   return durable;
+}
+
+function listenForDurableStop(durable: DurableTurn): void {
+  const { cancelSignal, requestStop } = durable;
+  if (cancelSignal?.aborted) requestStop();
+  else cancelSignal?.addEventListener("abort", requestStop, { once: true });
 }
 
 /** No server-side run record exists on this path (module doc) — a reload has already discarded the
@@ -414,34 +458,113 @@ async function fetchAgUiRunStatus(_required: Record<string, never>, _optional: R
 }
 
 /** Bind the official client without adding its dependency to every chat consumer. */
-export function createAgUiRunClient({ ports }: { ports: AgUiClientPorts }, _options: Record<string, never> = {}): AgUiRunClient {
-  /** In-flight AG-UI turns' driving `HttpAgent`, keyed by the client-minted runId — the ONLY way
-   *  `stopAgUiRun` can cancel a turn: like BYOK, there is no server-side run record on THIS
-   *  path to `POST .../cancel` against. Storing the agent (not a bare `AbortController`) lets
-   *  `stopAgUiRun` call its own `abortRun()`, which both aborts the fetch AND (per the package's own
-   *  convention) surfaces a clean `RUN_ERROR{code:"abort"}` through the normal event path rather than
-   *  a raw network error. */
-  const agents = new Map<string, AgUiClient>();
-  /** Canonical runs accepted through the durable binding, keyed by the canonical ID ChatTransport holds. */
+export function createAgUiRunClient(
+  { ports }: { ports: AgUiClientPorts }, _optional: Record<string, never> = {},
+): AgUiRunClient {
+  return runClient({ ports });
+}
+
+function runClient(
+  { ports }: { ports: AgUiClientPorts },
+  { prepareStart, prepareResume }: { prepareStart?: SegmentHook; prepareResume?: SegmentHook } = {},
+): AgUiRunClient {
+  const turns = new Map<string, AgUiRunTurn>();
   const acceptedRuns = new Map<string, AcceptedEntry>();
   const binding = ports.durableLocalCli;
   return {
     ...(binding ? { durableLocalCli: true } : {}),
-    isAcceptedAgUiRun: ({ runId }: { runId: string }, _optional: Record<string, never> = {}) => acceptedRuns.has(runId),
-    isAgUiRunId: ({ runId }: { runId: string }, _optional: Record<string, never> = {}) => runId.startsWith(ports.runIdPrefix),
-    handleAgUiEvent: ({ event, ctx }, _optional: Record<string, never> = {}) => handleAgUiEvent({ event, ctx, onLiveEvent: ports.onLiveEvent }),
-    startAgUiRun: ({ input, handlers, durable }: { input: StartRunInput; handlers: RunHandlers; durable?: AgUiDurableStart }, _optional: Record<string, never> = {}) => startRun({ ports, agents, input, handlers, durable, acceptedRuns }),
-    resumeAgUiRun: ({ input, handlers, threadId, parentRunId, resume }, _optional: Record<string, never> = {}) => startRun({ ports, agents, input, handlers, resume: { threadId, parentRunId, resume }, acceptedRuns }),
+    isAcceptedAgUiRun: ({ runId }): boolean => acceptedRuns.has(runId),
+    isAgUiRunId: ({ runId }): boolean => runId.startsWith(ports.runIdPrefix),
+    handleAgUiEvent: ({ event, ctx }): void => handleAgUiEvent({ event, ctx, onLiveEvent: ports.onLiveEvent }),
+    startAgUiRun: ({ input, handlers, durable }): Promise<{ runId: string }> =>
+      startRun({ ports, turns, input, handlers, durable, acceptedRuns }, prepareStart ? { prepare: prepareStart } : {}),
+    resumeAgUiRun: ({ input, handlers, threadId, parentRunId, resume }): Promise<{ runId: string }> =>
+      startRun({ ports, turns, input, handlers, resume: { threadId, parentRunId, resume }, acceptedRuns }, prepareResume ? { prepare: prepareResume } : {}),
     reattachAgUiRun,
     fetchAgUiRunStatus,
-    /** An AG-UI run's only cancellation handle is the `HttpAgent` {@link startRun} registered for
-     *  this exact id — same shape as BYOK's `stopRun` branch. */
-    stopAgUiRun: async ({ runId }: { runId: string }, _optional: Record<string, never> = {}) => {
-      // An accepted canonical run is stopped by cancelling it, not by dropping its delivery segment.
-      const entry = acceptedRuns.get(runId);
-      if (entry && binding) return cancelAcceptedOnce({ entry, binding });
-      agents.get(runId)?.abortRun();
-      return undefined;
+    async stopAgUiRun({ runId }, _optional = {}): Promise<void> {
+      const accepted = acceptedRuns.get(runId);
+      if (accepted && binding) return cancelAcceptedOnce({ entry: accepted, binding });
+      const turn = turns.get(runId);
+      if (turn?.durable) {
+        if (turn.durable.accepted) return cancelAcceptedOnce({ entry: turn.durable.accepted, binding: turn.durable.binding });
+        turn.durable.requestStop();
+        return turn.durable.pendingCancel;
+      }
+      turn?.agent.abortRun();
     },
   };
+}
+
+type ApprovalCopy = AgUiApprovalRelayPorts["copy"] & { noReply: string };
+
+/** Report one error and supply the host's empty-transcript copy only after a started run. */
+export function guardTerminalOutcome(
+  { handlers, intentionalStop, copy }: { handlers: RunHandlers; intentionalStop: () => boolean; copy: { noReply: string } },
+  _optional: Record<string, never> = {},
+): RunHandlers {
+  let errored = false;
+  let sawEvent = false;
+  let finished = false;
+  const report = (error: Error): void => {
+    if (errored || finished || intentionalStop()) return;
+    errored = true;
+    handlers.onError(error);
+  };
+  return {
+    ...handlers,
+    onEvent(event): void {
+      if (finished) return;
+      sawEvent = true;
+      handlers.onEvent(event);
+    },
+    onError: report,
+    onDone(final): void {
+      if (finished) return;
+      if (!errored && !sawEvent && final.length === 0) report(new Error(copy.noReply));
+      finished = true;
+      handlers.onDone(final);
+    },
+  };
+}
+
+/** Bind the neutral run client and live confirmation relay to host ports and public copy. */
+export function createAgUiApprovalRunClient(
+  { ports, copy }: { ports: AgUiClientPorts; copy: ApprovalCopy }, _optional: Record<string, never> = {},
+): AgUiRunClient & { approvals: AgUiApprovalPoster } {
+  const approvals = createAgUiApprovalRelay({ ports: {
+    copy,
+    resume: (required, optional) => client.resumeAgUiRun(required, optional),
+    isAccepted: (required) => client.isAcceptedAgUiRun?.(required, {}) ?? false,
+  } });
+  const client = runClient({ ports: { ...ports, observe: (required, optional) => {
+    approvals.observe(required, {});
+    ports.observe?.(required, optional);
+  } } }, {
+    prepareStart: ({ wire, input, handlers }) => {
+      let stopped = false;
+      const guarded = guardTerminalOutcome({ handlers, copy,
+        intentionalStop: () => stopped || input.signal.aborted || Boolean(input.cancelSignal?.aborted) });
+      const relayed = approvals.beginTurn({ threadId: wire.threadId, signal: input.signal, handlers: guarded }, {
+        segmentRunId: wire.runId, onStop: () => { stopped = true; },
+        ...(input.cancelSignal ? { cancelSignal: input.cancelSignal } : {}),
+        stopResume: runId => { void client.stopAgUiRun({ runId }).catch(() => undefined); },
+      });
+      return {
+        handlers: relayed,
+        started: runId => approvals.confirmStart({ segmentRunId: wire.runId, runId }),
+        reject: () => approvals.discard({ runId: wire.runId }),
+      };
+    },
+    prepareResume: ({ wire, handlers }) => {
+      approvals.bindResume({ input: wire });
+      return { handlers };
+    },
+  });
+  return { ...client, approvals, async stopAgUiRun(required, optional = {}): Promise<void> {
+    const resumeRunId = approvals.release(required, {});
+    const main = client.stopAgUiRun(required, optional);
+    if (!resumeRunId || resumeRunId === required.runId) return main;
+    await Promise.all([main, client.stopAgUiRun({ runId: resumeRunId }, optional)]);
+  } };
 }

@@ -4,11 +4,11 @@
   "symbols": {
    "AgentCleanupFailureContext": "interface:9def093f26",
    "AgentCleanupFailurePhase": "type:9768210673",
-   "AgentExecutor": "interface:48f746fa4e",
+   "AgentExecutor": "interface:bc8e1d1969",
    "AgentExecutorCompatibility": "type:d7e6572140",
    "AgentExecutorError": "class:002c14c504",
    "AgentExecutorErrorCode": "type:5b986c1879",
-   "AgentExecutorRunInput": "interface:88dee88b96",
+   "AgentExecutorRunInput": "interface:15af4cc078",
    "AgentExecutorToken": "variable:7eb22f24b3",
    "AgentRuntimeEventTranslation": "type:cf1251b451",
    "AiTracingOptions": "interface:15e54105db",
@@ -43,6 +43,7 @@
    "DEFAULT_SLOW_RUN_THRESHOLD_MS": "variable:2e83772216",
    "DEFAULT_TERMINAL_EVENT_RETENTION_MS": "variable:3e556096cd",
    "DEFAULT_TERMINAL_RETENTION_MS": "variable:6f85bcbb97",
+   "DaemonRunServices": "interface:2588ffc1ea",
    "DefaultRunStartHandler": "type:855b01360f",
    "DelegatedResultCorrelation": "interface:0c40d3b310",
    "DelegatedToolBridge": "interface:3690346eb6",
@@ -223,6 +224,7 @@
    "computeRuntimeContext": "function:dd7d3d46ae",
    "confirmChildSpawned": "function:ff5c682973",
    "createAgentExecutor": "function:1c535c6919",
+   "createDaemonRunServices": "function:c57c543d55",
    "createDefaultRunStartHandler": "function:f8a86258f1",
    "createDelegatedResultCorrelation": "function:53fc3c7fdf",
    "createDelegatedToolBridge": "function:b506851266",
@@ -360,6 +362,33 @@
    "ExclusiveRunLease": "interface:6ca3162397",
    "ExclusiveRunLeaseAcquisition": "type:8ac5230780",
    "createExclusiveRunLease": "function:180eae088b"
+  }
+ },
+ "./host": {
+  "types": "./dist/host/index.d.ts",
+  "symbols": {
+   "ApprovedAttachments": "type:d96e7718a1",
+   "AssistantBridgeAppPort": "interface:229a2c4bd2",
+   "AssistantHost": "interface:2a8d915c5f",
+   "AssistantHostError": "class:b58ac59313",
+   "AssistantHostRequired": "interface:c004a54d36",
+   "ConversationStorePort": "interface:24e2ff628b",
+   "ConversationSummary": "interface:568df3ff8f",
+   "ScopeLookup": "type:a671005458",
+   "TurnInput": "type:6a24942d02",
+   "TurnOptions": "type:3ba6b8d397",
+   "TurnPlan": "type:99147155c6",
+   "createAssistantHost": "function:08728549e3"
+  }
+ },
+ "./host/store/json": {
+  "types": "./dist/host/store/json.d.ts",
+  "symbols": {
+   "ConversationIdPort": "type:9ee02cec90",
+   "ConversationStorePort": "interface:24e2ff628b",
+   "ConversationSummary": "interface:568df3ff8f",
+   "JsonConversationFilePort": "type:59d5fdb7a2",
+   "createJsonConversationStore": "function:fa917d3172"
   }
  },
  "./http": {
@@ -654,7 +683,7 @@
    "daemonStatusRoutes": "function:e9e536f4ee",
    "defaultProbeEnv": "function:e9efa0c3cf",
    "delegatedToolExecuteRoute": "variable:91f05d1bec",
-   "delegatedToolRoutes": "function:5421b21ba7",
+   "delegatedToolRoutes": "function:b266dc74dc",
    "deliverA2uiAction": "function:f0a9c07307",
    "deliverSurfaceCallback": "function:e6258e7e9a",
    "denyAllDaemonDbPolicy": "variable:a19cf3ae4d",
@@ -823,6 +852,7 @@
   "types": "./dist/run-credentials.d.ts",
   "symbols": {
    "AccessDecision": "type:e08f86ff4f",
+   "BridgeAuthDecision": "type:a7f202fbab",
    "CredentialCryptoPort": "interface:cc0259b9b2",
    "RouteAccessPolicy": "interface:afc77c1ae5",
    "RunOwnerRegistry": "interface:4c06264bce",
@@ -831,6 +861,7 @@
    "RunScopedCredentials": "interface:3bdd0e479d",
    "adoptAndEnsureDaemonSecret": "function:b9b16213e7",
    "authorizeDaemonRequest": "function:b0f6fb0cef",
+   "authorizeRunBearer": "function:77629612c7",
    "authorizeRunOwnership": "function:8b590b1430",
    "createNodeCredentialCrypto": "function:22ed7cbb2b",
    "createRouteAccessPolicy": "function:2c578fef65",

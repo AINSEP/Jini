@@ -7,9 +7,12 @@
  * are injected, with official AG-UI types authoritative; auth, routes and encoder stay with the host.
  * The host emits RUN_STARTED and terminal RUN_FINISHED/RUN_ERROR outside this pure projection. */
 import { EventType, type AGUIEvent, type Interrupt } from '@ag-ui/core';
-import { InterruptSchema, RunAgentInputSchema } from '@ag-ui/core/schemas';
+import { InterruptSchema } from '@ag-ui/core/schemas';
 import { readSseFrames, readTerminalReason, translateRunFrame, type RunFrameCarry, type RunFrameOutcome, type RunNotices } from '../run-events/entry.js';
+import { confirmationInterrupt } from './resume.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+
+export { confirmationInterrupt, readConfirmationResume, createAgUiPauseStore } from './resume.js';
 
 export interface EventIdGenerator {
   next(args: { prefix: string; ordinal: number }): string;
@@ -175,31 +178,6 @@ export function closeAgUiRun({ state }: { state: AgUiTranslationState }): AgUiEv
   return closeOpenMessages(state);
 }
 
-/**
- * Hands Jini's `readSseFrames` the daemon response as a stream while this route keeps the reader.
- *
- * `readSseFrames` takes a stream and holds its only reader until the frames end. The route needs
- * its own handle on the daemon response too: the `res.on("close", ...)` hook cancels that reader so
- * a client that leaves stops the upstream read at once, not at the daemon's next frame. A
- * `ReadableStream` can only have one active reader at a time — a second `body.getReader()` throws
- * `TypeError: ReadableStream is locked` — so the route keeps the one reader and Jini pulls through
- * it. Cancelling the reader resolves the pending pull as done, which ends the frames the same way
- * a daemon close does.
- *
- * `id:` lines are ignored by the frame reader: this path has no reattach story to resume a cursor
- * for.
- */
-function streamFromReader({ reader }: { reader: ReadableStreamDefaultReader<Uint8Array> }, _optional = {}): ReadableStream<Uint8Array> {
-  return new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) controller.close();
-      else controller.enqueue(value);
-    },
-    cancel: (reason) => reader.cancel(reason),
-  });
-}
-
 interface AgUiFrameContext {
   reader: ReadableStreamDefaultReader<Uint8Array>;
   threadId: string;
@@ -216,44 +194,33 @@ function writeAllAgUiEvents({ write, events }: { write: (event: AgUiEvent) => vo
   for (const event of events) write(event);
 }
 
-/**
- * Writes one translated daemon frame as AG-UI events. Every daemon SSE frame's `data:` line is the
- * FULL `RunProtocolEventWire` envelope, not the inner payload; Jini's `translateRunFrame` unwraps
- * it, and a frame it cannot read yields no events instead of failing the run.
- *
- * A terminal frame (`error`, or `end`) first writes its own notices, then closes any open
- * message/reasoning segment, then the one terminal event: `RUN_ERROR` for an `error` frame and for
- * an `end` the daemon classified as failed, else `RUN_FINISHED` — with reason `cancelled` for an
- * `end` the daemon classified as canceled, else the frame's own reason (`stop` when it names none).
- *
- * The `RUN_ERROR` message is the host's `failureMessage` sentence, never the daemon's own text: that
- * text (an exit code, a transport error, a path) is not something a site owner can act on, and it
- * is likewise replaced by that sentence in the `status` event an `error` frame produces (its code is kept).
- *
- * @returns the run's final status once a terminal frame has closed it — the caller stops reading
- *   further frames and ends the response — else `null`.
- */
-function writeFrameOutcome(
-  { frame, outcome, ctx, failureMessage }: { frame: { data: string }; outcome: RunFrameOutcome; ctx: AgUiFrameContext; failureMessage: string },
-  _optional = {},
-): "succeeded" | "failed" | "canceled" | null {
-  writeFrameEvents({ outcome, ctx, failureMessage });
-  return writeFrameTerminal({ frame, outcome, ctx, failureMessage });
+type PauseOn = (required: { event: AgUiEvent; cursor: string | undefined }, optional: Record<string, never>) => Interrupt | undefined;
+type Frame = { event: string; data: string; cursor?: string | undefined };
+type DrainStatus = "succeeded" | "failed" | "canceled";
+
+function frameEvent({ event, daemonError, failureMessage }: {
+  event: AgentEvent; daemonError: boolean; failureMessage: string;
+}): AgentEvent {
+  if (!daemonError || event.kind !== "status") return event;
+  return { kind: "status", label: failureMessage, ...(event.code ? { code: event.code } : {}) };
 }
 
-/** Writes the frame's own translated events (its notices included), before any terminal mapping. */
+/** Offer each projected event to the host before writing it. A refused card is unchanged. */
 function writeFrameEvents(
-  { outcome, ctx, failureMessage }: { outcome: RunFrameOutcome; ctx: AgUiFrameContext; failureMessage: string },
-  _optional = {},
-): void {
-  // An `error` frame (error, no terminal) yields one status event labeled with the daemon's own
-  // message; the shared decoder keeps that for its other consumers, but the AG-UI wire carries the
-  // host sentence there too (the error code survives).
+  { frame, outcome, ctx, failureMessage, pauseOn }: {
+    frame: Frame; outcome: RunFrameOutcome; ctx: AgUiFrameContext; failureMessage: string; pauseOn: PauseOn | undefined;
+  },
+): Interrupt | undefined {
   const daemonError = Boolean(outcome.error) && !outcome.terminal;
-  for (const event of outcome.events) {
-    const wireEvent = daemonError && event.kind === "status" ? { kind: "status" as const, label: failureMessage, ...(event.code ? { code: event.code } : {}) } : event;
-    writeAllAgUiEvents({ write: ctx.write, events: translateAgentEventToAgUi({ event: wireEvent, state: ctx.state }) });
+  const projected = outcome.events.flatMap(event => translateAgentEventToAgUi({
+    event: frameEvent({ event, daemonError, failureMessage }), state: ctx.state,
+  }));
+  for (const event of projected) {
+    const interrupt = pauseOn?.({ event, cursor: frame.cursor }, {});
+    ctx.write(event);
+    if (interrupt) return interrupt;
   }
+  return undefined;
 }
 
 /** Maps a terminal frame to its closing events and the run's final status; `null` (and nothing
@@ -274,118 +241,49 @@ function writeFrameTerminal(
   return canceled ? "canceled" : "succeeded";
 }
 
-/** Drains one AG-UI run's daemon frames to completion, writing translated events directly to
- *  `ctx.res` and ending the response either on an explicit terminal frame, or as an
- *  interrupted failure when the stream closes without one or a read fails. Split out of `handleAgUiRun` so the try/catch and its loop don't add to that
- *  function's own branch count.
- *  @returns How the run ended, for its agent-run span: a terminal frame's own status (an `end` the
- *  daemon classified as failed or canceled is that, not `succeeded`); a close with no terminal
- *  frame is `failed` (no verdict arrived), like the `RUN_ERROR` it writes; a read error is `failed` with that error. */
+function handleFrame(
+  { frame, ctx, carry, failureMessage, pauseOn }: {
+    frame: Frame; ctx: AgUiFrameContext; carry: RunFrameCarry; failureMessage: string; pauseOn: PauseOn | undefined;
+  },
+): DrainStatus | null {
+  let marked: Interrupt | undefined;
+  const outcome = translateRunFrame({ kind: frame.event, raw: frame.data, notices: ctx.notices }, {
+    carry,
+    onAgentPayload: ({ pendingApproval }) => {
+      const marker = InterruptSchema.safeParse(pendingApproval);
+      // The validator's optional field types include explicit undefined, unlike Interrupt.
+      if (marker.success) marked = marker.data as Interrupt;
+    },
+  });
+  // The existing daemon marker is control-only. New host parks deliver the ordinary card first.
+  const interrupt = marked ?? writeFrameEvents({ frame, outcome, ctx, failureMessage, pauseOn });
+  if (!interrupt) return writeFrameTerminal({ frame, outcome, ctx, failureMessage });
+  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  ctx.write(confirmationInterrupt({ threadId: ctx.threadId, runId: ctx.runId, interrupt }));
+  return "succeeded";
+}
+
+function writeInterrupted({ ctx, message }: { ctx: AgUiFrameContext; message: string }): void {
+  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  ctx.write({ type: EventType.RUN_ERROR, message });
+}
+
+/** Project daemon frames until a verdict, accepted pause, or interruption. Owns reader cleanup. */
 export async function drainRunFramesToAgUi(
   ctx: AgUiFrameContext,
-  { interruptionMessage = "The response was interrupted. Try again.", failureMessage = "The run failed. Try again." }:
-    { interruptionMessage?: string; failureMessage?: string } = {},
-): Promise<{ status: "succeeded" | "failed" | "canceled"; error?: unknown }> {
-  // One carry per daemon connection, so the later chunks of a split echo line are dropped too.
+  { interruptionMessage = "The response was interrupted. Try again.", failureMessage = "The run failed. Try again.", pauseOn }:
+    { interruptionMessage?: string; failureMessage?: string; pauseOn?: PauseOn } = {},
+): Promise<{ status: DrainStatus; error?: unknown }> {
   const carry: RunFrameCarry = {};
   try {
-    for await (const frame of readSseFrames({ body: streamFromReader({ reader: ctx.reader }) })) {
-      const outcome = translateRunFrame({ kind: frame.event, raw: frame.data, notices: ctx.notices }, { carry });
-      if (frame.event === 'agent' && outcome.events.length > 0) {
-        // AG-UI 1.0's validator output types optional fields as `T | undefined`, its generated
-        // `Interrupt` as absent-or-`T`; the parsed value never carries an explicit `undefined`.
-        const marker = InterruptSchema.safeParse(JSON.parse(frame.data).payload.pendingApproval);
-        if (marker.success) {
-          writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
-          ctx.write(confirmationInterrupt({ threadId: ctx.threadId, runId: ctx.runId, interrupt: marker.data as Interrupt }));
-          return { status: 'succeeded' };
-        }
-      }
-      const status = writeFrameOutcome({ frame, outcome, ctx, failureMessage });
-      if (status) {
-        return { status };
-      }
+    for await (const frame of readSseFrames({ reader: ctx.reader }, { includeCursor: true })) {
+      const status = handleFrame({ frame, ctx, carry, failureMessage, pauseOn });
+      if (status) return { status };
     }
-    // The daemon always ends a run with an `end` or `error` frame, so a stream that simply closes
-    // lost the verdict. Calling that "finished" would show a run that may have failed as a success.
-    writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
-    ctx.write({ type: EventType.RUN_ERROR, message: interruptionMessage });
-    return { status: "failed" };
   } catch (error) {
-    writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
-    ctx.write({ type: EventType.RUN_ERROR, message: interruptionMessage });
+    writeInterrupted({ ctx, message: interruptionMessage });
     return { status: "failed", error };
   }
-}
-
-export function confirmationInterrupt({ threadId, runId, interrupt }: {
-  threadId: string; runId: string; interrupt: Interrupt;
-}, _optional: Record<string, never> = {}): Extract<AgUiEvent, { type: EventType.RUN_FINISHED }> {
-  return { type: EventType.RUN_FINISHED, threadId, runId,
-    outcome: { type: 'interrupt', interrupts: [{ ...interrupt, reason: 'confirmation' }] } };
-}
-
-export function readConfirmationResume({ input, threadId, runId, interruptId }: {
-  input: unknown; threadId: string; runId: string; interruptId: string;
-}, _optional: Record<string, never> = {}): { decision: 'allow' | 'deny' } | undefined {
-  const entry = readOwnedResumeEntry({ input, threadId, runId, interruptId });
-  return entry ? decodeResumeDecision({ entry }) : undefined;
-}
-
-type ResumeEntry = NonNullable<ReturnType<typeof RunAgentInputSchema.parse>['resume']>[number];
-
-/** The one resume entry, only when the input continues the paused thread from the paused run and
- *  answers that run's interrupt; anything else (a foreign thread or parent, several answers) is not this pause's. */
-function readOwnedResumeEntry({ input, threadId, runId, interruptId }: {
-  input: unknown; threadId: string; runId: string; interruptId: string;
-}, _optional: Record<string, never> = {}): ResumeEntry | undefined {
-  const parsed = RunAgentInputSchema.safeParse(input);
-  if (!parsed.success) return undefined;
-  const value = parsed.data;
-  if (value.threadId !== threadId || value.parentRunId !== runId) return undefined;
-  if (value.resume?.length !== 1) return undefined;
-  const entry = value.resume[0]!;
-  return entry.interruptId === interruptId ? entry : undefined;
-}
-
-/** A cancelled or dismissed answer is a denial; an unrecognized payload decides nothing. */
-function decodeResumeDecision({ entry }: { entry: ResumeEntry }, _optional: Record<string, never> = {}): { decision: 'allow' | 'deny' } | undefined {
-  if (entry.status === 'cancelled') return { decision: 'deny' };
-  if (entry.payload === 'allow') return { decision: 'allow' };
-  if (entry.payload === 'deny' || entry.payload === 'dismissed') return { decision: 'deny' };
-  return undefined;
-}
-
-export function createAgUiPauseStore({ caps, nowMs }: {
-  caps: { global: number; perScope: number }; nowMs: () => number;
-}, _optional: Record<string, never> = {}) {
-  const records = new Map<string, {
-    owner: string; threadId: string; runId: string; interruptId: string;
-    state: unknown; scopeKey: string; abandonAtMs: number;
-  }>();
-  return {
-    park(entry: Parameters<typeof records.set>[1], _optional: Record<string, never> = {}): boolean {
-      const now = nowMs();
-      let scoped = 0;
-      for (const [id, record] of records) {
-        if (record.abandonAtMs <= now) records.delete(id);
-        else if (record.scopeKey === entry.scopeKey) scoped++;
-      }
-      if (entry.abandonAtMs <= now || records.has(entry.interruptId)) return false;
-      if (records.size >= caps.global || scoped >= caps.perScope) return false;
-      records.set(entry.interruptId, { ...entry });
-      return true;
-    },
-    claim({ owner, threadId, runId, interruptId }: { owner: string; threadId: string; runId: string; interruptId: string }, _optional: Record<string, never> = {}) {
-      const record = records.get(interruptId);
-      if (!record) return undefined;
-      if (record.abandonAtMs <= nowMs()) { records.delete(interruptId); return undefined; }
-      if (record.owner !== owner || record.threadId !== threadId || record.runId !== runId) return undefined;
-      records.delete(interruptId);
-      return record;
-    },
-    remove({ interruptId }: { interruptId: string }, _optional: Record<string, never> = {}): boolean {
-      return records.delete(interruptId);
-    },
-  };
+  writeInterrupted({ ctx, message: interruptionMessage });
+  return { status: "failed" };
 }

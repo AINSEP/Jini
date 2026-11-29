@@ -1,6 +1,7 @@
 import type { RunAgentInput } from "@ag-ui/core";
+import { createAgUiApprovalRunClient, type AgUiClient, type AgUiDurableLocalCliBinding } from "../ag-ui-transport.js";
 import { describe, expect, it, vi } from "vitest";
-import { createAgUiApprovalRelay, routeApprovalToolCall } from "../ag-ui-approval-relay.js";
+import { createAgUiApprovalRelay, createAgUiResumeInput, routeApprovalToolCall } from "../ag-ui-approval-relay.js";
 
 describe("AG-UI parked approvals", () => {
   it("resumes one parked exchange once with its original parent run", async () => {
@@ -12,7 +13,7 @@ describe("AG-UI parked approvals", () => {
     approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal,
       handlers: { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() } });
     approvals.observe({ threadId: "thread", input: { threadId: "thread", runId: "parent" } as RunAgentInput,
-      event: { type: "RUN_FINISHED", runId: "parent", outcome: { type: "interrupt",
+      event: { type: "RUN_FINISHED", threadId: "thread", runId: "parent", outcome: { type: "interrupt",
         interrupts: [{ id: "pause", reason: "confirmation", metadata: { exchangeId: "exchange" } }] } } });
     expect(await Promise.all([
       approvals.answer({ exchangeId: "exchange", allow: true }),
@@ -38,7 +39,7 @@ describe("AG-UI parked approvals", () => {
     approvals.observe({ threadId: "thread", input: { threadId: "thread", runId: "parent" } as RunAgentInput,
       event: { type: "RUN_STARTED", runId: "parent" } });
     approvals.observe({ threadId: "thread", input: { threadId: "thread", runId: "parent" } as RunAgentInput,
-      event: { type: "RUN_FINISHED", runId: "parent", outcome: { type: "interrupt",
+      event: { type: "RUN_FINISHED", threadId: "thread", runId: "parent", outcome: { type: "interrupt",
         interrupts: [{ id: "pause", reason: "confirmation", metadata: { exchangeId: "exchange" } }] } } });
     // An accepted (durable) turn's segment never reports onDone at an interrupt: ag-ui-transport's
     // settleRunOnce leaves the one onDone to the checkpoint follower, which fires at the run's real end.
@@ -72,8 +73,8 @@ describe("AG-UI parked approvals", () => {
 
   describe("delivery-only turns, refusals and stop", () => {
     const parentInput = { threadId: "thread", runId: "parent" } as RunAgentInput;
-    const interrupt = (exchangeId = "exchange") => ({ type: "RUN_FINISHED", runId: "parent", outcome: { type: "interrupt",
-      interrupts: [{ id: "other", reason: "input" }, { id: "pause", reason: "confirmation", metadata: { exchangeId } }] } });
+    const interrupt = (exchangeId = "exchange") => ({ type: "RUN_FINISHED", threadId: "thread", runId: "parent", outcome: { type: "interrupt",
+      interrupts: [{ id: "other", reason: "confirmation" }, { id: "pause", reason: "confirmation", metadata: { exchangeId } }] } });
     function relay(resume: (...args: never[]) => Promise<{ runId: string }>) {
       const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
       const approvals = createAgUiApprovalRelay({ ports: { resume: resume as never, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
@@ -141,8 +142,8 @@ describe("AG-UI parked approvals", () => {
 
     it("parks nothing for a finish without a confirmation interrupt, or for an unknown thread", async () => {
       const { approvals, segment, handlers } = relay(async () => ({ runId: "resumed" }));
-      approvals.observe({ threadId: "thread", input: parentInput, event: { type: "RUN_FINISHED", runId: "parent", outcome: { type: "interrupt", interrupts: "none" } } });
-      approvals.observe({ threadId: "thread", input: parentInput, event: { type: "RUN_FINISHED", runId: "parent", outcome: { type: "success" } } });
+      approvals.observe({ threadId: "thread", input: parentInput, event: { type: "RUN_FINISHED", threadId: "thread", runId: "parent", outcome: { type: "interrupt", interrupts: "none" } } });
+      approvals.observe({ threadId: "thread", input: parentInput, event: { type: "RUN_FINISHED", threadId: "thread", runId: "parent", outcome: { type: "success" } } });
       approvals.observe({ threadId: "elsewhere", input: parentInput, event: interrupt("foreign") });
       approvals.observe({ threadId: "thread", input: parentInput, event: null });
       expect(approvals.answersExchange({ exchangeId: "foreign" })).toBe(false);
@@ -205,7 +206,7 @@ describe("AG-UI parked approvals", () => {
       const approvals = createAgUiApprovalRelay({ ports: { resume: resume as never, isAccepted: ({ runId }) => runId === "canon", copy: { expired: "Expired", unsent: "Unsent" } } });
       approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal, handlers });
       approvals.observe({ threadId: "thread", input: parentInput, event: { type: "RUN_STARTED", runId: "canon" } });
-      approvals.observe({ threadId: "thread", input: parentInput, event: interrupt() });
+      approvals.observe({ threadId: "thread", input: parentInput, event: { ...interrupt(), runId: "canon" } });
       expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
       expect(resume).toHaveBeenCalledTimes(1);
       expect(handlers.onEvent).not.toHaveBeenCalled();
@@ -225,4 +226,113 @@ describe("AG-UI parked approvals", () => {
       expect(fallback).toHaveBeenCalledWith(noId);
     });
   });
+});
+
+const wireInterrupt = (runId: string, exchangeId = "exchange") => ({ type: "RUN_FINISHED", threadId: "thread", runId,
+  outcome: { type: "interrupt", interrupts: [{ id: "pause", reason: "confirmation", metadata: { exchangeId } }] } });
+
+function composed(durableLocalCli?: AgUiDurableLocalCliBinding) {
+  const inputs: RunAgentInput[] = [];
+  const observers: Parameters<ReturnType<AgUiClient["run"]>["subscribe"]>[0][] = [];
+  const aborts: ReturnType<typeof vi.fn>[] = [];
+  let id = 0;
+  const client = createAgUiApprovalRunClient({ ports: {
+    endpoint: "/wire", runIdPrefix: "ag-", customEventNames: { usage: "usage", status: "status", extensionPrefix: "ext." },
+    mintId: () => String(++id), ...(durableLocalCli ? { durableLocalCli } : {}),
+    createAgent: () => {
+      const controller = new AbortController();
+      const abortRun = vi.fn(() => controller.abort());
+      aborts.push(abortRun);
+      return { abortController: controller, abortRun,
+        run: input => { inputs.push(input); return { subscribe: observer => { observers.push(observer); } }; } };
+    },
+  }, copy: { noReply: "No reply", expired: "Expired", unsent: "Unsent" } });
+  const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() };
+  const input = { history: [], conversationId: "thread", signal: new AbortController().signal };
+  return { client, handlers, observers, inputs, input, aborts };
+}
+
+it("one answer wins across double click and Stop", async () => {
+  const { client, handlers, observers, inputs, input, aborts } = composed();
+  const started = client.startAgUiRun({ input, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  observers[0]!.next(wireInterrupt("ag-1"));
+  const clicked = client.approvals.answer({ exchangeId: "exchange", allow: true });
+  expect(client.approvals.answer({ exchangeId: "exchange", allow: false })).toBe(clicked);
+  expect(inputs[1]).toEqual({ threadId: "thread", runId: "ag-2", parentRunId: "ag-1", state: null,
+    messages: [], context: [], tools: [], forwardedProps: {}, resume: [{ interruptId: "pause", status: "resolved", payload: "allow" }] });
+  expect(createAgUiResumeInput({ threadId: "thread", runId: "ag-3", parentRunId: "ag-1", interruptId: "pause", decision: "cancelled" }))
+    .toStrictEqual({ threadId: "thread", runId: "ag-3", parentRunId: "ag-1", state: null, messages: [], context: [], tools: [],
+      resume: [{ interruptId: "pause", status: "cancelled" }] });
+  await client.stopAgUiRun({ runId: "ag-1" });
+  expect(aborts[1]).toHaveBeenCalledOnce();
+  observers[1]!.error(new Error("late failure"));
+  expect(await clicked).toBe(false);
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+  await expect(started).resolves.toEqual({ runId: "ag-1" });
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
+  expect(handlers.onError).not.toHaveBeenCalled();
+});
+
+it("failed or superseded turns cannot retain an answer right", async () => {
+  const { client, handlers, observers, input } = composed();
+  const first = client.startAgUiRun({ input, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  observers[0]!.next(wireInterrupt("ag-1"));
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(true);
+  const next = client.startAgUiRun({ input, handlers });
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+  observers[0]!.next(wireInterrupt("ag-1", "late"));
+  observers[1]!.error(new Error("pre-start failure"));
+  await expect(next).rejects.toThrow("pre-start failure");
+  await expect(first).resolves.toEqual({ runId: "ag-1" });
+  expect(client.approvals.answersExchange({ exchangeId: "late" })).toBe(false);
+  expect(await client.approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);
+  expect(handlers.onDone).not.toHaveBeenCalled();
+});
+
+it("durable observation still relays an interrupt before its frames are dropped", async () => {
+  let follow!: Parameters<AgUiDurableLocalCliBinding["followAcceptedRun"]>[0]["handlers"];
+  const { client, handlers, observers, input } = composed({
+    prepareRunInput: ({ wire }) => wire,
+    readAcceptedRun: ({ event }) => event.runId === "canonical" ? { runId: "canonical", messageId: "m", conversationId: "thread" } : undefined,
+    followAcceptedRun: ({ handlers: durable }) => { follow = durable; },
+    cancelAcceptedRun: async () => {}, cancelPendingRun: async () => {},
+  });
+  const started = client.startAgUiRun({ input, handlers, durable: {
+    launch: { contextRef: {}, messageId: "m", conversationId: "thread" }, bindRun: () => {},
+  } });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "unaccepted" });
+  observers[0]!.next(wireInterrupt("unaccepted", "unaccepted-exchange"));
+  expect(client.approvals.answersExchange({ exchangeId: "unaccepted-exchange" })).toBe(false);
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "canonical" });
+  observers[0]!.next({ type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "discard" });
+  observers[0]!.next(wireInterrupt("canonical"));
+  await expect(started).resolves.toEqual({ runId: "canonical" });
+  const answer = client.approvals.answer({ exchangeId: "exchange", allow: true });
+  observers[1]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-2", parentRunId: "canonical" });
+  observers[1]!.next({ type: "CUSTOM", name: "usage", value: { kind: "usage", inputTokens: 1 } });
+  observers[1]!.complete();
+  expect(await answer).toBe(true);
+  follow.onDone([{ kind: "usage", inputTokens: 1 }, { kind: "text", text: "saved" }, { kind: "usage", inputTokens: 6 }]);
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([{ kind: "text", text: "saved" }, { kind: "usage", inputTokens: 6 }]);
+  expect(handlers.onEvent).not.toHaveBeenCalled();
+  expect(handlers.onError).not.toHaveBeenCalled();
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+});
+
+it.each(["detach", "cancel"] as const)("a parked turn loses its answer right on %s", async (action) => {
+  const { client, handlers, observers, input } = composed();
+  const detach = new AbortController();
+  const cancel = new AbortController();
+  const started = client.startAgUiRun({ input: { ...input, signal: detach.signal, cancelSignal: cancel.signal }, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  observers[0]!.next(wireInterrupt("ag-1"));
+  await started;
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(true);
+  (action === "detach" ? detach : cancel).abort();
+  expect(await client.approvals.answer({ exchangeId: "exchange", allow: false })).toBe(false);
+  expect(observers).toHaveLength(1);
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
+  expect(handlers.onError).not.toHaveBeenCalled();
 });

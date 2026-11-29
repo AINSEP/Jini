@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as SqliteModule from '@jini-ai/daemon/store/event-log/sqlite';
+import { createAgentRuntimeBindings } from '@jini-ai/agent-runtime';
 
 import { createJiniKernelBase } from '../kernel-base.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
@@ -126,6 +127,53 @@ describe('createJiniKernelBase — one acquisition block, one cleanup path', () 
 
 /** Every durable fixture uses the external host's installed SQLite driver. */
 function openSqlite(file: string, settings: Database.Options = {}) { return new Database(file, settings); }
+
+it('executes a tool registered after the standalone kernel was constructed', async () => {
+  const base = await createJiniKernelBase({ osPorts: nodeOsPorts, storage: { kind: 'memory' } });
+  try {
+    const { run } = await base.lifecycle.start({ contextRef: 'chat' });
+    base.registry.register({
+      descriptor: { id: 'echo' }, policy: { authorize: () => 'allow' },
+      handler: async ({ input }) => ({ echoed: input }),
+    });
+    await expect(base.toolExecutor.execute({ principal: { id: 'owner' }, run, toolId: 'echo', input: 'hello' }))
+      .resolves.toMatchObject({ status: 'completed', output: { echoed: 'hello' } });
+    await base.lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+  } finally {
+    await base.close();
+  }
+});
+
+it('closes the acquired runtime and all three SQLite handles without masking executor construction failure', async () => {
+  const handles: Database.Database[] = [];
+  const bootError = new Error('executor could not read host environment names');
+  const dispose = vi.fn(async (_required: Record<string, never>) => {});
+  try {
+    await expect(createJiniKernelBase({
+      osPorts: nodeOsPorts,
+      storage: { kind: 'sqlite', dataDir: makeTempDataDir(), open: (file, settings) => {
+        const db = openSqlite(file, settings);
+        handles.push(db);
+        if (handles.length === 3) {
+          const close = db.close.bind(db);
+          vi.spyOn(db, 'close').mockImplementationOnce(() => { close(); throw new Error('connection cleanup failure'); });
+        }
+        return db;
+      } },
+      agentExecutor: { bindAgentRuntime: ({ runtime }) => {
+        const realDispose = runtime.dispose;
+        dispose.mockImplementationOnce(async required => { await realDispose(required); throw new Error('runtime cleanup failure'); });
+        vi.spyOn(runtime, 'dispose').mockImplementation(dispose);
+        const bound = createAgentRuntimeBindings({ runtime });
+        return { ...bound, launch: { ...bound.launch, hostEnvNames: () => { throw bootError; } } };
+      } },
+    })).rejects.toBe(bootError);
+    expect(dispose).toHaveBeenCalledExactlyOnceWith({});
+    expect(handles.map(handle => handle.open)).toEqual([false, false, false]);
+  } finally {
+    for (const handle of handles) if (handle.open) handle.close();
+  }
+});
 
 it('a runtime disposal failure still closes every owned SQLite handle and retains the same close result', async () => {
   const dataDir = makeTempDataDir();

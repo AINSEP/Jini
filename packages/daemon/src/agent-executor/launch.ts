@@ -1115,7 +1115,7 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // same overlay on every turn, not a first-turn-only one; a caller that needs finer-grained turn
   // numbering can track it itself and ignore this arg.
   const preStagingRuntimeContext = computeRuntimeContext({ preparedPromptFile: null, preparedLogFile: null, mcpBridge: null }, sessionRuntimeContext(input, {}));
-  const hostOverlay = computeSystemPromptOverlay(scope.options.promptAugmenter, def.id);
+  const hostOverlay = input.systemPromptOverlay ?? computeSystemPromptOverlay(scope.options.promptAugmenter, def.id);
   const systemPromptOverlay = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery, resumesSessionViaCli: def.resumesSessionViaCli, resumesSessionViaAcpLoad: def.resumesSessionViaAcpLoad,

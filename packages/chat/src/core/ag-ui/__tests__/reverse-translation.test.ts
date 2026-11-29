@@ -91,3 +91,25 @@ describe("AG-UI → AgentEvent translation", () => {
       .toThrow('translateAgentEventToAgUi: unhandled AgentEvent.kind {"kind":"mystery"}');
   });
 });
+
+it("filtered or oversized tool calls never produce a chat event", () => {
+  const bounded = createAgUiToAgentTranslationState({ customEventNames: NAMES }, {
+    acceptToolCall: ({ toolCallName }) => toolCallName === "page",
+    maxToolArgsChars: 7,
+  });
+  const start = (toolCallId: string, toolCallName = "page"): AgUiEvent => ({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName });
+  const args = (toolCallId: string, delta: string): AgUiEvent => ({ type: EventType.TOOL_CALL_ARGS, toolCallId, delta });
+  const end = (toolCallId: string): AgUiEvent => ({ type: EventType.TOOL_CALL_END, toolCallId });
+  const frames = [start("good"), start("large"), start("ignored", "other"), start("malformed"), start("empty"),
+    args("good", '{"x":'), args("large", '{"x":10'), args("ignored", "{}"), args("malformed", "{"),
+    args("large", "}"), args("good", "1}"), end("ignored"), end("large"), end("malformed"), end("empty"), end("good")];
+  expect(back(frames, bounded)).toEqual([{ kind: "tool_use", id: "good", name: "page", input: { x: 1 } }]);
+  expect(bounded.toolCalls.size).toBe(0);
+  expect(back(frames)).toEqual([
+    { kind: "tool_use", id: "ignored", name: "other", input: {} },
+    { kind: "tool_use", id: "large", name: "page", input: { x: 10 } },
+    { kind: "tool_use", id: "malformed", name: "page", input: "{" },
+    { kind: "tool_use", id: "empty", name: "page", input: {} },
+    { kind: "tool_use", id: "good", name: "page", input: { x: 1 } },
+  ]);
+});

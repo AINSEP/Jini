@@ -45,3 +45,16 @@ it('publishes every isolated extraction entry with its browser or universal clas
     'kysely': '^0.29.6',
   });
 });
+
+it('publishes direct universal AG-UI server and resume entries', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  for (const [entry, module] of [['./server/ag-ui', 'server'], ['./server/ag-ui/resume', 'resume']]) {
+    const target = `./dist/core/ag-ui/${module}`;
+    expect(manifest.exports[entry!]).toStrictEqual({ types: `${target}.d.ts`, import: `${target}.js`, default: `${target}.js` });
+    expect(manifest.typesVersions['*'][entry!.slice(2)]).toStrictEqual([`${target}.d.ts`]);
+    expect(manifest.jini.entries[entry!]).toBe('universal');
+  }
+  expect(manifest.peerDependenciesMeta['@ag-ui/core']).toStrictEqual({ optional: true });
+  expect(manifest.dependencies['@ag-ui/core']).toBeUndefined();
+  expect(manifest.dependencies.express).toBeUndefined();
+});

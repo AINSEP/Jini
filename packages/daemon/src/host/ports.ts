@@ -1,0 +1,114 @@
+import type { Principal, ToolRegistration, ToolRegistry } from '@jini-ai/core';
+import type { ServerRoute } from '@jini-ai/core/contracts/server';
+import type { ErrorReporter, ErrorReporterPorts } from '@jini-ai/core/errors/reporter';
+import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
+import type { EventLog } from '../event-log.js';
+import type { DaemonRouteHost } from '../http/route-host.js';
+import type { ToolCatalogQuery } from '../http/tool-catalog.js';
+import type { AgentRuntimePort } from '../ports/agent-runtime.js';
+import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
+import type { BridgeAuthDecision, CredentialCryptoPort } from '../run-credentials.js';
+import type { RunLifecycle, createRunLifecycle } from '../run-lifecycle.js';
+import type { createToolExecutor } from '../tool-executor.js';
+import type { ConversationStorePort } from './conversation-store.js';
+
+export type Pad = Record<string, never>;
+type Awaitable<T> = T | Promise<T>;
+type ExecutorOptions = NonNullable<Parameters<typeof createAgentExecutor>[1]>;
+export type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
+type LifecycleOptions = NonNullable<Parameters<typeof createRunLifecycle>[1]>;
+type ToolOptions = NonNullable<Parameters<typeof createToolExecutor>[1]>;
+
+export type TurnInput = { prompt: string; agentId: string };
+export type ApprovedAttachments = Pick<RunOptions, 'imagePaths' | 'imageContents' | 'extraAllowedDirs' | 'readOnlyExtraDirs' | 'uploadRoot'>;
+export type TurnOptions<Scope> = {
+  scope?: Scope | null;
+  conversationId?: string;
+  model?: string;
+  reasoning?: string;
+  attachments?: ApprovedAttachments;
+};
+export type ScopeLookup<Scope> = (required: { runId: string }, optional?: Pad) => Scope | null;
+export type TurnPlan = {
+  prompt: string;
+  cwd: string;
+  auditLocation: string;
+  runOptions: Omit<RunOptions, keyof ApprovedAttachments | 'model' | 'reasoning'>;
+  allowPersonalMcpSetup: boolean;
+};
+
+export interface AssistantBridgeAppPort {
+  /** Authenticate before parsing the request body. The app owns any partial bind if listen rejects. */
+  prepare(required: {
+    reporter: ErrorReporter;
+    authenticate: (required: { authorization: string | undefined }, optional?: Pad) => BridgeAuthDecision;
+  }, optional?: Pad): Awaitable<{
+    routeHost: DaemonRouteHost;
+    mount(required: { routes: readonly ServerRoute[] }, optional?: Pad): void;
+    listen(required: { host: '127.0.0.1'; port: 0 }, optional?: Pad): Promise<{
+      url: string;
+      /** Start releasing the listener even if the signal is already aborted. */
+      close(required: Pad, optional?: { signal?: AbortSignal }): Promise<void>;
+    }>;
+  }>;
+}
+
+export interface AssistantHostRequired<Scope, Signals, Message> {
+  app: AssistantBridgeAppPort;
+  identity: { principal: Principal; contextRef: string; auditWorkspaceId: string };
+  run: {
+    workDir: string;
+    ensureDirectory(required: { path: string }, optional?: Pad): Awaitable<void>;
+    eventLog: EventLog;
+    lifecycleOptions: LifecycleOptions;
+    hostEnv: Readonly<Record<string, string | undefined>>;
+    runtime: AgentExecutorRuntimePorts;
+    agentRuntime: AgentRuntimePort;
+    executorOptions: Omit<ExecutorOptions, 'mcpJsonInjection'>;
+  };
+  tools: {
+    build(required: { scopeOf: ScopeLookup<Scope> }, optional?: Pad): readonly ToolRegistration[];
+    catalog(required: { registry: Pick<ToolRegistry, 'list'> }, optional?: Pad): ToolCatalogQuery;
+    executorOptions: ToolOptions;
+    auditListDescription: string;
+  };
+  conversations: ConversationStorePort<Message>;
+  credentials: Pick<CredentialCryptoPort, 'mintToken' | 'digest'>;
+  mcp: {
+    launch: Pick<NonNullable<ExecutorOptions['mcpJsonInjection']>, 'command' | 'args' | 'env'>;
+    prepare(required: { agentId: string; allowed: boolean }, optional?: Pad): Awaitable<void>;
+  };
+  turn: {
+    snapshotScope(required: { scope: Scope | null }, optional?: Pad): Scope | null;
+    readSignals(required: { agentId: string; scope: Scope | null }, optional?: Pad): Awaitable<Signals>;
+    plan(required: { input: TurnInput; scope: Scope | null; signals: Signals; workDir: string }, optional?: Pad): Awaitable<TurnPlan>;
+  };
+  diagnostics: {
+    versions: ErrorReporterPorts['versions'];
+    createReporter(required: { versions: ErrorReporterPorts['versions'] }, optional?: Pad): ErrorReporter;
+    redact(required: { text: string }, optional?: Pad): string;
+    startFailureMessage: string;
+  };
+  shutdown: {
+    deadline(required: Pad, optional?: Pad): { signal: AbortSignal; dispose(required: Pad, optional?: Pad): void };
+  };
+}
+
+export interface AssistantHost<Scope> {
+  readonly daemonUrl: string;
+  readonly lifecycle: Pick<RunLifecycle, 'get' | 'stream' | 'cancel' | 'waitForTerminal'>;
+  scopeOf: ScopeLookup<Scope>;
+  toolIds(required: Pad, optional?: Pad): readonly string[];
+  startTurn(required: TurnInput, optional?: TurnOptions<Scope>): Promise<{ runId: string }>;
+  close(required: Pad, optional?: Pad): Promise<void>;
+}
+
+export class AssistantHostError extends Error {
+  readonly code: 'closed' | 'bridge-url' | 'audit-subscription' | 'turn-start';
+
+  constructor({ code, message }: { code: AssistantHostError['code']; message: string }, _optional: Pad = {}) {
+    super(message);
+    this.name = 'AssistantHostError';
+    this.code = code;
+  }
+}

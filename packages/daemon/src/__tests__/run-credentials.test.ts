@@ -1,6 +1,6 @@
-import { test, expect } from 'vitest';
+import { test, expect, vi } from 'vitest';
 import {
-  authorizeDaemonRequest, authorizeRunOwnership, createRunOwnerRegistry, createNodeCredentialCrypto,
+  authorizeDaemonRequest, authorizeRunBearer, authorizeRunOwnership, createRunOwnerRegistry, createNodeCredentialCrypto,
   createRouteAccessPolicy, createRunScopedCredentials, listOwnedRuns,
 } from '../run-credentials.js';
 
@@ -77,6 +77,46 @@ test('liveness, revocation and instance isolation invalidate tokens', () => {
   h.live.set('own', 'alice'); h.credentials.revoke({ runId: 'own' });
   expect(h.credentials.resolveCaller({ token: h.token })).toBeUndefined();
   expect(harness().credentials.resolveCaller({ token: h.token })).toBeUndefined();
+});
+
+test('run-only authorization refuses missing, malformed, and proxy credentials', () => {
+  const { credentials } = harness();
+  const resolveCaller = vi.fn(credentials.resolveCaller);
+  for (const authorization of [undefined, 'Basic proxy-token', 'Bearer', 'Bearer two tokens', 'Bearer one\ntwo']) {
+    expect(authorizeRunBearer({ authorization, runScopedCallers: { resolveCaller } })).toEqual({
+      allowed: false, status: 401, error: 'missing bearer credential',
+    });
+  }
+  expect(resolveCaller).not.toHaveBeenCalled();
+  expect(authorizeRunBearer({ authorization: 'Bearer proxy-token', runScopedCallers: { resolveCaller } })).toEqual({
+    allowed: false, status: 401, error: 'credential is not valid for any live run',
+  });
+});
+
+test('run-only authorization returns verified identity and binds a delegated body to that exact run', () => {
+  const { credentials, token } = harness();
+  const args = { authorization: `  bEaReR\t${token}  `, runScopedCallers: credentials };
+  const allowed = { allowed: true, caller: { runId: 'own', principalId: 'alice' } };
+  expect(authorizeRunBearer(args)).toEqual(allowed);
+  expect(authorizeRunBearer(args, { delegated: { body: { runId: 'own' } } })).toEqual(allowed);
+  for (const body of [undefined, null, {}, { runId: 1 }, { runId: 'OWN' }, { runId: 'sibling' }]) {
+    expect(authorizeRunBearer(args, { delegated: { body } })).toEqual({
+      allowed: false, status: 403, error: 'credential belongs to a different run',
+    });
+  }
+});
+
+test('run-only authorization rechecks liveness and rejects revoked credentials', () => {
+  const { live, credentials, token } = harness();
+  const args = { authorization: `Bearer ${token}`, runScopedCallers: credentials };
+  const refused = { allowed: false, status: 401, error: 'credential is not valid for any live run' };
+  expect(authorizeRunBearer(args)).toMatchObject({ allowed: true });
+  live.delete('own');
+  expect(authorizeRunBearer(args)).toEqual(refused);
+  live.set('own', 'alice');
+  expect(authorizeRunBearer(args)).toMatchObject({ allowed: true });
+  credentials.revoke({ runId: 'own' });
+  expect(authorizeRunBearer(args, { delegated: { body: { runId: 'own' } } })).toEqual(refused);
 });
 
 // Generalized ownership assertions from run-ownership.test.ts. Socket mounting remains host work.

@@ -218,3 +218,48 @@ test('an end naming no reason finishes with stop, and the daemon stream still op
   expect(events).toEqual([{ type: 'RUN_FINISHED', threadId: 't', runId: 'r', result: { reason: 'stop' } }]);
   expect(cancelled).toHaveLength(1);
 });
+
+async function drainCard(accept: boolean) {
+  const card = { type: 'resource', resource: { uri: 'ui://card', mimeType: 'text/html', text: 'Decision' } };
+  const interrupt = { id: 'approval', reason: 'confirmation' as const };
+  const record = (id: string, payload: object, event = 'agent') =>
+    `id: ${id}\nevent: ${event}\ndata: ${JSON.stringify({ payload })}\n\n`;
+  const bytes = new TextEncoder().encode(record('text', { type: 'text_delta', delta: 'before' }) +
+    record('card', { type: 'mcp-ui', resource: card }) + record('later', { status: 'succeeded' }, 'end'));
+  let canceled = 0;
+  let pulls = 0;
+  const body = new ReadableStream<Uint8Array>({
+    pull(c) { if (++pulls === 1) c.enqueue(bytes); else c.close(); },
+    cancel() { canceled++; },
+  }, { highWaterMark: 0 });
+  const events: AgUiEvent[] = [];
+  const offered: (string | undefined)[] = [];
+  const outcome = await drainRunFramesToAgUi({ reader: body.getReader(), threadId: 't', runId: 'r',
+    state: createAgUiTranslationState(translation), notices, write: event => { events.push(event); } },
+  { pauseOn: ({ event, cursor }) => {
+    if (event.type !== 'CUSTOM' || event.name !== 'example.ext.mcp-ui') return undefined;
+    offered.push(cursor);
+    return accept ? interrupt : undefined;
+  } });
+  return { events, offered, outcome, canceled, pulls, locked: body.locked };
+}
+
+test('parks on the card cursor, not the next frame in the same chunk', async () => {
+  const { events, offered, outcome, canceled, pulls, locked } = await drainCard(true);
+  expect(offered).toEqual(['card']);
+  expect(outcome).toEqual({ status: 'succeeded' });
+  expect(events.map(event => event.type)).toEqual(['TEXT_MESSAGE_START', 'TEXT_MESSAGE_CONTENT', 'CUSTOM', 'TEXT_MESSAGE_END', 'RUN_FINISHED']);
+  expect(events.at(-1)).toEqual({ type: 'RUN_FINISHED', threadId: 't', runId: 'r',
+    outcome: { type: 'interrupt', interrupts: [{ id: 'approval', reason: 'confirmation' }] } });
+  expect([pulls, canceled, locked]).toEqual([1, 1, false]);
+});
+
+test('a refused park continues as an ordinary card', async () => {
+  const { events, offered, outcome, canceled, locked } = await drainCard(false);
+  expect(offered).toEqual(['card']);
+  expect(outcome).toEqual({ status: 'succeeded' });
+  expect(events[2]).toEqual({ type: 'CUSTOM', name: 'example.ext.mcp-ui',
+    value: { type: 'resource', resource: { uri: 'ui://card', mimeType: 'text/html', text: 'Decision' } } });
+  expect(events.at(-1)).toEqual({ type: 'RUN_FINISHED', threadId: 't', runId: 'r', result: { reason: 'stop' } });
+  expect([canceled, locked]).toEqual([1, false]);
+});

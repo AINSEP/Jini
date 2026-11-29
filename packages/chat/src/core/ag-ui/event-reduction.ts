@@ -19,6 +19,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 export interface AgUiToAgentTranslationState {
   toolCalls: Map<string, AgUiOpenToolCall>;
   readonly customEventNames: CustomEventNames;
+  readonly toolOptions?: ToolDecodeOptions;
 }
 
 /** Read one of the projection's extra fields off a validated event. AG-UI 1.0's generated event
@@ -39,8 +40,29 @@ export interface AgUiOpenToolCall {
   bridgeCall?: unknown;
 }
 
-export function createAgUiToAgentTranslationState({ customEventNames }: { customEventNames: CustomEventNames }, _options: Record<string, never> = {}): AgUiToAgentTranslationState {
-  return { toolCalls: new Map(), customEventNames: { ...customEventNames } };
+interface ToolDecodeOptions {
+  acceptToolCall?: (required: { toolCallId: string; toolCallName: string }, optional: Record<string, never>) => boolean;
+  maxToolArgsChars?: number;
+}
+
+/** Start one segment's decoder. Opt-in tool policies drop malformed calls instead of displaying raw arguments. */
+export function createAgUiToAgentTranslationState(
+  { customEventNames }: { customEventNames: CustomEventNames }, toolOptions: ToolDecodeOptions = {},
+): AgUiToAgentTranslationState {
+  return { toolCalls: new Map(), customEventNames: { ...customEventNames },
+    ...(toolOptions.acceptToolCall || toolOptions.maxToolArgsChars !== undefined ? { toolOptions: { ...toolOptions } } : {}) };
+}
+
+function beginToolCall({ event, state }: {
+  event: Extract<AgUiEvent, { type: EventType.TOOL_CALL_START }>; state: AgUiToAgentTranslationState;
+}): void {
+  const { toolCallId, toolCallName } = event;
+  if (state.toolOptions?.acceptToolCall?.({ toolCallId, toolCallName }, {}) === false) {
+    state.toolCalls.delete(toolCallId);
+    return;
+  }
+  state.toolCalls.set(toolCallId, { name: toolCallName, argsJson: "",
+    toolOrigin: readExtraField({ event, key: "toolOrigin" }), bridgeCall: readExtraField({ event, key: "bridgeCall" }) });
 }
 
 /** The `TOOL_CALL_ARGS` case of {@link translateAgUiEventToAgentEvent} — accumulates one delta onto
@@ -52,7 +74,10 @@ function accumulateToolCallArgs({ toolCallId, delta, state }: {
   state: AgUiToAgentTranslationState;
 }): void {
   const call = state.toolCalls.get(toolCallId);
-  if (call) call.argsJson += delta;
+  if (!call) return;
+  const max = state.toolOptions?.maxToolArgsChars ?? Infinity;
+  if (call.argsJson.length + delta.length > max) state.toolCalls.delete(toolCallId);
+  else call.argsJson += delta;
 }
 
 /** `TEXT_MESSAGE_START` keeps an explicit step boundary so two assistant messages cannot fuse into
@@ -66,17 +91,18 @@ function translateAgUiStepStart({ event }: { event: AgUiEvent }, _options = {}):
 /** The `TOOL_CALL_END` case of {@link translateAgUiEventToAgentEvent} — parses the accumulated
  *  args buffer (already removed from `state` by the caller) into one `tool_use` event, or `[]` for
  *  an id with no matching `TOOL_CALL_START`. */
-function finalizeToolCallAgentEvent({ toolCallId, call }: {
+function finalizeToolCallAgentEvent({ toolCallId, call, strict }: {
   toolCallId: string;
   call: AgUiOpenToolCall | undefined;
+  strict: boolean;
 }): AgentEvent[] {
-  if (!call) return [];
+  if (!call || (strict && !call.argsJson)) return [];
   let input: unknown = {};
   try {
     input = call.argsJson.length > 0 ? JSON.parse(call.argsJson) : {};
   } catch {
-    // A malformed/partial args buffer must not throw and drop the whole tool call — the raw
-    // string is still more useful to a human than nothing.
+    if (strict) return [];
+    // An unbounded display adapter can still show the raw arguments.
     input = call.argsJson;
   }
   return reduced({ payload: { type: "tool_use", id: toolCallId, name: call.name, input, toolOrigin: call.toolOrigin, bridgeCall: call.bridgeCall } });
@@ -116,7 +142,7 @@ export function translateAgUiEventToAgentEvent({ event, state }: { event: AgUiEv
       return [{ kind: "thinking", text: event.delta }];
 
     case EventType.TOOL_CALL_START:
-      state.toolCalls.set(event.toolCallId, { name: event.toolCallName, argsJson: "", toolOrigin: readExtraField({ event, key: "toolOrigin" }), bridgeCall: readExtraField({ event, key: "bridgeCall" }) });
+      beginToolCall({ event, state });
       return [];
 
     case EventType.TOOL_CALL_ARGS:
@@ -126,7 +152,7 @@ export function translateAgUiEventToAgentEvent({ event, state }: { event: AgUiEv
     case EventType.TOOL_CALL_END: {
       const call = state.toolCalls.get(event.toolCallId);
       state.toolCalls.delete(event.toolCallId);
-      return finalizeToolCallAgentEvent({ toolCallId: event.toolCallId, call });
+      return finalizeToolCallAgentEvent({ toolCallId: event.toolCallId, call, strict: state.toolOptions !== undefined });
     }
 
     case EventType.TOOL_CALL_RESULT:

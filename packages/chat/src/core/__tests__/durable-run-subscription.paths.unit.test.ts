@@ -91,7 +91,7 @@ describe("followDurableRun with a binding and checkpoints", () => {
     expect(h.onDone).toHaveBeenCalledWith([]);
   });
 
-  it("P26: settles an empty AG-UI start and a durable run that is gone", async () => {
+  it("P26 rejects an empty AG-UI start with plain retry copy", async () => {
     const agUiHandlers = handlers();
     const controller = new AbortController();
     const client = createAgUiRunClient({ ports: {
@@ -101,17 +101,19 @@ describe("followDurableRun with a binding and checkpoints", () => {
         run: () => ({ subscribe: observer => { observer.complete(); } }),
       }),
     } });
-    const settled = vi.fn();
+    const resolved = vi.fn();
+    const rejected = vi.fn();
     void client.startAgUiRun({ input: {
       history: [{ id: "u", role: "user", content: "hi" }], conversationId: "c", signal: new AbortController().signal,
-    }, handlers: agUiHandlers }).then(settled, error => settled({ error }));
-    // The existing flush helper drains promise reactions without awaiting a hanging start.
+    }, handlers: agUiHandlers }).then(resolved, rejected);
     await flush();
-    expect.soft(settled).toHaveBeenCalledWith({ runId: "ag:empty" });
-    expect.soft(agUiHandlers.onDone).toHaveBeenCalledTimes(1);
-    expect.soft(agUiHandlers.onDone).toHaveBeenCalledWith([]);
-    expect.soft(agUiHandlers.onError).not.toHaveBeenCalled();
+    expect(rejected).toHaveBeenCalledExactlyOnceWith(new Error("The assistant stopped before replying. Send your message again."));
+    expect(resolved).not.toHaveBeenCalled();
+    expect(agUiHandlers.onDone).not.toHaveBeenCalled();
+    expect(agUiHandlers.onError).not.toHaveBeenCalled();
+  });
 
+  it("a gone durable run stops its follower", async () => {
     const { ports, streams, timers } = fakePorts(["gone"]);
     const h = handlers();
     const stop = followDurableRun({ runId: "run", ports, notices: NOTICES, bindings: new Map(), handlers: { ...h, onCheckpoint: vi.fn() } });

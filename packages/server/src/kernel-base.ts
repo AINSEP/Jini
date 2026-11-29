@@ -20,16 +20,17 @@ import { createAgentRuntimeBindings, createNativeAgentRuntime, type AgentRuntime
 import type { AgentRuntimePort } from '@jini-ai/daemon/ports/agent-runtime';
 import { type AiTraceSink } from '@jini-ai/core/contracts/ai-trace';
 
-import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
+import type { ToolRegistry } from '@jini-ai/core';
 import {
-  createAgentExecutor,
+  createDaemonRunServices,
   createInMemoryEventLog,
   createRunByteJournal,
   createRunLifecycle,
-  createToolExecutor,
   resumableFromProcessExit,
   withAiTracing,
   type AiTracingOptions,
+  type createAgentExecutor,
+  type DaemonRunServices,
   type AgentExecutor,
   type EventLog,
   type RunLifecycle,
@@ -134,11 +135,13 @@ function tracedIfConfigured(lifecycle: RunLifecycle, aiTrace: CreateJiniKernelBa
 
 async function closeFailedAcquisition(
   { featureConnection, opened }: { featureConnection: SqliteDb | undefined; opened: readonly ClosableEventLog[] },
-  _optional: Record<string, never> = {},
+  { agentRuntime, disposeTracing }: { agentRuntime?: NativeAgentRuntime | undefined; disposeTracing?: () => void } = {},
 ): Promise<void> {
   // Every acquired handle is attempted even if another closer fails. Preserve the boot error.
+  try { await agentRuntime?.dispose({}); } catch { /* Keep the boot failure. */ }
+  try { disposeTracing?.(); } catch { /* Keep the boot failure. */ }
   try { featureConnection?.close(); } catch { /* Keep the boot failure. */ }
-  await Promise.allSettled(opened.map((log) => log.close?.({})));
+  await Promise.allSettled(opened.map(async (log) => log.close?.({})));
 }
 
 function createKernelAgentRuntime(
@@ -231,54 +234,65 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
   return { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite };
 }
 
+function bindKernelExecutor(
+  { options, agentRuntime, services, journal }: {
+    options: CreateJiniKernelBaseOptions; agentRuntime: NativeAgentRuntime;
+    services: DaemonRunServices; journal: KernelStorageHandles['journal'];
+  },
+  _optional: Record<string, never> = {},
+): AgentExecutor {
+  // The preset binds the host's injected OS ports unless the caller supplies a whole runtime.
+  const {
+    runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }),
+    runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi,
+    bindAgentRuntime = bindNativeAgentRuntime, ...executorOptions
+  } = options.agentExecutor ?? {};
+  return services.bindAgentExecutor({ runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: bindAgentRuntime({ runtime: agentRuntime }) }, {
+    ...executorOptions, journal, classifyFailure: classifyRunFailureForRetry,
+  });
+}
+
+function kernelCloser(
+  { agentRuntime, storage }: { agentRuntime: NativeAgentRuntime; storage: KernelStorageHandles },
+  _optional: Record<string, never> = {},
+): JiniKernelBase['close'] {
+  const { eventLog, journalEventLog, disposeTracing, sqlite } = storage;
+  let closed: Promise<void> | null = null;
+  return () => {
+    closed ??= (async () => {
+      try { await agentRuntime.dispose({}); } finally {
+        // Stop the runtime first so traces can finish with the real outcome.
+        disposeTracing();
+        try { sqlite?.connection.close(); } finally {
+          await Promise.all([eventLog.close?.({}), journalEventLog.close?.({})]);
+        }
+      }
+    })();
+    return closed;
+  };
+}
+
 /**
  * Opens every kernel-owned resource and rehydrates durable run history.
  *
- * @throws If rehydration fails against a corrupt or unreadable durable history. Every handle this
- * call had already opened is closed before it rethrows, so a failed boot never leaks a sqlite file
- * handle — the invariant the standalone daemon has always maintained.
+ * @throws The original boot failure, after attempting to release every acquired handle.
  */
 export async function createJiniKernelBase(options: CreateJiniKernelBaseOptions): Promise<JiniKernelBase> {
-  const { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite } = await openKernelStorage({ options });
-
-  const agentRuntime = createKernelAgentRuntime({ options });
-  // The preset is a Node host: it binds the host's injected ports unless the caller supplies a whole runtime.
-  const { runtime = hostAgentExecutorRuntime({ hostEnv: agentRuntime.hostEnv, osPorts: options.osPorts }), runtimeState: _state, codexDisablePlugins: _codex, piGracefulShutdownMs: _pi, bindAgentRuntime = bindNativeAgentRuntime, ...executorOptions } = options.agentExecutor ?? {};
-  const agentExecutor = createAgentExecutor({ lifecycle, runtime, hostEnv: agentRuntime.hostEnv, agentRuntime: bindAgentRuntime({ runtime: agentRuntime }) }, {
-    ...executorOptions,
-    journal,
-    classifyFailure: classifyRunFailureForRetry,
-  });
-
-  const registry = createToolRegistry({});
-  // Created eagerly against the still-empty registry, and that is correct: `ToolExecutor` resolves
-  // a registration at execute time, not at construction, so features composed later can contribute
-  // tools this executor will find. It is what lets a feature's routes take the executor as a
-  // dependency while its own tools register in the same pass.
-  const toolExecutor = createToolExecutor({ registry });
-
-  let closed: Promise<void> | null = null;
-  return {
-    eventLog,
-    journalEventLog,
-    lifecycle,
-    agentExecutor,
-    agentRuntime,
-    registry,
-    toolExecutor,
-    sqlite,
-    close(): Promise<void> {
-      closed ??= (async () => {
-        try { await agentRuntime.dispose({}); } finally {
-          // After the runtime stops its runs (their traces finish with real outcomes); releases the
-          // traces and terminal waits still open so a retained kernel keeps none of them. Never throws.
-          disposeTracing();
-          try { sqlite?.connection.close(); } finally {
-            await Promise.all([eventLog.close?.({}), journalEventLog.close?.({})]);
-          }
-        }
-      })();
-      return closed;
-    },
-  };
+  const storage = await openKernelStorage({ options });
+  const { eventLog, journalEventLog, lifecycle, disposeTracing, journal, sqlite } = storage;
+  let agentRuntime: NativeAgentRuntime | undefined;
+  try {
+    agentRuntime = createKernelAgentRuntime({ options });
+    const services = createDaemonRunServices({ lifecycle });
+    const agentExecutor = bindKernelExecutor({ options, agentRuntime, services, journal });
+    return {
+      eventLog, journalEventLog, lifecycle, agentExecutor, agentRuntime, sqlite,
+      registry: services.registry,
+      toolExecutor: services.toolExecutor,
+      close: kernelCloser({ agentRuntime, storage }),
+    };
+  } catch (error) {
+    await closeFailedAcquisition({ featureConnection: sqlite?.connection, opened: [eventLog, journalEventLog] }, { agentRuntime, disposeTracing });
+    throw error;
+  }
 }
