@@ -69,6 +69,21 @@ test("processDomainOutbox uses only the host-supplied scheduler and logger, neve
   assert.equal(setTimeoutSpy.mock.calls.length, 0, "no timer other than the host scheduler's");
 });
 
+test("processDomainOutbox bounds each delivery by a caller-supplied deliveryTimeoutMs", async () => {
+  const outbox = new InMemoryOutbox();
+  const bus = new InMemoryEventBus();
+  const delivered: string[] = [];
+  await bus.subscribe({ eventName: "entry.updated", handler: async (event) => { delivered.push(event.id); } });
+  await outbox.enqueue(makeEvent("a"));
+  const { scheduler, calls } = recordingScheduler();
+
+  const processed = await processDomainOutbox({ outbox, bus, clock: { nowMs: () => Date.parse("2026-01-01T00:00:00.000Z") }, scheduler, logger: { error: () => {} } }, { deliveryTimeoutMs: 1234 });
+
+  assert.equal(processed, 1);
+  assert.deepEqual(delivered, ["a"]);
+  assert.deepEqual(calls.map((call) => [call.delayMs, call.cancelled]), [[1234, true]]);
+});
+
 test("outboxWorkerArgs hands the host's scheduler and logger to the worker unchanged", () => {
   const { scheduler } = recordingScheduler();
   const logger = { error: () => {} };
