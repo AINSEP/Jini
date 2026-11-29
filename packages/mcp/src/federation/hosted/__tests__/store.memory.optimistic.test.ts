@@ -310,3 +310,44 @@ test("an editor refuses two write misses at the same basis instead of retrying a
   }]));
   expect(await repo.findByServerId(key)).toEqual(stored);
 });
+
+test("runtime and access writes against a missing row or a stale access snapshot are refused and change nothing", async () => {
+  const empty = new InMemoryExternalMcpServerRepo(ports);
+  const patch = { oauthStatus: "connected" as const, oauthExpiresAt: LATER, oauthRefreshLeaseUntil: null, sealedOAuth: null, oauthAadVersion: 1, updatedAt: LATER };
+  expect(await empty.updateOAuthRuntime({ key: { workspaceId: "ws", serverId: "linear" }, expectedSealedOAuth: null, patch })).toBe(false);
+  expect(await empty.findByServerId({ workspaceId: "ws", serverId: "linear" })).toBeNull();
+  const access = { enabled: true, allowedToolNames: '["a","b"]', writeAllowedToolNames: '["b"]' };
+  const update = (expected: ReturnType<typeof externalMcpAccessSnapshot>) => ({ workspaceId: "ws", serverId: "linear", expected, access, principalId: "operator:1", nowIso: LATER });
+  expect(await empty.updateAccessIfCurrent(update(externalMcpAccessSnapshot({ record: row() })))).toBe(false);
+  const { repo, stored } = await seeded();
+  const stale = externalMcpAccessSnapshot({ record: { ...stored, allowedToolNames: '["old"]' } });
+  expect(await repo.updateAccessIfCurrent(update(stale))).toBe(false);
+  expect(await repo.findByServerId(stored)).toEqual(stored);
+});
+
+test("a save whose basis is not the stored version is refused before building: missing row or a newer row", async () => {
+  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const key = { workspaceId: "ws", serverId: "linear" };
+  const build = vi.fn(async () => row());
+  await expect(commitExternalMcpSave({ repo, key, expectedVersion: 2, build }))
+    .rejects.toMatchObject({ name: "RecordVersionConflictError", expectedVersion: 2, currentVersion: null });
+  const { repo: seededRepo, stored } = await seeded();
+  await seededRepo.upsert({ ...stored, version: 3 });
+  await expect(commitExternalMcpSave({ repo: seededRepo, key, expectedVersion: 1, build }))
+    .rejects.toMatchObject({ name: "RecordVersionConflictError", expectedVersion: 1, currentVersion: 3 });
+  expect(build).not.toHaveBeenCalled();
+  expect((await seededRepo.findByServerId(key))?.version).toBe(3);
+});
+
+test("a create with no basis that misses twice reports a conflict against version 0 and no current row", async () => {
+  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const key = { workspaceId: "ws", serverId: "linear" };
+  const insert = vi.fn<typeof repo.insert>().mockResolvedValue(false);
+  const updateIfVersion = vi.fn<typeof repo.updateIfVersion>();
+  const build = vi.fn(async (existing: ExternalMcpServerRecord | null) => ({ ...row(), label: existing ? "edit" : "create" }));
+  await expect(commitExternalMcpSave({ repo: { findByServerId: repo.findByServerId.bind(repo), insert, updateIfVersion }, key, expectedVersion: undefined, build }))
+    .rejects.toMatchObject({ name: "RecordVersionConflictError", expectedVersion: 0, currentVersion: null });
+  expect(build.mock.calls).toEqual([[null], [null]]);
+  expect(insert.mock.calls).toEqual([[{ record: { ...row(), label: "create" } }], [{ record: { ...row(), label: "create" } }]]);
+  expect(updateIfVersion).not.toHaveBeenCalled();
+});
