@@ -52,6 +52,14 @@ for (const resource of [`${ORIGIN}/api/mcp`, `${ORIGIN}/api`, `${ORIGIN}/api/`])
     });
 }
 
+test('a trailing-slash resource URL is bound under its exact advertised identifier', async () => {
+    const http = createFetchDouble([{ json: { resource: `${ORIGIN}/api/mcp`, authorization_servers: ['https://auth.example.com'] } }]);
+    assert.deepEqual(await discoverProtectedResourceMetadata({ ...fixturePorts, fetchFn: http.fetchFn, resourceUrl: `${ORIGIN}/api/mcp/` }), {
+        resource: `${ORIGIN}/api/mcp`, authorizationServers: ['https://auth.example.com'], scopesSupported: [],
+    });
+    assert.equal(http.callCount(), 1);
+});
+
 for (const resource of ['https://other.example.com/api', `${ORIGIN}:8443/api`, `${ORIGIN}/other`, `${ORIGIN}/api/mcp-extra`, `${ORIGIN}/api/mcp/`]) {
     test(`protected resource discovery refuses an unrelated origin or path ${resource}`, async () => {
         const http = createFetchDouble([{ json: { resource } }]);
