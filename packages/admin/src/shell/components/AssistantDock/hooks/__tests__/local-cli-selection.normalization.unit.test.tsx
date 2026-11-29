@@ -57,3 +57,20 @@ it("keeps a new picker choice while its save is pending even after an older save
   rerender(savedAs("external"));
   expect(result.current.localCliSelection).toEqual({ agentId: "external" });
 });
+
+it("sends the shown normalization while the saved axes are unchanged, and the saved selection once they differ", () => {
+  const configFor = (agentId: string): ExecutionConfig => ({ mode: "local-cli", byok: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "", model: "" }, localCli: { agentId } });
+  const persistWrite = vi.fn(async () => true);
+  const applyChange = vi.fn(() => null);
+  const input: Parameters<typeof useLocalCliSelection>[0] = {
+    executionConfig: configFor("agent"), setExecutionConfig: vi.fn(), configLoaded: true, initialSelection: { agentId: "agent" },
+    readAgentsSnapshot: () => [{ id: "agent", name: "Agent" }], resolveChatPaneSelection: ({ requested }) => ({ ...requested, model: "default" }),
+    readSavedSelection: ({ config }) => ({ agentId: config.localCli.agentId ?? "none" }), withSelection: ({ previous }) => previous, applyChange, persistWrite,
+  };
+  const { result } = renderHook(() => useLocalCliSelection(input));
+  expect(result.current.readLocalCliSelectionForSend?.(configFor("agent"))).toEqual({ agentId: "agent" });
+  act(() => result.current.handleLocalCliSelectionChange({ agentId: "agent", model: "default" }));
+  expect(result.current.readLocalCliSelectionForSend?.(configFor("agent"))).toEqual({ agentId: "agent", model: "default" });
+  expect(result.current.readLocalCliSelectionForSend?.(configFor("other"))).toEqual({ agentId: "other" });
+  expect(persistWrite).not.toHaveBeenCalled();
+});
