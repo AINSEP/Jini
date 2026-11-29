@@ -216,6 +216,13 @@ describe('assertClosureComplete', () => {
     const fs = memoryFs({ files: { '/out/node_modules/a/package.json': JSON.stringify({ dependencies: { '../up': '1' } }) } });
     assert.throws(() => assertClosureComplete({ ...base, fs }), { message: 'Invalid package name: ../up' });
   });
+  test('two staged directories that resolve to one real package are inspected once', () => {
+    const fs = memoryFs(
+      { files: { '/out/node_modules/a/package.json': manifestOf('a', '1', { x: '1' }), '/out/node_modules/b/package.json': manifestOf('b', '1', { y: '1' }) } },
+      { realpaths: { '/out/node_modules/b': '/out/node_modules/a' } },
+    );
+    assert.throws(() => assertClosureComplete({ ...base, fs }), { message: 'staged tree is missing 1 declared dependencies:\n  a -> x' });
+  });
 });
 
 describe('productionDependencyOutput', () => {
