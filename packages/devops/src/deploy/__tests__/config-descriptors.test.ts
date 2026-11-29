@@ -14,6 +14,8 @@ describe('parseDeployConfigsFile', () => {
 
   it('refuses a bad schema, a duplicate id, an escaping candidate path and a bad workflow file', () => {
     const entry = { id: 'a', label: 'A', module: 'a.mjs' };
+    expect(parseDeployConfigsFile({ raw: '[]' })).toEqual({ ok: false, reason: 'schemaVersion must be 1' });
+    expect(parseDeployConfigsFile({ raw: JSON.stringify({ schemaVersion: 2, generators: [] }) })).toEqual({ ok: false, reason: 'schemaVersion must be 1' });
     expect(parseDeployConfigsFile({ raw: JSON.stringify({ schemaVersion: 1 }) })).toEqual({ ok: false, reason: 'generators must be an array' });
     expect(parseDeployConfigsFile({ raw: file([entry, entry]) })).toEqual({ ok: false, reason: "generators[1].id 'a' is declared twice" });
     expect(parseDeployConfigsFile({ raw: file([{ ...entry, candidatePaths: [{ path: '../x', order: 1 }] }]) }))
