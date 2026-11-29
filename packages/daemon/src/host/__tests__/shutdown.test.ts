@@ -182,3 +182,22 @@ it('does not dispatch after close cancels a run whose audit replay is pending', 
   expect((await host.lifecycle.get({ runId: id! }))?.state).toBe('cancelled');
   expect(run).not.toHaveBeenCalled();
 });
+
+it.each([0, 1, 2, 3, 4])('leaves no live run when close lands %i microtasks after the last preflight', async depth => {
+  const f = fixture();
+  let host: Awaited<ReturnType<typeof boot>> | undefined;
+  let closing: Promise<void> | undefined;
+  f.prepareMcp.mockImplementationOnce(async () => {
+    let chain = Promise.resolve();
+    for (let i = 0; i < depth; i += 1) chain = chain.then(() => {});
+    void chain.then(() => { closing = host!.close({}); });
+  });
+  const run = vi.fn(async () => {});
+  host = await boot(f.required, { makeAgentExecutor: stubExecutor(run) });
+  await expect(host.startTurn({ agentId: 'agent-a', prompt: 'racing close' })).rejects.toThrow(/closed/);
+  await closing;
+  for (const runId of await f.eventLog.listRunIds({})) {
+    expect((await host.lifecycle.get({ runId }))?.state).toBe('cancelled');
+  }
+  expect(run).not.toHaveBeenCalled();
+});
