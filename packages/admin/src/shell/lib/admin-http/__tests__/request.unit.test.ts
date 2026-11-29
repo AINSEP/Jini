@@ -236,6 +236,14 @@ describe("createAdminHttp — legacy request shapes", () => {
       .rejects.toMatchObject({ code: "REQUEST_TIMEOUT", message: "timed out after 9", body: { cause: "signal timed out" } });
   });
 
+  it("a timeout reason that is not an Error (an adapter's plain reason object) is recorded by its string form", async () => {
+    const r = recorder([]);
+    const reason = { name: "TimeoutError", toString: () => "deadline reached" };
+    r.ports.fetch = vi.fn(async () => { throw reason; });
+    await expect(createAdminHttp({ ports: r.ports, timeoutMs: 9 }).fetchOrThrowUnreachable({ url: "/t", init: {} }, {}))
+      .rejects.toMatchObject({ code: "REQUEST_TIMEOUT", message: "timed out after 9", body: { cause: "deadline reached" } });
+  });
+
   it("buildFetchInit merges headers onto the JSON default and lets a caller's own type win", () => {
     expect(buildFetchInit({})).toEqual({ credentials: "same-origin", headers: { "Content-Type": "application/json" } });
     expect(buildFetchInit({ init: { headers: { "CONTENT-TYPE": "text/plain" } } }).headers).toEqual({ "CONTENT-TYPE": "text/plain" });
