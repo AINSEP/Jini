@@ -154,3 +154,59 @@ test("beforeExit reuses a signal-initiated shutdown without stopping the daemon 
   expect(order).toEqual(["daemon stopping", "store closed"]);
   expect(proc.exits).toEqual([0]);
 });
+
+test("a memory-only boot owns no store: nothing is registered and the caller keeps shutdown", () => {
+  const proc = new FakeProcess();
+  const registerStop = (_required: { stop: (input: { exitCode: number }) => void }) => { throw new Error("must not publish a stop"); };
+  expect(closeStoreOnShutdown({ store: undefined, onShutdown: () => {}, logger: recordingLogger() }, { proc, registerStop })).toBe(false);
+  expect(proc.eventNames()).toEqual([]);
+});
+
+test("a published private stop keeps its exit code when a later signal asks for a normal stop", async () => {
+  const proc = new FakeProcess();
+  let closes = 0;
+  let shutdowns = 0;
+  let publishedStop: ((input: { exitCode: number }) => void) | undefined;
+  closeStoreOnShutdown(
+    { store: postgresStore(async () => void (closes += 1)), onShutdown: () => void (shutdowns += 1), logger: recordingLogger() },
+    { proc, registerStop: ({ stop }) => { publishedStop = stop; } },
+  );
+  const exited = proc.exited();
+  publishedStop?.({ exitCode: 3 });
+  proc.emit("SIGTERM");
+  await exited;
+  await tick();
+  expect(proc.exits).toEqual([3, 3]);
+  expect(closes).toBe(1);
+  expect(shutdowns).toBe(2);
+});
+
+test("the stopOnEnd stream is put in flowing mode and its end runs a normal stop", async () => {
+  const proc = new FakeProcess();
+  const stream = new EventEmitter() as EventEmitter & { resume(): unknown };
+  let resumed = 0;
+  stream.resume = () => { resumed += 1; return stream; };
+  closeStoreOnShutdown({ store: postgresStore(async () => {}), onShutdown: () => {}, logger: recordingLogger() }, { proc, stopOnEnd: stream });
+  expect(resumed).toBe(1);
+  expect(stream.listenerCount("end")).toBe(1);
+  const exited = proc.exited();
+  stream.emit("end");
+  await exited;
+  expect(proc.exits).toEqual([0]);
+});
+
+test("without a process port the handlers bind to the real process", () => {
+  const events = ["SIGINT", "SIGTERM", "SIGHUP", "beforeExit", "exit"] as const;
+  // The plain emitter view: the overloaded `process` typings cannot take a union of event names.
+  const emitter: EventEmitter = process;
+  const before = new Map(events.map((event) => [event, emitter.listeners(event)]));
+  closeStoreOnShutdown({ store: postgresStore(async () => {}), onShutdown: () => {}, logger: recordingLogger() });
+  try {
+    for (const event of events) expect(emitter.listenerCount(event)).toBe(before.get(event)!.length + 1);
+  } finally {
+    for (const event of events) {
+      for (const listener of emitter.listeners(event)) if (!before.get(event)!.includes(listener)) emitter.removeListener(event, listener as (...args: unknown[]) => void);
+    }
+  }
+  for (const event of events) expect(emitter.listenerCount(event)).toBe(before.get(event)!.length);
+});
