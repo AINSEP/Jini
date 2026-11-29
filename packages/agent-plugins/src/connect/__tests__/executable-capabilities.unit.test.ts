@@ -124,3 +124,11 @@ it('scopes rate budgets, state reads and optional artifact writes to the caller'
   expect(f.write.mock.calls).toEqual([[{ ...scope, ...content }]]);
   expect(createAgentPluginToolCapabilities(f.required)(scope).artifacts).toBeUndefined();
 });
+
+it('a lookup with no execution signal finds no frozen binding even after another execution bound one', () => {
+  const frozen = createFrozenConnectionAccounts();
+  const signal = new AbortController().signal;
+  frozen.bind({ signal, accounts: new Map([['beta', 'acct-1']]) });
+  expect(frozen.lookup({ signal, connectionRef: 'beta' })).toBe('acct-1');
+  expect(frozen.lookup({ signal: undefined, connectionRef: 'beta' })).toBeUndefined();
+});
