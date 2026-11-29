@@ -373,20 +373,25 @@ export class SqlMemberSubscriptionRepo implements MemberSubscriptionRepoPort {
 
   async save(record: MemberSubscriptionRecord): Promise<void> {
     const row = toMemberSubscriptionRow(record);
-    await this.kernel.run((db) =>
+    const result = await this.kernel.run((db) =>
       on<MemberSubscriptionsTable>(db)
         .insertInto(this.tables.memberSubscriptions)
         .values(row)
-        .onConflict((oc) => oc.column("id").doUpdateSet(withoutId(row)))
-        .execute()
+        // C058 compare-and-set, as in SqlMemberRepo.save: the stored row must still be at the read version.
+        .onConflict((oc) => oc.column("id").doUpdateSet(withoutId(row))
+          .where(`${this.tables.memberSubscriptions}.version`, "=", record.version - 1))
+        .executeTakeFirst()
     );
+    if (Number(result.numInsertedOrUpdatedRows) === 0) {
+      throw new MemberConflictError("subscription changed; re-read it before updating");
+    }
   }
 }
 
 /**
  * D1c consent adapter (ADR-PIPE-013 Decision §4-5). Backs both `member_consents` and the shared
- * `member_revisions` ledger (`entity_kind='consent'`). `save` is a single upsert by id, so it needs
- * no lock; the `(workspace, member, purpose)` unique index is the backstop for a second consent row.
+ * `member_revisions` ledger (`entity_kind='consent'`). `save` is a single compare-and-set upsert by id
+ * (stored version = incoming - 1), so it needs no lock; the `(workspace, member, purpose)` unique index is the backstop for a second consent row.
  * `transaction` is the kernel's: `consent-service.ts` awaits repo calls inside it.
  */
 export class SqlMemberConsentRepo implements MemberConsentRepoPort {
@@ -417,13 +422,18 @@ export class SqlMemberConsentRepo implements MemberConsentRepoPort {
 
   async save(record: MemberConsentRecord): Promise<void> {
     const row = toMemberConsentRow(record);
-    await this.kernel.run((db) =>
+    const result = await this.kernel.run((db) =>
       on<MemberConsentsTable>(db)
         .insertInto(this.tables.memberConsents)
         .values(row)
-        .onConflict((oc) => oc.column("id").doUpdateSet(withoutId(row)))
-        .execute()
+        // C058 compare-and-set, as in SqlMemberRepo.save: the stored row must still be at the read version.
+        .onConflict((oc) => oc.column("id").doUpdateSet(withoutId(row))
+          .where(`${this.tables.memberConsents}.version`, "=", record.version - 1))
+        .executeTakeFirst()
     );
+    if (Number(result.numInsertedOrUpdatedRows) === 0) {
+      throw new MemberConflictError("consent changed; re-read it before updating");
+    }
   }
 
   /** Appends one consent revision and returns its `seq`. */

@@ -257,6 +257,15 @@ export class InMemoryMemberTierRepo implements MemberTierRepoPort {
   }
 }
 
+/** C058 compare-and-set, as the durable adapters: an update must arrive at exactly the stored version + 1. */
+function saveAtNextVersion<Row extends { id: string; version: number }>(required: { rows: Row[]; record: Row; kind: string }): void {
+  const { rows, record, kind } = required;
+  const index = rows.findIndex((row) => row.id === record.id);
+  if (index === -1) { rows.push(record); return; }
+  if (rows[index]!.version !== record.version - 1) throw new MemberConflictError(`${kind} changed; re-read it before updating`);
+  rows[index] = record;
+}
+
 /**
  * In-memory `MemberSubscriptionRepoPort`. `listActiveByMember` is the entitlement
  * set (ADR-030 §4): `active`/`comped` status AND not past a set `currentPeriodEnd`,
@@ -309,7 +318,7 @@ export class InMemoryMemberSubscriptionRepo implements MemberSubscriptionRepoPor
   }
 
   async save(record: MemberSubscriptionRecord): Promise<void> {
-    upsertRecord({ records: this.rows, record, identity: { id: record.id } });
+    saveAtNextVersion({ rows: this.rows, record, kind: "subscription" });
   }
 }
 
@@ -472,7 +481,7 @@ export class InMemoryMemberConsentRepo implements MemberConsentRepoPort {
   }
 
   async save(record: MemberConsentRecord): Promise<void> {
-    upsertRecord({ records: this.rows, record, identity: { id: record.id } });
+    saveAtNextVersion({ rows: this.rows, record, kind: "consent" });
   }
 
   async appendRevision(record: Omit<MemberConsentRevisionRecord, "seq">): Promise<number> {

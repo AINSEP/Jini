@@ -107,6 +107,7 @@ export interface MemberSubscriptionRepoPort {
     memberId: UUID;
     nowIso: ISODateTime;
   }): Promise<MemberSubscriptionRecord[]>;
+  /** Insert, or update when the stored row is at `record.version - 1`; otherwise throws `MemberConflictError`. */
   save(record: MemberSubscriptionRecord): Promise<void>;
 }
 
@@ -160,7 +161,7 @@ export interface MemberConsentRepoPort {
     memberId: UUID;
     purpose: ConsentPurpose;
   }): Promise<MemberConsentRecord | null>;
-  /** Upsert by `id` (mirrors every other repo port's `save` shape). */
+  /** Insert, or update when the stored row is at `record.version - 1`; otherwise throws `MemberConflictError`. */
   save(record: MemberConsentRecord): Promise<void>;
   /** Append one immutable ledger row; returns the assigned monotonic `seq`. */
   appendRevision(record: Omit<MemberConsentRevisionRecord, "seq">): Promise<number>;

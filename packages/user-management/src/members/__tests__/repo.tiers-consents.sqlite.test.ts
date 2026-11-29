@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 import { SqlMemberConsentRepo, SqlMemberSubscriptionRepo, SqlMemberTierRepo } from "../repo.js";
-import type { MemberConsentRecord, MemberSubscriptionRecord, MemberTierRecord } from "../types.js";
+import { MemberConflictError, type MemberConsentRecord, type MemberSubscriptionRecord, type MemberTierRecord } from "../types.js";
 import type { TestSqliteKernel } from "../../server/sql/__tests__/support/sqlite-kernel.js";
 import { MEMBER_TABLES, membersDb } from "./members-sqlite.js";
 
@@ -59,8 +59,11 @@ describe("SqlMemberSubscriptionRepo", () => {
     await repo.save(subscription({ id: "ended", currentPeriodEnd: "2026-05-01" }));
     await repo.save(subscription({ id: "canceled", status: "canceled" }));
     await repo.save(subscription({ id: "other", memberId: "m2" }));
-    await repo.save(subscription({ id: "open", externalRef: "ext-1" }));
-    expect(await repo.findById({ workspaceId: "w1", id: "open" })).toMatchObject({ externalRef: "ext-1" });
+    await repo.save(subscription({ id: "open", externalRef: "ext-1", version: 2 }));
+    expect(await repo.findById({ workspaceId: "w1", id: "open" })).toMatchObject({ externalRef: "ext-1", version: 2 });
+    // C058: a re-save at the stored version (not stored + 1) is a stale write and changes nothing.
+    await expect(repo.save(subscription({ id: "open", externalRef: "lost", version: 2 }))).rejects.toBeInstanceOf(MemberConflictError);
+    expect(await repo.findById({ workspaceId: "w1", id: "open" })).toMatchObject({ externalRef: "ext-1", version: 2 });
     expect(await repo.findById({ workspaceId: "w2", id: "open" })).toBeNull();
     expect((await repo.listByMember({ workspaceId: "w1", memberId: "m1" })).map((s) => s.id).sort()).toEqual(["canceled", "ended", "future", "open"]);
     const active = await repo.listActiveByMember({ workspaceId: "w1", memberId: "m1", nowIso: "2026-06-01" });
@@ -84,6 +87,8 @@ describe("SqlMemberConsentRepo", () => {
     await repo.save(consent({ status: "revoked", revokedAt: "r", version: 2 }));
     expect(await repo.findByMemberAndPurpose({ workspaceId: "w1", memberId: "m1", purpose: "newsletter" }))
       .toMatchObject({ status: "revoked", revokedAt: "r", evidence: { source: "form" }, version: 2 });
+    await expect(repo.save(consent({ status: "granted", version: 2 }))).rejects.toBeInstanceOf(MemberConflictError);
+    expect(await repo.findByMemberAndPurpose({ workspaceId: "w1", memberId: "m1", purpose: "newsletter" })).toMatchObject({ status: "revoked", version: 2 });
     expect(await repo.findByMemberAndPurpose({ workspaceId: "w1", memberId: "m1", purpose: "other" })).toBeNull();
     const first = await repo.transaction({ fn: () => repo.appendRevision(revision("newsletter", "t1")) });
     expect(db.events).toEqual(["begin", "commit"]);
