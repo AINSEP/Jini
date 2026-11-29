@@ -816,3 +816,60 @@ test.each([
   expect(caught).toBeInstanceOf(entry.ExternalMcpValidationError);
   expect(caught).toMatchObject({ field: "env", message });
 });
+
+describe("envelope module: contract violations by a host or another writer", () => {
+  const identity = { workspaceId: WS, serverId: "docs" };
+  const vaultRow = (over: Partial<VaultRecord> = {}): VaultRecord => ({ workspaceId: WS, id: "env-1", kind: "mcp-env", ownerKey: "docs", principalId: null, binding: null,
+    provider: null, label: "env-1", isDefault: false, revision: 1, tokenLength: null, last4: null, meta: {},
+    sealed: { keyId: "acme-k1", ciphertext: "Y2lwaGVy", nonce: "bm9uY2U=", alg: "acme-toy" }, createdAt: "2031-01-02T03:04:05.000Z", updatedAt: "2031-01-02T03:04:05.000Z", ...over });
+  const codeOf = async (run: () => Promise<unknown>) => { try { await run(); return "resolved"; } catch (error) { return error instanceof AcmeVaultError ? error.code : String(error); } };
+
+  test("an unsealed row has no envelope, and a bare ciphertext without its vault context is refused", () => {
+    expect(entry.externalMcpVaultEnvelope({ record: vaultRow({ sealed: null }) })).toBeNull();
+    const bare = { keyId: "acme-k1", ciphertext: "Y2lwaGVy", nonce: "bm9uY2U=", alg: "acme-toy" };
+    expect(() => entry.externalMcpVaultRecord({ sealed: bare, identity, kind: "mcp-env", vaultErrors: ports.vaultErrors })).toThrow(new AcmeVaultError("context"));
+  });
+
+  test("persisting refuses a carried envelope whose bytes moved or that no longer exists; null and no-id are no-ops", async () => {
+    const repo = ports.vault.createMemoryRepo();
+    expect(await entry.persistExternalMcpVaultEnvelope({ repo, sealed: null, identity, kind: "mcp-env", vaultErrors: ports.vaultErrors })).toBeNull();
+    const carried = entry.externalMcpVaultEnvelope({ record: vaultRow() })!;
+    expect(await codeOf(() => entry.persistExternalMcpVaultEnvelope({ repo, sealed: carried, identity, kind: "mcp-env", vaultErrors: ports.vaultErrors }))).toBe("conflict");
+    await repo.put({ record: vaultRow({ sealed: { keyId: "acme-k1", ciphertext: "b3RoZXI=", nonce: "bm9uY2U=", alg: "acme-toy" } }), expectedRevision: null });
+    expect(await codeOf(() => entry.persistExternalMcpVaultEnvelope({ repo, sealed: carried, identity, kind: "mcp-env", vaultErrors: ports.vaultErrors }))).toBe("conflict");
+    const remove = vi.spyOn(repo, "delete");
+    const find = vi.spyOn(repo, "find");
+    await entry.deleteExternalMcpVaultEnvelope({ repo, workspaceId: WS, id: null });
+    expect([find.mock.calls.length, remove.mock.calls.length]).toEqual([0, 0]);
+  });
+
+  test("seal and open refuse a host vault service that writes nothing, returns nothing, or reaches for a sealing key", async () => {
+    const withService = (service: Partial<entry.HostedMcpVaultService>, spy?: (deps: entry.HostedMcpVaultServiceDeps) => void): HostedMcpStorePorts => ({ ...ports, vault: { ...ports.vault,
+      createService: deps => { spy?.(deps); const real = ports.vault.createService(deps); return { put: service.put ?? real.put, get: service.get ?? real.get }; } } });
+    const silent = withService({ put: async input => input });
+    expect(await codeOf(() => entry.sealExternalMcpVaultPayload({ deps: { ...silent, sealer, keyring }, identity, kind: "mcp-env", payload: { A: "1" } }))).toBe("invalid-record");
+    const sealed = await entry.sealExternalMcpVaultPayload({ deps: { ...ports, sealer, keyring }, identity, kind: "mcp-env", payload: { A: "1" } });
+    const empty = withService({ get: async () => null });
+    expect(await codeOf(() => entry.openExternalMcpVaultPayload({ sealer, sealed, identity, kind: "mcp-env", ports: empty }))).toBe("invalid-record");
+    let opened: entry.HostedMcpVaultServiceDeps | undefined;
+    const grabbing = withService({}, deps => { opened = deps; });
+    expect(await entry.openExternalMcpVaultPayload({ sealer, sealed, identity, kind: "mcp-env", ports: grabbing })).toEqual({ A: "1" });
+    expect(await codeOf(() => opened!.sealer.seal({ plaintext: "x", key: { keyId: "k" }, aad: "a" }))).toBe("invalid-record");
+    expect(await codeOf(() => opened!.keyring.activeKey({}))).toBe("invalid-record");
+    expect(opened!.newId()).toMatch(/^[0-9a-f-]{36}$/);
+    const own = { workspaceId: WS, id: "env-1", kind: "mcp-env" as const, ownerKey: "docs", principalId: null, binding: null };
+    await expect(opened!.authorize({ action: "get", context: own })).resolves.toBeUndefined();
+    expect(await codeOf(() => opened!.authorize({ action: "get", context: { ...own, principalId: "operator:acme" } }))).toBe("context");
+    expect(() => opened!.metaParsers.vendor({ meta: {}, provider: null })).toThrow(new AcmeVaultError("context"));
+    expect(opened!.metaParsers["mcp-auth"]({ meta: { v: 1 }, provider: null })).toEqual({ v: 1 });
+  });
+
+  test("an OAuth payload with nothing secret in it seals to no blob at all", async () => {
+    const seal = vi.fn(sealer.seal);
+    for (const payload of [{}, { clientSecret: "" }, { staticAccessToken: "" }]) {
+      expect(await entry.sealExternalMcpOAuthPayload({ deps: { ...ports, sealer: { ...sealer, seal }, keyring }, identity, payload }))
+        .toEqual({ sealedOAuth: null, oauthAadVersion: entry.EXTERNAL_MCP_VAULT_VERSION });
+    }
+    expect(seal).not.toHaveBeenCalled();
+  });
+});
