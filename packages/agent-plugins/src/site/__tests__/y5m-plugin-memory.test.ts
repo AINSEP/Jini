@@ -90,3 +90,29 @@ it('uses canonical plugin state ownership for contained files and preserves the 
     .resolves.toEqual({ complete: true, moved: 0 });
   expect(JSON.parse(await filesystem.readFile(path.join(workspaceRoot, '.agent-plugin-layout-migrated'), 'utf8'))).toEqual({ layoutVersion: 2 });
 });
+
+it('migrateAgentPluginLayout names legacy packages by the parsed manifest and quarantines a refused manifest with its errors', async () => {
+  const f = await fixture();
+  const events: { event: string; message: string }[] = [];
+  const parseManifest = vi.fn(({ value }: { value: unknown }) => (value as { name?: string }).name === 'sample'
+    ? { ok: true as const, manifest: { name: 'sample' } }
+    : { ok: false as const, errors: ['missing name', 'bad version'] });
+  const bound = bindAgentPluginMemory({
+    filesystem, withLock: async ({ run }) => run(), workspaceDirectory: ({ layout }) => path.join(layout.root, 'ws'),
+    parseManifest, onEvent: (event) => { events.push(event); }, invalidWorkspace: vi.fn(), siblingFailure: vi.fn(),
+  });
+  const workspaceRoot = f.layout.forWorkspace({ workspaceId: 'active' }).root;
+  const good = 'a'.repeat(64);
+  const refused = 'b'.repeat(64);
+  for (const [digest, manifest] of [[good, { name: 'sample' }], [refused, { version: 'x' }]] as const) {
+    await filesystem.mkdir(path.join(workspaceRoot, 'packages', 'sha256', digest), { recursive: true });
+    await filesystem.writeFile(path.join(workspaceRoot, 'packages', 'sha256', digest, 'plugin.json'), JSON.stringify(manifest));
+  }
+  await bound.migrateAgentPluginLayout({ layout: f.layout, workspaceId: 'active', contain: f.contain });
+  expect(parseManifest.mock.calls).toEqual([[{ value: { name: 'sample' } }], [{ value: { version: 'x' } }]]);
+  expect(JSON.parse(await filesystem.readFile(path.join(workspaceRoot, 'sample', 'package', 'sha256', good, 'plugin.json'), 'utf8'))).toEqual({ name: 'sample' });
+  const quarantined = events.filter(({ event }) => event === 'migration-quarantined');
+  expect(quarantined).toHaveLength(1);
+  expect(quarantined[0]?.message.startsWith(path.join(workspaceRoot, 'packages', 'sha256', refused) + ' -> ')).toBe(true);
+  expect(quarantined[0]?.message.endsWith(': Error: missing name; bad version')).toBe(true);
+});
