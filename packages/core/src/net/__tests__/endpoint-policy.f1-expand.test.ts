@@ -53,3 +53,11 @@ it('reads a 6to4 address from its tunnel prefix rather than its unrelated final 
   expect(classifyAddressLiteral({ address: '2002:0808:0808::1' })).toBe('public');
   expect(classifyAddressLiteral({ address: '2002:c0a8:0101::1' })).toBe('private');
 });
+
+it('classifies Teredo and local-use NAT64 prefixes as reserved, since their IPv4 target is not fixed', () => {
+  expect(classifyAddressLiteral({ address: '2001:0:4136:e378:8000:63bf:3fff:fdd2' })).toBe('reserved');
+  expect(classifyAddressLiteral({ address: '64:ff9b:1::a00:1' })).toBe('reserved');
+  // One group off either prefix is ordinary global unicast.
+  expect(classifyAddressLiteral({ address: '2001:1::1' })).toBe('public');
+  expect(classifyAddressLiteral({ address: '64:ff9b:2::a00:1' })).toBe('public');
+});
