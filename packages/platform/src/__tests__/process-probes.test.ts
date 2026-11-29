@@ -25,6 +25,18 @@ describe('@jini-ai/platform — process — listProcessSnapshots (POSIX)', () =>
     ]);
   });
 
+  it('asks ps for the bare executable name instead of the command line when commandLines is false', async () => {
+    const calls: Array<{ command: string; args: readonly string[] }> = [];
+    mockState.execFileImpl = (command, args, _options, callback) => {
+      calls.push({ command, args });
+      callback(null, '  321   1   node\n', '');
+    };
+    await withPlatformAsync('linux', async () => {
+      await expect(listProcessSnapshots({}, { commandLines: false })).resolves.toEqual([{ command: 'node', pid: 321, ppid: 1 }]);
+    });
+    expect(calls).toEqual([{ command: 'ps', args: ['-axo', 'pid=,ppid=,comm='] }]);
+  });
+
   it('returns an empty list when the ps call fails', async () => {
     mockState.execFileImpl = (_command, _args, _options, callback) => callback(new Error('ps not found'), '', '');
     await expect(listProcessSnapshots()).resolves.toEqual([]);
@@ -199,6 +211,24 @@ describe('@jini-ai/platform — process — sampleProcessPrivateMemory', () => {
 
   it.each(['unreadable', 'Footprint: ... MB'])('invalid footprint output stays null: %s', (text) => {
     expect(parseProcessFootprint({ text })).toBeNull();
+  });
+
+  it('defaults to the host platform and real executor, reporting every unique PID as unavailable off macOS/Windows without probing', async () => {
+    const calls: string[] = [];
+    mockState.execFileImpl = (command, _args, _options, callback) => { calls.push(command); callback(null, '', ''); };
+    await expect(withPlatformAsync('linux', () => sampleProcessPrivateMemory({ pids: [7, 8, 7] }))).resolves.toEqual({
+      metric: 'unavailable', readings: [{ pid: 7, bytes: null }, { pid: 8, bytes: null }],
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it('defaults to the real executor when only the platform is injected', async () => {
+    const calls: Array<{ command: string; args: readonly string[] }> = [];
+    mockState.execFileImpl = (command, args, _options, callback) => { calls.push({ command, args }); callback(null, 'PID MEM\n 9 2K\n', ''); };
+    await expect(sampleProcessPrivateMemory({ pids: [9], platform: 'darwin' })).resolves.toEqual({
+      metric: 'physical-footprint', readings: [{ pid: 9, bytes: 2048 }],
+    });
+    expect(calls).toEqual([{ command: '/usr/bin/top', args: ['-l', '1', '-R', '-F', '-stats', 'pid,mem', '-pid', '9'] }]);
   });
 
   it('Windows private working set joins on PID rather than instance name', async () => {
