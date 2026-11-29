@@ -86,6 +86,29 @@ describe('widget regions controller', () => {
     expect(controller.getSnapshot()).toMatchObject({ error: 'bind transport down', binding: false, newRegionKey: 'header' });
   });
 
+  it('shows the translated fallback, not the raw message, for a load or bind failure without an API status', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const navigate = vi.fn();
+    const api = {
+      ...createMemoryWidgetsApi({}),
+      listWidgetRegions: () => Promise.reject(new TypeError('secret-host refused')),
+      bindWidgetRegion: () => Promise.reject(new Error('token=abc leaked')),
+    };
+    const controller = widgets.createWidgetRegionsController({ api }, { t: key => `fr:${key}`, navigate });
+    await controller.load({});
+    expect(controller.getSnapshot()).toMatchObject({ regions: null, error: 'fr:failed to load regions' });
+    controller.setNewRegionKey({ value: 'sidebar' });
+    await controller.bind({});
+    expect(controller.getSnapshot()).toMatchObject({ error: 'fr:bind failed', binding: false, newRegionKey: 'sidebar' });
+    expect(navigate).not.toHaveBeenCalled();
+    const logged = warn.mock.calls.map(args => args.map(String).join(' '));
+    expect(logged).toHaveLength(2);
+    expect(logged[0]).toContain('TypeError');
+    expect(logged[1]).toContain('Error');
+    expect(logged.join(' ')).not.toMatch(/secret-host|token=abc/);
+    warn.mockRestore();
+  });
+
   it('keeps the typed key and reports a failed bind without navigating', async () => {
     const api = createMemoryWidgetsApi({ regions: [{ workspaceId: 'fake-ws', regionKey: 'footer', areaEntryId: 'a1', updatedAt: 'then', placementCount: 0 }] });
     const navigate = vi.fn();
