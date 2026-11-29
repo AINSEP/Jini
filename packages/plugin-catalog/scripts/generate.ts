@@ -185,7 +185,9 @@ async function writeCatalog(): Promise<void> {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const packagesRoot = path.dirname(root);
   const names = await readdir(path.join(packagesRoot, 'provider-plugins/src'), { withFileTypes: true });
-  const ids = names.filter(item => item.isDirectory() && !item.name.startsWith('__')).map(item => item.name);
+  // model-proxy-<vendor> folders (K06) are library code for @jini-ai/agent-runtime's model proxy, not plugins.
+  const ids = names.filter(item => item.isDirectory() && !item.name.startsWith('__') && !item.name.startsWith('model-proxy-'))
+    .map(item => item.name);
   const { computePluginIntegrity } = await import('@jini-ai/plugins/host/node');
   const entries = await generateCatalog({ packagesRoot, providerIds: ids, agentPlugins: agentPluginPackages, ports: {
     readJson: async file => JSON.parse(await readFile(file, 'utf8')) as unknown,

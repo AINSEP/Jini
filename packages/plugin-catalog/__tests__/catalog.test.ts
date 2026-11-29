@@ -18,7 +18,9 @@ const digest = `sha256-${'a'.repeat(64)}`;
 describe('standalone plugin catalog', () => {
   it('lists every provider source exactly once and each agent plugin package', async () => {
     const sources = await readdir(path.join(packagesRoot, 'provider-plugins/src'), { withFileTypes: true });
-    const ids = sources.filter(item => item.isDirectory() && !item.name.startsWith('__')).map(item => item.name);
+    // model-proxy-<vendor> folders (K06) are model-proxy library code with no plugin manifest.
+    const ids = sources.filter(item => item.isDirectory() && !item.name.startsWith('__') && !item.name.startsWith('model-proxy-'))
+      .map(item => item.name);
     const keys = (list: { kind: string; id: string }[]) => list.map(item => `${item.kind}:${item.id}`).sort();
     expect(keys(entries)).toEqual(keys([...ids.map(id => ({ kind: 'provider', id })),
       ...agentPluginPackages.map(row => ({ kind: 'agent', id: row.name }))]));
