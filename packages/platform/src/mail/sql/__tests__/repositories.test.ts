@@ -446,7 +446,7 @@ it("stamps rows with the system clock and random UUIDs when no clock or id facto
     expect(await ledger.reserve(reservation)).toEqual({ status: "reserved" });
     expect(sqlite.prepare("SELECT created_at, updated_at FROM mail_send_ledger").get()).toEqual({ created_at: at, updated_at: at });
     await observer({ message, options: { workspaceId, idempotencyKey: key.idempotencyKey, sourceContext: { module: "forms" } },
-      mode: { mode: "live" }, providerId: "test-provider", result: { ok: false, unknown: false, retryable: false, errorCode: "REJECTED", message: "Rejected" } });
+      mode: { mode: "off" }, providerId: "test-provider", result: { ok: false, unknown: false, retryable: false, errorCode: "REJECTED", message: "Rejected" } });
     const attempt = sqlite.prepare("SELECT id, outcome, created_at FROM mail_activity_attempts").get() as { id: string; outcome: string; created_at: string };
     expect(attempt).toEqual({ id: expect.stringMatching(uuid), outcome: "failed", created_at: at });
     const { id: captureId } = await capture.capture({ message, lane: "transactional", idempotencyKey: "forms:notify:43" });

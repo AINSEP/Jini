@@ -98,7 +98,7 @@ test('workspace discovery skips files and invalid ids, reports failed siblings a
 test('a site with no workspaces directory yet migrates only the active workspace', async () => {
   const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(tmpdir(), 'jini-site-memory-')));
   try {
-    const layout = createAgentPluginLayout({ root });
+    const layout = { ...createAgentPluginLayout({ root }), workspacesDir: path.join(root, 'ws') };
     const migrated: string[] = [];
     const result = await migrateSiteAgentPluginLayouts({
       filesystem, layout, workspaceId: 'active',
@@ -112,7 +112,7 @@ test('a site with no workspaces directory yet migrates only the active workspace
 
 for (const [label, failure] of [['null', null], ['a string', 'disk gone'], ['an error without a code', new Error('no code')], ['a non-ENOENT code', Object.assign(new Error('denied'), { code: 'EACCES' })]] as const) {
   test(`workspace discovery rethrows ${label} from the directory read and migrates nothing`, async () => {
-    const layout = createAgentPluginLayout({ root: '/site-fixture' });
+    const layout = { ...createAgentPluginLayout({ root: '/site-fixture' }), workspacesDir: path.join('/site-fixture', 'ws') };
     const migrated: string[] = [];
     const readdir = async (directory: string) => { assert.equal(directory, path.join('/site-fixture', 'ws')); throw failure; };
     const outcome = await migrateSiteAgentPluginLayouts({
@@ -128,7 +128,7 @@ for (const [label, failure] of [['null', null], ['a string', 'disk gone'], ['an 
 test('bound migration quarantines a legacy package whose manifest the injected parser refuses, naming its errors', async () => {
   const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(tmpdir(), 'jini-site-memory-')));
   try {
-    const layout = createAgentPluginLayout({ root });
+    const layout = { ...createAgentPluginLayout({ root }), workspacesDir: path.join(root, 'ws') };
     const contain = async ({ root, entryPath }: { root: string; entryPath: string }) => path.resolve(root, entryPath);
     const events: { event: string; message: string }[] = [];
     const bindings = createPluginMemoryBindings({
