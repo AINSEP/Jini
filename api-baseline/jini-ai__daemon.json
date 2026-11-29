@@ -224,7 +224,7 @@
    "computeRuntimeContext": "function:dd7d3d46ae",
    "confirmChildSpawned": "function:ff5c682973",
    "createAgentExecutor": "function:1c535c6919",
-   "createDaemonRunServices": "function:c57c543d55",
+   "createDaemonRunServices": "function:618fa3ab78",
    "createDefaultRunStartHandler": "function:f8a86258f1",
    "createDelegatedResultCorrelation": "function:53fc3c7fdf",
    "createDelegatedToolBridge": "function:b506851266",
@@ -370,7 +370,6 @@
    "ApprovedAttachments": "type:d96e7718a1",
    "AssistantBridgeAppPort": "interface:229a2c4bd2",
    "AssistantHost": "interface:2a8d915c5f",
-   "AssistantHostError": "class:b58ac59313",
    "AssistantHostRequired": "interface:c004a54d36",
    "ConversationStorePort": "interface:24e2ff628b",
    "ConversationSummary": "interface:568df3ff8f",
@@ -385,9 +384,7 @@
   "types": "./dist/host/store/json.d.ts",
   "symbols": {
    "ConversationIdPort": "type:9ee02cec90",
-   "ConversationStorePort": "interface:24e2ff628b",
-   "ConversationSummary": "interface:568df3ff8f",
-   "JsonConversationFilePort": "type:59d5fdb7a2",
+   "JsonConversationFilePort": "interface:9dbf9fa838",
    "createJsonConversationStore": "function:fa917d3172"
   }
  },
