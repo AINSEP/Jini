@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import type { PositionalMailer } from "@jini-ai/core/contracts/mail";
 import { mailUseReadinessDepsFrom, readMailUseReadiness, type MailUseLaunchGateDeps, type MailUseReadinessDeps } from "../use-readiness.js";
 
@@ -95,4 +95,37 @@ test("unexpected sender failures produce unknown, not a configuration diagnosis"
   }));
   assert.deepEqual([rows.sign_in!.state, rows.sign_in!.reasons, rows.sign_in!.sender, rows.sign_in!.evidence],
     ["unknown", ["check_failed"], null, null]);
+});
+
+test("an injected lane probe replaces the mailer check, and missing gate or forms ports make only their rows unknown", async () => {
+  const lanes: unknown[] = [];
+  const { mailPurposeGate: _gate, formDefinitionRepo: _forms, ...rest } = deps();
+  const missing = await byUse({ ...rest, mailer: mailer("console"), mailLaneReady: async (required) => { lanes.push(required); return true; } });
+  assert.deepEqual(lanes, [{ lane: "transactional" }]);
+  assert.deepEqual([missing.sign_in!.state, missing.sign_in!.reasons, missing.sign_in!.sender], ["unknown", ["purpose_gate_unavailable"], null]);
+  assert.deepEqual([missing.form_notifications!.state, missing.form_notifications!.reasons], ["unknown", ["forms_unavailable"]]);
+  const down = await byUse(deps({ mailLaneReady: async () => false }));
+  assert.deepEqual([down.sign_in!.state, down.sign_in!.reasons, down.sign_in!.sender], ["not_configured", ["mail_delivery_unavailable"], "hello@site.test"]);
+});
+
+test("forms without an enabled, addressed notification are not configured and skip the shared checks", async () => {
+  const gateCalls: unknown[] = [];
+  const rows = await byUse(deps({
+    formDefinitionRepo: { list: async () => [{ notify: { enabled: false, recipients: ["ops@site.test"] } }, { notify: { enabled: true, recipients: [] } }] as never },
+    mailPurposeGate: async (required) => { gateCalls.push(required); return true; },
+  }));
+  assert.deepEqual([rows.form_notifications!.state, rows.form_notifications!.reasons, rows.form_notifications!.sender, rows.form_notifications!.formsConfigured],
+    ["not_configured", ["no_form_notifications"], null, 0]);
+  assert.deepEqual(gateCalls, [{ capabilityName: "members", lane: "interactive" }]);
+});
+
+test("checkedAt comes from the system clock when no clock is injected", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-11-01T08:30:00.000Z"));
+    const { nowIso: _clock, ...rest } = deps();
+    assert.equal((await readMailUseReadiness(rest)).checkedAt, "2026-11-01T08:30:00.000Z");
+  } finally {
+    vi.useRealTimers();
+  }
 });
