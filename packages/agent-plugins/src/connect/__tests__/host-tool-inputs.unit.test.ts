@@ -160,3 +160,19 @@ it('lists status for every provider when the filter is omitted, while denial sto
   await expect(read.handler(context(undefined))).resolves.toEqual({ providers: rows });
   expect(calls).toEqual(['visitor', 'operator', {}]);
 });
+
+it('without a result hook a direct save returns the owner result unchanged', async () => {
+  const { owners, build } = saveFixture();
+  expect(await build({ adapters: owners })[0]!.handler(context({ kind: 'source-control', target: 'git' }))).toEqual({ owner: 'source', input: { provider: 'git' } });
+  expect(owners.sourceControl.mock.calls.length).toBe(1);
+});
+
+it('a plugin provider with no declared card falls back to the registered adapters and returns their result unchanged', async () => {
+  const { owners, build } = saveFixture();
+  const authorizePluginProvider = vi.fn(async () => {});
+  const loadPluginCredentialCards = vi.fn(async () => [{ providerId: 'other-id', label: 'Other', category: 'general', baseUrl: 'https://other.example', title: 'Connect', saveKind: 'publish-host' as const }]);
+  const registration = build({ adapters: owners, authorizePluginProvider, loadPluginCredentialCards })[0]!;
+  expect(await registration.handler(context({ kind: 'plugin-provider', target: 'card-id' }))).toEqual({ owner: 'plugin', input: { provider: 'card-id' } });
+  expect(owners.publishHost.mock.calls).toEqual([]);
+  expect(loadPluginCredentialCards.mock.calls).toEqual([['']]);
+});
