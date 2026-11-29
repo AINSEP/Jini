@@ -204,6 +204,24 @@ it.each(['before rejection', 'during recovery'])('preserves the one successful t
   await host.close({});
 });
 
+it('writes each audit row once when the executor rejects after its run already ended', async () => {
+  const f = fixture();
+  const make = stubExecutor(async ({ runId }, _, lifecycle) => {
+    await lifecycle.emit({ runId, input: { event: 'agent', data: { type: 'tool_use', id: 'audit-1', name: 'Bash', input: { command: 'ls' } } } });
+    await finish(lifecycle, runId);
+    throw new Error('executor rejected after the end event');
+  });
+  const host = await boot(f.required, { makeAgentExecutor: make });
+  const { runId } = await host.startTurn(turn, { scope: { name: 'Alpha' } });
+  await host.lifecycle.waitForTerminal({ runId });
+  await lap();
+  await host.close({});
+  // Both the end-event retirement and start recovery see this run; the audit still lands once.
+  expect(f.gaps).toEqual([expect.objectContaining({ runId, toolUsed: 'Bash', summary: 'ls' })]);
+  expect(f.appendToolGap).toHaveBeenCalledTimes(1);
+  expect(host.scopeOf({ runId })).toBeNull();
+});
+
 it('fails an unknown provider through the real executor and revokes its scope', async () => {
   const f = fixture();
   const host = await boot(f.required);
