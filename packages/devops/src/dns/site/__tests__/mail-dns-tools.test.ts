@@ -40,3 +40,14 @@ test('mail tools reject non-object input and deny tracking without write permiss
   expect(f.resolver.queries).toEqual([]);
   expect(f.bindings.put.mock.calls).toEqual([]);
 });
+
+test('with no tracking store, mail requirements or sender verification port, status says requirements are unavailable', async () => {
+  const f = dnsFixture();
+  const { bindings: _bindings, ...deps } = f.deps;
+  const regs = buildMailDnsRegistrations(deps);
+  expect(await runTool(regs, 'mail_dns_status', {})).toEqual({
+    state: 'requirements_unavailable', message: "This server cannot report its mail provider's DNS records.",
+    providerId: null, providerVerification: null, senderDomain: null, untrusted: true,
+  });
+  expect(f.resolver.queries).toEqual([]);
+});
