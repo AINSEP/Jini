@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, type RawBuilder } from "kysely";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OriginNotVerifiedError, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import type { MailerFeedbackEvent, OutboundEmail } from "../../ports.js";
 import {
@@ -429,4 +429,39 @@ it("lists the newest captures within the requested workspace and normalizes zero
   expect((await repo.listCaptured({ workspaceId }, { limit: 0 })).map(row => [row.id, row.idempotencyKey, row.lane]))
     .toEqual([["capture-3", "newest-same-time", "bulk"]]);
   expect((await repo.listCaptured({ workspaceId }, { limit: 2 })).map(row => row.id)).toEqual(["capture-3", "capture-2"]);
+});
+
+it("stamps rows with the system clock and random UUIDs when no clock or id factory is injected, and records a definitive failure as failed", async () => {
+  const { db, sqlite } = store;
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date(at));
+    const ledger = createMailSendLedgerRepo({ db });
+    const observer = createMailAttemptObserver({ db });
+    const capture = createMailCaptureRepo({ db });
+    const sendTime = createMailSuppressionRepo({ db }, { nowIso: () => at });
+    const admin = createMailSuppressionAdminRepo({ db });
+    const activity = createMailActivityRepo({ db });
+    expect(await ledger.reserve(reservation)).toEqual({ status: "reserved" });
+    expect(sqlite.prepare("SELECT created_at, updated_at FROM mail_send_ledger").get()).toEqual({ created_at: at, updated_at: at });
+    await observer({ message, options: { workspaceId, idempotencyKey: key.idempotencyKey, sourceContext: { module: "forms" } },
+      mode: { mode: "live" }, providerId: "test-provider", result: { ok: false, unknown: false, retryable: false, errorCode: "REJECTED", message: "Rejected" } });
+    const attempt = sqlite.prepare("SELECT id, outcome, created_at FROM mail_activity_attempts").get() as { id: string; outcome: string; created_at: string };
+    expect(attempt).toEqual({ id: expect.stringMatching(uuid), outcome: "failed", created_at: at });
+    const { id: captureId } = await capture.capture({ message, lane: "transactional", idempotencyKey: "forms:notify:43" });
+    expect(captureId).toMatch(uuid);
+    expect(sqlite.prepare("SELECT created_at FROM mail_capture WHERE id = ?").get(captureId)).toEqual({ created_at: at });
+    await sendTime.suppress({ workspaceId, normalizedAddress: recipient, scope: "bulk", reason: "bounced" });
+    vi.setSystemTime(new Date(later));
+    const found = await admin.find({ workspaceId, address: recipient, scope: "bulk" });
+    expect(found).not.toBeNull();
+    await admin.remove({ workspaceId, address: recipient, scope: "bulk", revision: found!.revision, removalReason: "Reviewed", removedBy: "operator-1" });
+    expect(sqlite.prepare("SELECT id, removed_at FROM mail_suppression_removals").get()).toEqual({ id: expect.stringMatching(uuid), removed_at: later });
+    expect((await activity.list({ workspaceId, limit: 10 })).map(row => row.cursorKey)).toEqual([attempt.id]);
+    vi.setSystemTime(new Date(Date.parse(at) + 31 * 24 * 60 * 60_000));
+    expect(await activity.list({ workspaceId, limit: 10 })).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
