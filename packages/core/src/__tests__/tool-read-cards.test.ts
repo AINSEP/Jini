@@ -107,3 +107,12 @@ it('renames an ordinary selector without treating a non-array items filter as a 
     input: { id: 'a', items: { limit: 2 } }, notes: ['memberId→id'],
   });
 });
+
+describe('renameSchemaSelector required list', () => {
+  it('renames only the selector in required and keeps every other required key in place', () => {
+    const schema = { properties: { memberId: { type: 'string' }, limit: { type: 'number' } }, required: ['limit', 'memberId'] };
+    expect(renameSchemaSelector({ inputSchema: schema, from: 'memberId', to: 'id' })).toEqual({
+      properties: { id: { type: 'string' }, limit: { type: 'number' } }, required: ['limit', 'id'],
+    });
+  });
+});
