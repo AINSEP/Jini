@@ -24,6 +24,12 @@ test("managed media and widgets substitute in order with class folding, escaped 
     '<img src="https://example.test/a.png" alt="Legacy">placeholder');
 });
 
+test("a token-shaped index with no managed marker renders as nothing", () => {
+  const bodyJson = { type: "doc", content: [{ type: "image", attrs: { assetId: "only" } }] };
+  assert.equal(renderDocWithManagedMarkers({ bodyJson, token: "DOC9N", maxDepth: 10, renderDocNode: () => "[DOC9N0X|DOC9N7X]" }),
+    '[<div data-embed-config=\'{"type":"media","id":"only"}\'></div>|]');
+});
+
 test("reference shape rejects slashes, whitespace and overlong refs without changing legacy nodes", () => {
   for (const value of ["", "bad/ref", "two words", "x".repeat(201), null, 3]) {
     assert.equal(isPlausibleMediaRefId({ value }), false);
