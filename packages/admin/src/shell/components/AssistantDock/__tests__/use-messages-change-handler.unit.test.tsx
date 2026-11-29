@@ -2,7 +2,7 @@
 import { renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { isTerminalRunStatus, type ChatMessage } from "@jini-ai/chat/core";
-import { useMessagesChangeHandler } from "../hooks/messages-change.hooks.js";
+import { shouldPublishContentOnToolProgress, useMessagesChangeHandler } from "../hooks/messages-change.hooks.js";
 
 it("refreshes content once for a new tool result and never republishes its replay", () => {
   const publishContentRefresh = vi.fn();
@@ -70,4 +70,16 @@ it("publishes the first tool result of a retry even when the failed run had exac
   result.current([retry]);
   expect(publishContentRefresh.mock.calls).toEqual([[], []]);
   expect(publishSettingsRefresh.mock.calls).toEqual([[]]);
+});
+
+it("tool progress reads an assistant message without events as no tool results and keeps another message's mark", () => {
+  const other = { messageId: "earlier", toolResultCount: 2 };
+  const noEvents: ChatMessage[] = [{ id: "fresh", role: "assistant", content: "Thinking", runStatus: "running" }];
+  expect(shouldPublishContentOnToolProgress({ messages: noEvents, publishedToolProgress: other }))
+    .toEqual({ publish: false, nextPublishedToolProgress: other });
+  expect(shouldPublishContentOnToolProgress({ messages: noEvents, publishedToolProgress: null }))
+    .toEqual({ publish: false, nextPublishedToolProgress: null });
+  const emptyEvents: ChatMessage[] = [{ id: "earlier", role: "assistant", content: "Retrying", runStatus: "running", events: [] }];
+  expect(shouldPublishContentOnToolProgress({ messages: emptyEvents, publishedToolProgress: other }))
+    .toEqual({ publish: false, nextPublishedToolProgress: { messageId: "earlier", toolResultCount: 0 } });
 });
