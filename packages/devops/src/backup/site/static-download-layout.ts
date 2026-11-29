@@ -77,6 +77,7 @@ function rewriteSrcset({ value, rewrite, parsing }: { value: string; rewrite: Re
   // Ranges contain the original HTML spelling; protect the wrapper quote without double-escaping &amp;.
   const refs = parsing.extractHtmlReferences({ html: `<img srcset="${value.replaceAll('"', "&quot;")}">` });
   let cursor = 0;
+  let droppedLast = false;
   const parts: string[] = [];
   for (const { url } of refs) {
     const start = value.indexOf(url, cursor);
@@ -85,9 +86,12 @@ function rewriteSrcset({ value, rewrite, parsing }: { value: string; rewrite: Re
     parts.push(value.slice(cursor, start), rewritten);
     cursor = start + url.length;
     // A dropped (missing) candidate takes its descriptor and separator with it.
-    if (rewritten === "") cursor = dropCandidateTail({ value, from: cursor });
+    droppedLast = rewritten === "";
+    if (droppedLast) cursor = dropCandidateTail({ value, from: cursor });
   }
-  return parts.join("") + value.slice(cursor);
+  const out = parts.join("") + value.slice(cursor);
+  // A dropped final candidate has no separator after it; the one before it is left dangling instead.
+  return droppedLast ? out.replace(/\s*,\s*$/u, "") : out;
 }
 
 /** Jini supplies linear CSS token ranges; only the URL inside each token changes. */
