@@ -34,6 +34,10 @@ describe('portable manifest metadata', () => {
     expect(result.metadata).toEqual({});
     expect(result.warnings.length).toBeGreaterThan(0);
   });
+  test('a host signal whose env is text but not an environment variable name drops the whole declaration with one warning', () => {
+    const result = readAgentPluginMetadata({ value: plugin({ displayName: 'Portable', hostSignals: [{ env: 'HOSTED', facts: { hosted: true } }, { env: 'example-mode', facts: { hosted: true } }], deploymentAdvice: 'Use a host.' }) });
+    expect(result).toEqual({ metadata: { displayName: 'Portable' }, warnings: ['Invalid agent-plugin hostSignals declaration was ignored.'] });
+  });
   test('neutral MCP fields override old keys, while malformed new keys never inherit legacy values', () => {
     const pluginManifest = plugin({ mcpServers: { remote: { authMode: 'none', tovuAuthMode: 'oauth', defaultTools: { read: ['inspect'] }, tovuDefaultTools: { allow: ['old'] } } } });
     const parsed = parseAgentPluginMcpConfig({ value: mcp() }, { pluginManifest, legacyMcpAliases });
