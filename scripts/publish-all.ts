@@ -65,7 +65,7 @@ function buildPendingPackages(required: {
     }
     pending.push(name);
     console.log(`\n--- building ${name} ---`);
-    execFileSync('pnpm', ['--filter', name, 'run', 'build'], { cwd: repoRoot, stdio: 'inherit' });
+    execFileSync('pnpm', ['--filter', name, 'run', '--if-present', 'build'], { cwd: repoRoot, stdio: 'inherit' });
   }
   return pending;
 }
