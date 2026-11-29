@@ -55,6 +55,15 @@ test("reason rewriting follows the injected tables: final prefix, rewrite, named
   assert.equal(f("something unseen"), "something unseen");
 });
 
+test("a host wrap pattern whose title group does not participate hands the friendly copy an empty title", () => {
+  const titles: string[] = [];
+  const policy = { ...TEST_POLICY.reasons, genericWrapPattern: /^(?:(.+) )?refused$/,
+    genericWrapFriendly: ({ title }: { title: string }) => { titles.push(title); return `[${title}] refused`; } };
+  assert.equal(friendlyPublishReason({ reason: "refused", policy }), "[] refused");
+  assert.equal(friendlyPublishReason({ reason: "Theme refused", policy }), "[Theme] refused");
+  assert.deepEqual(titles, ["", "Theme"]);
+});
+
 test("section lookups read the injected table", () => {
   assert.equal(publishSectionById({ id: "gears", sections: TEST_SECTIONS })?.labelKey, "Ship gears");
   assert.equal(publishSectionById({ id: "pages", sections: TEST_SECTIONS }), undefined);
