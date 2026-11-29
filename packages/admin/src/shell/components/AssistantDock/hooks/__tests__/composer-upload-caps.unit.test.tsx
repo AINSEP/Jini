@@ -26,4 +26,11 @@ describe("useAttachmentUploader caps", () => {
     mount(factory, { maxAttachmentBytes: 50 });
     expect(factory).toHaveBeenCalledWith(expect.anything(), { maxAttachmentBytes: 50 });
   });
+
+  it("leaves the per-file cap to the uploader's own default when the host sets only a batch cap", () => {
+    const factory = vi.fn(() => async () => []);
+    mount(factory, { maxBatchBytes: 100 });
+    // Mutation: always spread `{ maxAttachmentBytes }` and an explicit `maxAttachmentBytes: undefined` appears here.
+    expect(factory.mock.calls[0]?.[1]).toStrictEqual({ maxBatchBytes: 100 });
+  });
 });
