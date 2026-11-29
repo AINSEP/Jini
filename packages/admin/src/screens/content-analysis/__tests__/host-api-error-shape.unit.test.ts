@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildContentAnalysisView, describeAnalysisError, isContentAnalysisHidden, parseContentAnalysisReport, storedAnalysis } from "../rules.js";
+import { buildContentAnalysisView, describeAnalysisError, isContentAnalysisHidden, parseContentAnalysisReport, previewRequestBody, storedAnalysis } from "../rules.js";
 import { VALID_REPORT, reportJson } from "./content-analysis-fixtures.js";
 
 /** The host's transport error, restated structurally: an `Error` with a numeric HTTP `status` and an
@@ -63,4 +63,15 @@ it("names a new check by ID and distinguishes an image-free post from a post who
     { title: "Image alt text", statusLabel: "Pass", message: "No images to check." },
     { title: "Image alt text", statusLabel: "Pass", message: "All 3 images have alt text." },
   ]);
+});
+
+it("names each preview-route refusal code with its own card copy", () => {
+  expect(describeAnalysisError({ error: hostError("x", 404, "PLUGIN_NOT_FOUND"), t })).toBe("The Content Analyzer plugin is not installed.");
+  expect(describeAnalysisError({ error: hostError("x", 500, "PLUGIN_HOOK_FAILED"), t })).toBe("The analyzer could not process this content.");
+});
+
+it("sends the editor's own body, or an empty doc before TipTap mounts", () => {
+  const bodyJson = { type: "doc", content: [{ type: "paragraph" }] };
+  expect(previewRequestBody({ postId: "p1", title: "Draft", bodyJson })).toEqual({ postId: "p1", title: "Draft", bodyJson });
+  expect(previewRequestBody({ postId: "p1", title: "Draft", bodyJson: null })).toEqual({ postId: "p1", title: "Draft", bodyJson: { type: "doc", content: [] } });
 });
