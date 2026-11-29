@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { ExportPathError } from '../contracts.js';
-import { extractAssetUrls, extractCssUrls, extractHtmlReferences, normalizeBasePath, outputFileForUrl, renderRedirectStub, rewriteRouteBodyForBasePath, safeRelativeOutputFile } from '../transforms.js';
+import { extractAssetUrls, extractCssUrls, extractHtmlReferences, normalizeBasePath, outputFileForUrl, renderRedirectStub, rewriteAssetBodyForBasePath, rewriteRouteBodyForBasePath, safeRelativeOutputFile } from '../transforms.js';
 
 const OUTSIDE = 'Output path resolved outside the output directory — refused';
 const URL_OUTSIDE = 'URL resolved outside the output directory — refused';
@@ -177,6 +177,15 @@ test('manifest and sitemap crawling require their explicit response formats', ()
   const prefixes = ['/assets/'];
   assert.deepEqual(extractAssetUrls({ html: '{"icons":[{"src":"/assets/icon.png"}],"description":"url(/assets/sample.png)"}', prefixes }, { format: 'json' }), ['/assets/icon.png']);
   assert.deepEqual(extractAssetUrls({ html: '<urlset><image:loc>/assets/map.png</image:loc></urlset>', prefixes }, { format: 'xml' }), ['/assets/map.png']);
+
+  // A response declared as JSON that does not parse has no manifest link positions at all.
+  assert.deepEqual(extractAssetUrls({ html: '{"icons":[{"src":"/assets/icon.png"}]', prefixes }, { format: 'json' }), []);
+});
+
+test('asset bodies other than JSON or CSS are returned untouched under a base path', () => {
+  const body = '<svg><image href="/assets/a.png"/></svg>';
+  assert.equal(rewriteAssetBodyForBasePath({ body, contentType: 'image/svg+xml', basePath: '/docs' }), body);
+  assert.equal(rewriteAssetBodyForBasePath({ body: 'a{background:url(/assets/a.png)}', contentType: 'text/css; charset=utf-8', basePath: '/docs' }), 'a{background:url(/docs/assets/a.png)}');
 });
 
 test('a malformed manifest stays byte-for-byte intact when applying a base path', () => {
