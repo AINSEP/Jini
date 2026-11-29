@@ -43,7 +43,7 @@ it.each(["admin", "site"] as const)("a missing requested %s credential keeps the
 it("opens the admin store under the empty principal id when the input names no principal", async () => {
   const openAdmin = vi.fn(async () => null);
   await resolveProbeCredential({
-    input: { typedKey: "", requestedBaseUrl: "https://requested.example.test", useAdminStoredCredential: true },
+    input: { typedKey: "", requestedBaseUrl: "https://requested.example.test", useStoredCredential: false, useAdminStoredCredential: true },
     subjects: { admin: "admin credential", site: "site credential" }, openAdmin, openSite: async () => null,
   });
   expect(openAdmin.mock.calls).toEqual([[{ principalId: "" }]]);
