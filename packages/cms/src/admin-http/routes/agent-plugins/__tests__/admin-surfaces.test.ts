@@ -127,6 +127,13 @@ it("refuses to bootstrap a surface that is not admitted", async () => {
   expect(deps.bootstrapData).not.toHaveBeenCalled();
 });
 
+it("parses a params object without :surfaceId to the empty id that no admitted surface matches", async () => {
+  const { surfaceId: _omitted, ...withoutSurface } = params;
+  expect(await routes.action.parse(raw(withoutSurface, { action: "run" }))).toEqual({
+    ok: true, value: { pluginId: "acme", surfaceId: "", body: { action: "run" } },
+  });
+});
+
 function actionDeps() {
   const dispatch = vi.fn(async () => ({ queued: true }));
   const dispatcherFor = vi.fn(() => ({ dispatch }));
