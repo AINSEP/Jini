@@ -159,3 +159,12 @@ it('backfills a digest fence that survives a new signed URL but rejects differen
   expect(sameFence({ fence, source, digestSource })).toBe(true);
   expect(digestSource.mock.calls).toEqual([[{ source }, {}], [{ source }, {}]]);
 });
+
+it('a digest or origin fence never matches an uploaded archive, and is decided without digesting it', () => {
+  const digestSource = vi.fn<Parameters<typeof sameFence>[0]['digestSource']>(() => 'AB'.repeat(32));
+  for (const fence_kind of ['sha256', 'origin'] as const) {
+    const fence = { principal_id: 'one', request_id: 'key', fence_kind, fence_value: fence_kind === 'origin' ? 'https://share.example' : 'ab'.repeat(32), import_id: 'imp', accepted_ms: 0, outcome_json: '{}' };
+    expect(sameFence({ fence, source: { uploadId: 'ab'.repeat(32) }, digestSource })).toBe(false);
+  }
+  expect(digestSource).not.toHaveBeenCalled();
+});
