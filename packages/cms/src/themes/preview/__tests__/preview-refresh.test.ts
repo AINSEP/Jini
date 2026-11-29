@@ -120,3 +120,10 @@ test("invalid UTF-8 escapes in a preview path fail with public-path guidance", (
   assert.throws(() => validatePreviewPath({ path: "/notes/%C0%AF", isReservedPath }),
     { message: "path must be a site-relative public URL starting with /" });
 });
+
+test("percent-encoded backslash, network-path and dot-dot segments are refused after decoding", () => {
+  for (const path of ["/%5Cevil.example", "/%2Fevil.example", "/docs/%2E%2E/private"]) {
+    assert.throws(() => validatePreviewPath({ path, isReservedPath }),
+      { message: "path must be a site-relative public URL starting with /" }, path);
+  }
+});
