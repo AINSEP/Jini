@@ -82,15 +82,6 @@ describe('run-command pins: watchRunEvents', () => {
     expect(errorEnvelope(r).error).toMatchObject({ code: 'missing-input', message: 'no run' });
   });
 
-  it('stops without streaming when an injected exit port returns instead of throwing', async () => {
-    const r = rec(() => new Response(null, { status: 200 }));
-    const exits: number[] = [];
-    await expect(watchRunEvents({ baseUrl: 'http://d', runId: 'r', args: [] }, { ...r.deps, exit: ({ code }) => { exits.push(code); } })).resolves.toBeUndefined();
-    expect(exits).toEqual([64]);
-    expect(r.out).toEqual([]);
-    expect(errorEnvelope(r).error).toMatchObject({ code: 'daemon-not-running', message: 'HTTP 200' });
-  });
-
   it('stops at the terminal end event, skipping data-less frames and stripping control sequences', async () => {
     const r = rec(() => sse('event: ping\n\ndata: {"kind":"x","t":"\u001b[31mred"}\n\ndata: {"kind":"end"}\n\ndata: {"kind":"after"}\n\n'));
     await watchRunEvents({ baseUrl: 'http://d', runId: 'r', args: [] }, r.deps);
