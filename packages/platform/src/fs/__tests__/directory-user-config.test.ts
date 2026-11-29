@@ -8,7 +8,7 @@ import type { JsonFileRead } from "@jini-ai/core/contracts/site/fs-durable-json"
  * spellings (P) keep the expectations valid on Windows hosts, where expansion resolves to a drive. */
 const P = (value: string) => path.resolve(value);
 const HOME = P("/home/u"), CONFIG = P("/home/u/.local/share/Ex/config.json"), SITE = P("/sites/a");
-function world({ policy = {}, env = {}, quarantined = true, removable = true, platform = "linux" as NodeJS.Platform | "host", dropbox }: { policy?: Partial<DirectoryUserConfigPolicy>; env?: NodeJS.ProcessEnv; quarantined?: boolean; removable?: boolean; platform?: NodeJS.Platform | "host"; dropbox?: string } = {}) {
+function world({ policy = {}, env = {}, quarantined = true, removable = true, platform = "linux" as NodeJS.Platform | "host", dropbox, defaultReport = false }: { policy?: Partial<DirectoryUserConfigPolicy>; env?: NodeJS.ProcessEnv; quarantined?: boolean; removable?: boolean; platform?: NodeJS.Platform | "host"; dropbox?: string; defaultReport?: boolean } = {}) {
   const files = new Map<string, JsonFileRead>(), present = new Set<string>(), dirs = new Set<string>();
   const report = vi.fn(), removeFile = vi.fn(({ filePath }: { filePath: string }) => { files.delete(filePath); });
   const fileAt = (file: string): DurableJsonFile => ({
@@ -19,7 +19,7 @@ function world({ policy = {}, env = {}, quarantined = true, removable = true, pl
   });
   const config = createDirectoryUserConfig({ homeDir: HOME, defaultFolder: "Product", envName: "P_HOME", policy: { appName: "Ex", rootsEnvName: "P_ROOTS", ...policy },
     fileAt, canonicalPath: ({ path }) => path, exists: (file) => present.has(file) || dirs.has(file), isDirectory: (file) => dirs.has(file), ...(removable ? { removeFile } : {}) },
-  { env, cwd: "/cwd", report, ...(platform === "host" ? {} : { platform }), readText: (file) => file === P(`${HOME}/.dropbox/info.json`) ? dropbox : undefined });
+  { env, cwd: "/cwd", ...(defaultReport ? {} : { report }), ...(platform === "host" ? {} : { platform }), readText: (file) => file === P(`${HOME}/.dropbox/info.json`) ? dropbox : undefined });
   const json = (file: string, value: unknown) => files.set(file, { state: "ok", value });
   return { config, files, present, dirs, report, removeFile, json };
 }
@@ -32,6 +32,18 @@ describe("stored settings", () => {
       expect(w.config.read({}).sitesHome).toBe(P(`${HOME}/Documents/Product`));
       expect(w.report).toHaveBeenCalledWith(expect.stringContaining("User config is unreadable"));
       expect(w.files.get(CONFIG)).toBe(bad);
+    }
+  });
+  it("reports unreadable settings as an unprefixed console warning when no report port is injected", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const w = world({ defaultReport: true }); w.files.set(CONFIG, { state: "unreadable" });
+      expect(w.config.read({}).sitesHome).toBe(P(`${HOME}/Documents/Product`));
+      expect(w.report).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]).toEqual([expect.stringMatching(/^User config is unreadable/)]);
+    } finally {
+      warn.mockRestore();
     }
   });
   it("a locked update quarantines unreadable settings, and refuses to overwrite when quarantine fails", () => {
