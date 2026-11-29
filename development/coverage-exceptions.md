@@ -1,0 +1,132 @@
+# Coverage exceptions — Jini, 2026-11-28 (integ/merge-30)
+
+Only three EXCEPTION kinds are allowed: barrel / type-only files, other-OS paths, deterministic sort tie-breakers. REFACTOR = code that cannot run (listed, not tested; bug-fix run 2 deletes or reworks it). BUG = failing test written (see cloud-results/merge-30-MJ.md bug table).
+
+path:line | kind | reason | proposed change (REFACTOR)
+---|---|---|---
+admin widgets/react/hooks/use-widget-instance-editor.hooks.ts:66, menus/hooks/use-menu-editor.hooks.ts:217, pages/hooks/page-editor-recovery.hooks.ts:39 | BUG | useDirtyGuard gets translate: key => key, unsaved-changes prompt never localized (translations exist) | pass editor's t (open, owner)
+cms/src/public-http/routes/publish-trust/handshake.ts:131 | BUG | Host without protocol built origin "://host" | FIXED 404625777 (empty origin, test first)
+cms/src/widgets/site/__tests__/publish-content.test.ts:52 | BUG | TEST bug: as-never port fake lacks findByKey (93a34bfd4 UNTESTED); fails every run | complete the fake ports (open)
+mcp/src/federation/hosted/store-input.ts:79,90 | BUG | too-long refusal always said "8192-character limit" regardless of host limit | FIXED 3c917b09d (uses ports.credential.limit)
+admin/src/screens/media/rules.ts:264-265 | EXCEPTION | sort tie-breaker (unique ids) | 
+agent-plugins/src/admin-surfaces/plugin-state.ts:117 | EXCEPTION | sort tie-breaker | row ids unique per plugin
+chat react/features/{bridged-chat,conversation-chat-pane,conversations}/index.ts | EXCEPTION | barrel | 
+cms/src/react/media/index.ts, cms/src/posts/sql/index.ts | EXCEPTION | barrel | 
+db/src/transfer/schema-catalog.ts:246, db/src/site/repo.memory.ts:119 | EXCEPTION | sort tie-breakers | 
+integrations/src/api-connections/hosted-mcp/index.ts:5-6, integrations/src/secrets/index.ts:1-2 | EXCEPTION | barrel | 
+mcp/src/federation/hosted/store-ports.ts | EXCEPTION | type-only | 
+platform/src/process.ts:358 | EXCEPTION | ?? process.platform default (host OS) | 
+platform/src/retention/index.ts, db/src/events/index.ts, db/src/gated-mutations/index.ts, db/src/settings/index.ts, db/src/verified-origin/index.ts | EXCEPTION | barrel | 
+plugins/src/host/tools/contract.ts:4-9 | EXCEPTION | type-only | 
+user-management/src/members/repo.memory.ts:102, user-management/src/newsletter/repo.memory.ts:239 | EXCEPTION | sort tie-breaker | 
+admin browser/server-reconnect.ts:61 | REFACTOR | next === status never | remove guard
+admin browser/settings-events.ts:105 | REFACTOR | lastEventId always string | drop ??
+admin consent/consent-i18n.ts:24 | REFACTOR | [locale] ?? {} dead | drop
+admin content-analysis-i18n.ts:414, email-tabs-i18n.ts:201, core/i18n-common.ts:91,278, auth-i18n.ts:57, page-editor-i18n.ts:431-432 | REFACTOR | guards only fire on malformed constant dictionaries | fixed-length typed tuples
+admin core/manifest/rules.ts:186 | REFACTOR | !panel throw impossible | buildAgentPageMap returns panel
+admin pages/lib/page-preview-youtube.ts:17 | REFACTOR | src null impossible | getAttribute ?? ""
+admin pages/lib/prettify-html.ts:159 | REFACTOR | match[1] ?? "" (mandatory group) | match[1]!
+admin plugins/hooks/use-plugins.hooks.ts:175 | REFACTOR | settingsPluginId ?? "" | early return
+admin routines/Routines.hooks.ts:70 | REFACTOR | post try/catch/finally unreachable | let ok
+admin screens/routines/routines-api.ts:85 | REFACTOR | instanceof always true | drop
+admin security/controllers/root-key-reveal.ts:40, shared-keys.controller.ts:37 | REFACTOR | V8 point after return in catch+finally | let ok; return ok after try
+admin security/credential-forms.rules.ts:50 | REFACTOR | worksFor ?? [] dead | type guard
+admin shell/hooks/use-conversation-deep-link.ts:37 | REFACTOR | ports.query non-null during lookup | capture in effect
+admin shell/lib/addons-routes.ts:99 | REFACTOR | legacyDetailPath only with detail | pass detail
+admin shell/lib/browser-stream.ts:142 | REFACTOR | requestLock checked at 233 | pass narrowed
+admin shell/lib/descriptor-i18n.ts:26, shell/hooks/use-desktop-view-release.hooks.ts:12 | REFACTOR | split()[0] ?? x | destructuring default
+admin sites/use-local-sites.hooks.ts:58 | REFACTOR | stopServing?.target ?? "" | pass target
+admin skills/SkillInstallConfirmation.tsx:16, SkillRemoveConfirmDialog.tsx:10 | REFACTOR | always-true check / only mounted when removing | compute in branch / narrow prop
+admin skills/skills-page-dictionary.ts:255, webmcp/webmcp-i18n.ts:68 | REFACTOR | fallback over fixed data | complete per-locale typing
+admin storage/hooks/use-storage.hooks.ts:48 | REFACTOR | bytes ?? 0 after null check | type-guard filter
+admin storage/storage-screen-bindings.tsx:36 | REFACTOR | default type="button" unused | drop
+admin taxonomy/TaxonomyTermList.tsx:407, TermPicker.tsx:138,143,167, sites/AllSitesTab.tsx:219 | REFACTOR | missing-handle throws; lists built from same rows | index directly
+admin taxonomy/hooks/use-term-detail-panel.hooks.ts:86, use-merge-term-section.hooks.ts:196 | REFACTOR | ref set same render, check always false | delete
+admin widgets/react/components/WidgetInstanceNotices.tsx:37-38 | REFACTOR | default in exhaustive switch | drop
+agent-plugins/src/connect/apply-connect-defaults.ts:76 | REFACTOR | .allow in !defaults?.allow redundant (planAgentPluginToolGrant returns null) | reduce to !defaults
+agent-plugins/src/connect/credential-save-tool.ts:101 | REFACTOR | unreachable default (selectSave refuses other kinds) | never exhaustiveness check
+agent-plugins/src/lifecycle/search-projection.ts:46-47 | REFACTOR | dead ?? fallbacks | narrow agentVisiblePluginCandidate return type, drop ??
+agent-plugins/src/lifecycle/search.ts:127 | REFACTOR | description ?? '' (always set) | narrow return type
+agent-plugins/src/site/memory-i18n.ts:174 | REFACTOR | ?? key after hasOwn | typed lookup
+analytics/src/site/visitor-analytics.ts:26 | REFACTOR | requireVisitorEventTracker can't throw (provenance requires tracker) | resolve once, pass down
+chat react/components/ToolCard.rules.ts:51 | REFACTOR | null/object check never fires | drop
+chat store/runtime/attempt-base-retention.ts:98 | REFACTOR | row?.items ?? 0 | executeTakeFirstOrThrow
+cli/src/run-command.ts:192-193 | REFACTOR | unreachable after structuredHttpFailure/exitWithStructuredError (never) | return it
+cms admin-http/routes/change-sets/revert.ts:76 | REFACTOR | !authorize never fires | non-optional param
+cms admin-http/routes/entries/create.ts:16 | REFACTOR | rawBody ?? {} unreachable | drop
+cms admin-http/routes/media/byte-size.ts:33 | REFACTOR | sha256 undefined impossible | shared iterator / !
+cms admin-http/routes/pages/delete.ts:36 | REFACTOR | rollback Promise.resolve() side unreachable | restore unconditionally
+cms admin-http/routes/system/browser-telemetry.ts:72 | REFACTOR | split()[0] ?? "" | regex replace
+cms members/complete-sign-in.ts:77, unlink-identity.ts:64 | REFACTOR | headers ?? {} never falls back | required headers type
+cms publish/content/apply-retire.ts:108 | REFACTOR | validateRetire guarantees handler.retire | return narrowed handler
+cms publish/content/file-tree-policy.ts:510, publish/transfer/file-blob-index.ts:95 | REFACTOR | impossible undefined | non-null
+cms publish/trust/revocations.ts:194, provisioning-status.ts:36 | REFACTOR | default: undefined as never in exhaustive switch | delete default
+cms redirects/redirects.ts:637 | REFACTOR | status always "active" | literal
+cms site-inspection/site-profile.ts:553 | REFACTOR | JSON.stringify(JsonValue) ?? "" | drop ??
+cms themes/preview/refresh.node.ts:24, publish/trust/grant.ts:308 | REFACTOR | split()[0] ?? "" | drop ??
+cms trash/site/adapters/redirect.ts:53, taxonomy/sql/entry-term-repo.ts:131, term-repo.ts:178, trash/sql/table-adapter.rows.ts:23 | REFACTOR | count query ?? 0 | non-optional
+cms widgets/caption-track.ts:52-54 | REFACTOR | new URL with fixed base never throws | drop try/catch
+cms workspace/repo.memory.ts:55-56 | REFACTOR | assertVersionedWrite always throws at 0 rows | throw directly
+cms/src/comments/site/provider-selection.ts:52 | REFACTOR | non-function proxy members never read | bound method only
+cms/src/forms/email-sender-fields.ts:44 | REFACTOR | final return undefined for file refs (filtered earlier) | fold into ternary
+cms/src/forms/repo.memory.ts:100-104, cms/src/seo/write-service.ts:283-286,351-353,358-360 | REFACTOR | line after await assertVersionedWrite({changedRows:0}) (always throws) | throw/return it or never-typed helper
+cms/src/media/site-import/bindings.ts:63 | REFACTOR | refusals.logEgressRefusal closure dead | Omit type
+cms/src/media/site/library-save-attachment.ts:29 | REFACTOR | createdBy always set | narrow return
+cms/src/media/video-transcode.ts:53, media/replace-media-file.ts:115 | REFACTOR | contentType never undefined | take string, drop ??
+cms/src/pages/html-inverse.ts:33 | REFACTOR | isJsonObject(row.bodyJson) false side unreachable: PostRecord.bodyJson is typed JsonObject (test with off-type values removed from 849620df7-era gap test) | drop the guard or widen the row type at the storage boundary
+cms/src/public-http/http/shared/post.ts:71 | REFACTOR | showAuthor already defaulted | narrow type
+cms/src/public-http/http/site/form-validation-i18n.ts:43, public-http/middleware/theme-static-assets.ts:63 | REFACTOR | split()[0] ?? x | !
+cms/src/public-http/middleware/theme-preview-refresh.ts:48 | REFACTOR | oldest.done impossible | drop guard
+cms/src/publish/content/backstop-service.ts:167 | REFACTOR | !rows | 
+cms/src/publish/content/sql/raw-row-sqlite.ts:85 | REFACTOR | value undefined impossible after column check | values[name]!
+cms/src/settings/site/publish-content.ts:166 | REFACTOR | label undefined after hasOwn | return label
+cms/src/widgets/duplicate-embeds.ts:59,75, cms/src/widgets/html/media-html.ts:64,73,145 | REFACTOR | impossible undefined guards / style children always text | for-of / pop loop / narrow
+cookie-consent/src/site/pre-consent-cache.ts:23 | REFACTOR | capture group always matches | match[1]!
+core/src/contracts/server/request-body.ts:63, diagnostics/src/browser-diagnostics.ts:31 | REFACTOR | split(';')[0] ?? '' | regex replace
+core/src/errors/catalog.ts:192 | REFACTOR | : {} unreachable after filter | type-guard filter
+core/src/text/format-timestamp.ts:43 | REFACTOR | en-US formatter parts always present | typed map
+daemon agent-executor/argv-prompt-variants.ts:146-147, acp-events.ts:307-308, pi-rpc-events.ts:214-215 | REFACTOR | code after await failBeforeSpawn() (Promise<never>) | return failBeforeSpawn(...)
+daemon http/attachment-routes.ts:35, http/attachments.ts:359 | REFACTOR | post try/catch unreachable | single return
+daemon http/db-ops.ts:239-243, http/delegated-tools.ts:353-357, byok-meta-tool-result.ts:122-125, tool-result-media.ts:143-147, agent-executor/child-stream-events.ts:50-54 | REFACTOR | default of exhaustive switch | TS exhaustiveness
+daemon http/frontend-guest-scope.ts:24 | REFACTOR | JSON.parse catch unreachable (only mint signs) | drop or inject key
+daemon http/runs.ts:342 | REFACTOR | params.runId ?? '' | drop
+daemon http/sse-commit.ts:20 | REFACTOR | placeholder resolveResponse never called | withResolvers
+db owner-store/index.ts:24 | REFACTOR | countAll always 1 row | executeTakeFirstOrThrow
+db site/tool-registrations.ts:284 | REFACTOR | optionalNumber reader unused | Pick InputReaders
+db sqlite/compaction-steps.ts:75,77 | REFACTOR | integrity_check always 1 row | non-null destructure
+db sqlite/db-ops.ts:146-147 | REFACTOR | for(;;) exit unreachable | recurse from catch
+desktop-host/src/tauri/tauri-sidecar.ts:27 | REFACTOR | early return unobservable (exit settled) | delete
+devops/src/backup/site/backup-service.credentials.ts:73 | REFACTOR | label===undefined throw after length===1 | destructure + combined check
+devops/src/backup/site/bundled-export-file-policy.ts:48 | REFACTOR | get right after set | cache in branch
+devops/src/backup/site/share-preparation-steps.ts:112 | REFACTOR | same pattern | const [skipped]=...; if (skipped) throw
+devops/src/backup/site/static-export-selection.ts:82 | REFACTOR | names map always has themeId | keep loop-order results
+devops/src/checks/coverage/lcov.ts:54 | REFACTOR | parts.at(-1) ?? '' — split always ≥1 part | slice after lastIndexOf('/')
+devops/src/checks/env-access.ts:105 | REFACTOR | binding element w/o propertyName always Identifier | read element.name.text
+devops/src/deploy/react/StaticCredentialSteps.tsx:241 | REFACTOR | picker only rendered when saved set | required prop
+devops/src/deploy/site/deploy-targets/registry.ts:151 | REFACTOR | claimants[0] at length 1 | destructure
+devops/src/packaging/electron/update-manifest-merge.ts:69 | REFACTOR | repeats empty check of line 66 | keep one
+devops/src/static-export/html-url-locations.ts:45 | REFACTOR | parse5 always gives style child location | drop : []
+devops/src/static-export/transforms.ts:198 | REFACTOR | startsWith('/') always true (line 195) | decoded.slice(1)
+diagnostics/src/redaction/secret-scan.ts:18,23 | REFACTOR | guards for g-flag/empty patterns over fixed list | inject patterns or drop
+diagnostics/src/web-evidence/page-performance-script.ts:49 | REFACTOR | after for(;;) unreachable | condition in loop header
+diagnostics/src/web-screenshot/tool-registrations.ts:49 | REFACTOR | ctx.signal required by type | pass { signal }
+http-kit/src/deferred-body.ts:24 | REFACTOR | ?? {} dead (error always truthy) | drop
+infra/src/events/outbox/worker.ts:354, ui/src/features/mcp-ui/surfaces/fields.ts:81-83 | REFACTOR | exhaustive never default runtime throw | drop runtime throw
+mcp/src/client/css-url-refs.ts:49 | REFACTOR | redundant end > first guard | const close = closeOfRef(text, end)
+mcp/src/federation/hosted/probe.ts:136 | REFACTOR | post try/catch unreachable | result var
+mcp/src/federation/hosted/store-credentials.ts:177 | REFACTOR | clientSecret === "" impossible | delete
+mcp/src/federation/hosted/store-input.ts:96,169 | REFACTOR | parsed object always object; err always Error | drop guard / (err as Error).message
+mcp/src/server/loopback-fetch.ts:26,27,29 | REFACTOR | dead ?? on Node response fields | drop fallbacks
+platform asset-cache.ts:246 | REFACTOR | guessed always truthy | one table for ext/mime
+platform download-lock.ts:81 | REFACTOR | lock==null impossible | type AcquiredLock
+platform fetch-with-timeout.ts:228,282,288 | REFACTOR | unreachable post-try code; never-called no-op abort; signal.aborted false after throwIfAborted | restructure / withResolvers / delete
+platform mail/email-template.ts:88,131; db transfer/copy-order.ts:113 | REFACTOR | ?? "" after own-key check; pop/shift undefined in length-checked loop | read once / for-pop loop
+platform mail/purpose-gate-probe.ts:22 | REFACTOR | isReady closure dead | call validateMode directly
+platform mail/test-send.ts:154,181 | REFACTOR | redirected only when redirectTo defined; oldest.done impossible | return redirectTo with outcome / drop guard
+platform process-top-footprint.ts:9 | REFACTOR | multiplier undefined impossible (regex) | const record type
+platform retention/preview-store.ts:11 | REFACTOR | expired sweep unobservable | add size()
+protocol/src/a2ui/common-types.ts:83 | REFACTOR | failed zod parse always has an issue | issues[0]!.message
+sidecar/src/json-ipc.ts:109 | REFACTOR | code == null arm dead | typeof code === 'string' ? code : null
+sidecar/src/supervision/child-readiness.ts:59,110 | REFACTOR | !finish / timer after settle impossible | call finish unconditionally
+ui/src/features/charts/catalog-manifests.ts:28 | REFACTOR | load closure never called | shared rejecting loader
+user-management/src/newsletter/send-pipeline.ts:529 | REFACTOR | deferred always sets retryAfterMs | make required
