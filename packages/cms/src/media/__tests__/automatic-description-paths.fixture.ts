@@ -12,9 +12,11 @@ import { createConvertingUploader, createConvertingStagedUploader, type VideoImp
 import { replaceMediaFile } from "../replace-media-file.js";
 import { sniffContentType } from "../content-type-sniffer.js";
 import type { AutomaticImageDescriptionPort } from "../automatic-description.js";
+import type { MediaToolDeps } from "../tool-registrations.js";
 
 type GenerationBindings = ReturnType<typeof bindMediaGenerationTools>;
-type DescriptionPathDeps = Parameters<GenerationBindings["buildMediaGenerationRegistrations"]>[0] & MediaImportToolDeps;
+type DescriptionPathDeps = Parameters<GenerationBindings["buildMediaGenerationRegistrations"]>[0]
+  & MediaImportToolDeps & Pick<MediaToolDeps, "mediaRepo">;
 
 export interface DescriptionPathFixture {
   deps: DescriptionPathDeps;

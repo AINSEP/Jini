@@ -28,7 +28,7 @@ jobs:
         run: pnpm audit
         continue-on-error: true
 
-      - run: pnpm -r run build
+      - run: pnpm -r --no-bail run build
         id: build
 
       - name: workspace tests
