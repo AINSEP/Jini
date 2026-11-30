@@ -10,7 +10,7 @@ const metadata = new Set([
   'context.method.toUpperCase()', 'context.path', 'context.correlationId', 'context.source',
   'context.runId', 'context.phase', 'context.pid', 'context.provider', 'context.operation',
   'source', 'logSource', 'runId', 'correlationId', 'routine.id', 'attempt.routine.id',
-  "providerParam || 'unknown'", 'timeoutMs', 'signal',
+  "providerParam || 'unknown'", 'timeoutMs', 'signal', 'label',
 ]);
 
 // `describeErrorForLog` is core's class-and-approved-code describer (never a message), the wave-B log
@@ -31,17 +31,33 @@ function isLoggerErrorBagProperty(property: ts.Node): boolean {
   return ts.isObjectLiteralExpression(call.arguments[0] ?? property) && ['error', 'err', 'reason', 'cause'].includes(property.name.getText());
 }
 
+/** A fixed label, or a template whose interpolations are all metadata. */
+function isSafeLabel(arg: ts.Node, file: ts.SourceFile): boolean {
+  if (ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg)) return true;
+  return ts.isTemplateExpression(arg) && arg.templateSpans.every(span => metadata.has(span.expression.getText(file)));
+}
+
+/** The core `Logger` form `logger.x({ message: <label> }, { error })`, which the server shutdown path uses:
+ * the message object holds only a safe label and the second argument only the error bag the host sink
+ * describes (the exemption `isLoggerErrorBagProperty` and `scripts/check-log-safety.mjs` already grant). */
+function isLoggerRecordArg(arg: ts.Expression, index: number, file: ts.SourceFile): boolean {
+  if (!ts.isObjectLiteralExpression(arg)) return false;
+  if (index === 1) return arg.properties.every(isLoggerErrorBagProperty);
+  return index === 0 && arg.properties.every(property =>
+    ts.isPropertyAssignment(property) && property.name.getText(file) === 'message' && isSafeLabel(property.initializer, file));
+}
+
 function rawErrorLogs(source: string): string[] {
   const file = ts.createSourceFile('boundary.ts', source, ts.ScriptTarget.Latest, true);
   const violations: string[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && /^(?:console|logger)\.(?:error|warn|log)$/.test(node.expression.getText(file))) {
+      const viaLogger = node.expression.getText(file).startsWith('logger.');
       node.arguments.forEach((arg, index) => {
         if (ts.isCallExpression(arg) && SAFE_DIAGNOSTICS.has(arg.expression.getText(file))) return;
+        if (viaLogger && isLoggerRecordArg(arg, index, file)) return;
         // A fixed label or metadata prefix is safe; exception values must pass the shared redactor.
-        const interpolation = ts.isTemplateExpression(arg) && arg.templateSpans.some(span => !metadata.has(span.expression.getText(file)));
-        const label = ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg) || ts.isTemplateExpression(arg);
-        if (index > 0 || !label || interpolation) violations.push(node.getText(file));
+        if (index > 0 || !isSafeLabel(arg, file)) violations.push(node.getText(file));
       });
     }
     ts.forEachChild(node, visit);
@@ -112,8 +128,17 @@ describe('HTTP exception logging class guard', () => {
     'console.error("failed", String(error))',
     'console.error("failed", context.error)',
     'try { work(); } catch (message) { console.error(`failed ${message}`); }',
+    'logger.error({ message: `failed ${error}` }, { error })',
+    'logger.error({ message: "failed", detail: error })',
+    'logger.error({ message: "failed" }, { detail: error })',
+    'console.error({ message: "failed" }, { error })',
   ])('rejects raw exception logging: %s', source => {
     expect(rawErrorLogs(source)).not.toEqual([]);
+  });
+
+  it("accepts the core Logger's labelled message with the error in its bag", () => {
+    expect(rawErrorLogs('logger.error({ message: `[shutdown] closing ${label} failed` }, { error })')).toEqual([]);
+    expect(rawErrorLogs('logger.error({ message: `[shutdown] did not settle within ${timeoutMs} ms` })')).toEqual([]);
   });
 
   it('requires the shared redactor at every exception log in HTTP packages', () => {
