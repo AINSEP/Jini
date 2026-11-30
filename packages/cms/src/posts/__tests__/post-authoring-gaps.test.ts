@@ -164,3 +164,39 @@ it("rolls the post and ledger back if a changed update cannot enqueue its event"
   expect(await s.repo.findById(scope)).toEqual(original);
   expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: original.id })).toEqual([]);
 });
+
+it("creates a whitespace-titled page as Untitled and persists explicit presentation choices and hook data", async () => {
+  const s = setup();
+  const result = await createPost({ deps: { ...s.deps, beforeSaveHook: async () => ({ editor: { reviewed: true } }) },
+    input: { ...createInput, kind: "page", title: "  ", slug: "landing", templateChoice: null, overridesThemePage: false } });
+  expect(result.post).toMatchObject({ title: "Untitled", slug: "landing", kind: "page", templateChoice: null,
+    overridesThemePage: false, ext: { editor: { reviewed: true } } });
+  expect(await s.repo.findById(scope)).toEqual(result.post);
+  expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: scope.id }))
+    .toMatchObject([{ op: "create", stateJson: result.post }]);
+});
+
+it.each([
+  { name: "blank title", fields: { title: "  " }, message: "title is required" },
+  { name: "omitted explicit slug", fields: { slug: undefined }, message: "slug must use lowercase letters, numbers, and dashes" },
+])("refuses an update with $name before any persistent effects", async ({ fields, message }) => {
+  const s = setup([original]);
+  await expect(updatePost({ deps: s.deps, input: { ...updateInput, ...fields } })).rejects.toThrow(message);
+  expect(await s.repo.findById(scope)).toEqual(original);
+  expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: scope.id })).toEqual([]);
+  expect(s.events).toEqual([]);
+});
+
+it("an unversioned no-op restores the submitted content if another save changed it during the hook", async () => {
+  const s = setup([original]);
+  const result = await updatePost({ deps: { ...s.deps, beforeSaveHook: async () => {
+    await s.repo.save({ ...original, title: "Concurrent content", version: 5 });
+    return {};
+  } }, input: { ...updateInput, title: original.title, expectedVersion: undefined } });
+  expect(result.post.title).toBe("Default article");
+  expect(result.revisionId).toBe("revision-1");
+  expect(await s.repo.findById(scope)).toEqual(result.post);
+  expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: scope.id }))
+    .toMatchObject([{ op: "update", stateJson: { title: "Default article" } }]);
+  expect(s.events.map(event => event.id)).toEqual(["post-id-content.saved-5"]);
+});

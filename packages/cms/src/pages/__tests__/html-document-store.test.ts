@@ -218,3 +218,58 @@ it("leaves matching restored HTML untouched but refuses a late restore CAS loss"
   expect(s.row()).toMatchObject({ body_html: "<p>same</p>", version: 1 });
   expect(s.revisions()).toEqual([]);
 });
+
+
+it("read of a missing statement row refuses to establish a write basis", async () => {
+  const s = setup();
+  s.deps.statements.readBody = async () => undefined;
+  await expect(s.store.read()).rejects.toThrow("page 'p' was not found");
+  expect(s.store.capturedVersion()).toBeNull();
+  expect(s.update).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: "missing", patch: undefined },
+  { name: "wrong kind", patch: { kind: "post" } },
+  { name: "doc format", patch: { body_format: "doc" } },
+])("write refuses a $name row after capturing an HTML basis", async ({ patch }) => {
+  const s = setup();
+  await s.store.read();
+  const prior = s.row();
+  s.deps.statements.readForWrite = async () => patch ? { ...prior, ...patch } : undefined;
+  s.deps.statements.readDeletedAt = async () => undefined;
+  await expect(s.store.write({ html: "<p>Changed</p>" }))
+    .rejects.toThrow("page 'p' was edited elsewhere since this turn started — re-read and retry");
+  expect(s.update).not.toHaveBeenCalled();
+  expect(s.row()).toEqual(prior);
+  expect(s.revisions()).toEqual([]);
+  expect(s.store.capturedVersion()).toBe(1);
+});
+
+it.each([
+  { name: "missing", patch: undefined },
+  { name: "wrong kind", patch: { kind: "post" } },
+  { name: "trashed", patch: { deleted_at: "2026-11-20" } },
+  { name: "newer version", patch: { version: 2 } },
+])("restore refuses a $name row without touching its content or history", async ({ patch }) => {
+  const s = setup();
+  const prior = s.row();
+  s.deps.statements.readForWrite = async () => patch ? { ...prior, ...patch } : undefined;
+  await expect(s.store.restore({ inverse: { format: "html", html: "<p>Historical</p>" }, expectedVersion: 1 }))
+    .rejects.toThrow("page 'p' changed after this edit was made — the newer version was kept");
+  expect(s.update).not.toHaveBeenCalled();
+  expect(s.row()).toEqual(prior);
+  expect(s.revisions()).toEqual([]);
+  expect(s.store.capturedVersion()).toBeNull();
+});
+
+it("conversion of a trashed statement row reports Trash before changing content", async () => {
+  const s = setup("doc");
+  s.setRow({ ...s.row(), deleted_at: "2026-11-20" });
+  await expect(s.store.ensureHtmlFormat({ seedHtml: "<p>New</p>" })).rejects.toMatchObject({
+    code: "ENTITY_IN_TRASH", entityId: "p",
+  });
+  expect(s.update).not.toHaveBeenCalled();
+  expect(s.row()).toMatchObject({ body_format: "doc", body_html: null, version: 1 });
+  expect(s.revisions()).toEqual([]);
+});

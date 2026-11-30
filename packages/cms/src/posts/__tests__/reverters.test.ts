@@ -133,3 +133,31 @@ test("an update inverse that loses its compare-and-set reports the winning versi
     expect(f.enqueue).not.toHaveBeenCalled();
   } finally { read.mockRestore(); save.mockRestore(); }
 });
+
+test("a disappeared row after a lost revert CAS reports the captured version and writes no history", async () => {
+  const f = fixture([row]);
+  // The initial read completed before a concurrent purge; the transaction sees the absent row.
+  await f.postRepo.hardDelete(key);
+  const read = vi.spyOn(f.postRepo, "findById").mockResolvedValueOnce(row);
+  try {
+    await expect(f.reverters.update.applyInverse({ workspaceId: "site", item: item("update",
+      { title: "Prior", slug: "prior", bodyJson: {}, status: "draft" }) }))
+      .rejects.toMatchObject({ expectedVersion: 6, currentVersion: 6,
+        message: "post 'story' was modified while it was being reverted (expected version 6, current version 6)" });
+    expect(await f.postRepo.findById(key)).toBeNull();
+    expect(await f.postRepo.listRevisions(ledger)).toEqual([]);
+    expect(f.enqueue).not.toHaveBeenCalled();
+  } finally { read.mockRestore(); }
+});
+
+test.each([undefined, null, 12, "", "story-replaced"])("delete undo keeps the current address for unusable or unchanged prior slug %s", async slug => {
+  const f = fixture([{ ...row, deletedAt: old }]);
+  // A non-rename undo must not depend on an unrelated collision lookup being available.
+  const lookup = vi.spyOn(f.postRepo, "findBySlug").mockRejectedValue(new Error("slug lookup unavailable"));
+  try {
+    await f.reverters.delete.applyInverse({ workspaceId: "site", item: item("delete",
+      { deletedAt: null, ...(slug === undefined ? {} : { slug }) }) });
+    expect(await f.postRepo.findById(key)).toMatchObject({ slug: "story-replaced", deletedAt: null, version: 7 });
+    expect(f.forgetRemoved).toHaveBeenCalledExactlyOnceWith(key);
+  } finally { lookup.mockRestore(); }
+});

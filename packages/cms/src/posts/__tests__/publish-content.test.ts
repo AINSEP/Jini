@@ -230,3 +230,29 @@ test("an audit failure on a brand-new import removes the created post and its re
     expect(f.reportRollbackError).not.toHaveBeenCalled();
   } finally { insert.mockRestore(); }
 });
+
+
+test("pack retains a public byline while absent byline fields stay absent", async () => {
+  const credited = { ...source, workspaceId: "destination", author: "Public writer", showAuthor: true };
+  const uncredited = { ...source, workspaceId: "destination", id: "uncredited", slug: "uncredited" };
+  const f = fixture([credited, uncredited]);
+  const packed = await pack(contributePostPublish(policy).build(f.deps));
+  expect(packed.map(({ id }) => id)).toEqual(["story", "uncredited"]);
+  expect(packed.find(({ id }) => id === "story")?.state).toMatchObject({ author: "Public writer", showAuthor: true });
+  expect(packed.find(({ id }) => id === "uncredited")?.state).not.toHaveProperty("author");
+  expect(packed.find(({ id }) => id === "uncredited")?.state).not.toHaveProperty("showAuthor");
+});
+
+test("publish applies the destination before-save hook to a new post and records its local extension", async () => {
+  const f = fixture();
+  const beforeSave = vi.fn<NonNullable<NonNullable<PublishContentDeps["ports"]["hooks"]>["beforeSave"]>>(
+    async () => ({ moderation: { approved: true } }));
+  const handler = contributePostPublish(policy).build({ ...f.deps, ports: { ...f.deps.ports, hooks: { beforeSave } } });
+  expect(await handler.precheck({ entity: entity() })).toBeNull();
+  await handler.apply({ entity: entity(), expectedVersion: undefined, principalId: "importer", idempotencyKey: "hooked-create" });
+  expect(beforeSave).toHaveBeenCalledExactlyOnceWith({ id: "story", workspaceId: "destination", title: "Incoming",
+    slug: "story", status: "draft", bodyJson: { type: "doc" }, ext: {} });
+  expect(await f.repo.findById(key)).toMatchObject({ title: "Incoming", version: 1, ext: { moderation: { approved: true } } });
+  expect(await f.repo.listRevisions({ workspaceId: "destination", postId: "story" }))
+    .toMatchObject([{ op: "create", actorId: "importer", stateJson: { ext: { moderation: { approved: true } } } }]);
+});

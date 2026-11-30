@@ -149,3 +149,21 @@ it("undo leaves a later save untouched if the restore CAS loses", async () => {
   expect(s.forgetRemoved).not.toHaveBeenCalled();
   expect(s.events).toEqual([]);
 });
+
+it("retirement reports not-found when the holder disappears during address allocation", async () => {
+  const s = setup([published]);
+  const lookup = s.repo.findBySlug.bind(s.repo);
+  const read = vi.spyOn(s.repo, "findBySlug").mockImplementationOnce(async request => {
+    await s.repo.hardDelete(scope);
+    return lookup(request);
+  });
+  try {
+    await assert.rejects(retirePostForReplacement({ deps: s.deps, input }), {
+      constructor: PostNotFoundError, message: "post 'post-id' was not found",
+    });
+    expect(await s.repo.findById(scope)).toBeNull();
+    expect(await s.revisions()).toEqual([]);
+    expect(s.remove).not.toHaveBeenCalled();
+    expect(s.events).toEqual([]);
+  } finally { read.mockRestore(); }
+});

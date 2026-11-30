@@ -250,3 +250,15 @@ test("an already-cancelled edit cannot enter the command or change a row", async
   expect(await f.postRepo.findById(key)).toEqual(row);
   expect(f.processOutbox).not.toHaveBeenCalled();
 });
+
+
+test("registered listing honors an explicit kind and rejects an unsupported kind", async () => {
+  const page: PostRecord = { ...row, id: "landing", slug: "landing", kind: "page", title: "Landing" };
+  const f = fixture([row, page]);
+  expect(await f.call("content_post_list", { kind: "page", fields: "title,slug" }))
+    .toEqual({ posts: [{ id: "landing", title: "Landing", slug: "landing" }], total: 1, hasMore: false });
+  expect(await f.call("content_post_list", { kind: "post", fields: "title,slug" }))
+    .toEqual({ posts: [{ id: "story", title: "Story", slug: "story" }], total: 1, hasMore: false });
+  await expect(f.call("content_post_list", { kind: "email-template" })).rejects.toThrow("kind");
+  expect(await f.postRepo.list({ workspaceId: "site" })).toEqual([row, page]);
+});
