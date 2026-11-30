@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import { ToolInputError, requireInputRecord, requireString, requireToolPermission, type ToolExecutionContext, type ToolPermissionAuthorizationPort } from "@jini-ai/core";
 import type { AssetDestination, AssetFile, AssetTheme, OverwritePolicy, PreparedAssetBatch, PreparedAssets } from "@jini-ai/core/contracts/site/asset-transfer-tool-ports";
 import type { ImportedMediaView, MediaImportSourcePorts, MediaToolUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
+import type { MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 
 export interface AssetDestinationDeps<Theme extends AssetTheme> {
   workspaceId: string;
@@ -24,7 +25,7 @@ export interface AssetDestinationDeps<Theme extends AssetTheme> {
   };
   media: {
     validateBytes: MediaImportSourcePorts["validateBytes"];
-    persist(required: { input: MediaToolUploadInput; sourceUrl: string; actorId: string }, optional?: Record<string, never>): Promise<{ media: ImportedMediaView }>;
+    persist(required: { input: MediaToolUploadInput; sourceUrl: string; actorId: string }, optional?: { signal?: AbortSignal }): Promise<MediaUploadResult<ImportedMediaView>>;
   };
   library: {
     saveDocument(required: { bytes: Uint8Array; name: string; principalId: string }, optional?: Record<string, never>): Promise<{ document: unknown }>;
@@ -33,7 +34,7 @@ export interface AssetDestinationDeps<Theme extends AssetTheme> {
 
 export type AssetWriteResult =
   | { written: string[]; skipped: string[]; notWritten: string[]; failed?: { path: string; reason: string } }
-  | { written: string[]; skipped: string[]; media: ImportedMediaView[] }
+  | { written: string[]; skipped: string[]; media: (ImportedMediaView & Pick<MediaUploadResult<ImportedMediaView>, "descriptionCapture">)[] }
   | { written: string[]; skipped: string[]; documents: unknown[] }
   | { written: string[]; skipped: string[]; status: unknown; errors: unknown };
 
@@ -130,15 +131,22 @@ export async function writeAssetFiles<Theme extends AssetTheme>({ deps, ctx, pre
   const { destination, files, skipped, batch } = prepared;
   if (batch) return { ...deps.fs.writePrepared({ ...batch }, {}), skipped };
   if (destination.kind === "library") return writeLibraryFiles({ deps, ctx, files, skipped });
-  if (destination.kind === "media") {
-    const media = [];
-    for (const file of files) {
-      const contentType = deps.media.validateBytes({ source: file.path, bytes: file.bytes, bytesTruncated: false }, {});
-      media.push((await deps.media.persist({ actorId: ctx.principal.id, sourceUrl: file.sourceUrl ?? "", input: { workspaceId: deps.workspaceId, bytes: file.bytes, filename: file.path, contentType, createdByPrincipal: ctx.principal.id } }, {})).media);
-    }
-    return { written: files.map(({ path }) => path), skipped, media };
-  }
+  if (destination.kind === "media") return writeMediaFiles({ deps, ctx, files, skipped });
   return writeThemeFiles({ deps, destination, files, skipped });
+}
+
+/** Each asset owns its capture outcome even when several entries share one blob. A failed optional
+ * description does not change which files were written; the run signal protects late vision writes. */
+async function writeMediaFiles<Theme extends AssetTheme>({ deps, ctx, files, skipped }: { deps: AssetDestinationDeps<Theme>; ctx: ToolExecutionContext; files: AssetFile<Buffer>[]; skipped: string[] }, _optional = {}): Promise<AssetWriteResult> {
+  const media = [];
+  for (const file of files) {
+    const contentType = deps.media.validateBytes({ source: file.path, bytes: file.bytes, bytesTruncated: false }, {});
+    const result = await deps.media.persist({ actorId: ctx.principal.id, sourceUrl: file.sourceUrl ?? "", input: {
+      workspaceId: deps.workspaceId, bytes: file.bytes, filename: file.path, contentType, createdByPrincipal: ctx.principal.id,
+    } }, { signal: ctx.signal });
+    media.push({ ...result.media, ...(result.descriptionCapture === undefined ? {} : { descriptionCapture: result.descriptionCapture }) });
+  }
+  return { written: files.map(({ path }) => path), skipped, media };
 }
 
 /** A theme batch reloads its theme once, after all writes have succeeded. */

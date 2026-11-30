@@ -42,6 +42,16 @@ describe("mediaImportUrlRoute", () => {
     });
   });
 
+  it("preserves a skipped capture beside the independent conversion notice", async () => {
+    const d = { ...deps(), uploadMedia: async () => ({ media: STORED, conversionNotice: "web-copy-unavailable" as const,
+      descriptionCapture: { status: "skipped", reason: "not-image" } as const,
+    }) };
+    expect(await handle(d, { url: "https://cdn.example/a" })).toStrictEqual({ ok: true, value: {
+      media: { id: STORED.id, contentType: "image/png", byteSize: 4 }, conversionNotice: "web-copy-unavailable",
+      descriptionCapture: { status: "skipped", reason: "not-image" },
+    } });
+  });
+
   it("omits an arbitrary conversion notice without changing the projected media", async () => {
     const d = { ...deps(), uploadMedia: async () => ({ media: STORED, conversionNotice: "/tmp/x provider said …" as never }) };
     const result = await handle(d, { url: "https://cdn.example/a" });

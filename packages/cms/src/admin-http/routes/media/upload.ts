@@ -138,7 +138,10 @@ async function persistUpload(
   deps.onUploaded({ actorId, kind, contentType, byteLength: bytes.byteLength });
   const response = await deps.describeStored({ media, contentType, byteLength: bytes.byteLength });
   // An upload succeeded even when making the optional playable copy failed; diagnostics never travel in the success response.
-  return { ...response, ...(result.conversionNotice === "web-copy-unavailable" ? { conversionNotice: "web-copy-unavailable" as const } : {}) };
+  return { ...response,
+    ...(result.descriptionCapture === undefined ? {} : { descriptionCapture: result.descriptionCapture }),
+    ...(result.conversionNotice === "web-copy-unavailable" ? { conversionNotice: "web-copy-unavailable" as const } : {}),
+  };
 }
 
 /** Slug allocation is a courtesy lookup before save. Concurrent uploads can choose the same free
