@@ -41,12 +41,13 @@ export async function collectPagePerformance(
     const countText = (node: Node) => { if (node.parentElement?.closest('pre')?.getClientRects().length === 0) counts.hiddenPreTextChars += node.textContent?.length ?? 0; };
     const walker = document.createTreeWalker(document, NodeFilter.SHOW_ALL);
     let domNodes = 0;
-    for (let node = walker.nextNode(); ; node = walker.nextNode()) {
-      if (!node || domNodes >= 100_000) return { domNodes, domTruncated: node !== null, ...counts };
+    let node = walker.nextNode();
+    for (; node !== null && domNodes < 100_000; node = walker.nextNode()) {
       domNodes++;
       if (node.nodeType === Node.ELEMENT_NODE) countElement(node as Element);
       else if (node.nodeType === Node.TEXT_NODE) countText(node);
     }
+    return { domNodes, domTruncated: node !== null, ...counts };
   }
 
   async function sampleLongTasks(): Promise<PagePerformanceEvidence['longTasks']> {

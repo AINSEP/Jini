@@ -17,7 +17,8 @@ export interface CommitLatch {
 
 export function createCommitLatch(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): CommitLatch {
   let committed = false;
-  let resolveResponse: (response: Response) => void = () => undefined;
+  // Promise executors run synchronously, before this latch can be returned or committed.
+  let resolveResponse!: (response: Response) => void;
   const response = new Promise<Response>((resolve) => { resolveResponse = resolve; });
   return {
     response,

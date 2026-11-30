@@ -27,7 +27,8 @@ function refusalError(capabilityName: string): Error {
   );
 }
 
-function validateMode(mode: RuntimeMode): void {
+/** Validate composition mode without evaluating delivery readiness. */
+export function validateMode({ mode }: { mode: RuntimeMode }, _optional: Record<string, never> = {}): void {
   if (mode !== "production" && mode !== "local") {
     throw new TypeError('mailer mode must be "production" or "local"');
   }
@@ -46,7 +47,7 @@ export interface PurposeGateRequired {
  */
 export function isPurposeGateOpen(required: PurposeGateRequired): boolean {
   const { mode, readiness, options } = required;
-  validateMode(mode);
+  validateMode({ mode });
   if (mode === "local") return true;
   if (resolveLane(options) !== "notification") return true;
   return readiness.isReady({ capabilityName: options.sourceContext?.module ?? "unknown" });
@@ -62,7 +63,7 @@ export function isPurposeGateOpen(required: PurposeGateRequired): boolean {
 export function wrapMailerWithPurposeGate(options: WrapMailerWithPurposeGateOptions): MailerPort {
   const { inner, mode, readiness } = options;
   // Validate at composition: typos must never silently disable durable delivery.
-  validateMode(mode);
+  validateMode({ mode });
 
   function checkGate(sendOptions: MailerSendOptions): void {
     if (!isPurposeGateOpen({ mode, readiness, options: sendOptions })) {

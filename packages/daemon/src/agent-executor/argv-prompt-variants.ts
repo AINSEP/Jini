@@ -143,6 +143,6 @@ export async function confirmArgvPromptSelection({ runId, def, variants, selecte
     await variants.onSelected({ runId, id: selectedId });
   } catch {
     await releaseStagedResources();
-    await failBeforeSpawn({ runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: the host declined the selected prompt for agent "${def.id}", so it was not started.` });
+    return failBeforeSpawn({ runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: the host declined the selected prompt for agent "${def.id}", so it was not started.` });
   }
 }

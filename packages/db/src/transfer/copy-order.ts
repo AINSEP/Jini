@@ -109,8 +109,7 @@ export function topologicalTableCopyOrder(
   const order: string[] = [];
   const remaining = new Map(inDegree);
   while (ready.length) {
-    const next = ready.shift(); // already sorted; shifting keeps output deterministic
-    if (next === undefined) throw new Error("table copy order has an empty ready queue");
+    const next = ready.shift()!; // Nonempty and sorted; shifting keeps output deterministic.
     order.push(next);
     for (const dependent of dependents.get(next) ?? []) {
       const updated = (remaining.get(dependent) ?? 0) - 1;

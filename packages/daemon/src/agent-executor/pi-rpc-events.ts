@@ -209,7 +209,7 @@ export async function runPiRpcDispatch({ input, deps }: { readonly input: RunPiR
       onCleanupFailure: deps.onCleanupFailure,
     });
     await deps.releaseStagedResources();
-    await deps.failBeforeSpawn(
+    return deps.failBeforeSpawn(
       { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessage({ err })}` },
     );
   }

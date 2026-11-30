@@ -24,7 +24,6 @@ interface TauriExitState {
 
 /** Observe the launch-time exit record; clear the deadline when the process exits first. */
 async function waitForProcessExit({ exit }: { exit: TauriExitState }, { timeoutMs = DEFAULT_GRACEFUL_SHUTDOWN_TIMEOUT_MS }: { timeoutMs?: number } = {}): Promise<boolean> {
-  if (exit.info !== null) return true;
   let timer!: ReturnType<typeof setTimeout>;
   try {
     return await Promise.race([

@@ -24,11 +24,16 @@ function shortDescription({ text }: { text: string }, { maxBytes = 240 } = {}): 
   return bytes.subarray(0, end).toString('utf8');
 }
 
+type VisibleOffPluginCandidate = AgentPluginSearchCandidate & { readonly enabled: false; readonly id: string; readonly description: string };
+type PluginProjectionInput = { candidate: AgentPluginSearchCandidate & { readonly maturity?: string } };
+
 /** Keep readable discovery metadata for off plugins; activation still owns tool availability.
  * @returns The active candidate, or the same searchable metadata clearly marked off.
  * @complexity O(1) bounded text work and shallow copy; no I/O or mutation.
  */
-export function agentVisiblePluginCandidate({ candidate }: { candidate: AgentPluginSearchCandidate & { readonly maturity?: string } }, _options = {}): AgentPluginSearchCandidate {
+export function agentVisiblePluginCandidate(input: { candidate: PluginProjectionInput['candidate'] & { readonly enabled: false } }, options?: Record<string, never>): VisibleOffPluginCandidate;
+export function agentVisiblePluginCandidate(input: PluginProjectionInput, options?: Record<string, never>): AgentPluginSearchCandidate;
+export function agentVisiblePluginCandidate({ candidate }: PluginProjectionInput, _options = {}): AgentPluginSearchCandidate {
   if (candidate.enabled) return candidate;
   const purpose = shortDescription({ text: (candidate.summary ?? candidate.description ?? '').slice(0, 1024).replace(/\s+/g, ' ').trim() }, { maxBytes: 100 });
   const label = shortDescription({ text: (candidate.displayName ?? candidate.pluginId).slice(0, 1024).replace(/\s+/g, ' ').trim() }, { maxBytes: 80 });
@@ -42,9 +47,9 @@ export function agentVisiblePluginCandidate({ candidate }: { candidate: AgentPlu
 /** Project one candidate without copying skills, keywords, credentials or host metadata. O(1). */
 function discoveryMatch({ candidate }: { candidate: AgentPluginSearchCandidate & { readonly maturity?: string } }, _options = {}): AgentPluginDiscoveryMatch {
   if (!candidate.enabled) {
-    const visible = agentVisiblePluginCandidate({ candidate });
-    return { id: visible.id ?? visible.pluginId, pluginId: visible.pluginId, enabled: false,
-      ...(candidate.maturity === 'soon' ? { maturity: 'soon' } : {}), description: visible.description ?? '' };
+    const visible = agentVisiblePluginCandidate({ candidate: candidate as typeof candidate & { readonly enabled: false } });
+    return { id: visible.id, pluginId: visible.pluginId, enabled: false,
+      ...(candidate.maturity === 'soon' ? { maturity: 'soon' } : {}), description: visible.description };
   }
   return { id: candidate.id ?? candidate.pluginId, pluginId: candidate.pluginId, enabled: candidate.enabled,
     ...(candidate.maturity ? { maturity: candidate.maturity } : {}),

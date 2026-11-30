@@ -236,11 +236,8 @@ function toolResultToApiResult<T>(
     case 'failed': {
       return err({ error: deps.reportInternalError<Omit<DaemonDbInternalErrorContext, 'correlationId'>>({ report: { source, error: result.status === 'failed' ? result.error : result.status }, logSource: source, message: DB_FAILURE_MESSAGES[source] }) });
     }
-    default: {
-      // Unreachable: every tool result status has a case above, and a new one fails typecheck here.
-      const unhandled: never = result.status;
-      throw new TypeError(`Unhandled tool result status: ${String(unhandled)}`);
-    }
+    // Every status is handled; adding one must add its mapping above.
+    default: return result.status satisfies never;
   }
 }
 

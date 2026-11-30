@@ -16,7 +16,6 @@ export type { StringField, NumberField, BooleanField, EnumField, MultiEnumField,
  * return type — a compile error at the switch itself. A `default` that threw would instead move
  * that failure to runtime, and add a branch no test could reach.
  */
-import { unhandledCase } from '../../../utils/unhandled-case.js';
 import { renderCheckbox } from './checkbox.js';
 import { renderChoiceGroup } from './choice-group.js';
 import { renderSelect, type SelectOption } from './select.js';
@@ -79,7 +78,7 @@ export function renderFieldControl({ field }: { field: SurfaceField }, { text, o
     case 'multi-enum':
       return renderChoiceGroup({ ...base(field, options), selection: 'multiple', options: field.options, ...present(field, ['value']) });
   }
-  return unhandledCase({ _value: field });
+  return field satisfies never;
 }
 
 /** What the surface's inline script needs to read a field's value back and coerce it — the runtime half of {@link SurfaceField}, with the presentation stripped out. */

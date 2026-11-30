@@ -45,3 +45,21 @@ it('gives each cleanup kind an independent default fifteen-minute preview lifeti
   expect(store.take({ ...scope, kind: 'storage', token: storage.token }))
     .toEqual({ payload: { ids: ['asset-1'] }, deadline: 902000 });
 });
+
+it('releases expired previews during the next put while retaining live previews', () => {
+  let now = 0;
+  let serial = 0;
+  const store = createCleanupPreviewStore({ mono: () => now, randomToken: () => `token-${++serial}` }, { ttlMs: 100 });
+  const scope = { principal: 'owner', scope: 'workspace' };
+  expect(store.size({})).toBe(0);
+  store.put({ ...scope, kind: 'chats', payload: { ids: ['old'] } });
+  now = 50;
+  const live = store.put({ ...scope, kind: 'storage', payload: { ids: ['live'] } });
+  expect(store.size({})).toBe(2);
+  now = 100;
+  store.put({ ...scope, kind: 'sessions', payload: { ids: ['new'] } });
+  expect(store.size({})).toBe(2);
+  expect(store.take({ ...scope, kind: 'storage', token: live.token }))
+    .toEqual({ payload: { ids: ['live'] }, deadline: 150 });
+  expect(store.size({})).toBe(1);
+});

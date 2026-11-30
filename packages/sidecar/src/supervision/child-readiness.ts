@@ -107,7 +107,7 @@ export function waitForChildReady<T>(
     const run: ReadinessRun = { output: "", settled: false, timer: undefined };
     const wait: ReadinessWait<T> = { ports, run, resolve, reject };
     run.timer = setTimeout(() => {
-      if (!finish({ run })) return;
+      finish({ run });
       reject(new Error(ports.describeFailure({ type: "timeout", text: run.output, readyTimeoutMs: ports.readyTimeoutMs })));
     }, ports.readyTimeoutMs);
     if (!ports.child.stdout || !ports.child.stderr) {

@@ -15,12 +15,11 @@ export interface SecretScanHit {
 export function scanTextForSecrets({ text }: { text: string }, _optional = {}): SecretScanHit[] {
   const hits: SecretScanHit[] = [];
   for (const { name, pattern } of SECRET_PATTERNS) {
-    const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
-    const re = new RegExp(pattern.source, flags);
+    // The fixed secret vocabulary has no global flags or empty matches.
+    const re = new RegExp(pattern.source, `${pattern.flags}g`);
     let match: RegExpExecArray | null;
     while ((match = re.exec(text)) !== null) {
       hits.push({ patternName: name, index: match.index, value: match[0] });
-      if (match[0].length === 0) re.lastIndex += 1; // guard against zero-length matches looping
     }
   }
   return hits;

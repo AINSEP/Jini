@@ -20,8 +20,8 @@ import type { Clock } from "@jini-ai/core/primitives";
  * `requireToolPermission` themselves. The one exception is `database_plan_migrate_forward`,
  * documented at its own handler.
  */
-import type { createDatabaseReadTools, InputReaders, RestorePointListPort, RestorePointSavePort } from "@jini-ai/db/tools";
-import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, optionalNumber, optionalString, requireInputRecord, requireString, requireNoInput, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import type { createDatabaseReadTools, DatabaseReadToolPorts, RestorePointListPort, RestorePointSavePort } from "@jini-ai/db/tools";
+import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, indexCatalogById, isRecord, optionalBoolean, optionalString, requireInputRecord, requireString, requireNoInput, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission, type ToolPermissionAuthorizationPort, type ToolExecutionContext } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import { type AuthorizeFn, type MutationActor } from "@jini-ai/core/contracts/events";
@@ -277,10 +277,9 @@ export function contributeDatabaseTools(): ToolContributor<DatabaseToolDeps, Ass
 }
 
 /** Host kit is the validation authority; factories receive the same reader behavior through ports. */
-const databaseInputReaders: InputReaders = {
+const databaseInputReaders: DatabaseReadToolPorts['readers'] = {
   isRecord: (input): input is Record<string, unknown> => isRecord({ value: input }), inputRecord: input => requireInputRecord({ input }), noInput: input => requireNoInput({ input }),
   string: (input, key) => requireString({ input, key }),
   optionalString: (input, key) => optionalString({ input, key }),
-  optionalNumber: (input, key) => optionalNumber({ input, key }),
   optionalBoolean: (input, key) => optionalBoolean({ input, key }),
 };

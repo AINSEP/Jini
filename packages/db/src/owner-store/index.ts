@@ -21,7 +21,7 @@ export interface LegacyOwnerDatabase extends SecretsVaultDatabase {
  */
 export async function countOwnerStoreRows({ kernel }: { kernel: KyselyKernel<LegacyOwnerDatabase> }, _options = {}): Promise<{ entries: number; grants: number }> {
   const count = (table: "secrets_vault" | "owner_grants") => kernel.run(async db =>
-    Number((await db.selectFrom(table).select(eb => eb.fn.countAll<number>().as("n")).executeTakeFirst())?.n ?? 0));
+    Number((await db.selectFrom(table).select(eb => eb.fn.countAll<number>().as("n")).executeTakeFirstOrThrow()).n));
   return { entries: await count("secrets_vault"), grants: await count("owner_grants") };
 }
 

@@ -21,7 +21,7 @@ const REFUSAL_BY_PARSER_TYPE: Readonly<Record<string, Exclude<RouteBodyRefusal['
 
 /** The neutral refusal for a parser error; `too-large` carries the parser's own byte limit. @complexity O(1). */
 function refusalFor({ error, limit }: { readonly error: unknown; readonly limit: number }): RouteBodyRefusal {
-  const { type, limit: parserLimit } = (error ?? {}) as { type?: unknown; limit?: unknown };
+  const { type, limit: parserLimit } = error as { type?: unknown; limit?: unknown };
   if (type === 'entity.too.large') return { reason: 'too-large', limit: typeof parserLimit === 'number' ? parserLimit : limit };
   return { reason: (typeof type === 'string' ? REFUSAL_BY_PARSER_TYPE[type] : undefined) ?? 'unreadable' };
 }
