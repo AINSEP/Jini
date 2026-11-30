@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createSourceCensus, renderSourceCensus, sourceCensusWarnings, workspacePackages } from './coverage-source-census.mjs';
+import { createExceptionReview, exceptionReviewWarnings, readExceptionLedger, renderExceptionReview } from './coverage-exception-review.mjs';
 
 const groups = [
   ['agent-runtime', 'core'], ['daemon', 'platform'], ['chat', 'user-management'],
@@ -143,7 +144,7 @@ function reportHeader({ rows, statuses, warnings, revision }) {
   return ['# Jini full per-file coverage', '', `Revision: ${revision}`, '',
     `**${failed} shards had failing tests** (nonzero test commands, including coverage threshold failures or timeouts).`,
     `Shards with tests not completed: **${unfinished}/${statuses.length}**.`, '',
-    warnings.length || unfinished ? '**PARTIAL REPORT: coverage or shard outcomes are missing; see details below.**' : 'All expected coverage maps and shard outcomes received.', '',
+    warnings.length || unfinished ? '**PARTIAL REPORT: source coverage, shard outcomes or exception evidence need review; see details below.**' : 'All expected coverage maps and shard outcomes received.', '',
     `Files at 100/100/100: **${rows.filter(row => row.complete).length}/${rows.length}**`,
     `Files below 99% on any axis: **${rows.filter(row => row.below99).length}**`, '',
     "Measured with `vitest run --coverage --coverage.all --coverage.include='src/**'`; package configurations and thresholds unchanged.",
@@ -151,6 +152,7 @@ function reportHeader({ rows, statuses, warnings, revision }) {
     'Coverage maps remain subject to each package’s existing exclusions.',
     'Only files present in coverage maps enter these totals; they are not full-source totals.',
     'coverage-source-census.md and .json independently list package src files and missing maps on every axis.', '',
+    'coverage-exception-review.md and .json expand legacy exceptions into pending file/axis review records; no exceptions are applied.', '',
     ...warnings.map(warning => `- ${warning}`),
     ...statuses.filter(status => status.testOutcome !== 'success')
       .map(status => `- ${status.id}: tests ${status.testOutcome}; build ${status.buildOutcome}`), '',
@@ -176,6 +178,8 @@ export function writeReport({ root, input, output, revision }, { summaryFile } =
   const merged = mergeCoverage({ inputs });
   const census = createSourceCensus({ root, merged, revision });
   warnings.push(...sourceCensusWarnings({ census }));
+  const review = createExceptionReview({ ledger: readExceptionLedger({ root }), merged, census, revision });
+  warnings.push(...exceptionReviewWarnings({ review }));
   if (!merged.files().length) warnings.push('NO COVERAGE DATA: totals are empty, not evidence of full coverage.');
   const rendered = renderReports({ merged, statuses, warnings, revision });
   mkdirSync(output, { recursive: true });
@@ -183,6 +187,8 @@ export function writeReport({ root, input, output, revision }, { summaryFile } =
   writeFileSync(join(output, 'coverage-report-summary.md'), rendered.summary);
   writeFileSync(join(output, 'coverage-source-census.json'), `${JSON.stringify(census, null, 2)}\n`);
   writeFileSync(join(output, 'coverage-source-census.md'), renderSourceCensus({ census }));
+  writeFileSync(join(output, 'coverage-exception-review.json'), `${JSON.stringify(review, null, 2)}\n`);
+  writeFileSync(join(output, 'coverage-exception-review.md'), renderExceptionReview({ review }));
   if (summaryFile) appendFileSync(summaryFile, rendered.summary);
 }
 
