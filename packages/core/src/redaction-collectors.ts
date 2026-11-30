@@ -112,10 +112,13 @@ function collectKeyedCredentials(pass: SpanPass): void {
 }
 
 /** Keep quotes and neighboring fields intact when masking a credential-named custom header. */
-function collectCustomAuthHeaders({ text, add }: SpanPass): void {
+function collectCustomAuthHeaders({ text, add }: SpanPass, _optional = {}): void {
+  const hints = emptyAssignmentRanges({ text });
   collectMatches({
     pass: { text, add }, regex: CUSTOM_AUTH_HEADER_RE,
     spanOf: (match, index) => {
+      // An empty quoted hint ends at its own quote; the next field is not its value.
+      if (hints.has(index)) return undefined;
       const value = match[3] ?? '';
       // Scheme collectors own the complete expression; consuming only its first word either
       // hides a readable scheme or leaves a short credential visible after it.

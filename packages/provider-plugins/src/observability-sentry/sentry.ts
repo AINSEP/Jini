@@ -105,7 +105,8 @@ function minidumpEndpoint({ dsn }: { dsn: string }, _options = {}): string | und
  * @param options Host export permission, SDK seams and local diagnostics. Missing permission denies.
  * @returns `{ port, dispose }`: allowed operations/errors reach Sentry; denied errors still admit
  *   locally, and native upload configuration is withheld;
- *   `dispose` flushes and closes a private client and never throws; private clients are never initialized globally.
+ *   `dispose` flushes and closes a private client, removes its constructor's flush listeners and
+ *   never throws; private clients are never initialized globally.
  * @throws SDK construction errors (an invalid DSN) during setup.
  * @complexity O(1) per signal, excluding the SDK's own buffered send.
  */

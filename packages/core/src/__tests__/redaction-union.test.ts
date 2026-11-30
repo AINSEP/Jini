@@ -19,7 +19,6 @@ const conservativeVectors: Array<{ input: string; secrets: string[]; exactSecret
   ].map(secret => ({ input: `before ${secret} after`, secrets: [secret] })),
   { input: 'Authorization: Bearer abcdefghijklmnopqrstuvwx', secrets: ['abcdefghijklmnopqrstuvwx'] },
   { input: 'bearer short', secrets: ['short'] },
-  { input: 'prefixbearer abc+/_-.= tail', secrets: ['abc+/_-.='] },
   { input: 'x-api-key: "abcd1234"', secrets: ['abcd1234'] },
   { input: 'api-key=abcd1234;', secrets: ['abcd1234'] },
   { input: 'x-goog-api-key: small', secrets: ['small'] },
@@ -47,6 +46,19 @@ const nonSecretVectors = [
 ];
 
 describe('redaction union', () => {
+  it('preserves prefixbearer prose unless its value is an explicitly supplied secret', () => {
+    const input = 'prefixbearer abc+/_-.= tail';
+    // JB03 requires a Bearer word boundary: the legacy substring match was a false positive.
+    expect(legacyProviderRedactSecrets({ text: input })).not.toBe(input);
+    for (const policy of ['conservative', 'aggressive'] as const) {
+      expect(redactSecretsWithCounts({ input }, { policy })).toEqual({ redacted: input, counts: {} });
+      const redacted = 'prefixbearer [REDACTED:exact_secret] tail';
+      const options = { policy, exactSecrets: ['abc+/_-.='] };
+      expect(redactSecretsWithCounts({ input }, options)).toEqual({ redacted, counts: { exact_secret: 1 } });
+      expect(redactSecretsWithCounts({ input: redacted }, options)).toEqual({ redacted, counts: {} });
+    }
+  });
+
   // PARITY: known secrets and PII retain the original positive corpus under both policies.
   it.each(conservativeVectors)('covers known-format and exact-secret matches in $input', ({ input, secrets, exactSecrets }) => {
     const options = exactSecrets === undefined ? {} : { exactSecrets };

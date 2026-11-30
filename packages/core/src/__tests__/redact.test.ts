@@ -307,12 +307,21 @@ describe('@jini-ai/core — redact — redactSecrets', () => {
     },
   );
 
-  it.each(['?sessionKey', '?authtoken', '?activation_code', '?x_pwd', '?keys'])('masks credential query names: %s', (name) => {
+  it.each(['?sessionKey', '?activation_code', '?x_pwd', '?keys'])('masks credential query names: %s', (name) => {
     expect(redactSecrets({ input: `https://example.com/${name}=v1&page=2` }))
       .toBe(`https://example.com/${name}=[REDACTED:url_secret_param]&page=2`);
   });
 
-  it('keeps labeled_secret for URL parameters the labeled rule names, and their neighbors', () => {
+  it.each(['password', 'client_secret', 'authtoken'])('keeps labeled_secret for the URL parameter %s and its neighbors', name => {
+    const redacted = `https://example.com/?${name}=[REDACTED:labeled_secret]&page=2`;
+    // JB03 added auth[-_]?token to the explicit label vocabulary, including authtoken.
+    expect(redactSecretsWithCounts({ input: `https://example.com/?${name}=short&page=2` })).toEqual({
+      redacted, counts: { labeled_secret: 1 },
+    });
+    expect(redactSecretsWithCounts({ input: redacted })).toEqual({ redacted, counts: {} });
+  });
+
+  it('keeps labeled_secret for successive URL parameters and their neighbors', () => {
     expect(redactSecretsWithCounts({ input: 'https://example.com/?password=pw&page=2&client_secret=cs' })).toEqual({
       redacted: 'https://example.com/?password=[REDACTED:labeled_secret]&page=2&client_secret=[REDACTED:labeled_secret]',
       counts: { labeled_secret: 2 },
