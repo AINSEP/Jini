@@ -12,9 +12,10 @@ import type { Clock } from "@jini-ai/core/primitives";
  * inline. Every handler here does the same via the kit's `requireToolPermission`, which is the
  * single evaluation for these tools, located where the real route locates it.
  */
-import { ToolInputError } from "@jini-ai/core";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNumber, requireString, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNumber, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
+import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "../core/tools/index.js";
 import { menusAgentToolCatalog } from "./agent-tools.js";
 import { assignLocation, createMenu, MenuNotFoundError, MenuValidationError, updateMenuTree } from "./menu-service.js";

@@ -1,4 +1,4 @@
-import { describeErrorForLog } from "@jini-ai/core";
+import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { Clock } from "@jini-ai/core/primitives";
 import { CleanupNotEligibleError } from "./errors.js";

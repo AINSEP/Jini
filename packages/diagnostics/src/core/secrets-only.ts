@@ -1,4 +1,4 @@
-import { SECRET_SHAPE_PATTERNS } from "@jini-ai/core";
+import { SECRET_SHAPE_PATTERNS } from "@jini-ai/core/redaction";
 import jsTokens, { type JSXToken, type Token } from "js-tokens";
 
 // Paths and network addresses are useful failure diagnostics and are not credential values.
@@ -480,4 +480,5 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
 }
 
 // Preserve the public scanner vocabulary while core owns the single pattern catalog.
-export { SECRET_SHAPE_PATTERNS as SECRET_PATTERNS, PEM_PATTERN_NAME, type SecretShapePattern as SecretPattern } from "@jini-ai/core";
+export { SECRET_SHAPE_PATTERNS as SECRET_PATTERNS, PEM_PATTERN_NAME } from "@jini-ai/core/redaction";
+export type { SecretShapePattern as SecretPattern } from "@jini-ai/core";

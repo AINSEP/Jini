@@ -1,4 +1,4 @@
-import { isNonArrayRecord } from "@jini-ai/core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 /**
  * @file Server-side, versioned document-mutation command for `widgetEmbed` nodes.
  *

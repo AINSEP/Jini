@@ -8,7 +8,8 @@
  */
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolDefinition, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString } from "@jini-ai/core/registration-kit";
+import type { AgentToolDefinition, AgentToolSideEffect, ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, MediaRepoPort } from "./ports.js";
 import { VideoConversionError, convertMediaVideo, type DerivedMediaLinkPort } from "./video-transcode.js";

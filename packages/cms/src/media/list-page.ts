@@ -1,4 +1,4 @@
-import { ToolInputError } from '@jini-ai/core';
+import { ToolInputError } from '@jini-ai/core/tool-input-errors';
 import { decodeKeysetCursor, encodeKeysetCursor, type KeysetPosition } from '@jini-ai/core/keyset-cursor';
 import type { MediaRepoPort } from './ports.js';
 import type { MediaRecord } from './types.js';

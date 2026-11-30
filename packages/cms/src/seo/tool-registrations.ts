@@ -23,7 +23,9 @@
  *    tools already use (contrast `features/workspace/tool-registrations.ts`'s `workspace_update`,
  *    which self-enforces nothing and is checked only at the handler).
  */
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNoInput, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolHandler, type ToolRegistration, resolveHostReadRefs, resolveHostReadText, type HostReadVocabulary } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireNoInput, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
+import { resolveHostReadRefs, resolveHostReadText } from "@jini-ai/core/host-read-vocabulary";
+import type { AgentToolSideEffect, ToolHandler, ToolRegistration, HostReadVocabulary } from "@jini-ai/core";
 import type { AuthorizeFn, EventBusPort, OutboxPort } from "@jini-ai/core/contracts/events";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { requireExpectedVersion, versionConflictRule } from "@jini-ai/core/optimistic-concurrency";

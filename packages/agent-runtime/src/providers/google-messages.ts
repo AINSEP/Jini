@@ -1,4 +1,4 @@
-import { redactSecrets } from '@jini-ai/core';
+import { redactSecrets } from '@jini-ai/core/redaction';
 /**
  * @module providers/google-messages
  *

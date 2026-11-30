@@ -1,5 +1,5 @@
 import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
-import { hostReadRef } from "@jini-ai/core";
+import { hostReadRef } from "@jini-ai/core/host-read-vocabulary";
 /**
  * @file The Widgets agent-tool catalog — this domain's instance of the per-domain `agent-tools.ts`
  * convention the other domain catalogs follow.

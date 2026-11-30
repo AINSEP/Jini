@@ -46,7 +46,7 @@ import { readProviderResponseText, MAX_PROVIDER_ERROR_BYTES } from './response-t
  */
 
 import { isLoopbackApiHost, isBlockedExternalApiHostname } from '@jini-ai/core/net';
-import { isIpLiteralHostname } from '@jini-ai/core';
+import { isIpLiteralHostname } from '@jini-ai/core/origin-validation';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import type { DnsLookupAddress, DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import type { ClientRequest, IncomingMessage } from 'node:http';

@@ -4,7 +4,7 @@ import { runGoogleToolTurn, type GoogleContent, type GoogleToolCall, type Google
 import { runOpenAiToolTurn } from './openai-chat.js';
 import { type OpenAiContentPart, type OpenAiFunctionToolDef, type OpenAiMessageParam, type OpenAiToolCall } from './openai-chat-types.js';
 import type { ProviderTurnAdapters, ProviderTurnEvent, ProviderToolCall, ProviderToolResult, ProviderToolDescriptor, ProviderToolTurnInput, ProviderToolTurnResult, ProviderToolTurnOptions, ProviderToolSnapshotOptions, ProviderProtocol } from './tool-turn-types.js';
-import { createToolNameMap } from '@jini-ai/core';
+import { createToolNameMap } from '@jini-ai/core/tool-exposure';
 import { compileOperationSchema, type CompiledOperationSchema } from './operation-schema.js';
 export type * from './tool-turn-types.js';
 export { compileOperationSchema } from './operation-schema.js';

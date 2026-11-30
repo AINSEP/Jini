@@ -1,4 +1,4 @@
-import { isNonArrayRecord } from "@jini-ai/core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject, UUID } from "@jini-ai/core/primitives";
 
 export interface InlineEmbedRef {

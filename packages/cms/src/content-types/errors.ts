@@ -1,4 +1,4 @@
-import { ToolInputError } from "@jini-ai/core";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 
 /**
  * @file Typed error surface for the `content-types` package.

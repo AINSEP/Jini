@@ -1,0 +1,10 @@
+/** Redaction and secret-pattern vocabulary without the core composition/tool barrel. */
+export { redactSecrets, redactSecretsWithCounts } from './redact.js';
+export {
+  SECRET_SHAPE_PATTERNS, PEM_PATTERN_NAME,
+  type SecretShapePattern,
+} from './secret-shapes.js';
+export {
+  GENERATED_MARKER_RE, LABELED_SECRET_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE,
+  type SecretRedactionPattern, type SecretRedactionOptions,
+} from './redaction-patterns.js';

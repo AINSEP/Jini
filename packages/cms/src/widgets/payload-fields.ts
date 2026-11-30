@@ -1,4 +1,4 @@
-import { isNonArrayRecord } from "@jini-ai/core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { WIDGET_AREA_FIELD_NAMESPACE, WIDGET_FIELD_NAMESPACE } from "./types.js";
 import type { WidgetAreaDoc, WidgetInstanceStatus, WidgetRegionKey, WidgetTypeKey } from "./types.js";
 
