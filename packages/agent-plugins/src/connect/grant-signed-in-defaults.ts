@@ -6,6 +6,7 @@ import { deriveAgentPluginConnectionId } from "./federate-mcp.js";
 import type { AgentPluginMcpProjectionPorts } from "./ports.js";
 import type { InstalledAgentPluginServers, TokenImportLog } from "./import-access-token.js";
 import type { McpServerConfig } from "../lifecycle/manifest.js";
+import { approvedPluginGrantIds, assertApprovedPluginGrantAvailable } from './approved-grant-availability.js';
 
 /**
  * @file "Plugin on + account connected" grants the plugin's declared tools, whichever of the two
@@ -72,7 +73,13 @@ function connectGrantFor({ deps, options, ports }: { deps: GrantSignedInDefaults
  */
 async function grantConnection({ deps, pluginId, connectionId, onConnected, options, ports }: { deps: GrantSignedInDefaultsDeps; pluginId: string; connectionId: string; onConnected: (serverId: string) => Promise<void>; options: GrantDeclaredToolsOptions; ports: AgentPluginMcpProjectionPorts }): Promise<boolean> {
   const row = await deps.repo.findByServerId({ workspaceId: deps.workspaceId, serverId: connectionId });
-  if (!row || !eligibleGrantRow({ row, pluginId, approvedEnable: options.approvedEnable !== undefined, ports })) return false;
+  if (!row) {
+    assertApprovedPluginGrantAvailable({ accessKey: options.approvedEnable?.accessKey, connectionId, available: false });
+    return false;
+  }
+  const eligible = eligibleGrantRow({ row, pluginId, approvedEnable: options.approvedEnable !== undefined, ports });
+  assertApprovedPluginGrantAvailable({ accessKey: options.approvedEnable?.accessKey, connectionId, available: eligible });
+  if (!eligible) return false;
   if (!options.approvedEnable && row.writeGrantsUpdatedByPrincipalId === deps.actors.connectDeclined) return false;
   if (options.onlyNeverGranted && row.writeGrantsUpdatedByPrincipalId !== null) return false;
   await onConnected(connectionId);
@@ -90,12 +97,23 @@ function grantFailure({ error, pluginId, connectionId, approved, warn, approvedF
   warn(`[agent-plugins] '${pluginId}': could not turn on the '${connectionId}' connection with the tools the plugin declares — ${describeErrorForLog({ err: error })}`);
 }
 
+/** A removed declaration must not disappear from the loop and leave a displayed grant unreported. */
+function assertDeclaredApprovedSources({ servers, options }: { servers: Readonly<Record<string, McpServerConfig>>; options: GrantDeclaredToolsOptions }): void {
+  if (!options.approvedEnable) return;
+  const { accessKey } = options.approvedEnable;
+  const connections = new Set(Object.entries(servers).flatMap(([serverKey, config]) =>
+    config.type === 'stdio' || options.skipServerKeys?.includes(serverKey) ? [] : [deriveAgentPluginConnectionId({ serverKey })]));
+  for (const connectionId of approvedPluginGrantIds({ accessKey })) {
+    assertApprovedPluginGrantAvailable({ accessKey, connectionId, available: connections.has(connectionId) });
+  }
+}
+
 /**
  * Runs the sign-in grant on each of `pluginId`'s declared remote servers whose row this plugin
  * provisioned and that already holds a credential (finished sign-in or saved access token).
  *
  * @returns The connection ids whose tools the grant actually turned on (its own rules may skip one).
- * @throws Nothing: a failing row is a warning naming the row and the cause; the others still run.
+ * @throws ToolInputError when an approved grant is unavailable; background failures only warn.
  * @complexity O(s) in declared servers: one row read each, plus at most one grant and one re-read.
  */
 export async function grantDeclaredToolsToSignedInRows(
@@ -103,6 +121,7 @@ export async function grantDeclaredToolsToSignedInRows(
   optional: GrantDeclaredToolsOptions = {},
 ): Promise<readonly string[]> {
   const { deps, pluginId, servers } = required;
+  assertDeclaredApprovedSources({ servers, options: optional });
   const warn = deps.warn;
   // Resolved once per call: the eligibility check and the grant use the host's same pair.
   const ports: AgentPluginMcpProjectionPorts = deps;

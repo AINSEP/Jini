@@ -31,6 +31,7 @@ import { previewAgentPluginEnableAccess, storedAgentPluginGrants, validatedAgent
 
 import { findAgentPluginMcpServerDefaults, isEmptyJsonList } from "./federate-mcp.js";
 import type { McpServerConfig } from "../lifecycle/manifest.js";
+import { assertApprovedPluginGrantAvailable } from './approved-grant-availability.js';
 
 /** @agent-note Actor ids are host vocabulary, saved verbatim as the activation's `updatedBy` and the row's
  * write-grant attribution (`principalId`): a second host passes its own stable ids and never changes
@@ -84,6 +85,26 @@ function allowsAutomaticConnectGrant(row: AgentPluginMcpRecord): boolean {
     isEmptyJsonList({ raw: row.allowedToolNames }) && isEmptyJsonList({ raw: row.writeAllowedToolNames });
 }
 
+/** Preserve operator-off at both reads; only an explicit card needs a refusal explaining it. */
+async function enableForConnectGrant({ deps, pluginId, serverId, accessKey }: {
+  deps: ApplyConnectDefaultsDeps; pluginId: string; serverId: string; accessKey: string | undefined;
+}): Promise<boolean> {
+  // A sign-in is not an "on" switch: an operator's explicit plugin-off stays off, exactly as on
+  // the saved-token path (`switch-on-saved-token.ts`). The sign-in itself still completes.
+  if (await deps.isPluginOffByOperator(pluginId)) {
+    assertApprovedPluginGrantAvailable({ accessKey, connectionId: serverId, available: false });
+    return false;
+  }
+  // Plugin first: if this throws, nothing is written and the next sign-in tries again. The row
+  // write is the step that makes a retry a no-op, so it goes last. The check above is only a cheap
+  // early exit: an operator's "off" landing after it is caught again under the activations lock.
+  if (await deps.enablePlugin({ workspaceId: deps.workspaceId, pluginId, actor: deps.actors.connectDefaults }) === false) {
+    assertApprovedPluginGrantAvailable({ accessKey, connectionId: serverId, available: false });
+    return false;
+  }
+  return true;
+}
+
 /**
  * Builds the `onConnected(serverId)` port.
  *
@@ -93,26 +114,18 @@ function allowsAutomaticConnectGrant(row: AgentPluginMcpRecord): boolean {
  */
 export function createApplyConnectDefaults(deps: ApplyConnectDefaultsDeps, options: { readonly approvedEnable?: { readonly principalId: string; readonly accessKey: string } } = {}): (serverId: string) => Promise<void> {
   const resolveServers = deps.resolveServers;
-  const enablePlugin = deps.enablePlugin;
-  const isOff = deps.isPluginOffByOperator;
   // Resolved once per factory: preview, grant and revalidation all compare with the same projections.
   const ports: AgentPluginMcpProjectionPorts = { projections: deps.projections, classifyError: deps.classifyError };
 
   return async (serverId) => {
     assertApprovedSnapshot(options.approvedEnable);
     const prepared = await readConnectGrant({ deps, serverId, resolveServers, approvedEnable: options.approvedEnable !== undefined, ports });
+    assertApprovedPluginGrantAvailable({ accessKey: options.approvedEnable?.accessKey, connectionId: serverId, available: prepared !== null });
     if (!prepared) return;
     const { row, pluginId, grant } = prepared;
     const approved = approvedSource({ key: options.approvedEnable?.accessKey, connectionId: serverId, pluginId });
     assertApprovedSource({ approved, grant, current: storedAgentPluginGrants({ row, projections: ports.projections }), url: row.url, expected: ports.projections.accessSnapshot({ record: row }) });
-    // A sign-in is not an "on" switch: an operator's explicit plugin-off stays off, exactly as on
-    // the saved-token path (`switch-on-saved-token.ts`). The sign-in itself still completes.
-    if (await isOff(pluginId)) return;
-
-    // Plugin first: if this throws, nothing is written and the next sign-in tries again. The row
-    // write is the step that makes a retry a no-op, so it goes last. The check above is only a cheap
-    // early exit: an operator's "off" landing after it is caught again under the activations lock.
-    if (await enablePlugin({ workspaceId: deps.workspaceId, pluginId, actor: deps.actors.connectDefaults }) === false) return;
+    if (!await enableForConnectGrant({ deps, pluginId, serverId, accessKey: options.approvedEnable?.accessKey })) return;
     const expected = approved?.expected ?? ports.projections.accessSnapshot({ record: row });
     // Direct repo write, the same reason `federate-mcp.ts`'s adoption gives: every other field
     // (url, auth, the token this sign-in just stored) must stay exactly as it is.
