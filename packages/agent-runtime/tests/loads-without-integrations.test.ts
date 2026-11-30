@@ -1,5 +1,5 @@
 /** Real packed imports cannot resolve the optional peer through workspace symlinks. */
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { copyRuntimeTree, fixture, pack, packages, run } from '../../../scripts/testing/packed-fixture.js';
@@ -14,8 +14,13 @@ beforeAll(() => {
   dir = fixture('jini-agent-runtime-no-integrations-');
   // Consume the coordinator's fresh build; no package build runs inside this test.
   pack(dir, 'agent-runtime');
-  for (const name of ['core', 'protocol', 'platform', 'oauth']) {
-    copyRuntimeTree(dir, `@jini-ai/${name}`, join(packages, name));
+  // Install every declared runtime dependency except the integrations package under test, read from
+  // the manifest so a new third-party dependency (smol-toml for defs/codex) cannot go missing here.
+  const manifest = JSON.parse(readFileSync(join(packages, 'agent-runtime', 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+  for (const name of Object.keys(manifest.dependencies)) {
+    if (name === '@jini-ai/integrations') continue;
+    const source = name.startsWith('@jini-ai/') ? join(packages, name.slice('@jini-ai/'.length)) : join(packages, 'agent-runtime', 'node_modules', name);
+    copyRuntimeTree(dir, name, source);
   }
 }, 60_000);
 
