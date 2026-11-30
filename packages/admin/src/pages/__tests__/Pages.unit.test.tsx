@@ -119,3 +119,30 @@ it("names the exact page in its trash confirmation and clears selection on cance
   expect(props.setPendingDelete.mock.calls).toEqual([[null]]);
   expect(props.removePage).not.toHaveBeenCalled();
 });
+
+it("renders loading, creation and a loaded-list error without losing the current rows", () => {
+  let value = { ...controller(), pages: null as PageListRow[] | null };
+  const view = renderPages(() => value);
+  expect(screen.getByText("Loading pages…")).toBeVisible();
+  expect(screen.queryByRole("table")).toBeNull();
+  view.unmount();
+  value = { ...controller(), creating: true, error: "A later refresh failed" };
+  renderPages(() => value);
+  expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
+  expect(screen.getByRole("link", { name: "About" })).toBeVisible();
+  expect(screen.getByText("A later refresh failed")).toBeVisible();
+});
+
+it("the row's Edit action navigates using the host's page route", async () => {
+  const previous = window.location.href;
+  const user = userEvent.setup();
+  try {
+    window.history.replaceState(null, "", "/admin/pages");
+    renderPages();
+    await user.click(screen.getByRole("button", { name: 'Actions for "About"' }));
+    await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Edit" }));
+    expect(window.location.pathname).toBe("/admin/pages/host-pg1");
+  } finally {
+    window.history.replaceState(null, "", previous);
+  }
+});

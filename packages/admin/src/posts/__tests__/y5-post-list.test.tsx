@@ -10,6 +10,88 @@ import * as sorting from "../../shell/lib/admin-post-list-sort.js";
 afterEach(cleanup);
 const post: AdminPost = { id: "one", workspaceId: "workspace", kind: "post", title: "One", slug: "one", bodyJson: { type: "doc", content: [] }, status: "draft", version: 7, updatedAt: "2026-01-01T00:00:00Z" };
 
+function mountPosts({ port }: { port: Parameters<typeof usePosts>[0]["deps"]["port"] }) {
+  let refresh!: () => void;
+  const deps: Parameters<typeof usePosts>[0]["deps"] = {
+    port, navigate: vi.fn(), createRoutePath: "/posts?create=1", resource: "posts", translate: ({ locale, key }) => `${locale}: ${key}`,
+    buildPostRowMenuHandleMap: ({ posts }) => new Map((posts ?? []).map(row => [row.id, `post-${row.id}`])),
+  };
+  const hooks = { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate,
+    useContentRefreshSubscription: ({ onRefresh }: { resource: string; onRefresh: () => void }) => { refresh = onRefresh; } };
+  return { ...renderHook(() => usePosts({ deps, hooks, locale: "es" }), { wrapper: FetchQueryProvider }), refresh: () => refresh() };
+}
+
+test("opaque load and publish failures use localized fallbacks for both publication directions", async () => {
+  const listPosts = vi.fn(async () => ({ posts: [{ post }] })).mockRejectedValueOnce("offline");
+  const updatePost = vi.fn<Parameters<typeof usePosts>[0]["deps"]["port"]["updatePost"]>(async () => { throw "offline"; });
+  const deletePost = vi.fn(async () => ({ post }));
+  const { result, refresh } = mountPosts({ port: { listPosts, updatePost, deletePost } });
+  await waitFor(() => expect(result.current.error).toBe("es: failed to load posts"));
+  expect(result.current.posts).toBeNull();
+  act(refresh);
+  await waitFor(() => expect(result.current.posts).toEqual([post]));
+  await act(() => result.current.togglePostPublish(post));
+  expect(result.current).toMatchObject({ error: "es: failed to publish post", rowSavingId: null, posts: [post] });
+  await act(() => result.current.togglePostPublish({ ...post, status: "published" }));
+  expect(result.current).toMatchObject({ error: "es: failed to unpublish post", rowSavingId: null, posts: [post] });
+  expect(updatePost.mock.calls).toEqual([[
+    { target: { id: "one" }, patch: { title: "One", slug: "one", bodyJson: post.bodyJson, status: "published", expectedVersion: 7 } },
+  ], [
+    { target: { id: "one" }, patch: { title: "One", slug: "one", bodyJson: post.bodyJson, status: "draft", expectedVersion: 7 } },
+  ]]);
+  expect(deletePost.mock.calls).toEqual([]);
+});
+
+test.each(["toggle", "delete"] as const)("an older %s cannot release the lock of another post's unfinished action", async firstAction => {
+  const other = { ...post, id: "two", title: "Two", slug: "two" };
+  let rows = [post, other];
+  let finishOlder!: () => void;
+  let finishNewer!: () => void;
+  const older = new Promise<void>(resolve => { finishOlder = resolve; });
+  const newer = new Promise<void>(resolve => { finishNewer = resolve; });
+  const port: Parameters<typeof usePosts>[0]["deps"]["port"] = {
+    listPosts: async () => ({ posts: rows.map(post => ({ post })) }),
+    updatePost: async ({ target, patch }) => {
+      await (target.id === post.id ? older : newer);
+      const updated = { ...(target.id === post.id ? post : other), ...patch, version: 8 };
+      rows = rows.map(row => row.id === target.id ? updated : row);
+      return { post: updated };
+    },
+    deletePost: async ({ id }) => { await (id === post.id ? older : newer); rows = rows.filter(row => row.id !== id); return { post: id === post.id ? post : other }; },
+  };
+  const { result } = mountPosts({ port });
+  await waitFor(() => expect(result.current.posts).toEqual([post, other]));
+  act(() => result.current.setPendingDelete(post));
+  let first!: Promise<void>;
+  act(() => { first = firstAction === "toggle" ? result.current.togglePostPublish(post) : result.current.removePost(); });
+  act(() => result.current.setPendingDelete(other));
+  let second!: Promise<void>;
+  act(() => { second = firstAction === "toggle" ? result.current.removePost() : result.current.togglePostPublish(other); });
+  expect(result.current.rowSavingId).toBe("two");
+  await act(async () => { finishOlder(); await first; });
+  expect(result.current.rowSavingId).toBe("two");
+  await act(async () => { finishNewer(); await second; });
+  expect(result.current.rowSavingId).toBeNull();
+  expect(result.current.error).toBeNull();
+  expect(result.current.posts?.map(row => [row.id, row.status])).toEqual(firstAction === "toggle" ? [["one", "published"]] : [["two", "published"]]);
+});
+
+test.each(["toggle", "delete"] as const)("a %s before loading preserves the unknown list until the server read settles", async action => {
+  let finishRead!: (value: { posts: { post: AdminPost }[] }) => void;
+  const read = new Promise<{ posts: { post: AdminPost }[] }>(resolve => { finishRead = resolve; });
+  const updatePost = vi.fn(async () => ({ post: { ...post, status: "published" as const, version: 8 } }));
+  const deletePost = vi.fn(async () => ({ post }));
+  const { result } = mountPosts({ port: { listPosts: () => read, updatePost, deletePost } });
+  expect(result.current.posts).toBeNull();
+  act(() => result.current.setPendingDelete(post));
+  await act(async () => { await (action === "toggle" ? result.current.togglePostPublish(post) : result.current.removePost()); });
+  expect(result.current).toMatchObject({ posts: null, rowSavingId: null, error: null });
+  expect(action === "toggle" ? updatePost.mock.calls : deletePost.mock.calls).toHaveLength(1);
+  await act(async () => { finishRead({ posts: [{ post }] }); });
+  await waitFor(() => expect(result.current.posts).toEqual([post]));
+  expect(result.current.rowMenuHandleById.get("one")).toBe("post-one");
+});
+
 test("publish uses the row version, settles cache, refreshes, and navigates creation", async () => {
   let current = post;
   const listPosts = vi.fn(async () => ({ posts: [{ post: current }] }));

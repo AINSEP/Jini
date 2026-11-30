@@ -12,6 +12,8 @@ import { useRoles, type RolesDependencies } from "../hooks/use-roles.hooks.js";
 import { Roles } from "../Roles.js";
 import { t } from "../roles-i18n.js";
 import type { RolesApiErrorPort } from "../rules.js";
+import { RolesSection, type RolesSectionProps } from "../RolesSection.js";
+import { PermissionRemoveDialog } from "../RoleConfirmDialogs.js";
 
 /**
  * @file Characterization of the Roles screen after its move into Jini: every host collaborator
@@ -28,6 +30,39 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const ROLE: AdminRole = { id: "r1", workspaceId: "w1", name: "Editor", isBuiltin: false, version: 1 };
 const POLICY: AdminPolicy = { id: "p1", workspaceId: "w1", name: "Content", description: "d", isBuiltin: false, version: 1, isFrozen: false };
+
+it("role creation keeps the name editable after a refusal and disables submission while creating", async () => {
+  const create: RolesSectionProps["create"] = { name: "", setName: vi.fn(), saving: false, error: "Role name already taken", submit: vi.fn(async event => { event.preventDefault(); }) };
+  const row: RolesSectionProps["row"] = { editingId: null, setEditingId: vi.fn(), draftName: "", setDraftName: vi.fn(), startRename: vi.fn(),
+    saveRename: vi.fn(async () => {}), savingId: null, requestDelete: vi.fn() };
+  const props = { roles: [], create, row, locale: "en", t: ({ key }: { key: string }) => key };
+  const view = render(<RolesSection {...props} />, { wrapper });
+  expect(screen.getByText("Role name already taken")).toBeVisible();
+  expect(screen.getByText("No roles yet.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Create role" })).toBeDisabled();
+  const user = userEvent.setup();
+  await user.type(screen.getByRole("textbox", { name: "Role name" }), "A");
+  expect(vi.mocked(create.setName).mock.calls).toEqual([["A"]]);
+  view.rerender(<RolesSection {...props} create={{ ...create, name: "Author", error: null, saving: true }} />);
+  expect(screen.queryByText("Role name already taken")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Creating…" }));
+  expect(create.submit).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Creating…" })).toBeDisabled();
+});
+
+it("a permission with no resource scope has no empty parentheses in its removal confirmation", async () => {
+  const row: AdminPolicyPermission = { id: "grant-unscoped", workspaceId: "w1", policyId: "p1", permission: "content.read", resourceType: null };
+  const setPendingPermissionRemove = vi.fn();
+  const onConfirmRemovePermission = vi.fn(async () => {});
+  render(<PermissionRemoveDialog pendingPermissionRemove={{ policyId: "p1", row }} setPendingPermissionRemove={setPendingPermissionRemove}
+    removingPermissionId={null} onConfirmRemovePermission={onConfirmRemovePermission} t={({ key }) => key} locale="en" />, { wrapper });
+  const dialog = within(screen.getByRole("dialog", { name: "Remove permission?" }));
+  expect(dialog.getByText(/Anyone with this policy loses it\./)).toHaveTextContent('Remove "content.read" from this policy? Anyone with this policy loses it.');
+  const user = userEvent.setup();
+  await user.click(dialog.getByRole("button", { name: "Remove" }));
+  expect(onConfirmRemovePermission.mock.calls).toEqual([[]]);
+  expect(setPendingPermissionRemove.mock.calls).toEqual([]);
+});
 
 function fakePort(overrides: Partial<RolesPort> = {}): RolesPort {
   return {

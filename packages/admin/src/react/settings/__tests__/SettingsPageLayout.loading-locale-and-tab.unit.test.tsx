@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SettingsAboutPanel, SettingsPageLayout, type SettingsPageLayoutProps } from "../SettingsPageLayout.js";
 import type { I18nProviderProps, SettingsDialogShellProps } from "../../kit.js";
+import userEvent from "@testing-library/user-event";
 
 const previousLanguage = document.documentElement.lang;
 afterEach(() => { cleanup(); document.documentElement.lang = previousLanguage; });
@@ -51,4 +52,37 @@ test("shows version and host hint without exposing any update controls", () => {
   expect(view.getByText("Managed by the site operator.")).toBeVisible();
   expect(view.queryByRole("button")).toBeNull();
   expect(view.queryByRole("link")).toBeNull();
+});
+
+test("tab navigation forwards the selected ID and save failures retain an alert beside the selected panel", async () => {
+  const onTabChange = vi.fn();
+  const kit: SettingsPageLayoutProps["kit"] = {
+    I18nProvider: ({ children }) => <>{children}</>,
+    SettingsDialogShell: ({ tabs, activeTabId, onActiveTabIdChange, chromeExtra }) => <>
+      <div role="tablist">{tabs.map(tab => <button key={tab.id} role="tab" aria-selected={tab.id === activeTabId}
+        onClick={() => onActiveTabIdChange?.(tab.id)}>{tab.icon}{tab.label}</button>)}</div>
+      <div role="tabpanel">{tabs.find(tab => tab.id === activeTabId)?.panel}</div>{chromeExtra}
+    </>,
+  };
+  const tabs: SettingsPageLayoutProps["tabs"] = {
+    execution: { label: "Execution", panel: "Agents" }, instructions: { label: "Instructions", panel: "Instructions body" },
+    notifications: { label: "Notifications", panel: "Sounds" }, privacy: { label: "Privacy", panel: "Privacy controls" },
+    language: { label: "Language", panel: "Locale choices" }, interface: { label: "Interface", panel: "UI controls" },
+    memory: { label: "Memory", panel: "Memory body" }, workspace: { label: "Workspace", panel: "Workspace body" }, about: { label: "About", panel: "Version" },
+  };
+  const props: SettingsPageLayoutProps = { loading: false, locale: "de", loadError: null, save: { status: "error", message: "Write refused" },
+    tabId: "privacy", tabs, kit, themeBoundary: { "data-theme": "dark" }, rootRef: null, rootDataAttributes: {}, dictionaries: {},
+    fallbackLocale: "en", useSettingsLocaleSyncHook: () => {}, onTabChange, copy: { t: key => key } };
+  const view = render(<SettingsPageLayout {...props} />);
+  expect(view.getByRole("tabpanel")).toHaveTextContent("Privacy controls");
+  expect(view.getByRole("alert")).toHaveTextContent("Write refused");
+  expect(view.getByRole("tab", { name: "Privacy" })).toHaveAttribute("aria-selected", "true");
+  // The host renders the supplied glyph slot; each tab keeps an icon beside its text label.
+  for (const tab of view.getAllByRole("tab")) expect(tab.querySelector("svg")).not.toBeNull();
+  const user = userEvent.setup();
+  await user.click(view.getByRole("tab", { name: "Language" }));
+  expect(onTabChange.mock.calls).toEqual([[{ tabId: "language" }, {}]]);
+  view.rerender(<SettingsPageLayout {...props} tabId="language" save={{ status: "idle" }} />);
+  expect(view.getByRole("tabpanel")).toHaveTextContent("Locale choices");
+  expect(view.queryByRole("alert")).toBeNull();
 });

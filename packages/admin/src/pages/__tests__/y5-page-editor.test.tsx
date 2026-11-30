@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { PagePreview } from "../PageEditorPreview.js";
-import { PageAutosaveStaleBanner, PageEditorNotices, PageVersionConflictBanner } from "../PageEditorNotices.js";
+import { PageAutosaveStaleBanner, PageEditorNotices, PageEditorNoticesSection, PageVersionConflictBanner } from "../PageEditorNotices.js";
 import {
   PAGE_PREVIEW_IFRAME_SANDBOX, THEME_DEFAULT_SENTINEL,
   pageAutosaveStaleBasisMessage, pageVersionConflictMessage, pageDirtyGuardBaseline,
@@ -124,6 +124,7 @@ import { useEditorHtmlJump } from "../hooks/use-editor-html-jump.hooks.js";
 import { useExternalEntryRefresh } from "../../shell/hooks/use-external-entry-refresh.hooks.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
+import { PageEditorActions, PageEditorToolbarEnd } from "../PageEditorChrome.js";
 
 const editorPage: AdminPost = {
   id: "page-id", workspaceId: "workspace", kind: "page", title: "Page", slug: "page", status: "draft",
@@ -172,6 +173,128 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
   const binding = bindPageEditorHooks({ hooks, deps });
   return { ...binding, port, deps, hooks, scheduleAutosave, refresh: () => refresh(), external: (next: AdminPost) => { saved = next; } };
 }
+
+/** Lightweight host slots around the real editor controller; no rich editor or network. */
+function editorScreen({ binding }: { binding: ReturnType<typeof editorBinding> }): Omit<PageEditorProps, "slug"> {
+  return {
+    hooks: {
+      usePageEditorHook: binding.useWiredPageEditor, useTabBarKeyboardHook: () => ({ onKeyDown: () => {} }),
+      useThemePreviewFrameHook: required => ({ ...required, revision: 0 }), usePreviewEmbedIds: () => [],
+      useWiredTermPicker: vi.fn(), useTermListReveal: vi.fn(),
+    },
+    kit: {
+      Icon: () => null, InteractiveHtmlEditor: () => null, TermPicker: () => null, SuggestInput: () => null,
+      ConfirmDialog: ({ open, title, body, onConfirm, onCancel, confirmLabel }) => open ? <div role="dialog" aria-label={title}>
+        {body}<button onClick={onCancel}>Cancel</button><button onClick={onConfirm}>{confirmLabel}</button>
+      </div> : null,
+      DevicePreviewFrame: ({ children }) => <div>{children}</div>, DevicePreviewToggle: () => null,
+      ViewTemplateButton: ({ disabled, onClick }) => <button disabled={disabled} onClick={onClick}>Inspect template</button>,
+      WiredThemePreviewReloadButton: () => <button>Reload preview</button>, TemplateSourceModal: () => null,
+      PageExternalChangeBanner: ({ onLoadLatest }) => <button onClick={onLoadLatest}>Load external version</button>,
+    },
+    deps: {
+      siteUrl: ({ path }) => path, pagePublicPath: ({ slug }) => `/${slug}`,
+      pagePickerValue: ({ templateChoice }) => templateChoice ?? THEME_DEFAULT_SENTINEL,
+      pickerValueToChoice, THEME_DEFAULT_SENTINEL, resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1,
+      standingDraftRecoveryMessage: () => "Recover draft", pageAutosaveStaleBasisMessage, pageVersionConflictMessage,
+      pageExternalChangeBindings: { agentHandle, copy: { messageKey: "changed", regionAgentLabel: "changed", loadLatestAgentLabel: "load", keepEditsAgentLabel: "keep" } },
+      pageEditorSurface, devicePreviewWidths: DEVICE_PREVIEW_WIDTHS, isProtectedEmbedElement, pagePreviewYoutubeIds,
+      previewIframeSandbox: PAGE_PREVIEW_IFRAME_SANDBOX, videoLink: ({ id }) => id, isDevMode: false,
+    },
+  };
+}
+
+test("editor header normalizes pasted title lines, blocks Enter and edits the slug without changing the live link", async () => {
+  const binding = editorBinding();
+  const screenProps = editorScreen({ binding });
+  const keyboard = vi.fn<PageEditorProps["hooks"]["useTabBarKeyboardHook"]>(() => ({ onKeyDown: () => {} }));
+  screenProps.hooks.useTabBarKeyboardHook = keyboard;
+  const Editor = bindPageEditor(screenProps);
+  const user = userEvent.setup();
+  render(<Editor slug="page" />);
+  const title = await screen.findByRole("textbox", { name: "Page title" });
+  await user.click(title);
+  await user.clear(title);
+  await user.paste("Local\r\nheadline\ncontinued");
+  expect(title).toHaveValue("Local headline continued");
+  await user.keyboard("{Enter}!");
+  expect(title).toHaveValue("Local headline continued!");
+  const slug = screen.getByRole("textbox", { name: "URL slug" });
+  await user.clear(slug);
+  await user.type(slug, "renamed");
+  expect(slug).toHaveValue("renamed");
+  expect(screen.getByRole("link", { name: "view ↗" })).toHaveAttribute("href", "/page");
+  const locationBefore = window.location.href;
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  try {
+    await user.click(screen.getByRole("link", { name: "Back: Pages" }));
+    expect(confirm.mock.calls).toEqual([["You have unsaved changes. Leave without saving?"]]);
+    expect(window.location.href).toBe(locationBefore);
+    expect(title).toHaveValue("Local headline continued!");
+  } finally { confirm.mockRestore(); }
+  await user.click(screen.getByRole("tab", { name: "HTML" }));
+  expect(screen.getByRole("textbox", { name: "Page HTML" })).toBeVisible();
+  act(() => keyboard.mock.lastCall![0].onChange("preview"));
+  expect(screen.getByTitle("Page preview")).toBeVisible();
+  await user.click(screen.getByRole("button", { name: "Save •" }));
+  await waitFor(() => expect(binding.port.updatePost).toHaveBeenCalledWith({ target: { id: "page-id" }, patch: {
+    title: "Local headline continued!", slug: "renamed", status: "draft", templateChoice: null, expectedVersion: 3,
+  } }));
+  expect(binding.deps.navigate.mock.calls).toEqual([["/pages/renamed", { replace: true }]]);
+});
+
+test("publish and trash controls dispatch distinct actions and cancelling trash keeps the page", async () => {
+  const binding = editorBinding();
+  const deletePage = vi.fn<typeof binding.port.deletePage>(async () => ({ post: editorPage }));
+  binding.port.deletePage = deletePage;
+  const Editor = bindPageEditor(editorScreen({ binding }));
+  const user = userEvent.setup();
+  render(<Editor slug="page" />);
+  await user.click(await screen.findByRole("button", { name: "Publish" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Publish" })).toBeNull());
+  expect(vi.mocked(binding.port.updatePost).mock.calls[0]).toEqual([{ target: { id: "page-id" }, patch: {
+    title: "Page", slug: "page", status: "published", templateChoice: null, expectedVersion: 3,
+  } }]);
+  await user.click(screen.getByRole("button", { name: "Delete" }));
+  expect(screen.getByRole("dialog", { name: "Move to trash?" })).toBeVisible();
+  expect(deletePage.mock.calls).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(deletePage.mock.calls).toEqual([]);
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+});
+
+test("action feedback displays errors and messages while status changes stay explicit", async () => {
+  const user = userEvent.setup();
+  const props = { dirty: true, message: "Saved at 10:42", error: "Later save refused", status: "draft" as const, saving: true,
+    setStatus: vi.fn(), onPublish: vi.fn(), onSave: vi.fn(), onDeleteClick: vi.fn(), t: (key: string) => key };
+  const view = render(<PageEditorActions {...props} />);
+  expect(screen.getByText("Saved at 10:42")).toBeVisible();
+  expect(screen.getByText("Later save refused")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Publish" }));
+  expect(props.onPublish.mock.calls).toEqual([]);
+  await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "published");
+  expect(props.setStatus.mock.calls).toEqual([["published"]]);
+  view.rerender(<PageEditorActions {...props} saving={false} message={null} error={null} />);
+  await user.click(screen.getByRole("button", { name: "Save •" }));
+  expect(props.onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
+  expect(screen.queryByText("Later save refused")).toBeNull();
+});
+
+test("template toolbar explains an empty theme and omits template controls for document pages", () => {
+  const { kit, deps } = editorScreen({ binding: editorBinding() });
+  const props = { kit, deps, view: "html" as const, bodyFormat: "html" as const, availableTemplates: [],
+    templateChoice: null, setTemplateChoice: vi.fn(), onViewTemplateClick: vi.fn(), t: (key: string) => key };
+  const view = render(<PageEditorToolbarEnd {...props} />);
+  expect(screen.getByRole("combobox", { name: "Template" })).toBeDisabled();
+  expect(screen.getByRole("option", { name: "No templates for this theme" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Inspect template" })).toBeDisabled();
+  view.rerender(<PageEditorToolbarEnd {...props} view="preview" bodyFormat="doc" />);
+  expect(screen.queryByRole("combobox")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Inspect template" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
+});
 
 test("controller keeps authored documents untouched and validates metadata before writing pending HTML", async () => {
   const doc = { ...editorPage, bodyFormat: "doc" as const, bodyJson: { type: "doc", content: [{ type: "paragraph" }] }, bodyHtml: null };
@@ -659,4 +782,264 @@ test("a first Save after an unreported canvas edit persists it even when the nex
     id: "page-id", html: "<p>Last editor keystroke</p>", expectedVersion: 4,
   });
   expect(result.current.dirty).toBe(false);
+});
+
+test.each([
+  { slug: "/", route: "page-id", redirect: "/pages/home" },
+  { slug: "/", route: "home", redirect: null },
+  { slug: "home", route: "page-id", redirect: null },
+  { slug: "renamed", route: "page-id", redirect: "/pages/renamed" },
+])("loading $slug via $route preserves canonical root and reserved-slug identities", async ({ slug, route, redirect }) => {
+  const page = { ...editorPage, slug, templateChoice: "landing.html" };
+  const binding = editorBinding({ page });
+  binding.deps.pageAdminPath = ({ slug }) => slug === "/" ? "/pages/home" : `/pages/${slug}`;
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: route }));
+  await waitFor(() => expect(result.current.page).toEqual(page));
+  expect(result.current.templateChoice).toBe("landing.html");
+  expect(binding.deps.navigate.mock.calls).toEqual(redirect ? [[redirect, { replace: true }]] : []);
+});
+
+test.each(["resolve", "reject"] as const)("a cancelled route's late %s does not replace the new page or show an error", async outcome => {
+  const binding = editorBinding();
+  let resolve!: (value: { post: AdminPost }) => void;
+  let reject!: (reason: Error) => void;
+  const pending = new Promise<{ post: AdminPost }>((yes, no) => { resolve = yes; reject = no; });
+  vi.mocked(binding.port.getPage).mockReturnValueOnce(pending);
+  const { result, rerender } = renderHook(({ routeSlug }) => binding.useWiredPageEditor({ routeSlug }), { initialProps: { routeSlug: "old" } });
+  rerender({ routeSlug: "page" });
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setTitle("Current route draft"));
+  await act(async () => {
+    if (outcome === "resolve") resolve({ post: { ...editorPage, id: "old-id", title: "Old response" } });
+    else reject(new Error("Old route unavailable"));
+    await pending.catch(() => undefined);
+  });
+  expect(result.current.page).toEqual(editorPage);
+  expect(result.current.title).toBe("Current route draft");
+  expect(result.current.error).toBeNull();
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+});
+
+test("unloaded editor actions make no writes and recovering with no draft keeps an empty working copy", async () => {
+  const binding = editorBinding();
+  let resolve!: (value: { post: AdminPost }) => void;
+  vi.mocked(binding.port.getPage).mockReturnValueOnce(new Promise(yes => { resolve = yes; }));
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  expect(result.current.page).toBeNull();
+  await act(async () => {
+    await result.current.save(); await result.current.saveOverwritingConflict(); await result.current.remove();
+    result.current.restoreRecoveredDraft();
+  });
+  expect(result.current).toMatchObject({ page: null, title: "", html: "", saving: false, deleting: false, error: null });
+  expect(vi.mocked(binding.port.updatePost).mock.calls).toEqual([]);
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+  await act(async () => { resolve({ post: editorPage }); });
+  expect(result.current.page).toEqual(editorPage);
+});
+
+test.each([
+  { outcome: "resolve", oldSettlesFirst: true }, { outcome: "reject", oldSettlesFirst: true },
+  { outcome: "resolve", oldSettlesFirst: false }, { outcome: "reject", oldSettlesFirst: false },
+])("only the newest save owns feedback ($outcome, old first: $oldSettlesFirst)", async ({ outcome, oldSettlesFirst }) => {
+  const doc = { ...editorPage, bodyFormat: "doc" as const, bodyHtml: null };
+  const binding = editorBinding({ page: doc });
+  let resolveOld!: (value: { post: AdminPost }) => void;
+  let rejectOld!: (reason: Error) => void;
+  let resolveNew!: (value: { post: AdminPost }) => void;
+  const old = new Promise<{ post: AdminPost }>((yes, no) => { resolveOld = yes; rejectOld = no; });
+  const latest = new Promise<{ post: AdminPost }>(yes => { resolveNew = yes; });
+  vi.mocked(binding.port.updatePost).mockReturnValueOnce(old).mockReturnValueOnce(latest);
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(doc));
+  act(() => result.current.setTitle("First edit"));
+  let first!: Promise<void>;
+  await act(async () => { first = result.current.save(); });
+  act(() => result.current.setTitle("Latest edit"));
+  let second!: Promise<void>;
+  await act(async () => { second = result.current.save(); });
+  expect(binding.port.updatePost).toHaveBeenCalledTimes(2);
+  const settleOld = () => outcome === "resolve"
+    ? resolveOld({ post: { ...doc, title: "First edit", version: 4 } }) : rejectOld(new Error("Old write refused"));
+  if (oldSettlesFirst) {
+    await act(async () => { settleOld(); await first; });
+    expect(result.current).toMatchObject({ saving: true, page: doc, error: null, message: null, title: "Latest edit" });
+  }
+  const updated = { ...doc, title: "Latest edit", version: 5 };
+  await act(async () => { resolveNew({ post: updated }); await second; });
+  const feedback = result.current.message;
+  expect(feedback).toMatch(/saved/i);
+  if (!oldSettlesFirst) await act(async () => { settleOld(); await first; });
+  expect(result.current).toMatchObject({ page: updated, saving: false, title: "Latest edit", error: null, message: feedback });
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+});
+
+test("loading an outside version reports a reread failure and keeps the local draft retryable", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setHtml("<p>Local edit</p>"));
+  binding.external({ ...editorPage, version: 8, bodyHtml: "<p>Outside edit</p>" });
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.pendingExternalVersion).toBe(8));
+  vi.mocked(binding.port.getPage).mockRejectedValueOnce(new Error("offline"));
+  await act(() => result.current.loadExternalChange());
+  expect(result.current.error).toBe("could not re-read the current version — your changes are still here, try again");
+  expect(result.current.html).toBe("<p>Local edit</p>");
+  expect(result.current.page?.version).toBe(3);
+  await act(() => result.current.loadExternalChange());
+  expect(result.current.html).toBe("<p>Outside edit</p>");
+  expect(result.current.page?.version).toBe(8);
+  expect(result.current.pendingExternalVersion).toBeNull();
+});
+
+test("notice section forwards overwrite and external-load actions and suppresses a duplicate stale-basis notice", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  const saveOverwritingConflict = vi.fn(async () => {});
+  const loadExternalChange = vi.fn(async () => {});
+  const draft = { bodyFormat: "html" as const, bodyHtml: "<p>Local draft</p>", title: "Local", slug: "local", baseVersion: 3 };
+  const props = editorScreen({ binding });
+  const editor = { ...result.current, saveOverwritingConflict, loadExternalChange, autosaveStaleBasis: { baseVersion: 3, draft },
+    saveConflict: { expectedVersion: 3, currentVersion: 8, attemptedStatus: undefined } };
+  const staleMessage = vi.fn(pageAutosaveStaleBasisMessage);
+  props.deps.pageAutosaveStaleBasisMessage = staleMessage;
+  const view = render(<PageEditorNoticesSection {...props} page={editorPage} editor={editor} />);
+  const user = userEvent.setup();
+  expect(staleMessage.mock.calls).toEqual([]);
+  await user.click(screen.getByRole("button", { name: "Replace their version" }));
+  await user.click(screen.getByRole("button", { name: "Load latest" }));
+  expect(saveOverwritingConflict.mock.calls).toEqual([[]]);
+  expect(loadExternalChange.mock.calls).toEqual([[]]);
+  view.rerender(<PageEditorNoticesSection {...props} page={editorPage} editor={{ ...editor, saveConflict: null }} />);
+  expect(screen.queryByRole("button", { name: "Replace their version" })).toBeNull();
+  expect(staleMessage).toHaveBeenCalledExactlyOnceWith({ baseVersion: 3, draft, t: editor.t });
+});
+
+test("document-format preview forwards the loaded structured body instead of treating it as HTML", async () => {
+  const bodyJson = { type: "doc", content: [{ type: "paragraph", text: "Legacy text" }] };
+  const binding = editorBinding({ page: { ...editorPage, bodyFormat: "doc", bodyHtml: null, bodyJson } });
+  const props = editorScreen({ binding });
+  const readYoutubeIds = vi.fn(pagePreviewYoutubeIds);
+  props.deps.pagePreviewYoutubeIds = readYoutubeIds;
+  const Editor = bindPageEditor(props);
+  render(<Editor slug="page" />);
+  await screen.findByTitle("Page preview");
+  expect(readYoutubeIds).toHaveBeenCalledWith({ html: "", bodyJson });
+  expect(screen.queryByRole("combobox", { name: "Template" })).toBeNull();
+});
+
+test("a canvas serialization failure blocks overwrite and Back while preserving the last intact HTML", async () => {
+  const binding = editorBinding();
+  const failure = new Error("Cannot serialize this canvas");
+  binding.hooks.useWiredInteractiveEditorFlush = ({ setHtml }) => useInteractiveEditorFlush({
+    setHtml, isEditorSourceError: ({ error }) => error === failure, normalizeEmbedMarkerQuoting: ({ html }) => html, logger: { warn: () => {} },
+  });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setHtml("<p>Intact local copy</p>"));
+  result.current.interactiveEditorRef.current = { flush: async () => { throw failure; } };
+  await act(() => result.current.saveOverwritingConflict());
+  expect(result.current.error).toBe("Can't edit this source visually. Use HTML.");
+  expect(result.current.html).toBe("<p>Intact local copy</p>");
+  expect(vi.mocked(binding.port.updatePost).mock.calls).toEqual([]);
+  const preventDefault = vi.fn();
+  await act(() => result.current.onBackLinkClick({ preventDefault }));
+  expect(preventDefault.mock.calls).toEqual([[]]);
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+  expect(result.current.html).toBe("<p>Intact local copy</p>");
+});
+
+test("Back without a mounted canvas prevents navigation only when the operator declines to lose edits", async () => {
+  const binding = editorBinding();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+    await waitFor(() => expect(result.current.page).toEqual(editorPage));
+    const preventDefault = vi.fn();
+    await act(() => result.current.onBackLinkClick({ preventDefault }));
+    expect(preventDefault.mock.calls).toEqual([]);
+    expect(confirm.mock.calls).toEqual([]);
+    act(() => result.current.setTitle("Local headline"));
+    await act(() => result.current.onBackLinkClick({ preventDefault }));
+    expect(preventDefault.mock.calls).toEqual([[]]);
+    await act(() => result.current.onBackLinkClick({ preventDefault }));
+    expect(preventDefault.mock.calls).toEqual([[]]);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(result.current.title).toBe("Local headline");
+  } finally { confirm.mockRestore(); }
+});
+
+test("restoring a document draft changes its metadata without replacing the page's HTML or remounting its canvas", async () => {
+  const binding = editorBinding();
+  const autosave = binding.hooks.useStandingDraftAutosave({ port: binding.port, entryId: null, enabled: false });
+  const dismissRecoverable = vi.fn();
+  binding.hooks.useStandingDraftAutosave = () => ({ ...autosave, dismissRecoverable, recoverableDraft: {
+    bodyFormat: "doc", bodyJson: { type: "doc", content: [] }, title: "Recovered title", slug: "recovered", baseVersion: 2,
+    savedAt: editorPage.updatedAt, savedByPrincipalId: "previous-editor",
+  } });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.restoreRecoveredDraft());
+  expect(result.current).toMatchObject({ title: "Recovered title", slug: "recovered", html: "<p>saved</p>", contentRevision: 0 });
+  expect(dismissRecoverable.mock.calls).toEqual([[]]);
+  expect(vi.mocked(binding.port.updatePost).mock.calls).toEqual([]);
+});
+
+test("the captured canvas describer reads current plugin readiness after an explicit page reload", async () => {
+  const binding = editorBinding();
+  const raw = '{"type":"plugin","plugin":"calendar","component":"booking"}';
+  binding.deps.createEmbedPlaceholderDescriber = (required, options) => createEmbedPlaceholderDescriber({ ...required,
+    parseEmbedMarkerConfig: ({ raw: value }) => value === raw ? { config: { type: "plugin", plugin: "calendar", component: "booking" } } : { problem: "Invalid fixture marker" },
+  }, options);
+  vi.mocked(binding.port.getPage).mockResolvedValueOnce({ post: editorPage, pluginEmbeds: [
+    { plugin: "calendar", component: "booking", displayName: "Calendar", availability: "ready" },
+  ] }).mockResolvedValueOnce({ post: { ...editorPage, version: 4 }, pluginEmbeds: [
+    { plugin: "calendar", component: "booking", displayName: "Calendar", availability: "PLUGIN_DISABLED" },
+  ] });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  const describe = result.current.embedPlaceholderDescriber;
+  const marker = document.createElement("div");
+  marker.setAttribute("data-embed-config", raw);
+  expect(describe(marker)).toEqual({ kindLabel: "Calendar", identityLabel: "booking — configured: check Preview",
+    guidanceLabel: "Preview shows the current button or your fallback. Static exports always use your fallback." });
+  await act(() => result.current.loadExternalChange());
+  expect(result.current.page?.version).toBe(4);
+  expect(result.current.embedPlaceholderDescriber).toBe(describe);
+  expect(describe(marker)).toEqual({ kindLabel: "Calendar", identityLabel: "booking — plugin off: visitors see your fallback",
+    guidanceLabel: "Preview shows the current button or your fallback. Static exports always use your fallback." });
+});
+
+test("replacing the read port on the same hydrated route retains typed edits and the saved baseline", async () => {
+  const binding = editorBinding();
+  const replacement = { ...binding.port, getPage: vi.fn(async () => ({ post: { ...editorPage, title: "New transport answer", version: 8 } })) };
+  const { result, rerender } = renderHook(({ port }) => binding.usePageEditor({ routeSlug: "page", deps: {
+    port, themeCanvasPort: binding.deps.themeCanvasPort, navigate: binding.deps.navigate, t: binding.deps.t, locale: "en",
+  } }), { initialProps: { port: binding.port } });
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setTitle("Unsaved local title"));
+  rerender({ port: replacement });
+  expect(result.current.page).toEqual(editorPage);
+  expect(result.current.title).toBe("Unsaved local title");
+  expect(result.current.dirty).toBe(true);
+  expect(replacement.getPage.mock.calls).toEqual([]);
+});
+
+test("changing a template with a mounted canvas flushes its pending edit before adopting the new choice", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setView("interactive"));
+  const flush = vi.fn<() => Promise<string | undefined>>(async () => undefined).mockResolvedValueOnce("<p>Final canvas keystroke</p>");
+  result.current.interactiveEditorRef.current = { flush };
+  await act(async () => { result.current.setTemplateChoice("landing.html"); });
+  expect(result.current.templateChoice).toBe("landing.html");
+  expect(result.current.html).toBe("<p>Final canvas keystroke</p>");
+  expect(result.current.dirty).toBe(true);
+  await act(async () => { result.current.setView("preview"); });
+  expect(result.current.view).toBe("preview");
+  expect(result.current.html).toBe("<p>Final canvas keystroke</p>");
+  expect(flush.mock.calls).toEqual([[], []]);
+  expect(vi.mocked(binding.port.updatePost).mock.calls).toEqual([]);
 });

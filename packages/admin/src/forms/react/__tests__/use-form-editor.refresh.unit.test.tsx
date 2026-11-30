@@ -208,3 +208,63 @@ it("keeps an unversioned form's status-only change without creating a reload pro
   expect(result.current.editor.name).toBe("Contact");
   expect(result.current.editor.reload.available).toBe(false);
 });
+
+it.each(["save", "status"] as const)("a late %s completion for another route cannot reseed the current form", async action => {
+  const api = createMemoryFormsApi({}, { forms: [definition({ version: 1 }), definition({ id: "f2", slug: "second", name: "Second form", version: 1 })] });
+  const gate = deferred<void>();
+  const updateFormDefinition: AdminFormsPort["updateFormDefinition"] = async (input, patch) => {
+    await gate.promise;
+    return api.updateFormDefinition(input, patch);
+  };
+  const { result, rerender } = mount({ port: { ...api, updateFormDefinition } });
+  await waitFor(() => expect(result.current.editor.form?.id).toBe("f1"));
+  act(() => result.current.editor.setName("First form draft"));
+  act(() => { if (action === "save") result.current.editor.handleSave(); else result.current.editor.handleStatusToggle(); });
+  expect(result.current.editor.saving).toBe(true);
+  rerender({ id: "f2" });
+  await waitFor(() => expect(result.current.editor.name).toBe("Second form"));
+  act(() => result.current.editor.setName("Second local draft"));
+  await act(async () => { gate.resolve(); await gate.promise; });
+  await waitFor(() => expect(result.current.editor.saving).toBe(false));
+  expect(result.current.editor.form).toMatchObject({ id: "f2", name: "Second form", version: 1, status: "active" });
+  expect(result.current.editor.name).toBe("Second local draft");
+  expect(result.current.editor.reload.available).toBe(false);
+});
+
+it("a failed confirmed reload keeps the draft and notice, and can be retried successfully", async () => {
+  const api = createMemoryFormsApi({}, { forms: [definition({ version: 1 })] });
+  const getFormDefinition = vi.fn<AdminFormsPort["getFormDefinition"]>(input => api.getFormDefinition(input));
+  const { events, fire } = fakeEvents();
+  const { result } = mount({ port: { ...api, getFormDefinition }, events });
+  await waitFor(() => expect(result.current.editor.name).toBe("Contact"));
+  act(() => result.current.editor.setName("Local draft"));
+  await api.updateFormDefinition({ id: "f1" }, { name: "Remote title", expectedVersion: 1 });
+  await fire();
+  await waitFor(() => expect(result.current.editor.reload.available).toBe(true));
+  act(() => result.current.editor.reload.request());
+  expect(result.current.editor.reload.confirmOpen).toBe(true);
+  act(() => result.current.editor.reload.cancel());
+  expect(result.current.editor.reload).toMatchObject({ confirmOpen: false, available: true });
+  act(() => result.current.editor.reload.request());
+  getFormDefinition.mockRejectedValueOnce(new Error("Reload offline"));
+  act(() => result.current.editor.reload.confirm());
+  await waitFor(() => expect(result.current.editor.reload.pending).toBe(false));
+  expect(result.current.editor).toMatchObject({ name: "Local draft", form: { version: 1 }, reload: { available: true, confirmOpen: false } });
+  act(() => result.current.editor.reload.request());
+  act(() => result.current.editor.reload.confirm());
+  await waitFor(() => expect(result.current.editor.name).toBe("Remote title"));
+  expect(result.current.editor.form?.version).toBe(2);
+  expect(result.current.editor.reload).toMatchObject({ available: false, pending: false, confirmOpen: false });
+});
+
+it("a clean status toggle adopts an outside definition as well as the new status", async () => {
+  const api = createMemoryFormsApi({}, { forms: [definition({ version: 1 })] });
+  const { result } = mount({ port: api });
+  await waitFor(() => expect(result.current.editor.name).toBe("Contact"));
+  await api.updateFormDefinition({ id: "f1" }, { name: "Assistant title", expectedVersion: 1 });
+  await act(async () => { result.current.editor.handleStatusToggle(); });
+  await waitFor(() => expect(result.current.editor.form?.status).toBe("disabled"));
+  expect(result.current.editor.name).toBe("Assistant title");
+  expect(result.current.editor.form?.version).toBe(3);
+  expect(result.current.editor.reload.available).toBe(false);
+});
