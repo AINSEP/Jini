@@ -607,7 +607,8 @@ function createAgentPluginDisableRules({ productName, translate: t, agentPluginD
       return {
         title: `Turn off ${params.name}?`,
         body:
-          translate("This turns it off: its skills stop reaching the assistant on the next run, and it drops off the Installed tab. ") +
+          // Installed includes switched-off rows (owner decision 2026-09-13); reuse its translated disable copy.
+          translate("Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.") + " " +
           `${translate("It stays right here on Downloaded and can be enabled again any time.")} ${translate(bundledFact)}`,
       };
     }

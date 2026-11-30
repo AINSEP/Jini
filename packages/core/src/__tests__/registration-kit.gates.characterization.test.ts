@@ -67,6 +67,15 @@ describe('input readers: exact refusals and pass-through', () => {
 describe('schema decoration', () => {
   const catalog = indexCatalogById({ catalog: [entry('t'), schemaless('bare')] });
 
+  it.each(['.', '!', '?'])('preserves terminal %s when appending schema guidance', (punctuation) => {
+    const message = `Choose a valid input${punctuation}`;
+    const guidance = 'Fix the input and retry — this will not resolve on retry without an input change.';
+    const withSchema = decorateWithSchema({ toolId: 't', catalog, message });
+    expect(withSchema).toBeInstanceOf(ToolInputError);
+    expect(withSchema.message).toBe(`${message} ${guidance} Schema for 't': ${JSON.stringify(inputSchema)}`);
+    expect(decorateWithSchema({ toolId: 'bare', catalog, message }).message).toBe(`${message} ${guidance}`);
+  });
+
   it('omits the schema for a tool that publishes none or is not in the catalog', () => {
     const expected = 'bad. Fix the input and retry — this will not resolve on retry without an input change.';
     expect(decorateWithSchema({ toolId: 'bare', catalog, message: 'bad' }).message).toBe(expected);

@@ -69,6 +69,21 @@ describe('useExportPassword', () => {
     expect(result.current.passwordError).toBe('copy failed');
   });
 
+  it('clears the previous clipboard error when a copy retry succeeds', async () => {
+    const copyText = vi.fn(async () => true).mockResolvedValueOnce(false);
+    const { result } = setup({ copyText });
+    await act(() => result.current.revealPassword({ shareId: 's1' }));
+    await act(() => result.current.copyPassword());
+    expect(result.current.passwordError).toBe('copy failed');
+    expect(result.current.passwordCopied).toBe(false);
+
+    await act(() => result.current.copyPassword());
+    expect(copyText.mock.calls).toEqual([[{ text: 'pw-1' }], [{ text: 'pw-1' }]]);
+    expect(result.current.passwordCopied).toBe(true);
+    expect(result.current.passwordError).toBeNull();
+    expect(result.current.revealedPassword).toEqual({ shareId: 's1', password: 'pw-1' });
+  });
+
   it('clears display state when the identity changes', async () => {
     const { result, rerender } = setup();
     await act(() => result.current.revealPassword({ shareId: 's1' }));

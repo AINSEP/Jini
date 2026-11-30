@@ -122,6 +122,16 @@ describe("buildAgentPluginDisableConfirmCopy without a translator", () => {
     expect(copy.title).toBe("Turn off Writer?");
     expect(copy.body).toContain("It stays right here on Downloaded and can be enabled again any time.");
   });
+
+  it("describes turning off a downloaded plugin without claiming it leaves Installed", () => {
+    const copy = buildAgentPluginDisableConfirmCopy({ name: "Writer", variant: "remove", origin: "operator-installed" });
+    expect(copy.title).toBe("Turn off Writer?");
+    expect(copy.body).toBe(
+      "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again. " +
+      "It stays right here on Downloaded and can be enabled again any time. " +
+      "You added this package. Turning it off keeps its files and memory.",
+    );
+  });
 });
 
 describe("Agent Plugin lifecycle actions", () => {
