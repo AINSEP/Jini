@@ -155,7 +155,7 @@ export interface SecretRedactionOptions {
 // correlation ID uses uppercase hex and is meant to reach the model and be quoted to an
 // operator; delegated-tool-calls is the route segment named in delegated tool failures.
 // Matching the ENTIRE run keeps a secret glued onto either spelling redactable.
-const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|client[-_]?secret|password|secret|cookie';
+const SECRET_LABELS = 'authorization|bearer|api[-_]?key|access[-_]?token|refresh[-_]?token|id[-_]?token|auth[-_]?token|client[-_]?secret|signing[-_]?secret|webhook[-_]?secret|password|passwd|pwd|secret|cookie';
 // Keep historical URL categories and the bounded sanitizer's vocabulary stable.
 const SERIALIZED_SECRET_LABELS = `${SECRET_LABELS}|x[-_](?:goog[-_])?api[-_]?key|api key|token|set[-_]cookie|private[-_]?key`;
 export const EMPTY_QUOTED_ASSIGNMENT_RE = new RegExp(`\\b(?:${SERIALIZED_SECRET_LABELS})\\s*[:=]\\s*$`, 'i');
@@ -186,31 +186,44 @@ export const CHAINED_LABEL_RE = new RegExp(`(?:${RUNTIME_SECRET_LABELS})\\b["']?
 // The value is read in a lookahead so the scan resumes at it (`Bearer Bearer x` masks both),
 // as the earlier lookbehind form did, without a lookbehind test at every position.
 // Quotes and field delimiters end the value; punctuation such as `!` remains credential text.
-export const SHORT_BEARER_RE = new RegExp(`Bearer\\s+["']?(?!${GENERATED_MARKER}(?=$|[\\s"',;<>}]))(?=([^\\s"',;<>}]+))`, 'gi');
-export const BASIC_AUTH_RE = /\bauthorization["']?\s*[:=]\s*["']?(Basic\s+[^\s"',;}]+)/gi;
+export const SHORT_BEARER_RE = new RegExp(`\\bBearer\\s+["']?(?!${GENERATED_MARKER}(?=$|[\\s"',;<>}]))(?=([^\\s"',;<>}]+))`, 'gi');
+// Digest credentials are a comma-separated parameter list; masking only the first word leaves
+// quoted usernames, nonces and responses in provider failures. Stop before the next header.
+const DIGEST_PARAMETER = `[\\w-]+[ \\t]*=[ \\t]*(?:${QUOTED_SECRET_VALUE}|[^\\s"',;}]+)`;
+const CUSTOM_AUTH_HEADER_NAME = 'x-(?:[a-z0-9]+-)*(?:auth(?:orization)?|key|token|secret|credential)';
+export const NON_BEARER_AUTH_RE = new RegExp(
+  `(?<![\\w-])(?:(?:proxy-)?authorization|${CUSTOM_AUTH_HEADER_NAME})["']?\\s*[:=]\\s*["']?((?:Basic|Token|ApiKey)\\s+[^\\s"',;}]+|Digest[ \\t]+${DIGEST_PARAMETER}(?:,[ \\t]*${DIGEST_PARAMETER})*)`, 'gi',
+);
+// Only credential-named custom headers carry authority; X-Request-Id and other labels stay readable.
+export const CUSTOM_AUTH_HEADER_RE = new RegExp(
+  `(?<![\\w-])(["']?)(${CUSTOM_AUTH_HEADER_NAME})\\1\\s*[:=]\\s*(${QUOTED_SECRET_VALUE}|[^\\s,"';}]+)`, 'gi',
+);
 // Cookie pairs belong to one header value, including pairs after a semicolon and a space.
 export const COOKIE_HEADER_RE = /\bcookie\s*:\s*([^\r\n]+)/gi;
 export const PROVIDER_API_KEY_QUERY = /([?&]key=)([^&\s"']+)/gi;
 // URL userinfo and signed query values have explicit credential context; unlike opaque runs,
 // they are safe to recognize in the conservative policy. Keep scheme/host and query names
 // readable for debugging without exposing credentials that authorize access to the resource.
-// Matching starts at `//` and reads the userinfo forward to `@` within the authority. No scheme
+// Matching starts at `//` and reads userinfo through the LAST `@` within the authority: unescaped
+// at-signs in a password must not leave its suffix visible. No scheme
 // scan is needed, so a scheme of any length (glued text included) cannot hide its userinfo:
 // an unbounded scheme run rescanned the suffix from every start
 // (`'a.'.repeat(20000)` blocked ~3.6 s), trying a bounded scheme at every position cost ~2 s on
 // 10 MiB of `'eyJ-'`, and a 32-character scheme lookbehind missed longer schemes.
 // The same authority syntax also appears in scheme-relative URLs (`//user:pw@host`).
-export const URL_CREDENTIALS_RE = /\/\/([^/\s?#@]+)@/g;
+export const URL_CREDENTIALS_RE = /\/\/([^/\s?#]+)@/g;
 export const SIGNED_QUERY_RE = /([?&](?:signature|sig|x-amz-signature|x-goog-signature|access_token|refresh_token)=)([^&#\s,;"']+)/gi;
 // A secret word must END a name segment (split at . _ - or the name's end): api_key, apiKey,
 // authtoken, X-Amz-Signature and custom.Token-value are masked, while author, keyword, design,
-// signup and page stay readable. Names that merely end in a secret word (zipcode, error_code,
-// monkey) are masked too; over-masking a URL value is the cheaper failure. Empty values stay.
+// signup and page stay readable. Code parameters require an explicit credential name: zipcode
+// and error_code are ordinary diagnostics, while authorization/activation codes grant access.
+// Other names that end in a secret word (monkey) retain the historical policy. Empty values stay.
 // Match through a trailing fragment; field separators (&/;), quotes, parentheses or whitespace end it.
 // Both name runs are bounded so a long separator-free run costs linear time, not quadratic.
-const URL_SECRET_WORDS = 'token|key|secret|signature|sig|code|password|passwd|pwd|auth|authorization|credential';
+const URL_SECRET_WORDS = 'token|key|secret|signature|sig|password|passwd|pwd|auth|authorization|credential';
+const URL_CODE_NAME = '(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code';
 export const URL_SECRET_PARAM_RE = new RegExp(
-  `[?&#;]([\\w.-]{0,128}?(?:${URL_SECRET_WORDS})s?(?=[._=-])[\\w.-]{0,128})=[^&;\\s"'<>()]+`,
+  `[?&#;]([\\w.-]{0,128}?(?:${URL_SECRET_WORDS})s?(?=[._=-])[\\w.-]{0,128}|${URL_CODE_NAME})=[^&;\\s"'<>()]+`,
   'gi',
 );
 // A parameter the labeled rule already names (password, client_secret, ...) keeps that category.

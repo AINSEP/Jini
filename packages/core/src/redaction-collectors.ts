@@ -1,5 +1,5 @@
 import { SECRET_SHAPE_PATTERNS } from './secret-shapes.js';
-import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, BASIC_AUTH_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
+import { PATTERNS, CATEGORY, CARD_CANDIDATE, API_KEY_HEADER, API_KEY_QUERY, SHORT_BEARER_RE, NON_BEARER_AUTH_RE, CUSTOM_AUTH_HEADER_RE, COOKIE_HEADER_RE, PROVIDER_API_KEY_QUERY, URL_CREDENTIALS_RE, SIGNED_QUERY_RE, URL_SECRET_PARAM_RE, LABELED_URL_PARAM_NAME_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE, isMaskedValue, type SecretRedactionPattern, type SecretRedactionOptions } from './redaction-patterns.js';
 import { collectMatches, trailingValue, type Span, type AddSpan, type SpanPass } from './redaction-spans.js';
 import { collectLabeledSecrets, emptyAssignmentRanges, collectEmptyQuotedAssignments } from './redaction-labels.js';
 import { collectExactSecrets } from './redaction-exact-secrets.js';
@@ -89,6 +89,7 @@ function collectUrlCredentials(pass: SpanPass): void {
  * before) merge into one span instead of one leaving a credential suffix beside the other's marker. */
 function collectKeyedCredentials(pass: SpanPass): void {
   collectApiKeyHeaders(pass);
+  collectCustomAuthHeaders(pass);
   collectMatches({ pass, regex: PROVIDER_API_KEY_QUERY, spanOf: trailingValue({ category: CATEGORY.apiKeyQuery, group: 2 }) });
   collectMatches({
     pass, regex: API_KEY_QUERY,
@@ -105,9 +106,26 @@ function collectKeyedCredentials(pass: SpanPass): void {
       return { start, end: start + (match[1] ?? '').length, category: CATEGORY.bearerToken };
     },
   });
-  collectMatches({ pass, regex: BASIC_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
+  collectMatches({ pass, regex: NON_BEARER_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
   collectMatches({ pass, regex: COOKIE_HEADER_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
   collectUrlSecretParams(pass);
+}
+
+/** Keep quotes and neighboring fields intact when masking a credential-named custom header. */
+function collectCustomAuthHeaders({ text, add }: SpanPass): void {
+  collectMatches({
+    pass: { text, add }, regex: CUSTOM_AUTH_HEADER_RE,
+    spanOf: (match, index) => {
+      const value = match[3] ?? '';
+      // Scheme collectors own the complete expression; consuming only its first word either
+      // hides a readable scheme or leaves a short credential visible after it.
+      if (/^(?:Bearer|Basic|Token|ApiKey|Digest)$/i.test(value)) return undefined;
+      if (isMaskedValue({ value })) return undefined;
+      const end = index + match[0].length;
+      const quoted = /^["']/.test(value) ? 1 : 0;
+      return { start: end - value.length + quoted, end: end - quoted, category: CATEGORY.labeledSecret };
+    },
+  });
 }
 
 /** Header values stop at their quotes; an empty quoted hint cannot borrow the next field.

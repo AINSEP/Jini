@@ -307,7 +307,7 @@ describe('@jini-ai/core — redact — redactSecrets', () => {
     },
   );
 
-  it.each(['?sessionKey', '?authtoken', '?zipcode', '?x_pwd', '?keys'])('masks names whose segment ends in a secret word: %s', (name) => {
+  it.each(['?sessionKey', '?authtoken', '?activation_code', '?x_pwd', '?keys'])('masks credential query names: %s', (name) => {
     expect(redactSecrets({ input: `https://example.com/${name}=v1&page=2` }))
       .toBe(`https://example.com/${name}=[REDACTED:url_secret_param]&page=2`);
   });
