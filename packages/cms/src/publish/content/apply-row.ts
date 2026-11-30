@@ -197,7 +197,11 @@ export async function refreshBaseline({ row, entity, ctx, expectedBaseline }: {
   } });
 }
 
-export async function refreshNonWritingRow({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyRowContext }, _optional = {}): Promise<ApplyRowResult> {
+export async function refreshNonWritingRow({ row, ctx, destinationSnapshot }: {
+  row: PublishContentOutcomeRow; ctx: ApplyRowContext;
+  /** The apply loop's verified destination; direct refreshes capture their own snapshot. */
+  destinationSnapshot?: InspectedRow | null;
+}, _optional = {}): Promise<ApplyRowResult> {
   const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
   // `conflict`/`blocked` pass through untouched — no baseline write (plan §4 task 8: baselines are
   // upserted for created/unchanged/applied/forced ONLY). `unchanged` is the one non-writing outcome
@@ -207,11 +211,14 @@ export async function refreshNonWritingRow({ row, ctx }: { row: PublishContentOu
   if (row.outcome === "unchanged") {
     const entity = ctx.entityByKey.get(key);
     if (entity) {
+      const handler = ctx.handlerByType.get(row.entityType);
+      const snapshot = destinationSnapshot === undefined ? await handler?.inspect({ id: row.entityId }) : destinationSnapshot;
       const expectedBaseline = await readBaseline({ row, ctx });
-      // A non-writing report can also be stale before this step starts. Do not stamp agreement
-      // with its old source hash over a baseline for content that has already changed.
-      const destination = await ctx.handlerByType.get(row.entityType)?.inspect({ id: row.entityId });
-      if (destination?.hash !== entity.contentHash) {
+      // This row only refreshes sync memory. Compare destination snapshots across the baseline
+      // read, not destination versus source: a stable destination is not a concurrent edit.
+      // The baseline CAS still prevents a later-finishing refresh from replacing a newer run.
+      const destination = await handler?.inspect({ id: row.entityId });
+      if (!snapshot || !destination || destination.hash !== snapshot.hash || destination.version !== snapshot.version) {
         return downgradedRow({ row, outcome: "conflict", reason: "The destination changed before its sync baseline was saved." });
       }
       await refreshBaseline({ row, entity, ctx, expectedBaseline });
