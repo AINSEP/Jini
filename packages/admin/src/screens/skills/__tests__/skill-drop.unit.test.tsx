@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { captureSkillDrop } from "../skill-drop.js";
 
@@ -170,4 +170,26 @@ it("enforces the aggregate byte limit even for a skill folder with only a few fi
   await waitFor(() => expect(h.onError.mock.calls).toEqual([["Choose up to 256 files, 8 MiB total."]]));
   expect(h.proposeFiles).not.toHaveBeenCalled();
   expect(h.fallback).not.toHaveBeenCalled();
+});
+
+it('contains a folder read failure without an error observer and accepts the next skill drop', async () => {
+  let rejectRead!: (error: Error) => void;
+  const broken: Entry = { name: 'broken', fullPath: '/broken', isFile: false, isDirectory: true,
+    createReader: () => ({ readEntries: (_resolve, reject) => { rejectRead = reject; } }) };
+  const doc = new File(['Use reviewed guidance'], 'SKILL.md');
+  const healthy = folder('healthy', [leaf(doc, '/healthy/SKILL.md')]);
+  const proposeFiles = vi.fn<Drop['proposeFiles']>().mockResolvedValue(undefined);
+  const fallback = vi.fn<Drop['fallback']>();
+  render(<div aria-label="Optional observer target" onDrop={event => captureSkillDrop({ event, proposeFiles, fallback })} />);
+  const target = screen.getByLabelText('Optional observer target');
+  const dispatch = ({ entry }: { entry: Entry }) => fireEvent.drop(target, { dataTransfer: {
+    files: [], types: ['Files'], items: [{ kind: 'file', getAsFile: () => null, webkitGetAsEntry: () => entry }],
+  } });
+  expect(dispatch({ entry: broken })).toBe(false);
+  await act(async () => { rejectRead(new Error('read refused')); });
+  expect(proposeFiles.mock.calls).toEqual([]);
+  expect(fallback.mock.calls).toEqual([]);
+  expect(dispatch({ entry: healthy })).toBe(false);
+  await waitFor(() => expect(proposeFiles.mock.calls).toEqual([[[doc], ['healthy/SKILL.md']]]));
+  expect(fallback.mock.calls).toEqual([]);
 });

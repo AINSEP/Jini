@@ -120,7 +120,7 @@ function approvalBatch<Theme extends AssetTheme>({ deps, destination, files }: {
   if (!encoded.length) return undefined;
   if (destination.kind === "picked") return deps.fs.preparePicked({ files: encoded }, {});
   const folder = deps.fs.siteFolder({}, {});
-  return destination.kind === "site" ? deps.fs.prepareSite({ folder, files: encoded }, {}) : undefined;
+  return deps.fs.prepareSite({ folder, files: encoded }, {});
 }
 
 /** Execute prepared writes via the owning writers. Partial failures remain visible to callers.

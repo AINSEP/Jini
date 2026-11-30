@@ -1078,3 +1078,34 @@ test("changing a template with a mounted canvas flushes its pending edit before 
   expect(flush.mock.calls).toEqual([[], []]);
   expect(vi.mocked(binding.port.updatePost).mock.calls).toEqual([]);
 });
+
+test('development diagnostics identify surface changes and an applied external revision without logging each render', async () => {
+  const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const now = vi.spyOn(performance, 'now').mockReturnValue(12.6);
+  const binding = editorBinding();
+  binding.deps.isDevMode = true;
+  const props = editorScreen({ binding });
+  props.deps.isDevMode = true;
+  const Editor = bindPageEditor(props);
+  const user = userEvent.setup();
+  try {
+    const mounted = render(<Editor slug="page" />);
+    await waitFor(() => expect(screen.getByDisplayValue('Page')).toBeVisible());
+    expect(debug.mock.calls).toEqual([['[page-editor] interactive', { phase: 'surface:preview', ms: 13 }]]);
+    mounted.rerender(<Editor slug="page" />);
+    expect(debug.mock.calls).toHaveLength(1);
+    await user.click(screen.getByRole('tab', { name: 'HTML' }));
+    expect(debug.mock.calls).toEqual([
+      ['[page-editor] interactive', { phase: 'surface:preview', ms: 13 }],
+      ['[page-editor] interactive', { phase: 'surface:html', ms: 13 }],
+    ]);
+    binding.external({ ...editorPage, title: 'Outside', version: 4, bodyHtml: '<p>Outside body</p>' });
+    await act(async () => { binding.refresh(); });
+    await waitFor(() => expect(screen.getByDisplayValue('Outside')).toBeVisible());
+    expect(debug.mock.calls).toEqual([
+      ['[page-editor] interactive', { phase: 'surface:preview', ms: 13 }],
+      ['[page-editor] interactive', { phase: 'surface:html', ms: 13 }],
+      ['[page-editor] interactive', { phase: 'contentRevision:increment', ms: 13 }],
+    ]);
+  } finally { cleanup(); now.mockRestore(); debug.mockRestore(); }
+});

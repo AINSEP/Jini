@@ -165,7 +165,8 @@ export interface InstalledSkillToolSource {
  *  rather than adding two nested-ternary steps to that function's own complexity count. */
 function describeSkillMdReadFailure({ error }: { error: unknown }, _optional = {}): string {
   if (isEnoent({ error })) return "no SKILL.md";
-  return `SKILL.md could not be read (${error instanceof Error ? error.message : String(error)})`;
+  // The sole caller catches native readFile rejections, which are Error instances.
+  return `SKILL.md could not be read (${(error as Error).message})`;
 }
 
 /** One entry-resolution outcome: `"skip"` covers every tolerated bad-folder case (not a directory, disabled,
@@ -290,7 +291,7 @@ function buildSkillToolResult({ source, content, file, fileRoot }: {
   return {
     skillName: source.skillName,
     guidance: result.note && !result.text ? source.markdown : result.text,
-    files: result.files ?? [],
+    files: result.files,
     ...(result.note ? { note: result.note } : {}),
     ...(file !== undefined && !source.readFile ? { note: "File request refused: no supporting-file reader is available. Valid supporting files: (none)." } : {}),
     bundledFiles: source.bundledFiles.map((file) => ({ kind: file.kind, root: fileRoot, path: file.path })),

@@ -490,7 +490,7 @@ export async function resolveMediaProviderCredential(
  *  row wins even with no key. A provider without legacy ids keeps its single exact-provider read. */
 async function selectStoredCredentialId({ vault, workspaceId, providerId, deps }: { vault: VaultRepoPort; workspaceId: string; providerId: string; deps: Pick<MediaProviderCredentialResolveDeps, "vaultPolicy"> }, _optional = {}): Promise<string | null> {
   const { readIds } = resolveMediaCredentialIds({ providerId, policy: deps.vaultPolicy });
-  if (readIds.length === 1) return readIds[0] ?? providerId;
+  if (readIds.length === 1) return readIds[0]!;
   for (const id of readIds) {
     if ((await vault.list(mediaVaultScope({ workspaceId, providerId: id, policy: deps.vaultPolicy })))[0]) return id;
   }

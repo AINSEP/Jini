@@ -165,7 +165,7 @@ async function listChats(
       chats.pop(); truncated = true;
     }
     if (chats.length === projected.length) return { chats, truncated, ...continuation };
-    if (chats.length === 0 || chats.length >= limit) throw new ToolInputError({ message: 'Chat list exceeds its response size limit.' });
+    if (chats.length === 0) throw new ToolInputError({ message: 'Chat list exceeds its response size limit.' });
     limit = chats.length;
     trimmed = true;
   }

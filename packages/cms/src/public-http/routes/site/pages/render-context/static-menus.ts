@@ -54,8 +54,6 @@ function navTargetToRouteTarget(target: NavTarget): RouteTarget {
       return { kind: "url", href: target.href };
     case "route":
       return target.params === undefined ? { kind: "route", route: target.route } : { kind: "route", route: target.route, params: target.params };
-    // Preserve the undefined fallback for runtime inputs outside this exhaustive union.
-    default: return undefined as never;
   }
 }
 

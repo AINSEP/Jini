@@ -190,3 +190,17 @@ test("rejects a zero-size stale reindex batch before entering a transaction", as
     expect(transaction).not.toHaveBeenCalled();
   } finally { transaction.mockRestore(); await kernel.close(); }
 });
+
+test.each([0, -1, 1.5, NaN, Infinity])('refuses invalid indexing batch size %s without reading or writing storage', async batchSize => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(':memory:') });
+  const run = vi.spyOn(kernel, 'run').mockRejectedValue(new Error('unexpected storage read'));
+  const transaction = vi.spyOn(kernel, 'transaction').mockRejectedValue(new Error('unexpected indexing transaction'));
+  try {
+    await expect(backfillPostSearchIndex({ kernel, config }, { batchSize }))
+      .rejects.toThrow('Post search backfill batch size must be a positive integer');
+    await expect(reindexStalePostSearchIndex({ kernel, config }, { batchSize }))
+      .rejects.toThrow('Post search reindex batch size must be a positive integer');
+    expect(run.mock.calls).toEqual([]);
+    expect(transaction.mock.calls).toEqual([]);
+  } finally { run.mockRestore(); transaction.mockRestore(); await kernel.close(); }
+});

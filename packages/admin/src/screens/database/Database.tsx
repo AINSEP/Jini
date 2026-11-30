@@ -255,8 +255,8 @@ function TimelineBody(props: { locale: string; rows: AdminLedgerRow[]; nextCurso
         rows={props.rows}
         rowKey={(row) => row.id}
         columns={timelineColumns({ locale, ServerLabel: props.ServerLabel, handleForRestorePointCell: (rowId) => {
-          const handle = restorePointHandleById.get(rowId);
-          if (handle === undefined) throw new Error(`database restore point ${rowId} has no row handle`);
+          // The table renders the same rows used to build this map.
+          const handle = restorePointHandleById.get(rowId)!;
           return handle;
         } })}
       />

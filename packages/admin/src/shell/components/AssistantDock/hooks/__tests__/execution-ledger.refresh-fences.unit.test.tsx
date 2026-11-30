@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { useLayoutEffect } from "react";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { useExecutionConfigLedger } from "../execution-config-ledger.hooks.js";
 
@@ -89,4 +90,26 @@ it("revalidates on the settings subscription and refreshes a send exactly at the
   expect(invalidate.mock.calls).toEqual([[{ key: ["execution"] }], [{ key: ["execution"] }]]);
   unmount();
   expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
+it('refuses a send read from a consumer layout effect until passive lifecycle setup completes', async () => {
+  const initialConfig: ExecutionConfig = { mode: 'local-cli', byok: { protocol: 'openai', providerId: null, apiKey: '', baseUrl: '', model: '' }, localCli: { agentId: null } };
+  const configLoader = { load: vi.fn(async () => ({ config: initialConfig, loadedAt: 100 })), peek: () => undefined, replace: vi.fn() };
+  const retry = <T,>({ load }: { load: () => Promise<T>; signal: AbortSignal }) => load();
+  let earlyRead!: Promise<ExecutionConfig>;
+  const input = { io: { current: { now: () => 100 } }, configLoader, initialConfig, retry,
+    invalidate: vi.fn(), configKey: ['execution'], subscribeRefresh: () => () => {}, onLoadFailure: vi.fn() };
+  const { result } = renderHook(() => {
+    const ledger = useExecutionConfigLedger(input);
+    useLayoutEffect(() => {
+      earlyRead = ledger.readExecutionConfigForSend();
+      void earlyRead.catch(() => {});
+    }, []);
+    return ledger;
+  });
+  await expect(earlyRead).rejects.toThrow('assistant dock execution config lifecycle is missing');
+  await waitFor(() => expect(result.current.configLoaded).toBe(true));
+  await expect(result.current.readExecutionConfigForSend()).resolves.toEqual(initialConfig);
+  expect(configLoader.load.mock.calls).toEqual([[]]);
+  expect(input.onLoadFailure.mock.calls).toEqual([]);
 });

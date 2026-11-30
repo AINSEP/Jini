@@ -92,8 +92,8 @@ function revisionsPort({ kernel, postRevisionLockKey }: Pick<RevisionThinningReq
         .where("post_id", "=", scope.postId).where("id", "in", [...ids]).execute());
     },
     readRow: async ({ scope, id }: { scope: RevisionThinningScope; id: string }) => {
-      const row = await kernel.run((db) => rows(db, scope).where("id", "=", id).executeTakeFirst());
-      if (!row) throw new Error("revision vanished under the fence");
+      // listOldest and this read hold the same post-revision fence. Keep the DB boundary fail-closed.
+      const row = await kernel.run((db) => rows(db, scope).where("id", "=", id).executeTakeFirstOrThrow());
       return toRevision(row as Row);
     },
     isRestoredFrom: async ({ scope, id }: { scope: RevisionThinningScope; id: string }) =>

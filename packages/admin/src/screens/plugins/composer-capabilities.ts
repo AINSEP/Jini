@@ -237,8 +237,8 @@ export async function projectComposerCapabilities(
 
   return {
     groups: groupOrder.map((id) => {
-      const group = itemsByGroup.get(id);
-      if (!group) throw new Error(`composer capability group ${id} is missing`);
+      // getOrCreateGroup inserts the map entry before appending its id to groupOrder.
+      const group = itemsByGroup.get(id)!;
       return { id, label: group.label, items: group.items };
     }),
     byItemId,
@@ -279,9 +279,8 @@ function nameMatchRank({ name, query }: { name: string; query: string }, _option
 export function rankComposerDiscoveryGroups({ groups, draft }: { groups: readonly ComposerDiscoveryGroup[]; draft: string }, _optional = {}): readonly ComposerDiscoveryGroup[] {
   const match = /^\/([^\s/]*)/.exec(draft);
   if (!match) return groups;
-  // Group 1 is `([^\s/]*)` — it always participates once the regex matches (possibly as ""), so
-  // the `?? ""` never fires; it only satisfies this package's `noUncheckedIndexedAccess`.
-  const query = (match[1] ?? "").toLowerCase();
+  // Group 1 always participates, including the empty query after a bare slash.
+  const query = match[1]!.toLowerCase();
   const rows = groups.flatMap(group => group.items.map(item => ({ group, item, name: discoveryName(item) })));
   // A related plugin/skill pair shares an identity; choose the best name tier for the family,
   // then list its installed skill first. Unrelated names keep the strict tier ordering.
@@ -289,9 +288,9 @@ export function rankComposerDiscoveryGroups({ groups, draft }: { groups: readonl
   for (const row of rows) familyRanks.set(row.name, Math.min(familyRanks.get(row.name) ?? 4, nameMatchRank({ name: row.name, query }), nameMatchRank({ name: discoveryLabelName(row.item), query })));
   const skillFamilies = new Set(rows.filter(row => row.item.kind === "skill").map(row => row.name));
   rows.sort((a, b) => {
-    const rankA = familyRanks.get(a.name);
-    const rankB = familyRanks.get(b.name);
-    if (rankA === undefined || rankB === undefined) throw new Error("composer capability family has no rank");
+    // Every row name was inserted into familyRanks immediately before this sort.
+    const rankA = familyRanks.get(a.name)!;
+    const rankB = familyRanks.get(b.name)!;
     return (rankA - rankB) || Number(skillFamilies.has(b.name)) - Number(skillFamilies.has(a.name)) || a.name.localeCompare(b.name) || Number(b.item.kind === "skill") - Number(a.item.kind === "skill");
   });
   return rows.map(({ group, item }) => ({ id: `${group.id}:${item.id}`, label: group.label, items: [item] }));

@@ -85,7 +85,7 @@ function openStream(ctx: FollowCtx) {
 /** One timer owns reconnects, including faults during a checkpoint read. No cursor reset. */
 function onDisconnected(ctx: FollowCtx) {
   const { s, env } = ctx;
-  if (s.stopped || s.dropped) return;
+  // openStream rejects stale epochs; stop and the first disconnect advance that epoch.
   s.dropped = true;
   s.streamEpoch += 1;
   s.recoveryPending = true;
@@ -104,7 +104,7 @@ function scheduleRead(ctx: FollowCtx) {
 
 function deliverFrame(ctx: FollowCtx, kind: string, data: string, nextCursor: string) {
   const { s, env } = ctx;
-  if (s.stopped) return;
+  // The current-epoch wrapper is the sole caller and rejects frames after stop.
   if (nextCursor) {
     if (nextCursor !== s.cursor) s.reconnectDelayMs = 0;
     s.cursor = nextCursor;
@@ -170,11 +170,11 @@ export function followDurableRun(
   const s: FollowState = {
     streamEpoch: 0, runId: initialRunId, cursor: "", stopped: false, reading: false, recoveryPending: true,
     dropped: false, reconnectDelayMs: 0, stopStream: undefined, stopTimer: undefined, messageId: binding?.messageId,
-    abortListener: () => {},
+    abortListener: stop,
   };
   const ctx: FollowCtx = { s, env: { handlers, signal, binding, ports, notices, bindings, report } };
-  const stop = () => stopFollowing(ctx);
-  s.abortListener = stop;
+  // Registered only after ctx exists; the closure is never invoked during construction.
+  function stop() { stopFollowing(ctx); }
   if (!signal?.aborted) {
     signal?.addEventListener("abort", stop);
     openStream(ctx);

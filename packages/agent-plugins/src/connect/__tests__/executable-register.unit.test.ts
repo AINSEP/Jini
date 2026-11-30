@@ -169,3 +169,20 @@ it("classifies a host action with no declared effect conservatively as destructi
     expect(f.applyApproval.mock.calls.map(([{ registration }]) => registration.descriptor.id)).toContain("p_sync__unspecified");
   } finally { runtime.dispose(); }
 });
+
+it('refuses a host registration builder that returns a tool without an owning contribution', async () => {
+  const f = fixture();
+  const orphan: ToolRegistration = {
+    descriptor: { id: 'p_orphan__read', description: 'Unowned tool', inputSchema },
+    policy: { authorize: () => 'allow' }, handler: () => 'must never become callable',
+  };
+  const options = { ...f.options, contributions: {
+    ...f.options.contributions, buildRegistrations: () => [orphan],
+  } };
+  await expect(registerAgentPluginExecutableTools(options)).rejects.toThrow(
+    "agent plugin tool 'p_orphan__read' has no owning plugin, so its approval could not be classified",
+  );
+  expect(f.registry.list({})).toEqual([]);
+  expect(f.withExtensionApprovalPolicy.mock.calls).toEqual([]);
+  expect(f.applyApproval.mock.calls).toEqual([]);
+});

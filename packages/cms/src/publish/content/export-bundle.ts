@@ -290,8 +290,7 @@ export function includeReferencedEntities(
     const seen = new Set<string>();
     const pending = [...referencesOf(root)];
     while (pending.length > 0) {
-      const ref = pending.pop();
-      if (ref === undefined) throw new Error("Publish export has no pending reference");
+      const ref = pending.pop()!; // Dense local worklist, guarded by length.
       const target = carriable.get(entityKey({ entityType: ref.entityType, entityId: ref.key }));
       if (!target) continue;
       const key = entityKey({ entityType: target.entityType, entityId: target.id });

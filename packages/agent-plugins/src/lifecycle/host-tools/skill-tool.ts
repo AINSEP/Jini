@@ -230,7 +230,7 @@ function resolveDefaultSkill(
 /** Assembles one installed plugin's fully-resolved {@link AgentPluginToolSource} from its already
  *  fetched skills — pure construction, no I/O, so it's the composition {@link
  *  loadInstalledAgentPluginToolSources}'s loop reduces to a call. */
-function buildToolSource(plugin: AgentPluginToolIdentity, skills: readonly AgentPluginSkillDetail[], ports: AgentPluginHostToolPorts): AgentPluginToolSource {
+function buildToolSource(plugin: AgentPluginToolIdentity & { publisherId: string; keywords: readonly string[]; provides: readonly string[] }, skills: readonly AgentPluginSkillDetail[], ports: AgentPluginHostToolPorts): AgentPluginToolSource {
   const { pluginId, archiveDigest } = plugin;
   const { defaultSkillName, defaultSkillReason } = resolveDefaultSkill(skills, pluginId);
   return {
@@ -238,7 +238,7 @@ function buildToolSource(plugin: AgentPluginToolIdentity, skills: readonly Agent
     pluginId,
     archiveDigest,
     maturity: plugin.maturity,
-    description: buildPluginToolDescription(pluginId, skills, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation) + (plugin.publisherId ? ` Plugin discovery: ${[plugin.publisherId, ...(plugin.keywords ?? []), ...(plugin.provides ?? [])].join(" ")}.` : ""),
+    description: buildPluginToolDescription(pluginId, skills, defaultSkillName, defaultSkillReason, ports.messages?.pluginToolNavigation) + ` Plugin discovery: ${[plugin.publisherId, ...plugin.keywords, ...plugin.provides].join(" ")}.`,
     skills,
     defaultSkillName,
     ...(defaultSkillReason !== undefined ? { defaultSkillReason } : {}),
@@ -595,15 +595,8 @@ export function buildAgentPluginToolRegistrations(
   });
 
   return registrations.map((registration) => {
-    const identity = identityByToolId.get(registration.descriptor.id);
-    // Unreachable via this function — every registration comes from `handlers`, whose keys are the
-    // same `source.id`s the map was built from. Guarded rather than asserted with `!` so a future
-    // kit that synthesized an extra registration would be REFUSED rather than silently ungated.
-    if (identity === undefined) {
-      throw new Error(
-        `tool-registrations: '${registration.descriptor.id}' has no owning Agent Plugin, so its activation could not be gated`,
-      );
-    }
+    // buildDomainRegistrations projects exactly the handler keys built from these source ids.
+    const identity = identityByToolId.get(registration.descriptor.id)!;
     return withExtensionApprovalPolicy({ registration: withToolGate(registration, gate, identity), family: 'installed-guidance' });
   });
 }

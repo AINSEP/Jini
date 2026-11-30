@@ -151,13 +151,10 @@ function parseCredentialRequest(required: { input: unknown; deps: MediaProviderT
 }
 
 /** The credential repo with its workspace planner guarded by the form's abort signal. */
-function abortableCredentialRepo(required: { store: MediaProviderToolDeps['mediaProviderCredentialRepo']; signal: AbortSignal }): MediaProviderCredentialRepoPort {
+function abortableCredentialRepo(required: { store: MediaProviderToolDeps['mediaProviderCredentialRepo']; signal: AbortSignal }): Pick<MediaProviderCredentialRepoPort, 'replaceWorkspace' | 'vault'> {
   const { store, signal } = required;
   return {
     ...(store.vault ? { vault: store.vault } : {}),
-    listByWorkspaceId: input => store.listByWorkspaceId(input),
-    upsert: record => store.upsert(record),
-    deleteByProviderIds: input => store.deleteByProviderIds(input),
     // The planner runs inside the transaction, after sealing and any lock wait. Abort rolls it back.
     replaceWorkspace: input => store.replaceWorkspace({ ...input, plan: ({ existing: current }) => {
       signal.throwIfAborted();
@@ -184,8 +181,7 @@ function credentialOutcomeCard(required: { prep: CredentialPrep; run: Credential
   let message: string;
   if (run.status === 'saved') message = savedProviderMessage({ provider: prep.provider, tokenHint: run.saved.tokenHint, locale: prep.locale, host });
   else if (run.status === 'blank') message = host.credentialText({ id: 'blank', locale: prep.locale });
-  else if (run.status === 'failed') message = run.safeMessage;
-  else message = CREDENTIAL_SAVE_FAILURE;
+  else message = run.safeMessage; // Only failed remains after the terminal/blank/saved cases.
   return { title: saved ? 'Provider key saved' : 'Provider key not saved', state: saved ? 'success' as const : 'failure' as const, message };
 }
 

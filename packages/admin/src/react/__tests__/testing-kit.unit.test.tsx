@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createRef, useRef, useState } from "react";
+import { createRef, useRef, useState, type FormEvent } from "react";
 import { expect, it, vi } from "vitest";
 import type { UserFacingError } from "@jini-ai/core";
 import type { AdminKit, AdminKitHooks } from "../kit.js";
@@ -508,4 +508,29 @@ it("uses supplied reads before fixture data and gives a save failure precedence 
   expect(resolveInitialActiveTabId({ tabs }, { initialTabId: "second" })).toBe("second");
   expect(resolveInitialActiveTabId({ tabs }, { initialTabId: "removed" })).toBe("first");
   expect(resolveInitialActiveTabId({ tabs: [] })).toBeNull();
+});
+
+it('buttons with no press callback remain ordinary accessible buttons without submitting their form', async () => {
+  const { Button, IconButton } = fakeAdminKit().components;
+  const submit = vi.fn((event: FormEvent<HTMLFormElement>) => event.preventDefault());
+  render(<form onSubmit={submit}><Button>Read only action</Button><IconButton label="Read only icon">i</IconButton></form>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Read only action' }));
+  await user.click(screen.getByRole('button', { name: 'Read only icon' }));
+  expect(screen.getByRole('button', { name: 'Read only action' })).toHaveAttribute('type', 'button');
+  expect(screen.getByRole('button', { name: 'Read only icon' })).toHaveAttribute('type', 'button');
+  expect(submit.mock.calls).toEqual([]);
+});
+
+it('a native-dialog content click leaves dismissal to the declared cancellation port', async () => {
+  const { hooks } = fakeAdminKit();
+  const onClose = vi.fn();
+  function Dialog() {
+    const { props } = hooks.useNativeDialog({ open: true, title: 'Review', onClose });
+    return <dialog {...props} aria-label="Review"><button>Read content</button></dialog>;
+  }
+  render(<Dialog />);
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Read content' }));
+  expect(screen.getByRole('dialog', { name: 'Review' })).toHaveAttribute('open');
+  expect(onClose.mock.calls).toEqual([]);
 });

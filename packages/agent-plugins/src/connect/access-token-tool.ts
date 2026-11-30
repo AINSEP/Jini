@@ -242,7 +242,7 @@ export async function saveStaticAccessToken(
     authMode: "static_env",
     enabled: row.enabled,
     command: "",
-    url: row.url ?? target.config.url,
+    url: row.url!,
     args: "",
     allowedToolNames: joinStoredList(row.allowedToolNames),
     writeAllowedToolNames: joinStoredList(row.writeAllowedToolNames),

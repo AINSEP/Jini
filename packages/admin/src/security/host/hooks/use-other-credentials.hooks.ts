@@ -136,8 +136,7 @@ export function useOtherCredentials({ port, t, locale, filter, hooks, deps }: {
   const groups: readonly OtherCredentialGroupState[] | undefined = allSettled
     ? deps.stores.filter((store) => accessTokenCategoryMatches({ rowCategory: store.category, activeCategory: filter.category })).map((store) => {
         // `allSettled` above already proved every store's `items` is defined.
-        const items = storeStates[store.id]?.items;
-        if (!items) throw new Error(`credential store ${store.id} has no loaded items`);
+        const items = storeStates[store.id]!.items!;
         return buildGroup({ store, items, drafts, query: filter.query, deps });
       })
     : undefined;

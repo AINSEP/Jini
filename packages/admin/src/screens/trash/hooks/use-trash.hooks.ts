@@ -131,8 +131,8 @@ export function useTrash(deps: TrashDependencies): TrashController {
   const usersQuery = useFetchQuery({
     key: KEYS.actorUsernames(),
     fetch: () => {
-      if (!port.listUsers) throw new Error("trash user lookup is unavailable");
-      return port.listUsers();
+      // enabled below requires this optional lookup.
+      return port.listUsers!();
     },
   }, {
     enabled: Boolean(port.listUsers),

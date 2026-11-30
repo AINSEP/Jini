@@ -29,7 +29,7 @@ const OUTCOME: Record<string, { tone: Tone; label: string }> = {
   failed: { tone: "error", label: "Failed" },
   unknown: { tone: "neutral", label: "Unknown" },
   captured: { tone: "neutral", label: "Kept locally" },
-};
+} satisfies Record<(typeof OUTCOMES)[number], { tone: Tone; label: string }>;
 
 const USE: Record<string, string> = {
   sign_in: "Sign-in link",
@@ -178,8 +178,7 @@ function RecentSends(props: { controller: EmailActivityController; locale: strin
           {...agentHandle({ handle: "email-activity-outcome" }, { role: "field", label: "Filter sends by outcome" })}>
           <option value="">{t({ locale, key: "All outcomes" })}</option>
           {OUTCOMES.map((value) => {
-            const outcome = OUTCOME[value];
-            if (!outcome) throw new Error(`email activity outcome ${value} is missing`);
+            const outcome = OUTCOME[value]!; // The fixed filter keys are complete above.
             return <option key={value} value={value}>{t({ locale, key: outcome.label })}</option>;
           })}
         </select>

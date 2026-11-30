@@ -45,7 +45,7 @@ export function mediaProviderVault({ vault, providerId, policy }: { vault: Vault
  * @complexity O(a) over the small legacy table.
  */
 export function resolveMediaCredentialIds({ providerId, policy }: { providerId: string; policy: MediaCredentialVaultPolicy }, _optional = {}): { writeId: string; readIds: readonly string[] } {
-  const writeId = Object.keys(policy.legacyIds).find(id => id === providerId || policy.legacyIds[id]?.includes(providerId)) ?? providerId;
+  const writeId = Object.keys(policy.legacyIds).find(id => id === providerId || policy.legacyIds[id]!.includes(providerId)) ?? providerId;
   return { writeId, readIds: [writeId, ...(policy.legacyIds[writeId] ?? [])] };
 }
 

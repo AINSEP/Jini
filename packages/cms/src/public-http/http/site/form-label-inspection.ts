@@ -12,8 +12,7 @@ function text(node: Node): string {
   let result = "";
   const stack: Node[] = [node];
   while (stack.length) {
-    const current = stack.pop();
-    if (!current) throw new Error("form validation text traversal has an empty stack");
+    const current = stack.pop()!; // Dense parser-owned stack, guarded by length.
     if (current.nodeName === "#text" && "value" in current) result += current.value;
     else stack.push(...traversableChildren({ node: current }));
   }
@@ -23,8 +22,7 @@ function elements(nodes: readonly Node[]): Element[] {
   const found: Element[] = [];
   const stack = [...nodes].reverse();
   while (stack.length) {
-    const node = stack.pop();
-    if (!node) throw new Error("form validation element traversal has an empty stack");
+    const node = stack.pop()!; // Dense parser-owned stack, guarded by length.
     if (!("tagName" in node) || ["script", "style", "template"].includes(node.tagName)) continue;
     found.push(node);
     stack.push(...[...node.childNodes].reverse());
@@ -42,8 +40,7 @@ function wrappingLabel(control: Element): Element | undefined {
 }
 
 /** aria-label wins, then label[for=id], then the closest wrapping label. */
-function authoredLabel({ control, labels }: { control: Element | undefined; labels: readonly Element[] }, _optional = {}): string | undefined {
-  if (!control) return undefined;
+function authoredLabel({ control, labels }: { control: Element; labels: readonly Element[] }, _optional = {}): string | undefined {
   const aria = attribute({ node: control, name: "aria-label" });
   if (aria) return aria;
   const id = attribute({ node: control, name: "id" });

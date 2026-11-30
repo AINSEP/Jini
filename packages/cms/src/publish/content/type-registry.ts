@@ -411,8 +411,8 @@ function catalogDependencies(
       if (!known.has(dependency)) {
         throw new PublishContentCatalogConfigurationError({ message: `publish-content type '${contributor.entityType}' depends on unregistered type '${dependency}'` });
       }
-      const count = inDegree.get(contributor.entityType);
-      if (count === undefined) throw new PublishContentCatalogConfigurationError({ message: `publish-content type '${contributor.entityType}' has no dependency count` });
+      // Counts were seeded for every contributor in this catalog snapshot.
+      const count = inDegree.get(contributor.entityType)!;
       inDegree.set(contributor.entityType, count + 1);
       const waiting = dependents.get(dependency) ?? [];
       waiting.push(contributor.entityType);
@@ -448,8 +448,8 @@ function catalogApplyOrder({ snapshot }: { snapshot: readonly CatalogEdge[] }, _
     applyOrder.push(next);
     remaining.delete(next);
     for (const dependent of dependents.get(next) ?? []) {
-      const count = inDegree.get(dependent);
-      if (count === undefined) throw new PublishContentCatalogConfigurationError({ message: `publish-content type '${dependent}' has no dependency count` });
+      // buildDependencyGraph adds only catalog members to dependents.
+      const count = inDegree.get(dependent)!;
       inDegree.set(dependent, count - 1);
     }
   }

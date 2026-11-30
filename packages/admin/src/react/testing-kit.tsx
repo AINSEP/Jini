@@ -44,7 +44,7 @@ const fakeComponents: AdminKitComponents = {
   ),
   TabBar: (p) => <div role="tablist" aria-label={p.ariaLabel}>{p.tabs.map((t) => <button key={t.id} type="button" role="tab" aria-selected={t.id === p.activeId} onClick={() => p.onChange(t.id)}>{t.label}</button>)}</div>,
   FileDropzone: (p) => (
-    <label>{p.prompt ?? 'Drop files'}<input type="file" accept={p.accept} multiple onChange={(e) => p.onFiles(Array.from(e.target.files ?? []))} /></label>
+    <label>{p.prompt ?? 'Drop files'}<input type="file" accept={p.accept} multiple onChange={(e) => p.onFiles(Array.from(e.target.files!))} /></label>
   ),
   SeeMore: (p) => <span className={p.className}>{p.children}</span>,
   SearchableModelSelect: (p) => (
@@ -107,7 +107,8 @@ function useFakeFocusTrap({ containerRef }: { containerRef: RefObject<HTMLElemen
       const edge = event.shiftKey ? items[0] : items[items.length - 1];
       if (!edge || document.activeElement !== edge) return;
       event.preventDefault();
-      (event.shiftKey ? items[items.length - 1] : items[0])?.focus();
+      // The edge guard proves this dense querySelectorAll list is nonempty.
+      (event.shiftKey ? items[items.length - 1] : items[0])!.focus();
     };
     container.addEventListener('keydown', onKeyDown);
     return () => container.removeEventListener('keydown', onKeyDown);
@@ -149,7 +150,7 @@ const fakeHooks: AdminKitHooks = {
   },
   // A flat, always-expanded list: enough for rendering and click tests; a test of tree behaviour injects the real hook.
   useAgentPluginFileTree: (r) => ({
-    rows: r.files.map((file, index) => ({ key: `file:${file.relativePath}`, name: file.relativePath.split('/').pop() ?? file.relativePath, path: file.relativePath,
+    rows: r.files.map((file, index) => ({ key: `file:${file.relativePath}`, name: file.relativePath.split('/').pop()!, path: file.relativePath,
       depth: 1, setSize: r.files.length, posInSet: index + 1, expanded: undefined, selected: file.relativePath === r.selectedPath,
       tabIndex: index === 0 ? 0 : -1, onClick: () => r.onOpen({ path: file.relativePath }), onFocus: () => {} })),
     onKeyDown: () => {},

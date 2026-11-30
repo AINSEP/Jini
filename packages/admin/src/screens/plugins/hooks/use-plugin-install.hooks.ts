@@ -90,8 +90,8 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
   }
   async function runSource({ install, source, generation }: { install: boolean; source: PluginInstallSource; generation: number }, _optional = {}) {
     if (!install) { await reviewSource({ source, generation }); return; }
-    if (!preview) throw new Error("plugin install has no reviewed preview");
-    await installReviewed({ source, reviewed: preview, generation });
+    // canRun admits install only with a reviewed preview, before the first await.
+    await installReviewed({ source, reviewed: preview!, generation });
   }
   async function reviewSource({ source, generation }: { source: PluginInstallSource; generation: number }, _optional = {}) {
     const result = await required.port.preview(source);

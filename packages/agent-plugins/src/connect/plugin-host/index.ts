@@ -321,10 +321,11 @@ export function createPluginHost<UninstallInput, Layout extends AgentPluginLayou
     provisionMcp: ({ pluginId, principalId }, execution = {}) => provisionPluginMcp({ deps, optional, pluginId, principalId, execution }),
     uninstall: input => lifecycle.uninstall(input),
   };
+  const hostCapabilities = new Map([['agent-plugin-lifecycle', agentPlugins]]);
   return {
     ...lookup,
     withInstallIdentity: ({ candidate, run }) => deps.withLock({
       run: async () => { assertPluginIdentityAvailable({ candidate, installed: await listProviders({ forAdmission: true }) }); return run(); },
     }),
-    getHostCapability: ({ capability }) => capability === 'agent-plugin-lifecycle' ? agentPlugins : undefined };
+    getHostCapability: ({ capability }) => hostCapabilities.get(capability) };
 }

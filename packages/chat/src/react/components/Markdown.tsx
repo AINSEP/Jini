@@ -347,7 +347,6 @@ function renderBlock(block: Block): ReactNode {
     case 'hr':
       return <hr />;
   }
-  return undefined;
 }
 
 interface CodeBlockProps {
@@ -604,6 +603,6 @@ function renderInlineToken({ match, key }: { match: RegExpExecArray; key: number
   if (mdLink) return renderMarkdownLink(mdLink, key);
   if (bold) return <strong key={key}>{renderInline(bold.slice(2, -2))}</strong>;
   if (italic) return <em key={key}>{renderInline(italic.slice(1, -1))}</em>;
-  if (link) return <MarkdownLink key={key} href={link}>{link}</MarkdownLink>;
-  return null;
+  // INLINE_RE has five nonempty alternatives; the first four returned above.
+  return <MarkdownLink key={key} href={link!}>{link}</MarkdownLink>;
 }

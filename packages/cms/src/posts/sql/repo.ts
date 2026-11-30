@@ -103,10 +103,10 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
       .where("workspace_id", "=", required.workspaceId).where("kind", "=", required.kind)
       .where("body_format", "=", "html").where("body_html", "is not", null).where("deleted_at", "is", null)
       .$if(before !== undefined, qb => {
-        if (before === undefined) throw new Error("Post pagination has no cursor");
+        // Kysely invokes this callback only when the captured cursor is defined.
         return qb.where(eb => eb.or([
-          eb("updated_at", "<", before.updatedAt),
-          eb.and([eb("updated_at", "=", before.updatedAt), eb("id", ">", before.id)]),
+          eb("updated_at", "<", before!.updatedAt),
+          eb.and([eb("updated_at", "=", before!.updatedAt), eb("id", ">", before!.id)]),
         ]));
       })
       .orderBy("updated_at", "desc").orderBy("id", "asc").limit(required.limit).execute());

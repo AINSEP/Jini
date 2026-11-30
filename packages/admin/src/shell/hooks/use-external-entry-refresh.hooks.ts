@@ -145,7 +145,7 @@ function useExternalRefreshCheck<Row extends ExternalEntryRevision>(
     | "setNotifiedVersion" | "notifiedRowId">
 ) {
   const checkForExternalChange = useCallback(() => {
-    const { loaded, routeIdentity } = latestRef.current;
+    const { loaded } = latestRef.current;
     if (loaded === null) return;
     // Never supersedes a Load latest click (reviewer finding 3, 2026-09-16): with one shared
     // generation, a tool-result publish landing during the click's re-read dropped the click
@@ -161,9 +161,10 @@ function useExternalRefreshCheck<Row extends ExternalEntryRevision>(
       .then((fresh) => {
         if (!generations.isCurrent({ generation })) return;
         const current = latestRef.current;
-        if (current.routeIdentity !== routeIdentity || current.loaded?.id !== loaded.id) return;
+        // The state-owner effect advances generation on route/loaded-id changes before
+        // publishing latestRef in that same commit; no await separates these reads.
         const decision = decideExternalEntryRefresh({
-          loaded: current.loaded,
+          loaded: current.loaded!,
           fresh,
           dirty: current.isDirty(),
           saving: current.isSaving(),

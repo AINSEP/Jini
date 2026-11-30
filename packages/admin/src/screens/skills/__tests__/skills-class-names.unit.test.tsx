@@ -344,3 +344,22 @@ it("shows the page failure while disabling both upload routes during an active i
   expect(h.chooseFiles).not.toHaveBeenCalled();
   expect(h.chooseFolder).not.toHaveBeenCalled();
 });
+
+it('keeps a directly mounted removal dialog dismissible while its optional target is absent', async () => {
+  const onCancelRemove = vi.fn();
+  const onConfirmRemove = vi.fn();
+  const controller: SkillsScreenController = {
+    activeTabId: 'skills', onTabChange: () => {}, onShowAdd: () => {}, loading: false, empty: true, rows: [],
+    githubUrl: '', githubDisabled: true, addBusy: false, busy: false, onGithubUrlChange: () => {}, onSubmitGithub: () => {},
+    onChooseFiles: () => {}, onChooseFolder: () => {}, onFilesChange: () => {},
+    filesInput: createRef<HTMLInputElement>(), folderInput: createRef<HTMLInputElement>(), failure: null, error: null,
+    removing: null, inspecting: null, onCloseFiles: () => {}, onCancelRemove, onConfirmRemove, confirmation,
+    install: { pending: null, busy: false, error: null, cancel: () => {}, confirm: () => {} },
+  };
+  renderWithAdminKit(<SkillRemoveConfirmDialog controller={controller} classNames={CLASS_NAMES} />);
+  const dialog = within(screen.getByRole('dialog', { name: 'Remove skill' }));
+  expect(dialog.getByRole('heading', { name: 'Remove ?' })).toBeVisible();
+  await userEvent.setup().click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(onCancelRemove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'click' }));
+  expect(onConfirmRemove.mock.calls).toEqual([]);
+});

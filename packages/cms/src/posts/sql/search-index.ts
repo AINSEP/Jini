@@ -82,6 +82,12 @@ export function postSearchIndexFor(required: { kernel: PostSearchKernel; config:
 /** Posts indexed per backfill transaction: one PGlite transaction blocks every other client. */
 export const BACKFILL_BATCH_SIZE = 50;
 
+/** Both batching loops require progress on every full batch, before any storage access. */
+function indexingBatchSize({ batchSize, operation }: { batchSize: number; operation: "backfill" | "reindex" }): number {
+  if (!Number.isSafeInteger(batchSize) || batchSize <= 0) throw new Error(`Post search ${operation} batch size must be a positive integer`);
+  return batchSize;
+}
+
 /**
  * Indexes every post that has no projection yet, and returns how many it wrote.
  *
@@ -109,8 +115,8 @@ export const BACKFILL_BATCH_SIZE = 50;
  * @overallScore 100
  */
 export async function backfillPostSearchIndex({ kernel, config }: { kernel: PostSearchKernel; config: PostSearchHostConfig }, optional: { batchSize?: number } = {}): Promise<number> {
+  const batchSize = indexingBatchSize({ batchSize: optional.batchSize ?? BACKFILL_BATCH_SIZE, operation: "backfill" });
   const search = postSearchFor({ kernel, config });
-  const batchSize = optional.batchSize ?? BACKFILL_BATCH_SIZE;
   let indexed = 0;
   for (;;) {
     const written = await kernel.transaction(async () => {
@@ -172,9 +178,9 @@ export const POST_SEARCH_PROJECTION_VERSION = 2;
  * @overallScore 100
  */
 export async function reindexStalePostSearchIndex({ kernel, config }: { kernel: PostSearchKernel; config: PostSearchHostConfig }, optional: { batchSize?: number } = {}): Promise<number> {
+  const batchSize = indexingBatchSize({ batchSize: optional.batchSize ?? BACKFILL_BATCH_SIZE, operation: "reindex" });
   if ((await readProjectionVersion({ kernel, config })) >= POST_SEARCH_PROJECTION_VERSION) return 0;
   const search = postSearchFor({ kernel, config });
-  const batchSize = optional.batchSize ?? BACKFILL_BATCH_SIZE;
   let reindexed = 0;
   let after: string | null = null;
   for (;;) {
@@ -196,7 +202,8 @@ export async function reindexStalePostSearchIndex({ kernel, config }: { kernel: 
     });
     reindexed += ids.length;
     if (ids.length < batchSize) break;
-    after = ids.at(-1) ?? null;
+    // Reaching here means ids.length >= the validated positive batch size.
+    after = ids.at(-1)!;
   }
   await writeProjectionVersion({ kernel, config });
   return reindexed;

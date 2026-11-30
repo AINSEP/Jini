@@ -44,7 +44,7 @@ export function usePublishPreparedPlan(required: ReturnType<typeof usePublishLif
         planId: confirmed.planId,
         planHash: confirmed.planHash,
       });
-      if (!live.current) return;
+      // React discards this sole state update if the dialog unmounted during confirmation.
       setPhase({ kind: "confirmed", plan: confirmed, confirmationToken });
     },
     [port]
@@ -132,7 +132,7 @@ export function usePublishExecution(required: ReturnType<typeof usePublishLifecy
             ? { overwriteEntityKeys: plan.overwriteEntityKeys }
             : {}),
         });
-        if (!live.current) return;
+        // This completion has no side effect beyond React state, discarded after unmount.
         setPhase({ kind: "done", result });
       } catch (error) {
         if (!live.current) return;

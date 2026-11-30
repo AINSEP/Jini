@@ -36,8 +36,6 @@ function headElementKey(element: HeadElement): string {
       const type = element.data["@type"];
       return `jsonld:${typeof type === "string" ? type : "untyped"}`;
     }
-    // Preserve the undefined fallback for runtime inputs outside this exhaustive union.
-    default: return undefined as never;
   }
 }
 
@@ -107,8 +105,6 @@ function serializeElement(element: HeadElement): string {
     }
     case "jsonld":
       return `<script type="application/ld+json">${serializeJsonLd(element.data)}</script>`;
-    // Preserve the undefined fallback for runtime inputs outside this exhaustive union.
-    default: return undefined as never;
   }
 }
 

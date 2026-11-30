@@ -62,8 +62,8 @@ export function useConsentPage({ port, t, errors }: { port: ConsentRevisionsPort
 
   function onChange({ patch }: { patch: Partial<ConsentSettingsView> }) {
     if (!valueRef.current || saveState === 'conflict') return;
-    const saver = autosave.current;
-    if (!saver) throw new Error('cookie consent editor has no autosave');
+    // The load callback installs autosave before publishing the loaded value to React.
+    const saver = autosave.current!;
     valueRef.current = { ...valueRef.current, ...patch };
     setValue(valueRef.current);
     setSettled(false);
@@ -97,13 +97,11 @@ function createConsentPublisher(
   async function publish() {
     if (!canPublish) return;
     // canPublish implies a saved, loaded draft: draftId, the value and autosave all exist.
-    const draftId = heads.draftId;
-    if (draftId === null) throw new Error('cookie consent publish has no draft id');
+    const draftId = heads.draftId!;
     // Read before the await: the published row is this draft as it stood now, not an edit made mid-publish.
-    const publishedValue = valueRef.current;
-    if (publishedValue === null) throw new Error('cookie consent publish has no settings');
-    const saver = autosave.current;
-    if (!saver) throw new Error('cookie consent publish has no autosave');
+    // Loading installs both refs together; neither is cleared during this editor lifetime.
+    const publishedValue = valueRef.current!;
+    const saver = autosave.current!;
     setPublishing(true);
     setPublishError(null);
     try {

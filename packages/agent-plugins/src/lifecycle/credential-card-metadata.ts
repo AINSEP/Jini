@@ -157,8 +157,9 @@ function additionalOrigins({ value }: { value: unknown }, _options = {}): Pick<P
   if (value === undefined) return {};
   if (!Array.isArray(value) || value.length > 8) throw new Error('additionalHosts must be at most eight HTTPS origins');
   return { additionalHosts: value.map(entry => {
-    const url = httpsUrl({ value: entry, name: 'additionalHosts' });
-    if (!url || new URL(url).origin !== url) throw new Error('additionalHosts must contain origins only');
+    // The descriptor came from JSON: array entries cannot be undefined; null is rejected by httpsUrl.
+    const url = httpsUrl({ value: entry, name: 'additionalHosts' })!;
+    if (new URL(url).origin !== url) throw new Error('additionalHosts must contain origins only');
     return url;
   }) };
 }
