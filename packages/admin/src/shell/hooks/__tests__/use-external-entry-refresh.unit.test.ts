@@ -638,3 +638,26 @@ it("does not fetch or discard a local draft for Load latest while saving or befo
   expect(env.applyLatest).not.toHaveBeenCalled();
   expect(env.result.current.pendingExternalVersion).toBeNull();
 });
+
+
+it("does not apply a background reply to a different loaded entry on the same route", async () => {
+  const pending = deferred<TestRow>();
+  const env = setup({ fetchLatest: () => pending.promise });
+  act(() => env.result.current.checkForExternalChange());
+  env.rerender({ loaded: { id: "b", version: 1 } });
+  await act(async () => { pending.resolve({ id: "a", version: 2 }); await pending.promise; });
+  expect(env.fetchLatest.mock.calls).toEqual([[{ id: "a" }]]);
+  expect(env.applyLatest).not.toHaveBeenCalled();
+  expect(env.supersedeStandingDraftBasis).not.toHaveBeenCalled();
+  expect(env.result.current.pendingExternalVersion).toBeNull();
+});
+
+it("does not treat navigation as a save settlement for the next route", () => {
+  const fetchLatest = vi.fn(async () => ({ id: "b", version: 2 }));
+  const input = { loaded: { id: "a", version: 1 }, fetchLatest, isDirty: () => false, isSaving: () => false,
+    applyLatest: vi.fn(), discardStandingDraft: vi.fn(async () => {}), supersedeStandingDraftBasis: vi.fn(), onLoadLatestFailed: vi.fn(), useSettlementGeneration };
+  const { rerender } = renderHook(({ routeIdentity, saveSettlement }) => useExternalEntryRefresh({ ...input, routeIdentity, saveSettlement }),
+    { wrapper, initialProps: { routeIdentity: "route-a", saveSettlement: 0 } });
+  rerender({ routeIdentity: "route-b", saveSettlement: 1 });
+  expect(fetchLatest).not.toHaveBeenCalled();
+});

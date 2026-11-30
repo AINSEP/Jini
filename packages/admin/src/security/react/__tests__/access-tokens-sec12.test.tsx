@@ -112,3 +112,17 @@ describe('SEC-9 leftovers', () => {
     expect(view.result.current.sections.map(s => [s.type, s.provider.label])).toEqual([['access', 'Zed hosting'], ['other', 'Image model'], ['access', 'Assistant']]);
   });
 });
+
+
+it("supplies the generic removal consequence when a host view has no store-specific explanation", async () => {
+  const api = createMemorySecurityApi({ providers, rows: [{ ...base, kind: "publish", id: "fallback", providerId: "zed", label: "Fallback key" }] });
+  const useHostView: typeof useAccessTokensTab = props => ({ ...useAccessTokensTab(props), removalBody: null, accessRemoval: null });
+  render(<AdminKitProvider kit={testAdminKit}><SecurityPortsContext.Provider value={{ securityApi: api }}>
+    <AccessTokensTab ChipField={TestChipField} params={{}} permissions={WRITE} useAccessTokensTabHook={useHostView}
+      useCredentialEditorHook={useCredentialEditor} useSharedKeysDialogHook={useSharedKeysDialog} />
+  </SecurityPortsContext.Provider></AdminKitProvider>);
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Fallback key" }));
+  const dialog = await screen.findByRole("dialog", { name: "Remove credential" });
+  expect(within(dialog).getByText("Removing this saved connection cannot revoke the token at its provider.").textContent)
+    .toBe("Removing this saved connection cannot revoke the token at its provider.");
+});

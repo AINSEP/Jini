@@ -615,6 +615,15 @@ describe("access-token saves issued before the provider catalogs settle", () => 
   const hostRow: AccessTokenRow = { kind: "publish", providerId: "host", id: "pub-1", name: "Main host key", rawLabel: "Main host key", isDefault: true, createdAt: "2026-01-01", updatedAt: "2026-01-01", worksFor: ["host"] };
   const customRow: AccessTokenRow = { kind: "custom", providerId: "cus-1", id: "cus-1", name: "Example API", rawLabel: "Example API", isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", scope: "site", category: "general", baseUrl: "https://api.example.test", worksFor: [] };
 
+  it("preserves a token draft started before the credential inventory becomes visible", async () => {
+    const { hook, releaseCatalog } = await beforeCatalogs();
+    act(() => hook.result.current.setExistingField({ rowId: "pub-1", patch: { token: "pending-replacement" } }));
+    await releaseCatalog();
+    await waitFor(() => expect(rowState(hook, "pub-1")?.token).toBe("pending-replacement"));
+    expect(rowState(hook, "pub-1")).toMatchObject({ name: "", username: "", worksFor: [], error: null });
+    expect(hook.port.publish.update).not.toHaveBeenCalled();
+  });
+
   it("leaves a hosting create's duplicate-name check to the server, and the saved row joins the list once it loads", async () => {
     const { hook, releaseCatalog } = await beforeCatalogs();
     act(() => hook.result.current.setAddField(HOST, { name: "Main host key", token: "tok-a" }));
@@ -693,4 +702,11 @@ describe("access-token stores seeded from a host query binding", () => {
     hook.rerender();
     await waitFor(() => expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-1", "src-1"]));
   });
+});
+
+
+it("seeds an existing username and works-for list when the operator first edits a custom row", async () => {
+  const hook = await loaded({ custom: [customCredential({ username: "stored-user", worksFor: ["mail", "search"] })] });
+  act(() => hook.result.current.setExistingField({ rowId: "cus-1", patch: { token: "replacement" } }));
+  expect(rowState(hook, "cus-1")).toMatchObject({ name: "Example API", username: "stored-user", worksFor: ["mail", "search"], token: "replacement" });
 });

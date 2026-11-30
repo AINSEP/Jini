@@ -107,3 +107,44 @@ it("reports a failed catalog reload and retains the last rendered discovery choi
   expect(reportFailure).toHaveBeenCalledExactlyOnceWith(failure);
   expect([...result.current.composerCapabilities.byItemId.keys()]).toEqual(["initial"]);
 });
+
+
+it("does not read discovery sources until the boot scope finishes checking", async () => {
+  let checking = true;
+  const list = vi.fn(async () => [{ groupId: "skills", groupLabel: "Skills", item: { id: "ready", label: "Ready" } }]);
+  const createInstalledSource = vi.fn(() => ({ id: "installed", list }));
+  const input: Parameters<typeof useComposerCapabilities>[0] = {
+    useBootScopeHook: () => ({ queryScope: "owner", checking, principalId: "owner" }),
+    createInstalledSource, createBundledSource: () => ({ id: "bundled", list: async () => [] }),
+    deps: { startVisibleInterval: () => () => {} }, window, document, skillsChangedEvent: "skills-changed",
+    getAssistantDockOpen: () => false, subscribeToAssistantDock: () => () => {}, reportFailure: vi.fn(),
+  };
+  const { result, rerender } = renderHook(() => useComposerCapabilities(input));
+  expect(result.current.composerCapabilities.groups).toEqual([]);
+  expect(createInstalledSource).not.toHaveBeenCalled();
+  checking = false;
+  rerender();
+  await waitFor(() => expect([...result.current.composerCapabilities.byItemId.keys()]).toEqual(["ready"]));
+  expect(createInstalledSource).toHaveBeenCalledTimes(1);
+});
+
+it("forwards plugin pinning, skill availability, skill guidance and the live draft to discovery", async () => {
+  const plugin = { groupId: "plugins", groupLabel: "Plugins", item: { id: "plugin", label: "Plugin" }, pluginRefId: "sync-ref" };
+  const skill = { groupId: "skills", groupLabel: "Skills", item: { id: "skill", label: "Research · Skill" }, resolve: () => ({ kind: "installed-skill" as const, toolId: "research" }) };
+  const composerCapabilities = await projectComposerCapabilities({ sources: [{ id: "installed", list: async () => [plugin, skill] }] });
+  const addPluginRef = vi.fn();
+  const addSkill = vi.fn();
+  const loadSkillDraft = vi.fn(async () => "Research guidance");
+  const readDraft = vi.fn(() => "Keep my question");
+  const input = { composerCapabilities, callAllowlistedTool: vi.fn(), navigate: vi.fn(), resolveRoute: () => null,
+    loadSkillDraft, addPluginRef, addSkill, readDraft, skillsAvailable: true };
+  const { result, rerender } = renderHook(({ available }) => useComposerDiscoverySelect({ ...input, skillsAvailable: available }), { initialProps: { available: true } });
+  await expect(result.current({ item: plugin.item, source: "plus" })).resolves.toEqual({ draft: "" });
+  expect(addPluginRef).toHaveBeenCalledExactlyOnceWith("sync-ref");
+  await expect(result.current({ item: skill.item, source: "plus" })).resolves.toEqual({ draft: "Keep my question" });
+  expect(loadSkillDraft).toHaveBeenCalledExactlyOnceWith({ toolId: "research" });
+  expect(addSkill).toHaveBeenCalledExactlyOnceWith({ toolId: "research", name: "Research", guidance: "Research guidance" });
+  rerender({ available: false });
+  await expect(result.current({ item: skill.item, source: "plus" })).rejects.toThrow("This runtime has no tools. Choose a runtime with tools to use skills.");
+  expect(addSkill).toHaveBeenCalledTimes(1);
+});

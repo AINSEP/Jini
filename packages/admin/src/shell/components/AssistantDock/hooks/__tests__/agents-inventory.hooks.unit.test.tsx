@@ -220,3 +220,41 @@ it.each([
   await expect(access.load()).resolves.toBe(agents);
   expect(access.refreshAt()).toBe(deadline);
 });
+
+
+it.each([undefined, { diagnostic: "not ready" }])("uses the rescan error factory before recovering through a fresh GET (body %s)", async body => {
+  const { loader } = inventoryCache(old);
+  const original = new InventoryError({ message: "No rescan", status: 503 }, { code: "RESTARTING", body });
+  let rescanError: unknown;
+  const request: Request = async <T,>(input: Parameters<Request>[0], options?: Parameters<Request>[1]): Promise<T> => {
+    if (input.method === "POST" && input.path === "/rescan" && options?.errorFactory) {
+      rescanError = options.errorFactory({ error: original, response: new Response(null, { status: 503 }) });
+      throw rescanError;
+    }
+    if (input.method !== "GET" || input.path !== "" || options?.basePath !== "/api/agents") throw new Error("Unexpected inventory request");
+    return { agents: fresh } as T;
+  };
+  await expect(rescanAgentsInto({ loader, request, agentsUrl: "/api/agents", fetchTimeoutMs: 500, ApiError: InventoryError,
+    clock: () => 1_000, resumeCapableAgentIds: { current: new Set() }, writeAgentsSnapshot: vi.fn() })).resolves.toBe(fresh);
+  expect(rescanError).toMatchObject({ message: "POST /api/agents/rescan answered 503", status: 503, code: "RESTARTING", body });
+  expect(loader.peek()).toBe(fresh);
+});
+
+it("uses a load result even when the host cache does not retain it", async () => {
+  const loader: CachedLoader<ChatPaneAgent[]> = { load: async () => fresh, peek: () => undefined, replace: () => {} };
+  const access = createAgentsLoader({ loader, clock: () => 1_000 });
+  await expect(access.load()).resolves.toBe(fresh);
+  expect(replaceAgents({ loader, agents: fresh, clock: () => 1_000, resumeCapableAgentIds: { current: new Set() }, writeAgentsSnapshot: vi.fn() })).toBe(fresh);
+});
+
+
+it("backs off a failed refresh of a cached inventory that has no previous deadline", async () => {
+  const { loader, load } = inventoryCache([{ id: "hydrated", name: "Hydrated" }]);
+  const fault = new Error("Read unavailable");
+  load.mockRejectedValueOnce(fault);
+  const access = createAgentsLoader({ loader, clock: () => 1_000 });
+  await expect(access.load()).rejects.toBe(fault);
+  expect(access.refreshAt()).toBe(31_000);
+  await expect(access.load()).resolves.toEqual([{ id: "hydrated", name: "Hydrated" }]);
+  expect(load).toHaveBeenCalledTimes(1);
+});

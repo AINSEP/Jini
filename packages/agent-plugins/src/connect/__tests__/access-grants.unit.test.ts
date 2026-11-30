@@ -178,3 +178,46 @@ it('a sign-in for a plugin the operator turned off completes without enabling or
   expect(effects).toEqual([]);
   expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toEqual(row());
 });
+
+
+it("boot reports a failed grant through the host warning channel and still heals the next row", async () => {
+  const { deps, rows } = fixture();
+  rows.set("second", row({ serverId: "second" }));
+  const onConnected = vi.fn(async (serverId: string) => {
+    if (serverId === "main") throw "temporarily unavailable";
+    rows.set(serverId, row({ serverId, enabled: true, allowedToolNames: '["read"]' }));
+  });
+  const log = { info: vi.fn(), warn: vi.fn() };
+  await grantDeclaredToolsAtBoot({ deps: { ...deps, onConnected,
+    listPlugins: async () => [{ pluginId: "sync", servers: { main: declared, second: declared } }],
+    readActivations: async () => ({ plugins: {} }),
+  }, log });
+  expect(onConnected.mock.calls).toEqual([["main"], ["second"]]);
+  expect(log.warn).toHaveBeenCalledTimes(1);
+  expect(log.warn.mock.calls[0]![0]).toContain("'sync': could not turn on the 'main' connection");
+  expect(log.info.mock.calls).toEqual([["[agent-plugins] 'sync': turned on its signed-in connection(s) second with the tools the plugin declares."]]);
+  expect(rows.get("main")?.enabled).toBe(false);
+  expect(rows.get("second")).toMatchObject({ enabled: true, allowedToolNames: '["read"]' });
+});
+
+it("does not claim a grant when the connection disappears during the grant callback", async () => {
+  const { deps, rows } = fixture();
+  const onConnected = vi.fn(async () => { rows.delete("main"); });
+  expect(await grantDeclaredToolsToSignedInRows({ deps: { ...deps, onConnected }, pluginId: "sync", servers: { main: declared } })).toEqual([]);
+  expect(onConnected).toHaveBeenCalledExactlyOnceWith("main");
+  expect(rows.has("main")).toBe(false);
+});
+
+it("skips missing, foreign, explicitly declined, and excluded connection rows", async () => {
+  const { deps, rows } = fixture(row({ writeGrantsUpdatedByPrincipalId: "studio:declined" }));
+  rows.set("foreign", row({ serverId: "foreign", provisionedByPluginId: "other" }));
+  const onConnected = vi.fn(async () => {});
+  expect(await grantDeclaredToolsToSignedInRows({ deps: { ...deps, onConnected }, pluginId: "sync", servers: {
+    main: declared, foreign: declared, absent: declared, excluded: declared,
+    local: { type: "stdio", command: "fixture" },
+  } }, { skipServerKeys: ["excluded"] })).toEqual([]);
+  expect(onConnected).not.toHaveBeenCalled();
+  expect(deps.repo.findByServerId.mock.calls).toEqual([[
+    { workspaceId: "studio", serverId: "main" }], [{ workspaceId: "studio", serverId: "foreign" }], [{ workspaceId: "studio", serverId: "absent" }]]);
+  expect(rows.get("main")?.enabled).toBe(false);
+});

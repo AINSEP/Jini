@@ -17,7 +17,7 @@ import { DockLeadingAccessory } from "../DockLeadingAccessory.js";
 import { FolderPathButton } from "../FolderPathButton.js";
 import { dockSettingsMenuSections } from "../dock-header-rules.js";
 import { CHAT_TOOL_CALL_OPTIONS, chatPaneDisplayProps } from "../chat-display-preferences.js";
-import { composerFooterLeading, folderWindowOpenElsewhere, optionalChatPaneProps, voiceFooterAccessory } from "../assistant-dock-props.js";
+import { composerFooterLeading, executionChatPaneProps, folderWindowOpenElsewhere, optionalChatPaneProps, voiceFooterAccessory } from "../assistant-dock-props.js";
 
 test("stored-key refresh ignores unrelated namespaces and retains global refresh", () => {
   let notify!: (scope: readonly string[] | null) => void;
@@ -460,4 +460,27 @@ test("the chat cleanup is wired once and lives in the More settings dialog, shar
   render(<>{dialog.mock.calls[0]![0].displayExtra}</>);
   expect(screen.getByText("broom")).toBeTruthy();
   expect(panel.mock.calls[0]![0]).toEqual({ cleanup: chatCleanup, confirm: dock.conversationDelete.confirm });
+});
+
+
+test("omits an unknown native-tool policy and forwards an explicitly empty policy", () => {
+  expect(executionChatPaneProps({ mode: "byok", nativeToolPolicy: undefined })).toStrictEqual({ executionMode: "api" });
+  expect(executionChatPaneProps({ mode: "local-cli", nativeToolPolicy: {} })).toStrictEqual({ executionMode: "local", nativeToolPolicy: {} });
+});
+
+test("the enabled voice accessory delivers its transcript to the composer", () => {
+  const onTranscript = vi.fn();
+  const PushToTalkMicButton = ({ onTranscript: deliver }: { onTranscript: (text: string) => void }) =>
+    <button onClick={() => deliver("Dictated draft")}>Deliver transcript</button>;
+  render(<>{voiceFooterAccessory({ enabled: true, onTranscript, kit: { PushToTalkMicButton } })}</>);
+  act(() => screen.getByRole("button", { name: "Deliver transcript" }).click());
+  expect(onTranscript).toHaveBeenCalledExactlyOnceWith("Dictated draft");
+});
+
+test("keeps agent control enabled before a page bridge attaches", () => {
+  const { result } = renderHook(() => useAssistantDockState(input));
+  const pane = vi.fn((_props: ComponentProps<typeof result.current.ChatPaneView>) => null);
+  const Pane = bindDockChatPane(paneInput);
+  render(<Pane dock={{ ...result.current, ChatPaneView: pane, agentBridge: null }} />);
+  expect(pane.mock.calls[0]![0].agentControl).toEqual({ enabled: true, bridgeAccess: undefined, webmcp: result.current.webMcpEnabled });
 });

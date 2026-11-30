@@ -11,3 +11,18 @@ it("announces that the next click on an inactive date column sorts newest first"
   const t = (key: string) => key;
   expect(updatedColumnSortLabel({ t, direction: null })).toBe("Not sorted by updated date. Activate to sort newest first.");
 });
+
+
+it.each([
+  ["asc", "Sorted by Title $&, ascending. Activate to sort descending."],
+  ["desc", "Sorted by Title $&, descending. Activate to sort ascending."],
+] as const)("announces the active text column in %s order", (direction, expected) => {
+  expect(columnSortLabel({ t: key => key, columnName: "Title $&", direction })).toBe(expected);
+});
+
+it.each([
+  ["desc", "Sorted by updated date, newest first. Activate to sort oldest first."],
+  ["asc", "Sorted by updated date, oldest first. Activate to sort newest first."],
+] as const)("announces the active date column in %s order", (direction, expected) => {
+  expect(updatedColumnSortLabel({ t: key => key, direction })).toBe(expected);
+});

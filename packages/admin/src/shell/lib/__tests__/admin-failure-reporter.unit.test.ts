@@ -118,3 +118,38 @@ it("uses the default host clock and UUID to publish local failures when no gener
     } });
   } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
 });
+
+
+it("preserves approved post wording when the caller did not designate a page", () => {
+  const { channel, reporter } = build();
+  reporter.publishAdminFailure({ body: { details: { failure: { message: "Posts failed.", action: "Reload posts.", step: "Saving post", cause: "approved", errorId: "server-7", time: 8, appVersion: false, jiniVersion: "engine-2" } } },
+    path: "/posts/ID", method: "PUT", status: 500, generation: 1 });
+  expect(last(channel)).toMatchObject({ message: "Posts failed.", action: "Reload posts.", step: "Saving post", cause: "approved", errorId: "server-7", jiniVersion: "engine-2" });
+});
+
+it.each([
+  { body: { error: "secret", code: "bad-code" }, label: "invalid code" },
+  { body: { error: "x".repeat(301), code: "BAD" }, label: "oversize error" },
+  { body: { error: "secret", code: "BAD", a: 1, b: 2, c: 3 }, label: "extra fields" },
+])("does not disclose an unapproved $label server reply", ({ body }) => {
+  const { channel, reporter } = build();
+  reporter.publishAdminFailure({ body, path: "/unlisted/ID", status: 503, generation: 1 });
+  expect(last(channel)?.step).toBe("Request /unlisted/:id (HTTP 503)");
+  expect(last(channel)?.cause).toBe("The server did not provide an incident ID for this response.");
+});
+
+
+it("retains capitalization and plurals when approved post wording is displayed for a page", () => {
+  const { channel, reporter } = build();
+  reporter.publishAdminFailure({ body: { details: { failure: { message: "Posts and post failed.", action: "Reload Post and posts.", step: "Save Posts", cause: "approved" } } },
+    path: "/posts/ID", method: "PUT", status: 500, generation: 1, entry: "page" });
+  expect(last(channel)).toMatchObject({ message: "Pages and page failed.", action: "Reload Page and pages.", step: "Save Pages", cause: "approved" });
+});
+
+
+it("allows a small authenticated server reply exactly at the 300-character bound", () => {
+  const { channel, reporter } = build();
+  const reply = "ordinary ".repeat(33) + "end";
+  reporter.publishAdminFailure({ body: { error: reply, code: "BAD" }, path: "/unlisted/ID", status: 503, generation: 1 });
+  expect(last(channel)?.cause).toBe(`The server did not provide an incident ID for this response. The server answered BAD: ${reply}.`);
+});

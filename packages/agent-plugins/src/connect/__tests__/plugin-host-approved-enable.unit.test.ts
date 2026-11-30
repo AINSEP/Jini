@@ -4,6 +4,7 @@ import { readPluginIdentity } from '@jini-ai/core/plugin-directory';
 import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import { createAgentPluginLayout } from '../../lifecycle/layout.js';
 import type { resolveAgentPluginMcpServers } from '../federate-mcp.js';
+import { memoryMcp, row } from './mcp-fixture.js';
 import { createPluginHost, type PluginHostDeps } from '../plugin-host/index.js';
 
 // Each message is a distinct, recognisable sentence so a test can tell WHICH one reached the owner.
@@ -219,4 +220,57 @@ test('discovery honors fresh activation and revision selection, but identity adm
   expect(preferInstalled).toHaveBeenCalledTimes(2);
   expect(getActivation).toHaveBeenCalledTimes(4);
   expect(isEnabled).toHaveBeenCalledTimes(2);
+});
+
+
+test("the lifecycle capability delegates reads and writes to the bound owner and records declined access", async () => {
+  type Input = { pluginId: string; principalId: string };
+  const installed: InstalledAgentPlugin[] = [{ pluginId: "sync", packageRoot: "/sync", archiveDigest: "digest", files: [], skills: [] }];
+  let enabled = true;
+  const lifecycle: PluginHostDeps<Input>["lifecycle"] = {
+    listInstalled: vi.fn(async () => installed), preferInstalled: vi.fn(async ({ installed }) => installed),
+    readIdentity: async () => readPluginIdentity({ manifest: { extensions: { jini: { id: "publisher/sync" } } }, namespace: "jini", name: "sync" }),
+    isEnabled: async () => enabled, inactivePluginIds: vi.fn(async () => new Set(["disabled"])),
+    assertWritable: vi.fn(async () => {}),
+    setEnabled: vi.fn(async input => { enabled = input.enabled; return { pluginId: input.pluginId, enabled }; }),
+    uninstall: vi.fn(async input => ({ removed: input.pluginId })),
+  };
+  const { mcp, rows } = memoryMcp(row());
+  const grantSignedInDefaults = vi.fn<PluginHostDeps<Input>["grantSignedInDefaults"]>(async ({ deps }) => {
+    await deps.notifyRosterChanged();
+    deps.warn("Grant attempt ended");
+    return [];
+  });
+  const warn = vi.fn();
+  const deps: PluginHostDeps<Input> = {
+    namespace: "jini", workspaceId: "studio", agentPluginLayout: createAgentPluginLayout({ root: "/plugins" }), clock: { nowMs: () => 0 },
+    discoverPlugins: async () => [], getActivation: async () => null, lifecycle,
+    installedMcp: { listInstalledPlugins: async () => installed, readBundledAgentPluginDigests: async () => new Map(),
+      preferBundledAgentPluginDigests: ({ installed }) => [...installed], readInstalledMcpServers: async () => ({}) },
+    mcp, mcpPorts: mcp, classifyTrust: () => "auto-admit", declinedAccessActor: "studio:declined",
+    withLock: ({ run }) => run(), grantSignedInDefaults, messages: MESSAGES, warn,
+  };
+  const host = createPluginHost({ deps });
+  const capability = host.getHostCapability({ capability: "agent-plugin-lifecycle" })!;
+  expect(await capability.inactivePluginIds()).toEqual(new Set(["disabled"]));
+  expect(await capability.listInstalled()).toBe(installed);
+  expect(await capability.preferInstalled({ installed })).toBe(installed);
+  await capability.assertWritable();
+  const change = { workspaceId: "studio", pluginId: "sync", enabled: false, actor: "operator" };
+  expect(await capability.setEnabled(change)).toEqual({ pluginId: "sync", enabled: false });
+  expect(await lifecycle.isEnabled({ pluginId: "sync" })).toBe(false);
+  const uninstall = { pluginId: "sync", principalId: "operator" };
+  expect(await capability.uninstall(uninstall)).toEqual({ removed: "sync" });
+  expect(lifecycle.inactivePluginIds).toHaveBeenCalledExactlyOnceWith();
+  expect(lifecycle.preferInstalled).toHaveBeenCalledExactlyOnceWith({ installed });
+  expect(lifecycle.assertWritable).toHaveBeenCalledExactlyOnceWith();
+  expect(lifecycle.setEnabled).toHaveBeenCalledExactlyOnceWith(change);
+  expect(lifecycle.uninstall).toHaveBeenCalledExactlyOnceWith(uninstall);
+  await capability.recordDeclinedAccess({ accessKey: JSON.stringify([{ connectionId: "main", expected: mcp.projections.accessSnapshot({ record: row() }),
+    grant: { enabled: true, allow: ["read"], write: [] }, current: { enabled: false, allow: [], write: [] } }]) });
+  expect(rows.get("main")).toMatchObject({ enabled: false, writeGrantsUpdatedByPrincipalId: "studio:declined" });
+  await capability.provisionMcp({ pluginId: "sync", principalId: "operator" });
+  expect(grantSignedInDefaults.mock.calls[0]![1]).toEqual({ skipServerKeys: [] });
+  expect(mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
+  expect(warn).toHaveBeenCalledExactlyOnceWith("Grant attempt ended");
 });

@@ -161,8 +161,9 @@ function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, u
   const authorize = vi.fn<AgentPluginAccessTokenToolDeps['authorize']>(async () => ({ allowed: true, reason: 'fixture grant' }));
   const apply = vi.fn<AgentPluginAccessTokenToolDeps['credentials']['apply']>(({ form }) => form);
   const malformed = new Error('malformed');
+  const classifyError = vi.fn<AgentPluginAccessTokenToolDeps["mcp"]["classifyError"]>(deps.mcp.classifyError);
   const routeDeps = {
-    ...deps, authorize, credentials: { apply, find, probe }, preferences: { locale: async () => 'fr' },
+    ...deps, mcp: { ...deps.mcp, classifyError }, authorize, credentials: { apply, find, probe }, preferences: { locale: async () => 'fr' },
     messages: {
       ...deps.messages, onlyPluginId: () => 'Only pluginId belongs in tool input.',
       pluginIdRequired: () => 'Choose a plugin id.', credentialText: ({ id, locale }) => `${locale}:${id}`,
@@ -183,7 +184,7 @@ function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, u
     const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'owner' }, run: { id: 'run' }, input, signal: new AbortController().signal };
     return saveAgentPluginToken({ routeDeps, ctx, surfaces: { surfaceExchanges: { open: () => { throw new Error('unexpected extra card'); } } } }, { emitSurface: async () => {} });
   };
-  return { deps, rows, authorize, forms, outputs, probe, find, apply, run };
+  return { deps, routeDeps, classifyError, rows, authorize, forms, outputs, probe, find, apply, run };
 }
 
 it('rejects modeled token bytes and a missing plugin id before auth or any credential work', async () => {
@@ -235,4 +236,106 @@ it.each([
   expect(await f.run()).toEqual({ saved: false, ...expected });
   expect(f.probe.mock.calls).toEqual([]);
   expect(f.deps.mcp.saveServer.mock.calls).toEqual([]);
+});
+
+
+it("keeps a saved token successful when automatic activation fails, with explicit retry guidance", async () => {
+  const f = cardFlow();
+  f.deps.switchOnSavedToken.mockRejectedValueOnce(new Error("Activation queue unavailable"));
+  expect(await f.run()).toEqual({ saved: true, next: "Token saved, but Sync could not be switched on automatically. Save the token again to retry." });
+  expect(f.rows.get("main")).toMatchObject({ authMode: "static_env", sealedOAuth: sealed });
+  expect(f.deps.switchOnSavedToken.mock.calls).toEqual([[{ target }]]);
+});
+
+it("reports a token probe refusal without inventing missing credential guidance", async () => {
+  const f = cardFlow();
+  f.find.mockResolvedValueOnce(undefined);
+  f.probe.mockResolvedValueOnce("refused");
+  expect(await f.run()).toEqual({ saved: false, reason: "refused", message: "This token was refused for this purpose." });
+  expect(f.deps.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("rethrows an unclassified validator error before probing or writing", async () => {
+  const f = cardFlow();
+  const fault = new Error("Validator misconfigured");
+  vi.spyOn(f.routeDeps.tokenValidator, "assertToken").mockImplementationOnce(() => { throw fault; });
+  await expect(f.run()).rejects.toBe(fault);
+  expect(f.probe).not.toHaveBeenCalled();
+  expect(f.deps.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it.each([null, "{}"])("saves empty tool decisions for a %s stored allowlist without manufacturing a label", async allowedToolNames => {
+  const { deps } = fixture(row({ ...unsigned(), label: null, allowedToolNames, writeAllowedToolNames: allowedToolNames }));
+  await saveStaticAccessToken({ routeDeps: deps, target, principalId: "owner", token: "fixture" });
+  expect(deps.mcp.saveServer.mock.calls).toEqual([[{ workspaceId: "studio", serverId: "main", principalId: "owner", transport: "streamable_http", authMode: "static_env", enabled: false,
+    command: "", url: endpoint, args: "", allowedToolNames: "", writeAllowedToolNames: "", accessToken: "fixture" }]]);
+});
+
+it("boot warns once on a plugin listing failure without importing a token", async () => {
+  const { deps } = fixture();
+  deps.listPlugins.mockRejectedValueOnce(new TypeError("private upstream detail"));
+  const log = { info: vi.fn(), warn: vi.fn() };
+  await importAgentPluginAccessTokensFromEnv({ deps, env: { SYNC_TOKEN: "fixture" }, log });
+  expect(log.warn).toHaveBeenCalledTimes(1);
+  expect(log.warn.mock.calls[0]![0]).toContain("could not list plugins to import env tokens:");
+  expect(log.info).not.toHaveBeenCalled();
+  expect(deps.resolveInstalledPlugin).not.toHaveBeenCalled();
+  expect(deps.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("boot leaves declarations with no import variable or no set value untouched", async () => {
+  const { deps } = fixture();
+  deps.listPlugins.mockResolvedValueOnce([{ pluginId: "sync", bundled: true, servers: {
+    noImport: { ...config, tokenAuth: { helpUrl: tokenAuth.helpUrl, probeUrl: tokenAuth.probeUrl } },
+    absent: config,
+  } }]);
+  const log = { info: vi.fn(), warn: vi.fn() };
+  await importAgentPluginAccessTokensFromEnv({ deps, env: {}, log });
+  expect(deps.resolveInstalledPlugin).not.toHaveBeenCalled();
+  expect(deps.mcp.saveServer).not.toHaveBeenCalled();
+  expect(log.info.mock.calls).toEqual([]);
+  expect(log.warn.mock.calls).toEqual([]);
+});
+
+
+it.each([
+  ["unconfigured", "en:storage"],
+  ["validation", "upstream details"],
+  ["other", "The access token could not be saved. Nothing was changed."],
+] as const)("the card exposes only the permitted message for a %s save error", async (kind, message) => {
+  const f = cardFlow({ runStatus: "failed" });
+  f.classifyError.mockReturnValue(kind);
+  expect(await f.run()).toEqual({ saved: false, reason: "error", message });
+  expect(f.classifyError).toHaveBeenCalledTimes(1);
+  expect(f.deps.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("reports a validator refusal discovered by the probe without sending or saving the token", async () => {
+  const f = cardFlow();
+  const assertToken = vi.spyOn(f.routeDeps.tokenValidator, "assertToken");
+  assertToken.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new Error("Rejected normalized value"); });
+  expect(await f.run()).toEqual({ saved: false, reason: "invalid", message: "The server rejected this token." });
+  expect(f.probe).not.toHaveBeenCalled();
+  expect(f.deps.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+
+it("reports every set retired environment variable even when no new token is supplied", async () => {
+  const { deps } = fixture();
+  const log = { info: vi.fn(), warn: vi.fn() };
+  await importAgentPluginAccessTokensFromEnv({ deps, env: { SYNC_OLD: "old", SYNC_LEGACY: "legacy" }, log });
+  expect(log.info.mock.calls).toEqual([["[agent-plugins] SYNC_OLD, SYNC_LEGACY are no longer used; the 'sync' plugin's connection replaces them. You can remove them."]]);
+  expect(log.warn).not.toHaveBeenCalled();
+  expect(deps.resolveInstalledPlugin).not.toHaveBeenCalled();
+  expect(deps.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("an endpoint-pinned import refuses a missing row using the declaration's URL", async () => {
+  const { deps, rows } = fixture();
+  const current = unsigned();
+  deps.mcp.repo.findByServerId.mockResolvedValueOnce(current).mockImplementationOnce(async () => { rows.delete("main"); return null; });
+  await expect(importAgentPluginAccessToken({ deps, input: { pluginId: "sync", token: "fixture", onlyAtUrl: endpoint + "/different" } }))
+    .rejects.toThrow("its 'main' connection points at a different URL than the 'sync' plugin declares, so the token is not copied there");
+  expect(deps.mcp.saveServer).not.toHaveBeenCalled();
+  expect(deps.switchOnSavedToken).not.toHaveBeenCalled();
 });

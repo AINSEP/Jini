@@ -44,3 +44,49 @@ it("reports a failed background read and composes synchronous functional writes 
   });
   expect(result.current.executionConfig).toEqual({ ...initialConfig, mode: "byok", byok: { ...initialConfig.byok, model: "pinned" } });
 });
+
+
+it("a no-op picker update does not suppress an in-flight settings refresh", async () => {
+  const initialConfig: ExecutionConfig = { mode: "local-cli", byok: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "", model: "" }, localCli: { agentId: null } };
+  let settle!: (value: { config: ExecutionConfig; loadedAt: number }) => void;
+  const pending = new Promise<{ config: ExecutionConfig; loadedAt: number }>(resolve => { settle = resolve; });
+  const configLoader = { load: vi.fn(() => pending), peek: () => undefined, replace: vi.fn() };
+  const retry = <T,>({ load }: { load: () => Promise<T>; signal: AbortSignal }) => load();
+  const input = { io: { current: { now: () => 100 } }, configLoader, initialConfig, retry, configKey: ["execution"],
+    invalidate: vi.fn(), subscribeRefresh: () => () => {}, onLoadFailure: vi.fn() };
+  const { result } = renderHook(() => useExecutionConfigLedger(input));
+  act(() => result.current.setExecutionConfig(previous => previous));
+  const saved: ExecutionConfig = { ...initialConfig, mode: "byok" };
+  await act(async () => { settle({ config: saved, loadedAt: 100 }); });
+  expect(result.current.executionConfig).toBe(saved);
+  await expect(result.current.readExecutionConfigForSend()).resolves.toBe(saved);
+  expect(configLoader.load).toHaveBeenCalledTimes(1);
+  expect(input.invalidate).not.toHaveBeenCalled();
+});
+
+it("revalidates on the settings subscription and refreshes a send exactly at the age limit", async () => {
+  let now = 100;
+  const initialConfig: ExecutionConfig = { mode: "local-cli", byok: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "", model: "" }, localCli: { agentId: null } };
+  const remote: ExecutionConfig = { ...initialConfig, mode: "byok" };
+  const configLoader = { load: vi.fn(async () => ({ config: remote, loadedAt: now })), peek: () => undefined, replace: vi.fn() };
+  const retry = <T,>({ load }: { load: () => Promise<T>; signal: AbortSignal }) => load();
+  let revalidate!: () => void;
+  const unsubscribe = vi.fn();
+  const subscribeRefresh = ({ revalidate: listener }: { revalidate: () => void }) => { revalidate = listener; return unsubscribe; };
+  const invalidate = vi.fn();
+  const input = { io: { current: { now: () => now } }, configLoader, initialConfig, retry, configKey: ["execution"], invalidate, subscribeRefresh, onLoadFailure: vi.fn() };
+  const { result, unmount } = renderHook(() => useExecutionConfigLedger(input));
+  await act(async () => {});
+  await act(async () => { revalidate(); });
+  expect(invalidate.mock.calls).toEqual([[{ key: ["execution"] }]]);
+  expect(configLoader.load).toHaveBeenCalledTimes(2);
+  now = 5_099;
+  await expect(result.current.readExecutionConfigForSend()).resolves.toBe(remote);
+  expect(configLoader.load).toHaveBeenCalledTimes(2);
+  now = 5_100;
+  await act(async () => { expect(await result.current.readExecutionConfigForSend()).toBe(remote); });
+  expect(configLoader.load).toHaveBeenCalledTimes(3);
+  expect(invalidate.mock.calls).toEqual([[{ key: ["execution"] }], [{ key: ["execution"] }]]);
+  unmount();
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+});

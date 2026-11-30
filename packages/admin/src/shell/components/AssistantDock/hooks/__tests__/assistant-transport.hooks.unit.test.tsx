@@ -192,3 +192,39 @@ it("prewarms only after the open dock loads local config and aborts the wake on 
   expect(result.current).toBeNull();
   expect(activate).toHaveBeenCalledTimes(3);
 });
+
+
+it("rejects a required page binding failure without dispatching or leaking startup timers", async () => {
+  vi.useFakeTimers();
+  const { startRun, options, handlers } = ports();
+  const { bridge } = pageBridge();
+  const failure = new Error("Attachment was refused");
+  const onDaemonStartingChange = vi.fn();
+  const { result } = renderHook(() => useAssistantTransport({ executionConfigRef: { current: local }, agentBridge: bridge, onDaemonStartingChange },
+    { ...options, prepareBinding: async () => { throw failure; } }));
+  await expect(result.current.startRun(run(), handlers)).rejects.toBe(failure);
+  expect(startRun).not.toHaveBeenCalled();
+  expect(onDaemonStartingChange.mock.calls).toEqual([[{ starting: false }]]);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it("does not invent a model or reasoning when a CLI selection and frozen context omit them", async () => {
+  const { startRun, options, handlers } = ports();
+  const selectedLocalCliReasoning = vi.fn(() => undefined);
+  const { result } = renderHook(() => useAssistantTransport({ executionConfigRef: { current: local },
+    readExecutionConfigForSend: async () => local, readLocalCliSelectionForSend: () => ({ agentId: "bare-cli" }) },
+    { ...options, selectedLocalCliReasoning, prepareBinding: async () => undefined }));
+  const { context: _context, ...input } = run();
+  await expect(result.current.startRun(input, handlers)).resolves.toEqual({ runId: "run-42" });
+  expect(startRun.mock.calls).toEqual([[{ ...input, agentId: "bare-cli", context: {} }, handlers]]);
+  expect(selectedLocalCliReasoning).toHaveBeenCalledExactlyOnceWith({ ...local, localCli: { agentId: "bare-cli" } });
+});
+
+it("shows recovery copy for a non-Error prewarm failure", async () => {
+  act(() => publishAssistantDockState({ open: true }));
+  const activate = vi.fn(async () => { throw "service unavailable"; });
+  const { result } = renderHook(() => useLocalCliDaemonPrewarm({ mode: "local-cli", configLoaded: true }, { activate }));
+  await act(async () => {});
+  expect(result.current).toBe("The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.");
+  expect(activate).toHaveBeenCalledTimes(1);
+});

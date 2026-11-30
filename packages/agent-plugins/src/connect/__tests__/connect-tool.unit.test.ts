@@ -11,8 +11,8 @@ const declaredConnection = { connectionRef: 'api-19' };
 type Deps = AgentPluginConnectDeps<typeof surfaces, typeof declaredConnection>;
 type Host = AgentPluginConnectHost<typeof surfaces>;
 
-function fixture() {
-  const ctx: ToolExecutionContext = { executionId: 'call', principal: { id: 'owner' }, run: { id: 'run' }, input: { pluginId: 'sync' }, signal: new AbortController().signal };
+function fixture({ signal = new AbortController().signal }: { signal?: AbortSignal } = {}) {
+  const ctx: ToolExecutionContext = { executionId: 'call', principal: { id: 'owner' }, run: { id: 'run' }, input: { pluginId: 'sync' }, signal };
   const { rows, mcp } = memoryMcp(row({ oauthStatus: 'disconnected', sealedOAuth: null }));
   const describe = vi.fn();
   const approvalDecisions: ('approve' | 'declined' | 'expired' | 'abandoned')[] = [];
@@ -207,4 +207,279 @@ it('MCP sign-in refusal never opens a human card, and unclassified faults propag
   await expect(f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).rejects.toBe(fault);
   expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
   expect(externalMcpOAuth.isSignInRefusal.mock.calls).toEqual([[{ error: refused }], [{ error: fault }]]);
+});
+
+
+it.each([
+  ["ambiguous token servers", { main: token, second: token }, "Too many token servers for sync"],
+  ["invalid token id", { "???": token }, "Not provisioned: ???"],
+  ["missing card adapter", { main: token }, "Token card unavailable"],
+] as const)("refuses %s without writing a connection", async (_label, servers, message) => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValueOnce({ servers });
+  await expect(f.run()).rejects.toThrow(message);
+  expect(f.mcp.saveServer).not.toHaveBeenCalled();
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
+});
+
+it("an off OAuth plugin never opens sign-in, and an unreadable declaration still fails closed", async () => {
+  const f = fixture();
+  const externalMcpOAuth = mcpOAuth();
+  f.isPluginEnabled.mockResolvedValue(false);
+  f.readInstalled.mockResolvedValueOnce({ servers: { main: oauth } }).mockRejectedValueOnce(new Error("Manifest unreadable"));
+  await expect(f.run({ externalMcpOAuth })).rejects.toThrow("Enable sync first.");
+  await expect(f.run({ externalMcpOAuth })).rejects.toThrow("Enable sync first.");
+  expect(externalMcpOAuth.beginConnect).not.toHaveBeenCalled();
+  expect(f.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("reuses a signed-in token connection without opening a token or OAuth card", async () => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValue({ servers: { main: token } });
+  f.rows.set("main", row({ authMode: "static_env", sealedOAuth: sealed }));
+  const saveToken = vi.fn<NonNullable<AgentPluginConnectOptions["saveToken"]>>();
+  expect(await f.run({}, { saveToken })).toEqual({ status: "connected" });
+  expect(saveToken).not.toHaveBeenCalled();
+  expect(f.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["missing row", null],
+  ["foreign owner", row({ provisionedByPluginId: "foreign", authMode: "static_env" })],
+  ["different URL", row({ url: "https://other.example.test/mcp", authMode: "static_env" })],
+] as const)("does not reuse a token for a %s", async (_label, existing) => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValue({ servers: { main: token } });
+  f.rows.clear();
+  if (existing) f.rows.set("main", existing);
+  const saveToken = vi.fn<NonNullable<AgentPluginConnectOptions["saveToken"]>>(async () => ({ saved: false, reason: "cancelled" }));
+  expect(await f.run({}, { saveToken })).toEqual({ status: "not-connected", reason: "cancelled" });
+  expect(saveToken).toHaveBeenCalledExactlyOnceWith({ ctx: f.ctx, pluginId: "sync" }, {});
+  expect(f.mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("refuses multiple API connections before asking where to save a sign-in", async () => {
+  const f = apiFixture();
+  f.apiConnections.listConnections.mockResolvedValueOnce([declaredConnection, { connectionRef: "other" }]);
+  await expect(f.run({ apiConnections: f.apiConnections })).rejects.toThrow("Too many API connections: 2");
+  expect(f.host.chooseDestination).not.toHaveBeenCalled();
+  expect(f.apiConnections.connect).not.toHaveBeenCalled();
+});
+
+it("uses default API wait limits when sharing is unavailable", async () => {
+  const f = apiFixture();
+  const apiConnections = { ...f.apiConnections, sharingAvailable: false };
+  expect(await f.run({ apiConnections })).toEqual({ status: "connected", connectionRef: "api-19" });
+  expect(f.host.chooseDestination.mock.calls).toEqual([[{ surfaces, ctx: f.ctx, pluginDisplayName: "Sync", available: false }, {}]]);
+  expect(f.apiConnections.connect.mock.calls).toEqual([[{ destination: "site", connection: declaredConnection, actorId: "owner", signal: f.waiter.signal,
+    pollIntervalMs: 3_000, waitTimeoutMs: 300_000, showSignIn: f.showSignIn }]]);
+});
+
+it("does not reopen OAuth when every declared source already holds a credential", async () => {
+  const f = fixture();
+  const externalMcpOAuth = mcpOAuth();
+  f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+  f.rows.set("main", row());
+  expect(await f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).toEqual({ status: "connected" });
+  expect(externalMcpOAuth.beginConnect).not.toHaveBeenCalled();
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
+});
+
+it("refuses ambiguous OAuth sources and unavailable human transport before starting sign-in", async () => {
+  const f = fixture();
+  const externalMcpOAuth = mcpOAuth();
+  f.readInstalled.mockResolvedValueOnce({ servers: { main: oauth, second: oauth } });
+  await expect(f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).rejects.toThrow("Choose one server: main, second");
+  f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+  await expect(f.run({ externalMcpOAuth })).rejects.toThrow("Open sign-in in chat");
+  expect(externalMcpOAuth.beginConnect).not.toHaveBeenCalled();
+});
+
+it("a refused OAuth source never opens a sign-in card for a colliding connection", async () => {
+  const f = fixture();
+  const externalMcpOAuth = mcpOAuth();
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, type: "sse" } } });
+  await expect(f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).rejects.toThrow("Not provisioned: main");
+  expect(externalMcpOAuth.beginConnect).not.toHaveBeenCalled();
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
+});
+
+it("polls until callback completion and removes its wait timer before returning connected", async () => {
+  vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
+  try {
+    const f = fixture();
+    f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+    const pending = f.run({ externalMcpOAuth: mcpOAuth(), pollIntervalMs: 17, waitTimeoutMs: 100 }, { emitSurface: f.emitSurface });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.showSignIn.mock.calls).toEqual([[{ signInUrl: "/owner/sign-in" }]]);
+    expect(vi.getTimerCount()).toBe(1);
+    f.rows.set("main", row());
+    await vi.advanceTimersByTimeAsync(17);
+    expect(await pending).toEqual({ status: "connected" });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+it("a bounded poll wait reaches its deadline without claiming a saved sign-in", async () => {
+  vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
+  try {
+    const f = fixture();
+    f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+    const pending = f.run({ externalMcpOAuth: mcpOAuth(), pollIntervalMs: 17, waitTimeoutMs: 20 }, { emitSurface: f.emitSurface });
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await pending).toEqual({ status: "waiting-for-sign-in" });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(f.mcp.applyAccess).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it("aborting an in-flight default poll releases its timer and ends the sign-in wait", async () => {
+  vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
+  try {
+    const f = fixture();
+    f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+    const pending = f.run({ externalMcpOAuth: mcpOAuth() }, { emitSurface: f.emitSurface });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(1);
+    f.waiter.abort();
+    expect(await pending).toEqual({ status: "waiting-for-sign-in" });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(f.mcp.applyAccess).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+
+it.each([
+  ["declined", "Your sign-in was saved. No additional tool access was granted."],
+  ["expired", "Your sign-in was saved. No additional tool access was granted. The access review expired. Do not retry or reopen it automatically. Wait for a new explicit request."],
+  ["abandoned", "Your sign-in was saved. No additional tool access was granted. The access review ended with the run. Do not retry or reopen it automatically. Wait for a new explicit request."],
+] as const)("keeps a completed sign-in when its subsequent access review is %s", async (reason, note) => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, defaultTools: { allow: ["read"], write: [] } } } });
+  f.showSignIn.mockImplementationOnce(async () => { f.rows.set("main", row()); });
+  f.approvalDecisions.push(reason);
+  const result = await f.run({ externalMcpOAuth: mcpOAuth() }, { emitSurface: f.emitSurface });
+  expect(result).toEqual({ status: "not-connected", cancelled: true, ...(reason === "declined" ? {} : { reason }), note });
+  expect(f.rows.get("main")?.sealedOAuth).toBe(sealed);
+  expect(f.rows.get("main")?.enabled).toBe(false);
+  expect(f.showSignIn).toHaveBeenCalledTimes(1);
+});
+
+it("revalidates an approved source against the installed declaration before changing access", async () => {
+  const f = fixture();
+  f.rows.set("main", row({ authMode: "static_env" }));
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...token, defaultTools: { allow: ["read"], write: [] } } } });
+  f.approvalDecisions.push("approve");
+  f.describe.mockImplementationOnce(() => { f.readInstalled.mockResolvedValue({ servers: {} }); });
+  await expect(f.run()).rejects.toThrow("The 'sync' connection declaration changed after approval. Request the access change again. Nothing was granted.");
+  expect(f.mcp.applyAccess).not.toHaveBeenCalled();
+  expect(f.rows.get("main")?.enabled).toBe(false);
+});
+
+it("reports a partial access save accurately if a later connection write fails", async () => {
+  const f = fixture();
+  const declared = { ...oauth, defaultTools: { allow: ["read"], write: [] } };
+  f.readInstalled.mockResolvedValue({ servers: { main: declared, second: declared } });
+  f.rows.set("main", row());
+  f.rows.set("second", row({ serverId: "second" }));
+  f.approvalDecisions.push("approve");
+  f.mcp.applyAccess.mockImplementationOnce(async ({ serverId, access }) => {
+    const saved = f.rows.get(serverId)!;
+    f.rows.set(serverId, { ...saved, enabled: access.enabled, allowedToolNames: JSON.stringify(access.allowedToolNames) });
+  }).mockRejectedValueOnce(new Error("second source locked"));
+  await expect(f.run({ externalMcpOAuth: mcpOAuth() })).rejects.toThrow("Access was saved for main. The remaining access update did not finish. Error: second source locked Ask to connect the plugin again to finish.");
+  expect(f.rows.get("main")).toMatchObject({ enabled: true, allowedToolNames: '["read"]' });
+  expect(f.rows.get("second")?.enabled).toBe(false);
+  expect(f.mcp.notifyRosterChanged).not.toHaveBeenCalled();
+});
+
+
+it("refuses a device-code OAuth start instead of promising an unsupported sign-in card", async () => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+  const externalMcpOAuth = mcpOAuth();
+  externalMcpOAuth.beginConnect.mockResolvedValueOnce({ kind: "device_code", userCode: "ABCD", verificationUri: "https://provider.example.test/device", verificationUriComplete: null,
+    expiresAt: "2030-01-01T00:05:00Z", intervalSeconds: 5 });
+  await expect(f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).rejects.toThrow("Unsupported sign-in: device_code");
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
+  expect(f.showSignIn).not.toHaveBeenCalled();
+});
+
+it("does not grant any access when the reviewed source changes before approval runs", async () => {
+  const f = fixture();
+  f.rows.set("main", row({ authMode: "static_env" }));
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...token, defaultTools: { allow: ["read"], write: [] } } } });
+  f.approvalDecisions.push("approve");
+  f.describe.mockImplementationOnce(() => { f.rows.set("main", row({ authMode: "static_env", allowedToolNames: '["changed"]' })); });
+  await expect(f.run()).rejects.toThrow("The plugin access changed while this card was open. Request the access change again. Nothing was granted.");
+  expect(f.mcp.applyAccess).not.toHaveBeenCalled();
+  expect(f.rows.get("main")).toMatchObject({ enabled: false, allowedToolNames: '["changed"]' });
+});
+
+it("does not start a sleep timer when cancellation arrives during the poll's row read", async () => {
+  vi.useFakeTimers({ now: new Date("2026-01-01T00:00:00Z") });
+  try {
+    const f = fixture();
+    f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+    f.showSignIn.mockImplementationOnce(async () => {
+      f.mcp.repo.findByServerId.mockImplementationOnce(async () => { f.waiter.abort(); return row({ oauthStatus: "pending", sealedOAuth: null }); });
+    });
+    expect(await f.run({ externalMcpOAuth: mcpOAuth() }, { emitSurface: f.emitSurface })).toEqual({ status: "waiting-for-sign-in" });
+    expect(f.showSignIn).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+
+
+it("grants only the sources with a changed declaration and leaves a signed-in sibling without defaults alone", async () => {
+  const f = fixture();
+  f.rows.set("main", row());
+  f.rows.set("sibling", row({ serverId: "sibling" }));
+  f.readInstalled.mockResolvedValue({ servers: { sibling: oauth, main: { ...oauth, defaultTools: { allow: ["read"], write: [] } } } });
+  f.approvalDecisions.push("approve");
+  expect(await f.run({ externalMcpOAuth: mcpOAuth() })).toEqual({ status: "connected" });
+  expect(f.mcp.applyAccess.mock.calls.map(([input]) => [input.serverId, input.access])).toEqual([["main", { enabled: true, allowedToolNames: ["read"], writeAllowedToolNames: [] }]]);
+  expect(f.rows.get("main")).toMatchObject({ enabled: true, allowedToolNames: '["read"]' });
+  expect(f.rows.get("sibling")).toMatchObject({ enabled: false, allowedToolNames: null });
+  expect(f.mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
+});
+
+it("an ended run refuses an approved access write before changing any connection", async () => {
+  const controller = new AbortController();
+  const f = fixture({ signal: controller.signal });
+  f.rows.set("main", row({ authMode: "static_env" }));
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...token, defaultTools: { allow: ["read"], write: [] } } } });
+  f.approvalDecisions.push("approve");
+  f.describe.mockImplementationOnce(() => { controller.abort(); });
+  await expect(f.run()).rejects.toThrow("The run ended. Other connections were not changed.");
+  expect(f.mcp.applyAccess).not.toHaveBeenCalled();
+  expect(f.rows.get("main")?.enabled).toBe(false);
+});
+
+it("preserves a first access-write error without claiming any partial save", async () => {
+  const f = fixture();
+  const fault = new Error("Access storage unavailable");
+  f.rows.set("main", row({ authMode: "static_env" }));
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...token, defaultTools: { allow: ["read"], write: [] } } } });
+  f.approvalDecisions.push("approve");
+  f.mcp.applyAccess.mockRejectedValueOnce(fault);
+  await expect(f.run()).rejects.toBe(fault);
+  expect(f.rows.get("main")?.enabled).toBe(false);
+  expect(f.mcp.notifyRosterChanged).not.toHaveBeenCalled();
+});
+
+it.each(["removed", "reowned"] as const)("refuses a source %s after provisioning but before the sign-in begins", async change => {
+  const f = fixture();
+  const unsigned = row({ oauthStatus: "disconnected", sealedOAuth: null });
+  f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+  f.mcp.repo.findByServerId.mockResolvedValueOnce(unsigned).mockResolvedValueOnce(unsigned).mockImplementationOnce(async () => {
+    if (change === "removed") { f.rows.delete("main"); return null; }
+    const changed = { ...unsigned, provisionedByPluginId: "other" };
+    f.rows.set("main", changed);
+    return changed;
+  });
+  const externalMcpOAuth = mcpOAuth();
+  await expect(f.run({ externalMcpOAuth }, { emitSurface: f.emitSurface })).rejects.toThrow("Not provisioned: main");
+  expect(externalMcpOAuth.beginConnect).not.toHaveBeenCalled();
+  expect(f.host.waitAtSignInCard).not.toHaveBeenCalled();
 });
