@@ -1,6 +1,7 @@
 /** Public form copy follows the rendered document/form language; field labels remain authored. */
 /** [required, select, too long, invalid, "this field", too long with the field's {max} characters]. */
-import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy, type FormValidationCopy } from "../../../forms/validation-messages.js";
+import type { FormValidationCopy } from "../../../forms/validation-messages.js";
+import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy } from "../../../forms/transport-failure-copy.js";
 
 /** The fallback for any locale without its own row. */
 const ENGLISH_COPY: FormValidationCopy = ["Please enter {label}.", "Please select {label}.", "Please shorten {label}.", "Please check {label}.", "this field", "Please keep {label} to {max} characters or fewer."];

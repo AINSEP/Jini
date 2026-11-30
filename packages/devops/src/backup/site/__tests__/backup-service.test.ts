@@ -15,7 +15,7 @@ import { initialPushProgress, uploadBackupPlan, commitBackupPlan } from "../push
 import type { SiteBackupSources } from "../sources.js";
 import { resolveBackupCredential } from "../backup-service.credentials.js";
 import { findReservedPath, pickSourceControlProviderForApi } from "../../../source-control/registry.js";
-import { SITE_BACKUP_SCOPES } from "../sources.js";
+import { SITE_BACKUP_SCOPES, formatByteSize } from "../sources.js";
 
 function fixture() {
   const commitBackupTree = vi.fn();
@@ -56,7 +56,7 @@ function warnedBackupFixture({ observed = false }: { observed?: boolean }) {
   const readPlannedFile = vi.fn<ReturnType<SiteBackupToolDeps["backupPushUploadPolicy"]>["readPlannedFile"]>(async () => ({ ok: true, bytes: fileBytes }));
   const manifestBytes = Buffer.from("manifest");
   const request = { ...f.deps.request, ...(observed ? { observability: createNoopObservabilityPort({}) } : {}) };
-  const deps: SiteBackupToolDeps = { ...f.deps, request, deps: { ...f.deps.deps, buildAuthorizationHeader: () => "Bearer fixture" }, siteBackupPlanStore: store, backupPushUploadPolicy: () => ({
+  const deps: SiteBackupToolDeps = { ...f.deps, request, formatByteSize, deps: { ...f.deps.deps, buildAuthorizationHeader: () => "Bearer fixture" }, siteBackupPlanStore: store, backupPushUploadPolicy: () => ({
     databasePath: "database/content.db", readPlannedFile, cancelled: f.deps.cancelled,
     buildManifest: () => ({ path: "backup.json", content: manifestBytes }),
   }) };

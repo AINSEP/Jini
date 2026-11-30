@@ -657,7 +657,8 @@ it.each(['auto', 'ask'] as const)('%s delivers the top and its unranked provider
   const note = await f.controller.prepare({ query: 'synthetic' });
   expect(note.split('\n\n').slice(0, 2)).toEqual(['Guidance for synthetic', 'Guidance for design']);
   expect(f.controller.guidanceIds({})).toEqual(['synthetic', 'design']);
-  expect(note).toContain('- other (other):');
+  // Ask consent covers the top match and its provider, not unrelated installed plugins.
+  expect(note.includes('- other (other):')).toBe(mode === 'auto');
   expect(note).not.toContain('Guidance for other');
   expect(f.ask).toHaveBeenCalledTimes(mode === 'ask' ? 1 : 0);
 });

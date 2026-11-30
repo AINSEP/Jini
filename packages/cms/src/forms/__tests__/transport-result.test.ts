@@ -45,5 +45,6 @@ test("transport feedback receives the matched form and escapes localized text li
   const rendered = injectFormSubmissionResultIntoHtml({ html, result: { kind: "too-large", slug: "contact" }, markup,
     feedback: { ...feedback, transportFailure: (input) => { calls.push(input); return 'Réduisez <&> "$& $1 $$" puis réessayez.'; } } });
   assert.deepEqual(calls, [{ html, formHtml: form, failure: "too-large" }]);
-  assert.equal(rendered, html.replace(' hidden></div>', '>Réduisez &lt;&amp;&gt; &quot;$&amp; $1 $$&quot; puis réessayez.</div>'));
+  // A replacement callback keeps the expected dollar sequences literal too.
+  assert.equal(rendered, html.replace(' hidden></div>', () => '>Réduisez &lt;&amp;&gt; &quot;$&amp; $1 $$&quot; puis réessayez.</div>'));
 });
