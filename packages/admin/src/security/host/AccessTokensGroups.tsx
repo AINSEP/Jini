@@ -172,6 +172,7 @@ function ProviderGroup({ bindings, group, controller }: { bindings: AccessTokens
         <span translate="no">{group.info.label}</span>
         <span className="access-tokens-provider-purpose"> · {providerGroupSubtitleKeys({ info: group.info, copy: ACCESS_TOKEN_PROVIDER_COPY }).map(controller.t).join(" · ")}</span>
       </h3>
+      {group.stale ? <p className="field-hint" role="status">{controller.t("Stale inventory. Showing the last successful load.")}</p> : null}
       {group.info.unlisted ? <p className="field-hint">{controller.t("Its plugin is off or missing. You can still remove saved tokens.")}</p> : null}
       {group.rows.map((row) => (
         <TokenRow bindings={bindings} key={row.row.id} state={row} info={group.info} controller={controller} groupRowCount={group.rows.length} t={controller.t} />

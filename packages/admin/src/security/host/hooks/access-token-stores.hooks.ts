@@ -3,11 +3,27 @@ import type { AdminCustomCredentialSummary, AdminPublishCredentialSummary } from
 import type { AdminSourceControlCredentialSummary } from "../../../source-control/api/source-control-api.types.js";
 import type { useAccessTokenQueries } from "./access-token-queries.hooks.js";
 
+interface AccessTokenInventory<T> {
+  status: "pending" | "ok" | "error";
+  rows?: T[];
+  /** Row mutations preserve this flag: only a full successful inventory read clears it. */
+  stale?: boolean;
+}
+
+export function settleAccessTokenInventory<T>({ previous, result }: {
+  previous: AccessTokenInventory<T>; result: PromiseSettledResult<{ credentials: T[] }>;
+}, _optional = {}): AccessTokenInventory<T> {
+  if (result.status === "fulfilled") return { status: "ok", rows: result.value.credentials };
+  // Owner decision 2026-11-30: keep the last successful inventory on refresh failure, labelled
+  // stale alongside the reload error. An unavailable first load must never look like an empty one.
+  return previous.status === "ok" ? { ...previous, stale: true } : { status: "error" };
+}
+
 export function useAccessTokenStores({ queries }: { queries: ReturnType<typeof useAccessTokenQueries> }, _optional = {}) {
   const { publishQuery, sourceControlQuery, customQuery } = queries;
-  const [publishCredentials, setPublishCredentials] = useState<{ status: "pending" | "ok" | "error"; rows?: AdminPublishCredentialSummary[] }>({ status: "pending" });
-  const [sourceControlCredentials, setSourceControlCredentials] = useState<{ status: "pending" | "ok" | "error"; rows?: AdminSourceControlCredentialSummary[] }>({ status: "pending" });
-  const [customCredentials, setCustomCredentials] = useState<{ status: "pending" | "ok" | "error"; rows?: AdminCustomCredentialSummary[] }>({ status: "pending" });
+  const [publishCredentials, setPublishCredentials] = useState<AccessTokenInventory<AdminPublishCredentialSummary>>({ status: "pending" });
+  const [sourceControlCredentials, setSourceControlCredentials] = useState<AccessTokenInventory<AdminSourceControlCredentialSummary>>({ status: "pending" });
+  const [customCredentials, setCustomCredentials] = useState<AccessTokenInventory<AdminCustomCredentialSummary>>({ status: "pending" });
 
   const publishSeededRef = useRef(false);
   useEffect(() => {

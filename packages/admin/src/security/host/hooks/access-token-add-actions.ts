@@ -116,7 +116,7 @@ export async function createCustomCredential({ context }: { context: AccessToken
         connection: buildCustomProviderConnectionInput(fields),
         ...withoutUndefined({ source: { worksFor: fields.worksFor, additionalHosts: buildAdditionalHostsInput({ raw: fields.additionalHosts }) } }),
       });
-      setCustomCredentials((prev) => ({ status: "ok", rows: mergeRaw({ list: prev.rows ?? [], result, isNew: true }) }));
+      setCustomCredentials((prev) => ({ ...prev, status: "ok", rows: mergeRaw({ list: prev.rows ?? [], result, isNew: true }) }));
       resetCustomAddForm({ context });
       return true;
     } catch (err) {

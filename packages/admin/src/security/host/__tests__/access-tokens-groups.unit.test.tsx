@@ -176,6 +176,24 @@ describe("search and category filter", () => {
 });
 
 describe("provider groups", () => {
+  it("labels retained inventory stale beside its rows and keeps the reload error visible", () => {
+    const stale = { ...providerGroup(providerInfo(), [rowState()]), stale: true };
+    const healthy = { ...providerGroup(providerInfo({ providerId: "other", label: "Other host" })), stale: false };
+    const controller = fakeController({ groups: [stale, healthy], loadError: "Couldn't load saved access tokens: hosting offline" });
+    const view = renderTab({ controller });
+    const group = screen.getByText("Host Pages", { selector: "h3 span" }).closest("section")!;
+    expect(within(group).getByRole("status").textContent).toBe("Stale inventory. Showing the last successful load.");
+    expect(within(group).getByDisplayValue("Deploy bot")).toBeInTheDocument();
+    expect(screen.getByText("Couldn't load saved access tokens: hosting offline")).toBeInTheDocument();
+    expect(within(screen.getByText("Other host").closest("section")!).queryByRole("status")).toBeNull();
+    controller.groups = [{ ...stale, stale: false }, healthy];
+    controller.loadError = null;
+    view.rerender(<AccessTokensTab {...view.built} />);
+    expect(screen.queryByText("Stale inventory. Showing the last successful load.")).toBeNull();
+    expect(screen.queryByText("Couldn't load saved access tokens: hosting offline")).toBeNull();
+    expect(screen.getByDisplayValue("Deploy bot")).toBeInTheDocument();
+  });
+
   it("offers Connect on a provider with no saved token, opening its add form", () => {
     const { controller } = renderTab({ controller: fakeController({ groups: [providerGroup(providerInfo())] }) });
     const group = screen.getByText("Host Pages").closest("section")!;

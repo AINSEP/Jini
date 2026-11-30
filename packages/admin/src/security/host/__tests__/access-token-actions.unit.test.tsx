@@ -102,7 +102,8 @@ const requireRow = (hook: Hook, id: string): AccessTokenRow => {
 
 async function loaded(options?: Parameters<typeof setup>[0]) {
   const hook = setup(options);
-  await waitFor(() => expect(rows(hook).map((row) => row.id).sort()).toEqual((options?.custom ?? [customCredential()]).map((c) => c.id).concat("pub-1").sort()));
+  const expected = [...(options?.custom ?? [customCredential()]), ...(options?.publish ?? [publishCredential()]), ...(options?.source ?? [])];
+  await waitFor(() => expect(rows(hook).map((row) => row.id).sort()).toEqual(expected.map((row) => row.id).sort()));
   await waitFor(() => expect(addForm(hook, "source-control", "source")).not.toBeUndefined());
   return hook;
 }
@@ -448,13 +449,13 @@ describe("access-token remove, make-default and custom-key actions", () => {
   });
 });
 
-describe("access-token actions on a store that is not loaded", () => {
+describe("access-token actions during a failed background refresh", () => {
   it.each([
     ["hosting", "publish", HOST, "pub-2"],
     ["source-control", "sourceControl", SOURCE, "src-2"],
-  ] as const)("adds a new %s token as the store's only row when a reload lost the list while the create was in flight", async (_name, store, ref, newId) => {
+  ] as const)("adds a new %s token alongside the retained inventory when a reload fails during creation", async (_name, store, ref, newId) => {
     const onRefresh: { current: (() => void) | null } = { current: null };
-    const hook = await loaded({ onRefresh });
+    const hook = await loaded({ onRefresh, source: [sourceCredential()] });
     const answer = store === "publish" ? publishCredential({ id: newId, label: "Fresh", isDefault: false }) : sourceCredential({ id: newId, label: "Fresh", isDefault: false });
     let release: (value: typeof answer) => void = () => {};
     vi.mocked(hook.port[store].create).mockImplementationOnce((() => new Promise((resolve) => { release = resolve; })) as never);
@@ -464,15 +465,17 @@ describe("access-token actions on a store that is not loaded", () => {
     await act(async () => { onRefresh.current!(); });
     await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: offline|t(unknown error)"));
     await act(async () => { release(answer); await pending; });
-    expect(rows(hook).filter((row) => row.kind === ref.kind).map((row) => row.id)).toEqual([newId]);
+    expect(rows(hook).filter((row) => row.kind === ref.kind).map((row) => row.id)).toEqual([store === "publish" ? "pub-1" : "src-1", newId]);
+    expect(hook.result.current.groups?.find(group => group.info.kind === ref.kind)?.stale).toBe(true);
   });
 
   it.each([
     ["hosting", "publish", HOST, "pub-2"],
     ["source-control", "sourceControl", SOURCE, "src-2"],
-  ] as const)("promotes a %s token from the server's answer even when a reload lost the list mid-flight", async (_name, store, ref, newId) => {
+  ] as const)("promotes a %s token within the retained inventory when a reload fails mid-flight", async (_name, store, ref, newId) => {
     const onRefresh: { current: (() => void) | null } = { current: null };
     const hook = await loaded({ onRefresh });
+    vi.mocked(hook.deps.withPromotedDefault).mockImplementation(promote as never);
     // A created token is not the default (the source-control fake answers isDefault: true by default).
     if (store === "sourceControl") vi.mocked(hook.port.sourceControl.create).mockResolvedValueOnce(sourceCredential({ id: newId, label: "Second", isDefault: false }));
     act(() => hook.result.current.setAddField(ref, { name: "Second", token: "tok-a" }));
@@ -484,21 +487,88 @@ describe("access-token actions on a store that is not loaded", () => {
     // A refresh lands while the promotion is in flight and this store's re-read fails.
     vi.mocked(hook.port[store].list).mockRejectedValue(new Error("offline"));
     await act(async () => { onRefresh.current!(); });
-    await waitFor(() => expect(rows(hook).some((row) => row.kind === ref.kind)).toBe(false));
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: offline|t(unknown error)"));
+    const retained = store === "publish"
+      ? [publishCredential(), publishCredential({ id: newId, label: "Second", isDefault: false, worksFor: ["suggested-for-Second"] })]
+      : [sourceCredential({ id: newId, label: "Second", isDefault: false })];
     await act(async () => { release(answer); await pending; });
-    expect(hook.deps.withPromotedDefault).toHaveBeenCalledWith({ credentials: [], promoted: answer });
+    expect(hook.deps.withPromotedDefault).toHaveBeenCalledWith({ credentials: retained, promoted: answer });
+    expect(rows(hook).filter(row => row.kind === ref.kind).map(row => [row.id, row.isDefault]))
+      .toEqual(store === "publish" ? [["pub-1", false], [newId, true]] : [[newId, true]]);
+    expect(hook.result.current.groups?.find(group => group.info.kind === ref.kind)?.stale).toBe(true);
   });
 });
 
 
 describe("access-token reloads", () => {
-  it("drops the custom rows, keeps the others and names the failure when the custom reload fails", async () => {
+  it("retains stale custom rows, updates healthy stores and names the custom reload failure", async () => {
     const onRefresh: { current: (() => void) | null } = { current: null };
     const hook = await loaded({ onRefresh });
     vi.mocked(hook.port.custom.list).mockRejectedValue(new Error("vault locked"));
+    vi.mocked(hook.port.publish.list).mockResolvedValue({ credentials: [publishCredential({ id: "pub-9" })], executionMode: "hosted-api-only" });
+    vi.mocked(hook.port.sourceControl.list).mockResolvedValue({ credentials: [sourceCredential()] });
     await act(async () => { onRefresh.current!(); });
     await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: vault locked|t(unknown error)"));
-    expect(rows(hook).map((row) => row.id)).toEqual(["pub-1"]);
+    expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-9", "src-1"]);
+    expect(hook.result.current.groups?.map(group => [group.info.kind, group.stale]).sort()).toEqual([
+      ["custom", true], ["publish", false], ["source-control", false],
+    ]);
+  });
+
+  it("retains stale publish and source-control inventories while accepting new custom rows and recovers on success", async () => {
+    const onRefresh: { current: (() => void) | null } = { current: null };
+    const hook = await loaded({ onRefresh, source: [sourceCredential()] });
+    vi.mocked(hook.port.publish.list).mockRejectedValue(new Error("hosting offline"));
+    vi.mocked(hook.port.sourceControl.list).mockRejectedValue(new Error("source offline"));
+    vi.mocked(hook.port.custom.list).mockResolvedValue({ credentials: [customCredential({ id: "cus-2" })] });
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: hosting offline|t(unknown error)"));
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-2", "pub-1", "src-1"]);
+    expect(hook.result.current.totalCount).toBe(3);
+    expect(hook.result.current.matchCount).toBe(3);
+    expect(hook.result.current.groups?.map(group => [group.info.kind, group.stale]).sort()).toEqual([
+      ["custom", false], ["publish", true], ["source-control", true],
+    ]);
+    // Repeated failures must retain the same successful snapshot, including while filtering.
+    act(() => hook.result.current.setQuery("Main host"));
+    await act(async () => { onRefresh.current!(); });
+    expect(rows(hook).map(row => row.id)).toEqual(["pub-1"]);
+    expect(hook.result.current.totalCount).toBe(3);
+    expect(hook.result.current.matchCount).toBe(1);
+    act(() => { hook.result.current.setQuery(""); hook.result.current.setCategory("hosting"); });
+    expect(rows(hook).map(row => row.id)).toEqual(["pub-1"]);
+    act(() => hook.result.current.setCategory("all"));
+    vi.mocked(hook.port.publish.list).mockResolvedValue({ credentials: [publishCredential({ id: "pub-2" })], executionMode: "hosted-api-only" });
+    vi.mocked(hook.port.sourceControl.list).mockResolvedValue({ credentials: [] });
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(hook.result.current.loadError).toBeNull());
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-2", "pub-2"]);
+    expect(hook.result.current.groups?.map(group => group.stale)).toEqual([false, false, false]);
+  });
+
+  it("marks a previously empty successful hosting inventory stale instead of making it unavailable", async () => {
+    const onRefresh: { current: (() => void) | null } = { current: null };
+    const hook = await loaded({ onRefresh, publish: [] });
+    vi.mocked(hook.port.publish.list).mockRejectedValue(new Error("hosting offline"));
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: hosting offline|t(unknown error)"));
+    expect(hook.result.current.groups?.find(group => group.info.kind === "publish")).toMatchObject({ stale: true, rows: [] });
+  });
+
+  it.each(["publish", "custom"] as const)("keeps an initially unavailable %s inventory unavailable on another failure, then recovers", async store => {
+    const onRefresh: { current: (() => void) | null } = { current: null };
+    const hook = setup({ onRefresh, failingList: store });
+    await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(unknown error)`));
+    await act(async () => { onRefresh.current!(); });
+    expect(rows(hook).map(row => row.id)).toEqual(store === "publish" ? ["cus-1"] : ["pub-1"]);
+    expect(hook.result.current.groups?.some(group => group.info.kind === store)).toBe(false);
+    expect(hook.result.current.groups?.map(group => group.stale)).toEqual([false, false]);
+    if (store === "publish") vi.mocked(hook.port.publish.list).mockResolvedValue({ credentials: [publishCredential()], executionMode: "hosted-api-only" });
+    else vi.mocked(hook.port.custom.list).mockResolvedValue({ credentials: [customCredential()] });
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(hook.result.current.loadError).toBeNull());
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1"]);
+    expect(hook.result.current.groups?.map(group => group.stale)).toEqual([false, false, false]);
   });
 
   it("ignores an older reload that settles after a newer one", async () => {
@@ -513,6 +583,23 @@ describe("access-token reloads", () => {
     await act(async () => { failOlder(new Error("stale failure")); });
     expect(hook.result.current.loadError).toBeNull();
     expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-9"]);
+    expect(hook.result.current.groups?.map(group => group.stale)).toEqual([false, false, false]);
+  });
+
+  it("does not let an older success replace the retained rows or clear a newer stale notice", async () => {
+    const onRefresh: { current: (() => void) | null } = { current: null };
+    const hook = await loaded({ onRefresh });
+    type Snapshot = Awaited<ReturnType<AccessTokensArgs["port"]["publish"]["list"]>>;
+    let releaseOlder: (value: Snapshot) => void = () => {};
+    vi.mocked(hook.port.publish.list).mockImplementationOnce(() => new Promise(resolve => { releaseOlder = resolve; }));
+    await act(async () => { onRefresh.current!(); });
+    vi.mocked(hook.port.publish.list).mockRejectedValueOnce(new Error("newer failure"));
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: newer failure|t(unknown error)"));
+    await act(async () => { releaseOlder({ credentials: [publishCredential({ id: "pub-old" })], executionMode: "hosted-api-only" }); });
+    expect(rows(hook).map(row => row.id).sort()).toEqual(["cus-1", "pub-1"]);
+    expect(hook.result.current.groups?.find(group => group.info.kind === "publish")?.stale).toBe(true);
+    expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: newer failure|t(unknown error)");
   });
 });
 
@@ -679,7 +766,7 @@ describe("access-token custom saves on an inventory that is not loaded", () => {
     expect(rows(hook).filter((row) => row.kind === "custom").map((row) => row.id)).toEqual(["cus-2"]);
   });
 
-  it("does not resurrect a replaced custom credential when a reload lost the inventory while the replace was in flight", async () => {
+  it("updates a retained custom credential and keeps its stale marker when a reload fails during replacement", async () => {
     const onRefresh: { current: (() => void) | null } = { current: null };
     const hook = await loaded({ onRefresh });
     const answer = customCredential({ id: "cus-1", label: "Example API v2" });
@@ -692,7 +779,9 @@ describe("access-token custom saves on an inventory that is not loaded", () => {
     await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: vault locked|t(unknown error)"));
     await act(async () => { release(answer); await pending; });
     expect(hook.port.custom.update).toHaveBeenCalledWith({ id: "cus-1", input: { label: "Example API v2", connection: { token: "tok-a" } } });
-    expect(rows(hook).map((row) => row.id)).toEqual(["pub-1"]);
+    expect(rows(hook).map((row) => row.id).sort()).toEqual(["cus-1", "pub-1"]);
+    expect(requireRow(hook, "cus-1").name).toBe("Example API v2");
+    expect(hook.result.current.groups?.find(group => group.info.kind === "custom")?.stale).toBe(true);
   });
 });
 

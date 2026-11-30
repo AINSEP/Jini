@@ -132,6 +132,8 @@ export interface AccessTokenAddFormState extends AccessTokenFormFields {
 
 export interface AccessTokenProviderGroupState {
   readonly info: AccessTokenProviderInfo;
+  /** Last successful inventory retained after a failed refresh; absent or false means fresh. */
+  readonly stale?: boolean;
   /** Already filtered against the active search query — see this file's header. */
   readonly rows: readonly AccessTokenExistingRowState[];
   readonly addForm: AccessTokenAddFormState;
