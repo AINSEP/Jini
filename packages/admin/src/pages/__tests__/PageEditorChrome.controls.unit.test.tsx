@@ -83,7 +83,10 @@ test("draft actions dispatch only the selected control and expose translated sta
   expect(view.getByRole("button", { name: "translated:Save" })).toHaveClass("btn-secondary");
   fireEvent.change(view.getByRole("combobox", { name: "translated:Status" }), { target: { value: "published" } });
   expect(props.setStatus).toHaveBeenCalledExactlyOnceWith("published");
-  expect(view.getAllByRole<HTMLOptionElement>("option").map(option => [option.value, option.textContent])).toEqual([
+  expect(view.getAllByRole("option").map(option => {
+    if (!(option instanceof HTMLOptionElement)) throw new Error("Expected a native option element");
+    return [option.value, option.textContent];
+  })).toEqual([
     ["draft", "translated:Draft"], ["published", "translated:Published"],
   ]);
   fireEvent.click(view.getByRole("button", { name: "translated:Publish" }));

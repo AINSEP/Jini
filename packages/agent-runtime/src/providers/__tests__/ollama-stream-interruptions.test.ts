@@ -27,11 +27,11 @@ function createTransport({ responses }: { responses: readonly ResponsePlan[] }) 
     state.requests.push(init.body);
     state.signals.push(init.signal);
     return { ok: true, status: 200, text: async () => '', body: {
-      async *[Symbol.asyncIterator]() {
+      async *[Symbol.asyncIterator](): AsyncGenerator<Uint8Array> {
         try {
           for (const chunk of plan.chunks) {
             state.chunksRead += 1;
-            yield chunk;
+            yield typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk;
           }
           if (plan.failure) {
             state.failuresRead += 1;
