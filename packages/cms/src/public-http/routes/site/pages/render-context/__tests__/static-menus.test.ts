@@ -87,3 +87,9 @@ test.each([
   expect(f.urlForCalls).toEqual([{ target: routeTarget }]);
   expect(resolved).toEqual({ primary: [{ label: "Reference", href: { path: "/resolved", available: true }, currentPath: "/now" }] });
 });
+
+test("keeps empty HTML menus and marks unresolved tree targets unavailable", async () => {
+  const f = fixture({ menus: [{ id: "h", slug: "html", doc: { mode: "html" } }, stored("t", "tree", "Unpublished")] });
+  const collaborators: StaticMenuCollaborators = { ...f.collaborators, urlFor: async () => null };
+  expect(await resolveStaticMenusForIds({ deps: f.deps, menuIds: ["html", "tree"], currentPath: "/now", collaborators })).toEqual({ html: { html: "" }, tree: [{ label: "Unpublished", href: null, currentPath: "/now" }] });
+});

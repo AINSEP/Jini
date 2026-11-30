@@ -77,3 +77,31 @@ it('renders the second visible page with both navigation links and only that pag
   expect(result?.page?.nav).toBe('<nav class="jini-pagination" aria-label="Pagination"><a class="jini-pagination-prev" rel="prev" href="/news">Newer posts</a> <span class="jini-pagination-status">Page 2 of 3</span> <a class="jini-pagination-next" rel="next" href="/news/page/3">Older posts</a></nav>');
   expect(media).toHaveBeenCalledExactlyOnceWith({ post: undefined }, { listed: [posts[2]] });
 });
+
+
+it('resolves the first numbered page by default and keeps JSON author fields without inventing excerpts', async () => {
+  const post: PublicPostRecord = { id: 'one', workspaceId: 'w', title: 'One', slug: 'one', bodyJson: {},
+    kind: 'post', bodyFormat: 'html', bodyHtml: '', status: 'published', updatedAt: '2026-01-02T00:00:00Z', version: 1,
+    author: 'Ada', showAuthor: true };
+  const listingBatch = { pagePath: '/news', key: 7, after: 0, format: 'json' as const };
+  const req = {};
+  const listingState = createListingRequestState({});
+  listingState.recordListingBatchRequest({ req, listingBatch });
+  const deps: Parameters<typeof resolvePostPreviewsForRender>[0]['deps'] = {
+    workspaceId: 'w', listingPage: undefined, listingBatch, deriveExcerpt: () => undefined,
+    listPublishedPostPreviews: async ({ offset, limit }) => ({ posts: [post].slice(offset, offset + limit) }),
+    decidePostMemberAccess: () => ({ allowed: true }), postPreviewsBatchSize: () => 1,
+    isPagedPostPreviewsMarker: marker => marker.config.paged === true,
+    resolveMediaAssetMetadataForRender: async () => new Map(), resolveMediaTransformVersionsForRender: async () => new Map(),
+    siteTimeZoneDep: () => ({}), postPublicPath: ({ slug }) => '/' + slug, featuredImageView,
+    resolveAssignedTermsForRender: async () => [], listingState,
+  };
+  expect(await resolvePostPreviewsForRender({ deps, pageHtml: '<p>No listing</p>', pagePath: '/news' })).toBeUndefined();
+  const pageHtml = `<div data-embed-config='{"type":"post-previews","paged":true}'></div><div data-jini-listing="7" data-embed-config='{"type":"post-previews"}'></div>`;
+  const result = await resolvePostPreviewsForRender({ deps, pageHtml, pagePath: '/news' });
+  const item = { title: 'One', href: '/one', dateIso: '2026-01-02T00:00:00Z', dateLabel: 'Jan 2, 2026', featuredImage: null };
+  expect(result).toEqual({ previews: [], batches: new Map([[7, { items: [item] }]]), page: { items: [item], nav: '' } });
+  const json = listingState.listingBatchBody({ req, html: '' });
+  expect(json?.format).toBe('json');
+  expect(JSON.parse(json!.body)).toEqual({ items: [{ title: 'One', href: '/one', date: '2026-01-02T00:00:00Z', dateLabel: 'Jan 2, 2026', cover: null, terms: [], author: 'Ada' }], nextCursor: null });
+});

@@ -1,7 +1,7 @@
 import { PublishContentPeerTransportError } from "../peer-transport-error.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 import {
   createPeerTransport,
@@ -421,4 +421,60 @@ test("refuses a well-shaped peer export using an unsupported artifact version", 
   await assert.rejects(pullBundleFromPeer(deps), { code: "PEER_RESPONSE_INVALID",
     message: "the peer exported artifact format version 8, but this instance supports 1" });
   assert.deepEqual(deps.calls.map(({ method, url }) => [method, url]), [["GET", peerWireBase + "/export"]]);
+});
+
+test("preserves an existing transport error and forwards the caller's abort signal", async () => {
+  const original = new PublishContentPeerTransportError({ code: "PEER_RESPONSE_INVALID", message: "safe refusal", redact: host.redact });
+  const httpClient: PeerHttpClient = { send: async () => { throw original; } };
+  await assert.rejects(callPeer({ deps: { httpClient, credential }, request: { method: "GET", path: "/route" } }), error => error === original);
+  const controller = new AbortController();
+  const deps = client({ reply: () => response({ bodyText: '{"ok":true}' }) });
+  assert.deepEqual(await callPeer({ deps, request: { method: "GET", path: "/route", signal: controller.signal } }), { ok: true });
+  assert.equal(deps.calls[0]?.signal, controller.signal);
+});
+
+test.each([
+  { body: { runId: "run", ok: false }, records: 0 },
+  { body: { ok: true }, records: 0 },
+  { body: { runId: "run", report: { refused: true } }, records: 0 },
+  { body: { runId: "run", report: null }, records: 1 },
+  { body: { runId: "run", report: {} }, records: 1 },
+  { body: { runId: "run", report: { refused: false } }, records: 1 },
+])("records only completed non-refused remote applies: $body", async ({ body, records }) => {
+  const deps = client({ reply: () => response({ bodyText: JSON.stringify(body) }) });
+  const recordSuccess = vi.fn(async () => {});
+  assert.deepEqual(await executePeerImport({ deps: { ...deps, publishHistory: { workspaceId: "local", clock: { nowMs: () => 0 }, store: { recordSuccess }, triggeredBy: "agent_tool" } }, required: { bundleId: "b", confirmationToken: "confirmed", overwriteEntityKeys: [] } }), body);
+  assert.equal(recordSuccess.mock.calls.length, records);
+  if (records === 1) assert.deepEqual(recordSuccess.mock.calls, [[{ workspaceId: "local", entry: {
+    kind: "example-peer", target: "peer", projectName: "", url: "https://live.example", configFields: { label: "Live" }, reachable: true, status: "applied", publishedAt: "1970-01-01T00:00:00.000Z", triggeredBy: "agent_tool",
+  } }]]);
+});
+
+test("does not turn a completed remote apply into a retry when destination history fails", async () => {
+  const deps = client({ reply: () => response({ bodyText: '{"runId":"completed","changeSetIds":["cs"]}' }) });
+  const recordSuccess = vi.fn(async () => { throw new Error("history database unavailable"); });
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    assert.deepEqual(await executePeerImport({ deps: { ...deps, publishHistory: { workspaceId: "local", clock: { nowMs: () => 0 }, store: { recordSuccess } } }, required: { bundleId: "b", confirmationToken: "confirmed" } }), { runId: "completed", changeSetIds: ["cs"] });
+    assert.equal(deps.calls.length, 1);
+    assert.equal(recordSuccess.mock.calls.length, 1);
+    assert.equal(warn.mock.calls.length, 1);
+    assert.equal(warn.mock.calls[0]?.[0], "[publish-content] destination history write failed after remote apply");
+  } finally { warn.mockRestore(); }
+});
+
+test.each([
+  { code: "INSUFFICIENT_STORAGE" }, { code: "INSUFFICIENT_STORAGE", error: 7 },
+  { code: "INSUFFICIENT_STORAGE", error: "secret arbitrary prose" },
+  { errorId: 7 }, { errorId: "secret arbitrary prose" }, null,
+])("rejects untrusted diagnostic fields in %j", async body => {
+  const deps = client({ reply: () => response({ status: 500, bodyText: JSON.stringify(body) }) });
+  await assert.rejects(callPeer({ deps, request: { method: "GET", path: "/route" } }), {
+    code: "PEER_REJECTED", peerStatus: 500, message: "the peer refused GET /route with HTTP 500",
+  });
+});
+
+test("uses the configured peer label when a valid export omits its source label", async () => {
+  const deps = client({ reply: () => response({ bodyText: '{"artifactFormatVersion":1,"hashVersion":1,"entities":[],"blobManifest":["one",7,"two"]}' }) });
+  assert.deepEqual(await pullBundleFromPeer(deps), { artifactFormatVersion: 1, hashVersion: 1, sourceLabel: "Live", entities: [], blobManifest: ["one", "two"], skipped: [] });
 });

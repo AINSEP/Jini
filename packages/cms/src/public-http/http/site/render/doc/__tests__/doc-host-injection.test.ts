@@ -160,3 +160,51 @@ it("unknown node names that collide with Object prototype keys still preserve th
     { type: "constructor", content: [{ type: "paragraph", content: [{ type: "text", text: "Preserved" }] }] },
   ] } })).toBe("<p>Preserved</p>");
 });
+
+it("rejects invalid mention slugs independently and retains escaped valid mentions", () => {
+  for (const attrs of [{ id: "", label: "Title" }, { id: "a".repeat(301), label: "Title" }, { id: "/evil.example", label: "Title" }, { id: "valid", label: "" }, { id: 42, label: "Title" }, { id: "valid", label: false }]) {
+    expect(render({ node: { type: "mention", attrs } })).toBe("");
+  }
+  expect(render({ node: { type: "mention" } })).toBe("");
+  expect(render({ node: { type: "mention", attrs: { id: "valid-post", label: "A <story>" } } })).toBe('<a class="host-mention" href="/valid-post">@A &lt;story&gt;</a>');
+});
+
+it("handles absent structural attributes and malformed node content without inventing text", () => {
+  expect(render({ node: { type: "text", text: 42, marks: {} } })).toBe("");
+  expect(render({ node: { type: "taskItem" } })).toBe('<li data-type="taskItem"><label><input type="checkbox" disabled/><span></span></label><div></div></li>');
+  expect(render({ node: { type: "tableHeader" } })).toBe("<th></th>");
+  expect(render({ node: { type: "codeBlock" } })).toBe("<pre><code></code></pre>");
+  expect(render({ node: { type: 42, content: [{ type: "text", text: "Kept" }] } })).toBe("Kept");
+  expect(render({ node: { type: "widgetEmbed" } })).toBe("<widget/>");
+  const base = stubHost();
+  const host: DocNodeHost = { ...base, attributes: { ...base.attributes, resolveEmbedHtmlAttributes: () => ({ title: "Hint" }) } };
+  expect(render({ node: { type: "widgetEmbed", attrs: { htmlAttributes: 'title="Hint"' } }, host })).toBe('<div class="host-embed" title="Hint"><widget/></div>');
+});
+
+it("normalizes legacy image dimensions and unresolved media without leaking editor URLs", () => {
+  expect(render({ node: { type: "image", attrs: { src: "ok.png", width: 320, height: "240", title: false, alt: 7 } } })).toBe('<img src="https://stub.example/ok.png" alt="" width="320" height="240" loading="lazy" />');
+  const placeholder = '<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Image</span></figure>';
+  expect(render({ node: { type: "image" } })).toBe(placeholder);
+  expect(render({ node: { type: "image", attrs: { assetId: "a7", src: "ok.png" } } })).toBe(placeholder);
+  expect(render({ node: { type: "media" } })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Media</span></figure>');
+  expect(render({ node: { type: "media", attrs: { assetId: "a7", alt: "Missing <media>" } } })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Missing &lt;media&gt;</span></figure>');
+  const mediaAssetMetadata = new Map([["a7", { width: null, height: null, slug: null, contentType: null, cssClass: null, htmlAttributes: null }]]);
+  expect(render({ node: { type: "media", attrs: { assetId: "a7", transformName: "public" } } }, { mediaAssetMetadata, mediaTransformVersions: VERSIONS })).toBe('<stub-img src="/stub-path/key(a7,-)/transform" alt="" class=""/>');
+});
+
+it.each([undefined, -1, 0, 0.5, 1000000, "5"])("omits an invalid YouTube start offset %s", (start) => {
+  expect(render({ node: { type: "youtube", attrs: { src: "yt", ...(start === undefined ? {} : { start }) } } })).toContain('src="https://www.youtube-nocookie.com/embed/ABC123"');
+});
+
+it.each([119, 120, 121])("keeps mention slugs bounded at length %s", length => {
+  const id = "a".repeat(length);
+  expect(render({ node: { type: "mention", attrs: { id, label: "Title" } } })).toBe(length <= 120 ? `<a class="host-mention" href="/${id}">@Title</a>` : "");
+});
+
+it("accepts the largest supported whole-second YouTube start offset", () => {
+  expect(render({ node: { type: "youtube", attrs: { src: "yt", start: 999999 } } })).toContain('src="https://www.youtube-nocookie.com/embed/ABC123?start=999999"');
+});
+
+it("ignores non-node values inside a document without hiding adjacent valid text", () => {
+  expect(render({ node: { type: "doc", content: [null, 7, [], { type: "paragraph", content: [{ type: "text", text: "Kept" }] }, false] } })).toBe("<p>Kept</p>");
+});

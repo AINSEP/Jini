@@ -70,3 +70,26 @@ it("renders the appropriate title and body slots and escapes unknown slot names"
   expect(renderHtmlPageBody.mock.calls).toEqual([[{ html: "<p>Unresolved body</p>", resolved: undefined }]]);
   expect(slot("missing<&", ctx)).toBe("<!-- unknown slot: missing&lt;&amp; -->");
 });
+
+
+it("normalizes absent block selectors and malformed child collections", () => {
+  const ctx: SiteRenderContext = {
+    siteTitle: "Atlas", route: "post", posts: [], products: [], themeName: null, widgetRegions: {},
+    widgetInlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(), assignedTerms: [],
+  };
+  const componentFor = vi.fn<BlockRenderPorts["componentFor"]>(({ id }) => id === "notice" ? ({ props }) => JSON.stringify(props) : undefined);
+  const renderWidgetRegion = vi.fn<BlockRenderPorts["renderWidgetRegion"]>(() => "<empty-region/>");
+  const renderDocNode = vi.fn<BlockRenderPorts["renderDocNode"]>(() => "<doc/>");
+  const ports: BlockRenderPorts = { componentFor, renderWidgetRegion, renderDocNode, entryList: () => "", renderHtmlPageBody: () => "" };
+  expect(renderBlockSeam({ ctx, props: { component: 7 }, ports })).toBe("<!-- unknown component:  -->");
+  expect(renderBlock({ node: { type: "component", id: 7 }, ctx, ports })).toBe("<!-- unknown component:  -->");
+  expect(renderBlock({ node: { type: "component", id: "notice", props: null }, ctx, ports })).toBe("{}");
+  expect(componentFor.mock.calls).toEqual([[{ id: "" }], [{ id: "" }], [{ id: "notice" }]]);
+  expect(renderBlock({ node: { type: "slot", name: false }, ctx, ports })).toBe("<!-- unknown slot:  -->");
+  expect(renderBlock({ node: { type: "slot", name: "title" }, ctx, ports })).toBe('<h1 class="slot-title">Atlas</h1>');
+  expect(renderBlock({ node: { type: "region", key: null }, ctx, ports })).toBe("<empty-region/>");
+  expect(renderWidgetRegion.mock.calls).toEqual([[{ ctx, regionKey: "" }]]);
+  expect(renderBlock({ node: { type: "doc", content: {} }, ctx, ports })).toBe("");
+  expect(renderBlock({ node: { type: 7 }, ctx, ports })).toBe("<doc/>");
+  expect(renderDocNode.mock.calls).toEqual([[{ node: { type: 7 } }, { inlineResolved: ctx.widgetInlineResolved, mediaTransformVersions: ctx.mediaTransformVersions, mediaAssetMetadata: ctx.mediaAssetMetadata }]]);
+});

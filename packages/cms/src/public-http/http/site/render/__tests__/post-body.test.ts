@@ -47,3 +47,26 @@ it("renders a document entry with the site's calendar day, public byline, and re
   const { post: _post, ...withoutPost } = ctx;
   expect(entryContent({ ctx: withoutPost, renderers, bylinePrefix: "Written by & " })).toBe("");
 });
+
+it("projects the cover out of a post body only when its asset resolves", () => {
+  const cover = { type: "image", attrs: { assetId: "cover", transformName: "public" } };
+  const paragraph = { type: "paragraph", content: [{ type: "text", text: "Body" }] };
+  const post: PostRecord = { id: "p", workspaceId: "w", title: "Post", slug: "post", kind: "post", bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc", content: [cover, paragraph] }, status: "published", updatedAt: "", author: "Ada", showAuthor: true, version: 1 };
+  const ctx: SiteRenderContext = { siteTitle: "Atlas", route: "post", post, posts: [], products: [], themeName: null, widgetRegions: {}, widgetInlineResolved: new Map(), mediaTransformVersions: new Map([["public", 1]]), mediaAssetMetadata: new Map([["cover", { width: 40, height: 30, slug: null, contentType: "image/jpeg", cssClass: null, htmlAttributes: null }]]), assignedTerms: [] };
+  const renderDocNode = vi.fn<BodyRenderPorts["renderDocNode"]>(() => "<p>Rendered</p>");
+  const renderHtmlPageBody = vi.fn<BodyRenderPorts["renderHtmlPageBody"]>(({ html }) => html);
+  const renderers = { renderDocNode, renderHtmlPageBody };
+  expect(entryContent({ ctx, renderers, bylinePrefix: "By " })).toContain('<p class="entry-meta"><span class="post-author">By Ada</span></p>');
+  expect(renderDocNode.mock.calls[0]?.[0]).toEqual({ node: { type: "doc", content: [paragraph] } });
+  renderPostBody({ ctx: { ...ctx, mediaAssetMetadata: new Map() }, post, renderers });
+  expect(renderDocNode.mock.calls[1]?.[0]).toEqual({ node: { type: "doc", content: [cover, paragraph] } });
+  expect(renderPostBody({ ctx, post: { ...post, bodyFormat: "html", bodyHtml: null }, renderers })).toBe("");
+  expect(renderHtmlPageBody.mock.calls).toEqual([[{ html: "", resolved: undefined }]]);
+  expect(post.bodyJson).toEqual({ type: "doc", content: [cover, paragraph] });
+});
+
+it("omits a private author from the entry header while retaining its date and body", () => {
+  const post: PostRecord = { id: "p", workspaceId: "w", title: "Post", slug: "post", kind: "page", bodyFormat: "html", bodyHtml: "<p>Body</p>", bodyJson: {}, status: "published", updatedAt: "2026-01-02T00:00:00Z", author: "Private author", showAuthor: false, version: 1 };
+  const ctx: SiteRenderContext = { siteTitle: "Atlas", route: "post", post, posts: [], products: [], themeName: null, widgetRegions: {}, widgetInlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(), assignedTerms: [], timeZone: "UTC" };
+  expect(entryContent({ ctx, bylinePrefix: "By ", renderers: { renderHtmlPageBody: ({ html }) => html, renderDocNode: () => { throw new Error("unexpected document"); } } })).toBe('<div class="wrap"><a class="back" href="/">← Atlas</a><article class="entry"><h1 class="entry-title">Post</h1><p class="entry-meta">2026-01-02</p><div class="prose"><p>Body</p></div></article></div>');
+});

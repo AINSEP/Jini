@@ -62,3 +62,18 @@ it('returns authored static scripts without inventing any for a theme without sc
   expect(staticThemeScripts({ theme: { manifest: { scripts } } })).toEqual([{ src: '/assets/pricing.js' }]);
   expect(staticThemeScripts({ theme: { manifest: {} } })).toEqual([]);
 });
+
+
+it('forwards resolved preview data and author presentation to the final static renderer', async () => {
+  const postPreviews = { previews: [], batches: new Map(), page: { items: [], nav: '<nav>Page 1</nav>' } };
+  const postAuthor = { id: 'p', slug: 'post', author: 'Ada', showAuthor: true };
+  const featuredImage = { url: '/m/cover/public.v1/image.jpg', alt: 'Cover', width: 80, height: 60 };
+  const renderStaticPage = vi.fn<Parameters<typeof finishStaticTierDocument>[0]['deps']['renderStaticPage']>(() => '<p>Final</p>');
+  expect(await finishStaticTierDocument({ input: { pageId: 'post', html: 'source', currentPath: '/post', staticMenus: {}, postPreviewsAccess: {}, postAuthor, featuredImage }, deps: {
+    DEFAULT_THEME_SLOTS, expandPartials: ({ html }) => html, resolveHtmlPageEmbeds: async () => undefined,
+    renderHtmlPageBody: ({ html }, options) => { expect(options).toEqual({ postAuthor }); return html; },
+    resolveStaticMenusForRender: async () => ({}), resolvePostPreviewsForRender: async () => postPreviews,
+    resolveCollectionListsForRender: async () => new Map(), renderStaticPage, staticThemeScripts: () => [], documentAssets: undefined,
+  } })).toBe('<p>Final</p>');
+  expect(renderStaticPage.mock.calls).toEqual([[{ pageId: 'post', htmlOverride: 'source', menus: {}, postPreviews: [], postPreviewBatches: new Map(), postPreviewsPage: { items: [], nav: '<nav>Page 1</nav>' }, collectionLists: new Map(), featuredImage, postAuthor }]]);
+});

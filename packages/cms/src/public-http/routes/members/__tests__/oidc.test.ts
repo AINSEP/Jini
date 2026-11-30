@@ -245,3 +245,11 @@ it("OIDC limiter replies with JSON and the decided cookies even without custom l
   expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
   expect(await response.json()).toEqual({ code: "LIMIT" });
 });
+
+it("refuses to use callback credentials before per-request binding", () => {
+  const { deps } = callbackHarness(async () => ({ kind: "signed_in", sessionCookie: () => "member=session", announce: () => {} }));
+  const binding = bindMemberOidcCallbackRoute({ deps, requestDeps: () => deps, writeHeaders: () => {}, observe: () => {}, check: () => true });
+  expect(() => binding.deps.callbackUrl()).toThrowError(new Error("bound per request by requestDeps"));
+  expect(() => binding.deps.complete()).toThrowError(new Error("bound per request by requestDeps"));
+  expect(() => binding.deps.onFailed()).toThrowError(new Error("bound per request by requestDeps"));
+});

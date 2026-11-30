@@ -41,3 +41,21 @@ it("links product listings by slug and shows the host-formatted price on the mat
     [{ money: { minorUnits: 2375, currency: "EUR" } }], [{ money: { minorUnits: 2375, currency: "EUR" } }],
   ]);
 });
+
+it("renders cover images on a final listing batch and leaves exhausted listings unpaginated", () => {
+  const post: PostRecord = { id: "p", workspaceId: "ws", title: "Ridge", slug: "ridge", kind: "post", bodyFormat: "doc", bodyHtml: null, bodyJson: {}, status: "published", updatedAt: "2026-01-02T00:00:00Z", featuredMediaId: "cover", version: 1 };
+  const ctx: SiteRenderContext = { siteTitle: "Atlas", route: "home", posts: [post], products: [], themeName: null,
+    widgetRegions: {}, widgetInlineResolved: new Map(), assignedTerms: [], timeZone: "UTC",
+    mediaTransformVersions: new Map([["public", 7]]), mediaAssetMetadata: new Map([["cover", { slug: "ridge-view", width: 720, height: 480, contentType: "image/png", cssClass: null, htmlAttributes: null }]]),
+    listing: { pagePath: "/news", after: 0 } };
+  const renderCoverImageTag = vi.fn<Parameters<typeof entryList>[0]["renderCoverImageTag"]>(() => '<img alt="Ridge">');
+  const html = entryList({ ctx, props: { layout: 'cards"wide' }, renderCoverImageTag, emptyPostsText: "No stories" });
+  expect(html).toContain('class="entry-list entry-list--cards&quot;wide"');
+  expect(html).toContain('<img alt="Ridge"><span class="entry-index">№ 01</span>');
+  expect(html).toContain('data-jini-listing="1"');
+  expect(html).not.toContain("data-jini-more-href");
+  expect(renderCoverImageTag.mock.calls).toEqual([[{ image: { url: "/m/ridge-view/public.v7/image.jpg", alt: "Ridge", width: 720, height: 480 } }, { loading: "lazy" }]]);
+  expect(entryList({ ctx: { ...ctx, listing: { pagePath: "/news", after: 1 } }, props: {}, renderCoverImageTag, emptyPostsText: "No stories" })).toBe('<section class="entry-list entry-list--index"><div class="wrap"><ol class="entries"><li class="entry entry--empty"><p>No stories</p></li></ol></div></section>');
+  const product = { id: "legacy-id", slug: "", title: "Legacy", price: 125 };
+  expect(productEntryList({ ctx: { ...ctx, products: [product] }, formatMoney: () => "$1.25", emptyProductsText: "None" })).toContain('href="/products/legacy-id"');
+});

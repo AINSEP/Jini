@@ -109,3 +109,67 @@ it("dispatches scoped admin, member and public requests through activation, auth
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 });
+
+it("redacts activation and handler failures and leaves an already-started response to the host error writer", async () => {
+  const app = express();
+  const activationError = new Error("activation repository offline");
+  const handlerError = new Error("private handler detail");
+  const startedError = new Error("parser failed after response started");
+  const reportError = vi.fn();
+  const snapshot: PluginContributionsSnapshot = { pluginId: "catalog", sdk: {} as PluginContributionsSnapshot["sdk"], tools: [], widgets: [], routes: [
+    { method: "GET", path: "/failed", access: "public", handler: () => { throw handlerError; } },
+    { method: "GET", path: "/started", access: "public", handler: () => { throw new Error("handler must not run after parser failure"); } },
+  ] };
+  let activationFails = true;
+  registerPluginContributionRoutes({ app, deps: { workspaceId: "site", pluginActivationRepo: { getActivation: async () => {
+    if (activationFails) throw activationError;
+    return { enabled: true };
+  } }, pluginContributions: { list: () => [snapshot] } }, auth: { admin: (_req, _res, next) => next(), member: (_req, _res, next) => next() },
+    kit: { Router: express.Router, onError: reportError, respondToOversizedBody: (error, _req, _res, next) => next(error),
+      parsers: [(req, res, next) => {
+        if (req.path.endsWith("/started")) { res.write("prefix:"); next(startedError); }
+        else next();
+      }] },
+  });
+  const forwarded: unknown[] = [];
+  app.use(((error: unknown, _req: Request, res: Response, _next: express.NextFunction) => {
+    forwarded.push(error); res.end("host completed");
+  }) satisfies express.ErrorRequestHandler);
+  const server = createServer(app);
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  try {
+    const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/p/catalog`;
+    const denied = await fetch(origin + "/failed");
+    expect([denied.status, await denied.json()]).toEqual([500, { code: "PLUGIN_ROUTE_FAILED" }]);
+    expect(reportError).not.toHaveBeenCalled();
+    activationFails = false;
+    const failed = await fetch(origin + "/failed");
+    expect([failed.status, await failed.json()]).toEqual([500, { code: "PLUGIN_ROUTE_FAILED" }]);
+    expect(reportError.mock.calls).toEqual([[{ pluginId: "catalog", error: handlerError }, {}]]);
+    const started = await fetch(origin + "/started");
+    expect([started.status, await started.text()]).toEqual([200, "prefix:host completed"]);
+    expect(forwarded).toEqual([startedError]);
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});
+
+it("answers not found when no plugin contribution source was installed", async () => {
+  const app = express();
+  const getActivation = vi.fn(async () => ({ enabled: true }));
+  registerPluginContributionRoutes({ app, deps: { workspaceId: "site", pluginActivationRepo: { getActivation } },
+    auth: { admin: (_req, _res, next) => next(), member: (_req, _res, next) => next() },
+    kit: { Router: express.Router, parsers: [], onError: vi.fn(), respondToOversizedBody: (error, _req, _res, next) => next(error) },
+  });
+  const server = createServer(app);
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  try {
+    const reply = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/p/catalog/unknown`);
+    expect([reply.status, await reply.json()]).toEqual([404, { code: "NOT_FOUND" }]);
+    expect(getActivation).not.toHaveBeenCalled();
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+});

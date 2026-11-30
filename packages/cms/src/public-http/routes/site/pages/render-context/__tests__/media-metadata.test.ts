@@ -90,3 +90,27 @@ it('does not read media or transforms for a post without a cover reference', asy
   expect(findMediaByIdOrSlug).not.toHaveBeenCalled();
   expect(getMany).not.toHaveBeenCalled();
 });
+
+
+it('ignores malformed media references, retains caption tracks and defaults an unknown MIME to null', async () => {
+  const f = featuredFixture();
+  const post = { ...f.post, bodyJson: { type: 'doc', content: [
+    null, { type: 'image', attrs: null }, { type: 'media', attrs: { assetId: 7 } },
+    { type: 'image', attrs: { assetId: 'asset-7' } }, { type: 'media', attrs: { assetId: 'asset-7' } },
+  ] } };
+  const track = { src: '/m/subtitles/original.vtt', srclang: 'en', label: 'English' };
+  const result = await resolveMediaAssetMetadataForRender({ post, deps: { ...f.deps,
+    resolveMediaCaptionsTrack: async () => track, mediaContentTypeStore: { getMany: async () => new Map() },
+  } });
+  expect([...result]).toEqual([['asset-7', { width: 80, height: 60, cssClass: null, htmlAttributes: null,
+    slug: 'sunset-on-coast', sha256: 'aabbccddeeff0123', contentType: null, captionsTrack: track }]]);
+  expect(f.findMediaByIdOrSlug.mock.calls.map(([{ input }]) => input)).toEqual([{ workspaceId: 'coast', idOrSlug: 'asset-7' }]);
+});
+
+it('does not ask for MIME data when every referenced asset is unavailable', async () => {
+  const f = featuredFixture();
+  const post = { ...f.post, featuredMediaId: 'deleted' };
+  expect(await resolveMediaAssetMetadataForRender({ post, deps: f.deps }, { listed: [post] })).toEqual(new Map());
+  expect(f.findMediaByIdOrSlug.mock.calls.map(([{ input }]) => input.idOrSlug)).toEqual(['deleted']);
+  expect(f.getMany).not.toHaveBeenCalled();
+});

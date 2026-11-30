@@ -176,3 +176,10 @@ it("proof verification that needs another step cannot produce a session outcome"
   const { deps } = harness({ verify: async () => outcome });
   await expectRefusal(await call(deps));
 });
+
+it("refuses to use email-proof credentials before per-request binding", () => {
+  const { deps } = harness();
+  const binding = bindMemberOidcVerifyEmailRoute({ deps, requestDeps: () => deps, writeHeaders: () => {}, observe: () => {}, check: () => true });
+  expect(() => binding.deps.callbackUrl()).toThrowError(new Error("bound per request by requestDeps"));
+  expect(() => binding.deps.verify({ proof: BODY })).toThrowError(new Error("bound per request by requestDeps"));
+});
