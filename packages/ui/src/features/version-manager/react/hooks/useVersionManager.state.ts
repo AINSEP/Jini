@@ -11,10 +11,11 @@ import {
   resolveSelectedVersion,
   restoredFromVersion,
   shouldShowVersionSearch,
-  sortVersionsDescending,
   versionSourceLabel,
 } from '../../rules.js';
 import type { VersionManagerFileRef, VersionRecord } from '../../types.js';
+import { useVersionContentCache, useVersionList } from './useVersionManager.history.js';
+import { useSelectedContent } from './useVersionManager.content.js';
 
 /** Sub-hooks of `useVersionManager`, split by responsibility; the orchestrator composes them. */
 
@@ -22,182 +23,6 @@ type Translate = (key: string) => string;
 type TRef = MutableRefObject<Translate>;
 type SetError = Dispatch<SetStateAction<string | null>>;
 type ContentCacheRef = MutableRefObject<Map<string, string>>;
-
-function seedCurrentVersionContent({
-  currentVersion,
-  currentContent,
-  contentCache,
-}: {
-  currentVersion: VersionRecord | undefined;
-  currentContent: string | null;
-  contentCache: Map<string, string>;
-}) {
-  if (currentVersion && currentContent != null && !contentCache.has(currentVersion.id)) {
-    contentCache.set(currentVersion.id, currentContent);
-  }
-}
-
-/** Per-version content cache; priming is deduped across concurrent callers. */
-export function useVersionContentCache<TVersion extends VersionRecord>(
-  port: VersionManagerPort<TVersion>,
-  fileRef: VersionManagerFileRef,
-) {
-  const contentCacheRef = useRef<Map<string, string>>(new Map());
-  const inFlightRef = useRef<Map<string, Promise<void>>>(new Map());
-
-  // Primes the content cache for one version at most once, deduping
-  // concurrent callers (hover-prefetch racing the click that selects it).
-  const primeVersionContent = useCallback(
-    (versionId: string): Promise<void> => {
-      if (contentCacheRef.current.has(versionId)) return Promise.resolve();
-      const pending = inFlightRef.current.get(versionId);
-      if (pending) return pending;
-      const request = port
-        .fetchVersionContent(fileRef, versionId)
-        .then((result) => {
-          if (result != null) contentCacheRef.current.set(versionId, result);
-        })
-        .catch(() => {})
-        .finally(() => {
-          inFlightRef.current.delete(versionId);
-        });
-      inFlightRef.current.set(versionId, request);
-      return request;
-    },
-    [port, fileRef],
-  );
-
-  return { contentCacheRef, primeVersionContent };
-}
-
-interface VersionListDeps<TVersion extends VersionRecord> {
-  port: VersionManagerPort<TVersion>;
-  fileRef: VersionManagerFileRef;
-  currentContent: string | null;
-  tRef: TRef;
-  contentCacheRef: ContentCacheRef;
-  setError: SetError;
-}
-
-/** The version list + current selection, (re)fetched whenever `currentContent` changes. */
-export function useVersionList<TVersion extends VersionRecord>({
-  port,
-  fileRef,
-  currentContent,
-  tRef,
-  contentCacheRef,
-  setError,
-}: VersionListDeps<TVersion>) {
-  const [versions, setVersions] = useState<TVersion[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  const loadVersions = useCallback(
-    async (preferredId?: string | null) => {
-      setLoading(true);
-      setError(null);
-      const result = await port.listVersions(fileRef);
-      if (!result) {
-        setError(tRef.current('Couldn’t load version history.'));
-        setLoading(false);
-        return;
-      }
-      const nextVersions = sortVersionsDescending(result);
-      setVersions(nextVersions);
-      const currentVersion = nextVersions.find((version) => version.current);
-      seedCurrentVersionContent({ currentVersion, currentContent, contentCache: contentCacheRef.current });
-      const preferredVersion = preferredId ? nextVersions.find((version) => version.id === preferredId) : null;
-      const nextSelected = preferredVersion ?? currentVersion ?? nextVersions[0] ?? null;
-      setSelectedId(nextSelected?.id ?? null);
-      setLoading(false);
-    },
-    [port, fileRef, currentContent, tRef, contentCacheRef, setError],
-  );
-
-  // Re-fetches whenever `loadVersions`'s own dependencies change — including
-  // `currentContent` — matching the source exactly (a fresh `currentContent`
-  // re-lists so it can be cache-seeded as the new `current` version's body).
-  useEffect(() => {
-    void loadVersions();
-  }, [loadVersions]);
-
-  return { versions, selectedId, setSelectedId, loading, loadVersions };
-}
-
-interface SelectedContentDeps {
-  selectedId: string | null;
-  currentContent: string | null;
-  tRef: TRef;
-  contentCacheRef: ContentCacheRef;
-  primeVersionContent: (versionId: string) => Promise<void>;
-  preserveErrorOnNextSelectionRef: MutableRefObject<boolean>;
-  setError: SetError;
-}
-
-/** Loads (from cache, else the port) the content of the selected version. */
-export function useSelectedContent({
-  selectedId,
-  currentContent,
-  tRef,
-  contentCacheRef,
-  primeVersionContent,
-  preserveErrorOnNextSelectionRef,
-  setError,
-}: SelectedContentDeps) {
-  const [selectedContent, setSelectedContent] = useState<string | null>(currentContent);
-  const [selectedContentVersionId, setSelectedContentVersionId] = useState<string | null>(null);
-  const [loadingContent, setLoadingContent] = useState(false);
-
-  useEffect(() => {
-    const showContent = (content: string | null, versionId: string | null) => {
-      setSelectedContent(content);
-      setSelectedContentVersionId(versionId);
-    };
-    if (!selectedId) {
-      showContent(null, null);
-      return undefined;
-    }
-    const cached = contentCacheRef.current.get(selectedId);
-    if (cached !== undefined) {
-      showContent(cached, selectedId);
-      setLoadingContent(false);
-      const preserveError = preserveErrorOnNextSelectionRef.current;
-      preserveErrorOnNextSelectionRef.current = false;
-      if (!preserveError) setError(null);
-      return undefined;
-    }
-    // Cache miss: keep the previous preview mounted (don't clear
-    // `selectedContent`) so switching versions never blanks to empty while
-    // the loading overlay covers it.
-    //
-    // No `preserveErrorOnNextSelectionRef` check here (unlike the cache-hit
-    // branch above): the only caller that sets that flag (`restore`'s
-    // warning branch) always seeds the cache for the version it switches
-    // to first, so that switch can only ever land in the cache-HIT branch
-    // above — this branch genuinely cannot run with the flag set. A real
-    // cache-miss always means a genuinely new fetch starting, which should
-    // unconditionally clear a stale error.
-    let cancelled = false;
-    setLoadingContent(true);
-    setError(null);
-    void primeVersionContent(selectedId).then(() => {
-      if (cancelled) return;
-      const next = contentCacheRef.current.get(selectedId);
-      if (next === undefined) {
-        showContent(null, null);
-        setError(tRef.current('Couldn’t load this version’s preview.'));
-      } else {
-        showContent(next, selectedId);
-      }
-      setLoadingContent(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [primeVersionContent, selectedId, contentCacheRef, preserveErrorOnNextSelectionRef, setError, tRef]);
-
-  return { selectedContent, selectedContentVersionId, loadingContent };
-}
 
 /** Search box state + the searchable text for each version. */
 export function useVersionSearch<TVersion extends VersionRecord>({ versions, locale, tRef }: {
@@ -390,12 +215,12 @@ export function useVersionSelection<TVersion extends VersionRecord>({
   preserveErrorOnNextSelectionRef,
   setError,
 }: VersionSelectionParams<TVersion>) {
-  const { contentCacheRef, primeVersionContent } = useVersionContentCache(port, fileRef);
-  const list = useVersionList({ port, fileRef, currentContent, tRef, contentCacheRef, setError });
+  const { contentCacheRef, currentSeedRef, primeVersionContent, fileRef: scopedFileRef } = useVersionContentCache({ port, fileRef });
+  const list = useVersionList({ port, fileRef: scopedFileRef, currentContent, tRef, contentCacheRef, currentSeedRef, setError });
   const searchState = useVersionSearch({ versions: list.versions, locale, tRef });
   const selectedVersion = resolveSelectedVersion({ versions: list.versions, versionById: searchState.versionById, selectedId: list.selectedId });
   const content = useSelectedContent({
-    selectedId: list.selectedId, currentContent, tRef, contentCacheRef, primeVersionContent, preserveErrorOnNextSelectionRef, setError,
+    revision: list.revision, selectedId: list.selectedId, currentContent, tRef, contentCacheRef, primeVersionContent, preserveErrorOnNextSelectionRef, setError,
   });
   const selectedContentMatchesVersion = contentMatchesSelection(
     { selectedId: list.selectedId, selectedContentVersionId: content.selectedContentVersionId, selectedContent: content.selectedContent },

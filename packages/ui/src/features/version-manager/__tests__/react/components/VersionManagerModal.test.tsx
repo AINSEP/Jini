@@ -30,6 +30,31 @@ function createDeps(overrides: {
 }
 
 describe('VersionManagerModal', () => {
+  it('offers translated history retry after a redacted list failure', async () => {
+    const dependencies = createDeps({ versions: [makeVersion({ id: 'v1', version: 1, current: true })] });
+    dependencies.versions.listVersions = vi.fn()
+      .mockRejectedValueOnce(new Error('token=secret'))
+      .mockResolvedValueOnce([makeVersion({ id: 'v1', version: 1, current: true })]);
+    const onClose = vi.fn();
+    render(
+      <I18nProvider initialLocale="es" dictionaries={{ es: {
+        'Couldn’t load version history.': 'No se pudo cargar el historial.',
+        'Retry': 'Reintentar',
+      } }}>
+        <VersionManagerModal fileRef={FILE_REF} currentContent="current" onClose={onClose}
+          onRestored={vi.fn()} dependencies={dependencies} />
+      </I18nProvider>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar el historial.');
+    expect(screen.queryByText(/token=secret/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await waitFor(() => expect(screen.getByText('1 version')).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    expect(dependencies.versions.listVersions).toHaveBeenCalledTimes(2);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('renders the dialog and version count once loaded', async () => {
     const v1 = makeVersion({ id: 'v1', version: 1, current: true });
     const v2 = makeVersion({ id: 'v2', version: 2 });

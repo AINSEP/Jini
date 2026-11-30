@@ -16,10 +16,11 @@ live in Open Design's own repo rather than Jini's.
   presentation controls, version history, `CodeWithLines`, and `JsonPanel`
   already ship in `packages/ui`; do not re-extract them. Shared sandbox,
   annotation, and HTML-editor capabilities also exist. Remaining work is
-  version-manager async/cache safety, composed viewer/editor/pin acceptance,
+  version-manager restore safety, composed viewer/editor/pin acceptance,
   and the event-derived "Files from this turn" summary. See the scoped queue
   under Priority and [CODEX-REPORT.md](CODEX-REPORT.md) for source/test evidence
-  and verification limits. This is a source audit, not a green runtime gate.
+  and verification limits. History/cache fixes have regression tests awaiting
+  cloud execution; browser acceptance remains open.
 
 ## Unaudited / untested — complexity sweep, 2026-08-06
 
@@ -113,15 +114,16 @@ Open decisions carried from the handoff's §9, still unmade:
 The July extraction request below is retained as the original intent, not a
 request to rebuild the shipped slices. In priority order:
 
-1. **NEXT SLICE — version-manager safety acceptance**, in
+1. **NEXT SLICE — version-manager restore safety**, in
    `packages/ui/src/features/version-manager/react/hooks/useVersionManager.state.ts`
-   and its existing hook tests. Use deferred injected ports to verify rejected/
-   malformed lists settle loading with a translated error, out-of-order list
-   requests cannot replace the latest file's history, and an old file's pending
-   content cannot populate another file's cache when version IDs repeat. Also
-   correct the stale-current-content and keep-open restore behavior already
-   characterized as "reported, not fixed" in `useVersionManager.test.tsx`.
-   Cover retry, empty content, and restore rejection without closing the modal.
+   and its existing hook tests. History rejection/validation, request fencing,
+   file/scope/port cache isolation, current-body refresh, and translated history
+   retry are implemented in the round-two slice; run their deferred-port
+   regressions in cloud. Restore still needs empty-file support, translated
+   rejection handling, clean keep-open completion, and warning/preview retention
+   acceptance. The known keep-open defect remains characterized as
+   "reported, not fixed" in `useVersionManager.test.tsx`. Include restore
+   completion after a file/port switch in that next slice.
 2. **NEXT SLICE — "Files from this turn"**, in
    `packages/chat/src/react/components/MessageRow.tsx` and its hook/rule owners.
    The inspected transcript has per-tool file actions and attachment previews,
@@ -147,7 +149,7 @@ request to rebuild the shipped slices. In priority order:
 **VERIFY IN CLOUD:** run existing affected Vitest suites; exercise the composed
 viewer/version modal in a real browser, including sandbox isolation, keyboard/
 focus behavior, narrow layouts, wrapping, translations, and restore warnings.
-No tests, builds, installs, or typechecks ran for this audit. Neither original
+No tests, builds, installs, or typechecks ran for these slices. Neither original
 OD reference file was available at its documented local path, so exact original
 source parity remains unverified. Product deploy/export, board collaboration,
 brand extraction, and product analytics remain outside this neutral queue.

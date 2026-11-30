@@ -33,6 +33,8 @@ export interface VersionManagerController<TVersion extends VersionRecord> {
   prefetchVersion: (id: string) => void;
   restoredFrom: (version: TVersion) => TVersion | null;
   loading: boolean;
+  historyFailed: boolean;
+  retryHistory: () => Promise<void>;
   loadingContent: boolean;
   error: string | null;
   search: string;
@@ -77,14 +79,22 @@ export function useVersionManager<TVersion extends VersionRecord>(
   const preserveErrorOnNextSelectionRef = useRef(false);
 
   const selection = useVersionSelection({ port, fileRef, currentContent, locale, tRef, preserveErrorOnNextSelectionRef, setError });
-  const { versions, selectedId, selectedContent, selectedVersion, loadingContent, selectedContentMatchesVersion } = selection;
-  const { restoring, restore } = useRestore({
+  const restoration = useRestore({
     ...selection, port, fileRef, onRestored, onRestoredCleanly, tRef, preserveErrorOnNextSelectionRef, setError,
   });
-  const restoreDisabled = isRestoreDisabled({ selectedVersion, restoring, loadingContent, selectedContentMatchesVersion });
-  const { previewDocument, frameReady, markFrameLoaded, openInNewTab } = useVersionPreview({ port, fileRef }, selection);
-  const { primeVersionContent, versionById } = selection;
+  const preview = useVersionPreview({ port, fileRef }, selection);
+  return buildController({ selection, restoration, preview, error, viewportPresets, viewport, setViewport });
+}
 
+type ControllerParts<TVersion extends VersionRecord> = {
+  selection: ReturnType<typeof useVersionSelection<TVersion>>;
+  restoration: ReturnType<typeof useRestore<TVersion>>;
+  preview: ReturnType<typeof useVersionPreview<TVersion>>;
+} & Pick<VersionManagerController<TVersion>, 'error' | 'viewportPresets' | 'viewport' | 'setViewport'>;
+
+function buildController<TVersion extends VersionRecord>({ selection, restoration, preview, ...state }: ControllerParts<TVersion>): VersionManagerController<TVersion> {
+  const { versions, versionById, selectedVersion, selectedId, selectedContent, loadingContent, selectedContentMatchesVersion } = selection;
+  const { restoring, restore } = restoration;
   return {
     versions,
     visibleVersions: selection.visibleVersions,
@@ -92,28 +102,22 @@ export function useVersionManager<TVersion extends VersionRecord>(
     selectedVersion,
     selectedId,
     selectVersion: selection.setSelectedId,
-    prefetchVersion: (id: string) => {
-      void primeVersionContent(id);
-    },
+    prefetchVersion: (id: string) => { void selection.primeVersionContent(id); },
     restoredFrom: (version: TVersion) => restoredFromVersion({ version, versionById }),
     loading: selection.loading,
+    historyFailed: selection.historyFailed,
+    retryHistory: selection.retryHistory,
     loadingContent,
-    error,
     search: selection.search,
     setSearch: selection.setSearch,
     showSearch: selection.showSearch,
     selectedContent,
-    previewDocument,
-    frameReady,
-    markFrameLoaded,
     restoring,
-    restoreDisabled,
+    restoreDisabled: isRestoreDisabled({ selectedVersion, restoring, loadingContent, selectedContentMatchesVersion }),
     restore,
-    openInNewTab,
-    viewportPresets,
-    viewport,
-    setViewport,
     describeVersion: selection.describeVersion,
+    ...preview,
+    ...state,
   };
 }
 
