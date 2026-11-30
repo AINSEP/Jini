@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildPackageSurface } from './api-surface.js';
 import { buildAndPackClosure, readPackageJson } from './pack-jini-packages.js';
+import { assertPackedProviderSurface } from './packed-provider-surface.js';
 
 export interface ConsumerCommand {
   command: string;
@@ -64,11 +65,13 @@ export function runPackedConsumerCanary({ repoRoot }: { repoRoot: string }, {
     const dependencies = consumerDependencies({ rootNames, tarballs: packed.tarballPathByName });
     writeFileSync(join(scratch, 'package.json'), JSON.stringify({ private: true, type: 'module', dependencies }));
     copyFileSync(fileURLToPath(new URL('../testing/packed-consumer.mjs', import.meta.url)), join(scratch, 'consumer.mjs'));
+    copyFileSync(fileURLToPath(new URL('../testing/provider-public-surface.json', import.meta.url)), join(scratch, 'provider-public-surface.json'));
     // Node preload/module search settings must not make an isolated consumer reach into the checkout.
     const env = { ...process.env, NODE_OPTIONS: '', NODE_PATH: '' };
     execute({ command: 'npm', args: ['install', '--no-audit', '--no-fund'], cwd: scratch, env });
     for (const name of packed.closure) assertInstalledCopies({ dir: join(scratch, 'node_modules', name) });
     assertUiIconSurface({ hostDir: scratch });
+    assertPackedProviderSurface({ hostDir: scratch });
     const output = execute({ command: process.execPath, args: ['consumer.mjs'], cwd: scratch, env });
     if (!output.split(/\r?\n/).includes('PACKED_CONSUMER_FIXTURE_OK')) {
       throw new Error('packed-consumer: consumer did not report PACKED_CONSUMER_FIXTURE_OK');

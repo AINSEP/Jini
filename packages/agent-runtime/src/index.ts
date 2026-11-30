@@ -83,6 +83,8 @@ export * from './artifact-taxonomy.js';
 export * from './telemetry-sink.js';
 
 // LLM-provider integrations (BYOK model catalogs, OAuth+PKCE, gateway helpers).
+// providers/index owns the explicit consumer list; implementation helpers stay local
+// even though tests import them directly from their source modules.
 export * from './providers/index.js';
 
 /** ACP + pi-rpc protocol adapters over the shared JSON-line-stream core. See aliases above. */
