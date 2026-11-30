@@ -1,4 +1,4 @@
-import { isRecord } from "./records.js";
+import { isNonArrayRecord, isRecord } from "./records.js";
 export { isRecord, isNonArrayRecord } from "./records.js";
 /**
  * @file The cross-domain half of the agent-tool wiring split: everything a domain's own
@@ -151,7 +151,8 @@ export function indexCatalogById<T extends { name: string }>(required: { catalog
 export function requireInputRecord(required: { input: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> {
   const { input } = required;
   const candidate = { value: input };
-  if (!isRecord(candidate)) throw new ToolInputError({ message: "input must be an object" });
+  // Tool arguments follow an object schema; the general isRecord predicate also admits arrays.
+  if (!isNonArrayRecord(candidate)) throw new ToolInputError({ message: "input must be an object" });
   return candidate.value;
 }
 

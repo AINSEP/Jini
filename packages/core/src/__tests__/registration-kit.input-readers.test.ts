@@ -18,9 +18,17 @@ describe('requireInputRecord / requireNoInput', () => {
     expect(() => requireNoInput({ input: {} })).not.toThrow();
     for (const input of [{ a: 1 }, null, 'x']) expect(() => requireNoInput({ input })).toThrow("this tool accepts no input — omit 'input' or pass {}");
   });
-  it('arrays are accepted as records by documented design (records.ts isRecord contract)', () => {
-    expect(requireInputRecord({ input: [] })).toEqual([]);
+  it.each([{ input: [] }, { input: ['private-value'] }, { input: Object.assign([], { id: 'private-value' }) }])('refuses array-shaped tool arguments (%j)', ({ input }) => {
+    expect(() => requireInputRecord({ input })).toThrowError(new ToolInputError({ message: 'input must be an object' }));
+  });
+  it('keeps empty-array compatibility for the separate no-input reader', () => {
     expect(() => requireNoInput({ input: [] })).not.toThrow();
+  });
+  it('returns ordinary, null-prototype and class records by identity', () => {
+    class Input { id = 'record'; }
+    for (const input of [{ id: 'record' }, Object.create(null), new Input()]) {
+      expect(requireInputRecord({ input })).toBe(input);
+    }
   });
 });
 

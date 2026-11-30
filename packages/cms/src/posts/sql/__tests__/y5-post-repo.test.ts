@@ -34,6 +34,26 @@ async function fixture() {
   return { kernel, repo, search, heldSince, memory: new InMemoryPostRepo({}, { agentHold: { heldSince } }) };
 }
 
+test("SQL and memory slug compensation CAS refuses a same-version relocation", async () => {
+  const f = await fixture();
+  try {
+    const retired = { ...row, slug: "post-trashed", deletedAt: row.updatedAt };
+    for (const repo of [f.repo, f.memory]) {
+      await repo.save(retired);
+      const relocated = { ...retired, slug: "post-trashed-2" };
+      await repo.save(relocated);
+      const updates = f.search.upsert.mock.calls.length;
+      expect(await repo.saveIfVersion({ record: retired, ifVersion: row.version, ifSlug: retired.slug })).toEqual({ applied: false });
+      expect(await repo.findById({ workspaceId: row.workspaceId, id: row.id })).toMatchObject(relocated);
+      expect(f.search.upsert.mock.calls.length).toBe(updates);
+      expect(await repo.saveIfVersion({ record: retired, ifVersion: row.version, ifSlug: relocated.slug })).toEqual({ applied: true });
+      expect(await repo.findById({ workspaceId: row.workspaceId, id: row.id })).toMatchObject(retired);
+      expect(await repo.saveIfVersion({ record: { ...retired, workspaceId: "other" }, ifVersion: row.version, ifSlug: retired.slug }))
+        .toEqual({ applied: false });
+    }
+  } finally { await f.kernel.close(); }
+});
+
 test("row codecs preserve absent ext, nullable theme override, scheduling and actor-kind writes", () => {
   const stored = toRow({ record: row });
   expect(stored).toMatchObject({ ext: "{}", overrides_theme_page: null, publish_at: null });
