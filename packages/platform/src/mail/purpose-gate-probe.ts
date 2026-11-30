@@ -6,7 +6,7 @@
  * It is given the same `mode` and `durableOutboxReady` the composition root hands the live mailer's
  * gate (`server/runtime/composition/deps.ts`); this file never decides readiness itself.
  */
-import { isPurposeGateOpen } from "./purpose-scoped-mailer.js";
+import { isPurposeGateOpen, validateMode } from "./purpose-scoped-mailer.js";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 
 export type MailPurposeGateProbe = (required: { capabilityName: string; lane: "interactive" | "notification" }) => Promise<boolean>;
@@ -19,7 +19,7 @@ export type MailPurposeGateProbe = (required: { capabilityName: string; lane: "i
  */
 export function createMailPurposeGateProbe(required: { mode: RuntimeMode; durableOutboxReady: (required: { capabilityName: string }) => boolean }): MailPurposeGateProbe {
   // Validate at composition, as the previous gate wrapper did; no readiness read in local mode.
-  isPurposeGateOpen({ mode: required.mode, readiness: { isReady: () => false }, options: { lane: "interactive", sourceContext: { module: "unknown" } } });
+  validateMode({ mode: required.mode });
   return async ({ capabilityName, lane }) => isPurposeGateOpen({ mode: required.mode,
     readiness: { isReady: ({ capabilityName }) => required.durableOutboxReady({ capabilityName }) }, options: { lane, sourceContext: { module: capabilityName } } });
 }

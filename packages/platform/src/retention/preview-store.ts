@@ -3,9 +3,11 @@ import type { CleanupPreviewStore } from '@jini-ai/core/contracts/storage';
 export function createCleanupPreviewStore(
   { randomToken, mono }: { randomToken: (required: { bytes: number }) => string; mono: () => number },
   { ttlMs = 900000 } = {},
-): CleanupPreviewStore {
+): CleanupPreviewStore & { size(required: Record<string, never>, optional?: Record<string, never>): number } {
   const outstanding = new Map<string, { token: string; scope: string; payload: Record<string, unknown>; deadline: number }>();
   return {
+    /** Retained previews, including expired entries until the next put/take removes them. */
+    size(_required, _optional = {}) { return outstanding.size; },
     put({ principal, kind, scope, payload }, _optional = {}) {
       const at = mono();
       for (const [key, entry] of outstanding) if (entry.deadline <= at) outstanding.delete(key);

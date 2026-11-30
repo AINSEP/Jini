@@ -47,11 +47,8 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
       return streams.qoder({ onEvent: onEvent });
     case 'json-event-stream':
       return streams.jsonEvents({ kind: def.eventParser ?? '', onEvent: createCliToolCallReceiver({ strategy: strategies.for({ def }), onEvent }) });
-    default: {
-      // Unreachable: every stream format has a case above, and a new one fails typecheck here.
-      const unknownFormat: never = streamFormat;
-      throw new TypeError(`Unknown agent stream format: ${String(unknownFormat)}`);
-    }
+    // Every format is handled; adding one must add its parser above.
+    default: return streamFormat satisfies never;
   }
 }
 

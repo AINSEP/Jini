@@ -5,10 +5,12 @@
  * pins every row to the key list.
  */
 
+import type { ContentAnalysisRow } from "./content-analysis-i18n.js";
+
 /** Reading-time copy; every locale keeps the same short form. */
 export const MINUTES_SHORT = "{minutes} min";
 
-export const CONTENT_ANALYSIS_ROWS_RTL_ASIA: Record<string, readonly string[]> = {
+export const CONTENT_ANALYSIS_ROWS_RTL_ASIA: Record<string, ContentAnalysisRow> = {
   fa: [
     "تحلیل محتوا", "اکنون تحلیل کن", "در حال تحلیل…", "فهرست مطالب", "هنوز سرتیتری وجود ندارد.", "بررسی‌ها",
     "بر اساس آخرین ذخیره.", "بر اساس پیش‌نویس فعلی، همراه با تغییرات ذخیره‌نشده.", "هنوز تحلیل نشده است. ذخیره کنید یا روی «اکنون تحلیل کن» کلیک کنید.", "تحلیل در دسترس نیست.",

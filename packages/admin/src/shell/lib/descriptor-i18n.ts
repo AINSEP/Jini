@@ -22,8 +22,8 @@ export function descriptorText({ i18n, locale, english }: { i18n: AdminDescripto
   if (i18n === undefined) return english;
   const exact = i18n[locale]?.[english];
   if (exact !== undefined) return exact;
-  // `String#split` always yields at least one element (`"".split("-")` is `[""]`), so `?? locale` never fires; it only narrows the index type.
-  const base = locale.split("-")[0] ?? locale;
+  // `String#split` always yields at least one element (`"".split("-")` is `[""]`).
+  const [base = locale] = locale.split("-");
   return (base !== locale ? i18n[base]?.[english] : undefined) ?? english;
 }
 

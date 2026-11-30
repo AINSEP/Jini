@@ -190,8 +190,8 @@ export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & 
           <TaxonomyGroup
             key={group.taxonomy.id}
             group={group}
-            menuHandle={handleAt({ list: taxonomyMenuHandles, index: groupIndex })}
-            newTermFormBase={handleAt({ list: newTermFormBases, index: groupIndex })}
+            menuHandle={taxonomyMenuHandles[groupIndex]!}
+            newTermFormBase={newTermFormBases[groupIndex]!}
             termHandles={groupTermHandles}
             context={context}
           />
@@ -229,7 +229,7 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
            here would assert a parent/child relationship that no longer holds. */
         <ul className="jini-settings-row-list jini-taxonomy-term-list">
           {group.terms.map((term, index) => (
-            <TaxonomyTermRow key={term.id} group={group} term={term} byId={byId} termHandle={handleAt({ list: termHandles, index })} context={context} />
+            <TaxonomyTermRow key={term.id} group={group} term={term} byId={byId} termHandle={termHandles[index]!} context={context} />
           ))}
         </ul>
       )}
@@ -397,13 +397,3 @@ function selectOnActivationKey({ event, select }: { event: KeyboardEvent<HTMLLIE
   }
 }
 
-/**
- * One row's entry of a handle list built over the same rows; a gap would be a bug, so it throws.
- * @param required - The handle list and the row's index in it.
- * @returns That row's handle.
- */
-function handleAt({ list, index }: { list: readonly string[]; index: number }): string {
-  const handle = list[index];
-  if (handle === undefined) throw new Error(`taxonomy list row ${index} has no agent handle`);
-  return handle;
-}

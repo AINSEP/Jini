@@ -1,10 +1,11 @@
+import type { TranslationRow } from "../../core/i18n-types.js";
 import { translationEntry } from "../../shell/lib/translation-entry.js";
 import { ADMIN_COMMON_I18N } from "../../core/i18n-common.js";
 
 import { createDictionaryTranslator } from '@jini-ai/core/text';
 /** Login-screen copy.  Keep this separate from the app-shell dictionary: Login is rendered
  * before the shell and must not fall back to English for a signed-out operator. */
-const AUTH_DICT: Record<string, Record<string, string>> = {
+const AUTH_DICT = {
   es: { "Sign in to your workspace": "Inicia sesión en tu espacio de trabajo", Username: "Nombre de usuario", ...translationEntry({ source: "Password", translated: "Contraseña" }), "Sign in": "Iniciar sesión", "Signing in…": "Iniciando sesión…" },
   id: { "Sign in to your workspace": "Masuk ke ruang kerja Anda", Username: "Nama pengguna", Password: "Kata sandi", "Sign in": "Masuk", "Signing in…": "Sedang masuk…" },
   de: { "Sign in to your workspace": "Melden Sie sich bei Ihrem Arbeitsbereich an", Username: "Benutzername", Password: "Passwort", "Sign in": "Anmelden", "Signing in…": "Anmeldung läuft…" },
@@ -26,11 +27,11 @@ const AUTH_DICT: Record<string, Record<string, string>> = {
   hi: { "Sign in to your workspace": "अपने कार्यक्षेत्र में साइन इन करें", Username: "उपयोगकर्ता नाम", Password: "पासवर्ड", "Sign in": "साइन इन करें", "Signing in…": "साइन इन हो रहा है…" },
   ur: { "Sign in to your workspace": "اپنی ورک اسپیس میں سائن ان کریں", Username: "صارف نام", Password: "پاس ورڈ", "Sign in": "سائن ان", "Signing in…": "سائن ان ہو رہا ہے…" },
   bn: { "Sign in to your workspace": "আপনার কর্মক্ষেত্রে সাইন ইন করুন", Username: "ব্যবহারকারীর নাম", ...translationEntry({ source: "Password", translated: "পাসওয়ার্ড" }), "Sign in": "সাইন ইন করুন", "Signing in…": "সাইন ইন হচ্ছে…" },
-};
+} satisfies Record<string, Record<string, string>>;
 
 /** Login is outside the signed-in shell, so its copy controls need their own locale coverage. */
-const DETAILS_KEYS = ["Show details", "Copy details", "Copied", "Copy failed. Select the details and copy them manually.", "Report this error ID."];
-const DETAILS_COPY: Record<string, string[]> = {
+const DETAILS_KEYS = ["Show details", "Copy details", "Copied", "Copy failed. Select the details and copy them manually.", "Report this error ID."] as const;
+const DETAILS_COPY: Record<keyof typeof AUTH_DICT, TranslationRow<typeof DETAILS_KEYS>> = {
   es: ["Mostrar detalles", "Copiar detalles", "Copiado", "No se pudo copiar. Selecciona los detalles y cópialos manualmente.", "Informa de este ID de error."],
   fr: ["Afficher les détails", "Copier les détails", "Copié", "Échec de la copie. Sélectionnez les détails et copiez-les manuellement.", "Signalez cet identifiant d’erreur."],
   de: ["Details anzeigen", "Details kopieren", "Kopiert", "Kopieren fehlgeschlagen. Wähle die Details aus und kopiere sie manuell.", "Melde diese Fehler-ID."],
@@ -54,5 +55,5 @@ const DETAILS_COPY: Record<string, string[]> = {
   "zh-TW": ["顯示詳細資料", "複製詳細資料", "已複製", "複製失敗。請選取詳細資料並手動複製。", "請回報此錯誤 ID。"],
 };
 const dictionary = Object.fromEntries(Object.entries(AUTH_DICT).map(([locale, copy]) => [locale,
-  { ...copy, ...Object.fromEntries(DETAILS_KEYS.map((key, index) => [key, DETAILS_COPY[locale]?.[index] ?? key])) }]));
+  { ...copy, ...Object.fromEntries(DETAILS_KEYS.map((key, index) => [key, DETAILS_COPY[locale as keyof typeof AUTH_DICT][index]!])) }]));
 export const t = createDictionaryTranslator({ featureDictionary: dictionary }, { commonDictionary: ADMIN_COMMON_I18N });

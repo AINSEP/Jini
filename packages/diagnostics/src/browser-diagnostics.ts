@@ -28,7 +28,7 @@ export async function browserDiagnosticsEnabled({ observability, consentSetting 
 
 export async function receiveBrowserDiagnostics({ body, contentType }: { body: Uint8Array; contentType: string }, { deps }: { deps: Required<Pick<BrowserDiagnosticsDeps, 'observability'>> & Pick<BrowserDiagnosticsDeps, 'settingsRepo' | 'workspaceId'> & { consentSetting: BrowserDiagnosticsConsentSetting } }) {
   if (!(await browserDiagnosticsEnabled({ observability: deps.observability, consentSetting: deps.consentSetting }, deps))) return { status: 404, body: '' };
-  if ((contentType.split(';', 1)[0] ?? '').trim().toLowerCase() !== 'application/json') return { status: 415, body: '' };
+  if (contentType.replace(/;[\s\S]*$/, '').trim().toLowerCase() !== 'application/json') return { status: 415, body: '' };
   if (body.byteLength > 256) return { status: 413, body: '' };
   const entries = orFallbackSync({ work: () => {
     const parsed: unknown = JSON.parse(Buffer.from(body).toString('utf8'));

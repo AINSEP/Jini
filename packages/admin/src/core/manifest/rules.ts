@@ -182,8 +182,8 @@ export function buildAgentScreens<T>(
 ) {
   const pages = buildAgentPageMap({ panels }, { defaultReachable });
   return Object.entries(pages).map(([id, originalPath]) => {
-    const panel = panels.find(candidate => candidate.id === id || candidate.routes?.some(route => route.agentPageId === id));
-    if (!panel) throw new Error(`Missing owner for admin page "${id}"`);
+    // Every published id came from one of these panels or its route declarations above.
+    const panel = panels.find(candidate => candidate.id === id || candidate.routes?.some(route => route.agentPageId === id))!;
     return projectAgentScreen({ id, path: paths[id] ?? originalPath, panel, paths });
   });
 }

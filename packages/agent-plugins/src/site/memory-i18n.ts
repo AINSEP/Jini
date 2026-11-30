@@ -171,5 +171,5 @@ const dictionary: Record<string, Record<string, string>> = {
 export function memoryText({ key, locale = "en" }: { key: string; locale?: string }, _optional = {}): string {
   // Own keys only: an inherited name ("toString", "constructor") is not a translation.
   const table = Object.hasOwn(dictionary, locale) ? dictionary[locale] : undefined;
-  return table !== undefined && Object.hasOwn(table, key) ? table[key] ?? key : key;
+  return table !== undefined && Object.hasOwn(table, key) ? table[key]! : key;
 }

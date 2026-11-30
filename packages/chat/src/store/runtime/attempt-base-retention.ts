@@ -91,11 +91,12 @@ export function createAttemptBaseTrimPolicy<DB extends ChatDatabase>(
   }
 
   async function measure() {
+    // An aggregate without GROUP BY always yields one row, even when no attempts qualify.
     const row = await kernel.run((db) => db.selectFrom("assistant_run_attempts")
       .select((eb) => [eb.fn.countAll<number | string>().as("items"),
         eb.fn.sum<number | string | null>(eb.fn("length", ["assistant_run_attempts.attempt_base_json"])).as("chars")])
-      .where((eb) => eligible(eb, { at: now() })).executeTakeFirst());
-    return { bytes: Number(row?.chars ?? 0), items: Number(row?.items ?? 0) };
+      .where((eb) => eligible(eb, { at: now() })).executeTakeFirstOrThrow());
+    return { bytes: Number(row.chars ?? 0), items: Number(row.items) };
   }
 
   async function sweep({ now: at, signal }: { readonly now: number; readonly signal?: AbortSignal }) {

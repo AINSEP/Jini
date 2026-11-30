@@ -3,10 +3,9 @@ import type { ProcessPrivateMemory } from "@jini-ai/core/contracts/site/platform
 /** top uses binary K/M/G and may append a change marker. Invalid/unsafe values stay unknown. O(1). */
 function topBytes({ text }: { text: string }, _options = {}): number | null {
   const match = /^(\d+(?:\.\d+)?)([BKMG])[+-]?$/.exec(text);
-  if (!match || match[2] === undefined) return null;
-  const scale: Record<string, number> = { B: 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3 };
-  const multiplier = scale[match[2]];
-  if (multiplier === undefined) return null;
+  if (!match) return null;
+  const scale: Record<'B' | 'K' | 'M' | 'G', number> = { B: 1, K: 1024, M: 1024 ** 2, G: 1024 ** 3 };
+  const multiplier = scale[match[2] as keyof typeof scale];
   const bytes = Math.round(Number(match[1]) * multiplier);
   return Number.isSafeInteger(bytes) ? bytes : null;
 }

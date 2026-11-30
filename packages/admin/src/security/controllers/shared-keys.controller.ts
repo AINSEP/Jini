@@ -31,11 +31,13 @@ export function createSharedKeysController({ port, permissions = [] }: { port: S
   async function grant(_required: Record<string, never> = {}, _optional = {}) {
     const key = grantable({}); if (!key || !allowed()) return false;
     busy = true; store.set({ patch: { pending: true, failure: null, results: [] } });
+    let ok = false;
     try {
       const results = await port.grant({ sourceSiteId: SHARED_KEYS_SOURCE, ids: [key.id], overwrite: false }, { signal: store.signal });
-      onGranted?.(); store.set({ patch: { results } }); return true;
-    } catch { store.set({ patch: { failure: 'grant' } }); return false; }
+      onGranted?.(); store.set({ patch: { results } }); ok = true;
+    } catch { store.set({ patch: { failure: 'grant' } }); }
     finally { busy = false; store.set({ patch: { pending: false } }); }
+    return ok;
   }
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, open, grant, grantable,

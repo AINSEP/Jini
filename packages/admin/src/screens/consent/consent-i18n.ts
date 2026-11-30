@@ -21,6 +21,6 @@ export interface ConsentTranslation {
  * its own name here and no product is spelled by the package. @complexity O(k) in the locale's entries. */
 export function consentTranslation({ locale, productName }: { locale: string; productName: string }, _optional: Record<string, never> = {}): ConsentTranslation {
   const block = translate.dictionary[locale];
-  const dictionary = block ? bindDictionaryNames({ dictionary: { [locale]: block }, names: { productName } })[locale] ?? {} : {};
+  const dictionary = block ? bindDictionaryNames({ dictionary: { [locale]: block }, names: { productName } })[locale]! : {};
   return { t: (key: string) => translate({ locale, key }), dictionary, productName };
 }

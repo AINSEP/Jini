@@ -80,7 +80,7 @@ export type DynamicValue = z.infer<typeof DynamicValueSchema>;
 export function parseDynamicValue({ value }: { value: unknown }, _optional: Record<string, never> = {}):
   { readonly ok: true; readonly value: DynamicValue } | { readonly ok: false; readonly error: string } {
   const parsed = DynamicValueSchema.safeParse(value);
-  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error.issues[0]?.message ?? 'invalid dynamic value' };
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error.issues[0]!.message };
 }
 
 /** `common_types.json#/$defs/DynamicString` — literal, JSON-Pointer binding, or `FunctionCall` returning a string. */

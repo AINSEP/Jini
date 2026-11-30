@@ -6,6 +6,7 @@
  * a host-specific common word never ships inside this package.
  */
 import type { LocaleDictionary } from '@jini-ai/core/text';
+import type { AdminTranslationLocale, TranslationRow } from "../../core/i18n-types.js";
 
 export const WEBMCP_KEYS = [
   "Browser-agent access (WebMCP)",
@@ -14,7 +15,7 @@ export const WEBMCP_KEYS = [
   "Allow the browser agent to perform this admin action?",
 ] as const;
 
-const translations: Record<string, readonly [string, string, string, string]> = {
+const translations = {
   en: WEBMCP_KEYS,
   es: ["Acceso del agente del navegador (WebMCP)", "Activado por defecto. Esta opción se aplica al administrador de este sitio en este navegador.", "Los navegadores compatibles pueden operar los controles de administración etiquetados. Las acciones destructivas y de publicación requieren aprobación.", "¿Permitir que el agente del navegador realice esta acción de administración?"],
   id: ["Akses agen browser (WebMCP)", "Aktif secara default. Pilihan ini berlaku untuk admin situs ini di browser ini.", "Browser yang kompatibel dapat mengoperasikan kontrol admin bertanda. Tindakan merusak dan penerbitan memerlukan persetujuan.", "Izinkan agen browser melakukan tindakan admin ini?"],
@@ -37,9 +38,9 @@ const translations: Record<string, readonly [string, string, string, string]> = 
   hi: ["ब्राउज़र एजेंट की पहुँच (WebMCP)", "डिफ़ॉल्ट रूप से चालू है। यह विकल्प इस ब्राउज़र में इस साइट के व्यवस्थापक क्षेत्र पर लागू होता है।", "संगत ब्राउज़र टैग किए गए व्यवस्थापक नियंत्रण चला सकते हैं। विनाशकारी और प्रकाशन कार्रवाइयों के लिए स्वीकृति आवश्यक है।", "क्या ब्राउज़र एजेंट को यह व्यवस्थापक कार्रवाई करने दें?"],
   ur: ["براؤزر ایجنٹ کی رسائی (WebMCP)", "ڈیفالٹ طور پر فعال ہے۔ یہ انتخاب اس براؤزر میں اس سائٹ کی انتظامیہ پر لاگو ہوتا ہے۔", "مطابقت رکھنے والے براؤزر نشان زدہ انتظامی کنٹرول استعمال کر سکتے ہیں۔ تباہ کن اقدامات اور اشاعت کے لیے منظوری ضروری ہے۔", "کیا براؤزر ایجنٹ کو یہ انتظامی کارروائی کرنے کی اجازت دیں؟"],
   bn: ["ব্রাউজার এজেন্টের প্রবেশাধিকার (WebMCP)", "ডিফল্টভাবে চালু। এই পছন্দ এই ব্রাউজারে এই সাইটের প্রশাসন অংশে প্রযোজ্য।", "সমর্থিত ব্রাউজার ট্যাগযুক্ত প্রশাসনিক নিয়ন্ত্রণ ব্যবহার করতে পারে। ধ্বংসাত্মক কাজ এবং প্রকাশনার জন্য অনুমোদন প্রয়োজন।", "ব্রাউজার এজেন্টকে এই প্রশাসনিক কাজ করার অনুমতি দেবেন?"],
-};
+} satisfies Record<AdminTranslationLocale | "en", TranslationRow<typeof WEBMCP_KEYS>>;
 
-const confirmLabels: Record<string, string> = {
+const confirmLabels: Record<keyof typeof translations, string> = {
   "en": "Confirm",
   "es": "Confirmar",
   "id": "Konfirmasi",
@@ -65,5 +66,5 @@ const confirmLabels: Record<string, string> = {
 };
 
 export const WEBMCP_DICT: LocaleDictionary = Object.fromEntries(
-  Object.entries(translations).map(([locale, values]) => [locale, { ...Object.fromEntries(WEBMCP_KEYS.map((key, index) => [key, values[index]])), Confirm: confirmLabels[locale] ?? "Confirm" }]),
+  Object.entries(translations).map(([locale, values]) => [locale, { ...Object.fromEntries(WEBMCP_KEYS.map((key, index) => [key, values[index]])), Confirm: confirmLabels[locale as keyof typeof translations] }]),
 );

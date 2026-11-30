@@ -78,10 +78,12 @@ export function startBrowserStream<Frame>(
   const onMessage = (event: MessageEvent<unknown>) => {
     if (!state.away) receive({ frame: event.data as Frame });
   };
-  state.channel = openSharedChannel({ key, scope, ports, onMessage });
+  const shared = openSharedChannel({ key, scope, ports, onMessage });
+  state.channel = shared?.channel;
   const halt = () => haltBrowserStream(state);
   const open = () => openBrowserStreamConnection<Frame>(state, { connect, receive });
-  const acquire = () => acquireBrowserStreamLock(state, { key, ports }, { open, halt, closeChannel, reconcile });
+  // Reconciliation acquires only while the channel admitted with this lock provider is open.
+  const acquire = () => acquireBrowserStreamLock(state, { key, requestLock: shared!.requestLock }, { open, halt, closeChannel, reconcile });
   const closeChannel = () => closeBrowserStreamChannel(state, onMessage);
   const reconcile = () => reconcileBrowserStream(state, { halt, acquire, reconcileTab });
   const reconcileTab = () => reconcileTabStream(state, { ports, activity }, { halt, reconcile, open });
@@ -137,13 +139,12 @@ function openBrowserStreamConnection<Frame>(state: BrowserStreamState, { connect
   }
 
 /** A pending/acquired lock owns its own cancellation; denied hosts switch to tab mode. */
-function acquireBrowserStreamLock(state: BrowserStreamState, { key, ports }: { key: string; ports: BrowserStreamPorts }, { open, halt, closeChannel, reconcile }: { open: () => void; halt: () => void; closeChannel: () => void; reconcile: () => void }): void {
+function acquireBrowserStreamLock(state: BrowserStreamState, { key, requestLock }: { key: string; requestLock: NonNullable<BrowserStreamPorts["requestLock"]> }, { open, halt, closeChannel, reconcile }: { open: () => void; halt: () => void; closeChannel: () => void; reconcile: () => void }): void {
     if (state.lock) return;
-    if (!ports.requestLock) throw new Error("shared browser stream has no lock provider");
     const requested = new AbortController();
     state.lock = requested;
     // Disposal and pagehide both run `halt()`, which aborts this request, so its signal covers them.
-    void ports.requestLock({ key: `browser-stream:${key}`, signal: requested.signal, hold: async () => {
+    void requestLock({ key: `browser-stream:${key}`, signal: requested.signal, hold: async () => {
       if (requested.signal.aborted) return;
       // Set the release first so cleanup always releases even when connect throws.
       await new Promise<void>((resolve, reject) => {
@@ -222,17 +223,17 @@ function hiddenSinceNow({ ports, previous }: { ports: BrowserStreamPorts; previo
 /**
  * Opens the cross-tab fan-out channel for an origin-scoped stream and starts listening on it.
  * @param required Stream key and scope, browser ports, and the frame listener.
- * @returns The channel, or undefined for tab scope, hosts lacking locks or channels, or a refused channel.
+ * @returns The channel and its admitted lock provider, or undefined for tab scope, missing capabilities or a refused channel.
  */
 function openSharedChannel(
   { key, scope, ports, onMessage }: {
     key: string; scope: "origin" | "tab"; ports: BrowserStreamPorts; onMessage: (event: MessageEvent<unknown>) => void;
   },
-): StreamChannel | undefined {
+): { channel: StreamChannel; requestLock: NonNullable<BrowserStreamPorts["requestLock"]> } | undefined {
   // Both capabilities are necessary: a lock without fan-out would silence follower tabs.
   if (scope !== "origin" || !ports.requestLock || !ports.openChannel) return undefined;
   const channel = ports.orFallbackSync({ work: () => ports.openChannel?.({ name: `browser-stream:${key}` }), fallback: undefined, step: "Open browser stream channel" });
   if (!channel) return undefined; // Storage-denied hosts use the visibility-managed fallback.
   channel.addEventListener("message", onMessage);
-  return channel;
+  return { channel, requestLock: ports.requestLock.bind(ports) };
 }

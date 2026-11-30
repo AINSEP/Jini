@@ -188,8 +188,8 @@ export function createErrorCatalog(
       ...(binding.text.mode === 'fixed' ? { message: binding.text.text } : {}),
       ...(binding.guidance === undefined ? {} : { guidance: binding.guidance }),
     })),
-    callerSafeRules: ({ scope }) => ruleBindings({ bindings: scopes.get(scope) ?? [] }).filter(binding => binding.text.mode !== 'own-message').map(binding => ({
-      error: binding.error, ...(binding.text.mode === 'fixed' ? { message: binding.text.text } : {}),
+    callerSafeRules: ({ scope }) => ruleBindings({ bindings: scopes.get(scope) ?? [] }).filter((binding): binding is ClassErrorBinding & { text: Extract<ErrorText, { mode: 'fixed' }> } => binding.text.mode === 'fixed').map(binding => ({
+      error: binding.error, message: binding.text.text,
     })),
     describerVocabulary: () => describer,
     sourceSentences: () => source,

@@ -28,6 +28,7 @@
  * convention as this file, but a genuinely separate dictionary that must be extended on its own —
  * adding a language here does not add it there. Check both before assuming a locale is fully done.
  */
+import type { TranslationRow } from "./i18n-types.js";
 import { BASE_COMMON_I18N } from "./i18n-common-base.js";
 
 const COMMON_EXTRA_KEYS = [
@@ -61,7 +62,7 @@ const COMMON_EXTRA_KEYS = [
   "Someone else changed this while you were editing. Your changes were not saved. Copy anything you want to keep, then reload to see their version.",
 ] as const;
 
-const COMMON_EXTRA_VALUES: Record<string, readonly string[]> = {
+const COMMON_EXTRA_VALUES: Record<string, TranslationRow<typeof COMMON_EXTRA_KEYS>> = {
   es: ["Publicar contenido", "Envía tus publicaciones, páginas y medios al sitio activo. La implementación envía código; la publicación envía contenido.", "Todo lo editado en el sitio activo se omite a menos que marques Sobrescribir en el sitio activo.", "Publicar en", "Elige un sitio…", "Publicando en", "Publicar cada elemento que se pueda publicar", "Elemento", "Qué sucede", "para publicar", "sin cambios", "omitido", "Referencia de imagen rota", "⚠ Imagen no disponible", "Reemplazar", "Quitar", "Cargando widget…", "Referencia de widget rota", "⚠ Widget no disponible", "Cambiar", "Insertar widget", "Estilo", "Sobrescribir en el sitio activo", "Sobrescribir cada elemento que pueda reemplazar algo en el sitio activo", "se mueve a", "Los elementos marcados reemplazarán lo que hay en el sitio activo y seguirán siendo recuperables desde su papelera o historial.", "cambió mientras decidías. Revisa la lista de nuevo.", "Enlaces de menú afectados:", "Enlaces de menú actualizados:", "Publicado, pero esto no se mostrará correctamente en el sitio activo:", "Se moverá a la papelera en el sitio activo", "Otra persona cambió esto mientras editabas. Tus cambios no se guardaron. Copia lo que quieras conservar y luego recarga para ver su versión."],
   id: ["Terbitkan Konten", "Mengirim postingan, halaman, dan media Anda ke situs langsung. Penerapan mengirim kode; penerbitan mengirim konten.", "Apa pun yang diedit di situs langsung akan dilewati kecuali Anda mencentang Timpa di situs langsung.", "Terbitkan ke", "Pilih situs…", "Menerbitkan ke", "Terbitkan setiap item yang dapat diterbitkan", "Item", "Apa yang terjadi", "untuk diterbitkan", "tidak berubah", "dilewati", "Referensi gambar rusak", "⚠ Gambar tidak tersedia", "Ganti", "Hapus", "Memuat widget…", "Referensi widget rusak", "⚠ Widget tidak tersedia", "Ubah", "Sisipkan widget", "Gaya", "Timpa di situs langsung", "Timpa setiap item yang dapat menggantikan sesuatu di situs langsung", "pindah ke", "Item yang dicentang akan menggantikan apa yang ada di situs langsung, dan tetap dapat dipulihkan dari Sampah atau riwayatnya.", "berubah saat Anda memutuskan. Periksa kembali daftarnya.", "Tautan menu berikut:", "Tautan menu diperbarui:", "Diterbitkan, tetapi ini tidak akan tampil dengan benar di situs langsung:", "Akan dipindahkan ke sampah di situs langsung", "Orang lain mengubah ini saat Anda sedang mengedit. Perubahan Anda tidak disimpan. Salin apa pun yang ingin Anda simpan, lalu muat ulang untuk melihat versi mereka."],
   de: ["Inhalt veröffentlichen", "Sendet Ihre Beiträge, Seiten und Medien an die Live-Website. Bereitstellung liefert Code; Veröffentlichung liefert Inhalte.", "Alles, was auf der Live-Website bearbeitet wurde, wird übersprungen, es sei denn, Sie aktivieren Auf der Live-Website überschreiben.", "Veröffentlichen auf", "Website auswählen…", "Veröffentlichung auf", "Jeden veröffentlichbaren Eintrag veröffentlichen", "Eintrag", "Was geschieht", "zu veröffentlichen", "unverändert", "übersprungen", "Defekter Bildverweis", "⚠ Bild nicht verfügbar", "Ersetzen", "Entfernen", "Widget wird geladen…", "Defekter Widget-Verweis", "⚠ Widget nicht verfügbar", "Ändern", "Widget einfügen", "Stil", "Auf der Live-Website überschreiben", "Jeden Eintrag überschreiben, der etwas auf der Live-Website ersetzen kann", "kommt in den", "Angehakte Einträge ersetzen das, was auf der Live-Website liegt, und bleiben über den Papierkorb oder den Verlauf wiederherstellbar.", "hat sich geändert, während Sie entschieden haben. Prüfen Sie die Liste erneut.", "Menülinks betroffen:", "Menülinks aktualisiert:", "Veröffentlicht, aber diese Elemente werden auf der Live-Website nicht korrekt angezeigt:", "Wird auf der Live-Website in den Papierkorb verschoben", "Jemand anderes hat dies geändert, während Sie es bearbeitet haben. Ihre Änderungen wurden nicht gespeichert. Kopieren Sie, was Sie behalten möchten, und laden Sie dann neu, um die andere Version zu sehen."],
@@ -87,9 +88,7 @@ const COMMON_EXTRA_VALUES: Record<string, readonly string[]> = {
 
 const COMMON_EXTRA_I18N: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(COMMON_EXTRA_VALUES).map(([locale, values]) => [locale, Object.fromEntries(COMMON_EXTRA_KEYS.map((key, index) => {
-    const value = values[index];
-    if (value === undefined) throw new Error(`common dictionary ${locale} is missing ${key}`);
-    return [key, value];
+    return [key, values[index]!];
   }))]),
 );
 
@@ -248,7 +247,7 @@ const DRAFT_RECOVERY_I18N: Record<string, Record<string, string>> = {
   }
 };
 
-const BUILT_IN_I18N: Record<string, string> = {
+const BUILT_IN_I18N: Record<keyof typeof BASE_COMMON_I18N, string> = {
   "es": "Integrado",
   "de": "Integriert",
   "it": "Integrato",
@@ -274,8 +273,7 @@ const BUILT_IN_I18N: Record<string, string> = {
 
 export const ADMIN_COMMON_I18N: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(BASE_COMMON_I18N).map(([locale, values]) => {
-    const builtIn = BUILT_IN_I18N[locale];
-    if (builtIn === undefined) throw new Error(`common dictionary ${locale} is missing Built-in`);
+    const builtIn = BUILT_IN_I18N[locale as keyof typeof BASE_COMMON_I18N];
     return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...Object.entries(COMMON_EXTRA_I18N).find(([extraLocale]) => extraLocale === locale)?.[1] }];
   }),
 );

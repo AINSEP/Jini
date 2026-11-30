@@ -140,11 +140,8 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
       return 'Tool execution cancelled.';
     case 'failed':
       return result.error ?? 'Tool execution failed.';
-    default: {
-      // Unreachable: every tool result status has a case above, and a new one fails typecheck here.
-      const unhandled: never = result.status;
-      throw new TypeError(`Unhandled tool result status: ${String(unhandled)}`);
-    }
+    // Every status is handled; adding one must add its mapping above.
+    default: return result.status satisfies never;
   }
 }
 

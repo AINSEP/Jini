@@ -352,11 +352,8 @@ function toolExecutionResultToApiResult(
       return err({ error: reportInternalError({ deps, report: { source: 'delegated-tool-execute', error: result.status, runId, toolId, ...(recoveryMessage ? { recoveryMessage } : {}), status: result.status, ...stampedIdOf(result) } }) });
     case 'failed':
       return err({ error: failedResultToApiError(deps, { runId, toolId, result }) });
-    default: {
-      // Unreachable: every tool result status has a case above, and a new one fails typecheck here.
-      const unhandled: never = result.status;
-      throw new TypeError(`Unhandled tool result status: ${String(unhandled)}`);
-    }
+    // Every status is handled; adding one must add its mapping above.
+    default: return result.status satisfies never;
   }
 }
 

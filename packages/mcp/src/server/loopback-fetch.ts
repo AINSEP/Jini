@@ -23,10 +23,10 @@ function sendOverHttp({ url, init }: { url: URL; init: RequestInit }): Promise<R
     if (signal?.aborted) { reject(signal.reason); return; }
     const outgoing = request(url, { method: init.method ?? 'GET', headers: Object.fromEntries(new Headers(init.headers)), ...(signal ? { signal } : {}) }, incoming => {
       const headers = new Headers();
-      for (const [name, value] of Object.entries(incoming.headers)) for (const item of [value ?? []].flat()) headers.append(name, item);
-      const status = incoming.statusCode ?? 502;
+      for (const [name, value] of Object.entries(incoming.headers)) for (const item of [value!].flat()) headers.append(name, item);
+      const status = incoming.statusCode!;
       const body = hasNoBody({ status }) ? null : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
-      resolve(new Response(body, { status, statusText: incoming.statusMessage ?? '', headers }));
+      resolve(new Response(body, { status, statusText: incoming.statusMessage!, headers }));
     });
     // Same rejections as `fetch`: the signal's reason on abort, else 'fetch failed' carrying the socket error as its cause.
     outgoing.on('error', error => reject(signal?.aborted ? signal.reason : new TypeError('fetch failed', { cause: error })));

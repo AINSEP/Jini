@@ -60,7 +60,7 @@ async function collectBody({ body, maxBytes }: { readonly body: ReadableStream<U
 }
 
 function isJsonContentType(contentType: string | null): boolean {
-  const mediaType = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  const mediaType = (contentType ?? '').replace(/;[\s\S]*$/, '').trim().toLowerCase();
   return mediaType === 'application/json' || mediaType.endsWith('+json');
 }
 

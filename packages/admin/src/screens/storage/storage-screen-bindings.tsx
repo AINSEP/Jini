@@ -32,7 +32,7 @@ export function bindStorageScreen({ hooks, kit, deps }: {
 }, _optional = {}) {
   const { Button } = kit;
   /** `StoragePanel`'s kit takes a DOM-shaped button (`onClick`); this admin's kit Button presses via `onPress`. */
-  function KitButton({ onClick, children, type = "button", disabled }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  function KitButton({ onClick, children, type, disabled }: ButtonHTMLAttributes<HTMLButtonElement>) {
     return <Button type={type === "submit" ? "submit" : "button"} disabled={disabled === true} onPress={() => { onClick?.(undefined as never); }}>{children}</Button>;
   }
   function storageCopy({ locale }: { locale: string }) {

@@ -2,6 +2,8 @@
  * Product names, /sk, SKILL.md and {name} placeholders intentionally remain literal.
  * Language quality requires review by speakers; these entries establish translation coverage.
  */
+import type { AdminTranslationLocale, TranslationRow } from "../../core/i18n-types.js";
+
 const KEYS = [
   "Skills", "Add-Ons", "Skills sections", "Instructions for your assistant. Type /sk in chat to use one.",
   "Loading skills…", "No skills installed yet", "Add a GitHub skill or upload files to get started.", "Add a skill", "Installed skills",
@@ -14,7 +16,7 @@ const KEYS = [
   "Could not read skill files.", "Choose up to 256 files, 8 MiB total.", "Choose a skill folder, ZIP, or SKILL.md.",
 ] as const;
 
-const ROWS: Record<string, readonly string[]> = {
+const ROWS: Record<AdminTranslationLocale, TranslationRow<typeof KEYS>> = {
   es: [
     "Habilidades", "Complementos", "Secciones de habilidades", "Instrucciones para tu asistente. Escribe /sk en el chat para usar una.",
     "Cargando habilidades…", "Aún no hay habilidades instaladas", "Añade una habilidad de GitHub o sube archivos para empezar.", "Añadir una habilidad", "Habilidades instaladas",
@@ -251,8 +253,6 @@ const ROWS: Record<string, readonly string[]> = {
 /** Fixed, feature-local dictionary assembly; no requests, user collections or per-render work. */
 export const SKILLS_PAGE_DICT: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(ROWS).map(([locale, values]) => [locale, Object.fromEntries(KEYS.map((key, index) => {
-    const value = values[index];
-    if (value === undefined) throw new Error(`skills dictionary ${locale} is missing ${key}`);
-    return [key, value];
+    return [key, values[index]!];
   }))]),
 );

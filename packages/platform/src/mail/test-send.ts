@@ -141,19 +141,18 @@ const REFUSALS: Readonly<Record<MailTestSendRefusal["reason"], { errorCode: stri
 };
 
 /** What the mailer's answer means for this plan, most local explanation first. */
-function outcomeOf({ plan, providerMessageId, mailer }: { plan: MailTestSendPlan; providerMessageId: string; mailer: MailerPort }, _options: Record<string, never> = {}): MailTestSendResult["outcome"] | "console" {
-  if (providerMessageId.startsWith("captured:")) return "captured";
-  if (!isMailDeliveryAvailable({ mailer: fromPositionalMailer({ mailer }) })) return "console";
-  return plan.redirectTo === undefined ? "accepted" : "redirected";
+function outcomeOf({ plan, providerMessageId, mailer }: { plan: MailTestSendPlan; providerMessageId: string; mailer: MailerPort }, _options: Record<string, never> = {}): { outcome: "captured" | "console" | "accepted" } | { outcome: "redirected"; redirectedTo: string } {
+  if (providerMessageId.startsWith("captured:")) return { outcome: "captured" };
+  if (!isMailDeliveryAvailable({ mailer: fromPositionalMailer({ mailer }) })) return { outcome: "console" };
+  const redirectedTo = plan.redirectTo;
+  return redirectedTo === undefined ? { outcome: "accepted" } : { outcome: "redirected", redirectedTo };
 }
 
 function successResult({ common, plan, providerMessageId, mailer }: { common: Common; plan: MailTestSendPlan; providerMessageId: string; mailer: MailerPort }, _options: Record<string, never> = {}): MailTestSendResult {
-  const outcome = outcomeOf({ plan: plan, providerMessageId: providerMessageId, mailer: mailer });
+  const result = outcomeOf({ plan: plan, providerMessageId: providerMessageId, mailer: mailer });
+  const { outcome } = result;
   if (outcome === "captured" || outcome === "console") return { ...common, outcome: "captured", where: outcome === "console" ? "console" : "capture", providerMessageId };
-  if (outcome === "redirected") {
-    if (plan.redirectTo === undefined) throw new Error("Redirected test mail has no recipient");
-    return { ...common, outcome, redirectedTo: plan.redirectTo, providerMessageId };
-  }
+  if (result.outcome === "redirected") return { ...common, ...result, providerMessageId };
   return { ...common, outcome: "accepted", providerMessageId };
 }
 
@@ -178,8 +177,7 @@ export async function runMailTestSend(
   const pending = performMailTestSend(required, optional);
   if (deps.mailTestRequests && deps.mailTestRequests.size >= 4096) {
     const oldest = deps.mailTestRequests.keys().next();
-    if (oldest.done) throw new Error("Test mail request cache has no oldest entry");
-    deps.mailTestRequests.delete(oldest.value);
+    deps.mailTestRequests.delete(oldest.value!);
   }
   deps.mailTestRequests?.set(key, pending);
   // A failed dependency read has not dispatched a message and may be retried.

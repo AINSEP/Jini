@@ -279,14 +279,14 @@ async function readResponseChunk(
 ): ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> {
   if (!signal) return reader.read();
   signal.throwIfAborted();
-  let abort: () => void = () => {};
+  // The executor initializes rejection synchronously; native abort cannot interleave before registration.
+  let rejectAbort!: (reason: unknown) => void;
+  const cancelled = new Promise<never>((_resolve, reject) => { rejectAbort = reject; });
+  const abort = () => rejectAbort(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
   try {
     return await Promise.race([
-      new Promise<never>((_resolve, reject) => {
-        abort = () => reject(signal.reason);
-        signal.addEventListener("abort", abort, { once: true });
-        if (signal.aborted) abort();
-      }),
+      cancelled,
       Promise.resolve().then(() => { signal.throwIfAborted(); return reader.read(); }),
     ]);
   } finally {

@@ -46,7 +46,7 @@ function refAt(text: string, start: number): FoundRef | null {
   if (isQuote(text[first])) return quotedRef(text, start, first);
   if (text[first] === ')') return first > start ? { ref: text[first - 1]!, end: first + 1 } : null;
   const end = refRunEnd(text, first);
-  const close = end > first ? closeOfRef(text, end) : -1;
+  const close = closeOfRef(text, end);
   return close < 0 ? null : { ref: text.slice(first, end), end: close };
 }
 

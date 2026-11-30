@@ -66,9 +66,11 @@ export function useRoutinesController({ api, visible, focus, timers }: { api: Ro
   // On a stale write the list is reloaded and the write is NOT sent again: the owner must look first.
   const write = useCallback(async ({ id, deleting, op }: { id: string; deleting: boolean; op: () => Promise<unknown> }): Promise<boolean> => {
     setBusyId(id);
-    try { await op(); setNotice(null); await refresh(); return true; }
-    catch (error) { setNotice(noticeFor({ error, deleting })); if (error instanceof RoutinesApiError && error.stale) await refresh(); return false; }
+    let ok = false;
+    try { await op(); setNotice(null); await refresh(); ok = true; }
+    catch (error) { setNotice(noticeFor({ error, deleting })); if (error instanceof RoutinesApiError && error.stale) await refresh(); }
     finally { setBusyId(null); }
+    return ok;
   }, [refresh]);
 
   const save = useCallback(({ draft, row }: { draft: RoutineDraft; row: RoutineRow | null }) => (row === null

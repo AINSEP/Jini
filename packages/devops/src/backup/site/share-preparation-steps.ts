@@ -107,9 +107,8 @@ export function createShareSteps<TSources extends { siteDir: string }, TInclude 
   /** Collects the share profile's files (never the media folder); any skipped file refuses by name. */
   async function collectShareFiles(required: { sources: TSources; include: TInclude }): Promise<TCollected> {
     const collected = await deps.collectFiles({ sources: required.sources, include: { ...required.include, media: false } }, { profile: "share" });
-    if (collected.skipped.length) {
-      const skipped = collected.skipped[0];
-      if (skipped === undefined) throw new Error("Share export has no skipped-file details");
+    const [skipped] = collected.skipped;
+    if (skipped) {
       throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: `Cannot share '${skipped.path}': ${skipped.reason}. Remove it or replace it with a regular file.` });
     }
     return collected;

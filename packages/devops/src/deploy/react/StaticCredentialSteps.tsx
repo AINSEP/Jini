@@ -152,7 +152,7 @@ export function CredentialStepDone({
           <DisclosureChevron lineIcon={LINE_ICON} Icon={Icon} />
         </span>
       </summary>
-      <CredentialTokenPicker deps={deps} row={row} controller={controller} t={translate} />
+      <CredentialTokenPicker deps={deps} row={row} saved={saved} controller={controller} t={translate} />
       <PublishCredentialFields kit={kit} deps={deps} row={row} controller={controller} t={translate} />
     </details>
   );
@@ -225,20 +225,20 @@ function CredentialVerifyAction({
  */
 function CredentialTokenPicker({
   row,
+  saved,
   controller,
   t: translate,
  deps }: {
   row: PublishCredentialRowState;
+  saved: NonNullable<PublishCredentialRowState["saved"]>;
   controller: PublishCredentialsController;
   t: Translate;
 } & Pick<StaticSiteTabProps, "deps">, _optional = {}) {
   const { copy, VIEWER_TIME_ZONE } = deps;
-  // Rendered only inside the connected row (`row.saved` set — that row checks it too), so
+  // The connected row checks and passes its saved credential, so
   // the selected value falls back to the saved default's id with no further "nothing saved" arm.
   const options = controller.credentialsForProvider(row.providerId);
   if (options.length < 2) return null;
-  const saved = row.saved;
-  if (!saved) throw new Error(`publish credential picker ${row.providerId} has no saved credential`);
   const fieldId = `deployment-static-site-credentials-picker-${row.providerId}`;
   return (
     <div className="field">

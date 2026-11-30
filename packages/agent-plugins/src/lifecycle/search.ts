@@ -122,9 +122,9 @@ function passesDeploymentGate(
  */
 function automaticScore({ candidate, terms }: { candidate: AgentPluginSearchCandidate; terms: readonly string[] }, _options = {}): number {
   if (!candidate.enabled) {
-    const visible = agentVisiblePluginCandidate({ candidate });
+    const visible = agentVisiblePluginCandidate({ candidate: candidate as typeof candidate & { readonly enabled: false } });
     const skills = visible.skills.map(skill => [skill.name, skill.summary].join(' ')).join(' ');
-    const catalogTerms = automaticTerms(`${visible.pluginId} ${visible.description ?? ''} ${visible.keywords.join(' ')} ${(visible.provides ?? []).join(' ')} ${skills}`);
+    const catalogTerms = automaticTerms(`${visible.pluginId} ${visible.description} ${visible.keywords.join(' ')} ${(visible.provides ?? []).join(' ')} ${skills}`);
     return terms.reduce((score, term) => score + (catalogTerms.includes(term) ? 4 : 0), 0);
   }
   const capabilities = candidate.provides ?? [];

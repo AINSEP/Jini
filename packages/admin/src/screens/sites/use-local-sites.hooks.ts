@@ -51,11 +51,12 @@ function localActionAllowed(
 /** The confirmation body. Stop on the serving site names who takes over and warns about a chat,
  *  so a hand-over never cuts a chat off silently. @complexity O(1). */
 function localActionConfirmMessage(
-  { action, name, stopServing, t, deps }: { action: ConfirmableLocalSiteAction; name: string; stopServing: AdminSitesSnapshot["stopServing"]; t: Translate; deps: LocalSitesDeps },
+  { action, name, stopServing, stopServingTarget, t, deps }: { action: ConfirmableLocalSiteAction; name: string; stopServing: AdminSitesSnapshot["stopServing"]; stopServingTarget: string | null; t: Translate; deps: LocalSitesDeps },
 ): string {
   const message = t(deps.confirmKeys[action]);
   if (action !== "stop-serving") return message;
-  const named = interpolate({ template: message, vars: { name, target: stopServing?.target ?? "" } });
+  // localActionAllowed admitted Stop only with an available, non-null hand-over target.
+  const named = interpolate({ template: message, vars: { name, target: stopServingTarget! } });
   return stopServing?.chatRunning ? `${named} ${t(deps.servingChatWarningKey)}` : named;
 }
 
@@ -113,7 +114,7 @@ export function useLocalSites(
     busy.current = true;
     setBusyName(name); setError(null);
     try {
-      if (isConfirmable(action, deps.confirmKeys) && !(await confirm({ message: localActionConfirmMessage({ action, name, stopServing, t, deps }), action }))) return;
+      if (isConfirmable(action, deps.confirmKeys) && !(await confirm({ message: localActionConfirmMessage({ action, name, stopServing, stopServingTarget, t, deps }), action }))) return;
       const result = await port.manageLocalSite({ name, action, confirmed: true, checked: checked[name] === true });
       applyLocalSiteActionResult({ action, name, stopServingTarget }, result, handleSwitchResult);
       refresh();

@@ -78,8 +78,8 @@ export function allocateStaticExportThemes({ themeIds, siteSlug, policy }: { the
     claimed.add(policy.sharePathAlias({ path: name }));
   }
   return themeIds.map(themeId => {
-    const name = names.get(themeId);
-    if (name === undefined) throw new Error(`Static export has no allocated folder for theme ${themeId}`);
+    // The complete roster was allocated above; retain the caller's selection order.
+    const name = names.get(themeId)!;
     return { themeId, name };
   });
 }

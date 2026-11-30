@@ -20,7 +20,7 @@ export function hasConsentGatedScripts({ html, configId }: { html: string; confi
   const match = new RegExp(`<script type="application/json" id="${escapedConfigId}">([\\s\\S]*?)</script>`).exec(html);
   if (!match) return false;
   try {
-    const config = JSON.parse(match[1] ?? "") as { scripts?: unknown };
+    const config = JSON.parse(match[1]!) as { scripts?: unknown };
     return Array.isArray(config.scripts) && config.scripts.length > 0;
   } catch {
     return true;

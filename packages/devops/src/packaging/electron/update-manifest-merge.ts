@@ -63,7 +63,6 @@ function assertManifest({ value, label }: { value: unknown; label: string }): Up
  * @complexity O(n) in files.
  */
 function mergeMacManifests({ inputs }: { inputs: ReadonlyArray<{ label: string; manifest: unknown }> }, _options = {}): UpdateManifest {
-  if (inputs.length === 0) throw new Error("no manifests to merge");
   const manifests = inputs.map(({ label, manifest }) => assertManifest({ value: manifest, label }));
   const [first] = manifests;
   if (first === undefined) throw new Error("no manifests to merge");

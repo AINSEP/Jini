@@ -9,7 +9,8 @@ import { registrations, type InputReaders } from "./registration.js";
 export interface DatabasePermissionRequest { principalId: string; permission: string; entityType: string; }
 export interface DatabaseReadToolPorts {
   workspaceId: string;
-  readers: InputReaders;
+  // Require only consumed readers, while accepting hosts' existing full reader kits.
+  readers: Pick<InputReaders, "isRecord" | "noInput" | "optionalString" | "optionalBoolean"> & Partial<InputReaders>;
   requirePermission(request: DatabasePermissionRequest): Promise<void>;
   introspection: { getHealth(): Promise<unknown>; getSchemaState(): Promise<unknown>; listPendingMigrations(): Promise<unknown> };
   ledger: LedgerReadPort;

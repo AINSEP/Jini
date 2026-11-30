@@ -3,7 +3,7 @@ export function pagePreviewYoutubeIds(
 ): string[] {
   const template = document.createElement("template");
   template.innerHTML = html;
-  const sources = Array.from(template.content.querySelectorAll("iframe[src]"), frame => ({ src: frame.getAttribute("src"), embedOnly: true }));
+  const sources = Array.from(template.content.querySelectorAll("iframe[src]"), frame => ({ src: frame.getAttribute("src") ?? "", embedOnly: true }));
   const nodes: unknown[] = [bodyJson];
   while (nodes.length) {
     nodes.splice(0, 1).filter((node): node is Record<string, unknown> => typeof node === "object" && node !== null).forEach(node => {
@@ -14,7 +14,6 @@ export function pagePreviewYoutubeIds(
     });
   }
   const parsed = sources.flatMap(({ src, embedOnly }) => {
-    if (src === null) return [];
     let url: URL;
     try { url = new URL(src); } catch { return []; }
     if (url.username || url.password) return [];
