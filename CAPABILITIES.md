@@ -167,6 +167,7 @@ transport · [README](packages/http-kit/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/http-kit` | Mount Express JSON route packs, guards and outbound SSE; opens no listener. | `defineJsonRoute`, `mountJsonRoute`, `mountPackHttp` | node | Tovu: website; Jini: daemon, server |
+| `@jini-ai/http-kit/node-bridge` | Dispatch generic Server routes on Node HTTP or Express, with streaming, cancellation, referenced failures and an optional standalone fallback. | `createNodeDispatcher`, `nodeRequestHeaders`, `sendWebResponse`, `NodeUnmatchedHook` | node | Tovu: website; Notes example |
 | `@jini-ai/http-kit/rate-limit` | Async counters, bounded request windows and explicit proxy/client-IP policy. | `createMemoryCounterStore`, `createRateLimiter`, `resolveClientIp` | node | Tovu: website |
 | `@jini-ai/http-kit/middleware` | Refuse oversized parsed JSON with a host-owned error envelope. | `rejectOversizedJsonBody` | node | Tovu: website |
 | `@jini-ai/http-kit/verified-origin` | Derive trusted origins from configuration evidence and validate redirect/egress targets. | `createVerifiedOrigin`, `OriginRegistry`, `normalizeOriginCandidate` | node | Tovu: website |
