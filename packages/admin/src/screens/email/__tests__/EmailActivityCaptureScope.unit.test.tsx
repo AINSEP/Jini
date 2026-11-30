@@ -91,7 +91,7 @@ it("forwards the reviewed capture-clear confirmation only when Clear is clicked"
   const dialog = screen.getByRole("dialog", { name: "Clear all captured test messages?" });
   expect(dialog.querySelector('[role="alert"]')?.textContent).toBe("Clear was refused. Try again.");
   expect(confirm.mock.calls).toEqual([]);
-  await user.click(within(dialog).getByRole("button", { name: "Clear", exact: true }));
+  await user.click(within(dialog).getByRole("button", { name: /^Clear$/ }));
   expect(confirm.mock.calls).toEqual([[]]);
   expect(screen.getByText("owner@example.com")).toBeInTheDocument();
 });

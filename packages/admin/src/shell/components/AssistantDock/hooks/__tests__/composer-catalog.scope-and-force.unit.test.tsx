@@ -112,7 +112,7 @@ it("reports a failed catalog reload and retains the last rendered discovery choi
 it("does not read discovery sources until the boot scope finishes checking", async () => {
   let checking = true;
   const list = vi.fn(async () => [{ groupId: "skills", groupLabel: "Skills", item: { id: "ready", label: "Ready" } }]);
-  const createInstalledSource = vi.fn(() => ({ id: "installed", list }));
+  const createInstalledSource = vi.fn<Parameters<typeof useComposerCapabilities>[0]['createInstalledSource']>(() => ({ id: "installed", list, reload: list }));
   const input: Parameters<typeof useComposerCapabilities>[0] = {
     useBootScopeHook: () => ({ queryScope: "owner", checking, principalId: "owner" }),
     createInstalledSource, createBundledSource: () => ({ id: "bundled", list: async () => [] }),

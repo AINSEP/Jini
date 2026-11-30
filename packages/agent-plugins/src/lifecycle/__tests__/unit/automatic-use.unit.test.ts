@@ -741,9 +741,9 @@ it('keeps an over-budget section whole and available on demand', async () => {
 });
 
 it.each([
-  [{ name: 'structured', summary: 'Build structured pages' }],
-  [{ name: 'named-only', summary: '' }],
-])('catalog cues use skill summaries and then skill names when keywords are absent %j', async skills => {
+  { skills: [{ name: 'structured', summary: 'Build structured pages' }] },
+  { skills: [{ name: 'named-only', summary: '' }] },
+])('catalog cues use skill summaries and then skill names when keywords are absent %j', async ({ skills }) => {
   const f = fixture();
   f.list.mockResolvedValue([{ ...plugin('synthetic'), keywords: [], skills }]);
   const note = await f.controller.prepare({ query: 'synthetic', loaded: [] , maxPromptArgBytes: 1024 });

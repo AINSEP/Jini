@@ -265,8 +265,13 @@ it('a cap-only host dispatches a valid frame before refusing an oversized comple
 
 it('an opt-in stdio host borrows the default process streams and releases them on EOF', async () => {
   const stdin = new PassThrough(), stdout = new PassThrough();
-  const stdinGetter = vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as typeof process.stdin);
-  const stdoutGetter = vi.spyOn(process, 'stdout', 'get').mockReturnValue(stdout as typeof process.stdout);
+  const stdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin');
+  const stdoutDescriptor = Object.getOwnPropertyDescriptor(process, 'stdout');
+  if (!stdinDescriptor || !stdoutDescriptor) throw new Error('process stdio descriptors are unavailable');
+  Object.defineProperties(process, {
+    stdin: { configurable: true, get: () => stdin },
+    stdout: { configurable: true, get: () => stdout },
+  });
   const capture = createToolServerCapture();
   const transport: McpTransportLike = { close: async () => { transport.onclose?.(); } };
   const createTransport = vi.fn<NonNullable<McpToolServerOptions['createTransport']>>(() => transport);
@@ -286,7 +291,10 @@ it('an opt-in stdio host borrows the default process streams and releases them o
     expect(stdin.listenerCount('error')).toBe(0);
     expect(stdout.listenerCount('error')).toBe(0);
   } finally {
-    await transport.close({}); await running;
-    stdinGetter.mockRestore(); stdoutGetter.mockRestore(); stdin.destroy(); stdout.destroy();
+    try { await transport.close({}); await running; }
+    finally {
+      Object.defineProperties(process, { stdin: stdinDescriptor, stdout: stdoutDescriptor });
+      stdin.destroy(); stdout.destroy();
+    }
   }
 });

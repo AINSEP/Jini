@@ -1,34 +1,64 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import type { BigIntStats, PathLike, StatOptions, Stats } from 'node:fs';
+import { lstat } from 'node:fs/promises';
 import { test } from 'vitest';
+import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
 import { parseAgentPluginManifest } from '../../lifecycle/manifest.js';
 import { readInstalledAgentPluginIdentity } from '../../lifecycle/host-tools/index.js';
 import { AgentPluginUpdateError } from '../../core/update-error.js';
 import { createAgentPluginSiteLayout } from '../../lifecycle/layout.js';
 import { createAgentPluginUpload, installUploadedAgentPlugin, type InstallUploadedAgentPluginOptional } from '../install-upload.js';
 
-function fixture(oldInstalled = false) {
-  const archive = Buffer.from('archive'); const expectedSha256 = createHash('sha256').update(archive).digest('hex');
-  const order: string[] = []; const previous = { pluginId: 'demo', archiveDigest: 'old', packageRoot: '/old', version: '1.0.0' };
+function makeDeps({ oldInstalled, previous, candidate, order }: {
+  oldInstalled: boolean; previous: InstalledAgentPlugin; candidate: InstalledAgentPlugin; order: string[];
+}): InstallUploadedAgentPluginOptional {
   let installed = oldInstalled ? [previous] : [];
-  const candidate = { ...previous, archiveDigest: expectedSha256, version: '1.1.0', packageRoot: '/new' };
   const layout = createAgentPluginSiteLayout({ siteDir: '/site', rootOverride: '/plugins', diagnostics: { rootOverride: () => new Error('root'), workspaceId: () => new Error('workspace'), pluginId: () => new Error('plugin'), pluginDataId: () => new Error('data'), memoryKind: () => new Error('memory') } });
-  const optional = { layout, parseManifest: parseAgentPluginManifest, readInstallIdentity: readInstalledAgentPluginIdentity, sha256: (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex'), archiveReader: { async *entries() { const manifest = Buffer.from(JSON.stringify({ '$schema': 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'demo', description: 'Demo' }));
+  return { layout, parseManifest: parseAgentPluginManifest, readInstallIdentity: readInstalledAgentPluginIdentity, sha256: (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex'), archiveReader: { async *entries() { const manifest = Buffer.from(JSON.stringify({ '$schema': 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'demo', description: 'Demo' }));
     yield { kind: 'file', entryPath: 'plugin.json', declaredBytes: manifest.length, openReadStream: async function* () { yield manifest; } }; } },
-    lifecycle: { installAgentPlugin: async (_input: unknown, options: { publishGuard(input: { plugin: unknown; publish(): Promise<unknown> }): Promise<unknown> }) => options.publishGuard({ plugin: candidate, publish: async () => { order.push('publish'); installed = [candidate]; return candidate; } }),
-      listInstalledPlugins: async () => installed, setAgentPluginActivation: async () => { order.push('off'); },
+    lifecycle: { installAgentPlugin: async (_input, options) => {
+        if (!options?.publishGuard) throw new Error('publish guard missing');
+        return options.publishGuard({ plugin: candidate, publish: async () => { order.push('publish'); installed = [candidate]; return candidate; } }, {});
+      },
+      listInstalledPlugins: async () => installed,
+      setAgentPluginActivation: async ({ pluginId, enabled, actor }, { origin = 'operator-installed' } = {}) => {
+        order.push('off');
+        return { schemaVersion: 1, plugins: { [pluginId]: { enabled, origin, updatedAt: '2026-11-01T00:00:00Z', updatedBy: actor } } };
+      },
+      isAgentPluginRecordedAsBundled: async () => false,
+      resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }),
+      stageForRemoval: async () => { throw new Error('unexpected removal staging'); },
+      restoreStagedTrees: async () => { throw new Error('unexpected tree restoration'); },
+      removeFrozenPackageTree: async () => { throw new Error('unexpected package removal'); },
     },
     createLifecycle: () => ({ updateAgentPlugin: async () => { throw new AgentPluginUpdateError({ code: 'PLUGIN_DOWNGRADE_REFUSED', message: 'Rejected update' }); } }),
     maxAgentPluginInstallArchiveBytes: () => 1000000, contain: async () => '/contained', assertOwnedPluginPath: async () => '/contained',
     snapshotSettings: async () => ({}), lstat: async () => { throw new Error('not reached'); }, warnCleanup: () => {},
-  } as unknown as InstallUploadedAgentPluginOptional;
+  };
+}
+
+function fixture(oldInstalled = false) {
+  const archive = Buffer.from('archive'); const expectedSha256 = createHash('sha256').update(archive).digest('hex');
+  const order: string[] = [];
+  const previous: InstalledAgentPlugin = { pluginId: 'demo', archiveDigest: 'old', packageRoot: '/old', version: '1.0.0', files: [], skills: [] };
+  const candidate: InstalledAgentPlugin = { ...previous, archiveDigest: expectedSha256, version: '1.1.0', packageRoot: '/new' };
+  const optional = makeDeps({ oldInstalled, previous, candidate, order });
   return { required: { archive, expectedSha256, workspaceId: 'ws', actor: 'owner' }, optional, previous, order };
+}
+
+// Preserve lstat's overloads while using real regular-file metadata for the cleanup boundary.
+function regularFileStat(path: PathLike, options?: StatOptions & { bigint?: false | undefined }): Promise<Stats>;
+function regularFileStat(path: PathLike, options: StatOptions & { bigint: true }): Promise<BigIntStats>;
+function regularFileStat(path: PathLike, options?: StatOptions): Promise<Stats | BigIntStats>;
+function regularFileStat(_path: PathLike, options?: StatOptions): Promise<Stats | BigIntStats> {
+  return lstat(new URL(import.meta.url), options);
 }
 
 test('a rejected update preserves the old revision and never publishes', async () => {
   const f = fixture(true);
   await assert.rejects(installUploadedAgentPlugin({ ...f.required, update: { pluginId: 'demo', expectedOldDigest: 'old' } }, f.optional), { message: 'Rejected update' });
-  assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [{ pluginId: 'demo', archiveDigest: 'old', packageRoot: '/old', version: '1.0.0' }]);
+  assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [{ pluginId: 'demo', archiveDigest: 'old', packageRoot: '/old', version: '1.0.0', files: [], skills: [] }]);
   assert.deepEqual(f.order, []);
 });
 test('a new upload records OFF before publishing the package', async () => {
@@ -165,15 +195,12 @@ test.each(['ENOENT', 'EACCES', 'not-directory'] as const)('failed replacement cl
     lifecycle: { ...f.optional.lifecycle,
       installAgentPlugin: async (_input, optional) => optional!.publishGuard!({ plugin: {
         pluginId: 'demo', packageRoot: '/new', archiveDigest: f.required.expectedSha256, version: '1.1.0', skills: [], files: [],
-      }, publish: async () => { calls.push('publish'); throw publication; } }),
+      }, publish: async () => { calls.push('publish'); throw publication; } }, {}),
       isAgentPluginRecordedAsBundled: async () => false, resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }),
       stageForRemoval: async () => { calls.push('stage'); return { original: '/old', quarantined: '/quarantine', originalMode: 0o555 }; },
       removeFrozenPackageTree: async () => { throw new Error('must not remove absent/non-directory package'); },
       restoreStagedTrees: async ({ cause }) => { calls.push('restore'); return cause; },
-    }, lstat: (async () => {
-      if (outcome !== 'not-directory') throw cleanup;
-      return { isDirectory: () => false };
-    }) as InstallUploadedAgentPluginOptional['lstat'],
+    }, lstat: outcome === 'not-directory' ? regularFileStat : async () => { throw cleanup; },
   };
   await assert.rejects(installUploadedAgentPlugin({ ...f.required, replace: true }, options), error => error === (outcome === 'EACCES' ? cleanup : publication));
   assert.deepEqual(calls, outcome === 'EACCES' ? ['stage', 'publish'] : ['stage', 'publish', 'restore']);
@@ -194,13 +221,13 @@ test.each([false, true])('public install registration wiring previews and publis
     installAgentPlugin: async (_input, options) => {
       if (options?.previewOnly) return candidate;
       if (!options?.publishGuard) throw new Error('publish guard missing');
-      return options.publishGuard({ plugin: candidate, publish: async () => { f.order.push('publish'); installed = [candidate]; return candidate; } });
+      return options.publishGuard({ plugin: candidate, publish: async () => { f.order.push('publish'); installed = [candidate]; return candidate; } }, {});
     },
   } };
   const deps: import('../install-tool.js').AgentPluginsInstallToolDeps = {
     pluginHost: { getPlugin: async () => null, findProviders: async () => [], getHostCapability: () => undefined,
       withInstallIdentity: async ({ candidate, run }) => { admissions.push(candidate); return run(); } },
-    workspaceId: 'ws', authorize: async () => ({ allowed: true }), agentPluginLayout: f.optional.layout,
+    workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'granted' }), agentPluginLayout: f.optional.layout,
     bundledAgentPluginsSourceRoot: '/bundled', catalogModule: 'test/catalog', toolMetadata: {}, installPermission: 'plugins.install',
     catalog: ['agent_plugins_install', 'agent_plugins_update', 'agent_plugins_customize'].map(name => ({ name, description: 'Manage plugin',
       sideEffects: 'mutates-durable-state', authorization: { permission: 'plugins.install' }, inputSchema: { type: 'object' } })),

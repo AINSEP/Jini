@@ -224,7 +224,7 @@ it.each([
 
 it.each([undefined, { diagnostic: "not ready" }])("uses the rescan error factory before recovering through a fresh GET (body %s)", async body => {
   const { loader } = inventoryCache(old);
-  const original = new InventoryError({ message: "No rescan", status: 503 }, { code: "RESTARTING", body });
+  const original = new InventoryError({ message: "No rescan", status: 503 }, { code: "RESTARTING", ...(body === undefined ? {} : { body }) });
   let rescanError: unknown;
   const request: Request = async <T,>(input: Parameters<Request>[0], options?: Parameters<Request>[1]): Promise<T> => {
     if (input.method === "POST" && input.path === "/rescan" && options?.errorFactory) {
