@@ -219,19 +219,6 @@ function externalMcpSaveSafeError({ error, locale, onField, routeDeps }: { route
   return routeDeps.credentialText({ id: "storage", locale });
 }
 
-/** Reuse the daemon's configuration resolver when no live probe is wired. */
-async function resolveExternalMcpConfigurationCheck(
-  { routeDeps, id }: { routeDeps: ExternalMcpToolDeps; id: string }, _optional = {},
-): Promise<{ ok: boolean; reason?: string }> {
-  const { configs, failures } = await routeDeps.readEnabledExternalMcpConfigs(
-    { deps: { repo: routeDeps.externalMcpServerRepo, sealer: routeDeps.siteAssistantSecretSealer, oauth: routeDeps.externalMcpOAuth?.tokenResolver },
-    workspaceId: routeDeps.workspaceId },
-  );
-  if (configs.some((config) => config.serverId === id)) return { ok: true };
-  const failure = failures.find((candidate) => candidate.serverId === id);
-  return { ok: false, reason: failure?.reason ?? "this server's connection could not be resolved" };
-}
-
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
  * calls. See `DerivedRiskByToolId` in the kit for why it is independent of the catalog's own
@@ -243,7 +230,7 @@ export const externalMcpDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = 
   // -> routeDeps.saveExternalMcpServer(): repo.upsert() plus a seal, gated behind the human's own form
   //    confirmation (ADR-055-style held-open exchange, same shape as content_post_delete).
   ["external_mcp_save", "mutates-durable-state"],
-  // -> routeDeps.readEnabledExternalMcpConfigs(): OAuth token resolution may persist a refreshed grant.
+  // -> routeDeps.externalMcpProbe(): a live handshake/list/close may also persist a refreshed OAuth grant.
   ["external_mcp_test_connection", "mutates-durable-state"],
   // -> externalMcpOAuth.beginConnect(): writes oauthStatus 'pending' (and, for a self-configuring
   //    connection, persists a minted client identity) before returning the authorization/device
@@ -304,7 +291,7 @@ export function buildExternalMcpRegistrations(routeDeps: ExternalMcpToolDeps, su
      */
     external_mcp_save: externalMcpSaveHandler({ routeDeps, surfaces }),
 
-    /** See this file's header ("`external_mcp_test_connection` never opens a socket"). */
+    /** A successful connection test always comes from the host's live handshake/list/close probe. */
     external_mcp_test_connection: async (ctx) => {
       const input = requireInputRecord({ input: ctx.input });
       const id = requireString({ input, key: "id" });
@@ -325,7 +312,9 @@ export function buildExternalMcpRegistrations(routeDeps: ExternalMcpToolDeps, su
           : probe;
       }
 
-      return resolveExternalMcpConfigurationCheck({ routeDeps, id });
+      // Configuration can resolve even while the remote server is down or rejects the token.
+      // Without the live probe port this session cannot truthfully report a successful test.
+      return { ok: false, reason: "This session cannot make a live connection test. Ask the operator to test the saved server in settings." };
     },
 
     /** See this file's header ("`external_mcp_oauth_connect` has no live HTTP request"). */

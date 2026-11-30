@@ -117,7 +117,12 @@ export type StaticPublishOutcome =
  * field that host's credential declares, under its own name. Core names none of them; the host's
  * deploy module reads what it needs.
  */
-export type PublishVerificationBasis = { readonly id: UUID; readonly revision: number } | { readonly kind: "env" };
+export type PublishVerificationBasis = { readonly id: UUID; readonly revision: number } | {
+  readonly kind: "env";
+  /** Digest of the effective credential, kept internal to readiness bookkeeping. Optional for
+   * historical injected sources; an unbound basis never matches a fingerprinted one. */
+  readonly fingerprint?: string;
+};
 
 /** {@link PublishCredentialSource.resolve}'s success: `token` plus the host's other declared credential
  *  fields. `true` is in the index type only so `ok` itself fits it; every field is a string. */

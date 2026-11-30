@@ -14,6 +14,17 @@ import { buildExternalMcpOperationsRegistrations, contributeExternalMcpOperation
 const copy: ExternalMcpHostCopy = { settingsLocation: "Acme Settings → Servers", listToolName: "acme_list_servers" };
 const allText = (value: unknown): string => JSON.stringify(value);
 
+test("B199: Test connection promises a live tool listing and closing the remote session", () => {
+  const tool = createExternalMcpAgentToolCatalog({ copy }).find(item => item.name === "external_mcp_test_connection");
+  assert.ok(tool);
+  assert.match(tool.description, /live/i);
+  assert.match(tool.description, /list(?:s|ing)? (?:advertised )?tools/i);
+  assert.match(tool.description, /clos(?:e|es|ing)/i);
+  assert.doesNotMatch(tool.description, /does NOT.*make a network call|configuration-only|configuration resolves cleanly/i);
+  const operations = createExternalMcpOperationsToolCatalog({ copy });
+  assert.doesNotMatch(allText(operations), /configuration-only|without a remote connection/i);
+});
+
 test("the setup catalog names the host's settings screen and read tool and never a hard-coded host", () => {
   const catalog = createExternalMcpAgentToolCatalog({ copy });
   assert.deepEqual(catalog.map((tool) => tool.name), ["external_mcp_list", "external_mcp_save", "external_mcp_test_connection", "external_mcp_oauth_connect", "external_mcp_oauth_poll_device"]);
@@ -48,7 +59,7 @@ test("the operations catalog and refusals point the model at the host's read too
   assert.doesNotMatch(allText(createExternalMcpOperationsToolCatalog({ copy })), /content_read|tovu/i);
   const f = fixture();
   await assert.rejects(f.call("external_mcp_probe_connection", { id: " " }), { message: "external_mcp_probe_connection: pass a non-empty saved server id. Use acme_list_servers to find it." });
-  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { message: "external_mcp_probe_connection: this server is disabled. Review the server in Acme Settings → Servers; use external_mcp_test_connection for a configuration-only check." });
+  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { message: "external_mcp_probe_connection: this server is disabled. Review the server in Acme Settings → Servers, then retry the live connection test." });
   assert.deepEqual(f.calls, ["budget:ws-1", "hosted"]);
 });
 

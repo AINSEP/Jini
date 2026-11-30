@@ -36,7 +36,7 @@ export function createExternalMcpOperationsToolCatalog({ copy }: { copy: Externa
   return [
   {
     name: "external_mcp_probe_connection",
-    description: "Tests a saved, enabled hosted external MCP connection (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing, just like the admin External MCP page's probe. Call to check live reachability and see which remote tools would be allowed or refused. Returns { tools, probedAt }; does not invoke remote tools or change the assistant's live roster. May refresh and persist an OAuth grant. Refuses unknown, disabled or local-command servers, expired authorization, unreachable endpoints and excessive attempts. Use external_mcp_test_connection for a configuration-only check without a remote connection; use external_mcp_get_admissions for the actual live roster.",
+    description: "Tests a saved, enabled hosted external MCP connection (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing, just like the admin External MCP page's probe. Call to check live reachability and see which remote tools would be allowed or refused. Returns { tools, probedAt }; does not invoke remote tools or change the assistant's live roster. May refresh and persist an OAuth grant. Refuses unknown, disabled or local-command servers, expired authorization, unreachable endpoints and excessive attempts. Use external_mcp_test_connection for the same live saved-server test, or external_mcp_get_admissions for the actual live roster.",
     sideEffects: "mutates-durable-state",
     authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },
     inputSchema: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", minLength: 1, maxLength: 64, description: `A saved hosted server id from ${copy.listToolName}.` } } },
@@ -96,7 +96,7 @@ export function buildExternalMcpOperationsRegistrations<TDeps extends ExternalMc
         const budget = await limiter.check({ key: deps.workspaceId });
         if (!budget.allowed) throw new ToolInputError({ message: `external_mcp_probe_connection: too many probe attempts. Try again in ${budget.retryAfterSeconds} seconds.` });
         const result = await operations.probe({ deps, serverId: id });
-        if (!result.ok) throw new ToolInputError({ message: `external_mcp_probe_connection: ${result.body.error}. Review the server in ${operations.copy.settingsLocation}; use external_mcp_test_connection for a configuration-only check.` });
+        if (!result.ok) throw new ToolInputError({ message: `external_mcp_probe_connection: ${result.body.error}. Review the server in ${operations.copy.settingsLocation}, then retry the live connection test.` });
         return result.body;
       },
       external_mcp_get_admissions: async ctx => {

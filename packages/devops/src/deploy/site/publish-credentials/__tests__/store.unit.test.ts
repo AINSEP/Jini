@@ -56,7 +56,7 @@ it("heals, resolves and deletes the row in its owning store without shadowing a 
   const sharedId = { workspaceId, id: "key-1" };
   expect((await findPublishCredentialRecord(deps, sharedId))?.workspaceId).toBe("project");
   expect((await findPublishCredentialRecord(deps, { workspaceId, id: "key-2" }))?.workspaceId).toBe("site");
-  await healAccountLabel(deps, { ...sharedId, accountLabel: "team-account" });
+  await healAccountLabel(deps, { ...sharedId, accountLabel: "team-account", expectedBasis: { id: sharedId.id, revision: 1 } });
   expect(await project.vault.find({ workspaceId: "project", id: "key-1" })).toMatchObject({ meta: { accountLabel: "team-account" } });
   expect(await site.vault.find(sharedId)).toBeNull();
   expect((await resolveDefaultForPublish(deps, { workspaceId, providerId: "docs" }))?.id).toBe("key-2");
@@ -70,7 +70,7 @@ it("heals, resolves and deletes the row in its owning store without shadowing a 
 it("a provider-only move retains the envelope, retargets compatibility and clears the old account", async () => {
   const { deps, site } = storeFixture([credentialTarget("docs", "docs-vendor"), credentialTarget("archive", "archive-vendor")]);
   await createPublishCredential(deps, { ...build("Team", "docs-token-2345"), worksFor: ["docs", "docs-vendor", "other"] });
-  await healAccountLabel(deps, { workspaceId, id: "key-1", accountLabel: "old-account" });
+  await healAccountLabel(deps, { workspaceId, id: "key-1", accountLabel: "old-account", expectedBasis: { id: "key-1", revision: 1 } });
   const before = await site.vault.find({ workspaceId, id: "key-1" });
   expect(await updatePublishCredential(deps, { workspaceId, id: "key-1", connection: { providerId: "archive", token: "" } }))
     .toMatchObject({ providerId: "archive", vendorId: "archive-vendor", worksFor: ["archive-vendor", "other"], accountLabel: null });

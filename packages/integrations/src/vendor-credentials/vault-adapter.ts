@@ -133,6 +133,28 @@ export class CredentialSetVaultAdapter<R extends CredentialSetRecord> {
       // A deleted/rotated row is a completed stale probe, never an instruction to recreate it.
     }
   }
+
+  /** Bind the patch to the probed revision all the way through the vault's atomic write. */
+  async updateAccountLabelIfRevision(input: {
+    workspaceId: string; id: string; accountLabel: string; expectedRevision: number;
+  }, _optional = {}): Promise<{ id: string; revision: number } | null> {
+    const row = await this.vault.find(input);
+    if (!row || row.revision !== input.expectedRevision) return null;
+    const record = this.record({ row });
+    if (!record) return null;
+    const meta = this.policy.metaParsers[this.kind]({ meta: { ...row.meta, accountLabel: input.accountLabel }, provider: row.provider });
+    if (meta.accountLabel == null) throw new VaultError({ code: "invalid-meta" });
+    if (record.accountLabel === meta.accountLabel) return { id: row.id, revision: row.revision };
+    try {
+      const healed = await this.vault.patchMeta({ workspaceId: input.workspaceId, id: input.id,
+        expectedRevision: input.expectedRevision, patch: { accountLabel: meta.accountLabel }, updatedAt: row.updatedAt });
+      return { id: healed.id, revision: healed.revision };
+    } catch (error) {
+      if (!(error instanceof VaultError && error.code === "conflict")) throw error;
+      // Retrying with the latest revision would transfer the old account to a replacement key.
+      return null;
+    }
+  }
 }
 
 export function createCredentialVaultBinding({ policy }: { policy: CredentialVaultAdapterPolicy }, _optional: Record<string, never> = {}): CredentialVaultBinding {
