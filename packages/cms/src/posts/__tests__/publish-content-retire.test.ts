@@ -160,3 +160,54 @@ it("rolls back a completed retirement if the command ledger cannot record its in
   expect(s.events.filter(e => e.name.startsWith("entry.")).map(e => e.id)).toEqual(["local-page-entry.unpublished-6", "local-page-entry.published-7"]);
 });
 
+it("undoes an already-trashed holder's same-version rename without changing its Trash basis", async () => {
+  const trashed = { ...holder, deletedAt: "2026-11-24T15:00:00.000Z" };
+  const s = setup([trashed]);
+  const result = await s.methods().retire({ target, ...work });
+  expect(await s.repo.findById(local)).toEqual({ ...trashed, slug: "story-trashed" });
+  await result.undo();
+  expect(await s.repo.findById(local)).toEqual(trashed);
+  expect(s.trashIds).toEqual(new Set([holder.id]));
+  expect(s.forgetRemoved).not.toHaveBeenCalled();
+  expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: holder.id })).toEqual([]);
+  expect(s.events.filter(event => event.name.startsWith("entry."))).toEqual([]);
+  await result.undo();
+  expect(await s.repo.findById(local)).toEqual(trashed);
+});
+
+it("compensates a same-version trashed rename when the command ledger rejects it", async () => {
+  const trashed = { ...holder, deletedAt: "2026-11-24T15:00:00.000Z" };
+  const s = setup([trashed]);
+  const failure = new Error("change-set ledger unavailable");
+  vi.spyOn(s.changeSets, "insert").mockRejectedValueOnce(failure);
+  await expect(s.methods().retire({ target, ...work })).rejects.toBe(failure);
+  expect(await s.repo.findById(local)).toEqual(trashed);
+  expect(await s.changeSets.listByWorkspace({ workspaceId: WORKSPACE })).toEqual([]);
+  expect(s.trashIds).toEqual(new Set([holder.id]));
+  expect(s.forgetRemoved).not.toHaveBeenCalled();
+  expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: holder.id })).toEqual([]);
+  expect(s.events).toEqual([]);
+});
+
+it.each([
+  { name: "newer edit", title: "Newer edit", version: holder.version + 1 },
+  { name: "same-version relocation", title: holder.title, version: holder.version },
+])("does not overwrite a $name that wins the trashed rename compensation CAS", async ({ title, version }) => {
+  const trashed = { ...holder, deletedAt: "2026-11-24T15:00:00.000Z" };
+  const s = setup([trashed]);
+  const result = await s.methods().retire({ target, ...work });
+  const concurrent = { ...trashed, title, slug: "newer-slug", version };
+  const save = s.repo.saveIfVersion.bind(s.repo);
+  const attempts: unknown[] = [];
+  vi.spyOn(s.repo, "saveIfVersion").mockImplementationOnce(async input => {
+    attempts.push(input);
+    await s.repo.save(concurrent);
+    return save(input);
+  });
+  await result.undo();
+  expect(attempts).toEqual([{ record: trashed, ifVersion: trashed.version, ifSlug: "story-trashed" }]);
+  expect(await s.repo.findById(local)).toEqual(concurrent);
+  expect(s.forgetRemoved).not.toHaveBeenCalled();
+  expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: holder.id })).toEqual([]);
+});
+

@@ -190,7 +190,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
    *
    * @complexity O(1) — one statement against the `posts` primary key.
    */
-  async saveIfVersion(required: { record: PostRecord; ifVersion: number }): Promise<{ applied: boolean }> {
+  async saveIfVersion(required: { record: PostRecord; ifVersion: number; ifSlug?: string }): Promise<{ applied: boolean }> {
     const row = toRow({ record: required.record });
     const result = await this.kernel.transaction(async () => {
       const updated = await this.kernel.run((db) =>
@@ -200,6 +200,7 @@ export class SqlPostRepo implements PostRepoPort, GoLiveCandidatesPort {
           .where("id", "=", row.id)
           .where("workspace_id", "=", row.workspace_id)
           .where("version", "=", required.ifVersion)
+          .$if(required.ifSlug !== undefined, query => query.where("slug", "=", required.ifSlug!))
           .returning("id")
           .execute()
       );

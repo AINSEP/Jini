@@ -317,13 +317,15 @@ export interface PostRepoPort {
    *
    * NEVER an upsert: a row that is not there cannot be at `ifVersion`, so a missing row is
    * `applied: false`, not a silent insert of a record some other writer just deleted.
+   * `ifSlug` additionally fences a storage-only relocation: trashed slug moves deliberately keep
+   * the version used by the Trash index, so that version alone cannot identify the move being undone.
    *
    * @returns `{ applied: true }` when the row was at `ifVersion` and now holds `record`;
    * `{ applied: false }` when the basis was superseded (or the row is gone) and NOTHING was written
    * — no partial write, no version bump. The caller decides what a rejection means; `updatePost`
    * turns it into `PostVersionConflictError`.
    */
-  saveIfVersion(required: { record: PostRecord; ifVersion: number }): Promise<{ applied: boolean }>;
+  saveIfVersion(required: { record: PostRecord; ifVersion: number; ifSlug?: string }): Promise<{ applied: boolean }>;
   /**
    * Stamps the trash marker onto one existing row (see {@link PostRecord.deletedAt}).
    *

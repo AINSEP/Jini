@@ -113,11 +113,13 @@ class InMemoryPostRepo implements PostRepoPort, GoLiveCandidatesPort {
   async saveIfVersion(required: {
     record: PostRecord;
     ifVersion: number;
+    ifSlug?: string;
   }): Promise<{ applied: boolean }> {
     const index = this.rows.findIndex(
       (row) => row.workspaceId === required.record.workspaceId && row.id === required.record.id
     );
     if (index === -1 || this.rows[index]?.version !== required.ifVersion) return { applied: false };
+    if (required.ifSlug !== undefined && this.rows[index]?.slug !== required.ifSlug) return { applied: false };
 
     this.rows[index] = required.record;
     this.mediaAccessEvidence.invalidate({ owner: this });

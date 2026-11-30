@@ -72,9 +72,11 @@ export async function withCoverReadDeps(
   if (!rawPost) return { deps, cover: null, rawPost: null };
   const cover = await resolveSeoCoverImage({ deps, post: rawPost });
   const projected = withCoverSeoDefaults({ post: rawPost, cover });
+  const authoredOgImage = readCoverSeoOverrides({ seoExtJson: rawPost.seoExtJson }).ogImage;
+  const ogOnlyCoverImage = !rawPost.featuredMediaId && cover && !cover.mediaId && !authoredOgImage ? cover.url : undefined;
   // Bind only the read port passed to the evaluator. A transient default must never reach a
   // write service or the shared seoDeps object used elsewhere in this process.
-  return { deps: { ...deps, postRepo: {
+  return { deps: { ...deps, ogOnlyCoverImage, postRepo: {
     findById: async () => projected,
     extractPlainText: deps.postRepo.extractPlainText.bind(deps.postRepo),
     isTrashed: deps.postRepo.isTrashed.bind(deps.postRepo),

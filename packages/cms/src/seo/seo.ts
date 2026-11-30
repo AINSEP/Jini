@@ -89,6 +89,8 @@ export interface GetEntryMetaDeps {
   media: ResolveSeoImageRefDeps;
   /** Host-owned share-card variant; omitted preserves persisted transform choices. */
   shareImageTransform?: string | undefined;
+  /** Detached external body-cover fallback: its projected OG override must not feed Twitter. */
+  ogOnlyCoverImage?: string | undefined;
   /** Request/destination base URL, scoped to one render; never persisted as workspace identity. */
   renderBaseUrl?: string | undefined;
   originRegistry: OriginRegistryPort;
@@ -178,12 +180,11 @@ async function firstResolvedImage(deps: GetEntryMetaDeps, workspaceId: string, r
  *  contract, which needs the same absolutizing every other SEO URL does; crawlers
  *  require `og:image` to be absolute, same as `og:url`. */
 async function resolveShareImages(
-  deps: GetEntryMetaDeps,
-  post: PostRecord,
-  overrides: SeoExtFields,
-  settings: ResolvedSeoSettings,
-  workspaceId: string,
-  origin: VerifiedOrigin | undefined
+  { deps, post, overrides, settings, workspaceId, origin }: {
+    deps: GetEntryMetaDeps; post: PostRecord; overrides: SeoExtFields;
+    settings: ResolvedSeoSettings; workspaceId: string; origin: VerifiedOrigin | undefined;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<{ ogImage: ResolvedShareImage | undefined; twitterImage: ResolvedShareImage | undefined }> {
   // Precedence: twitter override > OG override > the entry's featured image > the site default;
   // OG uses the same chain without the twitter override. An
@@ -191,7 +192,11 @@ async function resolveShareImages(
   // resolves (trashed, deleted) falls through to the site default rather than leaving none.
   const fallbacks = [featuredImageRef(post), settings.defaultOgImage];
   const ogImageResolved = await firstResolvedImage(deps, workspaceId, overrides.ogImage ? [overrides.ogImage] : fallbacks);
-  const twitterImageResolved = overrides.twitterImage ? await firstResolvedImage(deps, workspaceId, [overrides.twitterImage]) : ogImageResolved;
+  // Authored OG overrides still feed Twitter, even when their URL equals the body image. Only
+  // the cover adapter's transient projection is excluded; Twitter keeps its normal site default.
+  const ogOnly = deps.ogOnlyCoverImage !== undefined && deps.ogOnlyCoverImage === overrides.ogImage;
+  const twitterRefs = overrides.twitterImage ? [overrides.twitterImage] : ogOnly ? fallbacks : undefined;
+  const twitterImageResolved = twitterRefs ? await firstResolvedImage(deps, workspaceId, twitterRefs) : ogImageResolved;
   return {
     ogImage: ogImageResolved ? { ...ogImageResolved, url: toAbsoluteUrl({ origin, baseUrl: deps.renderBaseUrl, path: ogImageResolved.url }) } : undefined,
     twitterImage: twitterImageResolved ? { ...twitterImageResolved, url: toAbsoluteUrl({ origin, baseUrl: deps.renderBaseUrl, path: twitterImageResolved.url }) } : undefined,
@@ -329,7 +334,7 @@ export async function getEntryMeta(required: { deps: GetEntryMetaDeps; input: Ge
   const title = overrides.title ?? input.homeTitle ?? entryTitle;
   const canonical = await resolveCanonical(deps, post, overrides, input.workspaceId, origin);
   const { noindex, nofollow } = await resolveRobots(deps, post, overrides, settings, input.workspaceId);
-  const { ogImage, twitterImage } = await resolveShareImages(deps, post, overrides, settings, input.workspaceId, origin);
+  const { ogImage, twitterImage } = await resolveShareImages({ deps, post, overrides, settings, workspaceId: input.workspaceId, origin });
   const { ogType, schemaType } = resolveContentTypeFields(post, overrides);
 
   return {

@@ -11,7 +11,7 @@ export function isRecord(required: { value: unknown }, _optional: Record<string,
 /**
  * Accepts non-null, non-array objects, including class instances and null-prototype records.
  * This is a shape check, not plain-object validation or sanitization. Keep `isRecord`'s
- * broader contract: existing tool readers deliberately continue to accept arrays.
+ * broader contract for callers that accept arrays; tool argument records use this narrower check.
  * @param required.value - The untrusted value whose object shape is checked.
  * @complexity O(1) time and space.
  * @example isNonArrayRecord({ value: [] }); // false

@@ -76,32 +76,23 @@ import type { packedStateOf as PackedStateOf, contributePostPublish, PublishCont
    *
    * @complexity O(1) plus `executeCommand`'s own cost, same as `apply()`.
    */
-  async function retire({ deps, entityType, postRepo, stateOf, input, policy }: {
+  async function retire({ deps, entityType, postRepo: repo, stateOf, input, policy }: {
     policy: Parameters<typeof contributePostPublish>[0];
     deps: PublishContentDeps; entityType: PostKind; postRepo: PostPorts["repo"] | undefined;
     stateOf: (row: PostRecord) => ReturnType<typeof PackedStateOf>;
     input: { target: RetireTarget; principalId: string; idempotencyKey: string };
-  }): Promise<{ changeSetId: string; undo(): Promise<void> }> {
-    const { changeSets, authorize, outbox } = deps;
-    const forgetRemovedPost = deps.ports.post?.forgetRemoved;
-    const removePost = deps.ports.post?.remove;
-    const missingGateway = !changeSets || !authorize || !outbox;
-    if (missingGateway || !postRepo || !forgetRemovedPost || !removePost) {
-      throw new Error(
-        `publish-content: ${entityType}.retire() requires PublishContentDeps.changeSets/authorize/` +
-          "outbox and ports.post.repo/forgetRemoved/remove — wire them from the real apply-loop " +
-          "composition root (features/publish-content/apply-loop.ts)."
-      );
-    }
+  }, _optional: Record<string, never> = {}): Promise<{ changeSetId: string; undo(): Promise<void> }> {
+    const { changeSets, authorize, outbox, postRepo, forgetRemovedPost, removePost } = retirementPorts({ deps, entityType, postRepo: repo });
     const gatewayDeps = { clock: deps.clock, idGen: deps.idGen, changeSets, outbox, authorize };
     // The apply run's vouched actor (admin user or assistant agent), refused when absent — never an invented user.
     const actor = policy.applyRunActor({ deps, principalId: input.principalId });
     const { target } = input;
 
     let holder: PostRecord | null = null;
+    let retired: PostRecord | null = null;
 
     const undoRetire = async () => {
-      await undoRetiredPost({ holder, postRepo, deps, outbox, forgetRemovedPost, input });
+      await undoRetiredPost({ holder, retired, postRepo, deps, outbox, forgetRemovedPost, input });
     };
 
     const { changeSetId } = await executeCommand({
@@ -121,7 +112,11 @@ import type { packedStateOf as PackedStateOf, contributePostPublish, PublishCont
           holder = await postRepo.findById({ workspaceId: deps.workspaceId, id: target.entityId });
           return captureRetiredPostInverse({ holder, target, stateOf, contentHash: policy.contentHash });
         },
-        execute: () => executePostRetire({ holder, deps, postRepo, outbox, removePost, target, input }),
+        execute: async () => {
+          const result = await executePostRetire({ holder, deps, postRepo, outbox, removePost, target, input });
+          retired = result.post;
+          return result;
+        },
         captureEntityVersion: ({ result }) => result.post.version,
         rollback: undoRetire,
       },
@@ -129,16 +124,52 @@ import type { packedStateOf as PackedStateOf, contributePostPublish, PublishCont
 
     return { changeSetId, undo: undoRetire };
   }
-async function undoRetiredPost({ holder, postRepo, deps, outbox, forgetRemovedPost, input }: {
-  holder: PostRecord | null; postRepo: PostPorts["repo"]; deps: PublishContentDeps;
+
+function retirementPorts({ deps, entityType, postRepo }: {
+  deps: PublishContentDeps; entityType: PostKind; postRepo: PostPorts["repo"] | undefined;
+}) {
+  const { changeSets, authorize, outbox } = deps;
+  const forgetRemovedPost = deps.ports.post?.forgetRemoved;
+  const removePost = deps.ports.post?.remove;
+  if (!changeSets || !authorize || !outbox || !postRepo || !forgetRemovedPost || !removePost) {
+    throw new Error(
+      `publish-content: ${entityType}.retire() requires PublishContentDeps.changeSets/authorize/` +
+        "outbox and ports.post.repo/forgetRemoved/remove — wire them from the real apply-loop " +
+        "composition root (features/publish-content/apply-loop.ts)."
+    );
+  }
+  return { changeSets, authorize, outbox, postRepo, forgetRemovedPost, removePost };
+}
+
+async function undoRetiredPost({ holder, retired, postRepo, deps, outbox, forgetRemovedPost, input }: {
+  holder: PostRecord | null; retired: PostRecord | null; postRepo: PostPorts["repo"]; deps: PublishContentDeps;
   outbox: NonNullable<PublishContentDeps["outbox"]>; forgetRemovedPost: NonNullable<PostPorts["forgetRemoved"]>;
   input: { principalId: string };
-}) {
-      if (!holder) return;
-      await restorePostForward({
-        deps: { repo: postRepo, clock: deps.clock, outbox, forgetRemoved: forgetRemovedPost },
-        input: { prior: holder, actorId: input.principalId },
-      });
+}, _optional: Record<string, never> = {}) {
+  if (!holder) return;
+  if (holder.deletedAt && retired && retired.version === holder.version) {
+    await undoTrashedSlugMove({ holder, retired, postRepo });
+    return;
+  }
+  await restorePostForward({
+    deps: { repo: postRepo, clock: deps.clock, outbox, forgetRemoved: forgetRemovedPost },
+    input: { prior: holder, actorId: input.principalId },
+  });
+}
+
+/** A trashed holder was only relocated, so compensation must preserve the Trash index's version.
+ * Check the actual retired slug as well: a later relocation can keep that same version too.
+ */
+async function undoTrashedSlugMove({ holder, retired, postRepo }: {
+  holder: PostRecord; retired: PostRecord; postRepo: PostPorts["repo"];
+}, _optional: Record<string, never> = {}): Promise<void> {
+  await postRepo.transaction({ fn: async () => {
+    const current = await postRepo.findById({ workspaceId: holder.workspaceId, id: holder.id });
+    if (!current || current.version !== retired.version || current.slug !== retired.slug || current.deletedAt !== retired.deletedAt) return;
+    // No revision/event/index change: the original relocation made none. Preserve other fields,
+    // and let a real edit that wins this compare-and-set keep its newer version intact.
+    await postRepo.saveIfVersion({ record: { ...current, slug: holder.slug }, ifVersion: retired.version, ifSlug: retired.slug });
+  } });
 }
 
 async function captureRetiredPostInverse({ holder, target, stateOf, contentHash }: {
