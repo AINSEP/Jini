@@ -11,23 +11,38 @@ import { createHardwiringInspector } from '../../packages/devops/src/checks/hard
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url));
 let audit: SubpathIsolationAudit;
-beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); });
+// One AST import-closure pass over every package entry in the repository: ~13s on an idle machine,
+// well past Vitest's 10s hook default under CI or a parallel workspace test run.
+beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); }, 120_000);
 
 describe('platform OS helper import isolation', () => {
   // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
-  const primitives = ['http', 'ids', 'index', 'json', 'logger', 'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars']
-    .map(name => `packages/core/src/primitives/${name}.ts`);
-  const text = ['descriptor-i18n', 'escape', 'index', 'line-tail', 'sanitize-untrusted-text']
+  const primitives = ['creator-kind', 'errors', 'http', 'ids', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
+    'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
+  // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.
+  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'reader', 'terminal']
+    .map(name => `packages/core/src/contracts/runtime/${name}.ts`).concat('packages/core/src/contracts/runtime.ts');
+  // 9a2bcb954 made the primitives logger describe errors via model-facing-tool-errors, which labels ToolInputError.
+  const errorLabels = ['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
+    'tool-input-normalization', 'tool-input-repairs', 'tool-registry'].map(name => `packages/core/src/${name}.ts`);
+  // The core/text barrel gained pure helpers (ca2c66153, 6f8dc8c24, acde4493a, b97726192, 70b2a894d)
+  // and redact.ts was split into sibling redaction modules (1ff48eb52).
+  const text = ['descriptor-i18n', 'dictionary-translator', 'escape', 'format-byte-size', 'format-timestamp', 'index',
+    'is-abort-error', 'line-tail', 'merge-locale-overlays', 'mime', 'redact-urls', 'resolve-active-tab-id',
+    'sanitize-untrusted-text', 'tagged-text-suppression', 'template-i18n', 'upload-limit-message']
     .map(name => `packages/core/src/text/${name}.ts`)
-    .concat('packages/core/src/redact.ts', 'packages/core/src/primitives/trim-chars.ts');
+    .concat(['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-labels', 'redaction-patterns',
+      'redaction-spans', 'secret-shapes', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
   it.each(['command', 'process', 'toolchain', 'proxy-env', 'shell', 'child-environment'])('%s reaches only its existing OS owners', name => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
     // Exact closure checks catch indirect barrel loads, including services without external deps.
     const files = [`packages/platform/src/${name}.ts`];
-    if (name === 'command' || name === 'process') files.push(...primitives);
+    if (name === 'command' || name === 'process') files.push(...primitives, ...runtimeContracts, ...errorLabels);
     if (name === 'process' || name === 'proxy-env') files.push(...text);
+    // de09c6ed1 split process.ts into probe and footprint siblings.
     if (name === 'process') files.push('packages/platform/src/command.ts', 'packages/platform/src/shell.ts',
-      'packages/platform/src/windows-system-tools.ts');
+      'packages/platform/src/windows-system-tools.ts', 'packages/platform/src/process-probes.ts',
+      'packages/platform/src/process-top-footprint.ts');
     expect(entry?.files).toEqual([...new Set(files)].sort());
     // Core reuse is intentional (d62cf2a9f); Undici, drivers and renderer SDKs remain excluded.
     expect(entry?.dependencies).toEqual(['command', 'process', 'proxy-env'].includes(name) ? ['@jini-ai/core'] : []);
@@ -39,13 +54,22 @@ describe('platform OS helper import isolation', () => {
 describe('model-discovery policy import isolation', () => {
   it('cannot reach native process/filesystem modules or its adapter implementations', () => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/agent-runtime' && closure.subpath === './model-discovery');
+    // 8fb8073b5 moved each agent's config-file table into defs/<agent>/model-discovery.ts (data plus
+    // node:path joins; reads go through injected deps.fs). Only those leaves may load, never the agent defs.
+    const agentConfigs = ['aider', 'amr', 'antigravity', 'claude', 'codebuddy', 'codex', 'crush', 'cursor-agent', 'deepseek',
+      'droid', 'grok-build', 'mimo', 'opencode', 'pi', 'qoder', 'qwen'].map(agent => `packages/agent-runtime/src/defs/${agent}/model-discovery.ts`);
     expect(entry?.files).toEqual([
       'packages/agent-runtime/src/core/model-discovery-shared.ts',
+      ...agentConfigs,
+      'packages/agent-runtime/src/model-discovery-config-types.ts',
       'packages/agent-runtime/src/model-discovery-config.ts',
       'packages/agent-runtime/src/model-discovery-yaml.ts',
       'packages/agent-runtime/src/model-discovery.ts',
+      // 1945f053c moved the agent vocabulary (RuntimeSelectionError, model catalog) to core/contracts/agents.
+      'packages/core/src/contracts/agents/index.ts',
+      'packages/core/src/contracts/agents/model-catalog.ts',
     ]);
-    expect(entry?.dependencies).toEqual([]);
+    expect(entry?.dependencies).toEqual(['@jini-ai/core']);
     const runtimeImports = entry!.files.flatMap(file => extractImports({ absFilePath: fileURLToPath(new URL(file, new URL('../../', import.meta.url))) }))
       .filter(ref => !ref.typeOnly).map(ref => ref.specifier);
     expect(runtimeImports.filter(specifier => /^(?:node:)?(?:child_process|fs)(?:\/|$)/.test(specifier))).toEqual([]);
@@ -73,14 +97,20 @@ describe('verified shared leaves retain their existing owners', () => {
       && finding.subpath === subpath && (finding.kind === 'a' || finding.kind === 'resolution'))).toEqual([]);
   });
 
-  it('only the web entry reaches HTML peers; the root and asset cache retain lazy Undici access', () => {
+  it('only the web entry reaches HTML-to-Markdown peers, parse5 only its declared HTML entries; the root and asset cache retain lazy Undici access', () => {
     const htmlPeers = ['parse5', 'hast-util-from-parse5', 'hast-util-to-mdast', 'mdast-util-to-markdown', 'mdast-util-gfm-table'].sort();
+    // af2389793 added pure HTML email-template renders on parse5 (named in the peer's optionalPeers note);
+    // their tool registrations and the web_fetch registrations run those parsers, so they reach it too.
+    const parse5Entries = ['./mail/email-template', './mail/email-template-operations', './mail/email-template-tool-registrations',
+      './web/tool-registrations'];
     const platform = audit.closures.filter(closure => closure.package === '@jini-ai/platform');
     for (const closure of platform) {
-      expect(closure.dependencies.filter(name => htmlPeers.includes(name)).sort()).toEqual(closure.subpath === './web' ? htmlPeers : []);
+      const expected = closure.subpath === './web' ? htmlPeers : parse5Entries.includes(closure.subpath) ? ['parse5'] : [];
+      expect(closure.dependencies.filter(name => htmlPeers.includes(name)).sort(), closure.subpath).toEqual(expected);
     }
     expect(platform.find(closure => closure.subpath === '.')?.dependencies).toContain('undici');
-    expect(platform.find(closure => closure.subpath === './asset-cache')?.dependencies).toEqual(['undici']);
+    // 5f12a2970 moved address classification to @jini-ai/core/net, which the asset cache's SSRF check uses.
+    expect(platform.find(closure => closure.subpath === './asset-cache')?.dependencies).toEqual(['@jini-ai/core', 'undici']);
   });
 
   it('clears platform and infra subset dependency findings without weakening the guard', () => {
@@ -93,20 +123,26 @@ describe('verified shared leaves retain their existing owners', () => {
 });
 
 describe('re-verify dependency and state regressions', () => {
+  // Whole-repo boundary and layer scans (17s and 6s under load), past Vitest's 5s default.
   it('keeps standalone plugin tooling on package public entries', async () => {
     expect((await checkEngineBoundaries({ repoRoot })).filter(finding => finding.rule === 'R2-deep-path'
       && finding.file.startsWith('packages/plugin-'))).toEqual([]);
-  });
+  }, 120_000);
 
-  it('declares the shared secret-input owner on the permitted optional UI layer edge', () => {
+  // 980ccb89b: SecretInput keeps ui-kit's markup without importing it, so ui-kit became a test-only
+  // devDependency. Pin that: no production closure of @jini-ai/ui may load it, and no layer finding.
+  it('keeps the ui → ui-kit edge test-only: a devDependency no production entry reaches', () => {
     expect(checkPackageLayers({ repoRoot }, { injection: false }).filter(finding => finding.file.startsWith('packages/ui/')
       && finding.reason.startsWith('ui → @jini-ai/ui-kit'))).toEqual([]);
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/ui'
       && finding.rule === 'SI-dependency')).toEqual([]);
+    expect(audit.closures.filter(closure => closure.package === '@jini-ai/ui'
+      && closure.dependencies.includes('@jini-ai/ui-kit')).map(closure => closure.subpath)).toEqual([]);
     const pkg = JSON.parse(readFileSync(new URL('../../packages/ui/package.json', import.meta.url), 'utf8'));
-    expect(pkg.dependencies['@jini-ai/ui-kit']).toBe('workspace:^');
+    expect(pkg.devDependencies['@jini-ai/ui-kit']).toBe('workspace:^');
+    expect(pkg.dependencies['@jini-ai/ui-kit']).toBeUndefined();
     expect(pkg.peerDependencies?.['@jini-ai/ui-kit']).toBeUndefined();
-  });
+  }, 120_000);
 
   it.each([
     'packages/devops/src/static-export/css-urls.ts',
