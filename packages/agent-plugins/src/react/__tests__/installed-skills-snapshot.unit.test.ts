@@ -53,3 +53,46 @@ test("an initial listing failure reports the original problem and a later list c
     { path: "/tenant/skills", method: "GET" }, { path: "/tenant/skills", method: "GET" },
   ]);
 });
+
+test('reuses an equal ETag snapshot, filters malformed rows and resolves the chosen skill chip', async () => {
+  const request = vi.fn<Request>();
+  request.mockImplementation(async <T,>(_input: Parameters<Request>[0], options: Parameters<Request>[1]) => {
+    options.onOk({ response: new Response(null, { headers: { ETag: 'stable' } }) });
+    return { skills: [null, 7, {}, { toolId: 4, name: 'Wrong', description: 'invalid' },
+      { toolId: 'bad-name', name: 4, description: 'invalid' }, { toolId: 'bad-description', name: 'Wrong', description: null },
+      { toolId: 'disabled', name: 'Disabled', description: 'Hidden', enabled: false },
+      { toolId: 'writer', name: 'Writer', description: 'Draft pages' }] } as T;
+  });
+  const reportFailure = vi.fn();
+  const source = createInstalledSkillsComposerCapabilitySource({
+    request: <T,>(input: Parameters<Request>[0], options: Parameters<Request>[1]) => request(input, options) as Promise<T>,
+    path: '/skills', isNotModified: () => false, reportFailure,
+  });
+  const first = await source.list();
+  expect(first.map(({ item }) => item)).toEqual([{
+    id: 'installed-skill:writer', label: 'Writer', description: 'Draft pages', kind: 'skill', keywords: ['skill', 'Writer'], insertText: '',
+  }]);
+  expect(first.find(({ item }) => item.id === 'installed-skill:writer')!.resolve({ argument: 'ignored' }))
+    .toEqual({ kind: 'installed-skill', toolId: 'writer' });
+  expect(await source.reload()).toBe(first);
+  expect(reportFailure.mock.calls).toEqual([]);
+});
+
+test('treats a first 304 as a failure and does not send a validator without an ETag', async () => {
+  const request = vi.fn<Request>().mockRejectedValueOnce('304');
+  request.mockImplementationOnce(async <T,>(_input: Parameters<Request>[0], options: Parameters<Request>[1]) => {
+    options.onOk({ response: new Response(null) });
+    return { skills: [{ toolId: 'fresh', name: 'Fresh', description: 'No validator' }] } as T;
+  });
+  request.mockResolvedValueOnce({ skills: [] });
+  const reportFailure = vi.fn();
+  const source = createInstalledSkillsComposerCapabilitySource({
+    request: <T,>(input: Parameters<Request>[0], options: Parameters<Request>[1]) => request(input, options) as Promise<T>,
+    path: '/skills', isNotModified: error => error === '304', reportFailure,
+  });
+  expect(await source.list()).toEqual([]);
+  expect(reportFailure.mock.calls.map(([, error]) => error)).toEqual(['304']);
+  expect((await source.list()).map(({ item }) => item.id)).toEqual(['installed-skill:fresh']);
+  expect(await source.reload()).toEqual([]);
+  expect(request.mock.calls.map(([, options]) => options.headers)).toEqual([{}, {}, {}]);
+});

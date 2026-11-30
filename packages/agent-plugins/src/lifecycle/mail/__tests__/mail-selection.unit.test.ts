@@ -161,3 +161,30 @@ test('a refused settings write propagates without changing the live choice or re
   expect(f.invalidate.mock.calls).toEqual([[]]);
   expect(f.readActive()).toEqual({ transactional: 'relay', bulk: 'bulk' });
 });
+
+test.each([
+  { transactional: null, bulk: 'relay' },
+  { transactional: 'relay', bulk: null },
+])('disabling clears the owned lane while retaining a null peer lane %j', async setting => {
+  const f = fixture({ setting });
+  await f.setAgentPluginEnabled(input);
+  expect(f.current()).toEqual({ setting: { transactional: null, bulk: null }, revisionSeq: 18 });
+  expect(f.readActive()).toEqual({ transactional: null, bulk: null });
+  expect(f.selection.writeSelection.mock.calls).toEqual([[{
+    principalId: 'admin-41', value: { transactional: null, bulk: null }, expectedRevisionSeq: 17,
+  }]]);
+});
+
+test('a later disable retry preserves a pending provider id that another plugin has acquired', async () => {
+  const f = fixture();
+  f.selection.writeSelection.mockRejectedValueOnce(unauthorized);
+  await expect(f.setAgentPluginEnabled(input)).rejects.toBe(unauthorized);
+  f.revisionEdit({ transactional: 'relay', bulk: 'bulk' }, 'new-owner');
+  await f.setAgentPluginEnabled(input);
+  expect(f.selection.writeSelection.mock.calls).toEqual([[{
+    principalId: 'admin-41', value: { transactional: null, bulk: 'bulk' }, expectedRevisionSeq: 17,
+  }]]);
+  expect(f.current()).toEqual({ setting: { transactional: 'relay', bulk: 'bulk' }, revisionSeq: 18 });
+  expect(f.readActive()).toEqual({ transactional: 'relay', bulk: 'bulk' });
+  expect(f.selection.installedProviderIds.mock.calls).toEqual([]);
+});

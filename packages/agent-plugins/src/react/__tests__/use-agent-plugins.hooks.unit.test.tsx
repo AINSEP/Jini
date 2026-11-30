@@ -98,3 +98,73 @@ it("publishes localized load and toggle errors without inventing a confirmed act
     [{ pluginId: "alpha", input: { enabled: true } }], [{ pluginId: "alpha", input: { enabled: true } }],
   ]);
 });
+
+it('expands and collapses only the selected row, closes inspection and translates through the wired locale', async () => {
+  const { result } = renderPlugins({ listAgentPlugins: async () => ({ agentPlugins: [firstRow, secondRow] }),
+    setAgentPluginEnabled: vi.fn(), getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(result.current.agentPlugins).toEqual([firstRow, secondRow]));
+  expect(result.current.t('Manage')).toBe('fr:Manage');
+  act(() => result.current.onToggleExpanded({ pluginId: 'alpha' }));
+  act(() => result.current.onToggleExpanded({ pluginId: 'beta' }));
+  act(() => result.current.onToggleExpanded({ pluginId: 'alpha' }));
+  expect([...result.current.expandedIds]).toEqual(['beta']);
+  const inspected = { id: 'alpha', displayName: 'Alpha' };
+  act(() => result.current.inspectPlugin(inspected));
+  expect(result.current.inspectedPlugin).toEqual(inspected);
+  act(() => result.current.closeInspector());
+  expect(result.current.inspectedPlugin).toBeNull();
+});
+
+it('refresh subscription invalidates the list and reloads newly installed rows', async () => {
+  let refresh: () => void = () => { throw new Error('refresh subscription was not registered'); };
+  const listAgentPlugins = vi.fn().mockResolvedValueOnce({ agentPlugins: [firstRow] })
+    .mockResolvedValue({ agentPlugins: [firstRow, secondRow] });
+  const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider>{children}</FetchQueryProvider>;
+  const { result } = renderHook(() => useWiredAgentPlugins({
+    port: { listAgentPlugins, setAgentPluginEnabled: vi.fn(), getAgentPluginFiles: vi.fn() },
+    useAdminLocaleHook: () => 'fr', useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate,
+    useContentRefreshSubscription: ({ resource, onRefresh }) => {
+      if (resource !== 'agent-plugins') throw new Error('wrong refresh resource');
+      refresh = onRefresh;
+    }, resource: 'agent-plugins', translatePlugins: ({ locale, key }) => locale + ':' + key,
+    describeApiError: ({ fallback }) => fallback, isApiError: (error): error is AdminHttpError => error instanceof Error && 'status' in error,
+    toggleRefusalKeys: {},
+  }), { wrapper });
+  await waitFor(() => expect(result.current.agentPlugins).toEqual([firstRow]));
+  act(() => refresh());
+  await waitFor(() => expect(result.current.agentPlugins).toEqual([firstRow, secondRow]));
+  expect(listAgentPlugins).toHaveBeenCalledTimes(2);
+});
+
+it('ignores a repeated toggle while that row is awaiting its confirmed activation', async () => {
+  let complete!: (value: { agentPlugin: AgentPluginListRow }) => void;
+  const pending = new Promise<{ agentPlugin: AgentPluginListRow }>(resolve => { complete = resolve; });
+  const setAgentPluginEnabled = vi.fn(() => pending);
+  const enabled = { ...firstRow, enabled: true };
+  const { result } = renderPlugins({ listAgentPlugins: async () => ({ agentPlugins: [firstRow] }),
+    setAgentPluginEnabled, getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(result.current.agentPlugins).toEqual([firstRow]));
+  let toggling!: Promise<void>;
+  act(() => { toggling = result.current.onToggleEnabled(firstRow); });
+  expect([...result.current.togglingIds]).toEqual(['alpha']);
+  await act(async () => { await result.current.onToggleEnabled(firstRow); });
+  expect(setAgentPluginEnabled.mock.calls).toEqual([[{ pluginId: 'alpha', input: { enabled: true } }]]);
+  await act(async () => { complete({ agentPlugin: enabled }); await toggling; });
+  expect(result.current.agentPlugins).toEqual([enabled]);
+  expect([...result.current.togglingIds]).toEqual([]);
+});
+
+it('a confirmed toggle before the initial list arrives leaves the uncached list pending until its response', async () => {
+  let complete!: (value: { agentPlugins: AgentPluginListRow[] }) => void;
+  const pending = new Promise<{ agentPlugins: AgentPluginListRow[] }>(resolve => { complete = resolve; });
+  const enabled = { ...firstRow, enabled: true };
+  const listAgentPlugins = vi.fn(() => pending);
+  const { result } = renderPlugins({ listAgentPlugins,
+    setAgentPluginEnabled: async () => ({ agentPlugin: enabled }), getAgentPluginFiles: vi.fn() });
+  await waitFor(() => expect(listAgentPlugins).toHaveBeenCalledTimes(1));
+  expect(result.current.agentPlugins).toBeNull();
+  await act(async () => { await result.current.onToggleEnabled(firstRow); });
+  expect(result.current.agentPlugins).toBeNull();
+  await act(async () => { complete({ agentPlugins: [enabled] }); await pending; });
+  await waitFor(() => expect(result.current.agentPlugins).toEqual([enabled]));
+});

@@ -124,3 +124,57 @@ test.each([AgentPluginNotFoundError, AgentPluginNotUninstallableError])(
       error => error instanceof ToolInputError && error.message === "Choose a removable installed plugin");
   },
 );
+
+test('the approval description receives the captured preview and principal locale', async () => {
+  const describeApproval = vi.fn<AgentPluginUninstallHost['describeApproval']>(() => ({ toolId: 'acme_uninstall', errorCode: 'DECLINED', title: 'Remove notes?', details: [], confirmLabel: 'Remove' }));
+  const descriptions: unknown[] = [];
+  const { host, uninstalled } = hostWith({ describeApproval,
+    approvalToolHandler: ({ prepare, describe, run }) => async approved => {
+      const prepared = await prepare({ ctx: approved }, {});
+      descriptions.push(await describe({ ctx: approved, prepared }));
+      return run({ ctx: approved, prepared }, {});
+    },
+  });
+  await runAgentPluginUninstall({ routeDeps: depsWith(host, { preferences: { locale: async () => 'fr' } }), surfaces: {} as never, ctx, pluginId: 'notes' });
+  assert.deepEqual(describeApproval.mock.calls, [[{ preview }, { locale: 'fr' }]]);
+  assert.deepEqual(descriptions, [{ toolId: 'acme_uninstall', errorCode: 'DECLINED', title: 'Remove notes?', details: [], confirmLabel: 'Remove' }]);
+  assert.deepEqual(uninstalled, ['host:notes']);
+});
+
+test.each(['declined', 'expired', 'abandoned'] as const)('a %s uninstall approval returns the host cancellation without deleting packages', async reason => {
+  const notConfirmedResult = vi.fn<AgentPluginUninstallHost['notConfirmedResult']>(() => ({ cancelled: true, note: 'Nothing removed' }));
+  const { host, uninstalled } = hostWith({ notConfirmedResult,
+    approvalToolHandler: (_required, optional) => async () => {
+      if (!optional.declined) throw new Error('declined callback missing');
+      return optional.declined({ reason });
+    },
+  });
+  assert.deepEqual(await runAgentPluginUninstall({ routeDeps: depsWith(host), surfaces: {} as never, ctx, pluginId: 'notes' }), {
+    uninstalled: false, pluginId: 'notes', restartRequired: false, cancelled: true, note: 'Nothing removed',
+  });
+  assert.deepEqual(notConfirmedResult.mock.calls, [[{ confirmed: false, reason }]]);
+  assert.deepEqual(uninstalled, []);
+});
+
+test('an abort after approval preparation prevents the lifecycle write', async () => {
+  const abort = new AbortController();
+  const notConfirmedResult = vi.fn<AgentPluginUninstallHost['notConfirmedResult']>(() => ({ cancelled: true, reason: 'abandoned', note: 'Run ended' }));
+  const { host, uninstalled } = hostWith({ notConfirmedResult,
+    approvalToolHandler: ({ prepare, run }) => async approved => {
+      const prepared = await prepare({ ctx: approved }, {});
+      abort.abort();
+      return run({ ctx: approved, prepared }, {});
+    },
+  });
+  assert.deepEqual(await runAgentPluginUninstall({ routeDeps: depsWith(host), surfaces: {} as never, ctx: { ...ctx, signal: abort.signal }, pluginId: 'notes' }), {
+    uninstalled: false, cancelled: true, reason: 'abandoned', note: 'Run ended',
+  });
+  assert.deepEqual(notConfirmedResult.mock.calls, [[{ confirmed: false, reason: 'abandoned' }]]);
+  assert.deepEqual(uninstalled, []);
+});
+
+test('an unexpected lifecycle fault propagates unchanged instead of becoming a caller-input refusal', async () => {
+  const fault = new Error('storage device failed');
+  const { host } = hostWith({ uninstallAgentPlugin: async () => { throw fault; } });
+  await assert.rejects(runAgentPluginUninstall({ routeDeps: depsWith(host), surfaces: {} as never, ctx, pluginId: 'notes' }), error => error === fault);
+});

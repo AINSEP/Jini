@@ -120,3 +120,184 @@ test('after a replacement publishes, a quarantined cleanup fault warns without u
   ]);
   assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [result.plugin]);
 });
+
+test('re-uploading identical bytes is a no-op and does not reset activation or publish', async () => {
+  const f = fixture();
+  const first = await installUploadedAgentPlugin(f.required, f.optional);
+  assert.deepEqual(f.order, ['off', 'publish']);
+  const second = await installUploadedAgentPlugin(f.required, f.optional);
+  assert.deepEqual(second, { plugin: first.plugin, alreadyInstalled: true });
+  assert.deepEqual(f.order, ['off', 'publish']);
+  assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [first.plugin]);
+});
+
+test('update identity mismatch refuses before constructing the lifecycle or publishing', async () => {
+  const f = fixture(true);
+  let constructions = 0;
+  await assert.rejects(installUploadedAgentPlugin({ ...f.required, update: { pluginId: 'another', expectedOldDigest: 'old' } }, {
+    ...f.optional, createLifecycle: () => { constructions++; throw new Error('must not construct lifecycle'); },
+  }), { code: 'PLUGIN_ID_MISMATCH', message: 'This package is a different plugin. Choose a package for the plugin you are updating.' });
+  assert.equal(constructions, 0);
+  assert.deepEqual(f.order, []);
+});
+
+test('the upload service preview delegates to preview-only extraction and reports an unversioned candidate', async () => {
+  const f = fixture();
+  const candidate = { pluginId: 'demo', archiveDigest: f.required.expectedSha256, packageRoot: '/preview', files: [],
+    skills: [{ name: 'draft', skillPath: 'skills/draft/SKILL.md' }] };
+  const calls: unknown[] = [];
+  const upload = createAgentPluginUpload({ ...f.optional, lifecycle: { ...f.optional.lifecycle,
+    installAgentPlugin: async (input, options) => { calls.push({ workspaceId: input.workspaceId, previewOnly: options?.previewOnly }); return candidate; },
+  } });
+  const result = await upload.previewUploadedAgentPlugin(f.required);
+  assert.deepEqual(result, { pluginId: 'demo', digest: f.required.expectedSha256, skills: ['draft'],
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.' });
+  assert.deepEqual(calls, [{ workspaceId: 'ws', previewOnly: true }]);
+  assert.deepEqual(f.order, []);
+});
+
+test.each(['ENOENT', 'EACCES', 'not-directory'] as const)('failed replacement cleanup handles %s without reporting a successful install', async outcome => {
+  const f = fixture(true);
+  const publication = new Error('publication failed');
+  const cleanup = Object.assign(new Error('cleanup failed'), { code: outcome });
+  const calls: string[] = [];
+  const options: InstallUploadedAgentPluginOptional = { ...f.optional,
+    lifecycle: { ...f.optional.lifecycle,
+      installAgentPlugin: async (_input, optional) => optional!.publishGuard!({ plugin: {
+        pluginId: 'demo', packageRoot: '/new', archiveDigest: f.required.expectedSha256, version: '1.1.0', skills: [], files: [],
+      }, publish: async () => { calls.push('publish'); throw publication; } }),
+      isAgentPluginRecordedAsBundled: async () => false, resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }),
+      stageForRemoval: async () => { calls.push('stage'); return { original: '/old', quarantined: '/quarantine', originalMode: 0o555 }; },
+      removeFrozenPackageTree: async () => { throw new Error('must not remove absent/non-directory package'); },
+      restoreStagedTrees: async ({ cause }) => { calls.push('restore'); return cause; },
+    }, lstat: (async () => {
+      if (outcome !== 'not-directory') throw cleanup;
+      return { isDirectory: () => false };
+    }) as InstallUploadedAgentPluginOptional['lstat'],
+  };
+  await assert.rejects(installUploadedAgentPlugin({ ...f.required, replace: true }, options), error => error === (outcome === 'EACCES' ? cleanup : publication));
+  assert.deepEqual(calls, outcome === 'EACCES' ? ['stage', 'publish'] : ['stage', 'publish', 'restore']);
+  assert.deepEqual(f.order, []);
+});
+
+test.each([false, true])('public install registration wiring previews and publishes through upload effects (contributor=%s)', async contributor => {
+  const { buildRegistrations, contributeAgentPluginsInstallTools } = await import('../install-tool.js');
+  const f = fixture();
+  const unexpected = () => { throw new Error('unexpected host effect'); };
+  const candidate = { pluginId: 'demo', archiveDigest: f.required.expectedSha256, packageRoot: '/new', version: '1.1.0', skills: [], files: [] };
+  let installed: typeof candidate[] = [];
+  const reads: unknown[] = [];
+  const admissions: unknown[] = [];
+  const uploadOptions: InstallUploadedAgentPluginOptional = { ...f.optional,
+    readInstallIdentity: async () => ({ id: 'publisher/demo', keywords: [], provides: [], warnings: [] }), lifecycle: { ...f.optional.lifecycle,
+    listInstalledPlugins: async () => installed,
+    installAgentPlugin: async (_input, options) => {
+      if (options?.previewOnly) return candidate;
+      if (!options?.publishGuard) throw new Error('publish guard missing');
+      return options.publishGuard({ plugin: candidate, publish: async () => { f.order.push('publish'); installed = [candidate]; return candidate; } });
+    },
+  } };
+  const deps: import('../install-tool.js').AgentPluginsInstallToolDeps = {
+    pluginHost: { getPlugin: async () => null, findProviders: async () => [], getHostCapability: () => undefined,
+      withInstallIdentity: async ({ candidate, run }) => { admissions.push(candidate); return run(); } },
+    workspaceId: 'ws', authorize: async () => ({ allowed: true }), agentPluginLayout: f.optional.layout,
+    bundledAgentPluginsSourceRoot: '/bundled', catalogModule: 'test/catalog', toolMetadata: {}, installPermission: 'plugins.install',
+    catalog: ['agent_plugins_install', 'agent_plugins_update', 'agent_plugins_customize'].map(name => ({ name, description: 'Manage plugin',
+      sideEffects: 'mutates-durable-state', authorization: { permission: 'plugins.install' }, inputSchema: { type: 'object' } })),
+    pluginInstallSource: { readRequest: () => ({ kind: 'zip', replace: false }), readArchive: async input => { reads.push(input); return f.required.archive; } },
+    zipLocalFolder: unexpected, maxAgentPluginInstallArchiveBytes: () => 1000000,
+    listInstalledPlugins: uploadOptions.lifecycle.listInstalledPlugins, seedBundledAgentPlugins: unexpected,
+    listBundledAgentPluginServers: async () => [], agentPluginActivations: {
+      resolveAgentPluginActivation: async () => ({ verdict: 'inactive' }), isAgentPluginRecordedAsBundled: async () => false,
+    }, uploadOptions, resolveServers: unexpected, provisionServers: unexpected,
+    prepareCustomizedAgentPluginArchive: async () => f.required.archive,
+  };
+  const registrations = contributor ? contributeAgentPluginsInstallTools({ pluginInstallSource: deps.pluginInstallSource }).build(deps, {}) : buildRegistrations(deps);
+  assert.deepEqual(registrations.map(({ descriptor }) => descriptor.id), ['agent_plugins_install', 'agent_plugins_update', 'agent_plugins_customize']);
+  const operation = contributor ? 'agent_plugins_customize' : 'agent_plugins_install';
+  const result = await registrations.find(({ descriptor }) => descriptor.id === operation)!.handler({ input: {}, principal: { id: 'owner' },
+    run: { id: 'run' }, executionId: 'install', signal: new AbortController().signal });
+  assert.deepEqual(result, { installed: true, enabled: false, alreadyInstalled: false, plugin: { id: 'demo', version: '1.1.0' },
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.',
+    note: "Installed OFF. Enable with plugins_set_enabled (family 'agent-plugin') if requested." });
+  assert.deepEqual(f.order, ['off', 'publish']);
+  assert.deepEqual(installed, [candidate]);
+  assert.deepEqual(admissions, [{ id: 'publisher/demo', localId: 'demo', family: 'agent-plugin' }]);
+  assert.deepEqual(reads, contributor ? [] : [{ request: { kind: 'zip', replace: false }, ownerId: 'owner', runId: 'run', maxBytes: 1000000 }]);
+});
+
+test('update binds MCP provisioning and the publisher admission hook to the lifecycle owner', async () => {
+  const f = fixture();
+  const calls: unknown[] = [];
+  const result = { plugin: { pluginId: 'demo', archiveDigest: f.required.expectedSha256, packageRoot: '/new', skills: [], files: [] },
+    alreadyInstalled: false, enabled: true, warnings: [] };
+  const unexpected = () => { throw new Error('unexpected MCP effect'); };
+  const mcpProvisioning = { provision: unexpected, setEnabled: unexpected, remove: unexpected, notifyRosterChanged: unexpected };
+  const options: InstallUploadedAgentPluginOptional = { ...f.optional, mcpProvisioning,
+    pluginHost: { getPlugin: async () => null, findProviders: async () => [], getHostCapability: () => undefined,
+      withInstallIdentity: async ({ candidate, run }) => { calls.push(candidate); return run(); } },
+    createLifecycle: (input, optional) => {
+      assert.equal(input.layout, f.optional.layout);
+      assert.equal(optional.mcpProvisioning, mcpProvisioning);
+      return { updateAgentPlugin: async request => {
+        assert.equal(request.workspaceId, 'ws'); assert.equal(request.actor, 'owner'); assert.equal(request.snapshotSettings, f.optional.snapshotSettings);
+        if (!optional.identityAdmission) throw new Error('identity admission missing');
+        return optional.identityAdmission({ id: 'publisher/demo', localId: 'demo', run: async () => result });
+      } };
+    },
+  };
+  assert.deepEqual(await installUploadedAgentPlugin({ ...f.required, update: { pluginId: 'demo', expectedOldDigest: 'old' } }, options), result);
+  assert.deepEqual(calls, [{ id: 'publisher/demo', localId: 'demo', family: 'agent-plugin' }]);
+  assert.deepEqual(f.order, []);
+});
+
+test('preview strips the enclosing directory and archiver metadata while retaining inner directory entries', async () => {
+  const f = fixture();
+  const candidate = { pluginId: 'demo', archiveDigest: f.required.expectedSha256, packageRoot: '/preview', skills: [], files: [] };
+  const entries: unknown[] = [];
+  const optional: InstallUploadedAgentPluginOptional = { ...f.optional,
+    archiveReader: { async *entries() {
+      yield { kind: 'directory', entryPath: 'folder/' };
+      yield { kind: 'directory', entryPath: 'folder/docs/' };
+      yield { kind: 'directory', entryPath: '__MACOSX/' };
+      yield { kind: 'file', entryPath: 'folder/plugin.json', async *openReadStream() { yield Buffer.from('{"name":"demo"}'); } };
+    } }, lifecycle: { ...f.optional.lifecycle, installAgentPlugin: async (input, options) => {
+      assert.equal(options?.previewOnly, true);
+      for await (const entry of input.archiveReader.entries({ archive: f.required.archive })) entries.push({ kind: entry.kind, path: entry.entryPath });
+      return candidate;
+    } },
+  };
+  const result = await createAgentPluginUpload(optional).previewUploadedAgentPlugin(f.required);
+  assert.equal(result.pluginId, 'demo'); assert.equal(result.digest, f.required.expectedSha256);
+  assert.deepEqual(entries, [{ kind: 'directory', path: 'docs/' }, { kind: 'file', path: 'plugin.json' }]);
+  assert.deepEqual(f.order, []);
+});
+
+test('manifest validation refuses before extraction and preserves the host validator reasons', async () => {
+  const f = fixture();
+  const fault = await createAgentPluginUpload({ ...f.optional,
+    parseManifest: () => ({ ok: false, errors: ['host name rule', 'host compatibility rule'] }),
+  }).previewUploadedAgentPlugin(f.required).then(() => undefined, (error: unknown) => error);
+  assert.deepEqual({ code: (fault as { code: string }).code, message: (fault as Error).message }, {
+    code: 'MANIFEST_INVALID', message: 'plugin.json failed validation: host name rule; host compatibility rule',
+  });
+  assert.deepEqual(f.order, []);
+});
+
+test.each([
+  ['no-replace', 'PLUGIN_ID_TAKEN', 'This plugin ID is already installed. Choose Replace existing version to upgrade it.'],
+  ['bundled', 'PLUGIN_BUNDLED', 'A bundled plugin owns this ID and cannot be replaced by an uploaded plugin.'],
+  ['active', 'PLUGIN_ENABLED', 'Switch off the installed plugin before replacing its version.'],
+  ['undetermined', 'PLUGIN_ENABLED', 'Switch off the installed plugin before replacing its version.'],
+  ['downgrade', 'PLUGIN_DOWNGRADE_REFUSED', 'Plugin downgrades are refused.'],
+] as const)('replacement refuses %s before activation or publication changes', async (scenario, code, message) => {
+  const f = fixture(true);
+  const optional: InstallUploadedAgentPluginOptional = { ...f.optional, lifecycle: { ...f.optional.lifecycle,
+    listInstalledPlugins: async () => [{ ...f.previous, version: scenario === 'downgrade' ? '2.0.0' : '1.0.0' }],
+    isAgentPluginRecordedAsBundled: async () => scenario === 'bundled',
+    resolveAgentPluginActivation: async () => scenario === 'undetermined' ? { verdict: 'undetermined', reason: 'Unreadable' }
+      : { verdict: scenario === 'active' ? 'active' : 'inactive' },
+  } };
+  await assert.rejects(installUploadedAgentPlugin({ ...f.required, replace: scenario !== 'no-replace' }, optional), { code, message });
+  assert.deepEqual(f.order, []);
+});

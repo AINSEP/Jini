@@ -179,3 +179,28 @@ test("a missing or unreadable replacement declaration leaves the installed bytes
     assert.deepEqual(renames, []);
   }
 });
+
+test('an unnamed installed revision is held with an operator-readable publisher reason', async () => {
+  const renames: string[][] = [];
+  const revision = { ...REVISION, id: undefined };
+  assert.deepEqual(await upgrade(fakePort({ revision, renames })), [{ status: 'held', pluginId: 'alpha', to: 'new-pub/alpha',
+    reason: "its installed copy is published as 'an unnamed publisher', not 'old-pub/alpha'" }]);
+  assert.deepEqual(renames, []);
+});
+
+test('an already canonical site still seeds inside its lock without attempting restoration', async () => {
+  const events: string[] = [];
+  const renames: string[][] = [];
+  const { runner, ownership } = recordingLock(events);
+  const result = await seedWithBundledIdUpgrade({ workspaceRoot: '/ws',
+    port: fakePort({ revision: { ...REVISION, id: 'new-pub/alpha' }, renames }), renamed: RENAMED,
+    ledgerMismatchReason: LEDGER_REASON, withWorkspaceLock: runner,
+    seed: async ({ ownership: current, heldPluginIds }) => {
+      assert.equal(current, ownership); assert.equal(current.isHeld(), true); assert.deepEqual([...heldPluginIds], []);
+      events.push('seed'); return { outcomes: [{ pluginId: 'alpha', status: 'seeded' as const }] };
+    },
+  });
+  assert.deepEqual(result, { seeded: { outcomes: [{ pluginId: 'alpha', status: 'seeded' }] }, idUpgrades: [] });
+  assert.deepEqual(events, ['lock /ws', 'seed', 'unlock']);
+  assert.deepEqual(renames, []);
+});

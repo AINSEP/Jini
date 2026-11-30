@@ -192,3 +192,94 @@ it('a bundled ID cannot overwrite the same local ID installed from another sourc
     .rejects.toThrow("source.bundledId requires kind 'bundled' and cannot be combined with a path or attachmentRef.");
   expect(f.readRequest.mock.calls).toEqual([]);
 });
+
+it.each(['active', 'inactive', 'undetermined'] as const)('identical uploaded bytes preserve their %s activation verdict', async verdict => {
+  const f = toolRig(() => ({ kind: 'zip', replace: false }), {
+    previewUploadedAgentPlugin: async () => ({ pluginId: 'sample', digest: 'approved', skills: [], warning: 'Unverified' }),
+    agentPluginActivations: {
+      resolveAgentPluginActivation: async () => verdict === 'undetermined' ? { verdict, reason: 'Unreadable' } : { verdict },
+      isAgentPluginRecordedAsBundled: async () => false,
+    },
+  });
+  f.installUploadedAgentPlugin.mockResolvedValueOnce({ plugin, alreadyInstalled: true, enabled: false, warnings: [] });
+  expect(await f.call('install', {})).toEqual({ installed: true, alreadyInstalled: true,
+    enabled: verdict === 'undetermined' ? null : verdict === 'active', plugin: { id: 'sample', version: '3.1.2' },
+    warning: 'Unverified', note: 'These exact bytes are already installed; activation was not changed.',
+  });
+  expect(f.updateMcpEffects.mock.calls).toEqual([]);
+});
+
+it.each(['active', 'inactive', 'undetermined'] as const)('an existing bundled plugin reports %s without seeding or replacing it', async verdict => {
+  const seeded = vi.fn<Binding['seedBundledAgentPlugins']>();
+  const f = toolRig(() => { throw new Error('must not read archive'); }, {
+    listInstalledPlugins: async () => [plugin], seedBundledAgentPlugins: seeded,
+    agentPluginActivations: { isAgentPluginRecordedAsBundled: async () => true,
+      resolveAgentPluginActivation: async () => verdict === 'undetermined' ? { verdict, reason: 'Unreadable' } : { verdict } },
+  });
+  expect(await f.call('install', { source: { kind: 'bundled', bundledId: 'sample' } })).toEqual({
+    installed: true, alreadyInstalled: true, enabled: verdict === 'undetermined' ? null : verdict === 'active', plugin: { id: 'sample' },
+    note: "Bundled plugin 'sample' is already installed; activation was not changed.",
+  });
+  expect(seeded.mock.calls).toEqual([]);
+  expect(f.readRequest.mock.calls).toEqual([]);
+});
+
+it.each([
+  [{ source: { kind: 'bundled', bundledId: 7 } }, "Bundled source requires only kind:'bundled' and a bundledId; no path or attachmentRef."],
+  [{ source: { kind: 'bundled', bundledId: 'sample' }, replace: true }, 'Bundled plugins cannot be replaced.'],
+  [{ source: { kind: 'bundled', bundledId: 'unknown' } }, "Unknown bundled plugin id 'unknown'. Bundled ids: sample."],
+] as const)('refuses invalid bundled installation input %j before reading a source', async (input, message) => {
+  const f = toolRig(() => { throw new Error('must not read archive'); });
+  await expect(f.call('install', input)).rejects.toThrow(message);
+  expect(f.readRequest.mock.calls).toEqual([]);
+  expect(f.installUploadedAgentPlugin.mock.calls).toEqual([]);
+});
+
+it('reports a missing bundled package when the seeder returns no matching outcome', async () => {
+  const f = toolRig(() => { throw new Error('must not read archive'); }, {
+    seedBundledAgentPlugins: async ({ sourceRoot }) => ({ sourceRoot, retirements: [], outcomes: [] }),
+  });
+  await expect(f.call('install', { source: { kind: 'bundled', bundledId: 'sample' } }))
+    .rejects.toThrow("Bundled plugin 'sample' could not be installed: bundled package unavailable");
+  expect(f.installUploadedAgentPlugin.mock.calls).toEqual([]);
+});
+
+it('maps install, compatibility and upload refusals to model-facing input errors while preserving unknown faults', async () => {
+  const { AgentPluginInstallError } = await import('../../core/install-errors.js');
+  const { AgentPluginHostIncompatibleError } = await import('../../core/host-incompatible-error.js');
+  const { AgentPluginUploadError } = await import('../install-upload.js');
+  const f = toolRig(() => ({ kind: 'zip', replace: false }));
+  for (const [fault, message] of [
+    [new AgentPluginInstallError({ code: 'DIGEST_MISMATCH', message: 'Bytes changed' }), 'DIGEST_MISMATCH: Bytes changed'],
+    [new AgentPluginHostIncompatibleError({ pluginId: 'sample' }), "PLUGIN_HOST_INCOMPATIBLE: Plugin 'sample' is not compatible with this host's Agent Plugin contract."],
+    [new AgentPluginUploadError({ code: 'PLUGIN_BUNDLED', message: 'Bundled owner' }), 'PLUGIN_BUNDLED: Bundled owner'],
+  ] as const) {
+    f.readArchive.mockRejectedValueOnce(fault);
+    await expect(f.call('install', {})).rejects.toEqual(new ToolInputError({ message }));
+  }
+  const fault = new Error('storage failure');
+  f.readArchive.mockRejectedValueOnce(fault);
+  await expect(f.call('install', {})).rejects.toBe(fault);
+});
+
+it('updates an unversioned package without inventing a version in the tool result', async () => {
+  const { version: _version, ...unversioned } = plugin;
+  const f = toolRig(() => ({ kind: 'zip', replace: false }), {
+    toolMetadata: undefined,
+    installUploadedAgentPlugin: async () => ({ plugin: unversioned, alreadyInstalled: false, enabled: true, warnings: [] }),
+  });
+  expect(await f.call('update', { pluginId: 'sample', expectedOldDigest: updateFrom })).toEqual({
+    updated: true, alreadyInstalled: false, enabled: true, warnings: [], plugin: { id: 'sample' },
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.',
+    note: 'Updated. Memory is kept. Running chats keep the guidance they already loaded; MCP calls in progress may fail.',
+  });
+});
+
+it('includes the seeder refusal when a bundled package failed to seed', async () => {
+  const f = toolRig(() => { throw new Error('must not read archive'); }, {
+    seedBundledAgentPlugins: async ({ sourceRoot }) => ({ sourceRoot, retirements: [], outcomes: [{ pluginId: 'sample', status: 'failed', reason: 'Source unavailable' }] }),
+  });
+  await expect(f.call('install', { source: { kind: 'bundled', bundledId: 'sample' } }))
+    .rejects.toThrow("Bundled plugin 'sample' could not be installed: Source unavailable");
+  expect(f.installUploadedAgentPlugin.mock.calls).toEqual([]);
+});

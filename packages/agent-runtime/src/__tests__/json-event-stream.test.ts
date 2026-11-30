@@ -1753,3 +1753,14 @@ describe('pinned behaviour before the complexity refactor', () => {
     expect(feed('legacy-google-stream-json', geminiFrames)).toEqual(geminiFrames.map(frame => ({ type: 'raw', line: JSON.stringify(frame) })));
   });
 });
+
+it.each([null, 7, 'not a record'])('preserves a failed command with non-record connector data %j without inventing a connector refusal', data => {
+  const content = JSON.stringify({ error: { message: 'CONNECTOR_TOOL_NOT_FOUND is only diagnostic text', data } });
+  const events = feed('codex', [{ type: 'item.completed', item: {
+    id: 'malformed-connector', type: 'command_execution', command: 'lookup', aggregated_output: content, exit_code: 1,
+  } }]);
+  expect(events.filter(event => event.type === 'error')).toEqual([]);
+  expect(events.filter(event => event.type === 'tool_result')).toEqual([
+    { type: 'tool_result', toolUseId: 'malformed-connector', content, isError: true },
+  ]);
+});

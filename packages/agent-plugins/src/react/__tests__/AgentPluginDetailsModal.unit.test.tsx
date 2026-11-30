@@ -94,3 +94,25 @@ it.each([false, true])("opens the Manage view and uses fresh surface metadata if
   fireEvent.click(screen.getByRole("button", { name: "Close inspector" }));
   expect(close).toHaveBeenCalledTimes(1);
 });
+
+it('keeps the package and memory views usable when neither the row nor the fresh listing has surfaces', () => {
+  const selectFile = vi.fn();
+  const PackageFilesModal: AgentPluginDetailsModalProps['kit']['PackageFilesModal'] = props => <section aria-label={props.title}>
+    {props.files.map(file => <button key={file.relativePath} onClick={() => props.onSelectFile(file.relativePath)}>{file.relativePath}</button>)}
+    {props.additionalViews.map(view => <div key={view.id}>{view.label}</div>)}
+  </section>;
+  render(<AgentPluginDetailsModal plugin={{ id: 'writer', displayName: 'Writer' }} t={key => key} onClose={vi.fn()}
+    useDetails={() => ({ files: [{ relativePath: 'SKILL.md', content: 'Write clearly' }], selectedFile: null, selectFile })}
+    useAgentPluginMemoryHook={() => ({ t: key => 'Memory:' + key, listing: null, entryPath: 'project.md', text: '',
+      renamePath: vi.fn(), openNote: vi.fn(), setText: vi.fn(), save: vi.fn(), saving: false, status: null,
+      editorDisabled: false, pathInputId: 'path', notesInputId: 'notes', noteFilesHeadingId: 'files', learnedHeadingId: 'learned',
+      notesEmptyMessage: null, learnedEmptyMessage: null })}
+    useAgentPluginDetailsViewHook={() => ({ title: 'Writer inspector', onView: vi.fn() })}
+    useAgentPluginSurfacesHook={() => []} surfacesPort={{ list: vi.fn(), bootstrap: vi.fn(), action: vi.fn() }}
+    useHostAdminSurfaceFrame={() => { throw new Error('no surface is declared'); }}
+    kit={{ PackageFilesModal, AgentPluginMaturity: () => null, AgentPluginMemoryPanel: () => null,
+      AgentPluginSurfaceFrame: () => { throw new Error('no surface may be opened'); } }} />);
+  expect(screen.getByRole('region', { name: 'Writer inspector' }).textContent).toBe('SKILL.mdMemory:Memory');
+  fireEvent.click(screen.getByRole('button', { name: 'SKILL.md' }));
+  expect(selectFile.mock.calls).toEqual([['SKILL.md']]);
+});

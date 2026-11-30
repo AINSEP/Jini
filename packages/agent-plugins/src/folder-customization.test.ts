@@ -142,3 +142,13 @@ test('a package without any extension still forks under the requesting host’s 
   expect(text).toContain('Use green.');
   expect(await readFile(filename, 'utf8')).toBe(original);
 });
+
+test('fork sanitization leaves unrelated non-object host metadata intact', async () => {
+  const { manifest } = await forkManifest({
+    host: { id: 'publisher/stock', ...HISTORY },
+    version: 7, featureFlag: false, absent: null, clients: ['mobile'],
+  }, 'host');
+  expect(manifest.extensions).toEqual({
+    host: { id: 'local/custom' }, version: 7, featureFlag: false, absent: null, clients: ['mobile'],
+  });
+});

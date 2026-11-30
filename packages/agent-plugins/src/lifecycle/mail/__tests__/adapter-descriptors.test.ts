@@ -71,3 +71,27 @@ describe('optional credential-card copy', () => {
     expect(parseMailAdaptersFile({ raw: file(2, { relay: v2 }) })).toEqual({ ok: false, reason: 'adapters must be an array' });
   });
 });
+
+it.each([
+  [1, [v1, v1], "adapters[1].id 'relay' is declared twice"],
+  [1, [null], 'adapters[0] must be an object'],
+  [1, [{ ...v1, id: 2 }], 'adapters[0].id must match ^[a-z][a-z0-9_]{0,63}$'],
+  [1, [{ ...v1, module: 2 }], 'adapters[0].module must be a relative path ending in .mjs'],
+  [1, [{ ...v1, module: 'relay.js' }], 'adapters[0].module must be a relative path ending in .mjs'],
+  [2, [null], 'adapters[0] must be an object'],
+  [2, [{ ...v2, id: 2 }], 'adapters[0].id must match ^[a-z][a-z0-9_]{0,63}$'],
+  [2, [{ ...v2, id: 'INVALID' }], 'adapters[0].id must match ^[a-z][a-z0-9_]{0,63}$'],
+  [2, [{ ...v2, label: '' }], 'adapters[0].label must be a non-empty string'],
+  [2, [{ ...v2, credentialKeys: [''] }], 'adapters[0].credentialKeys must be an array of field names'],
+  [2, [{ ...v2, credentialKeys: [2] }], 'adapters[0].credentialKeys must be an array of field names'],
+  [2, [{ ...v2, credentialKeys: null }], 'adapters[0].credentialKeys must be an array of field names'],
+] as const)('refuses descriptor schema %s independently malformed batch %j', (version, adapters, reason) => {
+  expect(parseMailAdaptersFile({ raw: file(version, adapters), parseSetup: parseMailProviderSetupProperty }))
+    .toEqual({ ok: false, reason });
+});
+
+it('ignores a non-object optional key card while preserving the usable adapter', () => {
+  expect(parseMailAdaptersFile({ raw: file(2, [{ ...v2, credentialCard: null }]), parseSetup: parseMailProviderSetupProperty }))
+    .toEqual({ ok: true, descriptors: [{ ...v2, schemaVersion: 2, credentialLabel: 'Mail — Relay API',
+      credentialCardRefusal: 'adapters[0].credentialCard must be an object' }] });
+});
