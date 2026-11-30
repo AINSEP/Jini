@@ -144,3 +144,18 @@ it("a kernel this package did not build returns unsupported", async () => {
   const foreign = { ready: Promise.resolve() } as unknown as KyselyKernel<Schema>;
   await expect(withIdleTurn({ kernel: foreign, body: async () => "ran" })).resolves.toEqual({ ran: false, reason: "unsupported" });
 });
+
+it("nested idle turns on different files retain both fences and reject re-entry", async () => {
+  const first = track(openMemorySqliteKernel<Schema>({ open }));
+  const second = track(openMemorySqliteKernel<Schema>({ open }));
+  const body = vi.fn(async () => "unsafe");
+  const result = await withIdleTurn({ kernel: first, body: () => withIdleTurn({ kernel: second, body: async () => {
+    expect(await withIdleTurn({ kernel: first, body })).toEqual({ ran: false, reason: "in-scope" });
+    expect(await withIdleTurn({ kernel: second, body })).toEqual({ ran: false, reason: "in-scope" });
+    return "both held";
+  } }) });
+  expect(result).toEqual({ ran: true, value: { ran: true, value: "both held" } });
+  expect(body.mock.calls).toEqual([]);
+  expect(await first.transaction(async () => "released")).toBe("released");
+  expect(await second.transaction(async () => "released")).toBe("released");
+});

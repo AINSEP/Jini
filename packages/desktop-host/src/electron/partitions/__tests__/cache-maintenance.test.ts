@@ -263,3 +263,56 @@ describe('real profile folder', () => {
     expect(await readdir(path.join(dir, 'Partitions', '.removing'))).toEqual([`${NAME}.Cache.ab12`]);
   });
 });
+
+it.each([0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('refuses an invalid disk-cache cap %s without setting a switch', cacheBytes => {
+  const calls: string[][] = [];
+  expect(applyDesktopCacheLimits({ evidence: GO, cacheBytes, appendSwitch: (...args) => { calls.push(args); } }))
+    .toEqual({ state: 'skipped', reason: 'invalid-bytes' });
+  expect(calls).toEqual([]);
+});
+
+it.each(['ENOENT', 'EIO', 'EACCES'])('records a %s boot rename failure as pending and retries successfully', async errno => {
+  const w = bootRequired();
+  w.fs.fail.set(`${ROOT}/${NAME}/Cache`, [errno]);
+  const reason = errno === 'ENOENT' ? 'missing' : errno === 'EACCES' ? 'busy' : 'failed';
+  expect(await clearPartitionCacheOnce(w.required)).toEqual({ state: 'pending', reason });
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'pending', capBytes: 32 * MiB, attempts: 1, lastReason: reason });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await clearPartitionCacheOnce(w.required)).toEqual({ state: 'cleared', mode: 'one-time', bytes: 100 * MiB, aside: `${ROOT}/.removing/${NAME}.Cache.ab12` });
+  expect(w.fs.renamed).toEqual([[`${ROOT}/${NAME}/Cache`, `${ROOT}/.removing/${NAME}.Cache.ab12`]]);
+});
+
+it('re-measures when the marker reader throws and records thrown measurement failures as unmeasured', async () => {
+  const w = bootRequired();
+  const required = { ...w.required, marker: { ...w.marker, readCacheClear: async () => { throw new Error('offline'); } } };
+  expect(await clearPartitionCacheOnce({ ...required, measure: async () => { throw 'walk failed'; } }))
+    .toEqual({ state: 'pending', reason: 'unmeasured' });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'pending', capBytes: 32 * MiB, attempts: 1, lastReason: 'unmeasured' });
+  expect(await clearPartitionCacheOnce(required)).toMatchObject({ state: 'cleared', bytes: 100 * MiB });
+  expect(w.fs.renamed).toEqual([[`${ROOT}/${NAME}/Cache`, `${ROOT}/.removing/${NAME}.Cache.ab12`]]);
+});
+
+it.each(['not-json', 'null', '{"v":2,"partitions":{}}', '{"v":1,"partitions":null}'])('recovers from corrupt maintenance document %s by persisting a fresh mark', async raw => {
+  const w = bootRequired();
+  w.mem.writeFileSync({ path: '/profile/maintenance.json', data: raw });
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'unknown', reason: 'corrupt maintenance record' });
+  await w.marker.markCacheClear({ partition: NAME, capBytes: 17, outcome: { state: 'done' } });
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'done', capBytes: 17 });
+});
+
+it('preserves a legacy pending marker with no reason and exposes uncoded read failures', async () => {
+  const w = bootRequired();
+  w.mem.writeFileSync({ path: '/profile/maintenance.json', data: JSON.stringify({ v: 1, partitions: { [NAME]: { cacheClear: { state: 'pending', capBytes: 19, attempts: 2 } } } }) });
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'pending', capBytes: 19, attempts: 2, lastReason: 'unknown' });
+  w.mem.gate = async op => { if (op === 'read') throw 'disk offline'; };
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'unknown', reason: 'disk offline' });
+});
+
+it('an uncoded cache rename error stays pending without claiming a clear', async () => {
+  const w = bootRequired();
+  w.fs.rename = async () => { throw new Error('rename unavailable'); };
+  expect(await clearPartitionCacheOnce(w.required)).toEqual({ state: 'pending', reason: 'failed' });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await w.marker.readCacheClear({ partition: NAME })).toEqual({ state: 'pending', capBytes: 32 * MiB, attempts: 1, lastReason: 'failed' });
+});

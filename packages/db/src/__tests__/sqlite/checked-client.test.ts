@@ -360,3 +360,42 @@ test("a checked iterator can stop early even when the borrowed driver omits opti
   assert.deepEqual(nativeCalls, [["site-a"]]);
   assert.deepEqual(f.statements, ["select id from borrowed_cursor where scope = ?"]);
 });
+
+test("ordinary exec failures preserve their cause and leave the checked client usable", () => {
+  const f = nativeFake();
+  const failure = new Error("no such table: missing");
+  f.database.exec = source => { if (source === "DELETE FROM missing") throw failure; };
+  const client = createCheckedSqliteClient({ database: f.database });
+  assert.throws(() => client.exec("DELETE FROM missing"), error => error === failure);
+  assert.deepEqual(client.prepare("select value").all(), [{ value: 1 }]);
+});
+
+
+test("a nested transaction helper refuses while the root lease remains usable", async () => {
+  const f = checkedFixture();
+  assert.equal(await withSqliteTransaction({ ...f, work: async ({ session }) => {
+    await assert.rejects(withSqliteTransaction({ ...f, work: async () => "must not run" }), {
+      name: "SqliteClientError", code: "transaction_busy", message: "transaction_busy",
+    });
+    assert.deepEqual(await session.query({ statement: sql`select value` }), [{ value: 1 }]);
+    return "root committed";
+  } }), "root committed");
+  assert.deepEqual(f.controls, ["BEGIN IMMEDIATE", "COMMIT"]);
+  assert.equal(await withSqliteTransaction({ ...f, work: async () => "next root" }), "next root");
+});
+
+test("an admission failure before the owned turn revokes its reserved lease for a retry", async () => {
+  const f = checkedFixture();
+  const entered = deferred(), release = deferred();
+  const earlier = f.kernel.run(async () => { entered.resolve(); await release.promise; });
+  await entered.promise;
+  const refused = assert.rejects(withSqliteTransaction({ ...f, work: async () => "must not run" }), /an owned transaction cannot join/);
+  f.database.exec("BEGIN IMMEDIATE");
+  release.resolve();
+  await earlier;
+  await refused;
+  assert.equal(f.client.inTransaction, true);
+  f.database.exec("ROLLBACK");
+  assert.equal(await withSqliteTransaction({ ...f, work: async () => "retry" }), "retry");
+  assert.deepEqual(f.controls, ["BEGIN IMMEDIATE", "ROLLBACK", "BEGIN IMMEDIATE", "COMMIT"]);
+});

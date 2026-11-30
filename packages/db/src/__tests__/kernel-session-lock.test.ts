@@ -4,7 +4,7 @@ import { openSqlite } from './helpers.js';
 import { openPostgresKernel } from '../kernel/postgres/driver.js';
 import { scopeToSchema, withKernelSessionLock, kernelSessionPoolMax } from '../kernel/index.js';
 
-function database({ max = 10, probe }: { max?: number; probe?: () => void } = {}) {
+function database({ max = 10, probe, lockRows }: { max?: number; probe?: () => void; lockRows?: { locked: boolean }[] } = {}) {
   const locks = new Set<string>();
   const statements: string[] = [];
   class Pool {
@@ -14,6 +14,7 @@ function database({ max = 10, probe }: { max?: number; probe?: () => void } = {}
         statements.push(text);
         const key = String(parameters[0]);
         if (text.includes('pg_try_advisory_lock')) {
+          if (lockRows) return { rows: lockRows, command: 'SELECT', rowCount: lockRows.length };
           const locked = !locks.has(key);
           if (locked) locks.add(key);
           return { rows: [{ locked }], command: 'SELECT', rowCount: 1 };
@@ -135,5 +136,18 @@ it('a SQLite kernel cannot become a PostgreSQL session owner', async () => {
       throw new Error('must not run');
     } })).rejects.toThrow('A database session lock requires the pooled PostgreSQL transport.');
     expect(await kernel.transaction(async () => 'still usable')).toBe('still usable');
+  } finally { await kernel.close(); }
+});
+
+it('an absent advisory-lock result row refuses ownership without invoking the callback', async () => {
+  const { kernel, locks, statements } = database({ lockRows: [] });
+  let ran = false;
+  try {
+    expect(await withKernelSessionLock({ kernel, key: 'worker:empty', run: async () => { ran = true; } }))
+      .toEqual({ acquired: false });
+    expect(ran).toBe(false);
+    expect(locks.size).toBe(0);
+    expect(statements).toEqual(['SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked']);
+    expect(await kernel.transaction(async () => 'usable')).toBe('usable');
   } finally { await kernel.close(); }
 });

@@ -134,3 +134,12 @@ it("planned tables ignore non-table exports and preserve an explicit foreign-key
   ]);
   expect(plan.leftOut).toEqual([]);
 });
+
+it("unowned snapshot tables use alphabetical order after explicitly ordered owned tables", () => {
+  const plan = planIntrospectedSnapshotTables({
+    ownedTables: ["owned-z", "owned-a"], migrationLedgers: new Set(), bookkeepingPrefixes: [],
+    source: sourceOf({ zebra: ["id"], "owned-a": ["id"], middle: ["id"], alpha: ["id"], "owned-z": ["id"] }),
+  });
+  expect(plan.tables.map(table => table.name)).toEqual(["owned-z", "owned-a", "alpha", "middle", "zebra"]);
+  expect(plan.leftOut).toEqual([]);
+});

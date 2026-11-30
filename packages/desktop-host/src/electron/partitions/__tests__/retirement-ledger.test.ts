@@ -136,3 +136,30 @@ describe('retirement ledger', () => {
     expect(read.state === 'ok' && read.records.map(r => r.id)).toEqual([b.id, c.id]);
   });
 });
+
+it.each([null, [], { v: 2, records: [] }, { v: 1, records: {} }])('an invalid ledger document %j grants no authority', value => {
+  const store = new MemoryDurableJson();
+  store.value = value;
+  expect(ledger(store).ledger.readStrict()).toEqual({ state: 'unknown', reason: 'ledger malformed' });
+});
+
+it.each([{ state: 7 }, { state: 'unknown' }, { attempts: 0.5 }, { closedAt: 9 }])('rejects invalid record state or metadata %j', patch => {
+  const w = ledger();
+  const original = w.ledger.append({ candidate: candidate() });
+  w.store.value = { v: 1, profile: PROFILE, records: [{ ...original, ...patch }] };
+  expect(w.ledger.readStrict()).toEqual({ state: 'unknown', reason: 'ledger record malformed' });
+});
+
+it('prunes expired invalidations without an aside and retains legacy terminal rows without a close timestamp', () => {
+  const w = ledger();
+  const first = w.ledger.append({ candidate: candidate({ partition: 'first' }) });
+  const legacy = w.ledger.append({ candidate: candidate({ partition: 'legacy' }) });
+  w.ledger.invalidate({ partition: 'first', reason: 'reacquired' });
+  const read = w.ledger.readStrict();
+  if (read.state !== 'ok') throw new Error('fixture ledger unreadable');
+  w.store.value = { v: 1, profile: PROFILE, records: [read.records[0], { ...legacy, state: 'invalidated' }] };
+  w.clock.ms += 91 * DAY;
+  expect(w.ledger.pruneTerminal({ unresolvedAsideIds: [] })).toEqual({ pruned: 1 });
+  expect(w.ledger.readStrict()).toEqual({ state: 'ok', records: [{ ...legacy, state: 'invalidated' }] });
+  expect(first.id).not.toBe(legacy.id);
+});

@@ -265,3 +265,38 @@ for (const { name, open } of dialects) {
     });
   });
 }
+
+
+test("awaits the backup completion hook before preparing or applying pending steps", async () => {
+  const kernel = sqliteMemory();
+  await kernel.execute(sql`CREATE TABLE original (id text)`);
+  const backupPath = path.join(tempDir(), "before.db");
+  const events: string[] = [];
+  let entered!: () => void, release!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const completion = new Promise<void>(resolve => { release = resolve; });
+  const step: MigrationStep<KyselyKernel<unknown>> = {
+    id: "0001_hook", checksum: sum("a"),
+    prepare: async () => { events.push("prepare"); },
+    up: async db => { events.push("up"); await db.execute(sql`CREATE TABLE migrated (id text)`); },
+  };
+  const outcome = runMigrations(kernel, [step], { ledgerTable: LEDGER, backupPath,
+    onBackupComplete: async ({ backupPath: completed }) => {
+      assert.equal(completed, backupPath);
+      assert.deepEqual(tablesInFile(completed), ["original"]);
+      events.push("backup-start");
+      entered();
+      await completion;
+      events.push("backup-complete");
+    },
+  }).then(() => "completed", error => error);
+  await started;
+  try {
+    // Hold the callback across the event-loop boundary so unawaited migration work is observable.
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ["backup-start"]);
+  } finally { release(); }
+  assert.equal(await outcome, "completed");
+  assert.deepEqual(events, ["backup-start", "backup-complete", "prepare", "up"]);
+  assert.deepEqual((await listTables({ kernel })).sort(), [LEDGER, "migrated", "original"].sort());
+});
