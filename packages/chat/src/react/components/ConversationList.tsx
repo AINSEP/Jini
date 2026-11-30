@@ -25,6 +25,7 @@ import { Icon } from './Icon.js';
 import { useConversationListView } from './ConversationList.hooks.js';
 import { conversationTriggerAttributes } from './ConversationList.rules.js';
 import { ConversationTitleEditor } from './ConversationTitleEditor.js';
+import { ConversationCreationButtons, ConversationKindIcon } from './ConversationList.creation.js';
 
 /** The minimum a row needs to render. Mirrors `@jini-ai/chat/core`'s `ChatConversation`. */
 export interface ConversationListItem {
@@ -33,6 +34,14 @@ export interface ConversationListItem {
   messageCount?: number;
   updatedAt?: number;
   pinned?: boolean;
+  /** Host-owned transcript location; absence keeps older hosts' rows unclassified. */
+  kind?: 'desktop' | 'site';
+}
+
+/** Opt in to explicit destinations. The host owns creation, selection and any site picker. */
+export interface ConversationCreationActions {
+  desktop: { onCreate: () => void | Promise<void>; disabled?: boolean };
+  site: { onCreate: () => void | Promise<void>; disabled?: boolean };
 }
 
 export interface ConversationListProps {
@@ -46,6 +55,8 @@ export interface ConversationListProps {
   activeConversationId: string | null;
   onSelect: (id: string) => void;
   onCreate: () => void | Promise<void>;
+  /** Replaces the legacy New action with desktop/site actions; never inferred from tool scope. */
+  creationActions?: ConversationCreationActions | undefined;
   /** Omit to hide deletion controls. */
   onDelete?: (id: string) => void | Promise<void>;
   /** Omit to hide renaming controls and its double-click shortcut. */
@@ -247,6 +258,7 @@ function ConversationRow({ item, view, t, activeConversationId, selectable, sele
       data-testid={`conversation-item-${item.id}`}
     >
       {selectable ? <SelectCheckbox item={item} view={view} t={t} selectedIds={selectedIds} onSelectionChange={onSelectionChange} /> : null}
+      <ConversationKindIcon kind={item.kind} t={t} />
       <ConversationItemBody item={item} view={view} t={t} onRename={onRename} />
       {/* After the title with rename and delete, so all row icons share one column. */}
       {onTogglePin ? <PinButton item={item} t={t} onTogglePin={onTogglePin} /> : null}
@@ -257,9 +269,12 @@ function ConversationRow({ item, view, t, activeConversationId, selectable, sele
   );
 }
 
-/** The open menu's heading with its count and "New", then the search field. */
-function ConversationMenuHead({ view, t, createDisabled }: { view: ConversationListView; t: (key: string) => string; createDisabled: boolean }) {
-  const { query, setQuery, conversations, createConversation } = view;
+/** The open menu's heading with its count and creation actions, then the search field. */
+function ConversationMenuHead({ view, t, createDisabled, creationActions }: {
+  view: ConversationListView; t: (key: string) => string; createDisabled: boolean;
+  creationActions: ConversationListProps['creationActions'];
+}) {
+  const { query, setQuery, conversations, createConversation, createForKind } = view;
   return <>
     <div className="jini-conv-head">
       <span className="jini-conv-heading">
@@ -270,17 +285,8 @@ function ConversationMenuHead({ view, t, createDisabled }: { view: ConversationL
           {conversations.length}
         </span>
       </span>
-      <button
-        type="button"
-        className="jini-conv-new"
-        disabled={createDisabled}
-        data-testid="conversation-new"
-        // `disabled` alone guards this: a disabled button never dispatches a click.
-        onClick={createConversation}
-      >
-        <Icon name="plus" size={12} />
-        <span>{t('New')}</span>
-      </button>
+      <ConversationCreationButtons actions={creationActions} disabled={createDisabled} t={t}
+        onCreate={createConversation} onCreateKind={createForKind} />
     </div>
 
     <label className="jini-conv-search">
@@ -329,6 +335,7 @@ export function ConversationList({
   activeConversationId,
   onSelect,
   onCreate,
+  creationActions,
   onDelete,
   onRename,
   onSearch,
@@ -339,7 +346,7 @@ export function ConversationList({
   nativeTitle = true, hooks, report, selectable, selectedIds, onTogglePin, onSelectionChange, selectionActions,
 }: ConversationListProps, _optional = {}) {
   const t = hooks.useT();
-  const view = hooks.useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, onDelete, onRename, onSearch, confirmDelete, emptyState, t }, { report });
+  const view = hooks.useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }, { report });
   const { open, setOpen, active, rootRef } = view;
 
   return (
@@ -361,7 +368,7 @@ export function ConversationList({
 
       {open ? (
         <div className="jini-conv-menu" role="menu" data-testid="conversation-menu">
-          <ConversationMenuHead view={view} t={t} createDisabled={createDisabled} />
+          <ConversationMenuHead view={view} t={t} createDisabled={createDisabled} creationActions={creationActions} />
 
           <ConversationRows view={view} t={t} activeConversationId={activeConversationId} selectable={selectable}
             selectedIds={selectedIds} onSelectionChange={onSelectionChange} onTogglePin={onTogglePin}

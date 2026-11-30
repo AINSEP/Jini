@@ -315,3 +315,38 @@ relays each request through the existing `chat.send_message` capability.
 `./core/durable-runs/run-finalizer` holds a host run finalizer's pure slices (checkpoint growth and
 size rules, `reportSafely`, `releaseUnreadBody`, and the `RunTimerPort`/`RunLogPort` types). The host
 injects its timer and log through those ports and keeps the ledger, daemon client and watch state.
+
+### Desktop/site conversation actions (`@jini-ai/chat/react`)
+
+`ConversationList` accepts optional `creationActions: ConversationCreationActions`:
+
+```ts
+import type { ConversationCreationActions } from '@jini-ai/chat/react';
+
+declare const createDesktopChat: () => Promise<void>;
+declare const chooseSiteAndCreateChat: () => Promise<void>;
+declare const canCreateSiteChat: boolean;
+
+const creationActions: ConversationCreationActions = {
+  desktop: { onCreate: createDesktopChat },
+  site: { onCreate: chooseSiteAndCreateChat, disabled: !canCreateSiteChat },
+};
+```
+
+Providing both destinations replaces the legacy New button with plus/monitor and plus/globe
+icon buttons, labelled and translated as "New desktop chat" and "New site chat". The existing
+`createDisabled` gate disables both; a destination's `disabled` gates only that button. Omitting
+`creationActions` retains the existing `onCreate` action. Failed creation reports through `report`
+and never falls back to a different destination or inserts a temporary conversation row.
+
+Hosts provide `kind: 'desktop' | 'site'` on list/search/create summaries. The list renders a
+translated "Desktop chat" or "Site chat" ownership icon. Missing kind stays unclassified. Title
+cleanup and sorting preserve kind; the assistant-chat hook retains it on creation and rename.
+These labels describe transcript ownership, independently of available tools or the active site.
+The host still owns durable storage, destination choice, row updates and selection after creation.
+
+Admin hosts can pass the same actions in `DockHeader`'s `conversationTools.listProps.creationActions`
+or bind `DockCleanupHeader`'s optional `creationActions` prop in their existing header wrapper.
+The latter retains the shared cleanup controls. The admin dock's existing chat i18n adapter
+translates all four labels in its 21 supported non-English locales. Button styling reuses
+`jini-conv-new`; the ownership marker exposes `jini-conv-item-kind` for host styling.

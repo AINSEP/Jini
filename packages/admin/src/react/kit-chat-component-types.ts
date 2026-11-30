@@ -72,10 +72,15 @@ export interface KitChatSettingsDialogProps {
 export interface KitJiniChatProviderProps {
   transport: ChatTransport; i18n?: I18nAdapter; extEventRendererRegistry?: ExtEventRendererRegistry; children: ReactNode;
 }
-export type KitConversationListItem = Pick<AssistantConversation, 'id' | 'title'> & { messageCount?: number; updatedAt?: number };
+export type KitConversationListItem = Pick<AssistantConversation, 'id' | 'title' | 'kind'> & { messageCount?: number; updatedAt?: number; pinned?: boolean };
 export interface KitConversationListProps {
   report?: { error: (...args: never[]) => void } | undefined; conversations: KitConversationListItem[]; activeConversationId: string | null;
   onSelect: (id: string) => void; onCreate: () => void | Promise<void>; onDelete?: (id: string) => void | Promise<void>;
+  /** Explicit host-owned destinations replace New; disabled states can differ by destination. */
+  creationActions?: {
+    desktop: { onCreate: () => void | Promise<void>; disabled?: boolean };
+    site: { onCreate: () => void | Promise<void>; disabled?: boolean };
+  } | undefined;
   onRename?: (id: string, title: string) => void | Promise<void>; onSearch?: (query: string) => Promise<KitConversationListItem[]>;
   confirmDelete?: (item: KitConversationListItem) => boolean | Promise<boolean>; createDisabled?: boolean; emptyState?: ReactNode;
   triggerLabel?: string; nativeTitle?: boolean;

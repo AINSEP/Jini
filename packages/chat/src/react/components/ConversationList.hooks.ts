@@ -57,9 +57,10 @@ function runConversationListHostEffect({ effectName, effect }: { effectName: str
 }
 
 /** Manage search, selection timing, rename, deletion, and host effects for the switcher. */
-export function useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, onDelete, onRename, onSearch, confirmDelete, emptyState, t }: {
+export function useConversationListView({ savedConversations, activeConversationId, onSelect, onCreate, creationActions, onDelete, onRename, onSearch, confirmDelete, emptyState, t }: {
   savedConversations: ConversationListProps['conversations']; activeConversationId: ConversationListProps['activeConversationId'];
   onSelect: ConversationListProps['onSelect']; onCreate: ConversationListProps['onCreate']; onDelete: ConversationListProps['onDelete'];
+  creationActions?: ConversationListProps['creationActions'];
   onRename: ConversationListProps['onRename']; onSearch: ConversationListProps['onSearch']; confirmDelete: ConversationListProps['confirmDelete'];
   emptyState: ConversationListProps['emptyState']; t: ReturnType<typeof useT>;
 }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
@@ -224,5 +225,12 @@ export function useConversationListView({ savedConversations, activeConversation
     runConversationListHostEffect({ effectName: 'onCreate', effect: () => onCreate() }, { report });
     setOpen(false);
   };
-  return { open, setOpen, query, setQuery, conversations, rawTitles, editingId, setEditingId, rootRef, visible, now, commitRename, startRename, requestDelete, active, emptyLabel, scheduleSelect, createConversation, selectionAnchor };
+  const createForKind = ({ kind }: { kind: NonNullable<ConversationListItem['kind']> }, _optional = {}) => {
+    const action = creationActions?.[kind];
+    // Never fall back to onCreate: that could write a site chat into desktop history or vice versa.
+    if (!action || action.disabled) return;
+    runConversationListHostEffect({ effectName: `onCreate:${kind}`, effect: action.onCreate }, { report });
+    setOpen(false);
+  };
+  return { open, setOpen, query, setQuery, conversations, rawTitles, editingId, setEditingId, rootRef, visible, now, commitRename, startRename, requestDelete, active, emptyLabel, scheduleSelect, createConversation, createForKind, selectionAnchor };
 }

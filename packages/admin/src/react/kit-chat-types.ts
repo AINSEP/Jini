@@ -153,6 +153,8 @@ export interface ExtEventRendererRegistry {
 /* conversations: the saved list, the last-open store and the save client */
 export interface AssistantConversation {
   id: string; title: string | null; titleSource: 'fallback' | 'generated' | 'manual'; messageCount: number; createdAt: number; updatedAt: number;
+  /** The host's transcript ownership, never derived from selected-site tools. */
+  kind?: 'desktop' | 'site';
 }
 export interface LastConversationStorage { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export interface LastConversationStore { read(): string | null; write(conversationId: string): void; clear(): void }
