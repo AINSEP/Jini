@@ -176,7 +176,9 @@ test("review #5: a host-owned client is reused and left open by dispose", async 
   assert.equal(closed, 0);
 });
 
-test("review #6: repeated private clients deliver, close and leave host beforeExit listeners unchanged", async () => {
+test("review #6: repeated private clients deliver, close and release only their own beforeExit listeners", async () => {
+  const hostBeforeExit = vi.fn();
+  process.on("beforeExit", hostBeforeExit);
   const baseline = process.listeners("beforeExit");
   const close = vi.spyOn(NodeClient.prototype, 'close');
   const init = vi.spyOn(NodeClient.prototype, 'init');
@@ -185,9 +187,13 @@ test("review #6: repeated private clients deliver, close and leave host beforeEx
       const { items, transport } = recordingTransport();
       const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
       try {
-        // The private client must never init(): its lifecycle must not depend on installing
-        // global SDK hooks just to prove that dispose can remove them.
-        assert.deepEqual(process.listeners("beforeExit"), baseline);
+        // Sentry 11.6's constructor adds log/metric flush listeners even without init().
+        // Those client-owned hooks must leave the host's listeners intact and close must
+        // release both; init() would also replace the host's async-context strategy.
+        const listeners = process.listeners("beforeExit");
+        assert.deepEqual(listeners.slice(0, baseline.length), baseline);
+        assert.equal(listeners.length, baseline.length + 2);
+        assert.equal(new Set(listeners.slice(baseline.length)).size, 2);
         port.reportError({ error: new Error(`lifecycle-${i}`), context: { operation: 'fixture.lifecycle' } });
       } finally { await dispose(); }
       assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.exception.values[0].value), [`lifecycle-${i}`]);
@@ -197,7 +203,11 @@ test("review #6: repeated private clients deliver, close and leave host beforeEx
     }
     assert.equal(init.mock.calls.length, 0);
     assert.equal(new Set(close.mock.instances).size, 5, 'each private client must be closed');
-  } finally { close.mockRestore(); init.mockRestore(); }
+    assert.equal(hostBeforeExit.mock.calls.length, 0, 'disposing a client must not invoke host hooks');
+  } finally {
+    close.mockRestore(); init.mockRestore();
+    process.off("beforeExit", hostBeforeExit);
+  }
 });
 
 test('a tagged incident exports its label, ID and frames without its message', async () => {

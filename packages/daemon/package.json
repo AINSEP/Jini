@@ -49,6 +49,9 @@
       "entries": {
         "./host": "http"
       },
+      "domains": {
+        "host": ["src/host/store"]
+      },
       "shared": [
         "src/run-credentials.ts",
         "src/tool-executor.ts",
