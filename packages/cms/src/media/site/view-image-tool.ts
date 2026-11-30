@@ -85,7 +85,7 @@ export function buildMediaViewImageAgentToolCatalog(
       "THIS IS HOW TO LOOK AT / SEE / VIEW AN IMAGE in the media library — opens one image and returns the actual picture so you can see what it shows. " +
       "Call this before writing or improving alt text, writing a caption, describing a photo, checking what a picture contains, or choosing between images; " +
       `never guess what an image shows from its title or filename. Pass exactly one of \`mediaId\` or \`slug\` (find them with ${mediaAssetReadToolId}). ` +
-      `Returns the image (WebP, long edge at most ${VIEW_IMAGE_MAX_EDGE_PX}px, downscaled when larger) plus its metadata as JSON: id, slug, title, current alt, caption, status, the original's type and dimensions, and the returned dimensions. ` +
+      `Returns the image (WebP, long edge at most ${VIEW_IMAGE_MAX_EDGE_PX}px, downscaled when larger) plus its metadata as JSON: id, slug, title, current alt, caption, description when stored (absent means never described; an empty string is an explicit clear), current version, status, the original's type and dimensions, and the returned dimensions. ` +
       `Read-only: it changes nothing — to save new alt text afterwards, use ${mediaMetadataWriteToolId}. ` +
       `When asked to save what you see, call ${mediaMetadataWriteToolId} with a short factual description of the picture and the asset's current version. ` +
       "For video still frames use media_view_video; this tool refuses anything that is not a still image.",
@@ -205,6 +205,8 @@ export function buildMediaViewImageRegistrations(
         title: asset.title,
         alt: asset.alt,
         caption: asset.caption,
+        ...(asset.description === undefined ? {} : { description: asset.description }),
+        version: asset.version,
         status: asset.status,
         original: { contentType, width: rendered.originalWidth, height: rendered.originalHeight },
         returned: {

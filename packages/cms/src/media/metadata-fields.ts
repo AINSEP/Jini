@@ -1,5 +1,15 @@
 import { MediaValidationError } from "./types.js";
 
+/** A supplied concurrency guard must never degrade into an unconditional write through coercion
+ * or a wrong JSON type. Safe integers keep the version comparison exact across JSON transports. */
+export function parseOptionalMediaVersion({ raw }: { raw: unknown }, _optional = {}): number | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 1) {
+    throw new MediaValidationError({ message: "media.expectedVersion must be a positive safe integer returned by the media read tool; inspect the current image and metadata before retrying" });
+  }
+  return raw;
+}
+
 /**
  * @file Optional media metadata field parsing for an untyped request body: undefined means omitted, null means clear (string fields) or is rejected (title/slug).
  */

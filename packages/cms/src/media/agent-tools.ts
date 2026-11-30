@@ -151,7 +151,9 @@ export const mediaAgentToolCatalog: AgentToolDefinition[] = [
       "htmlAttributes). Omit a field to leave it unchanged. htmlAttributes/cssClass apply EVERYWHERE this asset " +
       "renders; to change one placement on one page only, put the attribute on that page's data-embed-config " +
       "marker element instead (pages_write_region). This metadata command cannot replace file bytes. " +
-      "Use the host's media file replacement command to preserve the existing id, slug and references.",
+      "Use the host's media file replacement command to preserve the existing id, slug and references. " +
+      "When saving a description after inspection, pass the read version as expectedVersion to protect intervening human edits. " +
+      "A missing description means never described; an empty string is an explicit clear. Preserve existing human descriptions and explicit clears unless asked to change them.",
     sideEffects: "mutates-durable-state",
     authorization: { permission: "media.update" },
     inputSchema: {
@@ -160,6 +162,10 @@ export const mediaAgentToolCatalog: AgentToolDefinition[] = [
       required: ["mediaId"],
       properties: {
         mediaId: MEDIA_ID_SCHEMA,
+        expectedVersion: {
+          type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER,
+          description: "The version returned by media_view_image or media_list_assets. If it changed, nothing is saved; inspect the current image and metadata before deciding whether to retry.",
+        },
         title: { type: "string", description: "New display title. Omit to leave unchanged; an empty/whitespace value is ignored (the existing title is kept)." },
         alt: { type: "string", description: "New alt text. Omit to leave unchanged." },
         caption: { type: "string", description: "New caption. Omit to leave unchanged." },

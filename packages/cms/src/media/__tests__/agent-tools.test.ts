@@ -24,3 +24,14 @@ test("media_list_assets tells agents that search matches the description", () =>
   assert.match(list.description, /\bdescription\b/);
   assert.match(String(list.properties.query?.description), /\bdescription\b/);
 });
+
+test("metadata writes publish the observed-version guard and explain description clears", () => {
+  const update = tool("media_update_metadata");
+  assert.deepEqual(update.properties.expectedVersion, {
+    type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER,
+    description: "The version returned by media_view_image or media_list_assets. If it changed, nothing is saved; inspect the current image and metadata before deciding whether to retry.",
+  });
+  assert.match(update.description, /expectedVersion/);
+  assert.match(update.description, /empty string.*explicit clear/);
+  assert.match(update.description, /human.*description/);
+});

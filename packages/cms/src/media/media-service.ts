@@ -6,6 +6,7 @@ import type { StagedMediaFile } from "@jini-ai/core/contracts/site/cms-media";
 import { resolveUploadCap } from "./upload-cap.js";
 import { validateDocumentIngress, documentContentType, MAX_DOCUMENT_BYTES, type DocumentArchiveReaderPort } from "./document-ingress.js";
 import { safeMediaProvenance } from './provenance.js';
+import { parseOptionalMediaVersion } from "./metadata-fields.js";
 import { sanitizeSvg } from "./sanitize-svg.js";
 import { sniffContentType } from "./content-type-sniffer.js";
 import { isValidMediaSlugFormat } from "./slug.js";
@@ -68,6 +69,7 @@ import { assertEntityLive } from "../core/entity-liveness.js";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
 import {
   MediaConflictError,
+  MediaVersionConflictError,
   MediaNotFoundError,
   MediaSourceImmutableError,
   MediaStillReferencedError,
@@ -652,6 +654,9 @@ export async function findMediaByIdOrSlug(
 export interface UpdateMediaMetadataInput {
   workspaceId: UUID;
   id: UUID;
+  /** Version the caller inspected. A mismatch refuses the entire patch, including a CAS race;
+   * omitted retains the existing server-side read/merge/retry behavior. */
+  expectedVersion?: number | undefined;
   title?: string | undefined;
   alt?: string | undefined;
   caption?: string | undefined;
@@ -818,17 +823,25 @@ function applyMetadataEdits(
   };
 }
 
+/** Independent field validation is shared by unconditional and version-guarded edits. */
+function assertMetadataEditsValid({ input }: { input: UpdateMediaMetadataInput }, _optional = {}): void {
+  if (input.width !== undefined && input.width !== null) assertPositiveIntegerOrThrow(input.width, "width");
+  if (input.height !== undefined && input.height !== null) assertPositiveIntegerOrThrow(input.height, "height");
+  assertDescriptionWithinLimit(input.description);
+}
+
 /** Reads the asset, validates every edit against it and builds the next record (no write). */
 async function buildMetadataEdit(required: UpdateMediaMetadataRequired): Promise<MediaRecord> {
   const { deps, input } = required;
   const existing = await deps.mediaRepo.findById({ workspaceId: input.workspaceId, id: input.id });
   if (!existing) throw new MediaNotFoundError({ message: `media '${input.id}' was not found` });
   assertEntityLive({ entityType: "media", entityId: input.id, state: existing.status === "trashed" ? "trashed" : "live" });
+  if (input.expectedVersion !== undefined && input.expectedVersion !== existing.version) {
+    throw new MediaVersionConflictError({ id: input.id });
+  }
   assertDocumentTitle(existing, input.title);
 
-  if (input.width !== undefined && input.width !== null) assertPositiveIntegerOrThrow(input.width, "width");
-  if (input.height !== undefined && input.height !== null) assertPositiveIntegerOrThrow(input.height, "height");
-  assertDescriptionWithinLimit(input.description);
+  assertMetadataEditsValid({ input });
   const slug =
     input.slug !== undefined
       ? await resolveSlugForUpdate(deps.mediaRepo, input.workspaceId, input.id, input.slug)
@@ -846,15 +859,19 @@ const METADATA_EDIT_ATTEMPTS = 3;
  * The write is a compare-and-set on the version it read (Q-TB01-21): an edit that landed between the
  * read and the write is never overwritten. On a miss this call re-reads and re-applies only its own
  * fields on top of the newer row, at most {@link METADATA_EDIT_ATTEMPTS} times.
+ * With a caller's `expectedVersion`, neither a stale initial read nor a missed save is retried:
+ * inspection happened against that exact version, so rebasing could overwrite a human description.
  */
 export async function updateMediaMetadata(
   required: UpdateMediaMetadataRequired,
   _optional: Record<string, never> = {}
 ): Promise<{ media: MediaRecord }> {
+  parseOptionalMediaVersion({ raw: required.input.expectedVersion });
   for (let attempt = 0; attempt < METADATA_EDIT_ATTEMPTS; attempt += 1) {
     const media = await buildMetadataEdit(required);
     const { applied } = await required.deps.mediaRepo.saveIfVersion({ record: media, ifVersion: media.version - 1 });
     if (applied) return { media };
+    if (required.input.expectedVersion !== undefined) throw new MediaVersionConflictError({ id: required.input.id });
   }
   throw new MediaConflictError({ message: `media '${required.input.id}' kept changing; re-read it and retry` });
 }
