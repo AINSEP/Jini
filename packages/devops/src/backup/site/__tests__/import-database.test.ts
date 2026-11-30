@@ -199,7 +199,11 @@ it("kills an unresponsive verifier at 90 seconds, keeps its timeout refusal, and
 it('uses the host-owned staging scope and passes omitted media to the helper', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
   cleanup.push(root);
-  const withFileLock = vi.fn<ImportDatabaseHost['withFileLock']>();
+  const lockCalls = vi.fn<(required: Parameters<ImportDatabaseHost['withFileLock']>[0], optional?: Parameters<ImportDatabaseHost['withFileLock']>[1]) => void>();
+  const withFileLock: ImportDatabaseHost['withFileLock'] = async (required, optional) => {
+    lockCalls(required, optional);
+    return required.run();
+  };
   const { fork } = forkThat(({ root: workerRoot, child }) => {
     writeOutputs(workerRoot);
     child.emit('close', 0);
@@ -208,7 +212,7 @@ it('uses the host-owned staging scope and passes omitted media to the helper', a
     statfs: plenty, fork, tempRoot: async ({ work }) => work({ root }),
   });
   expect(result.bytes).toEqual(Buffer.from('rebuilt'));
-  expect(withFileLock).not.toHaveBeenCalled();
+  expect(lockCalls).not.toHaveBeenCalled();
   expect(fs.readFileSync(path.join(root, 'input.db'))).toEqual(Buffer.from('input'));
   expect(JSON.parse(fs.readFileSync(path.join(root, 'omitted-media.json'), 'utf8'))).toEqual(['media-7']);
 });

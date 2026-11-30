@@ -10,7 +10,7 @@ import { SecretsVaultService, InMemoryVaultRepo, createVaultMetaParsers } from "
 import { CredentialSetVaultAdapter, toSourceControlCredentialRecord } from "@jini-ai/integrations/vendor-credentials/vault-adapter";
 import { createSourceControlCredential, updateSourceControlCredential, describeCredential, deleteSourceControlCredential, findDefaultSourceControlCredential, isUniqueLabelViolation, listSourceControlCredentials,
   resolveDefaultForSourceControl, SourceControlCredentialDuplicateLabelError, SourceControlCredentialSecretStoreUnconfiguredError,
-  type SourceControlCredentialWriteDeps } from "../store.js";
+  type SourceControlCredentialWriteDeps, type SourceControlProviderRegistry } from "../store.js";
 
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -364,7 +364,7 @@ it("an update of a missing credential reports its identity without creating a ro
 it("provider-specific token patches rotate the saved connection and reject paired edits without a token", async () => {
   const { deps, loadSourceControlProviders } = fixture();
   const loaded = (await loadSourceControlProviders({ workspaceId: "w" })).get({ providerId: "git" })!;
-  const provider = { ...loaded, descriptor: { ...loaded.descriptor, credential: {
+  const provider: ReturnType<SourceControlProviderRegistry['list']>[number] = { ...loaded, descriptor: { ...loaded.descriptor, credential: {
     tokenField: "pat", fields: [{ name: "pat", label: "Token", required: true, secret: true },
       { name: "account", label: "Account", required: false }],
   } } };

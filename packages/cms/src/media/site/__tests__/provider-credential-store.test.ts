@@ -208,8 +208,9 @@ it.each(["seal", "migrate", "read"] as const)("%s maps a vault storage failure t
 
 it("a missing vault refuses both new key preparation and credential resolution", async () => {
   const s = setup([row("canonical")]);
-  const { vault: _vault, ...repo } = s.repo;
-  const deps = { ...s.deps, repo };
+  const { vault: _vault, ...withoutVault } = s.repo;
+  const repo: MediaProviderCredentialRepoPort = withoutVault;
+  const deps: MediaProviderCredentialRowDeps & MediaProviderCredentialResolveDeps = { ...s.deps, repo };
   const save = saveMediaProviderCredentials({ deps, input: { workspaceId: "w", providers: { canonical: { apiKey: "new-key" } } } });
   await expect(save).rejects.toBeInstanceOf(MediaProviderCredentialSecretStoreUnconfiguredError);
   await expect(save).rejects.toThrow("storage");

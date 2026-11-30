@@ -29,7 +29,7 @@ function context(input: unknown): ToolExecutionContext {
   return { executionId: "execution-7", principal: { id: "operator" }, run: { id: "run" }, input, signal: new AbortController().signal };
 }
 
-function fixture(target = host) {
+function fixture(target: LoadedDeployTarget = host) {
   const grants: unknown[] = [];
   const requireToolPermission: StaticPublishToolDeps["requireToolPermission"] = async ({ workspaceId, principalId, permission }, options) => {
     grants.push({ workspaceId, principalId, permission, options });
@@ -362,7 +362,7 @@ it("a failed outcome-card delivery warns once and leaves the retained publish re
 });
 
 it("custom-domain execution requires the shared domain gateway before attempting ordinary publication", async () => {
-  const target = { ...host, descriptor: { ...host.descriptor, configFields: [...host.descriptor.configFields, { name: "customDomain", label: "Domain" }] },
+  const target: LoadedDeployTarget = { ...host, descriptor: { ...host.descriptor, configFields: [...host.descriptor.configFields, { name: "customDomain", label: "Domain", required: false }] },
     module: { ...host.module, preview: async () => ({ targetId: "docs", resourceName: "Guide", hostingChanges: [] }) } };
   const f = fixture(target);
   await expect(executeStaticPublish({ deps: f.deps, surfaces, credentialSource: f.credentialSource, historyStore: f.historyStore,

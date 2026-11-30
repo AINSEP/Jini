@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { createHash } from "node:crypto";
 
 import { applyPublishContentReport, type ApplyReportHost } from "../apply-report.js";
@@ -377,7 +378,7 @@ it("reports non-Error verification failures without failing the applied run", as
 
 it("uses per-call authority and backstop ports when constructing handlers", async () => {
   const s = await setup();
-  const authorize = vi.fn(async () => ({ allowed: true }));
+  const authorize = vi.fn<AuthorizeFn>(async () => ({ allowed: true, reason: "granted" }));
   const backstop: BackstopPorts = { coveredRoots: ["theme"], coveredTables: [] };
   const result = await applyPublishContentReport({ input: s.input, host: s.host, report: reportOf(["n1"]), principalId: "op", actor: { id: "op", kind: "user" }, bundleId: s.bundleId, restorePointId: "rp", authorize, backstop });
   expect(s.builtWith).toEqual([{ ...s.input.publishContentDeps, mutationActor: { id: "op", kind: "user" }, authorize, backstop }]);

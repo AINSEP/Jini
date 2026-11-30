@@ -42,7 +42,11 @@ function makeFixture(options: { allow?: boolean; answer?: Confirmation } = {}) {
   const calls: string[] = [];
   const asked: TaxonomyMergePrepared[] = [];
   const events: string[] = [];
-  const entryTermRepo = new InMemoryEntryTermRepo();
+  const baseEntryTermRepo = new InMemoryEntryTermRepo();
+  const entryTermRepo = Object.assign(baseEntryTermRepo, {
+    listForContent: async ({ contentType, contentId }: { contentType: string; contentId: string }) =>
+      (JSON.parse(JSON.stringify(baseEntryTermRepo)).rows as Array<{ contentType: string; contentId: string; termId: string }>).filter((row) => row.contentType === contentType && row.contentId === contentId),
+  });
   const termRepo = new InMemoryTermRepo();
   const contentLookup = new InMemoryContentLookup({}, { seed: [{ contentType: "post", contentId: "post-1", workspaceId: WORKSPACE_ID, kind: "post" }] });
   const policy = { taxonomiesFor: async () => null };
@@ -55,10 +59,7 @@ function makeFixture(options: { allow?: boolean; answer?: Confirmation } = {}) {
     idGen: { newId: () => `id-${++counter}` },
     taxonomyRepo: new InMemoryTaxonomyRepo(),
     termRepo,
-    entryTermRepo: Object.assign(entryTermRepo, {
-      listForContent: async ({ contentType, contentId }: { contentType: string; contentId: string }) =>
-        (JSON.parse(JSON.stringify(entryTermRepo)).rows as Array<{ contentType: string; contentId: string; termId: string }>).filter((row) => row.contentType === contentType && row.contentId === contentId),
-    }),
+    entryTermRepo,
     taxonomyRevisionRepo: new InMemoryTaxonomyRevisionRepo(),
     outbox: { enqueue: async (event: { name: string }) => void events.push(event.name) } as unknown as TaxonomyPackageToolDeps["outbox"],
     stampWatermark: () => undefined,
@@ -257,7 +258,7 @@ test("live collections may read assignments without using the builtin post/page 
   const f = makeFixture();
   const contentTypes: string[] = [];
   f.deps.collectionTermPolicy = () => ({ taxonomiesFor: async ({ contentType }) => {
-    contentTypes.push(contentType); return [];
+    contentTypes.push(contentType); return new Set<string>();
   } });
   assert.deepEqual(await f.call("taxonomy_get_assigned_terms", { contentType: "catalog", contentId: "item-1" }),
     { contentType: "catalog", contentId: "item-1", terms: [] });

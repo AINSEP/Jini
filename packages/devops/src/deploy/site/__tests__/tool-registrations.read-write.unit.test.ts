@@ -1,7 +1,7 @@
 import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import { buildDeploymentsRegistrations, contributeDeploymentsTools, pickExportSiteOptions, type DeploymentsToolDeps } from '../tool-registrations.js';
-import { createExportRunner } from '../export-run.js';
+import { createExportRunner, type StartExportRunOptions } from '../export-run.js';
 
 function fixture() {
   const runner = createExportRunner({ describeError: ({ error }) => String(error) });
@@ -96,12 +96,16 @@ it.each([null, [], 12])('an invalid export request %j is refused before permissi
 it('an omitted export request defaults to a non-clean run without absent options', async () => {
   const f = fixture();
   const snapshot = { status: 'running' as const, startedAtIso: 'now', finishedAtIso: null, outputDir: '/export' };
-  const startExportRun = vi.fn<DeploymentsToolDeps['startExportRun']>(() => snapshot);
-  const deps = { ...f.deps, startExportRun };
+  const startExportRunCalls = vi.fn<(required: object, optional?: StartExportRunOptions) => void>();
+  const startExportRun: DeploymentsToolDeps['startExportRun'] = (required, optional) => {
+    startExportRunCalls(required, optional);
+    return snapshot;
+  };
+  const deps: DeploymentsToolDeps = { ...f.deps, startExportRun };
   const tool = buildDeploymentsRegistrations(deps).find(item => item.descriptor.id === 'deployment_trigger_export');
   if (!tool) throw new Error('export tool is not registered');
   expect(await tool.handler(f.ctx(undefined))).toEqual(snapshot);
-  expect(startExportRun).toHaveBeenCalledExactlyOnceWith({ routeDeps: deps, runExportSite: expect.any(Function), clean: false }, {});
+  expect(startExportRunCalls).toHaveBeenCalledExactlyOnceWith({ routeDeps: deps, runExportSite: expect.any(Function), clean: false }, {});
 });
 
 it('a conflict after the Dockerfile was deleted describes the missing file without inventing contents', async () => {

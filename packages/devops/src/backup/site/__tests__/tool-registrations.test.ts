@@ -146,7 +146,7 @@ it("dispatches valid create, revoke and import inputs with the caller scope and 
 it('dispatches static selection through its parser and reports invalid import cursors without calling storage', async () => {
   const create = vi.fn<NonNullable<SiteBackupToolDeps['siteShareBackend']>['create']>(async () => ({ jobId: 'running' }));
   const listPage = vi.fn<NonNullable<SiteBackupToolDeps['siteImportBackend']>['listPage']>();
-  const deps: SiteBackupToolDeps = { workspaceId: 'workspace', authorize: async () => ({ allowed: true }),
+  const deps: SiteBackupToolDeps = { workspaceId: 'workspace', authorize: async () => ({ allowed: true, reason: 'granted' }),
     siteShareBackend: { create, list: vi.fn(), revoke: vi.fn() }, siteImportBackend: { importBackup: vi.fn(), listPage } };
   const parseStaticExportInput = vi.fn(() => ({ themeIds: ['gallery', 'plain'], publicUrl: 'https://site.example' }));
   const bound = bindSiteBackupTools({ importDescription: 'Import', commitDescription: 'Commit', shareDescription: 'Share',
@@ -169,7 +169,7 @@ it('dispatches static selection through its parser and reports invalid import cu
 });
 
 it('reports missing runtime backends and propagates unexpected import storage errors', async () => {
-  const deps: SiteBackupToolDeps = { workspaceId: 'w', authorize: async () => ({ allowed: true }) };
+  const deps: SiteBackupToolDeps = { workspaceId: 'w', authorize: async () => ({ allowed: true, reason: 'granted' }) };
   const bound = bindSiteBackupTools({ importDescription: 'Import', commitDescription: 'Commit', shareDescription: 'Share',
     catalogModule: 'site-backup', toolMetadata: {}, modelFacingErrors: [], resolveDeps: ({ deps }: { deps: SiteBackupToolDeps }) => deps,
     planSiteBackup: vi.fn(), pushSiteBackup: vi.fn(), parseStaticExportInput: vi.fn(), parseSiteImportInput,

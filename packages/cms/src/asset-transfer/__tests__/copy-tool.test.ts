@@ -33,7 +33,7 @@ function fixture() {
     },
     documentArchiveReader: { entries: vi.fn<FilesCopyToolDeps<AssetTheme>["documentArchiveReader"]["entries"]>() },
     documents: { maxBytes: 50 * 1024 * 1024, validate: vi.fn(async () => ({})) },
-    isFsShapeRejection: (_input: { error: unknown }): boolean => false, isDocumentShapeRejection: () => false, isThemeShapeRejection: () => false, isImportShapeRejection: () => false,
+    isFsShapeRejection: (_input: { error: unknown }): boolean => false, isDocumentShapeRejection: (): boolean => false, isThemeShapeRejection: (): boolean => false, isImportShapeRejection: (): boolean => false,
   } satisfies FilesCopyToolDeps<AssetTheme>;
   const described = vi.fn(({ batch }: { batch: PreparedAssetBatch<Buffer>; toolId: string }) => ({ toolId: "files_copy", errorCode: "FILES", title: "Copy", confirmLabel: "Confirm", details: [{ label: "Bytes", value: batch.writes.map(({ bytes }) => bytes.toString()).join(",") }] }));
   const askHuman = vi.fn(async () => ({ confirmed: true as const }));

@@ -133,10 +133,10 @@ test('normalizes non-Error storage failures at boot, read, insert and delete bou
     await kernel.execute(sql`CREATE TABLE publish_trust_revocations (source_installation_id TEXT PRIMARY KEY, revoked_at TEXT NOT NULL, note TEXT)`);
     let injectFailure = false;
     let call = 0;
-    const store = new SqlPublishTrustRevocationStore({ kernel: { ...kernel, run: fn => {
+    const store = new SqlPublishTrustRevocationStore({ kernel: { ...kernel, run: async fn => {
       if (injectFailure) {
         call++;
-        if ([1, 2, 4, 6].includes(call)) return Promise.reject('opaque driver failure');
+        if ([1, 2, 4, 6].includes(call)) throw 'opaque driver failure';
       }
       return kernel.run(fn);
     } } });
