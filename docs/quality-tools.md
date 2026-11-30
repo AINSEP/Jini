@@ -114,6 +114,33 @@ For a portable, machine-readable artifact, run from the checkout root:
 pnpm quality:sonar:triage --output-file /tmp/jini-sonar-triage.json
 ```
 
+For the pending cloud baseline, capture a complete evidence bundle instead:
+
+```sh
+pnpm quality:sonar:capture --output-dir /tmp/jini-sonar-evidence-2026-11-30
+```
+
+Use a new directory with an existing parent; existing directories are refused before
+scanning so an unsuccessful run cannot reuse older reports. Prefer a destination
+outside the checkout. The command uses the ESLint API with the same standalone config
+and `packages` scope. One analysis produces `triage.json` and `summary.txt`, so the
+counts describe the same results. `manifest.json` records the Git revision, initial
+clean/modified worktree state, UTC capture time, Node/ESLint versions, config, scope,
+analysis status and command exit status. Git commands only read checkout state.
+
+Warning-only results return 0, ESLint errors return 1, and scan/setup or evidence-write
+failures return 2. An empty scan or tooling warnings can still return 0 with
+`status: incomplete`; inspect both fields before using a baseline. A scan exception
+records a failed manifest without diagnostic text or report files. Failures before
+capture begins can leave no directory. The manifest is written after the reports;
+a directory without a manifest is interrupted evidence and must not be used.
+Exception details are withheld because they may contain credentials or private paths.
+
+Run on a stable cloud checkout: a revision plus `modified` is not a content snapshot,
+and concurrent edits during scanning are not detected. Retain the whole bundle and
+the actual process exit status. Capture does not update this document or promote a
+quality gate. Replace historical comparisons only after reviewing fresh cloud output.
+
 This uses the same config, rules and file scope as `quality:sonar`. ESLint still owns
 the exit status: advisory findings return success, parse/configuration errors fail.
 The schema-version-1 JSON contains syntax-only analysis metadata, file/warning/error
@@ -128,8 +155,9 @@ Review tooling warnings (including ignored inline directives) before trusting to
 `reported` means a nonempty syntax-only report without tooling diagnostics or errors,
 not a security audit or absence of Sonar warnings. Formatter/configuration failures
 that stop ESLint before producing results may have no artifact; retain the exit status.
-Record the branch revision alongside each artifact and inspect actual source before
-classifying or fixing a warning. Run `pnpm test:scripts` in cloud for the real-ESLint
+Record the branch revision alongside each standalone artifact (capture bundles include
+it in the manifest) and inspect actual source before classifying or fixing a warning.
+Run `pnpm test:scripts` in cloud for the real-ESLint
 scope, severity and parser guards and formatter regressions. These guards verify the
 reporting tools; application Sonar findings remain advisory. No Docker scanner or
 SonarQube Cloud activation is involved.
