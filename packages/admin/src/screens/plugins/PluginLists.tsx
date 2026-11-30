@@ -40,9 +40,9 @@ export function InstalledPluginRows({
 /** The Downloaded tab's own row list. Every row carries Remove (confirm-gated, see this file's own
  *  header), usable only when {@link pluginRemoveBlocker} finds no reason `PLUGIN_UNINSTALL` would
  *  refuse; otherwise it is disabled and described by the matching section note. A disabled row
- *  also gets a direct, unconfirmed Enable. Before the 2026-09-10 fix there was no control anywhere
- *  on this screen to re-enable a plugin once disabled — including a quarantined one — short of
- *  removing and reinstalling it.
+ *  also gets a direct, unconfirmed Enable when the shared activation rule admits it. Before the
+ *  2026-09-10 fix there was no control anywhere on this screen to re-enable a plugin once disabled
+ *  — including a quarantined one — short of removing and reinstalling it.
  *
  *  Enable is offered regardless of `source`: unlike Remove (irreversibly destructive for a real
  *  on-disk artifact, so a built-in row's Remove stays honestly disabled), turning a plugin back on
@@ -74,8 +74,7 @@ export function DownloadedPluginRows({
         const handle = rowHandleById.get(plugin.id);
         if (handle === undefined) throw new Error(`plugin ${plugin.id} has no row handle`);
         const removeBlocker = pluginRemoveBlocker(plugin);
-        const busy = rowSavingId === plugin.id;
-        const action = DownloadedPluginAction({ plugin, t, locale, onToggleEnabled, onRequestRemove, removeBlocker, busy, deps, kit });
+        const action = DownloadedPluginAction({ plugin, t, locale, onToggleEnabled, onRequestRemove, removeBlocker, rowSavingId, deps, kit });
         return (
           <PluginRow
             key={plugin.id}
@@ -217,16 +216,19 @@ export const PLUGINS_TAB_PANELS: Record<PluginsTabId, ComponentType<PluginsTabPa
   marketplace: MarketplacePanel,
 };
 
-function DownloadedPluginAction({ plugin, t, locale, onToggleEnabled, onRequestRemove, removeBlocker, busy, deps, kit }: Pick<Parameters<typeof DownloadedPluginRows>[0], "onRequestRemove" | "deps" | "kit"> & {
+function DownloadedPluginAction({ plugin, t, locale, onToggleEnabled, onRequestRemove, removeBlocker, rowSavingId, deps, kit }: Pick<Parameters<typeof DownloadedPluginRows>[0], "onRequestRemove" | "deps" | "kit"> & {
   t: PluginsController["t"]; locale: string; onToggleEnabled: PluginsController["onToggleEnabled"];
-  plugin: AdminPluginDto; removeBlocker: ReturnType<PluginRules["pluginRemoveBlocker"]>; busy: boolean;
+  plugin: AdminPluginDto; removeBlocker: ReturnType<PluginRules["pluginRemoveBlocker"]>; rowSavingId: PluginsController["rowSavingId"];
 }, _optional = {}) {
-  const { pluginRemoveAriaLabel, pluginToggleAriaLabel } = deps;
+  const { pluginRemoveAriaLabel, pluginToggleAriaLabel, pluginToggleControl } = deps;
   const { PluginTrashIcon } = kit;
+  // Downloaded must honor the same activation admission as Installed; invalid packages stay inspectable and removable.
+  const control = pluginToggleControl({ plugin, rowSavingId, locale });
+  const busy = rowSavingId === plugin.id;
   return (
           <>
-            {plugin.enabled ? null : (
-              <button type="button" disabled={busy} onClick={() => onToggleEnabled(plugin)} aria-label={pluginToggleAriaLabel({ plugin, locale })}>
+            {plugin.enabled || !control.visible ? null : (
+              <button type="button" disabled={busy || control.disabled} onClick={() => onToggleEnabled(plugin)} aria-label={pluginToggleAriaLabel({ plugin, locale })}>
                 {t("Enable")}
               </button>
             )}
