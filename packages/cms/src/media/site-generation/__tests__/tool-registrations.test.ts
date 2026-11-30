@@ -143,7 +143,7 @@ describe("media generation execution", () => {
     expect(await registration.handler(ctx({ prompt: "Draw a picture!", model: "plugin-first", allowStubFallback: true }))).toMatchObject({ model: "plugin-first", provider: "stub-provider", media: { placeholder: true, createdBy: null } });
     expect(deps.storage.upload).toHaveBeenCalledWith({ input: {
       workspaceId: "workspace", bytes, filename: "Draw-a-picture.png", contentType: "image/png", alt: undefined, caption: undefined, credit: undefined, description: undefined, createdByPrincipal: "agent", provenance: { kind: "generated" },
-    } }, {});
+    } }, { signal: ctx({}).signal });
     expect(deps.providers.generateImage).toHaveBeenCalledWith(expect.objectContaining({ allowStubFallback: true }), { signal: expect.any(AbortSignal) });
     expect(deps.storage.recordContentType).toHaveBeenCalledWith({ workspaceId: "workspace", sha256: "hash", contentType: "image/png" }, {});
     expect(deps.storage.upload.mock.invocationCallOrder[0]).toBeLessThan(deps.storage.recordContentType.mock.invocationCallOrder[0]!);

@@ -114,7 +114,7 @@ describe("media import execution", () => {
   it("redirect-final source and sniffed type are recorded", async () => {
     const { deps, ctx, handler } = fixture();
     const result = await handler("media_import_from_url")(ctx({ url: "https://request.example/image" }));
-    expect(deps.storage.upload).toHaveBeenCalledWith({ input: expect.objectContaining({ provenance: { kind: "url", url: "https://cdn.example/final.png" }, createdByPrincipal: "agent" }) }, {});
+    expect(deps.storage.upload).toHaveBeenCalledWith({ input: expect.objectContaining({ provenance: { kind: "url", url: "https://cdn.example/final.png" }, createdByPrincipal: "agent" }) }, { signal: ctx({}).signal });
     expect(deps.storage.recordContentType).toHaveBeenCalledWith({ workspaceId: "workspace", sha256: "hash", contentType: "image/png" }, {});
     expect(result).toMatchObject({ media: { sourceUrl: "https://cdn.example/final.png", publicUrl: "https://public.example/picture", createdBy: null } });
     expect(deps.storage.upload.mock.invocationCallOrder[0]).toBeLessThan(deps.storage.recordContentType.mock.invocationCallOrder[0]!);
@@ -230,7 +230,7 @@ it("keeps omitted editorial properties in the storage input", async () => {
   expect(deps.storage.upload).toHaveBeenCalledWith({ input: {
     workspaceId: "workspace", bytes, filename: "image.png", contentType: "image/png", provenance: { kind: "upload", path: "image.png" },
     alt: undefined, caption: undefined, description: undefined, createdByPrincipal: "agent",
-  } }, {});
+  } }, { signal: ctx({}).signal });
 });
 
 it("the contributed local import collects an ordinary bounded stream in order instead of staging it", async () => {
@@ -256,7 +256,7 @@ it("the contributed local import collects an ordinary bounded stream in order in
     workspaceId: "workspace", bytes: Buffer.from(bytes), filename: "image.png", contentType: "image/png", createdByPrincipal: "agent",
     alt: undefined, caption: undefined, description: undefined,
     provenance: { kind: "upload", path: "image.png" },
-  } }, {});
+  } }, { signal: input.signal });
   expect(deps.storage.uploadStagedVideo).not.toHaveBeenCalled();
 });
 
@@ -332,7 +332,7 @@ it("an editorial title names the local upload, and URL and local imports both re
   const registrations = buildMediaImportRegistrations({ deps: tracked, catalog });
   const handler = (id: string) => registrations.find(({ descriptor }) => descriptor.id === id)!.handler;
   await handler("media_import_local_file")(ctx({ root: "site", path: "nested/image.png", title: "Spring launch: hero" }));
-  expect(deps.storage.upload).toHaveBeenCalledWith({ input: expect.objectContaining({ filename: "Spring launch: hero.imported" }) }, {});
+  expect(deps.storage.upload).toHaveBeenCalledWith({ input: expect.objectContaining({ filename: "Spring launch: hero.imported" }) }, { signal: ctx({}).signal });
   await handler("media_import_from_url")(ctx({ url: "https://request.example/image" }));
   expect(tracker.capture.mock.calls).toEqual([
     [{ name: "media_uploaded", userId: "agent" }, { properties: expect.objectContaining({ kind: "image", source: "assistant" }) }],
