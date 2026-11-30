@@ -10,9 +10,9 @@ import { EditMediaModal } from "../MediaEditChildren.js";
 import { useEditMediaModal } from "../hooks/use-edit-media-modal.hooks.js";
 import { createFakeMediaPort } from "../hooks/fake-media-port.js";
 import { bindEditMediaPanel } from "../hooks/use-edit-media-panel.hooks.js";
+import { createMediaDictionary } from "../media-i18n/create-media-dictionary.js";
 
 const adminKit = fakeAdminKit();
-const t = (key: string) => key;
 const cover: AdminMedia = {
   id: "cover", workspaceId: "ws", title: "Cover", slug: "cover-art", alt: "A first cover", caption: "First caption",
   credit: "First credit", status: "active", sha256: "content-hash-123", version: 4,
@@ -22,18 +22,20 @@ const cover: AdminMedia = {
 };
 const poster = { ...cover, id: "poster", title: "Poster", slug: "poster-print", width: 100, height: null, publicUrl: null };
 
-function setup() {
-  const store = createFakeMediaPort({ media: [cover, poster] });
+function setup({ media = [cover, poster], locale = "en" }: { media?: AdminMedia[]; locale?: string } = {}) {
+  const { t: translate } = createMediaDictionary({ commonDictionary: {} });
+  const t = (key: string) => translate({ locale, key });
+  const store = createFakeMediaPort({ media });
   const updateMedia = vi.fn(store.updateMedia);
   const listUsers = vi.fn(async () => ({ users: [{ principalId: "staff-3", username: "Rae" }] }));
   const onSaved = vi.fn();
   const onCancel = vi.fn();
   const writeText = vi.fn(async (_value: string) => {});
   const useBoundEditMediaPanel = bindEditMediaPanel({
-    hooks: { useFetchMutation, useFetchQuery, useLocaleHook: () => "en" },
+    hooks: { useFetchMutation, useFetchQuery, useLocaleHook: () => locale },
     deps: {
       port: { ...store, listUsers, updateMedia },
-      translate: ({ key }) => key, describeApiError: ({ e, fallback }) => e instanceof Error ? e.message : fallback,
+      translate, describeApiError: ({ e, fallback }) => e instanceof Error ? e.message : fallback,
       embedMarkerSnippet: ({ type, key, value }) => `<div data-embed="${type}:${key}:${value}"></div>`,
       embedPolicy: {
         allowedAttributeNames: ["title"], isAllowedAttributeName: ({ name }) => name === "title",
@@ -54,6 +56,70 @@ function setup() {
   );
   return { view, store, updateMedia, onSaved, onCancel, writeText };
 }
+
+it("shows the recorded provider and model as read-only facts beside the creation actor", async () => {
+  const item: AdminMedia = { ...cover, provenance: { kind: "generated", provider: "actual-vendor", model: "actual-model/v2" },
+    caption: "Caption vendor", credit: "Credit model", description: "Assistant text" };
+  const { view, updateMedia, onSaved } = setup({ media: [item] });
+  render(view(item));
+  const dialog = within(screen.getByRole("dialog", { name: 'Editing "Cover"' }));
+  expect(await dialog.findByText("Rae")).toBeVisible();
+  expect(dialog.getByText("Provider").parentElement).toHaveTextContent("Provider: actual-vendor");
+  expect(dialog.getByText("Model").parentElement).toHaveTextContent("Model: actual-model/v2");
+  expect(dialog.queryByRole("textbox", { name: "Provider" })).toBeNull();
+  expect(dialog.queryByRole("textbox", { name: "Model" })).toBeNull();
+  expect(dialog.getByRole("textbox", { name: "Caption" })).toHaveValue("Caption vendor");
+  expect(dialog.getByRole("textbox", { name: "Credit" })).toHaveValue("Credit model");
+  fireEvent.change(dialog.getByRole("textbox", { name: "Title" }), { target: { value: "New title" } });
+  fireEvent.click(dialog.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(onSaved.mock.calls).toEqual([[]]));
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { title: "New title" }]]);
+});
+
+it.each([
+  { kind: "generated" },
+  { kind: "generated", provider: "actual-vendor" },
+  { kind: "generated", model: "actual-model" },
+] satisfies Array<Extract<NonNullable<AdminMedia["provenance"]>, { kind: "generated" }>>)("localizes generation labels and unknown values for %j", provenance => {
+  const item: AdminMedia = { ...cover, createdBy: null, provenance };
+  const { view } = setup({ media: [item], locale: "es" });
+  render(view(item));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText("Creado por").parentElement).toHaveTextContent("Creado por: Desconocido");
+  expect(dialog.getByText("Proveedor").parentElement).toHaveTextContent(`Proveedor: ${provenance.provider ?? "Desconocido"}`);
+  expect(dialog.getByText("Modelo").parentElement).toHaveTextContent(`Modelo: ${provenance.model ?? "Desconocido"}`);
+});
+
+it.each([
+  undefined, { kind: "upload" }, { kind: "url", url: "https://example.test/image.png" },
+  { kind: "picked-folder", path: "photos/cover.png" },
+] satisfies Array<AdminMedia["provenance"]>)("does not infer generation from editorial prose for origin %j", async provenance => {
+  const item: AdminMedia = { ...cover, ...(provenance === undefined ? {} : { provenance }),
+    caption: "Generated with caption-vendor", credit: "Made with credit-model" };
+  const { view } = setup({ media: [item] });
+  render(view(item));
+  const dialog = within(screen.getByRole("dialog"));
+  expect(await dialog.findByText("Rae")).toBeVisible();
+  expect(dialog.queryByText("Provider")).toBeNull();
+  expect(dialog.queryByText("Model")).toBeNull();
+  expect(dialog.getByRole("textbox", { name: "Caption" })).toHaveValue("Generated with caption-vendor");
+  expect(dialog.getByRole("textbox", { name: "Credit" })).toHaveValue("Made with credit-model");
+});
+
+it("replaces generation facts when the same dialog switches to an uploaded asset", async () => {
+  const generated: AdminMedia = { ...cover, provenance: { kind: "generated", provider: "old-vendor", model: "old-model" } };
+  const { view } = setup({ media: [generated, poster] });
+  const { rerender } = render(view(generated));
+  const dialog = screen.getByRole("dialog");
+  expect(within(dialog).getByText("old-vendor")).toBeVisible();
+  expect(await within(dialog).findByText("Rae")).toBeVisible();
+  rerender(view(poster));
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  expect(within(dialog).queryByText("old-vendor")).toBeNull();
+  expect(within(dialog).queryByText("old-model")).toBeNull();
+  expect(within(dialog).queryByText("Provider")).toBeNull();
+  expect(within(dialog).queryByText("Model")).toBeNull();
+});
 
 it("reuses the dialog but reseeds the draft on an asset switch before saving to the new ID", async () => {
   const user = userEvent.setup();
