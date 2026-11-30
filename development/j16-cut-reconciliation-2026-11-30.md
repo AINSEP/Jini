@@ -213,3 +213,19 @@ These conflict notes reconcile the supplied ledgers, not fresh reproductions of 
 **NEEDS TOVU CHANGE —** update Tovu's coverage ledger after review: 30 pinned Jini rows are already present; J-R15's two-guard proof is invalid for adoption; J-R19 still needs its witness rewrite; Ex-J:132 aliases J-R12. This job does not edit Tovu.
 
 **OWNER DECISION —** none required to land this audit and preservation test. Existing held contracts remain held; the audit does not resolve them by assumption.
+
+## Round 2 — identity witness and lookup cuts
+
+Base: `4e21f912d` (`codex/todo-J16`, continued on `codex/todo-J16-2`). This addendum supersedes only J-R19's pending witness disposition and J-R15's lookup disposition above. The historical source audit and all merge-30 routing remain unchanged.
+
+- **J-R19 — source cut implemented, cloud verification pending.** `packages/user-management/src/newsletter/__tests__/tool-registrations.write.diagnostic-failure.test.ts` now uses the real core describer with a revoked error proxy, an ordinary error containing private details, throwing code/cause getters, and an unreadable direct cause. Each case pins the exact acknowledgement, a single log call, and its exact safe diagnostic. The ordinary error also explicitly excludes the address, token and endpoint. The old module replacement is removed; no production behavior depended on its invented throwing implementation. `newsletter/tool-registrations.write.ts:80–84` calls the concrete describer directly inside the existing outer catch. Core's `model-facing-tool-errors.ts:355–365,402–418` owns inspection failures and returns a fixed placeholder. Opus reviews the witness rewrite; the current dispatch assigns all code and tests to Codex.
+- **J-R15 lookup — source cut implemented, cloud verification pending.** `packages/user-management/src/project-keys/service.ts:151–154` checks `isSiteKey` before using the same immutable `siteKeys` capture, so the missing-source throw cannot run. Only that throw is removed. New witnesses pin lookup through the captured source after replacement of the public dependency bag, and propagation of permission refusal before any writes. Existing witnesses retain Shared Key fallback when the source is absent and missing-site-row refusal.
+- **J-R15 adoption — retain.** `project-keys/service.ts:50` still refuses the separately captured missing source. The round 1 getter-backed witness is unchanged at `project-keys/__tests__/service.behaviour.test.ts:103`. No common capture contract was introduced, and the combined historical two-guard proposal remains invalid.
+
+Pinned accounting after these changes: **31 fully source-applied proposals, 1 split proposal with lookup applied and adoption retained**. This does not add a merge-30 closeout: its 106 NEXT rows, 3 held rows, 1 architectural-review row and J-R12 alias keep their prior dispositions.
+
+The tests were edited before production code. These are preservation witnesses for no-behavior refactors, expected to pass both source forms; no failing-before-fix or red/green execution is claimed. Static declarations: diagnostic suite **2 → 4**, project-key behavior suite **13 → 15**. No test, build, install, typecheck or coverage run occurred. Fresh runtime results belong to cloud.
+
+**NEEDS TOVU CHANGE —** after review, update J-R19 to source-applied/witness rewritten, split J-R15 into applied lookup and retained adoption, and preserve the other round 1 ledger updates. Tovu remains read only.
+
+**NEXT SLICE —** revalidate the 79 NEXT-RUNTIME rows, starting with private invariants; separately review the previously landed J-R02 witnesses. Then revalidate the 27 NEXT-CMS rows. Preserve Ex-J:44/J-O17, Ex-J:73/J-O24, Ex-J:75/J-O18–19 and Ex-J:131/J-O05 for their existing contract/owner reviews. Finally remeasure approved cuts in cloud.

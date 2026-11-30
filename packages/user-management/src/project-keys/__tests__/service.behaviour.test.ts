@@ -120,6 +120,37 @@ test("a separately captured missing site-key source refuses adoption before atta
   expect(attachments.attach).not.toHaveBeenCalled();
 });
 
+test("site-key permission lookup keeps its captured source when the dependency bag changes", async () => {
+  const siteRow = rec("captured-site-row");
+  const siteKeys: SiteKeySource = { list: vi.fn(), find: vi.fn().mockResolvedValue(siteRow), adopt: vi.fn() };
+  const replacement: SiteKeySource = { list: vi.fn(), find: vi.fn(), adopt: vi.fn() };
+  const { keys, required, vault, attachments } = setup([], { siteKeys });
+  required.siteKeys = replacement;
+  const keyId = `${SITE_KEY_ID_PREFIX}other:abc`;
+  expect(await keys.permissionFor({ keyId })).toBe("perm:captured-site-row");
+  expect(siteKeys.find).toHaveBeenCalledExactlyOnceWith({ keyId });
+  expect(replacement.find).not.toHaveBeenCalled();
+  expect(vault.find).not.toHaveBeenCalled();
+  expect(required.permissionForRow).toHaveBeenCalledExactlyOnceWith({ row: siteRow });
+  expect(required.transaction).not.toHaveBeenCalled();
+  expect(attachments.attach).not.toHaveBeenCalled();
+});
+
+test("site-key permission refusal propagates before any adoption or attachment", async () => {
+  const siteRow = rec("forbidden-site-row");
+  const siteKeys: SiteKeySource = { list: vi.fn(), find: vi.fn().mockResolvedValue(siteRow), adopt: vi.fn() };
+  const refusal = new Error("This site cannot use the selected key");
+  const permissionForRow = vi.fn(() => { throw refusal; });
+  const { keys, required, attachments } = setup([], { siteKeys, permissionForRow });
+  const keyId = `${SITE_KEY_ID_PREFIX}other:abc`;
+  await expect(keys.permissionFor({ keyId })).rejects.toBe(refusal);
+  expect(siteKeys.find).toHaveBeenCalledExactlyOnceWith({ keyId });
+  expect(permissionForRow).toHaveBeenCalledExactlyOnceWith({ row: siteRow });
+  expect(siteKeys.adopt).not.toHaveBeenCalled();
+  expect(required.transaction).not.toHaveBeenCalled();
+  expect(attachments.attach).not.toHaveBeenCalled();
+});
+
 test("permissionFor checks a site key through the site source and refuses an unknown one", async () => {
   const siteRow = rec("site-row");
   const siteKeys: SiteKeySource = { list: vi.fn(), adopt: vi.fn(), find: vi.fn(async ({ keyId }: { keyId: string }) => keyId.endsWith("known") ? siteRow : null) };
