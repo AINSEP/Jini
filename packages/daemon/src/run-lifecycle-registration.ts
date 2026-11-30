@@ -223,7 +223,8 @@ export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appen
       // that: an `async function` always defers its continuation by a microtask even when its body
       // never itself awaits, which shifted `runs.set()` behind the racing `finish()` call.
       const existingRunId = resolveIdempotentReplayRunId({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey });
-      if (existingRunId !== undefined) {
+      // Preserve the legacy fallback: an empty replay ID starts a fresh, usable run.
+      if (existingRunId) {
         const existing = requireRun(existingRunId);
         await existing.startPromise;
         return { run: toPublicStatus(existing), started: false };

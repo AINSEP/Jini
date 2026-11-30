@@ -242,13 +242,14 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   code: number | null; signal: NodeJS.Signals | null;
 }, _options = {}): Promise<void> {
   const { runId, lifecycle } = ctx;
-  // Not wrapped in try/catch: all 4 supported parser factories'
+  // The built-in parser factories'
   // flush() implementations already internally guard their own
   // JSON.parse/dispatch and degrade a malformed trailing buffered
   // line to a `{type:'raw'}` event rather than throwing (confirmed by
-  // reading each of the 4 modules in full — see index.ts module doc). A guard
-  // here would be dead code for the fixed, closed set of parsers this
-  // driver dispatches to. `streamHandler` is null for `'plain'` (no
+  // reading each of the 4 modules in full — see index.ts module doc). The shared
+  // parser wrapper additionally contains unexpected dispatch exceptions from injected
+  // or future parsers so they cannot interrupt terminal cleanup.
+  // `streamHandler` is null for `'plain'` (no
   // parser, hence nothing to flush) — `?.` skips it cleanly.
   input.flushControlTail();
   stdout.flushBufferedStdout();

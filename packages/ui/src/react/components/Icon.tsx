@@ -48,6 +48,6 @@ export function Icon({ name, size = 14, strokeWidth = 1.6, ...rest }: Props) {
     focusable: 'false' as const,
     ...rest,
   };
-  const render = ICON_RENDERERS[name];
+  const render = Object.hasOwn(ICON_RENDERERS, name) ? ICON_RENDERERS[name] : undefined;
   return render ? render(common) : null;
 }

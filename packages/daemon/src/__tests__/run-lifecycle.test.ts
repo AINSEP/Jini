@@ -10,6 +10,17 @@ function makeLifecycle(maxEntriesPerRun?: number) {
 }
 
 describe('RunLifecycle — start', () => {
+  it('starts a fresh run when an idempotency key maps to the legacy empty run ID', async () => {
+    const { lifecycle, eventLog } = makeLifecycle();
+    await lifecycle.start({ contextRef: 'empty-id' }, { runId: '', idempotencyKey: 'empty-replay' });
+    const next = await lifecycle.start({ contextRef: 'empty-id' }, { idempotencyKey: 'empty-replay' });
+    expect(next.started).toBe(true);
+    expect(next.run.id.length).toBeGreaterThan(0);
+    const replay = await lifecycle.start({ contextRef: 'empty-id' }, { idempotencyKey: 'empty-replay' });
+    expect(replay).toEqual({ run: next.run, started: false });
+    expect((await eventLog.listRunIds({})).sort()).toEqual(['', next.run.id].sort());
+  });
+
   it('starts a run in the running state and emits a single start event first', async () => {
     const { lifecycle } = makeLifecycle();
     const { run, started } = await lifecycle.start({ contextRef: 'ctx-1' }, { agentId: 'agent-a' });

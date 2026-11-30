@@ -608,7 +608,8 @@ async function runSingleAnthropicRequest(
   const handleFrame = (frame: DecodedSseEvent) => {
     const data = parseAnthropicSseData({ raw: frame.data });
     if (!data) return null; // malformed/empty keep-alive frame, or a non-object payload
-    const handler = ANTHROPIC_FRAME_HANDLERS[anthropicFrameKind({ data: data, frameEvent: frame.event })];
+    const kind = anthropicFrameKind({ data: data, frameEvent: frame.event });
+    const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;
     if (!handler) return null; // `message_stop`, `ping`, or a future event type — nothing to do
     return handler(state, data, onEvent, options.apiKey);
   };
