@@ -43,6 +43,24 @@ partial mount. A failed mount does not reserve IDs against later modules.
 This entry adds no plugin loader, lifecycle, persistence, quarantine threshold or application policy.
 The package remains private, with its version unchanged. Verification is deferred by owner directive.
 
+## SDK range admission
+
+`validateManifest` validates `sdkRange` syntax for discovery and installation. It requires a string
+containing a semver range with no blank `||` alternatives. Blank text, `>=99.0.0 ||`, malformed
+ranges and non-string values produce `MANIFEST_MALFORMED`; installation reports the same diagnostic
+through `PLUGIN_MANIFEST_INVALID`. Invalid discovered packages stay visible with their errors and
+do not expose a validated manifest. Use an explicit `*` when compatibility with any release is
+intentional.
+
+Runtime compatibility remains a separate check in `loadPlugin`: file integrity passes first,
+then the injected runtime SDK version must satisfy the range before executable import. `^0.1.0`
+excludes `0.2.0`; an author supporting both can declare `^0.1.0 || ^0.2.0`. A syntactically valid
+range targeting a different SDK is still statically valid. Installation does not expand ranges or
+infer compatibility from the host application's version.
+
+See the [plugin boundary inventory](docs/plugin-boundary-inventory.md) for the existing owners and
+remaining work across manifests, hooks, installation, toggles and Tier-2 execution.
+
 ## Executable contributions (owner dispatch 2026-10-09)
 
 The existing loader builds one capability-scoped SDK per load. Declare every name in

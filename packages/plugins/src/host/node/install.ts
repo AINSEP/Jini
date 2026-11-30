@@ -206,12 +206,11 @@ function validatePackage(files: Map<string, Buffer>, deps: PluginInstallDeps): P
   const result = validateManifest({ ...deps, manifest: raw, folderName: id, builtInIds });
   // The manifest's own messages, so a refused declaration says what is wrong with it.
   if (result.errors.length) fail("PLUGIN_MANIFEST_INVALID", result.errors.map((error) => error.message).join("; "));
-  // validateManifest owns the id grammar and the version: it refuses a non-object manifest and
+  // validateManifest owns the name, SDK range, id grammar and version: it refuses a non-object manifest and
   // accepts only a canonical SemVer version (`isExactSemver`), whose alphabet [0-9A-Za-z.+-] starting
   // with a digit is already path-safe — so the version can name an install folder as-is.
   const candidate = raw as PluginManifest;
   checkTierAndCode(candidate, files, deps.tierPolicy, deps);
-  if (typeof candidate.name !== "string" || !candidate.name.trim() || typeof candidate.sdkRange !== "string" || !semver.validRange(candidate.sdkRange)) fail("PLUGIN_MANIFEST_INVALID", "A name and valid SDK range are required.");
   assertIntegrity(candidate, files, deps);
   return candidate;
 }

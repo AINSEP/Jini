@@ -52,6 +52,8 @@ export interface PluginManifest {
   readonly extensions?: Readonly<Record<string, PluginIdentityExtension>>;
   readonly name: string;
   readonly version: string;
+  /** Explicit semver range with no empty || alternatives. '*' deliberately accepts any release;
+   * runtime compatibility is checked after integrity and before executable import. */
   readonly sdkRange: string;
   readonly engine: number;
   readonly tier: PluginTier;
