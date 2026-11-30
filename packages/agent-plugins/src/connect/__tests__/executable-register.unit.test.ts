@@ -174,7 +174,7 @@ it('refuses a host registration builder that returns a tool without an owning co
   const f = fixture();
   const orphan: ToolRegistration = {
     descriptor: { id: 'p_orphan__read', description: 'Unowned tool', inputSchema },
-    policy: { authorize: () => 'allow' }, handler: () => 'must never become callable',
+    policy: { authorize: () => 'allow' }, handler: async () => 'must never become callable',
   };
   const options = { ...f.options, contributions: {
     ...f.options.contributions, buildRegistrations: () => [orphan],
