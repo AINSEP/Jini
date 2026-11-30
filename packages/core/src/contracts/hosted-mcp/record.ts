@@ -148,7 +148,8 @@ export interface ExternalMcpOAuthRuntimePatch {
  *  than a single-row find/upsert. */
 /** @agent-note Fulfilled by the host (SQL or memory adapter). The store, the sign-in service and the plugin connect seam must receive the SAME repository instance, because sealed envelopes carry private repository context only that repository rebuilds. */
 export interface ExternalMcpServerRepoPort {
-  /** @agent-note Workspace-scoped; returns whole saved rows, never views. */
+  /** @agent-note Workspace-scoped; returns whole saved rows in ascending serverId UTF-8 byte
+   * order (SQLite BINARY / PostgreSQL C), never views. No insertion-order or locale dependency. */
   listByWorkspaceId(workspaceId: UUID): Promise<ExternalMcpServerRecord[]>;
   /** @agent-note Returns the whole saved row or `null`; at most one row read per call. */
   findByServerId(input: { workspaceId: UUID; serverId: string }): Promise<ExternalMcpServerRecord | null>;

@@ -75,7 +75,10 @@ export class InMemoryExternalMcpServerRepo implements ExternalMcpServerRepoPort 
   }
 
   async listByWorkspaceId(workspaceId: UUID): Promise<ExternalMcpServerRecord[]> {
-    return Promise.all([...this.rows.values()].filter(row => row.workspaceId === workspaceId).map(record => this.hydrate({ record })));
+    // Compare UTF-8 bytes to match SQLite BINARY and PostgreSQL C, without host locale rules.
+    const rows = [...this.rows.values()].filter(row => row.workspaceId === workspaceId)
+      .sort((a, b) => Buffer.compare(Buffer.from(a.serverId), Buffer.from(b.serverId)));
+    return Promise.all(rows.map(record => this.hydrate({ record })));
   }
 
   async findByServerId(input: { workspaceId: UUID; serverId: string }): Promise<ExternalMcpServerRecord | null> {

@@ -11,7 +11,7 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 | `./pglite` | Owner process, owner lock, private socket paths, low-memory settings, `PgliteSocketServer`, `PgliteClass` | Nothing |
 | `./postgres` | Structural pool/module types and `pgTypesFor` | Nothing |
 | `./kernel` | `StorageKernel`, `buildKernel`, `TurnLock`, dialect helpers, schema introspection and type generation, `StorageOps`, errors, `postgresLockKey` | `kysely` |
-| `./kernel/sqlite` | `sqliteKernel`, file/memory kernels, connection lookup/close, `sqliteOps` | `kysely` |
+| `./kernel/sqlite` | `sqliteKernel`, file/memory kernels, connection lookup/close, `sqliteOps`, synchronous ledger/column/text reads and quick checks | `kysely` |
 | `./kernel/pglite` | `openPgliteKernel`, `PgKernel`, `PgliteDialect`, `pgliteOps`, served-data copy and restore types | `kysely` |
 | `./kernel/postgres` | `openPostgresKernel`, `openPgliteSocketKernel`, `postgresOps` | `kysely` |
 | `./migrate` | `runMigrations`, `assertValidSteps`, `hasLedger`, `sourceChecksum`, step/error types | `kysely` |
@@ -22,6 +22,25 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 There is no `.` export. Each part loads only its own files and its explicitly shared dependencies.
 The connection subpaths load no optional peer. Kernels need Kysely at load time, but all drivers
 are injected when a connection is opened. Transfer and database tools have their own isolated subpaths.
+
+`@jini-ai/db/kernel/sqlite` also exports synchronous operations for callers that must stay
+inside a synchronous admission lock:
+
+- `readSqliteMigrationLedger({ open, path, table })` opens an existing file read-only, returns
+  validated `{ id, checksum }` rows ordered by `applied_at, id`, and always closes the handle.
+- `sqliteHasColumn({ client, table, column })` probes a borrowed handle with bound names.
+- `readSqliteTextColumn({ client, table, column })` quotes both identifiers and returns every
+  text value, including duplicates and empty strings, with no ordering promise. Missing columns
+  and non-text values refuse. The host filters empty references and owns closing the handle.
+- `quickCheckSqlite({ open, path })` checks an existing file read-only and closes it.
+  `quickCheckSqlite({ client }, { maxErrors: 1 })` checks a borrowed handle without closing it.
+  Only one exact `ok` result succeeds; open/read failures throw redacted errors for the host's
+  existing refusal policy to translate. `maxErrors`, when set, must be a positive 32-bit integer.
+
+The structural `SqliteReadClient`, `SqliteReadonlyOpener`, `SqliteMigrationLedgerEntry`, and
+`SqliteQuickCheckSource` types are exported from that same entry. No driver is imported.
+`openSqliteConnection` at `@jini-ai/db/sqlite` applies the caller's pragma list in its supplied
+order and closes the newly opened handle on any pragma failure before rethrowing that failure.
 
 Each JavaScript subpath declares `types`, `import` and `default` export conditions.
 The `default` condition points to the same ESM file as `import`, so loaders such as

@@ -152,8 +152,8 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
     this.vaultErrors = vaultErrors;
   }
 
-  /** One query hydrates both pointers for the entire roster, including empty rosters.
-   * @complexity O(server count + envelope bytes); two indexed LEFT JOINs, no per-row I/O.
+  /** One query hydrates both pointers and returns the roster in binary server_id ascending order.
+   * @complexity O(n log n + envelope bytes); two indexed LEFT JOINs, no per-row I/O.
    */
   private async read({ workspaceId, serverId }: { workspaceId: UUID; serverId?: string }): Promise<ExternalMcpServerRecord[]> {
     const projection = (["env", "oauth"] as const).flatMap(prefix => vaultColumns.map(column => {
@@ -162,10 +162,12 @@ export class SqlExternalMcpServerRepo implements ExternalMcpServerRepoPort {
       return sql`${source} AS ${alias}`;
     }));
     const serverFilter = serverId === undefined ? sql`` : sql`AND s.server_id=${serverId}`;
+    // Database locale and join plans must not change the order of views or enabled configs.
+    const order = this.kernel.dialect === "sqlite" ? sql`s.server_id COLLATE BINARY` : sql`s.server_id COLLATE "C"`;
     const rows = await this.kernel.query<JoinedRow>(sql`SELECT s.*, ${sql.join(projection)} FROM ${sql.table(this.tables.servers)} s
       LEFT JOIN ${sql.table(this.tables.vault)} env ON env.workspace_id=s.workspace_id AND env.id=s.env_secret_id
       LEFT JOIN ${sql.table(this.tables.vault)} oauth ON oauth.workspace_id=s.workspace_id AND oauth.id=s.oauth_secret_id
-      WHERE s.workspace_id=${workspaceId} ${serverFilter}`);
+      WHERE s.workspace_id=${workspaceId} ${serverFilter} ORDER BY ${order} ASC`);
     return rows.map(toRecord);
   }
 

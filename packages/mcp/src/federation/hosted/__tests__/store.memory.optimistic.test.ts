@@ -51,6 +51,20 @@ async function seeded() {
 }
 const replaces = (r: ExternalMcpServerRecord) => ({ sealedEnv: r.sealedEnv, sealedOAuth: r.sealedOAuth });
 
+test("workspace rosters use binary server-id order after updates, delete and reinsert", async () => {
+  const repo = new InMemoryExternalMcpServerRepo(ports);
+  const inserted = ["server", "oauth-only", "env-only", "bare", "a", "Z", "é", "𐀀", "\uE000"];
+  for (const serverId of inserted) await repo.upsert(row({ serverId }));
+  await repo.upsert(row({ serverId: "foreign", workspaceId: "other" }));
+  await repo.upsert(row({ serverId: "bare", label: "changed" }));
+  await repo.deleteByServerId({ workspaceId: "ws", serverId: "oauth-only" });
+  await repo.upsert(row({ serverId: "oauth-only" }));
+  const records = await repo.listByWorkspaceId("ws");
+  expect(records.map(record => record.serverId)).toEqual(["Z", "a", "bare", "env-only", "oauth-only", "server", "é", "\uE000", "𐀀"]);
+  expect(records.find(record => record.serverId === "bare")?.label).toBe("changed");
+  expect(await repo.listByWorkspaceId("empty")).toEqual([]);
+});
+
 describe("insert", () => {
   test("stores version 1 and refuses a second create of the same key without overwriting", async () => {
     const { repo, stored } = await seeded();
