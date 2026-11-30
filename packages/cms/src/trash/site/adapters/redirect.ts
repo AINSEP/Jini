@@ -19,6 +19,44 @@ export const REDIRECT_ENTITY_TYPE = "redirect";
 const REDIRECT_HIDDEN_STATUS = "disabled";
 const REDIRECT_LIVE_STATUS = "active";
 
+/** The same cap `createRedirect`/`updateRedirect` enforce: past it the resolver's dynamic set is
+ * truncated, so a restored 501st wildcard would be "active" yet never match. The caller holds the
+ * redirect writer lock until the marker flip commits, including for restores through Trash tools.
+ */
+async function requireRestoreCapacity(
+  { kernel, table, required }: { kernel: MarkerStore; table: string; required: Parameters<TrashAdapter["unhide"]>[0] },
+): Promise<void> {
+  const [row] = await kernel.run((db) => loose(db).selectFrom(table).select(["match_type", "status"])
+    .where("workspace_id", "=", required.workspaceId).where("id", "=", required.entityId).execute());
+  if (row?.match_type !== "wildcard" || row.status === REDIRECT_LIVE_STATUS) return;
+  const active = await kernel.run((db) => loose(db).selectFrom(table).select((eb) => eb.fn.countAll<number>().as("count"))
+    .where("workspace_id", "=", required.workspaceId).where("match_type", "=", "wildcard")
+    .where("status", "=", REDIRECT_LIVE_STATUS).executeTakeFirstOrThrow());
+  if (Number(active.count) >= DYNAMIC_SET_LIMIT) {
+    throw new RedirectValidationError("This site already has 500 active wildcard redirects, the most it can use. Turn off or merge some before restoring another.");
+  }
+}
+
+async function restoreRedirectMarker(
+  { kernel, table, required }: { kernel: MarkerStore; table: string; required: Parameters<TrashAdapter["unhide"]>[0] },
+): Promise<TrashMarkerResult> {
+  return kernel.transaction(async () => {
+    // A Trash transaction alone does not serialize count-then-activate on Postgres. Use the SAME
+    // key as SqlRedirectRepo.transaction so creates, updates and all restores share one capacity.
+    await kernel.lockKey("redirects:write");
+    await requireRestoreCapacity({ kernel, table, required });
+    return flipMarker({
+      kernel,
+      table,
+      set: { status: REDIRECT_LIVE_STATUS, updated_at: required.at },
+      from: { column: "status", op: "<>", value: REDIRECT_LIVE_STATUS },
+      workspaceId: required.workspaceId,
+      entityId: required.entityId,
+      expectedVersion: required.expectedVersion,
+    });
+  });
+}
+
 /** @complexity O(1) to build. */
 export function createRedirectTrashAdapter({ store, tables }: { store: MarkerStore; tables: { redirects: string; revisions: string; hits: string } }, _optional = {}): TrashAdapter {
   const REDIRECTS_TABLE = tables.redirects;
@@ -41,27 +79,7 @@ export function createRedirectTrashAdapter({ store, tables }: { store: MarkerSto
     },
 
     async unhide(required): Promise<TrashMarkerResult> {
-      // The same cap `createRedirect`/`updateRedirect` enforce: past it the resolver's dynamic set is
-      // truncated, so a restored 501st wildcard would be "active" yet never match.
-      const [row] = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select(["match_type", "status"])
-        .where("workspace_id", "=", required.workspaceId).where("id", "=", required.entityId).execute());
-      if (row?.match_type === "wildcard" && row.status !== REDIRECT_LIVE_STATUS) {
-        const active = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select((eb) => eb.fn.countAll<number>().as("count"))
-          .where("workspace_id", "=", required.workspaceId).where("match_type", "=", "wildcard")
-          .where("status", "=", REDIRECT_LIVE_STATUS).executeTakeFirstOrThrow());
-        if (Number(active.count) >= DYNAMIC_SET_LIMIT) {
-          throw new RedirectValidationError("This site already has 500 active wildcard redirects, the most it can use. Turn off or merge some before restoring another.");
-        }
-      }
-      return flipMarker({
-        kernel: kernel(),
-        table: REDIRECTS_TABLE,
-        set: { status: REDIRECT_LIVE_STATUS, updated_at: required.at },
-        from: { column: "status", op: "<>", value: REDIRECT_LIVE_STATUS },
-        workspaceId: required.workspaceId,
-        entityId: required.entityId,
-        expectedVersion: required.expectedVersion,
-      });
+      return restoreRedirectMarker({ kernel: kernel(), table: REDIRECTS_TABLE, required });
     },
 
     /** @complexity O(r) for r revisions of the one redirect. */
