@@ -426,6 +426,7 @@ content-model · [README](packages/cms/README.md)
 | `@jini-ai/cms/settings` | Scoped settings definitions/defaults, revisions, changes and change feeds. | `getEffective`, `InMemorySettingsRepo`, `SettingsRepoPort` | universal | Tovu: admin, website |
 | `@jini-ai/cms/workspace` | Workspace validation, creation and lifecycle through host repositories. | `createWorkspace`, `validateWorkspaceNameAndSlug`, `updateWorkspace` | universal | Tovu: website |
 | `@jini-ai/cms/entries` | Validate and author/update content entries with explicit content-type/actor context. | `listEntries`, `validateFieldsAgainstSchema`, `selectVisibleEntryFields` | universal | Tovu: website |
+| `@jini-ai/cms/entries/sql` | Persist entries and revision snapshots with atomic version checks; host binds tables, JSON dialect and cache invalidation. | `SqlEntryRepo`, `EntrySqlRequired`, `EntryTables` | node | Tovu: website; Notes example (versioned legacy-data migration; cloud execution pending) |
 | `@jini-ai/cms/content-types` | Define fields, storage/index policy and content-type schema transitions. | `isContentTypeFieldKind`, `isIndexableFieldKind`, `listContentTypes` | universal | Tovu: website |
 | `@jini-ai/cms/taxonomy` | Terms, hierarchies and content associations with cycle/scope checks. | `wouldCreateCycle`, `validateContentJoin`, `validateHierarchyAssignment` | universal | Tovu: website |
 | `@jini-ai/cms/presentation` | Presentation/theme selection through host settings repositories. | `getPresentationSettings`, `setActiveTheme` | universal | Tovu: website |

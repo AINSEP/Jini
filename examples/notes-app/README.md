@@ -23,8 +23,8 @@ Node 22.18+ runs the `.ts` files directly (type stripping).
 |---|---|---|
 | Routes | `Server`, `matchServerPath` (`@jini-ai/core/contracts/server`), `createNodeDispatcher` (`@jini-ai/http-kit/node-bridge`) | `src/node-server.ts`: Node `http` listener lifecycle and fallback/error-sink wiring |
 | Database | `openSqliteConnection` (`@jini-ai/db/sqlite`), `sqliteKernel` (`@jini-ai/db/kernel/sqlite`) | `src/db.ts` passes `better-sqlite3` in |
-| Notes | `createEntry`, `updateEntry`, `publishEntry`, `listEntries` (`@jini-ai/cms/entries`) | `src/notes-repo.ts`: a local JSON-row SQL repo; the shipped `SqlEntryRepo` (`@jini-ai/cms/entries/sql`) has not been adopted here |
-| Notes table | `declareDataModule` (`@jini-ai/db/data-modules`) | declared as a plugin data module (no entries table bootstrap exists) |
+| Notes | Entry services (`@jini-ai/cms/entries`), `SqlEntryRepo` (`@jini-ai/cms/entries/sql`) | `src/notes-repo.ts` binds table names, the kernel's JSON helpers and a no-cache write hook |
+| Notes tables | `migrate` (`@jini-ai/db/migrate`) | `src/migrations/index.ts` registers a frozen TS migration; the host owns `notes_entries`, `notes_entry_revisions` and its independent `notes_migrations` ledger |
 | Contact form | `createFormDefinition`, `submitForm` (`@jini-ai/cms/forms`), `createFormsTables`, repos (`@jini-ai/cms/forms/sql`), `renderHtmlForm` (`@jini-ai/cms/forms/html-render`), `createRateLimiter` (`@jini-ai/http-kit/rate-limit`) | `src/ports.ts`: authorize, outbox, dispatcher; the form's client address is the socket peer |
 | Pages | `escapeHtml` (`@jini-ai/core/text`) | `src/pages.ts`: hand-written templates |
 
@@ -107,7 +107,26 @@ diagnostic, naming the method and path to remove.
 `pnpm --filter @jini-example/notes-app run gaps` fails when a listed file is missing, lacks its
 `// GAP: <id>` header, or has grown past its budget. The counts only go down.
 
-The old G2 comments predate `@jini-ai/cms/entries/sql`: the shared SQL repository now exists
-and Tovu consumes it. The remaining Notes work is adoption against its persisted JSON-row schema,
-including retained revisions, with a new migration for existing databases. Do not extract a second
-repository from this example or edit a shipped migration to make it fit.
+G2 is closed in source: Notes and Tovu consume the same public SQL entry repository. Cloud execution
+of the migration and persistence tests is still pending. Host table names, migrations and driver wiring
+remain in Notes; the example no longer declares itself as a plugin to bootstrap its own content tables.
+
+## Existing Notes databases
+
+On startup, migration `0001_notes_sql_entries` copies every persisted `EntryRecord` from the old
+`p_notes_app__entries.record_json` format into `notes_entries`. It preserves ids, workspaces, fields,
+versions and timestamps. The old table and its plugin metadata stay untouched as a recovery snapshot;
+future writes use the new table. Do not run an older Notes binary on the upgraded file: it would write
+the stale legacy table. Stop the app and restore the backup before downgrading.
+
+The shared migration runner copies an existing database to `<database-path>.before-notes-sql.sqlite`
+before changing it. A failed backup stops startup. Copying entries and recording the migration are
+one transaction; bad JSON, missing required values or conflicting records roll it back with a safe
+repair diagnostic. Fix the legacy data and restart to retry. A successful migration is not replayed,
+and an ordinary restart does not replace its backup. The source checksum is pinned in
+`src/migrations.test.ts`; future schema changes require a new registered migration.
+
+Create, edit, publish and unpublish writes now retain their complete revision snapshots, actor,
+delegation fields and timestamps in `notes_entry_revisions`, in the same transaction as the entry.
+The old adapter discarded revisions, so there is no earlier history to recover. Public HTML and JSON
+lists explicitly request newest-edit-first order; the admin entity list keeps its existing cursor order.

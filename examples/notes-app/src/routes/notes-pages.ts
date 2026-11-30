@@ -1,6 +1,6 @@
 /** @file The server-rendered note pages: list, create, detail, edit and publish. */
 import type { Server } from '@jini-ai/core/contracts/server';
-import { createEntry, listEntries, publishEntry, updateEntry } from '@jini-ai/cms/entries';
+import { createEntry, publishEntry, updateEntry } from '@jini-ai/cms/entries';
 import { renderHtmlForm } from '@jini-ai/cms/forms/html-render';
 import { CONTACT_SLUG, FORM_HOOKS, type AppDeps } from '../app-deps.ts';
 import { noteBody } from '../note-body.ts';
@@ -12,7 +12,9 @@ type Args = { request: Request; params: Readonly<Record<string, string>> };
 const notePath = ({ slug }: { slug: string }): string => `/notes/${encodeURIComponent(slug)}`;
 
 async function showList({ deps }: { deps: AppDeps }): Promise<Response> {
-  const { items } = await listEntries({ repo: deps.entryRepo, workspaceId: WORKSPACE_ID }, { type: NOTE_TYPE });
+  const items = await deps.entryRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }, {
+    type: NOTE_TYPE, orderBy: 'updatedAt', orderDirection: 'desc',
+  });
   return html({ body: listPage({ notes: items }) });
 }
 
