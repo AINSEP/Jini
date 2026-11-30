@@ -103,15 +103,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 interface ObjectSchema {
   readonly type?: unknown;
   readonly required?: readonly string[];
+  readonly allOf?: readonly unknown[];
   readonly properties?: Readonly<Record<string, unknown>>;
   readonly [key: string]: unknown;
 }
 
+/** Single calls keep their requirements; batches may supply shared fields through normalization. */
+function singleCallConstraints({ schema, requiredFields }: {
+  schema: ObjectSchema; requiredFields: readonly string[];
+}, _optional: Record<string, never> = {}): Pick<ObjectSchema, 'allOf'> {
+  if (requiredFields.length === 0) return {};
+  // Requiring every field inside each item would reject legacy batches that inherit shared fields.
+  return { allOf: [...(schema.allOf ?? []), {
+    anyOf: [{ required: ['items'] }, { required: [...requiredFields] }],
+  }] };
+}
+
 /**
  * The descriptor a batchable tool publishes: its own schema plus an `items` array, its top-level
- * `required` list retained as metadata and described on required properties (a batch call sets
- * those per item or once at the top level through the declared legacy normalization), and batch
- * guidance appended to its description.
+ * `required` list enforced for single calls, retained as metadata and described on required
+ * properties (a batch call sets those per item or once at the top level through the declared
+ * legacy normalization), and batch guidance appended to its description.
  *
  * @param required.descriptor - The tool's registered descriptor.
  * @param required.tool - Its batch settings.
@@ -161,7 +173,10 @@ export function batchDescriptorFor(
       "Canonical shape: {items:[{...}, ...]} only. Legacy shared top-level fields are normalized into each item; item values win. " +
       singleNeeds +
       "Returns { batch: true, outcome: completed | partial_failure | error, total, succeeded, failed, results: [{ index, ok, result | error }] }; one item's failure does not stop the others.",
-    inputSchema: { ...rest, [BATCH_ITEM_REQUIRED_FIELDS]: [...requiredFields], properties: { ...properties, items } },
+    inputSchema: {
+      ...rest, ...singleCallConstraints({ schema, requiredFields }),
+      [BATCH_ITEM_REQUIRED_FIELDS]: [...requiredFields], properties: { ...properties, items },
+    },
   };
 }
 
@@ -202,8 +217,8 @@ async function normalizeBatchItem({ registration, defaults, shared, item }: {
   return { input: normalized.input, notes: [...layers.flatMap(layer => layer.notes), ...normalized.notes] };
 }
 
-/** Restore the single-call requirement the published batch schema intentionally omits, from the
- * wrapped tool's own schema. Normalize first so repaired spellings and domain aliases satisfy it.
+/** Enforce single-call requirements from the wrapped tool's own schema at the runtime boundary.
+ * Normalize first so repaired spellings and domain aliases satisfy them.
  * @throws ToolInputError with every required name/type when any required value is missing.
  * @complexity O(r) for r required fields, plus the existing normalization; no effects.
  */
