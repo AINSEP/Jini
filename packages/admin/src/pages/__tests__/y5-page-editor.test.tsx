@@ -116,6 +116,7 @@ import { useMemo } from "react";
 import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { bindPageEditorHooks, type PageEditorDependencies, type PageEditorController } from "../hooks/use-page-editor.hooks.js";
 import { bindPageEditor, type PageEditorProps } from "../PageEditor.js";
+import { PageEditorActionsSection } from "../PageEditorChrome.js";
 import { applySavedPage, applySaveFailure } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
 import { pageEditorSurface } from "@jini-ai/cms/react/pages/page-editor-rules";
 import { useDirtyGuard, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
@@ -694,4 +695,181 @@ test("a first Save after an unreported canvas edit persists it even when the nex
     id: "page-id", html: "<p>Last editor keystroke</p>", expectedVersion: 4,
   });
   expect(result.current.dirty).toBe(false);
+});
+
+test("action-row Publish persists published status, Save keeps the unchanged warning, and Delete only asks for confirmation", async () => {
+  const binding = editorBinding();
+  const deletePage = vi.fn(binding.port.deletePage);
+  binding.port.deletePage = deletePage;
+  let current!: PageEditorController;
+  function Actions({ usePageEditorHook }: Pick<PageEditorProps["hooks"], "usePageEditorHook">) {
+    current = usePageEditorHook({ routeSlug: "page" });
+    return current.page ? <PageEditorActionsSection editor={current} /> : null;
+  }
+  const view = render(<Actions usePageEditorHook={binding.useWiredPageEditor} />);
+  await view.findByRole("button", { name: "Publish" });
+  fireEvent.click(view.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(current.confirmingUnchangedSave).toBe(true));
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  act(() => current.onUnchangedSaveCancel());
+  fireEvent.click(view.getByRole("button", { name: "Delete" }));
+  expect(current.confirmingDelete).toBe(true);
+  expect(deletePage).not.toHaveBeenCalled();
+  act(() => current.setConfirmingDelete(false));
+  fireEvent.click(view.getByRole("button", { name: "Publish" }));
+  await view.findByText("Saved");
+  expect(current.saving).toBe(false);
+  expect(binding.port.updatePost).toHaveBeenCalledExactlyOnceWith({
+    target: { id: "page-id" }, patch: {
+      title: "Page", slug: "page", status: "published", templateChoice: null, expectedVersion: 3,
+    },
+  });
+  expect(current.status).toBe("published");
+  expect(view.queryByRole("button", { name: "Publish" })).toBeNull();
+  expect(view.getByText("Saved")).toBeVisible();
+  expect(deletePage).not.toHaveBeenCalled();
+});
+
+test("a failed Load latest preserves the local edit and pending version so the operator can retry", async () => {
+  const binding = editorBinding();
+  const baseline = binding.hooks.useStandingDraftAutosave({ port: binding.port, entryId: null, enabled: false });
+  const clearStandingDraft = vi.fn(baseline.clearStandingDraft);
+  const supersedeBasis = vi.fn(baseline.supersedeBasis);
+  binding.hooks.useStandingDraftAutosave = () => ({ ...baseline, clearStandingDraft, supersedeBasis });
+  binding.hooks.useLocaleHook = () => "es";
+  binding.deps.t = vi.fn(({ key }: { key: string }) => `es:${key}`);
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setHtml("<p>local edits</p>"));
+  const remote = { ...editorPage, version: 9, bodyHtml: "<p>remote content</p>" };
+  binding.external(remote);
+  await act(async () => { binding.refresh(); });
+  await waitFor(() => expect(result.current.pendingExternalVersion).toBe(9));
+  vi.mocked(binding.port.getPage).mockRejectedValueOnce(new Error("page read refused"));
+  await act(() => result.current.loadExternalChange());
+  expect(result.current).toMatchObject({
+    page: editorPage, html: "<p>local edits</p>", pendingExternalVersion: 9, contentRevision: 0,
+    error: "es:could not re-read the current version — your changes are still here, try again",
+  });
+  expect(clearStandingDraft).not.toHaveBeenCalled();
+  expect(supersedeBasis).not.toHaveBeenCalled();
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.deps.t).toHaveBeenCalledWith({
+    locale: "es", key: "could not re-read the current version — your changes are still here, try again",
+  });
+  await act(() => result.current.loadExternalChange());
+  expect(binding.port.getPage).toHaveBeenLastCalledWith({ routeSlug: "page-id" });
+  expect(result.current).toMatchObject({ page: remote, html: remote.bodyHtml, pendingExternalVersion: null, contentRevision: 1, dirty: false });
+  expect(clearStandingDraft).toHaveBeenCalledTimes(1);
+  expect(supersedeBasis).toHaveBeenCalledExactlyOnceWith(9);
+});
+
+test("a source-integrity failure on Back cancels navigation before asking to discard the intact working copy", async () => {
+  const binding = editorBinding();
+  const failure = new Error("the editor cannot serialize its source");
+  binding.hooks.useWiredInteractiveEditorFlush = ({ setHtml }) => useInteractiveEditorFlush({
+    setHtml, isEditorSourceError: ({ error }) => error === failure,
+    normalizeEmbedMarkerQuoting: ({ html }) => html, logger: { warn: () => {} },
+  });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+    await waitFor(() => expect(result.current.page).toEqual(editorPage));
+    act(() => result.current.setTitle("Unsaved title"));
+    const flush = vi.fn(async () => { throw failure; });
+    result.current.interactiveEditorRef.current = { flush };
+    const preventDefault = vi.fn();
+    await act(() => result.current.onBackLinkClick({ preventDefault }));
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(flush).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(binding.deps.navigate).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ title: "Unsaved title", html: "<p>saved</p>", error: "Can't edit this source visually. Use HTML." });
+    expect(binding.port.updatePost).not.toHaveBeenCalled();
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
+function pendingPageResponse(_required: Record<string, never>) {
+  let resolve!: (response: { post: AdminPost }) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<{ post: AdminPost }>((onResolve, onReject) => { resolve = onResolve; reject = onReject; });
+  return { promise, resolve, reject };
+}
+
+test("save, overwrite, delete and restore remain inert until the page has loaded", async () => {
+  const binding = editorBinding();
+  const pending = pendingPageResponse({});
+  vi.mocked(binding.port.getPage).mockReturnValueOnce(pending.promise);
+  const deletePage = vi.fn(binding.port.deletePage);
+  binding.port.deletePage = deletePage;
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  expect(result.current.page).toBeNull();
+  await act(async () => {
+    await result.current.save();
+    await result.current.saveOverwritingConflict();
+    await result.current.remove();
+    result.current.restoreRecoveredDraft();
+  });
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  expect(deletePage).not.toHaveBeenCalled();
+  expect(binding.port.getPage).toHaveBeenCalledExactlyOnceWith({ routeSlug: "page" });
+  expect(result.current).toMatchObject({ title: "", slug: "", html: "", saving: false, deleting: false, error: null });
+  await act(async () => { pending.resolve({ post: editorPage }); });
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+});
+
+test.each(["success", "failure"] as const)("an obsolete save %s cannot settle a newer pending save", async outcome => {
+  // A document page isolates metadata settlement; no second HTML request can mask a stale callback.
+  const doc = { ...editorPage, bodyFormat: "doc" as const, bodyJson: { type: "doc", content: [{ type: "paragraph" }] }, bodyHtml: null };
+  const binding = editorBinding({ page: doc });
+  const older = pendingPageResponse({});
+  const newer = pendingPageResponse({});
+  const baseline = binding.hooks.useStandingDraftAutosave({ port: binding.port, entryId: null, enabled: false });
+  const preserveFailedSave = vi.fn(baseline.preserveFailedSave);
+  const clearStandingDraft = vi.fn(baseline.clearStandingDraft);
+  binding.hooks.useStandingDraftAutosave = () => ({ ...baseline, preserveFailedSave, clearStandingDraft });
+  vi.mocked(binding.port.updatePost).mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(doc));
+  act(() => result.current.setTitle("Older title"));
+  let olderSave!: Promise<void>;
+  act(() => { olderSave = result.current.save(); });
+  await waitFor(() => expect(binding.port.updatePost).toHaveBeenCalledTimes(1));
+  act(() => result.current.setTitle("Newer title"));
+  let newerSave!: Promise<void>;
+  act(() => { newerSave = result.current.save(); });
+  await waitFor(() => expect(binding.port.updatePost).toHaveBeenCalledTimes(2));
+  // Keep both continuations real; only the host request's settlement is controlled.
+  const settleOlder = {
+    success: () => older.resolve({ post: { ...doc, title: "Older title", version: 4 } }),
+    failure: () => older.reject(new Error("superseded write refused")),
+  };
+  await act(async () => { settleOlder[outcome](); await olderSave; });
+  expect(result.current).toMatchObject({ page: doc, title: "Newer title", saving: true, error: null, message: null, saveConflict: null });
+  expect(binding.deps.navigate).not.toHaveBeenCalled();
+  expect(preserveFailedSave).not.toHaveBeenCalled();
+  expect(clearStandingDraft).not.toHaveBeenCalled();
+  const saved = { ...doc, title: "Newer title", version: 5 };
+  await act(async () => { newer.resolve({ post: saved }); await newerSave; });
+  expect(result.current).toMatchObject({ page: saved, title: "Newer title", saving: false, error: null, dirty: false });
+  expect(result.current.message).toBe("Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet.");
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  expect(clearStandingDraft).toHaveBeenCalledTimes(1);
+  expect(preserveFailedSave).not.toHaveBeenCalled();
+});
+
+test("a successful slug rename replaces the editor route with the saved identity", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setSlug("renamed-page"));
+  await act(() => result.current.save());
+  expect(binding.port.updatePost).toHaveBeenCalledWith({ target: { id: "page-id" }, patch: {
+    title: "Page", slug: "renamed-page", status: "draft", templateChoice: null, expectedVersion: 3,
+  } });
+  expect(result.current).toMatchObject({ slug: "renamed-page", dirty: false, page: { id: "page-id", slug: "renamed-page", version: 5 } });
+  expect(binding.deps.navigate.mock.calls).toEqual([["/pages/renamed-page", { replace: true }]]);
 });
