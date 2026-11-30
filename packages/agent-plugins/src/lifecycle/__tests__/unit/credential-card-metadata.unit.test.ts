@@ -87,3 +87,35 @@ it('preserves explicit optional field copy and never forwards unknown declaratio
     fields: [{ name: 'username', label: 'Account', hint: 'Provider login', required: false }],
   }] });
 });
+
+it.each([
+  [{ ...card, fields: [{ name: '1account', label: 'Account' }] }, 'invalid or duplicate non-secret field name'],
+  [{ ...card, fields: [{ name: 'username', label: 'Account', required: 'yes' }] }, 'field.required must be boolean'],
+  [{ ...card, baseUrl: undefined, fields: [{ name: 'baseUrl', label: 'URL', required: false }] }, 'baseUrl or a required baseUrl field is required'],
+  [{ ...card, baseUrl: undefined, fields: [{ name: 'baseUrl', label: 'URL', required: true }], probeUrl: 'https://api.example.com/check' }, 'probeUrl requires an API card with a same-origin declared baseUrl'],
+  [{ ...card, additionalHosts: [null] }, 'additionalHosts must be non-empty text (at most 2000 characters)'],
+  [{ ...card, saveKind: 'provider-settings', baseUrl: undefined }, 'provider-settings cards need a saveTarget and no baseUrl'],
+] as const)('rejects independently invalid card metadata %j', (declaration, reason) => {
+  expect(parsePluginCredentialCards({ raw: raw([declaration]) })).toEqual({ ok: false, reason });
+});
+
+it('returns a fixed refusal even when the warning sink throws a non-Error value', () => {
+  expect(parsePluginCredentialCards({ raw: '{' }, { onWarning: () => { throw 'sink unavailable'; } }))
+    .toEqual({ ok: false, reason: 'the plugin manifest is not valid JSON' });
+});
+
+it('refuses a non-Error compatibility warning failure without exposing the thrown value', () => {
+  const legacyIdentity = { namespace: 'alpha', warning: 'Legacy card declaration' };
+  expect(parsePluginCredentialCards({ raw: raw([card], 'alpha') }, { legacyIdentity, onWarning: () => { throw 'private diagnostic'; } }))
+    .toEqual({ ok: false, reason: 'invalid credential cards' });
+});
+
+it.each(['https://:secret@api.example.com/help', 'https://@api.example.com/help'])('refuses password-only or empty userinfo in credential-card help links %s', helpUrl => {
+  expect(parsePluginCredentialCards({ raw: raw([{ ...card, helpUrl }]) }))
+    .toEqual({ ok: false, reason: 'helpUrl must be an HTTPS URL without credentials' });
+});
+
+it('rejects a non-object public field independently of field names and secret flags', () => {
+  expect(parsePluginCredentialCards({ raw: raw([{ ...card, fields: [null] }]) }))
+    .toEqual({ ok: false, reason: 'extra fields must be non-secret' });
+});

@@ -738,3 +738,32 @@ it('keeps an over-budget section whole and available on demand', async () => {
   expect(f.publish.mock.calls.at(-1)?.[0].plugins.map((p: { id: string }) => p.id), 'publication contains only complete delivered sections').toEqual(['synthetic', 'tail']);
   expect(await f.controller.load({ pluginId: 'design' }), 'explicit reads return the exact deferred body').toEqual({ status: 'loaded', guidance: deferred });
 });
+
+it.each([
+  [{ name: 'structured', summary: 'Build structured pages' }],
+  [{ name: 'named-only', summary: '' }],
+])('catalog cues use skill summaries and then skill names when keywords are absent %j', async skills => {
+  const f = fixture();
+  f.list.mockResolvedValue([{ ...plugin('synthetic'), keywords: [], skills }]);
+  const note = await f.controller.prepare({ query: 'synthetic', loaded: [] , maxPromptArgBytes: 1024 });
+  expect(note).toContain('Use for: ' + (skills[0]!.name === 'structured' ? 'Build structured pages' : 'named-only'));
+  expect(note).toContain('Load: host_read_plugin({"pluginId":"synthetic","file":"SKILL.md"})');
+  expect(f.resolve.mock.calls).toEqual([]);
+});
+
+it.each([undefined, [], ['cap:images']])('catalog cues fall back to declared capabilities and omit an empty cue %j', async provides => {
+  const f = fixture();
+  const { provides: _provides, ...base } = plugin('synthetic');
+  f.list.mockResolvedValue([{ ...base, keywords: [], skills: [], ...(provides === undefined ? {} : { provides }) }]);
+  const note = await f.controller.prepare({ query: 'synthetic', maxPromptArgBytes: 1024 });
+  expect(note).toBe(provides?.length
+    ? 'Enabled agent plugins (load one before acting on its part):\n- synthetic (synthetic): Provides cap:images\n  Use for: cap:images\n  Load: host_read_plugin({"pluginId":"synthetic","file":"SKILL.md"})'
+    : 'Enabled agent plugins (load one before acting on its part):\n- synthetic (synthetic): Provides \n  Load: host_read_plugin({"pluginId":"synthetic","file":"SKILL.md"})');
+  expect(f.resolve.mock.calls).toEqual([]);
+});
+
+it('a capability-scoped preparation with a query returns its guidance without appending a discovery catalog', async () => {
+  const f = fixture();
+  expect(await f.controller.prepare({ query: 'synthetic', capabilities: ['theme-authoring'] })).toBe('Guidance for synthetic');
+  expect(f.controller.guidanceIds({})).toEqual(['synthetic']);
+});

@@ -194,3 +194,28 @@ test('an export with no host links or optional resources still renders when prov
   await expect(f.runtime.validateHtml({ workspaceId, html: JSON.stringify([config]) })).resolves.toEqual([]);
   expect((await f.runtime.catalog({ workspaceId })).get('login-card')).toMatchObject([{ component: 'card', minVersion: 1, availability: 'ready' }]);
 });
+
+test('static exports without assets or a display name keep their canonical contract and omit preloads', async () => {
+  const independent: AgentPluginExport = { template: 'exports/card.html', props: { type: 'object' },
+    consent: 'necessary', staticExport: 'full', version: 1 };
+  const unnamed: PluginExportPackage = { plugin: pkg, id: 'acme/login-card', enabled: true, exports: { card: independent } };
+  const f = rig([unnamed]);
+  const page = f.runtime.forRender({ mode: 'static' });
+  await expect(page.resolve({ workspaceId, config: { plugin: 'acme/login-card', component: 'card', props: {} } }))
+    .resolves.toMatchObject({ plugin: 'acme/login-card', component: 'card', host: { assets: {} } });
+  expect(page.headHtml({})).toBe('');
+  expect((await f.runtime.catalog({ workspaceId })).get('login-card')).toEqual([{
+    plugin: 'acme/login-card', component: 'card', version: 1, minVersion: 1, props: { type: 'object' }, consent: 'necessary',
+    availability: 'ready', snippet: '{"type":"plugin","plugin":"acme/login-card","component":"card","version":1,"props":{}}',
+  }]);
+});
+
+test('catalog suppresses snippets for disabled exports and ambiguous publisher identities', async () => {
+  const disabled = rig([{ ...owner, enabled: false }]);
+  expect((await disabled.runtime.catalog({ workspaceId })).get('login-card'))
+    .toMatchObject([{ component: 'card', availability: 'PLUGIN_DISABLED', snippet: null }]);
+  const ambiguous = rig([owner, { ...owner, plugin: { ...pkg, pluginId: 'duplicate' } }]);
+  const catalog = await ambiguous.runtime.catalog({ workspaceId });
+  expect(catalog.get('login-card')).toMatchObject([{ component: 'card', availability: 'PLUGIN_UNAVAILABLE', snippet: null }]);
+  expect(catalog.get('duplicate')).toMatchObject([{ component: 'card', availability: 'PLUGIN_UNAVAILABLE', snippet: null }]);
+});

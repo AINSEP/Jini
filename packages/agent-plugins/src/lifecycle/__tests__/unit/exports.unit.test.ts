@@ -237,3 +237,13 @@ it('requires a declared origin for remote scripts but not for contained package 
     ok: false, errors: ['exports.sign-in: scripts must be contained .js paths or https URLs on externalHosts.script'],
   });
 });
+
+it.each(['https://cdn.example.test/bad.js', 'https://user:pass@cdn.example.test/good.js', 'https://[invalid/bad.js'])('refuses an undeclared, credential-bearing or malformed script URL %s', script => {
+  const result = parse({ ...definition, scripts: [script], externalHosts: { script: ['https://allowed.example.test'] } });
+  expect(result).toEqual({ ok: false, errors: ['exports.sign-in: scripts must be contained .js paths or https URLs on externalHosts.script'] });
+});
+
+it('refuses a script URL with a password even when the username is empty and the origin is declared', () => {
+  expect(parse({ ...definition, scripts: ['https://:secret@allowed.example.test/widget.js'], externalHosts: { script: ['https://allowed.example.test'] } }))
+    .toEqual({ ok: false, errors: ['exports.sign-in: scripts must be contained .js paths or https URLs on externalHosts.script'] });
+});

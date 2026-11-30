@@ -98,3 +98,8 @@ describe('mergeEnvContentInstructions', () => {
     });
   });
 });
+
+it.each(['null', '[]', '42', 'true', '"instructions"'])('replaces a non-object instructions document %s with a fresh overlay', existingRaw => {
+  expect(JSON.parse(mergeEnvContentInstructions({ existingRaw, instructionsFilePath: '/run/overlay.md' })))
+    .toEqual({ instructions: ['/run/overlay.md'] });
+});

@@ -183,3 +183,69 @@ test('the contributed provider adapts the guarded HTTP seam and delivers through
   const message = { workspaceId: 'site-relay', to: { email: 'recipient@example.test' }, from: { email: 'sender@example.test' }, subject: 'Relay fixture', text: 'Your digest' };
   await expect(mailer.send({ message, workspaceId: 'site-relay', idempotencyKey: 'mail-17', sourceContext: { module: 'digest' } })).resolves.toEqual({ ok: true, providerMessageId: 'console-1', acceptedAt: '1970-01-01T00:00:00.000Z' });
 });
+
+test('legacy adapters inherit credential keys and hosted capabilities and still deliver through the ABI', async () => {
+  const f = fixture();
+  f.readFile.mockResolvedValue(JSON.stringify({ schemaVersion: 1, adapters: [{
+    id: 'relay', label: 'Legacy Relay', module: 'relay.mjs', credentialLabel: 'Legacy sending key',
+  }] }));
+  const loaded = await f.catalog.loadMailProviderCatalog(f.deps);
+  const provider = loaded.registry.get({ id: 'relay' })!.provider;
+  expect(provider.credentialKeys).toEqual(['token', 'baseUrl']);
+  expect(provider.capabilities).toEqual({ hosted: true, feedback: false, domainVerification: false });
+  expect(loaded.credentialLabelFor({ id: 'relay' })).toBe('Legacy sending key');
+  expect(loaded.setupFor({ id: 'relay' }).fields.map(({ key }) => key)).toEqual(['token', 'baseUrl']);
+  const mailer = provider.create({ credential: { token: 'legacy-key' }, kit: { httpClient: { send: async () => { throw new Error('unexpected HTTP'); } } } });
+  const message = { workspaceId: 'site-relay', to: { email: 'reader@example.test' }, from: { email: 'sender@example.test' }, subject: 'Legacy send', text: 'Hello' };
+  await expect(mailer.send({ message, workspaceId: 'site-relay', idempotencyKey: 'legacy-1', sourceContext: { module: 'test' } }))
+    .resolves.toEqual({ ok: true, providerMessageId: 'console-1', acceptedAt: '1970-01-01T00:00:00.000Z' });
+});
+
+test('reports an unusable mail module against its descriptor and keeps the builtin catalog', async () => {
+  const f = fixture();
+  // This is an injected plugin module, not the contribution or catalog under test.
+  Object.assign(f.relayModule, { create: undefined });
+  f.readFile.mockResolvedValue(JSON.stringify({ schemaVersion: 1, adapters: [{
+    id: 'relay', label: 'Relay', module: 'relay.mjs', credentialLabel: 'Relay key',
+  }] }));
+  const loaded = await f.catalog.loadMailProviderCatalog(f.deps);
+  expect(loaded.pluginIds).toEqual([]);
+  expect(loaded.registry.list().map(({ id }) => id)).toEqual(['smtp', 'console']);
+  expect(loaded.refusals).toEqual([
+    "mail adapter 'relay' from 'postal' was not loaded: its module has no create() function",
+    'catalog omitted an untrusted plugin',
+  ]);
+});
+
+test('domain-read lookup fails closed without its resolver, for HTTP origins and when the fresh adapter disappears', async () => {
+  const f = fixture();
+  const { resolvePluginAccountToken: _resolve, ...withoutResolver } = f.deps;
+  await expect(f.catalog.resolveMailDomainReadCredential({ deps: withoutResolver, id: 'relay' })).resolves.toBeNull();
+  f.relayModule.domainReadConnection.baseUrl = 'http://account.relay.example/api';
+  await expect(f.catalog.resolveMailDomainReadCredential({ deps: f.deps, id: 'relay' })).resolves.toBeNull();
+  f.relayModule.domainReadConnection.baseUrl = 'https://account.relay.example/api';
+  let reads = 0;
+  const deps = { ...f.deps, loadMailAdapters: async () => {
+    reads++;
+    return reads === 1 ? f.deps.loadMailAdapters() : { list: () => [], refusals: [] };
+  } };
+  await expect(f.catalog.resolveMailDomainReadCredential({ deps, id: 'relay' })).resolves.toBeNull();
+  expect(reads).toBe(2);
+  expect(f.resolvePluginAccountToken.mock.calls).toEqual([]);
+});
+
+test('console mail without a custom log sink prints the complete preview through the default logger', async () => {
+  const f = fixture();
+  const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+  const now = vi.spyOn(Date, 'now').mockReturnValue(0);
+  try {
+    const { log: _log, ...deps } = f.deps;
+    const loaded = await f.catalog.loadMailProviderCatalog(deps);
+    const mailer = loaded.registry.get({ id: 'console' })!.provider.create({ credential: { token: '' },
+      kit: { httpClient: { send: async () => { throw new Error('no HTTP expected'); } } } });
+    const message = { workspaceId: 'site-relay', to: { email: 'reader@example.test' }, from: { email: 'sender@example.test' }, subject: 'Local preview', text: 'Open the link' };
+    expect(await mailer.send({ message, workspaceId: 'site-relay', idempotencyKey: 'preview-1', sourceContext: { module: 'test' } }))
+      .toEqual({ ok: true, providerMessageId: 'console-1', acceptedAt: '1970-01-01T00:00:00.000Z' });
+    expect(info.mock.calls).toEqual([['[mail:console] to=reader@example.test subject="Local preview"\nOpen the link']]);
+  } finally { info.mockRestore(); now.mockRestore(); }
+});

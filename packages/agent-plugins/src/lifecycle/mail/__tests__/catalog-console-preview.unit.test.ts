@@ -30,3 +30,29 @@ it('gives the console mail provider a preview that logs the recipient, subject a
   await preview!({ message: { workspaceId: 'ws', to: { email: 'reader@example.test' }, from: { email: 'from@example.test' }, subject: 'Sign in', text: 'Open https://example.test/sign-in?token=abc' } });
   expect(lines).toEqual(['[mail:console] to=reader@example.test subject="Sign in"\nOpen https://example.test/sign-in?token=abc']);
 });
+
+it('builtin console previews HTML and absent bodies and uses the catalog clock for accepted sends', async () => {
+  const { createConsoleMailProvider, createSmtpMailProvider } = await import('@jini-ai/platform/mail');
+  const { vi } = await import('vitest');
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1735689600000);
+  const lines: string[] = [];
+  try {
+    const catalog = createMailCatalog({
+      mailEngine: { createRegistry: createMailProviderRegistry, builtins: { console: createConsoleMailProvider, smtp: createSmtpMailProvider } },
+      mailHostText: { smtpCredentialLabel: 'SMTP', smtpSetup: { fields: [] }, credentialCategory: 'mail' },
+      defaultSetup: () => ({ fields: [] }), contributeMailProviders: () => ({ accepted: [], refusals: [] }),
+    });
+    const loaded = await catalog.loadMailProviderCatalog({
+      loadMailAdapters: async () => ({ list: () => [], refusals: [] }),
+      createSmtpTransport: () => { throw new Error('console must not use SMTP'); }, log: line => lines.push(line),
+    });
+    const mailer = loaded.registry.get({ id: 'console' })!.provider.create({
+      credential: { token: '' }, kit: { httpClient: { send: async () => { throw new Error('console must not use HTTP'); } } },
+    });
+    const common = { workspaceId: 'ws', to: { email: 'reader@example.test' }, from: { email: 'sender@example.test' }, subject: 'Preview' };
+    const send = ({ message }: { message: OutboundEmail }) => mailer.send({ message, workspaceId: 'ws', idempotencyKey: 'preview', sourceContext: { module: 'test' } });
+    expect(await send({ message: { ...common, html: '<b>Confirm</b>' } })).toEqual({ ok: true, providerMessageId: 'console-1', acceptedAt: '2025-01-01T00:00:00.000Z' });
+    expect(await send({ message: common })).toEqual({ ok: true, providerMessageId: 'console-2', acceptedAt: '2025-01-01T00:00:00.000Z' });
+    expect(lines).toEqual(['[mail:console] to=reader@example.test subject="Preview"\n<b>Confirm</b>', '[mail:console] to=reader@example.test subject="Preview"']);
+  } finally { now.mockRestore(); }
+});

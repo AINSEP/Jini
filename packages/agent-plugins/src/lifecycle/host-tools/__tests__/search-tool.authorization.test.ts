@@ -144,3 +144,37 @@ test("ranks the complete catalog before applying the requested page limit", asyn
     expect(reads).toEqual([{ query: "Quarterly", limit: 3, ids: ["gamma", "alpha", "beta"] }]);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+test('search keeps the first installed digest and isolates unreadable skills and broken plugins without a custom reporter', async () => {
+  const packageRoot = await mkdtemp(path.join(os.tmpdir(), 'search-isolation-'));
+  try {
+    await writeFile(path.join(packageRoot, 'plugin.json'), JSON.stringify({ name: 'fixture' }));
+    const base = { packageRoot, archiveDigest: 'first', files: [], skills: [] };
+    const scoped: AgentPluginHostToolPorts = { ...ports,
+      layout: { forWorkspace: () => ({ root: packageRoot, pluginPackagesDir: unexpected }) },
+      lifecycle: { ...ports.lifecycle, listInstalledPlugins: async () => [
+        { ...base, pluginId: 'broken', packageRoot: '/missing-broken' },
+        { ...base, pluginId: 'retained', skills: [{ name: 'unreadable', skillPath: 'skills/unreadable/SKILL.md' }] },
+        { ...base, pluginId: 'retained', archiveDigest: 'duplicate' },
+      ], readInstalledMcpServerIds: async ({ packageRoot: root }) => {
+        if (root !== packageRoot) throw new Error('broken plugin');
+        return ['safe-mcp'];
+      }, readInstalledSkillMarkdown: async () => { throw new Error('skill unreadable'); } },
+      activations: { ...ports.activations, isAgentPluginActive: () => true },
+    };
+    const candidates = await loadAgentPluginSearchCandidates({ workspaceId: 'workspace-a', ports: scoped });
+    expect(candidates.map(({ pluginId, archiveDigest, skills, mcpServerIds }) => ({ pluginId, archiveDigest, skills, mcpServerIds })))
+      .toEqual([{ pluginId: 'retained', archiveDigest: 'first', skills: [], mcpServerIds: ['safe-mcp'] }]);
+  } finally { await rm(packageRoot, { recursive: true, force: true }); }
+});
+
+test('search registration retains the host approval classification', async () => {
+  const approval = { class: 'read' as const, confirmation: 'direct' as const };
+  const [registration] = buildAgentPluginSearchRegistrations({ workspaceId: 'workspace-a', requirePermission: async () => {},
+    ports: { ...ports, metadata: { search_agent_plugin_local: { approval } },
+      layout: { forWorkspace: () => ({ root: '/empty-workspace', pluginPackagesDir: unexpected }) } },
+  });
+  expect(registration!.descriptor.metadata?.approval).toEqual(approval);
+  expect(await registration!.handler({ executionId: 'metadata', run: { id: 'run' }, principal: { id: 'owner' }, input: {}, signal: new AbortController().signal }))
+    .toEqual({ matches: [], totalInstalled: 0, totalMatches: 0, nextOffset: null });
+});

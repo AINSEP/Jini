@@ -167,3 +167,59 @@ it('a committed offer ID cannot be replaced even for the same live attempt', asy
     .resolves.toEqual({ guidanceIds: ['beta', 'alpha'] });
   expect(f.publish).toHaveBeenCalledTimes(1);
 });
+
+it('refuses an aborted replay before calling the authoritative liveness port again', async () => {
+  const f = fixture();
+  await f.offer();
+  await f.controller.commit({ scope, offerId: 'offer-1', deliveredIds: ['alpha'] });
+  const checks = f.isAttemptLive.mock.calls.length;
+  const abort = new AbortController(); abort.abort();
+  await expect(f.controller.commit({ scope, offerId: 'offer-1', deliveredIds: ['alpha'] }, { signal: abort.signal }))
+    .rejects.toThrow('Recording this guidance choice was cancelled.');
+  expect(f.isAttemptLive.mock.calls).toHaveLength(checks);
+  expect(f.controller.guidanceIds({})).toEqual(['alpha']);
+  expect(f.publish).toHaveBeenCalledTimes(1);
+});
+
+it('an Off controller offers no guidance and accepts an empty delivery receipt', async () => {
+  const f = fixture();
+  const controller = createAutomaticAgentPluginUse({ mode: 'off', ports: f.ports });
+  expect(await controller.offer({ scope, offerId: 'off-offer', input: { query: 'synthetic' }, isAttemptLive: f.isAttemptLive }))
+    .toEqual({ offerId: 'off-offer', fullSections: [], fullPrefix: '', catalogPrefix: '' });
+  expect(f.list.mock.calls).toEqual([]);
+  expect(await controller.commit({ scope, offerId: 'off-offer', deliveredIds: [] })).toEqual({ guidanceIds: [] });
+  expect(controller.guidanceIds({})).toEqual([]);
+  expect(f.list.mock.calls).toEqual([[{}, {}]]);
+  expect(f.resolve.mock.calls).toEqual([]);
+});
+
+it('rekeys an uncommitted offer without resolving again and refuses its former identifier', async () => {
+  const f = fixture();
+  const first = await f.offer();
+  const count = f.resolve.mock.calls.length;
+  const replacement = await f.offer({ offerId: 'replacement' });
+  expect(replacement).toEqual({ ...first, offerId: 'replacement' });
+  expect(f.resolve.mock.calls).toHaveLength(count);
+  await expect(f.controller.commit({ scope, offerId: 'offer-1', deliveredIds: ['alpha'] }))
+    .rejects.toThrow('This guidance offer is no longer current for this turn.');
+  expect(await f.controller.commit({ scope, offerId: 'replacement', deliveredIds: ['alpha'] })).toEqual({ guidanceIds: ['alpha'] });
+});
+
+it('an already cancelled offer returns no draft without reading the plugin catalog', async () => {
+  const f = fixture();
+  const abort = new AbortController(); abort.abort();
+  expect(await f.controller.offer({ scope, offerId: 'cancelled', input: { query: 'synthetic', signal: abort.signal }, isAttemptLive: f.isAttemptLive }))
+    .toEqual({ offerId: 'cancelled', fullSections: [], fullPrefix: '', catalogPrefix: '' });
+  expect(f.list.mock.calls).toEqual([]);
+  expect(f.resolve.mock.calls).toEqual([]);
+  expect(f.controller.guidanceIds({})).toEqual([]);
+});
+
+it('successful commit includes pinned guidance and only the newly delivered sections', async () => {
+  const f = fixture();
+  const offered = await f.controller.offer({ scope, offerId: 'pinned', input: { query: 'synthetic', loaded: ['alpha'] }, isAttemptLive: f.isAttemptLive });
+  expect(offered.fullSections).toEqual([{ pluginId: 'beta', text: 'Guidance for beta' }]);
+  expect(f.controller.guidanceIds({})).toEqual([]);
+  expect(await f.controller.commit({ scope, offerId: 'pinned', deliveredIds: ['beta'] })).toEqual({ guidanceIds: ['alpha', 'beta'] });
+  expect(f.controller.guidanceIds({})).toEqual(['alpha', 'beta']);
+});

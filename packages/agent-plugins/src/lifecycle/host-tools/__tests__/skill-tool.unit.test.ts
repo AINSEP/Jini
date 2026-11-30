@@ -194,3 +194,106 @@ test('a host-owned supporting file is routed to the overlay and preserves the ma
     expect(f.appendNotes.mock.calls).toEqual([[{ workspaceId, pluginId, guidance: notice + '\n\nHost rules for writing a brief.' }]]);
   } finally { await f.close(); }
 });
+
+test('an undetermined activation fails closed without probing the installed digest, including without a custom reporter', async () => {
+  const { createAgentPluginToolGate } = await import('../skill-tool.js');
+  const f = await fixture();
+  try {
+    const { report: _report, ...ports } = f.ports;
+    const gate = createAgentPluginToolGate({ workspaceId, ports: { ...ports, activations: {
+      ...ports.activations, resolveAgentPluginActivation: async () => ({ verdict: 'undetermined', reason: 'Unreadable activation' }),
+    } } });
+    expect(await gate.isCallable({ pluginId, archiveDigest: f.installed.archiveDigest })).toBe(false);
+    expect(f.isInstalledDigestPresent.mock.calls).toEqual([]);
+  } finally { await f.close(); }
+});
+
+test('a source with a missing default skill is refused with the owning tool and skill named', async () => {
+  const registrations = buildAgentPluginToolRegistrations({
+    sources: [{ id: toolId, pluginId, archiveDigest: 'pinned', description: 'Read guidance', defaultSkillName: 'missing',
+      skills: [{ name: 'draft', summary: 'Draft', markdown: 'Draft a page.' }] }],
+    withExtensionApprovalPolicy: ({ registration }) => registration, gate: { isCallable: async () => true },
+    ports: { permissions: { use: 'read', enable: 'enable' } },
+  });
+  await expect(registrations.find(reg => reg.descriptor.id === toolId)!.handler(call({})))
+    .rejects.toThrow("agent-plugin tool 'agent_plugin_studio_docs': default skill 'missing' missing from its own skill list");
+});
+
+test.each([
+  [{ text: 'Supporting guidance', files: ['guide.md'], note: 'Use this section' }, 'Supporting guidance'],
+  [{ text: '', files: ['guide.md'], note: 'File unavailable' }, 'Fallback guidance'],
+])('retains supporting-file notes while selecting usable guidance %j', async (content, guidance) => {
+  const readFile = vi.fn(async () => content);
+  const registrations = buildAgentPluginToolRegistrations({
+    sources: [{ id: toolId, pluginId, archiveDigest: 'pinned', description: 'Read guidance', defaultSkillName: 'draft',
+      skills: [{ name: 'draft', summary: 'Draft', markdown: 'Fallback guidance', readFile }] }],
+    withExtensionApprovalPolicy: ({ registration }) => registration, gate: { isCallable: async () => true },
+    ports: { permissions: { use: 'read', enable: 'enable' } },
+  });
+  expect(await registrations.find(reg => reg.descriptor.id === toolId)!.handler(call({ file: 'guide.md' }))).toEqual({
+    pluginId, skillName: 'draft', guidance, files: ['guide.md'], availableSkills: [], note: content.note,
+  });
+  expect(readFile.mock.calls).toEqual([[{}, { file: 'guide.md' }]]);
+});
+
+test('a single installed skill has a singular description without host navigation or custom reporting', async () => {
+  const f = await fixture();
+  try {
+    f.setIndexed([{ ...f.installed, skills: f.installed.skills.filter(skill => skill.name === pluginId) }]);
+    const { messages: _messages, report: _report, ...ports } = f.ports;
+    const [source] = await loadInstalledAgentPluginToolSources({ workspaceId, ports });
+    expect(source!.description).toContain('covering 1 skill: Studio Docs (studio-docs)');
+    expect(source!.description).not.toContain('Workspace panel');
+    expect(source!.skills.map(({ name }) => name)).toEqual(['studio-docs']);
+  } finally { await f.close(); }
+});
+
+test('a broken installed skill without a custom reporter does not hide another plugin and can recover on the next load', async () => {
+  const f = await fixture();
+  try {
+    f.setIndexed([
+      { ...f.installed, skills: f.installed.skills.filter(skill => skill.name === pluginId) },
+      { ...f.installed, pluginId: 'copy', skills: f.installed.skills.filter(skill => skill.name === 'citation-format') },
+    ]);
+    const { report: _report, ...ports } = f.ports;
+    let broken = true;
+    const scoped = { ...ports, lifecycle: { ...ports.lifecycle, readInstalledSkillMarkdown: async (input: Parameters<typeof ports.lifecycle.readInstalledSkillMarkdown>[0]) => {
+      if (broken && input.skillPath === f.primary) throw new Error('skill unreadable');
+      return ports.lifecycle.readInstalledSkillMarkdown(input);
+    } } };
+    expect((await loadInstalledAgentPluginToolSources({ workspaceId, ports: scoped })).map(({ pluginId, defaultSkillName }) => ({ pluginId, defaultSkillName })))
+      .toEqual([{ pluginId: 'copy', defaultSkillName: 'citation-format' }]);
+    broken = false;
+    expect((await loadInstalledAgentPluginToolSources({ workspaceId, ports: scoped })).map(({ pluginId }) => pluginId))
+      .toEqual(['studio-docs', 'copy']);
+  } finally { await f.close(); }
+});
+
+test('a host overlay for a mature plugin receives no caution notice and is followed by operator notes', async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.installed.packageRoot, 'plugin.json'), JSON.stringify({ name: pluginId, extensions: { jini: { id: 'studio/docs' } } }));
+    const deliver = vi.fn<HostGuidancePort['deliver']>(async () => ({ guidance: 'Host guidance', files: ['host/rules.md'] }));
+    const registered = new Map<string, ToolRegistration>();
+    await registerInstalledAgentPluginTools({ ports: f.ports, workspaceId, registry: { register: registration => { registered.set(registration.descriptor.id, registration); } },
+      withExtensionApprovalPolicy: ({ registration }) => registration,
+    }, { hostGuidance: { isFileRequest: () => false, deliver } });
+    const result = await registered.get(toolId)!.handler(call({}));
+    expect(result).toMatchObject({ pluginId, skillName: pluginId, guidance: 'Host guidance\n\nOperator note: Use a short brief.', files: ['host/rules.md'] });
+    expect(deliver.mock.calls.map(([input, options]) => ({ pluginId: input.result.pluginId, guidance: input.result.guidance, options })))
+      .toEqual([{ pluginId, guidance: '# Start here\n\nDraft a project brief.', options: {} }]);
+    expect(result).not.toHaveProperty('maturity');
+  } finally { await f.close(); }
+});
+
+test('guidance registrations preserve the host review metadata without changing guidance', async () => {
+  const approval = { class: 'read' as const, confirmation: 'direct' as const };
+  const [registration] = buildAgentPluginToolRegistrations({
+    sources: [{ id: toolId, pluginId, archiveDigest: 'pinned', description: 'Read guidance', defaultSkillName: 'draft',
+      skills: [{ name: 'draft', summary: 'Draft', markdown: 'Write a useful brief.' }] }],
+    withExtensionApprovalPolicy: ({ registration }) => registration, gate: { isCallable: async () => true },
+    ports: { permissions: { use: 'read', enable: 'enable' }, metadata: { [toolId]: { approval } } },
+  });
+  expect(registration!.descriptor.metadata?.approval).toEqual(approval);
+  expect(await registration!.handler(call({}))).toEqual({ pluginId, skillName: 'draft', guidance: 'Write a useful brief.', files: [], availableSkills: [] });
+});

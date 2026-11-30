@@ -233,3 +233,98 @@ it("a failed Off event is reported to the caller without falling back to guidanc
   expect(f.publish.mock.calls).toEqual([[{ conversationId: "chat", state: { decision: null, excluded: [] }, plugins: [] }]]);
   expect(f.list.mock.calls).toEqual([]);
 });
+
+it('rejects a changed preference before opening consent and allows a later preflight retry', async () => {
+  const f = fixture();
+  let currentMode: 'auto' | 'ask' = 'auto';
+  const deps: AutomaticPluginDeps = { ...f.deps, preferences: { ...f.deps.preferences,
+    snapshot: async () => ({ mode: currentMode, revisionSeq: 1 }),
+  } };
+  const runs = createAutomaticPluginRuns({ deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  await expect(runs.start({ runId: 'retryable', context: f.context })).rejects.toThrow('preference changed before answer');
+  expect(f.askAgentPluginChoice.mock.calls).toEqual([]);
+  expect(f.publish.mock.calls).toEqual([]);
+  expect(runs.guidanceIds({ runId: 'retryable' })).toEqual([]);
+  currentMode = 'ask';
+  const retry = runs.start({ runId: 'retryable', context: f.context });
+  await f.opening;
+  f.answer({ action: 'use', selected: ['synthetic'] });
+  expect(await retry).toBe('Guidance');
+  expect(runs.guidanceIds({ runId: 'retryable' })).toEqual(['synthetic']);
+});
+
+it('passes the previous selection into a renewed consent card and honors Skip', async () => {
+  const f = fixture();
+  const context = { ...f.context, state: { decision: { selected: ['synthetic'], asked: false }, excluded: [] } };
+  const ask = vi.fn<AskAgentPluginChoice>(async () => f.askAgentPluginChoice());
+  const runs = createAutomaticPluginRuns({ deps: f.deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: ask });
+  const starting = runs.start({ runId: 'renewed', context });
+  await f.opening;
+  expect(ask.mock.calls[0]?.[0]).toMatchObject({ selected: ['synthetic'], principalId: 'owner', conversationId: 'chat' });
+  f.answer({ action: 'skip', selected: [] });
+  expect(await starting).not.toContain('Guidance');
+  expect(runs.guidanceIds({ runId: 'renewed' })).toEqual([]);
+  expect(f.saveAuto.mock.calls).toEqual([]);
+});
+
+it('forwards the prompt budget and returns maturity metadata from an explicit guidance load', async () => {
+  const f = fixture();
+  const resolve = vi.fn<AutomaticPluginDeps['resolve']>(async () => ({ ok: true, promptPrefix: 'Guidance' }));
+  const deps: AutomaticPluginDeps = { ...f.deps, resolve, preferences: { ...f.deps.preferences, mode: async () => 'auto' },
+    list: async () => [{ pluginId: 'synthetic', maturity: 'untested', enabled: true, keywords: ['synthetic'], skills: [], mcpServerIds: [] }],
+  };
+  const runs = createAutomaticPluginRuns({ deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  const note = await runs.start({ runId: 'budgeted', context: { ...f.context, maxPromptArgBytes: 1024 } });
+  expect(note).toContain('Load: read guidance');
+  expect(resolve.mock.calls).toEqual([]);
+  expect(await runs.loadRegistration.handler({ executionId: 'explicit', input: { pluginId: 'synthetic' }, principal: { id: 'owner' }, run: { id: 'budgeted' }, signal: f.context.signal }))
+    .toEqual({ pluginId: 'synthetic', status: 'loaded', guidance: 'Guidance', maturity: 'untested' });
+  expect(runs.guidanceIds({ runId: 'budgeted' })).toEqual(['synthetic']);
+});
+
+it('does not publish late guidance after the last run alias is forgotten', async () => {
+  const f = fixture();
+  let finish!: (value: Awaited<ReturnType<AutomaticPluginDeps['resolve']>>) => void;
+  let entered!: () => void;
+  const reading = new Promise<void>(resolve => { entered = resolve; });
+  const pending = new Promise<Awaited<ReturnType<AutomaticPluginDeps['resolve']>>>(resolve => { finish = resolve; });
+  const deps: AutomaticPluginDeps = { ...f.deps, preferences: { ...f.deps.preferences, mode: async () => 'auto' },
+    resolve: async () => { entered(); return pending; },
+  };
+  const runs = createAutomaticPluginRuns({ deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  const starting = runs.start({ runId: 'forgotten', context: f.context });
+  await reading;
+  runs.forget({ runId: 'forgotten' });
+  runs.forget({ runId: 'forgotten' });
+  finish({ ok: true, promptPrefix: 'Late guidance' });
+  await starting;
+  expect(f.publish.mock.calls).toEqual([]);
+  expect(runs.guidanceIds({ runId: 'forgotten' })).toEqual([]);
+});
+
+it('a cancelled start returns no guidance and unknown runs have no usage', async () => {
+  const f = fixture();
+  const abort = new AbortController(); abort.abort();
+  expect(await f.runs.start({ runId: 'cancelled', context: { ...f.context, signal: abort.signal } })).toBe('');
+  expect(f.list.mock.calls).toEqual([]);
+  expect(f.publish.mock.calls).toEqual([]);
+  expect(f.runs.guidanceIds({ runId: 'unknown' })).toEqual([]);
+});
+
+it('a guarded tool loads its declared capability and a commit without a signal retains the delivered receipt', async () => {
+  const f = fixture();
+  const resolve = vi.fn<AutomaticPluginDeps['resolve']>(async () => ({ ok: true, promptPrefix: 'Capability guidance' }));
+  const deps: AutomaticPluginDeps = { ...f.deps, resolve, preferences: { ...f.deps.preferences, mode: async () => 'auto' },
+    list: async () => [{ pluginId: 'synthetic', provides: ['cap:publish'], enabled: true, keywords: ['synthetic'], skills: [], mcpServerIds: [] }],
+  };
+  const runs = createAutomaticPluginRuns({ deps, surfaces: {} as Parameters<typeof createAutomaticPluginRuns>[0]['surfaces'], askAgentPluginChoice: f.askAgentPluginChoice });
+  await runs.start({ runId: 'guarded', context: { ...f.context, maxPromptArgBytes: 1024 } });
+  expect(resolve.mock.calls).toEqual([]);
+  expect(await runs.prepareGuidance({ run: { id: 'guarded' }, principal: f.context.principal,
+    tool: { id: 'publish', metadata: { guidanceCapabilities: ['cap:publish'] } }, signal: f.context.signal })).toBe('Capability guidance');
+  expect(resolve.mock.calls).toEqual([[{ pluginId: 'synthetic' }, {}]]);
+  const scope = { runId: 'guarded', principalId: 'owner', attempt: 1 };
+  const offer = await runs.offer({ runId: 'guarded', context: f.context, scope, offerId: 'guarded-offer', isAttemptLive: async () => true });
+  expect(offer.fullSections).toEqual([]);
+  expect(await runs.commit({ scope, offerId: offer.offerId, deliveredIds: [] })).toEqual({ guidanceIds: ['synthetic'] });
+});

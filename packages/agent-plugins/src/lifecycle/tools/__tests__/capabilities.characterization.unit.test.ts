@@ -17,3 +17,15 @@ test('a host artifact store is wrapped: frozen, passed through while live, revok
   live = false;
   await expect(capabilities.artifacts!.write({ name: 'a.csv', mediaType: 'text/csv', content: 'a' })).rejects.toThrow(REVOKED_MESSAGE);
 });
+
+test('capability sessions sanitize a failed call and end exactly once before propagating the safe error', async () => {
+  const { runInCapabilitySession } = await import('../capabilities.js');
+  const failure = new Error('credential-bearing failure');
+  const sanitized = new Error('withheld');
+  const events: unknown[] = [];
+  await expect(runInCapabilitySession({ session: {
+    sanitize: ({ error }) => { events.push(['sanitize', error]); return sanitized; },
+    end: () => { events.push('end'); },
+  }, run: async () => { events.push('run'); throw failure; } })).rejects.toBe(sanitized);
+  expect(events).toEqual(['run', ['sanitize', failure], 'end']);
+});

@@ -179,3 +179,18 @@ test('denied, uninstalled and abandoned note requests never open plugin memory',
     await expect(f.memory.list({ kind: 'notes' })).resolves.toEqual([]);
   } finally { await f.close(); }
 });
+
+test('memory registrations preserve the host approval metadata for both operations', async () => {
+  const f = await fixture();
+  try {
+    const readApproval = { class: 'read' as const, confirmation: 'direct' as const };
+    const writeApproval = { class: 'edit' as const, confirmation: 'direct' as const };
+    const { read, write } = registrations({ ...f.ports, metadata: {
+      agent_plugin_postal__memory_read: { approval: readApproval },
+      agent_plugin_postal__memory_write: { approval: writeApproval },
+    } });
+    expect(read.descriptor.metadata?.approval).toEqual(readApproval);
+    expect(write.descriptor.metadata?.approval).toEqual(writeApproval);
+    expect(await read.handler(toolContext({}))).toEqual({ pluginId, entries: [] });
+  } finally { await f.close(); }
+});

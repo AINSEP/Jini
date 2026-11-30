@@ -145,3 +145,33 @@ test('publishes only declared executable files with execute permission and freez
   expect(await fs.readFile(runner, 'utf8')).toBe('#!/bin/sh\necho relay\n');
   expect(await fs.readFile(notes, 'utf8')).toBe('not a runner');
 });
+
+test.each(['renamed-entry', 'directory-to-file', 'file-to-link'] as const)('reinstall preserves a modified %s tree and restores the verified archive', async scenario => {
+  const root = await tempRoot();
+  const layout = createAgentPluginLayout({ root });
+  const events: Array<{ event: string; message: string }> = [];
+  const module = createInstallModule({ ...ports, layout, onEvent: event => events.push(event) });
+  const archive = Buffer.from('shape-reinstall-' + scenario);
+  const input = { layout, workspaceId: 'ws', archive, expectedSha256: createHash('sha256').update(archive).digest('hex'), archiveReader: readerOf(basicEntries()) };
+  const first = await module.installAgentPlugin(input);
+  const skillsRoot = path.join(first.packageRoot, 'skills');
+  const skillRoot = path.join(skillsRoot, 'edge-plugin');
+  await fs.chmod(skillsRoot, 0o700);
+  await fs.chmod(skillRoot, 0o700);
+  if (scenario === 'renamed-entry') await fs.rename(path.join(skillRoot, 'SKILL.md'), path.join(skillRoot, 'renamed.md'));
+  if (scenario === 'directory-to-file') { await forceRemove(skillRoot); await fs.writeFile(skillRoot, 'operator content'); }
+  if (scenario === 'file-to-link') {
+    await fs.unlink(path.join(skillRoot, 'SKILL.md'));
+    await fs.symlink(path.join(first.packageRoot, 'plugin.json'), path.join(skillRoot, 'SKILL.md'));
+  }
+  const second = await module.installAgentPlugin(input);
+  expect(second.packageRoot).toBe(first.packageRoot);
+  expect(await fs.readFile(path.join(second.packageRoot, 'skills/edge-plugin/SKILL.md'), 'utf8')).toBe('# Edge\n');
+  const preserved = (await fs.readdir(path.dirname(first.packageRoot))).filter(name => name.startsWith('.modified-'));
+  expect(preserved).toHaveLength(1);
+  const saved = path.join(path.dirname(first.packageRoot), preserved[0]!, 'skills/edge-plugin');
+  if (scenario === 'renamed-entry') expect(await fs.readFile(path.join(saved, 'renamed.md'), 'utf8')).toBe('# Edge\n');
+  if (scenario === 'directory-to-file') expect(await fs.readFile(saved, 'utf8')).toBe('operator content');
+  if (scenario === 'file-to-link') expect((await fs.lstat(path.join(saved, 'SKILL.md'))).isSymbolicLink()).toBe(true);
+  expect(events.filter(event => event.event === 'agent-plugin-modified-revision-preserved')).toHaveLength(1);
+});
