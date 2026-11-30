@@ -367,21 +367,45 @@ export function handleOllamaTextContent({ state, content, onEvent }: { state: Ol
   return emitGuardedTextDelta({ state, text: content, onEvent });
 }
 
-/**
- * Reduces one already-parsed NDJSON line into `state`, reporting whether the caller's line loop
- * should stop and, if so, why. `'break'` calls `emitEnd('contaminated')` itself (mirroring the
- * `content`-delta contamination path being the only in-loop `emitEnd` call site in every sibling
- * provider); `'done'` reports the terminal `done: true` line with no `emitEnd` call of its own —
- * the caller (`runSingleOllamaRequest`) still owns the normal-completion `emitEnd`, exactly like
- * every sibling turn-runner's `emitEnd` contract.
- */
 /** The message's text content when it is a non-empty string, else `null`. */
 function nonEmptyContent(message: Record<string, unknown> | null): string | null {
   return message && typeof message.content === 'string' && message.content.length > 0 ? message.content : null;
 }
 
-export function processOllamaLine({ state, line, onEvent, emitEnd }: { state: OllamaStreamState; line: Record<string, unknown>; onEvent: (event: OllamaTurnEvent) => void; emitEnd: (reason: OllamaTurnEndReason) => void }, _optional: Record<string, never> = {}
+interface OllamaLineInput {
+  readonly state: OllamaStreamState;
+  readonly line: Record<string, unknown>;
+  readonly onEvent: (event: OllamaTurnEvent) => void;
+  readonly emitEnd: (reason: OllamaTurnEndReason) => void;
+}
+
+/**
+ * Ollama reports mid-stream failures as native NDJSON error objects even after HTTP 200:
+ * https://github.com/ollama/ollama/blob/main/docs/api/errors.mdx
+ * Fail before reading content or tools so a failed request cannot dispatch pending calls.
+ */
+function stopOnOllamaStreamError(
+  { state, line, onEvent, emitEnd }: OllamaLineInput, { apiKey }: { apiKey?: string } = {},
+): boolean {
+  if (typeof line.error !== 'string') return false;
+  const message = line.error.trim() || 'Ollama reported an error while streaming the response without error details';
+  state.finishReason = 'error';
+  onEvent({ type: 'error', message: redactSecrets({ input: message }, { exactSecrets: apiKey ? [apiKey] : [] }) });
+  emitEnd('error');
+  return true;
+}
+
+/**
+ * Reduces one already-parsed NDJSON line into `state`, reporting whether the caller's line loop
+ * should stop and, if so, why. `'break'` calls `emitEnd('error')` or `emitEnd('contaminated')`
+ * itself; the content-delta contamination path mirrors the in-loop `emitEnd` call in sibling
+ * providers. `'done'` reports the terminal `done: true` line with no `emitEnd` call of its own —
+ * the caller (`runSingleOllamaRequest`) still owns the normal-completion `emitEnd`, exactly like
+ * every sibling turn-runner's `emitEnd` contract.
+ */
+export function processOllamaLine({ state, line, onEvent, emitEnd }: OllamaLineInput, optionalArgs: { apiKey?: string } = {}
 ): 'continue' | 'break' | 'done' {
+  if (stopOnOllamaStreamError({ state, line, onEvent, emitEnd }, optionalArgs)) return 'break';
   const message = isRecord(line.message) ? line.message : null;
   const text = nonEmptyContent(message);
   if (text !== null && handleOllamaTextContent({ state: state, content: text, onEvent: onEvent }) === 'break') {
@@ -544,7 +568,7 @@ async function runSingleOllamaRequest(
   };
 
   for await (const line of decodeNdjsonStream(body)) {
-    const result = isRecord(line) ? processOllamaLine({ state: state, line: line, onEvent: onEvent, emitEnd: emitEnd }) : null;
+    const result = isRecord(line) ? processOllamaLine({ state: state, line: line, onEvent: onEvent, emitEnd: emitEnd }, { apiKey: options.apiKey }) : null;
     if (result === 'break' || result === 'done') break;
   }
 
