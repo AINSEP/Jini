@@ -21,6 +21,9 @@
   --jini-theme-dark-danger: #ff8b80;
   --jini-theme-dark-success: #79d69b;
   --jini-theme-dark-warning: #ebc36b;
+  /* Email and site previews render on a light page even in the dark admin; equals --jini-theme-light-bg.
+     Declared here because screen CSS may read only shared tokens or --jini-admin-* (L7-css-tokens). */
+  --jini-admin-site-preview-bg: #ffffff;
   --jini-font-body: system-ui, sans-serif;
   --jini-font-heading: system-ui, sans-serif;
   --jini-font-mono: ui-monospace, monospace;
