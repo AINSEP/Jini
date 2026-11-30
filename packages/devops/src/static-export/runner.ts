@@ -2,6 +2,7 @@ import { ExportPathError } from "./contracts.js";
 import type { DroppedReference, ExportedAsset, ExportedRoute, ExportReport, ExportSiteArgs, ExportSiteOptions, FailedAsset, FailedRoute, ManifestRoute, ManifestSkip, RouteManifest } from './contracts.js';
 import { extractAssetUrls, extractHtmlReferences, extractCssUrls, normalizeBasePath, outputFileForUrl, redirectOutcomeFor, renderRedirectStub, rewriteRouteBodyForBasePath, rewriteAssetBodyForBasePath, safeRelativeOutputFile } from './transforms.js';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
+import { createAssetCrawl, enqueueAssets, readAssetData, type AssetCrawl, type AssetQueueItem } from './asset-crawl.js';
 
 const BASE_PATH_REWRITE_WARNING = "base-path rewriting is a best-effort TEXT rewrite over already-rendered responses — it cannot rewrite a path a theme's own JavaScript constructs at runtime from a string (same category of gap as the unreferenced-theme-file warning, just invisible to this rewrite instead of to the asset crawl).";
 interface RunContext { args: ExportSiteArgs; baseUrl: string; basePath: string; timeoutMs: number }
@@ -109,26 +110,26 @@ async function writeAndScanRoute(
   for (const url of extractAssetUrls({ html, prefixes: ctx.args.assetUrlPrefixes }, { format: routeAssetFormat({ path: route.path }) })) out.assets.add(url);
   enqueueDiscovered({ state, routes: ctx.args.discoverRoutes?.({ path: route.path, html }) ?? [] });
 }
-async function fetchAsset(required: { ctx: RunContext; url: string; crawlCss: boolean }): Promise<{ asset: ExportedAsset; children: string[] } | { reason: string }> {
-  const { ctx, url } = required;
+async function fetchAsset({ ctx, item, state }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl }, _optional = {}): Promise<{ asset: ExportedAsset; children: string[] } | { reason: string }> {
+  const { url } = item;
   const outputFile = outputFileForUrl({ url });
   const response = await request(ctx, url);
   if (!response.ok) { await response.body?.cancel(); return { reason: `GET ${url} -> ${response.status}` }; }
-  let data = Buffer.from(await response.arrayBuffer());
+  let data = await readAssetData({ response, state });
   const contentType = response.headers.get('content-type');
-  const children = stylesheetChildren({ ctx, asset: { url, outputFile, data, contentType }, crawlCss: required.crawlCss });
+  const children = assetChildren({ ctx, asset: { url, outputFile, data, contentType }, crawlCss: item.crawlCss });
   if (/^(?:text\/css|application\/(?:[\w.+-]*\+)?json)\b/.test(contentType ?? '')) {
     data = Buffer.from(rewriteAssetBodyForBasePath({ body: data.toString('utf8'), contentType: contentType!, basePath: ctx.basePath }));
   }
   await ctx.args.writer.write({ outputDir: ctx.args.outputDir, outputFile, data });
   return { asset: { url, outputFile, data, contentType }, children };
 }
-/** Stylesheets and JSON manifests reached from a route are scanned once; never recursive. */
-function stylesheetChildren(required: { ctx: RunContext; asset: ExportedAsset; crawlCss: boolean }): string[] {
+/** JSON dependencies are recursive within the crawl budget. CSS retains its single-hop policy. */
+function assetChildren(required: { ctx: RunContext; asset: ExportedAsset; crawlCss: boolean }, _optional = {}): string[] {
   const { ctx, asset } = required;
+  if (/\bjson\b/i.test(asset.contentType ?? '')) return extractAssetUrls({ html: asset.data.toString('utf8'), prefixes: ctx.args.assetUrlPrefixes }, { format: 'json' });
   if (!required.crawlCss) return [];
   if (asset.url.split('?')[0]!.endsWith('.css')) return extractCssUrls({ css: asset.data.toString('utf8'), cssUrl: asset.url, prefixes: ctx.args.assetUrlPrefixes });
-  if (/\bjson\b/.test(asset.contentType ?? '')) return extractAssetUrls({ html: asset.data.toString('utf8'), prefixes: ctx.args.assetUrlPrefixes }, { format: 'json' });
   return [];
 }
 function assetFailureReason(required: { ctx: RunContext; url: string; error: unknown }): string {
@@ -138,34 +139,33 @@ function assetFailureReason(required: { ctx: RunContext; url: string; error: unk
 /** Fetch one asset and queue its children, returning its physical output claim on success.
  * Failed variants leave the destination available for another URL's retry. */
 async function fetchAndQueueAsset(
-  { ctx, url, crawlCss, queue }: { ctx: RunContext; url: string; crawlCss: boolean; queue: { url: string; crawlCss: boolean }[] },
-  out: { succeeded: ExportedAsset[]; failed: FailedAsset[] },
+  { ctx, item, state, succeeded }: { ctx: RunContext; item: AssetQueueItem; state: AssetCrawl; succeeded: ExportedAsset[] }, _optional = {},
 ): Promise<string | undefined> {
-  const outcome = await fetchAsset({ ctx, url, crawlCss });
+  const outcome = await fetchAsset({ ctx, item, state });
   if ('reason' in outcome) {
-    out.failed.push({ url, reason: outcome.reason });
+    state.failed.push({ url: item.url, reason: outcome.reason });
     return;
   }
-  out.succeeded.push(outcome.asset);
-  for (const child of outcome.children) queue.push({ url: child, crawlCss: false });
+  succeeded.push(outcome.asset);
+  enqueueAssets({ state, urls: outcome.children, depth: item.depth + 1, crawlCss: false });
   return outcome.asset.outputFile;
 }
-async function writeAssets(ctx: RunContext, initial: readonly string[]): Promise<{ succeeded: ExportedAsset[]; failed: FailedAsset[] }> {
-  const succeeded: ExportedAsset[] = [], failed: FailedAsset[] = [];
-  const seen = new Set<string>(), written = new Set<string>();
-  const queue = initial.map(url => ({ url, crawlCss: true }));
-  for (let index = 0; index < queue.length; index++) {
-    const { url, crawlCss } = queue[index]!;
-    if (seen.has(url)) continue;
-    seen.add(url);
+async function writeAssets({ ctx, initial }: { ctx: RunContext; initial: readonly string[] }, _optional = {}): Promise<{ succeeded: ExportedAsset[]; failed: FailedAsset[] }> {
+  const succeeded: ExportedAsset[] = [];
+  const state = createAssetCrawl({});
+  const written = new Set<string>();
+  enqueueAssets({ state, urls: initial, depth: 0, crawlCss: true });
+  for (let index = 0; index < state.queue.length; index++) {
+    const item = state.queue[index]!;
+    const { url } = item;
     try {
       // Query/cache variants share one static filename; report exactly the file the writer owns.
       if (written.has(outputFileForUrl({ url }))) continue;
-      const outputFile = await fetchAndQueueAsset({ ctx, url, crawlCss, queue }, { succeeded, failed });
+      const outputFile = await fetchAndQueueAsset({ ctx, item, state, succeeded });
       if (outputFile !== undefined) written.add(outputFile);
-    } catch (error) { failed.push({ url, reason: assetFailureReason({ ctx, url, error }) }); }
+    } catch (error) { state.failed.push({ url, reason: assetFailureReason({ ctx, url, error }) }); }
   }
-  return { succeeded, failed };
+  return { succeeded, failed: state.failed };
 }
 async function unreferenced(ctx: RunContext, manifest: RouteManifest, assets: readonly ExportedAsset[]): Promise<string[]> {
   if (!manifest.activeTheme) return [];
@@ -279,7 +279,7 @@ export async function exportSite(required: ExportSiteArgs, optional: ExportSiteO
     const ctx: RunContext = { args: required, baseUrl: sessionOrigin({ baseUrl: session.baseUrl }), basePath, timeoutMs };
     const routes = await writeRoutes(ctx, manifest.routes);
     const explicitAssets = typeof required.assetUrls === 'function' ? await required.assetUrls() : required.assetUrls ?? [];
-    const assets = await writeAssets(ctx, [...routes.assets, ...explicitAssets]);
+    const assets = await writeAssets({ ctx, initial: [...routes.assets, ...explicitAssets] });
     return { outputDir: required.outputDir, routes: { succeeded: routes.succeeded, failed: routes.failed }, assets, skippedManifestEntries: [...manifest.skipped, ...routes.skipped],
       droppedReferences: droppedReferences({ routes: routes.succeeded, assets: assets.succeeded, basePath, baseUrl: ctx.baseUrl }),
       unreferencedThemeFiles: await unreferenced(ctx, manifest, assets.succeeded), ...(basePath ? { basePath, basePathRewriteWarning: BASE_PATH_REWRITE_WARNING } : {}) };
