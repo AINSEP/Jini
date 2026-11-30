@@ -1,3 +1,8 @@
+## Unreleased
+
+- Import shared run, run-event and API error contracts and pure helpers from core,
+  avoiding protocol's registry validators on these runtime paths. Public behavior is unchanged.
+
 ## 0.7.2
 
 ### Patch Changes

@@ -1,7 +1,7 @@
 import { afterSettled } from '@jini-ai/core/errors/idioms';
 import { createConsoleLogger } from '@jini-ai/core/primitives';
 import { redactSecrets } from '@jini-ai/core';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { TerminalRunOutcome } from '../close-status.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 

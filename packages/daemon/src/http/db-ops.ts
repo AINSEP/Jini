@@ -39,7 +39,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Principal, RunRef, ToolPolicy, ToolRegistration } from '@jini-ai/core';
 import type { ToolExecutionResult, ToolExecutor } from '../index.js';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { defineJsonRoute, validationError, err, ok, type ReportRouteInternalError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';

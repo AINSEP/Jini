@@ -299,7 +299,13 @@ describe('L6-base-purity', () => {
     expect(gate()).toEqual([]);
   });
 
-  it('fails core dependencies and any protocol dependency but zod', () => {
+  it('permits protocol to declare core for shared contract compatibility', () => {
+    manifest('protocol', { dependencies: { '@jini-ai/core': '*', zod: '*' } });
+    put('packages/protocol/src/run.ts', "export * from '@jini-ai/core/contracts/run';");
+    expect(gate()).toEqual([]);
+  });
+
+  it('fails core dependencies and protocol dependencies outside core and zod', () => {
     manifest('core', { dependencies: { zod: '*' } });
     manifest('protocol', { dependencies: { zod: '*', express: '*' } });
     expect(gate()).toEqual(['L6-base-purity packages/core/package.json', 'L6-base-purity packages/protocol/package.json']);

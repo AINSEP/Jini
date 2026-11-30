@@ -1,5 +1,5 @@
 import { createConsoleLogger } from '@jini-ai/core/primitives';
-import { isTerminalRunState } from '@jini-ai/protocol';
+import { isTerminalRunState } from '@jini-ai/core/contracts/run';
 import { createInactivityWatchdog } from './close-status.js';
 import type { InactivityWatchdog } from './close-status.js';
 import type { EventLog } from './event-log.js';
@@ -198,7 +198,7 @@ export function createSlowRunNoticeHandler({ input, getLifecycle }: { input: Cre
    * through the ordinary `emit()` path rather than finishing the run: the run is left exactly as it
    * was, still `'running'`, so a legitimately slow-but-working turn is never mistaken for a dead one.
    * `'slow_running'` is its own `RunAgentPayload` variant, not a reuse of the pre-existing `'status'`
-   * one — see that variant's own doc in `@jini-ai/protocol`'s `events.ts` for why: nothing in this
+   * one — see that variant's own doc in `@jini-ai/core/contracts/run-events` for why: nothing in this
    * codebase renders `'status'` events today, so reusing it here would have shipped an invisible fix.
    *
    * Like {@link handleInactivityTimeout}, it has no "run missing or already terminal" guard (see

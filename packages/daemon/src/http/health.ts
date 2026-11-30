@@ -52,7 +52,7 @@
  * only ever supplies a plain version string), and inventing that plumbing is a host-level decision
  * out of this file's scope, not something to paper over with an unused type change here.
  */
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { defineJsonRoute, err, ok } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';

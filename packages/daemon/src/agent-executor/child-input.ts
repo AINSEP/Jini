@@ -10,7 +10,7 @@ import { errorMessage } from './values.js';
 import type { ChildProcess } from 'node:child_process';
 import type { RunRef } from '@jini-ai/core';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import type { RunAgentPayload } from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 import type { MessageAttachmentImage } from '../attachment-content.js';
 import type { ToolResultMediaBlock } from '../tool-result-media.js';
 import type { StdinCloseHandle, UserMessageDelivery } from './contracts.js';

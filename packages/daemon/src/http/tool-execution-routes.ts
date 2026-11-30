@@ -21,7 +21,7 @@
  * executor finishes, and the executor's signal aborts when the caller goes away. A request body that
  * never completed never reaches the executor (reading it fails first).
  */
-import { createApiError, createApiErrorResponse } from '@jini-ai/protocol';
+import { createApiError, createApiErrorResponse } from '@jini-ai/core/contracts/api-errors';
 import type { Principal, ToolDescriptor } from '@jini-ai/core';
 import { jsonResponse, readJsonBody, readQuery, statusForError, type ServerMiddleware } from '@jini-ai/core/contracts/server';
 import type { ToolExecutor } from "../tool-executor-types.js";

@@ -97,7 +97,7 @@
 import { redactSecrets } from '@jini-ai/core';
 import { createTavilyResearchProvider } from './research-tavily.adapter.js';
 import type { BaseUrlGuardPort } from '@jini-ai/core/contracts/agents';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
 import {

@@ -15,7 +15,7 @@
  * ids come from the authenticated caller's execution context, never from model input — the store
  * scopes by them (see `AttachmentStore.listPendingForOwner`).
  */
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { jsonResponse, readJsonBody, statusForError } from '@jini-ai/core/contracts/server';
 import { AttachmentRejectedError } from './attachment-types.js';
 import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';

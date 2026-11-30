@@ -5,7 +5,7 @@ import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './
 import { MCP_BRIDGE_UNAVAILABLE, unavailableJiniBridgeStatus, bridgeUnavailableMessage } from './mcp-bridge.js';
 import { terminateChildTreeBestEffort } from './event-cleanup.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import type { RunAgentPayload } from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 import type { StreamHandler, JsonStreamFormat } from './contracts.js';
 import type { McpBridgeProbeResult } from './mcp-bridge-probe.js';
 import type { WireChildLifecycleContext, ChildRunSignals, ChildBridgeState } from './child-lifecycle.js';

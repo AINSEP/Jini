@@ -1,4 +1,4 @@
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { SchedulerPort } from './scheduler.js';
 import type { AgentRuntimePort } from './ports/agent-runtime.js';
 

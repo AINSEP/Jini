@@ -1,18 +1,25 @@
 /**
  * R3: packages/protocol/** must not import any OD DTO / prompts / analytics / design-systems /
  * anything under foundry/**, examples/**, or AI-Dev-Shop/**.
- * Enforces the downward-only edge @od/* -> @jini-ai/protocol. Additionally: `@jini-ai/protocol` is
- * extraction-plan.md §3's foundational leaf ("pure wire types") — it must not import ANY other
- * `@jini-ai/*` package either, or it stops being a dependency-free base for the rest of the graph.
+ * Enforces the downward-only edge @od/* -> @jini-ai/protocol. Shared run/event/error contracts
+ * now live in the dependency-free core kernel; protocol re-exports their exact public subpaths
+ * for published compatibility. No other `@jini-ai/*` imports are allowed, so a wire contract
+ * cannot start depending on kernel services or a feature runtime.
  * Kept separate from the engine-boundary check (as OD splits its guards) even though it shares
  * the same forbidden-directory list as `check-engine-boundaries.ts`'s R1, because protocol's
- * zero-`@jini-ai/*`-imports rule is stricter than and distinct from R1/R2.
+ * shared-contract-only rule is stricter than and distinct from R1/R2.
  */
 import { dirname, join, relative, resolve } from 'node:path';
 import type { Violation } from './check-engine-boundaries.js';
 import { extractImports, listSourceFiles, REPO_ROOT } from './lib/walk-imports.js';
 
 const FORBIDDEN_TOP_LEVEL_DIRS = ['foundry', 'examples', 'AI-Dev-Shop'];
+// Exact leaves preserve protocol compatibility without opening the kernel root or its services.
+const SHARED_CORE_CONTRACTS = new Set([
+  '@jini-ai/core/contracts/run',
+  '@jini-ai/core/contracts/run-events',
+  '@jini-ai/core/contracts/api-errors',
+]);
 
 export interface CheckProtocolPurityOptions {
   /** Treat this directory as the repo root for both scanning and path classification. */
@@ -26,10 +33,11 @@ function checkProtocolImports({ root, absFile, file, violations }: { root: strin
     const spec = ref.specifier;
 
     if (spec.startsWith('@jini-ai/')) {
+      if (SHARED_CORE_CONTRACTS.has(spec)) continue;
       violations.push({
         rule: 'R3-protocol-purity',
         file,
-        reason: `imports "${spec}" — @jini-ai/protocol must have zero @jini-ai/* dependencies (it is the foundational leaf)`,
+        reason: `imports "${spec}" — @jini-ai/protocol may depend only on its shared core run, run-event and API error contracts`,
       });
       continue;
     }

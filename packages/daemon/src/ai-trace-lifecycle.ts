@@ -19,7 +19,7 @@ import {
   type AiTraceRecorderOptions,
   type AiTraceSink,
 } from '@jini-ai/core/contracts/ai-trace';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { RunLifecycle } from './run-lifecycle.js';
 
 export interface AiTracingOptions extends Pick<AiTraceRecorderOptions, 'capture' | 'exactSecrets' | 'maxCapturedChars' | 'priceUsage' | 'onSinkError' | 'now'> {

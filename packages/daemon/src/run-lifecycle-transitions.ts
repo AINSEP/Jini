@@ -1,5 +1,6 @@
-import { isTerminalRunState } from '@jini-ai/protocol';
-import type { RunCancelRequest, RunEndPayload, RunStatus } from '@jini-ai/protocol';
+import { isTerminalRunState } from '@jini-ai/core/contracts/run';
+import type { RunCancelRequest, RunStatus } from '@jini-ai/core/contracts/run';
+import type { RunEndPayload } from '@jini-ai/core/contracts/run-events';
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog } from './event-log.js';
 import type { FinishRunInput, ResumeRunResult, RunLifecycle, Unsubscribe } from './run-lifecycle.js';
@@ -9,7 +10,7 @@ import { toPublicStatus } from './run-lifecycle-registry.js';
 import type { createSlowRunNoticeHandler, createTerminalRunTracker, createTerminalRunUntracker } from './run-lifecycle-timers.js';
 import { armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
 
-/** Vocabulary-firewall bridge: `RunState` uses `'cancelled'` (extraction-plan §12 C5's own cited canary), `RunEndPayload.status` uses `'canceled'`. Both live in `@jini-ai/protocol`, which is out of scope for this task — bridged here rather than fixed upstream. */
+/** Vocabulary-firewall bridge: `RunState` uses `'cancelled'` (extraction-plan §12 C5's own cited canary), `RunEndPayload.status` uses `'canceled'`. Both are published wire spellings, retained by core and protocol for compatibility. */
 const TERMINAL_OUTCOME_TO_END_STATUS: Record<TerminalRunOutcome, NonNullable<RunEndPayload['status']>> = {
   succeeded: 'succeeded',
   failed: 'failed',

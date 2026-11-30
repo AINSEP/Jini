@@ -15,7 +15,7 @@
  * Same authorization posture, too: discovery is not permission. Finding a component id here
  * grants nothing — a host still decides whether/how to actually mount it.
  */
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { defineJsonRoute, err, ok } from '@jini-ai/core/contracts/server';
 import { parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
 import type { DaemonRouteHost } from './route-host.js';

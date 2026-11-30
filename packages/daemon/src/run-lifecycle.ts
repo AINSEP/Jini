@@ -15,14 +15,9 @@
  * `onCancelRequested`, and calls `finish()` once it knows the real outcome.
  */
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';
-import type {
-  RunAgentPayload,
-  RunCancelRequest,
-  RunChunkPayload,
-  RunErrorPayload,
-  RunProtocolEvent,
-  RunStatus,
-} from '@jini-ai/protocol';
+import type { RunAgentPayload, RunChunkPayload, RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
+import type { RunCancelRequest, RunStatus } from '@jini-ai/core/contracts/run';
+import type { RunErrorPayload } from '@jini-ai/core/contracts/api-errors';
 import type { EventLog, EventLogReplayResult } from './event-log.js';
 import type { TerminalRunOutcome } from './close-status.js';
 import { createRunGetMethod, createRunListMethod, createRunLookup, createRunRegistry } from './run-lifecycle-registry.js';
@@ -91,7 +86,7 @@ export interface FinishRunInput {
    * the researched source).
    */
   readonly resumable: boolean;
-  /** Gap 5 (session resume) — see `RunEndPayload.sessionRef`'s doc in `@jini-ai/protocol`. Threaded straight through to the durable `'end'` entry; this module has no opinion on what it means. */
+  /** Gap 5 (session resume) — see `RunEndPayload.sessionRef`'s doc in `@jini-ai/core/contracts/run-events`. Threaded straight through to the durable `'end'` entry; this module has no opinion on what it means. */
   readonly sessionRef?: string;
 }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { RunStartPayload } from '@jini-ai/protocol';
+import type { RunStartPayload } from '@jini-ai/core/contracts/run-events';
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog, EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle, StartRunInput, StartRunResult } from './run-lifecycle.js';

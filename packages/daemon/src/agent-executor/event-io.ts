@@ -2,7 +2,8 @@ import { appendSerialTask } from '@jini-ai/core/primitives';
 import { createMessageRelay } from './message-relay.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { ChildProcess } from 'node:child_process';
-import type { JournalEntry, RunAgentPayload } from '@jini-ai/protocol';
+import type { JournalEntry } from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 
 // A late emit can race a terminal run. Keep later events/cleanup ordered even after failure;
 // lifecycle exceptions can contain provider text, so report only this fixed diagnostic.

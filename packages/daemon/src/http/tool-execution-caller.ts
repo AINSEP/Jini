@@ -5,7 +5,7 @@
  * private to the same caller (an Express app, say) adapts it to its framework, so there is one owner of
  * the sequence and the copies cannot drift.
  */
-import { createApiError, type ApiError } from '@jini-ai/protocol';
+import { createApiError, type ApiError } from '@jini-ai/core/contracts/api-errors';
 import { timingSafeTokenMatch, type TimingSafeByteComparison } from '@jini-ai/core';
 import { bearerTokenFromHeader, statusForError } from '@jini-ai/core/contracts/server';
 import { isLoopbackPeerAddress } from '@jini-ai/core/net';

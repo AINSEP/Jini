@@ -1,6 +1,6 @@
 /** L6: the base packages stay pure. `core` holds types, constants, pure functions and factories
  * whose state lives only in the object they return; `protocol` holds wire schemas and guards.
- * Forbidden: Node built-ins, runtime dependencies (core none, protocol only zod), reads of
+ * Forbidden: Node built-ins, runtime dependencies (core none, protocol only core and zod), reads of
  * process/window/document/navigator/globalThis, module-scope `let` or a Map/Set written later, and
  * direct timer or fetch calls (those arrive as injected ports with a default). A parameter, destructured
  * name, local or import of the same name is that injected port, not the global. */
@@ -14,7 +14,8 @@ import { packageSourceFiles, parseSource, type SourcePackage } from './package-s
 import type { Finding } from './injection-debt.js';
 
 const RULE = 'L6-base-purity';
-const ALLOWED_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = { core: [], protocol: ['zod'] };
+// Protocol keeps its published run/error exports while core owns their shared pure contracts.
+const ALLOWED_DEPENDENCIES: Readonly<Record<string, readonly string[]>> = { core: [], protocol: ['@jini-ai/core', 'zod'] };
 const GLOBALS = new Set(['process', 'window', 'document', 'navigator', 'globalThis']);
 const EFFECT_CALLS = new Set(['setTimeout', 'setInterval', 'setImmediate', 'fetch']);
 const MUTATORS = new Set(['set', 'add', 'delete', 'clear']);

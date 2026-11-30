@@ -1,7 +1,5 @@
-import type {
-   RunAgentPayload,
-   RunErrorPayload,
-} from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
+import type { RunErrorPayload } from '@jini-ai/core/contracts/api-errors';
 import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
 import type {
    AgentRuntimeEventTranslation,

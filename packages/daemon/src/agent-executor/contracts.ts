@@ -14,12 +14,8 @@ import type {
 import type {
    Principal,
 } from '@jini-ai/core';
-import type {
-   RunAgentPayload,
-   RunErrorPayload,
-   MessageRelayVia,
-   RelayedUserMessage,
-} from '@jini-ai/protocol';
+import type { RunAgentPayload, MessageRelayVia, RelayedUserMessage } from '@jini-ai/core/contracts/run-events';
+import type { RunErrorPayload } from '@jini-ai/core/contracts/api-errors';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import type { AcpMcpServerInput, AcpPermissionHandler } from '../ports/agent-runtime-sessions.js';
 import type { PromptAugmenter } from '@jini-ai/core/contracts/agents';
@@ -89,7 +85,7 @@ export type AgentExecutorCompatibility =
  * produce plus defensively malformed/non-record input.
  *
  * `'agent'`'s optional `sessionId` (gap 5, session resume — see
- * `RunEndPayload.sessionRef`'s doc in `@jini-ai/protocol`) remains a daemon-internal
+ * `RunEndPayload.sessionRef`'s doc in `@jini-ai/core/contracts/run-events`) remains a daemon-internal
  * side channel for lifecycle wiring to capture the locator and thread it into
  * its terminal `finish()` call. The `'status'` wire payload also carries
  * `sessionId` so durable hosts can persist it immediately, before a process
@@ -230,7 +226,7 @@ export interface AgentExecutorRunInput {
   readonly env?: NodeJS.ProcessEnv;
   /**
    * Stored session id for this (conversation, agent) pair from a prior run's
-   * `RunEndPayload.sessionRef` (see `@jini-ai/protocol`'s doc on that field) — set when the host
+   * `RunEndPayload.sessionRef` (see `@jini-ai/core/contracts/run-events`' doc on that field) — set when the host
    * wants this run to continue that CLI session instead of starting cold. Forwarded verbatim into
    * `RuntimeContext.resumeSessionId`; a `resumesSessionViaCli` def (see
    * `@jini-ai/agent-runtime`'s `types.ts`) reads it to pass its CLI's own resume flag, in which case
@@ -533,7 +529,7 @@ export type McpBridgeDelivery =
  * status already routes to `'cancelled'` before `classifyFailure` is ever
  * consulted — see each `wire*Lifecycle` close handler); `artifactWriteSeen`/
  * `liveArtifactSeen` have no real signal to derive them from at all —
- * `@jini-ai/protocol`'s `RunAgentEventPayload` union (`events.ts`) has no
+ * `@jini-ai/core/contracts/run-events`' `RunAgentPayload` union has no
  * `'artifact'`/`'live_artifact'` event kind yet (Jini's own generalized
  * GenUI/artifact surface isn't built — see this repo's "A2UI full protocol
  * deferred" scope note), unlike OD, which `RunRetrySideEffectState`'s shape

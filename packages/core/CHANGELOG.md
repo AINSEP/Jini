@@ -1,3 +1,9 @@
+## Unreleased
+
+- Own the shared run, run-event and API error contracts and pure helpers at
+  `./contracts/run`, `./contracts/run-events` and `./contracts/api-errors`.
+  These universal subpaths add no runtime dependencies; protocol keeps its existing exports.
+
 ## 0.7.2
 
 ## 0.7.1

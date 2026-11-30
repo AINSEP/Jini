@@ -82,7 +82,7 @@
  * specifically-typed path.
  */
 import type { DnsLookupFn, PinnedFetch, ProviderToolTurnPort, ProviderTurnEventRecord } from '@jini-ai/core/contracts/agents';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import { createSseStream, jsonResponse, readJsonBody, sameOriginRefusal, statusForError, type SseEvent } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
