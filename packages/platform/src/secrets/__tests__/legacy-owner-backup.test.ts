@@ -21,6 +21,27 @@ const seal = (doc: Doc, passphrase = "recovery") => sealWithPassphrase({ payload
 const rejected = async (doc: Doc) => expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: "recovery" }))
   .rejects.toMatchObject({ code: "invalid-backup" });
 
+test.each([null, [], 'entry', 12])('refuses an authenticated backup containing a non-object entry: %j', entry => {
+  return sealWithPassphrase({ payload: JSON.stringify({ format: 'jini-owner-store', version: 1, entries: [entry] }), passphrase: 'recovery' })
+    .then(envelope => expect(readLegacyOwnerBackup({ envelope, passphrase: 'recovery' })).rejects.toMatchObject({
+      name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+    }));
+});
+
+test.each(['binding', 'provider'] as const)('refuses an entry with a non-string, non-null %s', async field => {
+  const doc = { format: 'jini-owner-store', version: 1, entries: [{ ...entryView(first), [field]: 7 }] };
+  await expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: 'recovery' })).rejects.toMatchObject({
+    name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+  });
+});
+
+test('refuses a token-length hint on an entry with no payload even if no suffix is present', async () => {
+  const doc = { format: 'jini-owner-store', version: 1, entries: [{ ...first, payload: null, last4: null, tokenLength: 12 }] };
+  await expect(readLegacyOwnerBackup({ envelope: await seal(doc), passphrase: 'recovery' })).rejects.toMatchObject({
+    name: 'OwnerStoreBackupError', code: 'invalid-backup', message: 'Owner store backup: invalid-backup',
+  });
+});
+
 test.each([
   { last4: 'abc', tokenLength: 12 }, { last4: 1234, tokenLength: 12 },
   { last4: 'abcd', tokenLength: 11 }, { last4: 'abcd', tokenLength: null },

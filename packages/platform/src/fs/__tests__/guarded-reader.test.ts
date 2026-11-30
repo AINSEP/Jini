@@ -126,6 +126,22 @@ test("traversal exhaustion reports an unknown remainder and directs the caller t
         assert.match(result.message ?? "", /Traversal limit reached; narrow path/);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test("a filename exceeding the page budget asks for a narrower path instead of an empty continuation", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "listing-long-path-"));
+    try {
+        const segments = ["a".repeat(200), "b".repeat(200)];
+        const folder = path.join(root, ...segments);
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(path.join(folder, "c".repeat(200)), "payload");
+        assert.throws(() => reader(root).list({}, { depth: 3, maxOutputBytes: 1000 }), {
+            name: "FsFilePathError",
+            message: "A listing entry exceeds the output budget; pass a narrower path to shorten the relative filename",
+        });
+        assert.deepEqual(reader(root).list({}, { relativePath: segments.join("/"), depth: 1, maxOutputBytes: 1000 }).files,
+            ["c".repeat(200)]);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
 /**
  * @file Certifies the path containment `fs_list_files`/`fs_read_file`'s whole safety argument rests
  * on: an allowlisted "read/list anything under ONE named root" capability is only sound while

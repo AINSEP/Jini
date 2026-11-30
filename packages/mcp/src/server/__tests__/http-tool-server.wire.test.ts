@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, request, type ClientRequest, type Server } from 'node:http';
 import { once } from 'node:events';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
@@ -209,4 +209,255 @@ it('a request stream failure yields an empty 500 with value-free diagnostics', a
   expect(response.status).toBe(500);
   expect(await response.text()).toBe('');
   expect(warn).toHaveBeenCalledExactlyOnceWith('MCP HTTP request failed');
+});
+
+it.each([
+  { label: 'missing authorization', auth: 'absent', origin: false, path: '/mcp', method: 'POST', status: 403, allow: null },
+  { label: 'same-length wrong token', auth: 'wrong', origin: false, path: '/mcp', method: 'POST', status: 403, allow: null },
+  { label: 'browser origin', auth: 'valid', origin: true, path: '/mcp', method: 'POST', status: 403, allow: null },
+  { label: 'foreign path', auth: 'valid', origin: false, path: '/other', method: 'POST', status: 404, allow: null },
+  { label: 'stateless GET', auth: 'valid', origin: false, path: '/mcp', method: 'GET', status: 405, allow: 'POST' },
+])('refuses $label before dispatching a tool', async ({ auth, origin, path, method, status, allow }) => {
+  const handler = vi.fn(() => 'must not run');
+  const server = await host([{ name: 'read', description: 'Read', inputSchema: { type: 'object' }, handler }]);
+  const headers: Record<string, string> = {};
+  if (auth !== 'absent') headers.Authorization = `Bearer ${auth === 'wrong' ? 'g'.repeat(server.token.length) : server.token}`;
+  if (origin) headers.Origin = 'https://browser.example';
+  const response = await fetch(new URL(path, server.url), { method, headers, ...(method === 'POST' ? { body: '{invalid' } : {}) });
+  expect(response.status).toBe(status);
+  expect(response.headers.get('allow')).toBe(allow);
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.text()).toBe('');
+  expect(handler).not.toHaveBeenCalled();
+});
+
+it('session mode advertises exactly its supported HTTP methods', async () => {
+  const server = await startMcpHttpToolServer({ name: 'session-methods', version: '1', tools: [], resolveBaseUrl: () => '' }, { sessionMode: true });
+  cleanup.push(() => server.close({}));
+  const response = await fetch(server.url, { method: 'PUT', headers: { Authorization: `Bearer ${server.token}` } });
+  expect(response.status).toBe(405);
+  expect(response.headers.get('allow')).toBe('POST, GET, DELETE');
+  expect(await response.text()).toBe('');
+});
+
+it('refuses a seventeenth authenticated request while sixteen bodies are still being received', async () => {
+  let listener!: Server;
+  let received = 0;
+  let announce!: () => void;
+  const allReceived = new Promise<void>(resolve => { announce = resolve; });
+  const server = await startMcpHttpToolServer({ name: 'request-cap', version: '1', tools: [], resolveBaseUrl: () => '' }, {
+    createHttpServer: handle => {
+      listener = createServer((req, res) => { handle(req, res); if (++received === 16) announce(); });
+      return listener;
+    },
+  });
+  // Permit more sockets at the embedding boundary so this isolates the request-admission cap.
+  listener.maxConnections = 32;
+  const requests: ClientRequest[] = [];
+  const responses: Array<Promise<number | undefined>> = [];
+  try {
+    for (let i = 0; i < 16; i++) {
+      const req = request(server.url, { method: 'POST', agent: false, headers: { Authorization: `Bearer ${server.token}` } });
+      requests.push(req);
+      responses.push(new Promise((resolve, reject) => {
+        req.once('error', reject);
+        req.once('response', res => { res.resume(); res.once('end', () => resolve(res.statusCode)); });
+      }));
+      req.write('{');
+    }
+    await allReceived;
+    const refused = await fetch(server.url, { method: 'POST', headers: { Authorization: `Bearer ${server.token}` }, body: '{}' });
+    expect(refused.status).toBe(503);
+    expect(await refused.text()).toBe('');
+    for (const req of requests) req.end();
+    expect(await Promise.all(responses)).toEqual(Array(16).fill(400));
+  } finally {
+    for (const req of requests) if (!req.writableEnded) req.end();
+    await Promise.allSettled(responses);
+    await server.close({});
+  }
+});
+
+it('closing during a pending bind drains the winning handle without publishing a capability', async () => {
+  let finishBind!: (handle: Awaited<ReturnType<typeof startMcpHttpToolServer>>) => void;
+  const bound = new Promise<Awaited<ReturnType<typeof startMcpHttpToolServer>>>(resolve => { finishBind = resolve; });
+  const start = vi.fn(() => bound);
+  const close = vi.fn(async () => {});
+  const delivered = vi.fn();
+  const runtime = createMcpHttpToolServerRuntime({ name: 'pending-bind', version: '1', tools: [], resolveBaseUrl: () => '' }, { start });
+  const stop = runtime.subscribe({ listener: delivered });
+  const first = runtime.capability({}), second = runtime.capability({});
+  const closing = runtime.close({});
+  expect(start).toHaveBeenCalledTimes(1);
+  finishBind({ url: 'http://127.0.0.1:49001/mcp', token: 'private', close });
+  try {
+    expect(await Promise.all([first, second])).toEqual([undefined, undefined]);
+    await closing;
+    stop();
+    runtime.subscribe({ listener: delivered })();
+    expect(await runtime.capability({})).toBeUndefined();
+    expect(close.mock.calls).toEqual([[{}]]);
+    expect(delivered).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledTimes(1);
+  } finally { await runtime.close({}); }
+});
+
+it('a bind failure after shutdown does not schedule listener repair', async () => {
+  vi.useFakeTimers();
+  let failBind!: (error: Error) => void;
+  const bound = new Promise<Awaited<ReturnType<typeof startMcpHttpToolServer>>>((_resolve, reject) => { failBind = reject; });
+  const start = vi.fn(() => bound);
+  const warn = vi.fn();
+  const runtime = createMcpHttpToolServerRuntime({ name: 'late-failure', version: '1', tools: [], resolveBaseUrl: () => '' }, { start, warn });
+  const pending = runtime.capability({});
+  const closing = runtime.close({});
+  failBind(new Error('private bind failure'));
+  try {
+    expect(await pending).toBeUndefined();
+    await closing;
+    expect(warn).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(start).toHaveBeenCalledTimes(1);
+  } finally { await runtime.close({}); vi.useRealTimers(); }
+});
+
+it('unsubscribe prevents queued delivery and suppresses retries of a cancelled failing delivery', async () => {
+  vi.useFakeTimers();
+  const close = vi.fn(async () => {});
+  const start = vi.fn(async () => ({ url: 'http://127.0.0.1:49001/mcp', token: 'private', close }));
+  const warn = vi.fn();
+  const runtime = createMcpHttpToolServerRuntime({ name: 'deliver', version: '1', tools: [], resolveBaseUrl: () => '' }, { start, warn });
+  try {
+    expect(await runtime.capability({})).toEqual({ url: 'http://127.0.0.1:49001/mcp', token: 'private' });
+    const queued = vi.fn();
+    runtime.subscribe({ listener: queued })();
+    let stop!: () => void;
+    const failing = vi.fn(async () => { stop(); throw new Error('subscriber closed'); });
+    stop = runtime.subscribe({ listener: failing });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(queued).not.toHaveBeenCalled();
+    expect(failing.mock.calls).toEqual([[{ url: 'http://127.0.0.1:49001/mcp', token: 'private' }]]);
+    expect(warn).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(start).toHaveBeenCalledTimes(1);
+  } finally { await runtime.close({}); vi.useRealTimers(); }
+});
+
+it('a native listener close error is propagated to the embedding', async () => {
+  let listener!: Server;
+  const server = await startMcpHttpToolServer({ name: 'close-error', version: '1', tools: [], resolveBaseUrl: () => '' }, {
+    createHttpServer: handler => { listener = createServer(handler); return listener; },
+  });
+  const error = Object.assign(new Error('native close failed'), { code: 'EIO' });
+  const close = vi.spyOn(listener, 'close').mockImplementationOnce(callback => { callback?.(error); return listener; });
+  try { await expect(server.close({})).rejects.toBe(error); }
+  finally {
+    close.mockRestore();
+    await new Promise<void>(resolve => listener.close(() => resolve()));
+  }
+});
+
+it('shutdown refuses a request accepted by the embedding but not yet dispatched', async () => {
+  let announce!: () => void;
+  const received = new Promise<void>(resolve => { announce = resolve; });
+  let deliver!: () => void;
+  const handler = vi.fn(() => 'must not run');
+  const server = await startMcpHttpToolServer({ name: 'late-request', version: '1', resolveBaseUrl: () => '',
+    tools: [{ name: 'read', description: 'Read', inputSchema: { type: 'object' }, handler }],
+  }, { createHttpServer: handle => createServer((req, res) => { deliver = () => handle(req, res); announce(); }) });
+  const response = fetch(server.url, { method: 'POST', headers: { Authorization: `Bearer ${server.token}` }, body: '{}' });
+  await received;
+  const closing = server.close({});
+  deliver();
+  try {
+    const refused = await response;
+    expect(refused.status).toBe(503);
+    expect(await refused.text()).toBe('');
+    expect(handler).not.toHaveBeenCalled();
+    await closing;
+  } finally { await server.close({}); }
+});
+
+it('listener repair coalesces repeated errors and respects an embedding that already restored listening', async () => {
+  let listener!: Server;
+  const warn = vi.fn();
+  const server = await startMcpHttpToolServer({ name: 'repair-guards', version: '1', tools: [], resolveBaseUrl: () => '' }, {
+    warn, createHttpServer: handle => { listener = createServer(handle); return listener; },
+  });
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  const listen = vi.spyOn(listener, 'listen');
+  try {
+    listener.emit('error', new Error('embedding reports an error while still listening'));
+    expect(warn.mock.calls).toEqual([]);
+    await new Promise<void>(resolve => listener.close(() => resolve()));
+    listener.emit('error', new Error('second report of the same listener failure'));
+    expect(warn.mock.calls).toEqual([['MCP HTTP listener unavailable; retrying automatically']]);
+    const listening = once(listener, 'listening');
+    listener.listen(Number(new URL(server.url).port), '127.0.0.1');
+    await listening;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(listen.mock.calls).toEqual([[Number(new URL(server.url).port), '127.0.0.1']]);
+    expect(listener.listening).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { listen.mockRestore(); await server.close({}); vi.useRealTimers(); }
+});
+
+it('a retained SDK connection failure is reported safely and does not prevent shutdown', async () => {
+  const failure = new Error('private daemon resolver failure');
+  const resolveBaseUrl = vi.fn(() => { throw failure; });
+  const warn = vi.fn();
+  let listener!: Server;
+  const server = await startMcpHttpToolServer({ name: 'session-failure', version: '1', tools: [], resolveBaseUrl }, {
+    sessionMode: true, warn, createHttpServer: handle => { listener = createServer(handle); return listener; },
+  });
+  try {
+    const response = await fetch(server.url, { method: 'POST', headers: { Authorization: `Bearer ${server.token}`,
+      'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: '{}' });
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe('');
+    expect(warn.mock.calls).toEqual([['MCP HTTP request failed']]);
+    expect(resolveBaseUrl.mock.calls).toEqual([[]]);
+    await server.close({});
+    expect(listener.listening).toBe(false);
+  } finally { await server.close({}); }
+});
+
+it('a body-read failure after headers were sent destroys the response instead of writing another status', async () => {
+  const warn = vi.fn();
+  let announceClose!: (destroyed: boolean) => void;
+  const closed = new Promise<boolean>(resolve => { announceClose = resolve; });
+  const server = await startMcpHttpToolServer({ name: 'partial-response', version: '1', tools: [], resolveBaseUrl: () => '' }, {
+    warn, createHttpServer: handle => createServer((req, res) => {
+      res.once('close', () => announceClose(res.destroyed));
+      const iterator = vi.spyOn(req, 'iterator').mockImplementationOnce(() => {
+        res.writeHead(202); res.flushHeaders();
+        throw new Error('private stream failure');
+      });
+      handle(req, res);
+      iterator.mockRestore();
+    }),
+  });
+  try {
+    const response = fetch(server.url, { method: 'POST', headers: { Authorization: `Bearer ${server.token}` }, body: '{}' });
+    await expect(response.then(reply => reply.text())).rejects.toBeInstanceOf(TypeError);
+    expect(await closed).toBe(true);
+    expect(warn.mock.calls).toEqual([['MCP HTTP request failed']]);
+  } finally { await server.close({}); }
+});
+
+it('startup refuses a listener that the embedding closed during its listening event', async () => {
+  let listener!: Server;
+  let closed!: Promise<void>;
+  const starting = startMcpHttpToolServer({ name: 'bind-close-race', version: '1', tools: [], resolveBaseUrl: () => '' }, {
+    createHttpServer: handle => {
+      listener = createServer(handle);
+      closed = new Promise<void>(resolve => listener.once('close', () => resolve()));
+      listener.once('listening', () => listener.close());
+      return listener;
+    },
+  });
+  await expect(starting).rejects.toThrow(new Error('MCP HTTP listener has no TCP address'));
+  await closed;
+  expect(listener.listening).toBe(false);
 });

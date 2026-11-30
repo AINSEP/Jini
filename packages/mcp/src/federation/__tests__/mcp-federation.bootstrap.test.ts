@@ -279,3 +279,21 @@ test('resolves the host preset registry with its environment and registers only 
   assert.deepEqual(result.sessions, [connected]);
   assert.equal(result.reports[0]?.isPreset, true);
 });
+
+test('a malformed hosted address uses the unknown public host without leaking the address', async () => {
+  const { attachFederatedMcpTools } = await import('../bootstrap.js');
+  const registry = fakeRegistry();
+  const sourceHosts: Array<string | undefined> = [];
+  const { buildFederatedMcpRegistrations } = await import('../registrations.js');
+  const result = await attachFederatedMcpTools({ registry,
+    deps: { messages: federationMessages, errorCode: 'EXTERNAL_MCP', permissionGate: async () => {} },
+    connect: async () => ({ ...fakeSession(), listTools: async () => [
+      { name: 'read', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
+    ] }),
+  }, { connections: [{ ...HTTP_CONNECTION, config: { ...CONFIG, allowedToolNames: ['read'] },
+    launch: { url: 'malformed-private-address', headers: {} } }],
+    buildRegistrations: params => { sourceHosts.push(params.config.sourceHost); return buildFederatedMcpRegistrations(params); },
+  });
+  assert.deepEqual(result.registeredToolIds, ['mcp__hosted-vendor__read']);
+  assert.deepEqual(sourceHosts, ['unknown']);
+});

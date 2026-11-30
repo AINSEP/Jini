@@ -131,3 +131,34 @@ it("does not call the consumer when cancellation arrives after the final input c
   expect(consume.mock.calls).toEqual([]);
   await expect(fs.stat(root)).rejects.toMatchObject({ code: "ENOENT" });
 });
+
+it("closes an opened playback file when cancellation arrives between chunks", async () => {
+  const { adapter, root, path, filesystem } = fixture();
+  await fs.mkdir(root);
+  await fs.writeFile(path, "abc");
+  const staged = await adapter.sealStagedFile({ root, path, maxBytes: 3 });
+  const opened = await fs.open(path, "r");
+  filesystem.open = async () => opened;
+  const controller = new AbortController();
+  const reason = new Error("playback stopped after first chunk");
+  const iterator = staged.openChunks({}, { signal: controller.signal })[Symbol.asyncIterator]();
+  try {
+    expect(await iterator.next()).toEqual({ done: false, value: Buffer.from("abc") });
+    controller.abort(reason);
+    await expect(iterator.next()).rejects.toBe(reason);
+    await expect(opened.stat()).rejects.toMatchObject({ code: "EBADF" });
+  } finally { await iterator.return?.(); await opened.close(); }
+});
+
+it("honours a supplied signal while sealing and returns the digest of the sealed bytes", async () => {
+  const { adapter, root, path } = fixture();
+  await fs.mkdir(root);
+  await fs.writeFile(path, "abc");
+  const controller = new AbortController();
+  const staged = await adapter.sealStagedFile({ root, path, maxBytes: 3 }, { signal: controller.signal });
+  expect({ length: staged.byteLength, type: staged.contentType, digest: staged.sha256 })
+    .toEqual({ length: 3, type: "video/mp4", digest: sha256OfAbc });
+  const reason = new Error("seal cancelled");
+  controller.abort(reason);
+  await expect(adapter.sealStagedFile({ root, path, maxBytes: 3 }, { signal: controller.signal })).rejects.toBe(reason);
+});

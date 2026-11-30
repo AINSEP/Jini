@@ -44,6 +44,19 @@ describe('opt-in delegated result metadata', () => {
 });
 
 describe('createExecuteDelegatedToolTool', () => {
+  it.each([
+    { factory: createExecuteDelegatedToolTool, requireReadOnly: false },
+    { factory: createExecuteReadonlyDelegatedToolTool, requireReadOnly: true },
+  ])('routes an omitted local input as an empty object (read-only: $requireReadOnly)', async ({ factory, requireReadOnly }) => {
+    const localResult = { content: [{ type: 'text' as const, text: 'local catalog' }] };
+    const callLocalTool = vi.fn<NonNullable<McpToolContext['callLocalTool']>>().mockResolvedValue(localResult);
+    const generateToolUseId = vi.fn(() => 'unused-id');
+    const tool = factory({ runId: 'run-local' }, { generateToolUseId });
+    expect(await tool.handler({ args: { toolId: 'search_tools' }, ctx: { ...ctx, callLocalTool } })).toEqual(localResult);
+    expect(callLocalTool).toHaveBeenCalledExactlyOnceWith({ name: 'search_tools', input: {}, requireReadOnly }, {});
+    expect(generateToolUseId).not.toHaveBeenCalled();
+    expect(postDaemonJson).not.toHaveBeenCalled();
+  });
   it('tells every gateway and concrete tool to wait for a result that says the action started', () => {
     const tools = [
       createExecuteDelegatedToolTool({ runId: 'run-1' }),

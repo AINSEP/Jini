@@ -8,8 +8,102 @@ import { bindExternalMcp, useExternalMcp } from "../hooks/use-external-mcp.hooks
 
 import { useExternalMcpDriftCopy, useSavedAllowedToolNamesById } from "../ExternalMcpSettingsPanel.hooks.js";
 import { bindExternalMcpSettingsPanel, ExternalMcpSettingsPanel, type ExternalMcpSettingsPanelProps } from "../ExternalMcpSettingsPanel.js";
+import { ExternalMcpAddFormSection, ExternalMcpRemoveConfirmSection } from '../ExternalMcpPanelSections.js';
 
 afterEach(cleanup);
+
+test('connection card controls route refresh, removal, test and update to their own saved source', () => {
+  const { collaborators, dependencies, list } = panelFixture();
+  collaborators.kit.SourceConfigItemCard = ({ source, onRefresh, onRemove, onTest, onUpdate, testResult }) => (
+    <section aria-label={source.id}><p role="status">{testResult?.message ?? 'No test result'}</p>
+      <button onClick={onRefresh}>Refresh source</button><button onClick={onRemove}>Remove source</button>
+      <button onClick={onTest}>Test source</button><button onClick={() => onUpdate({ label: 'Renamed' })}>Rename source</button></section>
+  );
+  collaborators.kit.ExternalMcpRemoveConfirmDialog = ({ onConfirm }) => <button onClick={onConfirm}>Confirm removal</button>;
+  list.testResults.saved = { ok: false, message: 'Saved connection refused.' };
+  const props = { ...collaborators, dependencies };
+  const view = render(<ExternalMcpSettingsPanel {...props} />);
+  const card = within(screen.getByRole('region', { name: 'saved' }));
+  expect(card.getByRole('status').textContent).toBe('Saved connection refused.');
+  fireEvent.click(card.getByRole('button', { name: 'Refresh source' }));
+  fireEvent.click(card.getByRole('button', { name: 'Test source' }));
+  fireEvent.click(card.getByRole('button', { name: 'Rename source' }));
+  fireEvent.click(card.getByRole('button', { name: 'Remove source' }));
+  expect(list.remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm removal' }));
+  expect(list.refresh.mock.calls).toEqual([['saved']]);
+  expect(list.test.mock.calls).toEqual([['saved']]);
+  expect(list.update.mock.calls).toEqual([['saved', { label: 'Renamed' }]]);
+  expect(list.remove.mock.calls).toEqual([['saved']]);
+  delete list.testResults.saved;
+  view.rerender(<ExternalMcpSettingsPanel {...props} />);
+  expect(card.getByRole('status').textContent).toBe('No test result');
+});
+
+test('the tools dialog defaults a legacy source to enabled and saves only its selected fields', () => {
+  const { collaborators, dependencies, source, list } = panelFixture();
+  const { enabled: _enabled, ...legacy } = source;
+  list.sources = [legacy];
+  const fields = { allowedToolNames: 'read', writeAllowedToolNames: '' };
+  collaborators.kit.ExternalMcpToolsModal = ({ name, connectionEnabled, onSave }) => (
+    <div role="dialog" aria-label={name}><p>{connectionEnabled ? 'Enabled source' : 'Disabled source'}</p>
+      <button onClick={() => onSave(fields)}>Save permissions</button></div>
+  );
+  const props = { ...collaborators, dependencies };
+  const view = render(<ExternalMcpSettingsPanel {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open tool permissions for Saved server — 2 enabled' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Saved server' }));
+  expect(dialog.getByText('Enabled source').textContent).toBe('Enabled source');
+  fireEvent.click(dialog.getByRole('button', { name: 'Save permissions' }));
+  expect(list.update.mock.calls).toEqual([['saved', { fields }]]);
+  list.sources = [{ ...source, enabled: false }];
+  view.rerender(<ExternalMcpSettingsPanel {...props} />);
+  expect(dialog.getByText('Disabled source').textContent).toBe('Disabled source');
+});
+
+test('a device-code row preserves a non-URL verification label and cancellation callback', () => {
+  const { collaborators, dependencies } = panelFixture();
+  const cancel = vi.fn();
+  collaborators.hooks.useConnect = () => ({ state: { phase: 'device', userCode: 'CODE-1234', verificationUri: 'device login page' },
+    connect: vi.fn(async () => {}), cancel });
+  render(<ExternalMcpSettingsPanel {...collaborators} dependencies={dependencies} />);
+  const status = within(screen.getByRole('status'));
+  expect(status.getByRole('link', { name: 'device login page' }).getAttribute('href')).toBe('device login page');
+  expect(status.getByText('CODE-1234').textContent).toBe('CODE-1234');
+  fireEvent.click(status.getByRole('button', { name: 'Cancel' }));
+  expect(cancel.mock.calls).toEqual([[]]);
+});
+
+test('a clean untested add form omits stale error and probe feedback', () => {
+  const { collaborators } = panelFixture();
+  const form = { values: {}, validation: { ok: true, issues: [] }, submitAttempted: false, submitting: false,
+    submitError: null, setField: vi.fn(), submit: vi.fn(async () => {}), reset: vi.fn() };
+  collaborators.kit.SourceConfigAddForm = ({ submitError, testResult, onSubmit }) => (
+    <section aria-label="New source"><p>{submitError ?? 'No save error'}</p><p>{testResult?.message ?? 'Not tested'}</p>
+      <button onClick={onSubmit}>Save new source</button></section>
+  );
+  render(<ExternalMcpAddFormSection kit={collaborators.kit} deps={collaborators.deps} t={key => key}
+    open fieldSpecs={[]} addForm={form} canTest testing={false} testResult={undefined} onTest={vi.fn()} onCancel={vi.fn()} />);
+  const region = within(screen.getByRole('region', { name: 'New source' }));
+  expect(region.getByText('No save error').textContent).toBe('No save error');
+  expect(region.getByText('Not tested').textContent).toBe('Not tested');
+  fireEvent.click(region.getByRole('button', { name: 'Save new source' }));
+  expect(form.submit).toHaveBeenCalledExactlyOnceWith();
+});
+
+test('a removal dialog disappears when its selected source is no longer in the roster', () => {
+  const { collaborators, source } = panelFixture();
+  const onConfirm = vi.fn();
+  collaborators.kit.ExternalMcpRemoveConfirmDialog = ({ name, onConfirm }) => <div role="dialog" aria-label={name}>
+    <button onClick={onConfirm}>Remove selected</button></div>;
+  const props = { ...collaborators, confirmRemoveId: 'saved', sources: [source], cardHandles: ['mcp-saved'],
+    t: (key: string) => key, tDrift: (key: string) => key, onConfirm, onCancel: vi.fn() };
+  const view = render(<ExternalMcpRemoveConfirmSection {...props} />);
+  expect(screen.getByRole('dialog', { name: 'Saved server' }).textContent).toBe('Remove selected');
+  view.rerender(<ExternalMcpRemoveConfirmSection {...props} sources={[]} />);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(onConfirm).not.toHaveBeenCalled();
+});
 
 const server: AdminExternalMcpServer = {
   serverId: "saved", version: 7, label: "Saved", transport: "stdio", authMode: "none", enabled: true, command: "server", url: null, args: [],

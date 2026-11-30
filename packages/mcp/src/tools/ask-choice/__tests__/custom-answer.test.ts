@@ -25,6 +25,17 @@ const multi: SurfaceField = { kind: 'multi-enum', name: 'selections', label: 'Pi
 const multiQuestion = { multiSelect: { options: [{ value: 'x', label: 'X' }, { value: 'y', label: 'Y' }] } } as unknown as AskChoiceQuestion;
 
 describe('addCustomAnswerFields', () => {
+  it('preserves non-choice fields while enhancing a mixed card without mutating its input', () => {
+    const note: SurfaceField = { kind: 'string', name: 'note', label: 'Context', required: false };
+    const fields = addCustomAnswerFields({ fields: [note, single], copy });
+    expect(fields).toEqual([note,
+      { ...single, options: [{ value: 'a', label: 'A' }, { value: CUSTOM_CHOICE_VALUE, label: 'Other' }] },
+      { kind: 'string', name: CUSTOM_ANSWER_PARAM, label: 'Your answer', placeholder: 'Type it', required: false,
+        requiredWhen: { field: 'choice', in: [CUSTOM_CHOICE_VALUE] } },
+    ]);
+    expect(fields[0]).toBe(note);
+    expect(single).toEqual({ kind: 'enum', name: 'choice', label: 'Pick', options: [{ value: 'a', label: 'A' }], required: true });
+  });
   it('adds the injected option to every choice field and one text box, required only when the radio picks it', () => {
     const fields = addCustomAnswerFields({ fields: [single, multi], copy });
     expect(fields).toHaveLength(3);

@@ -8,6 +8,23 @@ import { createMailProviderRegistry } from "../provider.js";
 import { createResolvedMailer } from "../resolve-mailer.js";
 import { ACCEPTED, BATCH, deferred, domainProvider, fixture, LABEL, SEND, WS } from "./resolver-fixtures.js";
 
+test("credentials without a vault revision stay cached until their saved timestamp changes", async () => {
+  const host = fixture();
+  const row = host.rows.get(LABEL)!;
+  const { vaultRevision: _revision, ...legacyFact } = row.fact;
+  row.fact = legacyFact;
+  const resolved = host.create();
+  await resolved.ready;
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(host.keys, ["key-one"]);
+  row.fact = { ...row.fact, updatedAt: "2026-10-23T00:00:00.000Z" };
+  row.credential = { ...row.credential, token: "key-two" };
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(host.keys, ["key-one", "key-two"]);
+  assert.deepEqual(host.sends, ["key-one", "key-one", "key-two"]);
+});
+
 test("first boot with saved keys stays unconfigured, persists null lanes and never constructs a delivery provider", async () => {
   const host = fixture({ setting: null });
   const resolved = host.create();

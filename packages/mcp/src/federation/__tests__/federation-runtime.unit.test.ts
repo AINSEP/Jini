@@ -140,3 +140,18 @@ test("installed-tool changes notify on reload even if federation did not admit a
   await runtime.reload();
   expect(onAdmitted).toHaveBeenCalledTimes(1);
 });
+
+test("connect failure readers follow boot, failed reload, and successful recovery", async () => {
+  const initial = [{ connectionId: 'roster-a', reason: 'initial refusal' }, { connectionId: 'other', reason: 'retained refusal' }];
+  const { required, reloadResults } = setup({ boot: async () => ({ ...empty, connectFailures: initial }) });
+  const runtime = createFederationRuntime(required);
+  expect(runtime.connectFailures()).toEqual([]);
+  await runtime.start();
+  expect(runtime.connectFailures()).toEqual(initial);
+  reloadResults.push({ newlyAdmittedConnectionIds: [], reports: [], connectFailures: [{ connectionId: 'roster-a', reason: 'new refusal' }] });
+  await runtime.reload();
+  expect(runtime.connectFailures()).toEqual([{ connectionId: 'other', reason: 'retained refusal' }, { connectionId: 'roster-a', reason: 'new refusal' }]);
+  reloadResults.push({ newlyAdmittedConnectionIds: ['roster-a'], reports: [], connectFailures: [] });
+  await runtime.reload();
+  expect(runtime.connectFailures()).toEqual([{ connectionId: 'other', reason: 'retained refusal' }]);
+});

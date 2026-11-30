@@ -73,3 +73,28 @@ it("a resolved restart refusal preserves its reason and falls back to copy for a
   expect(result.current.restartAccepted).toBe(false);
   expect(explicit.getAdmissions).toHaveBeenCalledTimes(1);
 });
+
+it('a rejected restart exposes the transport error without starting an admissions watch', async () => {
+  const failure = new Error('restart transport unavailable');
+  const getAdmissions = vi.fn(async () => ({ connections: [] }));
+  const restartAssistantDaemon = vi.fn(async () => { throw failure; });
+  const describeApiError = vi.fn(({ fallback }: { e: unknown; fallback: string }) => `safe: ${fallback}`);
+  const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider>{children}</FetchQueryProvider>;
+  const { result, unmount } = renderHook(() => useExternalMcpAdmissions({
+    port: { getAdmissions, me: async () => ({ effectivePermissions: ['system.write'] }), restartAssistantDaemon },
+    savedAllowedToolNamesById: {}, t: key => key, useFetchQuery, useFetchMutation, hasPermission,
+    describeAdmissionDrift, admissionRestartHelps, driftCopy: EXTERNAL_MCP_DRIFT_COPY, describeApiError,
+    isApiError: (error): error is AdminHttpError => error === failure,
+    apiUnreachableCode: 'UNREACHABLE', requestTimeoutCode: 'TIMEOUT', setTimeout, clearTimeout, reportRestartFailure: vi.fn(),
+  }), { wrapper });
+  try {
+    await act(async () => {});
+    expect(result.current.restartError).toBeNull();
+    await act(async () => { result.current.restart(); });
+    expect(result.current.restartError).toBe('safe: Could not restart the assistant.');
+    expect(result.current.restartAccepted).toBe(false);
+    expect(restartAssistantDaemon.mock.calls).toEqual([[]]);
+    expect(describeApiError).toHaveBeenLastCalledWith({ e: failure, fallback: 'Could not restart the assistant.' });
+    expect(getAdmissions.mock.calls).toEqual([[]]);
+  } finally { unmount(); }
+});

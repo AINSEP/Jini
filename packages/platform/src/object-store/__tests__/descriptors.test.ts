@@ -4,6 +4,15 @@ import { parseObjectStoresFile } from '../index.js';
 const file = (providers: unknown) => JSON.stringify({ schemaVersion: 1, providers });
 const env = { selector: 's3', settings: { bucket: 'S3_BUCKET' }, credentialFields: { accessKeyId: 'S3_KEY' }, secret: 'S3_SECRET', required: ['S3_BUCKET'] };
 
+it.each(['null', '[]', '42', '"manifest"', '{}', '{"schemaVersion":2,"providers":[]}'])('refuses a non-v1 object manifest: %s', raw => {
+  expect(parseObjectStoresFile({ raw })).toEqual({ ok: false, reason: 'schemaVersion must be 1' });
+});
+
+it.each([null, [], 's3', 42, true])('refuses non-object environment declarations: %j', invalidEnv => {
+  expect(parseObjectStoresFile({ raw: file([{ id: 'blob', module: 'blob.mjs', env: invalidEnv }]) }))
+    .toEqual({ ok: false, reason: 'providers[0].env must declare a selector, env maps, secret and ordered required variables' });
+});
+
 describe('parseObjectStoresFile', () => {
   it('keeps id, module, label and env, dropping unknown keys', () => {
     expect(parseObjectStoresFile({ raw: file([{ id: 'blob', module: 'blob.mjs', label: 'Blob', env, extra: true }]) }))

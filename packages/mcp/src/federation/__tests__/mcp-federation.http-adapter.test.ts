@@ -216,6 +216,19 @@ test("C30: an SSE notification before the matching response does not hide the to
   });
 });
 
+test('SSE ignores null and same-id envelopes without a result before accepting the matching response', async () => {
+  const exchange = new ScriptedMcpHttpExchange({ respond: ({ request }) => {
+    if (request.message?.method !== 'tools/list') return politeServer()(request);
+    const id = request.message.id;
+    const frames = [null, { jsonrpc: '2.0', id }, { jsonrpc: '2.0', id: 9876, result: { tools: [] } },
+      { jsonrpc: '2.0', id, result: { tools: ONE_TOOL } }];
+    return { contentType: 'text/event-stream', body: frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('') };
+  } });
+  const session = await connect(exchange);
+  try { assert.deepEqual((await session.listTools()).map(tool => tool.name), ['generate_image']); }
+  finally { await session.close({}); }
+});
+
 test("an SSE payload split across several data: lines is rejoined before parsing", async () => {
   const exchange = new ScriptedMcpHttpExchange({
     respond: ({ request }) => {

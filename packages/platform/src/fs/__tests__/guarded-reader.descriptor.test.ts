@@ -193,3 +193,23 @@ it('preserves the exact-mode refusal when closing the checked descriptor also fa
   expect(f.close.mock.calls).toEqual([[71]]);
   expect(f.read.mock.calls).toEqual([]);
 });
+
+it('refuses binary streaming without descriptor validation before opening or consuming', async () => {
+  const f = fixture();
+  const reader = createGuardedFileReader({ rootPath: '/virtual', filesystem: f.fs, limits,
+    denyRules: { segments: new Set(), filenamePatterns: [] } });
+  const consume = vi.fn(async () => 'unexpected content');
+  await expect(reader.withGuardedBinaryStream({ relativePath: 'file', maxBytes: 32, consume }))
+    .rejects.toThrow(new TypeError('withGuardedBinaryStream requires descriptorRead'));
+  expect(f.fs.openSync).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
+});
+
+it.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('refuses unsafe streaming byte cap %s before opening', async maxBytes => {
+  const f = fixture();
+  const consume = vi.fn(async () => 'unexpected content');
+  await expect(f.make().withGuardedBinaryStream({ relativePath: 'file', maxBytes, consume }))
+    .rejects.toThrow(new FsFilePathError({ message: 'maxBytes must be a positive safe integer' }));
+  expect(f.fs.openSync).not.toHaveBeenCalled();
+  expect(consume).not.toHaveBeenCalled();
+});
