@@ -305,6 +305,9 @@
       "site/repo.memory": [
         "./dist/site/repo.memory.d.ts"
       ],
+      "site/tool-registrations": [
+        "./dist/site/tool-registrations.d.ts"
+      ],
       "transfer/confirmation-ui": [
         "./dist/transfer/confirmation-ui.d.ts"
       ],
