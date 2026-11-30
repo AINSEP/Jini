@@ -8,6 +8,24 @@ contracts and has no user-management dependency. Generic tool wiring is exported
 See [API integration](API-INTEGRATION.md) for current signatures and migration examples, and
 [integration-report.md](integration-report.md) for pending protected work and deferred verification.
 
+## Forms transport refusals
+
+`@jini-ai/cms/forms/express` exports `sendFormTransportFailure({ req, res, failure, deps }, options)`.
+Use it from a host parser's refusal path, then stop middleware dispatch. Classify known decoding
+failures as `malformed`, and body/file/parameter limits as `too-large`; unexpected exceptions retain
+the host's error handling. `deps` needs only the existing result codec and target-refusal policy.
+Native HTML submissions get the shared safe 303 result redirect; API callers get 400/413 JSON with
+`FORMS_TRANSPORT_MALFORMED` / `FORMS_TRANSPORT_TOO_LARGE`. Responses use `Cache-Control: no-store`.
+The entry point never reads the body, submits, or flashes partial answers.
+
+`@jini-ai/cms/forms/result-query` round-trips these two result kinds. The HTML result renderer
+accepts `feedback.transportFailure({ html, formHtml, failure })`, returning plain text that Jini
+escapes. Hosts select the matched form's language before the document language and obtain copy
+from `formTransportFailureCopy({ locale })`, exported through the existing
+`@jini-ai/cms/public-http/http/site/form-validation-i18n` entry. Without the callback, the renderer
+uses actionable English copy. API copy can be supplied as `options.copy` using the same localized
+copy object. Failed decoding cannot safely recover answers or files; the copy does not promise it.
+
 ## Forms email sender
 
 `@jini-ai/cms/forms/email-sender`: `createFormsEmailSender({ deps })`, `FormsEmailSenderDeps`, `FormEmailAction`, `FormEmailActionInput`.
