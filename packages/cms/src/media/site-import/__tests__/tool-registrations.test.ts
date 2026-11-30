@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
+import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { createHash } from "node:crypto";
 import * as filesystem from "node:fs/promises";
@@ -50,6 +50,54 @@ function fixture() {
 }
 
 describe("media import execution", () => {
+  describe.each([
+    { toolId: "media_import_from_url", input: { url: "https://request.example/image" }, sourceUrl: "https://cdn.example/final.png",
+      provenance: { kind: "url" as const, url: "https://cdn.example/final.png" } },
+    { toolId: "media_import_local_file", input: { root: "site", path: "image.png" }, sourceUrl: "",
+      provenance: { kind: "upload" as const, path: "image.png" } },
+  ])("$toolId metadata", ({ toolId, input, sourceUrl, provenance }) => {
+    it.each([
+      { state: "absent", description: undefined, expected: {} },
+      { state: "cleared", description: "", expected: { description: "" } },
+      { state: "written", description: "A path through a garden.", expected: { description: "A path through a garden." } },
+    ])("returns the stored $state description and source without deriving creator identity", async ({ description, expected }) => {
+      const { deps, ctx, handler } = fixture();
+      const stored: MediaRecord = { ...media, description, createdBy: "authenticated-creator", credit: "Editorial credit",
+        source: { sha256: "hash", provenance } };
+      deps.storage.upload.mockResolvedValue({ media: stored });
+      // Returning stored text rather than echoing input also protects normalized or retained descriptions.
+      const result = await handler(toolId)(ctx({ ...input, description: "Requested text" }));
+      expect(result).toStrictEqual({ media: {
+        id: "asset", createdBy: "authenticated-creator", slug: "picture", title: "Picture", alt: "", caption: "",
+        credit: "Editorial credit", sha256: "hash", status: "active", version: 1,
+        publicUrl: "https://public.example/picture", sourceUrl, source: provenance, ...expected,
+      } });
+      expect(JSON.parse(JSON.stringify(result))).toStrictEqual(result);
+      expect(stored.description).toBe(description);
+    });
+  });
+
+  it("keeps an explicit description clear and the recorded source in the import-preview JSON", async () => {
+    const { deps, ctx } = fixture();
+    const provenance = { kind: "url" as const, url: "https://stored.example/original.png" };
+    deps.storage.upload.mockResolvedValue({ media: { ...media, description: "", source: { sha256: "hash", provenance } } });
+    const imageCodec: ImageCodecPort = {
+      inspect: async () => { throw new Error("preview must only encode"); },
+      encode: async () => ({ bytes: Uint8Array.from([7, 8, 9]), width: 64, height: 32 }),
+      encodeTiles: async () => { throw new Error("preview must not tile"); },
+    };
+    const registration = buildMediaImportRegistrations({ deps: { ...deps, imageCodec }, catalog })
+      .find(({ descriptor }) => descriptor.id === "media_import_from_url")!;
+    const result = await registration.handler(ctx({ url: "https://request.example/image" })) as {
+      content: [{ type: string; text: string }, { type: string; mimeType: string; data: string }];
+    };
+    expect(result.content[0].type).toBe("text");
+    expect(JSON.parse(result.content[0].text)).toMatchObject({
+      media: { description: "", source: provenance, sourceUrl: "https://cdn.example/final.png" },
+    });
+    expect(result.content[1]).toEqual({ type: "image", mimeType: "image/webp", data: "BwgJ", title: "Picture", href: "https://public.example/picture" });
+  });
+
   it("permission denial touches neither source nor storage", async () => {
     const { deps, ctx, handler } = fixture();
     deps.authorize.mockResolvedValue({ allowed: false, reason: "denied" });

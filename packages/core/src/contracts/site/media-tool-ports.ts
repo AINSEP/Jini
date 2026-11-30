@@ -28,6 +28,10 @@ export interface ImportedMediaView {
   alt: string;
   caption: string;
   credit: string;
+  /** Stored description: absent means never described; an empty string is an explicit clear. */
+  description?: string | undefined;
+  /** Recorded origin, independent of the authenticated creator and editable credit. */
+  source?: MediaProvenance | undefined;
   sha256: string;
   status: string;
   version: number;

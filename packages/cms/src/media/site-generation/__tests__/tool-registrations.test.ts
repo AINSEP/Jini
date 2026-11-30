@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
-import type { MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
+import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 import { buildMediaGenerationRegistrations, type MediaGenerationToolDeps } from "../tool-registrations.js";
 
 const bytes = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -33,6 +33,62 @@ function fixture() {
 }
 
 describe("media generation execution", () => {
+  it.each([
+    { state: "absent", description: undefined, expected: {} },
+    { state: "cleared", description: "", expected: { description: "" } },
+    { state: "written", description: "A red boat on a lake.", expected: { description: "A red boat on a lake." } },
+  ])("returns the stored $state description and provenance separately from actor and editorial text", async ({ description, expected }) => {
+    const { deps, registration, ctx } = fixture();
+    const stored: MediaRecord = {
+      ...media, description, createdBy: "authenticated-creator", alt: "Boat", caption: "Summer", credit: "Editorial credit",
+      source: { sha256: "hash", provenance: { kind: "generated", model: "stored-model", provider: "stored-provider" } },
+    };
+    deps.storage.upload.mockResolvedValue({ media: stored });
+    // Storage owns normalization and provenance; request text and the current dispatch are not the saved record.
+    const result = await registration.handler(ctx({ prompt: "Draw a scene", model: "plugin-first", description: "Requested text" }));
+    expect(result).toStrictEqual({ model: "plugin-first", provider: "actual-provider", media: {
+      id: "asset", createdBy: "authenticated-creator", slug: "picture", title: "Picture", alt: "Boat", caption: "Summer",
+      credit: "Editorial credit", sha256: "hash", status: "active", version: 1,
+      publicUrl: "https://public.example/picture", placeholder: false, ...expected,
+      source: { kind: "generated", model: "stored-model", provider: "stored-provider" },
+    } });
+    expect(JSON.parse(JSON.stringify(result))).toStrictEqual(result);
+    expect(stored.description).toBe(description);
+  });
+
+  it.each([
+    { state: "legacy", provenance: undefined, expected: {} },
+    { state: "placeholder", provenance: { kind: "generated" as const }, expected: { source: { kind: "generated" } } },
+  ])("does not invent recorded model or provider provenance for a $state record", async ({ provenance, expected }) => {
+    const { deps, registration, ctx } = fixture();
+    deps.storage.upload.mockResolvedValue({ media: { ...media, source: { sha256: "hash", provenance } } });
+    deps.providers.generateImage.mockResolvedValue({ bytes, providerId: "stub-provider", usedStubFallback: true });
+    expect(await registration.handler(ctx({ prompt: "Draw a scene", model: "plugin-first", allowStubFallback: true }))).toStrictEqual({
+      model: "plugin-first", provider: "stub-provider", media: {
+        id: "asset", createdBy: null, slug: "picture", title: "Picture", alt: "", caption: "", credit: "",
+        sha256: "hash", status: "active", version: 1, publicUrl: "https://public.example/picture", placeholder: true, ...expected,
+      },
+    });
+  });
+
+  it("keeps an explicit description clear and recorded provenance in the image-preview JSON", async () => {
+    const { deps, catalogInput, ctx } = fixture();
+    const provenance = { kind: "generated" as const, model: "stored-model", provider: "stored-provider" };
+    deps.storage.upload.mockResolvedValue({ media: { ...media, description: "", source: { sha256: "hash", provenance } } });
+    const imageCodec: ImageCodecPort = {
+      inspect: async () => { throw new Error("preview must only encode"); },
+      encode: async () => ({ bytes: Uint8Array.from([7, 8, 9]), width: 64, height: 32 }),
+      encodeTiles: async () => { throw new Error("preview must not tile"); },
+    };
+    const [registration] = buildMediaGenerationRegistrations({ deps: { ...deps, imageCodec }, catalogInput });
+    const result = await registration!.handler(ctx({ prompt: "Draw a scene", model: "plugin-first" })) as {
+      content: [{ type: string; text: string }, { type: string; mimeType: string; data: string }];
+    };
+    expect(result.content[0].type).toBe("text");
+    expect(JSON.parse(result.content[0].text)).toMatchObject({ media: { description: "", source: provenance } });
+    expect(result.content[1]).toEqual({ type: "image", mimeType: "image/webp", data: "BwgJ", title: "Picture", href: "https://public.example/picture" });
+  });
+
   it("saved credential errors never reach env or dispatch", async () => {
     for (const input of [{ prompt: "Picture", model: "plugin-first" }, { prompt: "Picture" }]) {
       const { deps, registration, ctx } = fixture();

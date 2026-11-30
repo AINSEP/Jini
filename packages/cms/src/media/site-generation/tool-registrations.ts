@@ -204,7 +204,7 @@ async function storeGeneratedImage(
  *  lookup, and use `publicUrl` to embed the image immediately. Declared locally rather than imported:
  *  `Jini packages/cms/src/media/tool-registrations.ts`'s own equivalent view type is not part of that
  *  package's public surface (an internal projection, not a contract this domain depends on). */
-interface GeneratedMediaView {
+export interface GeneratedMediaView {
   id: string;
   createdBy: string | null;
   /** The asset's short lookup name (2026-09-16) — a page marker can reference this instead of the
@@ -214,6 +214,10 @@ interface GeneratedMediaView {
   alt: string;
   caption: string;
   credit: string;
+  /** Stored description: absent means never described; an empty string is an explicit clear. */
+  description?: string | undefined;
+  /** Recorded origin, independent of the authenticated creator and editable credit. */
+  source?: MediaProvenance | undefined;
   sha256: string;
   status: string;
   version: number;
@@ -236,6 +240,9 @@ function toGeneratedMediaView(required: { media: MediaRecord; publicUrl: string 
     alt: media.alt,
     caption: media.caption,
     credit: media.credit,
+    // Preserve explicit clears and legacy absence; dispatch details are not stored provenance.
+    ...(media.description === undefined ? {} : { description: media.description }),
+    ...(media.source.provenance === undefined ? {} : { source: media.source.provenance }),
     sha256: media.source.sha256,
     status: media.status,
     version: media.version,

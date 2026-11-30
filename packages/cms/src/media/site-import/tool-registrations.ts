@@ -133,6 +133,9 @@ async function formatImportedMedia({ storage, media, workspaceId, contentType, b
       id: media.id, slug: media.slug, title: media.title, alt: media.alt, caption: media.caption,
       createdBy: media.createdBy ?? null,
       credit: media.credit, sha256: media.source.sha256, status: media.status, version: media.version,
+      // Use saved metadata, preserving a deliberate clear and the absence of legacy provenance.
+      ...(media.description === undefined ? {} : { description: media.description }),
+      ...(media.source.provenance === undefined ? {} : { source: media.source.provenance }),
       publicUrl: urls.get(media.id) ?? null, sourceUrl,
     },
   };

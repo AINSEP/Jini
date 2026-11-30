@@ -25,7 +25,7 @@ async function fixture(bytes: Uint8Array = png) {
   const workspaceId = 'west';
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const asset: MediaRecord = {
-    id: 'photo', workspaceId, slug: 'garden', title: 'Garden photo', alt: 'A path', caption: 'June', credit: '',
+    id: 'photo', workspaceId, createdBy: 'owner', slug: 'garden', title: 'Garden photo', alt: 'A path', caption: 'June', credit: '',
     source: { sha256, contentType: 'image/png' }, status: 'active', version: 5, createdAt: '2026-11-12', updatedAt: '2026-11-12',
     width: null, height: null, cssClass: null, htmlAttributes: null,
   };
@@ -52,7 +52,7 @@ async function fixture(bytes: Uint8Array = png) {
 test('returns the oriented bounded WebP and read-only metadata through the registered tool', async () => {
   const f = await fixture();
   expect(await f.read()).toEqual({ content: [
-    { type: 'text', text: JSON.stringify({ id: 'photo', slug: 'garden', title: 'Garden photo', alt: 'A path', caption: 'June', status: 'active',
+    { type: 'text', text: JSON.stringify({ id: 'photo', slug: 'garden', title: 'Garden photo', alt: 'A path', caption: 'June', version: 5, status: 'active',
       original: { contentType: 'image/png', width: 1200, height: 2400 },
       returned: { mimeType: 'image/webp', width: 784, height: 1568, downscaled: true },
     }) },
@@ -63,6 +63,30 @@ test('returns the oriented bounded WebP and read-only metadata through the regis
     resize: { width: 1568, height: 1568, fit: 'inside', withoutEnlargement: true } }]]);
   expect(f.authorize.mock.calls).toEqual([[{ principalId: 'editor', permission: 'media.read', workspaceId: 'west', entityType: 'media' }]]);
   expect(await f.mediaRepo.findById({ workspaceId: 'west', id: 'photo' })).toEqual(f.asset);
+});
+
+test.each([
+  { state: 'absent', description: undefined, expected: {} },
+  { state: 'cleared', description: '', expected: { description: '' } },
+  { state: 'human-written', description: 'A winding path through roses.', expected: { description: 'A winding path through roses.' } },
+])('returns the current version and $state description without writing metadata', async ({ description, expected }) => {
+  const f = await fixture();
+  const stored: MediaRecord = { ...f.asset, description, version: 12, credit: 'Editorial credit',
+    source: { ...f.asset.source, provenance: { kind: 'generated', model: 'recorded-model', provider: 'recorded-provider' } } };
+  await f.mediaRepo.save(stored);
+  const before = structuredClone(stored);
+  const save = vi.spyOn(f.mediaRepo, 'save');
+  const saveIfVersion = vi.spyOn(f.mediaRepo, 'saveIfVersion');
+  const result = await f.read() as { content: [{ type: string; text: string }, { type: string; mimeType: string; data: string }] };
+  expect(JSON.parse(result.content[0].text)).toEqual({
+    id: 'photo', slug: 'garden', title: 'Garden photo', alt: 'A path', caption: 'June', version: 12, status: 'active', ...expected,
+    original: { contentType: 'image/png', width: 1200, height: 2400 },
+    returned: { mimeType: 'image/webp', width: 784, height: 1568, downscaled: true },
+  });
+  expect(result.content[1]).toEqual({ type: 'image', mimeType: 'image/webp', data: 'BwgJ' });
+  expect(save).not.toHaveBeenCalled();
+  expect(saveIfVersion).not.toHaveBeenCalled();
+  expect(await f.mediaRepo.findById({ workspaceId: 'west', id: 'photo' })).toEqual(before);
 });
 
 test('missing or non-raster media never reach the codec, and a decode fault becomes a caller refusal', async () => {
