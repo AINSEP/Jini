@@ -49,3 +49,44 @@ test("keeps an empty selection distinct from all forms and accepts the maximum e
   ];
   assert.deepEqual(parseFormDeliveryBindings({ value: inputs }), inputs);
 });
+
+
+test.each([
+  ["scalar list", {}, "must be a JSON list of bindings."],
+  ["oversize list", Array.from({ length: 101 }, (_, i) => ({ ...targetBinding, bindingId: `b-${i}` })), "has 101 bindings; at most 100 are allowed. Remove some, then save again."],
+  ["non-object binding", [null], "binding 1 must be an object."],
+  ["unknown field", [{ ...targetBinding, extra: 1 }], 'binding 1 has unknown field "extra"; allowed fields are bindingId, adapterId, connectionRef, enabled, formIds, config.'],
+  ["nonboolean enabled", [{ ...targetBinding, enabled: 1 }], "binding 1: enabled must be true or false."],
+  ["non-object config", [{ ...targetBinding, config: [] }], "binding 1: config must be an object (use {} when the destination needs none)."],
+  ["duplicate binding", [targetBinding, targetBinding], 'binding 2 repeats bindingId "orders"; give every binding its own id.'],
+] as const)("rejects %s without silently cleaning the setting", (_label, value, detail) => {
+  assert.throws(() => parseFormDeliveryBindings({ value }),
+    (error: unknown) => error instanceof ValueValidationFailedError &&
+      error.message === `Form delivery bindings (core.forms.deliveryBindings) ${detail}`);
+});
+
+test.each(["Bearer token-value", "Basic dXNlcjpwYXNz", "https://user:password@example.test/hook"])(
+  "refuses credential-shaped config values without echoing %s", value => {
+    assert.throws(() => parseFormDeliveryBindings({ value: [{ ...targetBinding, config: { nested: [null, { destination: value }] } }] }),
+      (error: unknown) => error instanceof ValueValidationFailedError && error.message ===
+        'Form delivery bindings (core.forms.deliveryBindings) binding 1: "config.nested.1.destination" holds a value that looks like a credential. Save the secret as a connection and point to it with connectionRef; config holds non-secret settings only.');
+  });
+
+test("accepts the binding limit and deep-copies ordinary nested scalars", () => {
+  const config = { author: "Basic tier", enabled: false, limit: 3, nested: [null, { name: "News" }] };
+  const input = Array.from({ length: 100 }, (_, i) => ({ ...targetBinding, bindingId: `b-${i}`, config }));
+  const result = parseFormDeliveryBindings({ value: input });
+  assert.deepEqual(result, input);
+  config.nested[1] = { name: "Changed" };
+  assert.deepEqual(result[0]?.config, { author: "Basic tier", enabled: false, limit: 3, nested: [null, { name: "News" }] });
+});
+
+test("refuses nested secret keys and bounds the field name in the diagnostic", () => {
+  const key = "x".repeat(81);
+  assert.throws(() => parseFormDeliveryBindings({ value: [{ ...targetBinding, [key]: 1 }] }),
+    (error: unknown) => error instanceof ValueValidationFailedError && error.message ===
+      `Form delivery bindings (core.forms.deliveryBindings) binding 1 has unknown field "${"x".repeat(80)}…"; allowed fields are bindingId, adapterId, connectionRef, enabled, formIds, config.`);
+  assert.throws(() => parseFormDeliveryBindings({ value: [{ ...targetBinding, config: { nested: { "API-Key": "hidden" } } }] }),
+    (error: unknown) => error instanceof ValueValidationFailedError && error.message ===
+      'Form delivery bindings (core.forms.deliveryBindings) binding 1: "config.nested.API-Key" is named like a secret. Save the secret as a connection and point to it with connectionRef; config holds non-secret settings only.');
+});

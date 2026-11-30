@@ -133,3 +133,47 @@ test("an explicit title wins while a workspace is pending and an unusable fallba
   assert.equal(await resolveSiteTitle(deps, { workspaceId: "ws-pending" }), "Editorial title");
   assert.equal(await resolveSiteTitle(deps, { workspaceId: "ws-new" }), LEGACY);
 });
+
+
+test("non-Error pin failures remain pending and report only Unknown", async () => {
+  const l = ledger(["ws-retry"]);
+  await ensureSiteTitleSettingDefinition(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY });
+  l.set = async () => { throw "sensitive storage detail"; };
+  assert.deepEqual(await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY }),
+    { pinnedWorkspaceIds: [], skippedWorkspaceIds: [], failedWorkspaceIds: ["ws-retry"] });
+  assert.deepEqual(await l.preservationStore.listPendingWorkspaceIds(), ["ws-retry"]);
+  assert.deepEqual(l.failures, [{ message: "preserveLegacySiteTitles: workspace stays pending, pin failed", workspaceId: "ws-retry", errorClass: "Unknown" }]);
+});
+
+test("an absent definition keeps every pending workspace unresolved", async () => {
+  const l = ledger(["ws-b", "ws-a"]);
+  assert.deepEqual(await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY }),
+    { pinnedWorkspaceIds: [], skippedWorkspaceIds: [], failedWorkspaceIds: ["ws-a", "ws-b"] });
+  assert.deepEqual(await l.preservationStore.listPendingWorkspaceIds(), ["ws-a", "ws-b"]);
+  assert.deepEqual(l.calls, ["resolveDefinitionRaw"]);
+  assert.deepEqual(l.failures, ["ws-a", "ws-b"].map(workspaceId => ({ workspaceId,
+    message: "preserveLegacySiteTitles: workspace stays pending, pin failed: core.site/title is not registered" })));
+});
+
+
+test("preservation resolves an existing owner title without pinning over it", async () => {
+  const l = ledger(["ws-owner"]);
+  await ensureSiteTitleSettingDefinition(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY });
+  await set({ deps: { repo: l.settingsRepo, clock, ids, principals, authorize: async () => ({ allowed: true, reason: "test" }) },
+    input: { namespace: "core.site", key: "title", workspaceId: "ws-owner", callerPrincipalId: "owner", scope: "workspace", value: "Owner's title" } });
+  assert.deepEqual(await preserveLegacySiteTitles(l, { systemPrincipalId: SYSTEM, legacySiteTitle: LEGACY }),
+    { pinnedWorkspaceIds: [], skippedWorkspaceIds: ["ws-owner"], failedWorkspaceIds: [] });
+  assert.deepEqual(await l.preservationStore.listPendingWorkspaceIds(), []);
+  assert.deepEqual(await effective(l, "ws-owner"), { value: "Owner's title", sourceLayer: "workspace" });
+  assert.deepEqual(l.calls, ["ensure", "resolveDefinitionRaw"]);
+});
+
+
+test("an unsafe thrown class name is redacted from the render fallback report", async () => {
+  const l = ledger();
+  class StorageFailure extends Error {}
+  Object.defineProperty(StorageFailure, "name", { value: "storage://secret-credential" });
+  l.preservationStore.isPending = async () => { throw new StorageFailure("private detail"); };
+  assert.equal(await resolveSiteTitle(resolveDeps(l), { workspaceId: "ws-redacted" }), LEGACY);
+  assert.deepEqual(l.failures, [{ message: "resolveSiteTitle: falling back to the legacy title", workspaceId: "ws-redacted", errorClass: "Unknown" }]);
+});

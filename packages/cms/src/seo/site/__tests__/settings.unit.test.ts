@@ -173,3 +173,27 @@ test("exact SEO limits are accepted and robots paths survive ledger readback", a
   assert.deepEqual(settings.robotsRules, robotsRules);
   assert.deepEqual(recorded.invalidations, [WORKSPACE]);
 });
+
+
+test("unregistered SEO settings use the published defaults and no explicit noindex override", async () => {
+  const deps = { settingsRepo: new InMemorySettingsRepo(), getEffective };
+  assert.deepEqual(await getSeoSettings(deps, { workspaceId: WORKSPACE }), {
+    titleTemplate: "%s", defaultDescription: undefined, defaultOgImage: undefined, twitterSite: undefined,
+    defaultRobots: { noindex: false, nofollow: false }, sitemapEnabled: true, robotsRules: [],
+  });
+  assert.equal(await isDefaultRobotsNoindexExplicitlySet({ deps, input: { workspaceId: WORKSPACE } }), false);
+});
+
+test("nullable image and Twitter settings clear through the ledger while nonempty Twitter text survives", async () => {
+  const { deps, recorded } = await makeDeps();
+  await setSeoSettings(deps, { workspaceId: WORKSPACE, callerPrincipalId: "editor", patch: { twitterSite: "@garden" } });
+  assert.equal((await getSeoSettings(deps, { workspaceId: WORKSPACE })).twitterSite, "@garden");
+  await setSeoSettings(deps, { workspaceId: WORKSPACE, callerPrincipalId: "editor", patch: { defaultOgImage: null, twitterSite: null } });
+  assert.deepEqual(recorded.writes.map(({ key, value }) => [key, value]), [
+    ["twitter_site", "@garden"], ["default_og_image", ""], ["twitter_site", ""],
+  ]);
+  const current = await getSeoSettings(deps, { workspaceId: WORKSPACE });
+  assert.equal(current.defaultOgImage, undefined);
+  assert.equal(current.twitterSite, undefined);
+  assert.deepEqual(recorded.invalidations, []);
+});

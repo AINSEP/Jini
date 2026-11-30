@@ -189,3 +189,42 @@ test("a disappearing revision root reports ENOENT and leaves the live file and s
   assert.deepEqual(readdirSync(f.themeDir).sort(), [".trash", "first.css", "second.css"]);
   assert.deepEqual(f.failures, []);
 });
+
+
+test("a failed final rename removes its captured revision and staged file", () => {
+  const f = fixture();
+  // Simulate a staged file disappearing at the revision-copy boundary.
+  let staged = "";
+  const ports: ThemeFileWritePorts = { ...f.ports, resolvePath: address => {
+    if (address.relativePath === ".trash/revisions/100/first.css") rmSync(staged);
+    return f.ports.resolvePath(address);
+  } };
+  assert.throws(() => writeFileAtomically({ ports, target: f.target, relativePathForError: "first.css",
+    fillTemp: temp => { staged = temp; writeFileSync(temp, "staged"); } }, { revisionFile: f.file, options: { now: () => 100 } }),
+    { code: "ENOENT" });
+  assert.equal(readFileSync(f.target, "utf8"), "first-0");
+  assert.deepEqual(readdirSync(join(f.themeDir, ".trash", "revisions")), []);
+  assert.deepEqual(readdirSync(f.themeDir).sort(), [".trash", "first.css", "second.css"]);
+});
+
+test("version reads distinguish new files from nonregular targets", () => {
+  const f = fixture();
+  assert.deepEqual(readThemeFileVersion({ ...f.file, relativePath: "new.css", ports: f.ports }),
+    { target: join(f.themeDir, "new.css"), version: null });
+  mkdirSync(join(f.themeDir, "folder"));
+  assert.throws(() => readThemeFileVersion({ ...f.file, relativePath: "folder", ports: f.ports }),
+    { message: "not-regular-file: folder" });
+});
+
+
+test("an exhausted revision sequence refuses replacement without altering live bytes", () => {
+  const f = fixture();
+  const root = join(f.themeDir, ".trash", "revisions");
+  mkdirSync(join(root, String(Number.MAX_SAFE_INTEGER)), { recursive: true });
+  assert.throws(() => writeFileAtomically({ ports: f.ports, target: f.target, relativePathForError: "first.css",
+    fillTemp: temp => writeFileSync(temp, "unpublished") }, { revisionFile: f.file, options: { now: () => 100 } }),
+    { message: "revision-sequence-exhausted: " });
+  assert.equal(readFileSync(f.target, "utf8"), "first-0");
+  assert.deepEqual(readdirSync(root), [String(Number.MAX_SAFE_INTEGER)]);
+  assert.deepEqual(readdirSync(f.themeDir).sort(), [".trash", "first.css", "second.css"]);
+});

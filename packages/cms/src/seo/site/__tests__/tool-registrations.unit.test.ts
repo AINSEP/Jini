@@ -112,3 +112,22 @@ test("the contributor’s settings writer uses the host ledger and requests work
   assert.equal(invalidation.deps.idGen, deps.idGen);
   assert.equal(invalidation.deps.dispatch, deps.seoDeps.dispatch);
 });
+
+
+test("sitemap regeneration reads the current host service after registration", async () => {
+  const base = await makeRouteDeps();
+  const deps = { ...base, sitemapService: { ...base.sitemapService } };
+  const tools = buildSeoRegistrations({ deps, ...policy([]) });
+  const calls: unknown[][] = [];
+  deps.sitemapService = { ...deps.sitemapService,
+    regenerateSitemapCache: async (...args) => { calls.push(["regenerate", ...args]); },
+    requestSitemapInvalidation: async (...args) => { calls.push(["invalidate", ...args]); },
+  };
+  const tool = tools.find(item => item.descriptor.id === "seo_regenerate_sitemap")!;
+  const context: ToolExecutionContext = { executionId: "e", principal: { id: "editor" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
+  assert.deepEqual(await tool.handler(context), { accepted: true });
+  assert.deepEqual(calls, [
+    ["regenerate", { workspaceId: WORKSPACE }, {}],
+    ["invalidate", { deps: { outbox: deps.outbox, bus: deps.bus, clock: deps.clock, idGen: deps.idGen, dispatch: deps.seoDeps.dispatch }, input: { workspaceId: WORKSPACE } }, {}],
+  ]);
+});

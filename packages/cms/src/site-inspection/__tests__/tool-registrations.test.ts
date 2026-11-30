@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { createSiteInspectionAgentToolCatalog } from "../agent-tools.js";
-import { buildSiteInspectionRegistrations } from "../tool-registrations.js";
+import { contributeSiteInspectionTools, siteInspectionDerivedRisk, buildSiteInspectionRegistrations } from "../tool-registrations.js";
 
 it("refuses caller context and denied live URLs before rendering or fetch", async () => {
   const fetchPublishedPage = vi.fn();
@@ -135,4 +135,24 @@ it("published fetch binds the host render and ports, and only decorates recogniz
   const outage = new Error("local render is down");
   f.fetchPublishedPage.mockRejectedValueOnce(outage);
   await expect(f.run("fetch_published_page", { path: "/feed" })).rejects.toBe(outage);
+});
+
+
+it("the contributor builds a live fetch that uses the supplied host client", async () => {
+  const f = fixture();
+  const live = { listKnownOrigins: async () => ["https://public.example.test"], httpClient: { send: vi.fn() } };
+  const contributor = contributeSiteInspectionTools(live);
+  expect(contributor.domain).toBe("site-inspection");
+  expect(contributor.risk).toBe(siteInspectionDerivedRisk);
+  const tools = contributor.build(f.deps, undefined);
+  const tool = tools.find(item => item.descriptor.id === "fetch_live_url")!;
+  const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" },
+    input: { path: "/news" }, signal: new AbortController().signal };
+  expect(await tool.handler(ctx)).toEqual({ status: 202, body: "live response" });
+  expect(f.fetchLiveUrl.mock.calls).toEqual([[
+    { ...live, reservedSegments: f.deps.reservedSegments, isEgressRefusal: f.deps.isEgressRefusal },
+    { path: "/news", origin: undefined },
+  ]]);
+  const normalized = tools.find(item => item.descriptor.id === "fetch_published_page")!.normalizeInput!({ input: { path: "/news" } });
+  expect(normalized).toEqual({ input: { path: "/news" }, notes: [] });
 });

@@ -9,9 +9,16 @@ import { PLUGIN_ENTITY_TYPE } from "../site/adapters/plugin.js";
 import { THEME_ENTITY_TYPE } from "../site/adapters/theme.js";
 import { createDirectoryTrashAdapter, unhideIfRemoveThrows } from "../adapters/directory.node.js";
 
+const deviceOverrides = vi.hoisted(() => new Map<string, number>());
+
 vi.mock("node:fs/promises", async (importOriginal) => {
   const native = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...native, mkdir: vi.fn(native.mkdir) };
+  return { ...native, mkdir: vi.fn(native.mkdir), stat: async (path: Parameters<typeof native.stat>[0]) => {
+    const result = await native.stat(path);
+    const device = deviceOverrides.get(String(path));
+    if (device !== undefined) Object.defineProperty(result, "dev", { value: device });
+    return result;
+  } };
 });
 
 const WS = "workspace-1";
@@ -382,4 +389,64 @@ test("directory-backed kinds advertise the distinct persisted Trash IDs used by 
     createDirectoryTrashAdapter({ entityType: THEME_ENTITY_TYPE, locate }).entityType,
   ];
   assert.deepEqual(adapterKinds, ["plugin", "theme"]);
+});
+
+
+test("purging a parked symlink removes the link without traversing the external tree", async t => {
+  const { adapter, liveDir, liveParent, parkedDir } = await harness(t);
+  const external = join(liveParent, "external");
+  await makeLive(external);
+  await chmod(external, 0o555);
+  try {
+    await symlink(external, liveDir, "dir");
+    assert.deepEqual(await adapter.hide(markerArgs()), { ok: true, version: null });
+    assert.equal(await adapter.purge(markerArgs()), "purged");
+    assert.equal(await pathExists(parkedDir), false);
+    assert.equal((await stat(external)).mode & 0o777, 0o555);
+    assert.equal(await readFile(join(external, "plugin.json"), "utf8"), "plugin-a");
+  } finally { await chmod(external, 0o755); }
+});
+
+test("a restore refuses a live claim without removing the parked copy", async t => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: true, version: null });
+  await makeLive(liveDir);
+  await writeFile(join(liveDir, "plugin.json"), "replacement");
+  assert.deepEqual(await adapter.unhide(markerArgs()), { ok: false, reason: "version-changed" });
+  assert.equal(await readFile(join(liveDir, "plugin.json"), "utf8"), "replacement");
+  assert.equal(await readFile(join(parkedDir, ID, "plugin.json"), "utf8"), "plugin-a");
+});
+
+test("rollback leaves an unrelated parked file intact and preserves the original rename error", async t => {
+  const { liveParent, parkedDir } = await harness(t);
+  for (const name of ["first", "second"]) await makeLive(join(liveParent, name));
+  const failure = new Error("second root refused");
+  const adapter = createDirectoryTrashAdapter({
+    entityType: ENTITY, locate: () => ({ liveParent, parkedDir, liveNames: ["first", "second"] }),
+  }, { rename: async (from, to) => {
+    if (from === join(liveParent, "second")) {
+      await writeFile(join(parkedDir, "unrelated.txt"), "independent");
+      throw failure;
+    }
+    await fsPromises.rename(from, to);
+  } });
+  await assert.rejects(adapter.hide(markerArgs()), error => error === failure);
+  assert.equal(await readFile(join(liveParent, "first", "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await readFile(join(liveParent, "second", "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await readFile(join(parkedDir, "unrelated.txt"), "utf8"), "independent");
+});
+
+
+test("hide refuses different source and parking devices before moving the live tree", async t => {
+  const { adapter, liveDir, liveParent, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  deviceOverrides.set(liveParent, 11);
+  deviceOverrides.set(dirname(parkedDir), 12);
+  t.onTestFinished(() => { deviceOverrides.clear(); });
+  await assert.rejects(adapter.hide(markerArgs()), {
+    message: `directory Trash requires atomic rename on one filesystem: '${liveParent}' -> '${parkedDir}'`,
+  });
+  assert.equal(await readFile(join(liveDir, "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await pathExists(parkedDir), false);
 });

@@ -268,3 +268,12 @@ test("redirects_import refuses missing, non-array, empty, and oversized rules be
   }
   assert.deepEqual(await redirectRepo.list({ workspaceId: WORKSPACE_ID }), []);
 });
+
+
+test("redirects_import rejects a malformed middle rule before persisting any valid sibling", async () => {
+  const { deps, redirectRepo } = makeFixture();
+  const valid = { matchType: "exact", fromPattern: "/old", toTarget: "/new", statusCode: 301 };
+  assert.equal(await rejectionMessage(handler(deps, "redirects_import")(ctx({ rules: [valid, null, { ...valid, fromPattern: "/other" }] }))),
+    "rules[1] must be an object");
+  assert.deepEqual(await redirectRepo.list({ workspaceId: WORKSPACE_ID }), []);
+});

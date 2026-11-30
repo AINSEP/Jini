@@ -1,6 +1,6 @@
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { expect, it } from "vitest";
-import { appendMediaSlugs, insertAtSelection, legacyImagesToItems, mediaKindOf, mediaSlugProblem, mediaSnippetFor, moveMediaItem } from "../media-content-rules.js";
+import { readMediaContent, viewedMediaContent, switchMediaContentMode, appendMediaSlugs, insertAtSelection, legacyImagesToItems, mediaKindOf, mediaSlugProblem, mediaSnippetFor, moveMediaItem } from "../media-content-rules.js";
 
 const library: AdminMedia[] = [{
   id: "legacy-17", workspaceId: "library", title: "Garden", slug: "roof-garden", alt: "Plants", caption: "Spring", credit: "",
@@ -83,4 +83,24 @@ it.each([
   { label: "a position beyond the end", start: 100, end: 100, expected: { text: "abcdef<>", caret: 8 } },
 ])("returns replacement text and the trailing caret for $label", ({ start, end, expected }) => {
   expect(insertAtSelection({ text: "abcdef", start, end, insert: "<>" })).toEqual(expected);
+});
+
+
+it("drops malformed structured rows and reads only string text overrides", () => {
+  expect(readMediaContent({ widgetType: "gallery", config: { mode: "html", html: 7, layout: "single", columns: 4,
+    aspectRatio: "16/9", cssClass: false, htmlAttributes: 'data-kind="gallery"',
+    items: [null, [], { slug: 42 }, { slug: "kept", alt: "", caption: 5 }, { slug: "second", caption: "Caption" }],
+  } })).toEqual({ mode: "html", html: "", media: { layout: "grid", columns: 4, aspectRatio: "16/9",
+    htmlAttributes: 'data-kind="gallery"', items: [{ slug: "kept", alt: "" }, { slug: "second", caption: "Caption" }] } });
+});
+
+it("shows an unstashed media tab without changing the saved HTML and restores a stashed media draft", () => {
+  const stored = readMediaContent({ widgetType: "media", config: { mode: "html", html: "<hr>" } });
+  expect(viewedMediaContent({ stored, viewMode: "media", stash: {} })).toEqual({
+    mode: "media", html: "<hr>", media: { layout: "single", items: [] },
+  });
+  const media = { layout: "grid" as const, items: [{ slug: "owl" }] };
+  expect(switchMediaContentMode({ stored, stash: { media }, mode: "media" })).toEqual({
+    stash: { media, html: "<hr>" }, viewMode: null, emit: { mode: "media", media, html: "<hr>" },
+  });
 });

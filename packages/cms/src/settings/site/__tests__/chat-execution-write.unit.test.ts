@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
+import { ToolInputError } from "@jini-ai/core";
 import type { DetectedAgent } from "@jini-ai/core/contracts/site/agent-runtime";
 import { InMemorySettingsRepo, type SettingDefinitionRecord } from "@jini-ai/core/settings";
 
@@ -70,4 +71,80 @@ test("clearing the model value validates the nonempty inherited workspace model"
   assert.deepEqual(JSON.parse((await prepareChatExecutionWrite({ ...f, request: { ...request, toolId: "settings_clear_value" } })) ?? "null"),
     { previous: ["fixture", "my-model", ""], selection: { agentId: "fixture", modelId: "inherited-model", effort: "" }, resolvedDefaultModel: null });
   assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: "inherited-model", effort: "" }]);
+});
+
+
+test("unregistered coordinates do not bind a chat selection", async () => {
+  const f = fixture("must not validate");
+  assert.equal(await prepareChatExecutionWrite({ ...f, request: { ...f.request, key: "unregistered" } }), null);
+  assert.deepEqual(f.calls, []);
+});
+
+test.each([
+  ["workspace scope", "Chat agent/model/effort changes require scope='user' for the current person."],
+  ["denied permission", "Chat selection requires permission 'admin.assistant.use'."],
+  ["missing inventory", "Chat agent inventory is unavailable. Try again after the assistant starts."],
+  ["empty agent", "Set core.execution localCli.agentId at scope='user' first, using an available agent from the chat picker."],
+] as const)("refuses %s before runtime validation", async (scenario, message) => {
+  const f = fixture(null);
+  const { assistantAgentInventory, ...baseDeps } = f.deps;
+  const deps = { ...baseDeps,
+    authorize: async () => ({ allowed: scenario !== "denied permission", reason: "fixture" }),
+    ...(scenario === "missing inventory" ? {} : { assistantAgentInventory }),
+  };
+  const request = { ...f.request, scope: scenario === "workspace scope" ? "workspace" : "user",
+    ...(scenario === "empty agent" ? { key: "localCli.agentId", value: "" } : {}),
+  };
+  await assert.rejects(prepareChatExecutionWrite({ ...f, deps, request }),
+    (error: unknown) => error instanceof ToolInputError && error.message === message);
+  assert.deepEqual(f.calls, []);
+});
+
+test.each(["default", ""])("binds the concrete default model when selecting %j", async (value) => {
+  const f = fixture(null);
+  // Clearing the override reaches inherited Default; setting empty explicitly is a repair.
+  const request = { ...f.request, value, toolId: value === "" ? "settings_clear_value" : "settings_set_value" };
+  assert.equal(await prepareChatExecutionWrite({ ...f, request }), JSON.stringify({
+    previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: value, effort: "" }, resolvedDefaultModel: "model-a",
+  }));
+  assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: value, effort: "" }]);
+});
+
+test("an unresolved default does not invent a concrete model", async () => {
+  const f = fixture(null);
+  const { defaultModelResolution: _resolution, ...unresolved } = agent;
+  const agents: DetectedAgent[] = [unresolved];
+  const deps = { ...f.deps, assistantAgentInventory: { ...f.deps.assistantAgentInventory, listDetectedAssistantAgents: async () => agents } };
+  assert.equal(await prepareChatExecutionWrite({ ...f, deps, request: { ...f.request, value: "default" } }), JSON.stringify({
+    previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "default", effort: "" }, resolvedDefaultModel: null,
+  }));
+});
+
+
+test("a registered unrelated setting bypasses chat selection policy", async () => {
+  const f = fixture("must not validate");
+  const definition: SettingDefinitionRecord = {
+    settingId: "theme", version: 1, workspaceId: null, namespace: "core.display", key: "theme", ownerKind: "core", ownerId: null,
+    schema: { type: "string" }, defaultValue: "dark", scopes: 6, secret: false,
+    status: "active", aliasOfNamespace: null, aliasOfKey: null, coercionTag: null, createdAt: "now", updatedAt: "now",
+  };
+  const deps = { ...f.deps, settingsRepo: new InMemorySettingsRepo({ definitions: [definition] }) };
+  assert.equal(await prepareChatExecutionWrite({ ...f, deps,
+    request: { ...f.request, namespace: "core.display", key: "theme", value: "light", scope: "workspace" },
+  }), null);
+  assert.deepEqual(f.calls, []);
+});
+
+test("missing model and effort definitions bind empty siblings instead of undefined", async () => {
+  const f = fixture(null);
+  const definition: SettingDefinitionRecord = {
+    settingId: "agent", version: 1, workspaceId: null, namespace: "core.execution", key: "localCli.agentId", ownerKind: "core", ownerId: null,
+    schema: { type: "string" }, defaultValue: "fixture", scopes: 6, secret: false,
+    status: "active", aliasOfNamespace: null, aliasOfKey: null, coercionTag: null, createdAt: "now", updatedAt: "now",
+  };
+  const deps = { ...f.deps, settingsRepo: new InMemorySettingsRepo({ definitions: [definition] }) };
+  assert.equal(await prepareChatExecutionWrite({ ...f, deps, request: { ...f.request, key: "localCli.agentId", value: "fixture" } }), JSON.stringify({
+    previous: ["fixture", "", ""], selection: { agentId: "fixture", modelId: "", effort: "" }, resolvedDefaultModel: "model-a",
+  }));
+  assert.deepEqual(f.calls, [{ agents: [agent], agentId: "fixture", modelId: "", effort: "" }]);
 });

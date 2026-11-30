@@ -7,7 +7,7 @@ import type { JsonValue } from "@jini-ai/core/primitives";
 import type { VisitorToolsHostContract } from "../visitor-tools-contract.js";
 import { contributeVisitorTools, type VisitorToolsApprovalHandlerPort, type VisitorToolsConfigureCard } from "../visitor-tools-registrations.js";
 import { createVisitorToolsManagement } from "../visitor-tools-service.js";
-import { readVisitorToolsRevision, readVisitorToolsSnapshot, VisitorToolsRevisionConflictError, writeVisitorTools } from "../visitor-tools-write.js";
+import { guardVisitorToolsRevision, readVisitorToolsRevision, readVisitorToolsSnapshot, VisitorToolsRevisionConflictError, writeVisitorTools } from "../visitor-tools-write.js";
 
 class ValidationError extends Error {}
 const defaults = { perIpPerHour: 3, perSitePerDay: 10 };
@@ -293,4 +293,16 @@ it("overlapping memory transactions report a visitor revision conflict and do no
     expect(await f.repo.listRevisions({ settingId: definition.settingId })).toEqual([]);
   });
   expect(await readVisitorToolsSnapshot(f.store)).toEqual({ revisionSeq: 0, policy: { version: 1, tools: {} } });
+});
+
+
+it("the revision guard preserves live non-method adapter metadata and method receivers", async () => {
+  const f = fixture();
+  const repo = Object.assign(f.repo, { connectionLabel: "primary" });
+  const guarded = guardVisitorToolsRevision({ ...f.store, repo, expectedRevisionSeq: 0 });
+  expect(Reflect.get(guarded, "connectionLabel")).toBe("primary");
+  repo.connectionLabel = "secondary";
+  expect(Reflect.get(guarded, "connectionLabel")).toBe("secondary");
+  expect(await readVisitorToolsRevision({ ...f.store, repo: guarded })).toBe(0);
+  expect(await readVisitorToolsSnapshot({ ...f.store, repo: guarded })).toEqual({ revisionSeq: 0, policy: { version: 1, tools: {} } });
 });

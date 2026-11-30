@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "vitest";
@@ -144,4 +144,40 @@ test("the locator carries the discovered engine tier into the new parking path",
   assert.deepEqual(locateThemeFolder({ themesDir: f.themesDir, themeId: "plain", ports: f.ports }), {
     liveParent: join(f.themesDir, "static"), liveNames: ["plain"], parkedDir: join(`${f.themesDir}-trash`, "static", "plain"),
   });
+});
+
+
+test("unregistered themes resolve to an empty live location, including a previously parked theme", () => {
+  const f = fixture();
+  Object.assign(f.ports, { findTheme: () => undefined });
+  const parkedDir = join(`${f.themesDir}-trash`, "plain");
+  assert.deepEqual(f.locations[0]!.locate({ workspaceId: "workspace", entityId: "plain" }),
+    { liveParent: f.themesDir, liveNames: [], parkedDir });
+  mkdirSync(parkedDir, { recursive: true });
+  assert.deepEqual(locateThemeFolder({ themesDir: f.themesDir, themeId: "plain", ports: f.ports }),
+    { liveParent: f.themesDir, liveNames: [], parkedDir });
+});
+
+test("original lookup finds an orphan live tier and otherwise returns an empty location", () => {
+  const f = fixture();
+  Object.assign(f.ports, { findTheme: () => undefined });
+  const liveRoot = join(f.themesDir, "__original-themes__");
+  const parkedRoot = join(`${f.themesDir}-trash`, "__original-themes__");
+  const locate = f.locations[1]!.locate;
+  assert.deepEqual(locate({ workspaceId: "workspace", entityId: "plain" }),
+    { liveParent: liveRoot, liveNames: [], parkedDir: join(parkedRoot, "plain") });
+  mkdirSync(join(liveRoot, "static", "other"), { recursive: true });
+  writeFileSync(join(liveRoot, "README"), "not a tier");
+  mkdirSync(join(liveRoot, "templated", "plain"), { recursive: true });
+  assert.deepEqual(locate({ workspaceId: "workspace", entityId: "plain" }), {
+    liveParent: join(liveRoot, "templated"), liveNames: ["plain"], parkedDir: join(parkedRoot, "templated", "plain"),
+  });
+});
+
+
+test("a live theme directly under the themes directory keeps its root parent", () => {
+  const f = fixture();
+  Object.assign(f.ports, { findTheme: () => ({ dir: join(f.themesDir, "plain"), tier: "site" }) });
+  assert.deepEqual(locateThemeFolder({ themesDir: f.themesDir, themeId: "plain", ports: f.ports }),
+    { liveParent: f.themesDir, liveNames: ["plain"], parkedDir: join(`${f.themesDir}-trash`, "plain") });
 });
