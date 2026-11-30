@@ -195,7 +195,7 @@ export function outputFileForUrl(required: { url: string }, optional: { contentR
   if (!required.url.startsWith('/') || required.url.startsWith('//') || /[\\\x00-\x1f\x7f]/.test(required.url)) throw new ExportPathError('URL resolved outside the output directory — refused');
   let decoded: string;
   try { decoded = decodeURIComponent(required.url.split(/[?#]/)[0]!); } catch { throw new ExportPathError('Invalid URL encoding — refused'); }
-  const relative = trimCharsEnd({ text: decoded.startsWith('/') ? decoded.slice(1) : decoded, chars: '/' });
+  const relative = trimCharsEnd({ text: decoded.slice(1), chars: '/' });
   if (relative) safeRelativeOutputFile({ value: relative });
   const output = optional.contentRoute && !isJsonRoute(relative) ? contentIndexFile(relative) : relative;
   return safeRelativeOutputFile({ value: output });

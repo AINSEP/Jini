@@ -93,8 +93,8 @@ function assertJsonEnvEntry({ name, value, ports }: { name: string; value: unkno
 function parseJsonEnvBlock({ text, ports }: { text: string; ports: CredentialPorts }, _options = {}): Record<string, string> {
   let parsed: unknown;
   try { parsed = JSON.parse(text); } catch { throw new ExternalMcpValidationError(ports.credential.messages.env, 'env'); }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new ExternalMcpValidationError(ports.credential.messages.env, 'env');
-  const entries = Object.entries(parsed);
+  // Only the leading-"{" path calls this parser; successful JSON is an object.
+  const entries = Object.entries(parsed as Record<string, unknown>);
   if (entries.length > MAX_ENV_VARS) throw new ExternalMcpValidationError(`at most ${MAX_ENV_VARS} environment variables are supported`, 'env');
   for (const [name, value] of entries) assertJsonEnvEntry({ name, value, ports });
   return Object.fromEntries(entries) as Record<string, string>;
@@ -166,7 +166,7 @@ export function assertValidExternalMcpServerId(
   try {
     assertValidConnectionId({ connectionId: serverId });
   } catch (err) {
-    throw new ExternalMcpValidationError(err instanceof Error ? err.message : String(err), "id");
+    throw new ExternalMcpValidationError((err as Error).message, "id");
   }
 }
 

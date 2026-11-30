@@ -96,9 +96,8 @@ function routeSave({ selectedKind, metadata, adapters }: {
     case 'publish-host': return selectPublishSave({ metadata, adapters });
     case 'provider-settings': return selectProviderSettingsSave({ adapters, target: metadata.target });
     case 'plugin-provider': return { handler: adapters.pluginProvider, input: { provider: metadata.target } };
-    // selectSave refuses any kind outside KINDS before routing. The default protects the
-    // internal boundary if a future caller bypasses that check.
-    default: throw new ToolInputError({ message: 'Unknown credential kind.' });
+    // selectSave validates KINDS; adding a kind must also add its route here.
+    default: return selectedKind satisfies never;
   }
 }
 

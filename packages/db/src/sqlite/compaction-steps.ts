@@ -71,8 +71,9 @@ export function verifyRewrite({ db, alreadyConverted }: { db: Admitted; alreadyC
   db.pragma('journal_mode = WAL');
   const [checkpoint] = db.pragma('wal_checkpoint(TRUNCATE)') as Array<{ busy: number }>;
   if (checkpoint === undefined || checkpoint.busy !== 0) return `final WAL checkpoint reported busy=${checkpoint?.busy}`;
-  const [integrity] = db.pragma('integrity_check') as Array<{ integrity_check: string }>;
-  if (integrity?.integrity_check !== 'ok') return `integrity_check: ${integrity?.integrity_check ?? 'no answer'}`;
+  // SQLite integrity_check returns at least one row: "ok" or corruption details.
+  const [{ integrity_check: integrity }] = db.pragma('integrity_check') as [{ integrity_check: string }, ...{ integrity_check: string }[]];
+  if (integrity !== 'ok') return `integrity_check: ${integrity}`;
   const mode = db.pragma('auto_vacuum', { simple: true });
   if (mode !== 2) return `auto_vacuum reads ${String(mode)} after the rewrite`;
   return undefined;

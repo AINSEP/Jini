@@ -102,7 +102,7 @@ function createEnvBindingReads({ compiler: c, staticKey, propertyNameKey }: {
   /** The source key of `A` or `A: local`; a nested pattern always carries its source key as `propertyName`. */
   function bindingElementKey({ element }: { element: ts.BindingElement }): string | undefined {
     if (element.propertyName) return propertyNameKey({ name: element.propertyName });
-    return c.isIdentifier(element.name) ? element.name.text : undefined;
+    return (element.name as ts.Identifier).text;
   }
 
   /** `const { A, B: b, ...rest } = process.env`, also as a parameter or binding default: one read per source key. */

@@ -301,8 +301,8 @@ export async function runAcpDispatch({ input, deps }: { readonly input: RunAcpDi
       onCleanupFailure: deps.onCleanupFailure,
     });
     await deps.releaseStagedResources();
-    // `failBeforeSpawn` always rejects (`Promise<never>`); awaiting it propagates that rejection.
-    await deps.failBeforeSpawn(
+    // `failBeforeSpawn` always rejects (`Promise<never>`); return its rejection after cleanup.
+    return deps.failBeforeSpawn(
       { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach ACP session for agent "${input.agentId}": ${errorMessage({ err })}` },
     );
   }

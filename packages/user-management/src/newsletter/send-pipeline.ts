@@ -279,7 +279,10 @@ export async function dispatchRow(required: {
   message: { subject: string; text?: string; html?: string; fromName: string; fromEmail: string; replyTo: string };
   /** The subscription's consent revision, bound into the unsubscribe token (INV-04). */
   consentRevisionId?: string | null;
-}, _optional: Record<string, never> = {}): Promise<{ outcome: "sent" | "suppressed" | "failed" | "deferred"; providerMessageId: string | null; error: string | null; retryAfterMs?: number }> {
+}, _optional: Record<string, never> = {}): Promise<
+  | { outcome: "sent" | "suppressed" | "failed"; providerMessageId: string | null; error: string | null }
+  | { outcome: "deferred"; providerMessageId: null; error: string; retryAfterMs: number }
+> {
   const { deps, row } = required;
 
   // REQ-10: crash-recovery / redelivery idempotency (INV-10, EC-04) — a row already terminal is
@@ -526,7 +529,7 @@ async function dispatchAndRecord(required: { deps: SendPipelineDeps; job: SendBa
     consentRevisionId: subscription?.consentRevisionIdAtSubscribe ?? null,
   });
   // Rate limited: leave the row pending (its lease expires) so the retried batch sends it later.
-  if (dispatchResult.outcome === "deferred") return { kind: "deferred", retryAfterMs: dispatchResult.retryAfterMs ?? DEFAULT_DEFER_MS };
+  if (dispatchResult.outcome === "deferred") return { kind: "deferred", retryAfterMs: dispatchResult.retryAfterMs };
   // BUG FIX: `recordResult` is the ONLY place a send row's status ever leaves "pending" --
   // `dispatchRow` above never writes. Previously this call was skipped for a "suppressed"
   // outcome, which left the row at "pending" forever: `countPendingByCampaign` could never reach

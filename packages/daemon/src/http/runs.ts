@@ -339,7 +339,7 @@ function runEventStreamRoute({ deps, host }: { readonly deps: RunHttpDeps; reado
     route: {
       method: 'GET', path: RUN_EVENTS_ROUTE_PATH,
       // The route table never matches an empty `:runId` segment, so `params.runId` is always a non-empty string here.
-      handler: ({ request, params }) => openRunEventStream({ request, runId: params.runId ?? '', deps, host }),
+      handler: ({ request, params }) => openRunEventStream({ request, runId: params.runId!, deps, host }),
     },
     gates: [],
   });

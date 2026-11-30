@@ -41,8 +41,10 @@ function normalizedUrlAttribute(name: string): string {
 /** Style text is CSS; every other element's text remains untouched. */
 function styleLocations({ element }: { element: Element }, _optional = {}): HtmlUrlLocation[] {
   if (element.tagName !== 'style') return [];
-  return element.childNodes.flatMap(child => child.sourceCodeLocation
-    ? [{ start: child.sourceCodeLocation.startOffset, end: child.sourceCodeLocation.endOffset, kind: 'css' as const }] : []);
+  // parse5 emits style's raw text children with locations when sourceCodeLocationInfo is on.
+  return element.childNodes.map<HtmlUrlLocation>(child => ({
+    start: child.sourceCodeLocation!.startOffset, end: child.sourceCodeLocation!.endOffset, kind: 'css',
+  }));
 }
 
 /** Canonical identity and feed discovery must remain absolute when a download relocates files. */

@@ -46,7 +46,7 @@ export function buildWebScreenshotRegistrations(
     ["web_screenshot_page"]: async (ctx) => {
       const input = readInput({ input: requireInputRecord({ input: ctx.input }) });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission }, { entityType: "web-page" });
-      return service.screenshot({ input, ...(openOwnSite ? { openOwnSite } : {}), ...(saveCaptureFiles ? { saveCaptureFiles } : {}) }, ctx.signal ? { signal: ctx.signal } : {});
+      return service.screenshot({ input, ...(openOwnSite ? { openOwnSite } : {}), ...(saveCaptureFiles ? { saveCaptureFiles } : {}) }, { signal: ctx.signal });
     },
   };
   return buildDomainRegistrations({ metadata: toolMetadata, domain: DOMAIN, catalogModule: "features/web-screenshot/agent-tools.ts", catalog: indexCatalogById({ catalog }), handlers, derivedRisk: webScreenshotDerivedRisk });

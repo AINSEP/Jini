@@ -77,7 +77,6 @@ async function clearStaleLock(target: NormalizedTarget): Promise<boolean> {
   return true;
 }
 
-export async function releaseLock({ lock }: { lock: AcquiredLock | null }, _optional: Record<string, never> = {}): Promise<void> {
-  if (lock == null) return;
+export async function releaseLock({ lock }: { lock: AcquiredLock }, _optional: Record<string, never> = {}): Promise<void> {
   await rm(lock.path, { force: true }).catch(() => undefined);
 }

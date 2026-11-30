@@ -84,8 +84,8 @@ export function fillPlaceholders(
       missing.add(name);
       return "";
     }
-    // Own keys contain strings by contract; the default also makes the indexed read explicit.
-    return escapeValue({ value: values[name] ?? "" });
+    // Own keys contain strings by contract.
+    return escapeValue({ value: values[name]! });
   });
   return { text: filled, missingFields: [...missing] };
 }
@@ -125,10 +125,7 @@ function attribute({ element, name }: { element: Element; name: string }, _optio
 /** Every element under `root`, in document order (so "the first `<title>`" means the first one written). */
 function* elementsIn(root: ParentNode, _options: Record<string, never> = {}): Generator<Element> {
   const pending: ParentNode[] = [root];
-  while (pending.length > 0) {
-    const node = pending.pop();
-    // Array length checks do not narrow pop() or indexed reads under the desktop config.
-    if (node === undefined) continue;
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
     if (isElement(node)) yield node;
     queueChildParents({ node, pending });
   }

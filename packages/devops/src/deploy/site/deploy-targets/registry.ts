@@ -147,8 +147,7 @@ function buildRegistry<T extends Pick<LoadedDeployTarget, "descriptor" | "plugin
   const allRefusals = [...refusals];
   for (const [id, claimants] of byId) {
     if (claimants.length === 1) {
-      const claimant = claimants[0];
-      if (claimant === undefined) throw new Error(`Deploy target ${id} has no claimant`);
+      const [claimant] = claimants as [T];
       unique.set(id, claimant);
     }
     else {

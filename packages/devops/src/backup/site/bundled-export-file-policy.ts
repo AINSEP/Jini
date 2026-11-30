@@ -40,12 +40,12 @@ export function createBundledExportFilePolicy(required: BundledExportFilePolicyD
   const readBundledFile: ReadBundledExportFile = async ({ pluginId, relativePath }) => {
     const specifier = selection.get(pluginId);
     if (!specifier) return null;
-    if (!roots.has(pluginId)) {
-      try { roots.set(pluginId, path.dirname(resolve(`${specifier}/plugin.json`))); }
-      catch { roots.set(pluginId, null); }
+    let root = roots.get(pluginId);
+    if (root === undefined) {
+      try { root = path.dirname(resolve(`${specifier}/plugin.json`)); }
+      catch { root = null; }
+      roots.set(pluginId, root);
     }
-    const root = roots.get(pluginId);
-    if (root === undefined) throw new Error(`Bundled plugin ${pluginId} has no resolved root`);
     if (root === null) return null;
     return read(path.join(root, relativePath));
   };
