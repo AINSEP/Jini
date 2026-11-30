@@ -9,6 +9,75 @@ import type { DnsProvider } from "../../contract.js";
 
 const request = { hostname, requirements: [siteRequirement] };
 
+test.each([
+  ['absent parent zone', 'complete'],
+  ['unreadable parent zone', 'unknown'],
+  ['unreadable parent records', 'unknown'],
+  ['partial parent records', 'partial'],
+] as const)('CAA planning preserves inventory uncertainty for %s', async (mode, inventory) => {
+  const f = dnsFixture();
+  const { binding } = await verifyDomainDns(request, f.deps);
+  await f.bindings.put({ binding: { ...binding, providerId: 'managed', version: 2 }, now, expectedVersion: 1 });
+  const findZone = vi.fn<DnsProvider['findZone']>(async (_ctx, { hostname: name }) => {
+    if (name === 'example.test') {
+      if (mode === 'absent parent zone') return providerOk({ value: null });
+      if (mode === 'unreadable parent zone') throw new Error('parent DNS unavailable');
+      return providerOk({ value: { zone: 'example.test', ref: 'parent' } });
+    }
+    return providerOk({ value: { zone: hostname, ref: 'own' } });
+  });
+  const listRecords = vi.fn<DnsProvider['listRecords']>(async (_ctx, { zoneRef }) => {
+    if (zoneRef === 'parent' && mode === 'unreadable parent records') throw new Error('cannot list parent');
+    return providerOk({ value: { records: [], inventory: zoneRef === 'parent' ? 'partial' as const : 'complete' as const } });
+  });
+  const provider: DnsProvider = { ...createManualDnsProvider({ resolver: f.resolver }), id: 'managed', findZone, listRecords };
+  const registry = createDnsProviderRegistry({ resolver: f.resolver }, { seed: [provider] });
+  const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'ca.test' } }] }, { ...f.deps, registry });
+  expect(result.plan.inventory).toBe(inventory);
+  expect(result).toMatchObject({ zoneFound: true, delegation: { state: 'delegated' } });
+  expect(findZone).toHaveBeenCalledWith(f.deps.context, { hostname: 'example.test' });
+  expect(listRecords.mock.calls).toEqual([
+    [f.deps.context, { zoneRef: 'own', names: [hostname] }],
+    ...(mode === 'absent parent zone' || mode === 'unreadable parent zone' ? [] : [[f.deps.context, { zoneRef: 'parent', names: ['example.test'] }]]),
+  ]);
+});
+
+test('an unreadable own inventory is unknown even when the child authority lookup is inconclusive', async () => {
+  const f = dnsFixture();
+  const { binding } = await verifyDomainDns(request, f.deps);
+  await f.bindings.put({ binding: { ...binding, providerId: 'managed', version: 2 }, now, expectedVersion: 1 });
+  const child = `www.${hostname}`;
+  const findZone: DnsProvider['findZone'] = async (_ctx, { hostname: name }) => {
+    if (name === child) throw new Error('child authority unreadable');
+    return providerOk({ value: { zone: hostname, ref: 'own' } });
+  };
+  const listRecords = vi.fn<DnsProvider['listRecords']>(async () => { throw new Error('inventory offline'); });
+  const provider: DnsProvider = { ...createManualDnsProvider({ resolver: f.resolver }), id: 'managed', findZone, listRecords };
+  const registry = createDnsProviderRegistry({ resolver: f.resolver }, { seed: [provider] });
+  const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, records: [{ type: 'A', name: child, value: '192.0.2.18' }] }] }, { ...f.deps, registry });
+  expect(result).toMatchObject({ zoneFound: true, plan: { inventory: 'unknown', changes: [] } });
+  expect(listRecords).toHaveBeenCalledExactlyOnceWith(f.deps.context, { zoneRef: 'own', names: [child] });
+});
+
+test('a saved zone is retained as context when zone discovery stops answering', async () => {
+  const f = dnsFixture();
+  const { binding } = await verifyDomainDns(request, f.deps);
+  await f.bindings.put({ binding: { ...binding, zone: 'example.test', version: 2 }, now, expectedVersion: 1 });
+  const provider = { ...createManualDnsProvider({ resolver: f.resolver }), findZone: async () => providerOk({ value: null }) };
+  const registry = { ...f.deps.registry, get: () => ({ provider }) } as typeof f.deps.registry;
+  expect(await planDomainDns({ hostname }, { ...f.deps, registry })).toMatchObject({ zone: 'example.test', zoneFound: false, delegation: null, plan: { inventory: 'unknown' } });
+});
+
+test('CAA restrictions at the serving zone apex also apply to a required child record', async () => {
+  const child = `www.${hostname}`;
+  const f = dnsFixture({ records: { [`${ns1}|${hostname}|CAA`]: ['0 issue "other-ca.test"'] } });
+  const result = await planDomainDns({ hostname, requirements: [{ ...siteRequirement, caa: { issuer: 'expected-ca.test' },
+    records: [{ name: child, type: 'A', value: '192.0.2.18' }] }] }, f.deps);
+  expect(result.blockers.map(blocker => blocker.code)).toContain('caa_excludes_issuer');
+  expect(f.resolver.queries).toContain(`${ns1} ${hostname} CAA`);
+  expect(await f.bindings.get({ hostname })).toBeNull();
+});
+
 test('plans and renders a missing apex record without starting tracking', async () => {
   const f = dnsFixture();
   const { planned, instructions, verification, binding } = await inspectDomainDns(request, f.deps);

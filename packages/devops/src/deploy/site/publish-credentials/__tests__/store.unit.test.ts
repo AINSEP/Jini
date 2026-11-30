@@ -3,9 +3,126 @@ import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { createPublishCredential, deletePublishCredential, describeCredential, healAccountLabel, listPublishCredentials, PublishCredentialDuplicateLabelError, PublishCredentialNotFoundError, PublishCredentialSecretStoreUnconfiguredError, updatePublishCredential } from "../store.js";
 import { findPublishCredentialRecord, hasDefaultForPublish, resolveDefaultForPublish, resolveForPublish } from "../store-resolution.js";
 import { credentialTarget, storeFixture } from "./store-fixture.js";
+import { VaultError } from "@jini-ai/core/contracts/vault";
+import { bound, invalidatePublishCredentialCompatibility, publishHostsForCredential } from "../store.js";
+import { PublishCredentialValidationError } from "../store-validation.js";
 
 const workspaceId = "site";
 const build = (label: string, token: string, providerId = "docs") => ({ workspaceId, label, connection: { providerId, token } });
+
+it("compatibility invalidation deletes only hosts whose eligibility changed, including removal and creation", () => {
+  const { deps, registry } = storeFixture([credentialTarget("docs", "vendor"), credentialTarget("archive", "vendor"), credentialTarget("other", "other")]);
+  const cache = { delete: vi.fn() };
+  invalidatePublishCredentialCompatibility({ deps, registry, cache, workspaceId,
+    before: { credentialType: "vendor", worksFor: ["docs", "other"] }, after: { credentialType: "vendor", worksFor: ["archive", "other"] } });
+  expect(cache.delete.mock.calls).toEqual([[{ workspaceId, target: "docs" }], [{ workspaceId, target: "archive" }]]);
+  cache.delete.mockClear();
+  invalidatePublishCredentialCompatibility({ deps, registry, cache, workspaceId, before: { credentialType: "vendor", worksFor: ["docs"] } });
+  invalidatePublishCredentialCompatibility({ deps, registry, cache, workspaceId, after: { credentialType: "vendor", worksFor: ["archive"] } });
+  expect(cache.delete.mock.calls).toEqual([[{ workspaceId, target: "docs" }], [{ workspaceId, target: "archive" }]]);
+});
+
+it.each([undefined, "docs", ["docs", 12]])("a host's compatibility predicate refuses malformed worksFor %j before calling the plugin", worksFor => {
+  const acceptsCredential = vi.fn(() => true);
+  const host = credentialTarget("docs", "vendor");
+  const { deps, registry } = storeFixture([{ ...host, module: { ...host.module, acceptsCredential } }]);
+  expect(publishHostsForCredential({ deps, registry, credential: { kind: "vendor", provider: "vendor", label: "Key", meta: { credentialType: "vendor", worksFor } } })).toEqual([]);
+  expect(acceptsCredential).not.toHaveBeenCalled();
+});
+
+it("a valid compatibility list is still subject to the hosting module's narrowing predicate", () => {
+  const acceptsCredential = vi.fn(() => false);
+  const host = credentialTarget("docs", "vendor");
+  const { deps, registry } = storeFixture([{ ...host, module: { ...host.module, acceptsCredential } }]);
+  expect(publishHostsForCredential({ deps, registry, credential: { kind: "vendor", provider: "vendor", label: "Key", meta: { credentialType: "vendor", worksFor: ["vendor"] } } })).toEqual([]);
+  expect(acceptsCredential).toHaveBeenCalledExactlyOnceWith({ worksFor: ["vendor"] });
+});
+
+it("an invalid creation scope is refused before a secret is sealed", async () => {
+  const { deps, site } = storeFixture([credentialTarget("docs", "vendor")]);
+  const attempt = createPublishCredential(deps, { ...build("Team", "private-token"), scope: "global" });
+  await expect(attempt).rejects.toBeInstanceOf(PublishCredentialValidationError);
+  await expect(attempt).rejects.toThrow("scope");
+  expect(site.sealer.seal).not.toHaveBeenCalled();
+  expect(await listPublishCredentials(deps, { workspaceId })).toEqual([]);
+});
+
+it("a project create refuses a label already used on this site without writing to the project store", async () => {
+  const { deps, project } = storeFixture([credentialTarget("docs", "vendor")], { withProject: true });
+  await createPublishCredential(deps, { ...build("Team", "local-token"), scope: "site" });
+  const attempt = createPublishCredential(deps, build("Team", "project-token"));
+  await expect(attempt).rejects.toBeInstanceOf(PublishCredentialDuplicateLabelError);
+  await expect(attempt).rejects.toThrow("a 'docs' credential labeled 'Team' already exists in this workspace");
+  expect(project.sealer.seal).not.toHaveBeenCalled();
+  expect((await listPublishCredentials(deps, { workspaceId })).map(row => [row.label, row.scope])).toEqual([["Team", "site"]]);
+});
+
+it("renaming into an existing label reports a duplicate without overwriting either connection", async () => {
+  const { deps } = storeFixture([credentialTarget("docs", "vendor")]);
+  await createPublishCredential(deps, build("First", "first-token"));
+  await createPublishCredential(deps, build("Second", "second-token"));
+  const attempt = updatePublishCredential(deps, { workspaceId, id: "key-2", label: "First" });
+  await expect(attempt).rejects.toBeInstanceOf(PublishCredentialDuplicateLabelError);
+  await expect(attempt).rejects.toThrow("a 'docs' credential labeled 'First' already exists in this workspace");
+  expect((await resolveForPublish(deps, { workspaceId, id: "key-1" }))?.connection.token).toBe("first-token");
+  expect(await resolveForPublish(deps, { workspaceId, id: "key-2" })).toMatchObject({ label: "Second", connection: { token: "second-token" } });
+});
+
+it("a stale revision conflict is preserved instead of being misreported as a duplicate label", async () => {
+  const { deps, site } = storeFixture([credentialTarget("docs", "vendor")]);
+  await createPublishCredential(deps, build("Team", "original-token"));
+  const saved = await site.vault.find({ workspaceId, id: "key-1" });
+  if (!saved) throw new Error("credential fixture did not save");
+  const conflict = new VaultError({ code: "conflict" });
+  const put = vi.spyOn(site.vault, "put").mockImplementationOnce(async ({ record }) => {
+    await site.vault.patchMeta({ workspaceId, id: record.id, expectedRevision: saved.revision, patch: { accountLabel: "concurrent" }, updatedAt: "2026-11-01T00:00:00Z" });
+    throw conflict;
+  });
+  try {
+    await expect(updatePublishCredential(deps, { workspaceId, id: "key-1", label: "Renamed" })).rejects.toBe(conflict);
+    expect(await describeCredential(deps, { workspaceId, id: "key-1" })).toMatchObject({ label: "Team", accountLabel: "concurrent" });
+  } finally { put.mockRestore(); }
+});
+
+it("an owner-authorized shared-key replacement writes to the project replacement port", async () => {
+  const { deps, repo, projectRepo, project, site } = storeFixture([credentialTarget("docs", "vendor")], { withProject: true });
+  const saved = await createPublishCredential(deps, build("Shared", "original-token"));
+  // The replacement writer shares storage with the read view but has its own observable binding.
+  const replacementOpen = vi.fn(projectRepo.credentialVault.open);
+  const replacement = new Proxy(projectRepo, { get(target, key, receiver) {
+    return key === "credentialVault" ? { ...target.credentialVault, open: replacementOpen } : Reflect.get(target, key, receiver);
+  } });
+  Object.assign(repo, { project: { workspaceId: "project", repo: projectRepo, createRepo: projectRepo, replaceRepo: replacement,
+    sealer: project.sealer, keyring: project.keyring } });
+  expect(await updatePublishCredential({ ...deps, allowSharedKeyReplacement: true }, { workspaceId, id: saved.id, label: "Shared renamed" }))
+    .toMatchObject({ id: saved.id, label: "Shared renamed", scope: "project" });
+  expect(await project.vault.find({ workspaceId: "project", id: saved.id })).toMatchObject({ label: "Shared renamed" });
+  expect(await site.vault.find({ workspaceId, id: saved.id })).toBeNull();
+  expect(replacementOpen).toHaveBeenCalledExactlyOnceWith({ ...deps, allowSharedKeyReplacement: true, repo: replacement,
+    sealer: project.sealer, keyring: project.keyring, storageError: expect.any(Function) });
+  expect((await resolveForPublish(deps, { workspaceId, id: saved.id }))?.connection.token).toBe("original-token");
+});
+
+it("a repo with no host vault binding refuses instead of silently serving an empty inventory", async () => {
+  await expect(Promise.resolve().then(() => bound({ repo: {} }))).rejects.toMatchObject({ constructor: VaultError, code: "invalid-record" });
+});
+
+it("an incompatible vendor key stays editable while rows for uninstalled vendors are omitted", async () => {
+  const docs = credentialTarget("docs", "docs-vendor");
+  const archive = credentialTarget("archive", "archive-vendor");
+  const { deps, site } = storeFixture([docs, archive]);
+  await createPublishCredential(deps, { ...build("Unassigned", "saved-token"), worksFor: [] });
+  await createPublishCredential(deps, build("Archive", "archive-token", "archive"));
+  const { credential: _credential, ...descriptor } = archive.descriptor;
+  const bare = { ...archive, descriptor };
+  const listed = await listPublishCredentials({ ...deps, loadDeployTargets: async () => ({
+    list: () => [docs, bare], get: id => id === "docs" ? docs : id === "archive" ? bare : undefined, refusals: [],
+  }) }, { workspaceId });
+  expect(listed.map(({ providerId, vendorId, label, publishHosts, defaultFor, isDefault }) => ({ providerId, vendorId, label, publishHosts, defaultFor, isDefault })))
+    .toEqual([{ providerId: "docs", vendorId: "docs-vendor", label: "Unassigned", publishHosts: [], defaultFor: [], isDefault: false }]);
+  expect(site.sealer.open).not.toHaveBeenCalled();
+  expect(await site.vault.find({ workspaceId, id: "key-2" })).toMatchObject({ label: "Archive", provider: "archive-vendor" });
+});
 
 it("creates and promotes named keys without disclosing or re-sealing secrets on metadata updates", async () => {
   const { deps, site } = storeFixture([credentialTarget("docs", "docs-vendor")]);
@@ -121,6 +238,10 @@ it("opens a compatible custom key through its legacy kind and projects only the 
     providerId: "docs", vendorId: "docs-vendor", label: "Legacy", revision: summary.revision,
     isDefault: true, connection: { providerId: "docs", accessKey: "legacy-token-1234" },
   });
+  site.sealer.open.mockResolvedValueOnce(JSON.stringify({ privateField: "not a token" }));
+  const unusable = resolveForPublish(deps, { workspaceId, id: "legacy-key" });
+  await expect(unusable).rejects.toBeInstanceOf(PublishCredentialSecretStoreUnconfiguredError);
+  await expect(unusable).rejects.toThrow("The site credential store could not unlock the connection.");
 });
 
 it("site keys hide matching project labels without hiding other shared keys", async () => {
@@ -154,4 +275,30 @@ it("a key made incompatible after inventory cannot publish using the stale metad
   } finally {
     list.mockRestore();
   }
+});
+
+it.each([null, { vendorId: "docs-vendor" }, { vendorId: "docs-vendor", token: 19 }, { vendorId: "docs-vendor", token: "   " }])("a readable but unusable stored payload %j produces the safe storage refusal", async payload => {
+  const { deps, site } = storeFixture([credentialTarget("docs", "docs-vendor")]);
+  await createPublishCredential(deps, build("Team", "saved-token"));
+  site.sealer.open.mockResolvedValueOnce(JSON.stringify(payload));
+  const attempt = resolveForPublish(deps, { workspaceId, id: "key-1", providerId: "docs" });
+  await expect(attempt).rejects.toBeInstanceOf(PublishCredentialSecretStoreUnconfiguredError);
+  await expect(attempt).rejects.toThrow("The site credential store could not unlock the connection.");
+  expect(await describeCredential(deps, { workspaceId, id: "key-1" })).toMatchObject({ id: "key-1", label: "Team" });
+});
+
+it("default resolution refuses a selected row deleted after inventory without opening a different key", async () => {
+  const { deps, site } = storeFixture([credentialTarget("docs", "docs-vendor")]);
+  await createPublishCredential(deps, build("Team", "saved-token"));
+  const list = site.vault.list.bind(site.vault);
+  const spy = vi.spyOn(site.vault, "list").mockImplementationOnce(async input => {
+    const snapshot = await list(input);
+    await site.vault.delete({ workspaceId, id: "key-1", expectedRevision: 1 });
+    return snapshot;
+  });
+  try {
+    expect(await resolveDefaultForPublish(deps, { workspaceId, providerId: "docs" })).toBeNull();
+    expect(await site.vault.find({ workspaceId, id: "key-1" })).toBeNull();
+    expect(site.sealer.open).not.toHaveBeenCalled();
+  } finally { spy.mockRestore(); }
 });

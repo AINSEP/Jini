@@ -22,6 +22,22 @@ const entry: PublishHistoryEntry = { target: 'host', projectName: 'Studio Docs',
   status: 'ready', publishedAt: '2026-11-25T00:00:01Z', triggeredBy: 'admin_ui', configFields: { bucket: 'public-docs' } };
 const newHistory = () => new InMemoryPublishHistoryStore({ peerKind: 'peer', resolvePublishHistoryListLimit: ({ requested }) => requested ?? 2 });
 
+test('an empty workspace has no live URLs and a peer-only ledger has no static publish', async () => {
+  const store = newHistory();
+  assert.deepEqual(await store.listLiveUrls({ workspaceId: 'ws' }), []);
+  await store.recordSuccess({ workspaceId: 'ws', entry: { ...entry, kind: 'peer' } });
+  assert.equal(await store.getLast({ workspaceId: 'ws', target: 'host' }), null);
+});
+
+test('the public destination projection rejects an unconfirmed row returned by a history adapter', async () => {
+  const store = newHistory();
+  store.listDestinationHistory = async () => [{ ...entry, kind: 'deploy', projectName: 'Unconfirmed', reachable: false, status: 'uploaded' }, entry];
+  assert.deepEqual(await listPublishDestinations({ workspaceId: 'ws', historyStore: store, registry: publishFixture().registry, peers: [], peerKind: 'peer' }), [{
+    id: 'static:host:Studio%20Docs', kind: 'static', label: 'Studio host: Studio Docs', url: 'https://docs.example.test',
+    lastPublishedAt: '2026-11-25T00:00:01Z', target: 'host', projectName: 'Studio Docs', configFields: { bucket: 'public-docs' },
+  }]);
+});
+
 test('the workspace ledger preserves older rows, filters by target, and ignores peers in last-static lookup', async () => {
   const store = newHistory();
   const renewed = { ...entry, url: 'https://new.docs.example.test' };

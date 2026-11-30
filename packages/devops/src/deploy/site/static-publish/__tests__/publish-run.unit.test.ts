@@ -112,3 +112,29 @@ test('unexpected publish rejection is sanitized in the job and not recorded as p
   expect(redactSecretShapes).toHaveBeenCalledExactlyOnceWith({ text: 'provider returned private-value' });
   expect(await historyStore.list({ workspaceId: f.input.workspaceId })).toEqual([]);
 });
+
+test('a destination normalizer receives an empty metadata object when the provider reports none', async () => {
+  const f = publishFixture();
+  const historyStore = newHistory();
+  const destinationConfig = vi.fn(() => ({ bucket: 'canonical' }));
+  const { basePath: _basePath, ...module } = f.target.module;
+  const target = { ...f.target, module: { ...module, destinationConfig } };
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: () => target });
+  await new Promise<void>(resolve => { startPublishRun({ deps: f.deps, input: f.input, clock, historyStore }, { onSettled: () => resolve() }); });
+  expect(destinationConfig).toHaveBeenCalledExactlyOnceWith({});
+  expect(await historyStore.getLast({ workspaceId: f.input.workspaceId, target: 'host' })).toEqual({
+    target: 'host', projectName: 'Studio', url: f.url, reachable: true, status: 'ready', publishedAt: startedAtIso,
+    triggeredBy: 'admin_ui', configFields: { bucket: 'canonical' },
+  });
+});
+
+test('unexpected Error rejections redact the message rather than serializing the error object', async () => {
+  const f = publishFixture();
+  const historyStore = newHistory();
+  const redactSecretShapes = vi.fn(() => ({ text: '[redacted fault]' }));
+  const deps = { ...f.deps, redactSecretShapes, tracker: { ...f.tracker, trace: async () => { throw new Error('private storage detail'); } } };
+  await new Promise<void>(resolve => { startPublishRun({ deps, input: f.input, clock, historyStore }, { onSettled: () => resolve() }); });
+  expect(getPublishRunSnapshot(deps)).toMatchObject({ status: 'errored', error: '[redacted fault]' });
+  expect(redactSecretShapes).toHaveBeenCalledExactlyOnceWith({ text: 'private storage detail' });
+  expect(await historyStore.list({ workspaceId: f.input.workspaceId })).toEqual([]);
+});

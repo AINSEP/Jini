@@ -12,6 +12,66 @@ import type { ExportRunSnapshot } from "@jini-ai/core/contracts/site/export-run"
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+test("the export binding loads through the query's fetch port and translates with the active locale", async () => {
+  const getSiteExportStatus = vi.fn(async () => idle);
+  const useExport = binding({ getSiteExportStatus, triggerSiteExport: vi.fn() }, {
+    useLocaleHook: () => "fr",
+    useFetchQuery: <T,>({ fetch }: { fetch: () => Promise<T> }) => {
+      const [data, setData] = useState<T>();
+      useEffect(() => { void fetch().then(setData); }, []);
+      return { data, error: null, status: data ? "success" as const : "loading" as const, isFetching: !data, refetch: () => {} };
+    },
+  });
+  const { result } = renderHook(() => useExport({}));
+  await act(async () => {});
+  expect(getSiteExportStatus).toHaveBeenCalledExactlyOnceWith();
+  expect(result.current.run).toEqual(idle);
+  expect(result.current.t("Build static export")).toBe("fr:Build static export");
+});
+
+test("a duplicate export trigger cannot start another build while the first response is pending", async () => {
+  let finish!: (value: ExportRunSnapshot) => void;
+  const triggerSiteExport = vi.fn(() => new Promise<ExportRunSnapshot>(resolve => { finish = resolve; }));
+  const useExport = binding({ getSiteExportStatus: vi.fn(), triggerSiteExport });
+  const { result } = renderHook(() => useExport({}));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.trigger(); });
+  await act(() => result.current.trigger());
+  expect(triggerSiteExport).toHaveBeenCalledExactlyOnceWith({}, { options: { clean: false } });
+  expect(result.current.triggering).toBe(true);
+  await act(async () => { finish(completed); await pending; });
+  expect(result.current.run).toEqual(completed);
+  expect(result.current.triggering).toBe(false);
+});
+
+test("an export poll rejected after unmount neither retries nor leaves a timer", async () => {
+  vi.useFakeTimers();
+  let reject!: (error: Error) => void;
+  const getSiteExportStatus = vi.fn(() => new Promise<ExportRunSnapshot>((_resolve, fail) => { reject = fail; }));
+  const useExport = binding({ getSiteExportStatus, triggerSiteExport: async () => running });
+  const mounted = renderHook(() => useExport({}));
+  await act(() => mounted.result.current.trigger());
+  await act(() => vi.advanceTimersByTimeAsync(1500));
+  mounted.unmount();
+  await act(async () => { reject(new Error("poll disconnected")); });
+  await act(() => vi.advanceTimersByTimeAsync(4500));
+  expect(getSiteExportStatus).toHaveBeenCalledExactlyOnceWith();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+test("an export view with no initial snapshot offers a build without inventing a result", () => {
+  const props = viewProps();
+  props.hooks.useStaticExportHook = () => ({ run: undefined, t: key => key, clean: false,
+    triggering: false, isRunning: false, triggerError: null, pollError: null, loadError: null,
+    setClean: vi.fn(), trigger: vi.fn(async () => {}) });
+  const Bound = bindStaticSiteTab(props);
+  render(<Bound />);
+  expect(screen.getAllByText("Not started").length).toBeGreaterThan(0);
+  expect((screen.getByRole("button", { name: "Build static export" }) as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.queryByText("Routes")).toBeNull();
+  expect(screen.queryByText("Written to")).toBeNull();
+});
+
 const idle: ExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
 const running: ExportRunSnapshot = { ...idle, status: "running" };
 const completed: ExportRunSnapshot = { ...idle, status: "completed", ok: true };
@@ -24,7 +84,7 @@ function binding(port: Parameters<typeof bindStaticExport>[0]["deps"]["port"], o
       ...overrides,
     },
     deps: {
-      port, translate: ({ key }) => key,
+      port, translate: ({ locale, key }) => locale === "en" ? key : `${locale}:${key}`,
       describeApiError: ({ e }) => String(e),
       exportLoadErrorMessage: ({ error }) => error,
       exportPollErrorMessage: ({ error }) => error,
@@ -581,6 +641,37 @@ test("credential creation clears the submitted draft and applies the verified pu
   expect(row()?.verification).toEqual(verification);
   expect(row()?.values).toEqual({});
   expect(result.current.credentialsForProvider("docs")).toEqual([{ ...connection, accountLabel: "verified-account" }]);
+});
+
+test("a non-token secret field validates its draft while ordinary and unknown fields retain the existing error", () => {
+  const credentialDraftError = vi.fn<CredentialBinding["deps"]["credentialDraftError"]>(({ value }) => value === "bad" ? "Invalid secret" : null);
+  const useCredentials = credentialBinding({ createCredential: vi.fn(), updateCredential: vi.fn(), verifyCredential: vi.fn(), listCredentials: vi.fn(), deleteCredential: vi.fn() }, [], { credentialDraftError });
+  const targets = [{ ...docsTarget, credential: { tokenField: "token", fields: [
+    { name: "token", label: "Token", required: true },
+    { name: "secondaryKey", label: "Secondary key", secret: true as const },
+    { name: "region", label: "Region" },
+  ] } }];
+  const { result } = renderHook(() => useCredentials({ targets }));
+  act(() => result.current.setField({ providerId: "docs", fieldName: "secondaryKey", value: "bad" }));
+  expect(result.current.rows?.find(row => row.providerId === "docs")?.error).toBe("Invalid secret");
+  act(() => result.current.setField({ providerId: "docs", fieldName: "region", value: "west" }));
+  act(() => result.current.setField({ providerId: "docs", fieldName: "unlisted", value: "note" }));
+  expect(result.current.rows?.find(row => row.providerId === "docs")?.values).toEqual({ secondaryKey: "bad", region: "west", unlisted: "note" });
+  expect(result.current.rows?.find(row => row.providerId === "docs")?.error).toBe("Invalid secret");
+  expect(credentialDraftError).toHaveBeenCalledExactlyOnceWith({ value: "bad" }, { locale: "fr" });
+});
+
+test("credential actions without a target or saved connection do not submit a write or verification", async () => {
+  const port: CredentialBinding["deps"]["port"] = { createCredential: vi.fn(), updateCredential: vi.fn(), verifyCredential: vi.fn(), listCredentials: vi.fn(), deleteCredential: vi.fn() };
+  const useCredentials = credentialBinding(port, []);
+  const { result } = renderHook(() => useCredentials({ targets: undefined }));
+  act(() => result.current.setField({ providerId: "docs", fieldName: "note", value: "draft" }));
+  await act(async () => { await result.current.save("docs"); await result.current.verify("docs"); });
+  expect(result.current.rows).toBeUndefined();
+  expect(result.current.credentialChangePending).toBe(false);
+  expect(port.createCredential).not.toHaveBeenCalled();
+  expect(port.updateCredential).not.toHaveBeenCalled();
+  expect(port.verifyCredential).not.toHaveBeenCalled();
 });
 
 test.each([

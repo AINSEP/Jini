@@ -1,17 +1,100 @@
 import assert from 'node:assert/strict';
-import { test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
 import { buildPublishHostCredentialHandler } from '../publish-agent-tools.js';
 import { readCredentialHints } from "../publish-tool-credential.js";
 import { credentialTarget, storeFixture } from "../publish-credentials/__tests__/store-fixture.js";
-import { resolveDefaultForPublish } from "../publish-credentials/store-resolution.js";
+import { resolveDefaultForPublish, resolveForPublish } from "../publish-credentials/store-resolution.js";
+import { InMemoryPublishCredentialVerificationCache } from "../static-publish/verify.js";
 import { assertCredentialToken, CredentialInputError } from "@jini-ai/platform/secrets/credential-token";
 import { createDeployHostKit } from "../deploy-targets/host-kit.js";
-import { createPublishCredential } from "../publish-credentials/store.js";
+import { createPublishCredential, PublishCredentialDuplicateLabelError } from "../publish-credentials/store.js";
 import { PublishCredentialValidationError } from "../publish-credentials/store-validation.js";
-import type { LoadedDeployTarget } from "../deploy-targets/types.js";
+import type { LoadedDeployTarget, DeployTargetFieldSpec } from "../deploy-targets/types.js";
 import type { StaticPublishToolDeps } from '../publish-tool-deps.js';
+
+function verifiedCardFixture({ check, fields, values = { token: 'private-token-1234' } }: {
+  check: Awaited<ReturnType<NonNullable<LoadedDeployTarget['module']['verifyCredential']>>>;
+  fields?: readonly DeployTargetFieldSpec[]; values?: Record<string, unknown>;
+}) {
+  const original = credentialTarget('host', 'vendor', fields);
+  const verifyCredential = vi.fn<NonNullable<LoadedDeployTarget['module']['verifyCredential']>>(async () => check);
+  const { deps: store, repo, registry } = storeFixture([{ ...original, module: { ...original.module, verifyCredential } }]);
+  const forbidden = () => { throw new Error('unexpected network access'); };
+  const kit = createDeployHostKit({ fetchFn: forbidden, createReachability: forbidden, createSigV4Client: forbidden, now: () => 0, sleep: forbidden });
+  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({
+    toolId: spec.toolId, secretFieldNames: () => ['token'], handler: () => async ctx => {
+      const prep = await spec.prepare({ ctx });
+      const saved = await spec.save({ prep, signal: ctx.signal, values });
+      return spec.result({ prep, run: { status: 'saved', saved } });
+    },
+  });
+  const deps = {
+    workspaceId: 'site', vendorCredentialSetRepo: repo, credentialStorePorts: store, loadDeployTargets: async () => registry,
+    siteAssistantSecretSealer: store.sealer, siteAssistantSecretKeyring: store.keyring, clock: store.clock, idGen: store.idGen,
+    abortGuardedCredentialRepo: ({ store }: { store: typeof repo }) => store,
+    requireToolPermission: async () => {}, authorize: async () => ({ allowed: true }), assertCredentialFreeField: store.assertCredentialFreeField,
+    resolveOperatorLocale: async () => 'en', findPluginCredentialCard: async () => undefined,
+    defineSecretCardTool, credentialSaveToolId: 'credential_save', credentialRowLabel: 'Connection', secretCardOptions: {},
+    credentialText: ({ id }: { id: string }) => id, formatCredentialHint: () => '',
+    credentialSourceStorePorts: { ...store, resolveForPublish }, publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache(),
+    verificationPorts: { assertCredentialToken, CredentialInputError, createDeployHostKit: () => kit, credentialText: ({ id }: { id: string }) => id },
+  } as unknown as StaticPublishToolDeps;
+  const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' }, input: { target: 'host' }, signal: new AbortController().signal };
+  return { deps, ctx, store, kit, verifyCredential };
+}
+
+test.each([
+  [{ ok: true }, 'connected', true],
+  [{ ok: false, reason: 'rejected', statusCode: 401 }, 'auth', false],
+  [{ ok: false, reason: 'unreachable', statusCode: 504 }, 'timeout', false],
+  [{ ok: false, reason: 'unreachable', statusCode: 503 }, 'unreachable', false],
+] as const)('a submitted credential records the post-save provider verdict %j', async (check, connection, connected) => {
+  const f = verifiedCardFixture({ check });
+  const result = await buildPublishHostCredentialHandler({ deps: f.deps, surfaces: {} as never })(f.ctx);
+  expect(result).toEqual({ saved: true, credentialId: 'key-2', providerId: 'host', connected, connection,
+    tokenHint: { length: 18, last4: '1234' }, message: connection });
+  expect(f.verifyCredential).toHaveBeenCalledExactlyOnceWith({ kit: f.kit, credential: { token: 'private-token-1234' } });
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection).toEqual({ providerId: 'host', token: 'private-token-1234' });
+});
+
+test('a post-save storage fault reports unreachable while retaining the connection that was saved', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const deps = { ...f.deps, credentialSourceStorePorts: { ...f.deps.credentialSourceStorePorts, resolveForPublish: async () => { throw new Error('private storage fault'); } } };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: 'key-2', connected: false, connection: 'unreachable', message: 'unreachable' });
+  expect(f.verifyCredential).not.toHaveBeenCalled();
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection.token).toBe('private-token-1234');
+});
+
+test('explicit removal of an optional secret wins over typed text while a blank token retains the saved key', async () => {
+  const f = verifiedCardFixture({ check: { ok: true }, fields: [
+    { name: 'token', label: 'Token', required: true }, { name: 'session', label: 'Session', required: false, secret: true },
+  ], values: { token: '', session: 'must-be-discarded', 'clear-session': true } });
+  const existing = await createPublishCredential(f.store, { workspaceId: 'site', label: 'Working key', connection: { providerId: 'host', token: 'original-key-9999', session: 'old-session' } });
+  expect(await buildPublishHostCredentialHandler({ deps: f.deps, surfaces: {} as never })(f.ctx)).toMatchObject({ saved: true, credentialId: existing.id, connected: true, connection: 'connected' });
+  expect((await resolveDefaultForPublish(f.store, { workspaceId: 'site', providerId: 'host' }))?.connection).toEqual({ providerId: 'host', token: 'original-key-9999' });
+  expect(f.verifyCredential).toHaveBeenCalledExactlyOnceWith({ kit: f.kit, credential: { token: 'original-key-9999' } });
+});
+
+test('the secure-card error policy translates validation, preserves duplicate-label recovery and logs only supplied metadata', async () => {
+  const f = verifiedCardFixture({ check: { ok: true } });
+  const warn = vi.fn();
+  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = (spec, options) => ({
+    toolId: spec.toolId, secretFieldNames: () => ['token'], handler: () => async () => {
+      options?.logFailure?.({ toolId: spec.toolId, exchangeId: 'card-7', saved: false });
+      return { messages: [
+        options?.safeError?.(new PublishCredentialDuplicateLabelError('Choose a different label.')),
+        options?.safeError?.(new PublishCredentialValidationError('Token is required.')),
+        options?.safeError?.(new Error('private database parameters')),
+      ] };
+    },
+  });
+  const deps = { ...f.deps, defineSecretCardTool, staticPublishPorts: { ...f.deps.staticPublishPorts, warn },
+    translateCredentialMessage: ({ message, locale }: { message: string; locale: string }) => `${locale}: ${message}` };
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toEqual({ messages: ['Choose a different label.', 'en: Token is required.', undefined] });
+  expect(warn).toHaveBeenCalledExactlyOnceWith('{"toolId":"credential_save","exchangeId":"card-7","saved":false}');
+});
 
 test('the credential review retains the descriptor fields and host card identity', async () => {
   const descriptor = { id: 'host', label: 'Host', configFields: [], credential: { vendorId: 'vendor', tokenField: 'token',

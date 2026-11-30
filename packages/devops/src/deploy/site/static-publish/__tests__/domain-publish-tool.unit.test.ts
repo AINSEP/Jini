@@ -214,3 +214,39 @@ test('a second domain publish is refused while another job is running', async ()
   expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7' })).toMatchObject({ jobId: 'first', status: 'running' });
   expect(f.publish).not.toHaveBeenCalled();
 });
+
+test('an inspection with no domain inventory gives the recovery instruction before approval', async () => {
+  const f = domainFixture();
+  const { domains: _domains, ...inspection } = f.inspection;
+  f.preview.mockResolvedValueOnce(inspection);
+  await expect(domainPublishTool(f.required)(f.ctx)).rejects.toMatchObject({ constructor: ToolInputError,
+    message: 'DOMAIN_INVENTORY_UNKNOWN: Complete authenticated domain inspection is required. Preview again.' });
+  expect(f.cards).toEqual([]);
+  expect(f.tokens.size).toBe(0);
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+test('an unexpected gateway fault propagates without enqueueing a publish', async () => {
+  const f = domainFixture();
+  const fault = new Error('gateway storage unavailable');
+  const deps = { ...f.required.deps, gatewayExecute: async () => { throw fault; } };
+  await expect(domainPublishTool({ ...f.required, deps })(f.ctx)).rejects.toBe(fault);
+  expect(f.publish).not.toHaveBeenCalled();
+  expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7' })).toBeUndefined();
+});
+
+test('an environment-backed domain publish needs no saved credential id or settlement callback', async () => {
+  const f = domainFixture();
+  f.resolve.mockResolvedValue({ ok: true, token: 'studio-key', basis: { kind: 'env' } });
+  const { credentialId: _credentialId, ...required } = f.required;
+  let finish!: () => void;
+  const done = new Promise<void>(resolve => { finish = resolve; });
+  const settle = f.deps.publishJobs.settle.bind(f.deps.publishJobs);
+  const spy = vi.spyOn(f.deps.publishJobs, 'settle').mockImplementation(input => { const result = settle(input); finish(); return result; });
+  try {
+    expect(await domainPublishTool(required)(f.ctx)).toMatchObject({ accepted: true, jobId: 'run-8', status: 'running' });
+    await done;
+    expect(getPublishJobSnapshot({ deps: f.deps, workspaceId: 'workspace-7' })).toMatchObject({ status: 'completed', result: { ok: true, url: f.url } });
+    expect(f.resolve.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ workspaceId: 'workspace-7', target: 'host' }]));
+  } finally { spy.mockRestore(); }
+});

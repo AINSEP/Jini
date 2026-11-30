@@ -81,3 +81,67 @@ it('rejects invalid environment field names and values independently', () => {
       .toEqual({ ok: false, reason: 'targets[0].env.fields must map field names to env var names' });
   }
 });
+
+describe('descriptor boundary refusals', () => {
+  const host = { id: 'host', label: 'Host', module: 'host.mjs' };
+  const credential = { vendorId: 'vendor', fields: [{ name: 'token', label: 'Token', required: true }] };
+  const field = { name: 'region', label: 'Region' };
+
+  it.each([
+    [null, 'must be an object'],
+    [{ ...host, id: 12 }, '.id must be a lowercase hyphenated id'],
+    [{ ...host, id: 'a'.repeat(65) }, '.id must be a lowercase hyphenated id'],
+    [{ ...host, label: 'x'.repeat(101) }, '.label must be a non-empty string'],
+    [{ ...host, module: 12 }, '.module must be a relative path ending in .mjs'],
+    [{ ...host, module: 'host.js' }, '.module must be a relative path ending in .mjs'],
+    [{ ...host, projectName: null }, '.projectName.label must be a non-empty string'],
+    [{ ...host, projectName: { label: 'Project', help: 12 } }, '.projectName.help must be a string of at most 500 characters'],
+    [{ ...host, projectName: { label: 'Project', help: 'x'.repeat(501) } }, '.projectName.help must be a string of at most 500 characters'],
+    [{ ...host, credential: null }, '.credential must be an object'],
+    [{ ...host, credential: { ...credential, vendorId: 'Bad' } }, '.credential.vendorId must be a lowercase hyphenated id'],
+    [{ ...host, credential: { ...credential, vendorLabel: '' } }, '.credential.vendorLabel must be a non-empty string'],
+    [{ ...host, credential: { ...credential, tokenPageUrl: 12 } }, '.credential.tokenPageUrl must be an https URL'],
+    [{ ...host, credential: { ...credential, tokenPageUrl: `https://host.test/${'x'.repeat(501)}` } }, '.credential.tokenPageUrl must be an https URL'],
+    [{ ...host, credential: { ...credential, tokenPageUrl: 'http://host.test' } }, '.credential.tokenPageUrl must be an https URL'],
+    [{ ...host, credential: { ...credential, fields: null } }, '.credential.fields must be an array of at most 16 fields'],
+    [{ ...host, credential: { ...credential, tokenField: 12 } }, ".credential.tokenField '12' must name a required field"],
+    [{ ...host, credential: { ...credential, tokenField: 'region', fields: [...credential.fields, field] } }, ".credential.tokenField 'region' must name a required field"],
+    [{ ...host, config: {} }, '.config must be an array of at most 16 fields'],
+    [{ ...host, config: Array.from({ length: 17 }, (_, i) => ({ ...field, name: `region${i}` })) }, '.config must be an array of at most 16 fields'],
+    [{ ...host, config: [null] }, '.config[0] must be an object'],
+    [{ ...host, config: [{ ...field, name: 12 }] }, '.config[0].name must be a camelCase identifier'],
+    [{ ...host, config: [{ ...field, name: 'bad-name' }] }, '.config[0].name must be a camelCase identifier'],
+    [{ ...host, config: [{ ...field, name: 'target' }] }, ".config[0].name 'target' is reserved"],
+    [{ ...host, config: [{ ...field, label: ' ' }] }, '.config[0].label must be a non-empty string'],
+    [{ ...host, config: [{ ...field, required: 1 }] }, '.config[0].required must be a boolean'],
+    [{ ...host, config: [{ ...field, secret: 1 }] }, '.config[0].secret must be a boolean'],
+    [{ ...host, config: [field, field] }, ".config[1].name 'region' is declared twice"],
+    [{ ...host, config: [{ ...field, help: 12 }] }, '.config[0].help must be a string of at most 500 characters'],
+    [{ ...host, config: [{ ...field, help: 'x'.repeat(501) }] }, '.config[0].help must be a string of at most 500 characters'],
+    [{ ...host, config: [{ ...field, userHelp: 12 }] }, '.config[0].userHelp must be a string of at most 500 characters'],
+    [{ ...host, env: null }, '.env must be an object'],
+    [{ ...host, env: { tokenVars: ['HOST_TOKEN'], fields: { region: 12 } } }, '.env.fields must map field names to env var names'],
+  ] as const)('rejects %j with its own field-specific cause', (entry, suffix) => {
+    const separator = suffix.startsWith('.') ? '' : ' ';
+    expect(parseDeployTargetsFile({ raw: file([entry]) })).toEqual({ ok: false, reason: `targets[0]${separator}${suffix}` });
+  });
+
+  it('preserves optional guidance, false flags, bounded fields and token-only environment fallbacks', () => {
+    const fields = Array.from({ length: 16 }, (_, index) => ({ name: `region${index}`, label: 'R'.repeat(100), required: false, secret: false, help: '', userHelp: 'x'.repeat(500) }));
+    const entry = { ...host, id: 'h'.repeat(64), projectName: { label: 'Project', help: '' }, config: fields,
+      env: { tokenVars: ['HOST_TOKEN'] }, credential: { ...credential, vendorLabel: 'Vendor', yieldsAccountLabel: false, help: '', userHelp: 'Use a key' } };
+    expect(parseDeployTargetsFile({ raw: file([entry]) })).toEqual({ ok: true, descriptors: [{
+      id: 'h'.repeat(64), label: 'Host', module: 'host.mjs', projectName: { label: 'Project', help: '' },
+      configFields: fields.map(({ secret: _secret, ...rest }) => rest), env: { tokenVars: ['HOST_TOKEN'] },
+      credential: { ...credential, tokenField: 'token', vendorLabel: 'Vendor', help: '', userHelp: 'Use a key' },
+    }] });
+  });
+
+  it.each([null, [], 12])('rejects a non-object document %j before reading its schema', value => {
+    expect(parseDeployTargetsFile({ raw: JSON.stringify(value) })).toEqual({ ok: false, reason: 'schemaVersion must be 1' });
+  });
+
+  it('requires an array even for an otherwise supported schema', () => {
+    expect(parseDeployTargetsFile({ raw: JSON.stringify({ schemaVersion: 1, targets: {} }) })).toEqual({ ok: false, reason: 'targets must be an array' });
+  });
+});

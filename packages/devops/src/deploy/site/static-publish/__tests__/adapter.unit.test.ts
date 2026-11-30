@@ -5,6 +5,45 @@ import assert from 'node:assert/strict';
 import { expect, test, vi } from 'vitest';
 import { adaptInstalledTarget, publishStaticSite, type StaticPublishDeps, type StaticPublishInput } from '../adapter.js';
 
+test('a non-Error credential resolution failure remains a setup refusal without reaching export', async () => {
+  const f = publishFixture();
+  f.resolve.mockRejectedValueOnce('vault unavailable');
+  expect(await publishStaticSite(f.deps, f.input)).toEqual({ ok: false, code: 'NO_CREDENTIALS_CONFIGURED',
+    message: 'credential could not be resolved: vault unavailable',
+    credentialSetup: { setupToolId: 'credential_save', prefill: { kind: 'publish-host', target: 'host' } },
+  });
+  expect(f.exportSiteBound).not.toHaveBeenCalled();
+  expect(f.publish).not.toHaveBeenCalled();
+});
+
+test('a partial deployment without optional provider details does not invent a base path or deployment id', async () => {
+  const f = publishFixture();
+  const { basePath: _basePath, ...module } = f.target.module;
+  f.loadDeployTargets.mockResolvedValue({ ...f.registry, get: () => ({ ...f.target, module }) });
+  f.publish.mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'protected' });
+  expect(await publishStaticSite(f.deps, f.input)).toEqual({ ok: 'partial', targetId: 'host', url: f.url, status: 'protected',
+    message: 'Published to host, but the public URL is not confirmed reachable yet (status: protected).' });
+});
+
+test('provider errors retain their message and failed jobs with no id get an explicit unknown-id explanation', async () => {
+  const f = publishFixture();
+  f.publish.mockRejectedValueOnce(new Error('provider refused the upload'))
+    .mockResolvedValueOnce({ targetId: 'host', url: f.url, status: 'failed' });
+  expect(await publishStaticSite(f.deps, f.input)).toEqual({ ok: false, code: 'PROVIDER_ERROR', message: 'provider refused the upload' });
+  expect(await publishStaticSite(f.deps, f.input)).toEqual({ ok: false, code: 'PROVIDER_ERROR',
+    message: 'Publishing to host failed. Check the provider dashboard before publishing again. Deployment ID: unknown.' });
+});
+
+test('forms preparation uses the supplied host kit and reports an Error refusal before export', async () => {
+  const f = publishFixture();
+  const prepare = vi.fn<StaticPublishFormDestinationPort['prepare']>().mockRejectedValueOnce(new Error('forms store offline'));
+  const deps = { ...f.deps, hostKit: f.kit, formDestination: { prepare, previewInput: vi.fn<StaticPublishFormDestinationPort['previewInput']>() } };
+  expect(await publishStaticSite(deps, f.input)).toEqual({ ok: false, code: 'EXPORT_FAILED',
+    message: "form submissions could not be prepared: forms store offline. Check the site's forms, then publish again." });
+  expect(prepare).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'workspace-7', hostingTargetId: 'host', projectName: 'Studio', kit: f.kit });
+  expect(f.exportSiteBound).not.toHaveBeenCalled();
+});
+
 test('a credential changed since domain review cannot reach export or publication', async () => {
   let writes = 0;
   const target = { descriptor: { id: 'host', configFields: [] }, module: { validateConfig: () => null, basePath: () => undefined } };

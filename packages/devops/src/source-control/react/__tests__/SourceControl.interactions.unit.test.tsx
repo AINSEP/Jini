@@ -122,6 +122,43 @@ it("shows loading and keeps the actionable host notice separate from a credentia
   expect(screen.queryByText("Loading connections…")).toBeNull();
 });
 
+it("a provider discovery failure offers reload guidance without an empty reasons list", () => {
+  fixture({ credentials: [], providerError: new Error("catalog offline") }).mount();
+  const notice = screen.getByRole("status", { name: "Why no source-control host is listed" });
+  expect(notice.textContent).toBe("The source-control hosts could not be loaded from Agent Plugins. Reload the page to try again.");
+  expect(within(notice).queryByRole("list")).toBeNull();
+});
+
+it("a complete draft may create a connection before the initial credential query returns", async () => {
+  const { inputs, port } = fixture({ providers: snapshot });
+  port.createCredential.mockResolvedValueOnce(saved);
+  const { result } = renderHook(() => useSourceControlCredentials(inputs));
+  expect(result.current.rows).toBeUndefined();
+  act(() => {
+    result.current.setToken({ providerId: "forge", value: "new-key" });
+    result.current.setField({ providerId: "forge", name: "account", value: "studio" });
+  });
+  await act(() => result.current.save("forge"));
+  expect(port.createCredential).toHaveBeenCalledExactlyOnceWith({ label: "default", connection: { providerId: "forge", token: "new-key", account: "studio" } });
+  expect(result.current.rows?.find(row => row.providerId === "forge")).toMatchObject({ saved, token: "", values: {}, saving: false });
+});
+
+it("rotating one provider preserves another provider's saved connection", async () => {
+  const backup = { ...saved, providerId: "backup", id: "backup-key" };
+  const updated = { ...saved, tokenHint: { length: 14, last4: "7788" } };
+  const { inputs, port } = fixture({ providers: snapshot, credentials: [saved, backup] });
+  port.updateCredential.mockResolvedValueOnce(updated);
+  const { result } = renderHook(() => useSourceControlCredentials(inputs));
+  act(() => {
+    result.current.setToken({ providerId: "forge", value: "replacement-key" });
+    result.current.setField({ providerId: "forge", name: "account", value: "studio" });
+  });
+  await act(() => result.current.save("forge"));
+  expect(port.updateCredential).toHaveBeenCalledExactlyOnceWith({ id: "forge-primary", input: { connection: { providerId: "forge", token: "replacement-key", account: "studio" } } });
+  expect(result.current.rows?.find(row => row.providerId === "forge")?.saved).toEqual(updated);
+  expect(result.current.rows?.find(row => row.providerId === "backup")?.saved).toEqual(backup);
+});
+
 it("keeps a rejected draft, then creates and replaces the saved connection through the same provider row", async () => {
   const { port, duplicate, mount } = fixture();
   let rejectCreate!: (error: Error) => void;

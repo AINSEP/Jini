@@ -1,10 +1,34 @@
 import { expect, it } from "vitest";
 import {
+  buildCredentialConnectionInput, credentialFormReadyToSave, staticPublishFormReadyForPreview,
+  staticPublishFormReadyToPublish, staticPublishProjectNameToSend,
   credentialFieldHandleId, credentialNoun, credentialStepSubtitle, credentialVerifyStatusClass,
   daemonStatusLabelKey, deploymentEnvVarNoteKey, envVarStatusLabelKey, exportRunStatusLabelKey,
   fieldHelpText, fieldLabelParts, isEnvVarRowUnsafe, ownerPasswordLabelKey, productionGateLabelKey,
   publishConfigFieldHandleId, publishRunStatusLabelKey, runStatusTone, runtimeModeLabelKey, staticPublishProjectNameCopy,
 } from "../rules.js";
+
+it("requires a known target and every required value while preserving the descriptor's project-name choice", () => {
+  const target = { id: "docs", label: "Docs", configFields: [{ name: "region", label: "Region", required: true }] };
+  expect(staticPublishFormReadyForPreview({ target: undefined, values: {} })).toBe(false);
+  expect(staticPublishFormReadyToPublish({ target: undefined, values: {}, projectName: "Site" })).toBe(false);
+  expect(staticPublishFormReadyForPreview({ target, values: {} })).toBe(false);
+  expect(staticPublishFormReadyToPublish({ target, values: { region: "west" }, projectName: "" })).toBe(true);
+  expect(staticPublishProjectNameToSend({ target, projectName: "ignored" })).toBe("docs");
+  const named = { ...target, projectName: { label: "Site" } };
+  expect(staticPublishFormReadyToPublish({ target: named, values: { region: "west" }, projectName: " " })).toBe(false);
+  expect(staticPublishProjectNameToSend({ target: named, projectName: "My site" })).toBe("My site");
+});
+
+it("omits absent token values instead of fabricating a secret and retains declared non-secret fields", () => {
+  const spec = { tokenField: "token", fields: [{ name: "token", label: "Token", required: true }, { name: "region", label: "Region" }] };
+  expect(credentialFormReadyToSave({ spec, values: { region: "west" } })).toBe(false);
+  expect(buildCredentialConnectionInput({ providerId: "docs", spec, values: { region: " west " } })).toEqual({ providerId: "docs", region: "west" });
+  expect(buildCredentialConnectionInput({ providerId: "docs", spec, values: { token: "", region: "west" } })).toEqual({ providerId: "docs", region: "west" });
+  expect(buildCredentialConnectionInput({ providerId: "docs", spec, values: { token: " raw-token ", region: "west" } })).toEqual({ providerId: "docs", token: " raw-token ", region: "west" });
+  expect(exportRunStatusLabelKey({ run: undefined })).toBe("Not started");
+  expect(exportRunStatusLabelKey({ run: { status: "completed" } })).toBe("Export finished");
+});
 
 it("keeps existing team, token and account handles while sluggifying additional fields", () => {
   const asciiSlug = ({ text }: { text: string }) => text.toLowerCase();

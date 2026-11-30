@@ -62,3 +62,22 @@ test('keeps runtime imports distinct from type-only references in a pre-parsed T
   ]);
   assert.deepEqual(createTypeScriptImportReader({ compiler: ts }).imports({ file, source }), ['kept', 'runtime', 'lazy']);
 });
+
+test('namespace creators and mixed exports preserve runtime edges while shadowed creators and empty calls do not', () => {
+  const source = [
+    'import * as mod from "node:module";',
+    'const load = mod.createRequire(import.meta.url);',
+    'load("namespace-created");',
+    'createRequire(import.meta.url)("global-created");',
+    'function scoped(createRequire) { const local = createRequire(); local("local-only"); }',
+    'const { require: local } = holder;',
+    'let unset;',
+    'require();',
+    'export { type T, runtime } from "mixed";',
+    'export * as values from "namespace";',
+    'import {} from "empty";',
+    'import localAlias = Namespace.Member;',
+  ].join('\n');
+  assert.deepEqual(createTypeScriptImportReader({ compiler: ts }).imports({ file: 'built.ts', source }),
+    ['node:module', 'namespace-created', 'global-created', 'mixed', 'namespace', 'empty']);
+});

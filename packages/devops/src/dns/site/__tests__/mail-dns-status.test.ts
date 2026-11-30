@@ -7,6 +7,24 @@ import { verifyDomainDns } from '../dns-changes.js';
 
 const verdict = { state: 'verified', domain: hostname, providerId: 'mailer' } as const;
 
+test('without a discovered zone an outside record keeps its full host name in the unknown evidence', async () => {
+  const f = dnsFixture({ ns: {} });
+  const name = 'mail.other.test';
+  const result = await readMailDnsStatus({}, { ...f.deps, mailRequirements: async () => ({ ...mailRequirement, records: [{ name, type: 'MX', value: 'mx.mail.test', priority: 17 }] }) });
+  expect(result).toMatchObject({ state: 'checked', dns: { overall: 'Unknown',
+    records: [{ name, host: name, type: 'MX', expected: 'mx.mail.test', status: 'Unknown' }],
+  } });
+  expect(await f.bindings.get({ hostname })).toBeNull();
+});
+
+test('unexpected tracking storage faults propagate instead of becoming a caller input refusal', async () => {
+  const f = dnsFixture();
+  const fault = new Error('tracking database unavailable');
+  f.bindings.get.mockRejectedValueOnce(fault);
+  await expect(readMailDnsStatus({}, { ...f.deps, mailRequirements: async () => mailRequirement })).rejects.toBe(fault);
+  expect(f.bindings.put).not.toHaveBeenCalled();
+});
+
 test('shows per-server mail DNS evidence separately from the provider verdict without saving', async () => {
   const f = dnsFixture({ records: { [`${ns1}|${hostname}|MX`]: ['17 mx.mail.test.'],
     [`${ns1}|_dmarc.${hostname}|TXT`]: ['v=DMARC1; p=none'],
