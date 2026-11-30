@@ -118,6 +118,7 @@ export function decodeFormSubmissionResultFromQuery(
   if (status === "success") return { kind: "success", slug };
   if (status === "error") return { kind: "error", slug };
   if (status === "too-fast") return { kind: "too-fast", slug };
+  if (status === "malformed" || status === "too-large") return { kind: status, slug };
   if (status === "rate_limited") return { kind: "rate-limited", slug, retryAfterSeconds: positiveSeconds({ raw: query[keys.retryAfter] }) };
   if (status === "validation") return { kind: "validation", slug, fieldErrors: readFieldErrorsFromQuery({ raw: query[keys.errors] }) };
   return undefined;

@@ -1,7 +1,8 @@
 import type {} from "@jini-ai/core";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { FormHtmlHooks } from "./html-render.js";
-import type { FormSubmissionRedirectResult } from "./types.js";
+import type { FormSubmissionRedirectResult, FormTransportFailure } from "./types.js";
+import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY } from "./validation-messages.js";
 
 // Renderers pre-build stable hidden slots without request state. The host splices the outcome
 // after the full document exists, so native POST/redirect feedback works with JavaScript disabled.
@@ -165,6 +166,10 @@ function updateFormForResult(
   if (result.kind === "success") return hideFormElement({ formHtml: originalForm });
   if (result.kind === "validation") return showValidationResult({ html, originalForm, slugPattern, result, markup, feedback });
   if (result.kind === "too-fast") return showFormErrorSummary({ formHtml: showFieldValues({ formHtml: originalForm, values: result.values }), slugPattern, message: feedback.tooFast, markup });
+  if (result.kind === "malformed" || result.kind === "too-large") {
+    const message = feedback.transportFailure?.({ html, formHtml: originalForm, failure: result.kind }) ?? DEFAULT_FORM_TRANSPORT_FAILURE_COPY[result.kind];
+    return showFormErrorSummary({ formHtml: originalForm, slugPattern, message: escapeHtml({ text: message }), markup });
+  }
   if (result.kind === "rate-limited") {
     return showFormErrorSummary({ formHtml: originalForm, slugPattern, message: feedback.rateLimited({ retryAfterSeconds: result.retryAfterSeconds }), markup });
   }
@@ -197,6 +202,8 @@ export function injectFormSubmissionResultIntoHtml(
     feedback: {
       validationMessages: (required: { html: string; formHtml: string; errors: ReadonlyArray<{ field: string; reason: string }> }, optional?: Record<string, never>) => Array<{ field: string; message: string }>;
       validationSummary: string; tooFast: string;
+      /** Localized plain text, selected from the matched form/document language by the host. */
+      transportFailure?: (required: { html: string; formHtml: string; failure: FormTransportFailure }, optional?: Record<string, never>) => string;
       rateLimited: (required: { retryAfterSeconds: number }, optional?: Record<string, never>) => string;
       error: string;
     };

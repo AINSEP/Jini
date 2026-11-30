@@ -74,6 +74,9 @@ export interface SubmitFormInput {
   sourceIp: string;
 }
 
+/** Host parsers classify a transport refusal without exposing exceptions or partial answers. */
+export type FormTransportFailure = "malformed" | "too-large";
+
 /** One form submission's outcome, carried from `routes/site/forms-submit.ts` (which constructs it
  *  from the real `submitForm`/error-class result) to `routes/site/pages.ts` (which decodes it back
  *  off `req.query`, merges in any flash-cookie `values` via {@link mergeFormFlashIntoResult}, and
@@ -94,4 +97,6 @@ export type FormSubmissionRedirectResult =
     }
   | { kind: "rate-limited"; slug: string; retryAfterSeconds: number }
   | { kind: "too-fast"; slug: string; values?: Readonly<Record<string, string>> }
+  // Parser refusals cannot safely retain a partial or undecoded body.
+  | { kind: FormTransportFailure; slug: string }
   | { kind: "error"; slug: string };

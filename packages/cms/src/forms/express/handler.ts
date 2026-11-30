@@ -6,7 +6,8 @@ import type { Request, Response } from "express";
 import { FormDefinitionNotFoundError, FormRateLimitExceededError, FormSubmissionValidationError, FormSubmissionTooFastError, FormAttachmentSpaceError, FormSchemaChangedError, FORM_SUBMISSION_TOO_FAST_MESSAGE, FORM_SCHEMA_CHANGED_MESSAGE } from "../errors.js";
 import { renderHtmlForm, escapeFormHtml } from "../html-render.js";
 import { FORM_ATTEMPT_FIELD } from "../submission-attempts.js";
-import type { FieldDescriptor, FormSubmissionRedirectResult } from "../types.js";
+import type { FieldDescriptor, FormSubmissionRedirectResult, FormTransportFailure } from "../types.js";
+import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy } from "../validation-messages.js";
 import type { FormDefinitionRepoPort } from "../ports.js";
 import type { SubmitFormInput } from "../submit-service.js";
 
@@ -30,6 +31,9 @@ export interface CreateFormSubmitHandlerRequired {
   resultCodec: FormSubmitResultCodec;
   targetRefusalReason: (target: string) => string | null;
 }
+
+/** A parser refusal needs only result routing: no submission, repository, IP or body access. */
+export type FormTransportFailureResultDeps = Pick<CreateFormSubmitHandlerRequired, "resultCodec" | "targetRefusalReason">;
 
 /**
  * @file Public submission route for `forms` (`FORMS_POST_SUBMIT`).
@@ -104,7 +108,9 @@ function resolveSameOriginRedirectBase(req: Request, targetRefusalReason: Create
  *  page {@link resolveSameOriginRedirectBase} resolved, with any PRIOR `form_*` result params
  *  cleared (so resubmitting doesn't accumulate stale ones from an earlier visit) and `result`'s own
  *  freshly encoded in their place. */
-function redirectWithFormResult(req: Request, res: Response, result: FormSubmissionRedirectResult, deps: CreateFormSubmitHandlerRequired): void {
+function redirectWithFormResult(
+  { req, res, result, deps }: { req: Request; res: Response; result: FormSubmissionRedirectResult; deps: FormTransportFailureResultDeps }, _optional = {},
+): void {
   const target = resolveSameOriginRedirectBase(req, deps.targetRefusalReason);
   deps.resultCodec.clearResultQueryParams(target.searchParams);
   for (const [key, value] of deps.resultCodec.encodeResultQuery(result)) target.searchParams.set(key, value);
@@ -226,12 +232,32 @@ function outcomeForError(slug: string, err: unknown): FormSubmitOutcome {
   return { redirectResult: { kind: "error", slug }, json: { status: 500, body: { error: "internal error", code: "INTERNAL_ERROR" } } };
 }
 
-function sendFormSubmitOutcome(req: Request, res: Response, outcome: FormSubmitOutcome, deps: CreateFormSubmitHandlerRequired): void {
+function sendFormSubmitOutcome(
+  { req, res, outcome, deps }: { req: Request; res: Response; outcome: FormSubmitOutcome; deps: FormTransportFailureResultDeps }, _optional = {},
+): void {
   if (wantsHtmlResponse(req)) {
-    redirectWithFormResult(req, res, outcome.redirectResult, deps);
+    redirectWithFormResult({ req, res, result: outcome.redirectResult, deps });
     return;
   }
   res.status(outcome.json.status).json(outcome.json.body);
+}
+
+/** Hosts classify their parser's malformed/size/parameter failures and stop middleware dispatch
+ * after calling this entry point. Never pass raw parser errors as public copy. Native POSTs reuse
+ * the normal safe PRG path; APIs retain 400/413. Partial bodies cannot safely be flashed or sent.
+ * @complexity O(redirect URL bytes); no persistence, domain submission or body decoding. */
+export function sendFormTransportFailure(
+  { req, res, failure, deps }: { req: Request; res: Response; failure: FormTransportFailure; deps: FormTransportFailureResultDeps },
+  { copy = DEFAULT_FORM_TRANSPORT_FAILURE_COPY }: { copy?: FormTransportFailureCopy } = {},
+): void {
+  res.set("Cache-Control", "no-store");
+  const oversized = failure === "too-large";
+  sendFormSubmitOutcome({ req, res, deps, outcome: {
+    redirectResult: { kind: failure, slug: String(req.params.slug ?? "") },
+    json: { status: oversized ? 413 : 400, body: {
+      code: oversized ? "FORMS_TRANSPORT_TOO_LARGE" : "FORMS_TRANSPORT_MALFORMED", error: copy[failure],
+    } },
+  } });
 }
 
 /** Registers `POST /forms/:slug/submit`. Must be registered BEFORE the site `/:slug` catch-all.
@@ -261,7 +287,7 @@ export function createFormSubmitHandler(
       const result = await deps.submit({
         input: { workspaceId: deps.workspaceId, slug, body, sourceIp },
       });
-      sendFormSubmitOutcome(req, res, outcomeForSuccess(slug, result), deps);
+      sendFormSubmitOutcome({ req, res, outcome: outcomeForSuccess(slug, result), deps });
     } catch (err) {
       if (await sendDirectRetry({ req, res, deps, slug, error: err }, { attachmentSpaceMessage })) return;
       if (isFlashableFailure({ error: err }) && wantsHtmlResponse(req)) {
@@ -271,7 +297,7 @@ export function createFormSubmitHandler(
           logger.error({ message: "Failed to set form validation flash cookie." }, { error: flashErr });
         }
       }
-      sendFormSubmitOutcome(req, res, outcomeForError(slug, err), deps);
+      sendFormSubmitOutcome({ req, res, outcome: outcomeForError(slug, err), deps });
     }
   };
 }
