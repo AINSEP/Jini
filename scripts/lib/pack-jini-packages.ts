@@ -16,6 +16,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { assertPackedModuleClosure } from './packed-module-closure.js';
 
 export interface PackageJson {
   readonly name?: string;
@@ -171,6 +172,32 @@ export function parsePnpmPackJson({ stdout }: { stdout: string }, _optional: Rec
   return { filename };
 }
 
+/** Validate only extracted tarball files: checking dist in the checkout would mask omissions. */
+function validatePackedClosure({ tarballPath, stagingPackageDir }: {
+  tarballPath: string; stagingPackageDir: string;
+}): void {
+  const manifest = readPackageJson({ dir: stagingPackageDir });
+  const packedPaths = execFileSync('tar', ['-tzf', tarballPath], { encoding: 'utf8' }).trim().split(/\r?\n/);
+  assertPackedModuleClosure({ manifest, packedPaths,
+    readFile: ({ path }) => readFileSync(join(stagingPackageDir, path), 'utf8') });
+}
+
+function rewritePackedDependencies({ packedPkgJsonPath, name, tarballPathByName }: {
+  packedPkgJsonPath: string; name: string; tarballPathByName: ReadonlyMap<string, string>;
+}): void {
+  const packedPkg = JSON.parse(readFileSync(packedPkgJsonPath, 'utf8')) as PackageJson;
+  const rewrittenDeps: Record<string, string> = { ...(packedPkg.dependencies ?? {}) };
+  for (const depName of Object.keys(rewrittenDeps)) {
+    if (!depName.startsWith('@jini-ai/')) continue;
+    const depTarball = tarballPathByName.get(depName);
+    if (!depTarball) {
+      throw new Error(`pack-jini-packages: ${name}'s packed dependency "${depName}" has no known tarball path`);
+    }
+    rewrittenDeps[depName] = `file:${depTarball}`;
+  }
+  writeFileSync(packedPkgJsonPath, JSON.stringify({ ...packedPkg, dependencies: rewrittenDeps }, null, 2));
+}
+
 /**
  * `pnpm pack`s one package into `destDir`, then rewrites the tarball's own `package.json` so every
  * `@jini-ai/*` dependency points at its sibling tarball's file path (`file:<abs path>.tgz`). This is
@@ -200,19 +227,9 @@ export function packAndRewrite(
   try {
     const stagingPackageDir = join(stagingParent, 'package');
     execFileSync('tar', ['-xzf', tarballPath, '-C', stagingParent]);
-
+    validatePackedClosure({ tarballPath, stagingPackageDir });
     const packedPkgJsonPath = join(stagingPackageDir, 'package.json');
-    const packedPkg = JSON.parse(readFileSync(packedPkgJsonPath, 'utf8')) as PackageJson;
-    const rewrittenDeps: Record<string, string> = { ...(packedPkg.dependencies ?? {}) };
-    for (const depName of Object.keys(rewrittenDeps)) {
-      if (!depName.startsWith('@jini-ai/')) continue;
-      const depTarball = tarballPathByName.get(depName);
-      if (!depTarball) {
-        throw new Error(`pack-jini-packages: ${name}'s packed dependency "${depName}" has no known tarball path`);
-      }
-      rewrittenDeps[depName] = `file:${depTarball}`;
-    }
-    writeFileSync(packedPkgJsonPath, JSON.stringify({ ...packedPkg, dependencies: rewrittenDeps }, null, 2));
+    rewritePackedDependencies({ packedPkgJsonPath, name, tarballPathByName });
 
     // Re-tar in place, replacing pnpm's original (workspace-version-baked) tarball.
     execFileSync('tar', ['-czf', tarballPath, '-C', stagingParent, 'package']);
