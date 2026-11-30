@@ -52,7 +52,7 @@ it("requires a current review, then installs only the digest and inputs the oper
   expect(submit).toBeDisabled();
   expect(screen.queryByText(/^Metrics .* is installed/)).toBeNull();
   await act(async () => { reload.resolve(); });
-  expect(screen.getByRole("status")).toHaveTextContent("Metrics $& is installed and switched off. Turn it on in Downloaded.");
+  expect(screen.getByRole("status")).toHaveTextContent("Metrics $& is installed and switched off. Turn it on in Installed.");
   expect(folder).toHaveValue("");
   expect(replace).not.toBeChecked();
 });
@@ -186,5 +186,5 @@ it("clears consent on an install failure and requires a new review before retryi
   await act(() => result.current.review());
   await act(() => result.current.install());
   expect(install).toHaveBeenLastCalledWith({ ...source, expectedDigest: "reviewed-v3" });
-  expect(result.current.installedMessage).toBe("Metrics $& is installed and switched off. Turn it on in Downloaded.");
+  expect(result.current.installedMessage).toBe("Metrics $& is installed and switched off. Turn it on in Installed.");
 });

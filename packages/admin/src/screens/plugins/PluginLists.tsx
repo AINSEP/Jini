@@ -3,8 +3,8 @@ import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { PluginRules } from "./rules.js";
 import type { PluginsController } from "./hooks/use-plugins.hooks.js";
 import type { PluginsProps, PluginsTabId } from "./Plugins.js";
-/** The Installed tab's own row list — the Enable/Disable toggle unchanged from the pre-split table,
- *  now living in the row's action slot instead of a `DataTable` cell. */
+import { InstalledPluginAction, PLUGIN_ENABLED_REMOVE_NOTE_ID } from "./InstalledPluginAction.js";
+/** Every installed plugin stays visible, with activation and confirmed removal in one action slot. */
 export function InstalledPluginRows({
   hooks, deps, kit,
   plugins,
@@ -23,15 +23,13 @@ export function InstalledPluginRows({
 } & Pick<PluginsProps, "hooks" | "deps" | "kit">) {
 
   const { useAdminLocale } = hooks;
-  const { pluginToggleAriaLabel, pluginToggleControl } = deps;
-  const { t, locale, rowSavingId, onToggleEnabled } = controller;
+  const { t } = controller;
   return (
     <ul className="plugin-rows">
       {plugins.map((plugin) => {
-        const control = pluginToggleControl({ plugin, rowSavingId, locale });
         const handle = rowHandleById.get(plugin.id);
         if (handle === undefined) throw new Error(`plugin ${plugin.id} has no row handle`);
-        return installedPluginRow({ plugin, controller, expandedIds, onToggleExpanded, focusPluginId, handle, control, t, locale, onToggleEnabled, useAdminLocale, pluginToggleAriaLabel, kit });
+        return installedPluginRow({ plugin, controller, expandedIds, onToggleExpanded, focusPluginId, handle, t, useAdminLocale, deps, kit });
       })}
     </ul>
   );
@@ -124,15 +122,22 @@ function InstalledPanel({ hooks, deps, kit, plugins, controller, rowHandleById, 
     );
   }
   return (
-    <InstalledPluginRows
-      {...{ hooks, deps, kit }}
-      plugins={plugins}
-      controller={controller}
-      expandedIds={controller.expandedIds}
-      onToggleExpanded={controller.onToggleExpanded}
-      rowHandleById={rowHandleById}
-      focusPluginId={focusPluginId}
-    />
+    <>
+      {plugins.some((plugin) => plugin.source === "site" && plugin.enabled) ? (
+        <p id={PLUGIN_ENABLED_REMOVE_NOTE_ID} className="page-description">
+          {t("Turn a plugin off on Installed before removing it.")}
+        </p>
+      ) : null}
+      <InstalledPluginRows
+        {...{ hooks, deps, kit }}
+        plugins={plugins}
+        controller={controller}
+        expandedIds={controller.expandedIds}
+        onToggleExpanded={controller.onToggleExpanded}
+        rowHandleById={rowHandleById}
+        focusPluginId={focusPluginId}
+      />
+    </>
   );
 }
 
@@ -209,7 +214,8 @@ function AddPanel({ deps, kit, controller }: PluginsTabPanelProps) {
   return controller.install ? <AddPluginPanel controller={controller.install} productName={productName} /> : null;
 }
 
-export const PLUGINS_TAB_PANELS: Record<PluginsTabId, ComponentType<PluginsTabPanelProps>> = {
+// Retain the legacy panel export for existing consumers; the screen no longer routes to it.
+export const PLUGINS_TAB_PANELS: Record<PluginsTabId | "downloaded", ComponentType<PluginsTabPanelProps>> = {
   installed: InstalledPanel,
   downloaded: DownloadedPanel,
   add: AddPanel,
@@ -246,10 +252,9 @@ function DownloadedPluginAction({ plugin, t, locale, onToggleEnabled, onRequestR
         );
 }
 
-function installedPluginRow({ plugin, controller, expandedIds, onToggleExpanded, focusPluginId, handle, control, t, locale, onToggleEnabled, useAdminLocale, pluginToggleAriaLabel, kit }: Pick<Parameters<typeof InstalledPluginRows>[0], "controller" | "expandedIds" | "onToggleExpanded" | "focusPluginId" | "kit"> & {
-  plugin: AdminPluginDto; handle: string; control: ReturnType<PluginRules["pluginToggleControl"]>;
-  t: PluginsController["t"]; locale: string; onToggleEnabled: PluginsController["onToggleEnabled"];
-  useAdminLocale: PluginsProps["hooks"]["useAdminLocale"]; pluginToggleAriaLabel: PluginRules["pluginToggleAriaLabel"];
+function installedPluginRow({ plugin, controller, expandedIds, onToggleExpanded, focusPluginId, handle, t, useAdminLocale, deps, kit }: Pick<Parameters<typeof InstalledPluginRows>[0], "controller" | "expandedIds" | "onToggleExpanded" | "focusPluginId" | "deps" | "kit"> & {
+  plugin: AdminPluginDto; handle: string; t: PluginsController["t"];
+  useAdminLocale: PluginsProps["hooks"]["useAdminLocale"];
 }, _optional = {}) {
   const { PluginRow } = kit;
   return (
@@ -264,21 +269,7 @@ function installedPluginRow({ plugin, controller, expandedIds, onToggleExpanded,
             onInspect={() => controller.onInspectPlugin(plugin.id)}
             {...(plugin.providerSettings ? { onSettings: () => controller.onOpenSettings(plugin.id) } : {})}
             focused={plugin.id === focusPluginId}
-            action={
-              // AC-21: an invalid, switched-off row gets no enable-capable control — the muted dash.
-              control.visible ? (
-                <button
-                  type="button"
-                  disabled={control.disabled}
-                  onClick={() => onToggleEnabled(plugin)}
-                  aria-label={pluginToggleAriaLabel({ plugin, locale })}
-                >
-                  {control.label}
-                </button>
-              ) : (
-                <span className="field-hint" aria-hidden="true">—</span>
-              )
-            }
+            action={<InstalledPluginAction {...{ plugin, controller, handle, deps, kit }} />}
           />
         );
 }

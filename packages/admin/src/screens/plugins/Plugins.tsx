@@ -19,6 +19,12 @@ import type { AdminPluginProviderSettings } from "./api/plugins-api.types.js";
 import { PLUGINS_TAB_PANELS } from "./PluginLists.js";
 import { PluginsOverlays } from "./PluginsOverlays.js";
 /*
+ * Current management contract (J08 round 2): Installed is the only list. Every package has a
+ * switch, subject to the host's activation admission; shipped packages have a Built in label and
+ * no removal control. Site packages expose the existing confirmed Trash action beside the switch.
+ * Downloaded deep links fall back to Installed. The historical split rationale below is retained
+ * to explain the independent activation/removal policies; it no longer describes the tab layout.
+ *
  * The row shell and the package-files viewer this screen renders moved to Jini (`PluginRow`, `PluginPackageFilesModal`),
  * which cannot name this product's package format. Their original rationale stays here beside the host code that
  * supplies the format, the translator and the listing hook:
@@ -72,7 +78,8 @@ import { PluginsOverlays } from "./PluginsOverlays.js";
  * row also has an eye button opening `PluginPackageFilesModal` (`PLUGIN_FILES`, 2026-09-13) — the
  * same read-only package-files viewer Agent Plugins uses.
  *
- * Four tabs, Installed first (owner correction, applied identically to the sibling screen the same
+ * Historical four-tab layout, superseded by the single management list above. Installed was first
+ * (owner correction, applied identically to the sibling screen the same
  * night — Installed before Downloaded, not the other way round):
  *  - **Installed** — every installed plugin, on or off (owner 2026-10-25, the same call Agent
  *    Plugins' Installed got on 2026-09-13: a provider plugin that is installed but off was listed
@@ -118,6 +125,7 @@ export interface PluginsProps {
     PluginRow: typeof PluginRow;
     AddPluginPanel: typeof AddPluginPanel;
     InstalledTabIcon: typeof InstalledTabIcon;
+    /** Retained for existing host bindings; the management screen no longer renders Downloaded. */
     DownloadedTabIcon: typeof DownloadedTabIcon;
     MarketplaceTabIcon: typeof MarketplaceTabIcon;
     PluginTrashIcon: typeof PluginTrashIcon;
@@ -139,7 +147,8 @@ export interface PluginsProps {
   };
 }
 
-const PLUGINS_TAB_IDS = ["installed", "downloaded", "add", "marketplace"] as const;
+// Old Downloaded deep links fall through to the complete Installed list.
+const PLUGINS_TAB_IDS = ["installed", "add", "marketplace"] as const;
 export type PluginsTabId = (typeof PLUGINS_TAB_IDS)[number];
 
 /** Falls back to the Installed tab for an absent or unrecognized `?tab=` value, and for `add` when
@@ -186,13 +195,12 @@ function deriveRowHandles(
   return { rowHandleById, settingsHandle, removeHandle };
 }
 
-/** The four tabs, in order; "Add a plugin" is disabled (and tagged soon) where folder install is unavailable. */
+/** One management list plus install/discovery tabs; local installation remains host-gated. */
 function buildPluginTabs({ t, locale, canInstall, deps, kit }: { t: PluginsController["t"]; locale: PluginsController["locale"]; canInstall: boolean; deps: PluginsProps["deps"]; kit: PluginsProps["kit"] }, _options: Record<string, never> = {}): TabBarTab[] {
   const { translateAdminNavLabel } = deps;
-  const { InstalledTabIcon, DownloadedTabIcon, MarketplaceTabIcon } = kit;
+  const { InstalledTabIcon, MarketplaceTabIcon } = kit;
   return [
     { id: "installed", label: t("Installed"), icon: <InstalledTabIcon />, handle: "plugins-tab-installed", handleLabel: "Switch to the Installed tab — every plugin installed for this site, on or off" },
-    { id: "downloaded", label: t("Downloaded"), icon: <DownloadedTabIcon />, handle: "plugins-tab-downloaded", handleLabel: "Switch to the Downloaded tab — every plugin on disk for this site, regardless of whether it's turned on" },
     { id: "add", label: t("Add a plugin"), tag: addPluginTabSoonTag({ locale, translateAdminNavLabel }, canInstall ? {} : { enabled: true }), disabled: !canInstall, icon: <UploadIcon />, handle: "plugins-tab-add", handleLabel: "Switch to the Add a plugin tab — install a plugin from a folder on this server or a .zip" },
     { id: "marketplace", label: t("Marketplace"), tag: marketplaceTabSoonTag({ locale, translateAdminNavLabel }), icon: <MarketplaceTabIcon />, handle: "plugins-tab-marketplace", handleLabel: "Switch to the Marketplace tab — a future place to discover plugins" },
   ];
