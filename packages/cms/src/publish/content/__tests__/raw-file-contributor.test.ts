@@ -178,3 +178,149 @@ it("executes registered compensation but refuses to undo a newer edit", async ()
   await rollback!();
   expect(f.files.store.get("note.txt")?.toString()).toBe("old");
 });
+
+it.each([
+  { name: 'missing path', state: { path: null } },
+  { name: 'different address', state: { path: 'other.txt' } },
+  { name: 'non-string checksum', state: { sha256: 12 } },
+  { name: 'malformed checksum', state: { sha256: 'wrong' } },
+  { name: 'non-number size', state: { size: '3' } },
+  { name: 'fractional size', state: { size: 1.5 } },
+  { name: 'negative size', state: { size: -1 } },
+  { name: 'oversized file', state: { size: 11 } },
+  { name: 'unsafe mode', state: { mode: 0o777 } },
+])('rejects raw-file metadata with $name before reading any blob', async ({ name, state }) => {
+  const f = setup(allow, { 'a.txt': 'abc' }, ['a.txt']);
+  const [entity] = await f.pack();
+  const exists = vi.fn(f.deps.backstop!.blobs!.exists);
+  f.deps.backstop!.blobs!.exists = exists;
+  expect(await f.handler.precheck({ entity: { ...entity!, state: { ...entity!.state, ...state } } })).toBe(
+    name === 'missing path' ? 'Choose a regular file inside the site folder.' : 'The raw file has an invalid address, size, mode or checksum.');
+  expect(exists).not.toHaveBeenCalled();
+});
+
+it.each([{ requiredBlobs: [] }, { requiredBlobs: ['another-checksum'] }, { requiredBlobs: ['one', 'two'] }])('rejects a required-blob list that does not identify exactly the file bytes (%j)', async ({ requiredBlobs }) => {
+  const f = setup(allow, { 'a.txt': 'abc' }, ['a.txt']);
+  const [entity] = await f.pack();
+  expect(await f.handler.precheck({ entity: { ...entity!, requiredBlobs } }))
+    .toBe('The raw file has an invalid address, size, mode or checksum.');
+});
+
+it.each(['absent', 'wrong length', 'wrong checksum'] as const)('blocks a raw file whose staged bytes are %s', async mode => {
+  const source = setup(allow, { 'a.txt': 'abc' }, ['a.txt']);
+  const [entity] = await source.pack();
+  const blobs = new Map<string, Uint8Array>();
+  if (mode !== 'absent') blobs.set(allow.blobStorageKey({ workspaceId: 'ws', sha256: entity!.state.sha256 as string }), Buffer.from(mode === 'wrong length' ? 'ab' : 'xyz'));
+  const f = setup(allow, { 'a.txt': 'old' }, [], { blobs });
+  expect(await f.handler.precheck({ entity: entity! })).toBe("The file's verified bytes are missing on live; send it again.");
+  expect(f.files.store.get('a.txt')?.toString()).toBe('old');
+});
+
+it('refuses a raw file with a forged checked hash even when its bytes are present', async () => {
+  const bytes = Buffer.from('abc');
+  const blobs = new Map([[allow.blobStorageKey({ workspaceId: 'ws', sha256: sha(bytes) }), bytes]]);
+  const f = setup(allow, { 'a.txt': 'abc' }, ['a.txt'], { blobs });
+  const [entity] = await f.pack();
+  expect(await f.handler.precheck({ entity: { ...entity!, contentHash: 'forged' } }))
+    .toBe('The raw file does not match its checked content hash.');
+});
+
+it('reports a deleted selection and clears old skipped rows on a second pack', async () => {
+  const f = setup(allow, {}, ['gone.txt']);
+  expect(await f.pack()).toEqual([]);
+  expect(await f.handler.listSkipped!()).toEqual([{ entityType: 'raw-file', id: 'gone.txt', label: 'gone.txt', reason: 'The selected file no longer exists.' }]);
+  f.files.store.set('gone.txt', Buffer.from('back'));
+  expect((await f.pack()).map(entity => entity.id)).toEqual(['gone.txt']);
+  expect(await f.handler.listSkipped!()).toEqual([]);
+});
+
+it('fails closed without a file port or blob store and packs nothing without an index', async () => {
+  const f = setup(allow, { 'a.txt': 'abc' }, ['a.txt']);
+  const [entity] = await f.pack();
+  const { backstop: omittedBackstop, ...unwired } = f.deps;
+  const unavailable = f.bound.contributeRawFilePublish().build(unwired);
+  expect(await unavailable.precheck({ entity: entity! })).toBe('Send by hand is not available on this destination.');
+  expect(await unavailable.inspect({ id: 'a.txt' })).toBeNull();
+  const packed: PackedEntity[] = [];
+  for await (const item of unavailable.pack()) packed.push(item);
+  expect(packed).toEqual([]);
+  const { blobs: omittedBlobs, fileBlobIndex: omittedIndex, ...backstop } = omittedBackstop!;
+  const noBlobs = f.bound.contributeRawFilePublish().build({ ...f.deps, backstop: { ...backstop, fileBlobIndex: omittedIndex! } });
+  expect(await noBlobs.precheck({ entity: entity! })).toBe("The file's verified bytes are missing on live; send it again.");
+  const noIndex = f.bound.contributeRawFilePublish().build({ ...f.deps, backstop: { ...backstop, blobs: omittedBlobs! } });
+  const unindexed: PackedEntity[] = [];
+  for await (const item of noIndex.pack()) unindexed.push(item);
+  expect(unindexed).toEqual([]);
+});
+
+it('refuses undo for a different path, a covered root, or an absent file port', async () => {
+  const f = setup(allow, { 'a.txt': 'abc' }, ['a.txt']);
+  const [entity] = await f.pack();
+  const before = await f.files.port.capture({ relPath: 'other.txt' });
+  const input = { deps: f.deps, entity: entity!, before, afterHash: entity!.contentHash };
+  expect(await f.bound.undoRawFile(input)).toBe('The saved undo file does not match this item.');
+  const { backstop: omittedBackstop, ...unwired } = f.deps;
+  expect(await f.bound.undoRawFile({ ...input, deps: unwired })).toBe('Send by hand is not available on this destination.');
+  expect(await f.bound.undoRawFile({ ...input, before: { ...before, relPath: 'a.txt' },
+    deps: { ...f.deps, backstop: { ...omittedBackstop!, coveredRoots: ['A.TXT/'] } } }))
+    .toBe("File 'a.txt' already publishes normally; it was left alone.");
+  expect(f.files.store.get('a.txt')?.toString()).toBe('abc');
+});
+
+it.each([false, true])('restores the captured raw file when change-set recording fails (existing=%s)', async existing => {
+  const bytes = Buffer.from('new');
+  const source = setup(allow, { 'a.txt': 'new' }, ['a.txt']);
+  const [entity] = await source.pack();
+  const blobs = new Map([[allow.blobStorageKey({ workspaceId: 'ws', sha256: sha(bytes) }), bytes]]);
+  const f = setup(allow, existing ? { 'a.txt': 'old' } : {}, [], { blobs });
+  const expectedVersion = (await f.handler.inspect({ id: 'a.txt' }))?.version;
+  const fault = new Error('audit store failed');
+  f.deps.changeSets!.insert = async () => { throw fault; };
+  await expect(f.handler.apply({ entity: entity!, expectedVersion, principalId: 'u', idempotencyKey: 'audit-failure' })).rejects.toBe(fault);
+  expect(f.files.store.get('a.txt')?.toString()).toBe(existing ? 'old' : undefined);
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
+
+it.each(['checked version', 'changed during capture'] as const)('refuses a raw-file write with a stale %s', async mode => {
+  const bytes = Buffer.from('new');
+  const blobs = new Map([[allow.blobStorageKey({ workspaceId: 'ws', sha256: sha(bytes) }), bytes]]);
+  const source = setup(allow, { 'a.txt': 'new' }, ['a.txt']);
+  const [entity] = await source.pack();
+  const f = setup(allow, { 'a.txt': 'old' }, [], { blobs });
+  const live = await f.handler.inspect({ id: 'a.txt' });
+  const capture = f.files.port.capture;
+  if (mode === 'changed during capture') f.files.port.capture = async required => {
+    const prior = await capture(required);
+    f.files.store.set('a.txt', Buffer.from('concurrent edit'));
+    return prior;
+  };
+  await expect(f.handler.apply({ entity: entity!, expectedVersion: mode === 'checked version' ? live!.version + 1 : live!.version,
+    principalId: 'u', idempotencyKey: 'stale-file' })).rejects.toThrow('This file changed on live after it was checked.');
+  expect(f.files.store.get('a.txt')?.toString()).toBe(mode === 'checked version' ? 'old' : 'concurrent edit');
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
+
+it.each(['missing', 'changed'] as const)('reverifies a blob that becomes %s between precheck and the write', async mode => {
+  const f = setup(allow, { 'a.txt': 'new' }, ['a.txt']);
+  const [entity] = await f.pack();
+  f.files.store.set('a.txt', Buffer.from('old'));
+  const expectedVersion = (await f.handler.inspect({ id: 'a.txt' }))!.version;
+  let probes = 0;
+  let reads = 0;
+  f.deps.backstop!.blobs!.exists = async () => ++probes === 1 || mode !== 'missing';
+  f.deps.backstop!.blobs!.get = async () => Buffer.from(++reads === 1 ? 'new' : 'bad');
+  await expect(f.handler.apply({ entity: entity!, expectedVersion, principalId: 'u', idempotencyKey: 'blob-race' }))
+    .rejects.toThrow('The raw file bytes changed before apply.');
+  expect(f.files.store.get('a.txt')?.toString()).toBe('old');
+  expect(await f.deps.changeSets!.listByWorkspace({ workspaceId: 'ws' })).toEqual([]);
+});
+
+it('preserves filesystem policy refusals for precheck and undo without touching file bytes', async () => {
+  const f = setup(allow, { 'a.txt': 'new' }, ['a.txt']);
+  const [entity] = await f.pack();
+  const before = await f.files.port.capture({ relPath: 'a.txt' });
+  f.files.port.check = async () => 'The path is locked.';
+  expect(await f.handler.precheck({ entity: entity! })).toBe('The path is locked.');
+  expect(await f.bound.undoRawFile({ deps: f.deps, entity: entity!, before, afterHash: entity!.contentHash })).toBe('The path is locked.');
+  expect(f.files.store.get('a.txt')?.toString()).toBe('new');
+});

@@ -73,3 +73,16 @@ it('shows dependency reasons on read-only carried rows and scopes overwrite to t
   expect(overwrite).toBeChecked();
   expect(included).not.toBeChecked();
 });
+
+it('offers a generic overwrite label for a same-identity conflict without a retire target', () => {
+  const f = fixture();
+  const conflict: PublishReportRow = { ...page, outcome: 'conflict', disposition: 'skipped', dispositionLabel: 'Skipped',
+    selectable: false, appliesOnExecute: false, overwritable: true, reason: 'Edited on live' };
+  const view = { ...f.view, overwriteOfferKeys: new Set([conflict.key]) };
+  const screen = render(<table><tbody><PublishContentReportRow row={conflict} view={view} t={f.t} /></tbody></table>);
+  const overwrite = screen.getByRole('checkbox', { name: 'Overwrite on live' });
+  expect(overwrite.hasAttribute('title')).toBe(false);
+  expect(screen.getByText('Edited on live').textContent).toBe('Edited on live');
+  fireEvent.click(overwrite);
+  expect(f.onToggleOverwrite).toHaveBeenCalledExactlyOnceWith('page:incoming');
+});

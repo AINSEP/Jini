@@ -27,3 +27,19 @@ test("peer listing uses the workspace collection and returns the destination met
   await expect(api.listPublishContentPeers()).resolves.toEqual({ peers });
   expect(request).toHaveBeenCalledExactlyOnceWith({ path: "/workspaces/editor/publish-content/peers" }, undefined);
 });
+
+test('reads destination metadata and preserves isolated plan filters and an absent overwrite set', async () => {
+  const destination = { message: 'Ready to connect', site: null, candidateUrl: 'https://live.example' };
+  const request = vi.fn(async (_input: { path: string }, _options?: { init: { method: string; body?: string } }): Promise<unknown> => destination);
+  const api = createPublishContentApi({ workspaceId: 'editor', request: <T,>(input: { path: string }, options?: { init: { method: string; body?: string } }) => request(input, options) as Promise<T> });
+  await expect(api.getPublishDestination()).resolves.toEqual(destination);
+  expect(request).toHaveBeenLastCalledWith({ path: '/workspaces/editor/publish-content/destination' }, undefined);
+  await api.planPublishContent({ peerId: 'live', selectedEntityKeys: ['page:a'] });
+  expect(request).toHaveBeenLastCalledWith({ path: '/workspaces/editor/publish-content/peers/live/push/plan' }, { init: { method: 'POST', body: '{"selectedEntityKeys":["page:a"]}' } });
+  await api.planPublishContent({ peerId: 'live', overwriteEntityKeys: [] });
+  expect(request).toHaveBeenLastCalledWith({ path: '/workspaces/editor/publish-content/peers/live/push/plan' }, { init: { method: 'POST', body: '{"overwriteEntityKeys":[]}' } });
+  await api.planPublishContent({ peerId: 'live', scope: { entityTypes: ['page'] } });
+  expect(request).toHaveBeenLastCalledWith({ path: '/workspaces/editor/publish-content/peers/live/push/plan' }, { init: { method: 'POST', body: '{"scope":{"entityTypes":["page"]}}' } });
+  await api.executePublishContent({ peerId: 'live', bundleId: 'bundle', confirmationToken: 'confirmed' });
+  expect(request).toHaveBeenLastCalledWith({ path: '/workspaces/editor/publish-content/peers/live/push/execute' }, { init: { method: 'POST', body: '{"bundleId":"bundle","confirmationToken":"confirmed"}' } });
+});

@@ -168,3 +168,25 @@ test("refuses a successful session reply with no non-empty token", async () => {
   await assert.rejects(openPublishSession({ deps, input: { baseUrl, workspaceId: "ws-pin" } }),
     { name: "PublishTrustHandshakeError", failure: "not-a-acme-site", message: "dest.example answered, but it does not look like an Acme site." });
 });
+
+test.each(['null', '[]', 'true', '42', '"peer"'])("refuses a successful non-object identity body %s", async bodyText => {
+  const { sent, httpClient } = httpDouble({ respond: () => ({ status: 200, headers: {}, bodyText }) });
+  await assert.rejects(fetchDestinationIdentity({ deps: { httpClient, protocol: PROTOCOL }, input: { baseUrl } }), {
+    name: 'PublishTrustHandshakeError', failure: 'not-a-acme-site',
+    message: 'dest.example answered, but it does not look like an Acme site.',
+  });
+  assert.equal(sent.length, 1);
+});
+
+test('uses the requested base URL when an identity has no string origin', async () => {
+  const { httpClient } = httpDouble({ respond: () => ({ status: 200, headers: {}, bodyText: JSON.stringify({ installationId: 'dest', workspaceId: 'dest-ws', origin: 7 }) }) });
+  assert.deepEqual(await fetchDestinationIdentity({ deps: { httpClient, protocol: PROTOCOL }, input: { baseUrl } }), destination);
+});
+
+test('retains an unparsable address in the actionable transport failure', async () => {
+  const { httpClient, sent } = httpDouble({ respond: () => { throw new Error('invalid destination'); } });
+  await assert.rejects(fetchDestinationIdentity({ deps: { httpClient, protocol: PROTOCOL }, input: { baseUrl: 'invalid-address' } }), {
+    name: 'PublishTrustHandshakeError', failure: 'unreachable', message: 'invalid-address could not be reached: invalid destination',
+  });
+  assert.equal(sent[0]!.url, 'invalid-address/api/publish-trust/v1/identity');
+});

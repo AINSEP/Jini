@@ -56,7 +56,8 @@ function setup(options: Setup = {}) {
     criteriaCapabilityId: CAPABILITY,
   };
   const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host });
-  return { calls, run: (input: Record<string, unknown> = {}) => publish({ deps, principalId: "user-1" }, input) as Promise<any> };
+  return { calls, host, deps,
+    run: (input: Record<string, unknown> = {}) => publish({ deps, principalId: "user-1" }, input) as Promise<any> };
 }
 
 describe("publishContentFromTool", () => {
@@ -182,4 +183,66 @@ it.each([
   await expect(t.run()).rejects.toThrow(new ToolInputError({ message: expected }));
   expect(t.calls.confirm).toEqual([]);
   expect(t.calls.execute).toEqual([]);
+});
+
+it('honors exclusions while preserving unchanged rows in the completed result', async () => {
+  const t = setup({ planRows: [row('page', 'a'), row('page', 'b'), row('page', 'same', 'unchanged')] });
+  const result = await t.run({ excludeItems: ['Name b'] });
+  expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'created', publicUrl: `${BASE_URL}/a` }]);
+  expect(result.skipped).toEqual([{ entityKey: 'page:b', title: 'b', reason: 'Excluded by the requested selection.' }]);
+  expect(result.unchanged).toEqual([{ entityKey: 'page:same', title: 'same' }]);
+  expect(result.message).toBe(`Published 1 item to ${BASE_URL}. Skipped 1.`);
+});
+
+it('includes skipped conflicts in a legacy result without pretending they were published', async () => {
+  const t = setup({ omitReport: true, planRows: [row('page', 'a'), row('page', 'clash', 'conflict', { reason: 'Edited on live' })] });
+  const result = await t.run();
+  expect(result.published).toEqual([]);
+  expect(result.skipped).toEqual([{ entityKey: 'page:clash', title: 'clash', reason: 'Edited on live' }]);
+  expect('unverified' in result && result.unverified).toEqual([{ entityKey: 'page:a', title: 'a', publicUrl: `${BASE_URL}/a` }]);
+});
+
+it.each([
+  { cause: 'bad criteria', expected: 'Invalid publish selection.' },
+  { cause: new Error('Host criteria refused'), expected: 'Host criteria refused' },
+])('preserves safe parser failures ($expected) before resolving any credential', async ({ cause, expected }) => {
+  const t = setup();
+  const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host: { ...t.host, ui: { ...t.host.ui,
+    parsePublishContentToolInput: () => { throw cause; } } } });
+  await expect(publish({ deps: t.deps, principalId: 'user-1' })).rejects.toThrow(new ToolInputError({ message: expected }));
+  expect(t.calls.credential).toEqual([]);
+});
+
+it('supplies generic refusal copy when a live report refuses without a reason', async () => {
+  const t = setup({ executeReport: { refused: true, rows: [] } });
+  await expect(t.run()).rejects.toThrow('The live site refused this publish.');
+});
+
+it.each(['planId', 'planHash'] as const)('refuses a malformed live %s before confirming or executing', async field => {
+  const t = setup();
+  const original = t.host.planPublishToPeer;
+  const planPublishToPeer: typeof original = async (...args) => ({ ...await original(...args), [field]: null }) as Awaited<ReturnType<typeof original>>;
+  const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host: { ...t.host, planPublishToPeer } });
+  await expect(publish({ deps: t.deps, principalId: 'user-1' })).rejects.toThrow('The live site returned an invalid publish plan.');
+  expect(t.calls.confirm).toEqual([]);
+  expect(t.calls.execute).toEqual([]);
+});
+
+it('uses host content deps, audit context and the confirmed URL map for a successful write', async () => {
+  const t = setup({ planRows: [row('page', 'a')] });
+  const contentDeps = { workspaceId: 'host-space', ports: {}, clock: { nowMs: () => 50 }, idGen: { newId: () => 'host-id' } };
+  const makePublishContentDeps = vi.fn(() => contentDeps);
+  const publishHistoryStore = { recordSuccess: vi.fn(async () => {}) };
+  const original = t.host.planPublishToPeer;
+  const planPublishToPeer: typeof original = async (required, selection) => {
+    expect(required.deps.publishContentDeps).toBe(contentDeps);
+    expect(required.peer.publishHistory).toEqual({ store: publishHistoryStore, workspaceId: 'ws', clock: t.deps.clock, triggeredBy: 'agent_tool' });
+    return original(required, selection);
+  };
+  const host = { ...t.host, planPublishToPeer, ui: { ...t.host.ui, preparePublishConfirmation: async (required: Parameters<typeof t.host.ui.preparePublishConfirmation>[0]) =>
+    ({ ...required.plan, publicUrls: { 'page:a': 'https://canonical.example/a' } }) } };
+  const publish = createPublishContentFromTool<PublishToolDeps<P>, P>({ host });
+  const result = await publish({ deps: { ...t.deps, makePublishContentDeps, publishHistoryStore }, principalId: 'user-1' });
+  expect(makePublishContentDeps).toHaveBeenCalledExactlyOnceWith();
+  expect(result.published).toEqual([{ entityKey: 'page:a', title: 'a', outcome: 'created', publicUrl: 'https://canonical.example/a' }]);
 });

@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { overwriteTooltipFor, reportRowNote } from "../hooks/publish-content-confirm.rules.js";
+import { overwriteTooltipFor, reportRowNote, reportRowPillClass } from "../hooks/publish-content-confirm.rules.js";
 import { afterEach, expect, test, vi } from "vitest";
 import { bindPublishContentDialog, PublishContentDialog } from "../PublishContentDialog.js";
-import type { PublishContentConfirmView } from "../hooks/publish-confirm-view.js";
+import { liveGapLinesFor, publishMismatchMessage, type PublishContentConfirmView } from "../hooks/publish-confirm-view.js";
 
 afterEach(cleanup);
 
@@ -652,4 +652,109 @@ test("a report with no selectable rows shows why nothing writes and disables bul
   // A browser delivers no click to a disabled checkbox; jsdom's fireEvent does, so the
   // disabled state above is the guarantee and the handler is not re-checked here.
   expect(screen.getByRole<HTMLButtonElement>("button", { name: "Nothing to publish" }).disabled).toBe(true);
+});
+
+test('reports live build gaps in translated alphabetical order and uses generic drift copy for an unknown site', () => {
+  const labels: Record<string, string> = { post: 'Articles', media: 'Images', page: 'Pages' };
+  expect(liveGapLinesFor({ entries: [
+    { entityType: 'media', count: 3 }, { entityType: 'page', count: 0 }, { entityType: 'post', count: 2 },
+  ], deps: { publishEntityTypePluralLabel: ({ entityType }) => labels[entityType]! }, t: identity }, { locale: 'en' }))
+    .toEqual(['Articles (2) can\'t publish yet: the live site needs an update first.', 'Images (3) can\'t publish yet: the live site needs an update first.']);
+  expect(publishMismatchMessage({ peers: [peer], peerId: 'removed', t: identity }))
+    .toBe('the live site changed while you were deciding. Check the list again.');
+});
+
+test('uses Trash styling for a retiring item and each ordinary disposition keeps its own status', () => {
+  expect(reportRowPillClass({ disposition: 'publish', trashes: true })).toBe('status status-trashed');
+  expect(reportRowPillClass({ disposition: 'publish', trashes: false })).toBe('status status-active');
+  expect(reportRowPillClass({ disposition: 'unchanged', trashes: false })).toBe('status status-draft');
+  expect(reportRowPillClass({ disposition: 'skipped', trashes: false })).toBe('status status-warning');
+});
+
+test.each([false, true])('an empty plan explains whether a live build update is required (gaps=%s)', async gaps => {
+  const { port, plan, useConfirm } = ceremony();
+  port.planPublish.mockResolvedValueOnce({ ...plan, details: { ...report, rows: [] },
+    notSupportedByLive: gaps ? [{ entityType: 'widget', count: 2 }] : [] });
+  const { result } = renderHook(() => useConfirm({ onCancel: () => {}, t: identity }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  act(() => result.current.onPrimary());
+  await waitFor(() => expect(result.current.phase.kind).toBe('planned'));
+  expect(result.current.primaryLabel).toBe(gaps ? 'Update the live site first' : 'Nothing to publish');
+  expect(result.current.primaryDisabled).toBe(true);
+  expect(port.confirmPublish).not.toHaveBeenCalled();
+});
+
+test('choosing the blank peer option clears a reviewed plan and prevents another request', async () => {
+  const { port, useConfirm } = ceremony();
+  const { result } = renderHook(() => useConfirm({ onCancel: () => {}, t: identity }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  act(() => result.current.onPrimary());
+  await waitFor(() => expect(result.current.phase.kind).toBe('planned'));
+  act(() => result.current.onSelectPeer({ peerId: '' }));
+  expect(result.current.selectedPeerId).toBeNull();
+  expect(result.current.rows).toEqual([]);
+  expect(result.current.phase.kind).toBe('idle');
+  await act(async () => result.current.onPrimary());
+  expect(port.planPublish).toHaveBeenCalledExactlyOnceWith({ peerId: 'live' });
+  expect(port.confirmPublish).not.toHaveBeenCalled();
+});
+
+test('reports criteria for a selected site absent from the loaded inventory without inventing a name', async () => {
+  const { port, useConfirm } = ceremony([peer, { ...peer, id: 'second' }]);
+  const onPlanned = vi.fn();
+  const { result } = renderHook(() => useConfirm({ onCancel: () => {}, t: identity, criteria: { items: ['One'] }, onPlanned }));
+  await waitFor(() => expect(result.current.peers).toHaveLength(2));
+  act(() => result.current.onSelectPeer({ peerId: 'not-in-list' }));
+  await waitFor(() => expect(onPlanned).toHaveBeenCalledExactlyOnceWith({
+    opened: true, planned: true, site: null, willPublish: ['One', 'Photo'], willOverwrite: [], leftAlone: [],
+    unmatchedItems: [], unknownTypes: [], nextStep: 'Check the list in the Publish dialog, then click Publish.',
+  }));
+  expect(port.planPublish).toHaveBeenCalledExactlyOnceWith({ peerId: 'not-in-list' });
+});
+
+test.each([false, true])('drops a destination-discovery answer from a replaced port (rejected=%s)', async rejected => {
+  const first = ceremony([]);
+  const next = ceremony([{ ...peer, id: 'current', label: 'Current' }]);
+  const read = deferred<Awaited<ReturnType<PublishContentPort['getDestination']>>>();
+  first.port.getDestination.mockReturnValueOnce(read.promise);
+  const { result, rerender } = renderHook(({ port }: { port: PublishContentPort }) => first.useConfirm({ onCancel: () => {}, t: identity, port }), { initialProps: { port: first.port } });
+  await waitFor(() => expect(first.port.getDestination).toHaveBeenCalledExactlyOnceWith());
+  rerender({ port: next.port });
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('current'));
+  await act(async () => {
+    if (rejected) read.reject(new Error('obsolete destination'));
+    else read.resolve({ connected: false, site: null, candidateUrl: 'https://obsolete.example', message: 'Obsolete', nextStep: null });
+  });
+  expect(result.current.errorMessage).toBeNull();
+  expect(result.current.connectOffer).toBeNull();
+  expect(result.current.peers.map(site => site.id)).toEqual(['current']);
+});
+
+test('never confirms a narrowed plan that settles after unmount', async () => {
+  const pending = deferred<PublishContentPlanResult>();
+  const prepare: Parameters<typeof usePublishContentConfirm>[0]['deps']['preparePublishConfirmation'] = () => pending.promise;
+  const { port, plan, useConfirm } = ceremony([peer], prepare);
+  const { result, unmount } = renderHook(() => useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  act(() => result.current.onPrimary());
+  await waitFor(() => expect(result.current.phase.kind).toBe('planned'));
+  act(() => result.current.onPrimary());
+  expect(result.current.phase.kind).toBe('confirming');
+  unmount();
+  await act(async () => pending.resolve(plan));
+  expect(result.current.phase.kind).toBe('confirming');
+  expect(port.confirmPublish).not.toHaveBeenCalled();
+  expect(port.executePublish).not.toHaveBeenCalled();
+});
+
+test('does not plan a malformed blank peer returned by a successful connect', async () => {
+  const { port, useConfirm } = ceremony([]);
+  port.connectDestination.mockResolvedValueOnce({ connected: true, site: { ...peer, id: '' }, candidateUrl: null, message: 'Connected', nextStep: null });
+  const { result } = renderHook(() => useConfirm({ onCancel: () => {}, t: identity }));
+  await waitFor(() => expect(result.current.connectOffer?.candidateUrl).toBe('https://live.test'));
+  await act(async () => result.current.onPrimary());
+  expect(result.current.selectedPeerId).toBe('');
+  expect(result.current.phase.kind).toBe('idle');
+  expect(port.planPublish).not.toHaveBeenCalled();
+  expect(port.executePublish).not.toHaveBeenCalled();
 });

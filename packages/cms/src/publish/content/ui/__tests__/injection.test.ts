@@ -9,6 +9,7 @@ import { applyPublishCriteria, encodePublishCriteriaToQuery, decodePublishCriter
 import { friendlyPublishReason, toPublishReportRowCores, toPublishReportRows } from "../report-rows.js";
 import { publishEntityTypeLabel, publishEntityTypePluralLabel, publishSectionById, publishSectionForEntityTypes } from "../sections.js";
 import type { PublishContentOutcomeRow, PublishContentReport } from "../contract.js";
+import type { PublishReportRow } from '../report-rows.js';
 import { TEST_POLICY, TEST_SECTIONS } from "./test-policy.js";
 
 function row(over: Partial<PublishContentOutcomeRow> & Pick<PublishContentOutcomeRow, "entityType" | "entityId" | "outcome">): PublishContentOutcomeRow {
@@ -107,6 +108,30 @@ test("encodes only meaningful criteria and preserves literal names with path and
 
 test.each(["%", "%7Bbroken"] as const)("ignores malformed query value %s without opening a partial criteria selection", raw => {
   assert.equal(decodePublishCriteriaFromQuery({ raw, limits: { maxQueryLength: 80, maxListLength: 4, maxEntryLength: 30 } }), null);
+});
+
+test.each([
+  { item: '  ', selected: [], unmatched: ['  '] },
+  { item: 'synonym', selected: ['widget:stable-id'], unmatched: [] },
+  { item: 'DISPLAY TITLE', selected: ['widget:stable-id'], unmatched: [] },
+  { item: 'stable-id', selected: ['widget:stable-id'], unmatched: [] },
+  { item: 'widget:stable-id', selected: ['widget:stable-id'], unmatched: [] },
+])('matches criteria by the documented identity form %j', ({ item, selected, unmatched }) => {
+  const rows: PublishReportRow[] = toPublishReportRows({ report: report(row({ entityType: 'widget', entityId: 'stable-id',
+    entityLabel: 'Display title', outcome: 'created' }), row({ entityType: 'widget', entityId: 'other', entityLabel: 'Other', outcome: 'created' })), policy: TEST_POLICY });
+  const namedRows = rows.map(entry => entry.entityId === 'stable-id' ? { ...entry, names: ['Synonym'] } : entry);
+  const selection = applyPublishCriteria({ rows: namedRows, criteria: { items: [item] }, typeAliases: {} });
+  assert.deepEqual(namedRows.filter(entry => !selection.deselectedKeys.has(entry.key)).map(entry => entry.key), selected);
+  assert.deepEqual(selection.unmatchedItems, unmatched);
+});
+
+test.each(['null', '[]', '42', 'true', '"criteria"'])('ignores non-object query criteria %s', raw => {
+  assert.equal(decodePublishCriteriaFromQuery({ raw, limits: { maxQueryLength: 80, maxListLength: 4, maxEntryLength: 30 } }), null);
+});
+
+test('drops lists whose entries are all unusable without inventing an empty selection', () => {
+  const raw = encodeURIComponent(JSON.stringify({ types: [null, '', 'too-long'], items: [], overwrite: false }));
+  assert.deepEqual(decodePublishCriteriaFromQuery({ raw, limits: { maxQueryLength: 200, maxListLength: 4, maxEntryLength: 3 } }), {});
 });
 
 test("uses the retired entity’s label or its own short ID, never the incoming entity’s label", () => {

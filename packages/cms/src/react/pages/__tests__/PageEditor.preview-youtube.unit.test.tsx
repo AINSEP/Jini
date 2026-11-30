@@ -45,3 +45,19 @@ it.each([
     pendingHtml === null ? {} : { signal },
   ]]);
 });
+
+it('filters malformed embed IDs and clears stale links after an inspection failure', async () => {
+  vi.useFakeTimers();
+  const load = vi.fn<LoadPreviewEmbedIds>().mockResolvedValueOnce({ youtubeIds: ['valid-id', 7, null] } as unknown as { youtubeIds: string[] })
+    .mockRejectedValueOnce(new Error('inspection unavailable'));
+  const { result, rerender } = renderHook(({ version }) => usePreviewEmbedIds({
+    useEffect, useState, id: 'page', templateChoice: null, version, previewRevision: 1, pendingHtml: null, load,
+  }), { initialProps: { version: 1 } });
+  await act(async () => vi.advanceTimersByTime(500));
+  expect(result.current).toEqual(['valid-id']);
+  rerender({ version: 2 });
+  expect(result.current).toEqual([]);
+  await act(async () => vi.advanceTimersByTime(500));
+  expect(result.current).toEqual([]);
+  expect(load).toHaveBeenCalledTimes(2);
+});

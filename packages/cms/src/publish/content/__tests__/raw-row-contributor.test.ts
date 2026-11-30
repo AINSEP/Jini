@@ -177,3 +177,118 @@ it("undoing a newly created row removes only that key", async () => {
   expect(await destination.bound.undoRawRow({ deps: destination.deps, entity: entity!, before: null, afterHash: entity!.contentHash })).toBeNull();
   expect([...destination.rows.store]).toEqual([["b", "keep me"]]);
 });
+
+it.each(['no-colon', ':{}', 'widgets:null', 'widgets:[]', 'widgets:1', 'widgets:{}',
+  'widgets:{"id":null}', 'widgets:{"id":true}', 'widgets:{"id":{}}', 'widgets:{"id":1e309}',
+  'widgets:{"id":9007199254740992}', 'widgets:{broken'])('does not read a row for invalid address %s', async id => {
+  const f = setup(allow, { a: 'keep' }, []);
+  const read = vi.fn(f.rows.port.read);
+  f.rows.port.read = read;
+  expect(await f.handler.inspect({ id })).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+});
+
+it.each([
+  { name: 'table name', state: { table: 5 }, reason: 'The raw row has no valid table name.' },
+  { name: 'null values', state: { values: null }, reason: 'The raw row has no valid column values.' },
+  { name: 'scalar values', state: { values: 'text' }, reason: 'The raw row has no valid column values.' },
+  { name: 'array values', state: { values: [] }, reason: 'The raw row has no valid column values.' },
+  { name: 'missing columns', state: { columns: null }, reason: 'The raw row has no valid column shape.' },
+  { name: 'null column', state: { columns: [null] }, reason: 'The raw row has no valid column shape.' },
+  { name: 'column name', state: { columns: [{ name: 3, type: 'TEXT', pk: 0, notnull: 0 }] }, reason: 'The raw row has no valid column shape.' },
+  { name: 'column type', state: { columns: [{ name: 'id', type: 3, pk: 0, notnull: 0 }] }, reason: 'The raw row has no valid column shape.' },
+  { name: 'column pk', state: { columns: [{ name: 'id', type: 'TEXT', pk: 0.5, notnull: 0 }] }, reason: 'The raw row has no valid column shape.' },
+  { name: 'column nullability', state: { columns: [{ name: 'id', type: 'TEXT', pk: 1, notnull: 0.5 }] }, reason: 'The raw row has no valid column shape.' },
+  { name: 'null primary key', state: { pk: null }, reason: 'Choose a row by its complete primary key.' },
+  { name: 'array primary key', state: { pk: [] }, reason: 'Choose a row by its complete primary key.' },
+  { name: 'mismatched primary key', state: { pk: { id: 'b' } }, reason: "The raw row's primary key does not match its address." },
+  { name: 'different key value', state: { values: { id: 'b', title: 'old' } }, reason: 'Choose a row by its complete primary key.' },
+  { name: 'missing value', state: { values: { id: 'a' } }, reason: 'The raw row must contain a valid value for every column.' },
+  { name: 'boolean value', state: { values: { id: 'a', title: true } }, reason: 'The raw row must contain a valid value for every column.' },
+  { name: 'forged hash', state: {}, reason: 'The raw row does not match its checked content hash.' },
+])('refuses an invalid raw-row $name without changing the stored row', async ({ state, reason }) => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const [entity] = await f.pack();
+  expect(await f.handler.precheck({ entity: { ...entity!, state: { ...entity!.state, ...state }, contentHash: 'forged' } })).toBe(reason);
+  expect(f.rows.store.get('a')).toBe('old');
+});
+
+it.each([{ columns: null }, { columns: [{ ...COLUMNS[0]!, type: 'INTEGER' }, COLUMNS[1]!] }])('refuses a missing or incompatible live schema (%j)', async ({ columns }) => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const [entity] = await f.pack();
+  f.rows.port.columns = async () => columns;
+  expect(await f.handler.precheck({ entity: entity! })).toBe("Live's 'widgets' has a different shape; update live first.");
+});
+
+it('rechecks schema inside the transaction before writing a raw row', async () => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const [entity] = await f.pack();
+  const live = await f.handler.inspect({ id: entity!.id });
+  f.rows.port.transaction = async ({ work }) => {
+    f.rows.port.columns = async () => null;
+    return work();
+  };
+  await expect(f.handler.apply({ entity: entity!, expectedVersion: live!.version, principalId: 'u', idempotencyKey: 'schema-race' }))
+    .rejects.toThrow("Live's 'widgets' has a different shape; update live first.");
+  expect(f.rows.store.get('a')).toBe('old');
+  expect(await f.deps.changeSets!.listByWorkspace({ workspaceId: 'ws' })).toEqual([]);
+});
+
+it.each([false, true])('rolls back a raw-row write when recording the change set fails (existing=%s)', async existing => {
+  const source = setup(allow, { a: 'incoming' }, ['a']);
+  const [entity] = await source.pack();
+  const f = setup(allow, existing ? { a: 'old', b: 'keep' } : { b: 'keep' }, []);
+  const version = (await f.handler.inspect({ id: entity!.id }))?.version;
+  const fault = new Error('change set unavailable');
+  f.deps.changeSets!.insert = async () => { throw fault; };
+  await expect(f.handler.apply({ entity: entity!, expectedVersion: version, principalId: 'u', idempotencyKey: 'record-failure' })).rejects.toBe(fault);
+  expect([...f.rows.store]).toEqual(existing ? [['a', 'old'], ['b', 'keep']] : [['b', 'keep']]);
+  expect(f.deps.backstop!.inverses).toEqual([]);
+});
+
+it('returns no entities without a raw-row port and reports that undo is unavailable', async () => {
+  const f = setup(allow, { a: 'one' }, ['a']);
+  const [entity] = await f.pack();
+  const { backstop: _omittedBackstop, ...deps } = f.deps;
+  const handler = f.bound.contributeRawRowPublish().build(deps);
+  expect(await handler.precheck({ entity: entity! })).toBe('Send by hand is not available on this destination.');
+  expect(await handler.inspect({ id: entity!.id })).toBeNull();
+  const packed: PackedEntity[] = [];
+  for await (const item of handler.pack()) packed.push(item);
+  expect(packed).toEqual([]);
+  expect(await f.bound.undoRawRow({ deps, entity: entity!, before: null, afterHash: entity!.contentHash }))
+    .toBe('Send by hand is not available on this destination.');
+});
+
+it('requires every primary-key column and rejects rows from another workspace', async () => {
+  const f = setup(allow, { a: 'old' }, ['a']);
+  const [entity] = await f.pack();
+  const columns = [...COLUMNS, { name: 'workspace_id', type: 'TEXT', pk: 0, notnull: 1 }];
+  f.rows.port.columns = async () => columns;
+  const state = { ...entity!.state, columns, values: { id: 'a', title: 'old', workspace_id: 'another-workspace' } };
+  const incoming = { ...entity!, state, contentHash: contentHash({ entityType: 'raw-row', state }) };
+  expect(await f.handler.precheck({ entity: incoming })).toBe('This row belongs to a different workspace.');
+  const compound = columns.map(column => column.name === 'workspace_id' ? { ...column, pk: 2 } : column);
+  f.rows.port.columns = async () => compound;
+  expect(await f.handler.precheck({ entity: { ...incoming, state: { ...state, columns: compound } } }))
+    .toBe('Choose a row by its complete primary key.');
+  expect(f.rows.store.get('a')).toBe('old');
+});
+
+it('refuses an inverse whose prior values no longer pass the value policy', async () => {
+  const f = setup({ ...allow, policy: { ...allow.policy, checkRawValues: ({ values }) => values.title === 'private' ? 'Prior values are private.' : null } },
+    { a: 'public' }, ['a']);
+  const [entity] = await f.pack();
+  const before = { ...f.rows.snap('a'), values: { id: 'a', title: 'private' } };
+  expect(await f.bound.undoRawRow({ deps: f.deps, entity: entity!, before, afterHash: entity!.contentHash })).toBe('Prior values are private.');
+  expect(f.rows.store.get('a')).toBe('public');
+});
+
+it('reports a deleted selection and does not inspect live rows with denied columns', async () => {
+  const f = setup({ ...allow, policy: { ...allow.policy, checkRawTable: ({ columns }) => columns.includes('secret') ? 'Private column' : null } }, {}, ['gone']);
+  expect(await f.pack()).toEqual([]);
+  expect(await f.handler.listSkipped!()).toEqual([{ entityType: 'raw-row', id: 'widgets:{"id":"gone"}', label: 'widgets:{"id":"gone"}', reason: 'The selected row no longer exists.' }]);
+  f.rows.port.read = async () => ({ table: 'widgets', columns: [...COLUMNS, { name: 'secret', type: 'TEXT', pk: 0, notnull: 0 }],
+    pk: { id: 'gone' }, values: { id: 'gone', title: 'Hidden', secret: 'sensitive' } });
+  expect(await f.handler.inspect({ id: 'widgets:{"id":"gone"}' })).toBeNull();
+});
