@@ -4,6 +4,7 @@ import { test } from "vitest";
 import type { ToolCatalogEntry, ToolCatalogHit, ToolCatalogQuery } from "../ports.js";
 import {
   createScopedToolCatalog,
+  projectEntityDiscriminator,
   type ScopedToolCatalogCache,
   type ScopedToolCatalogResult,
   type ToolCatalogScope,
@@ -188,4 +189,89 @@ test("equivalent queries share one cached result within a scope", async () => {
   const callsAfterFirst = calls();
   assert.deepEqual(view.search({ query: "list things" }, { limit: 3 }), first);
   assert.equal(calls(), callsAfterFirst);
+});
+
+test('projected discovery creates a constrained field when the shared schema has no discriminator', async () => {
+  const shared = { type: 'object', properties: { id: { type: 'string' } }, required: ['entityType'] };
+  const catalog: ToolCatalogQuery = {
+    search: () => [{ id: 'restore', source: 'test', description: 'Restore', score: 7, signature: 'unconstrained' }],
+    describe: ({ id }) => id === 'restore' ? { id, source: 'test', description: 'Restore', inputSchema: shared } : null,
+  };
+  const discovery = scoped({ catalog, types: { 'p-1': ['page', 'page'] } });
+  const view = await discovery.catalogFor({ request: { scope: scope({ allowed: ['restore'] }) } });
+  assert.deepEqual(view.describe({ id: 'restore' })?.inputSchema, { type: 'object',
+    properties: { id: { type: 'string' }, entityType: { type: 'string', enum: ['page'] } }, required: ['entityType'] });
+  assert.deepEqual(view.search({ query: 'restore' }), [{ id: 'restore', source: 'test', description: 'Restore', score: 7,
+    signature: 'entityType: "page", id?: string' }]);
+  assert.deepEqual(shared, { type: 'object', properties: { id: { type: 'string' } }, required: ['entityType'] });
+});
+
+test('cached descriptions include misses and do not reread the shared catalog', async () => {
+  const { catalog, calls } = fakeCatalog();
+  const cache = mapCache();
+  const discovery = scoped({ catalog }, { cache });
+  const view = await discovery.catalogFor({ request: { scope: scope({ allowed: ['list'] }) } });
+  assert.deepEqual(view.describe({ id: 'list' }), { id: 'list', source: 'test', description: 'list things' });
+  assert.equal(view.describe({ id: 'missing' }), null);
+  const readCount = calls();
+  assert.deepEqual(view.describe({ id: 'list' }), { id: 'list', source: 'test', description: 'list things' });
+  assert.equal(view.describe({ id: 'missing' }), null);
+  assert.equal(calls(), readCount);
+  assert.equal(cache.writes(), 2);
+});
+
+test('a search hit whose descriptor disappeared cannot expose a stale unprojected signature', async () => {
+  const catalog: ToolCatalogQuery = {
+    search: () => [{ id: 'restore', source: 'test', description: 'stale', score: 1, signature: 'entityType: string' }],
+    describe: () => null,
+  };
+  const view = await scoped({ catalog, types: { 'p-1': ['page'] } }).catalogFor({
+    request: { scope: scope({ allowed: ['restore'] }) },
+  });
+  assert.deepEqual(view.search({ query: 'restore' }), []);
+  assert.equal(view.describe({ id: 'restore' }), null);
+});
+
+test('a scope missing either identity never consults the catalog', async () => {
+  for (const identity of [{ workspaceId: '' }, { principalId: '' }]) {
+    const { catalog, calls } = fakeCatalog();
+    const view = await scoped({ catalog }).catalogFor({ request: { scope: scope({ allowed: ['list'], ...identity }) } });
+    assert.deepEqual(view.search({ query: 'list' }), []);
+    assert.equal(view.describe({ id: 'list' }), null);
+    assert.equal(calls(), 0);
+  }
+});
+
+test('projection rejects malformed schemas and disjoint enums while repairing absent properties', () => {
+  const projection = { property: 'entityType', types: ['page', 'page'] };
+  for (const inputSchema of [undefined, null, [], true, 'schema']) {
+    assert.equal(projectEntityDiscriminator({ inputSchema, projection }), null);
+  }
+  assert.equal(projectEntityDiscriminator({ inputSchema: {}, projection: { ...projection, types: [] } }), null);
+  assert.equal(projectEntityDiscriminator({ inputSchema: { properties: { entityType: { enum: ['post'] } } }, projection }), null);
+  for (const inputSchema of [{}, { properties: [] }, { properties: { entityType: false } }]) {
+    assert.deepEqual(projectEntityDiscriminator({ inputSchema, projection }), {
+      properties: { entityType: { type: 'string', enum: ['page'] } },
+    });
+  }
+});
+
+test('cache keys retain an absent registry revision and reject a cached result of the wrong kind', async () => {
+  const { catalog } = fakeCatalog();
+  const writes: Array<{ key: string; value: ScopedToolCatalogResult }> = [];
+  const cache: ScopedToolCatalogCache = {
+    get: ({ key }) => key.includes('search') ? { kind: 'describe', entry: null } : { kind: 'search', hits: [] },
+    set: input => { writes.push(input); },
+  };
+  const { registryRevision: _revision, ...unrevisioned } = scope({ allowed: ['list'] });
+  const view = await scoped({ catalog }, { cache }).catalogFor({ request: { scope: unrevisioned } });
+  assert.deepEqual(ids(view.search({ query: ' list ' })), ['list']);
+  assert.deepEqual(view.describe({ id: 'list' }), { id: 'list', source: 'test', description: 'list things' });
+  assert.deepEqual(writes, [
+    { key: '["ws-1","p-1","v1",null,"search","list",10]', value: { kind: 'search', hits: [
+      { id: 'list', source: 'test', description: 'list things (list)', score: 2, signature: '' },
+    ] } },
+    { key: '["ws-1","p-1","v1",null,"describe","list"]', value: { kind: 'describe',
+      entry: { id: 'list', source: 'test', description: 'list things' } } },
+  ]);
 });

@@ -139,3 +139,11 @@ test('a spawned child authenticates from IPC while its environment and grandchil
     await new Promise<void>(resolve => server.close(() => resolve()));
   }
 }, 10_000);
+
+test('startup separation omits selected undefined values while preserving unrelated environment values', () => {
+  const env = { HOST_SECRET: undefined, EMPTY_SECRET: '', PATH: '/bin' };
+  expect(splitNodeStartupSecrets({ env, keys: ['HOST_SECRET', 'EMPTY_SECRET'] })).toEqual({
+    env: { PATH: '/bin' }, secrets: { EMPTY_SECRET: '' },
+  });
+  expect(env).toEqual({ HOST_SECRET: undefined, EMPTY_SECRET: '', PATH: '/bin' });
+});

@@ -402,3 +402,36 @@ test('crashUpload is absent on noop and when a borrowed client has no usable con
     await resource.dispose();
   }
 });
+
+test('a description without a stack still exports the sanitized error type and message', async () => {
+  const { items, transport } = recordingTransport();
+  const resource = sentryAdapter({ config: CONFIG, context: { ...OBSERVABILITY_CONTEXT,
+    describeReportedError: () => ({ type: 'SanitizedFailure', message: 'safe incident' }),
+  } }, { exportEnabled: true, transport });
+  const capture = vi.spyOn(NodeClient.prototype, 'captureException');
+  let error: unknown;
+  try {
+    resource.port.reportError({ error: 'private message', context: { operation: 'fixture' } });
+    error = capture.mock.calls[0]?.[0];
+  }
+  finally { await resource.dispose(); capture.mockRestore(); }
+  assert.ok(error instanceof Error);
+  assert.equal(error.name, 'SanitizedFailure');
+  assert.equal(error.message, 'safe incident');
+  assert.equal(error.stack, 'SanitizedFailure: safe incident');
+  const event = items.find(item => item.type === 'event');
+  assert.equal(event?.payload.exception.values[0].type, 'SanitizedFailure');
+  assert.equal(event?.payload.exception.values[0].value, 'safe incident');
+  assert.equal(JSON.stringify(event).includes('private message'), false);
+});
+
+test('a tagged incident without a label preserves only its incident id and operation', async () => {
+  const { items, transport } = recordingTransport();
+  const resource = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
+  try { resource.port.reportError({ error: 'private message', context: { operation: 'fixture', incidentId: 'ERR-fixture' } }); }
+  finally { await resource.dispose(); }
+  const event = items.find(item => item.type === 'event');
+  assert.equal(event?.payload.exception.values[0].value, 'ERR-fixture');
+  assert.equal(event?.payload.tags.operation, 'fixture');
+  assert.equal(JSON.stringify(event).includes('private message'), false);
+});

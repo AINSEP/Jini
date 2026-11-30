@@ -59,3 +59,18 @@ it('emits screenshot bytes once as image content and keeps truncation in the acc
   });
   expect(image).toEqual({ type: 'image', mimeType: 'image/jpeg', data: 'aW1hZ2U=' });
 });
+
+it('fetches without a signal and combines reader truncation with search-window truncation', async () => {
+  const f = fixture();
+  const host = { ...f.host, shapePageBody: ({ body }: { body: string }) => ({
+    bodyBytes: body.length, truncated: true, matches: [{ offset: 700, snippet: 'needle' }], matchCount: 1,
+  }) };
+  const tool = buildWebRegistrations({ routeDeps: { workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'granted' }) }, ports: f.ports, host })[0]!;
+  const { signal: _signal, ...ctx } = f.ctx;
+  expect(await tool.handler({ ...ctx, input: { ...ctx.input, find: 'needle' } })).toMatchObject({
+    truncated: true, matches: [{ offset: 700, snippet: 'needle' }], matchCount: 1, bodyBytes: 706,
+  });
+  expect(f.host.fetchPage).toHaveBeenCalledExactlyOnceWith({
+    input: { url: 'https://example.test', format: 'text', maxChars: 200000 }, ports: f.ports, rateLimitScope: 'ws',
+  }, {});
+});

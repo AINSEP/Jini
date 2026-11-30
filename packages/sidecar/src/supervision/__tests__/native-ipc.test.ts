@@ -146,3 +146,55 @@ describe("native inherited IPC", () => {
     } finally { client.dispose({}); send.mockRestore(); }
   });
 });
+
+it('ignores malformed envelopes while allowing the pending request to receive its own valid reply', async () => {
+  const peer = new Peer();
+  const channel = createNodeIpcChannel({ peer });
+  try {
+    const pending = channel.request({ payload: 'hello' });
+    const { id } = peer.sent[0] as { id: string };
+    for (const message of [null, 'reply', {}, { jiniIpc: 2, id, kind: 'reply' }, { jiniIpc: 1, id: 3, kind: 'reply' }, { jiniIpc: 1, id }]) {
+      peer.emit('message', message);
+    }
+    peer.emit('message', { jiniIpc: 1, id, kind: 'reply', ok: true, payload: 'accepted' });
+    expect(await pending).toBe('accepted');
+    expect(peer.sent).toEqual([{ jiniIpc: 1, id, kind: 'request', payload: 'hello' }]);
+  } finally { channel.dispose({}); }
+});
+
+it('a connected peer without send rejects the request and releases its pending slot', async () => {
+  const events = new EventEmitter();
+  const peer = { connected: true, on: events.on.bind(events), removeListener: events.removeListener.bind(events) };
+  const channel = createNodeIpcChannel({ peer }, { maxPending: 1 });
+  try {
+    await expect(channel.request({ payload: 'first' })).rejects.toThrow('IPC send failed');
+    await expect(channel.request({ payload: 'second' })).rejects.toThrow('IPC send failed');
+  } finally { channel.dispose({}); }
+  expect(events.listenerCount('message')).toBe(0);
+  expect(events.listenerCount('disconnect')).toBe(0);
+});
+
+it('disposes a late reply when the pipe closes before its disconnect notification arrives', async () => {
+  const parent = new Peer(); const child = new Peer(); parent.other = child; child.other = parent;
+  let begin!: () => void;
+  let release!: (value: string) => void;
+  const started = new Promise<void>(resolve => { begin = resolve; });
+  const held = new Promise<string>(resolve => { release = resolve; });
+  const client = createNodeIpcChannel({ peer: parent });
+  const server = createNodeIpcChannel({ peer: child }, { handle: async payload => {
+    if (payload !== 'first') throw new Error('Unexpected request');
+    begin(); return held;
+  } });
+  try {
+    const rejected = expect(client.request({ payload: 'first' })).rejects.toThrow('IPC disconnected');
+    await started;
+    parent.connected = false; parent.emit('disconnect');
+    // A native pipe can close while its async handler is still working, before notification delivery.
+    child.connected = false;
+    release('late');
+    await rejected;
+    await vi.waitFor(() => expect(child.listenerCount('message')).toBe(0));
+    expect(child.sent).toEqual([]);
+    expect(child.listenerCount('disconnect')).toBe(0);
+  } finally { release('late'); client.dispose({}); server.dispose({}); }
+});

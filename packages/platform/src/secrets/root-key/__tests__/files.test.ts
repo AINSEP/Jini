@@ -118,3 +118,59 @@ it('removes candidate bytes if preparing the temporary key permissions fails', (
     pid: 123, randomHex: () => 'd0618200', directoryMode: 0o700, fileMode: 0o600 })).toThrow(failure);
   expect(fs.readdirSync(dir)).toEqual([]);
 });
+
+it.each([null, 'link failed', new Error('link failed')])('propagates an unclassified link failure and removes its candidate (%j)', failure => {
+  const dir = scratch();
+  const filePath = join(dir, 'key.hex');
+  let caught: unknown = Symbol('not thrown');
+  try {
+    atomicCreateSiteKeyFile({ filePath, hex: 'aa'.repeat(32),
+      fs: { ...fs, linkSync: () => { throw failure; } },
+      pid: 123, randomHex: () => 'd0618200', directoryMode: 0o700, fileMode: 0o600 });
+  } catch (error) { caught = error; }
+  expect(caught).toBe(failure);
+  expect(fs.readdirSync(dir)).toEqual([]);
+});
+
+it('reads the published key when a concurrent cleanup already removed the temporary link', () => {
+  const dir = scratch();
+  const filePath = join(dir, 'key.hex');
+  const hex = 'aa'.repeat(32);
+  const linkSync: typeof fs.linkSync = (from, to) => { fs.linkSync(from, to); fs.unlinkSync(from); };
+  expect(atomicCreateSiteKeyFile({ filePath, hex, fs: { ...fs, linkSync }, pid: 123,
+    randomHex: () => 'd0618200', directoryMode: 0o700, fileMode: 0o600 })).toBe(hex);
+  expect(fs.readdirSync(dir)).toEqual(['key.hex']);
+  expect(fs.readFileSync(filePath, 'utf8')).toBe(hex);
+});
+
+it('ignores a file source without a path and installs into the next writable source', () => {
+  const stampFingerprint = vi.fn();
+  const create = vi.fn(({ hex }: { filePath: string; hex: string }) => hex);
+  const read = vi.fn(() => undefined);
+  const hex = 'aa'.repeat(32);
+  expect(installSiteKey({ siteDir: '/site', hex,
+    resolveInstallSources: () => ({ env: {}, sources: [{ kind: 'per-site-file' }, { kind: 'volume-file', path: '/key' }] }),
+    readSiteKeySourceMaterial: read, moveSiteKeyFileAside: () => { throw new Error('No existing material'); },
+    atomicCreateSiteKeyFile: create, stampFingerprint, invalidKeyError: reason => new Error(reason),
+    noFileError: () => new Error('No target'), concurrentWriteError: () => new Error('Race'),
+  })).toEqual({ outcome: 'installed', keyFilePath: '/key', fingerprint: 'e0e77a507412' });
+  expect(read.mock.calls).toEqual([[{ source: { kind: 'volume-file', path: '/key' }, env: {} }]]);
+  expect(create.mock.calls).toEqual([[{ filePath: '/key', hex }]]);
+  expect(stampFingerprint.mock.calls).toEqual([[{ siteDir: '/site', fingerprint: 'e0e77a507412' }]]);
+});
+
+it.each([
+  { hex: '', reason: 'empty' }, { hex: 'not-hex', reason: 'not-hex' },
+  { hex: 'a', reason: 'odd-length' }, { hex: 'aa', reason: 'too-short' },
+])('rejects invalid install material before resolving or writing sources ($reason)', ({ hex, reason }) => {
+  const invalidKeyError = vi.fn((rejection: string) => new Error(`Invalid key: ${rejection}`));
+  const resolveInstallSources = vi.fn(() => { throw new Error('Invalid keys cannot resolve sources'); });
+  const write = vi.fn(() => { throw new Error('Invalid keys cannot write'); });
+  expect(() => installSiteKey({ siteDir: '/site', hex, resolveInstallSources,
+    readSiteKeySourceMaterial: write, moveSiteKeyFileAside: write, atomicCreateSiteKeyFile: write, stampFingerprint: write,
+    invalidKeyError, noFileError: () => new Error('No destination'), concurrentWriteError: () => new Error('Race'),
+  })).toThrow(`Invalid key: ${reason}`);
+  expect(invalidKeyError.mock.calls).toEqual([[reason]]);
+  expect(resolveInstallSources.mock.calls).toEqual([]);
+  expect(write.mock.calls).toEqual([]);
+});

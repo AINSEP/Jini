@@ -601,3 +601,33 @@ test("readiness retries a failed discovery read and reuses the ready child", asy
     assert.equal(h.tasks.size, 0);
   } finally { h.supervisor.shutdown(); }
 });
+
+test('ensureReady rejects terminal shutdown without spawning or scheduling discovery', async () => {
+  const h = readyHarness();
+  h.supervisor.shutdown();
+  await assert.rejects(h.supervisor.ensureReady({}), { message: 'shutting down' });
+  assert.equal(h.supervisor.getState(), 'shutting-down');
+  assert.deepEqual(h.children, []);
+  assert.equal(h.tasks.size, 0);
+});
+
+test('ensureReady respects the demand cooldown after a failed launch and starts no discovery', async () => {
+  let launches = 0;
+  let probes = 0;
+  const tasks: unknown[] = [];
+  const supervisor = createDaemonSupervisor({ now: () => 0,
+    policy: createRespawnPolicy({ now: () => 0 }),
+    scheduler: { schedule: input => { tasks.push(input); return () => {}; } },
+    spawnDaemonProcess: () => { launches++; throw new Error('launcher unavailable'); },
+    terminateProcess: () => {}, classifyExit: () => ({ isPortConflict: false, reason: 'failed' }),
+    failureReporter: { clear() {}, record() {} }, logger: { emit() {} },
+    readiness: { isReady: async () => { probes++; return true; } },
+  });
+  assert.deepEqual(supervisor.ensureStarted(), { ok: true });
+  await assert.rejects(supervisor.ensureReady({}), { message: 'cooling down before trying again' });
+  assert.equal(launches, 1);
+  assert.equal(probes, 0);
+  assert.deepEqual(tasks, []);
+  assert.equal(supervisor.getState(), 'stopped');
+  supervisor.shutdown();
+});
