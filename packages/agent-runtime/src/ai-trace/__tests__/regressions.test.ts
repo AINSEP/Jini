@@ -152,8 +152,12 @@ describe('request boundaries, usage snapshots, and tool identity (review #5–#7
       { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id, name: 'lookup' } },
       { type: 'content_block_stop', index: 0 },
       { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 3 } },
+      { type: 'message_stop' },
     ];
-    const network = transport({ requests: [toolFrames('one'), toolFrames('two'), [{ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }]] });
+    const network = transport({ requests: [toolFrames('one'), toolFrames('two'), [
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } },
+      { type: 'message_stop' },
+    ]] });
     await runAnthropicToolTurn({ apiKey: 'fixture', model: 'claude', maxTokens: 64, messages: [{ role: 'user', content: 'hi' }], onEvent: (event) => recorder.observe(event) }, { ...network, executeTool: async () => ({ content: 'ok' }) });
     recorder.finish({ outcome: 'succeeded' });
     expect(sink.events.filter((e) => e.kind === 'tool_call')).toMatchObject([

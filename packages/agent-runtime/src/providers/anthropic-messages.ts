@@ -447,13 +447,15 @@ export function handleAnthropicErrorFrame({ data, onEvent, apiKey }: { data: Rec
   onEvent({ type: 'error', message: redactSecrets({ input: errorDetail }, { exactSecrets: [apiKey] }), ...(errorType ? { code: errorType } : {}) });
 }
 
-/** The SSE event's dispatch key: `data.type` when present (every real Anthropic frame carries one), else the record's `event:` line, else `''` — a key that intentionally matches no entry in {@link ANTHROPIC_FRAME_HANDLERS} (`message_stop`/`ping`/future event types fall through as no-ops, same as before this frame was a lookup table). */
+/** The SSE event's dispatch key: `data.type` when present (every real Anthropic frame carries one), else the record's `event:` line, else `''` — a key that intentionally matches no entry in {@link ANTHROPIC_FRAME_HANDLERS} (`ping`/future event types fall through as no-ops, same as before this frame was a lookup table). */
 export function anthropicFrameKind({ data, frameEvent }: { data: Record<string, unknown>; frameEvent: string | null }, _optional: Record<string, never> = {}): string {
   if (typeof data.type === 'string') return data.type;
   return frameEvent ?? '';
 }
 
-type AnthropicFrameOutcome = { readonly action: 'continue' } | { readonly action: 'end'; readonly reason: AnthropicTurnEndReason };
+type AnthropicFrameOutcome =
+  | { readonly action: 'continue' | 'complete' }
+  | { readonly action: 'end'; readonly reason: AnthropicTurnEndReason };
 
 type AnthropicFrameHandler = (
   state: AnthropicStreamState,
@@ -483,7 +485,9 @@ const ANTHROPIC_FRAME_HANDLERS: Record<string, AnthropicFrameHandler> = {
     handleMessageDelta({ state: state, data: data, onEvent: onEvent });
     return { action: 'continue' };
   },
-  error: (_state, data, onEvent, apiKey) => {
+  message_stop: () => ({ action: 'complete' }),
+  error: (state, data, onEvent, apiKey) => {
+    state.stopReason = 'error';
     handleAnthropicErrorFrame({ data: data, onEvent: onEvent, apiKey: apiKey });
     return { action: 'end', reason: 'error' };
   },
@@ -579,55 +583,106 @@ async function openAnthropicResponseStream(
   return resolveAnthropicResponse({ response, options, requestOptions, messages, emitEnd, retry });
 }
 
+interface AnthropicStreamInput {
+  readonly state: AnthropicStreamState;
+  readonly options: AnthropicTurnOptions;
+  readonly emitEnd: (reason: AnthropicTurnEndReason) => void;
+}
+
+/** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
+function processAnthropicFrame(
+  { state, options, frame }: Omit<AnthropicStreamInput, 'emitEnd'> & { frame: DecodedSseEvent },
+  _optional: Record<string, never> = {},
+): AnthropicFrameOutcome | null {
+  const data = parseAnthropicSseData({ raw: frame.data });
+  if (!data) return null; // malformed/empty keep-alive frame, or a non-object payload
+  const kind = anthropicFrameKind({ data, frameEvent: frame.event });
+  const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;
+  if (!handler) return null; // `ping` or a future event type — nothing to do
+  return handler(state, data, options.onEvent, options.apiKey);
+}
+
+type AnthropicStreamRead =
+  | { readonly type: 'frame'; readonly frame: DecodedSseEvent }
+  | { readonly type: 'eof' }
+  | { readonly type: 'error'; readonly error: unknown };
+
+/** Catch only iterator advancement so host callback failures are never relabelled as I/O. */
+async function readAnthropicFrame(
+  { iterator }: { iterator: AsyncIterator<DecodedSseEvent> },
+  _optional: Record<string, never> = {},
+): Promise<AnthropicStreamRead> {
+  try {
+    const next = await iterator.next();
+    return next.done ? { type: 'eof' } : { type: 'frame', frame: next.value };
+  } catch (error) {
+    return { type: 'error', error };
+  }
+}
+
+/** Preserve streamed text and prior results, but an interrupted request cannot authorize tools. */
+function failAnthropicStream(
+  { state, options, emitEnd, read }: AnthropicStreamInput & { read: Exclude<AnthropicStreamRead, { type: 'frame' }> },
+  _optional: Record<string, never> = {},
+): void {
+  const detail = read.type === 'error'
+    ? (read.error instanceof Error ? read.error.message : String(read.error)) : '';
+  const message = read.type === 'eof' ? 'Anthropic response stream ended before message_stop'
+    : `Anthropic response stream failed: ${detail.trim() || 'upstream supplied no error details'}`;
+  state.stopReason = 'error';
+  options.onEvent({ type: 'error', message: redactSecrets({ input: message }, { exactSecrets: [options.apiKey] }) });
+  emitEnd('error');
+}
+
+/**
+ * Native completion is message_stop, not message_delta's stop_reason or SSE EOF:
+ * https://platform.claude.com/docs/en/build-with-claude/streaming
+ * Tool-use notifications stay at block completion; execution waits for the whole message.
+ */
+async function consumeAnthropicStream(
+  { body, state, options, emitEnd }: AnthropicStreamInput & { body: AsyncIterable<Uint8Array | string> },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  const iterator = decodeSseStream({ source: body });
+  try {
+    while (true) {
+      // No hasEnded re-check: pre-stream failures return before this loop, and every in-loop
+      // emitEnd is immediately followed by return. Keep one end across contamination/errors;
+      // see anthropic-messages.test.ts's duplicate-end-event regression case.
+      const read = await readAnthropicFrame({ iterator });
+      if (read.type !== 'frame') {
+        failAnthropicStream({ state, options, emitEnd, read });
+        return;
+      }
+      const outcome = processAnthropicFrame({ state, options, frame: read.frame });
+      if (outcome?.action === 'complete') return;
+      if (outcome?.action === 'end') {
+        emitEnd(outcome.reason);
+        return;
+      }
+    }
+  } finally {
+    // Close on native completion, stream error, contamination, or a host callback exception.
+    await iterator.return(undefined);
+  }
+}
+
 /** Runs exactly one Anthropic Messages API streaming request and reduces its SSE events into a single outcome. Calls `emitEnd` directly (and only) on contamination or a fatal request/stream error — the caller (`runAnthropicToolTurn`) is responsible for the normal-completion `emitEnd` call once the tool loop actually concludes, so the single `ended` flag stays the sole gate for every exit path. */
 async function runSingleAnthropicRequest(
-  options: AnthropicTurnOptions,
-  messages: readonly AnthropicMessageParam[],
-  emitEnd: (reason: AnthropicTurnEndReason) => void,
-  retry: StrictToolRetryState,
+  { options, messages, emitEnd, retry }: {
+    options: AnthropicTurnOptions; messages: readonly AnthropicMessageParam[];
+    emitEnd: (reason: AnthropicTurnEndReason) => void; retry: StrictToolRetryState;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<SingleRequestOutcome> {
-  const { onEvent } = options;
-
   const body = await openAnthropicResponseStream({ options, messages, emitEnd, retry });
-  if (!body) {
-    return { stopReason: null, toolCalls: [], text: '' };
-  }
-
-  onEvent({ type: 'status', label: 'requesting' });
-
+  if (!body) return { stopReason: null, toolCalls: [], text: '' };
+  options.onEvent({ type: 'status', label: 'requesting' });
   const state: AnthropicStreamState = {
     guard: createRoleMarkerGuard({ messageId: 'anthropic-turn' }),
-    blocks: new Map(),
-    toolCalls: [],
-    fullText: '',
-    stopReason: null,
-    usage: null,
+    blocks: new Map(), toolCalls: [], fullText: '', stopReason: null, usage: null,
   };
-
-  /** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
-  const handleFrame = (frame: DecodedSseEvent) => {
-    const data = parseAnthropicSseData({ raw: frame.data });
-    if (!data) return null; // malformed/empty keep-alive frame, or a non-object payload
-    const kind = anthropicFrameKind({ data: data, frameEvent: frame.event });
-    const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;
-    if (!handler) return null; // `message_stop`, `ping`, or a future event type — nothing to do
-    return handler(state, data, onEvent, options.apiKey);
-  };
-
-  for await (const frame of decodeSseStream({ source: body })) {
-    // No `isEnded()` re-check at the top of this loop: every `emitEnd(...)` call site below is
-    // immediately followed by `break`, so `ended` can never be true when a new iteration starts
-    // — traced across all six call sites in this function and its handlers (the four pre-stream
-    // early returns inside `openAnthropicResponseStream` plus the two in-loop
-    // contamination/error branches below). Verified, not assumed; see
-    // `__tests__/anthropic-messages.test.ts`'s duplicate-end-event regression case.
-    const outcome = handleFrame(frame);
-    if (outcome?.action === 'end') {
-      emitEnd(outcome.reason);
-      break;
-    }
-  }
-
+  await consumeAnthropicStream({ body, state, options, emitEnd });
   return { stopReason: state.stopReason, toolCalls: state.toolCalls, text: state.fullText };
 }
 
@@ -694,7 +749,7 @@ export async function runAnthropicToolTurn(requiredArgs: Pick<AnthropicTurnOptio
   let lastStopReason: string | null = null;
 
   while (true) {
-    const outcome = await runSingleAnthropicRequest(options, messages, emitEnd, retry);
+    const outcome = await runSingleAnthropicRequest({ options, messages, emitEnd, retry });
     lastStopReason = outcome.stopReason;
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => anthropicLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });
     if (verdict.stop || !executeTool) {

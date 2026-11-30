@@ -20,6 +20,7 @@ function toolResponse({ provider }: { provider: Provider }): string {
     { type: 'content_block_start', index: 0, content_block: { type: 'tool_use', id: 'call-1', name: 'lookup', input: {} } },
     { type: 'content_block_stop', index: 0 },
     { type: 'message_delta', delta: { stop_reason: 'tool_use' } },
+    { type: 'message_stop' },
   ] });
   if (provider === 'google') return sse({ frames: [{ candidates: [{
     content: { role: 'model', parts: [{ functionCall: { id: 'call-1', name: 'lookup', args: {} } }] }, finishReason: 'STOP',
@@ -105,6 +106,7 @@ describe('JB04 provider errors and frame dispatch', () => {
     const wire = sse({ frames: [{ type },
       { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'kept' } },
       { type: 'message_delta', delta: { stop_reason: 'end_turn' } },
+      { type: 'message_stop' },
     ] });
     const { fetchImpl } = transport({ wire });
     await runProvider({ provider: 'anthropic', fetchImpl, onEvent: event => events.push(event) });

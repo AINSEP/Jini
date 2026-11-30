@@ -76,6 +76,19 @@ The [interruption tests](src/providers/__tests__/ollama-stream-interruptions.tes
 pin these boundaries. Cancellation between tool calls and executor rejections
 remain separate follow-up work.
 
+Anthropic requires its native `message_stop` event before executing pending
+tools; a `message_delta.stop_reason` alone does not complete the response.
+EOF and body-read exceptions produce one redacted error/end pair with
+`stopReason: 'error'`, as do native in-band errors. Earlier text, usage and
+completed tool results remain available, with no automatic retry of actions.
+Tool-use notifications still arrive when each content block closes. Reading
+stops at `message_stop`, closing the iterator before any trailing frames.
+The [Anthropic interruption tests](src/providers/__tests__/anthropic-stream-interruptions.test.ts)
+cover this separately from Ollama's NDJSON completion rule. Host callback and
+iterator-close exceptions still propagate; active cancellation and executor
+rejections remain follow-up work. Native framing is documented in
+[Anthropic's streaming reference](https://platform.claude.com/docs/en/build-with-claude/streaming).
+
 Provider network predicates now live in `@jini-ai/platform/net`; secret redaction lives in `@jini-ai/core` and takes `{ input }` with `{ exactSecrets }`. Runtime no longer re-exports those utilities. Core's conservative policy retains model/request identifiers and returns categorized redaction markers. Model catalog hosts pass core `Clock` (`nowMs()`); ACP transport values use `UnknownRecord` to avoid claiming validated JSON.
 
 PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer token operations use its URL guard, bounded parser, timeout, redirect refusal and typed errors; the runtime maps normalized tokens into its existing persisted provider DTO. Pending callbacks use the main storage factory with an explicit exclusive expiry option and an unref scheduler. The cache is bounded to the main 256-entry default. The conversion report remains in the repository for relocation and is excluded from package files.
