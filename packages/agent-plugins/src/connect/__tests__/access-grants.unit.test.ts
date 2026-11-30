@@ -5,6 +5,7 @@ import { grantDeclaredToolsAtBoot, grantDeclaredToolsToSignedInRows } from '../g
 import { endpoint, memoryRepo, projections, row, sealed } from './mcp-fixture.js';
 
 const declared = { type: 'streamable-http', url: endpoint, authMode: 'oauth', defaultTools: { allow: ['read', 'patch'], write: ['patch'] } } as const;
+const { defaultTools: _declaredDefaults, ...declaredWithoutDefaults } = declared;
 const messages = {
   sourceConfiguredSeparately: ({ connectionId }: { connectionId: string }) => `Source ${connectionId} is configured separately.`,
   sseTransportUnsupported: () => 'SSE is unsupported',
@@ -16,7 +17,7 @@ function fixture(initial = row()) {
   const effects: string[] = [];
   const deps = {
     repo, projections, classifyError: () => 'other', workspaceId: 'studio', clock: { nowMs: () => 0 },
-    resolveServers: vi.fn(async () => ({ main: declared })),
+    resolveServers: vi.fn<ApplyConnectDefaultsDeps['resolveServers']>(async () => ({ main: declared })),
     enablePlugin: vi.fn<ApplyConnectDefaultsDeps['enablePlugin']>(async () => { effects.push('activation'); return true; }),
     applyAccess: vi.fn<ApplyConnectDefaultsDeps['applyAccess']>(async ({ serverId, workspaceId, expected, access, principalId }) => {
       expect(workspaceId).toBe('studio');
@@ -134,6 +135,120 @@ it('an explicit enable cannot hide a grant failure after approval', async () => 
   expect(deps.warn.mock.calls).toEqual([]);
 });
 
+it.each(['removed row', 'removed owner', 'removed defaults', 'changed endpoint', 'already changed grants'])(
+  'an approved enable refuses %s instead of silently dropping the displayed grant', async change => {
+    const { deps, rows, preview, effects } = fixture();
+    const { key } = await preview();
+    if (change === 'removed row') rows.delete('main');
+    if (change === 'removed owner') rows.set('main', row({ provisionedByPluginId: null }));
+    if (change === 'removed defaults') deps.resolveServers.mockResolvedValue({ main: declaredWithoutDefaults });
+    if (change === 'changed endpoint') deps.resolveServers.mockResolvedValue({ main: { ...declared, url: 'https://changed.example/mcp' } });
+    if (change === 'already changed grants') rows.set('main', row({ enabled: true, allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]' }));
+    await expect(createApplyConnectDefaults(deps, { approvedEnable: { principalId: 'approver', accessKey: key } })('main'))
+      .rejects.toThrow("The approved tool access for 'main' is no longer available. Review and approve the plugin again.");
+    expect(effects).toEqual([]);
+  },
+);
+
+it.each(['removed row', 'changed owner', 'removed declaration'])(
+  'the approved grant sweep refuses a %s instead of reporting success', async change => {
+    const { deps, rows, preview, effects } = fixture();
+    const { key } = await preview();
+    if (change === 'removed row') rows.delete('main');
+    if (change === 'changed owner') rows.set('main', row({ provisionedByPluginId: 'other' }));
+    const servers = change === 'removed declaration' ? {} : { main: declared };
+    await expect(grantDeclaredToolsToSignedInRows({ deps, pluginId: 'sync', servers },
+      { approvedEnable: { principalId: 'approver', accessKey: key } }))
+      .rejects.toThrow("The approved tool access for 'main' is no longer available. Review and approve the plugin again.");
+    expect(effects).toEqual([]);
+    expect(deps.warn.mock.calls).toEqual([]);
+  },
+);
+
+it('an operator turning the plugin off after approval is a refusal rather than a successful grant', async () => {
+  const { deps, preview, effects } = fixture();
+  const { key } = await preview();
+  deps.isPluginOffByOperator.mockResolvedValue(true);
+  await expect(createApplyConnectDefaults(deps, { approvedEnable: { principalId: 'approver', accessKey: key } })('main'))
+    .rejects.toThrow("The approved tool access for 'main' is no longer available. Review and approve the plugin again.");
+  expect(effects).toEqual([]);
+});
+
+it('a removed second declaration is refused before granting the first displayed source', async () => {
+  const { deps, rows, effects } = fixture();
+  rows.set('second', row({ serverId: 'second' }));
+  const { key } = await previewAgentPluginEnableAccess({ ...deps, pluginId: 'sync', servers: { main: declared, second: declared },
+    classifyTrust: () => 'auto-admit', messages });
+  await expect(grantDeclaredToolsToSignedInRows({ deps, pluginId: 'sync', servers: { main: declared } },
+    { approvedEnable: { principalId: 'approver', accessKey: key } }))
+    .rejects.toThrow("The approved tool access for 'second' is no longer available. Review and approve the plugin again.");
+  expect(effects).toEqual([]);
+  expect(rows.get('main')).toEqual(row());
+  expect(rows.get('second')).toEqual(row({ serverId: 'second' }));
+});
+
+it('an operator-off detected under the activation lock refuses the approved grant without writing access', async () => {
+  const { deps, preview, effects } = fixture();
+  const { key } = await preview();
+  deps.enablePlugin.mockResolvedValue(false);
+  await expect(createApplyConnectDefaults(deps, { approvedEnable: { principalId: 'approver', accessKey: key } })('main'))
+    .rejects.toThrow("The approved tool access for 'main' is no longer available. Review and approve the plugin again.");
+  expect(deps.enablePlugin.mock.calls).toEqual([[{ workspaceId: 'studio', pluginId: 'sync', actor: 'studio:sign-in' }]]);
+  expect(effects).toEqual([]);
+  expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toEqual(row());
+});
+
+it('a card with no proposed grant may still complete without a redundant access write', async () => {
+  const initial = row({ enabled: true, allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]' });
+  const { deps, preview, effects } = fixture(initial);
+  const { key, resources } = await preview();
+  expect(resources).toEqual([]);
+  await expect(grantDeclaredToolsToSignedInRows({ deps, pluginId: 'sync', servers: { main: declared } },
+    { approvedEnable: { principalId: 'approver', accessKey: key } })).resolves.toEqual([]);
+  expect(effects).toEqual([]);
+  expect(await deps.repo.findByServerId({ workspaceId: 'studio', serverId: 'main' })).toEqual(initial);
+});
+
+it('approved defaults are saved before sign-in and the later sign-in preserves that exact owner grant', async () => {
+  const { deps, rows, preview, effects } = fixture(row({ oauthStatus: 'pending', sealedOAuth: null }));
+  const { key, resources } = await preview();
+  expect(resources.map(resource => resource.proposed)).toEqual([{ enabled: true, allow: ['read', 'patch'], write: ['patch'] }]);
+  await expect(grantDeclaredToolsToSignedInRows({ deps, pluginId: 'sync', servers: { main: declared } },
+    { approvedEnable: { principalId: 'approver', accessKey: key } })).resolves.toEqual(['main']);
+  const granted = rows.get('main')!;
+  expect(granted).toMatchObject({ enabled: true, allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]',
+    writeGrantsUpdatedByPrincipalId: 'approver', sealedOAuth: null });
+  rows.set('main', { ...granted, oauthStatus: 'connected', sealedOAuth: sealed });
+  await createApplyConnectDefaults(deps)('main');
+  expect(effects).toEqual(['activation', 'access', 'reload']);
+  expect(rows.get('main')).toEqual({ ...granted, oauthStatus: 'connected', sealedOAuth: sealed });
+});
+
+it.each(['absent', 'enabled'] as const)('decline survives recomposition with an %s activation and blocks boot and sign-in healing', async activation => {
+  const before = fixture();
+  const { key } = await before.preview();
+  await recordAgentPluginAccessDeclined({ applyAccess: before.deps.applyAccess, workspaceId: 'studio', accessKey: key, actorId: before.deps.actors.connectDeclined });
+  // Rehydrate saved bytes into new repositories and owners; no closure from the declined card survives.
+  const saved = JSON.parse(JSON.stringify(before.rows.get('main'))) as ReturnType<typeof row>;
+  const restarted = fixture(saved);
+  const log = { warn: vi.fn(), info: vi.fn() };
+  await grantDeclaredToolsAtBoot({ deps: { ...restarted.deps,
+    listPlugins: async () => [{ pluginId: 'sync', servers: { main: declared } }],
+    readActivations: async () => ({ plugins: activation === 'enabled' ? { sync: { enabled: true } } : {} }),
+  }, log });
+  await createApplyConnectDefaults(restarted.deps)('main');
+  await expect(grantDeclaredToolsToSignedInRows({ deps: restarted.deps, pluginId: 'sync', servers: { main: declared } })).resolves.toEqual([]);
+  expect(restarted.effects).toEqual([]);
+  expect(restarted.rows.get('main')).toEqual({ ...row(), writeGrantsUpdatedByPrincipalId: 'studio:declined' });
+  expect(log.warn.mock.calls).toEqual([]);
+  expect(log.info.mock.calls).toEqual([]);
+  const fresh = await restarted.preview();
+  await createApplyConnectDefaults(restarted.deps, { approvedEnable: { principalId: 'approver', accessKey: fresh.key } })('main');
+  expect(restarted.effects).toEqual(['activation', 'access', 'reload']);
+  expect(restarted.rows.get('main')).toMatchObject({ enabled: true, writeGrantsUpdatedByPrincipalId: 'approver',
+    allowedToolNames: '["read","patch"]', writeAllowedToolNames: '["patch"]', sealedOAuth: sealed });
+});
+
 it('a declaration with no default allow list plans no grant and never reaches the store validator', () => {
   const validateToolNames = vi.fn(projections.validateToolNames);
   const classifyError = vi.fn(() => 'validation' as const);
@@ -153,7 +268,6 @@ it('a store failure that is not a validation refusal propagates as-is, not as re
   expect(classifyError.mock.calls).toEqual([[{ error: outage }]]);
 });
 
-const { defaultTools: _declaredDefaults, ...declaredWithoutDefaults } = declared;
 it.each([
   { label: 'no stored row for the connection', serverId: 'missing', resolves: false },
   { label: 'a row no plugin provisioned', initial: row({ provisionedByPluginId: null }), resolves: false },

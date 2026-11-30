@@ -24,31 +24,32 @@ const activation = (pluginId: string, enabled: boolean) => ({ pluginId, workspac
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-function fixture(options: {
+interface FixtureOptions {
   discovery?: PluginDiscoveryRecord[] | (() => PluginDiscoveryRecord[]);
   rows?: ReturnType<typeof activation>[];
   installed?: InstalledPluginRevision[];
   answer?: Answer;
+  onAsk?: (required: { description: string }) => void | Promise<void>;
   fingerprints?: string[];
   agent?: Partial<PluginManagementToolsRequired<string>['agentPlugins']>;
   patch?: Partial<PluginManagementToolsRequired<string>>;
-} = {}) {
-  const log: unknown[] = [];
-  const repo = new InMemoryPluginActivationRepo({ initialRows: options.rows ?? [] });
-  const fingerprints = [...(options.fingerprints ?? [])];
-  const given = options.discovery;
-  const discover = (): PluginDiscoveryRecord[] => typeof given === 'function' ? given() : given ?? [];
-  const approvals: PluginApprovalPort<string> = {
+}
+
+function fixtureApprovals({ log, options }: { log: unknown[]; options: FixtureOptions }): PluginApprovalPort<string> {
+  return {
     handler: (steps, opts) => createApprovalHandler({
       prepare: steps.prepare,
       describe: async ({ ctx: c, prepared }) => ({ ask: opts?.ask?.({ prepared }) ?? true, description: await steps.describe({ ctx: c, prepared }) }),
-      askHuman: async ({ description }) => { log.push(['ask', description]); return options.answer ?? { confirmed: true }; },
+      askHuman: async ({ description }) => { log.push(['ask', description]); await options.onAsk?.({ description }); return options.answer ?? { confirmed: true }; },
       run: ({ ctx: c, prepared, confirmer, choice }, execution) => steps.run({ ctx: c, prepared, confirmer, ...(choice === undefined ? {} : { choice }) }, execution),
       notConfirmed: ({ reason, prepared }) => opts?.declined ? opts.declined({ reason, ...(prepared === undefined ? {} : { prepared }) }) : { [opts?.flag ?? 'done']: false, reason },
     }),
     notConfirmed: ({ reason }) => ({ cancelled: reason === 'declined', note: `not confirmed: ${reason}` }),
   };
-  const required: PluginManagementToolsRequired<string> = {
+}
+
+function fixtureRequired({ options, log, repo, fingerprints, discover }: { options: FixtureOptions; log: unknown[]; repo: InMemoryPluginActivationRepo; fingerprints: string[]; discover: () => PluginDiscoveryRecord[] }): PluginManagementToolsRequired<string> {
+  return {
     registration: { domain: 'pm', catalogModule: 'pm/catalog', catalog: catalog(), metadata: {} },
     workspaceId: WS,
     authorize: async (input) => { log.push(['auth', input.permission, input.entityType ?? null, input.entityId ?? null]); return { allowed: true, reason: 'ok' }; },
@@ -84,7 +85,7 @@ function fixture(options: {
       return { result: await mutation.execute() };
     },
     approvalFingerprint: ({ family, pluginId, revision }) => fingerprints.shift() ?? `fp:${family}:${pluginId}:${revision}`,
-    approvals,
+    approvals: fixtureApprovals({ log, options }),
     descriptions: { enable: (input) => JSON.stringify(input), uninstall: ({ preview }) => `remove ${preview.pluginId}@${preview.version}` },
     messages: {
       familyRequired: 'family required', restartNote: (r) => `note ${r.family} ${r.enabled}`,
@@ -95,9 +96,19 @@ function fixture(options: {
     telemetry: { toggled: (input) => { log.push(['toggled', input]); } },
     ...options.patch,
   };
+}
+
+function fixture(options: FixtureOptions = {}) {
+  const log: unknown[] = [];
+  const repo = new InMemoryPluginActivationRepo({ initialRows: options.rows ?? [] });
+  const fingerprints = [...(options.fingerprints ?? [])];
+  const given = options.discovery;
+  const discover = (): PluginDiscoveryRecord[] => typeof given === 'function' ? given() : given ?? [];
+  const required = fixtureRequired({ options, log, repo, fingerprints, discover });
   const registrations = buildPluginManagementRegistrations(required);
-  const call = (tool: keyof typeof ids, input: unknown, signal?: AbortSignal) => registrations.find((r) => r.descriptor.id === ids[tool])!.handler(ctx(input, signal), {});
-  return { log, repo, call, required };
+  const callWithContext = ({ tool, context }: { tool: keyof typeof ids; context: ToolExecutionContext }) => registrations.find((r) => r.descriptor.id === ids[tool])!.handler(context, {});
+  const call = (tool: keyof typeof ids, input: unknown, signal?: AbortSignal) => callWithContext({ tool, context: ctx(input, signal) });
+  return { log, repo, call, callWithContext, required };
 }
 
 describe('plugins list', () => {
@@ -321,6 +332,58 @@ describe('agent-plugin set-enabled', () => {
     } });
     await expired.call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true });
     expect(declined).toEqual(['access-1']);
+  });
+
+  it.each(['declined', 'expired', 'abandoned'] as const)('a %s card never activates or provisions an agent plugin', async reason => {
+    const recordDeclinedAccess = vi.fn(async () => {});
+    const { call, log } = fixture({ installed, answer: { confirmed: false, reason }, agent: {
+      previewEnableAccess: async () => ({ key: 'access-1' }), recordDeclinedAccess,
+    } });
+    expect(await call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true }))
+      .toMatchObject({ changed: false, family: 'agent-plugin', pluginId: 'guide', restartRequired: false });
+    expect(log.filter(entry => ['agentSet', 'provision', 'command'].includes((entry as string[])[0]!))).toEqual([]);
+    expect(recordDeclinedAccess.mock.calls).toEqual(reason === 'declined' ? [[{ accessKey: 'access-1' }]] : []);
+  });
+
+  it('refuses a changed MCP declaration after the owner sees the enable card', async () => {
+    let key = 'tools:read';
+    const { call, log } = fixture({ installed, onAsk: () => { key = 'tools:read,write'; }, agent: {
+      previewEnableAccess: async () => ({ key }),
+    } });
+    await expect(call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true }))
+      .rejects.toThrow('PLUGINS_STALE_APPROVAL: The plugin or its connection changed. Review and approve it again. Nothing was changed.');
+    expect(log.filter(entry => ['agentSet', 'provision'].includes((entry as string[])[0]!))).toEqual([]);
+    expect(log.filter(entry => (entry as string[])[0] === 'ask')).toHaveLength(1);
+  });
+
+  it('reauthorizes after the card and grants nothing when the person lost enable access', async () => {
+    let allowed = true;
+    const principals: string[] = [];
+    const { call, log } = fixture({ installed, onAsk: () => { allowed = false; }, patch: {
+      authorize: async input => { principals.push(input.principalId); return { allowed, reason: 'Enable access was revoked.' }; },
+    } });
+    await expect(call('setEnabled', { family: 'agent-plugin', pluginId: 'guide', enabled: true }))
+      .rejects.toThrow("principal 'human-1' is not authorized for 'pm.write' (Enable access was revoked.)");
+    expect(principals).toEqual(['human-1', 'human-1']);
+    expect(log.filter(entry => ['agentSet', 'provision'].includes((entry as string[])[0]!))).toEqual([]);
+  });
+
+  it('keeps the card and grant bound to the original person when the caller context changes', async () => {
+    const principal = { id: 'human-1' };
+    const input = { family: 'agent-plugin', pluginId: 'guide', enabled: true };
+    const { callWithContext, log } = fixture({ installed, onAsk: () => {
+      principal.id = 'human-2'; input.pluginId = 'other'; input.enabled = false;
+    }, agent: { previewEnableAccess: async () => ({ key: 'access-1' }) } });
+    expect(await callWithContext({ tool: 'setEnabled', context: { ...ctx(input), principal } })).toMatchObject({
+      changed: true, agentPlugin: { pluginId: 'guide', enabled: true },
+    });
+    const ask = log.find(entry => (entry as string[])[0] === 'ask') as [string, string];
+    expect(JSON.parse(ask[1]).scope).toEqual({ personId: 'human-1', siteId: WS });
+    expect(log.filter(entry => (entry as string[])[0] === 'auth')).toEqual([
+      ['auth', 'pm.write', 'agent-pkg', 'guide'], ['auth', 'pm.write', 'agent-pkg', 'guide'],
+    ]);
+    expect(log).toContainEqual(['agentSet', { workspaceId: WS, pluginId: 'guide', enabled: true, actor: 'human-1' }]);
+    expect(log).toContainEqual(['provision', { pluginId: 'guide', principalId: 'human-1' }, { approvedEnable: true, approvedEnableKey: 'access-1' }]);
   });
 
   it('fingerprints every installed copy independent of listing order and names all versions without a selection owner', async () => {

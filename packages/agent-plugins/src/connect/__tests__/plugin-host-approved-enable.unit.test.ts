@@ -5,6 +5,9 @@ import type { InstalledAgentPlugin } from '@jini-ai/core/contracts/site/agent-pl
 import { createAgentPluginLayout } from '../../lifecycle/layout.js';
 import type { resolveAgentPluginMcpServers } from '../federate-mcp.js';
 import { createPluginHost, type PluginHostDeps } from '../plugin-host/index.js';
+import { previewAgentPluginEnableAccess } from '../enable-access.js';
+import { grantDeclaredToolsToSignedInRows } from '../grant-signed-in-defaults.js';
+import { endpoint, memoryMcp, row } from './mcp-fixture.js';
 
 // Each message is a distinct, recognisable sentence so a test can tell WHICH one reached the owner.
 const MESSAGES = {
@@ -16,17 +19,24 @@ const MESSAGES = {
 };
 const NO_FAILURES = { provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] };
 
-interface HostRig { provision?: () => Promise<unknown>; grant?: () => Promise<unknown>; warnings?: string[]; report?: { warn: (...args: unknown[]) => void } }
+interface HostRig {
+  provision?: () => Promise<unknown>;
+  grant?: PluginHostDeps<never>['grantSignedInDefaults'];
+  mcp?: PluginHostDeps<never>['mcp'];
+  workspaceId?: string;
+  warnings?: string[];
+  report?: { warn: (...args: unknown[]) => void };
+}
 
-function lifecycleWith({ provision = async () => NO_FAILURES, grant = async () => [], warnings = [], report }: HostRig) {
+function lifecycleWith({ provision = async () => NO_FAILURES, grant = async () => [], warnings = [], report, mcp, workspaceId = 'ws' }: HostRig) {
   const deps = {
-    workspaceId: 'ws', agentPluginLayout: {}, clock: { now: () => new Date(0) }, namespace: 'other-host',
+    workspaceId, agentPluginLayout: {}, clock: { now: () => new Date(0) }, namespace: 'other-host',
     discoverPlugins: async () => [], getActivation: async () => null,
     lifecycle: { listInstalled: async () => [], preferInstalled: async ({ installed }: { installed: unknown }) => installed },
     installedMcp: {}, classifyTrust: () => 'auto-admit', declinedAccessActor: 'other-host:declined',
     withLock: ({ run }: { run: () => Promise<unknown> }) => run(),
-    mcp: { repo: {}, applyAccess: async () => {}, notifyRosterChanged: async () => {} },
-    mcpPorts: { projections: {}, classifyError: () => 'other' },
+    mcp: mcp ?? { repo: {}, applyAccess: async () => {}, notifyRosterChanged: async () => {} },
+    mcpPorts: mcp ?? { projections: {}, classifyError: () => 'other' },
     grantSignedInDefaults: grant, warn: (m: string) => { warnings.push(m); }, messages: MESSAGES,
     ...(report ? { report } : {}),
   } as unknown as PluginHostDeps<never>;
@@ -61,6 +71,32 @@ test('an approved enable without its snapshot says so, and provisions nothing', 
 test('an approved enable shows the sign-in grant owner its own refusal', async () => {
   const lifecycle = lifecycleWith({ grant: async () => { throw new ToolInputError({ message: 'The plugin declaration or access changed after approval. Nothing was granted.' }); } });
   await expect(lifecycle.provisionMcp({ pluginId: 'github', principalId: 'owner' }, APPROVED)).rejects.toThrow('changed after approval. Nothing was granted.');
+});
+
+test('the portable host reports a declaration removed after preview instead of completing the approved enable', async () => {
+  const { mcp, rows } = memoryMcp(row());
+  const { key } = await previewAgentPluginEnableAccess({ ...mcp, workspaceId: 'studio', pluginId: 'sync',
+    servers: { main: { type: 'streamable-http', url: endpoint, authMode: 'oauth', defaultTools: { allow: ['read'], write: [] } } },
+    classifyTrust: () => 'auto-admit', messages: MESSAGES,
+  });
+  const enablePlugin = vi.fn(async () => true);
+  const warnings: string[] = [];
+  const grant = vi.fn<PluginHostDeps<never>['grantSignedInDefaults']>(async ({ deps, pluginId, servers }, options) =>
+    grantDeclaredToolsToSignedInRows({ deps: { ...deps,
+      resolveServers: async () => servers, enablePlugin, isPluginOffByOperator: async () => false,
+      actors: { connectDefaults: 'studio:sign-in', connectDeclined: 'studio:declined' },
+      combinedGrantRejected: MESSAGES.combinedGrantRejected,
+      approvedFailure: ({ connectionId, detail }) => `Could not grant ${connectionId}: ${detail}`,
+    }, pluginId, servers }, options));
+  // The real host resolves an empty current declaration through its injected lifecycle reader.
+  const lifecycle = lifecycleWith({ mcp, grant, warnings, workspaceId: 'studio' });
+  await expect(lifecycle.provisionMcp({ pluginId: 'sync', principalId: 'owner' }, { approvedEnable: true, approvedEnableKey: key }))
+    .rejects.toThrow("The approved tool access for 'main' is no longer available. Review and approve the plugin again.");
+  expect(grant.mock.calls[0]![1]).toEqual({ skipServerKeys: [], approvedEnable: { principalId: 'owner', accessKey: key } });
+  expect(rows.get('main')).toEqual(row());
+  expect(enablePlugin.mock.calls).toEqual([]);
+  expect(mcp.applyAccess.mock.calls).toEqual([]);
+  expect(warnings).toEqual([]);
 });
 
 test('an approved enable still maps a genuine unexpected fault to the generic load failure, class name only', async () => {
