@@ -134,3 +134,23 @@ user-management/src/newsletter/send-pipeline.ts:529 | REFACTOR | deferred always
 ## J16 reconciliation — 2026-11-30
 
 Read [the pinned-cut audit and merge-30 crosswalk](j16-cut-reconciliation-2026-11-30.md) before dispatching these historical proposals. Thirty pinned cuts already exist in source; J-R15's adoption guard has a reachable counterexample, and J-R19 needs its test-witness rewrite. The 111 rows above remain historical evidence, with current proof still needed for the audit's NEXT rows.
+
+## File-and-axis review inventory (J13 continuation)
+
+The table above preserves the original claims and citations. Generate explicit
+file/axis/location/evidence records with
+`node scripts/coverage-report.mjs report coverage-shards coverage-output` in the
+checkout matching the downloaded cloud artifacts. The additional
+`coverage-exception-review.json` and `.md` artifacts expand all 11 EXCEPTION rows
+into 21 repository-relative files and 63 pending axis reviews. BUG and REFACTOR
+rows remain separate work; none becomes an exemption.
+
+Every axis remains `pending-review`, including covered axes. The original table
+does not establish which axes are exempt. Legacy line numbers are preserved as
+citations, while uncovered line/branch-arm/function locations come from the
+supplied maps. Missing maps, zero-location axes and paths outside the source
+census are explicit. These records never subtract from coverage denominators or
+approve exclusions, and the commerce hold remains visible on every axis.
+Artifact provenance is unverified; a revision label alone is not fresh evidence.
+See [the census and review schema](coverage-source-census.md) for interpretation
+and unsupported-row handling.

@@ -160,3 +160,52 @@ it('writes the source census and marks a green shard partial when source was exc
   expect(readFileSync(join(output, 'coverage-source-census.md'), 'utf8'))
     .toContain('packages/future | 2 | 1 | 1 | 0 | 0');
 });
+
+it('writes file-and-axis exception evidence without forgiving gaps in a green shard', () => {
+  const root = temporaryRoot({ prefix: 'jini-coverage-exception-review-' });
+  writeJson({ root, file: 'packages/future/package.json', value: { scripts: { test: 'vitest run' } } });
+  mkdirSync(join(root, 'packages/future/src'), { recursive: true });
+  writeFileSync(join(root, 'packages/future/src/example.ts'), 'export const value = 1;');
+  mkdirSync(join(root, 'development'), { recursive: true });
+  writeFileSync(join(root, 'development/coverage-exceptions.md'),
+    'future/src/example.ts:2 | EXCEPTION | sort tie-breaker | unique ids\n');
+  const input = join(root, 'input');
+  writeJson({ root: input, file: 'coverage-shard-packages-future/coverage-shard-status.json',
+    value: { id: 'packages-future', testOutcome: 'success', buildOutcome: 'success' } });
+  writeJson({ root: input, file: 'coverage-shard-packages-future/packages/future/coverage/coverage-final.json',
+    value: { file: fixture({ path: 'src/example.ts', hits: [1, 0] }) } });
+  const output = join(root, 'output');
+  writeReport({ root, input, output, revision: 'test' });
+  const report = readFileSync(join(output, 'coverage-report.md'), 'utf8');
+  expect(report).toContain('**PARTIAL REPORT:');
+  expect(report).toContain('3 exception file/axis records need review');
+  expect(report).toContain('exception evidence need review');
+  expect(report).toContain('Files at 100/100/100: **0/1**');
+  expect(report).toContain('packages/future/src/example.ts | 100.0 | 50.0 | 100.0 | L - / B 2 / F -');
+  const review = JSON.parse(readFileSync(join(output, 'coverage-exception-review.json'), 'utf8'));
+  expect(review.records.map((record: { axis: string; status: string }) => [record.axis, record.status]))
+    .toEqual([['lines', 'pending-review'], ['branches', 'pending-review'], ['functions', 'pending-review']]);
+  expect(review.issues).toEqual([]);
+  expect(review.records[1].coverage).toEqual({ state: 'observed', total: 2, covered: 1,
+    uncovered: [{ id: '0', arm: 1, location: { start: { line: 3, column: 0 }, end: { line: 3, column: 10 } } }] });
+  expect(readFileSync(join(output, 'coverage-exception-review.md'), 'utf8'))
+    .toContain('No exceptions are applied to coverage totals');
+});
+
+it('reports missing and unreadable exception ledgers without losing measured artifacts', () => {
+  const root = temporaryRoot({ prefix: 'jini-coverage-ledger-unavailable-' });
+  writeJson({ root, file: 'packages/future/package.json', value: { scripts: { test: 'vitest run' } } });
+  const input = join(root, 'input'); const output = join(root, 'output');
+  writeReport({ root, input, output, revision: 'missing' });
+  expect(readFileSync(join(output, 'coverage-report.md'), 'utf8'))
+    .toContain('Exception ledger is missing: development/coverage-exceptions.md');
+  // A directory at the ledger path is a portable read failure, even when running as root.
+  mkdirSync(join(root, 'development/coverage-exceptions.md'), { recursive: true });
+  writeReport({ root, input, output, revision: 'unreadable' });
+  expect(readFileSync(join(output, 'coverage-report.md'), 'utf8'))
+    .toContain('Exception ledger could not be read: development/coverage-exceptions.md');
+  const review = JSON.parse(readFileSync(join(output, 'coverage-exception-review.json'), 'utf8'));
+  expect(review.records).toEqual([]);
+  expect(review.issues).toHaveLength(1);
+  expect(review.issues[0].evidence.path).toBe('development/coverage-exceptions.md');
+});
