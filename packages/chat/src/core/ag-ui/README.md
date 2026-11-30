@@ -49,6 +49,37 @@ on EOF, stream failure, or disconnect. Keep the binding across confirmation paus
 attachment signal disposes it automatically. Disposed bindings cannot deliver through later
 segments; closing a segment alone still permits an explicitly opened resume segment.
 
+`/transports/ag-ui` exports `createAgUiConfirmationSession` for a live logical turn whose host
+addresses cards by interrupt ID rather than admin exchange metadata. It composes the existing
+validated confirmation reader, empty resume-input builder and first-answer latch. Supply the
+attachment/Stop signal, fresh ID factory, resume/cancel ports, host card validation and live card
+receiver. The host still owns challenge field bounds, public copy, identity, HTTP and refusal
+handling; this session neither authorizes execution nor supplies a route.
+
+Open one confirmation segment for each actual `{ threadId, runId }`. Pass SDK-validated live
+frames through the browser-delivery observer first, then this observer before transcript handling.
+`pass` continues to the host's existing event handler; `parked` consumes the terminal and keeps the
+logical turn busy; `invalid` requires the host to fail and settle the turn; `closed` consumes late
+events. Only a matching confirmation after the segment's own start can park a card. The host's
+ordinary custom-event filtering remains necessary. Approval data never belongs in saved events.
+
+The host maps its live card's challenge ID to `session.answer({ interruptId, allow })`. The first
+answer wins, including reentrant or duplicate clicks and Stop races. `ports.resume({ input })`
+starts a fresh segment on the same logical turn and resolves on HTTP acceptance, while the host
+continues reading through the existing fetch agent. The resume has no messages, tools or context.
+A false acceptance has already been reported by the host; a thrown failure calls `onResumeError`
+once while still live, for the host to report/settle with safe copy. Neither path retries an answer.
+
+Close both segment handles on EOF/error/disconnect, even after a parked interrupt. Closing a
+confirmation segment preserves its pending answer right. Replacing a segment revokes unanswered
+old cards; an already claimed latch stays available for duplicate clicks until the next card.
+Reused interrupt IDs cannot open another answer right. Abort or `stop({})` revokes the session and
+issues one best-effort cancelled resume only if no answer won yet. The host's cancel port must
+retain identity and use an independent request without the aborted attachment signal. Cancellation
+delivery is not awaited and server expiry remains the fallback denial. On ordinary final settlement,
+call `dispose({})` instead; it clears the live card without posting cancellation. Dispose the
+browser binding there too. Never feed saved transcripts or durable replay into either binding.
+
 Existing entry points and legacy pause-store calls remain supported. An empty, non-aborted start
 rejects with the P26 retry sentence. Connectors that opt into the approval run client can inject
 separate copy for a started run that successfully completes without a transcript.
