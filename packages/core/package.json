@@ -323,7 +323,14 @@
         "./contracts/site/post-revision-lock": "core",
         "./tool-metadata/media-video-conversion": "core",
         "./tool-metadata/routines": "core",
-        "./contracts/site/site-serving-gate": "core"
+        "./contracts/site/site-serving-gate": "core",
+        "./tool-input-errors": "core",
+        "./tool-permissions": "core",
+        "./registration-kit": "core",
+        "./host-read-vocabulary": "core",
+        "./redaction": "core",
+        "./origin-validation": "core",
+        "./tool-exposure": "core"
       },
       "domains": {
         "fetch": [

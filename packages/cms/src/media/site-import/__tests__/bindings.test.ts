@@ -219,7 +219,7 @@ test("persisting already-fetched bytes uploads them, records the sniffed type an
     media: { id: "asset", slug: "asset", title: "Asset", alt: "", caption: "", createdBy: null, credit: "", sha256: "hash", status: "active", version: 3,
       publicUrl: "/m/asset/", sourceUrl: "https://cdn.example/found.png" },
   });
-  expect(f.upload.mock.calls).toEqual([[input]]);
+  expect(f.upload.mock.calls).toEqual([[input, {}]]);
   expect(f.routeDeps.mediaContentTypeStore.set).toHaveBeenCalledWith({ workspaceId: "site", sha256: "hash", contentType: "image/png" });
   expect(f.resolvePublicUrls).toHaveBeenCalledWith({ deps: f.routeDeps, assets: [f.media] });
 });
