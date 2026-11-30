@@ -60,6 +60,8 @@ describe('native kit assembly cycles', () => {
 });
 
 describe('universal translation owner and SEO entries', () => {
+  // auditSubpathIsolation builds the import closure of every package entry in the repository:
+  // ~13s idle and 35s under a parallel workspace run, past Vitest's 5s default.
   it('keeps SEO and its HTTP adapter free of React and preserves the existing interpolation owner', () => {
     const audit = auditSubpathIsolation({ repoRoot });
     for (const [owner, subpath] of [['@jini-ai/core', './text'], ['@jini-ai/admin', './seo'], ['@jini-ai/admin', './seo/adapters/http']]) {
@@ -70,5 +72,5 @@ describe('universal translation owner and SEO entries', () => {
       expect(entry!.files.some(file => file.includes('/features/panel-kit/'))).toBe(false);
       expect(audit.findings.filter(finding => finding.package === owner && finding.subpath === subpath && finding.kind === 'resolution')).toEqual([]);
     }
-  });
+  }, 120_000);
 });
