@@ -56,10 +56,13 @@ function resultName(content: string | undefined): string | undefined {
   return firstReadable(obj, RESULT_NAME_KEYS) ?? nested.map((v) => firstReadable(v, RESULT_NAME_KEYS)).find(Boolean);
 }
 
-/** A batch member's own target: a readable string member, or an object member's summary key. O(k). */
-function memberTarget(first: unknown): string | undefined {
+/** A batch member's own target, including its read window so separate sections stay distinguishable. O(k). */
+function memberTarget({ first }: { first: unknown }, _options = {}): string | undefined {
   if (readable(first)) return first;
-  return first != null && typeof first === 'object' ? firstReadable(first as Record<string, unknown>, SUMMARY_KEYS) : undefined;
+  if (first == null || typeof first !== 'object') return undefined;
+  const member = first as Record<string, unknown>;
+  // Batch envelopes keep pagination on each member; the outer call has no offset to display.
+  return targetAtOffset({ target: firstReadable(member, SUMMARY_KEYS), offset: member.offset, limit: member.limit });
 }
 
 /** A shallow batch target, independent of CLI and collection key. No document-body traversal.
@@ -68,7 +71,7 @@ function memberTarget(first: unknown): string | undefined {
 function batchTarget(input: unknown): string | undefined {
   const members = Array.isArray(input) ? input : Object.values(input as Record<string, unknown>).find(Array.isArray);
   if (!members?.length) return undefined;
-  const target = memberTarget(members[0]);
+  const target = memberTarget({ first: members[0] });
   if (!target) return `${members.length} ${members.length === 1 ? 'item' : 'items'}`;
   return members.length === 1 ? target : `${target} +${members.length - 1}`;
 }
