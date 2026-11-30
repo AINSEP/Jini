@@ -99,3 +99,19 @@ it("previews pass pagination and time to the bounded port and discard invalid re
     vi.useRealTimers();
   }
 });
+
+it("public reads use the current clock when no go-live instant is supplied", async () => {
+  const repo = postRepo(fixtures);
+  const required = { deps: { repo }, input: scope };
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-11-25T11:59:59.999Z"));
+    expect(await listPublishedPosts(required)).toEqual({ posts: [page] });
+    expect(await findPublishedPostById({ ...required, input: { ...scope, id: scheduled.id } })).toBeNull();
+    expect(await findPublishedPostBySlug({ ...required, input: { ...scope, slug: scheduled.slug } })).toBeNull();
+    vi.setSystemTime(new Date(NOW));
+    expect(await listPublishedPosts(required)).toEqual({ posts: [scheduled, page] });
+    expect(await findPublishedPostById({ ...required, input: { ...scope, id: scheduled.id } })).toEqual(scheduled);
+    expect(await findPublishedPostBySlug({ ...required, input: { ...scope, slug: scheduled.slug } })).toEqual(scheduled);
+  } finally { vi.useRealTimers(); }
+});

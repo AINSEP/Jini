@@ -40,3 +40,16 @@ it("treats a missing HTML body as an empty fragment and uses the supplied head t
   expect(html).toBe('<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Editorial title</title></head><body></body></html>');
   expect(renderDocNode).not.toHaveBeenCalled();
 });
+
+it("renders a document without resolved data using empty widget and media maps", () => {
+  const post: PostRecord = { id: "p", workspaceId: "ws", title: "Plain", slug: "plain", kind: "page",
+    bodyFormat: "doc", bodyHtml: null, bodyJson: { type: "doc" }, status: "published", updatedAt: "now", version: 1 };
+  const renderDocNode = vi.fn(() => "<p>Plain document</p>");
+  const renderHtmlPageBody = vi.fn(() => "wrong");
+  const html = renderBareEntryDocument({ post, siteTitle: "Site", renderers: { renderDocNode, renderHtmlPageBody } });
+  expect(renderDocNode).toHaveBeenCalledExactlyOnceWith({ node: { type: "doc" } }, {
+    inlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(),
+  });
+  expect(html).toBe('<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Plain — Site</title></head><body><p>Plain document</p></body></html>');
+  expect(renderHtmlPageBody).not.toHaveBeenCalled();
+});

@@ -297,3 +297,18 @@ test("Open Graph tags dedupe by property without replacing same-named non-Open-G
   assert.equal(serializeHeadElements({ elements: await foldPageHead(ctx) }),
     '<meta property="og:image" content="/cover.png"/><meta name="og:title" content="Separate namespace"/><meta property="og:title" content="New"/>');
 });
+
+test("JSON-LD without a string type deduplicates in its own untyped key", async () => {
+  registerPageHeadContributor(hook(10, [
+    { kind: "jsonld", data: { name: "Old" }, priority: 10 },
+    { kind: "jsonld", data: { "@type": "Article", name: "Typed" }, priority: 20 },
+    { kind: "jsonld", data: { "@type": ["Article", "WebPage"], name: "New" }, priority: 30 },
+  ]));
+  const folded = await foldPageHead(ctx);
+  assert.deepEqual(folded, [
+    { kind: "jsonld", data: { "@type": "Article", name: "Typed" }, priority: 20 },
+    { kind: "jsonld", data: { "@type": ["Article", "WebPage"], name: "New" }, priority: 30 },
+  ]);
+  assert.equal(serializeHeadElements({ elements: folded }),
+    '<script type="application/ld+json">{"@type":"Article","name":"Typed"}</script><script type="application/ld+json">{"@type":["Article","WebPage"],"name":"New"}</script>');
+});

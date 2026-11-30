@@ -1,11 +1,11 @@
 import { PGlite } from "@electric-sql/pglite";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { openPgliteKernel } from "@jini-ai/db/kernel/pglite";
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import {
-  backfillPostSearchIndex, postSearchFor, postSearchIndexFor, preparePostSearchIndex,
+  backfillPostSearchIndex, postSearchFor, postSearchIndexFor, preparePostSearchIndex, reindexStalePostSearchIndex,
 } from "../search-index.js";
 import { toPostSearchHit, type PostSearchKernel } from "../search-index.contract.js";
 
@@ -153,4 +153,40 @@ test("search hit projection normalizes the driver's score and renames the timest
     updated_at: time, snippet: "Find older posts.", score: driverScore }))
     .toEqual({ id: "page", kind: "page", title: "Archive", slug: "archive", status: "draft",
       updatedAt: time, snippet: "Find older posts.", score: 0.25 });
+});
+
+
+test("a stale projection rebuild without a batch size serves the refreshed text", async () => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(time));
+  try {
+    const execute = await schema(kernel);
+    await execute(sql`INSERT INTO posts VALUES
+      ('story','site','post','published',NULL,${time},'Fresh title','story','html','<p>Guava harvest</p>',NULL)`);
+    await postSearchFor({ kernel, config }).upsert({ kernel, document: {
+      postId: "story", title: "Obsolete", slug: "story", bodyText: "Outdated text",
+    } });
+    expect(await reindexStalePostSearchIndex({ kernel, config })).toBe(1);
+    expect(await kernel.query(sql`SELECT post_id,title,body_text FROM post_search_document`))
+      .toEqual([{ post_id: "story", title: "Fresh title", body_text: "Guava harvest" }]);
+    expect((await postSearchIndexFor({ kernel, config }).search({ workspaceId: "site", terms: ["guava"], limit: 5 })).map(hit => hit.id))
+      .toEqual(["story"]);
+    expect(await kernel.query(sql`SELECT value_json,updated_at FROM setting_values_global`))
+      .toEqual([{ value_json: "2", updated_at: "2026-11-26T00:00:00.000Z" }]);
+    expect(await reindexStalePostSearchIndex({ kernel, config })).toBe(0);
+  } finally { vi.useRealTimers(); await kernel.close(); }
+});
+
+
+test("rejects a zero-size stale reindex batch before entering a transaction", async () => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
+  // Stop on the first transaction so the current zero-batch loop cannot hang the runner.
+  const transaction = vi.spyOn(kernel, "transaction").mockRejectedValue(new Error("unexpected reindex transaction"));
+  try {
+    await schema(kernel);
+    await expect(reindexStalePostSearchIndex({ kernel, config }, { batchSize: 0 }))
+      .rejects.toThrow("Post search reindex batch size must be a positive integer");
+    expect(transaction).not.toHaveBeenCalled();
+  } finally { transaction.mockRestore(); await kernel.close(); }
 });

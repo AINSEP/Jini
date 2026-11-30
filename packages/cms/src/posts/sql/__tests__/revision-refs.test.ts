@@ -1,9 +1,11 @@
+import { PGlite } from "@electric-sql/pglite";
+import { openPgliteKernel } from "@jini-ai/db/kernel/pglite";
 import { expect, it, vi } from "vitest";
 import Database from "better-sqlite3";
 import { sql } from "kysely";
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { postRevisionRefProbes } from "../revision-refs.js";
-import { bindRevisionThinning, revisionThinningApprovalHandler } from "../revision-thinning.js";
+import { bindRevisionThinning, revisionThinningApprovalHandler, thinningCard } from "../revision-thinning.js";
 import { createApprovalHandler, type ToolExecutionContext } from "@jini-ai/core";
 
 it("an unreadable inverse retains the revision under the append/thin fence", async () => {
@@ -218,4 +220,106 @@ it("a failed thinning preview surfaces its safe input message before any approva
   expect(binding.preview.mock.calls).toEqual(Array.from({ length: 2 }, () => [
     { principal: "owner", scope: { workspaceId: "w", postId: "p", kind: "page" }, before: "garbage" }, {},
   ]));
+});
+
+
+it.each([
+  { scope: {}, label: "empty" },
+  { scope: { workspaceId: "w", kind: "post" }, label: "missing post" },
+  { scope: { postId: "p", kind: "page" }, label: "missing workspace" },
+  { scope: { workspaceId: "w", postId: "p" }, label: "missing kind" },
+  { scope: { workspaceId: "w", postId: "p", kind: "email-template" }, label: "internal kind" },
+])("thinning rejects $label scope before authorization or a preview is stored", async ({ scope }) => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
+  const authorize = vi.fn(async () => {});
+  const put = vi.fn(() => ({ token: "preview", deadline: 100 }));
+  try {
+    const binding = bindRevisionThinning({ kernel, authorize, postRevisionLockKey: () => "p", clock: () => Date.parse("2026-11-25"),
+      publishedRefs: async () => false, restoreRefs: async () => false, undoRefs: async () => false,
+      previewStore: { put, take: () => null } });
+    await expect(binding.preview({ principal: "owner", scope, before: "2026-03-01" }))
+      .rejects.toThrow("Choose one workspace and one post or page.");
+    await expect(binding.apply({ principal: "owner", scope, previewToken: "preview", confirm: true }))
+      .rejects.toThrow("Choose one workspace and one post or page.");
+    expect(authorize).not.toHaveBeenCalled();
+    expect(put).not.toHaveBeenCalled();
+  } finally { await kernel.close(); }
+});
+
+it.each([null, 42, "", "yesterday", "2026-3-01", "2026/03/01"])("thinning refuses malformed cutoff %s without recording a preview", async before => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
+  const put = vi.fn(() => ({ token: "preview", deadline: 100 }));
+  try {
+    await kernel.execute(sql`CREATE TABLE post_revisions (workspace_id TEXT,post_id TEXT,id TEXT,seq INTEGER,state_json TEXT)`);
+    await kernel.execute(sql`INSERT INTO post_revisions VALUES ('w','p','latest',1,'{"kind":"post"}')`);
+    const binding = bindRevisionThinning({ kernel, authorize: async () => {}, postRevisionLockKey: () => "p", clock: () => Date.parse("2026-11-25"),
+      publishedRefs: async () => false, restoreRefs: async () => false, undoRefs: async () => false,
+      previewStore: { put, take: () => null } });
+    await expect(binding.preview({ principal: "owner", scope: { workspaceId: "w", postId: "p", kind: "post" }, before }))
+      .rejects.toThrow("Choose a past date (YYYY-MM-DD) to thin revisions recorded before it.");
+    expect(put).not.toHaveBeenCalled();
+    expect(await kernel.query(sql`SELECT id FROM post_revisions`)).toEqual([{ id: "latest" }]);
+  } finally { await kernel.close(); }
+});
+
+it("a post purged while thinning authorization is pending yields no deletion or invented newest revision", async () => {
+  const kernel = sqliteKernel<unknown>({ source: new Database(":memory:") });
+  let release!: () => void;
+  let reached!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { reached = resolve; });
+  try {
+    await kernel.execute(sql`CREATE TABLE post_revisions (workspace_id TEXT,post_id TEXT,id TEXT,seq INTEGER,recorded_at TEXT,restored_from TEXT,state_json TEXT)`);
+    await kernel.execute(sql`INSERT INTO post_revisions VALUES ('w','p','old',1,'2026-01-01',NULL,'{"kind":"post"}')`);
+    const authorize = vi.fn(async () => {});
+    const publishedRefs = vi.fn(async () => false);
+    const binding = bindRevisionThinning({ kernel, authorize, publishedRefs,
+      postRevisionLockKey: () => "p", clock: () => Date.parse("2026-11-25"),
+      restoreRefs: async () => false, undoRefs: async () => false,
+      previewStore: { put: () => { throw new Error("unexpected preview write"); },
+        take: input => {
+          expect(input).toEqual({ principal: "owner", kind: "revision-thinning", scope: '["w","p","post"]', token: "preview" });
+          return { payload: { ids: ["old"], olderThan: Date.parse("2026-03-01") }, deadline: 100 };
+        } } });
+    const scope = { workspaceId: "w", postId: "p", kind: "post" };
+    authorize.mockImplementationOnce(async () => { reached(); await gate; });
+    const pending = binding.apply({ principal: "owner", scope, previewToken: "preview", confirm: true });
+    await entered;
+    await kernel.execute(sql`DELETE FROM post_revisions WHERE workspace_id='w' AND post_id='p'`);
+    release();
+    expect(await pending).toEqual({ deleted: [], kept: [] });
+    expect(await kernel.query(sql`SELECT id FROM post_revisions`)).toEqual([]);
+    expect(publishedRefs).not.toHaveBeenCalled();
+  } finally { release(); await kernel.close(); }
+});
+
+it("the plural thinning card names the page scope and exact preview count", () => {
+  expect(thinningCard({ prepared: { scope: { workspaceId: "w", postId: "p", kind: "page" }, count: 3, previewToken: "preview" } }))
+    .toEqual({ toolId: "post_thin_revisions", errorCode: "POST", title: "Delete up to 3 old revisions of this page?",
+      details: [{ label: "Revisions in preview", value: "3" }],
+      warning: "This cannot be undone. The newest revision and any revision that is published, restorable or needed for undo is kept, and thinning stops there.",
+      confirmLabel: "Delete old revisions" });
+});
+
+
+it("Postgres decoded JSON inverse payloads protect the referenced version without retaining unrelated revisions", { timeout: 20_000 }, async () => {
+  const kernel = openPgliteKernel<unknown>({ PGlite }, {});
+  try {
+    await kernel.execute(sql`CREATE TABLE posts (workspace_id TEXT,id TEXT,status TEXT,version INTEGER)`);
+    await kernel.execute(sql`CREATE TABLE change_sets (id TEXT,workspace_id TEXT,status TEXT)`);
+    await kernel.execute(sql`CREATE TABLE change_set_items (id TEXT,change_set_id TEXT,entity_id TEXT,before_revision_id TEXT,after_revision_id TEXT,inverse_payload_json JSONB)`);
+    await kernel.execute(sql`INSERT INTO change_sets VALUES ('pending','w','waiting'), ('discarded','w','discarded')`);
+    await kernel.execute(sql`INSERT INTO change_set_items VALUES
+      ('numeric','pending','p',NULL,NULL,'{"version":2}'::jsonb),
+      ('text','pending','p',NULL,NULL,'{"version":"3"}'::jsonb),
+      ('missing','pending','p',NULL,NULL,'{}'::jsonb),
+      ('settled','discarded','p',NULL,NULL,'{"version":4}'::jsonb)`);
+    const { restoreRefs } = postRevisionRefProbes({ kernel });
+    const scope = { workspaceId: "w", postId: "p", kind: "post" };
+    const revision = { id: "old", seq: 2, recordedAt: "2026-01-01", restoredFrom: null };
+    expect(await restoreRefs({ scope, revision })).toBe(true);
+    expect(await restoreRefs({ scope, revision: { ...revision, seq: 3 } })).toBe(false);
+    expect(await restoreRefs({ scope, revision: { ...revision, seq: 4 } })).toBe(false);
+    expect(await restoreRefs({ scope: { ...scope, workspaceId: "foreign" }, revision })).toBe(false);
+  } finally { await kernel.close(); }
 });
