@@ -240,7 +240,7 @@ it('uses indexed statuses to keep active stages and retire absent or terminal on
   const native = new Database(':memory:');
   const db = native as unknown as SqliteSyncClient;
   const clock = { nowMs: () => 500 };
-  const policy: ImportHistoryPolicy = { cutoverPolicy: 'enable', historyVisibleMs: HOUR, replayFenceMs: HOUR, legacyRetireMs: HOUR, sweepOnClockRollback: false };
+  const policy: ImportHistoryPolicy = { cutoverPolicy: 'enable', historyVisibleMs: 2_592_000_000, replayFenceMs: 31_536_000_000, legacyRetireMs: 2_592_000_000, sweepOnClockRollback: false };
   try {
     migrateImportIndex({ db, clock });
     const store = createImportIndexStore({ db, clock, policy });

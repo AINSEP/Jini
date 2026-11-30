@@ -26,7 +26,7 @@ it.each([undefined, "docs", ["docs", 12]])("a host's compatibility predicate ref
   const acceptsCredential = vi.fn(() => true);
   const host = credentialTarget("docs", "vendor");
   const { deps, registry } = storeFixture([{ ...host, module: { ...host.module, acceptsCredential } }]);
-  expect(publishHostsForCredential({ deps, registry, credential: { kind: "vendor", provider: "vendor", label: "Key", meta: { credentialType: "vendor", worksFor } } })).toEqual([]);
+  expect(publishHostsForCredential({ deps, registry, credential: { kind: "vendor", provider: "vendor", label: "Key", meta: { credentialType: "vendor", ...(worksFor === undefined ? {} : { worksFor }) } } })).toEqual([]);
   expect(acceptsCredential).not.toHaveBeenCalled();
 });
 

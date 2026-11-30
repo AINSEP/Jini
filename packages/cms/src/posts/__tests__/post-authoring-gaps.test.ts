@@ -18,6 +18,7 @@ function setup(rows: PostRecord[] = []) {
 }
 const createInput = { ...scope, title: "New article" };
 const updateInput: UpdatePostInput = { ...scope, title: "New title", slug: original.slug, bodyJson: original.bodyJson, status: "draft", expectedVersion: 4 };
+const { slug: _slug, ...updateWithoutSlug } = updateInput;
 
 it.each([
   { field: "bodyJson", value: [1, 2], message: "bodyJson must be a JSON object" },
@@ -177,11 +178,11 @@ it("creates a whitespace-titled page as Untitled and persists explicit presentat
 });
 
 it.each([
-  { name: "blank title", fields: { title: "  " }, message: "title is required" },
-  { name: "omitted explicit slug", fields: { slug: undefined }, message: "slug must use lowercase letters, numbers, and dashes" },
-])("refuses an update with $name before any persistent effects", async ({ fields, message }) => {
+  { name: "blank title", input: { ...updateInput, title: "  " }, message: "title is required" },
+  { name: "omitted explicit slug", input: updateWithoutSlug, message: "slug must use lowercase letters, numbers, and dashes" },
+])("refuses an update with $name before any persistent effects", async ({ input, message }) => {
   const s = setup([original]);
-  await expect(updatePost({ deps: s.deps, input: { ...updateInput, ...fields } })).rejects.toThrow(message);
+  await expect(updatePost({ deps: s.deps, input })).rejects.toThrow(message);
   expect(await s.repo.findById(scope)).toEqual(original);
   expect(await s.repo.listRevisions({ workspaceId: WORKSPACE, postId: scope.id })).toEqual([]);
   expect(s.events).toEqual([]);
@@ -189,10 +190,11 @@ it.each([
 
 it("an unversioned no-op restores the submitted content if another save changed it during the hook", async () => {
   const s = setup([original]);
+  const { expectedVersion: _expectedVersion, ...unversionedInput } = updateInput;
   const result = await updatePost({ deps: { ...s.deps, beforeSaveHook: async () => {
     await s.repo.save({ ...original, title: "Concurrent content", version: 5 });
     return {};
-  } }, input: { ...updateInput, title: original.title, expectedVersion: undefined } });
+  } }, input: { ...unversionedInput, title: original.title } });
   expect(result.post.title).toBe("Default article");
   expect(result.revisionId).toBe("revision-1");
   expect(await s.repo.findById(scope)).toEqual(result.post);

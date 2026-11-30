@@ -63,8 +63,8 @@ test('a saved zone is retained as context when zone discovery stops answering', 
   const f = dnsFixture();
   const { binding } = await verifyDomainDns(request, f.deps);
   await f.bindings.put({ binding: { ...binding, zone: 'example.test', version: 2 }, now, expectedVersion: 1 });
-  const provider = { ...createManualDnsProvider({ resolver: f.resolver }), findZone: async () => providerOk({ value: null }) };
-  const registry = { ...f.deps.registry, get: () => ({ provider }) } as typeof f.deps.registry;
+  const provider: DnsProvider = { ...createManualDnsProvider({ resolver: f.resolver }), findZone: async () => providerOk({ value: null }) };
+  const registry: typeof f.deps.registry = { ...f.deps.registry, get: () => ({ id: provider.id, label: provider.label, origin: 'core', provider }) };
   expect(await planDomainDns({ hostname }, { ...f.deps, registry })).toMatchObject({ zone: 'example.test', zoneFound: false, delegation: null, plan: { inventory: 'unknown' } });
 });
 

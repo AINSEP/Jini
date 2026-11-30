@@ -117,7 +117,7 @@ test.each([
   { item: 'stable-id', selected: ['widget:stable-id'], unmatched: [] },
   { item: 'widget:stable-id', selected: ['widget:stable-id'], unmatched: [] },
 ])('matches criteria by the documented identity form %j', ({ item, selected, unmatched }) => {
-  const rows: PublishReportRow[] = toPublishReportRows({ report: report(row({ entityType: 'widget', entityId: 'stable-id',
+  const rows: readonly PublishReportRow[] = toPublishReportRows({ report: report(row({ entityType: 'widget', entityId: 'stable-id',
     entityLabel: 'Display title', outcome: 'created' }), row({ entityType: 'widget', entityId: 'other', entityLabel: 'Other', outcome: 'created' })), policy: TEST_POLICY });
   const namedRows = rows.map(entry => entry.entityId === 'stable-id' ? { ...entry, names: ['Synonym'] } : entry);
   const selection = applyPublishCriteria({ rows: namedRows, criteria: { items: [item] }, typeAliases: {} });

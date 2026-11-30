@@ -80,19 +80,23 @@ test('explicit removal of an optional secret wins over typed text while a blank 
 test('the secure-card error policy translates validation, preserves duplicate-label recovery and logs only supplied metadata', async () => {
   const f = verifiedCardFixture({ check: { ok: true } });
   const warn = vi.fn();
+  const messages: Array<string | undefined> = [];
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = (spec, options) => ({
-    toolId: spec.toolId, secretFieldNames: () => ['token'], handler: () => async () => {
+    toolId: spec.toolId, secretFieldNames: () => ['token'], handler: () => async ctx => {
+      const prep = await spec.prepare({ ctx });
       options?.logFailure?.({ toolId: spec.toolId, exchangeId: 'card-7', saved: false });
-      return { messages: [
+      messages.push(
         options?.safeError?.(new PublishCredentialDuplicateLabelError('Choose a different label.')),
         options?.safeError?.(new PublishCredentialValidationError('Token is required.')),
         options?.safeError?.(new Error('private database parameters')),
-      ] };
+      );
+      return spec.result({ prep, run: { status: 'cancelled' } });
     },
   });
   const deps = { ...f.deps, defineSecretCardTool, staticPublishPorts: { ...f.deps.staticPublishPorts, warn },
     translateCredentialMessage: ({ message, locale }: { message: string; locale: string }) => `${locale}: ${message}` };
-  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toEqual({ messages: ['Choose a different label.', 'en: Token is required.', undefined] });
+  expect(await buildPublishHostCredentialHandler({ deps, surfaces: {} as never })(f.ctx)).toEqual({ saved: false, cancelled: true });
+  expect({ messages }).toEqual({ messages: ['Choose a different label.', 'en: Token is required.', undefined] });
   expect(warn).toHaveBeenCalledExactlyOnceWith('{"toolId":"credential_save","exchangeId":"card-7","saved":false}');
 });
 

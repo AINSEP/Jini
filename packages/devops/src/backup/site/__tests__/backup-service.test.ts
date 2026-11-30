@@ -2,6 +2,7 @@ import { CustomCredentialValidationError } from "@jini-ai/integrations/credentia
 import { buildAuthorizationHeader } from "@jini-ai/integrations/credentialed-http";
 import { normalizeWriteFilePath, validateBranch, validateCommitMessage } from "@jini-ai/integrations/custom-credentials/write-files-validation";
 import { expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { SiteShareRefusal } from "../share-refusal.js";
 import type { PlannedDiskFile } from "../sources.js";
@@ -17,12 +18,25 @@ import type { SiteBackupSources } from "../sources.js";
 import { resolveBackupCredential } from "../backup-service.credentials.js";
 import { findReservedPath, pickSourceControlProviderForApi } from "../../../source-control/registry.js";
 import { SITE_BACKUP_SCOPES, formatByteSize } from "../sources.js";
+import type { SourceControlProvider, UploadedBackupBlob } from "../../../source-control/site/provider-module.js";
+
+function makeUploadedBlob({ path, content }: { path: string; content: Uint8Array }, blobSha = "blob"): UploadedBackupBlob {
+  return { path, blobSha, bytes: content.byteLength, sha256: createHash("sha256").update(content).digest("hex") };
+}
 
 function fixture() {
-  const commitBackupTree = vi.fn();
-  const uploadBackupBlob = vi.fn();
+  const commitBackupTree = vi.fn<SourceControlProvider["commitBackupTree"]>();
+  const uploadBackupBlob = vi.fn<SourceControlProvider["uploadBackupBlob"]>();
   const repository = { branch: "main", parentCommitSha: "reviewed", baseTreeSha: "tree", htmlUrl: "https://git.example/repo", folderExists: true };
-  const provider = { id: "git", label: "Git", apiOrigin: "https://git.example", inspectBackupRepository: vi.fn(async () => ({ ok: true, state: repository })), uploadBackupBlob, commitBackupTree };
+  const provider = {
+    id: "git", label: "Git", apiOrigin: "https://git.example",
+    commitSite: vi.fn<SourceControlProvider["commitSite"]>(),
+    readAccountLabel: vi.fn<SourceControlProvider["readAccountLabel"]>(),
+    planFileWrite: vi.fn<SourceControlProvider["planFileWrite"]>(),
+    commitFiles: vi.fn<SourceControlProvider["commitFiles"]>(),
+    inspectBackupRepository: vi.fn<SourceControlProvider["inspectBackupRepository"]>(async () => ({ ok: true, state: repository })),
+    uploadBackupBlob, commitBackupTree,
+  } satisfies SourceControlProvider;
   const plan = { planId: "plan", principalId: "owner", workspaceId: "w", expiresAtMs: Date.now() + 100000, credentialLabel: "key", owner: "owner", repo: "repo", folder: "site", commitMessage: "Backup", repository: { ...repository }, include: {}, database: { bytes: Buffer.from("snapshot"), watermarkAtCapture: 1 }, files: [], skipped: [], scopeNotes: {}, totalBytes: 8, credentialWarnings: [], site: { name: "Site", folderName: "site" }, schema: { index: 1, tag: "one" }, createdAt: "now" } as unknown as SiteBackupPlan;
   const captureDatabaseSnapshot = vi.fn(); const collectSiteBackupFiles = vi.fn();
   const save = vi.fn();
@@ -61,7 +75,7 @@ function warnedBackupFixture({ observed = false }: { observed?: boolean }) {
     databasePath: "database/content.db", readPlannedFile, cancelled: f.deps.cancelled,
     buildManifest: () => ({ path: "backup.json", content: manifestBytes }),
   }) };
-  f.uploadBackupBlob.mockImplementation(async (_target, input) => ({ ok: true, blob: { blobSha: `blob:${input.path}` } }));
+  f.uploadBackupBlob.mockImplementation(async (_target, input) => ({ ok: true, blob: makeUploadedBlob(input, `blob:${input.path}`) }));
   f.commitBackupTree.mockResolvedValue({ ok: true, commitSha: "commit", commitUrl: "https://git.example/commit" });
   return { ...f, deps, plan, databaseBytes, fileBytes, file, manifestBytes, readPlannedFile };
 }
@@ -87,7 +101,7 @@ it("a reserved backup folder is refused before repository inspection, snapshot, 
 
 it("a fresh parent SHA change refuses before uploads or a commit (mutation: backup-recheck-parent)", async () => {
   const f = fixture(); f.repository.parentCommitSha = "changed";
-  f.uploadBackupBlob.mockResolvedValue({ ok: true, blob: { blobSha: "blob" } });
+  f.uploadBackupBlob.mockImplementation(async (_target, input) => ({ ok: true, blob: makeUploadedBlob(input) }));
   f.commitBackupTree.mockResolvedValue({ ok: true, commitSha: "commit", commitUrl: "https://git.example/commit" });
   const deps = { ...f.deps, backupPushUploadPolicy: () => ({ databasePath: "database/content.db", readPlannedFile: vi.fn(),
     buildManifest: () => ({ path: "backup.json", content: Buffer.from("manifest") }), cancelled: f.deps.cancelled }) };
@@ -131,7 +145,7 @@ it("stores flat plan-time content and reuses the caller-bound push job (mutation
     const deps = wrong === pushCall ? { ...second, workspaceId: "other" } : second;
     expect(await service.pushSiteBackup({ deps, call: wrong })).toMatchObject({ code: "PLAN_NOT_FOUND" });
   }
-  f.uploadBackupBlob.mockResolvedValue({ ok: true, blob: { blobSha: "blob" } });
+  f.uploadBackupBlob.mockImplementation(async (_target, input) => ({ ok: true, blob: makeUploadedBlob(input) }));
   f.commitBackupTree.mockResolvedValue({ ok: true, commitSha: "commit", commitUrl: "https://git.example/commit" });
   expect(await service.pushSiteBackup({ deps: second, call: pushCall }, { waitMs: 0 })).toMatchObject({ inProgress: true });
   expect(await service.pushSiteBackup({ deps: second, call: pushCall }, { waitMs: 0 })).toMatchObject({ inProgress: true });
