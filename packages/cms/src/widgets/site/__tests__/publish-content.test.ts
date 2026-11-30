@@ -2,7 +2,6 @@ import { applyRunActor, createRepoPublishHandler, gatewayDeps } from "../../../p
 import { ContentTypeNotActiveError, EntryFieldValidationError, EntrySlugConflictError, TrashAwareInMemoryEntryRepo, VersionConflictError } from "../../../entries/index.js";
 import { expect, it, vi } from "vitest";
 import * as widgets from "../../index.js";
-import * as publicWidgets from "@jini-ai/cms/widgets";
 import type { EntryRecord } from "../../../entries/index.js";
 import { InMemoryContentTypeRepo } from "../../../content-types/index.js";
 import { InMemoryFormDefinitionRepo } from "../../../forms/repo.memory.js";
@@ -42,19 +41,40 @@ it("unknown destination widget schemas refuse before a widget is written", async
 });
 
 it("destination form ids swap only for the matching widget type", async () => {
-  // publish-content.ts imports the writer through the package's public `./widgets` entry.
-  const importWidgetInstance = vi.spyOn(publicWidgets, "importWidgetInstance").mockResolvedValue({ instance: { version: 1 } } as never);
-  try {
-    const forms = { findBySlug: async () => ({ id: "destination-form" }) };
-    const ports = { entries: { findAnyById: async () => null }, forms } as never;
-    const handler = contributeWidgetPublish(policy).build({ workspaceId: "w", clock: { nowMs: () => 0 }, idGen: { newId: () => "id" }, ports: { widget: ports },
-      authorize: async () => ({ allowed: true, reason: "grant" }), outbox: { enqueue: async () => {}, claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {} } satisfies OutboxPort, mutationActor: { id: "owner", kind: "user" }, changeSets: new InMemoryChangeSetRepo() });
-    for (const widgetType of ["contact-form", "text"]) {
-      const entity = { entityType: "widget", id: widgetType, schemaVersion: 1, contentHash: "hash", hashVersion: 1, requiredBlobs: [], state: { slug: widgetType, title: "Widget", widgetType, config: { formDefinitionId: "form-slug" } } };
-      await handler.apply({ entity, expectedVersion: undefined, principalId: "owner", idempotencyKey: widgetType });
-    }
-    expect(importWidgetInstance.mock.calls.map(([required]) => required.input.config.formDefinitionId)).toEqual(["destination-form", "form-slug"]);
-  } finally { importWidgetInstance.mockRestore(); }
+  const destination = publication("destination");
+  await destination.form("destination-form");
+  // A real writer verifies content-type seeding and stored config; a mocked import hid both.
+  const entity = incoming("widget", "contact-box", {
+    slug: "contact-box", title: "Contact", widgetType: "contact-form", config: { formDefinitionId: "contact" },
+  });
+  expect(await destination.widget.apply(applying(entity))).toEqual({ changeSetId: "contact-box", version: 1 });
+  const row = await destination.entries.findById({ workspaceId: destination.workspaceId, id: entity.id });
+  expect(widgets.parseWidgetInstancePayload({ fieldsJson: row?.fieldsJson })).toEqual({
+    widgetType: "contact-form", config: { formDefinitionId: "destination-form" }, status: "active",
+  });
+  const text = incoming("widget", "text-box", {
+    slug: "text-box", title: "Text", widgetType: "text", config: { body: "contact" },
+  });
+  expect(await destination.widget.apply(applying(text))).toEqual({ changeSetId: "text-box", version: 1 });
+  const textRow = await destination.entries.findById({ workspaceId: destination.workspaceId, id: text.id });
+  expect(widgets.parseWidgetInstancePayload({ fieldsJson: textRow?.fieldsJson })).toEqual({
+    widgetType: "text", config: { body: "contact" }, status: "active",
+  });
+});
+
+it("a form reference on a text widget is refused without persisting a widget", async () => {
+  const destination = publication("destination");
+  await destination.form("destination-form");
+  // The old mocked-import case accepted this config even though text forbids formDefinitionId.
+  const entity = incoming("widget", "invalid-text", {
+    slug: "invalid-text", title: "Text", widgetType: "text", config: { body: "Hello", formDefinitionId: "contact" },
+  });
+  expect(await destination.widget.precheck({ entity })).toBe("widget 'invalid-text': its settings do not fit the destination's 'text' widget");
+  await expect(destination.widget.apply(applying(entity))).rejects.toMatchObject({
+    rowOutcome: "blocked", name: "PublishContentApplyRowError",
+    message: "config for widget type 'text' failed schema validation: config.formDefinitionId: unrecognized field: not present in the registered schema. Expected config keys: body (required)",
+  });
+  expect(await destination.entries.findById({ workspaceId: destination.workspaceId, id: entity.id })).toBeNull();
 });
 
 const NOW = "2026-11-18T00:00:00.000Z";
