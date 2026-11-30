@@ -59,7 +59,8 @@ function matchSegments({ pattern, pathname, lenient }: { pattern: string; pathna
   const params: Record<string, string> = {};
   let malformed = false;
   for (let index = 0; index < expected.length; index += 1) {
-    const step = matchSegment({ want: expected[index] ?? '', got: actual[index] ?? '', lenient });
+    // Both split arrays are dense and have the same length.
+    const step = matchSegment({ want: expected[index]!, got: actual[index]!, lenient });
     if (step === null) return null;
     if (step === 'malformed') malformed = true;
     else if (step !== 'literal') params[step.name] = step.value;
@@ -87,8 +88,9 @@ function bySpecificity(a: string, b: string): number {
   const left = a.split('/');
   const right = b.split('/');
   for (let index = 0; index < left.length; index += 1) {
-    const aParam = (left[index] ?? '').startsWith(':');
-    const bParam = (right[index] ?? '').startsWith(':');
+    // Only patterns matching the same pathname are compared, so lengths agree.
+    const aParam = left[index]!.startsWith(':');
+    const bParam = right[index]!.startsWith(':');
     if (aParam !== bParam) return aParam ? 1 : -1;
   }
   return 0;

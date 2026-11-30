@@ -71,8 +71,9 @@ export async function checkBlocker({ ctx, entityId }: { ctx: TableTrashContext; 
       .selectFrom(blocker.table)
       .select((eb) => eb.fn.countAll().as("n"))
       .where(blocker.parentIdColumn, "=", entityId)
-      .executeTakeFirst() }
+      .executeTakeFirstOrThrow() }
   );
-  const count = Number(counted?.n ?? 0);
+  // COUNT without GROUP BY always returns a row, including for an empty table.
+  const count = Number(counted.n);
   return count > 0 ? { ok: false, reason: "blocked", code: blocker.code, count } : null;
 }

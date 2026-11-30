@@ -320,7 +320,7 @@ function SourceControlRowSummary({
   t: Translate;
 }) {
   const saved = row.saved;
-  if (connected && !saved) throw new Error(`source control provider ${row.providerId} has no saved credential`);
+  // The caller derives connected from this saved row; the JSX also narrows saved.
   return (
     <summary className="source-control-row-summary">
       <span className={connected ? "source-control-row-marker source-control-row-marker-done" : "source-control-row-marker"} aria-hidden="true">

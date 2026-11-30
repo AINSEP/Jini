@@ -70,9 +70,8 @@ function CopyLine({
  *  (two failed-count checks, one optional `outputDir`) counted directly in `ExportRunResult` pushed
  *  it to 11 — same reasoning `PublishPreviewAction`'s own doc gives for splitting the publish half of
  *  this tab. No behavior moved, only where the branches are counted. */
-function ExportRunCounts({ run, t: translate }: { run: AdminExportRunSnapshot; t: Translate }, _optional = {}) {
-  const counts = run.counts;
-  if (!counts) throw new Error("completed export run has no counts");
+// ExportRunResult passes the counts it has already checked.
+function ExportRunCounts({ run, counts, t: translate }: { run: AdminExportRunSnapshot; counts: NonNullable<AdminExportRunSnapshot["counts"]>; t: Translate }, _optional = {}) {
   return (
     <div className="deployment-facts">
       <div className="deployment-fact">
@@ -151,7 +150,7 @@ function ExportRunResult({ run, t: translate }: { run: AdminExportRunSnapshot; t
   if (run.status !== "completed" || !run.counts) return null;
   return (
     <>
-      <ExportRunCounts run={run} t={translate} />
+      <ExportRunCounts run={run} counts={run.counts} t={translate} />
       <ExportRunFailures run={run} t={translate} />
     </>
   );

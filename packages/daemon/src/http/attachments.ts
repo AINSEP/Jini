@@ -352,10 +352,11 @@ export async function handleAttachmentUpload(
   const refusal = refusalBeforeUpload({ request, state, maxConcurrentUploads });
   if (refusal !== undefined) return respondToUploadFailure({ deps, host, error: refusal, batchId, source: 'attachment-upload' });
   state.activeUploads += 1;
+  let response: Response;
   try {
-    return await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, batchId, name, maxAttachmentBytes });
+    response = await storeAttachmentUpload({ request: request as Request & { readonly body: ReadableStream<Uint8Array> }, locals, deps, batchId, name, maxAttachmentBytes });
   } catch (error) {
-    return respondToUploadFailure({ deps, host, error, batchId, source: 'attachment-upload' });
+    response = respondToUploadFailure({ deps, host, error, batchId, source: 'attachment-upload' });
   } finally {
     state.activeUploads -= 1;
     // Removes the batch directory when this failed upload left it empty. Passing no paths is
@@ -363,6 +364,7 @@ export async function handleAttachmentUpload(
     // empty list does exactly the directory tidying and nothing else.
     await deps.store.deleteUnclaimed({ batchId, paths: [] }).catch(() => undefined);
   }
+  return response;
 }
 
 /**

@@ -75,7 +75,7 @@ async function writeVersionedRow<Row extends { version: number }>(
 ): Promise<void> {
   const current = required.rows[required.index];
   if (optional.expectedVersion !== undefined && current?.version !== optional.expectedVersion) {
-    await required.assertVersionedWrite({ changedRows: 0, recordKind: required.recordKind, recordId: required.recordId,
+    return required.assertVersionedWrite({ changedRows: 0, recordKind: required.recordKind, recordId: required.recordId,
       expectedVersion: optional.expectedVersion, readCurrentVersion: async () => current?.version ?? null });
   }
   // The successful compare and write stay synchronous for concurrent memory callers.

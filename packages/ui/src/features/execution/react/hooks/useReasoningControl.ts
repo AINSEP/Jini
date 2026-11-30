@@ -219,7 +219,7 @@ function reasoningControlOptions(
   return {
     agent: optionsOrAgent as ExecutionCardAgent,
     config: maybeConfig!,
-    explicitCustomMode: maybeExplicitCustomMode ?? false,
+    explicitCustomMode: maybeExplicitCustomMode,
   };
 }
 

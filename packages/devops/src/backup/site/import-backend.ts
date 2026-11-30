@@ -140,7 +140,7 @@ async function verifyAndStage<W extends SiteImportWorkspace>({ ctx, input }: { c
     const verified = await ctx.host.verifySiteImport({ archive, reader: ctx.required.reader, sanitize: ctx.required.sanitize, schema: ctx.required.schema }, { signal: input.signal });
     input.signal.throwIfAborted();
     ctx.host.stageVerifiedImport({ root: ctx.registry.stagePath(input.row), verified });
-    row = { ...row, displayName: input.parsed.displayName ?? verified.name, status: "needs-owner", hasEncryptedKeys: Boolean(verified.encryptedKeys), credentialWarnings: verified.credentialWarnings ?? [], warnings: ctx.host.stagedImportWarnings({ root: ctx.registry.stagePath(row) }) };
+    row = { ...row, displayName: input.parsed.displayName ?? verified.name, status: "needs-owner", hasEncryptedKeys: Boolean(verified.encryptedKeys), credentialWarnings: verified.credentialWarnings, warnings: ctx.host.stagedImportWarnings({ root: ctx.registry.stagePath(row) }) };
     ctx.put(row);
     return ctx.view(row);
   } catch (error) {

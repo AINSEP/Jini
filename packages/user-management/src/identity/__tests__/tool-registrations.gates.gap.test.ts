@@ -15,7 +15,7 @@ import { buildGatedIdentityRegistrations, contributeIdentityTools, USER_CREATE_D
 
 type CardScript = { status: "submit"; password: string } | { status: "blank" | "cancelled" | "expired" };
 interface FixtureOptions { duringApproval?: (repos: IdentityRepos) => Promise<void>; decline?: boolean; card?: CardScript; withApps?: boolean;
-  accountAction?: IdentityToolDeps["assertUserAccountAction"] }
+  accountAction?: IdentityToolDeps["assertUserAccountAction"]; omitCreateDescription?: boolean }
 
 /** Real in-memory identity + the real Jini registrations; only the human surfaces are scripted fakes. */
 async function fixture(options: FixtureOptions = {}) {
@@ -70,6 +70,13 @@ async function fixture(options: FixtureOptions = {}) {
     },
   };
   // One cast at the fixture edge: the host-owned surface store and token ports are opaque to these gates.
+  if (options.omitCreateDescription) {
+    deps.buildIdentityRegistrations = required => buildIdentityRegistrations(required).map(registration => {
+      if (registration.descriptor.id !== "identity_user_create") return registration;
+      const { description: _description, ...descriptor } = registration.descriptor;
+      return { ...registration, descriptor };
+    });
+  }
   const tools = buildGatedIdentityRegistrations(deps as unknown as IdentityToolDeps, { surfaceExchanges } as unknown as Parameters<typeof buildGatedIdentityRegistrations>[1]);
   const tool = (id: string) => { const found = tools.find((t) => t.descriptor.id === id); if (!found) throw new Error(`missing ${id}`); return found; };
   return { repos, ownerPrincipalId, tool, confirmations, forms, outcomes, cardOptions, cardSurfaces, surfaceExchanges };
@@ -266,4 +273,14 @@ it("withoutPassword drops the password property and requirement, treating a sche
   expect(withoutPassword({ schema: { type: "object", properties, required: ["username", "password"], additionalProperties: false } }))
     .toEqual({ type: "object", additionalProperties: false, required: ["username"], properties: { username: { type: "string" } } });
   expect(withoutPassword({ schema: { type: "object", properties } })).toEqual({ type: "object", required: [], properties: { username: { type: "string" } } });
+});
+
+it("a description-less identity registration retains the human-password guidance and creation gate", async () => {
+  const f = await fixture({ omitCreateDescription: true });
+  const registration = f.tool("identity_user_create");
+  expect(registration.descriptor.description).toBe(" The user types the new user's first password into a form this tool shows; never pass a password, and never ask for one in chat.");
+  await expect(registration.handler(ctx(f.ownerPrincipalId, { username: "missing-copy", password: "model-supplied" })))
+    .rejects.toThrow("IDENTITY_PASSWORD_NOT_ACCEPTED: identity_user_create: do not pass a password.");
+  expect(f.forms).toEqual([]);
+  expect(await f.repos.users.findByUsername({ workspaceId: "ws", username: "missing-copy" })).toBeNull();
 });

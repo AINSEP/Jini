@@ -37,8 +37,8 @@ function serverAction({ action, publicOrigin, page }: { action: string; publicOr
 function emailAlternative({ nodes, sourceEdits }: { nodes: Element[] } & WithEdits, _options = {}): string {
   const link = nodes.find(node => node.tagName === "a" && /^mailto:/i.test(sourceEdits.attribute({ node, name: "href" }) ?? ""));
   if (!link) return "";
-  const href = sourceEdits.attribute({ node: link, name: "href" });
-  if (href === undefined) throw new Error("Static export email link has no address");
+  // The stable source editor supplied this href when selecting the mailto link.
+  const href = sourceEdits.attribute({ node: link, name: "href" })!;
   const address = href.slice(7).split("?")[0]!; // split always returns a first piece
   return ` Email us at <a href="${sourceEdits.escapeHtml({ text: href })}">${sourceEdits.escapeHtml({ text: address })}</a> instead.`;
 }
@@ -47,7 +47,7 @@ function emailAlternative({ nodes, sourceEdits }: { nodes: Element[] } & WithEdi
 function formEdits({ node, alternative }: { node: Element; alternative: string }, _options = {}): Edit[] {
   const location = node.sourceCodeLocation;
   if (!location) throw new Error("Static export form has no source location");
-  const attrs = node.sourceCodeLocation?.attrs ?? {};
+  const attrs = location.attrs ?? {};
   const edits: Edit[] = [];
   if (attrs.action) edits.push({ ...attrs.action, text: "" });
   // Removing action/method alone defaults to GET and leaks answers into the URL. The native

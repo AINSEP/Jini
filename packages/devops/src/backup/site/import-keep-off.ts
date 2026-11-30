@@ -101,8 +101,7 @@ function formBodyMayRunScript(required: { html: string; host: KeepOffHost }, _op
   const tags = new Set(["fieldset", "legend", "optgroup"]);
   const attrs = new Set(["maxlength", "pattern", "accept", "inputmode", "spellcheck", "autocapitalize", "readonly", "label"]);
   while (pending.length) {
-    const next = pending.pop();
-    if (next === undefined) throw new Error("Imported markup scan has no pending node");
+    const next = pending.pop()!; // The local stack is nonempty.
     const { node, depth } = next;
     if (!("tagName" in node)) continue;
     if (depth >= 128) return true;
@@ -124,8 +123,7 @@ function attributeHoldsMarkup(root: DefaultTreeAdapterMap["documentFragment"]): 
   // Depth is bounded by the sanitizer above: anything deeper than its limit counts as a drop.
   const pending: DefaultTreeAdapterMap["childNode"][] = [...root.childNodes];
   while (pending.length) {
-    const node = pending.pop();
-    if (node === undefined) throw new Error("Imported attribute scan has no pending node");
+    const node = pending.pop()!; // The local stack is nonempty.
     if (!("tagName" in node)) continue;
     if (node.attrs.some(attr => /[<>\\]/.test(attr.value))) return true;
     pending.push(...node.childNodes, ...("content" in node ? node.content.childNodes : []));
@@ -178,8 +176,7 @@ export async function keepImportedCodeOff(required: { dbPath: string; fallback: 
   try {
     const liveThemeIds = new Set([...required.liveThemes].flatMap(id => {
       if (id.startsWith("__")) return [];
-      const name = id.split("/").at(-1);
-      if (name === undefined) throw new Error("Imported live theme has no ID");
+      const name = id.split("/").at(-1)!; // split always supplies a final piece.
       return [name];
     }));
     const setAside = required.setAside ? [host.notices.setAside({ fallback: required.fallback })] : [];

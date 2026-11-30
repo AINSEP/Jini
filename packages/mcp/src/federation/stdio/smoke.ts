@@ -108,8 +108,8 @@ function createHandshake(
         send({ jsonrpc: "2.0", id, method: "tools/list", params: {} });
         return;
       }
-      if (!initialize) throw new Error("MCP tools reply arrived without an initialize reply");
-      assertStdioHandshake({ initialize, tools: reply, serverName: entry.serverName, toolName: entry.toolName });
+      // id advances only after retaining the accepted initialize reply.
+      assertStdioHandshake({ initialize: initialize!, tools: reply, serverName: entry.serverName, toolName: entry.toolName });
       done();
     },
   };

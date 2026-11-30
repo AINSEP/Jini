@@ -22,7 +22,7 @@ export const APPROVAL_COPY = {
   hi: ['कार्रवाई की पुष्टि करें?', 'पुष्टि करें', 'रद्द करें', 'टूल', 'इनपुट'],
   ur: ['کارروائی کی تصدیق کریں؟', 'تصدیق کریں', 'منسوخ کریں', 'ٹول', 'ان پٹ'],
   bn: ['কাজটি নিশ্চিত করবেন?', 'নিশ্চিত করুন', 'বাতিল করুন', 'টুল', 'ইনপুট'],
-} as const;
+} as const satisfies Record<string, readonly [string, string, string, string, string]>;
 const KEYS: readonly string[] = ['Confirm action?', 'Confirm', 'Cancel', 'Tool', 'Input'];
 const TARGET_FOLDER_COPY = {
   en: 'Target folder', es: 'Carpeta de destino', id: 'Folder tujuan', de: 'Zielordner',
@@ -71,7 +71,7 @@ const HOSTING_PROVIDER_COPY = {
   tr: 'Barındırma sağlayıcısı', th: 'ผู้ให้บริการโฮสติ้ง', it: 'Fornitore di hosting', hi: 'होस्टिंग प्रदाता',
   ur: 'ہوسٹنگ فراہم کنندہ', bn: 'হোস্টিং প্রদানকারী',
 } as const satisfies Record<keyof typeof APPROVAL_COPY, string>;
-const SCHEMA_TITLE_COPY: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+const SCHEMA_TITLE_COPY: Readonly<Record<string, Readonly<Record<keyof typeof APPROVAL_COPY, string>>>> = {
   'Target folder': TARGET_FOLDER_COPY,
   Host: HOST_COPY,
   Repository: REPOSITORY_COPY,
@@ -104,7 +104,7 @@ const ACTION_COPY = {
   hi: ['तकनीकी नाम', '{action} की पुष्टि करें?', 'स्थिर साइट प्रकाशित करें', 'प्रकाशित करें'],
   ur: ['تکنیکی نام', '{action} کی تصدیق کریں؟', 'جامد سائٹ شائع کریں', 'شائع کریں'],
   bn: ['প্রযুক্তিগত নাম', '{action} নিশ্চিত করবেন?', 'স্থির সাইট প্রকাশ করুন', 'প্রকাশ করুন'],
-} as const satisfies Record<keyof typeof APPROVAL_COPY, readonly string[]>;
+} as const satisfies Record<keyof typeof APPROVAL_COPY, readonly [string, string, string, string]>;
 
 const ROUTINE_KEYS: readonly string[] = ['Create routine', 'Pause routine', 'Resume routine', 'Delete routine', 'Schedule', 'Prompt', 'Agent', 'Model'];
 /** Routine confirmation cards (P3-T4.T): action titles, field labels and the desktop-availability note, in every approval locale. */
@@ -131,13 +131,13 @@ const ROUTINE_COPY = {
   hi: ['रूटीन बनाएँ', 'रूटीन रोकें', 'रूटीन फिर शुरू करें', 'रूटीन हटाएँ', 'शेड्यूल', 'प्रॉम्प्ट', 'एजेंट', 'मॉडल'],
   ur: ['روٹین بنائیں', 'روٹین روکیں', 'روٹین دوبارہ شروع کریں', 'روٹین حذف کریں', 'شیڈول', 'پرامپٹ', 'ایجنٹ', 'ماڈل'],
   bn: ['রুটিন তৈরি করুন', 'রুটিন বিরতি দিন', 'রুটিন আবার চালু করুন', 'রুটিন মুছুন', 'সময়সূচি', 'প্রম্পট', 'এজেন্ট', 'মডেল'],
-} as const satisfies Record<keyof typeof APPROVAL_COPY, readonly string[]>;
+} as const satisfies Record<keyof typeof APPROVAL_COPY, readonly [string, string, string, string, string, string, string, string]>;
 
 /** Translate approval chrome and registered catalog copy, falling back to English or the key.
  * @complexity O(k) time for bounded copy-key lookup, O(1) space; no effects. */
 export function approvalText({ locale, key }: { locale: string; key: string }, _optional = {}): string {
   const schemaCopy = Object.hasOwn(SCHEMA_TITLE_COPY, key) ? SCHEMA_TITLE_COPY[key] : undefined;
-  if (schemaCopy) return (Object.hasOwn(schemaCopy, locale) ? schemaCopy[locale] : undefined) ?? schemaCopy.en ?? key;
+  if (schemaCopy) return (Object.hasOwn(schemaCopy, locale) ? schemaCopy[locale as keyof typeof APPROVAL_COPY] : undefined) ?? schemaCopy.en;
   return familyText({ locale, key });
 }
 
@@ -150,7 +150,8 @@ function familyText({ locale, key }: { locale: string; key: string }): string {
   const families: readonly (readonly [readonly string[], readonly string[]])[] = [[copy, KEYS], [actionCopy, ACTION_KEYS], [routineCopy, ROUTINE_KEYS]];
   for (const [values, keys] of families) {
     const index = keys.indexOf(key);
-    if (index >= 0) return values[index] ?? key;
+    // Fixed dictionary tuples have one value for every key in their family.
+    if (index >= 0) return values[index]!;
   }
   return key;
 }

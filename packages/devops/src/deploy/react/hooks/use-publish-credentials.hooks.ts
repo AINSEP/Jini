@@ -236,7 +236,7 @@ export function usePublishCredentials({ port, t, locale, targets, hooks, deps }:
   const state = { port, t, locale, targets, deps, credentials, setCredentials, formStates, setFormStates, selections, setSelections, selectingRef, savingRef };
   return {
     rows: draft.rows(state), executionMode, loadError,
-    credentialChangePending: Object.values(formStates).some((state) => state.saving) || Object.values(selections).some((selection) => (selection?.pendingId ?? null) !== null),
+    credentialChangePending: Object.values(formStates).some((state) => state.saving) || Object.values(selections).some((selection) => selection!.pendingId !== null),
     setField: input => draft.setField({ ...state, ...input }),
     save: providerId => writes.save({ ...state, providerId }),
     credentialsForProvider: providerId => credentialsForProvider({ credentials: credentials ?? [], providerId }),

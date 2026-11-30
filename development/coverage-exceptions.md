@@ -130,3 +130,28 @@ sidecar/src/json-ipc.ts:109 | REFACTOR | code == null arm dead | typeof code ===
 sidecar/src/supervision/child-readiness.ts:59,110 | REFACTOR | !finish / timer after settle impossible | call finish unconditionally
 ui/src/features/charts/catalog-manifests.ts:28 | REFACTOR | load closure never called | shared rejecting loader
 user-management/src/newsletter/send-pipeline.ts:529 | REFACTOR | deferred always sets retryAfterMs | make required
+
+core/src/contracts/runtime.ts:1-9 | EXCEPTION | Pure re-export barrel; runtime behavior belongs to the exported modules. |
+desktop-host/src/app-version/index.ts:1-2 | EXCEPTION | Pure re-export barrel. |
+desktop-host/src/electron/selftest/index.ts:2 | EXCEPTION | Pure re-export barrel. |
+core/src/args-convention.typecheck.ts:1-103 | REFACTOR | Compile-time rejection fixture intentionally contains invalid runtime calls and a declaration-only app. | Move negative examples to a declaration-only type-test fixture without changing accepted APIs.
+core/src/contracts/server/route-table.ts:96 | EXCEPTION | Deterministic specificity sort tie-breaker; registration rejects identical matching route shapes. |
+daemon/src/routines/routine-store.ts:205 | EXCEPTION | Deterministic run-ID sort tie-breaker; recordRun refuses duplicate IDs. |
+devops/src/backup/site/import-index/backfill.ts:70 | EXCEPTION | Deterministic import-ID sort tie-breaker; scanned record filenames identify unique imports. |
+devops/src/backup/site/import-backend.ts:293 | EXCEPTION | Deterministic import-ID sort tie-breaker; registry IDs are unique. |
+platform/src/fs/reviewed-file.ts:41 | EXCEPTION | Other-OS paths: Windows lacks O_NOFOLLOW, O_NONBLOCK and O_NOCTTY; retain native flag fallbacks. |
+platform/src/retention/measure-tree.ts:73 | EXCEPTION | Other-OS paths: Windows lacks O_DIRECTORY and O_NOFOLLOW; identity checks remain active. |
+plugins/src/host/node/discovery.ts:186 | EXCEPTION | Other-OS path: O_NONBLOCK availability differs by host OS. |
+user-management/src/identity/tool-registrations.ts:145-146 | EXCEPTION | Deterministic reference-ID sort tie-breaker; each reference row has a unique ID. |
+vibecoding/src/node/store.ts:128 | EXCEPTION | Deterministic code-unit sort tie-breaker for unique manifest Map keys. |
+core/src/approval-batch-chain.ts:94 | REFACTOR | Direct-batch describe always returns ask=false; the required approval transport callback cannot run. | Introduce a direct-plan variant of ApprovalSteps so callers can omit askHuman without changing public approval behavior.
+core/src/approval.ts:198,293 | REFACTOR | Direct plans never ask; dialog requests always supply decide, so placeholder execution is never selected. | Split direct and decision-only proposal contracts before removing their required callback fields.
+vibecoding/src/node/project.ts:157,164-166 | REFACTOR | Private revision history never calls listParts, validate, snapshot or restore on its pointer; the shared EditTarget contract requires these callbacks. | Narrow the public history-target contract before removing unused pointer operations; constant-ID and initialized-state guards were removed in this lane.
+mcp/src/agent-install/install.ts:328 | BUG | OpenCode folded command arrays were compared by identity after JSON parsing. | FIXED command values compare with isDeepStrictEqual; existing folded-command regression test retained, execution deferred.
+
+devops/src/backup/site/share-preparation.ts:80 | REFACTOR | The real captureProjectedDatabase never returns savedKeys, but the public ShareSteps return contract still advertises the retired saved-key capability. | Remove the retired savedKeys result/options across the public share-step contracts before deleting its buffering, projection and notice callbacks.
+devops/src/source-control/site/provider-kit.ts:40 | REFACTOR | The object-ABI HTTP send adapter is discarded: the returned site facade exposes the original positional httpClient. | Split createKit transport and policy contracts so this facade can request policy helpers without constructing an unused send closure.
+diagnostics/src/web-evidence/playwright-page-capture.ts:340 | REFACTOR | renderPage owns contexts and never closes a borrowed browser; the browser port still requires an unused close callback. | Narrow renderPage to a borrowed-browser contract and remove only this wrapper; keep lease.release cleanup.
+http-kit/src/dev-proxy.ts:158 | REFACTOR | Native parsed requests always have a URL, but the exported handler accepts the broader IncomingMessage type. | Introduce a parsed-request boundary contract before removing its missing-url compatibility fallback.
+http-kit/src/node-bridge.ts:125,180,468 | REFACTOR | Native parsed requests supply URL/method; the exported bridge accepts broader IncomingMessage inputs that retain those defaults. | Narrow the public host input contract before removing missing URL/method defaults; mandatory regex/split fallbacks were removed in this lane.
+integrations/src/custom-credentials/credentialed-request.ts:73 | REFACTOR | Request and verification use resolver.resolve; target description constructs a separate adapter, so this resolver.describe closure has no caller. | Split the public CredentialedRequestDeps resolver contract into describe and resolve capabilities before removing the unused closure.

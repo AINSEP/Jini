@@ -353,7 +353,6 @@ function toolExecutionResultToApiResult(
     case 'failed':
       return err({ error: failedResultToApiError(deps, { runId, toolId, result }) });
     // Every status is handled; adding one must add its mapping above.
-    default: return result.status satisfies never;
   }
 }
 

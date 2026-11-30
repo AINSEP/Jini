@@ -397,3 +397,19 @@ test("a root commit passes the provider's lack of folder support to the commit p
   expect(f.commitSiteToSourceControl.mock.calls[0]![0].supportsFolder).toBe(false);
   expect(f.commitSiteToSourceControl.mock.calls[0]![1].folder).toBe("");
 });
+
+test("a canonical inventory key without a live binding or installed plugin retains the unconfigured guidance punctuation", async () => {
+  const f = commitFixture({ hosts: [] });
+  Object.assign(f.repo, { canonical: {
+    supports: ({ providerId }: { providerId: string }) => providerId === "retired",
+    list: async () => [{ id: "shared-key", providerId: "retired", label: "Shared", configured: true, isDefault: true,
+      accountLabel: null, tokenHint: null, createdAt: "2026-11-01", updatedAt: "2026-11-02" }],
+  } });
+  expect(await f.run("source_control_get_capabilities", {})).toEqual({ providers: [{
+    providerId: "retired", configured: false, commitSupported: false, supportsFolder: false, savedCredentials: [],
+    guidance: "No retired credential is saved, and no enabled Agent Plugin supports committing to retired.",
+  }] });
+  expect(f.switchedOffPluginSentence).not.toHaveBeenCalled();
+  expect(f.resolveByLabel).not.toHaveBeenCalled();
+  expect(f.commitSiteToSourceControl).not.toHaveBeenCalled();
+});

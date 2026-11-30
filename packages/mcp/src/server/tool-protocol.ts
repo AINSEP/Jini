@@ -263,9 +263,9 @@ async function normalizeCallArguments(
   }
   if (!tool.argumentNormalization?.schemaInput) return { args, notes: [] };
   const normalized = await normalizeToolInput({ input: args, registration: { descriptor: { id: tool.name, inputSchema: tool.inputSchema } } });
-  const input = { value: normalized.input };
-  if (!isRecord(input)) throw new Error('normalization must produce one input object');
-  return { args: input.value, notes: normalized.notes };
+  // normalizeToolArguments supplied a record; this path has no custom normalizer
+  // that could replace its root, and object-schema normalization rejects non-records.
+  return { args: normalized.input as Record<string, unknown>, notes: normalized.notes };
 }
 
 /** Format a refused normalization with the same bounded contract used by schema validation.

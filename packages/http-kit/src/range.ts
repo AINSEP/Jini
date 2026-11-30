@@ -75,7 +75,7 @@ function resolveBoundedRange({ startText, endText, totalLength }: { startText: s
 /** The two bound texts of a single `bytes=<start>-<end>` spec (each possibly empty), or undefined. */
 function readRangeBounds({ header }: { header: string }, _optional: Record<string, never> = {}): { startText: string; endText: string } | undefined {
   const match = SINGLE_RANGE_PATTERN.exec(header.trim());
-  return match ? { startText: match[1] ?? "", endText: match[2] ?? "" } : undefined;
+  return match ? { startText: match[1]!, endText: match[2]! } : undefined;
 }
 
 /**

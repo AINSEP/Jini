@@ -201,7 +201,7 @@ export function boot({ win = window }: { win?: Window & typeof globalThis } = {}
   return installPage(win, page, { ports, bindBanner });
 }
 
-function installPage(win: Window & typeof globalThis, page: PageConfig, { ports = browserPorts({ win }), bindBanner }: BootOptions): JiniConsentApi {
+function installPage(win: Window & typeof globalThis, page: PageConfig, { ports, bindBanner }: BootOptions & { ports: ClientPorts }): JiniConsentApi {
   // The parsed page already satisfies ClientConfig; avoid copying it just to omit evidence.
   const doc = win.document;
   const api = createCookieConsent({ config: page, ports }, { evidence: page.evidence });

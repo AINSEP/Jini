@@ -218,6 +218,6 @@ function idleTurnControl<DB>({ rt }: { rt: KernelRuntime<DB> }): IdleTurnControl
       }
       return { release: () => lock.release("exclusive") };
     },
-    runHeld: (body) => heldLocks.run(new Set([...(heldLocks.getStore() ?? []), ...(rt.lock ? [rt.lock] : [])]), body),
+    runHeld: (body) => heldLocks.run(new Set([...(heldLocks.getStore() ?? []), rt.lock!]), body),
   };
 }

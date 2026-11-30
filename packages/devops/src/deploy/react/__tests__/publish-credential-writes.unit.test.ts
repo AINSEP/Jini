@@ -57,3 +57,17 @@ it("verification before any credential list has loaded is a no-op", async () => 
   expect(f.read().credentials).toBeUndefined();
   expect(f.read().forms.docs).toEqual({ ...clearedRow, values: { token: "entered-token" } });
 });
+
+it("verification refuses a cleared live inventory without restoring its stale saved row", async () => {
+  const f = writeFixture({ credentials: [summary] });
+  f.state.deps.describeApiError = ({ e, fallback }) => e instanceof Error ? e.message : fallback;
+  f.verifyCredential.mockResolvedValue({ status: "valid", message: "accepted", checkedAt: "2026-11-03", accountLabel: "new-account" });
+  // The exported write helper receives a captured selection and a separately owned live setter.
+  f.state.setCredentials(undefined);
+  await verify(f.state);
+  expect(f.verifyCredential).toHaveBeenCalledExactlyOnceWith({ id: "docs-key" });
+  expect(f.read()).toEqual({ credentials: undefined, forms: { docs: {
+    ...clearedRow, values: { token: "entered-token" }, verifiedCredentialId: "docs-key",
+    verifyError: "publish credentials disappeared during verification",
+  } } });
+});

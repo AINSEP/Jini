@@ -11,9 +11,9 @@ export { SQLITE_ROUTINES_SCHEMA } from './migrations/0001_jini_routines_v1.js';
 export { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from './migrations/0002_jini_routine_creator_kind.js';
 export { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS, migrateJiniRoutines, pinnedChecksum } from './migrations/index.js';
 
-function assertMigrationHistory({ db, schemaSetup }: { db: SqliteDb; schemaSetup: string }, _optional = {}): void {
+function assertMigrationHistory({ db }: { db: SqliteDb }, _optional = {}): void {
   const history = db.prepare<[], { id: string; checksum: string }>(`SELECT id, checksum FROM ${JINI_ROUTINES_LEDGER_TABLE} ORDER BY id`).all();
-  if (schemaSetup !== 'host' || history.length !== JINI_ROUTINES_MIGRATIONS.length || history.some((row, index) =>
+  if (history.length !== JINI_ROUTINES_MIGRATIONS.length || history.some((row, index) =>
     row.id !== JINI_ROUTINES_MIGRATIONS[index]?.id || row.checksum !== JINI_ROUTINES_MIGRATIONS[index]?.checksum)) {
     throw new Error('Routine migration history mismatch');
   }
@@ -101,8 +101,7 @@ type RunStatements = ReturnType<typeof prepareRunStatements>;
 
 function prepareDueSlotClaim({ db, scope, list, statements }: { db: SqliteDb; scope: string; list: RoutineReaders['list']; statements: RunStatements }) {
   const { lease, advance, active, duplicate, insertRun } = statements;
-  const slotRejection = (routine: DurableRoutine | undefined, input: Parameters<RoutineDurablePersistence['claimDueSlot']>[0]): 'gone' | 'disabled' | 'slot-moved' | null => {
-    if (!routine) return 'gone';
+  const slotRejection = (routine: DurableRoutine, input: Parameters<RoutineDurablePersistence['claimDueSlot']>[0]): 'gone' | 'disabled' | 'slot-moved' | null => {
     if (!routine.enabled) return 'disabled';
     if (routine.nextRunAt !== input.expectedNextRunAt) return 'slot-moved';
     return duplicate.get(scope, input.routineId, input.expectedNextRunAt) ? 'slot-moved' : null;
@@ -110,8 +109,9 @@ function prepareDueSlotClaim({ db, scope, list, statements }: { db: SqliteDb; sc
   const claimDueSlot = db.transaction((input: Parameters<RoutineDurablePersistence['claimDueSlot']>[0]): ClaimResult => {
     if (!lease.get(scope, input.holderId, input.now)) return { claimed: false, reason: 'lease-lost' };
     const routine = list().find((r) => r.id === input.routineId);
+    if (!routine) return { claimed: false, reason: 'gone' };
     const rejected = slotRejection(routine, input);
-    if (rejected || !routine) return { claimed: false, reason: rejected ?? 'gone' };
+    if (rejected) return { claimed: false, reason: rejected };
     advance.run(input.nextRunAt, scope, routine.id, input.expectedNextRunAt);
     if (active.get(scope, routine.id)) return { claimed: false, reason: 'active-run' };
     insertRun(input.run);
@@ -270,10 +270,10 @@ function createRoutineRunPersistence({ db, scope, readers, statements, claimDueS
 
 export function createSqliteRoutineStore(
   { db, scope }: { db: SqliteDb; scope: string },
-  { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100 }:
+  { now = Date.now, newId = randomUUID, holderId, historyLimit = 100 }:
   { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number } = {},
 ): { store: RoutineStore; persistence: RoutineDurablePersistence } {
-  assertMigrationHistory({ db, schemaSetup });
+  assertMigrationHistory({ db });
   const readers = prepareRoutineReaders({ db, scope });
   const statements = prepareRunStatements({ db, scope, historyLimit });
   const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });

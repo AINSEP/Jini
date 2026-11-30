@@ -119,6 +119,5 @@ export function mapToolExecutionResult({ result, toolId }: { result: Awaited<Ret
       return err({ content: `tool "${toolId}" was cancelled` });
     case "failed":
       return err({ content: result.error ?? `tool "${toolId}" failed` });
-    default: return result.status satisfies never;
   }
 }

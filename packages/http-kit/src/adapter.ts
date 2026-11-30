@@ -232,7 +232,7 @@ function deliver<Input, Output, Deps, Context>({ call, write }: { readonly call:
     const id = errorId ?? UNAVAILABLE_ERROR_ID;
     const fallback = httpFallbackCopy({ method: spec.method });
     const error: ServerApiError = { code: 'INTERNAL_ERROR', message: `${fallback.message} ${fallback.action} (error ${id})`, requestId: id };
-    if (res.headersSent) res.destroy?.();
+    if (res.headersSent) res.destroy();
     else sendApiError({ res, status: 500, error });
   }
 }
@@ -244,7 +244,7 @@ function deliver<Input, Output, Deps, Context>({ call, write }: { readonly call:
  */
 function writeFailure({ res, failure }: { readonly res: Response; readonly failure: DescribedFailure }): void {
   if (res.headersSent) {
-    if (!res.writableEnded) res.destroy?.();
+    if (!res.writableEnded) res.destroy();
     return;
   }
   sendApiError({ res, status: failure.status, error: failure.error });

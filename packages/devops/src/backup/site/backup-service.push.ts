@@ -74,7 +74,7 @@ export async function runObservedBackupPush<TSource extends SiteBackupSources, T
   if (!required.deps.request.observability) return pushPlannedBackup(required);
   const operation = required.deps.request.observability.trackOperation({ name: "site.backup" });
   return operation.run(() => pushPlannedBackup(required)).then(result => {
-    const cancelled = !result.pushed && (result.cancelled || ("reason" in result && result.reason === "abandoned"));
+    const cancelled = !result.pushed && ("reason" in result && result.reason === "abandoned");
     operation.end({ outcome: result.pushed ? "completed" : cancelled ? "cancelled" : "not_pushed", failed: !result.pushed && !cancelled });
     return result;
   }, error => {

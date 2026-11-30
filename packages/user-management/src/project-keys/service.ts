@@ -47,8 +47,7 @@ function createProjectKeyUse({ siteId, siteName, siteKeys, transaction, bindOAut
     // Adoption runs after the card's approval and before the grant; a site key becomes a Shared Key here.
     let input = selected;
     if (selected.use && isSiteKey(selected)) {
-      if (!siteKeys) throw new Error("Project key adoption has no site key source");
-      input = { ...selected, ...(await siteKeys.adopt(selected)) };
+      input = { ...selected, ...(await siteKeys!.adopt(selected)) };
     }
     await transaction({ run: async () => {
       const row = await find(input);
@@ -149,8 +148,7 @@ export function createProjectKeys(required: CreateProjectKeysRequired, _optional
     listGranted: async input => (await listRows(input)).map(row => ({ ...row, usedBy: [] })),
     permissionFor: async input => {
       if (!isSiteKey(input)) return permissionForRow({ row: await find(input) });
-      if (!siteKeys) throw new Error("Project key lookup has no site key source");
-      const row = await siteKeys.find(input);
+      const row = await siteKeys!.find(input);
       if (!row) throw new ToolInputError({ message: copy.missingSiteKey });
       return permissionForRow({ row });
     },

@@ -75,7 +75,7 @@ function collectUrlCredentials(pass: SpanPass): void {
   collectMatches({
     pass, regex: URL_CREDENTIALS_RE,
     spanOf: (match, index) => {
-      const userinfo = match[1] ?? '';
+      const userinfo = match[1]!;
       if (isMaskedValue({ value: userinfo })) return undefined;
       const start = index + '//'.length;
       return { start, end: start + userinfo.length, category: CATEGORY.urlCredentials };
@@ -94,7 +94,7 @@ function collectKeyedCredentials(pass: SpanPass): void {
   collectMatches({
     pass, regex: API_KEY_QUERY,
     spanOf: (match, index) => {
-      const start = index + (match[1] ?? '').length;
+      const start = index + (match[1]!).length;
       const end = index + match[0].length;
       return isMaskedValue({ value: match[0].slice(start - index) }) ? undefined : { start, end, category: CATEGORY.apiKeyQuery };
     },
@@ -103,7 +103,7 @@ function collectKeyedCredentials(pass: SpanPass): void {
     pass, regex: SHORT_BEARER_RE,
     spanOf: (match, index) => {
       const start = index + match[0].length;
-      return { start, end: start + (match[1] ?? '').length, category: CATEGORY.bearerToken };
+      return { start, end: start + (match[1]!).length, category: CATEGORY.bearerToken };
     },
   });
   collectMatches({ pass, regex: NON_BEARER_AUTH_RE, spanOf: trailingValue({ category: CATEGORY.labeledSecret, group: 1 }) });
@@ -119,7 +119,7 @@ function collectCustomAuthHeaders({ text, add }: SpanPass, _optional = {}): void
     spanOf: (match, index) => {
       // An empty quoted hint ends at its own quote; the next field is not its value.
       if (hints.has(index)) return undefined;
-      const value = match[3] ?? '';
+      const value = match[3]!;
       // Scheme collectors own the complete expression; consuming only its first word either
       // hides a readable scheme or leaves a short credential visible after it.
       if (/^(?:Bearer|Basic|Token|ApiKey|Digest)$/i.test(value)) return undefined;
@@ -138,9 +138,9 @@ function collectApiKeyHeaders(pass: SpanPass): void {
   collectMatches({
     pass, regex: API_KEY_HEADER,
     spanOf: (match, index) => {
-      const labelStart = index + (match[1] ?? '').length;
+      const labelStart = index + (match[1]!).length;
       if (hints.has(labelStart)) return undefined;
-      const value = match[5] ?? '';
+      const value = match[5]!;
       if (isMaskedValue({ value })) return undefined;
       const end = index + match[0].length;
       // A quoted value keeps its quotes around the marker.
@@ -157,7 +157,7 @@ function collectUrlSecretParams(pass: SpanPass): void {
     spanOf: (match, index) => {
       const separator = match[0].indexOf('=') + 1;
       if (isMaskedValue({ value: match[0].slice(separator) })) return undefined;
-      const category = LABELED_URL_PARAM_NAME_RE.test(match[1] ?? '') ? CATEGORY.labeledSecret : CATEGORY.urlSecretParam;
+      const category = LABELED_URL_PARAM_NAME_RE.test(match[1]!) ? CATEGORY.labeledSecret : CATEGORY.urlSecretParam;
       return { start: index + separator, end: index + match[0].length, category };
     },
   });
@@ -169,7 +169,7 @@ function collectOpaqueTokens({ text, add }: SpanPass, trustedIds: ReadonlySet<st
     if (trustedIds.has(token[0])) continue;
     for (const run of token[0].matchAll(OPAQUE_TOKEN_RE)) {
       if (NON_SECRET_TOKEN_RE.test(run[0])) continue;
-      const start = (token.index ?? 0) + (run.index ?? 0);
+      const start = token.index! + run.index!;
       add(start, start + run[0].length, CATEGORY.opaqueToken);
     }
   }

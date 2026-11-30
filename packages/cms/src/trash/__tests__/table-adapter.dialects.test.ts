@@ -6,6 +6,7 @@ import { type ContentKernel, describeEachDialect } from "../../core/__tests__/su
 import type { TrashAdapter } from "../ports.js";
 import type { TrashEntry } from "../registry-types.js";
 import { createTableTrashAdapter } from "../sql/index.js";
+import { readVersion } from "../sql/table-adapter.rows.js";
 import { TRASH_TABLES, createTables as createTrashedItems } from "./support/trash-tables.fixture.js";
 
 /**
@@ -59,6 +60,15 @@ const count = (kernel: ContentKernel, table: string) => kernel.query<{ n: number
 const args = (expectedVersion: number | null) => ({ workspaceId: WS, entityId: "f1", at: AT, expectedVersion });
 
 describeEachDialect<Bundle>({ title: "table trash adapter", options: { tables: ["t_form", "t_sub", "t_menu", "t_kid", "trashed_items"], createTables, make: bundleFor }, body: (make) => {
+  test("a version read for an absent row stays null rather than inventing a stored version", async () => {
+    const { kernel } = make();
+    const ctx = { entry: form, kernel: () => kernel, tables: TRASH_TABLES };
+    assert.equal(await readVersion({ ctx, workspaceId: WS, entityId: "f1" }), null);
+    await seedForm(kernel, null, 7);
+    assert.equal(await readVersion({ ctx, workspaceId: WS, entityId: "f1" }), 7);
+    assert.deepEqual(await formRow(kernel), { deleted_at: null, version: 7 });
+  });
+
   test("hide then unhide a timestamp entry bumps the version each time and clears the marker", async () => {
     const { kernel, adapter } = make();
     await seedForm(kernel, null);

@@ -48,7 +48,6 @@ function createStreamHandlerForDef({ def, streamFormat, streams, strategies }: {
     case 'json-event-stream':
       return streams.jsonEvents({ kind: def.eventParser ?? '', onEvent: createCliToolCallReceiver({ strategy: strategies.for({ def }), onEvent }) });
     // Every format is handled; adding one must add its parser above.
-    default: return streamFormat satisfies never;
   }
 }
 

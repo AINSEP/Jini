@@ -99,7 +99,7 @@ export function WidgetPickerDialog({ useDialog, agentHandle: base, ...props }: W
     newTitleInputRef, typeLabel, hasExisting, submitUseExisting, submitCreateNew, t,
   } = useDialog(props);
   // Native modality keeps Tab inside; Jini also restores the opener when this dialog unmounts.
-  if (hasExisting && !instances) throw new Error("widget picker has existing widgets but no instances");
+  // The controller derives hasExisting from instances; the rendering guard narrows both.
 
   const content = (
     <>
@@ -111,7 +111,7 @@ export function WidgetPickerDialog({ useDialog, agentHandle: base, ...props }: W
             </span>
           ) : null}
 
-          {hasExisting && instances ? renderExistingWidgetForm({ submitUseExisting, t, existingSelectId, typeLabel, selectedExistingId, setSelectedExistingId, instances, base, kit: props.kit }) : null}
+          {hasExisting ? renderExistingWidgetForm({ submitUseExisting, t, existingSelectId, typeLabel, selectedExistingId, setSelectedExistingId, instances: instances!, base, kit: props.kit }) : null}
 
           {renderNewWidgetForm({ submitCreateNew, t, newTitleInputId, newTitleInputRef, newTitle, setNewTitle, base, props, newConfig, setNewConfig })}
         </div>

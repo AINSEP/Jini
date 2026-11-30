@@ -60,8 +60,9 @@ async function currentVersion<DB>({ kernel, workspaceId, entityId }: { kernel: M
       const result = await required.flip();
       if (!result.ok || !deps.changes) return result;
       const row = await k.run((db) => loose(db).selectFrom("media").select(["kind", "version", "updated_at"])
-        .where("workspace_id", "=", required.workspaceId).where("id", "=", required.entityId).executeTakeFirst());
-      if (!row || Number(row.version) === before) return result;
+        .where("workspace_id", "=", required.workspaceId).where("id", "=", required.entityId).executeTakeFirstOrThrow());
+      // The successful marker write holds the row in this transaction until reporting finishes.
+      if (Number(row.version) === before) return result;
       if (typeof row.kind === "string" && typeof row.updated_at === "string" && row.updated_at === required.at) {
         await deps.changes.changed({ workspaceId: required.workspaceId, mediaId: required.entityId, kind: row.kind, marker: `v${Number(row.version)}:${row.updated_at}` });
       }

@@ -75,7 +75,7 @@ async function handleRequest({ state, request, response }: {
   }
   if (request.url !== '/mcp') { response.writeHead(404).end(); return; }
   const allowed = state.options.sessionMode ? ['POST', 'GET', 'DELETE'] : ['POST'];
-  if (!allowed.includes(request.method ?? '')) { response.writeHead(405, { Allow: allowed.join(', ') }).end(); return; }
+  if (!allowed.includes(request.method!)) { response.writeHead(405, { Allow: allowed.join(', ') }).end(); return; }
   if (state.stopped || state.pending.size >= MAX_REQUESTS) { response.writeHead(503).end(); return; }
   await dispatchRequest({ state, request, response });
 }
@@ -201,8 +201,9 @@ export async function startMcpHttpToolServer(required: McpToolServerRequiredArgs
     server.listen(0, '127.0.0.1', () => { server.removeListener('error', reject); resolve(); });
   });
   const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('MCP HTTP listener has no TCP address');
-  const port = address.port;
+  if (!address) throw new Error('MCP HTTP listener has no TCP address');
+  // This listener binds a numeric TCP port, never a Unix socket.
+  const port = (address as import('node:net').AddressInfo).port;
   server.on('error', () => repairListener({ state, server, port }));
   server.on('close', () => repairListener({ state, server, port }));
   return {

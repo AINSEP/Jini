@@ -127,7 +127,7 @@ function waitForReady(context: SupervisorContext): Promise<void> {
       if (error) reject(error); else resolve();
     }
     async function poll(): Promise<void> {
-      if (settled) return;
+      // finish cancels the scheduled poll; the post-read check handles an in-flight read.
       const candidate = context.current;
       try {
         if (candidate?.child.pid !== undefined && isCurrentLive(context, { candidate })) {

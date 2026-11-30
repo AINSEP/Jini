@@ -844,8 +844,8 @@ export async function guardWindowsCommandLineBudget({ input, deps }: { readonly 
     deps.windowsDirectExeBudget({ def: input.def, resolvedBin: input.launchPath, args: input.args });
   if (windowsBudgetError) {
     await deps.releaseStagedResources();
-    // `failBeforeSpawn` always rejects (`Promise<never>`); awaiting it propagates that rejection.
-    await deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_PROMPT_TOO_LARGE', message: windowsBudgetError.message });
+    // `failBeforeSpawn` always rejects (`Promise<never>`); return that rejection.
+    return deps.failBeforeSpawn({ runId: input.runId, code: 'AGENT_PROMPT_TOO_LARGE', message: windowsBudgetError.message });
   }
 }
 
@@ -913,7 +913,7 @@ export async function confirmChildSpawned({ input, deps }: { readonly input: { r
     await waitForSpawnOrError(input.child);
   } catch (err) {
     await deps.releaseStagedResources();
-    await deps.failBeforeSpawn(
+    return deps.failBeforeSpawn(
       { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessage({ err })}` },
     );
   }
@@ -1031,7 +1031,7 @@ async function enforceNativeToolPolicy({ scope, input, def }: { scope: ExecutorS
   const plan = scope.agentRuntime.launch.planRun({ def, policy: input });
   if (plan.verdict !== 'RUN') {
     const keys = plan.verdict === 'ASK' ? plan.keys.join(', ') : plan.reason;
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
       message: `${def.name} needs your approval before it can use these tools: ${keys}. Allow access for this agent or choose another installed agent.` });
   }
 }
@@ -1049,7 +1049,7 @@ async function enforceFilesystemPaths({ scope, input, imageDelivery }: { scope: 
     if (input.readOnlyExtraDirs) input.readOnlyExtraDirs = scope.agentRuntime.filesystem.validateReadOnlyExtraDirs({ filesystemRoot: input.filesystemRoot, dirs: input.readOnlyExtraDirs });
     input.cwd = input.filesystemRoot;
   } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_INVALID', message: 'Folder-limited launch refused: invalid filesystem root, working directory or attachment path.' });
   }
 }
 
@@ -1091,7 +1091,7 @@ async function enforceFilesystemRuntime({ scope, input, def, launch, spawnEnv }:
     // (The runtime now binds that shared policy for every definition.)
     filesystemAdapter.supported({ input, launchPath: launch.launchPath, spawnEnv }, { filesystem: scope.agentRuntime.filesystem });
   } catch {
-    await scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
+    return scope.failBeforeSpawn({ runId: input.runId, code: 'FILESYSTEM_POLICY_UNSUPPORTED', message: 'Folder-limited launch refused: invalid host settings or private runtime directory.' });
   }
 }
 
@@ -1171,12 +1171,12 @@ function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mc
 function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp }: { scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
-  writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp?: boolean;
+  writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
 }, _options = {}) {
   const formatForStdin = { streamFormat };
   const stdinHandle = isStdinDrivenFormat(formatForStdin)
     ? wireChildLifecycle({
-        ...(canRegisterRunMessageRelay({ def, mcpBridge, ...(httpMcp === undefined ? {} : { httpMcp }) }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+        ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
         ...childLifecycleOptions({ scope, input, modelCatalog }),
         runId: input.runId,
         def,
@@ -1591,10 +1591,9 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   const spawnResult = spawnAgentChildProcess({ input: { cwd: input.cwd, childEnv, invocation }, deps: { spawn: scope.runtime.spawn } });
   if (spawnResult.kind === 'error') {
     await releaseStagedResources();
-    await scope.failBeforeSpawn(
+    return scope.failBeforeSpawn(
       { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessage({ err: spawnResult.error })}` },
     );
-    return;
   }
   const child = spawnResult.child;
 

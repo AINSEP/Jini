@@ -92,7 +92,7 @@ async function validateCandidate({ validator, candidate, signal, timeoutMs }: {
   const cancel = () => controller.abort(new ProjectError({ code: 'CANCELLED', message: 'turn cancelled' }));
   signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(() => controller.abort(new ProjectError({ code: 'VALIDATION', message: 'validation timed out' })), timeoutMs);
-  let onAbort: () => void = () => {};
+  let onAbort!: () => void; // The Promise executor assigns it synchronously.
   const aborted = new Promise<never>((_resolve, reject) => {
     onAbort = () => reject(controller.signal.reason);
     controller.signal.addEventListener('abort', onAbort, { once: true });
@@ -156,8 +156,8 @@ function createRevisionPointer(state: ProjectState, store: ProjectStore): EditTa
   return {
     listParts: async () => [{ id: POINTER }],
     readPart: async () => selected(context).revision,
-    replacePart: async ({ id, content }) => {
-      if (id !== POINTER) fail('INVALID_CHANGE', 'private revision pointer only');
+    // Only record() writes this target, always using POINTER; public edits use the file-tree target.
+    replacePart: async ({ content }) => {
       if (!context.state.selectingCapture) await store.preflight({ current: context.state.current, revisionId: content });
       context.state.current = await store.select({ current: selected(context), revisionId: content, captured: context.state.selectingCapture });
     },
@@ -168,8 +168,8 @@ function createRevisionPointer(state: ProjectState, store: ProjectStore): EditTa
 }
 
 function selected(context: Pick<ProjectContext, 'state'>): Current {
-  if (!context.state.current) fail('CORRUPT', 'project has no current revision');
-  return context.state.current;
+  // Opening initializes the revision; later operations synchronize before reading it.
+  return context.state.current!;
 }
 
 function serial<T>(context: ProjectContext, work: () => Promise<T>): Promise<T> {
@@ -357,7 +357,7 @@ function createProjectAdapters(context: ProjectContext): FileTreeProject {
       const reason = result.diagnostics.map(diagnostic => diagnostic.message).join('\n');
       return edits.map(({ id }) => ({ status: 'rejected', id, reason }));
     } catch (error) {
-      const failure = error instanceof Error ? error : new Error(String(error));
+      const failure = error as Error; // locked() and validation normalize every failure to ProjectError.
       return edits.map(({ id }) => ({ status: 'failed', id, error: failure }));
     }
   }

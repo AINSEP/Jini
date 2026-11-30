@@ -104,3 +104,9 @@ it("shows an unstashed media tab without changing the saved HTML and restores a 
     stash: { media, html: "<hr>" }, viewMode: null, emit: { mode: "media", media, html: "<hr>" },
   });
 });
+
+it("refuses a non-finite source position that cannot name a media row", () => {
+  const items: { slug: string }[] = [];
+  expect(() => moveMediaItem({ items, from: Number.NaN, to: 0 })).toThrow("media item is missing at index NaN");
+  expect(items).toEqual([]);
+});

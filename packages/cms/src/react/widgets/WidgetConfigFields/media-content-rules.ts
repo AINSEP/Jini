@@ -29,7 +29,7 @@ export type MediaLayout = "single" | "grid" | "carousel" | "masonry";
 
 /** Layouts the structured tab offers, in toolbar order. A saved `gallery` widget's own
  *  `configSchema` enum has no `single` (Jini `registry.ts`), so the gallery alias drops it. */
-export function mediaLayoutsFor({ widgetType }: { widgetType: string }, _options: Record<string, never> = {}): readonly MediaLayout[] {
+export function mediaLayoutsFor({ widgetType }: { widgetType: string }, _options: Record<string, never> = {}): readonly [MediaLayout, ...MediaLayout[]] {
   return widgetType === "gallery" ? ["grid", "carousel", "masonry"] : ["single", "grid", "carousel", "masonry"];
 }
 
@@ -135,7 +135,6 @@ export function readMediaContent(
   const mode = readMode(config);
   const layouts = mediaLayoutsFor({ widgetType });
   const layout = layouts.find((candidate) => candidate === config.layout) ?? layouts[0];
-  if (layout === undefined) throw new Error(`media widget ${widgetType} has no layouts`);
   const media: MediaDraft = { items: readItems({ config, library: optional.library ?? null }), layout };
   copyOptionalMediaFields({ config, media });
   return { mode, media, html: mode === "html" ? optionalString({ value: config.html }) ?? "" : "" };

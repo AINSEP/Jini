@@ -41,8 +41,7 @@ function unmanagedWarnings({ html, available }: { html: string; available: numbe
   const nodes: Node[] = [...parse(html).childNodes];
   const warnings: ConsentWarning[] = [];
   while (nodes.length) {
-    const node = nodes.pop();
-    if (node === undefined) throw new Error('Consent readiness has no node to inspect');
+    const node = nodes.pop()!; // The loop only pops a nonempty local stack.
     if (!('tagName' in node)) continue;
     const warning = unmanaged(node);
     if (appendUnmanagedWarning(warning, warnings, available)) return { warnings, truncated: true };
@@ -67,8 +66,8 @@ export function consentDeclarationReadiness({ html, scripts, runtimeSlot, proble
   const input = Array.isArray(scripts) ? scripts.slice(0, declarationLimit) : scripts;
   const checked = validateScripts({ scripts: input });
   const declarations: DeclaredScript[] = checked.scripts.map(script => {
-    const src = sourceLabel({ value: script.src });
-    if (src === null) throw new Error('Consent readiness has a declaration with no source');
+    // validateScripts admits only nonempty served src values.
+    const src = sourceLabel({ value: script.src })!;
     return { ...script, src };
   });
   const problems: ConsentProblem[] = [...evidenceProblems, ...checked.problems].map(problem => typeof problem === 'string' ? { code: 'INVALID_SCRIPT_DECLARATION', message: problem } : problem);

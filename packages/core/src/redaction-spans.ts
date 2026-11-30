@@ -58,22 +58,22 @@ function startsSeparateSpan({ start, end, keepAdjacent }: { start: number; end: 
 function orderedSpanRanks({ spans }: { spans: readonly Span[] }): Uint32Array {
   let ranks = Uint32Array.from(spans, (_span, rank) => rank);
   let scratch = new Uint32Array(ranks.length);
-  const offsets = new Uint32Array(256);
+  const offsets = new Uint32Array(256); // Byte-masked buckets always index a defined slot.
   for (let shift = 0; shift < 32; shift += 8) {
     offsets.fill(0);
     for (const rank of ranks) {
       const bucket = (spans[rank]!.start >>> shift) & 255;
-      offsets[bucket] = (offsets[bucket] ?? 0) + 1;
+      offsets[bucket] = offsets[bucket]! + 1;
     }
     let total = 0;
     for (let bucket = 0; bucket < offsets.length; bucket++) {
-      const count = offsets[bucket] ?? 0;
+      const count = offsets[bucket]!;
       offsets[bucket] = total;
       total += count;
     }
     for (const rank of ranks) {
       const bucket = (spans[rank]!.start >>> shift) & 255;
-      const position = offsets[bucket] ?? 0;
+      const position = offsets[bucket]!;
       scratch[position] = rank;
       offsets[bucket] = position + 1;
     }
@@ -95,7 +95,7 @@ export function collectMatches(
   // non-global extra patterns use the same every-occurrence contract as the built-ins.
   const flags = regex.flags.includes('g') ? regex.flags : `${regex.flags}g`;
   for (const match of text.matchAll(new RegExp(regex.source, flags))) {
-    const span = spanOf(match, match.index ?? 0);
+    const span = spanOf(match, match.index!); // Native matchAll always supplies the match offset.
     if (span) add(span.start, span.end, span.category);
   }
 }

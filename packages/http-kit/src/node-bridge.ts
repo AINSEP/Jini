@@ -124,11 +124,11 @@ function consumedBody(parsedBody: unknown): Uint8Array | string | null {
 function requestTarget({ incoming, origin }: { incoming: IncomingMessage; origin: string | undefined }): { pathname: string; url: URL } | null {
   const target = incoming.url ?? '/';
   if (!target.startsWith('/')) return null;
-  const pathname = /^[^?#]*/.exec(target)?.[0] ?? target;
+  const pathname = /^[^?#]*/.exec(target)![0]!; // This regex matches even an empty prefix.
   try {
     const url = new URL(new URL(origin ?? `http://${incoming.headers.host ?? 'localhost'}`).origin);
     url.pathname = pathname;
-    url.search = target.slice(pathname.length).split('#')[0] ?? '';
+    url.search = target.slice(pathname.length).split('#')[0]!;
     return { pathname, url };
   } catch {
     return null;

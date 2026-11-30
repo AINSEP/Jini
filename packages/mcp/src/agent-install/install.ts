@@ -325,7 +325,7 @@ function installedLaunchMatches({ entry, expected }: { entry: unknown; expected:
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
   const actual = entry as Record<string, unknown>;
   const wanted = expected as Record<string, unknown>;
-  if (actual.disabled === true || actual.command !== wanted.command) return false;
+  if (actual.disabled === true || !isDeepStrictEqual(actual.command, wanted.command)) return false;
   return sameArgsAndEnv({ actual, wanted });
 }
 

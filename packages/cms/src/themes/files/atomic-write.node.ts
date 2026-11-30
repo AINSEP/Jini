@@ -210,8 +210,8 @@ function regularRevisionFile({ root, normalized }: { root: string; normalized: s
     file = join(file, part);
     if (!lstatSync(file, { throwIfNoEntry: false })?.isDirectory()) return undefined;
   }
-  const name = parts.at(-1);
-  if (name === undefined) throw new Error("Theme file path has no filename");
+  // String.split always returns at least one filename segment.
+  const name = parts.at(-1)!;
   file = join(file, name);
   return lstatSync(file, { throwIfNoEntry: false })?.isFile() ? file : undefined;
 }

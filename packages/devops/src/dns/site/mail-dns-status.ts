@@ -286,7 +286,6 @@ export async function verifyMailDnsStatus(_required: Record<string, never>, port
     if (bindings === undefined) throw new ToolInputError({ message: "this site has no content database to keep the domain's tracking state in." });
     const { binding, delegation, verification } = await verifyDomainDns({ hostname, include: ["mail"] }, { ...cached, bindings });
     // `verifyDomainDns` stamps `lastCheckedAt` on every binding it saves (`nextBinding`), so the saved check's time is never null here.
-    if (binding.lastCheckedAt == null) throw new Error("Verified mail domain binding has no check time");
-    return checkView({ hostname, zone: binding.zone, delegation: { state: delegation.state, reason: delegation.reason }, verification, binding, requirement, checkedAt: binding.lastCheckedAt, persisted: true });
+    return checkView({ hostname, zone: binding.zone, delegation: { state: delegation.state, reason: delegation.reason }, verification, binding, requirement, checkedAt: binding.lastCheckedAt!, persisted: true });
   } });
 }

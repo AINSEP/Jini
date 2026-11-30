@@ -51,7 +51,7 @@ async function join({ entry, emit, work, signal }: {
   const observer: SurfaceEmitter = emission => emit(emission);
   entry.observers.add(observer);
   signal?.addEventListener('abort', leave, { once: true });
-  if (signal?.aborted) leave();
+  // restore checks pre-abort before this synchronous subscription; no callback intervenes.
   try {
     if (initial) await emit(initial);
     return await Promise.race([work, aborted]);

@@ -108,3 +108,18 @@ it("generic binding preserves a missing snapshot and a snapshot without a versio
   expect(f.marker).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", entityType: "form", entityId: "item",
     actor: { principalId: "owner", pluginId: "assistant" }, display: { title: "Unversioned", subtitle: null }, expectedVersion: null, at: "captured" });
 });
+
+it("a legacy host without a registry retains delegate tools without advertising generic kinds", async () => {
+  const f = bindingFixture({});
+  // The binder explicitly supports older JavaScript hosts that omit this required TypeScript field.
+  Reflect.deleteProperty(f.routeDeps, "registry");
+  const run = vi.fn(async () => ({ deleted: true }));
+  const registrations: ToolRegistration[] = [{ descriptor: { id: "delete_media" }, policy: { authorize: () => "allow" }, handler: run }];
+  const tool = f.binding.deriveTrashItemRegistrations({ registrations, routeDeps: f.routeDeps })[0]!;
+  const ctx = context({ entityType: "media" });
+  expect(await tool.handler(ctx)).toEqual({ entityType: "media", entityId: "item", via: "delete_media", outcome: { deleted: true } });
+  expect(run).toHaveBeenCalledExactlyOnceWith({ ...ctx, input: { mediaId: "item" } }, {});
+  expect(tool.descriptor.inputSchema).toMatchObject({ properties: { entityType: { enum: ["media"] } } });
+  expect(f.readLiveSnapshot).not.toHaveBeenCalled();
+  expect(f.marker).not.toHaveBeenCalled();
+});

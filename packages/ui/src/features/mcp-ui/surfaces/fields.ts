@@ -78,7 +78,6 @@ export function renderFieldControl({ field }: { field: SurfaceField }, { text, o
     case 'multi-enum':
       return renderChoiceGroup({ ...base(field, options), selection: 'multiple', options: field.options, ...present(field, ['value']) });
   }
-  return field satisfies never;
 }
 
 /** What the surface's inline script needs to read a field's value back and coerce it — the runtime half of {@link SurfaceField}, with the presentation stripped out. */

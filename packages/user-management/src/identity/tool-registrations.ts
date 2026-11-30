@@ -157,8 +157,7 @@ function createConfirmedIdentityDelete({ routeDeps, surfaces, identity, deleteRe
         await routeDeps.assertCallerHasAnyPermission({ deps: identity, workspaceId: routeDeps.workspaceId,
           // Jini owns both role and policy deletion under role.manage.
           callerPrincipalId: ctx.principal.id, permissions: ["role.manage"] });
-        const id = input[`${kind}Id`];
-        if (id === undefined) throw new ToolInputError({ message: `${registration.descriptor.id}: ${kind} ID is missing. Nothing was deleted.` });
+        const id = input[`${kind}Id`]!; // validated() enforced this tool schema's required ID.
         const repo = kind === "role" ? routeDeps.roleRepo : routeDeps.policyRepo;
         const existing = await repo.findById({ workspaceId: routeDeps.workspaceId, id });
         if (!existing) throw new ToolInputError({ message: `${registration.descriptor.id}: ${kind} was not found. Nothing was deleted.` });
@@ -190,8 +189,7 @@ function createHumanPasswordUserHandler({ routeDeps, surfaces, identity }: { rou
           "user's first password into the form this tool shows. Nothing was created." });
     }
     const input = validated({ parseIdentityToolInput: routeDeps.parseIdentityToolInput, toolId: USER_CREATE_TOOL_ID, schema: publishedSchema, input: ctx.input });
-    const username = input["username"];
-    if (username === undefined) throw new ToolInputError({ message: `${USER_CREATE_TOOL_ID}: username is missing. Nothing was created.` });
+    const username = input["username"]!; // The password-free schema still requires username.
     const emailSuffix = input["email"] ? ` (${input["email"]})` : "";
     let failureMessage: string | undefined;
     const card = routeDeps.defineSecretCardTool<Readonly<Record<string, string>>, Record<string, unknown>, Record<string, unknown> | undefined>({
@@ -230,8 +228,7 @@ function gateAccountActionTool({ registration, routeDeps, identity, action }: { 
   const toolId = registration.descriptor.id;
   return { ...registration, handler: async (ctx, options = {}) => {
     const input = validated({ parseIdentityToolInput: routeDeps.parseIdentityToolInput, toolId, schema: registration.descriptor.inputSchema, input: ctx.input });
-    const principalId = input["principalId"];
-    if (principalId === undefined) throw new ToolInputError({ message: `${toolId}: principal ID is missing. Nothing was changed.` });
+    const principalId = input["principalId"]!; // validated() enforced the published required field.
     try {
       return await routeDeps.transactions.run({ workspaceId: routeDeps.workspaceId, execute: async () => {
         await routeDeps.assertUserAccountAction({ deps: identity, workspaceId: routeDeps.workspaceId, principalId, action },

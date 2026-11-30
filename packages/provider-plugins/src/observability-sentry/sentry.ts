@@ -75,14 +75,14 @@ function sanitizedError({ error, describeReportedError }: { error: unknown; desc
 }
 
 /** Build a private SDK client; enabled gates its outbound transport without changing local admission. */
-function privateClient({ config }: { config: SentryConfigEnabled }, { transport, exportEnabled }: SentryAdapterOptions): NodeClient {
+function privateClient({ config }: { config: SentryConfigEnabled }, { transport, exportEnabled }: SentryAdapterOptions & { transport: NonNullable<NodeOptions["transport"]> }): NodeClient {
   return new NodeClient({
     enabled: exportEnabled === true,
     dsn: config.dsn, environment: config.environment, tracesSampleRate: config.tracesSampleRate,
     ...(config.release === undefined ? {} : { release: config.release }),
     // No default integrations: they patch globals. Collect nothing personal (Sentry 11's successor to
     // sendDefaultPii): no user/IP, cookies, headers, query strings, bodies or local variable values.
-    integrations: [], stackParser: defaultStackParser, transport: transport ?? makeNodeTransport,
+    integrations: [], stackParser: defaultStackParser, transport,
     enableRuntimeChannelInjection: false,
     dataCollection: { userInfo: false, cookies: false, httpHeaders: false, urlQueryParams: false, httpBodies: [], stackFrameVariables: false },
   });

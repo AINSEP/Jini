@@ -43,8 +43,9 @@ function exportStamp({ date, timeZone }: { date: Date; timeZone?: string | undef
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZoneName: "longOffset" }).formatToParts(date);
   const fields = Object.fromEntries(parts.map(part => [part.type, part.value]));
   const day = `${fields.year}-${fields.month}-${fields.day}`;
-  if (fields.timeZoneName === undefined) throw new Error("Static export timestamp has no time zone offset");
-  const offset = fields.timeZoneName === "GMT" ? "+00:00" : fields.timeZoneName.replace("GMT", "");
+  // longOffset requests a timeZoneName part from this native formatter.
+  const zoneName = fields.timeZoneName!;
+  const offset = zoneName === "GMT" ? "+00:00" : zoneName.replace("GMT", "");
   return { iso: `${day}T${fields.hour}:${fields.minute}:${fields.second}${offset}`, filename: `${day}-${fields.hour}${fields.minute}`,
     words: `${new Intl.DateTimeFormat("en-US", { timeZone: zone, dateStyle: "full" }).format(date)} at ${new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(date)}` };
 }

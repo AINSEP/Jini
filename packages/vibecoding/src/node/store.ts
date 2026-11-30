@@ -351,7 +351,7 @@ async function pruneRenamedFolders(context: StoreContext, { before, after }: { b
 async function materialize(context: StoreContext, { current }: { current: Current }): Promise<Current> {
   const { paths, filesystem, currentPath, checkpoint } = context;
   const after = await manifest(context, { revisionId: current.revision });
-  const before = current.pending?.from ? await manifest(context, { revisionId: current.pending.from }) : { version: 1 as const, files: [] };
+  const before = current.pending!.from ? await manifest(context, { revisionId: current.pending.from }) : { version: 1 as const, files: [] };
   const previous = new Map(before.files.map(file => [file.path, file.hash]));
   const writes = after.files.filter(file => previous.get(file.path) !== file.hash);
   const bytes = new Map<string, Uint8Array>();

@@ -74,9 +74,9 @@ function sourceControlCredentialForm({ deps, pluginCard }: { deps: SourceControl
     descriptor: SourceControlProviderDescriptor | undefined; provider: string; label: string; locale: string;
   }, Awaited<ReturnType<typeof createSourceControlCredential>>, ProposalResult>>[0]['form'] {
   return ({ prep }) => {
-      const descriptor = prep.descriptor;
-      if (!descriptor?.credential) throw new ToolInputError({ message: 'Source control credential form has no provider configuration.' });
-      const credential = descriptor.credential;
+      // Admission requires credential fields; the card engine never renders abandoned preparation.
+      const descriptor = prep.descriptor!;
+      const credential = descriptor.credential!;
       return deps.applyPluginCredentialCard({ ...(pluginCard === undefined ? {} : { card: pluginCard }), form: {
         title: `Connect ${descriptor.label}`,
         description: `${credential.help ?? 'Type the secret here. The assistant never sees it.'} ${deps.backupRepositoryRules}`,
@@ -99,8 +99,8 @@ function sourceControlCredentialSaver(deps: SourceControlCredentialSetupDeps, _o
     descriptor: SourceControlProviderDescriptor | undefined; provider: string; label: string; locale: string;
   }, Awaited<ReturnType<typeof createSourceControlCredential>>, ProposalResult>>[0]['save'] {
   return ({ values, prep, signal }) => {
-      if (!prep.descriptor) throw new ToolInputError({ message: 'Source control credential save has no provider configuration.' });
-      const connection = connectionFromForm({ descriptor: prep.descriptor, values });
+      // A submitted card retains the provider admitted before its form opened.
+      const connection = connectionFromForm({ descriptor: prep.descriptor!, values });
       const store = deps.sourceControlCredentialSetRepo;
       const repo = abortGuardedSourceControlRepo({ store, signal, deps: deps.deps });
       // New project keys stay non-default while the shared save-result path attaches them to this site.
@@ -250,8 +250,7 @@ function connectionFromForm({ descriptor, values }: {
   descriptor: SourceControlProviderDescriptor; values: Readonly<Record<string, unknown>>;
 }, _options = {}): Record<string, unknown> {
   const connection: Record<string, unknown> = { providerId: descriptor.id };
-  const credential = descriptor.credential;
-  if (!credential) throw new ToolInputError({ message: 'Source control provider has no credential fields.' });
+  const credential = descriptor.credential!; // Admission required credential fields before opening the form.
   for (const field of credential.fields) {
     const name = field.name === credential.tokenField ? 'token' : field.name;
     connection[name] = values[field.name];

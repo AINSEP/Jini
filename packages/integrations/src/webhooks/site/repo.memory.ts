@@ -87,7 +87,7 @@ export class InMemoryWebhookSubscriptionRepo implements WebhookSubscriptionRepoP
   async save(record: WebhookSubscriptionRecord, optional: { expectedVersion?: number } = {}): Promise<void> {
     const current = this.rows.get(rowKey({ workspaceId: record.workspaceId, id: record.id }));
     if (optional.expectedVersion !== undefined && current?.version !== optional.expectedVersion) {
-      await this.assertVersionedWrite({ changedRows: 0, recordKind: "webhook subscription", recordId: record.id,
+      return this.assertVersionedWrite({ changedRows: 0, recordKind: "webhook subscription", recordId: record.id,
         expectedVersion: optional.expectedVersion, readCurrentVersion: async () => current?.version ?? null });
     }
     // The successful compare and write are synchronous for concurrent memory callers.

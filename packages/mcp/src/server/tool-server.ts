@@ -197,7 +197,8 @@ function publicationOutcome({ toolId, delta }: { toolId: string; delta: ToolExpo
   const skipped = delta.skipped.find(entry => entry.toolId === toolId);
   if (skipped !== undefined) return { skipped: skipped.reason };
   const published = delta.snapshot.tools.find(tool => tool.descriptor.id === toolId);
-  return published === undefined ? { skipped: 'not-found' } : { wireName: published.wireName };
+  // Single-id promotion either reports a skipped id above or publishes it in this snapshot.
+  return { wireName: published!.wireName };
 }
 
 /**

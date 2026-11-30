@@ -141,7 +141,6 @@ export function resultContent({ result }: { readonly result: ToolExecutionResult
     case 'failed':
       return result.error ?? 'Tool execution failed.';
     // Every status is handled; adding one must add its mapping above.
-    default: return result.status satisfies never;
   }
 }
 

@@ -75,16 +75,17 @@ function beginsSecretRun({ at, runEnd, literalOnly }: { at: number; runEnd: numb
  * twice; while no partial match is pending, native indexOf skips to the next occurrence.
  * @complexity O(n + m) time, O(m) space for n text and m needle chars. */
 function forEachOccurrence(text: string, needle: string, visit: (start: number) => void): void {
+  // Every guarded border read is below the needle-sized table length and at a positive match length.
   const border = borderTable(needle);
   let matched = 0;
   let at = text.indexOf(needle);
   while (at !== -1) {
     const char = text.charCodeAt(at);
-    while (matched > 0 && char !== needle.charCodeAt(matched)) matched = border[matched - 1] ?? 0;
+    while (matched > 0 && char !== needle.charCodeAt(matched)) matched = border[matched - 1]!;
     if (char === needle.charCodeAt(matched)) matched += 1;
     if (matched === needle.length) {
       visit(at + 1 - needle.length);
-      matched = border[matched - 1] ?? 0;
+      matched = border[matched - 1]!;
     }
     at = nextSearchOffset({ text, needle, at, matched });
   }
@@ -104,7 +105,7 @@ function borderTable(needle: string): Int32Array {
   let length = 0;
   for (let i = 1; i < needle.length; i += 1) {
     const char = needle.charCodeAt(i);
-    while (length > 0 && char !== needle.charCodeAt(length)) length = border[length - 1] ?? 0;
+    while (length > 0 && char !== needle.charCodeAt(length)) length = border[length - 1]!;
     if (char === needle.charCodeAt(length)) length += 1;
     border[i] = length;
   }

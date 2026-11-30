@@ -34,7 +34,7 @@ export function createPluginInstaller<E, O>({ state }: RuntimeArgs<E, O>, _optio
         const deps = installDeps({ state, installDir, options });
         const preview = await previewSitePluginInstall({ ...input, deps });
         // Admission uses this manifest's identity; publication must retain those exact bytes.
-        const run = () => installSitePlugin({ ...input, expectedDigest: input.expectedDigest ?? preview.digest, deps });
+        const run = () => installSitePlugin({ ...input, expectedDigest: input.expectedDigest, deps });
         const host = state.optional.lookup?.();
         if (!host) return run();
         return host.withInstallIdentity({ candidate: { id: preview.publisherId ?? `unknown/${preview.id}`, localId: preview.id, family: "site-runtime" }, run });

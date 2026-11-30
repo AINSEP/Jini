@@ -191,7 +191,8 @@ function externalMcpSaveHandler({ routeDeps, surfaces }: { routeDeps: ExternalMc
         return {
           title: result.saved ? routeDeps.credentialText({ id: result.connection === "connected" ? "connected" : "savedTitle", locale: prep.locale }) : routeDeps.credentialText({ id: "unreachable", locale: prep.locale }),
           state: result.saved ? "success" : "failure",
-          message: typeof result.message === "string" ? result.message : routeDeps.credentialText({ id: "unreachable", locale: prep.locale }),
+          // Saved, blank and failed runs all supply text; terminal no-answer runs returned above.
+          message: result.message as string,
         };
       },
     }, { ...routeDeps.secretCardOptions, safeError: error => externalMcpSaveSafeError({ error, locale: errorLocale, routeDeps, onField: field => { validationField = field; } }), text: { ...routeDeps.secretCardOptions.text, saveFailure: routeDeps.credentialText({ id: "storage", locale: "en" }) } });
