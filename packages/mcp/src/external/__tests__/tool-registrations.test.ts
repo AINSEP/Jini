@@ -6,6 +6,8 @@ import type { SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-
 import type { ExternalMcpServerRecord } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SurfaceCardsPort, SurfaceCardOutcome, SurfaceCardSecretForm, SurfaceCardSecretRun } from '@jini-ai/core/contracts/cards';
+import { InMemoryVaultRepo } from '@jini-ai/platform/secrets/credential-sets';
+import { createExternalMcpProbe, type ExternalMcpProbeHost } from '../../federation/external-mcp-probe.js';
 import { createExternalMcpAgentToolCatalog } from '../agent-tools.js';
 import { buildExternalMcpRegistrations, type ExternalMcpToolDeps } from '../tool-registrations.js';
 import { externalMcpAccessHandler, isExternalMcpAccessInput, requireKnownMcpSave, requireMcpSaveApprover } from '../access-review.js';
@@ -192,16 +194,98 @@ test.each([
   expect(readEnabledExternalMcpConfigs.mock.calls).toEqual([]);
 });
 
-test('configuration check reports only the requested server readiness', async () => {
+test('B199: a resolvable saved server cannot pass Test connection without a live probe', async () => {
   const readEnabledExternalMcpConfigs = vi.fn<ExternalMcpToolDeps['readEnabledExternalMcpConfigs']>()
-    .mockResolvedValueOnce({ configs: [{ serverId: 'other' }], failures: [{ serverId: 'server', reason: 'Reconnect OAuth' }] })
-    .mockResolvedValueOnce({ configs: [], failures: [{ serverId: 'other', reason: 'Wrong server' }] })
-    .mockResolvedValueOnce({ configs: [{ serverId: 'server' }], failures: [] });
-  const f = registrationsFixture(accessRecord(), { readEnabledExternalMcpConfigs });
-  const check = () => f.invoke('external_mcp_test_connection', { id: 'server' });
-  expect(await check()).toStrictEqual({ ok: false, reason: 'Reconnect OAuth' });
-  expect(await check()).toStrictEqual({ ok: false, reason: "this server's connection could not be resolved" });
-  expect(await check()).toStrictEqual({ ok: true });
+    .mockResolvedValue({ configs: [{ serverId: 'server' }], failures: [] });
+  const f = await savedProbeFixture({ overrides: { readEnabledExternalMcpConfigs } });
+  expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ok: false,
+    reason: 'Live Test connection is unavailable in this session. Ask the operator to enable live probing or test the server in settings.' });
+  expect(readEnabledExternalMcpConfigs.mock.calls).toEqual([]);
+  expect(await f.repo.findByServerId({ workspaceId: 'ws', serverId: 'server' })).toStrictEqual(f.record);
+});
+
+test('Test connection authorizes before reading the saved server or contacting it', async () => {
+  const denied = new ToolInputError({ message: 'You cannot manage this connection.' });
+  const requireToolPermission = vi.fn<ExternalMcpToolDeps['requireToolPermission']>().mockRejectedValue(denied);
+  const externalMcpProbe = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpProbe']>>();
+  const f = registrationsFixture(accessRecord(), { requireToolPermission, externalMcpProbe });
+  await expect(f.invoke('external_mcp_test_connection', { id: 'server' })).rejects.toBe(denied);
+  expect(requireToolPermission.mock.calls.map(([identity, entity]) => [identity.principalId, identity.permission, entity]))
+    .toStrictEqual([['person', 'admin.integrations.manage', { entityType: 'external-mcp-server', entityId: 'server' }]]);
+  expect(f.findByServerId.mock.calls).toEqual([]);
+  expect(externalMcpProbe.mock.calls).toEqual([]);
+});
+
+test('Test connection preserves the safe token refusal and its credential re-entry action', async () => {
+  const refusal = { ok: false, status: 401, body: { code: 'MCP_AUTH_REJECTED', error: 'The server rejected this token.' } };
+  const externalMcpProbe = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpProbe']>>().mockResolvedValue(refusal);
+  const issueCredentialSetup = vi.fn<ExternalMcpToolDeps['issueCredentialSetup']>().mockImplementation(required => required);
+  const f = registrationsFixture({ ...accessRecord(), authMode: 'static_env' }, { externalMcpProbe, issueCredentialSetup });
+  expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ...refusal,
+    credentialSetup: { setupToolId: 'external_mcp_save', prefill: { id: 'server' } } });
+  expect(externalMcpProbe.mock.calls).toStrictEqual([[{ serverId: 'server' }]]);
+  expect(issueCredentialSetup.mock.calls).toStrictEqual([[{ setupToolId: 'external_mcp_save', prefill: { id: 'server' } }, {}]]);
+});
+
+async function savedProbeFixture({ overrides = {} }: { overrides?: Partial<ExternalMcpToolDeps> }, _optional = {}) {
+  const repo = new hostedMcp.InMemoryExternalMcpServerRepo({
+    vault: { createMemoryRepo: () => new InMemoryVaultRepo({}), createService: () => { throw new Error('unexpected vault service'); } },
+    vaultErrors: { create: ({ code }) => new Error(`vault: ${code}`) },
+  });
+  const record = { ...accessRecord(), url: 'https://docs.example/mcp', allowedToolNames: '["read"]' };
+  await repo.upsert(record);
+  return { ...registrationsFixture(record, { externalMcpServerRepo: repo, ...overrides }), repo, record };
+}
+
+function probeHost({ connectHttpSession }: Pick<ExternalMcpProbeHost<ExternalMcpToolDeps>, 'connectHttpSession'>, _optional = {}): ExternalMcpProbeHost<ExternalMcpToolDeps> {
+  return {
+    readEnabledConfigs: async () => ({ configs: [{ serverId: 'server', label: 'Server', transport: 'streamable_http', authMode: 'none', enabled: true,
+      allowedToolNames: ['read'], writeAllowedToolNames: [], admissionRevision: 'r1',
+      target: { kind: 'streamable_http', url: 'https://docs.example/mcp', headers: {} } }], failures: [] }),
+    connectHttpSession,
+    reauthRequired: () => ({ code: 'MCP_REAUTH', settingsLink: '/settings' }),
+    reauthResponseText: () => 'Reconnect in Settings.', settingsDeepLink: () => '/settings', reauthCode: 'MCP_REAUTH',
+    connectFailureText: ({ id }) => ({ auth: 'The server rejected this token.', timeout: 'The connection timed out.', unreachable: 'Could not reach the server.' })[id],
+  };
+}
+
+test('Test connection connects once, lists tools and closes without invoking a tool', async () => {
+  const calls: string[] = [];
+  const f = await savedProbeFixture({});
+  const probe = createExternalMcpProbe({ host: probeHost({ connectHttpSession: async ({ spec, requestTimeoutMs }) => {
+    expect(spec.url).toBe(f.record.url);
+    expect(requestTimeoutMs).toBeGreaterThan(0);
+    calls.push('connect');
+    return { listTools: async () => { calls.push('list'); return [{ name: 'read', inputSchema: { type: 'object' } }]; },
+      callTool: async () => { throw new Error('a connection test must not invoke remote tools'); },
+      close: async () => { calls.push('close'); } };
+  } }) });
+  f.routeDeps.externalMcpProbe = ({ serverId }) => probe({ deps: f.routeDeps, serverId });
+  const result = await f.invoke('external_mcp_test_connection', { id: 'server' }) as Awaited<ReturnType<typeof probe>>;
+  assert.ok(result.ok);
+  expect(Object.keys(result)).toStrictEqual(['ok', 'body']);
+  expect(Object.keys(result.body)).toStrictEqual(['tools', 'probedAt']);
+  expect(result.body.tools.map(tool => tool.remoteName)).toStrictEqual(['read']);
+  expect(result.body.probedAt).toBe('1970-01-01T00:00:00.000Z');
+  expect(calls).toStrictEqual(['connect', 'list', 'close']);
+  expect(await f.repo.findByServerId({ workspaceId: 'ws', serverId: 'server' })).toStrictEqual(f.record);
+});
+
+test.each([
+  { kind: 'auth', error: Object.assign(new Error('Bearer private-token'), { status: 401 }), status: 401, code: 'MCP_AUTH_REJECTED', errorText: 'The server rejected this token.' },
+  { kind: 'timeout', error: Object.assign(new Error('private-token'), { name: 'TimeoutError' }), status: 504, code: 'MCP_TIMEOUT', errorText: 'The connection timed out.' },
+  { kind: 'unreachable', error: new Error('https://private-token.example'), status: 502, code: 'MCP_SERVER_UNREACHABLE', errorText: 'Could not reach the server.' },
+])('Test connection reports $kind safely and closes after a failed listing', async ({ error, status, code, errorText }) => {
+  const calls: string[] = [];
+  const f = await savedProbeFixture({});
+  const probe = createExternalMcpProbe({ host: probeHost({ connectHttpSession: async () => {
+    calls.push('connect');
+    return { listTools: async () => { calls.push('list'); throw error; },
+      callTool: async () => { throw new Error('unexpected remote invocation'); }, close: async () => { calls.push('close'); } };
+  } }) });
+  f.routeDeps.externalMcpProbe = ({ serverId }) => probe({ deps: f.routeDeps, serverId });
+  expect(await f.invoke('external_mcp_test_connection', { id: 'server' })).toStrictEqual({ ok: false, status, body: { code, error: errorText } });
+  expect(calls).toStrictEqual(['connect', 'list', 'close']);
 });
 
 test('OAuth start uses the route-provided callback and invalid configuration is actionable', async () => {

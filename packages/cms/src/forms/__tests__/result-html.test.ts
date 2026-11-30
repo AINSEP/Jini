@@ -47,6 +47,27 @@ test("restoration preserves other quote styles, data attributes, textarea conten
     '<form data-form-slug="s"><input name="a" value="$&amp;"><input name="b" value="$1"><input name="c" data-default-value="keep" value="$$"/><textarea name="d">&lt;&amp; $&amp;</textarea></form>');
 });
 
+test("validation restores an existing unquoted input value without leaving a duplicate attribute", () => {
+  const html = '<form data-form-slug="contact"><input name="name" value=old data-default-value="theme"></form>';
+  assert.equal(injectFormSubmissionResultIntoHtml({ html, result: { kind: "validation", slug: "contact", fieldErrors: [],
+    values: { name: 'Ada <safe> & "quoted"' } }, markup, feedback }),
+  '<form data-form-slug="contact"><input name="name" value="Ada &lt;safe&gt; &amp; &quot;quoted&quot;" data-default-value="theme"></form>');
+});
+
+test.each([
+  { input: '<input name="name" value=old/>', output: '<input name="name" value="new &amp; $1"/>' },
+  { input: '<input name="name" value=old />', output: '<input name="name" value="new &amp; $1" />' },
+  { input: '<input name="name" VALUE = old disabled>', output: '<input name="name" value="new &amp; $1" disabled>' },
+  { input: '<input name="name" data-default-value=theme>', output: '<input name="name" data-default-value=theme value="new &amp; $1">' },
+  { input: '<input name="name" title="keep value=theme here" value=old>', output: '<input name="name" title="keep value=theme here" value="new &amp; $1">' },
+  { input: "<input name=\"name\" title='keep value=theme here'>", output: "<input name=\"name\" title='keep value=theme here' value=\"new &amp; $1\">" },
+  { input: '<input name="name" value=https://old.example/path/>', output: '<input name="name" value="new &amp; $1"/>' },
+])("restoration respects attribute boundaries and closure: $input", ({ input, output }) => {
+  assert.equal(injectFormSubmissionResultIntoHtml({ html: `<form data-form-slug="s">${input}</form>`,
+    result: { kind: "validation", slug: "s", fieldErrors: [], values: { name: "new & $1" } }, markup, feedback }),
+  `<form data-form-slug="s">${output}</form>`);
+});
+
 test("timing, rate-limit and error outcomes use the supplied copy without disturbing other content", () => {
   for (const [result, message] of [
     [{ kind: "too-fast", slug: "s" }, "Wait, then submit again."],

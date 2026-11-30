@@ -48,8 +48,14 @@ test("the operations catalog and refusals point the model at the host's read too
   assert.doesNotMatch(allText(createExternalMcpOperationsToolCatalog({ copy })), /content_read|tovu/i);
   const f = fixture();
   await assert.rejects(f.call("external_mcp_probe_connection", { id: " " }), { message: "external_mcp_probe_connection: pass a non-empty saved server id. Use acme_list_servers to find it." });
-  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { message: "external_mcp_probe_connection: this server is disabled. Review the server in Acme Settings → Servers; use external_mcp_test_connection for a configuration-only check." });
+  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { name: "ToolInputError", message: "external_mcp_probe_connection: this server is disabled. Review the server in Acme Settings → Servers." });
   assert.deepEqual(f.calls, ["budget:ws-1", "hosted"]);
+});
+
+test("B199: probe copy never offers a configuration-only Test connection alternative", () => {
+  const tool = createExternalMcpOperationsToolCatalog({ copy }).find(entry => entry.name === "external_mcp_probe_connection")!;
+  assert.doesNotMatch(tool.description, /external_mcp_test_connection for a configuration-only check|without a remote connection/i);
+  assert.match(tool.description, /connecting once, listing advertised tools and closing/);
 });
 
 test("the probe budget comes from the host's limiter, built once per deps with the deps clock", async () => {

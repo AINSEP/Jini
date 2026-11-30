@@ -55,48 +55,19 @@ function showFieldErrors({ formHtml, fieldErrors, markup }: { formHtml: string; 
   }, formHtml);
 }
 
-/** Sets `<input ...>` tag's `value` attribute to `escapedValue`, given the FULL matched tag text
- *  (open through close). Two shapes, both handled without disturbing anything else the tag carries:
- *  1. The tag already has a `value="..."` attribute (including `value=""`) — REPLACE it in place.
- *     Appending a second `value=` instead (the pre-fix behavior) is a silent no-op in every browser:
- *     the DOM/HTML spec honors only the FIRST `value` attribute on an element, so the stale one
- *     (e.g. `value="old"`) would keep winning over the freshly-flashed one.
- *  2. No existing `value` attribute — insert one just before the tag's own closing `>`, preserving
- *     whichever closing form the source used (bare `<input ...>` stays bare; XHTML-style
- *     `<input .../>` keeps its `/>`) rather than normalizing one into the other.
- *  A replacer FUNCTION at both call sites for the same `$&`/`$1` corruption reason documented on
- *  {@link showFormSuccessMessage} — `escapedValue` is spliced in via template literal, never handed
- *  to `String.prototype.replace` as a replacement-string argument. @complexity O(tag.length).
- *
- *  BUG FIX (2026-09-05, Gemini audit finding #5): the existing-attribute check used to be
- *  `/\bvalue="[^"]*"/i` — `\b` is a boundary between a word char and a non-word char, not "start of
- *  attribute name," so it also matched mid-attribute-name (`data-default-value="x"` has a `\b` right
- *  before "value" because `-` precedes it), silently corrupting a theme author's own custom
- *  `data-*-value` attribute in place instead of adding a real `value=`. It also required double
- *  quotes, so a hand-authored `value='old'` (single-quoted) was invisible to this check and got a
- *  SECOND, double-quoted `value=` appended below — regressing the exact stale-value-wins bug already
- *  fixed once for double quotes (browsers only honor the first same-named attribute). Requiring a
- *  literal preceding whitespace character (the actual attribute-name boundary in HTML) rather than
- *  `\b`, and matching either quote character via a backreference, fixed both without touching the
- *  "no existing attribute" branch below.
- *
- *  BUG FIX (2026-09-06): that same-day fix's own value-body class, `[^"']*`, excluded BOTH quote
- *  characters instead of just the one delimiting THIS attribute — so `value="Don't know"` (a
- *  double-quoted value containing a legitimate apostrophe) could not be spanned by `[^"']*` at all: it
- *  stops at the embedded `'`, backtracking never finds a `"` there, and the whole match fails. That
- *  re-creates the exact append-a-second-`value=` bug this function's own doc already describes as
- *  fixed, just gated on "value contains the OTHER quote character" instead of "value uses the OTHER
- *  quote style." Fixed by matching each quote style as its own alternative — `"[^"]*"` or `'[^']*'` —
- *  so the body only ever excludes the ONE character that would end that particular alternative, not
- *  both, letting a double-quoted value safely contain an apostrophe (and a single-quoted value safely
- *  contain a double quote). No backreference is needed anymore since each alternative already commits
- *  to a specific delimiter pair. Unquoted `value=old` attributes are a separate, pre-existing gap (not
- *  introduced or widened by this fix) — the existing theme corpus
- *  had no such attributes, so this preserves the existing supported shapes. */
+/** Restores one real `value` attribute, or inserts it before the original closing marker.
+ * Tokenize whole attributes so `data-default-value` and `value=...` inside a quoted
+ * neighbor cannot be mistaken for the input's value. Unquoted values and whitespace
+ * around `=` are valid HTML too. Preserve `/>` for themes using that closing shape.
+ * A replacement is assembled from slices so visitor text such as `$&` stays literal.
+ * @complexity O(tag.length).
+ */
 function setInputValueAttr({ tag, escapedValue }: { tag: string; escapedValue: string }, _optional = {}): string {
-  const existingValueAttr = /(\s)value=("[^"]*"|'[^']*')/i;
-  if (existingValueAttr.test(tag)) {
-    return tag.replace(existingValueAttr, (_match, leadingSpace: string) => `${leadingSpace}value="${escapedValue}"`);
+  const attributes = /([\t\n\f\r ]+)([^\s"'<>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'`=<>]*?)(?=\s|\/?>))?/g;
+  for (const attribute of tag.matchAll(attributes)) {
+    if (attribute[2]!.toLowerCase() !== "value") continue;
+    const replacement = `${attribute[1]}value="${escapedValue}"`;
+    return tag.slice(0, attribute.index) + replacement + tag.slice(attribute.index + attribute[0].length);
   }
   const selfClosing = /\/>$/.test(tag);
   const beforeClose = tag.slice(0, tag.length - (selfClosing ? 2 : 1)).trimEnd();
