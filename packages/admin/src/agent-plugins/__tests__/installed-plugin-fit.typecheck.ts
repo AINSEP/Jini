@@ -1,5 +1,5 @@
-import type { InstalledAgentPlugin, InstalledAgentPluginSkill, SetAgentPluginEnabledInput } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
-import type { AgentPluginActivationInput, AgentPluginSummary } from '../models.js';
+import type { AgentPluginUninstallPreview as LifecycleUninstallPreview, InstalledAgentPlugin, InstalledAgentPluginSkill, SetAgentPluginEnabledInput } from '@jini-ai/core/contracts/site/agent-plugins-lifecycle';
+import type { AgentPluginActivationInput, AgentPluginSummary, AgentPluginUninstallPreview } from '../models.js';
 
 /**
  * @file Compile-time proof that admin's restated plugin types still fit the plugin lifecycle's. Admin no longer imports
@@ -15,4 +15,10 @@ export type PluginFits = [
   Assert<Fits<NonNullable<InstalledAgentPlugin['keywords']>, AgentPluginSummary['keywords']>>,
   Assert<Fits<InstalledAgentPluginSkill['name'], AgentPluginSummary['skills'][number]['name']>>,
   Assert<Fits<SetAgentPluginEnabledInput, AgentPluginActivationInput>>,
+];
+
+/** The dialog's consent DTO stays interchangeable with the host lifecycle's safe preview. */
+export type UninstallPreviewFits = [
+  Assert<Fits<LifecycleUninstallPreview, AgentPluginUninstallPreview>>,
+  Assert<Fits<AgentPluginUninstallPreview, LifecycleUninstallPreview>>,
 ];

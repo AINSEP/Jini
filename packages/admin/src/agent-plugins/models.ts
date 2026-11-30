@@ -11,6 +11,13 @@ export interface AgentPluginSummary {
   readonly skills: readonly { readonly name: string; readonly summary: string }[];
   readonly mcpServerIds: readonly string[];
   readonly enabled: boolean;
+  /** Unknown origin stays inspectable but never offers package removal. */
+  readonly origin?: "bundled" | "operator-installed";
+  readonly providerPlugin?: string;
+  readonly requiredBy?: readonly string[];
+  readonly hostOk?: boolean;
+  readonly missingRequires?: readonly string[];
+  readonly maturity?: "untested" | "soon";
 }
 /** One row of `GET .../agent-plugins` as the host's screen reads it: {@link AgentPluginSummary} plus the optional
  *  host-owned lifecycle/account fields. `version`/`description` are nullable, not optional-absent: the wire always
@@ -54,7 +61,8 @@ export interface AgentPluginFiles {
   readonly limits: { readonly maxFiles: number; readonly maxEntries: number; readonly maxFileBytes: number; readonly maxTotalBytes: number };
 }
 export interface AgentPluginRequestOptions { readonly signal?: AbortSignal }
-export type AgentPluginTab = 'installed' | 'downloaded' | 'marketplace';
+/** Navigable page tabs; the legacy Downloaded panel remains a separate embedding. */
+export type AgentPluginTab = 'installed' | 'marketplace';
 export interface AgentPluginDisableRequest { readonly pluginId: string; readonly variant: 'disable' | 'remove' }
 export interface AgentPluginsState {
   readonly plugins: readonly AgentPluginSummary[] | null;
@@ -64,6 +72,8 @@ export interface AgentPluginsState {
   readonly busyIds: readonly string[];
   readonly expandedIds: readonly string[];
   readonly pendingDisable: AgentPluginDisableRequest | null;
+  /** Optional for existing injected view models; the controller always initializes it. */
+  readonly pendingUninstall?: AgentPluginPendingUninstall | null;
   readonly inspectedId: string | null;
 }
 export interface AgentPluginFilesState {
@@ -72,4 +82,16 @@ export interface AgentPluginFilesState {
   readonly loading: boolean;
   readonly error: string | null;
   readonly selectedPath: string;
+}
+
+/** Browser-safe consent target, matching the lifecycle preview without host paths. */
+export interface AgentPluginUninstallPreview {
+  readonly pluginId: string;
+  readonly versions: readonly string[];
+  readonly archiveDigests: readonly string[];
+}
+export interface AgentPluginPendingUninstall {
+  readonly pluginId: string;
+  readonly preview: AgentPluginUninstallPreview | null;
+  readonly deleteMemory: boolean;
 }

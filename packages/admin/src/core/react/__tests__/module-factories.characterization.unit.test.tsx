@@ -21,7 +21,7 @@ const cases = [
   { name: 'media', create: () => media({ ui: reactModuleUi, overlays: createOverlayController({}) }), expected: { module: 'media', bindsReturnedObject: true, pages: ['library: all,external-providers,images,videos'] } },
   { name: 'widgets', create: () => widgets({ ui: reactModuleUi, slots: { ConfigFields: () => null, AddControl: () => null }, widgetTypes, defaultConfig }), expected: { module: 'widgets', bindsReturnedObject: true, pages: ['editor: ', 'library: ', 'region: ', 'regions: '] } },
   { name: 'comments', create: () => comments({ ui: reactModuleUi }), expected: { module: 'comments', bindsReturnedObject: true, pages: ['queue: '] } },
-  { name: 'agentPlugins', create: () => agentPlugins({ ui: reactModuleUi }), expected: { module: 'agent-plugins', bindsReturnedObject: true, pages: ['agentPlugins: downloaded,installed,marketplace'] } },
+  { name: 'agentPlugins', create: () => agentPlugins({ ui: reactModuleUi }), expected: { module: 'agent-plugins', bindsReturnedObject: true, pages: ['agentPlugins: installed,marketplace'] } },
   { name: 'sourceControl', create: () => sourceControl({ ui: reactModuleUi }), expected: { module: 'source-control', bindsReturnedObject: true, pages: ['sourceControl: providers'] } },
 ];
 

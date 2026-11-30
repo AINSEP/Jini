@@ -33,9 +33,10 @@ function panelCopy({ mode, params }: { mode: PanelMode; params: TabViewProps['pa
 }
 interface RowContext { readonly controller: AgentPluginsPageScope['controller']; readonly mode: PanelMode; readonly canWrite: boolean; readonly uninstallNoteId: string }
 function panelRows({ state, canRead, ...context }: RowContext & { state: Readonly<AgentPluginsState> | null; canRead: boolean }, _optional = {}) {
-  // Scope is intentionally unfiltered on BOTH tabs, including switched-off bundled packages.
+  // Installed is intentionally unfiltered, including switched-off bundled packages.
+  // The legacy Downloaded panel can still be embedded by existing consumers.
   const busyIds = state?.busyIds ?? [], expandedIds = state?.expandedIds ?? [];
-  return (canRead ? state?.plugins ?? [] : []).map(plugin => agentPluginRowView({ ...context, plugin, busy: busyIds.includes(plugin.pluginId), expanded: expandedIds.includes(plugin.pluginId) }));
+  return (canRead ? state?.plugins ?? [] : []).map(plugin => agentPluginRowView({ ...context, plugin, busy: busyIds.includes(plugin.pluginId) || state?.pendingUninstall?.pluginId === plugin.pluginId, expanded: expandedIds.includes(plugin.pluginId) }));
 }
 function agentPluginRowView({ plugin, busy, expanded, controller, mode, canWrite, uninstallNoteId }: RowContext & { plugin: AgentPluginSummary; busy: boolean; expanded: boolean }, _optional = {}) {
   const name = humanizeAgentPluginId({ pluginId: plugin.pluginId });
@@ -49,18 +50,43 @@ function agentPluginRowView({ plugin, busy, expanded, controller, mode, canWrite
   return {
     id: plugin.pluginId, name, version: plugin.version, description: plugin.description,
     glyph: glyphs[agentPluginGlyphKind({ plugin })], enabled: plugin.enabled, stateLabel: plugin.enabled ? 'Enabled' : 'Disabled',
-    busy, expanded, mode, canWrite, toggleLabel: `${plugin.enabled ? 'Disable' : 'Enable'} ${name}`,
+    busy, expanded, mode, canWrite, ...rowPolicy({ plugin, controller, canWrite }), toggleLabel: `${plugin.enabled ? 'Disable' : 'Enable'} ${name}`,
     actionLabel: `${verb} ${name}`, actionText: verb,
     skills: plugin.skills, keywords: plugin.keywords, servers: plugin.mcpServerIds,
     hasSkills: plugin.skills.length > 0, hasKeywords: plugin.keywords.length > 0, hasServers: plugin.mcpServerIds.length > 0,
     toggle(_required: { checked: boolean }, _optional = {}) { activate(); },
     act(_required: Record<string, never>, _optional = {}) { activate(); },
     expand(_required: Record<string, never>, _optional = {}) { controller?.toggleExpanded({ pluginId: plugin.pluginId }); },
+    uninstall(_required: Record<string, never>, _optional = {}) { if (canWrite) void controller?.requestUninstall({ pluginId: plugin.pluginId }); },
     inspect(_required: Record<string, never>, _optional = {}) { controller?.inspect({ pluginId: plugin.pluginId }); },
     expandAttrs: { 'aria-label': `${expanded ? 'Collapse' : 'Expand'} ${name}`, 'aria-expanded': expanded, 'data-agent-handle': `${handle}-expand` },
     actionAttrs: { 'aria-label': `${verb} ${name}`, 'data-agent-handle': `${handle}-activation` },
     inspectAttrs: { 'data-agent-handle': `${handle}-inspect` },
     uninstallAttrs: { 'aria-describedby': uninstallNoteId },
-    inspectLabel: `Inspect ${name} package files`, uninstallLabel: `Uninstall ${name} — unavailable`,
+    inspectLabel: `Inspect ${name} package files`, uninstallLabel: `Uninstall ${name}${plugin.origin === 'operator-installed' ? '' : ' — unavailable'}`,
   };
+}
+
+function rowPolicy({ plugin, controller, canWrite }: { plugin: AgentPluginSummary; controller: AgentPluginsPageScope['controller']; canWrite: boolean }, _optional = {}) {
+  return {
+    bundledLabel: plugin.origin === 'bundled' ? m.bundled : null,
+    showUninstall: plugin.origin !== 'bundled',
+    canUninstall: canWrite && !!controller?.canUninstall?.({ pluginId: plugin.pluginId }),
+    activationBlocked: activationBlocked({ plugin }),
+    policyNotice: pluginPolicyNotice({ plugin }),
+  };
+}
+function pluginPolicyNotice({ plugin }: { plugin: AgentPluginSummary }, _optional = {}) {
+  if (plugin.providerPlugin) return m.managedByProvider.replace('{provider}', plugin.providerPlugin);
+  if (plugin.requiredBy?.length) return m.neededByPlugins.replace('{plugins}', plugin.requiredBy.join(', '));
+  if (plugin.hostOk === false) return m.incompatibleHost;
+  if (plugin.maturity === 'soon') return m.unavailablePlugin;
+  if (plugin.missingRequires?.length) return m.missingRequirements.replace('{capabilities}', plugin.missingRequires.join(', '));
+  return null;
+}
+
+function activationBlocked({ plugin }: { plugin: AgentPluginSummary }, _optional = {}) {
+  if (plugin.providerPlugin) return true;
+  if (plugin.enabled) return !!plugin.requiredBy?.length;
+  return plugin.hostOk === false || plugin.maturity === 'soon' || !!plugin.missingRequires?.length;
 }

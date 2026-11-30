@@ -1,6 +1,50 @@
 # Agent-plugins port — 2026-10-03
 
-## Active spec and decisions before implementation
+## J08 round 3 — current generic module management (2026-11-30)
+
+The generic module now navigates only Installed and Marketplace. Installed keeps all on/off
+packages; an old requested `downloaded` tab falls back to Installed. The legacy DownloadedTab
+component remains in source for existing direct embeddings, with its original Turn off behavior.
+This change does not redesign the separate `screens/plugins/AgentPlugins` surface.
+
+`AgentPluginSummary` projects optional origin, provider ownership, dependents, compatibility and
+maturity metadata. Unknown origin never permits deletion. Bundled rows have a labelled origin
+badge and no uninstall control. Provider-linked activation stays with the provider. Compatibility,
+Soon and missing-requirement guards block enabling; an incompatible enabled row can still turn off.
+Enabled dependents prevent disabling/removing their provider. These are presentation guards;
+the host must enforce current lifecycle policy at each write.
+
+Hosts may supply `AgentPluginsApiPort.lifecycle: AgentPluginsLifecyclePort`. The HTTP adapter
+accepts this service as a constructor input and forwards it; no uninstall route is invented.
+The service exposes `previewUninstall` and `uninstall`, scoped/authenticated by the host. Map host
+refusals to stable codes `AGENT_PLUGIN_CHANGED_SINCE_PREVIEW`, `AGENT_PLUGIN_REQUIRED`,
+`AGENT_PLUGIN_NOT_UNINSTALLABLE`, `AGENT_PLUGIN_NOT_FOUND` or `FORBIDDEN`. Unknown failures show
+safe named English copy; raw host messages never enter the UI. Read and activation-only hosts
+remain valid and expose no working uninstall action.
+
+Removal previews the exact plugin id, versions and nonempty unique SHA-256 archive digests. The
+kit confirmation names the package and shows those digests. Cancellation writes nothing. Memory
+and data are retained by default; the dialog's separate kit Switch opts into deletion, reset for
+each new preview. Confirmation sends that preview and the explicit `deleteMemory` boolean to the
+host, which must compare current digests and recheck origin, dependents, authorization and memory
+policy inside its lifecycle lock. The existing lifecycle permits uninstalling an enabled operator
+package, so this view does too. Site/provider plugins have a different shared-artifact policy.
+
+The existing read + activation-write grants gate client removal; the authenticated lifecycle port
+must independently enforce the host's removal/owner permissions. The pending target's activation,
+repeated confirmation and choice changes are blocked. Disposal aborts the signal and late replies
+are ignored. Accepted deletion splices the latest list, preserves other row writes and invalidates
+older reads. Inspection/expanded state for the removed target is cleared. Refusals retain rows and
+require a fresh preview. No filesystem, activation-file, trust or memory-deletion mechanism is
+copied into admin. New copy uses this generic module's existing English message catalog.
+
+Tests in `__tests__/uninstall.controller.test.ts` and
+`react/__tests__/agent-plugins-management.test.tsx` use the real controller, projection, memory
+activation adapter, kit and injected lifecycle fakes. They are authored only: this round ran no
+tests, installs, builds or typechecks. The historical validation below belongs to the original
+port and is not evidence for round 3. Cloud must verify compilation and behavior.
+
+## Original port spec and decisions (historical)
 
 Owner admin-port-batch1 brief version 1.0.0, SHA256
 75491ff8c01f3da8b680a791461028b0bc182fbcc5af597862d245553ae60469,

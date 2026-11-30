@@ -7,6 +7,7 @@ afterEach(cleanup);
 function rowView(overrides: Partial<AgentPluginRowView> = {}): AgentPluginRowView {
   return { id: 'ui-ux-design', name: 'UI UX Design', version: '1.0.0', description: 'Design interfaces', glyph: '◇', enabled: false, stateLabel: 'Disabled', busy: false, expanded: false, mode: 'installed', canWrite: true,
     toggleLabel: 'Enable UI UX Design', actionLabel: 'Enable UI UX Design', actionText: 'Enable', skills: [{ name: 'design', summary: 'A design skill' }], keywords: ['UI'], servers: ['design-api'], hasSkills: true, hasKeywords: true, hasServers: true,
+    bundledLabel: null, showUninstall: true, canUninstall: false, activationBlocked: false, policyNotice: null, uninstall: vi.fn(),
     toggle: vi.fn(), act: vi.fn(), expand: vi.fn(), inspect: vi.fn(),
     expandAttrs: { 'aria-label': 'Expand UI UX Design', 'aria-expanded': false, 'data-agent-handle': 'agent-plugin-ui-ux-design-expand' },
     actionAttrs: { 'aria-label': 'Enable UI UX Design', 'data-agent-handle': 'agent-plugin-ui-ux-design-activation' },

@@ -12,3 +12,23 @@ it('uses real workspace routes, encoded plugin ids, envelopes and activation-onl
   expect(calls).toEqual([{ path: '/api/admin/v1/workspaces/w/agent-plugins', method: 'GET', signal: abort.signal }, { path: '/api/admin/v1/workspaces/w/agent-plugins/a%2Fb%20%3F', method: 'PATCH', body: { enabled: false }, signal: abort.signal }, { path: '/api/admin/v1/workspaces/w/agent-plugins/a%2Fb%20%3F/files', method: 'GET', signal: abort.signal }]);
 });
 it('refuses pre-aborted reads/writes before transport and preserves failures', async () => { let calls = 0; const error = Object.assign(new Error('Forbidden'), { code: 'FORBIDDEN' }); const transport: AgentPluginsTransportPort = { async request() { calls++; throw error; } }; const api = createHttpAgentPluginsApi({ transport, workspacePath: '/workspace' }); const abort = new AbortController(); abort.abort(); await expect(api.list({}, { signal: abort.signal })).rejects.toThrow(abort.signal.reason.message); await expect(api.setEnabled({ pluginId: 'a', enabled: false }, { signal: abort.signal })).rejects.toThrow(abort.signal.reason.message); await expect(api.files({ pluginId: 'a' }, { signal: abort.signal })).rejects.toThrow(abort.signal.reason.message); expect(calls).toBe(0); await expect(api.list({})).rejects.toBe(error); expect(calls).toBe(1); });
+
+it('preserves the injected lifecycle service without inventing an HTTP uninstall endpoint', async () => {
+  let transportCalls = 0;
+  const calls: unknown[] = [];
+  const preview = { pluginId: row.pluginId, versions: [], archiveDigests: ['a'.repeat(64)] };
+  const lifecycle = {
+    previewUninstall: async (input: { pluginId: string }) => { calls.push(input); return preview; },
+    uninstall: async (input: { pluginId: string; confirmedPreview: typeof preview; deleteMemory: boolean }) => {
+      calls.push(input); return { pluginId: row.pluginId, removedDigests: preview.archiveDigests };
+    },
+  };
+  const transport: AgentPluginsTransportPort = { async request() { transportCalls++; throw new Error('Unexpected HTTP request'); } };
+  const api = createHttpAgentPluginsApi({ transport, workspacePath: '/workspace', lifecycle });
+  expect(await api.lifecycle!.previewUninstall({ pluginId: row.pluginId })).toEqual(preview);
+  const input = { pluginId: row.pluginId, confirmedPreview: preview, deleteMemory: false };
+  expect(await api.lifecycle!.uninstall(input)).toEqual({ pluginId: row.pluginId, removedDigests: preview.archiveDigests });
+  expect(calls).toEqual([{ pluginId: row.pluginId }, input]);
+  expect(transportCalls).toBe(0);
+  expect(createHttpAgentPluginsApi({ transport, workspacePath: '/workspace' }).lifecycle).toBeUndefined();
+});

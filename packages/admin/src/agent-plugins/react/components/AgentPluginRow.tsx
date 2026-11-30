@@ -6,15 +6,16 @@ export function AgentPluginRow({ row, useAgentPluginRowHook = useAgentPluginRow 
   const vm = useAgentPluginRowHook({ row });
   return <li data-jini-part="agent-plugins.row"><span aria-hidden>{vm.glyph}</span><h3>{vm.name} {vm.version && <small>{vm.version}</small>}</h3>
     {vm.description && <p>{vm.description}</p>}
-    <Badge>{vm.stateLabel}</Badge>
+    <Badge>{vm.stateLabel}</Badge>{vm.bundledLabel && <Badge>{vm.bundledLabel}</Badge>}
+    {vm.policyNotice && <p>{vm.policyNotice}</p>}
     <AgentPluginRowActivation vm={vm} />
     <Button attrs={vm.expandAttrs} onPress={vm.expand}>Details</Button><IconButton label={vm.inspectLabel} attrs={vm.inspectAttrs} onPress={vm.inspect}>Inspect</IconButton>
-    <IconButton label={vm.uninstallLabel} attrs={vm.uninstallAttrs} disabled>Uninstall</IconButton>
+    {vm.showUninstall && <IconButton label={vm.uninstallLabel} attrs={vm.uninstallAttrs} disabled={!vm.canUninstall || vm.busy} onPress={vm.uninstall}>Uninstall</IconButton>}
     <AgentPluginRowDetails vm={vm} />
   </li>;
 }
 function AgentPluginRowActivation({ vm }: { vm: RowViewModel }) {
-  const disabled = !vm.canWrite || vm.busy;
+  const disabled = !vm.canWrite || vm.busy || vm.activationBlocked;
   return vm.installed ? <Switch label={vm.toggleLabel} checked={vm.enabled} disabled={disabled} onCheckedChange={vm.toggle} /> : <Button attrs={vm.actionAttrs} disabled={disabled} pending={vm.busy} onPress={vm.act}>{vm.actionText}</Button>;
 }
 function AgentPluginRowDetails({ vm }: { vm: RowViewModel }) {

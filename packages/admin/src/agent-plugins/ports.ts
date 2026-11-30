@@ -1,7 +1,15 @@
 import { adminPort } from '@jini-ai/core/contracts/admin-module';
-import type { AgentPluginActivationInput, AgentPluginSummary, AgentPluginFiles, AgentPluginRequestOptions } from './models.js';
-/** Host owns lifecycle effects and authorization. Both list tabs read this same workspace scope. */
+import type { AgentPluginActivationInput, AgentPluginSummary, AgentPluginFiles, AgentPluginRequestOptions, AgentPluginUninstallPreview } from './models.js';
+/** Authenticated host lifecycle. Preview and uninstall must both recheck workspace ownership,
+ * bundled origin and enabled dependents. Uninstall compares the confirmed digests atomically;
+ * memory/data is retained unless deleteMemory is explicitly true. No endpoint is assumed here. */
+export interface AgentPluginsLifecyclePort {
+  previewUninstall(required: { readonly pluginId: string }, optional?: AgentPluginRequestOptions): Promise<AgentPluginUninstallPreview>;
+  uninstall(required: { readonly pluginId: string; readonly confirmedPreview: AgentPluginUninstallPreview; readonly deleteMemory: boolean }, optional?: AgentPluginRequestOptions): Promise<{ readonly pluginId: string; readonly removedDigests: readonly string[] }>;
+}
+/** Host owns effects and authorization. Installed and the legacy embedded list share one workspace scope. */
 export interface AgentPluginsApiPort {
+  readonly lifecycle?: AgentPluginsLifecyclePort;
   list(required: Record<string, never>, optional?: AgentPluginRequestOptions): Promise<readonly AgentPluginSummary[]>;
   setEnabled(required: AgentPluginActivationInput, optional?: AgentPluginRequestOptions): Promise<AgentPluginSummary>;
   files(required: { readonly pluginId: string }, optional?: AgentPluginRequestOptions): Promise<AgentPluginFiles>;

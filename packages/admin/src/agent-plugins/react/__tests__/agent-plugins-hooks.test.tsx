@@ -212,9 +212,9 @@ describe('useAgentPluginsPage', () => {
 
   it('switches tabs locally and tells the host when it listens', async () => {
     const plain = mount();
-    expect(plain.result.current.items.map(item => item.id)).toEqual(['installed', 'downloaded', 'marketplace']);
+    expect(plain.result.current.items.map(item => item.id)).toEqual(['installed', 'marketplace']);
     act(() => plain.result.current.onValueChange({ value: 'downloaded' }));
-    expect(plain.result.current.activeId).toBe('downloaded');
+    expect(plain.result.current.activeId).toBe('installed');
     cleanup();
     const onTabChange = vi.fn();
     const routed = mount({ requestedTab: 'marketplace', onTabChange });
