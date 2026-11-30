@@ -18,7 +18,7 @@
  * its own `ToolPolicy` gate) before calling this — this module only records that the run's chat UI
  * should reflect. It is not a second execution path and does not itself run anything.
  */
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { RunLifecycle } from './run-lifecycle.js';
 
 export interface RemoteToolUseRecord {

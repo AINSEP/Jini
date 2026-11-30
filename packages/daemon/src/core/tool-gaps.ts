@@ -1,4 +1,4 @@
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { ToolAttemptAuditSink, ToolAttemptEvent } from './tool-audit.js';
 
 /** Reserved audit marker; detail is a redacted ToolGapEntry, never tool output or file content. */

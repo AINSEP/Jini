@@ -7,7 +7,7 @@
  * audit trail before any registered handler runs.
  */
 import { type Principal, type RunRef, type SurfaceEmission } from '@jini-ai/core';
-import type { RunAgentPayload } from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 import type { RunLifecycle } from './run-lifecycle.js';
 import { projectToolResultEvent } from './tool-result-media.js';
 import type { DelegatedResultCorrelation } from './delegated-result-correlation.js';

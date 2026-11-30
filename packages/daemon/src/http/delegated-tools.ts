@@ -28,7 +28,7 @@ import type { DelegatedResultCorrelation } from '../delegated-result-correlation
  * `runCancelRoute`).
  */
 import { randomUUID } from 'node:crypto';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { batchOutcomeFor, ToolInputError, type Principal, type ToolRegistry } from '@jini-ai/core';
 import { createDelegatedToolBridge, type RunLifecycle, type ToolExecutionResult, type ToolExecutor } from '../index.js';
 import type { DaemonRouteHost } from './route-host.js';

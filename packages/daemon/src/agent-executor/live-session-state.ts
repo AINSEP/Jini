@@ -1,4 +1,4 @@
-import type { RunAgentPayload } from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 import { isRecord } from './values.js';
 import { omitKeys } from '../core/omit-keys.js';
 

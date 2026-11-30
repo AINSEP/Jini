@@ -308,7 +308,10 @@
       "./host-read-vocabulary": "universal",
       "./redaction": "universal",
       "./origin-validation": "universal",
-      "./tool-exposure": "universal"
+      "./tool-exposure": "universal",
+      "./contracts/run": "universal",
+      "./contracts/run-events": "universal",
+      "./contracts/api-errors": "universal"
     },
     "isolation": {
       "entries": {
@@ -1861,6 +1864,21 @@
       "types": "./dist/tool-exposure.d.ts",
       "import": "./dist/tool-exposure.js",
       "default": "./dist/tool-exposure.js"
+    },
+    "./contracts/run": {
+      "types": "./dist/contracts/run.d.ts",
+      "import": "./dist/contracts/run.js",
+      "default": "./dist/contracts/run.js"
+    },
+    "./contracts/run-events": {
+      "types": "./dist/contracts/run-events.d.ts",
+      "import": "./dist/contracts/run-events.js",
+      "default": "./dist/contracts/run-events.js"
+    },
+    "./contracts/api-errors": {
+      "types": "./dist/contracts/api-errors.d.ts",
+      "import": "./dist/contracts/api-errors.js",
+      "default": "./dist/contracts/api-errors.js"
     }
   },
   "files": [

@@ -1,4 +1,4 @@
-import type { RunAgentPayload } from '@jini-ai/protocol';
+import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { type DiscoveredModel } from '@jini-ai/core/contracts/agents';
 /** Status metadata comes from CLI/RPC frames, never generated text. Dedupe repeats and record

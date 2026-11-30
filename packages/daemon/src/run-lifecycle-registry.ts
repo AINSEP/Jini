@@ -1,4 +1,5 @@
-import type { RunCancelRequest, RunProtocolEvent, RunState, RunStatus } from '@jini-ai/protocol';
+import type { RunCancelRequest, RunState, RunStatus } from '@jini-ai/core/contracts/run';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { InactivityWatchdog } from './close-status.js';
 import type { EventLogEntry } from './event-log.js';
 import type { CreateRunLifecycleInput, RunLifecycle } from './run-lifecycle.js';

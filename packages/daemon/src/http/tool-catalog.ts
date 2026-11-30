@@ -19,7 +19,7 @@
  * (`packages/daemon/src/delegated-tool-bridge.ts`) — finding a tool id here grants nothing.
  */
 import type { AgentToolSideEffect } from '@jini-ai/core';
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { defineJsonRoute, err, ok, type JsonRoutePorts } from '@jini-ai/core/contracts/server';
 import { parseCatalogDescribeInput, parseCatalogSearchInput } from './catalog-route-input.js';
 import type { DaemonRouteHost } from './route-host.js';

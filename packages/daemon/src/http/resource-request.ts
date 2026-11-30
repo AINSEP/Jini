@@ -7,7 +7,7 @@
  * same "resolve the root, map a {@link WorkspaceRootDeniedError} to `NOT_FOUND`, rethrow anything
  * else" block; this file is that one copy. Not re-exported from the package barrel.
  */
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { err, ok, validationError, type Result } from '@jini-ai/core/contracts/server';
 import { resolveWorkspaceRoot, WorkspaceRootDeniedError, type WorkspaceRootResolver } from './workspace-root.js';
 

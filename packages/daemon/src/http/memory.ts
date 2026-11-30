@@ -47,7 +47,7 @@
  *   route-level scoping choice. A host needing those toggles today has to
  *   layer its own config storage alongside `NoteStore.writeConfig`.
  */
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import {
   createSseStream,
   defineJsonRoute,

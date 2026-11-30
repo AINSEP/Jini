@@ -1,5 +1,5 @@
 import type { ToolDescriptor, ToolRegistry } from '@jini-ai/core';
-import type { ApiError } from '@jini-ai/protocol';
+import type { ApiError } from '@jini-ai/core/contracts/api-errors';
 import { toolFamilySentence, unknownToolSentence } from '@jini-ai/core/tool-call-text';
 import { toolCandidates } from './tool-candidates.js';
 import { selectedFamilyMember, visibleToolFamily, type ToolFamily, type ToolFamilyPort } from './tool-family.js';

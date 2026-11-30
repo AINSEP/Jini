@@ -3,7 +3,7 @@
 The Jini wire contract: run, event, journal, registry, and error types shared by every other
 package in the engine. Everything here is a plain TypeScript type/interface or a small `zod`
 schema — there is no runtime behavior beyond a handful of pure helper functions
-(`createApiError`, `isTerminalRunState`). It depends on `zod` and the dependency-free `@jini-ai/core` kernel for shared JSON types,
+(`createApiError`, `isTerminalRunState`). It depends on `zod` and the dependency-free `@jini-ai/core` kernel for shared run, event, and error contracts,
 so every consumer — an HTTP route, a CLI renderer, an MCP tool, a
 browser UI — can agree on the same `RunEvent`/`RunStatus`/`ApiError` shapes without pulling in
 Node-only or product-specific code.
@@ -15,6 +15,12 @@ npm install @jini-ai/protocol
 ```
 
 No peer dependencies. `zod` and `@jini-ai/core` are regular dependencies, installed automatically.
+
+The run lifecycle, run-event vocabulary and API error helpers are owned by
+`@jini-ai/core/contracts/run`, `@jini-ai/core/contracts/run-events` and
+`@jini-ai/core/contracts/api-errors`. Protocol re-exports every existing name with the same
+signatures and values. Runtimes that need only these contracts can import core directly without
+loading the registry validators. Journal, event-log and registry contracts remain in protocol.
 
 ## What you get
 

@@ -1,3 +1,8 @@
+## Unreleased
+
+- Re-export the shared run, run-event and API error contracts and helpers from core.
+  All published names and wire shapes are retained. Core is now a regular dependency.
+
 ## 0.7.2
 
 ## 0.7.1

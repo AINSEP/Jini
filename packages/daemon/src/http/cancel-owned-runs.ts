@@ -21,7 +21,7 @@
  * `contextRef` and filters non-terminal runs client-side via
  * `isTerminalRunState` instead.
  */
-import { isTerminalRunState, type RunCancelRequest, type RunState } from '@jini-ai/protocol';
+import { isTerminalRunState, type RunCancelRequest, type RunState } from '@jini-ai/core/contracts/run';
 
 /**
  * The slice of `RunLifecycle` this helper needs. Kept structural (rather than

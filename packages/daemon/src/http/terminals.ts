@@ -35,7 +35,7 @@ import type {
 import type { TerminalSseSink } from '@jini-ai/core/contracts/runtime';
 import { TERMINAL_CREATE_TOOL_ID } from '../index.js';
 import type { ToolExecutionResult, ToolExecutor } from '../index.js';
-import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
+import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/core/contracts/api-errors';
 import {
   createSseStream,
   defineJsonRoute,

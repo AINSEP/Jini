@@ -1,12 +1,13 @@
-import { RUN_PROTOCOL_VERSION, isTerminalRunState } from '@jini-ai/protocol';
-import type { RunProtocolEvent } from '@jini-ai/protocol';
+import { RUN_PROTOCOL_VERSION } from '@jini-ai/core/contracts/run-events';
+import { isTerminalRunState } from '@jini-ai/core/contracts/run';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
 import type { EventLog, EventLogEntry } from './event-log.js';
 import type { DriverEmittableInput, RunLifecycle, StreamOptions, StreamSubscribeResult } from './run-lifecycle.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 
 /**
  * Bridges `@jini-ai/daemon`'s own `EventLogEntry` (`{id, event, data, recordedAt}`) to
- * `@jini-ai/protocol`'s canonical `RunEvent` envelope. `EventLogEntry` carries no `runId` of its
+ * `@jini-ai/core/contracts/run-events`' canonical `RunEvent` envelope. `EventLogEntry` carries no `runId` of its
  * own (the log is already scoped by the `runId` parameter every `EventLog` method takes), so
  * this is the one place that stamps it onto the outgoing envelope.
  */

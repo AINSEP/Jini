@@ -22,7 +22,8 @@
  * would also present, and this route grants direct run-event-injection, a materially different
  * capability from what the general API token was designed to gate.
  */
-import { createApiError, createApiErrorResponse, isTerminalRunState } from '@jini-ai/protocol';
+import { createApiError, createApiErrorResponse } from '@jini-ai/core/contracts/api-errors';
+import { isTerminalRunState } from '@jini-ai/core/contracts/run';
 import type { RemoteToolEventRecorder, RunLifecycle } from '../index.js';
 import { timingSafeTokenMatch } from '@jini-ai/core';
 import { bearerTokenFromHeader, defineJsonRoute, err, jsonResponse, ok, statusForError, validationError, type ReportRouteInternalError, type Result, type RouteInputContext, type ServerMiddleware } from '@jini-ai/core/contracts/server';

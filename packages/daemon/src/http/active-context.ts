@@ -19,7 +19,7 @@
  * `daemon-status.ts`/`host-tools.ts`: real collaborators supplied by the
  * caller rather than read from a global store).
  */
-import { createApiError } from '@jini-ai/protocol';
+import { createApiError } from '@jini-ai/core/contracts/api-errors';
 import { defineJsonRoute, err, ok, type Result } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';

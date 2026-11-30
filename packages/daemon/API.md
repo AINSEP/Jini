@@ -1,5 +1,9 @@
 # Daemon API
 
+Shared run states, run events and API errors come from `@jini-ai/core/contracts/run`,
+`@jini-ai/core/contracts/run-events` and `@jini-ai/core/contracts/api-errors`.
+Existing consumers may continue importing those names from `@jini-ai/protocol`.
+
 Session-store test repairs keep the public API unchanged: packed-consumer helpers are package-local, and raw SQLite connections use their driver's zero-argument `close()`.
 
 Runtime parser feeds and event sinks use their current object arguments (`feed({ chunk })`, `send({ event, payload })`), and stdout sanitizers receive `{ fullText }`. Optional fields are omitted when absent, preserving explicit `null` session values. Run streams supply `onEvent`; tool handlers receive `emitSurface` in their optional argument object.

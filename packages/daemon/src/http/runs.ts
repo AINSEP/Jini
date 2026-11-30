@@ -4,7 +4,9 @@
  * to attach its chosen driver after the lifecycle has durably recorded start.
  */
 import { randomUUID } from 'node:crypto';
-import { createApiError, createApiErrorResponse, type ApiError, type RunProtocolEvent, type RunStatus } from '@jini-ai/protocol';
+import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/core/contracts/api-errors';
+import type { RunProtocolEvent } from '@jini-ai/core/contracts/run-events';
+import type { RunStatus } from '@jini-ai/core/contracts/run';
 import type { RunLifecycle, StartRunInput, Unsubscribe, UserMessageDelivery } from '../index.js';
 import {
   createSseStream,

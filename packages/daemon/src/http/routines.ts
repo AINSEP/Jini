@@ -78,7 +78,7 @@ import {
   type RoutineUpdateInput,
 } from '../index.js';
 import { ToolInputError } from '@jini-ai/core';
-import { createApiError, type ApiError } from '@jini-ai/protocol';
+import { createApiError, type ApiError } from '@jini-ai/core/contracts/api-errors';
 import { ClientFacingError, defineJsonRoute, validationError, err, ok, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';

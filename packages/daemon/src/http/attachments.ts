@@ -102,7 +102,7 @@
 import { open, rm, type FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { basename, extname, resolve } from 'node:path';
-import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
+import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/core/contracts/api-errors';
 import { jsonResponse, readJsonBody, readQuery, statusForError } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
 import { AttachmentRejectedError, type AttachmentRejectionReason, type StoredAttachment } from './attachment-types.js';

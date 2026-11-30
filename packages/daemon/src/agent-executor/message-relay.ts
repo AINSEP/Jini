@@ -1,5 +1,5 @@
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import type { RunAgentPayload, RelayedUserMessage, MessageRelayVia } from '@jini-ai/protocol';
+import type { RunAgentPayload, RelayedUserMessage, MessageRelayVia } from '@jini-ai/core/contracts/run-events';
 
 export interface RunMessageRelay {
   enqueue(input: { id: string; text: string; hasAttachments: boolean }): 'delivered' | 'not-running';
