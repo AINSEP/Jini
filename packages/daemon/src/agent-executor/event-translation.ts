@@ -213,7 +213,7 @@ export function translateAgentRuntimeEvent({ rawEvent }: { readonly rawEvent: un
   if (!isRecord(event) || typeof event.value.type !== 'string') {
     return { kind: 'ignored' };
   }
-  const translator = EVENT_TYPE_TRANSLATORS[event.value.type];
+  const translator = Object.hasOwn(EVENT_TYPE_TRANSLATORS, event.value.type) ? EVENT_TYPE_TRANSLATORS[event.value.type] : undefined;
   return translator ? translator(event.value) : { kind: 'ignored' };
 }
 

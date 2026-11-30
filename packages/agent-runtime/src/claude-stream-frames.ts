@@ -81,7 +81,7 @@ const TASK_STATUS_ALIASES: Readonly<Record<string, RuntimeTask['status']>> = {
 
 export function normalizeTaskStatus({ value }: { value: unknown }, _optional: Record<string, never> = {}): RuntimeTask['status'] {
   if (typeof value !== 'string') return 'pending';
-  return TASK_STATUS_ALIASES[value] ?? 'pending';
+  return Object.hasOwn(TASK_STATUS_ALIASES, value) ? TASK_STATUS_ALIASES[value]! : 'pending';
 }
 
 function nextGeneratedRuntimeTaskId(counter: RuntimeTaskIdCounter): string {

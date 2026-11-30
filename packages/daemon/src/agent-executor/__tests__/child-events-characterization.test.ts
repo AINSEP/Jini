@@ -8,6 +8,7 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import type { ToolExecutionResult } from '../../tool-executor-types.js';
 import { createFakeChild, createDef, stopResult, flush } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
+import type { AgentStreamSink } from '../../ports/agent-runtime.js';
 
 function deferred<T = void>() {
   let resolve!: (value: T) => void;
@@ -34,6 +35,51 @@ async function fixture(overrides: Partial<Parameters<typeof wireChildLifecycle>[
   };
   return { ctx, child, lifecycle, runId: run.id, events };
 }
+
+const structuredFormats = ['claude-stream-json', 'qoder-stream-json', 'json-event-stream'] as const;
+const stdoutPolicies = ['live', 'line', 'until-close'] as const;
+const malformedCases = structuredFormats.flatMap(streamFormat => stdoutPolicies.map(buffering => ({ streamFormat, buffering })));
+
+it.each(malformedCases)('contains malformed $streamFormat stdout with $buffering buffering', async ({ streamFormat, buffering }) => {
+  const parser = ({ onEvent }: { onEvent: AgentStreamSink }) => ({
+    feed: ({ chunk }: { chunk: string }) => {
+      if (chunk.includes('bad')) throw new Error('parser exception with private-token');
+      onEvent({ type: 'text_delta', delta: chunk });
+    }, flush: () => {},
+  });
+  const streams = { ...agentRuntimeFixture().streams, claude: parser, qoder: parser, jsonEvents: parser };
+  const stdoutPolicy = buffering === 'live' ? undefined : { buffering, sanitize: ({ fullText }: { fullText: string }) => fullText };
+  const rig = await fixture({ streams, streamFormat, def: createDef({ streamFormat, stdoutPolicy }) });
+  wireChildLifecycle(rig.ctx);
+  expect(() => rig.child.stdout.emit('data', 'bad\n')).not.toThrow();
+  if (buffering !== 'until-close') rig.child.stdout.emit('data', 'kept\n');
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('failed');
+  expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload.message)).toEqual([
+    `Agent output could not be parsed (${streamFormat}); an output chunk was discarded.`,
+    'R8a Agent ended with an error.',
+  ]);
+  expect(JSON.stringify(rig.events.filter(event => event.kind === 'error'))).not.toContain('private-token');
+  if (buffering !== 'until-close') expect(rig.events).toContainEqual(expect.objectContaining({
+    kind: 'agent', payload: { type: 'text_delta', delta: 'kept\n' },
+  }));
+  expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'failed' } });
+});
+
+it.each(structuredFormats)('contains a %s parser failure while flushing at child close', async streamFormat => {
+  const parser = () => ({ feed: () => {}, flush: () => { throw new Error('flush exception with private-token'); } });
+  const streams = { ...agentRuntimeFixture().streams, claude: parser, qoder: parser, jsonEvents: parser };
+  const rig = await fixture({ streams, streamFormat, def: createDef({ streamFormat }) });
+  wireChildLifecycle(rig.ctx);
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('failed');
+  expect(rig.events.filter(event => event.kind === 'error').map(event => event.payload.message)).toEqual([
+    `Agent output could not be parsed (${streamFormat}); the final output tail was discarded.`,
+    'R8a Agent ended with an error.',
+  ]);
+  expect(JSON.stringify(rig.events)).not.toContain('private-token');
+  expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'failed' } });
+});
 
 // Mutation: snapshot cancelRequested when close fires instead of reading the live state after drain.
 it('child: cancel during close drain cancels the run and pairs unresolved tools', async () => {

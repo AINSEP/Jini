@@ -6,6 +6,11 @@ import { Icon, ICON_RENDERERS, type IconName } from '../../components/Icon.js';
 import { ICON_NAMES } from '../../../icon-name.js';
 
 describe('Icon', () => {
+  it.each(['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'])('renders nothing for inherited name %s', name => {
+    const { container } = render(<Icon name={name as IconName} />);
+    expect(container.innerHTML).toBe('');
+  });
+
   it('renders an svg with the requested size for a known name', () => {
     const { container } = render(<Icon name="check" size={20} />);
     const svg = container.querySelector('svg');

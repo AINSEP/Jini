@@ -6,6 +6,15 @@ function ctx(overrides: Partial<PiRpcContext> = {}): PiRpcContext {
 }
 
 describe('mapPiRpcEvent', () => {
+  it.each(['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'])('ignores inherited event type %s and accepts the next event', type => {
+    const send = vi.fn();
+    const context = ctx();
+    expect(mapPiRpcEvent({ raw: { type }, send, ctx: context })).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(mapPiRpcEvent({ raw: { type: 'agent_start' }, send, ctx: context })).toBeNull();
+    expect(send.mock.calls).toEqual([[{ event: 'agent', payload: { type: 'status', label: 'working' } }]]);
+  });
+
   it('agent_start emits a working status and returns null', () => {
     const send = vi.fn();
     expect(mapPiRpcEvent({ raw: { type: 'agent_start' }, send: send, ctx: ctx() })).toBeNull();

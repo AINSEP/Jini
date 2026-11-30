@@ -58,7 +58,8 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
   input: ReturnType<typeof createChildInput>; modelReceipt: ReturnType<typeof createModelReceiptTracker>;
 }, _options = {}): StreamHandler | null {
   const { runId, def, streamFormat, lifecycle } = ctx;
-  return streamFormat === 'plain' ? null : createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { onEvent: rawEvent => {
+  if (streamFormat === 'plain') return null;
+  const parser = createStreamHandlerForDef({ def, streamFormat, streams: ctx.streams, strategies: ctx.strategies }, { onEvent: rawEvent => {
     if (bridge.bridgeUnavailable) return;
     const translation = translateAgentRuntimeEvent({ rawEvent: rawEvent });
     if (translation.kind === 'agent') {
@@ -87,6 +88,27 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
       input.handleTurnEnd(translation.stopReason);
     }
   } });
+  return containParserErrors({ parser, ctx, enqueueEmit });
+}
+
+/** Guard both feed and flush: buffered/line stdout and child-close tails use the same parser.
+ * Never echo the exception or wire payload; a malformed subprocess frame can carry credentials. */
+function containParserErrors({ parser, ctx, enqueueEmit }: {
+  parser: StreamHandler; ctx: WireChildLifecycleContext;
+  enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
+}, _options = {}): StreamHandler {
+  function consume({ action, discarded }: { action: () => void; discarded: string }): void {
+    try {
+      action();
+    } catch {
+      const message = `Agent output could not be parsed (${ctx.streamFormat}); ${discarded} was discarded.`;
+      enqueueEmit(() => ctx.lifecycle.emit({ runId: ctx.runId, input: { event: 'error', data: { message } } }));
+    }
+  }
+  return {
+    feed: args => consume({ action: () => parser.feed(args), discarded: 'an output chunk' }),
+    flush: () => consume({ action: () => parser.flush(), discarded: 'the final output tail' }),
+  };
 }
 
 /** Verify against an already-saved call in this run; unverified metadata preserves all output. */

@@ -250,6 +250,6 @@ export function mapPiRpcEvent({ raw, send, ctx }: { raw: JsonRecord; send: SendA
   if (message?.role === 'assistant' && typeof message.model === 'string' && typeof message.provider === 'string') {
     send({ event: 'agent', payload: { type: 'status', label: 'model', model: `${message.provider}/${message.model}` } });
   }
-  const handler = typeof raw.type === 'string' ? PI_RPC_EVENT_HANDLERS[raw.type] : undefined;
+  const handler = typeof raw.type === 'string' && Object.hasOwn(PI_RPC_EVENT_HANDLERS, raw.type) ? PI_RPC_EVENT_HANDLERS[raw.type] : undefined;
   return handler ? handler(raw, send, ctx) : null;
 }

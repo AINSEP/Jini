@@ -1352,6 +1352,15 @@ describe('toolInputPath', () => {
 });
 
 describe('normalizeTaskStatus', () => {
+  it.each(['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'])('treats inherited status %s as pending in a task snapshot', value => {
+    const tasks = new Map<string, RuntimeTask>();
+    applyTaskCreate({ input: { subject: 'A task', status: value }, tasks, counter: { next: 1 } });
+    expect([...tasks.values()].map(task => task.status)).toEqual(['pending']);
+    applyTaskUpdate({ input: { taskId: '1', status: value }, tasks });
+    expect([...tasks.values()].map(task => task.status)).toEqual(['pending']);
+    expect(normalizeTaskStatus({ value })).toBe('pending');
+  });
+
   it('passes through the four canonical statuses unchanged', () => {
     expect(normalizeTaskStatus({ value: 'completed' })).toBe('completed');
     expect(normalizeTaskStatus({ value: 'in_progress' })).toBe('in_progress');
