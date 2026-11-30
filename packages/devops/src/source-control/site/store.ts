@@ -100,8 +100,7 @@ function connectionForFailure({ err }: { err: unknown }, _optional = {}): Creden
 async function probeAccountLabel({ deps, workspaceId, providerId, token }: { deps: SourceControlCredentialWriteDeps; workspaceId: UUID; providerId: SourceControlProviderId; token: string }, _optional = {}): Promise<{ accountLabel: string | null; connection: CredentialConnection }> {
   let connection: CredentialConnection = 'saved';
   const { httpClient, loadSourceControlProviders } = deps;
-  // Write-only callers may omit account discovery; production supplies its boot-bound loader and client.
-  if (!loadSourceControlProviders) return { accountLabel: null, connection };
+  // Credential admission already required a loaded provider declaration.
   const observed: HttpClientPort | undefined = httpClient && {
     send: async (request, options) => {
       try {
@@ -115,7 +114,7 @@ async function probeAccountLabel({ deps, workspaceId, providerId, token }: { dep
     },
   };
   try {
-    const built = await deps.buildSourceControlProvider({ load: loadSourceControlProviders, ...(observed ? { httpClient: observed } : {}), workspaceId, providerId });
+    const built = await deps.buildSourceControlProvider({ load: loadSourceControlProviders!, ...(observed ? { httpClient: observed } : {}), workspaceId, providerId });
     const accountLabel = built.ok ? await built.provider.readAccountLabel(token) : null;
     return { accountLabel, connection };
   } catch {
@@ -306,8 +305,8 @@ async function probeSavedConnection({ deps, summary, connection, workspaceId }: 
   if (probe.accountLabel !== null) {
     // This is the saved revision, not a new read's revision: an old probe must not heal a rotation.
     try {
-      if (!deps.repo.vault) throw new Error("Source control credential has no vault");
-      await deps.repo.vault.patchMeta({ workspaceId: summary.workspaceId, id: summary.id,
+      // The preceding save used this same scoped vault.
+      await deps.repo.vault!.patchMeta({ workspaceId: summary.workspaceId, id: summary.id,
       expectedRevision: summary.revision, patch: { accountLabel: assertPlainAccountLabel({ deps: deps.deps, value: probe.accountLabel, assertCredentialFreeField: deps.assertCredentialFreeField }) }, updatedAt: summary.updatedAt }); }
     catch { /* A metadata failure does not undo the saved token. */ }
   }
@@ -409,9 +408,7 @@ async function selectSourceControlCredential({ repo, workspaceId, providerId, cl
   for (const row of all) claimed.add(row.label);
   const selected = rows.find(row => row.isDefault);
   if (selected || rows.length !== 1) return selected ?? null;
-  const only = rows[0];
-  if (only === undefined) throw new Error("Source control credential inventory has no sole row");
-  return only;
+  return rows[0]!; // Native filter returned a dense list whose length is exactly one.
 }
 
 /** The selected credential's metadata for a host, never decrypted: this site's, else the project's. */

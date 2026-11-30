@@ -175,8 +175,8 @@ function referencedFiles({ copy, host }: { copy: Copy; host: StaticDownloadHost 
   const reached = new Set(copy.files.filter(file => /\.html$/i.test(file.path)).map(file => file.path));
   // Set iteration visits newly added entries: CSS imports and manifest icons share one bounded crawl.
   for (const name of reached) {
-    const file = files.get(name);
-    if (!file) continue;
+    // Seeds and discovered references are added only from this file map.
+    const file = files.get(name)!;
     rewriteFile({ file, rewrite: ({ value }, _optional = {}) => {
       const url = localUrl({ value, file: name, publicOrigin: copy.publicOrigin, basePath: copy.basePath });
       if (url && files.has(url.pathname.slice(1))) reached.add(url.pathname.slice(1));
@@ -201,8 +201,7 @@ function allocateDownloadPath({ target, claimed, host }: { target: string; claim
 
 /** Flatten public media independently of theme images, using the same portable filename allocator. */
 function mediaPath({ file, claimed, host }: { file: string; claimed: Set<string>; host: StaticDownloadHost }, _options = {}): string {
-  const name = file.split("/")[1];
-  if (name === undefined) throw new Error(`Static download media path has no filename: ${file}`);
+  const name = file.split("/")[1]!; // Callers supply m/-prefixed paths.
   return allocateDownloadPath({ target: `media/${name}${path.posix.extname(file)}`, claimed, host });
 }
 

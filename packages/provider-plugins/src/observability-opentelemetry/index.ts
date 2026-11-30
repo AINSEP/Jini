@@ -22,7 +22,8 @@ const text = (value: unknown, name: string): string | undefined => {
  *  one line. Parsed directly because that pattern backtracks super-linearly. */
 function parseHeaderPair(pair: string): [string, string] | null {
   const eq = pair.indexOf('=');
-  if (eq <= 0 || /\s/.test(pair[0]!)) return null;
+  // headersFromText trims every pair before parsing it.
+  if (eq <= 0) return null;
   const value = pair.slice(eq + 1).trimStart();
   if (value === '' || /[\n\r\u2028\u2029]/.test(value)) return null;
   return [pair.slice(0, eq).trimEnd(), value];

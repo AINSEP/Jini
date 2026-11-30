@@ -142,11 +142,10 @@ async function asideAndCommit(S: Pass, rec: RetirementRecord, recheck: () => Pro
   return true;
 }
 
-async function precheck(S: Pass, rec: RetirementRecord): Promise<Verdict | null> {
-  if (rec.basis !== 'erased') return { to: 'invalidated', reason: 'owner-interrupted' };
+async function precheck(S: Pass, rec: ErasedRetirementCandidate): Promise<Verdict | null> {
   if (rec.profile !== S.ledger.profile || rec.sessionRoot !== S.root) return { to: 'invalidated', reason: 'profile-mismatch' };
   if (S.others.length > 0) return { to: 'pending', reason: 'other-instance' };
-  if (S.claimed.has(rec.partition)) return { to: 'pending', reason: S.held.has(rec.partition) ? 'held' : 'tracked' };
+  // classifyOne already settles claimed partitions before calling retireOne.
   return absenceVerdict(await absentForSure(S.fs, rec));
 }
 
@@ -155,8 +154,9 @@ async function recheckRetired(S: Pass, rec: ErasedRetirementCandidate): Promise<
 }
 
 async function retireOne(S: Pass, rec: RetirementRecord): Promise<void> {
+  if (rec.basis !== 'erased') { settle(S, rec, { to: 'invalidated', reason: 'owner-interrupted' }); return; }
   const verdict = await precheck(S, rec);
-  if (verdict || rec.basis !== 'erased') { settle(S, rec, verdict ?? { to: 'invalidated', reason: 'owner-interrupted' }); return; }
+  if (verdict) { settle(S, rec, verdict); return; }
   await S.ctx.setTarget({ target: rec.partition });
   // Dekker read: the target is on disk before claims are re-read, and an acquirer publishes its intent
   // before it reads the target, so at least one side sees the other.

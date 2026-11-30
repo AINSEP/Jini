@@ -117,7 +117,7 @@ export function describeRequestFailure(
   if (override) return { ...override[1] };
   const nounKey = tokens.slice().reverse().find(token => Object.hasOwn(vocabulary.nouns, token));
   const noun = nounKey === undefined ? undefined : vocabulary.nouns[nounKey];
-  const actionToken = tokens[tokens.length - 1] ?? '';
+  const actionToken = tokens[tokens.length - 1]!;
   const action = Object.hasOwn(REQUEST_ACTIONS, actionToken) ? REQUEST_ACTIONS[actionToken] : undefined;
   return requestFailureDescription({ method: method?.toUpperCase(), noun, action });
 }

@@ -136,8 +136,9 @@ async function revokeSessions(deps: OwnerMfaDeps, scope: MfaScope) {
 /** Same-owner confirmation activates once and invalidates pending logins and older sessions. */
 export async function confirmOwnerEnrollment(required: Required<MfaScope & { pendingToken: string; code: string }>, _options: Options = {}): Promise<void> {
   await useProof(required, 'enroll', async (proof, step) => {
-    if (proof.principalId !== required.input.principalId || !proof.sealedSecret) throw refused();
-    await required.deps.store.saveFactor({ workspaceId: proof.workspaceId, principalId: proof.principalId, sealedSecret: proof.sealedSecret, lastStep: step });
+    // Enrollment has no factor fallback; useProof already required this proof's sealed secret.
+    if (proof.principalId !== required.input.principalId) throw refused();
+    await required.deps.store.saveFactor({ workspaceId: proof.workspaceId, principalId: proof.principalId, sealedSecret: proof.sealedSecret!, lastStep: step });
     await required.deps.store.clearPending(proof);
     await revokeSessions(required.deps, proof);
   });

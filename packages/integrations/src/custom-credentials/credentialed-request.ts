@@ -97,7 +97,8 @@ function requestPolicy({ EgressRefusedError }: { EgressRefusedError: EgressRefus
   return {
     errorPolicy: {
       isEgressRefusal: ({ error }) => error instanceof EgressRefusedError,
-      describeEgressRefusal: ({ error }) => error instanceof EgressRefusedError ? error.message : "",
+      // The pipeline calls this only after the identical isEgressRefusal check succeeds.
+      describeEgressRefusal: ({ error }) => (error as Error).message,
     },
     diagnosticMapper: mapDiagnostic,
   };

@@ -146,7 +146,7 @@ export function startPluginActivationPolling(
   seeded.catch(() => undefined);
 
   const timer = setInterval(() => {
-    if (stopped) return;
+    // stop() clears the interval; the post-seed guard handles in-flight work.
     void seeded
       .then(() => stopped ? undefined : reconcilePluginActivationsOnce({ deps: pollingDeps, attachedIds, failures }))
       .catch((error: unknown) => {

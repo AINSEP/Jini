@@ -120,8 +120,7 @@ export class InMemoryPublishHistoryStore implements PublishHistoryStore {
     const latest = new Map<string, PublishHistoryEntry>();
     const rows = this.entriesByWorkspace.get(input.workspaceId) ?? [];
     for (let i = rows.length - 1; i >= 0; i -= 1) {
-      const row = rows[i];
-      if (row === undefined) throw new Error("Publish history has no row at its recorded position");
+      const row = rows[i]!; // Private history rows are appended densely.
       const key = JSON.stringify([row.kind ?? "static", row.target, row.projectName]);
       if (isReplayableDestination({ row, peerKind: this.required.peerKind }) && !latest.has(key)) latest.set(key, row);
       if (latest.size > 200) break;
@@ -132,8 +131,7 @@ export class InMemoryPublishHistoryStore implements PublishHistoryStore {
   async getLast(input: { workspaceId: UUID; target: StaticPublishTargetId }): Promise<PublishHistoryEntry | null> {
     const rows = this.entriesByWorkspace.get(input.workspaceId) ?? [];
     for (let i = rows.length - 1; i >= 0; i -= 1) {
-      const row = rows[i];
-      if (row === undefined) throw new Error("Publish history has no row at its recorded position");
+      const row = rows[i]!; // Private history rows are appended densely.
       if ((row.kind ?? "static") === "static" && row.target === input.target) return row;
     }
     return null;

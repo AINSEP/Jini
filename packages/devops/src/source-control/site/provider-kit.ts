@@ -38,7 +38,7 @@ export function createSourceControlProviderKit(
   const send = (url: string, init: RequestInit) => (optional.fetchFn ?? fetch)(url, init);
   const httpClient = optional.httpClient ?? NO_HTTP_CLIENT;
   const kit = createKit({ httpClient: { send: ({ request }) => httpClient.send(request) },
-    fetch: ({ url }, options = {}) => (host.observeFetch ? host.observeFetch({ fetch: send as typeof fetch }) : send)(url, options.init ?? {}),
+    fetch: ({ url }, options) => (host.observeFetch ? host.observeFetch({ fetch: send as typeof fetch }) : send)(url, options!.init!),
     describeTransportError: ({ error }) => host.describeTransportError({ error }),
   }, { fetchRedirectPolicy: "caller" });
   return {

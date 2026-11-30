@@ -176,9 +176,10 @@ export function renderMediaRawHtml({ html, media, renderMedia }: RawMediaRequire
       node.value = result.value;
       return result.found;
     }
-    if (!('tagName' in node)) return false;
-    if (!bindMediaSource({ node, resolve, report })) return false;
-    for (const attr of node.attrs) {
+    // sanitizePageHtml retained only text and elements; text returned above.
+    const element = node as Element;
+    if (!bindMediaSource({ node: element, resolve, report })) return false;
+    for (const attr of element.attrs) {
       const result = replaceMediaTokens({ value: attr.value, resolve });
       attr.value = result.value;
       if (!result.found) return false;

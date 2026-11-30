@@ -14,7 +14,7 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 
 type SpanOutcome = OperationTrackingOutcome | RequestTrackingOutcome | AgentRunTrackingOutcome;
 type SpanOptions = OperationSpanOptions | RequestSpanOptions | AgentSpanOptions;
-type Lifecycle = Partial<TrackerScope> & { end(outcome: SpanOutcome): void };
+type Lifecycle = TrackerScope & { end(outcome: SpanOutcome): void };
 
 /** Fixed diagnostic, once per facade; provider errors can contain credentials and are never logged.
  * @complexity O(1) time/space. */
@@ -90,7 +90,7 @@ export function createTracker(required: TrackerProviders, optional: TrackerOptio
       const lifecycle = startSpan({ observability, name, options });
       let outcome: SpanOutcome | undefined;
       const handle: TrackerSpan<SpanOutcome> = { setOutcome: (value) => { outcome ??= value; } };
-      const run = <R>(fn: () => R): R => lifecycle.run ? lifecycle.run(fn) : fn();
+      const run = <R>(fn: () => R): R => lifecycle.run(fn);
       try {
         return await run(() => work(handle));
       } catch (failure) {
@@ -104,7 +104,7 @@ export function createTracker(required: TrackerProviders, optional: TrackerOptio
     } }, { reuseCurrent: true });
   }
   return {
-    activeTraceIds: (_required = {}, _optional = {}) => observability.activeTraceIds?.(),
+    activeTraceIds: (_required = {}, _optional = {}) => observability.activeTraceIds!(),
     capture(input, options = {}) {
       try {
         return Promise.resolve(required.productAnalytics?.capture({ ...input, ...options })).catch(failed);

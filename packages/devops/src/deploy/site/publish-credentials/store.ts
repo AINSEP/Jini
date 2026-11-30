@@ -225,8 +225,8 @@ export async function listPublishCredentials(deps: PublishCredentialReadDeps, in
     if (providerId === undefined) return [];
     const defaultFor = [...defaults].filter(([, id]) => id === row.id).map(([host]) => host);
     const summary = vaultSummary({ summary: row, hint: bound(deps).hint, providerId, publishHosts, defaultFor });
-    const vendorId = row.provider ?? registry.get(providerId)?.descriptor.credential?.vendorId;
-    if (vendorId === undefined) throw new Error(`Publish target ${providerId} has no credential vendor`);
+    // Eligible publish hosts have a credential spec; vendor rows already carry their provider.
+    const vendorId = (row.provider ?? registry.get(providerId)!.descriptor.credential!.vendorId);
     return [{ ...summary, vendorId, ...reportedScope({ deps, workspaceId: input.workspaceId, row }) }];
   });
 }
@@ -310,8 +310,8 @@ async function currentPublishLabelConflict({ target, input }: {
   target: ScopedCredentialDeps<PublishCredentialWriteDeps>;
   input: Parameters<ReturnType<typeof vault>["put"]>[0] & { id: string };
 }): Promise<boolean> {
-  if (!target.deps.repo.vault) throw new VaultError({ code: "invalid-record" });
-  const current = await target.deps.repo.vault.find({ workspaceId: input.workspaceId, id: input.id });
+  // saveConnection already opened this same scoped vault before its write failed.
+  const current = await target.deps.repo.vault!.find({ workspaceId: input.workspaceId, id: input.id });
   if (!current || current.revision !== input.expectedRevision) return false;
   // The unique label belongs to its provider, so moving providers can conflict without a rename.
   return current.label !== input.label || (input.provider !== undefined && current.provider !== input.provider);

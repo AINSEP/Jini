@@ -16,11 +16,6 @@ function eventForCapture({ event, mode }: { event: AiTraceEvent; mode: AiContent
     case 'model_turn': return { ...event, input: text(event.input), output: text(event.output), reasoning: text(event.reasoning), errorContent: text(event.errorContent), error: event.error === null ? null : 'model_error' };
     case 'tool_call': return { ...event, input: text(event.input), output: text(event.output) };
     case 'run_finished': return { ...event, error: event.error === null ? null : { ...event.error, message: 'run_error', content: text(event.error.content) } };
-    default: {
-      // Unreachable: every AiTraceEvent kind has a case above, and a new kind fails typecheck here.
-      const unhandled: never = event;
-      throw new TypeError(`Unknown AI trace event kind: ${String((unhandled as { kind?: unknown }).kind)}`);
-    }
   }
 }
 
@@ -95,7 +90,7 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
   let queue: AiTraceEvent[] = [];
   let dropped = 0;
   function deliver(event: AiTraceEvent): void {
-    try { target?.record(event); } catch (error) { reportError({ error, onError: onSinkError }); }
+    try { target!.record(event); } catch (error) { reportError({ error, onError: onSinkError }); }
   }
   // Invoke load synchronously for existing hosts, but contain a synchronous throw as well as rejection.
   const loading = settleSync(load);
@@ -127,11 +122,11 @@ export function createLazyAiTraceSink({ load }: { load: () => Promise<AiTraceSin
     },
     flush: async () => {
       await ready;
-      try { await target?.flush?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
+      try { await target!.flush?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
     },
     shutdown: async () => {
       await ready;
-      try { await target?.shutdown?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
+      try { await target!.shutdown?.(); } catch (error) { reportError({ error, onError: onSinkError }); }
     },
   };
 }

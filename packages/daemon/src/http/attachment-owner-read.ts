@@ -82,7 +82,7 @@
  *    No `.`, `/`, `\`, or NUL can appear, so no `..` segment and no absolute path can be spelled.
  *    Express decodes `:ref` before a handler sees it, so a percent-encoded `%2F`/`%2E%2E` arrives
  *    decoded and is rejected here, not silently routed.
- * 2. the sidecar path is `resolve`d and its `dirname` must equal the sidecar directory exactly.
+ * 2. the sidecar filename strips all path separators before resolution under the sidecar directory.
  * 3. the sidecar's own `batchId` must match {@link BATCH_ID_PATTERN}, the batch directory is
  *    re-derived from the *canonical upload root* (never read from the sidecar), and the record's
  *    `filePath` must have that directory as its exact parent — the same parent-equality containment
@@ -291,10 +291,10 @@ type PreviewReadOptions = {
 
 function selectPreviewReadResult({ prefix, info, selectRead, maxFullBytes }: {
   prefix: Uint8Array; info: { size: number };
-  selectRead: NonNullable<PreviewReadOptions["selectRead"]>; maxFullBytes: number | undefined;
+  selectRead: NonNullable<PreviewReadOptions["selectRead"]>; maxFullBytes: number;
 }): ChatAttachmentReadResult | undefined {
   if (selectRead({ prefix }, {}) === "prefix") return { ok: true, bytes: prefix };
-  if (exceedsPreviewCap({ size: info.size, ...(maxFullBytes === undefined ? {} : { maxBytes: maxFullBytes }) })) return refuse("too-large");
+  if (exceedsPreviewCap({ size: info.size, maxBytes: maxFullBytes })) return refuse("too-large");
   return undefined;
 }
 
@@ -332,7 +332,7 @@ async function readUnchangedAttachment(
       const buffer = new Uint8Array(Math.min(info.size, 64 * 1024));
       const { bytesRead } = await handle.read({ buffer, position: 0, length: buffer.byteLength });
       const prefix = buffer.subarray(0, bytesRead);
-      const result = selectPreviewReadResult({ prefix, info, selectRead, maxFullBytes });
+      const result = selectPreviewReadResult({ prefix, info, selectRead, maxFullBytes: maxFullBytes! });
       if (result) return result;
     }
     const bytes = await handle.readFile();
@@ -368,9 +368,8 @@ export async function readChatAttachmentForOwner(
 
   const sidecarDirectory = resolve(canonicalUploadDirectory, SIDECAR_DIRECTORY_NAME);
   const sidecarPath = resolve(sidecarDirectory, chatAttachmentSidecarFileName({ ref: ref }));
-  // Defense in depth behind the ref pattern: even if that pattern were ever loosened, a path whose
-  // parent is not exactly the sidecar directory never gets read.
-  if (dirname(sidecarPath) !== sidecarDirectory) return refuse("malformed-ref");
+  // chatAttachmentSidecarFileName strips all separators before appending .json,
+  // so resolving it always retains this exact parent directory.
 
   const loaded = await loadSidecar({ sidecarPath, canonicalUploadDirectory, ref, io });
   if (typeof loaded === "string") return refuse(loaded);

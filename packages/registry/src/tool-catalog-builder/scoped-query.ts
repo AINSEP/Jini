@@ -113,7 +113,8 @@ function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }): ToolC
   if (inputSchema === null) return null;
   const { signature: _shared, ...rest } = hit;
   const signature = inputSignature({ inputSchema });
-  return signature === undefined ? rest : { ...rest, signature };
+  // Projection installs a properties object and a nonempty discriminator enum.
+  return { ...rest, signature: signature! };
 }
 
 /**
@@ -125,11 +126,16 @@ function offerHit({ hit, view }: { hit: ToolCatalogHit; view: ViewArgs }): ToolC
 function searchVisible({ query, limit, view }: { query: string; limit: number; view: ViewArgs }): ToolCatalogHit[] {
   if (limit === 0) return [];
   const offers = new Map<string, ToolCatalogHit | null>();
-  for (let window = limit; ; window *= 2) {
+  let window = limit;
+  let visible: ToolCatalogHit[];
+  let exhausted: boolean;
+  do {
     const hits = view.catalog.search({ query }, { limit: window });
-    const visible = visibleHits({ hits, offers, view });
-    if (visible.length >= limit || hits.length < window) return visible.slice(0, limit);
-  }
+    visible = visibleHits({ hits, offers, view });
+    exhausted = hits.length < window;
+    window *= 2;
+  } while (visible.length < limit && !exhausted);
+  return visible.slice(0, limit);
 }
 
 /** One fetch window's visible hits, in rank order, reusing offers already computed for this search. */
@@ -160,8 +166,8 @@ function scopeKey({ scope, cache }: { scope: ToolCatalogScope; cache: ScopedTool
 
 function scopedView({ view, cache }: { view: ViewArgs; cache: ScopedToolCatalogCache | undefined }): ScopedToolCatalogView {
   const keyFor = scopeKey({ scope: view.scope, cache });
-  const read = (key: string | undefined) => (key === undefined ? undefined : cache?.get({ key }));
-  const write = (key: string | undefined, value: ScopedToolCatalogResult) => { if (key !== undefined) cache?.set({ key, value }); };
+  const read = (key: string | undefined) => (key === undefined ? undefined : cache!.get({ key }));
+  const write = (key: string | undefined, value: ScopedToolCatalogResult) => { if (key !== undefined) cache!.set({ key, value }); };
   return {
     search({ query }, { limit = 10 } = {}) {
       if (!Number.isSafeInteger(limit) || limit < 0) throw new RangeError('catalog limit must be a nonnegative integer');

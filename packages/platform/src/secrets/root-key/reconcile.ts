@@ -94,10 +94,6 @@ async function settle(required: {
       // false "mismatch".
       return reconcileStamp({ ports, action: "mint", fingerprint: fingerprintRootKeyHex({ hex: written }), mayRestamp: async () => !(await siteHasKeyData()) });
     }
-    default: {
-      const unhandled: never = decision;
-      throw new TypeError(`Unknown site key decision: ${String(unhandled)}`);
-    }
   }
 }
 

@@ -631,3 +631,36 @@ test('ensureReady respects the demand cooldown after a failed launch and starts 
   assert.equal(supervisor.getState(), 'stopped');
   supervisor.shutdown();
 });
+
+test('shutdown during readiness publication rejects the waiter and cancels its poll once', async () => {
+  let probes = 0;
+  let sawPoll!: () => void;
+  const pollScheduled = new Promise<void>(resolve => { sawPoll = resolve; });
+  const tasks = new Set<() => void>();
+  const cancellations = new Map<() => void, number>();
+  let poll: (() => void) | undefined;
+  const supervisor = createDaemonSupervisor({
+    now: () => 0, policy: createRespawnPolicy({ now: () => 0 }),
+    scheduler: { schedule: ({ run, delayMs }) => {
+      tasks.add(run);
+      if (delayMs === 250) { poll = run; sawPoll(); }
+      return () => { tasks.delete(run); cancellations.set(run, (cancellations.get(run) ?? 0) + 1); };
+    } },
+    spawnDaemonProcess: () => ({ pid: 71, on() {}, kill: () => true }),
+    terminateProcess: () => {}, classifyExit: () => ({ isPortConflict: false, reason: 'fixture exit' }),
+    failureReporter: { clear: () => { if (probes === 2) supervisor.shutdown(); }, record() {} },
+    logger: { emit() {} }, readiness: { isReady: async () => ++probes === 2 },
+  });
+  const pending = supervisor.ensureReady({});
+  const refused = assert.rejects(pending, { message: 'shutting down' });
+  await pollScheduled;
+  const scheduled = poll!;
+  assert.equal(tasks.has(scheduled), true);
+  tasks.delete(scheduled); // The scheduler removes a due task before delivering it.
+  scheduled();
+  await refused;
+  assert.equal(probes, 2);
+  assert.equal(cancellations.get(scheduled), 1);
+  assert.equal(tasks.size, 0);
+  assert.equal(supervisor.getState(), 'shutting-down');
+});

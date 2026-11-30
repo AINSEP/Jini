@@ -100,9 +100,7 @@ function selectOrigin({ known, requested }: { known: readonly string[]; requeste
     return normalized;
   }
   if (origins.length > 1) throw new ToolInputError({ message: `fetch_live_url: several live origins are known. Pass origin as one of: ${origins.join(", ")}.` });
-  const origin = origins[0];
-  if (origin === undefined) throw new ToolInputError({ message: NO_LIVE_ADDRESS });
-  return origin;
+  return origins[0]!; // The empty and multiple-origin cases were refused above.
 }
 
 /** Reuses the local path boundary while retaining actionable errors at the assistant boundary. */

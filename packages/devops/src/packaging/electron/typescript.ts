@@ -9,10 +9,10 @@ type Binding = 'require' | 'creator' | 'other';
 /** Parser, tree and lexical bindings shared by one `runtimeImportReferences` scan. */
 type Scan = { c: typeof ts; tree: ts.SourceFile; scopes: Map<ts.Node, Map<string, Binding>> };
 
-function scopeOf({ c, tree }: Scan, node: ts.Node): ts.Node {
+function scopeOf({ c }: Scan, node: ts.Node): ts.Node {
   let parent = node.parent;
   while (parent && !c.isBlock(parent) && !c.isFunctionLike(parent) && !c.isSourceFile(parent)) parent = parent.parent;
-  return parent ?? tree;
+  return parent!; // Every scanned descendant reaches its SourceFile ancestor.
 }
 function lookup(scan: Scan, node: ts.Identifier): Binding | undefined {
   let scope: ts.Node | undefined = scopeOf(scan, node);

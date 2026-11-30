@@ -63,7 +63,7 @@ function buildCopyOrderGraph(allExportNames: readonly string[], edges: readonly 
     }
     if (!targets.has(edge.fromExportName)) {
       targets.add(edge.fromExportName);
-      inDegree.set(edge.fromExportName, (inDegree.get(edge.fromExportName) ?? 0) + 1);
+      inDegree.set(edge.fromExportName, inDegree.get(edge.fromExportName)! + 1);
     }
   }
   return { dependents, inDegree };
@@ -112,7 +112,7 @@ export function topologicalTableCopyOrder(
     const next = ready.shift()!; // Nonempty and sorted; shifting keeps output deterministic.
     order.push(next);
     for (const dependent of dependents.get(next) ?? []) {
-      const updated = (remaining.get(dependent) ?? 0) - 1;
+      const updated = remaining.get(dependent)! - 1;
       remaining.set(dependent, updated);
       if (updated === 0) insertIntoReadyQueue({ ready, name: dependent });
     }

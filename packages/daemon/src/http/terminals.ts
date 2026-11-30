@@ -96,11 +96,6 @@ function toolResultToApiResult(deps: TerminalsHttpDeps, result: ToolExecutionRes
       // The injected host reporter owns the incident and the caller-safe request ID.
       return err({ error: deps.reportInternalError<Omit<TerminalsInternalErrorContext, 'correlationId'>>({ report: { source: 'terminal-create', error: result.status === 'failed' ? result.error : result.status }, logSource: 'terminal-create', message }) });
     }
-    default: {
-      // Unreachable: every tool result status has a case above, and a new one fails typecheck here.
-      const unhandled: never = result.status;
-      throw new TypeError(`Unhandled tool result status: ${String(unhandled)}`);
-    }
   }
 }
 
@@ -295,7 +290,7 @@ function terminalStreamRoute({ deps, host }: { readonly deps: TerminalsHttpDeps;
     route: {
       method: 'GET', path: TERMINAL_STREAM_ROUTE_PATH,
       // The route table never matches an empty `:id` segment, so `params.id` is always a non-empty string here.
-      handler: ({ request, params }) => sameOriginRefusal({ request, origin: host.context }) ?? openTerminalStream({ request, id: params.id ?? '', deps, host }),
+      handler: ({ request, params }) => sameOriginRefusal({ request, origin: host.context }) ?? openTerminalStream({ request, id: params.id!, deps, host }),
     },
     gates: [{ name: 'same-origin' }],
   });

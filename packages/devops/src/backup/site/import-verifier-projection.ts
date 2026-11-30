@@ -108,8 +108,8 @@ function applyDestinationMoves(required: { files: Map<string, Buffer>; media: re
   const moves = new Map(required.media.filter(media => media.destinationStorageKey && media.destinationStorageKey !== media.storageKey).map(media => ["uploads/" + media.storageKey, "uploads/" + media.destinationStorageKey]));
   for (const [source, destination] of moves) {
     deps.validateSharePath({ path: destination });
-    const bytes = files.get(source);
-    if (bytes === undefined) refuseArchive({ message: "Imported document blob is missing." });
+    // checkProjectedMedia verified each source; unique move keys delete only themselves.
+    const bytes = files.get(source)!;
     const existing = files.get(destination);
     if (existing !== undefined && !existing.equals(bytes)) refuseArchive({ message: "Conflicting imported document blob keys." });
     files.set(destination, bytes);

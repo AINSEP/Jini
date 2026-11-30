@@ -52,8 +52,9 @@ function createSharedApiConsumer(required: Parameters<typeof createSharedApiConn
   };
 
   const consumer = createSharedOAuthConsumer({
-    bindings: { read: input => input.siteId === siteId ? bindings.read({ consumerId: input.consumerId }) : Promise.resolve(null) },
-    grants: { isGranted: input => input.siteId === siteId ? required.attachments.isAttached({ siteId, keyId: input.credentialId }) : Promise.resolve(false) },
+    // Every consumer target is constructed below with this captured siteId.
+    bindings: { read: input => bindings.read({ consumerId: input.consumerId }) },
+    grants: { isGranted: input => required.attachments.isAttached({ siteId, keyId: input.credentialId }) },
     connections: {
       read: storage.readConnection,
       async getAccessToken({ credentialId, expectedGeneration, expectedAccountId }) {

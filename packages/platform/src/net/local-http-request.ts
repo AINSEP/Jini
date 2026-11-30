@@ -31,7 +31,7 @@ export function requestLoopbackHttp({ url, method, headers = {}, body }: {
         chunks.push(chunk);
       });
       res.once('error', reject);
-      res.once('end', () => resolve({ status: res.statusCode ?? 502, body: Buffer.concat(chunks), contentType: res.headers['content-type'] }));
+      res.once('end', () => resolve({ status: res.statusCode!, body: Buffer.concat(chunks), contentType: res.headers['content-type'] }));
     });
     req.once('error', reject);
     req.end(body);

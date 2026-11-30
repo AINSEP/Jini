@@ -93,7 +93,7 @@ function labelValueExtents(text: string): (start: number) => LabelValue {
   const closers = new Map([['"', unescapedQuoteFinder(text, /"/)], ["'", unescapedQuoteFinder(text, /'/)]]);
   return (start) => {
     const whitespace = runEnd(start);
-    const closer = closers.get(text[start] ?? '');
+    const closer = closers.get(text[start]!);
     if (!closer) return { end: whitespace, closingQuote: -1, quoted: false };
     const closing = closer(start + 1);
     const line = lineEnd(start);

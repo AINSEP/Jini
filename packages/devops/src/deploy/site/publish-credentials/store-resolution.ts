@@ -43,18 +43,16 @@ async function resolveFromInventory({ deps, input, registry, rows }: {
   if (!candidate || !providerId) return null;
   const provider = providerContract({ registry, providerId });
   if (!provider || !selectPublishCredential({ deps, registry, credentials: rows, provider, id: input.id })) return null;
-  return resolveSelectedPublishCredential({ deps, input, registry, rows, candidate, providerId, provider });
+  return resolveSelectedPublishCredential({ deps, input, registry, rows, candidate, providerId, provider, spec: registry.get(providerId)!.descriptor.credential! });
 }
 
-async function resolveSelectedPublishCredential({ deps, input, registry, rows, candidate, providerId, provider }: {
+async function resolveSelectedPublishCredential({ deps, input, registry, rows, candidate, providerId, provider, spec }: {
   deps: PublishCredentialResolveDeps; input: { workspaceId: UUID; id: UUID; providerId?: PublishProviderId };
   registry: DeployTargetRegistry; rows: VaultSummary[]; candidate: VaultSummary; providerId: PublishProviderId;
-  provider: NonNullable<ReturnType<typeof providerContract>>;
+  provider: NonNullable<ReturnType<typeof providerContract>>; spec: DeployTargetCredentialSpec;
 }): ReturnType<typeof resolveForPublish> {
   const resolved = await openPublishVaultRecord({ deps, input, candidate });
   if (!resolved || !selectPublishCredential({ deps, registry, credentials: [resolved.summary], provider, id: input.id })) return null;
-  const spec = registry.get(providerId)?.descriptor.credential;
-  if (!spec) return null;
   const connection = publishConnectionFromPayload({ deps, providerId, spec,
     summary: resolved.summary, payload: resolved.payload });
   return { providerId, vendorId: provider.vendorId, label: resolved.summary.label, revision: resolved.summary.revision,

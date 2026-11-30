@@ -70,12 +70,11 @@ export async function prepareShareContent<TSources extends { siteDir: string }, 
   const files = extensions.files;
   const notices = preparationNotices({ projected, collected, savedKeys });
   notices.push(...(extensions.notices ?? []));
-  const ledger: ShareLedger = { notices, sizes: [...files.map(file => ({ path: file.path, bytes: file.bytes })), { path: "content.db", bytes: projected.bytes.length }], buffered: [] };
+  const database = { path: "content.db", bytes: projected.bytes.length };
+  const ledger: ShareLedger = { notices, sizes: [...files.map(file => ({ path: file.path, bytes: file.bytes })), database], buffered: [] };
   deps.checkShareLimits({ files: ledger.sizes });
   const copies = await deps.bufferArchiveMedia({ sources: requireArchiveMediaSources(projected), blobStore: required.blobStore, imageTransformer: required.imageTransformer, ledger }, optional);
   const bytes = await required.rewriteMedia({ bytes: projected.bytes, copies }, optional);
-  const database = ledger.sizes.find(file => file.path === "content.db");
-  if (database === undefined) throw new Error("Share size ledger has no content database");
   database.bytes = bytes.length;
   deps.checkShareLimits({ files: ledger.sizes });
   if (savedKeys) deps.steps.addBuffered({ ledger, file: { path: SAVED_KEYS_PATH, content: savedKeys.encryptedKeys } });

@@ -133,7 +133,7 @@ export function useByokPane({ config, onConfigChange, presets, selectedPreset, c
     // A deliberate pick of a preset's OWN default endpoint is the operator choosing that endpoint.
     // A carried Custom draft or a restored saved non-default URL is not; it stays unapproved unless
     // that exact pair and URL were already approved.
-    if (!preset.custom && next.baseUrl.trim() === (preset.baseUrl ?? '').trim()) {
+    if (!preset.custom && next.baseUrl.trim() === preset.baseUrl.trim()) {
       commitBaseUrl({ endpoint: { providerId: next.providerId, protocol: next.protocol, baseUrl: next.baseUrl } });
     }
     onConfigChange({ ...config, byok: next });

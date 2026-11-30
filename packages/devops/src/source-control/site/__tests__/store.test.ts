@@ -1,6 +1,6 @@
 import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
 import { credentialScopes, credentialCreateTarget } from "@jini-ai/integrations/vendor-credentials/project-scope";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { VaultError } from "@jini-ai/core/contracts/vault";
 import type { CanonicalSourceControlKeys } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { HttpRequest } from "@jini-ai/core/primitives";
@@ -11,6 +11,8 @@ import { CredentialSetVaultAdapter, toSourceControlCredentialRecord } from "@jin
 import { createSourceControlCredential, updateSourceControlCredential, describeCredential, deleteSourceControlCredential, findDefaultSourceControlCredential, isUniqueLabelViolation, listSourceControlCredentials,
   resolveDefaultForSourceControl, SourceControlCredentialDuplicateLabelError, SourceControlCredentialSecretStoreUnconfiguredError,
   type SourceControlCredentialWriteDeps } from "../store.js";
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 function fixture(id = "credential") {
   const vault = new InMemoryVaultRepo({});
@@ -458,4 +460,26 @@ it("a metadata-only repo refuses writes while leaving its existing credential re
   await expect(attempted).rejects.toMatchObject({ code: "invalid-record" });
   expect((await listSourceControlCredentials(deps, { workspaceId: "w" })).map(row => ({ id: row.id, label: row.label })))
     .toEqual([{ id: "credential", label: "First key" }]);
+});
+
+it("a secret cleared after metadata selection is refused without opening or borrowing another credential", async () => {
+  const f = fixture();
+  await createSourceControlCredential({ deps: f.deps, input: { workspaceId: "w", label: "Selected", connection: { providerId: "git", token: "original-token" } } });
+  await createSourceControlCredential({ deps: { ...f.deps, idGen: { newId: () => "backup" } }, input: { workspaceId: "w", label: "Backup", isDefault: false, connection: { providerId: "git", token: "backup-token" } } });
+  const list = f.deps.repo.listByProvider.bind(f.deps.repo);
+  vi.spyOn(f.deps.repo, "listByProvider").mockImplementationOnce(async input => {
+    const selected = await list(input);
+    const row = await f.vault.find({ workspaceId: "w", id: "credential" });
+    if (!row) throw new Error("fixture lost its selected credential");
+    await f.vault.put({ record: { ...row, revision: row.revision + 1, sealed: null, last4: null, tokenLength: null }, expectedRevision: row.revision });
+    return selected;
+  });
+  const open = vi.spyOn(f.deps.sealer, "open");
+  const pending = resolveDefaultForSourceControl(f.deps, { workspaceId: "w", providerId: "git" });
+  await expect(pending).rejects.toBeInstanceOf(SourceControlCredentialSecretStoreUnconfiguredError);
+  await expect(pending).rejects.toThrow(CREDENTIAL_MESSAGES.storage);
+  expect(open).not.toHaveBeenCalled();
+  expect(await f.vault.find({ workspaceId: "w", id: "backup" })).toMatchObject({ label: "Backup", revision: 1, sealed: { ciphertext: '{"providerId":"git","token":"backup-token"}' } });
+  expect(await f.vault.find({ workspaceId: "w", id: "credential" })).toMatchObject({ label: "Selected", provider: "git", revision: 2, sealed: null, last4: null, tokenLength: null });
+  await expect(resolveDefaultForSourceControl(f.deps, { workspaceId: "w", providerId: "git" })).rejects.toThrow(CREDENTIAL_MESSAGES.storage);
 });

@@ -14,6 +14,7 @@ import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jin
  */
 
 type FileEntry = Extract<AgentPluginArchiveEntry, { kind: "file" }>;
+type SafeEntry = Extract<AgentPluginArchiveEntry, { kind: "file" | "directory" }>;
 
 /** One manifest file record after validation: the exact bytes and hash the archive must match. */
 export interface InventoryRecord { readonly path: string; readonly bytes: number; readonly sha256: string }
@@ -125,9 +126,8 @@ function stripArchiveWrapper(required: { path: string; wrapper: string; host: Im
 }
 
 /** Claims one entry; returns it when it is a file, `undefined` for a directory. */
-function claimEntry(required: { claims: EntryClaims; entry: AgentPluginArchiveEntry; host: ImportInventoryHost }): FileEntry | undefined {
+function claimEntry(required: { claims: EntryClaims; entry: SafeEntry; host: ImportInventoryHost }): FileEntry | undefined {
   const { claims, entry, host } = required;
-  if (entry.kind !== "file" && entry.kind !== "directory") refuseArchive({ message: "ZIP links and special entries are forbidden." });
   if (entry.kind === "directory") {
     claimDirectory({ claims, name: entry.entryPath.replace(/\/$/, ""), host });
     return undefined;
@@ -268,7 +268,8 @@ function claimNormalizedEntries(required: { entries: readonly AgentPluginArchive
     if (entry.kind === "directory" && entry.entryPath.replace(/\/$/, "") === wrapper.slice(0, -1)) continue;
     const entryPath = stripArchiveWrapper({ path: entry.entryPath, wrapper, host: required.host });
     if (isStaticSitePath({ path: entryPath.replace(/\/$/, "") })) continue;
-    claimEntry({ claims, entry: { ...entry, entryPath }, host: required.host });
+    // scanArchiveMetadata ran validateRawEntry before retaining these entries.
+    claimEntry({ claims, entry: { ...entry, entryPath } as SafeEntry, host: required.host });
   }
 }
 

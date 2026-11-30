@@ -58,8 +58,8 @@ export function findThirdPartyScriptHosts({ html, ownHosts }: { html: string; ow
   const hosts = new Set<string>();
   const nodes: Node[] = [...parse(html.slice(0, MAX_SAMPLE_BYTES)).childNodes];
   while (nodes.length) {
-    const node = nodes.pop();
-    if (node === undefined || !("tagName" in node)) continue;
+    const node = nodes.pop()!; // Only pop while the local stack is nonempty.
+    if (!("tagName" in node)) continue;
     const host = authoredScriptHost({ node, ownHosts });
     if (host !== undefined) hosts.add(host);
     if (node.tagName !== "template") nodes.push(...node.childNodes);

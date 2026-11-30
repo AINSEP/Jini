@@ -351,7 +351,6 @@ function fencedCompletion<Event extends EventEnvelope>(input: {
       if (plan.nextStatus === 'failed') return { status: 'failed' };
       return { status: 'pending', nextAttemptAt: addMs(nowIso({ clock: input.args.clock }), plan.delayMs) };
     }
-    default: return input.kind satisfies never;
   }
 }
 

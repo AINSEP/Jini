@@ -15,6 +15,8 @@ import { domainPublishRows } from "@jini-ai/devops/deploy/site/static-publish/do
 import type { PublishHistoryStore } from "./publish-history.js";
 
 interface DomainPublishDetails extends StaticPublishInspection {
+  readonly inspection: NonNullable<StaticPublishInspection["inspection"]> & { domains: NonNullable<NonNullable<StaticPublishInspection["inspection"]>["domains"]> };
+  readonly credentialBinding: string;
   readonly workspaceId: string;
   readonly actorId: string;
   readonly config: StaticPublishConfig;
@@ -46,7 +48,7 @@ export function domainPublishTool(required: {
       return { hooks, planned, details };
     },
     describe: ({ prepared: { details } }, _options = {}) => {
-      if (!details.inspection) throw new Error('Domain publish plan has no inspection');
+      // Only the complete inspection admitted by computePlan reaches approval.
       return {
         toolId: 'deployment_execute_static_publish', errorCode: 'DOMAIN_PUBLISH', title: 'Publish and change these domain bindings?',
         details: domainPublishRows({ inspection: details.inspection, projectName, target: config.target }),
@@ -96,15 +98,15 @@ function makeHooks(required: {
       const inspected = await inspectStaticPublish({ deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) },
         input: { workspaceId: deps.workspaceId, config, projectName, ...(required.credentialId ? { credentialId: required.credentialId } : {}) } });
       if (inspected.inspection?.domains?.inventoryStatus !== 'complete') throw new ToolInputError({ message: `DOMAIN_INVENTORY_UNKNOWN: ${inspected.inspection?.domains?.message ?? 'Complete authenticated domain inspection is required. Preview again.'}` });
-      const details = { ...inspected, workspaceId: deps.workspaceId, actorId, config, projectName };
+      // inspectStaticPublish binds credentials whenever it returns an inspection.
+      const details: DomainPublishDetails = { ...inspected, inspection: { ...inspected.inspection, domains: inspected.inspection.domains },
+        credentialBinding: inspected.credentialBinding!, workspaceId: deps.workspaceId, actorId, config, projectName };
       return { details, planHash: inspectionPlanHash({ details, deps }) };
     },
     executeMutation: async ({ details }) => {
       signal.throwIfAborted();
       if (getPublishRunSnapshot(deps.staticPublishPorts).status === 'running') throw new ToolInputError({ message: 'ALREADY_RUNNING: A publish is running. Wait for it to finish, then preview again.' });
-      const domainPlan = details.inspection?.domains;
-      if (!domainPlan) throw new Error('Domain publish plan has no domain inspection');
-      if (!details.credentialBinding) throw new Error('Domain publish plan has no credential binding');
+      const domainPlan = details.inspection.domains;
       return startPublishRun({ deps: { ...deps.staticPublishPorts, credentialSource, loadDeployTargets: deps.loadDeployTargets, ...optionalPublishPorts({ deps }) }, input: {
         requestId: required.requestId, productEvent: { userId: actorId, source: "assistant" }, workspaceId: deps.workspaceId, publishOutputRootDir: deps.publishOutputRootDir, idGen: deps.idGen, exportSiteBound: deps.exportSiteBound,
         config, projectName, ...(details.credentialId ? { credentialId: details.credentialId } : {}),
@@ -123,7 +125,6 @@ function makeHooks(required: {
  * response ordering alone must not invalidate a human's consent at the shared gateway. */
 function inspectionPlanHash({ details, deps }: { deps: StaticPublishToolDeps; details: DomainPublishDetails }, _options = {}): string {
   const inspected = details.inspection;
-  if (!inspected?.domains) throw new Error('Domain publish plan has no domain inspection');
   return deps.planHashOf({ details: { ...details, inspection: { resourceName: inspected.resourceName, targetId: inspected.targetId,
     hostingChanges: inspected.hostingChanges, domainFingerprint: inspected.domains.fingerprint } } });
 }

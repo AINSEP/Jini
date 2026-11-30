@@ -124,8 +124,7 @@ function compareTb01(a: readonly [string, Attachment], b: readonly [string, Atta
 
 /** The four JSON-primitive field types BR-06's declared-field vocabulary supports. The switch is
  * exhaustive over `HookRegistryFieldDecl["type"]`, and `validateManifest` (`VALID_FIELD_TYPES`)
- * refuses any other declared type before a plugin can attach, so the `default` arm is unreachable;
- * it returns false so a type outside the union still fails closed. */
+ * refuses any other declared type before a plugin can attach. */
 function matchesDeclaredType(value: unknown, type: HookRegistryFieldDecl["type"]): boolean {
   switch (type) {
     case "integer":
@@ -136,8 +135,6 @@ function matchesDeclaredType(value: unknown, type: HookRegistryFieldDecl["type"]
       return typeof value === "string";
     case "boolean":
       return typeof value === "boolean";
-    default:
-      return false;
   }
 }
 

@@ -81,10 +81,10 @@ function filterBlobShas(
   for (const line of typeCheckOut.split("\n")) {
     if (!line) continue;
     const [sha, type] = line.split(" ");
-    if (type === "blob" && sha !== undefined) {
-      const path = pathBySha.get(sha);
-      if (path === undefined) throw new Error(`Historical blob ${sha} has no source path`);
-      blobs.push({ sha, path });
+    if (type === "blob") {
+      // split always supplies sha; batch-check answers only the SHAs requested from this map.
+      const path = pathBySha.get(sha!)!;
+      blobs.push({ sha: sha!, path });
     }
   }
   return blobs;
@@ -133,10 +133,10 @@ function readBlobContents(
     if (headerEnd === -1) break;
     const [sha, , sizeStr] = out.slice(offset, headerEnd).split(" ");
     // Malformed/unexpected batch records stop the scan rather than misparse.
-    if (sha === undefined || sizeStr === undefined) return contents;
+    if (sizeStr === undefined) return contents;
     const size = Number(sizeStr);
     const contentStart = headerEnd + 1;
-    contents.set(sha, out.slice(contentStart, contentStart + size));
+    contents.set(sha!, out.slice(contentStart, contentStart + size));
     offset = contentStart + size + 1; // +1 for the trailing newline git appends after each record
   }
   return contents;

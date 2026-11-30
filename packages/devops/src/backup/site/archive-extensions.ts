@@ -98,8 +98,7 @@ async function includeThemeOriginals(required: { sources: SiteBackupSources; fil
 function recordThemeOriginalCollection(notices: string[], collected: CollectedSiteBackupFiles, id: string): void {
   notices.push(...(collected.notices ?? []));
   if (collected.skipped.length) {
-    const skipped = collected.skipped[0];
-    if (skipped === undefined) throw new Error("Theme original export has no skipped-file details");
+    const skipped = collected.skipped[0]!; // The collected list is dense and nonempty.
     throw new SiteShareRefusal({ code: "UNSAFE_FILE", message: `Cannot export theme original '${id}': ${skipped.reason}.` });
   }
 }

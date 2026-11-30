@@ -120,7 +120,6 @@ const LABEL_SEPARATORS = ':=';
 function redactLabeledValue(match: string): string {
   let valueStart = match.length;
   while (valueStart > 0 && !isSpace(match[valueStart - 1])) valueStart -= 1;
-  if (valueStart === match.length) return match;
   let gapStart = valueStart;
   while (isSpace(match[gapStart - 1])) gapStart -= 1;
   const spacedSeparator = gapStart > 0 && gapStart < valueStart && LABEL_SEPARATORS.includes(match.charAt(gapStart - 1));
@@ -129,10 +128,11 @@ function redactLabeledValue(match: string): string {
 }
 
 function redactAfterInnerSeparator(match: string, valueStart: number): string {
-  for (let i = valueStart; i < match.length - 1; i += 1) {
-    if (LABEL_SEPARATORS.includes(match.charAt(i))) return match.slice(0, i + 1) + '[redacted]';
-  }
-  return match;
+  // LABELED_SECRET_RE guarantees a separator before its nonempty value; the spaced
+  // separator case returned above, so one remains inside this final nonspace run.
+  let separator = valueStart;
+  while (!LABEL_SEPARATORS.includes(match.charAt(separator))) separator += 1;
+  return match.slice(0, separator + 1) + '[redacted]';
 }
 
 /** Mask credentials before preserving trusted IDs and UPPER_SNAKE diagnostics; redact opaque spans elsewhere.

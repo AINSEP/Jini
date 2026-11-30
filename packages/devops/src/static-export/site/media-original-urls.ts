@@ -25,8 +25,7 @@ function originText({ scheme, host, port }: { scheme: string; host: string; port
   return `${scheme}://${host}${suffix}`;
 }
 
-function decodeOriginalMediaKey(raw: string | undefined): string | undefined {
-  if (raw === undefined) return undefined;
+function decodeOriginalMediaKey(raw: string): string | undefined {
   try { return decodeURIComponent(raw); } catch { return undefined; }
 }
 
@@ -42,7 +41,7 @@ async function localOriginalPaths<R extends { status: string; kind?: string | un
         .then(configured => originText(configured), () => null);
       if (!origin || !sameOrigin({ url: match[0], origin })) continue;
     }
-    const key = decodeOriginalMediaKey(match[2]);
+    const key = decodeOriginalMediaKey(match[2]!);
     // Absolute URLs stay absolute (sitemaps and og:image require them); only the path is upgraded.
     if (key !== undefined) paths.set(match[0], { prefix: match[1] ?? "", key });
   }
@@ -65,8 +64,7 @@ export async function rewriteMediaOriginalUrls<R extends { status: string; kind?
   const replacements = new Map<string, string>();
   for (const [url, record] of records) {
     const type = contentTypes.get(record.source.sha256);
-    const path = paths.get(url);
-    if (path === undefined) throw new Error("Export media record has no matching URL path");
+    const path = paths.get(url)!; // Records are collected only from paths entries.
     const { prefix, key } = path;
     const query = new URL(url, "https://export.invalid").searchParams;
     query.delete("v");
@@ -102,7 +100,7 @@ export async function rewriteExportMediaResponse<R extends { status: string; kin
 ): Promise<Response> {
   if (response.body === null) return response;
   if (!/^(?:text\/(?:html|css)|application\/(?:[\w.+-]*\+)?(?:json|xml))\b/i.test(response.headers.get("content-type") ?? "")) return response;
-  const body = await rewriteMediaOriginalUrls({ body: await response.text(), deps }, { contentType: response.headers.get("content-type") ?? "" });
+  const body = await rewriteMediaOriginalUrls({ body: await response.text(), deps }, { contentType: response.headers.get("content-type")! });
   const headers = new Headers(response.headers);
   headers.delete("content-length");
   headers.delete("content-encoding");

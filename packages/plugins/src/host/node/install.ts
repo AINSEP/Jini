@@ -479,7 +479,8 @@ export async function installSitePlugin(required: PluginInstallInput & { expecte
       optional.signal?.throwIfAborted();
       await publishStaged({ live: path.join(root, manifest.id), staging, manifest, versionAppend: optional.versionAppend }).catch((error: unknown) => {
         // Never let cleanup erase the sole remaining copy when rollback itself fails.
-        if (error instanceof PluginInstallError && error.code === "PLUGIN_INSTALL_RECOVERY_REQUIRED") staging = undefined;
+        // publishStaged only constructs PluginInstallError when rollback fails; other throws are native FS errors.
+        if (error instanceof PluginInstallError) staging = undefined;
         throw error;
       });
       return preview;
