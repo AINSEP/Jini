@@ -118,6 +118,17 @@ function request(overrides: Partial<PageCaptureRequest> = {}): PageCaptureReques
   return { url: "https://example.com/", viewport: VIEWPORT_PRESETS.desktop, fullPage: false, maxPageHeightPx: 8000, settleMs: 1200, allowedOrigins: [], ...overrides };
 }
 
+test("a browser's redirect exhaustion remains a caller-safe failed capture", async t => {
+  const fake = fakeBrowser({ gotoError: new Error("too many redirects") });
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok") }), { loadLauncher: async () => fake.launcher });
+  t.onTestFinished(() => capture.close());
+  await assert.rejects(capture.capture(request()), {
+    constructor: PageCaptureError, kind: "failed", message: "too many redirects",
+  });
+  assert.deepEqual(fake.screenshots, []);
+  assert.equal(fake.events.filter(event => event === "context-close").length, 1);
+});
+
 test("launches sandboxed Chromium behind a dead proxy, in a fresh isolated context per capture, and reuses one browser", async () => {
   const fake = fakeBrowser();
   const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client("ok") }), { loadLauncher: async () => fake.launcher });

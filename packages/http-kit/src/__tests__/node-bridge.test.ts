@@ -1,8 +1,8 @@
 import { createServer, request as httpRequest, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
-import { createNodeDispatcher, nodeRequestHeaders, type NodeDispatcher } from '../node-bridge.js';
+import { createNodeDispatcher, nodeRequestHeaders, type NodeDispatcher, type UnhandledErrorReport } from '../node-bridge.js';
 import { jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 
 let open: HttpServer | undefined;
@@ -17,6 +17,67 @@ async function listen(server: HttpServer): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
+
+it('still answers a handler failure when both the error sink and stderr are unavailable', async () => {
+  const failure = new Error('private handler detail');
+  const sink = vi.fn<(report: UnhandledErrorReport) => void>(() => { throw new Error('private sink detail'); });
+  const dispatcher = createNodeDispatcher({}, { onUnhandledError: sink });
+  dispatcher.server.route({ method: 'GET', path: '/unlogged', handler: () => { throw failure; } });
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => { throw new Error('stderr closed'); });
+  try {
+    const response = await fetch(`${await listen(createServer((incoming, out) => { void dispatcher.handle({ incoming, out }); }))}/unlogged`);
+    const body = await response.text();
+    expect(response.status).toBe(500);
+    expect(sink.mock.calls).toHaveLength(1);
+    const report = sink.mock.calls[0]![0];
+    expect(report.error).toBe(failure);
+    expect(report.reference).toMatch(/^[0-9a-f]{12}$/);
+    expect(body).toContain(`Reference: ${report.reference}.`);
+    expect(body).not.toContain('private');
+    expect(stderr.mock.calls).toEqual([[`[@jini-ai/http-kit] the error sink failed; error reference ${report.reference} was not logged\n`]]);
+  } finally { stderr.mockRestore(); }
+});
+
+it('a hostless HTTP/1.0 request uses localhost as its web Request origin', async () => {
+  const urls: string[] = [];
+  const dispatcher = createNodeDispatcher();
+  dispatcher.server.route({ method: 'GET', path: '/hostless', handler: ({ request }) => {
+    urls.push(request.url);
+    return new Response('hostless-route');
+  } });
+  const base = new URL(await listen(createServer((incoming, out) => { void dispatcher.handle({ incoming, out }); })));
+  const raw = await new Promise<string>((resolve, reject) => {
+    const socket = connect({ host: '127.0.0.1', port: Number(base.port) });
+    let bytes = '';
+    socket.setEncoding('utf8');
+    socket.once('connect', () => socket.write('GET /hostless HTTP/1.0\r\n\r\n'));
+    socket.on('data', chunk => { bytes += chunk; });
+    socket.once('end', () => resolve(bytes));
+    socket.once('error', reject);
+  });
+  expect(urls).toEqual(['http://localhost/hostless']);
+  expect(raw).toMatch(/^HTTP\/1\.[01] 200 /);
+  expect(raw.endsWith('\r\n\r\nhostless-route')).toBe(true);
+});
+
+it('does not invent a client address when the host dispatches after its socket was destroyed', async () => {
+  const clients: unknown[] = [];
+  const dispatcher = createNodeDispatcher();
+  dispatcher.server.route({ method: 'GET', path: '/gone', handler: input => {
+    clients.push({ ownsClient: Object.hasOwn(input, 'client'), client: input.client });
+    return new Response(null, { status: 204 });
+  } });
+  let finish!: () => void;
+  let fail!: (error: unknown) => void;
+  const finished = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+  const base = await listen(createServer((incoming, out) => {
+    incoming.socket.destroy();
+    void dispatcher.handle({ incoming, out }).then(finish, fail);
+  }));
+  await expect(fetch(`${base}/gone`)).rejects.toThrow('fetch failed');
+  await finished;
+  expect(clients).toEqual([{ ownsClient: false, client: undefined }]);
+});
 
 function routes(dispatcher: NodeDispatcher) {
   dispatcher.server.route({ method: 'POST', path: '/echo/:id', handler: async ({ request, params, client }) => {

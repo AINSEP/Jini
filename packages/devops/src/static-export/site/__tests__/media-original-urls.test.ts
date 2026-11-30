@@ -2,6 +2,15 @@ import { expect, it, vi } from 'vitest';
 import type { ExportMediaUrlDeps } from '../media-original-urls.js';
 import { rewriteMediaOriginalUrls, rewriteExportMediaResponse } from '../media-original-urls.js';
 
+it('does not buffer a response lacking a declared text content type', async () => {
+  const deps = localMedia(new Map(), new Map());
+  const response = new Response(new Uint8Array(Buffer.from('/m/cover/original')));
+  const output = await rewriteExportMediaResponse({ response, deps });
+  expect(output).toBe(response);
+  expect(await output.text()).toBe('/m/cover/original');
+  expect(deps.findMedia).not.toHaveBeenCalled();
+});
+
 it('foreign same-shaped media URL is never rewritten', async () => {
   const deps: ExportMediaUrlDeps<{ status: string; kind: string; source: { sha256: string } }> = {
     workspaceId: 'site', originRegistry: { canonicalOrigin: vi.fn().mockResolvedValue({ scheme: 'https', host: 'own.example' }) },

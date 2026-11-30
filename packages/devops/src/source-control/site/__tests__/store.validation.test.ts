@@ -37,6 +37,16 @@ const registry: SourceControlProviderRegistry = {
 const validate = (raw: unknown) => validateConnection({ raw, registry, deps, assertCredentialFreeField: assertFree });
 const valid = { providerId: "paired", pat: " writer-token ", account: "studio" };
 
+it.each([42, "unlisted"])("does not interpret alternate secret fields for an unknown patch provider %s", async providerId => {
+  const load = vi.fn(async () => registry);
+  const raw = { providerId, pat: "must-not-become-a-token" };
+  expect(await normalizeConnectionPatch({ raw, existing: "paired", registry: load })).toEqual({ ...raw, token: undefined });
+  expect(load).toHaveBeenCalledExactlyOnceWith();
+  await expect(assertBlankPatchChangesNoField({ patch: raw, registry: load }))
+    .rejects.toThrow(new SourceControlCredentialValidationError("changing pat requires a new token"));
+  expect(raw).toEqual({ providerId, pat: "must-not-become-a-token" });
+});
+
 it("refuses malformed labels and bounds label length without rewriting a legitimate label", () => {
   const check = (raw: unknown) => validateLabel({ raw, deps, assertCredentialFreeField: assertFree });
   for (const raw of [undefined, null, [], {}, 0, NaN, Infinity, "", "  ", true]) {

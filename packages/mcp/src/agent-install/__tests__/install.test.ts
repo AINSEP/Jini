@@ -1,4 +1,5 @@
 import { verifyJsonAgentInstall } from '../install.js';
+
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -14,6 +15,18 @@ import {
   type PlanContext,
   type JsonInstallPlan,
 } from '../install.js';
+
+it.each([
+  ['unknown-agent', 'Unknown MCP agent installation'],
+  ['claude', 'MCP installation does not use a JSON registry'],
+  ['hermes', 'MCP installation does not use a JSON registry'],
+])('rejects a non-JSON installation target %s before reading configuration', async (agentId, message) => {
+  const readFile = vi.fn(async () => { throw new Error('configuration must not be read'); });
+  await expect(verifyJsonAgentInstall({ agentId, spec: { command: '/node', args: [], env: {} },
+    ctx: { home: '/home/test', platform: 'linux', serverName: 'jini' }, readFile,
+  })).rejects.toThrow(new Error(message));
+  expect(readFile).not.toHaveBeenCalled();
+});
 
 function spec(env: Record<string, string> = {}): McpLaunchSpec {
   return { command: '/usr/bin/node', args: ['/app/cli.js', 'mcp'], env };
@@ -219,6 +232,14 @@ describe('applyJsonInstall', () => {
     serverKey: 'jini',
     entry: { command: 'node' },
   };
+
+  it.each([null, true, 42, 'foreign launch', []].map(entry => ({ entry })))('refuses a foreign non-object server entry $entry without rewriting configuration', ({ entry }) => {
+    const existingText = JSON.stringify({ mcp: { servers: { jini: entry, other: { command: 'keep' } } } });
+    expect(() => applyJsonInstall({ existingText, plan })).toThrow(new Error(
+      '/home/u/.openclaw/openclaw.json already has an MCP server named "jini" that this app did not add, so it was left as it is. Rename or remove that "jini" entry, then try again, or choose another agent.',
+    ));
+    expect(JSON.parse(existingText)).toEqual({ mcp: { servers: { jini: entry, other: { command: 'keep' } } } });
+  });
 
   it('creates intermediate objects when writing into empty text', () => {
     const out = applyJsonInstall({ existingText: null, plan });
@@ -508,6 +529,14 @@ describe('antigravity install against a temp HOME', () => {
 });
 
 describe('launch validation of the installed JSON bridge', () => {
+  it('accepts an OpenCode bridge whose folded command matches the installer by value', async () => {
+    const readFile = vi.fn(async () => '{"mcp":{"jini":{"type":"local","command":["/node","/jini/serve.js"],"enabled":true}}}');
+    await verifyJsonAgentInstall({ agentId: 'opencode',
+      spec: { command: '/node', args: ['/jini/serve.js'], env: {} },
+      ctx: { home: '/home/test', platform: 'linux', serverName: 'jini' }, readFile,
+    });
+    expect(readFile).toHaveBeenCalledExactlyOnceWith({ path: '/home/test/.config/opencode/opencode.json' });
+  });
   const spec = { command: '/node', args: ['/jini/serve.js'], env: {} };
   const ctx = { home: '/home/test', platform: 'darwin' as const, serverName: 'jini' };
   const config = (entry: unknown) => JSON.stringify({ mcpServers: { other: { command: 'keep' }, jini: entry } });

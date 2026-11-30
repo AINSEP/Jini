@@ -8,6 +8,45 @@ import { fetchLiveUrl, listKnownLiveOrigins, type FetchLiveUrlDeps, type LiveOri
 import { egressRefusal, isEgressRefusal, reservedSegments, selectConnectedDestination } from "./live-url-fixtures.js";
 
 const origin = 'https://site.example';
+
+test.each(['/about', '/?view=public', '/#section'])("origin selectors reject a path, query or fragment: %s", async suffix => {
+  const { deps, calls } = fake();
+  await assert.rejects(fetchLiveUrl({ deps, input: { path: '/', origin: origin + suffix } }), {
+    constructor: ToolInputError,
+    message: 'fetch_live_url: origin is not a known live address. Pass one of: https://site.example.',
+  });
+  assert.deepEqual(calls, []);
+});
+
+test("observes successful fetch status and duration without exposing the path or query", async () => {
+  const { deps, calls } = fake();
+  const observeFetch = vi.fn<NonNullable<FetchLiveUrlDeps['observeFetch']>>();
+  const now = vi.spyOn(Date, 'now').mockReturnValue(100);
+  try {
+    const result = await fetchLiveUrl({ deps: { ...deps, observeFetch }, input: { path: '/about?token=private' } });
+    assert.equal(result.body, 'hello');
+    assert.deepEqual(calls.map(call => call.url), [origin + '/about?token=private']);
+    assert.deepEqual(observeFetch.mock.calls, [[{ origin, status: 200, durationMs: 0, outcome: 'response' }]]);
+  } finally { now.mockRestore(); }
+});
+
+test("a deadline already expired at entry refuses work and removes its abort listener", async () => {
+  const controller = new AbortController();
+  controller.abort(new DOMException('expired', 'TimeoutError'));
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal);
+  const add = vi.spyOn(controller.signal, 'addEventListener');
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const { deps, calls } = fake();
+  try {
+    await assert.rejects(fetchLiveUrl({ deps, input: { path: '/' } }), {
+      constructor: ToolInputError,
+      message: 'fetch_live_url: fetching the live page exceeded 15000ms. Check the hosting service before retrying.',
+    });
+    assert.deepEqual(calls, []);
+    assert.equal(add.mock.calls.length, 1);
+    assert.deepEqual(remove.mock.calls, [['abort', add.mock.calls[0]![1]]]);
+  } finally { remove.mockRestore(); add.mockRestore(); timeout.mockRestore(); }
+});
 function fake(urls = [origin], responses: HttpResponse[] = [{ status: 200, headers: {}, bodyText: 'hello' }]) {
   const calls: HttpRequest[] = [];
   const deps: FetchLiveUrlDeps = { reservedSegments, isEgressRefusal, listKnownOrigins: async () => urls, httpClient: { send: async req => {
