@@ -138,6 +138,13 @@ process, clock, scheduler and reporting ports and starts no work on import.
 
 The package TypeScript configuration includes production source and `src/**/__tests__`.
 `npx tsc -p tsconfig.json --noEmit`, run from this package directory, checks both without running tests.
+`npm run typecheck` also checks the development proof scripts through `scripts/tsconfig.json`.
+
+## L1 package-contract evidence
+
+[scripts/L1-PROOF.md](scripts/L1-PROOF.md) describes the targeted cloud red/green checks and the
+portable installed-consumer gate. The gate probes copied package artifacts through their public
+exports and records lifecycle fingerprints; packaged host/UI acceptance remains a separate check.
 
 ## Wiring
 
