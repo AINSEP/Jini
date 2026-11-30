@@ -58,6 +58,13 @@ redaction and PKCE helpers; consumers receive it automatically on installation.
 
 - [Provider adapters preserve native continuation and tool events](docs/decisions/DR-001-provider-native-tool-lifecycle.md).
 
+Ollama's native NDJSON stream can report an error after HTTP 200. The adapter
+redacts the error, emits one `end` with reason `error`, and discards pending tool
+calls from that failed request. Earlier text and results from completed tool
+turns remain available. The [stream-error tests](src/providers/__tests__/ollama-stream-errors.test.ts)
+pin this behavior separately from SSE providers; a broader shared loop remains
+deferred until provider and ACP behavior is pinned.
+
 Provider network predicates now live in `@jini-ai/platform/net`; secret redaction lives in `@jini-ai/core` and takes `{ input }` with `{ exactSecrets }`. Runtime no longer re-exports those utilities. Core's conservative policy retains model/request identifiers and returns categorized redaction markers. Model catalog hosts pass core `Clock` (`nowMs()`); ACP transport values use `UnknownRecord` to avoid claiming validated JSON.
 
 PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer token operations use its URL guard, bounded parser, timeout, redirect refusal and typed errors; the runtime maps normalized tokens into its existing persisted provider DTO. Pending callbacks use the main storage factory with an explicit exclusive expiry option and an unref scheduler. The cache is bounded to the main 256-entry default. The conversion report remains in the repository for relocation and is excluded from package files.
