@@ -21,7 +21,7 @@ export const toolMetadata = {
   "credential_save": {
     search: {
       keywords: "credential save connect add create new account api key token set update change rotate replace expired refresh secret human form " +
-        "image generation video media provider openai repository backup git source control commits " +
+        "image generation video media provider repository backup git source control commits " +
         "static publish hosting storage bucket registrar dns third-party " +
         "plugin personal access token pat fallback",
       queries: [
