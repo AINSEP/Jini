@@ -270,3 +270,18 @@ it("shows an empty detail as no feedback and a permission refusal as a distinct 
   expect(second.queryByText("None received yet")).not.toBeInTheDocument();
   expect(getActivity.mock.calls).toEqual([[{ id: "send-9" }], [{ id: "send-10" }]]);
 });
+
+it("keeps a provider error code visible when that send carries no explanatory message", async () => {
+  const { message: _message, ...withoutMessage } = failed;
+  setup({ listActivity: async () => activity([withoutMessage]), getActivity: async () => ({ activity: withoutMessage, feedback: [] }) }, "sends");
+  await screen.findByText("relay@example.test");
+  await userEvent.click(rowFor("relay@example.test").getByRole("button", { name: "Details" }));
+  expect(await rowFor("relay@example.test").findByText("RECIPIENT_REFUSED")).toBeInTheDocument();
+  expect(rowFor("relay@example.test").queryByText("Address rejected")).not.toBeInTheDocument();
+});
+
+it("says no provider reports here when feedback is available but the provider list is empty", async () => {
+  setup({ readFeedback: async () => ({ available: true, providers: [] }) }, "reports");
+  expect(await screen.findByText("No active provider reports bounces here.")).toBeInTheDocument();
+  expect(screen.queryByText("Webhook URL")).not.toBeInTheDocument();
+});

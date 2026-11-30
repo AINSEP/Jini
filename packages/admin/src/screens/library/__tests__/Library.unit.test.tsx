@@ -486,3 +486,20 @@ it("localizes both tabs and leaves the uploader available before permissions are
   expect(screen.getByRole("button", { name: "Upload documents" })).toBeEnabled();
   expect(screen.queryByText("You don't have permission to upload documents.")).toBeNull();
 });
+
+it("uses system text and link colors when the preview host supplies no computed colors", () => {
+  const emptyStyle = document.createElement("div").style;
+  const original = globalThis.getComputedStyle;
+  vi.spyOn(globalThis, "getComputedStyle").mockImplementation((element, pseudo) =>
+    element.classList.contains("jini-library-preview-frame-host") ? emptyStyle : original.call(window, element, pseudo),
+  );
+  inKit(<PreviewHarness preview={previewOf(guide, "markdown", { html: "<p>Unstyled document</p>" })} />);
+  const frame = within(screen.getByRole("dialog", { name: "Field guide.md" })).getByTitle("Field guide.md");
+  const page = new DOMParser().parseFromString(frame.getAttribute("srcdoc")!, "text/html");
+  expect(page.querySelector("p")?.textContent).toBe("Unstyled document");
+  const stylesheet = page.querySelector("style")!.textContent!;
+  expect(stylesheet).toContain("color:CanvasText;");
+  expect(stylesheet).toContain("a{color:LinkText}");
+  expect(stylesheet).toContain("border-left:3px solid GrayText");
+  expect(frame).toHaveAttribute("sandbox", "");
+});

@@ -115,3 +115,12 @@ it("expires each copy acknowledgement at 1500 ms without clearing a later acknow
     vi.useRealTimers();
   }
 });
+
+it("includes a nonblank edited description while preserving authored whitespace", async () => {
+  const { result, port, item, updateMedia, onSaved } = await setupPanel();
+  act(() => result.current.setDescription("  Harbor at dusk  "));
+  await act(() => result.current.save());
+  expect(updateMedia.mock.calls).toEqual([[{ id: item.id }, { description: "  Harbor at dusk  " }]]);
+  expect((await port.listMedia()).media).toEqual([{ ...item, description: "  Harbor at dusk  " }]);
+  expect(onSaved.mock.calls).toEqual([[]]);
+});

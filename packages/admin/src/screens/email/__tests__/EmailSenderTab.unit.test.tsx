@@ -203,3 +203,12 @@ it("shows a neutral label for a DNS status introduced by a newer server without 
   expect(screen.queryByText("Found")).not.toBeInTheDocument();
   expect(screen.queryByText("Provider did not answer.")).not.toBeInTheDocument();
 });
+
+it("shows the no-check guidance when a checked status omits its optional DNS report", async () => {
+  const api = memoryApi();
+  api.readDns.mockResolvedValue({ ...baseDns, state: "checked" });
+  show(api, { part: "dns" });
+  const section = within(screen.getByRole("region", { name: "DNS" }));
+  expect(await section.findByText("No DNS check yet.")).toBeInTheDocument();
+  expect(section.queryByText(/^Checked /)).not.toBeInTheDocument();
+});

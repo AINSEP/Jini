@@ -166,3 +166,60 @@ it("keeps the saved subject when no rendered subject is available and lets the o
   expect(screen.queryByText("Stored subject")).not.toBeInTheDocument();
   expect(screen.getByText("You don't have permission to see this.")).toBeInTheDocument();
 });
+
+it("forwards title and HTML edits, saves by button, and switches views by click and keyboard", async () => {
+  const user = userEvent.setup();
+  const controller = draft();
+  const setTab = vi.fn();
+  const props = {
+    useEditorHook: () => controller, useAdminLocaleHook: () => "en", pageEditorT: (key: string) => key,
+    useDirtyGuardHook: useDirtyGuard, useTabBarKeyboardHook: useTabBarKeyboard,
+    kit: { Icon, resolveTabBarTabIndex, DevicePreviewFrame, DevicePreviewToggle },
+    deps: { devicePreviewWidths: DEVICE_PREVIEW_WIDTHS, previewIframeSandbox: PAGE_PREVIEW_IFRAME_SANDBOX },
+  };
+  const viewState = { setTab, device: "desktop" as const, setDevice: vi.fn(), frameRef: vi.fn(), paneWidth: 1000 };
+  const view = render(<EmailTemplateEditor {...props} useEmailTemplateViewHook={() => ({ ...viewState, tab: "html" })} />);
+  await user.type(screen.getByRole("textbox", { name: "Template name" }), "!");
+  expect(controller.setName).toHaveBeenCalledExactlyOnceWith("Welcome!");
+  await user.type(screen.getByRole("textbox", { name: "Template HTML" }), "!");
+  expect(controller.setHtml).toHaveBeenCalledExactlyOnceWith("<p>Keep my edits</p>!");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(controller.save).toHaveBeenCalledExactlyOnceWith();
+  await user.click(screen.getByRole("tab", { name: "Preview" }));
+  expect(setTab.mock.calls).toEqual([["preview"]]);
+  view.rerender(<EmailTemplateEditor {...props} useEmailTemplateViewHook={() => ({ ...viewState, tab: "preview" })} />);
+  await user.click(screen.getByRole("tab", { name: "Preview" }));
+  await user.keyboard("{ArrowLeft}");
+  expect(setTab.mock.calls).toEqual([["preview"], ["preview"], ["html"]]);
+});
+
+it("permits a confirmed same-window navigation and ignores unrelated clicks", async () => {
+  window.history.replaceState(null, "", "/admin/email/templates/template-1");
+  const user = userEvent.setup();
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  const accepted = vi.fn((event: MouseEvent<HTMLAnchorElement>) => {
+    expect(event.defaultPrevented).toBe(false);
+    event.preventDefault();
+  });
+  render(<><button type="button">Unrelated</button><a href="/admin/settings" target="_self" onClick={accepted}>Leave here</a>{previewEditor(draft(), "html")}</>);
+  await user.click(screen.getByRole("button", { name: "Unrelated" }));
+  expect(confirm.mock.calls).toEqual([]);
+  await user.click(screen.getByRole("link", { name: "Leave here" }));
+  expect(confirm.mock.calls).toEqual([["You have unsaved changes. Leave without saving?"]]);
+  expect(accepted).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  { label: "a pending save", state: { saving: true, dirty: false, savedAt: null }, text: "Saving…", className: "jini-field-hint" },
+  { label: "a completed save", state: { saving: false, dirty: false, savedAt: "2026-11-25T12:00:00Z" }, text: "Saved", className: "save-ok" },
+  { label: "an untouched template", state: { saving: false, dirty: false, savedAt: null }, text: null, className: null },
+])("renders the action status for $label and disables another save", async ({ state, text, className }) => {
+  const controller = draft(state);
+  render(previewEditor(controller, "html"));
+  const save = screen.getByRole("button", { name: "Save" });
+  expect(save).toBeDisabled();
+  await userEvent.click(save);
+  expect(controller.save).toHaveBeenCalledTimes(0);
+  expect(screen.queryByRole("status")?.textContent ?? null).toBe(text);
+  expect(screen.queryByRole("status")?.className ?? null).toBe(className);
+});

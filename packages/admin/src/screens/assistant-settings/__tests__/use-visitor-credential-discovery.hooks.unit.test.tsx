@@ -117,3 +117,21 @@ it("ignores a cancelled stored-key error and reports only the newer endpoint's r
   rerender({ baseUrl: "https://unmatched-provider.test/v1", mismatch: true });
   expect(listModels.mock.calls).toEqual([[baseline], [{ ...baseline, baseUrl: "https://other-provider.test/v1" }]]);
 });
+
+it("ignores stored-key success after switching to an endpoint whose key is not stored", async () => {
+  const pending = deferred<readonly string[]>();
+  const listModels = vi.fn<NonNullable<ExecutionPort["listModels"]>>(() => pending.promise);
+  const { result, rerender } = renderHook(({ baseUrl, mismatch }) => {
+    const { inputs, discovery, modelDraft } = useDraft({ ...baseline, baseUrl }, { listModels, testConnection: async () => ({ ok: true }) });
+    const storedEndpointMismatch = useRef(mismatch);
+    storedEndpointMismatch.current = mismatch;
+    useStoredKeyDiscovery({ ...inputs, storedIsSet: true, storedEndpointMismatch, describeProbeError: ({ fallback }) => fallback });
+    return { discovery, modelDraft };
+  }, { initialProps: { baseUrl: baseline.baseUrl, mismatch: false } });
+  expect(result.current.discovery).toEqual({ status: "loading" });
+  rerender({ baseUrl: "https://other.test/v1", mismatch: true });
+  await act(async () => { pending.resolve(["obsolete-model"]); await pending.promise; });
+  expect(listModels.mock.calls).toEqual([[baseline]]);
+  expect(result.current.discovery).toEqual({ status: "loading" });
+  expect(result.current.modelDraft.model).toBe("");
+});

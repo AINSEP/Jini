@@ -130,3 +130,35 @@ describe("useEmailActivity takes its load and capture-clear hooks from the host"
     expect(api.clearCaptured).not.toHaveBeenCalled();
   });
 });
+
+it("refuses confirmation without the clear grant even when a clear transport exists", async () => {
+  const clearCaptured = previewing();
+  const { result } = renderHook(() => useCaptureClearFlow({ api: { clearCaptured }, permissions: [], ApiError: FakeApiError }));
+  await act(() => result.current.start());
+  await act(() => result.current.confirm());
+  expect(result.current.state).toEqual({ kind: "idle" });
+  expect(clearCaptured.mock.calls).toEqual([]);
+});
+
+it("reports a preview that unexpectedly claims it already deleted messages as a failed review", async () => {
+  const clearCaptured = previewing().mockResolvedValueOnce({ cleared: true, deleted: 3 });
+  const { result } = setup({ clearCaptured });
+  await act(() => result.current.start());
+  expect(result.current.state).toEqual({ kind: "error", message: "Something went wrong. Try again." });
+  expect(clearCaptured.mock.calls).toEqual([[]]);
+});
+
+it("ignores duplicate confirmation while pending and uses the reviewed count for an uncounted answer", async () => {
+  let release!: (answer: MailCaptureClearAnswer) => void;
+  const pending = new Promise<MailCaptureClearAnswer>(resolve => { release = resolve; });
+  const { result, clearCaptured } = setup();
+  await act(() => result.current.start());
+  clearCaptured.mockReturnValueOnce(pending);
+  let clearing!: Promise<void>;
+  act(() => { clearing = result.current.confirm(); });
+  await act(() => result.current.confirm());
+  expect(clearCaptured.mock.calls).toEqual([[], [{ confirm: { revision: PREVIEW.revision } }]]);
+  expect(result.current.state).toMatchObject({ kind: "confirm", pending: true });
+  await act(async () => { release(PREVIEW); await clearing; });
+  expect(result.current.state).toEqual({ kind: "cleared", deleted: 3 });
+});

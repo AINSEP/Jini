@@ -249,3 +249,15 @@ describe("collection schema drafts", () => {
     expect(props.onCreated).not.toHaveBeenCalled();
   });
 });
+
+it("uses readable default validation copy when no edit-dialog translator is supplied", async () => {
+  const port = createFakeEditFieldsDialogPort();
+  const props = { contentType: recipe, onSaved: vi.fn(), onCancel: vi.fn() };
+  const kit = hostKit();
+  const { result } = renderHook(() => useEditFieldsDialog({ props, port, kit }));
+  act(() => result.current.removeField({ rowId: 1 }));
+  await act(async () => { await result.current.submit(form()); });
+  expect(result.current.error).toBe("At least one field is required.");
+  expect(port.lastUpdate).toBeNull();
+  expect(props.onSaved.mock.calls).toEqual([]);
+});

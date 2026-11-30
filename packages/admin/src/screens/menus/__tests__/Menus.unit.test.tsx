@@ -141,3 +141,30 @@ it("shows pending only for the confirmed menu and does not close a different row
   expect(result.current.trashing).toBe(false);
   expect(port.trash.mock.calls).toEqual([[{ id: "m1" }]]);
 });
+
+it("keeps a newer trash busy and tolerates its confirmation being cancelled before settlement", async () => {
+  let finishOlder!: () => void;
+  let finishNewer!: () => void;
+  const older = new Promise<void>(resolve => { finishOlder = resolve; });
+  const newer = new Promise<void>(resolve => { finishNewer = resolve; });
+  const port = portFor();
+  const persist = port.trash.getMockImplementation()!;
+  port.trash.mockImplementation(async target => { await (target.id === MENU.id ? older : newer); return persist(target); });
+  const { result } = renderHook(() => useList(port));
+  await waitFor(() => expect(result.current.menus).toEqual([MENU, footer]));
+  act(() => result.current.requestTrash(MENU));
+  let pendingOlder!: Promise<void>;
+  act(() => { pendingOlder = result.current.confirmTrash(); });
+  act(() => result.current.requestTrash(footer));
+  let pendingNewer!: Promise<void>;
+  act(() => { pendingNewer = result.current.confirmTrash(); });
+  await waitFor(() => expect(port.trash.mock.calls).toEqual([[{ id: "m1" }], [{ id: "footer-id" }]]));
+  await act(async () => { finishOlder(); await pendingOlder; });
+  expect(result.current.pendingTrash).toEqual(footer);
+  expect(result.current.trashing).toBe(true);
+  act(() => result.current.cancelTrash());
+  await act(async () => { finishNewer(); await pendingNewer; });
+  expect(result.current.pendingTrash).toBeNull();
+  expect(result.current.trashing).toBe(false);
+  expect((await port.listMenus()).menus).toEqual([]);
+});
