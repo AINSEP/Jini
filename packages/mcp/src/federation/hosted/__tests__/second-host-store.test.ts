@@ -8,6 +8,7 @@ import { ToolInputError } from "@jini-ai/core";
 import type { VaultErrorCode, VaultKind, VaultMetaParsers, VaultRecord, VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import * as entry from "../index.js";
 import type { HostedMcpStorePorts } from "../index.js";
+import { server } from "./external-mcp-repo.order.fixture.js";
 
 class AcmeVaultError extends Error {
   constructor(readonly code: VaultErrorCode) { super(`acme vault: ${code}`); }
@@ -85,6 +86,29 @@ const keyring = { activeKey: async () => ({ id: "acme-k1", bytes: new Uint8Array
 const clock = { nowMs: () => Date.parse("2031-01-02T03:04:05.000Z") } as never;
 const WS = "acme-ws-7";
 const FIRST_HOST_WORDS = /Settings → External MCP|Integrations → External MCP|tovu/i;
+
+test("views, enabled configs and failures retain binary roster order across writes", async () => {
+  const repo = new entry.InMemoryExternalMcpServerRepo(ports);
+  for (const serverId of ["server", "oauth-only", "env-only", "bare"]) {
+    const oauth = serverId === "server" || serverId === "oauth-only";
+    await repo.upsert({ ...server({ serverId }), enabled: serverId !== "bare",
+      authMode: oauth ? "oauth" : "static_env", oauthStatus: oauth ? "connected" : null,
+      oauthTokenEnvName: oauth ? "ACCESS_TOKEN" : null });
+  }
+  const deps = { repo, sealer, ...ports };
+  const viewIds = async () => (await entry.listExternalMcpServerViews({ deps, workspaceId: "ws" })).map(view => view.serverId);
+  expect(await viewIds()).toEqual(["bare", "env-only", "oauth-only", "server"]);
+  const enabled = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: "ws" });
+  expect(enabled.configs.map(config => config.serverId)).toEqual(["env-only"]);
+  const reason = "this process was not wired with an OAuth token resolver, so its access token cannot be obtained";
+  expect(enabled.failures).toEqual([{ serverId: "oauth-only", reason }, { serverId: "server", reason }]);
+  await repo.upsert(server({ serverId: "new-env" }));
+  const afterSave = await entry.readEnabledExternalMcpConfigs({ deps, workspaceId: "ws" });
+  expect(afterSave.configs.map(config => config.serverId)).toEqual(["env-only", "new-env"]);
+  expect(afterSave.failures).toEqual(enabled.failures);
+  await repo.deleteByServerId({ workspaceId: "ws", serverId: "server" });
+  expect(await viewIds()).toEqual(["bare", "env-only", "new-env", "oauth-only"]);
+});
 
 describe("second host wires the hosted MCP store by ports", () => {
   test("save/list/read with its own vault, ids and settings path; exact seal/open counts", async () => {

@@ -5,14 +5,10 @@ import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp
 import { externalMcpAccessSnapshot, externalMcpVaultEnvelope, externalMcpVaultRecord } from "../index.js";
 import { SqlExternalMcpServerRepo } from "../external-mcp-repo.js";
 import { toRow } from "../external-mcp-repo.writes.js";
+import { server } from "./external-mcp-repo.order.fixture.js";
 
-function fixture({ exists = true, pointers = { env_secret_id: null, oauth_secret_id: null } as { env_secret_id: string | null; oauth_secret_id: string | null }, joined = {} as Record<string, unknown> } = {}) {
-  const record: ExternalMcpServerRecord = { workspaceId: "ws", serverId: "server", label: null, provisionedByPluginId: null,
-    transport: "stdio", authMode: "none", enabled: true, command: "server", url: null, args: null, allowedToolNames: null,
-    writeAllowedToolNames: null, writeGrantsUpdatedByPrincipalId: null, writeGrantsUpdatedAt: null, envNames: null,
-    sealedEnv: null, oauthProviderId: null, oauthGrant: null, oauthClientId: null, oauthEndpointsJson: null, oauthScopesJson: null,
-    oauthStatus: null, oauthExpiresAt: null, oauthTokenEnvName: null, oauthRefreshLeaseUntil: null, sealedOAuth: null,
-    aadVersion: 1, oauthAadVersion: 1, createdAt: "stamp", updatedAt: "stamp", version: 1 };
+function fixture({ exists = true, dialect = "postgres" as "sqlite" | "postgres", pointers = { env_secret_id: null, oauth_secret_id: null } as { env_secret_id: string | null; oauth_secret_id: string | null }, joined = {} as Record<string, unknown> } = {}) {
+  const record: ExternalMcpServerRecord = { ...server({ serverId: "server" }), label: null };
   const queries: CompiledQuery[] = [];
   let affected = 0n;
   let statementFailure: Error | undefined;
@@ -45,7 +41,7 @@ function fixture({ exists = true, pointers = { env_secret_id: null, oauth_secret
   };
   const locks: string[] = [];
   const kernel = {
-    dialect: "postgres" as const, transport: "test", ready: Promise.resolve(),
+    dialect, transport: "test", ready: Promise.resolve(),
     capabilities: { interactiveTransactions: true, atomicBatch: true, transactionalDdl: true, backup: false },
     run: async <T>(fn: (handle: Kysely<unknown>) => T | Promise<T>) => fn(db),
     async transaction<T>(fn: () => Promise<T>): Promise<T> {
@@ -135,6 +131,19 @@ it("hydration never crosses workspaces", async () => {
   expect(query?.sql).toContain('env.workspace_id=s.workspace_id');
   expect(query?.sql).toContain('oauth.workspace_id=s.workspace_id');
   expect(query?.parameters).toContain("ws");
+});
+
+it.each(["sqlite", "postgres"] as const)("%s orders rosters in one joined query with an explicit binary collation", async dialect => {
+  const f = fixture({ dialect });
+  expect((await f.repo.listByWorkspaceId("ws")).map(record => record.serverId)).toEqual(["server"]);
+  expect(f.queries).toHaveLength(1);
+  const query = f.queries[0]!;
+  expect(query.sql.match(/LEFT JOIN/g)).toHaveLength(2);
+  expect(query.sql).toMatch(dialect === "sqlite" ? /ORDER BY s.server_id COLLATE BINARY ASC$/ : /ORDER BY s.server_id COLLATE "C" ASC$/);
+  expect(query.parameters).toEqual(["ws"]);
+  const empty = fixture({ dialect, exists: false });
+  expect(await empty.repo.listByWorkspaceId("empty")).toEqual([]);
+  expect(empty.queries).toHaveLength(1);
 });
 
 function vaultRow(id: string, kind: "mcp-env" | "mcp-auth"): VaultRecord {
