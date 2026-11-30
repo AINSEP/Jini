@@ -7,15 +7,27 @@ import { createExternalMcpAgentToolCatalog, EXTERNAL_MCP_MANAGE_PERMISSION } fro
 /**
  * @file Characterization pin for the External MCP setup catalog: tool names, order, side effects,
  * the gating permission and every input schema are deep-compared against a snapshot recorded from the
- * unsplit implementation, and no secret-bearing input may ever appear in a schema or description.
+ * unsplit implementation with the owner-approved B199 live-probe description, and no secret-bearing
+ * input may ever appear in a schema or description.
  */
 const recorded = JSON.parse(readFileSync(new URL("./fixtures/external-mcp-catalog.json", import.meta.url), "utf8")) as unknown;
 const FIXTURE_SECRET = "sk-fixture-secret-0001";
 const copy = { settingsLocation: "Acme Settings → Servers", listToolName: "acme_list_servers" };
 const catalog = createExternalMcpAgentToolCatalog({ copy });
 
-test("the catalog, schemas included, equals the snapshot recorded from the unsplit code", () => {
+test("the catalog and schemas equal the snapshot with the B199 live-probe contract", () => {
   assert.deepEqual(JSON.parse(JSON.stringify(catalog)), recorded);
+});
+
+test("B199: Test connection promises a live saved-server probe that lists tools and closes", () => {
+  const tool = catalog.find(entry => entry.name === "external_mcp_test_connection")!;
+  assert.match(tool.description, /live/i);
+  assert.match(tool.description, /list(?:s|ing)? (?:advertised )?tools/i);
+  assert.match(tool.description, /clos(?:e|es|ing)/i);
+  assert.doesNotMatch(tool.description, /does NOT.*make a network call|configuration-only|configuration resolves cleanly/i);
+  assert.match(tool.description, /saved, enabled/i);
+  assert.match(tool.description, /session/i);
+  assert.match(tool.description, /does not invoke remote tools/i);
 });
 
 test("every tool stays behind the owner-level manage permission, and only the read tool is side-effect free", () => {

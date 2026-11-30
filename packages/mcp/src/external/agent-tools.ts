@@ -19,10 +19,9 @@
  *   same reasoning applies one layer up: two tools would be two validators of one contract, and an
  *   agent updating a server it just created would have to remember which tool it used the first
  *   time. HUMAN-CONFIRMED: this never writes silently. See the host's tool-registrations handler.
- * - `external_mcp_test_connection` — checks an ALREADY-SAVED server's configuration, and may
- *   refresh an OAuth grant. Reports whether its configuration resolves cleanly (decrypts, has everything its transport needs, isn't sitting on
- *   an expired OAuth grant) — see that tool's own description for exactly what it does and does not
- *   check.
+ * - `external_mcp_test_connection` — probes an already-saved, enabled hosted server live:
+ *   connects once, lists advertised tools and closes. May refresh an OAuth grant; refuses a
+ *   session without a live-probe port instead of treating configuration readiness as success.
  * - `external_mcp_oauth_connect` / `external_mcp_oauth_poll_device` — the two moves the hard
  *   constraint "the agent's job ends at handing over one link and then detecting completion"
  *   requires: start an authorization and hand back the one thing a human needs (a link, or a device
@@ -175,10 +174,10 @@ const EXTERNAL_MCP_LIST_TOOL: AgentToolDefinition = {
 const EXTERNAL_MCP_TEST_CONNECTION_TOOL: AgentToolDefinition = {
   name: "external_mcp_test_connection",
   description: [
-    "Checks whether an ALREADY-SAVED external MCP server's configuration resolves cleanly (needs the full gateway: it can store data): its stored credentials decrypt, its transport has what it needs (a command for 'stdio', a URL for 'streamable_http'), and — for an OAuth connection — it is actually authorized rather than 'needs_reauth' or never connected.",
-    "This does NOT launch the command or make a network call to the remote server — it reports the same readiness check the daemon itself performs at boot before federating a server, not a live reachability probe. A server that passes this can still fail to actually connect for reasons this call cannot see (a wrong command, a server that is down); a server that fails this is reported with the exact operator-actionable reason.",
-    "Only works on a server that has already been saved (via external_mcp_save) — it takes an id, not a draft configuration, and cannot be used to test-run an arbitrary unsaved command.",
-    "Returns { ok: true } or { ok: false, reason }. OAuth token resolution may contact the authorization provider and persist a refreshed grant. Use external_mcp_probe_connection to test a hosted endpoint live, or external_mcp_get_admissions to read the assistant's current tool roster.",
+    "Tests a saved, enabled hosted external MCP server live (needs the full gateway: it can store data) by connecting once, listing advertised tools and closing. It does not invoke remote tools or change the assistant's live roster.",
+    "Requires a live-probe service in this session. Refuses a missing service, unknown or disabled server, local-command transport, expired authorization or an unreachable endpoint; a saved configuration alone cannot pass.",
+    "Only works on a server that has already been saved via external_mcp_save — it takes an id, not a draft configuration, and never launches a local command.",
+    "Returns { ok: true, body: { tools, probedAt } } after a successful live probe; refusals return { ok: false, reason } or { ok: false, status, body }. OAuth token resolution may contact the authorization provider and persist a refreshed grant. Review the server in settings to resolve a refusal, or use external_mcp_get_admissions to read the assistant's current tool roster.",
   ].join(" "),
   sideEffects: "mutates-durable-state",
   authorization: { permission: EXTERNAL_MCP_MANAGE_PERMISSION },

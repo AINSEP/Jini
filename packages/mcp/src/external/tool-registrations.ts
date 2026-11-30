@@ -219,17 +219,27 @@ function externalMcpSaveSafeError({ error, locale, onField, routeDeps }: { route
   return routeDeps.credentialText({ id: "storage", locale });
 }
 
-/** Reuse the daemon's configuration resolver when no live probe is wired. */
-async function resolveExternalMcpConfigurationCheck(
-  { routeDeps, id }: { routeDeps: ExternalMcpToolDeps; id: string }, _optional = {},
-): Promise<{ ok: boolean; reason?: string }> {
-  const { configs, failures } = await routeDeps.readEnabledExternalMcpConfigs(
-    { deps: { repo: routeDeps.externalMcpServerRepo, sealer: routeDeps.siteAssistantSecretSealer, oauth: routeDeps.externalMcpOAuth?.tokenResolver },
-    workspaceId: routeDeps.workspaceId },
-  );
-  if (configs.some((config) => config.serverId === id)) return { ok: true };
-  const failure = failures.find((candidate) => candidate.serverId === id);
-  return { ok: false, reason: failure?.reason ?? "this server's connection could not be resolved" };
+/** A saved configuration alone cannot establish reachability; only the injected live probe can. */
+async function testExternalMcpConnection(
+  { routeDeps, ctx }: { routeDeps: ExternalMcpToolDeps; ctx: ToolExecutionContext }, _optional = {},
+): Promise<unknown> {
+  const input = requireInputRecord({ input: ctx.input });
+  const id = requireString({ input, key: "id" });
+  await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
+    workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+  { entityType: EXTERNAL_MCP_ENTITY_TYPE, entityId: id });
+  const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
+  if (!record) return { ok: false, reason: `no external MCP server is configured as '${id}'` };
+  if (!record.enabled) return { ok: false, reason: "this server is disabled" };
+  // OAuth resolution inside a live probe may persist a grant, so cancellation must precede it.
+  ctx.signal.throwIfAborted();
+  if (!routeDeps.externalMcpProbe) {
+    return { ok: false, reason: "Live Test connection is unavailable in this session. Ask the operator to enable live probing or test the server in settings." };
+  }
+  const probe = await routeDeps.externalMcpProbe({ serverId: id });
+  return !probe.ok && probe.body.code === "MCP_AUTH_REJECTED" && record.authMode === "static_env"
+    ? { ...probe, credentialSetup: routeDeps.issueCredentialSetup({ setupToolId: "external_mcp_save", prefill: { id } }, {}) }
+    : probe;
 }
 
 /**
@@ -243,7 +253,7 @@ export const externalMcpDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = 
   // -> routeDeps.saveExternalMcpServer(): repo.upsert() plus a seal, gated behind the human's own form
   //    confirmation (ADR-055-style held-open exchange, same shape as content_post_delete).
   ["external_mcp_save", "mutates-durable-state"],
-  // -> routeDeps.readEnabledExternalMcpConfigs(): OAuth token resolution may persist a refreshed grant.
+  // -> routeDeps.externalMcpProbe(): live connection and OAuth resolution may persist a refreshed grant.
   ["external_mcp_test_connection", "mutates-durable-state"],
   // -> externalMcpOAuth.beginConnect(): writes oauthStatus 'pending' (and, for a self-configuring
   //    connection, persists a minted client identity) before returning the authorization/device
@@ -291,6 +301,23 @@ async function listExternalMcpConnections({ routeDeps, ctx }: { routeDeps: Exter
   return { servers };
 }
 
+async function pollExternalMcpDeviceAuthorization(
+  { routeDeps, ctx }: { routeDeps: ExternalMcpToolDeps; ctx: ToolExecutionContext }, _optional = {},
+) {
+  const input = requireInputRecord({ input: ctx.input });
+  const id = requireString({ input, key: "id" });
+  await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
+    workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION },
+  { entityType: EXTERNAL_MCP_ENTITY_TYPE, entityId: id });
+  if (!routeDeps.externalMcpOAuth) {
+    throw new Error("external_mcp_oauth_poll_device: this execution context has no OAuth service wired, so this device authorization cannot be polled here.");
+  }
+  const result = await routeDeps.externalMcpOAuth.pollDeviceAuthorization({ serverId: id });
+  // Match the callback's roster fan-out only when the device authorization becomes usable.
+  if (result.status === "connected") void routeDeps.notifyExternalMcpRosterChanged();
+  return result;
+}
+
 export function buildExternalMcpRegistrations(routeDeps: ExternalMcpToolDeps, surfaces: ChatDeleteSurfaceDeps): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     external_mcp_list: async (ctx) => listExternalMcpConnections({ routeDeps, ctx }),
@@ -304,53 +331,12 @@ export function buildExternalMcpRegistrations(routeDeps: ExternalMcpToolDeps, su
      */
     external_mcp_save: externalMcpSaveHandler({ routeDeps, surfaces }),
 
-    /** See this file's header ("`external_mcp_test_connection` never opens a socket"). */
-    external_mcp_test_connection: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const id = requireString({ input, key: "id" });
-      await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-        workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION }, { entityType: EXTERNAL_MCP_ENTITY_TYPE,
-        entityId: id });
-
-      const record = await routeDeps.externalMcpServerRepo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: id });
-      if (!record) return { ok: false, reason: `no external MCP server is configured as '${id}'` };
-      if (!record.enabled) return { ok: false, reason: "this server is disabled" };
-      // The probe is classed mutates-durable-state; a call cancelled during the lookup must not start it.
-      ctx.signal.throwIfAborted();
-
-      if (routeDeps.externalMcpProbe) {
-        const probe = await routeDeps.externalMcpProbe({ serverId: id });
-        return !probe.ok && probe.body.code === "MCP_AUTH_REJECTED" && record.authMode === "static_env"
-          ? { ...probe, credentialSetup: routeDeps.issueCredentialSetup({ setupToolId: "external_mcp_save", prefill: { id } }, {}) }
-          : probe;
-      }
-
-      return resolveExternalMcpConfigurationCheck({ routeDeps, id });
-    },
+    external_mcp_test_connection: async (ctx) => testExternalMcpConnection({ routeDeps, ctx }),
 
     /** See this file's header ("`external_mcp_oauth_connect` has no live HTTP request"). */
     external_mcp_oauth_connect: async (ctx) => connectExternalMcpOAuth({ routeDeps, ctx }),
 
-    external_mcp_oauth_poll_device: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const id = requireString({ input, key: "id" });
-      await routeDeps.requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-        workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: EXTERNAL_MCP_MANAGE_PERMISSION }, { entityType: EXTERNAL_MCP_ENTITY_TYPE,
-        entityId: id });
-
-      if (!routeDeps.externalMcpOAuth) {
-        throw new Error(
-          "external_mcp_oauth_poll_device: this execution context has no OAuth service wired, so this device " +
-            "authorization cannot be polled here.",
-        );
-      }
-
-      const result = await routeDeps.externalMcpOAuth.pollDeviceAuthorization({ serverId: id });
-      // Same roster-change fan-out as a completed browser OAuth callback — a device-flow connection
-      // becomes usable at exactly this "connected" transition, not at every "pending" poll in between.
-      if (result.status === "connected") void routeDeps.notifyExternalMcpRosterChanged();
-      return result;
-    },
+    external_mcp_oauth_poll_device: async (ctx) => pollExternalMcpDeviceAuthorization({ routeDeps, ctx }),
   };
 
   // No `unwiredToolIds`: External MCP wires its ENTIRE catalog, same tripwire discipline as
