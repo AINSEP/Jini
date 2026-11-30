@@ -334,3 +334,20 @@ it('uses host clocks and identifiers while separating optional routine fields', 
   const updated = await store.update({ id: created.id, patch: { name: 'next' } });
   expect([updated?.createdAt, updated?.updatedAt]).toEqual([100, 200]);
 });
+
+it('setEnabled persists both directions and preserves a patched or cleared model', async () => {
+  let now = 100;
+  const store = createInMemoryRoutineStore({}, { now: () => now, newId: () => 'toggle' });
+  const created = await store.create({ name: 'Brief', prompt: 'Summarize',
+    schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' }, model: 'first-model' });
+  now = 200;
+  await store.setEnabled({ id: created.id, enabled: false });
+  expect(await store.get({ id: created.id })).toMatchObject({ enabled: false, model: 'first-model', updatedAt: 200 });
+  await store.update({ id: created.id, patch: { model: 'second-model' } });
+  now = 300;
+  await store.setEnabled({ id: created.id, enabled: true });
+  expect(await store.get({ id: created.id })).toMatchObject({ enabled: true, model: 'second-model', updatedAt: 300 });
+  await store.update({ id: created.id, patch: { model: null } });
+  expect((await store.get({ id: created.id }))?.model).toBeNull();
+  expect(await store.setEnabled({ id: 'missing', enabled: true })).toBeNull();
+});

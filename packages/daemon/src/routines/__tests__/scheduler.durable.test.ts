@@ -59,6 +59,56 @@ function fixture() {
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+it('an idle durable drain completes immediately without arming a poll timer', async () => {
+  const f = fixture();
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    const timersBefore = vi.getTimerCount();
+    expect(await f.service.drainActive()).toEqual({ drained: true, pendingRunIds: [] });
+    expect(vi.getTimerCount()).toBe(timersBefore);
+    expect(f.handler).not.toHaveBeenCalled();
+  } finally { f.service.stop({}); }
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('reconciliation removes a deleted routine and cannot fire its old slot', async () => {
+  const f = fixture();
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + hour);
+    vi.spyOn(f.persistence, 'list').mockReturnValue([]);
+    await f.service.reconcile({ reason: 'edit' });
+    expect(f.service.nextRunAt({ routineId: 'r' })).toBeNull();
+    f.service.rescheduleOne({ routineId: 'missing' });
+    await vi.advanceTimersByTimeAsync(hour);
+    expect(f.handler).not.toHaveBeenCalled();
+    expect(f.persistence.claimDueSlot).not.toHaveBeenCalled();
+    expect(f.runs).toEqual([]);
+  } finally { f.service.stop({}); }
+});
+
+it('a minimal durable handler persists absent message and completion details as null and releases its active slot', async () => {
+  const f = fixture();
+  f.handler.mockResolvedValue({ projectId: 'project', conversationId: 'conversation', agentRunId: 'agent',
+    completion: Promise.resolve({ status: 'succeeded' as const }) });
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    await f.service.runNow({ routineId: 'r' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.runs).toEqual([{
+      id: 'routine-run-1', routineId: 'r', trigger: 'manual', status: 'succeeded',
+      projectId: 'project', conversationId: 'conversation', agentRunId: 'agent',
+      startedAt: boot, completedAt: boot, summary: null, error: null, errorCode: null,
+      catchUp: false, slotAt: null, holderId: 'a', approvalState: 'none', approvalRef: null,
+      approvalSince: null, assistantMessageId: null, agentId: undefined, model: undefined,
+    }]);
+    expect(await f.service.drainActive()).toEqual({ drained: true, pendingRunIds: [] });
+  } finally { f.service.stop({}); }
+});
+
 describe('durable routine slots', () => {
   it('rejects a second manual run as active and discards the losing start handle', async () => {
     const f = fixture();

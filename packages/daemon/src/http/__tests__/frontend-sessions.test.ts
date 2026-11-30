@@ -9,6 +9,7 @@ import { createFrontendControl } from '../frontend-control.js';
 
 import {
   FRONTEND_SESSION_STREAM_ROUTE_PATH,
+  frontendSessionBeginRoute,
   frontendSessionResponseRoute,
   frontendSessionRoutes,
   parseCapabilityQuery,
@@ -526,4 +527,40 @@ it('validates the fixed modal decision vocabulary on progress frames', () => {
   const input = (decision: unknown) => ({ query: {}, params: { sessionId: 'tab' }, body: { invocationId: 'action', phase: 'execution-started', decision } });
   expect(parse(input('declined')).ok).toBe(true);
   for (const decision of ['operator secret', ['approved'], { confirmed: true }]) expect(parse(input(decision)).ok).toBe(false);
+});
+
+it.each([undefined, null, 'not an object', []])('begin refuses a non-object body (%s)', body => {
+  expect(frontendSessionBeginRoute.parse({ body, params: { sessionId: 'tab' }, query: {} })).toEqual({
+    ok: false, error: { code: 'BAD_REQUEST', message: 'sessionId, runId and invocationId must be short non-empty strings' },
+  });
+});
+
+it('the begin authentication port preserves the trusted owner and represents an absent token as empty', async () => {
+  const registry = createFrontendSessionRegistry({});
+  const request = new Request('http://local/api/frontend-sessions/tab/begin', { method: 'POST' });
+  const locals = { trusted: 'host' };
+  const resolveOwner = vi.fn(async () => OWNER);
+  const authenticate = frontendSessionBeginRoute.ports!.authenticate!;
+  const context = await authenticate({ request, locals, raw: { body: {}, params: {}, query: {} }, deps: { registry, resolveOwner } });
+  expect(context).toEqual({ owner: OWNER, bindToken: '' });
+  expect(resolveOwner.mock.calls).toEqual([[{ request, locals }]]);
+  expect(await frontendSessionBeginRoute.handle({ input: { sessionId: 'tab', runId: 'run', invocationId: 'waiting' },
+    deps: { registry, resolveOwner }, context })).toEqual({ ok: true, value: { begun: false } });
+});
+
+it('forwards the explicit human decision without settling a pending invocation', async () => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'waiting' });
+  const surface = registry.attach({ descriptor: { sessionId: 'tab', capabilities: ['page.click'] }, deliver: () => {} });
+  registry.bindRun({ runId: 'run', sessionId: 'tab' });
+  const progress = vi.fn();
+  const waiting = registry.invoke({ runId: 'run', capabilityId: 'page.click', input: {} }, { onApprovalStateChange: progress });
+  expect(registry.progress({ sessionId: 'tab', invocationId: 'waiting', pending: true })).toBe(true);
+  const input = { sessionId: 'tab', invocationId: 'waiting', phase: 'execution-started' as const, decision: 'declined' as const };
+  expect(await frontendSessionResponseRoute.handle({ input, deps: {
+    registry, setTimer: () => ({ cancel: () => {} }),
+  } })).toEqual({ ok: true, value: { settled: true } });
+  expect(progress.mock.calls).toEqual([[{ pending: true }], [{ pending: false, decision: 'declined' }]]);
+  expect(registry.settle({ sessionId: 'tab', invocationId: 'waiting', outcome: { ok: true, output: 'finished' } })).toBe(true);
+  expect(await waiting).toBe('finished');
+  surface.detach({});
 });

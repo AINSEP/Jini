@@ -596,6 +596,26 @@ describe('GET /api/terminals/:id/stream', () => {
     expect(detachSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('detaches immediately when the client aborts during synchronous attachment', async () => {
+    const { deps, manager, pty } = makeDeps();
+    const id = await createSession(deps);
+    const controller = new AbortController();
+    const realAttach = manager.attach.bind(manager);
+    const detach = vi.spyOn(manager, 'detach');
+    const attach = vi.spyOn(manager, 'attach').mockImplementation(args => {
+      const result = realAttach(args);
+      controller.abort();
+      return result;
+    });
+    const response = await open(deps, { id, signal: controller.signal });
+    expect(response.status).toBe(200);
+    expect(attach).toHaveBeenCalledTimes(1);
+    expect(detach.mock.calls).toEqual([[{ id, sink: attach.mock.calls[0]![0].sink }]]);
+    pty.emitData('after disconnect');
+    expect(await readFrames({ response }).rest()).toEqual([]);
+    expect(detach).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['prefers the Last-Event-ID header over the afterCursor query parameter', { 'last-event-id': '5' }, '?afterCursor=1', 5],
     ['falls back to the afterCursor query parameter', {}, '?afterCursor=3', 3],

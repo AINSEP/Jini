@@ -189,3 +189,28 @@ it('ACP reports failure to stop recorded descendants without rewriting the compl
   expect(stop.mock.calls).toEqual([[{ pids: [7301, 7302] }]]);
   expect(rig.deps.onCleanupFailure.mock.calls).toEqual([[{ runId: rig.runId, phase: 'acp-release', pid: 7300, error: failure }]]);
 });
+
+it('ACP without a child PID releases normally without scanning or stopping unrelated processes', async () => {
+  const rig = await fixture();
+  rig.child.pid = undefined;
+  const listProcessSnapshots = vi.fn(rig.deps.listProcessSnapshots);
+  const collectProcessTreePids = vi.fn(rig.deps.collectProcessTreePids);
+  const stopProcesses = vi.fn(rig.deps.stopProcesses);
+  let beforeRelease: (() => Promise<void>) | undefined;
+  await runAcpDispatch({ input: rig.input, deps: { ...rig.deps,
+    listProcessSnapshots, collectProcessTreePids, stopProcesses,
+    attachAcpSession: ({ send }, options) => {
+      beforeRelease = options?.beforeRelease;
+      send({ event: 'agent', payload: { type: 'text_delta', delta: 'completed document' } });
+      return sessions().acp;
+    },
+  } });
+  if (!beforeRelease) throw new Error('ACP session did not receive its release hook');
+  await beforeRelease();
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('succeeded');
+  expect(listProcessSnapshots).not.toHaveBeenCalled();
+  expect(collectProcessTreePids).not.toHaveBeenCalled();
+  expect(stopProcesses).not.toHaveBeenCalled();
+  expect(rig.deps.onCleanupFailure).not.toHaveBeenCalled();
+});

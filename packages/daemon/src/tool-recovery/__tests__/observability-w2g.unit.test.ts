@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { pseudonymousUserId, toolCallLabel, withToolCallObservability, ToolExecutionFailure } from '../observability.js';
+import { pseudonymousUserId, toolCallLabel, withToolCallObservability, ToolExecutionFailure, reportNestedFailure } from '../observability.js';
 import type { ToolExecutor } from "../../tool-executor-types.js";
 import type { Principal } from '@jini-ai/core';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
@@ -32,4 +32,28 @@ test('missing failure text reports the stable status and execute forwards cancel
   expect(error).toBeInstanceOf(ToolExecutionFailure);
   expect(error.message).toBe('failed');
   expect(end).toHaveBeenCalledWith({ outcome: 'failed', failed: true, attributes: { 'tool.error_kind': 'internal' } });
+});
+
+test.each([
+  { executionId: 'complete', status: 'completed' as const },
+  { executionId: 'invalid', status: 'failed' as const, errorKind: 'validation' as const, error: 'name is required' },
+])('nested $executionId does not create an internal incident', result => {
+  const recorded = createRecordingReporter({ ids: ['ERR-0001-0000-0000-0000'], iso: '2026-11-25T00:00:00.000Z' });
+  reportNestedFailure({ reporter: recorded.reporter, result, attributes: { 'tool.id': 'pages.list' } });
+  expect(recorded.reports).toEqual([]);
+  expect(recorded.entries).toEqual([]);
+});
+
+test.each([undefined, 'ERR-AAAA-BBBB-CCCC-DDDD'])('nested internal failure preserves its incident identity (%s) and status fallback', errorId => {
+  const recorded = createRecordingReporter({ ids: ['ERR-0001-0000-0000-0000'], iso: '2026-11-25T00:00:00.000Z' });
+  reportNestedFailure({ reporter: recorded.reporter,
+    result: { executionId: 'nested', status: 'failed', ...(errorId ? { errorId } : {}) },
+    attributes: { 'tool.id': 'pages.list' } });
+  expect(recorded.reports).toHaveLength(1);
+  expect(recorded.reports[0]!.error).toBeInstanceOf(ToolExecutionFailure);
+  expect((recorded.reports[0]!.error as Error).message).toBe('failed');
+  expect(recorded.reports[0]!.context).toMatchObject({
+    incidentId: errorId ?? 'ERR-0001-0000-0000-0000',
+  });
+  expect(recorded.entries.map(entry => entry.meta?.errorId)).toEqual([errorId ?? 'ERR-0001-0000-0000-0000']);
 });

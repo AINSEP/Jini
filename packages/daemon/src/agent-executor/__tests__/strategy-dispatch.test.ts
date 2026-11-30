@@ -89,6 +89,20 @@ it('refuses an env-content strategy the binding bound no variable for', () => {
   expect(() => buildMcpBridgeDelivery({ cwd: '/w', runId: 'r', mechanism: 'env-content', options, credential: undefined })).toThrow(/bind the variable/);
 });
 
+it.each([
+  ['staged-home', 'A staged-home MCP strategy needs the runtime to bind the home slot that builds its delivery'],
+  ['config-file', 'A JSON-config-file MCP strategy needs the runtime to bind the slot that places its config file'],
+] as const)('refuses %s when its required runtime slot is absent', (mechanism, message) => {
+  expect(() => buildMcpBridgeDelivery({ cwd: '/w', runId: 'r', mechanism, options, credential: undefined }))
+    .toThrow(new TypeError(message));
+});
+
+it.each(['__proto__', 'constructor', 'unregistered'])('refuses an unknown JavaScript host mechanism %s with an explicit error', untrusted => {
+  const mechanism = untrusted as unknown as NonNullable<Parameters<typeof buildMcpBridgeDelivery>[0]['mechanism']>;
+  expect(() => buildMcpBridgeDelivery({ cwd: '/w', runId: 'r', mechanism, options, credential: undefined }))
+    .toThrow(new TypeError(`Unknown MCP bridge strategy: ${untrusted}`));
+});
+
 it('identical host capabilities select the same delivery without a vendor id', () => {
   for (const { def, strategies, expectedVar } of FAKES) {
     const port = fakeAgentRuntimePort({}, { strategies: { for: () => strategies } });

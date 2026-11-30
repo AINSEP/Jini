@@ -126,6 +126,80 @@ it('streams the typed native-policy failure once without spawning any CLI', asyn
   expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
 });
 
+it('a host-locked launch plan refuses before model resolution or process creation', async () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const def = createDef({ supportsNativeToolAccess: true });
+  const spawn = vi.fn();
+  const resolveModelForLaunch = vi.fn();
+  const planRun = vi.fn(() => ({ verdict: 'SETUP' as const, reason: 'host_locked' as const }));
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }),
+    agentRuntime: agentRuntimeFixture({ getAgentDef: () => def, planRun, resolveModelForLaunch }) });
+  const { run } = await lifecycle.start({ contextRef: 'host-locked' });
+  await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: scratch }, { nativeToolAccess: true }))
+    .rejects.toMatchObject({ code: 'NATIVE_TOOL_POLICY_UNSUPPORTED',
+      message: 'Fake Agent needs your approval before it can use these tools: host_locked. Allow access for this agent or choose another installed agent.' });
+  expect(planRun).toHaveBeenCalledTimes(1);
+  expect(spawn).not.toHaveBeenCalled();
+  expect(resolveModelForLaunch).not.toHaveBeenCalled();
+  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+});
+
+it.each(['missing-slot', 'missing-optional-hooks'] as const)('an unsupported filesystem runtime with %s preserves launch and cleans its temporary directory', async scenario => {
+  const site = join(scratch, scenario);
+  mkdirSync(site);
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const child = createFakeChild(4398);
+  const calls: SpawnRecord[] = [];
+  const buildArgs = vi.fn<RuntimeAgentDef['buildArgs']>(() => []);
+  const def = createDef({ buildArgs });
+  const supported = vi.fn();
+  const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const runtime = agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: fixedLaunch,
+    resolveModelForLaunch: fixtureLaunchModel, ensureAgentCapabilities: async () => {}, assertClaudeFilesystemSupport: async () => false });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }),
+    agentRuntime: { ...runtime, strategies: { for: () => scenario === 'missing-slot' ? {} : { filesystem: { supported } } } } });
+  const { run } = await lifecycle.start({ contextRef: scenario });
+  try {
+    await executor.run({ runId: run.id, agentId: def.id, cwd: site, prompt: 'hello' }, { filesystemRoot: site });
+    expect(calls).toHaveLength(1);
+    const options = buildArgs.mock.calls[0]![1]!.options!;
+    expect(options.filesystemRoot).toBeUndefined();
+    expect(options.systemPromptOverlay).toContain('files and shell are not folder-limited for this agent');
+    expect(warning.mock.calls).toEqual([['[agent-executor] files and shell are not folder-limited for this agent']]);
+    expect(supported).not.toHaveBeenCalled();
+    const directory = options.filesystemTempDir!;
+    expect(existsSync(directory)).toBe(true);
+    child.emit('close', 1, null);
+    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    expect(existsSync(directory)).toBe(false);
+  } finally { warning.mockRestore(); }
+});
+
+it('an HTTP runtime without an inline-env merger preserves the host config and closes its endpoint', async () => {
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const child = createFakeChild(4397);
+  const calls: SpawnRecord[] = [];
+  const close = vi.fn(async () => {});
+  const def = createDef({ externalMcpInjection: 'opencode-env-content', mcpHttp: true });
+  const runtime = agentRuntimeFixture({ getAgentDef: () => def, resolveAgentLaunch: fixedLaunch,
+    resolveModelForLaunch: fixtureLaunchModel, ensureAgentCapabilities: async () => {} });
+  const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: recordingSpawn(child, calls) }),
+    agentRuntime: { ...runtime, strategies: { for: () => ({
+      mcpBridgeMechanism: 'env-content', mcpDelivery: { envContentVar: 'FIXTURE_CONFIG' },
+    }) } } }, { mcpJsonInjection: { command: 'stdio', daemonUrl: 'http://daemon.invalid',
+      prepareHttp: async () => ({ url: 'http://127.0.0.1:12345/mcp', token: 'endpoint-only', close }) } });
+  const { run } = await lifecycle.start({ contextRef: 'no-inline-env-merger' });
+  await executor.run({ runId: run.id, agentId: def.id, cwd: scratch, prompt: 'hello' }, {
+    env: { PATH: '/bin', FIXTURE_CONFIG: 'host document' },
+  });
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.env.FIXTURE_CONFIG).toBe('host document');
+  expect(JSON.stringify(calls)).not.toContain('endpoint-only');
+  child.emit('close', 1, null);
+  expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+  expect(close).toHaveBeenCalledExactlyOnceWith({});
+});
+
 it('removes the staged system-prompt overlay file when the spawn itself throws', async () => {
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const calls: SpawnRecord[] = [];

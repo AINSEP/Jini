@@ -295,3 +295,47 @@ test('gate: forgetting one approval does not consume another execution’s appro
   assert.equal(await f.gate.isApproved({ executionId: 'a', input: { q: 'x' } }), false);
   assert.equal(await f.gate.isApproved({ executionId: 'b', input: { q: 'x' } }), true);
 });
+
+test('aborting a held confirmation denies it, removes its listener and releases its quota', async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const waiting = f.confirmations.request(f.request({ signal: controller.signal }));
+  const challengeId = await f.challenge();
+  controller.abort();
+  assert.equal(await waiting, false);
+  assert.equal(f.exchanges.size(), 0);
+  assert.equal(await f.confirmations.confirm({ challengeId, allow: true }), false);
+  assert.equal(remove.mock.calls.filter(([event]) => event === 'abort').length, 1);
+  remove.mockRestore();
+  const again = f.confirmations.request(f.request());
+  assert.equal(await f.confirmations.confirm({ challengeId: await f.challenge(1), allow: true }), true);
+  assert.equal(await again, true);
+  assert.equal(f.jobs.size, 0);
+});
+
+test('a pre-aborted confirmation allocates no exchange or prompt', async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  controller.abort();
+  assert.equal(await f.confirmations.request(f.request({ signal: controller.signal })), false);
+  assert.deepEqual(f.payloads, []);
+  assert.equal(f.exchanges.size(), 0);
+  assert.equal(f.jobs.size, 0);
+});
+
+test('gate: a failed resume is reported once without retaining an approval after denial', async () => {
+  const failure = new Error('execution already cancelled');
+  const reportError = vi.fn();
+  const reported = new Promise<void>(resolve => reportError.mockImplementation(() => resolve()));
+  const resume = vi.fn(() => { throw failure; });
+  const gate = createBoundConfirmationGate({ crypto: fakeDigestCrypto(), resume, ports: {
+    readSnapshot: async () => ({ revision: 1 }), decide: () => 'deny', isCurrent: () => true,
+    requestApproval: async () => true, reportError,
+  } });
+  gate.delegate.onConfirm!(gateFixture().request('cancelled'));
+  await reported;
+  assert.deepEqual(resume.mock.calls, [[{ executionId: 'cancelled', decision: 'deny' }]]);
+  assert.deepEqual(reportError.mock.calls, [[{ error: failure }]]);
+  assert.equal(await gate.isApproved({ executionId: 'cancelled', input: { q: 'x' } }), false);
+});

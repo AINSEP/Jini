@@ -54,3 +54,10 @@ it('uses a method-qualified override only for the applicable method, with safe f
     action: 'Check the list before repeating the removal. Copy details and report this problem.', step: 'Remove item',
   });
 });
+
+it('uses approved nouns without requiring an operation override map', () => {
+  expect(describeRequestFailure({ method: 'GET', route: '/pages/:id', vocabulary: {
+    nouns: { pages: { singular: 'page', plural: 'pages' } },
+  } })).toEqual({ message: 'The pages could not be loaded.',
+    action: 'Try loading them again. If it still fails, copy details and report this problem.', step: 'Load pages' });
+});

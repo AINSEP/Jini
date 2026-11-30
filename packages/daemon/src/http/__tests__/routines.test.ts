@@ -1074,3 +1074,66 @@ describe('host-bound routine route behavior', () => {
     expect(deps.scheduler.unschedule).not.toHaveBeenCalled();
   });
 });
+
+it.each([undefined, null, [], 'not an object'])('host-bound creation rejects a non-object body (%s)', body => {
+  const route = createRoutineCreateRoute({ path: '/routines', copy: {} });
+  expect(route.parse({ body, params: {}, query: {} })).toEqual({
+    ok: false, error: { code: 'BAD_REQUEST', message: 'body must be a JSON object' },
+  });
+});
+
+it.each(['name', 'prompt'] as const)('host-bound creation rejects an omitted %s', key => {
+  const { [key]: _omitted, ...body } = validCreateBody();
+  const route = createRoutineCreateRoute({ path: '/routines', copy: {} });
+  expect(route.parse({ body, params: {}, query: {} })).toEqual({
+    ok: false, error: { code: 'BAD_REQUEST', message: `${key} is required` },
+  });
+});
+
+it('host-bound creation identifies a missing or invalid schedule', () => {
+  const route = createRoutineCreateRoute({ path: '/routines', copy: {} });
+  const { schedule: _schedule, ...missing } = validCreateBody();
+  expect(route.parse({ body: missing, params: {}, query: {} })).toEqual({ ok: false,
+    error: { code: 'BAD_REQUEST', message: 'schedule is required', details: { reason: 'INVALID_SCHEDULE' } } });
+  expect(route.parse({ body: validCreateBody({ schedule: { kind: 'hourly', minute: 60 } }), params: {}, query: {} }))
+    .toEqual({ ok: false, error: { code: 'BAD_REQUEST', message: 'hourly.minute must be an integer 0-59', details: { reason: 'INVALID_SCHEDULE' } } });
+});
+
+it.each([199, 200, 201])('routine model identifiers enforce the 200-character limit (%i)', length => {
+  const route = createRoutineCreateRoute({ path: '/routines', copy: {} });
+  const model = 'm'.repeat(length);
+  const parsed = route.parse({ body: validCreateBody({ model }), params: {}, query: {} });
+  if (length > 200) {
+    expect(parsed).toEqual({ ok: false, error: { code: 'BAD_REQUEST',
+      message: 'model must be at most 200 characters', details: { reason: 'INVALID_SCHEDULE' } } });
+  } else {
+    expect(parsed).toEqual({ ok: true, value: validCreateBody({ model }) });
+  }
+});
+
+it('unexpected history failures preserve their identity through both route entry points', async () => {
+  const deps = makeDeps();
+  const row = await deps.store.create({ name: 'Brief', prompt: 'Write brief', schedule: { kind: 'hourly', minute: 5 }, target: { mode: 'create_each_run' } });
+  const failure = new Error('history storage unavailable');
+  vi.spyOn(deps.store, 'listRuns').mockRejectedValue(failure);
+  const required = { input: { id: row.id, limit: 5, cursor: null }, deps };
+  await expect(routineRunsListRoute.handle(required)).rejects.toBe(failure);
+  await expect(createRoutineRunsRoute({ path: '/routines/:id/runs', copy: {} }).handle(required)).rejects.toBe(failure);
+});
+
+it.each([undefined, {}, { reason: 'CUSTOM_REASON' }])('caller-safe errors retain their original message without matching localized copy (%j)', async details => {
+  const deps = makeDeps();
+  const apiError = { code: 'SERVICE_UNAVAILABLE' as const, message: 'Wait for the owner', ...(details === undefined ? {} : { details }) };
+  vi.spyOn(deps.store, 'list').mockRejectedValue(new ClientFacingError({ apiError }));
+  expect(await createRoutineListRoute({ path: '/routines', copy: {} }).handle({ input: undefined, deps }))
+    .toEqual({ ok: false, error: apiError });
+});
+
+it('missing host-bound update and delete requests retain the default not-found explanation', async () => {
+  const deps = makeDeps();
+  const expected = { ok: false, error: { code: 'NOT_FOUND', message: 'routine not found', details: { reason: 'ROUTINE_NOT_FOUND' } } };
+  expect(await createRoutineUpdateRoute({ path: '/routines/:id', copy: {} }).handle({ input: { id: 'missing', patch: {} }, deps })).toEqual(expected);
+  expect(await createRoutineDeleteRoute({ path: '/routines/:id', copy: {} }).handle({ input: { id: 'missing' }, deps })).toEqual(expected);
+  expect(deps.scheduler.rescheduleOne).not.toHaveBeenCalled();
+  expect(deps.scheduler.unschedule).not.toHaveBeenCalled();
+});

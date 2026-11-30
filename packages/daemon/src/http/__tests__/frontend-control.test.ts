@@ -9,6 +9,7 @@ import { createLocalTestOrigin } from './fixtures/local-origin.js';
 
 import { createRouteTestErrors, fakeDaemonRouteHost } from './fakes/route-host.js';
 import { createFrontendControl as createControl } from '../frontend-control.js';
+import { readFrames } from './fakes/sse-reader.js';
 
 /** The host's timer: nothing in these tests waits for a session TTL, so a timer that never fires is the honest fake. */
 const NO_TIMER = (): { cancel(): void } => ({ cancel: () => undefined });
@@ -313,4 +314,39 @@ it('refuses per-run delivery without the owner gate and rejects an already-abort
   expect(() => control.bindRequest({ ...request, signal: controller.signal }, { deliverInvocation }))
     .toThrow('Frontend request cancelled');
   expect(deliverInvocation).not.toHaveBeenCalled();
+});
+
+it.each([{ maxSessions: 0 }, { maxSessionsPerKey: 0 }])('forwards session capacity limits to stream admission (%j)', async limits => {
+  const control = createFrontendControl({ capabilities: [PAGE_CLICK], resolveBindToken: () => undefined,
+    session: { ...limits, resolveCapacityKeys: () => ['owner'] } });
+  const host = fakeDaemonRouteHost();
+  const { server, fetch } = createInMemoryServer();
+  for (const route of control.routes({ host })) server.route(route);
+  const response = await fetch(new Request('http://local/api/frontend-sessions/stream?capability=page.click'));
+  expect(response.status).toBe(429);
+  expect(await response.text()).toBe('Too Many Requests');
+  expect(host.reports).toEqual([]);
+});
+
+it.each(['release', 'abort'] as const)('request binding %s removes the route to a still-connected surface', async mode => {
+  const owner = { workspaceId: 'ws', principalId: 'reader', tabId: 'tab' };
+  const control = createFrontendControl({ capabilities: [PAGE_CLICK], resolveBindToken: () => undefined,
+    session: { resolveOwner: async () => owner } }, { policy: ALLOW_ALL });
+  const host = fakeDaemonRouteHost();
+  const { server, fetch } = createInMemoryServer();
+  for (const route of control.routes({ host })) server.route(route);
+  const response = await fetch(new Request('http://local/api/frontend-sessions/stream?capability=page.click'));
+  expect(response.status).toBe(200);
+  const frames = readFrames({ response });
+  const [frame] = await frames.next();
+  const { bindToken } = JSON.parse(frame!.slice('data: '.length)) as { bindToken: string };
+  const controller = new AbortController();
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const release = control.bindRequest({ runId: 'run', bindToken, owner, signal: controller.signal });
+  if (mode === 'release') release(); else controller.abort();
+  expect(remove.mock.calls.map(([event]) => event)).toEqual(['abort']);
+  remove.mockRestore();
+  await expect(control.toolRegistrations[0]!.handler({ executionId: 'after-release', principal: { id: 'reader' },
+    run: { id: 'run' }, input: {}, signal: new AbortController().signal })).rejects.toThrow('no frontend is bound');
+  await frames.cancel();
 });

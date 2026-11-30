@@ -221,3 +221,44 @@ it('reports a failed tool-event subscription without stranding the child lifecyc
   expect(rig.ctx.onCleanupFailure).toHaveBeenCalledExactlyOnceWith({ runId: rig.runId, phase: 'tool-cancellation', pid: 7100, error: failure });
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'succeeded' } });
 });
+
+it('a tool completing while cancellation emits another result keeps its real result exactly once', async () => {
+  const rig = await fixture();
+  wireChildLifecycle(rig.ctx);
+  for (const id of ['first', 'second']) await rig.lifecycle.emit({ runId: rig.runId,
+    input: { event: 'agent', data: { type: 'tool_use', id, name: 'lookup', input: {} } } });
+  const emit = rig.lifecycle.emit.bind(rig.lifecycle);
+  vi.spyOn(rig.lifecycle, 'emit').mockImplementation(async args => {
+    const result = await emit(args);
+    if (args.input.event === 'agent' && args.input.data.type === 'tool_result' && args.input.data.toolUseId === 'first') {
+      await emit({ runId: rig.runId, input: { event: 'agent', data: {
+        type: 'tool_result', toolUseId: 'second', content: 'lookup completed', isError: false,
+      } } });
+    }
+    return result;
+  });
+  await rig.lifecycle.cancel({ runId: rig.runId });
+  rig.child.emit('close', 0, null);
+  expect((await rig.lifecycle.waitForTerminal({ runId: rig.runId })).state).toBe('cancelled');
+  expect(rig.events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload))
+    .toEqual([
+      { type: 'tool_result', toolUseId: 'first', content: 'Tool execution cancelled.', isError: true },
+      { type: 'tool_result', toolUseId: 'second', content: 'lookup completed', isError: false },
+    ]);
+});
+
+it('raw parser frames summarize image data before reaching a correlated run stream', async () => {
+  const runtime = agentRuntimeFixture();
+  const matches = vi.fn(() => false);
+  const rig = await fixture({ streamFormat: 'json-event-stream', def: createDef({ streamFormat: 'json-event-stream' }),
+    streams: { ...runtime.streams, jsonEvents: ({ onEvent }) => ({
+      feed: ({ chunk }) => onEvent({ type: 'raw', line: chunk }), flush: () => {},
+    }) }, delegatedResultCorrelation: { record() {}, clearRun() {}, matches } });
+  wireChildLifecycle(rig.ctx);
+  rig.child.stdout.emit('data', JSON.stringify({ type: 'image', mimeType: 'image/png', data: 'private-image-bytes' }));
+  rig.child.emit('close', 0, null);
+  await rig.lifecycle.waitForTerminal({ runId: rig.runId });
+  expect(rig.events.filter(event => event.kind === 'agent' && event.payload.type === 'raw').map(event => event.payload))
+    .toEqual([{ type: 'raw', line: '{"type":"image","mimeType":"image/png","data":"[image image/png; 19 base64 characters]"}' }]);
+  expect(matches).not.toHaveBeenCalled();
+});
