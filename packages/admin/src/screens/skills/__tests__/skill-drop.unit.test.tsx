@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, createEvent, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { captureSkillDrop } from "../skill-drop.js";
 
@@ -82,6 +82,39 @@ it("passes a captured ordinary folder to fallback with its snapshotted attachmen
   expect(Array.from(transfer?.items ?? []).map(item => ({ file: item.getAsFile(), entry: item.webkitGetAsEntry?.() })))
     .toEqual([{ file: null, entry }, { file: note, entry: undefined }]);
   expect(h.proposeFiles).not.toHaveBeenCalled();
+});
+
+it("lets asynchronous fallback handlers cancel the saved event without cancelling the native event twice", async () => {
+  const note = new File(["plain attachment"], "notes.txt");
+  const entry = folder("notes", [leaf(note, "/notes/notes.txt")]);
+  const proposeFiles = vi.fn<Drop["proposeFiles"]>();
+  const fallback = vi.fn<Drop["fallback"]>(event => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  const onError = vi.fn();
+  const bubble = vi.fn();
+  render(<div onDrop={bubble}><div aria-label="Fallback drop target" onDrop={event => captureSkillDrop({ event, proposeFiles, fallback }, { onError })} /></div>);
+  const event = createEvent.drop(screen.getByLabelText("Fallback drop target"), { dataTransfer: {
+    files: [note], types: ["Files"], items: [{ kind: "file", getAsFile: () => null, webkitGetAsEntry: () => entry }],
+  } });
+  const prevent = vi.spyOn(event, "preventDefault");
+  const stop = vi.spyOn(event, "stopPropagation");
+  try {
+    expect(fireEvent(screen.getByLabelText("Fallback drop target"), event)).toBe(false);
+    await waitFor(() => expect(fallback).toHaveBeenCalledTimes(1));
+    const saved = fallback.mock.calls[0]![0];
+    expect(Array.from(saved.dataTransfer.files)).toEqual([note]);
+    expect(Array.from(saved.dataTransfer.types)).toEqual(["Files"]);
+    expect(prevent).toHaveBeenCalledExactlyOnceWith();
+    expect(stop).toHaveBeenCalledExactlyOnceWith();
+    expect(bubble).not.toHaveBeenCalled();
+    expect(proposeFiles).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
+  } finally {
+    prevent.mockRestore();
+    stop.mockRestore();
+  }
 });
 
 it("keeps the host folder action when traversal exceeds the depth limit before identifying a skill", async () => {

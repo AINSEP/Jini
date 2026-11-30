@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import userEvent from "@testing-library/user-event";
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { ExternalMcpSharedChoice } from '../ExternalMcpSharedChoice.js';
@@ -27,6 +27,23 @@ function fakePort(overrides: Partial<ExternalMcpSharedChoicePort> = {}): Externa
 function bind(port: ExternalMcpSharedChoicePort): UseExternalMcpSharedChoice {
   return (args) => useExternalMcpSharedChoice({ ...args, port });
 }
+
+it("ignores an empty saved-connection choice without replacing an existing load error", async () => {
+  const list = vi.fn<ExternalMcpSharedChoicePort["listSharedMcpConnections"]>()
+    .mockRejectedValueOnce(new AdminApiError({ message: "Owner profile is locked.", status: 409 }));
+  const port = fakePort({ listSharedMcpConnections: list });
+  const onChanged = vi.fn();
+  const { result } = renderHook(() => useExternalMcpSharedChoice({ serverId: "server-a", onChanged, port }));
+  await act(() => result.current.load());
+  expect(result.current.error).toBe("Owner profile is locked.");
+  await act(() => result.current.chooseSaved({ credentialId: "" }));
+  expect(result.current.error).toBe("Owner profile is locked.");
+  expect(result.current.pending).toBe(false);
+  expect(result.current.view).toBeUndefined();
+  expect(list).toHaveBeenCalledExactlyOnceWith({ serverId: "server-a" });
+  expect(port.useSharedMcpConnection).not.toHaveBeenCalled();
+  expect(onChanged).not.toHaveBeenCalled();
+});
 
 describe('explicit saved MCP choices', () => {
   it('loads metadata on demand, then offers saved selection, shared sign-in and explicit local selection', async () => {

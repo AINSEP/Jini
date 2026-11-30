@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ChangeEvent } from "react";
 import { expect, it, vi } from "vitest";
 import type { AgentPluginListRow } from "../../../agent-plugins/models.js";
 import type { AgentPluginInstallPort, AgentPluginInstallResult } from "../../integrations/agent-plugin-ports.js";
@@ -17,6 +18,21 @@ const plugin: AgentPluginListRow = {
 const rules = makeRules("Acme");
 const zip = () => new File(["archive"], "notes.ZIP", { type: "application/zip" });
 const baseHost = { t: english, productName: "Acme", rules, isApiError: isInstallRefusal, folderZip: folderZipper() };
+
+it.each([{ files: null }, { files: [] }] as const)("revokes the selected archive and replacement when the picker returns $files", ({ files }) => {
+  const sha256 = vi.fn<AgentPluginInstallPort["sha256"]>();
+  const installZip = vi.fn<AgentPluginInstallPort["installZip"]>();
+  const { result } = renderHook(() => useAgentPluginInstall({ ...baseHost, port: { sha256, installZip }, onInstalled: vi.fn() }));
+  act(() => result.current.onFileChange({ target: { files: [zip()] } } as unknown as ChangeEvent<HTMLInputElement>));
+  act(() => result.current.onReplaceChange({ target: { checked: true } } as ChangeEvent<HTMLInputElement>));
+  expect(result.current.file?.name).toBe("notes.ZIP");
+  expect(result.current.replace).toBe(true);
+  act(() => result.current.onFileChange({ target: { files } } as unknown as ChangeEvent<HTMLInputElement>));
+  expect(result.current).toMatchObject({ file: null, replace: false, error: null, installedMessage: null, installDisabled: true });
+  act(() => result.current.install());
+  expect(sha256).not.toHaveBeenCalled();
+  expect(installZip).not.toHaveBeenCalled();
+});
 
 function choose(file: File) {
   const input = screen.getByLabelText("Upload a .zip");

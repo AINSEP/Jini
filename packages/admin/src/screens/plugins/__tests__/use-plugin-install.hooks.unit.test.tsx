@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ChangeEvent } from "react";
 import { expect, it, vi } from "vitest";
 import { AddPluginPanel } from "../AddPluginPanel.js";
 import type { PluginInstallPort, PluginInstallPreview } from "../hooks/plugin-install-port.hooks.js";
@@ -18,6 +19,40 @@ const zip = () => new File(["archive"], "metrics.zip");
 function mount(port: PluginInstallPort, onInstalled = vi.fn(async () => {})) {
   return renderHook(() => usePluginInstall({ ...defaultHost, port, onInstalled }));
 }
+
+it.each([{ files: null }, { files: [] }] as const)("revokes the reviewed ZIP when the file picker returns $files", async ({ files }) => {
+  const file = zip();
+  const preview = vi.fn<PluginInstallPort["preview"]>().mockResolvedValue({ plugin: pkg });
+  const install = vi.fn<PluginInstallPort["install"]>();
+  const { result } = mount({ preview, install });
+  act(() => result.current.setZipFile({ file }));
+  await act(() => result.current.review());
+  expect(result.current.preview?.digest).toBe("reviewed-v2");
+  act(() => result.current.onZipChange({ target: { files } } as unknown as ChangeEvent<HTMLInputElement>));
+  expect(result.current).toMatchObject({ zipFile: null, folder: "", preview: null, previewDisplay: null, error: null, reviewDisabled: true });
+  await act(() => result.current.install());
+  expect(install).not.toHaveBeenCalled();
+  expect(preview).toHaveBeenCalledExactlyOnceWith({ source: { kind: "zip", file }, replace: false });
+});
+
+it("clears a reviewed ZIP when a drop contains no files", async () => {
+  const preview = vi.fn<PluginInstallPort["preview"]>().mockResolvedValue({ plugin: pkg });
+  const install = vi.fn<PluginInstallPort["install"]>();
+  const port = { preview, install };
+  function Panel() { return <AddPluginPanel productName="Acme" controller={usePluginInstall({ ...defaultHost, port, onInstalled: async () => {} })} />; }
+  render(<Panel />);
+  const user = userEvent.setup();
+  await user.upload(screen.getByLabelText("Upload .zip (max 32 MiB)"), zip());
+  await user.click(screen.getByRole("button", { name: "Preview plugin" }));
+  expect(await screen.findByRole("button", { name: "Install (stays off)" })).toBeEnabled();
+  const zone = screen.getByText("metrics.zip").closest("[aria-busy]");
+  if (!zone) throw new Error("The selected plugin ZIP has no drop target");
+  fireEvent.drop(zone, { dataTransfer: { files: [] } });
+  expect(screen.queryByRole("button", { name: "Install (stays off)" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Preview plugin" })).toBeDisabled();
+  expect(screen.getByText("Drop a .zip here")).toBeVisible();
+  expect(install).not.toHaveBeenCalled();
+});
 
 it("requires a current review, then installs only the digest and inputs the operator reviewed", async () => {
   const user = userEvent.setup();

@@ -6,6 +6,16 @@ const row = (id: string, label: string, description = ""): ComposerCapability =>
 const ids = (groups: Awaited<ReturnType<typeof projectComposerCapabilities>>["groups"]) => groups.flatMap(g => g.items.map(i => i.id));
 
 describe("name-first discovery across every source", () => {
+  it("keeps same-named skills ahead of their plugin and unrelated equal-rank commands", async () => {
+    const p = await projectComposerCapabilities({ sources: [source([
+      { ...row("plugin", "Zebra (Agent Plugin)"), pluginRefId: "zebra", item: { id: "plugin", label: "Zebra (Agent Plugin)", command: "zebra" } },
+      row("other", "Alpha"),
+      { ...row("skill-a", "Zebra"), item: { id: "skill-a", label: "Zebra", command: "zebra", kind: "skill" } },
+      { ...row("skill-b", "Zebra"), item: { id: "skill-b", label: "Zebra", command: "zebra", kind: "skill" } },
+    ])] });
+    expect(ids(rankComposerDiscoveryGroups({ groups: p.groups, draft: "/" })))
+      .toEqual(["skill-a", "skill-b", "plugin", "other"]);
+  });
   it("ranks an exact name before an unrelated skill with only a prefix match", async () => {
     const skill = row("skill", "ui-helper");
     const p = await projectComposerCapabilities({ sources: [source([

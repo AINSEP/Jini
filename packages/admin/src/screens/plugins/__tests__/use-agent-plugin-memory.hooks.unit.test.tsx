@@ -17,6 +17,49 @@ function mount(port: AgentPluginMemoryPort, pluginId = "planner") {
   });
 }
 
+it("ignores an old plugin read that settles after the next plugin has hydrated", async () => {
+  const oldRead = deferred<PluginMemoryListing>();
+  const calendar = listing("calendar", [{ relativePath: "schedule.md", text: "Calendar memory" }]);
+  const read = vi.fn<AgentPluginMemoryPort["read"]>(({ pluginId }) => {
+    if (pluginId === "planner") return oldRead.promise;
+    if (pluginId === "calendar") return Promise.resolve(calendar);
+    throw new Error(`unexpected plugin ${pluginId}`);
+  });
+  const { result, rerender } = mount({ read, saveNote: vi.fn() });
+  expect(result.current.editorDisabled).toBe(true);
+  rerender({ id: "calendar" });
+  await waitFor(() => expect(result.current.text).toBe("Calendar memory"));
+  act(() => result.current.setText({ text: "Unsaved calendar draft" }));
+  await act(async () => oldRead.resolve(listing("planner", [{ relativePath: "project.md", text: "Late planner note" }])));
+  expect(result.current.listing).toEqual(calendar);
+  expect(result.current.entryPath).toBe("schedule.md");
+  expect(result.current.text).toBe("Unsaved calendar draft");
+  expect(result.current.editorDisabled).toBe(false);
+  expect(read.mock.calls).toEqual([[{ pluginId: "planner" }], [{ pluginId: "calendar" }]]);
+});
+
+it("retains an edited note when a locale change reloads an already hydrated plugin", async () => {
+  const refreshed = deferred<PluginMemoryListing>();
+  const initial = listing("planner", [{ relativePath: "project.md", text: "Initial project memory" }]);
+  const next = listing("planner", [{ relativePath: "project.md", text: "Updated server memory" }]);
+  const read = vi.fn<AgentPluginMemoryPort["read"]>().mockResolvedValueOnce(initial).mockImplementationOnce(() => refreshed.promise);
+  const port = { read, saveNote: vi.fn<AgentPluginMemoryPort["saveNote"]>() };
+  const french = (key: string) => `fr:${key}`;
+  const { result, rerender } = renderHook(({ translated }) => useAgentPluginMemory({
+    pluginId: "planner", port, t: translated ? french : english, describeApiError,
+  }), { initialProps: { translated: false }, wrapper: PluginQueryHarness });
+  await waitFor(() => expect(result.current.text).toBe("Initial project memory"));
+  act(() => result.current.setText({ text: "My unsaved project draft" }));
+  rerender({ translated: true });
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await act(async () => refreshed.resolve(next));
+  expect(result.current.listing).toEqual(next);
+  expect(result.current.text).toBe("My unsaved project draft");
+  expect(result.current.entryPath).toBe("project.md");
+  expect(result.current.editorDisabled).toBe(false);
+  expect(read.mock.calls).toEqual([[{ pluginId: "planner" }], [{ pluginId: "planner" }]]);
+});
+
 it("loads the project note, protects unsaved edits, and saves a renamed note literally", async () => {
   const user = userEvent.setup();
   const initial = deferred<PluginMemoryListing>();
