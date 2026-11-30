@@ -266,6 +266,7 @@ async function assertIdentityReadAllowed(routeDeps: IdentityToolDeps, toolId: st
 /** What an identity user tool returns to the model — see {@link toIdentityUserView}. */
 interface IdentityUserToolView {
   principalId: string;
+  version: number;
   username: string;
   status: PrincipalRecord["status"];
   roleIds: string[];
@@ -292,6 +293,8 @@ interface IdentityUserToolView {
 function toIdentityUserView(record: { principal: PrincipalRecord; user: UserRecord; roleIds: readonly string[] }): IdentityUserToolView {
   const view: IdentityUserToolView = {
     principalId: record.principal.id,
+    // Return the profile's read basis; a later server read cannot replace the editor's version.
+    version: record.user.version,
     username: record.user.username,
     status: record.principal.status,
     roleIds: [...record.roleIds],
@@ -473,6 +476,7 @@ function createIdentityUserCreateHandler(routeDeps: IdentityToolDeps, serviceDep
 
 function createIdentityUserUpdateEmailHandler(routeDeps: IdentityToolDeps, serviceDeps: () => AuthServiceDeps): ToolHandler {
   return async (ctx) => {
+      requireEditorBasis({ toolId: "identity_user_update_email", readTool: "identity_user_list", input: ctx.input });
       const input = identityInput({ toolId: "identity_user_update_email", input: ctx.input });
       const { user } = await updateUser({
         deps: serviceDeps(),
@@ -483,7 +487,7 @@ function createIdentityUserUpdateEmailHandler(routeDeps: IdentityToolDeps, servi
           // Absent stays absent: `updateUser` treats a falsy email as "clear", which is exactly
           // what this tool's description tells the model omitting it does.
         },
-      }, { email: input.opt("email") });
+      }, { email: input.opt("email"), expectedVersion: input.int("expectedVersion") });
       const principal = await routeDeps.principalRepo.findById({ workspaceId: routeDeps.workspaceId, id: input.req("principalId") });
       if (!principal) throw new Error(`principal '${input.req("principalId")}' was not found`);
       return { user: toIdentityUserView({ principal, user, roleIds: await roleIdsFor(routeDeps, principal.id) }) };
@@ -492,13 +496,14 @@ function createIdentityUserUpdateEmailHandler(routeDeps: IdentityToolDeps, servi
 
 function createIdentityUserChangeUsernameHandler(routeDeps: IdentityToolDeps, serviceDeps: () => AuthServiceDeps): ToolHandler {
   return async (ctx) => {
+      requireEditorBasis({ toolId: "identity_user_change_username", readTool: "identity_user_list", input: ctx.input });
       const input = identityInput({ toolId: "identity_user_change_username", input: ctx.input });
       const principalId = input.req("principalId");
       const { user } = await updateUser({
         deps: serviceDeps(), input: {
           workspaceId: routeDeps.workspaceId, callerPrincipalId: ctx.principal.id, principalId,
         }
-      }, { username: input.req("username") });
+      }, { username: input.req("username"), expectedVersion: input.int("expectedVersion") });
       const principal = await routeDeps.principalRepo.findById({ workspaceId: routeDeps.workspaceId, id: principalId });
       if (!principal) throw new Error(`principal '${principalId}' was not found`);
       return { user: toIdentityUserView({ principal, user, roleIds: await roleIdsFor(routeDeps, principalId) }) };

@@ -151,7 +151,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
   {
     name: "identity_user_list",
     description:
-      "Lists the workspace's human operator users with their principalId, username, status, and assigned role ids. Read-only. Call this to find a user's principalId before updating, disabling, enabling, or assigning a role to them. There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).",
+      "Lists the workspace's human operator users with their principalId, version, username, status, and assigned role ids. Read-only. Call this to find a user's principalId before updating, disabling, enabling, or assigning a role to them. Pass the returned version as expectedVersion when editing email or username; a stale edit is refused. There is no password-reset tool. The owner resets a user's password from the Users screen in the admin (Reset password).",
     sideEffects: "none",
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
     inputSchema: NO_INPUT_SCHEMA,
@@ -206,10 +206,11 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     inputSchema: {
       type: "object",
       additionalProperties: false,
-      required: ["principalId"],
+      required: ["principalId", "expectedVersion"],
       properties: {
         principalId: PRINCIPAL_ID_SCHEMA,
         email: { type: "string", description: "The new email. Omit it or pass an empty string to clear the stored value." },
+        expectedVersion: editorBasisSchema({ readTool: "identity_user_list", noun: "user" }),
       },
     },
   },
@@ -219,12 +220,13 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: {
-      type: "object", additionalProperties: false, required: ["principalId", "username"],
+      type: "object", additionalProperties: false, required: ["principalId", "username", "expectedVersion"],
       properties: {
         principalId: PRINCIPAL_ID_SCHEMA, username: {
           type: "string", minLength: 1,
           description: "New login name. Trimmed, lowercased and Unicode NFC normalized; unique per workspace, including users in Trash."
-        }
+        },
+        expectedVersion: editorBasisSchema({ readTool: "identity_user_list", noun: "user" }),
       },
     },
   },

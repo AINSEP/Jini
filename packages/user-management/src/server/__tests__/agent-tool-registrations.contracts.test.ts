@@ -153,7 +153,7 @@ async function userReturningResults(harness: Harness): Promise<Array<{ toolId: s
 
   return [
     { toolId: "identity_user_create", payload: created },
-    { toolId: "identity_user_update_email", payload: await wired(deps, "identity_user_update_email").handler(asOwner(ownerPrincipalId, { principalId, email: "c@d.test" })) },
+    { toolId: "identity_user_update_email", payload: await wired(deps, "identity_user_update_email").handler(asOwner(ownerPrincipalId, { principalId, email: "c@d.test", expectedVersion: 1 })) },
     { toolId: "identity_user_disable", payload: await wired(deps, "identity_user_disable").handler(asOwner(ownerPrincipalId, { principalId })) },
     { toolId: "identity_user_enable", payload: await wired(deps, "identity_user_enable").handler(asOwner(ownerPrincipalId, { principalId })) },
     { toolId: "identity_user_list", payload: await wired(deps, "identity_user_list").handler(asOwner(ownerPrincipalId, {})) },
@@ -194,7 +194,7 @@ test("a user view carries exactly the keys the model needs, and email only when 
   const withoutEmail = (await wired(deps, "identity_user_create").handler(asOwner(ownerPrincipalId, { username: "no-email", password: "pw-valid-1234" }))) as {
     user: Record<string, unknown>;
   };
-  assert.deepEqual(Object.keys(withoutEmail.user).sort(), ["principalId", "roleIds", "status", "username"]);
+  assert.deepEqual(Object.keys(withoutEmail.user).sort(), ["principalId", "roleIds", "status", "username", "version"]);
   assert.equal("email" in withoutEmail.user, false, "a user without an email must carry no always-undefined key");
 
   const withEmail = (await wired(deps, "identity_user_create").handler(asOwner(ownerPrincipalId, { username: "with-email", password: "pw-valid-1234", email: "a@b.test" }))) as {
@@ -378,13 +378,13 @@ test("the email round-trips: set, changed, then cleared by omitting it", async (
   };
   assert.equal(user.email, "first@example.test");
 
-  const changed = (await wired(deps, "identity_user_update_email").handler(asOwner(ownerPrincipalId, { principalId: user.principalId, email: "second@example.test" }))) as {
+  const changed = (await wired(deps, "identity_user_update_email").handler(asOwner(ownerPrincipalId, { principalId: user.principalId, email: "second@example.test", expectedVersion: 1 }))) as {
     user: { email?: string };
   };
   assert.equal(changed.user.email, "second@example.test");
   assert.equal((await repos.users.findByPrincipalId({ workspaceId: WORKSPACE_ID, principalId: user.principalId }))?.email, "second@example.test");
 
-  const cleared = (await wired(deps, "identity_user_update_email").handler(asOwner(ownerPrincipalId, { principalId: user.principalId }))) as {
+  const cleared = (await wired(deps, "identity_user_update_email").handler(asOwner(ownerPrincipalId, { principalId: user.principalId, expectedVersion: 2 }))) as {
     user: Record<string, unknown>;
   };
   assert.equal("email" in cleared.user, false, "omitting email clears it, exactly as the tool description tells the model");
@@ -498,8 +498,8 @@ const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
   identity_role_list: {},
   identity_policy_list: {},
   identity_user_create: { username: "newcomer", password: "pw-valid-1234" },
-  identity_user_update_email: { principalId: "target-principal", email: "a@b.test" },
-  identity_user_change_username: { principalId: "target-principal", username: "renamed-target" },
+  identity_user_update_email: { principalId: "target-principal", email: "a@b.test", expectedVersion: 1 },
+  identity_user_change_username: { principalId: "target-principal", username: "renamed-target", expectedVersion: 1 },
   identity_user_disable: { principalId: "target-principal" },
   identity_user_enable: { principalId: "target-principal" },
   identity_role_create: { name: "Custom Role" },
@@ -551,7 +551,7 @@ for (const permission of ["member.manage", "user.manage"] as const) {
     await grant(repos, caller, [permission]);
     const before = await stateFingerprint(repos);
     await assert.rejects(
-      () => wired(deps, "identity_user_update_email").handler(executionContext(caller, { principalId: ownerPrincipalId, email: "attacker@example.com" })),
+      () => wired(deps, "identity_user_update_email").handler(executionContext(caller, { principalId: ownerPrincipalId, email: "attacker@example.com", expectedVersion: 1 })),
       (error: unknown) => permission === "member.manage"
         ? error instanceof IdentityForbiddenError && error.message === `principal '${caller}' is not authorized for any of [user.manage]`
         : error instanceof OwnerRequiredError && error.message === "only an owner can modify an owner principal"
@@ -563,9 +563,9 @@ for (const permission of ["member.manage", "user.manage"] as const) {
       );
     }
     assert.equal(await stateFingerprint(repos), before);
-    await wired(deps, "identity_user_update_email").handler(executionContext(caller, { principalId: caller, email: "self@example.com" }));
+    await wired(deps, "identity_user_update_email").handler(executionContext(caller, { principalId: caller, email: "self@example.com", expectedVersion: 1 }));
     assert.equal((await repos.users.findByPrincipalId({ workspaceId: WORKSPACE_ID, principalId: caller }))?.email, "self@example.com");
-    await wired(deps, "identity_user_update_email").handler(executionContext(ownerPrincipalId, { principalId: ownerPrincipalId, email: "owner@example.com" }));
+    await wired(deps, "identity_user_update_email").handler(executionContext(ownerPrincipalId, { principalId: ownerPrincipalId, email: "owner@example.com", expectedVersion: 1 }));
     assert.equal((await repos.users.findByPrincipalId({ workspaceId: WORKSPACE_ID, principalId: ownerPrincipalId }))?.email, "owner@example.com");
   });
 }
