@@ -46,9 +46,13 @@ const LABELED_SECRET_LABELS =
 // Parts of the auth-header rule below. The separator's optional quote now carries its own trailing
 // space run (`\s*(?:["']\s*)?` matches exactly what `\s*["']?\s*` did) so two adjacent `\s*` runs no
 // longer backtrack against each other across long whitespace.
-const AUTH_HEADER_NAMES = "(?:proxy-)?authorization|x-api-key|api-key|x-goog-api-key|x-auth-token";
+const AUTH_HEADER_NAMES = "(?:proxy-)?authorization|api-key|x-(?:[a-z0-9]+-)*(?:auth(?:orization)?|key|token|secret|credential)";
 const AUTH_SCHEMES = "Bearer|Basic|Token|Digest|ApiKey";
 const AUTH_VALUE = String.raw`(?!\[REDACTED)(?:(?!\x60(?=[\s"'.,);]|$))[^\s"'),;])+`;
+const DIGEST_PARAMETER = String.raw`[\w-]+[ \t]*=[ \t]*(?:"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'|[^\s"',;}]+)`;
+const DIGEST_AUTH_HEADER_RE = new RegExp(
+  String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:["']\s*)?[:=]\s*["']?)(Digest[ \t]+)${DIGEST_PARAMETER}(?:,[ \t]*${DIGEST_PARAMETER})*`, 'gi',
+);
 const AUTH_HEADER_VALUE_RE = new RegExp(
   String.raw`(?<![a-z0-9-])(${AUTH_HEADER_NAMES})(\s*(?:["']\s*)?[:=]\s*["']?)` +
     String.raw`(?:((?:${AUTH_SCHEMES})\s+)${AUTH_VALUE}|(?!(?:${AUTH_SCHEMES})(?:\s|["'\x60),;]|$))${AUTH_VALUE})`,
@@ -70,6 +74,13 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     // "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
     pattern: /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g,
     replacement: () => "[REDACTED:private_key]",
+  },
+  {
+    kind: "auth_header",
+    // Digest carries several quoted credentials; consume the complete list before the one-token
+    // header rule can replace its prefix and leave the remaining parameters in chat or errors.
+    pattern: DIGEST_AUTH_HEADER_RE,
+    replacement: ({ match: m }) => `${m[1]}${m[2]}${m[3]}[REDACTED:auth_header]`,
   },
   {
     kind: "auth_header",
@@ -206,7 +217,7 @@ const REDACTION_RULES: readonly RedactionRule[] = [
   {
     kind: "labeled_secret",
     // Query-string form: `?key=value` / `&token=value`.
-    pattern: /([?&](?:key|api_key|api-key|token|access_token|sig|signature)=)(?!\[REDACTED)[^&#\s"']+/gi,
+    pattern: /([?&](?:key|api_key|api-key|token|access_token|sig|signature|(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code)=)(?!\[REDACTED)[^&#\s"']+/gi,
     replacement: ({ match: m }) => `${m[1]}[REDACTED:labeled_secret]`,
   },
 ];

@@ -34,15 +34,22 @@ const CHAT_RULES: readonly RedactionRule[] = [
 export function redactUserText({ text }: { readonly text: string }, { secretField = false }: { readonly secretField?: boolean } = {}): UserTextRedaction {
   // Existing removal markers must survive a second pass through assignment rules (api_key=…).
   const literalMarkers = new Map<string, string>();
+  let unsafeMarkers = 0;
   let literalPrefix = 'chat_literal_';
   while (text.includes(literalPrefix)) literalPrefix += '_';
   const protectedText = text.replace(REDACTION_MARKER, marker => {
+    // Marker syntax is user input too: only protect it after checking its contents, otherwise
+    // `[REDACTED:password=short]` bypasses storage and model-history redaction entirely.
+    if (redactSecretShapes({ text: marker, policy: { additionalRules: CHAT_RULES } }).redactions > 0) {
+      unsafeMarkers += 1;
+      return INTERNAL_REMOVED;
+    }
     const key = '[REDACTED:' + literalPrefix + literalMarkers.size + ']';
     literalMarkers.set(key, marker);
     return key;
   }).replaceAll(REMOVED, INTERNAL_REMOVED);
   const base = redactSecretShapes({ text: protectedText, policy: { additionalRules: CHAT_RULES } });
-  let count = base.redactions;
+  let count = base.redactions + unsafeMarkers;
   let cleaned = base.text;
   // A labelled credential answer can be a short password with no recognisable shape at all.
   if (secretField && cleaned.trim() !== '' && cleaned !== INTERNAL_REMOVED) {
