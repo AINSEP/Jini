@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { readChatAttachmentForOwner, type AttachmentReadPorts } from "../attachment-owner-read.js";
+import { isChatAttachmentSidecarShape, readChatAttachmentForOwner, type AttachmentReadPorts } from "../attachment-owner-read.js";
 import { isNativeMessageImage, prepareMessageAttachments } from "../../attachment-content.js";
 
 const ref = "attachment:12345678";
@@ -109,4 +109,94 @@ it("refuses bytes when the observed file disappears or cannot be opened", async 
   expect(await readChatAttachmentForOwner({ ...input, io: refusedOpen.io })).toEqual({ ok: false, refusal: "integrity" });
   expect(refusedOpen.io.openNoFollow).toHaveBeenCalledExactlyOnceWith({ path: record.filePath });
   expect(refusedOpen.handle.readFile).not.toHaveBeenCalled();
+});
+
+it.each([null, undefined, 'record', [], 1, true])("rejects a non-record sidecar (%s)", raw => {
+  expect(isChatAttachmentSidecarShape({ raw })).toBe(false);
+});
+
+it.each([
+  ['id', 1], ['filePath', null], ['name', false], ['kind', 3], ['size', '1'],
+  ['batchId', []], ['dev', '1'], ['ino', null], ['createdAt', 'now'],
+  ['mtimeMs', '3'], ['ctimeMs', null], ['ownerId', 7],
+])("refuses a sidecar with an invalid %s before inspecting the attachment", async (key, value) => {
+  const sidecar = { ...record, [key as string]: value };
+  expect(isChatAttachmentSidecarShape({ raw: sidecar })).toBe(false);
+  const { io } = ports(sidecar);
+  expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: 'owner', io }))
+    .toEqual({ ok: false, refusal: 'record-unreadable' });
+  expect(io.lstat).not.toHaveBeenCalled();
+  expect(io.openNoFollow).not.toHaveBeenCalled();
+});
+
+it.each(['attachment:../file', 'attachment:12345678/file', 'attachment:', 'other:12345678'])
+  ('rejects malformed ref %s before reading any sidecar', async malformed => {
+    const { io } = ports();
+    const readSidecarText = vi.fn(io.readSidecarText);
+    io.readSidecarText = readSidecarText;
+    expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref: malformed, ownerId: 'owner', io }))
+      .toEqual({ ok: false, refusal: 'malformed-ref' });
+    expect(readSidecarText).not.toHaveBeenCalled();
+    expect(io.openNoFollow).not.toHaveBeenCalled();
+  });
+
+it.each([
+  { ...record, id: 'attachment:87654321' },
+  { ...record, batchId: './12345678' },
+  { ...record, filePath: '/outside/file' },
+])('refuses a forged sidecar identity or path ($id, $batchId, $filePath)', async sidecar => {
+  const { io } = ports(sidecar);
+  expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: 'owner', io }))
+    .toEqual({ ok: false, refusal: sidecar.id !== ref ? 'record-unreadable' : 'record-outside-upload-root' });
+  expect(io.lstat).not.toHaveBeenCalled();
+  expect(io.openNoFollow).not.toHaveBeenCalled();
+});
+
+it('an empty owner cannot read even a record whose owner is also empty', async () => {
+  const { io } = ports({ ...record, ownerId: '' });
+  expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: '', io }))
+    .toEqual({ ok: false, refusal: 'not-owner' });
+  expect(io.lstat).not.toHaveBeenCalled();
+});
+
+it('an omitted caller identity cannot match a legacy ownerless record at the JavaScript boundary', async () => {
+  const { ownerId: _owner, ...ownerless } = record;
+  const { io } = ports(ownerless);
+  expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: undefined as unknown as string, io }))
+    .toEqual({ ok: false, refusal: 'not-owner' });
+  expect(io.lstat).not.toHaveBeenCalled();
+  expect(io.openNoFollow).not.toHaveBeenCalled();
+});
+
+it('legacy sidecars without timestamps still read the verified descriptor and close it', async () => {
+  const { mtimeMs: _mtime, ctimeMs: _ctime, ...legacy } = record;
+  const { io, handle } = ports(legacy);
+  expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: 'owner', io }))
+    .toEqual({ ok: true, bytes: new Uint8Array([7]) });
+  expect(io.openNoFollow).toHaveBeenCalledExactlyOnceWith({ path: record.filePath });
+  expect(handle.readFile).toHaveBeenCalledTimes(1);
+  expect(handle.close).toHaveBeenCalledTimes(1);
+});
+
+it.each([0, 1, 2])('enforces the preview size cap at %i bytes', async maxBytes => {
+  const { io, handle } = ports();
+  const result = await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: 'owner', io }, { maxBytes });
+  expect(result).toEqual(maxBytes === 0 ? { ok: false, refusal: 'too-large' } : { ok: true, bytes: new Uint8Array([7]) });
+  expect(handle.readFile).toHaveBeenCalledTimes(maxBytes === 0 ? 0 : 1);
+});
+
+it('rejects a short descriptor read and closes the descriptor', async () => {
+  const { io, handle } = ports();
+  handle.readFile.mockResolvedValue(new Uint8Array());
+  expect(await readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: 'owner', io }))
+    .toEqual({ ok: false, refusal: 'integrity' });
+  expect(handle.close).toHaveBeenCalledTimes(1);
+});
+
+it.each(['stat', 'readFile', 'close'] as const)('propagates a descriptor %s fault and attempts close once', async operation => {
+  const { io, handle } = ports();
+  const failure = new Error(`${operation} failed`);
+  handle[operation].mockRejectedValue(failure);
+  await expect(readChatAttachmentForOwner({ uploadDirectory: '/upload', ref, ownerId: 'owner', io })).rejects.toBe(failure);
+  expect(handle.close).toHaveBeenCalledTimes(1);
 });

@@ -31,6 +31,43 @@ function attachAndBind(
   return { ...surface, handle, unbind };
 }
 
+it('per-key limits apply only to declared quota keys', () => {
+  const registry = createFrontendSessionRegistry({}, { maxSessionsPerKey: 0 });
+  const unkeyed = registry.attach({ descriptor: { sessionId: 'unkeyed', capabilities: ['page.click'] }, deliver: () => {} });
+  registry.bindRun({ runId: 'run', sessionId: 'unkeyed' });
+  expect(registry.sessionFor({ runId: 'run' })).toMatchObject({ sessionId: 'unkeyed', capabilities: ['page.click'] });
+  expect(() => registry.attach({ descriptor: { sessionId: 'keyed', capabilities: [], capacityKeys: ['owner'] }, deliver: () => {} }))
+    .toThrow('Frontend session capacity reached');
+  unkeyed.detach({});
+  expect(registry.sessionFor({ runId: 'run' })).toBeUndefined();
+});
+
+it.each([new Error('channel closed'), 'channel closed'])('a delivery fault rejects the invocation and clears approval state (%s)', async failure => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'broken-delivery' });
+  const surface = registry.attach({ descriptor: { sessionId: 'surface', capabilities: ['page.click'] },
+    deliver: () => { throw failure; } });
+  registry.bindRun({ runId: 'run', sessionId: 'surface' });
+  const progress = vi.fn();
+  await expect(registry.invoke({ runId: 'run', capabilityId: 'page.click', input: { handle: 'save' } }, { onApprovalStateChange: progress }))
+    .rejects.toThrow('channel closed');
+  expect(progress.mock.calls).toEqual([[{ pending: false }]]);
+  expect(registry.settle({ sessionId: 'surface', invocationId: 'broken-delivery', outcome: { ok: true, output: 'late' } })).toBe(false);
+  surface.detach({});
+});
+
+it('detaching a surface clears its pending approval before rejecting the waiting call', async () => {
+  const registry = createFrontendSessionRegistry({}, { newInvocationId: () => 'waiting' });
+  const surface = attachAndBind(registry, 'surface', 'run');
+  const progress = vi.fn();
+  const waiting = registry.invoke({ runId: 'run', capabilityId: 'page.click', input: {} }, { onApprovalStateChange: progress });
+  expect(registry.progress({ sessionId: 'surface', invocationId: 'waiting', pending: true })).toBe(true);
+  surface.handle.detach({});
+  await expect(waiting).rejects.toThrow('frontend session "surface" detached before answering');
+  expect(progress.mock.calls).toEqual([[{ pending: true }], [{ pending: false }]]);
+  expect(registry.sessionFor({ runId: 'run' })).toBeUndefined();
+  expect(registry.settle({ sessionId: 'surface', invocationId: 'waiting', outcome: { ok: true, output: 'late' } })).toBe(false);
+});
+
 describe('createFrontendSessionRegistry', () => {
   describe('round trip', () => {
     it('delivers an invocation to the surface bound to the run and resolves with its output', async () => {

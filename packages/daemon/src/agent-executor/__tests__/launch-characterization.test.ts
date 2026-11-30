@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAgentRuntimeState } from '@jini-ai/agent-runtime';
-import { buildAgentBuildArgsOptions, computeRuntimeContext, resolveSystemPromptOverlayDelivery } from '../launch.js';
+import { buildAgentBuildArgsOptions, buildRunArgs, computeRuntimeContext, resolveSystemPromptOverlayDelivery } from '../launch.js';
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
+import { createDef } from './r8a-rig.js';
 
 describe('launch characterization before W5 extraction', () => {
   it.each([undefined, null, '', 'resume'])('combines staged paths with session identity %s', resumeSessionId => {
@@ -56,4 +58,26 @@ describe('launch characterization before W5 extraction', () => {
     expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined }).prompt).toBe('rules\n\n---\n\nquestion');
     expect(resolveSystemPromptOverlayDelivery(base, { capabilities: undefined }).prompt).toBe('rules\n\n---\n\nquestion');
   });
+});
+
+it.each([undefined, ''])('subagent hook preparation preserves settings presence (%s) and forwards the merged document', async settings => {
+  const context = { ids: ['approved-plugin'], instructions: 'Load approved plugins.' };
+  const prepare = vi.fn(async () => 'hook-settings');
+  const buildArgs = vi.fn<RuntimeAgentDef['buildArgs']>(() => ['--fixture']);
+  const releaseStagedResources = vi.fn(async () => {});
+  const failBeforeSpawn = vi.fn(async (): Promise<never> => { throw new Error('unexpected launch failure'); });
+  const result = await buildRunArgs({ input: {
+    runId: 'run', def: createDef({ subagentStartHook: true, supportsSubagents: true, buildArgs }),
+    imageDelivery: { prompt: 'question', extraAllowedDirs: undefined }, imagePaths: undefined,
+    runInput: { filesystemTempDir: '/scratch/run', subagentStartContext: context,
+      ...(settings === undefined ? {} : { settings }) }, systemPromptOverlay: undefined,
+    overlayDelivery: { promptPrefix: '', prompt: 'question', extraArgs: [], envOverrides: {} }, runtimeContext: undefined,
+  }, deps: { subagentStart: { prepare }, releaseStagedResources, failBeforeSpawn } });
+  expect(prepare.mock.calls).toEqual([[{ directory: '/scratch/run', context, ...(settings === undefined ? {} : { settings }) }]]);
+  expect(buildArgs.mock.calls).toEqual([[{ prompt: 'question', imagePaths: [] }, {
+    options: { permissionMode: 'restricted', filesystemTempDir: '/scratch/run', settings: 'hook-settings' },
+  }]]);
+  expect(result).toEqual({ args: ['--fixture'], envOverrides: {} });
+  expect(releaseStagedResources).not.toHaveBeenCalled();
+  expect(failBeforeSpawn).not.toHaveBeenCalled();
 });

@@ -35,6 +35,82 @@ function run(routineId: string, id = 'run'): RoutineRun {
 }
 afterEach(() => { for (const db of handles.splice(0)) if (db.open) db.close(); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true }); });
 
+it('missing routines and histories remain absent across mutation and claim attempts', async () => {
+  const { store, persistence } = fixture();
+  expect(await store.update({ id: 'missing', patch: { name: 'new' } })).toBeNull();
+  expect(await store.delete({ id: 'missing' })).toBe(false);
+  expect(await store.getLatestRun({ routineId: 'missing' })).toBeNull();
+  expect(persistence.getLatestRun({ routineId: 'missing' })).toBeNull();
+  expect(persistence.insertRun({ run: run('missing') })).toBe(false);
+  expect(persistence.claimDueSlot({ routineId: 'missing', expectedNextRunAt: clock,
+    nextRunAt: clock + 3_600_000, run: run('missing'), holderId: 'a', now: clock }))
+    .toEqual({ claimed: false, reason: 'gone' });
+  expect(persistence.list()).toEqual([]);
+  expect(await store.listRuns({ routineId: 'missing' })).toEqual({ items: [], nextCursor: null });
+});
+
+it('requires a trusted creator before any routine is inserted', async () => {
+  const { store, persistence } = fixture();
+  for (const options of [{}, { creatorId: '' }]) {
+    await expect(store.create(draft, options)).rejects.toMatchObject({ name: 'ClientFacingError',
+      apiError: { code: 'UNAUTHORIZED', message: 'A trusted creator is required' } });
+  }
+  expect(persistence.list()).toEqual([]);
+});
+
+it('admits 200 routines and refuses the next without changing the catalog', async () => {
+  const { store, persistence } = fixture();
+  for (let index = 0; index < 200; index++) await store.create({ ...draft, name: `Brief ${index}` }, { creatorId: 'owner' });
+  await expect(store.create({ ...draft, name: 'overflow' }, { creatorId: 'owner' })).rejects.toMatchObject({
+    apiError: { code: 'BAD_REQUEST', message: 'Routine limit reached', details: { reason: 'ROUTINES_LIMIT' } },
+  });
+  expect(new Set(persistence.list().map(row => row.name))).toEqual(new Set(Array.from({ length: 200 }, (_, index) => `Brief ${index}`)));
+});
+
+it('patches schedule and nullable options while keeping a disabled routine unarmed', async () => {
+  const { store, persistence } = fixture();
+  const created = await store.create({ ...draft, enabled: false, skillId: 'skill', agentId: 'agent', model: 'model' }, { creatorId: 'owner' });
+  expect(created.nextRunAt).toBeNull();
+  const patch = { schedule: { kind: 'hourly' as const, minute: 15 }, skillId: null, agentId: null, model: null };
+  await store.update({ id: created.id, patch });
+  expect(persistence.list()).toEqual([{ ...created, ...patch, revision: 2 }]);
+  await store.setEnabled({ id: created.id, enabled: true });
+  expect(persistence.list()[0]).toMatchObject({ enabled: true, nextRunAt: clock + 15 * 60_000, revision: 3 });
+});
+
+it('an unresolvable wall-clock schedule stores a null slot on create and on update', async () => {
+  const { store, persistence } = fixture();
+  const schedule = { kind: 'daily' as const, time: '25:00', timezone: 'UTC' };
+  const row = await store.create({ ...draft, schedule }, { creatorId: 'owner' });
+  expect(persistence.list()).toEqual([{ ...row, schedule, nextRunAt: null }]);
+  await store.update({ id: row.id, patch: { schedule: draft.schedule } });
+  expect((await store.get({ id: row.id }))?.nextRunAt).toBe(clock + 3_600_000);
+  await store.update({ id: row.id, patch: { schedule } });
+  expect(persistence.list()).toEqual([{ ...row, schedule, nextRunAt: null, revision: 3 }]);
+});
+
+it('a minimal completed run stores nullable defaults and rejects a replay of its scheduled slot', async () => {
+  const { store, persistence, db } = fixture();
+  const routine = await store.create(draft, { creatorId: 'owner' });
+  const minimal: RoutineRun = { id: 'minimal', routineId: routine.id, trigger: 'manual', status: 'succeeded',
+    projectId: 'project', conversationId: 'chat', agentRunId: 'agent', startedAt: clock,
+    completedAt: clock + 1, summary: 'done', error: null, errorCode: null };
+  expect(persistence.insertRun({ run: minimal })).toBe(true);
+  expect(await store.getLatestRun({ routineId: routine.id })).toEqual({ ...minimal, catchUp: false, slotAt: null,
+    holderId: 'a', assistantMessageId: null, agentId: null, model: null,
+    approvalState: 'none', approvalRef: null, approvalSince: null });
+  const slot = routine.nextRunAt!;
+  const claim = { routineId: routine.id, expectedNextRunAt: slot, nextRunAt: slot + 3_600_000,
+    run: { ...run(routine.id, 'scheduled'), status: 'succeeded' as const, slotAt: slot }, holderId: 'a', now: clock };
+  expect(persistence.claimDueSlot(claim)).toEqual({ claimed: true });
+  // Restoring an old next_run_at must not let a historical slot execute twice.
+  db.prepare('UPDATE jini_routines SET next_run_at=? WHERE id=?').run(slot, routine.id);
+  expect(persistence.claimDueSlot({ ...claim, run: { ...claim.run, id: 'replay' } }))
+    .toEqual({ claimed: false, reason: 'slot-moved' });
+  expect((await store.listRuns({ routineId: routine.id })).items.map(row => row.id)).toEqual(['scheduled', 'minimal']);
+  expect((await store.get({ id: routine.id }))?.nextRunAt).toBe(slot);
+});
+
 describe('durable routine storage', () => {
   it('reopen keeps routines and nextRunAt', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'routine-')); dirs.push(dir); const file = join(dir, 'r.db');

@@ -62,3 +62,16 @@ test("a dotted key of exactly 512 characters is resolved", async () => {
   const f = fixture([definition({ namespace: "a", key })]);
   assert.deepEqual((await normalizer(f)({ key: `a.${key}`, value: "x" })).notes, ["dotted key→namespace + key"]);
 });
+
+test("listing definitions without arguments returns the authorized catalog", async () => {
+  const f = fixture();
+  assert.deepEqual(await f.call("settings_list_definitions", {}, { input: undefined }), { data: [{
+    namespace: "core.presentation", key: "timezone", ownerKind: "core", scopes: 7,
+    status: "active", version: 1, schema: { type: "string" }, agentWritable: true,
+    confirmationRequired: false,
+  }] });
+  assert.deepEqual(f.authorizeCalls, [{
+    workspaceId: "ws-1", principalId: "caller", permission: "settings.read.definitions",
+    entityType: "setting-definition",
+  }]);
+});

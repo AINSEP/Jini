@@ -81,6 +81,27 @@ describe('RoutineService — F1 lifecycle guards', () => {
   });
 });
 
+it('non-durable lifecycle reports readiness, reconciles timers and quiesces without pending drains', async () => {
+  vi.useFakeTimers({ now: NOW });
+  const { svc } = service([routine()]);
+  try {
+    expect(svc.leaseState()).toBe('stopped');
+    await expect(svc.whenReady()).resolves.toBeUndefined();
+    await svc.reconcile({ reason: 'start' });
+    expect(svc.nextRunAt({ routineId: 'r1' })).toBeNull();
+    svc.start();
+    expect(svc.leaseState()).toBe('owner');
+    await svc.reconcile({ reason: 'edit' });
+    expect(svc.nextRunAt({ routineId: 'r1' })?.getTime()).toBe(NOW + 30 * 60_000);
+    expect(vi.getTimerCount()).toBe(1);
+    expect(await svc.drainActive()).toEqual({ drained: true, pendingRunIds: [] });
+    svc.quiesce();
+    expect(svc.leaseState()).toBe('stopped');
+    expect(svc.nextRunAt({ routineId: 'r1' })).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { svc.stop({}); vi.useRealTimers(); }
+});
+
 // F1 re-score kills (routines/scheduler.ts:226,258-265,289,322-323).
 describe('RoutineService.runNow — F1 persistence of prepared ids and completions', () => {
   function manual(handler: Parameters<RoutineService['setRunHandler']>[0]['handler'], insertRun: RoutinePersistence['insertRun'] = vi.fn(() => true)) {
