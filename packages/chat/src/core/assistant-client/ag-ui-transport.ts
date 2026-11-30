@@ -22,6 +22,10 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 export { createAgUiFetchAgent } from "./ag-ui-fetch-agent.js";
 export type { AgUiFetchAgent } from "./ag-ui-fetch-agent.js";
+export { createAgUiBrowserDelivery } from "./ag-ui-browser-delivery.js";
+export type { AgUiBrowserDelivery, AgUiBrowserDeliveryPorts, AgUiBrowserDeliverySegment, AgUiBrowserInvocation } from "./ag-ui-browser-delivery.js";
+export { createAgUiConfirmationSession } from "./ag-ui-confirmation-session.js";
+export type { AgUiConfirmationSession, AgUiConfirmationSessionPorts, AgUiConfirmationSegment, AgUiConfirmationObservation } from "./ag-ui-confirmation-session.js";
 
 export interface AgUiClient {
  readonly abortController: AbortController;
