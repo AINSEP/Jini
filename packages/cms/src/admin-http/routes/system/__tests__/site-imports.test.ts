@@ -14,6 +14,13 @@ const collaborators: SiteImportFailureCollaborators = {
 };
 const map = (error: unknown, step = 'ZIP upload') => mapImportFailure({ step, error, collaborators });
 
+it('parses the list route query and rejects identity injection through the route boundary', () => {
+  expect(siteImportListRouteSpec.parse({ params: {}, body: undefined, query: { cursor: 'page-7' } }))
+    .toEqual({ ok: true, value: { cursor: 'page-7' } });
+  expect(siteImportListRouteSpec.parse({ params: {}, body: undefined, query: { principalId: 'foreign' } }))
+    .toEqual({ ok: false, error: { code: 'INVALID_CURSOR', message: 'This list of imports changed. Reload it to see the newest imports.' } });
+});
+
 describe('site import list route', () => {
   it('accepts {} and one cursor', () => {
     expect(parseSiteImportListQuery({ query: {} })).toEqual({ ok: true, value: {} });

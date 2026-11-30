@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { admitSubscriber, createNamespaceResolver, settingsEventsRoute } from "../events.js";
+import { admitSubscriber, createNamespaceResolver, settingsEventsRoute, sseWriteHeadHeaders } from "../events.js";
 import type { SettingRevisionRecord } from "@jini-ai/core/settings";
 
 it("clamps resume position and never emits the global head as the settings event id", async () => {
@@ -191,4 +191,32 @@ it("rejects an overlapping poll and clears every timer once both feed grants are
   expect(end.mock.calls).toEqual([[{}]]);
   expect(clear.mock.calls).toEqual([[{ timer: 1_000 }], [{ timer: 25_000 }], [{ timer: 30_000 }]]);
   expect(work.size).toBe(0);
+});
+
+it('sends keepalives only while open and never reauthorizes after close', async () => {
+  const work = new Map<number, () => void>();
+  const closes: Array<() => void> = [];
+  const write = vi.fn();
+  const reauthorize = vi.fn(async () => ({ settings: true, preview: false }));
+  const clear = vi.fn();
+  await settingsEventsRoute.open({ workspaceId: 'w', initialAccess: { settings: true, preview: false }, lastEventId: undefined, afterRevision: undefined, ports: {
+    writeHead: () => {}, write, end: () => {}, onClose: ({ close }) => { closes.push(close); },
+    schedule: ({ work: callback, ms }) => { work.set(ms, callback); return ms; }, clear,
+    readHead: async () => 1, readRevisions: async () => [], collect: async () => ({ namespaces: [], cursor: 1 }),
+    reauthorize, previewTick: () => {}, report: () => {}, headFailureText: 'unavailable',
+  } });
+  work.get(25_000)!();
+  closes[0]!();
+  work.get(25_000)!();
+  await work.get(30_000)!();
+  expect(write.mock.calls).toEqual([[{ frame: ': connected\n\n' }], [{ frame: ': keepalive\n\n' }]]);
+  expect(reauthorize.mock.calls).toEqual([]);
+  expect(clear.mock.calls).toEqual([[{ timer: 1000 }], [{ timer: 25_000 }], [{ timer: 30_000 }]]);
+});
+
+it.each([1, 2])('uses protocol-compatible stream headers on HTTP/%s', httpVersionMajor => {
+  expect(sseWriteHeadHeaders({ httpVersionMajor })).toEqual({
+    'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
+    ...(httpVersionMajor === 1 ? { Connection: 'keep-alive' } : {}),
+  });
 });

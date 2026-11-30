@@ -227,3 +227,95 @@ it("binds the current host deps when the copy contributor builds and runs", asyn
     { path: "source.txt", bytes: Buffer.from("approved bytes"), overwrite: false },
   ] }, {}]]);
 });
+
+it.each([
+  [{ sources: [], destination: { kind: 'site' } }, 'sources must list 1..50 entries'],
+  [{ sources: 'one', destination: { kind: 'site' } }, 'sources must list 1..50 entries'],
+  [{ sources: Array.from({ length: 51 }, () => ({ root: 'site', path: 'one.txt' })), destination: { kind: 'site' } }, 'sources must list 1..50 entries'],
+  [{ sources: [{ root: 'site', path: 'one.txt' }], destination: { kind: 'site' }, overwrite: 'merge' }, 'overwrite must be skip, overwrite or rename'],
+])('rejects invalid copy request %j before reading or approval', async (input, message) => {
+  const { deps, handler, ctx, askHuman } = fixture();
+  await expect(handler(ctx(input))).rejects.toThrow(message);
+  expect(deps.source.readAsset.mock.calls).toEqual([]);
+  expect(askHuman.mock.calls).toEqual([]);
+  expect(deps.destination.fs.writePrepared.mock.calls).toEqual([]);
+});
+
+it.each([false, '', 'x'.repeat(257)])('refuses invalid glob %j without filesystem traversal', async glob => {
+  const { deps, handler, ctx } = fixture();
+  await expect(handler(ctx({ sources: [{ root: 'site', path: '.', glob }], destination: { kind: 'site' } })))
+    .rejects.toThrow('glob must be 1..256 characters and target a filesystem folder');
+  expect(deps.source.resolveFolder.mock.calls).toEqual([]);
+  expect(deps.source.readFile.mock.calls).toEqual([]);
+});
+
+it('caps a complete folder listing before reading its fifty-first matching file', async () => {
+  const { deps, handler, ctx } = fixture();
+  deps.source.list.mockReturnValue({ files: Array.from({ length: 51 }, (_, i) => `${i}.txt`), truncated: false });
+  await expect(handler(ctx({ sources: [{ root: 'site', path: '.', glob: '*.txt' }], destination: { kind: 'site' } })))
+    .rejects.toThrow('Folder glob exceeds the file-count/traversal cap; narrow the folder or glob');
+  expect(deps.source.readFile.mock.calls).toEqual([]);
+  expect(deps.destination.fs.prepareSite.mock.calls).toEqual([]);
+});
+
+it('enforces the folder byte budget before preparing any writes', async () => {
+  const { deps, handler, ctx, askHuman } = fixture();
+  deps.source.list.mockReturnValue({ files: ['one.bin', 'two.bin', 'three.bin'], truncated: false });
+  deps.source.readFile.mockResolvedValue(Buffer.alloc(9_000_000));
+  await expect(handler(ctx({ sources: [{ root: 'site', path: '.', glob: '*.bin' }], destination: { kind: 'site' } })))
+    .rejects.toThrow('Folder glob exceeds the total byte cap');
+  expect(deps.source.readFile).toHaveBeenCalledTimes(3);
+  expect(deps.destination.fs.prepareSite.mock.calls).toEqual([]);
+  expect(askHuman.mock.calls).toEqual([]);
+});
+
+it('preserves a nested glob path while limiting media folder reads to the ordinary asset cap', async () => {
+  const { deps, handler, ctx } = fixture();
+  deps.source.resolveFolder.mockResolvedValue({ rootPath: '/site', relativePath: 'photos' });
+  deps.source.list.mockReturnValue({ files: ['portrait.png', 'skip.txt'], truncated: false });
+  const media = { id: 'portrait', createdBy: 'agent', slug: 'portrait', title: 'portrait', alt: '', caption: '', credit: '', sha256: 'hash', status: 'active', version: 1, publicUrl: '/portrait.png', sourceUrl: '' };
+  deps.destination.media.persist.mockResolvedValue({ media });
+  expect(await handler(ctx({ sources: [{ root: 'site', path: 'photos', glob: '*.png' }], destination: { kind: 'media' } })))
+    .toEqual({ applied: true, written: ['portrait.png'], skipped: [], media: [media] });
+  expect(deps.source.readFile.mock.calls).toEqual([[{ rootPath: '/site', relativePath: 'photos/portrait.png', maxBytes: 10_000_000 }, {}]]);
+});
+
+it('uses the explicit URL filename and the default theme assets folder', async () => {
+  const { deps, handler, ctx } = fixture();
+  const bytes = Buffer.from('font bytes');
+  deps.source.fetchUrl.mockResolvedValue({ bytes, url: new URL('https://cdn.example/final.woff2') });
+  expect(await handler(ctx({ sources: [{ root: 'url', url: 'https://source.example/font', path: 'custom.woff2' }], destination: { kind: 'theme', themeId: 'ink' }, overwrite: 'rename' })))
+    .toEqual({ applied: true, written: ['assets/custom.woff2'], skipped: [], status: 'ready', errors: undefined });
+  expect(deps.source.fetchUrl.mock.calls).toEqual([[{ url: 'https://source.example/font', media: false, maxBytes: 10_000_000 }, {}]]);
+  expect(deps.destination.theme.writeThemeFile.mock.calls).toEqual([[{ theme: { dir: '/theme', status: 'ready' }, relativePath: 'assets/custom.woff2', bytes }, {}]]);
+});
+
+it.each(['isDocumentShapeRejection', 'isThemeShapeRejection', 'isImportShapeRejection'] as const)('adds schema guidance for %s source failures', async classifier => {
+  const { deps, handler, ctx } = fixture();
+  const error = new Error('invalid source');
+  deps[classifier] = () => true;
+  deps.source.readAsset.mockRejectedValue(error);
+  await expect(handler(ctx({ sources: [{ root: 'site', path: 'one.txt' }], destination: { kind: 'site' } })))
+    .rejects.toBeInstanceOf(ToolInputError);
+  expect(deps.destination.fs.writePrepared.mock.calls).toEqual([]);
+});
+
+it('enforces the combined file-count cap across individually valid glob groups', async () => {
+  const { deps, handler, ctx, askHuman } = fixture();
+  deps.source.list.mockReturnValue({ files: Array.from({ length: 30 }, (_, index) => `${index}.txt`), truncated: false });
+  await expect(handler(ctx({ sources: [{ root: 'site', path: 'one', glob: '*.txt' }, { root: 'site', path: 'two', glob: '*.txt' }], destination: { kind: 'site' } })))
+    .rejects.toThrow('Copy exceeds file-count or byte caps; split the selection');
+  expect(deps.source.readFile).toHaveBeenCalledTimes(60);
+  expect(deps.destination.fs.prepareSite.mock.calls).toEqual([]);
+  expect(askHuman.mock.calls).toEqual([]);
+});
+
+it('enforces the combined byte budget across individually valid single-file sources', async () => {
+  const { deps, handler, ctx, askHuman } = fixture();
+  deps.source.readAsset.mockResolvedValue({ path: 'source.bin', bytes: Buffer.alloc(9_000_000) });
+  await expect(handler(ctx({ sources: ['one', 'two', 'three'].map(path => ({ root: 'site', path })), destination: { kind: 'site' } })))
+    .rejects.toThrow('Copy exceeds file-count or byte caps; split the selection');
+  expect(deps.source.readAsset).toHaveBeenCalledTimes(3);
+  expect(deps.destination.fs.prepareSite.mock.calls).toEqual([]);
+  expect(askHuman.mock.calls).toEqual([]);
+});

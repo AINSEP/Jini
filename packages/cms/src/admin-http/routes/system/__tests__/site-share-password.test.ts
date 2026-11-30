@@ -63,3 +63,69 @@ it("maps a rejected upload parser to the public ZIP-size refusal", () => {
   expect(json.mock.calls).toEqual([[{ code: "LIMIT_EXCEEDED", message: "ZIP upload failed: upload raw application/zip bytes within the 300 MiB cap." }, 413]]);
   expect(failure.mock.calls).toEqual([]);
 });
+
+it.each(['foreign', 'session', 'owner', 'origin'] as const)('blocks password lookup at the %s gate', async gate => {
+  const facts = passwordFacts();
+  facts.owner.foreignWorkspace = () => gate === 'foreign';
+  facts.owner.requireSession = () => gate !== 'session';
+  facts.owner.ownerPrincipalId = async () => gate === 'owner' ? 'another-owner' : 'owner-7';
+  facts.owner.sameOrigin = () => gate !== 'origin';
+  const readBackend = vi.fn();
+  await createSiteSharePasswordHandler({ readBackend })(facts);
+  expect(readBackend.mock.calls).toEqual([]);
+  expect(facts.failure.mock.calls).toEqual([]);
+  expect(facts.owner.noStore).toHaveBeenCalledTimes(1);
+  expect(facts.json.mock.calls).toEqual(gate === 'session' ? [] : gate === 'foreign'
+    ? [[{ code: 'NOT_FOUND', message: 'Saved keys access failed: this workspace is not available.' }, 404]]
+    : [[{ code: 'FORBIDDEN', message: 'Owner browser required.' }, 403]]);
+});
+
+it('keeps safe refusal details for ordinary share operations and hides them for password failures', () => {
+  class Refusal extends Error { code = 'NOT_FOUND'; }
+  class ExportFailure extends Error { step = 'prepare' as const; }
+  const json = vi.fn();
+  const failure = vi.fn();
+  const deps = { json, failure, refusal: Refusal, exportFailure: ExportFailure };
+  sendSiteShareFailure({ error: new Refusal('Share expired'), deps });
+  sendSiteShareFailure({ error: new Refusal('Share expired'), deps }, { step: 'Download' });
+  sendSiteShareFailure({ error: new Refusal('private password details'), deps }, { step: 'Reveal', password: true });
+  expect(json.mock.calls).toEqual([
+    [{ code: 'NOT_FOUND', message: 'Share expired' }, 404],
+    [{ code: 'NOT_FOUND', message: 'Download failed: Share expired' }, 404],
+    [{ code: 'NOT_FOUND', message: 'Reveal could not finish.' }, 404],
+  ]);
+  expect(failure.mock.calls).toEqual([]);
+});
+
+it.each([
+  [{}, 'The share operation could not finish.', 'site-share', 'site-share'],
+  [{ password: true }, 'Export password is unavailable for this site.', 'site-share', 'site-share'],
+  [{ step: 'Download' }, 'Download could not finish.', 'site-share:Download', 'Download'],
+] as const)('reports an unexpected share failure with safe context %j', (options, message, operation, step) => {
+  class Refusal extends Error { code = 'NOT_FOUND'; }
+  class ExportFailure extends Error { step = 'prepare' as const; }
+  const error = new Error('private credentials');
+  const json = vi.fn();
+  const failure = vi.fn();
+  sendSiteShareFailure({ error, deps: { json, failure, refusal: Refusal, exportFailure: ExportFailure } }, options);
+  expect(json.mock.calls).toEqual([]);
+  expect(failure.mock.calls).toEqual([[error, { operation, code: 'SHARE_FAILED', field: 'message', message,
+    failure: { action: 'Copy details and report this problem. Check export history before starting another export.', step },
+  }]]);
+});
+
+it('omits missing export metadata and supplies the default upload explanation', () => {
+  class Refusal extends Error { code = 'NOT_FOUND'; }
+  class ExportFailure extends Error { step = 'delivery' as const; }
+  const error = new ExportFailure('private path');
+  const json = vi.fn();
+  const failure = vi.fn();
+  const deps = { json, failure, refusal: Refusal, exportFailure: ExportFailure };
+  sendSiteShareFailure({ error, deps });
+  sendSiteShareFailure({ error: { type: 'entity.parse.failed' }, deps });
+  expect(failure.mock.calls).toStrictEqual([[error, { operation: 'site-share', code: 'SHARE_FAILED', field: 'message',
+    message: 'The export stopped while saving or delivering the ZIP.',
+    failure: { action: 'Copy details and report this problem. Check export history before starting another export.', step: 'delivery', cause: undefined, metadata: {} },
+  }]]);
+  expect(json.mock.calls).toEqual([[{ code: 'INVALID_INPUT', message: 'Share artifact upload failed: upload raw application/zip bytes within the 300 MiB cap.' }, 400]]);
+});

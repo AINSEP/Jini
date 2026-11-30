@@ -189,3 +189,74 @@ it("returns actionable version conflicts and missing-comment refusals without ch
   }]);
   expect(await commentRepo.findById({ workspaceId: "ws-1", id: "comment-8" })).toEqual(comment);
 });
+
+it.each([null, 14])('forwards every supported settings member including closeAfterDays=%s', async closeAfterDays => {
+  const patch = { enabled: false, requireModeration: false, maxDepth: 2, closeAfterDays, spamAutoRejectScore: 0.8, maxPerIpPerHour: 7 };
+  let current = { ...SETTINGS, closeAfterDays: closeAfterDays === null ? 30 : null };
+  const set = vi.fn<CommentsSettingsPort['set']>(async ({ patch: changes }) => { current = { ...current, ...changes }; return current; });
+  const { registrations } = makeDeps({ commentsSettings: { get: async () => current, set } });
+  expect(await run(registrations, 'comments_update_settings', patch)).toEqual({ settings: { ...SETTINGS, ...patch } });
+  expect(set.mock.calls).toEqual([[{ workspaceId: 'ws-1', patch, callerPrincipalId: 'p1' }]]);
+  expect(await run(registrations, 'comments_get_settings', {})).toEqual({ settings: { ...SETTINGS, ...patch } });
+});
+
+it.each([
+  [{ providerId: 'plugin', expectedRevision: 0 }, 'Select built-in or null to disable comments.'],
+  [{ providerId: 'built-in', expectedRevision: -1 }, 'expectedRevision must be a non-negative integer.'],
+  [{ providerId: 'built-in', expectedRevision: 0.5 }, 'expectedRevision must be a non-negative integer.'],
+  [{ providerId: 'built-in', expectedRevision: 1 }, 'Comments provider changed; read it again.'],
+])('refuses unsafe provider selection %j before selecting', async (input, message) => {
+  const { registrations, calls } = makeDeps();
+  await expect(run(registrations, 'comments_set_provider', input)).rejects.toThrow(message);
+  expect(calls.selections).toEqual([]);
+});
+
+it('describes a disabled provider before selecting built-in and exposes the new active revision', async () => {
+  let providerId: string | null = null;
+  let revision = 4;
+  const descriptions: unknown[] = [];
+  const select = vi.fn<NonNullable<CommentsPackageToolDeps['commentsProviders']>['select']>(async input => {
+    if (input.siteId !== 'ws-1' || input.expectedRevision !== revision) throw new Error('invalid provider CAS');
+    providerId = input.providerId; revision++;
+  });
+  const approvalHandler: CommentsApprovalHandler = steps => async ctx => {
+    const prepared = await steps.prepare({ ctx });
+    descriptions.push(steps.describe({ ctx, prepared }));
+    return steps.run({ ctx, prepared });
+  };
+  const { registrations } = makeDeps({ approvalHandler, commentsProviders: { active: async () => ({ providerId, revision, adapter: providerId ? {} : undefined }), select } });
+  expect(await run(registrations, 'comments_set_provider', { providerId: 'built-in', expectedRevision: 4 }))
+    .toEqual({ changed: true, providerId: 'built-in' });
+  expect(descriptions).toEqual([expect.objectContaining({ access: { resources: [{
+    id: 'core.comments.provider', label: 'Provider', scope: { personId: 'p1', siteId: 'ws-1' }, previous: 'Disabled', proposed: 'built-in', revision: '4',
+  }] }, details: [{ label: 'Pending stored comments', value: '0' }] })]);
+  expect(select.mock.calls).toEqual([[{ siteId: 'ws-1', providerId: 'built-in', expectedRevision: 4, actorPrincipalId: 'p1' }]]);
+  expect(await run(registrations, 'comments_get_provider', {})).toEqual({ providerId: 'built-in', revision: 5, ready: true, pendingCount: 0 });
+});
+
+it('refuses a provider confirmation when another pending comment arrived after the card', async () => {
+  const commentRepo = new InMemoryCommentRepo();
+  const approvalHandler: CommentsApprovalHandler = steps => async ctx => {
+    const prepared = await steps.prepare({ ctx });
+    steps.describe({ ctx, prepared });
+    await commentRepo.create({ record: comment });
+    return steps.run({ ctx, prepared });
+  };
+  const { registrations, calls } = makeDeps({ approvalHandler, commentRepo });
+  await expect(run(registrations, 'comments_set_provider', { providerId: null, expectedRevision: 0 }))
+    .rejects.toThrow('More comments arrived. Review a fresh provider confirmation.');
+  expect(calls.selections).toEqual([]);
+  expect(await commentRepo.findById({ workspaceId: 'ws-1', id: 'comment-8' })).toEqual(comment);
+});
+
+it.each(['comments_approve_comment', 'comments_trash_comment'])('reports an undisclosed conflict version from %s without changing the comment', async tool => {
+  const commentRepo = new InMemoryCommentRepo({ initialComments: [comment] });
+  const applyModeration = vi.fn<CommentsPackageToolDeps['commentWriteService']['applyModeration']>(async () => ({ ok: false, reason: 'conflict' }));
+  const { registrations } = makeDeps({ commentRepo, commentWriteService: { applyModeration, purge: async () => { throw new Error('unexpected purge'); } } });
+  await expect(run(registrations, tool, { commentId: 'comment-8', expectedVersion: 2 }))
+    .rejects.toThrow("COMMENTS_VERSION_CONFLICT: comment 'comment-8' was modified concurrently (current version is unknown)");
+  expect(applyModeration.mock.calls).toEqual([[{ workspaceId: 'ws-1', id: 'comment-8', expectedVersion: 2, actorPrincipalId: 'p1', note: null,
+    ...(tool === 'comments_trash_comment' ? { action: 'trash', toStatus: 'trash', actorPluginId: 'assistant' } : { action: 'approve', toStatus: 'approved' }),
+  }]]);
+  expect(await commentRepo.findById({ workspaceId: 'ws-1', id: 'comment-8' })).toEqual(comment);
+});

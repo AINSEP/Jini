@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { COLLECTION_LIST_FAQ_PAGE, COLLECTION_LIST_LAYOUTS, isCollectionListLayout } from "../contracts.js";
-import { entryPublicHref, humanizeFieldName, parseCollectionListConfig, DEFAULT_COLLECTION_LIST_LIMIT, MAX_COLLECTION_LIST_LIMIT } from "../public-list.js";
+import { entryPublicHref, humanizeFieldName, parseCollectionListConfig, widgetCollectionListPort, DEFAULT_COLLECTION_LIST_LIMIT, MAX_COLLECTION_LIST_LIMIT } from "../public-list.js";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/entries";
 import { contributeEntriesTools } from "../tool-registrations.js";
 import { extractHtmlEntryRefs } from "../../../widgets/entry-refs-extractor.js";
@@ -113,4 +113,20 @@ it("does not expose system and tombstoned types through public collection listin
     .toEqual({ ok: false, reason: 'system content type: "widget"' });
   expect(parseCollectionListConfig({ contentType: { ...collection, status: "tombstone", tombstonedAt: "2026-11-26T00:00:00Z" }, config: {} }))
     .toEqual({ ok: false, reason: 'content type is tombstoned: "books"' });
+});
+
+it('adapts widget positional inputs to collection parsing, labels, links and layout checks', () => {
+  expect(widgetCollectionListPort.parseCollectionListConfig({ sort: 'pages', fields: ['author'] }, collection, { defaultSort: 'title' })).toEqual({
+    ok: true, query: { type: 'books', where: [], sort: { by: { field: 'pages' }, dir: 'asc' }, limit: 6 },
+    display: { columns: 3, layout: 'cards', fields: [author] },
+  });
+  expect(widgetCollectionListPort.parseCollectionListConfig({ fields: ['pages'], items: 2 }, collection, { defaultSort: '-pages', limitKey: 'items' })).toEqual({
+    ok: true, query: { type: 'books', where: [], sort: { by: { field: 'pages' }, dir: 'desc' }, limit: 2 },
+    display: { columns: 3, layout: 'cards', fields: [pages] },
+  });
+  expect(widgetCollectionListPort.parseCollectionListConfig({ sort: '-' }, collection)).toEqual({ ok: false, reason: 'unknown field in sort: "-"' });
+  expect(widgetCollectionListPort.entryPublicHref('books', 'dune')).toBeNull();
+  expect(widgetCollectionListPort.humanizeFieldName('readingTime')).toBe('Reading time');
+  expect(widgetCollectionListPort.isCollectionListLayout('carousel')).toBe(true);
+  expect(widgetCollectionListPort.isCollectionListLayout('grid')).toBe(false);
 });

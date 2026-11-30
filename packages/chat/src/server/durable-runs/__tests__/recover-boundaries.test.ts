@@ -71,6 +71,49 @@ function harness({ events = [], probe = "dead", run = {}, now = TIME + 20_000, a
 const NATIVE_RUN: Partial<DurableRun> = { sessionConfirmed: true, sessionId: "session-1", child: { pid: 10, startedAt: "start" } };
 const recoveryMode = (launch: Parameters<RecoveryPorts["launch"]>[0]) => JSON.parse(launch.request.contextRef).recoveryMode;
 
+it('reattaches a live legacy message with no saved events without inventing an attempt base', async () => {
+  const h = harness({ probe: 'live', run: { message: { id: 'answer', role: 'assistant', runId: 'old', runStatus: 'running', content: 'Saved' } } });
+  const attached: DurableRun[] = [];
+  h.ports.attach = run => { attached.push(run); };
+  expect(await h.recover('browser')).toBe('reattached');
+  expect(attached.map(run => ({ runId: run.runId, attemptBase: run.attemptBase, content: run.message.content })))
+    .toEqual([{ runId: 'old', attemptBase: [], content: 'Saved' }]);
+  expect(h.launches).toEqual([]);
+});
+
+it.each(['gone', 'superseded', 'terminal'] as const)('honors a %s run discovered after opening the recovery clock', async outcome => {
+  let reloads = 0;
+  const h = harness({ reload: run => {
+    if (++reloads !== 2) return run;
+    if (outcome === 'gone') return null;
+    return outcome === 'superseded' ? { ...run, runId: 'newer' } : { ...run, message: { ...run.message, runStatus: 'succeeded' } };
+  } });
+  expect(await h.recover('attempt-failed')).toBe(outcome);
+  expect(h.clocks).toEqual([{ runId: 'old', now: TIME + 20_000, active: true }]);
+  expect(h.advances).toEqual([]);
+  expect(h.launches).toEqual([]);
+  expect(h.settlements).toEqual([]);
+});
+
+it('preserves launch failure evidence when the newly loaded generation has no events', async () => {
+  let reloads = 0;
+  const attached: DurableRun[] = [];
+  const h = harness({ reload: run => {
+    if (++reloads !== 3) return run;
+    const message = { ...run.message };
+    delete message.events;
+    return { ...run, message };
+  },
+    ports: { launch: async () => { throw new Error('start response lost'); }, attach: run => { attached.push(run); } },
+  });
+  expect(await h.recover('attempt-failed')).toBe('continued');
+  expect(attached).toHaveLength(1);
+  expect(attached[0]!.runId).toBe('next');
+  expect(attached[0]!.message.events).toEqual([expect.objectContaining({ kind: 'status', code: 'run_launch_unconfirmed', detail: expect.stringContaining('start response lost') })]);
+  expect(attached[0]!.attemptBase).toContainEqual(attached[0]!.message.events![0]);
+  expect(h.settlements).toEqual([]);
+});
+
 describe("durable recovery boundaries: before any decision", () => {
   it("returns gone when the message has no durable run", async () => {
     const settlements: unknown[] = [];

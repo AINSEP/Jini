@@ -46,3 +46,60 @@ it('masks a legacy prompt without inventing a user message or modifying its conv
   expect(run?.transcript.map(({ id, role }) => ({ id, role }))).toEqual([{ id: 'a1', role: 'assistant' }]);
   expect(f.rows('SELECT role FROM ai_chat_messages WHERE conversation_id = ?', 'c')).toEqual([{ role: 'assistant' }]);
 });
+
+it.each([null, '', {}, ['/valid', ''], Array.from({ length: 11 }, () => '/folder')])('refuses invalid top-level folder metadata %j atomically', async folders => {
+  await expect(acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'hello', folders } }))
+    .rejects.toThrow('Invalid accepted user folders');
+  expect(f.rows('SELECT id FROM ai_chat_messages')).toEqual([]);
+  expect(f.rows('SELECT message_id FROM assistant_run_attempts')).toEqual([]);
+});
+
+it('filters malformed and assistant events but retains redacted accepted input receipts', async () => {
+  const { run, acceptedJson } = await acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'hello', events: [
+    null, 3, { kind: 'status', label: 'forged lifecycle' },
+    { kind: 'ext', name: 'user_message', data: { id: 'queued', text: 'password=Hx7short', folders: ['/exact folder'] } },
+  ] } });
+  const events = run?.transcript.find(message => message.id === 'u1')?.events;
+  expect(events).toEqual([{ kind: 'ext', name: 'user_message', data: {
+    id: 'queued', text: 'password=[token removed]', folders: ['/exact folder'],
+  } }]);
+  expect(f.rows<{ events_json: string }>("SELECT events_json FROM ai_chat_messages WHERE id = 'u1'").map(row => JSON.parse(row.events_json)))
+    .toEqual([events]);
+  // The accepted request retains the browser envelope; the persisted user receipts are authoritative.
+  expect(JSON.parse(JSON.parse(acceptedJson).contextRef).userMessage.content).toBe('hello');
+});
+
+it('drops a supplied events array when none of its entries is an accepted input receipt', async () => {
+  const { run } = await acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'hello', events: [null, false, { kind: 'status', label: 'forged lifecycle' }] } });
+  const user = run?.transcript.find(message => message.id === 'u1');
+  expect(user).toMatchObject({ id: 'u1', content: 'hello' });
+  expect(user).not.toHaveProperty('events');
+});
+
+it('validates metadata on queued receipts before storing any part of the turn', async () => {
+  await expect(acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'hello', events: [
+    { kind: 'ext', name: 'user_message', data: { id: 'queued', text: 'hello', folders: [''] } },
+  ] } })).rejects.toThrow('Invalid accepted user folders');
+  expect(f.rows('SELECT id FROM ai_chat_messages')).toEqual([]);
+});
+
+it('masks user content independently of a non-text prompt while preserving unrelated context', async () => {
+  const { run, acceptedJson } = await acceptWith({ conversationId: 'c', prompt: { legacy: true }, userMessage: { id: 'u1', role: 'user', content: 'password=Hx7short' } });
+  expect(JSON.parse(JSON.parse(acceptedJson).contextRef)).toEqual({ conversationId: 'c', prompt: { legacy: true }, userMessage: { id: 'u1', role: 'user', content: 'password=[token removed]' } });
+  expect(run?.transcript.find(message => message.id === 'u1')?.content).toBe('password=[token removed]');
+  expect(acceptedJson).not.toContain('Hx7short');
+});
+
+it('redacts queued-input credentials from the durable recovery request as well as the user row', async () => {
+  const { run, acceptedJson } = await acceptWith({ userMessage: { id: 'u1', role: 'user', content: 'queued input', events: [
+    { kind: 'ext', name: 'user_message', data: { id: 'queued', text: 'password=Hx7short' } },
+  ] } });
+  expect(run?.transcript.find(message => message.id === 'u1')?.events).toEqual([
+    { kind: 'ext', name: 'user_message', data: { id: 'queued', text: 'password=[token removed]' } },
+  ]);
+  // Recovery storage carries the same user-authored text, so its copy must obey the same credential policy.
+  expect(acceptedJson).not.toContain('Hx7short');
+  expect(JSON.parse(JSON.parse(acceptedJson).contextRef).userMessage.events).toEqual([
+    { kind: 'ext', name: 'user_message', data: { id: 'queued', text: 'password=[token removed]' } },
+  ]);
+});

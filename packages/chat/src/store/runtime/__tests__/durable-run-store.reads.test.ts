@@ -66,6 +66,20 @@ describe('guard reads are bounded by the run, not the conversation', () => {
   });
 });
 
+it('reads a missing head as gone before locking and a deleted head as gone after locking', async () => {
+  const store = await conversation({ turns: 0 });
+  expect(await store.head!({ messageId: 'missing' }, {})).toBeNull();
+  const before = await store.head!({ messageId: 'a1' }, {});
+  expect(before).toMatchObject({ messageId: 'a1', runId: 'daemon-1' });
+  const lock = f.kernel.lockKey.bind(f.kernel);
+  vi.spyOn(f.kernel, 'lockKey').mockImplementation(async key => {
+    await lock(key);
+    f.sql("DELETE FROM ai_chat_messages WHERE id = 'a1'");
+  });
+  expect(await store.head!({ messageId: 'a1' }, {})).toBeNull();
+  expect(f.rows("SELECT id FROM ai_chat_messages WHERE id = 'a1'")).toEqual([]);
+});
+
 describe('head reads and the SQL event append', () => {
   const eventsJson = () => f.rows<{ events_json: string | null }>("SELECT events_json FROM ai_chat_messages WHERE id = 'a1'")[0]!.events_json;
   const result = { kind: 'tool_result', toolUseId: 't1', content: 'ok', isError: false };

@@ -30,3 +30,32 @@ it("missing installer beats parser refusal", async () => {
   const response = await zipPluginInstallRoute.handle({ raw: { body: undefined, query: {}, params: {} }, deps: { installer: () => undefined, readZipUpload, onInstalled: () => {} }, context: { id: "owner" }, authorize: async () => {} });
   expect(response.status).toBe(403); expect(readZipUpload).not.toHaveBeenCalled();
 });
+
+it.each([undefined, { kind: 'url', path: '/plugin' }, { kind: 'folder', path: 3 }, { kind: 'folder', path: ' ' }])('refuses invalid folder source %j before invoking the installer', async source => {
+  const preview = vi.fn();
+  const result = await folderPluginInstallPreviewRoute.handle({
+    input: { body: { source }, query: {} }, context: { id: 'owner' }, authorize: async () => {}, deps: { installer: () => ({ preview, install: vi.fn() }) },
+  });
+  expect(result).toEqual({ ok: true, value: { status: 400, body: { code: 'PLUGIN_INSTALL_INPUT_INVALID', error: 'A folder source is required.' } } });
+  expect(preview.mock.calls).toEqual([]);
+});
+
+it.each([undefined, { source: { kind: 'folder', path: '/plugin' }, replace: 'true' }, { source: { kind: 'folder', path: '/plugin' }, expectedDigest: 3 }])('refuses invalid folder apply options %j before invoking the installer', async body => {
+  const install = vi.fn();
+  const result = await folderPluginInstallRoute.handle({ input: { body, query: {} }, context: { id: 'owner' }, authorize: async () => {},
+    deps: { installer: () => ({ preview: vi.fn(), install }), onInstalled: vi.fn() },
+  });
+  expect(result).toEqual({ ok: true, value: { status: 400, body: { code: 'PLUGIN_INSTALL_INPUT_INVALID', error: 'Valid replacement options and the reviewed digest are required.' } } });
+  expect(install.mock.calls).toEqual([]);
+});
+
+it.each(['context', 'authorize'] as const)('fails closed when install %s is missing', async missing => {
+  const installer = vi.fn();
+  const authorize = vi.fn(async () => {});
+  await expect(folderPluginInstallPreviewRoute.handle({
+    input: { body: { source: { kind: 'folder', path: '/plugin' } }, query: {} }, deps: { installer },
+    ...(missing === 'context' ? { authorize } : { context: { id: 'owner' } }),
+  })).rejects.toThrow('plugin install route has no authenticated principal or authorizer');
+  expect(installer.mock.calls).toEqual([]);
+  expect(authorize.mock.calls).toEqual([]);
+});

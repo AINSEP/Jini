@@ -8,6 +8,15 @@ import { writePreparedFiles } from "../../fs-files/write-files.js";
 import { prepareAssetWrites, requireAssetDestination, writeAssetFiles, type AssetDestinationDeps } from "../asset-destinations.js";
 
 const ctx: ToolExecutionContext = { input: {}, executionId: "execution", principal: { id: "agent" }, run: { id: "run" }, signal: new AbortController().signal };
+it.each([
+  [undefined, "A write needs destination.kind: site, theme, media, library or picked"],
+  [{ kind: "archive" }, "destination.kind must be site, theme, media, library or picked"],
+])("refuses unsupported destination %j before authorization", async (input, message) => {
+  const deps = fixture();
+  await expect(requireAssetDestination({ deps, ctx, input })).rejects.toThrow(message);
+  expect(deps.authorize.mock.calls).toEqual([]);
+  expect(deps.fs.inspect.mock.calls).toEqual([]);
+});
 function fixture() {
   const deps = {
     workspaceId: "workspace", authorize: vi.fn(async () => ({ allowed: true, reason: "granted" })),

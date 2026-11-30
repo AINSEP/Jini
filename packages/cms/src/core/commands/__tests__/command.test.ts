@@ -20,6 +20,15 @@ type InsertCall = {
 
 const WINNER: ChangeSetRecord = { id: "winner", workspaceId: "ws-1", status: "applied", summary: "Prior", createdAt: "t0" };
 
+test('change-set history sorts newest first and excludes other workspaces regardless of insertion order', async () => {
+  const early = { ...WINNER, id: 'early', createdAt: '2026-11-01T00:00:00Z' };
+  const middle = { ...WINNER, id: 'middle', createdAt: '2026-11-02T00:00:00Z' };
+  const late = { ...WINNER, id: 'late', createdAt: '2026-11-03T00:00:00Z' };
+  const repo = new InMemoryChangeSetRepo([middle, { ...late, id: 'foreign', workspaceId: 'ws-2' }, early, late]);
+  expect(await repo.listByWorkspace({ workspaceId: 'ws-1' })).toEqual([late, middle, early]);
+  expect(await repo.listByWorkspace({ workspaceId: 'absent' })).toEqual([]);
+});
+
 function harness(overrides: { insertError?: unknown; replayed?: ChangeSetRecord | null; winner?: ChangeSetRecord | null } = {}) {
   let nextId = 0;
   let executions = 0;

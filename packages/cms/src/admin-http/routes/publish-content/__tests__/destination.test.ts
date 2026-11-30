@@ -28,6 +28,22 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
 
 const BASE = "/api/admin/v1/workspaces/:workspaceId/publish-content/destination";
 
+it('ignores caller-supplied destination state on read and disconnect', async () => {
+  const { deps, calls } = makeDeps();
+  const { authorize } = recordingAuthorize();
+  const request = raw({ workspaceId: WORKSPACE_ID }, { workspaceId: 'foreign', connected: true });
+  const read = destinationReadRoute.parse(request);
+  const disconnect = destinationDisconnectRoute.parse(request);
+  expect(read).toEqual({ ok: true, value: {} });
+  expect(disconnect).toEqual({ ok: true, value: {} });
+  if (!read.ok || !disconnect.ok) throw new Error('expected valid bodyless requests');
+  expect(await destinationReadRoute.handle({ input: read.value, deps, authorize })).toMatchObject({ ok: true, value: { connected: false, candidateUrl: 'https://candidate.example' } });
+  expect(await destinationDisconnectRoute.handle({ input: disconnect.value, deps, authorize })).toEqual({ ok: true, value: {
+    connected: false, site: null, candidateUrl: 'https://live.example', message: 'This computer no longer publishes to live.example.', nextStep: 'Redeploy.',
+  } });
+  expect(calls).toEqual([{ op: 'connected', input: { workspaceId: WORKSPACE_ID } }, { op: 'candidate' }, { op: 'disconnect', input: { workspaceId: WORKSPACE_ID } }]);
+});
+
 describe("publish-content destination route specs", () => {
   it("pins method, path, success status and body cap", () => {
     expect([destinationReadRoute.method, destinationReadRoute.path, destinationReadRoute.successStatus]).toEqual(["get", BASE, undefined]);

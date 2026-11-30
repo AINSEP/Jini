@@ -203,3 +203,23 @@ it('treats corrupted stored events as absent without dropping valid raw JSON or 
     expect(validatedEventsJson({ row: { events_json: '[ {"kind":"text","text":"ready"} ]', events_json_valid: null } })).toBe('[ {"kind":"text","text":"ready"} ]');
   } finally { await fixture.close(); }
 });
+
+it.each([
+  [null, 0, undefined], ['', 1, undefined], ['[]', 0, undefined], ['[ {"kind":"text","text":"kept"} ]', 1, '[ {"kind":"text","text":"kept"} ]'],
+] as const)('uses the database validity flag for stored event JSON %j', (events_json, events_json_valid, expected) => {
+  expect(validatedEventsJson({ row: { events_json, events_json_valid } })).toBe(expected);
+});
+
+it('updates only supplied conversation fields while preserving the other state', async () => {
+  const fixture = await sqliteFixture();
+  try {
+    const store = createSqliteChatStore({ clock: { nowMs: () => 12 }, kernel: fixture.kernel, scope });
+    await store.create({ id: 'c', title: 'Original' });
+    await store.updateConversation({ id: 'c', pinned: true });
+    expect(await store.get({ id: 'c' })).toMatchObject({ title: 'Original', pinned: true });
+    await store.updateConversation({ id: 'c', title: 'Renamed' });
+    expect(await store.get({ id: 'c' })).toMatchObject({ title: 'Renamed', pinned: true, titleSource: 'manual' });
+    await store.updateConversation({ id: 'c', title: 'Ignored', pinned: false }, { source: 'generated' });
+    expect(await store.get({ id: 'c' })).toMatchObject({ title: 'Renamed', pinned: false });
+  } finally { await fixture.close(); }
+});

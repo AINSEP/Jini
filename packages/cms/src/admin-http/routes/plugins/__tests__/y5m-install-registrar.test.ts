@@ -73,3 +73,24 @@ it("leaves an unexpected installer failure to the host without serializing its p
   expect(json).not.toHaveBeenCalled();
   expect(failure.mock.calls).toEqual([[error]]);
 });
+
+it('reports unknown failures from every installed route while emitting apply-only failure events', () => {
+  class InstallError extends Error { code = 'PLUGIN_ID_CONFLICT'; }
+  const error = new Error('private storage detail');
+  const json = vi.fn();
+  const incident = vi.fn();
+  const onFailure = vi.fn();
+  const failures: Array<() => void> = [];
+  const remember: (input: { failure: import('../install.js').PluginInstallFailureWriter }) => void = input => {
+    failures.push(() => input.failure({ error, principalId: () => 'owner', json, incident }));
+  };
+  registerPluginInstallRoutes({ mountJson: remember, mountRaw: remember,
+    parserFactory: () => ({}), installer: () => undefined, onInstalled: vi.fn(), onFailure,
+    installError: InstallError, operation: 'plugins.install', maxArchiveBytes: 1024, uploadLimitText: 'too large',
+  });
+  for (const fail of failures) fail();
+  expect(failures).toHaveLength(4);
+  expect(onFailure.mock.calls).toEqual([[{ actorId: 'owner', reasonClass: 'internal' }], [{ actorId: 'owner', reasonClass: 'internal' }]]);
+  expect(incident.mock.calls).toEqual(Array.from({ length: 4 }, () => [error, { operation: 'plugins.install', code: 'INTERNAL_ERROR' }]));
+  expect(json.mock.calls).toEqual([]);
+});

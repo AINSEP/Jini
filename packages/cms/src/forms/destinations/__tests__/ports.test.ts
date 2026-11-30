@@ -195,3 +195,35 @@ it("keeps an external preview rejection distinct from a receiver that is ready t
   });
   expect(deps.formReceiverKey.mock.calls).toEqual([]);
 });
+
+it("redacts a non-Error preparation rejection and never saves its key", async () => {
+  const { deps, save } = receiverFixture({ setting: "relay", external: {
+    prepare: async ({ secret }) => { throw `receiver rejected ${secret}`; },
+  } });
+  await expect(createFormDestinationPort(deps).prepare(receiverInput))
+    .rejects.toThrow("form destination 'relay' could not prepare its receiver: receiver rejected [redacted]");
+  expect(save.mock.calls).toEqual([]);
+});
+
+it("omits an absent credential username when preparing an external receiver", async () => {
+  const prepare = vi.fn<NonNullable<FormDestinationModule["prepare"]>>(async () => ({ submitUrl: "https://relay.example" }));
+  const { deps } = receiverFixture({ setting: "relay", withCredential: true, external: { prepare } });
+  deps.resolveCredential.mockResolvedValue({ token: "relay-token", baseUrl: "https://api.example" });
+  expect((await createFormDestinationPort(deps).prepare(receiverInput)).submitUrl).toBe("https://relay.example");
+  expect(prepare.mock.calls).toStrictEqual([[{
+    kit: receiverInput.kit, forms, secret: "receiver-key-7", site: { projectName: "newsletter" },
+    credential: { token: "relay-token", baseUrl: "https://api.example" },
+  }]]);
+});
+
+it('fails closed if an admitted external receiver loses its preparation method', async () => {
+  const { deps, save } = receiverFixture({ setting: 'relay' });
+  const registry = await deps.loadRegistry({ workspaceId: 'ws-7' });
+  const destination = registry.get('relay');
+  if (!destination) throw new Error('receiver was not admitted');
+  // Plugin module objects retain their identity after admission; a broken lifecycle must not publish a form to nowhere.
+  delete destination.module.prepare;
+  await expect(createFormDestinationPort(deps).prepare(receiverInput))
+    .rejects.toThrow("form destination 'relay' could not prepare its receiver: destination has no receiver preparation method");
+  expect(save.mock.calls).toEqual([]);
+});

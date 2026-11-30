@@ -160,3 +160,30 @@ it("the backstop status route does not accept a caller-supplied audit target", (
   expect(backstopStatusRoute.parse({ params: { workspaceId: WORKSPACE_ID }, body: { workspaceId: "other" }, query: { runId: "foreign" } }))
     .toStrictEqual({ ok: true, value: undefined });
 });
+
+it('fails closed before opening storage when the actor or authorizer is missing', async () => {
+  const calls: string[] = [];
+  const deps = { ...actorDeps(), readyAudit: async () => { calls.push('audit'); return audit(); } };
+  await expect(backstopStatusRoute.handle({ input: undefined, deps }))
+    .rejects.toThrow('publish-content admin route has no authenticated principal');
+  await expect(backstopGapsRoute.handle({ input: undefined, deps }))
+    .rejects.toThrow('publish-content admin route has no authorizer');
+  expect(calls).toEqual([]);
+});
+
+it('parses gaps without accepting a workspace override and undo with the route run id', async () => {
+  const gaps = backstopGapsRoute.parse(raw({ workspaceId: WORKSPACE_ID }, { workspaceId: 'foreign' }));
+  const undo = backstopUndoRoute.parse(raw({ workspaceId: WORKSPACE_ID, runId: 'selected-run' }, { runId: 'foreign-run' }));
+  expect(gaps).toEqual({ ok: true, value: undefined });
+  expect(undo).toEqual({ ok: true, value: { runId: 'selected-run' } });
+  if (!gaps.ok || !undo.ok) throw new Error('expected valid requests');
+  const lookups: unknown[] = [];
+  const record = log();
+  const storage = { ...audit(), get: async (input: unknown) => { lookups.push(input); return record; }, gaps: async (input: unknown) => { lookups.push(input); return []; } };
+  expect(await backstopGapsRoute.handle({ input: gaps.value, deps: { workspaceId: WORKSPACE_ID, readyAudit: async () => storage }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { gaps: [] } });
+  expect(await backstopUndoRoute.handle({ input: undo.value, context: OWNER, deps: {
+    ...actorDeps(), backstopRefusal: () => undefined, openUndo: async () => ({ audit: storage, undoAll: async () => [] }),
+  } })).toEqual({ ok: true, value: { runId: 'run-1', undone: 0, skipped: [] } });
+  expect(lookups).toEqual([{ workspaceId: WORKSPACE_ID }, { workspaceId: WORKSPACE_ID, id: 'selected-run' }]);
+});
