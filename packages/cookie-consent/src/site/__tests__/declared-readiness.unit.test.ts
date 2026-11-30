@@ -2,6 +2,26 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { consentDeclarationReadiness } from '../readiness.js';
 
+test('retains structured evidence problems and labels string evidence independently of DOM warnings', () => {
+  const result = consentDeclarationReadiness({ html: '<p>Safe</p>', scripts: [], runtimeSlot: true,
+    problems: [{ code: 'PAGE_UNAVAILABLE', message: 'Source unavailable.', field: 'source' }, 'Invalid plugin declaration.'] });
+  assert.deepEqual(result.problems, [
+    { code: 'PAGE_UNAVAILABLE', message: 'Source unavailable.', field: 'source' },
+    { code: 'INVALID_SCRIPT_DECLARATION', message: 'Invalid plugin declaration.' },
+  ]);
+  assert.deepEqual(result.declarations, []);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.truncated, false);
+});
+
+test('rejects a non-array declaration source without claiming truncation or protected content', () => {
+  const result = consentDeclarationReadiness({ html: '<p>Safe</p>', scripts: {}, runtimeSlot: true });
+  assert.deepEqual(result.problems, [{ code: 'INVALID_SCRIPT_DECLARATION', message: 'scripts must be an array' }]);
+  assert.deepEqual(result.declarations, []);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.truncated, false);
+});
+
 test('diagnostics distinguish valid declarations and unmanaged executable content without changing bytes', () => {
   const html = '<html><head><script src="/stats.js"></script><script data-jini-declared-script src="https://example.test/always.js"></script></head><body><button onclick="privateCode()">Open</button></body></html>';
   const before = html;

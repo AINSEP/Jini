@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { bootWithContext, type ClientPorts } from '../client/index.js';
+import { bootWithContext as bootCoreWithContext } from '../client/runtime.js';
 
 const config = { contract: 1, policy: 'snapshot', regionMode: 'opt-in', banner: 'headless', context: '/_consent/context', scripts: [{ src: '/stats.js', consent: ['analytics'] }] };
 const ports = () => ({ doc: document, fetch: vi.fn(), now: Date.now, gpc: () => false, reload: vi.fn(), importModule: vi.fn() }) as ClientPorts & { fetch: ReturnType<typeof vi.fn> };
@@ -89,4 +90,34 @@ test('an HTTP refusal ignores even a valid-looking context and leaves the consen
   expect(window.jiniConsent).toBeUndefined();
   expect(cookie).not.toHaveBeenCalled();
   expect(supplied.reload).not.toHaveBeenCalled();
+});
+
+test('a replaced queue is not drained and the built-in banner binder receives the installed API', async () => {
+  const supplied = ports();
+  const obsoletePush = vi.fn();
+  window.jiniConsentQueue = { push: obsoletePush };
+  document.getElementById('jini-consent-config')!.textContent = JSON.stringify({ ...config, banner: 'jini', context: undefined });
+  const bindBanner = vi.fn();
+  const ready = vi.fn();
+  document.addEventListener('jini:consent-ready', ready, { once: true });
+  try {
+    const api = await bootCoreWithContext({ win: window }, { ports: supplied, bindBanner });
+    expect(api!.get().policy).toBe('snapshot');
+    expect(bindBanner.mock.calls).toEqual([[{ api, doc: document }]]);
+    expect(obsoletePush).not.toHaveBeenCalled();
+    expect(ready).toHaveBeenCalledTimes(1);
+    expect((ready.mock.calls[0]![0] as CustomEvent).detail).toBe(api);
+    expect(supplied.fetch).not.toHaveBeenCalled();
+    expect(await bootCoreWithContext({ win: window }, { ports: supplied })).toBe(api);
+  } finally { document.removeEventListener('jini:consent-ready', ready); }
+});
+
+test('blocked session storage keeps stale consent inert without reloading', async () => {
+  const supplied = ports();
+  supplied.fetch.mockResolvedValue({ ok: true, json: async () => ({ enabled: true, policy: 'new', regionMode: 'auto' }) });
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage disabled'); });
+  expect(await bootWithContext({ win: window }, { ports: supplied })).toBeUndefined();
+  expect(supplied.reload).not.toHaveBeenCalled();
+  expect(window.jiniConsent).toBeUndefined();
+  expect(document.querySelector('script[src]')).toBeNull();
 });

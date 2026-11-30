@@ -33,6 +33,16 @@ function context(input: unknown, signal = new AbortController().signal): ToolExe
 
 type Invoke = NonNullable<NonNullable<Parameters<ToolHandler>[1]>['invokeTool']>;
 
+it('preserves a preview href while discarding arbitrary image properties and nested image bytes', async () => {
+  const invokeTool = vi.fn<Invoke>(async () => ({ content: [
+    { type: 'image', mimeType: 'image/png', data: 'PIXELS', href: '/media/saved/preview', title: 'Saved', privateField: 'hidden' },
+  ] }));
+  const wrapped = withBatchInput({ registration: registrationWith(), tool: { toolId: 'edit' } });
+  const output = await wrapped.handler(context({ items: [{ path: 'image' }] }), { invokeTool }) as { content: unknown[]; results: unknown[] };
+  expect(output.content.slice(1)).toEqual([{ type: 'image', mimeType: 'image/png', data: 'PIXELS', href: '/media/saved/preview', title: 'Saved' }]);
+  expect(output.results).toEqual([{ index: 0, ok: true, result: { content: [] } }]);
+});
+
 describe('batchDescriptorFor', () => {
   it('adds a bounded items array, moves required fields into its description and leaves the input untouched', () => {
     const descriptor = registrationWith().descriptor;

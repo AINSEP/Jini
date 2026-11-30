@@ -112,6 +112,12 @@ function applying(entity: PackedEntity, expectedVersion?: number) {
   return { entity, expectedVersion, principalId: "owner", idempotencyKey: `${entity.id}-${expectedVersion ?? "create"}` };
 }
 
+it("unknown widget types and absent config expose no fabricated publish references", () => {
+  const host = publication("references");
+  expect(host.widget.references?.({ entity: incoming("widget", "unknown", { widgetType: "missing" }) })).toEqual([]);
+  expect(host.widget.references?.({ entity: incoming("widget", "known", { widgetType: "text", config: null }) })).toEqual([]);
+});
+
 it("packs portable form links and scoped media references, excluding trashed widgets", async () => {
   const source = publication("source");
   await source.form("source-form");

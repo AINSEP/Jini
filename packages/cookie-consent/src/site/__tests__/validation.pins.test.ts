@@ -9,6 +9,16 @@ import type { SiteConsentState } from '../revisions.js';
 import { SITE_CONSENT_DEFAULTS, SITE_CONSENT_TEXT_LIMITS } from '../config.js';
 import { consentConfigProblems, parseConsentConfig } from '../validation.js';
 
+test('refuses unknown configuration keys and missing or mistyped required fields before saving', () => {
+  assert.throws(() => parseConsentConfig({ value: { ...SITE_CONSENT_DEFAULTS, invented: true } }), {
+    constructor: ToolInputError, message: 'Unknown consent configuration field. Categories are fixed by the consent engine.',
+  });
+  const { enabled: _enabled, ...missing } = SITE_CONSENT_DEFAULTS;
+  for (const value of [missing, { ...SITE_CONSENT_DEFAULTS, enabled: 0 }]) {
+    assert.throws(() => parseConsentConfig({ value }), { constructor: ToolInputError, message: 'Invalid consent field: enabled.' });
+  }
+});
+
 for (const [key, max] of Object.entries(SITE_CONSENT_TEXT_LIMITS)) {
   test(`${key} preserves its exact bound, whitespace rule and optional empty secondary label`, () => {
     const valid = { ...SITE_CONSENT_DEFAULTS, [key]: 'x'.repeat(max) };

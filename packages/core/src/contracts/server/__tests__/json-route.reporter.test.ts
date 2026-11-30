@@ -239,3 +239,27 @@ it('returns the host error response and marks its 503 status as a failed operati
   expect(h.ends).toEqual([verdict('failed', true, 503)]);
   expect(h.recording.reports).toEqual([]);
 });
+
+it('preserves the original incident when both host error policy and its reporter throw', async () => {
+  const h = harness();
+  const original = new Error('original save failure');
+  const record = vi.spyOn(h.errors.reporter, 'record').mockImplementation(() => { throw new Error('record unavailable'); });
+  try {
+    const response = await h.mount({ handle: () => { throw original; }, ports: { onError: () => { throw new Error('policy failed'); } } }).fetch(post({}));
+    expect([response.status, (await errorOf(response)).requestId]).toEqual([500, IDS[0]]);
+    expect(h.recording.reports.map(report => report.error)).toEqual([original]);
+    expect(record.mock.calls).toEqual([[{ error: expect.objectContaining({ message: 'policy failed' }), step: 'Answer with host error policy', operation: 'http.route' }]]);
+    expect(h.ends).toEqual([verdict('failed', true, 500)]);
+  } finally { record.mockRestore(); }
+});
+
+it.each([false, true])('fails closed when authorization is requested without an authorizer (ports present: %s)', async hasPorts => {
+  const h = harness();
+  const response = await h.mount({ ...(hasPorts ? { ports: {} } : {}), handle: async ({ authorize }) => {
+    await authorize!({ permission: 'settings.read' });
+    return ok({ value: 'must not be returned' });
+  } }).fetch(post({}));
+  expect([response.status, (await errorOf(response)).code]).toEqual([500, 'INTERNAL_ERROR']);
+  expect(h.recording.reports.map(report => (report.error as Error).message)).toEqual(['JSON route authorizer is required']);
+  expect(h.ends).toEqual([verdict('failed', true, 500)]);
+});

@@ -103,3 +103,37 @@ it('reports a synchronous loader failure once and drops later work without buffe
   expect(onLoadError).toHaveBeenCalledExactlyOnceWith(failure);
   expect(sink.dropped()).toBe(0);
 });
+
+it('fan-out attempts every destination and cleanup even when a sink and its error reporter fail', async () => {
+  const recording = createRecordingAiTraceSink();
+  const errors: unknown[] = [];
+  const recordFailure = new Error('record');
+  const flushFailure = new Error('flush');
+  const shutdownFailure = new Error('shutdown');
+  const sink = createFanOutAiTraceSink({ sinks: [{
+    record: () => { throw recordFailure; }, flush: async () => { throw flushFailure; }, shutdown: async () => { throw shutdownFailure; },
+  }, recording] }, { onSinkError: error => { errors.push(error); throw new Error('logger'); } });
+  sink.record(events[0]);
+  await sink.flush!();
+  await sink.shutdown!();
+  expect(recording.events).toEqual([{ ...events[0], input: { chars: 6 } }]);
+  expect(errors).toEqual([recordFailure, flushFailure, shutdownFailure]);
+  expect(sink.capture).toBe('metadata');
+});
+
+it('a lazy sink contains a failed queued delivery and still replays later events and live events', async () => {
+  const delivered: AiTraceEvent[] = [];
+  const failure = new Error('first delivery');
+  const onSinkError = vi.fn();
+  const sink = createLazyAiTraceSink({ load: async () => ({ record: event => {
+    if (event === events[0]) throw failure;
+    delivered.push(event);
+  } }) }, { onSinkError });
+  sink.record(events[0]);
+  sink.record(events[1]);
+  await sink.ready;
+  sink.record(events[2]);
+  expect(delivered).toEqual([events[1], events[2]]);
+  expect(onSinkError.mock.calls).toEqual([[failure]]);
+  expect(sink.dropped()).toBe(0);
+});
