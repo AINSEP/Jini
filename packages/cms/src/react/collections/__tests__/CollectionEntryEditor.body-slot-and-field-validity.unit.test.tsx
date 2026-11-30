@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { fireEvent, render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { CollectionEntryEditor, type CollectionEntryEditorProps } from "../CollectionEntryEditor.js";
+import { CollectionEntryEditor, type CollectionEntryEditorProps, type CollectionEntryViewController } from "../CollectionEntryEditor.js";
 import { EntryFieldsSection } from "../CollectionEntryEditor.fields.js";
 
 it("keeps the body opaque, gates invalid JSON and renders taxonomy only for saved entries", () => {
@@ -93,4 +93,57 @@ it("keeps a cleared optional numeric input blank even when an older value is sto
   expect(quantity).toHaveValue(7);
   fireEvent.change(quantity, { target: { value: "" } });
   expect(quantity).toHaveValue(null);
+});
+
+function editorProps({ overrides = {} }: { overrides?: Partial<CollectionEntryViewController<string>> }): CollectionEntryEditorProps<string> {
+  return {
+    contentTypeKey: 'catalog', entryId: null, BodyEditor: ({ editor }) => <p>{editor}</p>, EntryTerms: () => <p>Terms</p>,
+    ServerLabel: ({ value }) => <span>{value}</span>, entryListHref: () => '/catalog', readStoredField: () => undefined,
+    useJsonFieldControlHook: () => { throw new Error('no JSON fields'); },
+    useCollectionEntryEditorHook: () => {
+      const [title, setTitle] = useState('Original title');
+      const [slug, setSlug] = useState('original-slug');
+      const [extFields, setExtFields] = useState<Record<string, unknown>>({});
+      return { contentType: { label: 'Catalog', fields: [] }, entry: null, title, setTitle, slug, setSlug, extFields, setExtFields,
+        message: null, error: null, loadError: null, loaded: true, saving: false, busy: false, editor: 'Body',
+        save: () => {}, toggleLifecycle: () => {}, setFieldValidity: () => {}, t: ({ key }) => key, ...overrides };
+    },
+  };
+}
+
+it('keeps title and slug edits in the new-entry controls and shows save feedback', () => {
+  const props = editorProps({ overrides: { message: 'Draft saved', error: 'Could not publish' } });
+  const view = render(<CollectionEntryEditor {...props} />);
+  fireEvent.change(view.getByLabelText('Entry title'), { target: { value: 'Edited title' } });
+  fireEvent.change(view.getByLabelText('Entry slug'), { target: { value: 'edited-slug' } });
+  expect(view.getByLabelText('Entry title')).toHaveValue('Edited title');
+  expect(view.getByLabelText('Entry slug')).toHaveValue('edited-slug');
+  expect(view.getByText('Draft saved').className).toBe('save-ok');
+  expect(view.getByText('Could not publish').className).toBe('save-error');
+  expect(view.queryByText('Fields')).toBeNull();
+});
+
+it.each([
+  { name: 'load failure', overrides: { loadError: 'Access denied' }, entryId: null, message: 'Access denied' },
+  { name: 'pending load', overrides: { loaded: false }, entryId: null, message: 'Loading entry…' },
+  { name: 'pending content type', overrides: { contentType: undefined }, entryId: null, message: 'Loading entry…' },
+  { name: 'unknown content type', overrides: { contentType: null }, entryId: null, message: 'Unknown content type "catalog".' },
+  { name: 'missing saved entry', overrides: {}, entryId: 'missing', message: 'Entry not found.' },
+])('renders $name before exposing editable controls', ({ overrides, entryId, message }) => {
+  const view = render(<CollectionEntryEditor {...editorProps({ overrides })} entryId={entryId} />);
+  expect(view.getByText(message).textContent).toBe(message);
+  expect(view.queryByRole('button', { name: 'Save' })).toBeNull();
+});
+
+it('renders non-string stored text as empty and prefers an explicit draft field over storage', () => {
+  const readStoredField = vi.fn(() => 42);
+  const view = render(<EntryFieldsSection fields={[
+    { name: 'title', kind: 'text', required: false, queryable: false },
+    { name: 'summary', kind: 'text', required: false, queryable: false },
+  ]} entry={null} extFields={{ summary: 'New summary' }} readStoredField={readStoredField}
+    useJsonFieldControlHook={() => { throw new Error('no JSON fields'); }} onFieldChange={() => {}}
+    setFieldValidity={() => {}} t={({ key }) => key} />);
+  expect(view.getByLabelText('title')).toHaveValue('');
+  expect(view.getByLabelText('summary')).toHaveValue('New summary');
+  expect(readStoredField).toHaveBeenCalledExactlyOnceWith({ fieldsJson: undefined, name: 'title' });
 });

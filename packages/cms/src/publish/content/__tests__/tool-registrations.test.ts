@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { publishContentAgentToolCatalog } from "../agent-tools.js";
 import { humanConfirmedHandler, ToolInputError, type HumanConfirmer } from "@jini-ai/core";
 import { PlanStaleError } from "@jini-ai/core/gated-mutations";
+import { nowIso } from '@jini-ai/core/primitives';
 import { buildPublishContentRegistrations, contributePublishContentTools, requirePublishTrustProvisioning, type PublishContentToolDeps } from "../tool-registrations.js";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -13,6 +14,7 @@ import type { PublishContentOutcomeRow, PublishContentReport } from "../plan-row
 import type { PublishContentPeerRecord } from "../peer-registry.js";
 import { COMMITTED_JSON_CODEC, createFileProvisioning } from "../../trust/provisioning.js";
 import { PublishTrustHandshakeError } from "../../trust/handshake-error.js";
+import { PublishContentPeerNotFoundError, PublishContentPeerCredentialMissingError } from '../peers.js';
 
 const ctx = (input: unknown): ToolExecutionContext => {
   // `kind` rides along at runtime as hosts send it; core's `Principal` does not declare it.
@@ -306,4 +308,76 @@ it.each([
   f.deps.connectDestination = async () => { throw error; };
   expect(await f.handler("publish_content_connect")(ctx({ siteUrl: "https://store.example" }))).toEqual({ connected: false, message, nextStep });
   expect(await f.deps.publishContentPeerRepo.listByWorkspace({ workspaceId: "w" })).toEqual([]);
+});
+
+it('refuses to connect an install with no publishable types before creating a grant', async () => {
+  const f = connectionFixture();
+  const connect = vi.fn<PublishContentToolDeps['connectDestination']>();
+  f.deps.connectDestination = connect;
+  f.deps.listPublishContentContributors = () => [];
+  expect(await f.handler('publish_content_connect')(ctx({ siteUrl: 'https://store.example' }))).toEqual({
+    connected: false, message: 'There is nothing on this site that can be copied to a live site yet.',
+    nextStep: 'Add something to this site first, then come back.',
+  });
+  expect(connect).not.toHaveBeenCalled();
+});
+
+it('reverses a grant when recording the connected peer fails and preserves the original failure', async () => {
+  const f = connectionFixture();
+  const target = { kind: 'test', path: '/fixture/publish-trust.json', nextStep: 'Commit and deploy.' };
+  f.deps.connectDestination = async () => ({ identity: { installationId: 'live', workspaceId: 'remote', origin: 'https://store.example' },
+    baseUrl: 'https://store.example', changed: true, target, nextStep: target.nextStep });
+  const reverse = vi.fn<PublishContentToolDeps['disconnectDestination']>(async () => ({ changed: true, target }));
+  f.deps.disconnectDestination = reverse;
+  const fault = new Error('peer store unavailable');
+  f.deps.publishContentPeerRepo.insert = async () => { throw fault; };
+  await expect(f.handler('publish_content_connect')(ctx({ siteUrl: 'https://store.example' }))).rejects.toBe(fault);
+  expect(reverse).toHaveBeenCalledExactlyOnceWith({ deps: {
+    httpClient: f.deps.publishContentPeerHttpClient, protocol: f.deps.publishTrustProtocol,
+    keyring: f.deps.siteAssistantSecretKeyring, provisioning: f.deps.publishTrustProvisioning,
+    clock: f.deps.clock, nowIso, workspaceId: 'w',
+  } });
+  expect(await f.deps.publishContentPeerRepo.listByWorkspace({ workspaceId: 'w' })).toEqual([]);
+});
+
+it('selects a sole manually configured pull peer when no connected peer exists', async () => {
+  const f = fixture();
+  f.rows.splice(0, 1);
+  await f.handler('publish_content_plan_pull')(ctx({}));
+  expect(f.pullAndStageFromPeer).toHaveBeenCalledExactlyOnceWith({ deps: f.deps, input: { peerId: 'explicit', principalId: 'agent' } });
+});
+
+it('returns overwrite candidates from the freshly derived pull report', async () => {
+  const f = fixture();
+  const conflict: PublishContentOutcomeRow = { entityType: 'post', entityId: 'about', entityLabel: 'About us', outcome: 'conflict',
+    writes: false, reason: 'Edited locally', canOverwrite: true, retires: null };
+  f.gateway.plan.mockResolvedValueOnce({ planId: 'plan', planHash: 'hash', details: { refused: false, refusalReason: null, rows: [conflict] } });
+  expect(await f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }))).toEqual({
+    bundleId: 'bundle', expiresAt: 'later', peerLabel: 'Live', counts: { create: 0, update: 0, unchanged: 0, blocked: 0 },
+    conflicts: [{ entityKey: 'post:about', title: 'About us', reason: 'Edited locally' }], blobsUnavailable: [], blobsDeferred: [],
+  });
+});
+
+it.each([
+  { error: new PublishContentPeerNotFoundError({ message: 'private peer id' }), message: 'The saved destination was removed. Choose a saved peerId or connect the live site again.' },
+  { error: new PublishContentPeerCredentialMissingError({ message: 'Reconnect this destination.' }), message: 'Reconnect this destination.' },
+])('turns a known pull refusal into actionable tool input copy ($message)', async ({ error, message }) => {
+  const f = fixture();
+  f.pullAndStageFromPeer.mockRejectedValueOnce(error);
+  await expect(f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }))).rejects.toThrow(new ToolInputError({ message }));
+  expect(f.gateway.plan).not.toHaveBeenCalled();
+});
+
+it('uses the injected plugin error translator and preserves an unexpected non-Error pull failure', async () => {
+  const f = fixture();
+  const hookError = new Error('private plugin diagnostics');
+  const publicError = new ToolInputError({ message: 'The widget refused this item.' });
+  f.deps.isPluginHookFailedError = error => error === hookError;
+  const translate = vi.fn<PublishContentToolDeps['toModelFacingPluginHookError']>(() => publicError);
+  f.deps.toModelFacingPluginHookError = translate;
+  f.pullAndStageFromPeer.mockRejectedValueOnce(hookError).mockRejectedValueOnce('opaque failure');
+  await expect(f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }))).rejects.toBe(publicError);
+  expect(translate).toHaveBeenCalledExactlyOnceWith({ err: hookError });
+  await expect(f.handler('publish_content_plan_pull')(ctx({ peerId: 'explicit' }))).rejects.toBe('opaque failure');
+  expect(f.gateway.plan).not.toHaveBeenCalled();
 });

@@ -190,3 +190,27 @@ it.each([
   expect(result.current.writes.pendingPurge).toBeNull();
   await waitFor(() => expect(result.current.trashed.data?.map(({ id }) => id)).toEqual(finalTrash));
 });
+
+it('keeps a newer row action and purge target when an older purge settles', async () => {
+  const older = asset('older', 'trashed');
+  const newer = asset('newer', 'active');
+  const purge = gate();
+  const trash = gate();
+  const host = mediaHost([older, newer], { purge: purge.pending, trash: trash.pending });
+  const { result } = renderWrites(host);
+  await waitFor(() => expect(result.current.trashed.data?.map(({ id }) => id)).toEqual(['older']));
+  act(() => result.current.writes.setPendingPurge(older));
+  let deleted!: Promise<void>;
+  act(() => { deleted = result.current.writes.purge(); });
+  expect(host.port.deleteMedia).toHaveBeenCalledExactlyOnceWith('older');
+  let moved!: Promise<void>;
+  act(() => { moved = result.current.writes.trash(newer); result.current.writes.setPendingPurge(newer); });
+  expect(result.current.writes.rowSavingId).toBe('newer');
+  await act(async () => { purge.release(); await deleted; });
+  expect(result.current.writes.rowSavingId).toBe('newer');
+  expect(result.current.writes.pendingPurge?.id).toBe('newer');
+  expect(await host.trashed()).toEqual([]);
+  await act(async () => { trash.release(); await moved; });
+  expect(result.current.writes.rowSavingId).toBeNull();
+  expect((await host.trashed()).map(({ id }) => id)).toEqual(['newer']);
+});

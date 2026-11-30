@@ -138,3 +138,22 @@ describe("media grid cursor paging", () => {
   });
 
 });
+
+it('does not request another page while the current cursor is loading or once it is exhausted', async () => {
+  const { port, waiting } = deferredPort();
+  const { result } = renderHook(() => useGridPages({ useCallback, useState, port, tab: 'all', orderBy: 'created', listKey: ['media'], useFetchQuery }), { wrapper });
+  await act(async () => result.current.loadMore());
+  expect(waiting).toHaveLength(1);
+  await act(async () => waiting[0]!.resolve(answer(['first'], 'next')));
+  await waitFor(() => expect(result.current.items?.map(({ id }) => id)).toEqual(['first']));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.loadMore(); });
+  expect(result.current.loadingMore).toBe(true);
+  await act(async () => result.current.loadMore());
+  expect(waiting).toHaveLength(2);
+  await act(async () => { waiting[1]!.resolve(answer(['second'], null)); await pending; });
+  await act(async () => result.current.loadMore());
+  expect(waiting).toHaveLength(2);
+  expect(result.current.hasMore).toBe(false);
+  expect(result.current.items?.map(({ id }) => id)).toEqual(['first', 'second']);
+});

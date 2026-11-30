@@ -126,3 +126,28 @@ test("returns a write refusal when the database rejects insert or delete without
     await kernel.close();
   }
 });
+
+test('normalizes non-Error storage failures at boot, read, insert and delete boundaries', async () => {
+  const kernel = sqliteKernel<PublishTrustRevocationDatabase>({ source: new Database(':memory:') });
+  try {
+    await kernel.execute(sql`CREATE TABLE publish_trust_revocations (source_installation_id TEXT PRIMARY KEY, revoked_at TEXT NOT NULL, note TEXT)`);
+    let injectFailure = false;
+    let call = 0;
+    const store = new SqlPublishTrustRevocationStore({ kernel: { ...kernel, run: fn => {
+      if (injectFailure) {
+        call++;
+        if ([1, 2, 4, 6].includes(call)) return Promise.reject('opaque driver failure');
+      }
+      return kernel.run(fn);
+    } } });
+    const record = { sourceInstallationId: 'kept', revokedAt: '2026-11-25T00:00:00Z', note: null };
+    await store.revoke({ sourceInstallationId: record.sourceInstallationId, nowIso: record.revokedAt });
+    // Fail the actual kernel boundary, leaving the SQL store and its error mapping real.
+    injectFailure = true;
+    await expect(store.assertAvailable()).rejects.toThrow('publish trust revocation store is unavailable at boot: unknown error');
+    expect(await store.list()).toEqual({ ok: false, reason: 'the list of disconnected computers could not be read: unknown error' });
+    expect(await store.revoke({ sourceInstallationId: 'new', nowIso: record.revokedAt })).toEqual({ ok: false, reason: 'the disconnected-computer list could not be updated: unknown error' });
+    expect(await store.restore({ sourceInstallationId: 'kept' })).toEqual({ ok: false, reason: 'the disconnected-computer list could not be updated: unknown error' });
+    expect(await store.list()).toEqual({ ok: true, revocations: [record] });
+  } finally { await kernel.close(); }
+});

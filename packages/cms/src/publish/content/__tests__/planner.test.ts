@@ -154,3 +154,50 @@ it('offers a retire only when the holder is outside the bundle and lists links n
   expect(referencesTo.mock.calls).toEqual([[{ ids: ['live-about'] }], [{ ids: ['live-about'] }]]);
   expect(f.apply).not.toHaveBeenCalled();
 });
+
+it('keeps a precheck refusal blocked when its handler cannot retire the holder', async () => {
+  const f = fixture();
+  f.precheck.mockResolvedValue('Address is reserved.');
+  const report = await f.run([pack('reserved')], { forcedEntityKeys: new Set(['page:reserved']) });
+  expect(report.rows).toEqual([{
+    entityType: 'page', entityId: 'reserved', entityLabel: 'Title reserved', outcome: 'blocked',
+    writes: false, reason: 'Address is reserved.', canOverwrite: false, retires: null,
+  }]);
+  expect(f.inspect).not.toHaveBeenCalled();
+  expect(f.apply).not.toHaveBeenCalled();
+});
+
+it.each(['no baseline', 'missing destination', 'unchanged destination'] as const)(
+  'does not invent a live edit warning for a replacement with %s', async mode => {
+    const f = fixture();
+    const sourceReplacement = { version: 4, sourceSha256: 'checked' };
+    f.precheck.mockResolvedValue({ reason: 'Replace this file.', sourceReplacement });
+    if (mode !== 'no baseline') f.getBaseline.mockResolvedValue({ hashVersion: CONTENT_HASH_VERSION, hashAtLastSync: 'baseline' });
+    if (mode === 'unchanged destination') f.inspect.mockResolvedValue({ version: 4, hash: 'baseline' });
+    expect((await f.run([pack('file')])).rows).toEqual([{
+      entityType: 'page', entityId: 'file', entityLabel: 'Title file', outcome: 'blocked', writes: false,
+      reason: 'Replace this file.', canOverwrite: true, retires: null, sourceReplacement,
+    }]);
+    expect(f.inspect.mock.calls).toEqual(mode === 'no baseline' ? [] : [[{ id: 'file' }]]);
+  }
+);
+
+it('keeps an unchanged referencing row visible and leaves unrelated retire targets without references', async () => {
+  const f = fixture();
+  const target = (id: string) => ({ entityType: 'page', entityId: id, entityLabel: id, hash: id + '-hash' });
+  const holder = { entityType: 'page', entityId: 'menu', entityLabel: 'Live menu', referencedId: 'old-a' };
+  f.page.referencesTo = async ({ ids }) => {
+    expect(ids).toEqual(['old-a', 'old-b']);
+    return [holder];
+  };
+  f.precheck.mockImplementation(async ({ entity }) => entity.id === 'menu' ? null : 'Taken.');
+  f.planRetire.mockImplementation(async ({ entity }) => target(entity.id === 'a' ? 'old-a' : 'old-b'));
+  f.inspect.mockResolvedValue({ hash: 'menu-incoming', version: 1 });
+  const report = await f.run([pack('a'), pack('b'), pack('menu')]);
+  expect(report.rows.find(row => row.entityId === 'a')).toMatchObject({ retires: target('old-a'), referencedBy: [holder] });
+  expect(report.rows.find(row => row.entityId === 'b')).toEqual({
+    entityType: 'page', entityId: 'b', entityLabel: 'Title b', outcome: 'blocked', writes: false,
+    reason: 'Taken.', canOverwrite: true, retires: target('old-b'),
+  });
+  expect(report.rows.find(row => row.entityId === 'menu')?.outcome).toBe('unchanged');
+});

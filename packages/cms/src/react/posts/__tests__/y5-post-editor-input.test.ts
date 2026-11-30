@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import { handleImageDrop, hexOrDefault, overridesThemePageFromSelectValue, overridesThemePageSelectValue, readFileAsDataUrl, showsCoverImageSlot, showsHideCoverInBodyToggle, toolbarBtnClass, withTitleNode } from "../post-editor-input.rules.js";
+import { droppedUri, handleImageDrop, hexOrDefault, overridesThemePageFromSelectValue, overridesThemePageSelectValue, readFileAsDataUrl, showsCoverImageSlot, showsHideCoverInBodyToggle, titleNodeText, toolbarBtnClass, withTitleNode } from "../post-editor-input.rules.js";
 
 test("file read errors reject with the reader error", async () => {
   const error = new Error("read failure");
@@ -60,4 +60,51 @@ test("only document bodies get a cover slot and only posts get the in-body toggl
   expect(showsCoverImageSlot({ bodyFormat: "html" })).toBe(false);
   expect(showsHideCoverInBodyToggle({ kind: "page" })).toBe(false);
   expect(showsHideCoverInBodyToggle({ kind: "post" })).toBe(true);
+});
+
+test.each([null, 'data:image/png;base64,YQ=='])('resolves a successful file read with result %j', async result => {
+  const reader = { result, error: null, onerror: null as ((event: ProgressEvent<FileReader>) => void) | null,
+    onload: null as ((event: ProgressEvent<FileReader>) => void) | null, readAsDataURL: vi.fn() };
+  const file = { name: 'cover.png' } as File;
+  const pending = readFileAsDataUrl({ file, deps: { createReader: () => reader } });
+  expect(reader.readAsDataURL).toHaveBeenCalledExactlyOnceWith(file);
+  reader.onload!({} as ProgressEvent<FileReader>);
+  await expect(pending).resolves.toBe(result ?? '');
+});
+
+test('supplies an actionable read error when the reader omits its own error', async () => {
+  const reader = { result: null, error: null, onerror: null as ((event: ProgressEvent<FileReader>) => void) | null,
+    onload: null as ((event: ProgressEvent<FileReader>) => void) | null, readAsDataURL: vi.fn() };
+  const pending = readFileAsDataUrl({ file: { name: 'cover.png' } as File, deps: { createReader: () => reader } });
+  reader.onerror!({} as ProgressEvent<FileReader>);
+  await expect(pending).rejects.toThrow('failed to read file');
+});
+
+test('prefers the URI-list format and handles a drop without data transfer', () => {
+  const dataTransfer = { getData: (format: string) => format === 'text/uri-list' ? ' https://cdn.example/real.png ' : 'https://other.example/plain.png' } as DataTransfer;
+  expect(droppedUri({ dataTransfer })).toBe('https://cdn.example/real.png');
+  expect(droppedUri({ dataTransfer: null })).toBe('');
+  const insertImageAtDrop = vi.fn(() => true);
+  const preventDefault = vi.fn();
+  const event = { dataTransfer: null, preventDefault } as unknown as DragEvent;
+  expect(handleImageDrop({ view: {}, event, moved: false, deps: { insertImageAtDrop } })).toBe(false);
+  expect(insertImageAtDrop).not.toHaveBeenCalled();
+  expect(preventDefault).not.toHaveBeenCalled();
+});
+
+test.each([null, [], 7, { content: null }, { content: [null] }, { content: [{ type: 'paragraph' }] },
+  { content: [{ type: 'title', content: null }] }].map(bodyJson => ({ bodyJson })))('reads an absent or malformed title as empty (%j)', ({ bodyJson }) => {
+  expect(titleNodeText({ bodyJson })).toBe('');
+});
+
+test('concatenates only text children of the title and preserves an already migrated document', () => {
+  const bodyJson = { type: 'doc', content: [{ type: 'title', attrs: { align: 'center' }, content: [
+    { type: 'text', text: 'Hello ' }, null, 'invalid', { type: 'hardBreak' }, { text: 7 }, { type: 'text', text: 'world' },
+  ] }, { type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }] };
+  expect(titleNodeText({ bodyJson })).toBe('Hello world');
+  expect(withTitleNode({ bodyJson, title: 'Hello world' })).toBe(bodyJson);
+});
+
+test.each([null, [], { type: 'doc', content: 'malformed' }].map(bodyJson => ({ bodyJson })))('creates an empty title and a required block for an empty document (%j)', ({ bodyJson }) => {
+  expect(withTitleNode({ bodyJson, title: '' })).toEqual({ type: 'doc', content: [{ type: 'title', content: [] }, { type: 'paragraph' }] });
 });

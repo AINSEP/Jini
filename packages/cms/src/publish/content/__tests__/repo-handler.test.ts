@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { InMemoryChangeSetRepo } from '../../../core/commands/repo.memory.js';
 import { PublishContentApplyRowError, type PackedEntity } from '../../transfer/index.js';
-import { createRepoPublishHandler, type RepoPublishTypeConfig } from '../repo-handler.js';
+import { createRepoPublishHandler, okOrThrow, type RepoPublishTypeConfig } from '../repo-handler.js';
 import type { PublishContentDeps } from '../type-registry.js';
 
 type Row = { id: string; slug: string; title: string; version: number; trashed: boolean };
@@ -116,4 +116,39 @@ it.each(['restore', 'remove'] as const)('reverses side effects before it has to 
   expect(calls).toEqual(['undo-second', 'undo-first', mode]);
   expect(f.rows.get('subject')).toEqual(mode === 'restore' ? stored : undefined);
   expect(await f.changeSets.listByWorkspace({ workspaceId: 'w' })).toEqual([]);
+});
+
+it('unwraps a successful result and preserves the exact domain error on failure', () => {
+  expect(okOrThrow({ result: { ok: true, value: { id: 'saved' } } })).toEqual({ id: 'saved' });
+  const fault = new Error('domain refused the write');
+  let thrown: unknown;
+  try { okOrThrow({ result: { ok: false, error: fault } }); } catch (error) { thrown = error; }
+  expect(thrown).toBe(fault);
+});
+
+it('packs display labels only when provided and forwards declared root coverage', async () => {
+  const f = setup({ displayLabel: ({ row }) => row.title === 'Local' ? 'Local label' : '', coversRoots: ['notes/'] });
+  f.rows.set('subject', stored);
+  f.rows.set('other', { ...stored, id: 'other', title: 'Unlabelled' });
+  const packed: PackedEntity[] = [];
+  for await (const entity of f.built.pack()) packed.push(entity);
+  expect(packed.find(entity => entity.id === 'subject')?.displayLabel).toBe('Local label');
+  const other = packed.find(entity => entity.id === 'other');
+  expect(other?.state).toEqual({ id: 'other', version: 7, trashed: false, title: 'Unlabelled', slug: 'guide' });
+  expect(Object.hasOwn(other!, 'displayLabel')).toBe(false);
+  expect(f.handler.coversRoots).toEqual(['notes/']);
+});
+
+it('packs nothing without its repository and refuses an undo-enabled write without the command gateway', async () => {
+  const f = setup({ undo: { restore: async ({ ctx, prior }) => { ctx.ports.rows.set(prior.id, prior); },
+    remove: async ({ ports, id }) => { ports.rows.delete(id); } } });
+  const absent = f.handler.build({ ...f.deps, ports: {} });
+  const packed: PackedEntity[] = [];
+  for await (const item of absent.pack()) packed.push(item);
+  expect(packed).toEqual([]);
+  const unwired = f.handler.build({ workspaceId: 'w', ports: f.deps.ports, clock: f.deps.clock, idGen: f.deps.idGen });
+  await expect(unwired.apply({ entity, expectedVersion: undefined, principalId: 'editor', idempotencyKey: 'missing-gateway' }))
+    .rejects.toThrow('publish-content: note.apply() requires PublishContentDeps.changeSets/authorize/outbox — wire it from the apply-loop composition root (features/publish-content/apply-loop.ts).');
+  expect(f.rows.size).toBe(0);
+  expect(f.write).not.toHaveBeenCalled();
 });
