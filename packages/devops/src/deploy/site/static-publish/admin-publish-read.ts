@@ -64,8 +64,10 @@ export async function httpPublishPreview(required: {
 }, _options = {}) {
   const { deps, credentialSource, registry, config, query } = required;
   const plan = deps.planStaticPublish({ registry, config });
-  // A chosen connection wins over the default one for readiness too (decision J-O25).
-  const choice = credentialChoice({ value: query.credentialId });
+  // J-O25: an invalid plan wins over a blank selection; use default readiness in that case.
+  // A valid chosen connection still wins over the default one for readiness too.
+  const choice = !plan.ok && typeof query.credentialId === "string" && !query.credentialId.trim()
+    ? {} : credentialChoice({ value: query.credentialId });
   const credential = await credentialSource.isConfigured({ workspaceId: deps.workspaceId, target: config.target, ...choice });
   const inspected = plan.ok && credential.configured ? await deps.inspectStaticPublish({
     input: { workspaceId: deps.workspaceId, config, projectName: typeof query.projectName === "string" ? query.projectName : "", ...choice },
