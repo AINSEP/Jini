@@ -130,3 +130,7 @@ sidecar/src/json-ipc.ts:109 | REFACTOR | code == null arm dead | typeof code ===
 sidecar/src/supervision/child-readiness.ts:59,110 | REFACTOR | !finish / timer after settle impossible | call finish unconditionally
 ui/src/features/charts/catalog-manifests.ts:28 | REFACTOR | load closure never called | shared rejecting loader
 user-management/src/newsletter/send-pipeline.ts:529 | REFACTOR | deferred always sets retryAfterMs | make required
+
+## J16 reconciliation — 2026-11-30
+
+Read [the pinned-cut audit and merge-30 crosswalk](j16-cut-reconciliation-2026-11-30.md) before dispatching these historical proposals. Thirty pinned cuts already exist in source; J-R15's adoption guard has a reachable counterexample, and J-R19 needs its test-witness rewrite. The 111 rows above remain historical evidence, with current proof still needed for the audit's NEXT rows.

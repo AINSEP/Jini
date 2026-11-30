@@ -100,6 +100,26 @@ test("a site-key-shaped id is an ordinary Shared Key id when no site key source 
   expect(required.permissionForRow).toHaveBeenCalledWith({ row: rec(picked) });
 });
 
+test("a separately captured missing site-key source refuses adoption before attaching", async () => {
+  const siteRow = rec("site-row");
+  const siteKeys: SiteKeySource = { list: vi.fn(), find: vi.fn().mockResolvedValue(siteRow), adopt: vi.fn() };
+  const { required, attachments } = setup([]);
+  // J-R15: the public factory and adoption helper read this optional port separately. A getter is
+  // allowed by CreateProjectKeysRequired, so the classifier does not prove the helper has a source.
+  const input: CreateProjectKeysRequired = { ...required, get siteKeys(): SiteKeySource {
+    delete input.siteKeys;
+    return siteKeys;
+  } };
+  const keys = createProjectKeys(input);
+  const keyId = `${SITE_KEY_ID_PREFIX}other:abc`;
+  expect(await keys.permissionFor({ keyId })).toBe("perm:site-row");
+  expect(siteKeys.find).toHaveBeenCalledExactlyOnceWith({ keyId });
+  await expect(keys.use({ keyId, use: true })).rejects.toThrow("Project key adoption has no site key source");
+  expect(siteKeys.adopt).not.toHaveBeenCalled();
+  expect(required.transaction).not.toHaveBeenCalled();
+  expect(attachments.attach).not.toHaveBeenCalled();
+});
+
 test("permissionFor checks a site key through the site source and refuses an unknown one", async () => {
   const siteRow = rec("site-row");
   const siteKeys: SiteKeySource = { list: vi.fn(), adopt: vi.fn(), find: vi.fn(async ({ keyId }: { keyId: string }) => keyId.endsWith("known") ? siteRow : null) };
