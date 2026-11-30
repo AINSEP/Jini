@@ -4,6 +4,14 @@ The active Sonar layer is `pnpm quality:sonar`: local ESLint SonarJS warnings,
 without Docker, a scanner container, or a SonarQube server. The former Docker
 `scan.sh` wrapper has been removed. No token is needed for SonarJS.
 
+For local triage evidence, `pnpm quality:sonar:triage --output-file /tmp/jini-sonar-triage.json`
+writes sanitized JSON using the same advisory policy. It records repository-relative
+locations and separates Sonar counts from ESLint diagnostics, omitting diagnostic text,
+source and fixes. Empty scans or tooling diagnostics are marked incomplete. This artifact
+is independent of SonarQube Cloud; capture a fresh run and revision before using the
+historical October totals as a comparison. See the November refresh in
+[quality-tools.md](../../docs/quality-tools.md#sonar-triage-refresh--2026-11-30-execution-pending).
+
 `sonar-project.properties` is reserved for Cloud. The `sonar-cloud` GitHub Actions
 job is disabled with `if: ${{ false }}`. Enable when the repo is public
 (SonarQube Cloud is free for public repos), after these prerequisites are reviewed:
