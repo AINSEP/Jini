@@ -1,21 +1,23 @@
 // Compact report without source text or diagnostic values (which can contain secrets).
-export default function sonarSummary(results) {
-  const counts = new Map();
-  let errors = 0;
-  let warnings = 0;
-  for (const result of results) {
-    errors += result.errorCount;
-    warnings += result.warningCount;
-    for (const message of result.messages) {
-      const key = message.ruleId ?? '(parser/configuration)';
-      counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-  }
+import { createSonarReport } from './sonar-report.mjs';
+
+function analysisNotice({ status, totals }) {
+  if (totals.files === 0) return 'No source files analyzed; check the source scope before trusting totals.';
+  if (status === 'incomplete') return 'Incomplete analysis; review ESLint diagnostics and errors before trusting totals.';
+  if (totals.sonarFindings === 0) return 'No findings reported; type-dependent rules require type information (see docs/quality-tools.md).';
+  return 'Syntax-only analysis; type-dependent rules require type information (see docs/quality-tools.md).';
+}
+
+// Keep ESLint's positional formatter interface; report helpers use required argument objects.
+export default function sonarSummary(results, context = {}) {
+  const report = createSonarReport({ results, cwd: context.cwd ?? process.cwd() });
+  const { totals, rules } = report;
   return [
-    `SonarJS: ${results.length} files, ${warnings} warnings, ${errors} errors`,
-    ...[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([rule, count]) => `${rule}: ${count}`),
-    ...(counts.size ? [] : ['No findings reported; type-dependent rules require type information (see docs/quality-tools.md).']),
-    'Report only. Parser/configuration errors are not rule findings; review them before trusting totals.',
+    `SonarJS: ${totals.files} files, ${totals.warnings} warnings, ${totals.errors} errors`,
+    ...Object.entries(rules).map(([rule, count]) => `${rule}: ${count}`),
+    `ESLint diagnostics: ${totals.toolingDiagnostics} (outside SonarJS rule totals).`,
+    analysisNotice(report),
+    'Report only. ESLint errors still fail the command; warning totals include tooling notices.',
     '',
   ].join('\n');
 }

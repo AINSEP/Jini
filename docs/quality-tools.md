@@ -57,17 +57,19 @@ than relying on Sonar's recommended flag to imply security coverage. Review cata
 changes when upgrading the dependency. See [the rule catalog](sonarjs-rules.md) for
 each installed rule, its disposition, type-information requirement, and skipped reason.
 
-Thresholds are cognitive complexity 15, duplicate strings 5 occurrences, nested
-functions 4 levels, and switch cases 30. Existing core complexity stays warn 15;
-`complexity:strict` still overrides core/cognitive complexity to error 10. Expanded
+Shared Sonar thresholds are cognitive complexity 15, duplicate strings 5 occurrences,
+nested functions 4 levels, and switch cases 30. The root complexity config and
+`complexity:strict` enforce core/cognitive complexity at error 10 in their production scope. Expanded
 rules apply only to `packages/*/src` and nested `packages/cms/forms/src`, including
 JS/TS variants. Tests (`__tests__`, `tests`, `test`, `*.test.*`, `*.spec.*`, `*.typecheck.ts`) are excluded
 from the expansion. The old complexity settings on tests and other TS files remain.
 
-`quality:sonar` uses `eslint.sonar.config.mjs`, which contains only SonarJS rules:
+`quality:sonar` uses `development/quality/eslint.sonar.config.mjs`, which contains only SonarJS rules:
 no core complexity or product-boundary findings enter its totals. The formatter
 prints file/warning/error totals and counts per rule without source snippets or
-secret values. Warnings do not fail the command; parser/configuration errors still
+diagnostic text. ESLint diagnostics have a separate count; ignored-inline-directive
+notices are not counted as Sonar rule findings or labelled parser failures.
+Warnings do not fail the command; parser/configuration errors still
 do. CI alone makes the step non-blocking with `continue-on-error: true`.
 
 This retains the existing **syntax-only** TypeScript parser setup. Rules requiring
@@ -93,7 +95,46 @@ Permanent exceptions belong in `scripts/size-exceptions.json`, separate from deb
 Only add one with owner approval and a reason: supply `file` and, for a function,
 its qualified `function` name; omit `function` for an approved whole-file exception.
 
-## Sonar triage — 2026-10-20
+## Sonar triage refresh — 2026-11-30 (execution pending)
+
+The October totals below are historical, not a measurement of this branch. No scanner,
+test, install, build or typecheck was run for this refresh. Cloud verification must
+capture fresh results before claiming a new baseline.
+
+The standalone scan now includes authored `packages/devops/src/checks/coverage/**`
+code, matching the root ESLint config; generated coverage reports remain ignored.
+This changes lint scope only, not test coverage settings or thresholds.
+Current standalone policy uses `noInlineConfig: true`: inline directives cannot
+suppress Sonar findings or activate unavailable rules. The October description of
+honoring inline exceptions records that older configuration, not today's policy.
+
+For a portable, machine-readable artifact, run from the checkout root:
+
+```sh
+pnpm quality:sonar:triage --output-file /tmp/jini-sonar-triage.json
+```
+
+This uses the same config, rules and file scope as `quality:sonar`. ESLint still owns
+the exit status: advisory findings return success, parse/configuration errors fail.
+The schema-version-1 JSON contains syntax-only analysis metadata, file/warning/error
+totals, Sonar-only rule counts, and diagnostic locations with rule ID, severity and
+fatal status. Paths are repository-relative with forward slashes; outside paths are
+withheld. Message text, source, suggestions and fixes are omitted because they can
+contain credentials. Repository filenames and rule IDs remain visible; this is not
+a general-purpose secret sanitizer for filenames.
+
+Both formatters mark empty scans, errors and tooling diagnostics as incomplete.
+Review tooling warnings (including ignored inline directives) before trusting totals;
+`reported` means a nonempty syntax-only report without tooling diagnostics or errors,
+not a security audit or absence of Sonar warnings. Formatter/configuration failures
+that stop ESLint before producing results may have no artifact; retain the exit status.
+Record the branch revision alongside each artifact and inspect actual source before
+classifying or fixing a warning. Run `pnpm test:scripts` in cloud for the real-ESLint
+scope, severity and parser guards and formatter regressions. These guards verify the
+reporting tools; application Sonar findings remain advisory. No Docker scanner or
+SonarQube Cloud activation is involved.
+
+## Sonar triage — 2026-10-20 (historical)
 
 The initial report had 5,346 warnings across 2,889 files, including 85 entries labeled
 `(parser/configuration)` and zero errors. Those 85 were **ignored inline directive
@@ -185,7 +226,7 @@ were run. `nice -n 15` was attempted as requested; this sandbox rejected setprio
 while still executing the commands. All started test/lint processes were drained.
 
 <!-- sonar-triage-counts:start -->
-Final snapshot: **2,898 files, 1,676 warnings, 0 errors; 0 parser/configuration findings**.
+Historical final snapshot (2026-10-20): **2,898 files, 1,676 warnings, 0 errors; 0 parser/configuration findings**.
 
 All measured rule totals (zero is explicit for resolved/excluded categories):
 
