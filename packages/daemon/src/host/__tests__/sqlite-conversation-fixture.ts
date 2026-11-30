@@ -26,6 +26,13 @@ export interface ConversationFixture extends ConversationConnection {
   newId: () => string;
 }
 
+export interface ConversationSnapshot {
+  conversations: {
+    id: string; title: string | null; createdAt: number; updatedAt: number; messages: Message[];
+  }[];
+  toolGaps: ToolGapEntry[];
+}
+
 const connections: Database.Database[] = [];
 afterEach(() => {
   for (const db of connections.splice(0)) if (db.open) db.close();
@@ -58,7 +65,7 @@ export function gap({ id }: { id: string }): ToolGapEntry {
     summary: 'Tool unavailable', gapLine: null };
 }
 
-export function snapshot(_required: Record<string, never>) {
+export function snapshot(_required: Record<string, never>): ConversationSnapshot {
   const messages: Message[] = [
     { id: 'm1', role: 'user', content: 'original\nrequest', attachments: [{ path: '/upload', kind: 'file' }] },
     { id: 'm2', role: 'assistant', content: 'partial', resumable: true, lastRunEventId: 'event-42',

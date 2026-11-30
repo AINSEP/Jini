@@ -1,8 +1,8 @@
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
-import { vi } from 'vitest';
-import type { AgentExecutor, createAgentExecutor } from '../../agent-executor.js';
+import { vi, type Mock } from 'vitest';
+import type { AgentExecutor, McpJsonInjectionOptions, createAgentExecutor } from '../../agent-executor.js';
 import { agentRuntimeFixture, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { fakeDaemonRouteHost } from '../../http/__tests__/fakes/route-host.js';
@@ -15,6 +15,21 @@ export const URL = 'http://127.0.0.1:4321';
 export type Scope = { name: string };
 export type Required = AssistantHostRequired<Scope, string, never>;
 type RunInput = Parameters<AgentExecutor['run']>[0];
+type Listen = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>['listen'];
+
+export interface FakeApp {
+  app: { prepare: Mock<AssistantBridgeAppPort['prepare']> };
+  prepare: Mock<AssistantBridgeAppPort['prepare']>;
+  listen: Mock<Listen>;
+  close: Mock<Awaited<ReturnType<Listen>>['close']>;
+  routes: ServerRoute[];
+}
+
+export type HostFixture = {
+  required: Required;
+  app: FakeApp;
+  diagnostics: ReturnType<typeof createRecordingReporter>;
+} & ReturnType<typeof fixtureStore> & ReturnType<typeof fixtureTools> & ReturnType<typeof fixturePorts>;
 
 export function gate(): { promise: Promise<void>; release: () => void } {
   let release: () => void = () => { throw new Error('uninitialized barrier'); };
@@ -22,9 +37,8 @@ export function gate(): { promise: Promise<void>; release: () => void } {
   return { promise, release };
 }
 
-export function fakeApp() {
+export function fakeApp(): FakeApp {
   const routes: ServerRoute[] = [];
-  type Listen = Awaited<ReturnType<AssistantBridgeAppPort['prepare']>>['listen'];
   const close = vi.fn<Awaited<ReturnType<Listen>>['close']>(async () => {});
   const listen = vi.fn<Listen>(async () => ({ url: URL, close }));
   const prepare = vi.fn<AssistantBridgeAppPort['prepare']>(() => ({
@@ -86,7 +100,7 @@ function fixturePorts() {
   return { eventLog, ensureDirectory, prepareMcp, readSignals, plan, controller, dispose, deadline };
 }
 
-export function fixture() {
+export function fixture(): HostFixture {
   const app = fakeApp();
   const store = fixtureStore();
   const tools = fixtureTools();
@@ -113,7 +127,9 @@ export function fixture() {
   return { required, app, ...store, ...tools, ...ports, diagnostics };
 }
 
-export function stubExecutor(run: (required: RunInput, options: RunOptions, lifecycle: RunLifecycle) => Promise<void> = async () => {}) {
+export function stubExecutor(
+  run: (required: RunInput, options: RunOptions, lifecycle: RunLifecycle) => Promise<void> = async () => {},
+): Mock<typeof createAgentExecutor> {
   return vi.fn<typeof createAgentExecutor>(({ lifecycle }) => ({
     run: (required, options = {}) => run(required, options, lifecycle),
     sendUserMessage: async () => 'not-running',
@@ -123,11 +139,13 @@ export function stubExecutor(run: (required: RunInput, options: RunOptions, life
 
 export const boot = createAssistantHost<Scope, string, never>;
 
-export function finish(lifecycle: RunLifecycle, runId: string, status: 'succeeded' | 'cancelled' = 'succeeded') {
+export function finish(
+  lifecycle: RunLifecycle, runId: string, status: 'succeeded' | 'cancelled' = 'succeeded',
+): ReturnType<RunLifecycle['finish']> {
   return lifecycle.finish({ runId, status, code: status === 'succeeded' ? 0 : null, signal: null, resumable: false });
 }
 
-export function credential(make: ReturnType<typeof stubExecutor>) {
+export function credential(make: ReturnType<typeof stubExecutor>): NonNullable<McpJsonInjectionOptions['credential']> {
   const injection = make.mock.calls[0]?.[1]?.mcpJsonInjection;
   if (!injection?.credential) throw new Error('host did not configure a callback credential');
   return injection.credential;

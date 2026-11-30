@@ -1,17 +1,17 @@
-import { EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/core';
+import { EventType, type AGUIEvent, type RunAgentInput, type RunFinishedEvent, type RunStartedEvent } from '@ag-ui/core';
 import { expect, it, vi } from 'vitest';
 import { createAgUiBrowserDelivery, createAgUiConfirmationSession, createAgUiFetchAgent } from '../ag-ui-transport.js';
 import type { AgUiConfirmationSessionPorts } from '../ag-ui-transport.js';
 
 const wire = { threadId: 'thread', runId: 'initial' };
 
-function started({ runId = wire.runId }: { runId?: string }): AGUIEvent {
+function started({ runId = wire.runId }: { runId?: string }): RunStartedEvent {
   return { type: EventType.RUN_STARTED, ...wire, runId };
 }
 
 function interrupted({ runId = wire.runId, interruptId = 'challenge' }: {
   runId?: string; interruptId?: string;
-}): AGUIEvent {
+}): RunFinishedEvent {
   return { type: EventType.RUN_FINISHED, ...wire, runId, outcome: { type: 'interrupt',
     interrupts: [{ id: interruptId, reason: 'confirmation', message: 'Publish: Make the page visible' }] } };
 }
