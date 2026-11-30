@@ -20,7 +20,12 @@ test("forms keeps its own published root entry and CMS exposes no forms alias", 
   expect(own.name).toBe("@jini-ai/cms-forms");
   // The version is read, not pinned: every release bump must ship with its own CHANGELOG heading,
   // so the newest released heading is the version the package claims.
-  expect(changelog.match(/^## (\d+\.\d+\.\d+)\b/m)?.[1]).toBe(own.version);
+  const newest = changelog.match(/^## (\d+\.\d+\.\d+)\b/m)?.[1] ?? "";
+  const [base = "", prerelease] = String(own.version).split("-", 2);
+  if (prerelease === undefined) expect(newest).toBe(own.version);
+  // Manual `-next.N` prerelease bumps (fc0b3d9f8b) write no CHANGELOG heading in any package, so
+  // there the newest heading is the last stable release, which must precede the prerelease's base.
+  else expect(newest.split(".").map(Number).reduce((order, part, index) => order || Math.sign(part - Number(base.split(".")[index])), 0)).toBe(-1);
   // Publishable since 809ed6d1; publish-pending/publish-all skip private packages.
   expect(own).not.toHaveProperty("private");
   expect(own.publishConfig).toEqual({ access: "public", registry: "https://registry.npmjs.org" });
