@@ -2,13 +2,14 @@ import * as hostedMcp from "../../federation/hosted/index.js";
 import assert from 'node:assert/strict';
 import { expect, test, vi } from 'vitest';
 import { ToolInputError } from '@jini-ai/core';
+import { ToolAccessLoweringError } from '@jini-ai/core/tool-access-change';
 import type { SaveExternalMcpServerInput } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ExternalMcpServerRecord } from '@jini-ai/core/contracts/hosted-mcp';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SurfaceCardsPort, SurfaceCardOutcome, SurfaceCardSecretForm, SurfaceCardSecretRun } from '@jini-ai/core/contracts/cards';
 import { createExternalMcpAgentToolCatalog } from '../agent-tools.js';
-import { buildExternalMcpRegistrations, type ExternalMcpToolDeps } from '../tool-registrations.js';
-import { externalMcpAccessHandler, isExternalMcpAccessInput, requireKnownMcpSave, requireMcpSaveApprover } from '../access-review.js';
+import { buildExternalMcpRegistrations, contributeExternalMcpTools, type ExternalMcpToolDeps } from '../tool-registrations.js';
+import { externalMcpAccessHandler, ExternalMcpSaveBasisChangedError, isExternalMcpAccessInput, requireKnownMcpSave, requireMcpSaveApprover } from '../access-review.js';
 
 test('a changed connection after the card requires a new approval and performs no write', async () => {
   let record: ExternalMcpServerRecord = { workspaceId: 'ws', serverId: 'server', label: null, provisionedByPluginId: null,
@@ -462,4 +463,114 @@ test('a management denial during submission overrides an already rendered card',
   expect(f.rendered).toHaveBeenCalledTimes(1);
   expect(requireToolPermission).toHaveBeenCalledTimes(2);
   expect(writer).not.toHaveBeenCalled();
+});
+
+test.each([
+  { row: { url: null }, target: 'Remote endpoint unavailable.' },
+  { row: { url: 'ftp://private.example/secret' }, target: 'Remote endpoint unavailable.' },
+  { row: { transport: 'stdio', command: null, args: null, label: null }, target: ' ' },
+] satisfies Array<{ row: Partial<ExternalMcpServerRecord>; target: string }>)('access review has a safe display for incomplete source data: $target', async ({ row, target }) => {
+  const record = { ...accessRecord(), ...row };
+  const approvalToolHandler: ExternalMcpToolDeps['approvalToolHandler'] = steps => async ctx => {
+    const prepared = await steps.prepare({ ctx }, {});
+    const preview = await steps.describe({ ctx, prepared });
+    expect(preview.details).toEqual([{ label: 'Source target', value: target }]);
+    expect(preview.access?.resources.map(resource => ({ id: resource.id, label: resource.label })))
+      .toEqual([{ id: 'server', label: record.label ?? 'server' }]);
+    return { reviewed: true };
+  };
+  const f = registrationsFixture(record, { approvalToolHandler });
+  expect(await f.invoke('external_mcp_save', { id: 'server', enabled: false })).toEqual({ reviewed: true });
+});
+
+test('clearing a hosted target cannot carry grants verified for its saved address', () => {
+  const record = { ...accessRecord(), url: httpSave.url ?? null, allowedToolNames: '["read"]' };
+  const known = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpKnownToolNames']>>().mockReturnValue(null);
+  const f = registrationsFixture(record, { externalMcpKnownToolNames: known });
+  const { url: _url, ...withoutUrl } = httpSave;
+  expect(() => requireKnownMcpSave({ routeDeps: f.routeDeps, record, input: withoutUrl }))
+    .toThrow(new ToolInputError({ message: 'The connection address in this form differs from the saved one, so its allowed tools cannot carry over. Keep the saved address, or save the new address with no allowed tools and choose them after it connects. Nothing was saved.' }));
+  expect(known).toHaveBeenCalledExactlyOnceWith({ serverId: 'server',
+    admissionRevision: hostedMcp.externalMcpAccessSnapshot({ record: { ...record, url: null, args: '[]' } }).admissionRevision });
+});
+
+test.each([
+  { error: new ExternalMcpSaveBasisChangedError(), message: 'Request another approval card.' },
+  { error: new ToolAccessLoweringError(), message: 'Tool access changed, but affected answers could not be confirmed stopped.' },
+  { error: new ToolInputError({ message: 'Choose a connection address.' }), message: 'Choose a connection address.' },
+])('a classified configuration failure retains actionable safe copy: $message', async ({ error, message }) => {
+  const writer = vi.fn<ExternalMcpToolDeps['saveExternalMcpServer']>().mockRejectedValue(error);
+  const f = configurationFixture({ status: 'submitted', values: { url: 'https://docs.example/mcp' } },
+    { saveExternalMcpServer: writer, staleApprovalMessage: 'Request another approval card.' });
+  expect(await f.save()).toEqual({ saved: false, cancelled: false, reason: 'error', message });
+  expect(f.outcome).toHaveBeenCalledExactlyOnceWith({ state: 'failure', title: 'fr:unreachable', message });
+});
+
+test.each(['static_env', 'none', 'oauth'] as const)('a contributed hosted probe offers rejected-credential setup only for static auth: %s', async authMode => {
+  const record: ExternalMcpServerRecord = { ...accessRecord(), authMode };
+  const defaultProbe = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpProbe']>>();
+  const issueCredentialSetup = vi.fn<ExternalMcpToolDeps['issueCredentialSetup']>();
+  const setup: ReturnType<typeof issueCredentialSetup> = { setupToolId: 'external_mcp_save', prefill: { id: 'server' } };
+  issueCredentialSetup.mockReturnValue(setup);
+  const f = registrationsFixture(record, { externalMcpProbe: defaultProbe, issueCredentialSetup });
+  const probe = vi.fn(async (_request: { deps: ExternalMcpToolDeps; serverId: string }) => ({ ok: false, body: { code: 'MCP_AUTH_REJECTED' } }));
+  const contributor = contributeExternalMcpTools({ probe });
+  const registrations = contributor.build(f.routeDeps, makeSurfaces());
+  const check = registrations.find(item => item.descriptor.id === 'external_mcp_test_connection')!;
+  expect(await check.handler(context({ id: 'server' }))).toEqual({ ok: false, body: { code: 'MCP_AUTH_REJECTED' },
+    ...(authMode === 'static_env' ? { credentialSetup: setup } : {}) });
+  expect(probe).toHaveBeenCalledExactlyOnceWith({ deps: f.routeDeps, serverId: 'server' });
+  expect(issueCredentialSetup.mock.calls).toEqual(authMode === 'static_env'
+    ? [[{ setupToolId: 'external_mcp_save', prefill: { id: 'server' } }, {}]] : []);
+  expect(defaultProbe).not.toHaveBeenCalled();
+});
+
+test('a default contributor passes the supplied OAuth resolver to configuration checks', async () => {
+  type OAuth = NonNullable<ExternalMcpToolDeps['externalMcpOAuth']>;
+  const externalMcpOAuth: OAuth = { beginConnect: vi.fn(), pollDeviceAuthorization: vi.fn(), completeAuthorizationCallback: vi.fn(),
+    disconnect: vi.fn(), reportAuthFailure: vi.fn(), tokenResolver: { resolveAccessToken: vi.fn() } };
+  const readEnabledExternalMcpConfigs = vi.fn<ExternalMcpToolDeps['readEnabledExternalMcpConfigs']>().mockResolvedValue({ configs: [], failures: [] });
+  const f = registrationsFixture(accessRecord(), { externalMcpOAuth, readEnabledExternalMcpConfigs });
+  const registrations = contributeExternalMcpTools().build(f.routeDeps, makeSurfaces());
+  expect(await registrations.find(item => item.descriptor.id === 'external_mcp_test_connection')!.handler(context({ id: 'server' })))
+    .toEqual({ ok: false, reason: "this server's connection could not be resolved" });
+  expect(readEnabledExternalMcpConfigs).toHaveBeenCalledExactlyOnceWith({ workspaceId: 'ws', deps: {
+    repo: f.routeDeps.externalMcpServerRepo, sealer: f.routeDeps.siteAssistantSecretSealer, oauth: externalMcpOAuth.tokenResolver,
+  } });
+});
+
+test('a contributor uses its identity-bound discovery port when approving a new tool grant', async () => {
+  const record = { ...accessRecord(), url: 'https://docs.example/mcp' };
+  const existingNames = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpKnownToolNames']>>().mockReturnValue([]);
+  const knownToolNames = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpKnownToolNames']>>().mockReturnValue(['read']);
+  const applyExternalMcpAccess = vi.fn<ExternalMcpToolDeps['applyExternalMcpAccess']>().mockResolvedValue(undefined);
+  const approvalToolHandler: ExternalMcpToolDeps['approvalToolHandler'] = steps => async ctx => {
+    const prepared = await steps.prepare({ ctx }, {});
+    return steps.run({ ctx, prepared, confirmer: { id: 'person', kind: 'user' } }, {});
+  };
+  const f = registrationsFixture(record, { approvalToolHandler, externalMcpKnownToolNames: existingNames, applyExternalMcpAccess,
+    notifyExternalMcpRosterChanged: async () => {} });
+  const registrations = contributeExternalMcpTools({ knownToolNames }).build(f.routeDeps, makeSurfaces());
+  const save = registrations.find(item => item.descriptor.id === 'external_mcp_save')!;
+  const access = { enabled: true, allowedToolNames: ['read'], writeAllowedToolNames: [] };
+  expect(await save.handler(context({ id: 'server', allowedToolNames: 'read' })))
+    .toEqual({ saved: true, server: { serverId: 'server', ...access } });
+  const expected = hostedMcp.externalMcpAccessSnapshot({ record });
+  expect(knownToolNames).toHaveBeenCalledExactlyOnceWith({ serverId: 'server', admissionRevision: expected.admissionRevision });
+  expect(existingNames).not.toHaveBeenCalled();
+  expect(applyExternalMcpAccess).toHaveBeenCalledExactlyOnceWith({ repo: f.routeDeps.externalMcpServerRepo, clock: f.routeDeps.clock,
+    workspaceId: 'ws', serverId: 'server', expected, access, principalId: 'person' });
+});
+
+test('missing saved stdio arguments mean an empty argument list when checking carried grants', () => {
+  const record: ExternalMcpServerRecord = { ...accessRecord(), transport: 'stdio', command: 'node', url: null,
+    args: null, allowedToolNames: '["read"]' };
+  const known = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpKnownToolNames']>>().mockReturnValue(null);
+  const f = registrationsFixture(record, { externalMcpKnownToolNames: known });
+  const input = { ...httpSave, transport: 'stdio', command: 'node', args: '' };
+  requireKnownMcpSave({ routeDeps: f.routeDeps, record, input });
+  expect(known.mock.calls).toEqual([]);
+  expect(() => requireKnownMcpSave({ routeDeps: f.routeDeps, record, input: { ...input, args: 'another.mjs' } }))
+    .toThrow(new ToolInputError({ message: 'The command or arguments in this form differ from the saved ones, so its allowed tools cannot carry over. Keep the saved command and arguments, or save the new ones with no allowed tools and choose them after it connects. Nothing was saved.' }));
+  expect(known).toHaveBeenCalledTimes(1);
 });

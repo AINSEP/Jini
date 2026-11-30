@@ -218,3 +218,33 @@ it("treats a lock adapter's named timeout as contention, including one retry", a
   expect(calls).toEqual(Array.from({ length: 2 }, () => [root + OWNED_TEMP_ROOT_LOCK_SUFFIX, { timeoutMs: 0, staleMs: Infinity }]));
   expect(await fsp.readFile(join(root, "data.bin"), "utf8")).toBe("x");
 });
+
+it("ignores an orphan that disappeared after the parent directory was listed", async () => {
+  const root = await plant({ name: PREFIX + uuid(1), root: false });
+  const readdir: typeof fsp.readdir = (async (...args: Parameters<typeof fsp.readdir>) => {
+    const names = await fsp.readdir(...args);
+    await fsp.rm(root + OWNED_TEMP_ROOT_MARKER_SUFFIX);
+    return names;
+  }) as typeof fsp.readdir;
+  const lock: OwnedTempRootLock = async () => { throw new Error("A vanished orphan must not acquire a lock"); };
+  expect(await sweep({ fs: { ...fsp, readdir }, lock })).toEqual({ entries: [], truncated: false, aborted: false });
+  expect(existsSync(root + OWNED_TEMP_ROOT_MARKER_SUFFIX)).toBe(false);
+});
+
+it("keeps a directory whose resolved parent escapes the configured parent", async () => {
+  const root = await plant({ name: PREFIX + uuid(2) });
+  const realpath = (async (path: Parameters<typeof fsp.realpath>[0]) =>
+    path === root ? join(base, "outside", PREFIX + uuid(2)) : fsp.realpath(path)) as typeof fsp.realpath;
+  const lock: OwnedTempRootLock = async () => { throw new Error("An escaped root must not acquire a lock"); };
+  expect(outcomeOf(await sweep({ fs: { ...fsp, realpath }, lock }), root))
+    .toEqual({ path: root, outcome: "kept", reason: "outside-root" });
+  expect(await fsp.readFile(join(root, "data.bin"), "utf8")).toBe("x");
+  expect(await fsp.readFile(root + OWNED_TEMP_ROOT_MARKER_SUFFIX, "utf8")).toBe("{}");
+});
+
+it("propagates an uncoded filesystem failure without deleting the root", async () => {
+  const root = await plant({ name: PREFIX + uuid(3) });
+  const error = new Error("filesystem adapter unavailable");
+  await expect(sweep({ fs: { ...fsp, lstat: async () => { throw error; } } })).rejects.toBe(error);
+  expect(await fsp.readFile(join(root, "data.bin"), "utf8")).toBe("x");
+});

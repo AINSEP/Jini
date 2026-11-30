@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { VaultError, type VaultContext } from "@jini-ai/core/contracts/vault";
 import type { VaultArchiveEntry } from "../credential-sets/vault-archive.js";
 import { InMemoryVaultRepo } from "../credential-sets/vault.repo.memory.js";
@@ -82,4 +82,24 @@ test("a missing key file is a recovery error and creates no file", async () => {
   const vault = openLegacyOwnerVault({ repo, keyFilePath });
   await expect(readLegacyOwnerEntry({ vault, row: { id: saved.id, kind: "vendor", ownerKey: "plugin", binding: null } })).rejects.toBeInstanceOf(OwnerStoreRecoveryError);
   expect(existsSync(keyFilePath)).toBe(false);
+});
+
+test("the bound legacy vault assigns distinct IDs and timestamps to newly stored owner entries", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-29T12:34:56.000Z'));
+  try {
+    const repo = new InMemoryVaultRepo({}), keyFilePath = keyFile();
+    const vault = openLegacyOwnerVault({ repo, keyFilePath });
+    const row = { ...vendor, ...ownerContext(vendor) };
+    const first = await vault.put(row);
+    const second = await vault.put({ ...row, label: 'Second owner entry' });
+    expect(first.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(second.id).not.toBe(first.id);
+    expect(first.createdAt).toBe('2026-11-29T12:34:56.000Z');
+    expect(second.updatedAt).toBe('2026-11-29T12:34:56.000Z');
+    const restored = await readLegacyOwnerEntry({ vault, row: { ...ownerContext(vendor), id: second.id } });
+    expect(restored).toEqual({ id: second.id, kind: 'vendor', ownerKey: 'plugin', binding: null, provider: 'provider',
+      label: 'Second owner entry', isDefault: false, meta: vendor.meta, payload: vendor.payload });
+  } finally { vi.useRealTimers(); }
 });

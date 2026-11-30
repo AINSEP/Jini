@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { VaultRecord } from "@jini-ai/core/contracts/vault";
+import { VaultError } from "@jini-ai/core/contracts/vault";
 import {
   buildPublishContentPeerAad,
   legacyVaultAad,
@@ -19,6 +20,13 @@ const legacy: VaultLegacyContext = { table: "custom_credential_sets", workspaceI
 const policy: LegacyVaultPolicy = { tokenField: () => "token",
   legacyPublishCredential: () => ({ vendorId: "target", tokenField: "apiToken" }) };
 const aadOf = (input: { record: VaultRecord; legacy: VaultLegacyContext }) => legacyVaultAad({ ...input, formerCustomOwnerKey });
+
+it.each(['provider', 'principalId', 'serverId'] as const)('refuses a custom-v1 legacy context carrying %s', field => {
+  const row = { ...record, meta: { credentialType: 'custom' } };
+  const context = { ...legacy, table: 'secrets_vault_custom_v1', [field]: 'other' };
+  expect(() => aadOf({ record: row, legacy: context })).toThrow(VaultError);
+  expect(() => aadOf({ record: row, legacy: context })).toThrow(new VaultError({ code: 'context' }));
+});
 
 describe("legacy vault codecs", () => {
   it("L005: historical AAD lineages pin exact bytes and reject wrong kinds/versions/scopes", () => {

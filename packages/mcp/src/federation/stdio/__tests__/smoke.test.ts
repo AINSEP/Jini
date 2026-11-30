@@ -106,3 +106,20 @@ test("a signaled launcher exit reports its signal rather than a numeric exit cod
     stderr.destroy();
   }
 });
+
+test('stderr remains a fixed omission marker after overflowing, even when more chunks arrive', async () => {
+  const signals: string[] = [];
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+    kill: (signal: string) => { signals.push(signal); return true; } });
+  child.stdin.once('data', () => {
+    child.stderr.write('x'.repeat(70_000));
+    child.stderr.write('later private diagnostics');
+    child.emit('close', 4, null);
+  });
+  const spawnServer = (() => child) as unknown as typeof spawn;
+  try {
+    await expect(smokeStdioServer({ entry, hostEnv: {}, redact }, { spawnServer }))
+      .rejects.toThrow(new Error('acme: server closed before completing MCP handshake (code 4, signal none)\n[oversized stderr omitted]'));
+    expect(signals).toEqual(['SIGKILL']);
+  } finally { child.stdin.destroy(); child.stdout.destroy(); child.stderr.destroy(); }
+});

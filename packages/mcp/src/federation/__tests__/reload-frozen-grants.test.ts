@@ -75,3 +75,27 @@ it('other registries and preset identities never inherit a roster source’s fro
   expect(readFrozenFederationToolNames({ registry: otherRegistry, connectionId: 'archive', origin })).toBeNull();
   expect(readFrozenFederationToolNames({ registry, connectionId: 'archive', origin: { kind: 'preset' } })).toBeNull();
 });
+
+it('repeated withdrawal stays hidden and restores the original frozen tools without reconnecting', async () => {
+  const registry = createToolRegistry({});
+  const connection: ResolvedFederatedConnection = { config: { ...FEDERATED_CONNECTION_DEFAULTS,
+    connectionId: 'docs', label: 'Docs', allowedToolNames: ['read'], writeAllowedToolNames: [],
+    origin: { kind: 'roster', admissionRevision: 'original' } }, launch: { url: 'https://docs.example/mcp', headers: {} } };
+  let connections = [connection];
+  let connects = 0;
+  const session = new InMemoryMcpSession({ tools: [{ name: 'read', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }] });
+  const connect = async () => { connects++; return session; };
+  const deps = { errorCode: 'MCP', messages, permissionGate: async () => {} };
+  await attachFederatedMcpTools({ registry, deps, connect }, { connections: [], extraConnections: connections });
+  const coordinator = createFederationReloadCoordinator({ initiallyAdmitted: ['docs'],
+    coordDeps: { registry, deps, connect, resolveConnections: async () => connections } });
+  connections = [];
+  await coordinator.reload({});
+  expect(registry.list({})).toEqual([]);
+  await coordinator.reload({});
+  expect(registry.list({})).toEqual([]);
+  connections = [connection];
+  await coordinator.reload({});
+  expect(registry.list({}).map(tool => tool.id)).toEqual(['mcp__docs__read']);
+  expect(connects).toBe(1);
+});

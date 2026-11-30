@@ -5,6 +5,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { createMcpToolServer, type McpToolServerOptions, type McpTransportLike } from '../tool-server.js';
 import { adaptSdkTransport } from '../adapters/sdk-transport.js';
 import type { McpToolDef } from '../tool-protocol.js';
+import { createToolServerCapture } from './tool-server-capture.fixture.js';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -260,4 +261,32 @@ it('a cap-only host dispatches a valid frame before refusing an oversized comple
   host.stdin.end(JSON.stringify(call(2, 'x'.repeat(300))) + '\n');
   expect(await host.outcome).toEqual({ ok: false, error: new RangeError('MCP incoming frame exceeds maxFrameBytes') });
   expect(received).toEqual(['accepted']);
+});
+
+it('an opt-in stdio host borrows the default process streams and releases them on EOF', async () => {
+  const stdin = new PassThrough(), stdout = new PassThrough();
+  const stdinGetter = vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as typeof process.stdin);
+  const stdoutGetter = vi.spyOn(process, 'stdout', 'get').mockReturnValue(stdout as typeof process.stdout);
+  const capture = createToolServerCapture();
+  const transport: McpTransportLike = { close: async () => { transport.onclose?.(); } };
+  const createTransport = vi.fn<NonNullable<McpToolServerOptions['createTransport']>>(() => transport);
+  const handle = createMcpToolServer({ name: 'default-streams', version: '1', tools: [], resolveBaseUrl: () => '' },
+    { eof: 'drain', createServer: () => capture.server, createTransport });
+  const running = handle.run({});
+  try {
+    await capture.ready;
+    expect((await capture.list()).tools).toEqual([]);
+    const streams = createTransport.mock.calls[0]![1]!;
+    expect(streams.stdin).not.toBe(stdin);
+    expect(streams.stdout).not.toBe(stdout);
+    stdin.end();
+    await running;
+    expect(stdout.destroyed).toBe(false);
+    expect(stdin.listenerCount('end')).toBe(0);
+    expect(stdin.listenerCount('error')).toBe(0);
+    expect(stdout.listenerCount('error')).toBe(0);
+  } finally {
+    await transport.close({}); await running;
+    stdinGetter.mockRestore(); stdoutGetter.mockRestore(); stdin.destroy(); stdout.destroy();
+  }
 });

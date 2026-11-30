@@ -64,3 +64,10 @@ it('does not suggest recovery tools for similarly named required fields inside a
   const message = argumentShapeMessage({ errors, inputSchema }, { isKnownTool: id => id === 'sources_list' });
   expect(message).toBe(`supply required argument \`items.0.sourceId\`; Input schema: ${JSON.stringify(inputSchema)}`);
 });
+
+it('includes a declared recovery tool when the caller supplies no visibility filter', () => {
+  const inputSchema = { type: 'object', required: ['sourceId'], properties: { sourceId: { type: 'string', obtainFrom: 'sources_list' } } };
+  const errors = [unit({ keyword: 'required', error: 'Property "sourceId" is required' })];
+  expect(argumentShapeMessage({ errors, inputSchema }))
+    .toBe(`supply required argument \`sourceId\`; list valid values with sources_list; Input schema: ${JSON.stringify(inputSchema)}`);
+});

@@ -384,3 +384,43 @@ test('the Node adapter closes a newly opened descriptor when metadata inspection
     if (handle.fd !== -1) await handle.close();
   }
 });
+
+test.each(['ENOENT', 'EIO'])('a %s while opening an inspected folder distinguishes gone from unknown', async code => {
+  const root = path.resolve('/site');
+  const result = await measureStorageTree({ root, targets: [{ id: 'root', path: root }] }, { fs: {
+    lstat: async () => fakeDir(1),
+    openDirectory: async () => { throw Object.assign(new Error('open failed'), { code }); },
+  } });
+  const expected = { bytes: code === 'ENOENT' ? 0 : null, knownBytes: 0, files: 0,
+    unknownPaths: code === 'ENOENT' ? [] : [root], skippedSymlinks: [] };
+  assert.deepEqual(result.total, expected);
+  assert.deepEqual(result.targets.root, expected);
+});
+
+test('the Node adapter refuses and closes a file opened where a folder was expected', async () => {
+  const root = await tempTree();
+  const file = await write(root, 'plain.txt', 7);
+  const handle = await fs.open(file, 'r');
+  const open = vi.spyOn(fs, 'open').mockResolvedValueOnce(handle);
+  try {
+    await assert.rejects(nodeStorageTreeFs.openDirectory(file), {
+      code: 'ENOTDIR', message: 'The opened path is not a folder.',
+    });
+    assert.equal(handle.fd, -1);
+  } finally { open.mockRestore(); await handle.close(); }
+});
+
+test('the Node adapter falls back to identity-checked path reads when procfs cannot resolve its descriptor', async () => {
+  const root = await tempTree();
+  await write(root, 'kept.txt', 9);
+  const stat = vi.spyOn(fs, 'stat').mockRejectedValueOnce(Object.assign(new Error('procfs unavailable'), { code: 'ENOENT' }));
+  let directory: StorageTreeDirectory | undefined;
+  try {
+    directory = await nodeStorageTreeFs.openDirectory(root);
+    assert.equal(stat.mock.calls.length, 1);
+    assert.match(String(stat.mock.calls[0]![0]), /^\/proc\/self\/fd\/\d+$/);
+    assert.deepEqual(await directory.list(), ['kept.txt']);
+    assert.equal((await directory.lstatChild('kept.txt')).size, 9);
+    assert.equal(await directory.stillOpenedDirectory(), true);
+  } finally { stat.mockRestore(); await directory?.close(); }
+});
