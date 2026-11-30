@@ -7,6 +7,53 @@ separate acceptance check. No results are recorded here.
 
 ## Source red/green
 
+### Automated cloud collection
+
+After the normal cloud install/build setup, use a clean committed checkout and Node 24. First run
+the collector's own unit tests:
+
+```sh
+npm --prefix packages/sidecar run test -- scripts/l1-source-proof.test.ts
+```
+
+Then set `L1_EVIDENCE_DIR` to a **new** directory whose parent already exists, outside
+`packages/sidecar`, and run:
+
+```sh
+node packages/sidecar/scripts/verify-l1-source.ts "$L1_EVIDENCE_DIR"
+```
+
+The collector makes disposable copies of sidecar's source, scripts and configuration, plus the
+base TypeScript configuration. Red is copied from green and changes exactly the repaired
+registration to the historical bare callback below. The checkout is never mutated, and no Git
+write command is used. Installed dependencies are shared through links; dependency builds are a
+prerequisite. Local cache directories remain disposable. Source/configuration symlinks are refused
+so the mutation cannot write back through a link. Git status must be clean for sidecar and the base
+tsconfig; the revision is not an attestation about other packages or installed dependency contents.
+
+The green copy runs both parts of sidecar's typecheck and the three targeted test files below;
+the red copy runs the identical tests. No typecheck is attempted on the intentionally invalid red
+source. All green tests must pass, green/red test identities must match, and the four named crash,
+replay and real-factory regressions must fail with the historical missing-listener error in red.
+Other red failures must also report that listener mismatch (including assertion-wrapped errors).
+The existing repeated-notification fixture invokes the absent listener as `callbacks[0]`; only
+that named fixture also accepts Node's indexed-callback TypeError.
+Import errors, empty/error suites, missing reports, skips and process interruption cannot count
+as red proof. This intentionally fails closed when test names or failure wording change.
+
+Retain the entire evidence directory. It includes raw stdout/stderr per command, both Vitest JSON
+reports, incrementally written `commands.json`, and `mutation.json` with the revision, exact
+mutation and fixed/mutated source SHA-256 values. Only after both typechecks, paired validation and
+temporary-source cleanup succeed does the collector write `evidence.json` and print success JSON,
+including Node version/platform/architecture. Failure exits 1, keeps available command logs and
+does not write a successful manifest. A reused evidence directory is refused without overwriting
+old results. The raw logs and paths need review/redaction before sharing externally.
+
+The scope is `sidecar-source-red-green`. This does **not** replace the installed-package contract
+or packaged Tovu journey below. No cloud run is claimed merely by adding this collector.
+
+### Manual cloud collection
+
 Use the cloud's installed checkout, from the Jini root. Node 24 is required for the standalone
 TypeScript gate below. Run the existing regression tests together with the new gate tests:
 
