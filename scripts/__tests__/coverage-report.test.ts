@@ -135,3 +135,28 @@ it('writes both artifacts and appends the same summary even when every shard is 
   expect(full).toContain('no coverage for packages/future');
   expect(readFileSync(summaryFile, 'utf8')).toBe(`Earlier step\n${summary}`);
 });
+
+it('writes the source census and marks a green shard partial when source was excluded', () => {
+  const root = temporaryRoot({ prefix: 'jini-coverage-blind-spot-' });
+  writeJson({ root, file: 'packages/future/package.json', value: { scripts: { test: 'vitest run' } } });
+  const sourceDir = join(root, 'packages/future/src');
+  mkdirSync(sourceDir, { recursive: true });
+  writeFileSync(join(sourceDir, 'observed.ts'), 'export const observed = 1;');
+  writeFileSync(join(sourceDir, 'excluded.ts'), 'export const excluded = 1;');
+  const input = join(root, 'input');
+  writeJson({ root: input, file: 'coverage-shard-packages-future/coverage-shard-status.json',
+    value: { id: 'packages-future', testOutcome: 'success', buildOutcome: 'success' } });
+  writeJson({ root: input, file: 'coverage-shard-packages-future/packages/future/coverage/coverage-final.json',
+    value: { file: fixture({ path: 'src/observed.ts', hits: [1, 1] }) } });
+  const output = join(root, 'output');
+  writeReport({ root, input, output, revision: 'test' });
+  const report = readFileSync(join(output, 'coverage-report.md'), 'utf8');
+  expect(report).toContain('**PARTIAL REPORT:');
+  expect(report).toContain('1 source files have no coverage map');
+  const census = JSON.parse(readFileSync(join(output, 'coverage-source-census.json'), 'utf8'));
+  expect(census.revision).toBe('test');
+  expect(census.packages[0].files.map((file: { path: string; status: string }) => [file.path, file.status]))
+    .toEqual([['packages/future/src/excluded.ts', 'unmeasured'], ['packages/future/src/observed.ts', 'observed']]);
+  expect(readFileSync(join(output, 'coverage-source-census.md'), 'utf8'))
+    .toContain('packages/future | 2 | 1 | 1 | 0 | 0');
+});
