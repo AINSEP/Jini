@@ -252,6 +252,52 @@ it("keeps the disabled invalid package visible for inspection without offering a
   expect(controller.onToggleEnabled).not.toHaveBeenCalled();
 });
 
+it.each(["invalid", "incompatible"] as const)("keeps a disabled %s Downloaded package inspectable without offering activation", async (status) => {
+  const blocked: AdminPluginDto = { ...plugin, status };
+  const onToggleEnabled = vi.fn(async () => {});
+  const onInspectPlugin = vi.fn();
+  const onRequestRemove = vi.fn();
+  const user = userEvent.setup();
+  renderWithAdminKit(<Plugins {...props} tabId="downloaded" hooks={{ ...props.hooks, usePluginsHook: () => ({
+    ...controller, plugins: [blocked], onToggleEnabled, onInspectPlugin, onRequestRemove,
+  }) }} />);
+  const row = within(screen.getByRole("listitem", { name: "Example" }));
+  expect(row.queryByRole("button", { name: "Enable Example" })).toBeNull();
+  expect(row.getAllByRole("button").map((button) => button.getAttribute("aria-label"))).toEqual([
+    null, "Inspect package files — Example", "Remove Example",
+  ]);
+  await user.click(row.getByRole("button", { name: "Inspect package files — Example" }));
+  expect(onInspectPlugin).toHaveBeenCalledExactlyOnceWith("example");
+  await user.click(row.getByRole("button", { name: "Remove Example" }));
+  expect(onRequestRemove).toHaveBeenCalledExactlyOnceWith(blocked);
+  expect(onToggleEnabled).not.toHaveBeenCalled();
+});
+
+it("honors the host's activation visibility decision on Downloaded even for a valid package", () => {
+  const pluginToggleControl: PluginsProps["deps"]["pluginToggleControl"] = () => ({ visible: false, disabled: false, label: "" });
+  const onToggleEnabled = vi.fn(async () => {});
+  renderWithAdminKit(<Plugins {...props} tabId="downloaded" deps={{ ...props.deps, pluginToggleControl }}
+    hooks={{ ...props.hooks, usePluginsHook: () => ({ ...controller, onToggleEnabled }) }} />);
+  const row = within(screen.getByRole("listitem", { name: "Example" }));
+  expect(row.queryByRole("button", { name: "Enable Example" })).toBeNull();
+  expect(row.getByRole("button", { name: "Remove Example" })).toBeEnabled();
+  expect(onToggleEnabled).not.toHaveBeenCalled();
+});
+
+it("honors the host's disabled activation decision on Downloaded without blocking removal", async () => {
+  const pluginToggleControl: PluginsProps["deps"]["pluginToggleControl"] = () => ({ visible: true, disabled: true, label: "Enable" });
+  const onToggleEnabled = vi.fn(async () => {});
+  const user = userEvent.setup();
+  renderWithAdminKit(<Plugins {...props} tabId="downloaded" deps={{ ...props.deps, pluginToggleControl }}
+    hooks={{ ...props.hooks, usePluginsHook: () => ({ ...controller, onToggleEnabled }) }} />);
+  const row = within(screen.getByRole("listitem", { name: "Example" }));
+  const enable = row.getByRole("button", { name: "Enable Example" });
+  expect(enable).toBeDisabled();
+  await user.click(enable);
+  expect(onToggleEnabled).not.toHaveBeenCalled();
+  expect(row.getByRole("button", { name: "Remove Example" })).toBeEnabled();
+});
+
 it("focuses an Installed provider and sends disclosure, inspection and settings to that row", async () => {
   const provider: AdminPluginDto = { ...plugin, id: "provider-a", name: "Provider A", providerSettings: true };
   const onToggleExpanded = vi.fn();

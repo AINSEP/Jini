@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { FakeApiError, makeRules } from "./plugin-rules-fixture.js";
+import { createPluginsDictionary } from "../plugins-i18n.js";
 
 const { agentPluginDisplayName, agentPluginGlyphKind, agentPluginToggleAriaLabel, buildAgentPluginDisableConfirmCopy, humanizeAgentPluginId } = makeRules("Acme");
 
@@ -108,7 +109,7 @@ describe("agentPluginToggleAriaLabel", () => {
   });
 });
 
-describe("buildAgentPluginDisableConfirmCopy without a translator", () => {
+describe("buildAgentPluginDisableConfirmCopy", () => {
   it("renders the English disable copy, naming the plugin and the bundled-package fact", () => {
     const copy = buildAgentPluginDisableConfirmCopy({ name: "Writer", variant: "disable" });
     expect(copy.title).toBe("Disable Writer for this site?");
@@ -120,7 +121,21 @@ describe("buildAgentPluginDisableConfirmCopy without a translator", () => {
   it("renders the English remove (turn off) copy", () => {
     const copy = buildAgentPluginDisableConfirmCopy({ name: "Writer", variant: "remove" });
     expect(copy.title).toBe("Turn off Writer?");
-    expect(copy.body).toContain("It stays right here on Downloaded and can be enabled again any time.");
+    expect(copy.body).toBe(
+      "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again. This package ships with Acme — it can't be deleted outright, only turned off.",
+    );
+  });
+
+  it.each([
+    { locale: "en", body: "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again. You added this package. Turning it off keeps its files and memory." },
+    { locale: "es", body: "Sus habilidades dejarán de llegar al asistente en la próxima ejecución. El paquete permanece en el disco y puede activarse de nuevo. Tú añadiste este paquete. Al desactivarlo se conservan sus archivos y su memoria." },
+  ])("describes a reversible Downloaded turn-off in $locale without claiming removal from Installed", ({ locale, body }) => {
+    const { t } = createPluginsDictionary({ commonDictionary: {}, productName: "Acme" });
+    const copy = buildAgentPluginDisableConfirmCopy({ name: "Notebook", variant: "remove", origin: "operator-installed" }, {
+      translate: (key) => t({ locale, key }),
+    });
+    expect(copy.title).toBe("Turn off Notebook?");
+    expect(copy.body).toBe(body);
   });
 });
 

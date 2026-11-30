@@ -591,28 +591,21 @@ function createAgentPluginDisableRules({ productName, translate: t, agentPluginD
     params: { name: string; variant: "disable" | "remove"; origin?: "bundled" | "operator-installed"; requiredBy?: readonly string[] },
     { translate = (key) => key }: { translate?: Translate } = {},
   ): AgentPluginDisableConfirmCopy {
-    const copy = disableConfirmCopy(params, translate);
+    const copy = disableConfirmCopy({ params, translate });
     // Advisory, like the server's own warning: turning it off still goes ahead if confirmed.
     if (!params.requiredBy?.length) return copy;
     return { ...copy, dependents: `${translate("Other enabled plugins rely on it:")} ${params.requiredBy.map((warning) => agentPluginWarningText({ warning, translate })).join("; ")}` };
   }
 
   /** The title and body of {@link buildAgentPluginDisableConfirmCopy}. @complexity O(1). */
-  function disableConfirmCopy(
-    params: { name: string; variant: "disable" | "remove"; origin?: "bundled" | "operator-installed" },
-    translate: Translate,
-  ): AgentPluginDisableConfirmCopy {
+  function disableConfirmCopy({ params, translate }: {
+    params: { name: string; variant: "disable" | "remove"; origin?: "bundled" | "operator-installed" };
+    translate: Translate;
+  }, _optional: Record<string, never> = {}): AgentPluginDisableConfirmCopy {
     const bundledFact = params.origin === "operator-installed" ? "You added this package. Turning it off keeps its files and memory." : `This package ships with ${productName} — it can't be deleted outright, only turned off.`;
-    if (params.variant === "remove") {
-      return {
-        title: `Turn off ${params.name}?`,
-        body:
-          translate("This turns it off: its skills stop reaching the assistant on the next run, and it drops off the Installed tab. ") +
-          `${translate("It stays right here on Downloaded and can be enabled again any time.")} ${translate(bundledFact)}`,
-      };
-    }
+    // Both tabs retain switched-off packages, so either control describes the same reversible change.
     return {
-      title: `Disable ${params.name} for this site?`,
+      title: params.variant === "remove" ? `Turn off ${params.name}?` : `Disable ${params.name} for this site?`,
       body: `${translate("Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again.")} ${translate(bundledFact)}`,
     };
   }
