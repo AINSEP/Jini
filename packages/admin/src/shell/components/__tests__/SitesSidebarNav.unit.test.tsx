@@ -62,3 +62,36 @@ it("leaves the plain nav label without a snapshot and disables reads when the Si
   expect(screen.queryByRole("link", { name: "Sites" })).toBeNull();
   expect(screen.getByRole("link", { name: "Posts" }).getAttribute("href")).toBe("/admin/posts");
 });
+
+
+it("measures the real name element and releases the resize observer on unmount", async () => {
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  let resized!: ResizeObserverCallback;
+  class Observer {
+    constructor(callback: ResizeObserverCallback) { resized = callback; }
+    observe = observe;
+    disconnect = disconnect;
+    unobserve = vi.fn();
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+  let width = 120;
+  const scroll = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("jini-sites-name") ? width : 0;
+  });
+  const client = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(80);
+  try {
+    const props: SitesSidebarNavProps = { groups, locale: "en", SidebarNav, port,
+      useSitesSnapshot: () => ({ data: { currentSite: { name: "Long site name" } } }),
+      translateNavLabel, useSidebar: () => ({ collapsed: false }), useSitesSidebarNavHook: useSitesSidebarNav };
+    const { unmount } = render(<SitesSidebarNav {...props} />);
+    const name = await screen.findByTitle("Long site name");
+    expect(name.textContent).toBe("Long site name");
+    expect(observe).toHaveBeenLastCalledWith(name);
+    width = 80;
+    act(() => resized([], {} as ResizeObserver));
+    expect(name.hasAttribute("title")).toBe(false);
+    unmount();
+    expect(disconnect).toHaveBeenCalled();
+  } finally { scroll.mockRestore(); client.mockRestore(); vi.unstubAllGlobals(); }
+});

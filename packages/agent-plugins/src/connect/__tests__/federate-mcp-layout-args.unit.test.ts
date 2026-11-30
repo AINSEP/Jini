@@ -67,3 +67,20 @@ test('boot declaration listing reads the first selected copy once per id and mar
   ]);
   expect(lifecycle.readInstalledMcpServers.mock.calls).toEqual([[{ packageRoot: '/pkg/bundled' }], [{ packageRoot: '/pkg/other' }]]);
 });
+
+
+test("bundled-only resolution stops before installation reads when no digest is pinned", async () => {
+  const lifecycle = registry();
+  expect(await resolveAgentPluginMcpServers({ agentPluginLayout: strictLayout, lifecycle, workspaceId: "ws-1", pluginId: "unbundled", bundledOnly: true })).toEqual({});
+  expect(lifecycle.listInstalledPlugins).not.toHaveBeenCalled();
+  expect(lifecycle.readInstalledMcpServers).not.toHaveBeenCalled();
+});
+
+test("a missing selected install and a mismatched bundled digest yield no servers", async () => {
+  const lifecycle = registry();
+  lifecycle.listInstalledPlugins.mockResolvedValueOnce([]).mockResolvedValueOnce([stale]);
+  const input = { agentPluginLayout: strictLayout, lifecycle, workspaceId: "ws-1", pluginId: "p1" };
+  expect(await resolveAgentPluginMcpServers(input)).toEqual({});
+  expect(await resolveAgentPluginMcpServers({ ...input, bundledOnly: true })).toEqual({});
+  expect(lifecycle.readInstalledMcpServers).not.toHaveBeenCalled();
+});

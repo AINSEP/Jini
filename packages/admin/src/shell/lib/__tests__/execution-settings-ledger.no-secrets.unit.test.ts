@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
-import { createExecutionSettingsLedger, hasTypedAdminKey, hasUsableAdminKey, reconcileExecutionConfigRefresh } from "../execution-settings-ledger.js";
+import { buildByokConfigFromLedger, buildLocalCliConfigFromLedger, readExecutionMode, readByokProtocol, readByokProviderId, selectedLocalCliModel, selectedLocalCliReasoning, createExecutionSettingsLedger, hasTypedAdminKey, hasUsableAdminKey, reconcileExecutionConfigRefresh } from "../execution-settings-ledger.js";
 
 test("reads, refreshes and diff writes keep both current and previous keys out of the ledger", async () => {
   const defaults: ExecutionConfig = { mode: "byok", byok: { protocol: "openai", providerId: null, apiKey: "", baseUrl: "https://example.test", model: "old" }, localCli: { agentId: null } };
@@ -72,4 +72,25 @@ test("returns defaults only for an unregistered namespace, preserving any other 
   await expect(ledger.loadExecutionConfig({})).resolves.toBe(defaults);
   await expect(ledger.loadExecutionConfig({})).rejects.toBe(offline);
   expect(isUnregisteredNamespace.mock.calls).toEqual([[{ error: cold }, {}], [{ error: offline }, {}]]);
+});
+
+
+test.each([[undefined, "host-provider"], [null, null], [7, "host-provider"], [true, "host-provider"], ["unknown", "unknown"]] as const)("invalid ledger values (%s) retain non-default host defaults", (raw, providerId) => {
+  expect(readExecutionMode({ raw, fallback: "byok" })).toBe("byok");
+  expect(readByokProtocol({ raw, fallback: "azure" })).toBe("azure");
+  expect(readByokProviderId({ raw, fallback: "host-provider" })).toBe(providerId);
+});
+
+test("hydrates explicit provider and CLI picks while ignoring orphaned model and reasoning rows", () => {
+  const defaults: ExecutionConfig = { mode: "byok", byok: { protocol: "azure", providerId: "default", apiKey: "", baseUrl: "https://default.test", model: "fallback" }, localCli: { agentId: null } };
+  expect(buildByokConfigFromLedger({ byKey: new Map<string, unknown>([["byok.protocol", "google"], ["byok.providerId", null], ["byok.baseUrl", 12], ["byok.model", "chosen"]]), defaults })).toEqual({ protocol: "google", providerId: null, apiKey: "", baseUrl: "https://default.test", model: "chosen" });
+  const byKey = new Map<string, unknown>([["localCli.agentId", "  cli  "], ["localCli.model", "  model  "], ["localCli.reasoning", " high "]]);
+  expect(buildLocalCliConfigFromLedger({ byKey })).toEqual({ agentId: "cli", modelByAgentId: { cli: "model" }, reasoningByAgentId: { cli: "high" } });
+  byKey.set("localCli.agentId", " ");
+  expect(buildLocalCliConfigFromLedger({ byKey })).toStrictEqual({ agentId: null });
+  const config: ExecutionConfig = { ...defaults, localCli: { agentId: "selected", modelByAgentId: { other: "wrong" }, reasoningByAgentId: { other: "wrong" } } };
+  expect(selectedLocalCliModel({ config })).toBe("");
+  expect(selectedLocalCliReasoning({ config })).toBe("");
+  expect(selectedLocalCliModel({ config: { ...defaults, localCli: { agentId: "selected" } } })).toBe("");
+  expect(selectedLocalCliReasoning({ config: { ...defaults, localCli: { agentId: "selected" } } })).toBe("");
 });

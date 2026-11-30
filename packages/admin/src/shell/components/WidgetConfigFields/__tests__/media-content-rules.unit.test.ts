@@ -287,3 +287,14 @@ it("keeps an explicit HTML mode editable when its stored HTML is not text", () =
   expect(state).toMatchObject({ mode: "html", html: "", media: { items: [{ slug: "cover" }] } });
   expect(toMediaConfig({ state })).toStrictEqual({ mode: "html", html: "" });
 });
+
+
+it("refuses to reorder a missing item in a sparse input without changing the original list", () => {
+  const sparse: MediaItem[] = new Array<MediaItem>(3);
+  sparse[0] = { slug: "first" };
+  sparse[2] = { slug: "third" };
+  expect(() => moveMediaItem({ items: sparse, from: 1, to: 2 })).toThrow("media item is missing at index 1");
+  expect(sparse[0]).toEqual({ slug: "first" });
+  expect(sparse[2]).toEqual({ slug: "third" });
+  expect(1 in sparse).toBe(false);
+});

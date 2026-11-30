@@ -270,3 +270,23 @@ it("updates sort, column count and field toggles, removing unset options from pe
   act(() => view.result.current.setSort({ value: "" }));
   expect(latest()).toEqual({ collection: "docs", layout: "cards" });
 });
+
+
+it.each([["true", true], ["false", false]] as const)("round-trips a %s boolean filter as a boolean and its editable text", (raw, value) => {
+  const { view, latest, sync } = renderRecentEntries({ where: { featured: true } });
+  act(() => view.result.current.setFilterValue({ raw, kind: "boolean" }));
+  expect(latest()).toEqual({ where: { featured: value } });
+  sync();
+  expect(view.result.current.filterField).toBe("featured");
+  expect(view.result.current.filterValue).toBe(raw);
+});
+
+it("keeps a newly selected filter field visible before a nonempty value exists", () => {
+  const { view, latest, sync } = renderRecentEntries({ collection: "docs" });
+  act(() => view.result.current.setFilterField({ name: "featured" }));
+  expect(latest()).toEqual({ collection: "docs" });
+  sync();
+  expect(view.result.current.filterField).toBe("featured");
+  act(() => view.result.current.setFilterValue({ raw: "false", kind: "boolean" }));
+  expect(latest()).toEqual({ collection: "docs", where: { featured: false } });
+});

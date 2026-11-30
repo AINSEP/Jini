@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { parseAgentPluginManifest } from '../../manifest.js';
 import { readAgentPluginMetadata, readAgentPluginPortableExtension, readAgentPluginCompatibilityWarnings } from '../../manifest.js';
-import { resolveAgentPluginLifecycleNamespace } from '../../../core/identity-namespace.js';
+import { hasLegacyAgentPluginServerMetadata, resolveAgentPluginLifecycleNamespace } from '../../../core/identity-namespace.js';
 import { validatePluginManifest } from '../../../manifest.js';
 
 const base = { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'stock' };
@@ -99,4 +99,18 @@ test('a malformed legacy extension cannot usurp an explicitly chosen lifecycle s
   expect(resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: 'custom' }, options)).toBe('custom');
   expect(resolveAgentPluginLifecycleNamespace({ value, extensionNamespace: 'custom' })).toBe('custom');
   expect(readAgentPluginPortableExtension({ value }, { ...options, identityNamespace: 'former-host' })).toBeUndefined();
+});
+
+
+test("lifecycle namespace selection retains a custom host for absent or malformed extensions", () => {
+  expect(resolveAgentPluginLifecycleNamespace({ value: null, extensionNamespace: "custom" })).toBe("custom");
+  expect(resolveAgentPluginLifecycleNamespace({ value: { extensions: [] }, extensionNamespace: "custom" })).toBe("custom");
+  expect(resolveAgentPluginLifecycleNamespace({ value: { extensions: { jini: {} } }, extensionNamespace: "custom" })).toBe("jini");
+});
+
+test("recognizes legacy MCP declarations on either source without treating unrelated keys as aliases", () => {
+  const legacyMcpAliases = { names: { tokenAuth: "formerToken" }, warning: "Legacy" };
+  expect(hasLegacyAgentPluginServerMetadata({ value: { undefined: "not an alias" }, server: {} }, { legacyMcpAliases })).toBe(false);
+  expect(hasLegacyAgentPluginServerMetadata({ value: { formerToken: {} }, server: {} }, { legacyMcpAliases })).toBe(true);
+  expect(hasLegacyAgentPluginServerMetadata({ value: {}, server: { formerToken: {} } }, { legacyMcpAliases })).toBe(true);
 });

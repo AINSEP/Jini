@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { planAgentPluginMcpFederation, provisionAgentPluginMcpServers } from '../federate-mcp.js';
+import { findAgentPluginMcpServerDefaults, planAgentPluginMcpFederation, provisionAgentPluginMcpServers } from '../federate-mcp.js';
 import { endpoint, memoryMcp, row, sealed } from './mcp-fixture.js';
 
 const oauth = { type: 'streamable-http', authMode: 'oauth', url: endpoint } as const;
@@ -49,4 +49,62 @@ it('reprovisions only an untouched stale row, and adopts legacy rows without rep
     command: '', url: endpoint, args: '', allowedToolNames: '', writeAllowedToolNames: '', oauth: { grant: 'authorization_code' }, principalId: 'owner', provisionedByPluginId: 'sync',
   }]]);
   expect(mcp.notifyRosterChanged.mock.calls).toEqual([[{}, {}]]);
+});
+
+
+it("finds defaults only for a normalized id at the exact declared endpoint", () => {
+  const defaults = { allow: ["read"], write: [] };
+  const servers = { local: { type: "stdio" as const, command: "fixture" }, main: { ...oauth, defaultTools: defaults } };
+  expect(findAgentPluginMcpServerDefaults({ servers, row: { serverId: "main", url: endpoint } })).toEqual({ allow: ["read"], write: [] });
+  expect(findAgentPluginMcpServerDefaults({ servers, row: { serverId: "main", url: endpoint + "/different" } })).toBeNull();
+  expect(findAgentPluginMcpServerDefaults({ servers: { main: oauth }, row: { serverId: "main", url: endpoint } })).toBeNull();
+  expect(findAgentPluginMcpServerDefaults({ servers, row: { serverId: "absent", url: endpoint } })).toBeNull();
+});
+
+it.each([
+  { label: "transport", existing: row({ provisionedByPluginId: "other", transport: "stdio" }) },
+  { label: "authentication", existing: row({ provisionedByPluginId: "other", authMode: "none" }) },
+  { label: "missing endpoint", existing: row({ provisionedByPluginId: "other", url: null }) },
+])("does not adopt another plugin's $label collision", async ({ existing }) => {
+  const { mcp, rows } = memoryMcp(existing);
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: "studio", pluginId: "sync", principalId: "owner", servers: { main: oauth }, messages, classifyTrust });
+  expect(result.failed).toEqual([{ serverKey: "main", reason: `connection id 'main' is owned by plugin 'other' at a different endpoint (url='${existing.url ?? ""}', transport='${existing.transport}', authMode='${existing.authMode}') — refusing to rebind it to plugin 'sync' (declared url='https://api.example.test/mcp', transport='streamable_http', authMode='oauth')` }]);
+  expect(rows.get("main")).toBe(existing);
+  expect(mcp.repo.updateIfVersion).not.toHaveBeenCalled();
+  expect(mcp.saveServer).not.toHaveBeenCalled();
+});
+
+it("reports a lost adoption when the owner changes between its discovery and conditional write", async () => {
+  const existing = row({ provisionedByPluginId: null });
+  const { mcp, rows } = memoryMcp(existing);
+  mcp.repo.findByServerId.mockResolvedValueOnce(existing).mockImplementationOnce(async () => {
+    const changed = { ...existing, provisionedByPluginId: "new-owner", version: 4 };
+    rows.set("main", changed);
+    return changed;
+  });
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: "studio", pluginId: "sync", principalId: "owner", servers: { main: oauth }, messages, classifyTrust });
+  expect(result.failed).toEqual([{ serverKey: "main", reason: "connection id 'main' changed owner or was removed while plugin 'sync' was adopting it — nothing was changed" }]);
+  expect(rows.get("main")?.provisionedByPluginId).toBe("new-owner");
+  expect(mcp.repo.updateIfVersion).not.toHaveBeenCalled();
+});
+
+
+it("provisions an unauthenticated remote without OAuth fields and notifies the live roster", async () => {
+  const { mcp, rows } = memoryMcp();
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: "studio", pluginId: "sync", principalId: "owner",
+    servers: { main: { type: "streamable-http", url: endpoint } }, messages, classifyTrust });
+  expect(result).toEqual({ provisioned: ["main"], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
+  expect(mcp.saveServer.mock.calls).toEqual([[{ workspaceId: "studio", serverId: "main", label: "sync · main", transport: "streamable_http", authMode: "none", enabled: false,
+    command: "", url: endpoint, args: "", allowedToolNames: "", writeAllowedToolNames: "", principalId: "owner", provisionedByPluginId: "sync" }]]);
+  expect(rows.get("main")).toMatchObject({ authMode: "none", sealedOAuth: null });
+  expect(mcp.notifyRosterChanged).toHaveBeenCalledExactlyOnceWith({}, {});
+});
+
+it.each([false, true])("replaces unused mismatched authentication instead of preserving an unsigned stale row (token support %s)", async tokenSupport => {
+  const { mcp, rows } = memoryMcp(row({ authMode: "none", sealedOAuth: null, oauthStatus: "disconnected" }));
+  const config = { ...oauth, ...(tokenSupport ? { tokenAuth: { helpUrl: "https://api.example.test/help", probeUrl: "https://api.example.test/me" } } : {}) };
+  const result = await provisionAgentPluginMcpServers({ deps: mcp, workspaceId: "studio", pluginId: "sync", principalId: "owner", servers: { main: config }, messages, classifyTrust });
+  expect(result).toEqual({ provisioned: ["main"], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] });
+  expect(rows.get("main")).toMatchObject({ authMode: "oauth", oauthGrant: "authorization_code", sealedOAuth: null });
+  expect(mcp.repo.deleteByServerId).toHaveBeenCalledExactlyOnceWith({ workspaceId: "studio", serverId: "main" });
 });

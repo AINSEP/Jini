@@ -70,3 +70,34 @@ it("keeps the attachment error and recommends reloading after an unsuccessful re
     cause,
   });
 });
+
+
+it("explains a non-Error transport rejection while preserving its cause", async () => {
+  const request: typeof fetch = async () => { throw "connection lost"; };
+  await expect(activateAssistantDaemon({}, { request })).rejects.toMatchObject({
+    message: "The assistant could not reach its page service. Retry your message; if it keeps failing, restart the site. Details: POST /api/frontend-sessions/activate; No response from the page service.",
+    cause: "connection lost",
+  });
+});
+
+it("preserves caller cancellation when activation rejects", async () => {
+  const controller = new AbortController();
+  const reason = new DOMException("Owner canceled", "AbortError");
+  const request: typeof fetch = async () => { controller.abort(reason); throw new TypeError("fetch aborted"); };
+  await expect(activateAssistantDaemon({ signal: controller.signal }, { request })).rejects.toBe(reason);
+});
+
+it("preserves caller cancellation during page attachment and never reads a stale token", async () => {
+  const controller = new AbortController();
+  const reason = new DOMException("Navigation canceled attachment", "AbortError");
+  const bindToken = vi.fn(() => "stale");
+  const b: PageBindingBridge = {
+    rebind: async ({ signal }) => {
+      expect(signal?.aborted).toBe(false);
+      controller.abort(reason);
+      throw new Error("bridge aborted");
+    }, bindToken,
+  };
+  await expect(prepareAssistantPageBinding({ bridge: b, signal: controller.signal }, { activate: async () => {} })).rejects.toBe(reason);
+  expect(bindToken).not.toHaveBeenCalled();
+});

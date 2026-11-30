@@ -353,3 +353,53 @@ test("staged input refused before binary lookup or conversion does not take the 
   assert.deepEqual(consume.mock.calls, []);
   assert.deepEqual(counts, { acquired: 0, released: 0 });
 });
+
+
+test("staged conversion without a signal forwards empty signal options and consumes the sealed output", async () => {
+  const root = "/staged-host-owned";
+  const input = { path: root + "/input.mov", root, byteLength: 32, sha256: "input", contentType: "video/quicktime",
+    openChunks: () => { throw new Error("must not read staged input"); } };
+  const output = { ...input, path: root + "/output.mp4", contentType: "video/mp4", sha256: "output" };
+  const { lock, counts } = countingLock();
+  const runProcess = vi.fn<VideoProcessRunner>(async () => new Uint8Array());
+  const sealStagedFile = vi.fn<Parameters<typeof createFfmpegMediaTranscoder>[0]["sealStagedFile"]>(async () => output);
+  const consume = vi.fn(async (sealed: typeof output) => sealed.sha256);
+  const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess, sealStagedFile }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, target: request.target, consume }), { ok: true, value: "output" });
+  assert.deepEqual(sealStagedFile.mock.calls, [[{ root, path: root + "/output.mp4", maxBytes: 1024 }, {}]]);
+  assert.deepEqual(runProcess.mock.calls, [[{ command: BINARIES.nice, args: ["-n", "19", BINARIES.ffmpeg,
+    ...buildVideoTranscodeArgs({ input: input.path, output: output.path, maxOutputBytes: 1024 })] },
+    { timeoutMs: 1_800_000, maxOutputBytes: 65_536 }]]);
+  assert.deepEqual(consume.mock.calls, [[output]]);
+  assert.deepEqual(counts, { acquired: 1, released: 1 });
+});
+
+test.each([
+  ["size refusal", { reason: "too-large" }, "too-large"],
+  ["unknown process failure", "decoder failed", "invalid"],
+  ["timeout", { reason: "timeout" }, "timeout"],
+] as const)("staged conversion maps %s and releases the lock without consuming", async (_label, fault, reason) => {
+  const input = { path: "/staged/input", root: "/staged", byteLength: 32, sha256: "input", contentType: "video/quicktime",
+    openChunks: () => { throw new Error("must not read staged input"); } };
+  const { lock, counts } = countingLock();
+  const consume = vi.fn(async () => "published");
+  const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess: async () => { throw fault; } }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, target: request.target, consume }), { ok: false, reason, message: MESSAGES[reason] });
+  assert.deepEqual(consume.mock.calls, []);
+  assert.deepEqual(counts, { acquired: 1, released: 1 });
+});
+
+
+test.each(["unavailable", "busy"] as const)("staged conversion returns %s without running or consuming", async reason => {
+  const input = { path: "/staged/input", root: "/staged", byteLength: 32, sha256: "input", contentType: "video/quicktime",
+    openChunks: () => { throw new Error("must not read staged input"); } };
+  const consume = vi.fn(async () => "published");
+  const runProcess = vi.fn(noRun);
+  const acquire = vi.fn(() => undefined);
+  const transcoder = createFfmpegMediaTranscoder(deps({ runProcess, lock: { tryAcquire: acquire },
+    findBinaries: async () => reason === "unavailable" ? undefined : BINARIES }));
+  assert.deepEqual(await transcoder.transcodeStaged({ input, target: request.target, consume }), { ok: false, reason, message: MESSAGES[reason] });
+  assert.equal(acquire.mock.calls.length, reason === "unavailable" ? 0 : 1);
+  assert.deepEqual(runProcess.mock.calls, []);
+  assert.deepEqual(consume.mock.calls, []);
+});
