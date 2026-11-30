@@ -1,5 +1,6 @@
+import type { Selectable } from 'kysely';
 import type { ConversationSummary } from '../conversation-store.js';
-import type { ConversationDatabase, Pad } from './sqlite-types.js';
+import type { ConversationDatabase, Pad, SqliteConversationDatabase } from './sqlite-types.js';
 import { SQLITE_CONVERSATION_LEDGER_TABLE, SQLITE_CONVERSATION_MIGRATIONS } from './migrations/index.js';
 
 /** Opening borrows an already-migrated database; it never performs schema setup or repairs history. */
@@ -30,7 +31,9 @@ export async function listConversations({ db }: { db: ConversationDatabase }, _o
     updatedAt: row.updated_at, messageCount: Number(row.message_count) }));
 }
 
-export async function requireConversation({ db, id }: { db: ConversationDatabase; id: string }, _optional: Pad = {}) {
+export async function requireConversation(
+  { db, id }: { db: ConversationDatabase; id: string }, _optional: Pad = {},
+): Promise<Selectable<SqliteConversationDatabase['jini_daemon_conversations']>> {
   const row = await db.selectFrom('jini_daemon_conversations').selectAll().where('id', '=', id).executeTakeFirst();
   // The requested identifier is host-controlled and may contain private text. Do not echo it.
   if (row === undefined) throw new Error('Conversation does not exist.');

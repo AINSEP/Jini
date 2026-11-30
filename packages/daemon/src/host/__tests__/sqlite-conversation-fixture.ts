@@ -1,11 +1,11 @@
 import Database from 'better-sqlite3';
 import { afterEach } from 'vitest';
-import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
+import { sqliteKernel, type SqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import { runMigrations } from '@jini-ai/db/migrate';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import {
   createSqliteConversationStore, SQLITE_CONVERSATION_MIGRATIONS, SQLITE_CONVERSATION_LEDGER_TABLE,
-  type SqliteConversationDatabase,
+  type SqliteConversationDatabase, type SqliteConversationStore,
 } from '../store/sqlite.js';
 
 export interface Message {
@@ -15,18 +15,31 @@ export interface Message {
   extension?: { nested: readonly unknown[] };
 }
 
+export interface ConversationConnection<DB extends SqliteConversationDatabase = SqliteConversationDatabase> {
+  db: Database.Database;
+  kernel: SqliteKernel<DB>;
+}
+
+export interface ConversationFixture extends ConversationConnection {
+  store: SqliteConversationStore<Message>;
+  now: () => number;
+  newId: () => string;
+}
+
 const connections: Database.Database[] = [];
 afterEach(() => {
   for (const db of connections.splice(0)) if (db.open) db.close();
 });
 
-export function connection<DB extends SqliteConversationDatabase = SqliteConversationDatabase>(_required: Record<string, never>) {
+export function connection<DB extends SqliteConversationDatabase = SqliteConversationDatabase>(
+  _required: Record<string, never>,
+): ConversationConnection<DB> {
   const db = new Database(':memory:');
   connections.push(db);
   return { db, kernel: sqliteKernel<DB>({ source: db }) };
 }
 
-export async function fixture(_required: Record<string, never>) {
+export async function fixture(_required: Record<string, never>): Promise<ConversationFixture> {
   const { db, kernel } = connection({});
   let timestamp = 100;
   let ids = 0;

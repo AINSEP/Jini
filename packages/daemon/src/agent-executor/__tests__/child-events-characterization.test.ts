@@ -49,7 +49,9 @@ it.each(malformedCases)('contains malformed $streamFormat stdout with $buffering
   });
   const streams = { ...agentRuntimeFixture().streams, claude: parser, qoder: parser, jsonEvents: parser };
   const stdoutPolicy = buffering === 'live' ? undefined : { buffering, sanitize: ({ fullText }: { fullText: string }) => fullText };
-  const rig = await fixture({ streams, streamFormat, def: createDef({ streamFormat, stdoutPolicy }) });
+  const rig = await fixture({ streams, streamFormat, def: createDef({
+    streamFormat, ...(stdoutPolicy === undefined ? {} : { stdoutPolicy }),
+  }) });
   wireChildLifecycle(rig.ctx);
   expect(() => rig.child.stdout.emit('data', 'bad\n')).not.toThrow();
   if (buffering !== 'until-close') rig.child.stdout.emit('data', 'kept\n');

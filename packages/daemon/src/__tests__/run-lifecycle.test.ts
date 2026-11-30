@@ -18,7 +18,7 @@ describe('RunLifecycle — start', () => {
     expect(next.run.id.length).toBeGreaterThan(0);
     const replay = await lifecycle.start({ contextRef: 'empty-id' }, { idempotencyKey: 'empty-replay' });
     expect(replay).toEqual({ run: next.run, started: false });
-    expect((await eventLog.listRunIds({})).sort()).toEqual(['', next.run.id].sort());
+    expect([...await eventLog.listRunIds({})].sort()).toEqual(['', next.run.id].sort());
   });
 
   it('starts a run in the running state and emits a single start event first', async () => {

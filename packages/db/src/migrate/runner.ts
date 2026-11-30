@@ -199,8 +199,8 @@ async function applyBatch({ kernel, ledger, steps, options, context, report }: {
 }
 
 /** Object-input facade over the existing runner; all extensions remain opt-in. */
-export function migrate(
-  required: { kernel: KyselyKernel<unknown>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; ledgerTable: string },
+export function migrate<DB>(
+  required: { kernel: KyselyKernel<DB>; steps: readonly MigrationStep<KyselyKernel<unknown>>[]; ledgerTable: string },
   optional: Omit<MigrationOptions, "ledgerTable"> = {}
 ): Promise<MigrationReport> {
   return runMigrations(required.kernel, required.steps, { ...optional, ledgerTable: required.ledgerTable });
@@ -214,11 +214,14 @@ export function migrate(
  * @throws UnknownAppliedMigrationError / MigrationChecksumError before applying anything; whatever a
  *   step throws (its transaction is rolled back, later steps are not attempted).
  */
-export async function runMigrations(
-  kernel: KyselyKernel<unknown>,
+export async function runMigrations<DB>(
+  typedKernel: KyselyKernel<DB>,
   steps: readonly MigrationStep<KyselyKernel<unknown>>[],
   options: MigrationOptions
 ): Promise<MigrationReport> {
+  // Histories use schema-independent steps; erase only the table view and retain kernel identity
+  // so transaction ownership and the runner's private ledger view keep using the same connection.
+  const kernel = typedKernel as unknown as KyselyKernel<unknown>;
   assertValidSteps({ steps });
   kernel.require("interactiveTransactions");
   validateExtensions({ options, steps });
