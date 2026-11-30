@@ -25,12 +25,13 @@ it('a tagged result for a different route never seeds the current controller or 
   const controller = createFormEditorController({ catalog: fakeFormsCatalog() });
   controller.seed({ form: definition });
   const refetch = vi.fn();
+  const initialProps: { data: TaggedFormRead | undefined } = { data: undefined };
   const { result, rerender } = renderHook(({ data }: { data: TaggedFormRead | undefined }) => {
     const generation = useFormEditorGeneration({ formId: 'f1' });
     const refresh = useFormEditorRefresh({ stateController: controller, formId: 'f1', isNew: false,
       list: { data, isFetching: false, refetch }, generation });
     return { generation, refresh };
-  }, { initialProps: { data: undefined } });
+  }, { initialProps });
   const read = { ...result.current.generation.readTag(), formId: 'other' };
   rerender({ data: { read, data: { ...definition, id: 'other', name: 'Wrong route' } } });
   expect(controller.getSnapshot().form).toEqual(definition);

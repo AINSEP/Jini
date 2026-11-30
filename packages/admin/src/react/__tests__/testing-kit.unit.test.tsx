@@ -272,8 +272,9 @@ it("the wired clipboard fake marks a successful copy without touching the browse
 
 it("a fake tabbed dialog with no tabs starts unselected and retains an explicit selection", () => {
   const { hooks } = fakeAdminKit();
-  const { result, rerender } = renderHook(({ tabs }: { tabs: { id: string; label: string; panel: string }[] }) => hooks.useTabbedDialog({ tabs }),
-    { initialProps: { tabs: [] } });
+  const initialProps: Parameters<AdminKitHooks['useTabbedDialog']>[0] = { tabs: [] };
+  const { result, rerender } = renderHook((props: typeof initialProps) => hooks.useTabbedDialog(props),
+    { initialProps });
   expect(result.current.activeTabId).toBeNull();
   rerender({ tabs: [{ id: "language", label: "Language", panel: "Locale settings" }] });
   act(() => result.current.setActiveTabId("language"));

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test, vi } from "vitest";
 import { createStagedFileAdapter } from "@jini-ai/platform/fs";
+import type { StagedMediaFile } from "@jini-ai/core/contracts/site/cms-media";
 import { sniffContentType as sniffRealContentType, VIDEO_CONVERSION_MESSAGES, VIDEO_TRANSCODE_MAX_INPUT_BYTES } from "@jini-ai/cms/media";
 import { createVideoExtractionLock, findVideoBinaries, runLowPriorityVideoProcess } from "@jini-ai/cms/media/node";
 import { buildVideoTranscodeArgs, createFfmpegMediaTranscoder, type VideoBinaryFinder, type VideoProcessRunner } from "../adapter.js";
@@ -363,7 +364,7 @@ test("staged conversion without a signal forwards empty signal options and consu
   const { lock, counts } = countingLock();
   const runProcess = vi.fn<VideoProcessRunner>(async () => new Uint8Array());
   const sealStagedFile = vi.fn<Parameters<typeof createFfmpegMediaTranscoder>[0]["sealStagedFile"]>(async () => output);
-  const consume = vi.fn(async (sealed: typeof output) => sealed.sha256);
+  const consume = vi.fn<(sealed: StagedMediaFile) => Promise<string>>(async sealed => sealed.sha256);
   const transcoder = createFfmpegMediaTranscoder(deps({ lock, runProcess, sealStagedFile }));
   assert.deepEqual(await transcoder.transcodeStaged({ input, target: request.target, consume }), { ok: true, value: "output" });
   assert.deepEqual(sealStagedFile.mock.calls, [[{ root, path: root + "/output.mp4", maxBytes: 1024 }, {}]]);

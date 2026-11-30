@@ -72,9 +72,9 @@ const NATIVE_RUN: Partial<DurableRun> = { sessionConfirmed: true, sessionId: "se
 const recoveryMode = (launch: Parameters<RecoveryPorts["launch"]>[0]) => JSON.parse(launch.request.contextRef).recoveryMode;
 
 it('reattaches a live legacy message with no saved events without inventing an attempt base', async () => {
-  const h = harness({ probe: 'live', run: { message: { id: 'answer', role: 'assistant', runId: 'old', runStatus: 'running', content: 'Saved' } } });
   const attached: DurableRun[] = [];
-  h.ports.attach = run => { attached.push(run); };
+  const h = harness({ probe: 'live', run: { message: { id: 'answer', role: 'assistant', runId: 'old', runStatus: 'running', content: 'Saved' } },
+    ports: { attach: run => { attached.push(run); } } });
   expect(await h.recover('browser')).toBe('reattached');
   expect(attached.map(run => ({ runId: run.runId, attemptBase: run.attemptBase, content: run.message.content })))
     .toEqual([{ runId: 'old', attemptBase: [], content: 'Saved' }]);

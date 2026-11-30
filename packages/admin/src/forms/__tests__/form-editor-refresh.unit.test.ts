@@ -70,8 +70,8 @@ describe('form definition refresh contracts', () => {
   });
 
   it('only the typed version-conflict code classifies a save as stale', () => {
-    expect(isVersionConflict({ error: new AdminApiError({ message: 'Changed elsewhere', status: 409, code: 'VERSION_CONFLICT' }) })).toBe(true);
-    expect(isVersionConflict({ error: new AdminApiError({ message: 'VERSION_CONFLICT', status: 409, code: 'FORBIDDEN' }) })).toBe(false);
+    expect(isVersionConflict({ error: new AdminApiError({ message: 'Changed elsewhere', status: 409 }, { code: 'VERSION_CONFLICT' }) })).toBe(true);
+    expect(isVersionConflict({ error: new AdminApiError({ message: 'VERSION_CONFLICT', status: 409 }, { code: 'FORBIDDEN' }) })).toBe(false);
     expect(isVersionConflict({ error: { code: 'VERSION_CONFLICT', message: 'Changed elsewhere' } })).toBe(false);
   });
 });
