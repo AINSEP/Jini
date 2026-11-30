@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Add reusable webhook delivery and external MCP connection services with shared keyring and page-capture contracts.
+- Keep settled webhook deliveries closed during lease reclaim and close own-site servers when their origins are invalid.
+
 ## 0.7.2
 
 ### Patch Changes

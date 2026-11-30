@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Publish stable versioned provider paths and catalog metadata with matching core and protocol peer ranges.
+- Expose typed OpenTelemetry factory ports and accept injected commerce helpers in the Stripe provider.
+
 ## 0.7.2
 
 ## 0.7.1

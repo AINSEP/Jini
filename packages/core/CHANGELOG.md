@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add shared error reporting, request/reply contracts, settings readers, agent handles, and tool metadata.
+- Add workspace-scoped blob collection and media codec contracts, and preserve trusted actors through mutation and revert authorization.
+
 ## 0.7.2
 
 ## 0.7.1

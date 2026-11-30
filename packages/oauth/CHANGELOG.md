@@ -1,5 +1,12 @@
 # @jini-ai/oauth
 
+## 0.7.4
+
+### Changes
+
+- Add a sealer-backed state codec that accepts only canonical base64url and a popup callback-page renderer.
+- Use shared OAuth URL redaction and named argument objects for refresh helpers.
+
 ## 0.7.2
 
 ### Patch Changes

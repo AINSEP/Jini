@@ -1,5 +1,12 @@
 # @jini-ai/plugins
 
+## 0.7.4
+
+### Changes
+
+- Add reusable plugin runtime tool catalogs, capability cards, access lowering, confirmation, and uninstall services.
+- Prevent cancelled install calls from publishing plugins and handle boot-readiness rejection before polling.
+
 ## 0.7.2
 
 ### Patch Changes

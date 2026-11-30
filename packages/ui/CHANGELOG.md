@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add host-injected desktop hooks, provider-specific media ports, and command-palette focus restoration.
+- Preserve omitted media providers and use consistent prefixed tab-bar and row-menu classes.
+
 ## 0.7.2
 
 ### Patch Changes

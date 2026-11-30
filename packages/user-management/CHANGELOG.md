@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Expand reusable identity, mail, newsletter, subscription, and consent services with host ports and named options.
+- Compare saved versions for subscription and consent updates, honor cancellation after password hashing, and retain all newsletter send identifiers.
+
 ## 0.7.2
 
 ### Patch Changes

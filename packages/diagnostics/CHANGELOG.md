@@ -1,5 +1,12 @@
 # @jini-ai/diagnostics
 
+## 0.7.4
+
+### Changes
+
+- Add page capture, live-URL inspection, DNS, server-log tools, and bounded redacted output retention.
+- Skip undecodable tool-gap rows without consuming the result limit.
+
 ## 0.7.2
 
 ### Patch Changes

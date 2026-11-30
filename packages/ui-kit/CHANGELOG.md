@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Allow hosts to inject hooks into controls, dialogs, and providers.
+- Use shared agent-handle attributes and expand native-control and secret-input contract checks.
+
 ## 0.7.2
 
 ## 0.7.1

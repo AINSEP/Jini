@@ -1,5 +1,12 @@
 # @jini-ai/memory
 
+## 0.7.4
+
+### Changes
+
+- Refactor note-store and extraction-log helpers into smaller operations with named argument objects.
+- Update shared text-helper calls and normalize optional argument objects across memory utilities.
+
 ## 0.7.2
 
 ## 0.7.1

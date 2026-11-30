@@ -1,5 +1,12 @@
 # @jini-ai/artifacts
 
+## 0.7.4
+
+### Changes
+
+- Split parser state machines and adopt named argument objects for exported helpers.
+- Refresh durable-store guidance to point to the chat package's SQLite store.
+
 ## 0.7.2
 
 ### Patch Changes

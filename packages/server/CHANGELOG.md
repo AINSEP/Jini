@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Expose route mounting and host-aware HTTP extensions, recording mounted routes in the registration inventory.
+- Preserve Express route behavior, accept injected operating-system ports, and use shared error reporting and redacted logging.
+
 ## 0.7.2
 
 ### Patch Changes

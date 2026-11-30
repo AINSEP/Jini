@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Move vendor configuration and staging behind runtime strategy ports, including Claude, Codex, and OpenCode adapters.
+- Refuse inline Codex MCP configuration that breaks isolation and fit prompt variants at the actual command-line boundary.
+
 ## 0.7.2
 
 ### Patch Changes

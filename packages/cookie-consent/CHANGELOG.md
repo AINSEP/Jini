@@ -1,5 +1,12 @@
 # @jini-ai/cookie-consent
 
+## 0.7.4
+
+### Changes
+
+- Add site consent settings, revisions, validation, readiness checks, regional policies, and privacy-page templates.
+- Move consent tools and analytics forwarding behind injected host names and reporters.
+
 ## 0.7.2
 
 ## 0.7.1

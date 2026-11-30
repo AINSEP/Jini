@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Make workbench hooks injectable and adopt named argument objects in parsing and edit-history helpers.
+- Split oversized helpers and cover repeated region mentions in parser checks.
+
 ## 0.7.2
 
 ### Patch Changes

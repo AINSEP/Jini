@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add plugin preflight routes, prompt fitting, assistant host bindings, and reporter-based tool failures.
+- Use redacted logs, widen read-only tool discovery past unregistered hits, and avoid duplicate bridge tool-gap reports.
+
 ## 0.7.2
 
 ### Patch Changes

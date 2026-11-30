@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Consolidate agent-handle, MCP-UI, and A2UI vocabulary under shared protocol and core contracts.
+- Add the unknown-tool error contract and update schema integration for Zod 4 through its compatibility entry.
+
 ## 0.7.2
 
 ## 0.7.1

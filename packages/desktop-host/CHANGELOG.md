@@ -1,5 +1,12 @@
 # @jini-ai/desktop-host
 
+## 0.7.4
+
+### Changes
+
+- Add reusable window, session-bootstrap, preload, preference, updater, speech, and toolchain services with injected host policies.
+- Route caught failures through host reporters and prevent fallback log serialization from throwing again.
+
 ## 0.7.2
 
 ### Patch Changes

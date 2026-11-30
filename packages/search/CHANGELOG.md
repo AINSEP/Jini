@@ -1,5 +1,12 @@
 # @jini-ai/search
 
+## 0.7.4
+
+### Changes
+
+- Add a CMS search document source, access port, and provider setting with host-supplied access and liveness rules.
+- Prevent running tasks from starving completed work during bounded reconciliation and reject stale bookkeeping writes.
+
 ## 0.7.2
 
 ### Patch Changes

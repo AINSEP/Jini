@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Register the ffmpeg transcode plugin and coordinate layout migration, upgrades, seeding, and restore under one workspace lock.
+- Treat failed token probes as unavailable and handle malformed GitHub responses and memory lookups safely.
+
 ## 0.7.2
 
 ## 0.7.1

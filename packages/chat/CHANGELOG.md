@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add reusable assistant sessions, durable run bindings, AG-UI resume support, and host-supplied browser ports.
+- Keep the current answer controller when an older answer settles, simplify pin controls, and declare Zod as a required runtime dependency.
+
 ## 0.7.2
 
 ### Patch Changes

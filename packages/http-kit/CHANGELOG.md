@@ -1,5 +1,12 @@
 # @jini-ai/http-kit
 
+## 0.7.4
+
+### Changes
+
+- Add request-context, reply, raw-route, and error-reporter support for reusable JSON route specifications.
+- Merge Vary headers across middleware and route responses and omit bodies for 204, 205, and 304 responses.
+
 ## 0.7.2
 
 ### Patch Changes

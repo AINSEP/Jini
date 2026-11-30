@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Add processed-event guards and outbox trace-parent propagation with host-supplied delivery policy.
+- Record listed failure codes and report each failed delivery once; use the database package in place of retired database shims.
+
 ## 0.7.2
 
 ### Patch Changes

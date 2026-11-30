@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add an exclusive idle turn for single-connection kernels, typed mutation actors, and reusable database operation exports.
+- Keep the original feature-connection error while closing both kernel logs, and refuse restore confirmation without a token.
+
 ## 0.7.2
 
 ### Patch Changes
