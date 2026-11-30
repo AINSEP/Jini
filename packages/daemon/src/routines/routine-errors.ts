@@ -30,3 +30,11 @@ export class ScheduledRunPersistenceError extends Error {
 export class RoutineActiveError extends Error {
   constructor() { super('Routine already has an active run'); this.name = 'RoutineActiveError'; }
 }
+
+/** A hold is retryable admission, not a failed run or a consumed scheduled slot. */
+export class RoutinePausedError extends Error {
+  constructor(_required: Record<string, never>, _optional = {}) {
+    super('Agent-created routine is paused');
+    this.name = 'RoutinePausedError';
+  }
+}

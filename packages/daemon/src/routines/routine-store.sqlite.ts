@@ -6,14 +6,17 @@ import type { RoutineStore, RoutineCreateInput, RoutineUpdateInput } from './rou
 import { summarizeLastRun } from './routine-store.js';
 import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun } from './types.js';
 import { nextRunAtForSchedule } from './schedule.js';
-import { JINI_ROUTINES_LEDGER_TABLE, pinnedChecksum } from './migrations/index.js';
+import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
 export { SQLITE_ROUTINES_SCHEMA } from './migrations/0001_jini_routines_v1.js';
+export { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from './migrations/0002_jini_routine_creator_kind.js';
 export { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS, migrateJiniRoutines, pinnedChecksum } from './migrations/index.js';
 
-function assertMigrationHistory(db: SqliteDb, schemaSetup: string): void {
-  const history = db.prepare<[], { id: string; checksum: string }>(`SELECT id, checksum FROM ${JINI_ROUTINES_LEDGER_TABLE}`).all();
-  if (schemaSetup !== 'host' || history.length !== 1 || history[0]?.id !== '0001_jini_routines_v1'
-    || history[0].checksum !== pinnedChecksum({ id: '0001_jini_routines_v1' }, {})) throw new Error('Routine migration history mismatch');
+function assertMigrationHistory({ db, schemaSetup }: { db: SqliteDb; schemaSetup: string }, _optional = {}): void {
+  const history = db.prepare<[], { id: string; checksum: string }>(`SELECT id, checksum FROM ${JINI_ROUTINES_LEDGER_TABLE} ORDER BY id`).all();
+  if (schemaSetup !== 'host' || history.length !== JINI_ROUTINES_MIGRATIONS.length || history.some((row, index) =>
+    row.id !== JINI_ROUTINES_MIGRATIONS[index]?.id || row.checksum !== JINI_ROUTINES_MIGRATIONS[index]?.checksum)) {
+    throw new Error('Routine migration history mismatch');
+  }
 }
 
 function assertRevision(row: DurableRoutine, expectedRevision: number | undefined): void {
@@ -55,7 +58,7 @@ function encodeRunsCursor(last: DurableRoutineRun): string {
 function prepareRoutineReaders({ db, scope }: { db: SqliteDb; scope: string }) {
   const rows = db.prepare<[string], Omit<DurableRoutine, 'schedule' | 'target' | 'context' | 'enabled'> &
     { schedule: string; target: string; context: string; enabled: number }>(`SELECT id,name,prompt,schedule,target,
-      skill_id AS skillId,agent_id AS agentId,model,context,creator_id AS creatorId,enabled,next_run_at AS nextRunAt,
+      skill_id AS skillId,agent_id AS agentId,model,context,creator_id AS creatorId,created_by_kind AS createdByKind,enabled,next_run_at AS nextRunAt,
       revision,created_at AS createdAt,updated_at AS updatedAt FROM jini_routines WHERE scope=? AND deleted_at IS NULL ORDER BY created_at,id`);
   const runRows = db.prepare<[string, string], Omit<DurableRoutineRun, 'catchUp'> & { catchUp: number }>(`SELECT id,routine_id AS routineId,
     trigger,status,catch_up AS catchUp,slot_at AS slotAt,holder_id AS holderId,project_id AS projectId,
@@ -140,7 +143,7 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
   update: ReturnType<typeof prepareRoutineUpdate>;
 }): Pick<RoutineStore, 'create' | 'update' | 'setEnabled' | 'delete'> {
   return {
-    async create(required: RoutineCreateInput, { creatorId, ...options } = {}) {
+    async create(required: RoutineCreateInput, { creatorId, createdByKind = 'person', ...options } = {}) {
       if (!creatorId) throw new ClientFacingError({ apiError: { code: 'UNAUTHORIZED', message: 'A trusted creator is required' } });
       return db.transaction(() => {
         if (list().length >= 200) throw new ClientFacingError({ apiError: { code: 'BAD_REQUEST', message: 'Routine limit reached', details: { reason: 'ROUTINES_LIMIT' } } });
@@ -149,10 +152,10 @@ function createRoutineMutationMethods({ db, scope, list, now, newId, update }: {
         const time = now();
         const enabled = input.enabled ?? true;
         const next = enabled ? nextRunAtForSchedule({ schedule: input.schedule }, { now: new Date(time) })?.getTime() ?? null : null;
-        db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,skill_id,agent_id,model,context,creator_id,
-          enabled,next_run_at,revision,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)`).run(
+        db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,skill_id,agent_id,model,context,creator_id,created_by_kind,
+          enabled,next_run_at,revision,created_at,updated_at,deleted_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,NULL)`).run(
           scope, id, input.name, input.prompt, JSON.stringify(input.schedule), JSON.stringify(input.target), input.skillId ?? null,
-          input.agentId ?? null, input.model ?? null, JSON.stringify(input.context ?? {}), creatorId, Number(enabled), next, time, time);
+          input.agentId ?? null, input.model ?? null, JSON.stringify(input.context ?? {}), creatorId, createdByKind, Number(enabled), next, time, time);
         return list().find((r) => r.id === id)!;
       }).immediate();
     },
@@ -270,7 +273,7 @@ export function createSqliteRoutineStore(
   { now = Date.now, newId = randomUUID, holderId, schemaSetup = 'host', historyLimit = 100 }:
   { now?: () => number; newId?: () => string; holderId?: string; schemaSetup?: 'host'; historyLimit?: number } = {},
 ): { store: RoutineStore; persistence: RoutineDurablePersistence } {
-  assertMigrationHistory(db, schemaSetup);
+  assertMigrationHistory({ db, schemaSetup });
   const readers = prepareRoutineReaders({ db, scope });
   const statements = prepareRunStatements({ db, scope, historyLimit });
   const claimDueSlot = prepareDueSlotClaim({ db, scope, list: readers.list, statements });

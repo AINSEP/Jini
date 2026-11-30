@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoutineService } from '../scheduler.js';
 import { RoutineActiveError } from '../routine-errors.js';
-import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunHandler } from '../types.js';
+import type { Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunHandler, RoutineAgentPauseGate } from '../types.js';
 
 const hour = 3_600_000;
 const boot = Date.UTC(2026, 10, 24, 12);
-function fixture() {
+function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } = {}) {
   vi.useFakeTimers();
   vi.setSystemTime(boot);
   const routine: Routine = { id: 'r', name: 'Brief', prompt: 'Brief', schedule: { kind: 'hourly', minute: 0 },
@@ -46,7 +46,7 @@ function fixture() {
   let id = 0;
   const log = vi.fn();
   const onInterrupted = vi.fn(async () => {});
-  const service = new RoutineService({ persistence }, { holderId: 'a', now: Date.now, newId: () => String(++id), log, onInterrupted });
+  const service = new RoutineService({ persistence, ...(agentPauseGate ? { agentPauseGate } : {}) }, { holderId: 'a', now: Date.now, newId: () => String(++id), log, onInterrupted });
   const prepare = vi.fn();
   const start = vi.fn();
   const discardUnstarted = vi.fn();
@@ -343,4 +343,36 @@ it('reports an ordinary run-handler failure without treating it as a persistence
     expect(f.handler).toHaveBeenCalledOnce();
     expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + hour);
   } finally { f.service.stop({}); }
+});
+
+it('keeps a held durable slot across restart and releases it once after approval', async () => {
+  let allowed = false;
+  const gate = { agentWorkAllowed: async () => allowed };
+  const f = fixture({ agentPauseGate: gate });
+  f.routine.createdByKind = 'agent';
+  f.routine.nextRunAt = boot;
+  f.service.start({});
+  await f.service.whenReady({});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(f.runs).toEqual([]);
+  expect(f.routine.nextRunAt).toBe(boot);
+  expect(f.handler).not.toHaveBeenCalled();
+  f.service.stop({});
+  const restarted = new RoutineService({ persistence: f.persistence, agentPauseGate: gate }, {
+    holderId: 'a', now: Date.now, log: f.log, maxArmMs: 1000,
+  });
+  restarted.setRunHandler({ handler: f.handler });
+  restarted.start({}, { reason: 'enable' });
+  try {
+    await restarted.whenReady({});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.routine.nextRunAt).toBe(boot);
+    expect(f.handler).not.toHaveBeenCalled();
+    allowed = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.handler).toHaveBeenCalledOnce();
+    expect(f.runs).toHaveLength(1);
+    expect(f.runs[0]?.slotAt).toBe(boot);
+    expect(f.routine.nextRunAt).toBe(boot + hour);
+  } finally { restarted.stop({}); }
 });

@@ -2,7 +2,7 @@ import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog } from '@jini-ai/core';
 import type { SchedulerPort } from '../scheduler.js';
 import { nextRunAtForSchedule } from './schedule.js';
-import { ScheduledRunPersistenceError } from './routine-errors.js';
+import { RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
 import type { ReconcileReason, Routine, RoutineDurablePersistence, RoutineRun, RoutineRunHandlerStart, RoutineRunTrigger } from './types.js';
 
 export class DurableScheduler {
@@ -160,6 +160,8 @@ export class DurableScheduler {
     const lateness = this.input.now() - routine.nextRunAt;
     if (lateness < 0) return 'future';
     if (lateness <= this.input.graceMs) return 'ordinary';
+    // A durable assistant hold must survive re-enabling; only the host gate may release it.
+    if (routine.createdByKind === 'agent') return 'catch-up';
     if (reason === 'enable' && !this.input.policy.catchUpOnAssistantEnable) return 'skip';
     return 'catch-up';
   }
@@ -212,25 +214,46 @@ export class DurableScheduler {
     try {
       await this.input.fireSlot(routineId, { scheduledSlotAt: slotAt, catchUp, current });
     } catch (err) {
-      if (err instanceof ScheduledRunPersistenceError && current()) {
-        const delayMs = [1000, 2000, 4000, 8000, 16000][retry];
-        if (delayMs !== undefined) {
-          const cancel = this.input.timers.schedule({ delayMs, callback: () => {
-            if (current()) void this.fireSlot(routineId, slotAt, catchUp, retry + 1);
-          } });
-          this.armed.set(routineId, { cancel, slotAt });
-          return;
-        }
-        this.input.log('ROUTINE_SLOT_PERSIST_FAILED', describeErrorForLog({ err }));
-        const cancel = this.input.timers.schedule({ delayMs: this.input.maxArmMs, callback: () => {
-          if (current()) this.rearmFromStore(routineId);
-        } });
-        this.armed.set(routineId, { cancel, slotAt });
+      if (err instanceof RoutinePausedError) {
+        this.retryHeldSlot({ routineId, slotAt, current });
         return;
       }
+      if (this.retryPersistenceFailure({ err, routineId, slotAt, catchUp, retry, current })) return;
       this.input.log('ROUTINE_RUN_FAILED', describeErrorForLog({ err }));
     }
     if (current()) this.rearmFromStore(routineId);
+  }
+
+  private retryPersistenceFailure({ err, routineId, slotAt, catchUp, retry, current }: {
+    err: unknown; routineId: string; slotAt: number; catchUp: boolean; retry: number; current: () => boolean;
+  }, _optional = {}): boolean {
+    if (!(err instanceof ScheduledRunPersistenceError) || !current()) return false;
+    const delayMs = [1000, 2000, 4000, 8000, 16000][retry];
+    if (delayMs !== undefined) {
+      const cancel = this.input.timers.schedule({ delayMs, callback: () => {
+        if (current()) void this.fireSlot(routineId, slotAt, catchUp, retry + 1);
+      } });
+      this.armed.set(routineId, { cancel, slotAt });
+      return true;
+    }
+    this.input.log('ROUTINE_SLOT_PERSIST_FAILED', describeErrorForLog({ err }));
+    const cancel = this.input.timers.schedule({ delayMs: this.input.maxArmMs, callback: () => {
+      if (current()) this.rearmFromStore(routineId);
+    } });
+    this.armed.set(routineId, { cancel, slotAt });
+    return true;
+  }
+
+  /** Keep the original durable slot while held; no run row or cadence advance exists yet. */
+  private retryHeldSlot({ routineId, slotAt, current }: {
+    routineId: string; slotAt: number; current: () => boolean;
+  }, _optional = {}): void {
+    if (!current()) return;
+    const cancel = this.input.timers.schedule({ delayMs: this.input.maxArmMs, callback: () => {
+      // A held routine may be disabled, deleted or rescheduled before approval arrives.
+      if (current()) void this.onTimer(routineId);
+    } });
+    this.armed.set(routineId, { cancel, slotAt });
   }
 
   private rearmFromStore(routineId: string): void {
