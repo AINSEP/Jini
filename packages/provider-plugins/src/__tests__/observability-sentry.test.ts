@@ -12,7 +12,8 @@ import { createOtelObservabilityAdapter as rawOtelAdapter } from '../observabili
 import { createSentryObservabilityAdapter as sentryAdapter, type SentryConfigEnabled } from "../observability-sentry/sentry.js";
 
 /** The host binds diagnostics' helpers and a span scope; these tests bind the real ones the same way. */
-const createOtelObservabilityAdapter = (required: { config: Parameters<typeof rawOtelAdapter>[0]["config"] }, options?: Parameters<typeof rawOtelAdapter>[1]) => rawOtelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, options);
+// Correlation tests need real spans, while the independent metrics exporter belongs to its own suite.
+const createOtelObservabilityAdapter = (required: { config: Parameters<typeof rawOtelAdapter>[0]["config"] }, options: Parameters<typeof rawOtelAdapter>[1] = {}) => rawOtelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, { metricReaders: [], ...options });
 const CONFIG: SentryConfigEnabled = { enabled: true, dsn: "https://public@sentry.invalid/1", tracesSampleRate: 1 };
 const createSentryObservabilityAdapter = (required: { config: SentryConfigEnabled }, options: Parameters<typeof sentryAdapter>[1] = {}) =>
   sentryAdapter({ ...required, context: OBSERVABILITY_CONTEXT }, { exportEnabled: true, ...options });
@@ -171,15 +172,28 @@ test("review #5: a host-owned client is reused and left open by dispose", async 
   assert.equal(closed, 0);
 });
 
-test("review #6: dispose releases the SDK's beforeExit listeners (repeated open/close does not leak)", async () => {
-  const baseline = process.listenerCount("beforeExit");
-  for (let i = 0; i < 5; i += 1) {
-    const { transport } = recordingTransport();
-    const { dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
-    assert.ok(process.listenerCount("beforeExit") > baseline);
-    await dispose();
-  }
-  assert.equal(process.listenerCount("beforeExit"), baseline);
+test("review #6: repeated private clients deliver, close and leave host beforeExit listeners unchanged", async () => {
+  const baseline = process.listeners("beforeExit");
+  const close = vi.spyOn(NodeClient.prototype, 'close');
+  const init = vi.spyOn(NodeClient.prototype, 'init');
+  try {
+    for (let i = 0; i < 5; i += 1) {
+      const { items, transport } = recordingTransport();
+      const { port, dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport });
+      try {
+        // The private client must never init(): its lifecycle must not depend on installing
+        // global SDK hooks just to prove that dispose can remove them.
+        assert.deepEqual(process.listeners("beforeExit"), baseline);
+        port.reportError({ error: new Error(`lifecycle-${i}`), context: { operation: 'fixture.lifecycle' } });
+      } finally { await dispose(); }
+      assert.deepEqual(items.filter(item => item.type === 'event').map(item => item.payload.exception.values[0].value), [`lifecycle-${i}`]);
+      assert.deepEqual(process.listeners("beforeExit"), baseline);
+      assert.equal(close.mock.calls.length, i + 1);
+      assert.equal(close.mock.calls[i]?.[0], 2_000);
+    }
+    assert.equal(init.mock.calls.length, 0);
+    assert.equal(new Set(close.mock.instances).size, 5, 'each private client must be closed');
+  } finally { close.mockRestore(); init.mockRestore(); }
 });
 
 test('a tagged incident exports its label, ID and frames without its message', async () => {
@@ -225,8 +239,7 @@ test('OTel operation traceIds belong to that tracker outside its active scope', 
     const span = exporter.getFinishedSpans().find(span => span.name === 'site.export')!.spanContext();
     assert.deepEqual(ids, { traceId: span.traceId, spanId: span.spanId }, 'the tracker returns its own span IDs');
   } finally { await resource.dispose(); }
-  // dispose() flushes the OTLP exporter towards collector.invalid; where name lookup hangs (sandboxed CI) that waits out the exporter timeout, as the composed-tracker case above does.
-}, 60_000);
+});
 
 test("operation end: settled attributes and failure status reach the transaction; a second end is ignored", async () => {
   const { items, transport } = recordingTransport();

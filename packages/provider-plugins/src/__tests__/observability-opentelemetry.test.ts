@@ -4,8 +4,8 @@
  * when the adapter left Tovu core (2026-10-25). Proves the adapter builds real spans through the
  * port's own vocabulary (`trackRequest`/`end`), never asserting against OTel-specific call shapes from
  * the outside. Uses `InMemorySpanExporter` + `SimpleSpanProcessor` (OTel's own standard testing pair —
- * synchronous export on `span.end()`) via the `spanProcessors` test seam, so only the default-pipeline
- * case touches a socket, and that is a loopback collector this test owns.
+ * synchronous export on `span.end()`) via the `spanProcessors` test seam. Wire-level cases and the
+ * fixture-isolation regression use loopback collectors owned by these tests; other cases have no exporters on the network.
  */
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -24,8 +24,10 @@ import { createOtelFactories as otelFactories, createOtelObservabilityAdapter as
 import plugin, { createOpenTelemetryProvider as openTelemetryProvider, otlpAuthHeaders, otlpHeadersOf } from "../observability-opentelemetry/index.js";
 
 const createOtelFactories = (required: Record<string, never>, optional: Parameters<typeof otelFactories>[1] = {}) => otelFactories({ describeTelemetryFailure }, { exportEnabled: true, ...optional });
-const createOtelObservabilityAdapter = (required: { config: ObservabilityConfigEnabled }, optional: Parameters<typeof otelAdapter>[1] = {}) => otelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, { exportEnabled: true, ...optional });
-const createOpenTelemetryProvider: typeof openTelemetryProvider = (required, optional = {}) => openTelemetryProvider(required, withHost({ exportEnabled: true, ...optional }));
+// Span processors replace only traces; disable the independent metrics exporter in span-only cases.
+// The metrics suite exercises aggregation and the default OTLP metrics pipeline separately.
+const createOtelObservabilityAdapter = (required: { config: ObservabilityConfigEnabled }, optional: Parameters<typeof otelAdapter>[1] = {}) => otelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, { exportEnabled: true, metricReaders: [], ...optional });
+const createOpenTelemetryProvider: typeof openTelemetryProvider = (required, optional = {}) => openTelemetryProvider(required, withHost({ exportEnabled: true, metricReaders: [], ...optional }));
 
 const TEST_CONFIG: ObservabilityConfigEnabled = {
   enabled: true,
@@ -44,6 +46,39 @@ function createPortUnderTest() {
   return { port, exporter };
 }
 const setup = createPortUnderTest;
+
+test('span-only provider fixtures never send operation metrics during teardown', async () => {
+  const requests: string[] = [];
+  const collector = createServer(async (request, response) => {
+    for await (const _chunk of request) { /* drain */ }
+    requests.push(request.url ?? '');
+    response.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+  });
+  await new Promise<void>(resolve => collector.listen(0, '127.0.0.1', resolve));
+  const address = collector.address();
+  assert.ok(address && typeof address !== 'string');
+  const config = { ...TEST_CONFIG, endpoint: `http://127.0.0.1:${address.port}/v1/traces` };
+  try {
+    const exporter = new InMemorySpanExporter();
+    const adapter = createOtelObservabilityAdapter({ config }, { spanProcessors: [new SimpleSpanProcessor(exporter)] });
+    try {
+      adapter.port.trackOperation({ name: 'fixture.operation' }).end({ outcome: 'completed', failed: false });
+      assert.deepEqual(exporter.getFinishedSpans().map(span => span.name), ['fixture.operation']);
+    } finally { await adapter.dispose(); }
+    const providerExporter = new InMemorySpanExporter();
+    const provider = createOpenTelemetryProvider({ serviceName: 'fixture', tracesEndpoint: config.endpoint }, {
+      spanProcessors: [new SimpleSpanProcessor(providerExporter)],
+    });
+    try {
+      provider.port.trackOperation({ name: 'fixture.provider' }).end({ outcome: 'completed', failed: false });
+      assert.deepEqual(providerExporter.getFinishedSpans().map(span => span.name), ['fixture.provider']);
+    } finally { await provider.dispose({}); }
+    assert.deepEqual(requests, [], 'in-memory span fixtures must not create an OTLP metrics pipeline');
+  } finally {
+    collector.closeAllConnections();
+    await new Promise<void>((resolve, reject) => collector.close(error => error ? reject(error) : resolve()));
+  }
+});
 
 test('OTLP header parsing treats blank settings as absent and refuses mixed value types', () => {
   assert.equal(otlpHeadersOf({ value: '  ' }), undefined);
