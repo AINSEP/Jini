@@ -100,15 +100,15 @@ function loadPublishPeers(required: ReturnType<typeof usePublishLifecycle> & {
     const readDestination = async (_required: Record<string, never>, _options: Record<string, never> = {}) => {
       try {
         const view = await port.getDestination();
-        if (cancelled || !live.current) return;
+        if (cancelled) return;
         setDestination(view);
       } catch (destinationErr) {
-        if (cancelled || !live.current) return;
+        if (cancelled) return;
         setDestinationError(
           describeApiError({ e: destinationErr, fallback: t("Could not check whether this install can publish yet.") })
         );
       } finally {
-        if (!cancelled && live.current) setDestinationLoaded(true);
+        if (!cancelled) setDestinationLoaded(true);
       }
     };
     void readPublishPeers({ ...required, t, isCancelled: () => cancelled, readDestination });
@@ -128,7 +128,7 @@ async function readPublishPeers(required: Parameters<typeof loadPublishPeers>[0]
 
       try {
         const { peers: loaded } = await port.listPeers();
-        if (isCancelled() || !live.current) return;
+        if (isCancelled()) return;
         setPeers(loaded);
         // Auto-select when there is exactly one target: the overwhelmingly common case is a single
         // production peer, and making the operator pick it from a list of one is friction with no
@@ -141,10 +141,10 @@ async function readPublishPeers(required: Parameters<typeof loadPublishPeers>[0]
           await readDestination({});
         }
       } catch (error) {
-        if (isCancelled() || !live.current) return;
+        if (isCancelled()) return;
         setPeersError(describeApiError({ e: error, fallback: t("Could not load publish targets.") }));
       } finally {
-        if (!isCancelled() && live.current) setPeersLoaded(true);
+        if (!isCancelled()) setPeersLoaded(true);
       }
 
 }

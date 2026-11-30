@@ -111,7 +111,7 @@ function awaitingAnswer({ run }: { run: DurableRun }, _options = {}): boolean {
 }
 
 function budgetNotice(run: DurableRun, now: number): string | null {
-  if (now - run.lastProgressAt >= RUN_STALENESS_MS) return awaitingAnswer({ run }) ? AWAITING_ANSWER_NOTICE : SAVED_WORK_NOTICE;
+  if (now - run.lastProgressAt >= RUN_STALENESS_MS) return SAVED_WORK_NOTICE;
   if (run.recoveryCount >= RECOVERY_LIMIT) return EXHAUSTED_NOTICE;
   if (run.recoveryDeadline !== null && now >= run.recoveryDeadline) return EXHAUSTED_NOTICE;
   return null;

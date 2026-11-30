@@ -96,7 +96,7 @@ function incidentCause({ status, errorId }: { status: number; errorId?: string |
 /** Static route words and version segments stay; anything else (ids, slugs, tokens) becomes ":id".
  * Query strings and fragments never render. @complexity O(n) in the 2048-character bounded path. */
 function redactedRoute({ path }: { path: string }, _options = {}): string {
-  const clean = path.slice(0, 2048).split(/[?#]/, 1)[0] ?? "";
+  const clean = path.slice(0, 2048).split(/[?#]/, 1)[0]!;
   return clean.split("/").slice(0, 32).map(segment => (segment === "" || /^(?:[a-z][a-z-]{0,39}|v\d{1,2})$/.test(segment) ? segment : ":id")).join("/");
 }
 

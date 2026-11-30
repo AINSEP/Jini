@@ -77,3 +77,17 @@ it('forwards resolved preview data and author presentation to the final static r
   } })).toBe('<p>Final</p>');
   expect(renderStaticPage.mock.calls).toEqual([[{ pageId: 'post', htmlOverride: 'source', menus: {}, postPreviews: [], postPreviewBatches: new Map(), postPreviewsPage: { items: [], nav: '<nav>Page 1</nav>' }, collectionLists: new Map(), featuredImage, postAuthor }]]);
 });
+
+it('uses an empty document when the injected static renderer declines an assembled page', async () => {
+  const renderStaticPage = vi.fn<Parameters<typeof finishStaticTierDocument>[0]['deps']['renderStaticPage']>(() => null);
+  const rendered = await finishStaticTierDocument({ input: { pageId: 'missing', html: '<p>Source</p>', currentPath: '/missing', staticMenus: {} }, deps: {
+    DEFAULT_THEME_SLOTS, expandPartials: ({ html }) => html, resolveHtmlPageEmbeds: async () => undefined,
+    renderHtmlPageBody: ({ html }) => html, resolveStaticMenusForRender: async () => ({}),
+    resolvePostPreviewsForRender: async () => undefined, resolveCollectionListsForRender: async () => new Map(),
+    renderStaticPage, staticThemeScripts: () => [], documentAssets: undefined,
+  } });
+  expect(rendered).toBe('');
+  expect(renderStaticPage.mock.calls).toEqual([[{ pageId: 'missing', htmlOverride: '<p>Source</p>', menus: {},
+    postPreviews: undefined, postPreviewBatches: undefined, postPreviewsPage: undefined,
+    collectionLists: new Map(), featuredImage: undefined, postAuthor: undefined }]]);
+});

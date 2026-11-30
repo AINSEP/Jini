@@ -349,7 +349,7 @@ const SAFE_INSTALL_FAILURE_COPY: Record<AgentPluginInstallErrorCode, string> = {
  *  has no vocabulary for this class and would print a bare "Error". Everything else keeps the core
  *  describer's class-only line. @complexity O(1). */
 function describeSeedFailure({ err }: { err: unknown }, _optional = {}): string {
-  if (err instanceof AgentPluginInstallError) return `${err.code}: ${SAFE_INSTALL_FAILURE_COPY[err.code] ?? "The plugin could not be installed."}`;
+  if (err instanceof AgentPluginInstallError) return `${err.code}: ${SAFE_INSTALL_FAILURE_COPY[err.code]}`;
   return describeErrorForLog({ err });
 }
 

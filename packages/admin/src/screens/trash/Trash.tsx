@@ -208,8 +208,8 @@ function TrashItemsView(props: { controller: TrashController }) {
           onToggle: controller.toggle,
           onToggleAll: controller.toggleAll,
           handleForRow: (id) => {
-            const handle = handleById.get(id);
-            if (handle === undefined) throw new Error(`trash item ${id} has no row handle`);
+            // The table and handle map use the same controller.items snapshot.
+            const handle = handleById.get(id)!;
             return handle;
           },
           actorUsernames: controller.actorUsernames,

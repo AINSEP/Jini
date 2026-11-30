@@ -114,6 +114,11 @@ const MCP_BRIDGE_MECHANISM_BY_STRATEGY: Record<NonNullable<RuntimeAgentDef['exte
   'env-passthrough': 'env-passthrough',
 };
 
+// Store complete slot objects so an absent/unknown strategy spreads no fields. The typed
+// source table above still enforces completeness when a strategy is added.
+const MCP_BRIDGE_SLOTS = new Map(Object.entries(MCP_BRIDGE_MECHANISM_BY_STRATEGY)
+  .map(([strategy, mcpBridgeMechanism]) => [strategy, { mcpBridgeMechanism }] as const));
+
 /** Env names the launcher must copy from the host env besides the runtime state's own (`launch.hostEnvNames`).
  * `CLAUDE_CONFIG_DIR` is not in the child baseline env, but the staging step reads the operator's real value from the host env. */
 export const RUNTIME_STRATEGY_HOST_ENV_NAMES: readonly string[] = [AMR_OPENCODE_BIN_ENV, CLAUDE_CONFIG_DIR_ENV, CODEX_HOME_ENV];
@@ -125,13 +130,11 @@ function mcpStrategySlots({ def }: { def: StrategyDef }, _optional: Record<strin
   const strategy = def.externalMcpInjection;
   if (strategy === undefined) return {};
 
-  const mcpBridgeMechanism = Object.hasOwn(MCP_BRIDGE_MECHANISM_BY_STRATEGY, strategy)
-    ? MCP_BRIDGE_MECHANISM_BY_STRATEGY[strategy] : undefined;
   const envContentVar = ENV_CONTENT_VAR_BY_STRATEGY.get(strategy);
   const envContent = ENV_CONTENT_BY_STRATEGY.get(strategy);
   const mcpHome = MCP_HOME_BY_STRATEGY.get(strategy);
   return {
-    ...(mcpBridgeMechanism === undefined ? {} : { mcpBridgeMechanism }),
+    ...MCP_BRIDGE_SLOTS.get(strategy),
     ...(envContentVar ? { mcpDelivery: { envContentVar } } : {}),
     ...(envContent ? { envContent } : {}),
     ...(mcpHome ? { mcpHome } : {}),

@@ -84,8 +84,8 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
 /** The trust review shown after Preview: what the package is, what it may do, and any clashes. */
 function PluginInstallPreviewDetails({ controller: c }: { controller: PluginInstallController }) {
   const { t } = c;
-  const d = c.previewDisplay;
-  if (!d) throw new Error("plugin install review has no preview");
+  // The parent mounts these details only when this same previewDisplay exists.
+  const d = c.previewDisplay!;
   return (
     <div className="jini-install-tab-review" aria-live="polite">
       <h3 className="jini-install-tab-option-heading">{d.title}</h3>

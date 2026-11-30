@@ -22,7 +22,7 @@ export function usageEndLabel(
 }
 
 function canceledUsageLabel({ message }: { message: ChatMessage }, _options = {}): string {
-  return /stopped/i.test(terminalMessageNotice({ message }) ?? '') ? 'Stopped' : 'Canceled';
+  return /stopped/i.test(terminalMessageNotice({ message })!) ? 'Stopped' : 'Canceled';
 }
 
 /** A standalone row has one turn; MessageList supplies the full conversation projection. */

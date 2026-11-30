@@ -274,6 +274,6 @@ const BUILT_IN_I18N: Record<keyof typeof BASE_COMMON_I18N, string> = {
 export const ADMIN_COMMON_I18N: Record<string, Record<string, string>> = Object.fromEntries(
   Object.entries(BASE_COMMON_I18N).map(([locale, values]) => {
     const builtIn = BUILT_IN_I18N[locale as keyof typeof BASE_COMMON_I18N];
-    return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...Object.entries(COMMON_EXTRA_I18N).find(([extraLocale]) => extraLocale === locale)?.[1] }];
+    return [locale, { ...values, "Built-in": builtIn, ...DRAFT_RECOVERY_I18N[locale], ...CODE_WRAP_I18N[locale], ...COMMON_EXTRA_I18N[locale] }];
   }),
 );

@@ -52,12 +52,12 @@ export function captureSkillDrop(
     proposeFiles: (files: readonly File[], paths?: readonly string[]) => Promise<void>;
     fallback: (event: DragEvent<HTMLElement>) => void;
   },
-  { onError = () => {} }: { onError?: (message: string) => void } = {},
+  { onError }: { onError?: (message: string) => void } = {},
 ): boolean {
   // Snapshot native items synchronously: browsers protect DataTransfer after the event returns.
-  const items = Array.from(event.dataTransfer.items ?? []).filter(item => item.kind === "file").map(item => ({ file: item.getAsFile(), entry: item.webkitGetAsEntry?.() as DropEntry | null }));
+  const items = Array.from(event.dataTransfer.items).filter(item => item.kind === "file").map(item => ({ file: item.getAsFile(), entry: item.webkitGetAsEntry?.() as DropEntry | null }));
   const entries = items.flatMap(item => item.entry ? [item.entry] : []);
-  const files = Array.from(event.dataTransfer.files ?? []);
+  const files = Array.from(event.dataTransfer.files);
   const hasFolder = entries.some(entry => entry.isDirectory);
   // Folders are captured in browsers too: left to Jini, a folder expands into an attachment upload
   // (owner 2026-10-27: "You can attach at most 10 files"). A skill folder is proposed for install;
@@ -66,13 +66,13 @@ export function captureSkillDrop(
   // by suffix here bypasses that classifier and hijacks plugin and ordinary chat attachments.
   if (!hasFolder) return false;
   event.preventDefault(); event.stopPropagation();
-  const saved = { ...event, preventDefault: () => {}, stopPropagation: () => {}, dataTransfer: { ...event.dataTransfer, files, types: Array.from(event.dataTransfer.types ?? []), items: items.map(item => ({ kind: "file", getAsFile: () => item.file, webkitGetAsEntry: () => item.entry })) } } as unknown as DragEvent<HTMLElement>;
+  const saved = { ...event, preventDefault: () => {}, stopPropagation: () => {}, dataTransfer: { ...event.dataTransfer, files, types: Array.from(event.dataTransfer.types), items: items.map(item => ({ kind: "file", getAsFile: () => item.file, webkitGetAsEntry: () => item.entry })) } } as unknown as DragEvent<HTMLElement>;
   // The proposal's own promise is returned so its rejection reaches the catch below.
   void collect(entries).then(({ files: leaves, paths }) =>
     leaves.some(file => file.name === "SKILL.md") ? proposeFiles(leaves, paths) : fallback(saved),
   ).catch(error => {
     if (error === NOT_A_SKILL) fallback(saved);
-    else onError(error instanceof Error ? error.message : "Could not read skill folder.");
+    else onError?.(error instanceof Error ? error.message : "Could not read skill folder.");
   });
   return true;
 }

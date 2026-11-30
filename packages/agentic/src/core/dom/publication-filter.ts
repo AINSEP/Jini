@@ -94,7 +94,8 @@ function allowedClick({ element, entry, fieldOf }: { element: Element; entry: Pu
 }
 
 function publicNodeText(node: ChildNode): string {
-  if (node.nodeType === 3) return node.textContent ?? '';
+  // A real Text node always has string textContent, including the empty string.
+  if (node.nodeType === 3) return node.textContent!;
   return node instanceof Element ? publishedText({ element: node }) : '';
 }
 /** A published submitter cannot carry credentials/payment fields along as unmarked form data. */

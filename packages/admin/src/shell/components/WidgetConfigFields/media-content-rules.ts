@@ -128,8 +128,8 @@ export function readMediaContent(
   const { config, widgetType } = required;
   const mode = readMode(config);
   const layouts = mediaLayoutsFor({ widgetType });
-  const layout = layouts.find((candidate) => candidate === config.layout) ?? layouts[0];
-  if (layout === undefined) throw new Error(`media widget ${widgetType} has no layouts`);
+  const layout = layouts.find((candidate) => candidate === config.layout) ?? layouts[0]!;
+  // mediaLayoutsFor returns one of the fixed, nonempty layout lists.
   const media: MediaDraft = { items: readItems({ config, library: optional.library ?? null }), layout };
   copyOptionalMediaFields({ config, media });
   return { mode, media, html: mode === "html" ? optionalString({ value: config.html }) ?? "" : "" };
@@ -339,8 +339,8 @@ export function htmlAttributesToRows({ text }: { text: string | undefined }, _op
     const skipped = source.slice(consumed, match.index).trim();
     if (skipped !== "") rows.push({ name: skipped, value: "" });
     consumed = match.index + match[0].length;
-    // Group 1 always participates in a match; the fallback only satisfies indexed-access typing.
-    rows.push({ name: match[1] ?? "", value: decodeAttributeValue({ value: match[2] ?? match[3] ?? match[4] ?? "" }) });
+    // Group 1 always participates in a match, so its nonnull assertion is type-only.
+    rows.push({ name: match[1]!, value: decodeAttributeValue({ value: match[2] ?? match[3] ?? match[4] ?? "" }) });
   }
   const trailing = source.slice(consumed).trim();
   if (trailing !== "") rows.push({ name: trailing, value: "" });

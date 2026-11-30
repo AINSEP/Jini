@@ -110,7 +110,7 @@ export async function partitionChatPackages(
   const kinds = await Promise.all(files.map(file => chatPackageKind({ file, legacyManifestNames })));
   const skills: File[] = [], attachments: File[] = [];
   files.forEach((file, index) => {
-    const root = roots[index] ?? ""; // roots is index-aligned with files; "" is the same no-folder value
+    const root = roots[index]!; // roots is mapped from these same files, at the same indexes.
     const insidePlugin = Boolean(root) && pluginRoots.has(root);
     const insideSkill = Boolean(root) && skillRoots.has(root);
     const isSkill = !insidePlugin && (insideSkill || kinds[index] === "skill");

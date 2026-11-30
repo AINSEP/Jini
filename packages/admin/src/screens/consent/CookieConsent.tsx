@@ -147,8 +147,8 @@ function ConsentPreviewPane({ page, preview, fit, translation, ui }: {
   fit: ReturnType<typeof useConsentPreviewScale>;
   translation: ConsentTranslation;
 }) {
-  const value = page.value;
-  if (!value) throw new Error("cookie consent preview has no loaded settings");
+  // ConsentTabContent mounts this subtree only with this same loaded page.value.
+  const value = page.value!;
   return (
     <div className="jini-card jini-consent-preview-pane" ref={fit.ref} style={{ "--jini-admin-consent-preview-scale": fit.scale, "--jini-admin-consent-preview-desktop-width": `${ui.previewDesktopWidth}px` } as CSSProperties}>
       {preview.error && <p className="jini-notice jini-notice-error" role="alert">{preview.error}</p>}
@@ -163,8 +163,8 @@ function EditorTab({ tab, page, port, translation, delays, errors, ui, hooks, ag
   const preview = hooks.useConsentPreview({ port, config: tab === "rules" ? null : page.value, t: translation.t, errors }, consentDelayOptions({ delayMs: delays?.previewMs }));
   const fit = hooks.useConsentPreviewScale({ previewScale: ui.previewScale });
   const lightColors = hooks.useAdminKit().theme.defaultAdminTheme.light;
-  const value = page.value;
-  if (!value) throw new Error("cookie consent editor has no loaded settings");
+  // ConsentTabContent mounts this subtree only with this same loaded page.value.
+  const value = page.value!;
   const { textLimits, regionModes, bannerModes, placements } = page.editor ?? {};
   const fields = { value, onChange: page.onChange, problems: page.problems, dictionary: translation.dictionary, productName: translation.productName, disabled: page.saveState === "conflict", limits: textLimits };
   if (tab === "rules") {

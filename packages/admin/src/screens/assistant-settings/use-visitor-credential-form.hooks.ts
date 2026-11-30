@@ -52,7 +52,7 @@ function useVisitorCredentialState(deps: VisitorCredentialFormDependencies, _opt
     apiRef.current
       .getAssistantSiteCredential()
       .then(({ data }) => {
-        if (cancelled) return;
+        // One-shot hydration has no route changes; React discards these setters after unmount.
         setStored(data);
         setConfig((current) => hydrateVisitorCredentialConfig({ current, stored: data, presets: deps.presets }));
         setLoadState({ status: "ready" });

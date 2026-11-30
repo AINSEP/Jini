@@ -311,7 +311,7 @@ export function isPublishTrustRoute({ method, path }: { method: string; path: st
     const template = route.path.split("/");
     if (template.length !== actual.length) return false;
     return template.every((segment, i) => {
-      const value = actual[i] ?? "";
+      const value = actual[i]!; // Equal-length dense split arrays.
       return segment.startsWith(":") ? value.length > 0 && value !== "." && value !== ".." : segment === value;
     });
   });

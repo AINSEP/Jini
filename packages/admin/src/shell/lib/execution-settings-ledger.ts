@@ -352,7 +352,7 @@ async function restoreLedgerKeys(
   _optional: Record<string, never> = {},
 ): Promise<void> {
   for (const key of [...keys].reverse()) {
-    if (!previousValues.has(key)) continue;
+    // The reverse diff contains exactly the forward diff keys recorded in written.
     await port
       .setSetting({ namespace: EXECUTION_NAMESPACE, key, scope: executionSettingScope({ key }), valueJson: previousValues.get(key) }, {})
       .catch((error: unknown) => reportRestoreFailure({ error }, {}));

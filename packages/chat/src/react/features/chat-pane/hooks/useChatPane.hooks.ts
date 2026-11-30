@@ -222,8 +222,8 @@ function composerPrompt(composer: UseComposerResult): string {
 
 /** History hydration can replace a controller without an edit. Compare the accepted empty draft
  * and staged files so holding Enter cannot requeue an attachment-only submission on that render. */
-function isRepeatedComposerSubmission(
-  { composer, submitted }: { composer: UseComposerResult; submitted: UseComposerResult | null }, _options = {},
+export function isRepeatedComposerSubmission(
+  { composer, submitted }: { composer: Pick<UseComposerResult, "draft" | "attachments" | "folders">; submitted: Pick<UseComposerResult, "draft" | "attachments" | "folders"> | null }, _options = {},
 ): boolean {
   return submitted === composer || (submitted !== null && composer.draft.trim() === '' && submitted.attachments === composer.attachments && submitted.folders === composer.folders);
 }
@@ -499,7 +499,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   const releaseStateRef = useRef({ streaming: conversation.isStreaming, queued: queuedInputs.length > 0 });
   releaseStateRef.current = { streaming: conversation.isStreaming, queued: queuedInputs.length > 0 };
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    // Effects run only after a browser commit; SSR never enters this callback.
     const onReleaseCheck = (event: Event) => {
       const { streaming, queued } = releaseStateRef.current;
       // Read mutable operation locks at dispatch time, including the gap before React renders.
@@ -575,8 +575,8 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   latestComposerRef.current = composer;
   const latestDraftRef = useRef(composer.draft);
   latestDraftRef.current = composer.draft;
-  const latestFoldersRef = useRef(composer.folders ?? []);
-  latestFoldersRef.current = composer.folders ?? [];
+  const latestFoldersRef = useRef(composer.folders);
+  latestFoldersRef.current = composer.folders;
   const latestAttachmentsRef = useRef(composer.attachments);
   latestAttachmentsRef.current = composer.attachments;
 
@@ -781,7 +781,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
   // Owner, 2026-10-27: the sent text sat in the composer for seconds until the server accepted the
   // run. The composer empties on send; the text waits here until the start is accepted or refused.
   const sendComposerPrompt = useCallback(async (prompt: string) => {
-    if (sendBlocker !== null || startingPromptRef.current) return;
+    // sendOrdinaryTurn requires canSend; send/sendAsNewMessage own the synchronous starting lock.
     const draft = latestDraftRef.current;
     const attachments = latestAttachmentsRef.current;
     const folders = latestFoldersRef.current;
@@ -806,7 +806,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
       turn: UserTextRedaction; inputs?: QueuedChatInput[]; attachments?: ChatAttachment[];
     }, _options = {},
   ) => {
-    const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders ?? [] })];
+    const accepted: QueuedChatInput[] = inputs ?? [newQueuedInput({ turn, attachments, folders: composer.folders })];
     const sameConversation = queuedConversationIdRef.current === options.conversationId;
     queuedConversationIdRef.current = options.conversationId;
     for (const controller of activeUploadsRef.current) {
@@ -816,7 +816,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     setQueuedInputs(queued => [...(sameConversation ? queued : []), ...accepted]);
     // MOVE: Take files out of the composer without rotating their batch: every queued message ships together.
     for (const attachment of attachments) latestComposerRef.current.removeAttachment(attachment.path);
-    for (const path of composer.folders ?? []) latestComposerRef.current.removeFolder({ path });
+    for (const path of composer.folders) latestComposerRef.current.removeFolder({ path });
   }, [composer.folders, composer.attachments, options.conversationId, recordAcceptedInput]);
 
   const answerWaitingQuestion = useCallback(async (
@@ -1155,9 +1155,9 @@ function resolvePaneSendBlocker(
 /** Folders a send carries: those of the accepted inputs it delivers, else the composer's own. */
 function turnFolders(
   { inputs }: { inputs: AcceptedChatInput[] | undefined },
-  { composerFolders }: { composerFolders?: string[] | undefined } = {},
+  { composerFolders }: { composerFolders: string[] },
 ): string[] {
-  return inputs ? inputs.flatMap(input => input.folders ?? []) : composerFolders ?? [];
+  return inputs ? inputs.flatMap(input => input.folders ?? []) : composerFolders;
 }
 
 /** The transport's secret-redaction flag for a send; absent when nothing was redacted. */

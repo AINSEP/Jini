@@ -146,14 +146,14 @@ async function undoRetiredPost({ holder, retired, postRepo, deps, outbox, forget
   outbox: NonNullable<PublishContentDeps["outbox"]>; forgetRemovedPost: NonNullable<PostPorts["forgetRemoved"]>;
   input: { principalId: string };
 }, _optional: Record<string, never> = {}) {
-  if (!holder) return;
-  if (holder.deletedAt && retired && retired.version === holder.version) {
-    await undoTrashedSlugMove({ holder, retired, postRepo });
+  // The gateway captured and validated holder before execute or rollback can run.
+  if (holder!.deletedAt && retired && retired.version === holder!.version) {
+    await undoTrashedSlugMove({ holder: holder!, retired, postRepo });
     return;
   }
   await restorePostForward({
     deps: { repo: postRepo, clock: deps.clock, outbox, forgetRemoved: forgetRemovedPost },
-    input: { prior: holder, actorId: input.principalId },
+    input: { prior: holder!, actorId: input.principalId },
   });
 }
 
@@ -193,13 +193,13 @@ function executePostRetire({ holder, deps, postRepo, outbox, removePost, target,
   outbox: NonNullable<PublishContentDeps["outbox"]>; removePost: NonNullable<PostPorts["remove"]>;
   target: RetireTarget; input: { principalId: string };
 }) {
-          if (!holder) throw new Error("Publish overwrite has no captured post");
+          // executeCommand awaits successful captureInverse, which requires holder.
           return retirePostForReplacement({
             deps: { repo: postRepo, clock: deps.clock, outbox, remove: removePost },
             input: {
               workspaceId: deps.workspaceId,
               id: target.entityId,
-              expectedVersion: holder.version,
+              expectedVersion: holder!.version,
               today: todayStamp({ nowIso: clockNowIso({ clock: deps.clock }) }),
               actorId: input.principalId,
             },

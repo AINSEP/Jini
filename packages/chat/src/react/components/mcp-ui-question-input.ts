@@ -55,7 +55,7 @@ function surfaceQuestionContext({ resource }: { resource: UIResource | undefined
 function markupQuestion({ resource }: { resource: UIResource }, _options = {}) {
   const document = new DOMParser().parseFromString(resource.resource.text, 'text/html');
   const title = readActionPlan({ resource })?.title ?? document.querySelector('h1')?.textContent?.trim();
-  const labels = new Map([...document.querySelectorAll('label')].map(label => [label.htmlFor, label.textContent?.trim() ?? '']));
+  const labels = new Map([...document.querySelectorAll('label')].map(label => [label.htmlFor, label.textContent!.trim()]));
   const options = [...document.querySelectorAll<HTMLInputElement | HTMLOptionElement>(
     'input[type="radio"], input[type="checkbox"], option',
   )].map(control => ({ value: control.value, label: optionText({ labels, control }) }));
@@ -74,6 +74,6 @@ function hasQuestionOptions({ input }: { input: unknown }, _options = {}): boole
 function optionText({ labels, control }: {
   labels: ReadonlyMap<string, string>; control: HTMLInputElement | HTMLOptionElement;
 }, _options = {}): string {
-  if (control.tagName === 'OPTION') return control.textContent?.trim() ?? '';
+  if (control.tagName === 'OPTION') return control.textContent!.trim();
   return labels.get(control.id) ?? control.closest('label')?.textContent?.trim() ?? '';
 }

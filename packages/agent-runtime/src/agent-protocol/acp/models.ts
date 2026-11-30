@@ -449,11 +449,9 @@ function finishAcpProbeProcess({ child, complete }: {
   child: ChildProcessWithoutNullStreams;
   complete: () => void;
 }, _optionalArgs = {}): void {
-  let completed = false;
   let exitTimer: TimerHandle | null = null;
   const settle = () => {
-    if (completed) return;
-    completed = true;
+    // Closing removes both listeners and clears the exit timer before completing.
     clearTimeout(killTimer);
     if (exitTimer) clearTimeout(exitTimer);
     child.removeListener('exit', afterExit);

@@ -6,7 +6,7 @@ import type { ChatMessage } from '../../../../../core/index.js';
 import { __resetComposerDraftCacheForTests } from '../../../../hooks/composer-draft-cache.js';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import type { ChatPaneAgent, DeliverMidRunMessage, MidRunMessageDelivery } from '../../types.js';
-import { useChatPane, type UseChatPaneOptions } from '../../hooks/useChatPane.hooks.js';
+import { isRepeatedComposerSubmission, useChatPane, type UseChatPaneOptions } from '../../hooks/useChatPane.hooks.js';
 
 const agents: ChatPaneAgent[] = [{ id: 'claude', name: 'Claude Code', available: true }];
 const image = { path: 'attachment:shot', name: 'shot.png', kind: 'image' as const };
@@ -272,4 +272,18 @@ it('restores an unconsumed live message after its fallback run is refused, even 
   expect(result.current.composer.folders).toEqual([]);
   expect(result.current.queuedMessages).toEqual([]);
   unmount();
+});
+
+const submittedDraft: Parameters<typeof isRepeatedComposerSubmission>[0]['composer'] = {
+  draft: 'sent text', attachments: [], folders: ['/workspace/reviewed'],
+};
+it.each([
+  { label: 'no prior submission', submitted: null, composer: submittedDraft, repeated: false },
+  { label: 'the submitted render', submitted: submittedDraft, composer: submittedDraft, repeated: true },
+  { label: 'cleared text with the same staged files', submitted: submittedDraft, composer: { ...submittedDraft, draft: '  ' }, repeated: true },
+  { label: 'new text with the same staged files', submitted: submittedDraft, composer: { ...submittedDraft, draft: 'new request' }, repeated: false },
+  { label: 'a new attachment batch after clearing', submitted: submittedDraft, composer: { ...submittedDraft, draft: '', attachments: [] }, repeated: false },
+  { label: 'new folders after clearing', submitted: submittedDraft, composer: { ...submittedDraft, draft: '', folders: ['/workspace/next'] }, repeated: false },
+])('recognizes duplicate composer input for $label', ({ submitted, composer, repeated }) => {
+  expect(isRepeatedComposerSubmission({ submitted, composer })).toBe(repeated);
 });

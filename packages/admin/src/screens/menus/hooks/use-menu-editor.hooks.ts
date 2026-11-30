@@ -99,8 +99,8 @@ export interface MenuEditorController {
 /** The cached per-menu loader; a non-Error rejection becomes the translated load-failure copy. */
 function useMenuLoader({ menuId, port, t, useCachedLoader }: { menuId: string | null; port: MenusPort; t: Translate; useCachedLoader: MenusHostKit["useCachedLoader"] }, _optional = {}) {
   const fetchMenu = useCallback(async () => {
-    if (menuId === null) throw new Error("menu editor has no menu id to load");
-    try { return await port.getMenu({ id: menuId }); }
+    // useMenuLoadEffect returns for the new-menu route before invoking this loader.
+    try { return await port.getMenu({ id: menuId! }); }
     catch (error) { throw new Error(error instanceof Error ? error.message : t("failed to load menu")); }
   }, [menuId, port, t]);
   const menuKey = useMemo(() => ["menus", "detail", menuId ?? "new"] as const, [menuId]);
@@ -111,8 +111,8 @@ function useMenuLoader({ menuId, port, t, useCachedLoader }: { menuId: string | 
 function useMenuPageChoices({ port, items, useFetchQuery }: { port: MenusPort; items: AdminMenuItem[]; useFetchQuery: MenusHostKit["useFetchQuery"] }, _optional = {}): MenuPageChoice[] | undefined {
   const needsPages = hasPageLinks({ items });
   const pageQueryFetch = useCallback(async () => {
-    if (!port.listPages) throw new Error("menu editor page lookup is unavailable");
-    return (await port.listPages({})).pages;
+    // The query is enabled only when the optional listPages port exists.
+    return (await port.listPages!({})).pages;
   }, [port]);
   const pageQuery = useFetchQuery({ key: ["menus", "page-options"], fetch: pageQueryFetch }, { enabled: needsPages && !!port.listPages, staleTime: 0 });
   return needsPages ? pageQuery.data : undefined;

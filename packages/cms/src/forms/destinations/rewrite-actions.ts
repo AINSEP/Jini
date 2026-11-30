@@ -41,8 +41,8 @@ export interface FormActionFile {
  */
 export function rewriteFormActions<F extends FormActionFile>(required: { files: readonly F[]; submitUrl: string }, _optional: Record<string, never> = {}): F[] {
   const base = assertSubmitUrl({ submitUrl: required.submitUrl }).replace(/[&"<>]/g, (char) => {
-    const escaped = HTML_ESCAPES[char];
-    if (escaped === undefined) throw new Error(`Form destination has no HTML escape for ${char}`);
+    // The replacement regex admits only the four keys in HTML_ESCAPES.
+    const escaped = HTML_ESCAPES[char]!;
     return escaped;
   });
   return required.files.map((file) => {

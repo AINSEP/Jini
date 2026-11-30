@@ -84,6 +84,7 @@ function ceremony(peers = [peer], prepare: Parameters<typeof usePublishContentCo
     confirmPublish: vi.fn<PublishContentPort["confirmPublish"]>(async () => ({ confirmationToken: "confirmed" })),
     executePublish: vi.fn<PublishContentPort["executePublish"]>(async () => ({ restorePointId: "restore", runId: "run", changeSetIds: ["change"] })),
   };
+  const describeApiError = vi.fn(({ e, fallback }: { e: unknown; fallback: string }) => e instanceof Error ? e.message : fallback);
   const useConfirm = bindPublishContentConfirm({ port, hooks: { useLocaleHook: () => "en" }, deps: {
     applyPublishCriteria: required => applyPublishCriteria({ ...required, typeAliases: {} }),
     preparePublishConfirmation: prepare,
@@ -91,10 +92,10 @@ function ceremony(peers = [peer], prepare: Parameters<typeof usePublishContentCo
     publishEntityTypePluralLabel: ({ entityType }) => entityType,
     publishSectionForEntityTypes: () => undefined,
     publishScopeTitleKey: () => "Publish", publishScopeDescriptionKey: () => "Content",
-    describeApiError: ({ e, fallback }) => e instanceof Error ? e.message : fallback,
+    describeApiError,
     now: () => now, overwriteUnavailableKey: "Update the host first",
   } });
-  return { port, plan, useConfirm, advance: () => { now += 401; } };
+  return { port, plan, useConfirm, describeApiError, advance: () => { now += 401; } };
 }
 
 test("planning cannot execute; one confirmed token executes once after confirm arming", async () => {
@@ -757,4 +758,82 @@ test('does not plan a malformed blank peer returned by a successful connect', as
   expect(result.current.phase.kind).toBe('idle');
   expect(port.planPublish).not.toHaveBeenCalled();
   expect(port.executePublish).not.toHaveBeenCalled();
+});
+
+test.each(['plan', 'connect', 'confirm', 'execute'] as const)('does not describe a late %s failure after the dialog unmounts', async stage => {
+  const h = ceremony(stage === 'connect' ? [] : [peer]);
+  const pending = deferred<never>();
+  const failure = new Error(`obsolete ${stage} failure`);
+  const request = { plan: h.port.planPublish, connect: h.port.connectDestination,
+    confirm: h.port.confirmPublish, execute: h.port.executePublish }[stage];
+  request.mockReturnValueOnce(pending.promise);
+  const expected = {
+    plan: [[{ peerId: 'live' }]], connect: [[{}]],
+    confirm: [[{ peerId: 'live', planId: 'plan', planHash: 'hash' }]],
+    execute: [[{ peerId: 'live', bundleId: 'bundle', confirmationToken: 'confirmed' }]],
+  };
+  const { result, unmount } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  if (stage === 'connect') await waitFor(() => expect(result.current.connectOffer?.candidateUrl).toBe('https://live.test'));
+  else await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  act(() => { void result.current.onPrimary(); });
+  if (stage === 'confirm' || stage === 'execute') {
+    await waitFor(() => expect(result.current.phase.kind).toBe('planned'));
+    act(() => { void result.current.onPrimary(); });
+    await waitFor(() => expect(result.current.phase.kind).toBe(stage === 'confirm' ? 'confirming' : 'executing'));
+  }
+  expect(request.mock.calls).toEqual(expected[stage]);
+  unmount();
+  await act(async () => { pending.reject(failure); });
+  expect(h.describeApiError.mock.calls).toEqual([]);
+  expect(h.port.executePublish.mock.calls).toEqual(stage === 'execute' ? expected.execute : []);
+});
+
+test('a same-tick overwrite click fences confirmation before the disabled button rerenders', async () => {
+  const h = ceremony();
+  const blocked = { ...report.rows[0]!, outcome: 'blocked' as const, writes: false, canOverwrite: true };
+  const base = { ...h.plan, details: { ...report, rows: [blocked, report.rows[1]!] } };
+  const pending = deferred<PublishContentPlanResult>();
+  h.port.planPublish.mockResolvedValueOnce(base).mockReturnValueOnce(pending.promise);
+  const { result } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  await act(async () => result.current.onPrimary());
+  expect(result.current.primaryDisabled).toBe(false);
+  const reviewed = result.current;
+  act(() => { reviewed.onToggleOverwrite('post:one'); void reviewed.onPrimary(); });
+  expect(h.port.confirmPublish.mock.calls).toEqual([]);
+  expect(h.port.executePublish.mock.calls).toEqual([]);
+  expect(result.current.primaryDisabled).toBe(true);
+  await act(async () => pending.resolve({ ...base, overwriteEntityKeys: ['post:one'], details: { ...base.details,
+    rows: [{ ...blocked, outcome: 'forced', writes: true }, report.rows[1]!] } }));
+  expect(result.current.rows.find(row => row.key === 'post:one')?.outcome).toBe('forced');
+  expect(h.port.confirmPublish.mock.calls).toEqual([]);
+});
+
+test('an overwrite response cannot replace planning started through a retained host action', async () => {
+  const h = ceremony();
+  const blocked = { ...report.rows[0]!, outcome: 'blocked' as const, writes: false, canOverwrite: true };
+  const base = { ...h.plan, details: { ...report, rows: [blocked, report.rows[1]!] } };
+  const overwrite = deferred<PublishContentPlanResult>();
+  const latest = deferred<PublishContentPlanResult>();
+  h.port.planPublish.mockResolvedValueOnce(base).mockReturnValueOnce(overwrite.promise).mockReturnValueOnce(latest.promise);
+  const { result } = renderHook(() => h.useConfirm({ onCancel: () => {}, t: identity, confirmArmDelayMs: 0 }));
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('live'));
+  const hostPlanAction = result.current.onPrimary;
+  await act(async () => hostPlanAction());
+  expect(result.current.phase.kind).toBe('planned');
+  act(() => result.current.onToggleOverwrite('post:one'));
+  act(() => hostPlanAction());
+  expect(h.port.planPublish.mock.calls).toEqual([
+    [{ peerId: 'live' }], [{ peerId: 'live', overwriteEntityKeys: ['post:one'] }], [{ peerId: 'live' }],
+  ]);
+  expect(result.current.phase.kind).toBe('planning');
+  await act(async () => overwrite.resolve({ ...base, overwriteEntityKeys: ['post:one'], details: { ...base.details,
+    rows: [{ ...blocked, outcome: 'forced', writes: true }, report.rows[1]!] } }));
+  expect(result.current.phase.kind).toBe('planning');
+  expect(result.current.rows).toEqual([]);
+  expect(result.current.primaryDisabled).toBe(true);
+  expect(h.port.confirmPublish.mock.calls).toEqual([]);
+  await act(async () => latest.resolve({ ...base, planId: 'latest-plan', planHash: 'latest-hash' }));
+  expect(result.current.phase).toMatchObject({ kind: 'planned', plan: { planId: 'latest-plan', planHash: 'latest-hash' } });
+  expect(h.port.executePublish.mock.calls).toEqual([]);
 });

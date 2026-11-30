@@ -124,11 +124,10 @@ async function resolvePendingOAuthServers(
 ): Promise<readonly PendingOAuthServer[]> {
   const pending: PendingOAuthServer[] = [];
   for (const serverKey of oauthServerKeys) {
-    const connectionId = deriveAgentPluginConnectionId({ serverKey });
-    const row = connectionId
-      ? await routeDeps.mcp.repo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: connectionId })
-      : null;
-    if (!connectionId || !row || row.provisionedByPluginId !== pluginId) {
+    // Provisioning has already refused every invalid derived id before this private resolver.
+    const connectionId = deriveAgentPluginConnectionId({ serverKey })!;
+    const row = await routeDeps.mcp.repo.findByServerId({ workspaceId: routeDeps.workspaceId, serverId: connectionId });
+    if (!row || row.provisionedByPluginId !== pluginId) {
       throw new ToolInputError({ message: routeDeps.host.messages.connectionNotSetUp({ pluginId, serverKey }) });
     }
     // A saved access token counts too: starting a sign-in here would switch the row back to OAuth.

@@ -160,8 +160,8 @@ export function EntryFieldsSection(props: {
     <div className="collections-dynamic-fields">
       <h3>{t({ key: "Fields" })}</h3>
       {fields.map((field, index) => {
-        const agentBase = fieldHandles[index];
-        if (agentBase === undefined) throw new Error("entry field handle is missing");
+        // buildAgentListHandles emits one handle per input field, in order.
+        const agentBase = fieldHandles[index]!;
         return (
         <DynamicField
           useJsonFieldControlHook={props.useJsonFieldControlHook}

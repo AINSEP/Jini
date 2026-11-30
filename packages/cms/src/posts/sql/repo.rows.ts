@@ -80,7 +80,7 @@ function readPostAttribution({ row }: { row: PostRow }, _options: Record<string,
     createdByKind: resolveCreatorKind({ value: row.created_by_kind }),
     createdAt: row.created_at ?? null,
     author: row.author ?? null,
-    showAuthor: toBool({ value: row.show_author }) ?? false,
+    showAuthor: toBool({ value: row.show_author })!,
   };
 }
 

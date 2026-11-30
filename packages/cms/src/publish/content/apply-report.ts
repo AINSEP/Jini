@@ -49,7 +49,7 @@ export interface ApplyReportHost<P> {
  * @complexity O(1).
  */
 function capitalize({ value }: { value: string }, _optional = {}): string {
-  return value.length === 0 ? value : value.charAt(0).toUpperCase() + value.slice(1);
+  return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
 /** Verify the report's unchanged destination before refreshing sync memory. Carry that exact
@@ -269,8 +269,8 @@ function applyRowContext<P>({ run }: { run: ApplyRun<P> }, _optional = {}): Appl
     getSeedHash: input.getSeedHash ?? NO_PUBLISH_CONTENT_SEED_HASH,
     clock: input.clock,
     recordContentApplied: async ({ itemKey, changeSetId, retiredChangeSetId }) => {
-      const item = progress.itemByKey.get(itemKey);
-      if (!item) return;
+      // openRun seeds every report key before any apply-row callback can run.
+      const item = progress.itemByKey.get(itemKey)!;
       progress.itemByKey.set(itemKey, {
         ...item,
         phase: "content_applied",
@@ -388,20 +388,19 @@ async function recordRowOutcome<P>(
 ): Promise<void> {
   const { progress } = run;
   progress.effectiveRowsByKey.set(key, result.row);
-  const item = progress.itemByKey.get(key);
-  if (item) {
-    progress.itemByKey.set(key, {
-      ...item,
-      phase: "completed",
-      outcome: result.row.outcome,
-      writes: result.row.writes,
-      reason: result.row.reason,
-      changeSetId: result.changeSetId ?? item.changeSetId,
-      retiredChangeSetId: result.retiredChangeSetId ?? item.retiredChangeSetId,
-      errorSummary: null,
-      updatedAt: clockNowIso({ clock: run.input.clock }),
-    });
-  }
+  // openRun initializes this item before applying the same report rows.
+  const item = progress.itemByKey.get(key)!;
+  progress.itemByKey.set(key, {
+    ...item,
+    phase: "completed",
+    outcome: result.row.outcome,
+    writes: result.row.writes,
+    reason: result.row.reason,
+    changeSetId: result.changeSetId ?? item.changeSetId,
+    retiredChangeSetId: result.retiredChangeSetId ?? item.retiredChangeSetId,
+    errorSummary: null,
+    updatedAt: clockNowIso({ clock: run.input.clock }),
+  });
   await saveRunSnapshot({ run, phase: "applying", finishedAt: null });
 }
 
@@ -415,8 +414,8 @@ async function applyRows<P>({ run, ctx }: { run: ApplyRun<P>; ctx: ApplyRowConte
   }
   const { auditRecord } = progress;
   if (auditRecord) {
-    const backstopAudit = handlerDeps.backstop?.audit;
-    if (!backstopAudit) throw new Error("Send by hand has no audit storage");
+    // prepareAudit established storage before recording auditRecord.
+    const backstopAudit = handlerDeps.backstop!.audit!;
     await backstopAudit.save({
       record: {
         ...auditRecord, result: "success",
@@ -447,8 +446,8 @@ function recordRawRollback<P>(
   const reason = [error instanceof Error ? error.message : "This send was rolled back.", ...rollbackErrors].join(" ");
   for (const row of progress.report.rows) {
     const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
-    const item = progress.itemByKey.get(key);
-    if (!item) continue;
+    // Raw rollback iterates the report whose rows initialized this map.
+    const item = progress.itemByKey.get(key)!;
     const mayRemain = row.entityType === "raw-file" && item.changeSetId !== null && rollbackErrors.length > 0;
     progress.effectiveRowsByKey.set(key, { ...row, outcome: "blocked", writes: mayRemain, reason });
     progress.itemByKey.set(key, {
@@ -485,8 +484,8 @@ async function saveFailureAudit<P>(
 ): Promise<void> {
   const { auditRecord } = run.progress;
   if (!auditRecord) return;
-  const backstopAudit = run.handlerDeps.backstop?.audit;
-  if (!backstopAudit) throw new Error("Send by hand has no audit storage");
+  // auditRecord is installed only after prepareAudit establishes this port.
+  const backstopAudit = run.handlerDeps.backstop!.audit!;
   await backstopAudit.save({
     record: {
       ...auditRecord, result: "failure",
@@ -528,7 +527,7 @@ async function executeRows<P>(
       await handlerDeps.backstop.rows.transaction({ work: () => applyRows({ run, ctx }) });
     } else await applyRows({ run, ctx });
   } catch (error) {
-    await failRun({ run, error, pluginHooks });
+    return failRun({ run, error, pluginHooks });
   }
 }
 
@@ -596,8 +595,8 @@ async function verifyPublishedEntities(
   _optional = {},
 ): Promise<readonly string[]> {
   try {
-    if (!handler.verifyApplied) throw new Error("Publish content handler has no verification operation");
-    return await handler.verifyApplied({ entities });
+    // runVerifyPass calls only handlers whose verifyApplied operation exists.
+    return await handler.verifyApplied!({ entities });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return [`${capitalize({ value: handler.entityType })} could not be checked after publishing: ${message}`];

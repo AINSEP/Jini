@@ -119,18 +119,6 @@ export function requirePublishTrustProvisioning({ deps }: { deps: Pick<PublishCo
   return deps.publishTrustProvisioning;
 }
 
-/** The live site this computer publishes to, if there is exactly one obvious answer.
- *
- *  A row with no stored secret is one this computer CONNECTED to; a row with one was configured by
- *  hand. The connected row wins when both exist, because it is the one the zero-setup flow made and
- *  the one a person will have meant.
- *  @complexity O(n) in the workspace's destination count. */
-function chooseDestination(rows: readonly PublishContentPeerRecord[]): PublishContentPeerRecord | null {
-  const connected = selectConnectedDestination({ rows });
-  if (connected) return connected;
-  return rows.length === 1 ? (rows[0] as PublishContentPeerRecord) : null;
-}
-
 /** Reads this install's publish readiness — the shared first step of both handlers.
  *  @complexity O(n) in the workspace's destination count. */
 async function readReadiness({ deps, findCandidate }: { deps: PublishContentToolDeps; findCandidate: () => Promise<string | null> }, _optional = {}): Promise<{ readiness: PublishReadiness; rows: readonly PublishContentPeerRecord[] }> {

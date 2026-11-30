@@ -118,7 +118,8 @@ export function hasLegacyAgentPluginServerMetadata(
   { value, server }: { readonly value: Readonly<Record<string, unknown>>; readonly server: Readonly<Record<string, unknown>> },
   { legacyMcpAliases }: { readonly legacyMcpAliases?: LegacyMcpAliases | undefined } = {},
 ): boolean {
-  return Object.values(legacyMcpAliases?.names ?? {}).some(k => k !== undefined && (Object.hasOwn(value, k) || Object.hasOwn(server, k)));
+  // With exactOptionalPropertyTypes, present alias entries are strings; absent keys are not values.
+  return Object.values(legacyMcpAliases?.names ?? {}).some(k => Object.hasOwn(value, k!) || Object.hasOwn(server, k!));
 }
 
 /** Transport declarations keep sign-in defaults, but reviewed reads require plugin.json metadata. */

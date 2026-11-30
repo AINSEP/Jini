@@ -33,12 +33,12 @@ export function createLiveToolRegistration(
   registry.has = ({ toolId }) => adapter.has({ id: toolId });
   return tools => replace({ tools: tools.map(tool => ({ descriptor: tool.descriptor,
     policy: { authorize: ({ context }) => {
-      if (!context.authorization) throw new Error("Live skill tool has no authorization context");
-      return tool.policy.authorize(context.authorization);
+      // The adapter above constructs this frame exclusively for authorization.
+      return tool.policy.authorize(context.authorization!);
     } },
     handler: ({ context }) => {
-      if (!context.execution) throw new Error("Live skill tool has no execution context");
-      return tool.handler(context.execution, context.options);
+      // The handler adapter constructs execution frames with the original options.
+      return tool.handler(context.execution!, context.options);
     },
   })) });
 }

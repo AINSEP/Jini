@@ -546,7 +546,7 @@ function createDomReadOperations(
   return {
     async findElements(_required: Record<string, never>, filter: FindElementsFilter = {}) {
       const found = Array.from(root.querySelectorAll(`[${AGENT_ELEMENT_ATTRIBUTE}]`))
-        .filter(element => publicElement({ element }) && (!publicationFilter || findAll(element.getAttribute(AGENT_ELEMENT_ATTRIBUTE) ?? '').includes(element)))
+        .filter(element => publicElement({ element }) && (!publicationFilter || findAll(element.getAttribute(AGENT_ELEMENT_ATTRIBUTE)!).includes(element)))
         .map((element) => describe(element, pageOf(element), publicationFilter ? publishedText({ element }) : undefined))
         .filter((element) => element.handle.length > 0);
       const query = filter.query?.toLowerCase();

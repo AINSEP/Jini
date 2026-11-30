@@ -258,7 +258,7 @@ export async function createPublishContentPeer(
       binding: null, expectedRevision: null, label, meta: { baseUrl, remoteWorkspaceId },
       payload: { apiKey }, hintToken: apiKey });
   } catch (err) {
-    await rethrowPeerWriteError(deps, { err, workspaceId: input.workspaceId, label });
+    return rethrowPeerWriteError(deps, { err, workspaceId: input.workspaceId, label });
   }
   return { id, label, baseUrl, remoteWorkspaceId, masked: maskApiKey({ apiKey, binding: deps.repo.binding }), hasCredential: true };
 }
@@ -311,7 +311,7 @@ export async function updatePublishContentPeer(
       binding: null, expectedRevision: current.revision, label, meta: { ...current.meta, baseUrl, remoteWorkspaceId },
       payload: { apiKey }, hintToken: apiKey });
   } catch (err) {
-    await rethrowPeerWriteError(deps, { err, workspaceId: input.workspaceId, label, excludeId: input.id });
+    return rethrowPeerWriteError(deps, { err, workspaceId: input.workspaceId, label, excludeId: input.id });
   }
   return { id: input.id, label, baseUrl, remoteWorkspaceId, masked: maskApiKey({ apiKey, binding: deps.repo.binding }), hasCredential: true };
 }

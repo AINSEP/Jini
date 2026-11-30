@@ -7,6 +7,7 @@ import { codebuddyAgentDef } from '../defs/codebuddy/index.js';
 import { mimoAgentDef } from '../defs/mimo/index.js';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
+import { strategiesForDef } from '../runtime-strategies.js';
 
 /**
  * @file K03a pin: the Gemini-dialect and OpenCode-dialect receipts, and the env keys the daemon no longer imports,
@@ -85,4 +86,12 @@ describe('claude staging slots bound by definition', () => {
     expect(slots(codebuddyAgentDef).mcpConfigFile).toBe(slots(claudeAgentDef).mcpConfigFile);
     expect(slots({ externalMcpInjection: 'acp-merge' } as RuntimeAgentDef).mcpConfigFile).toBeUndefined();
   });
+});
+
+it.each([
+  ['claude-mcp-json', 'config-file'], ['acp-merge', 'acp-merge'],
+  ['opencode-env-content', 'env-content'], ['mimo-env-content', 'env-content'],
+  ['codex-toml', 'staged-home'], ['env-passthrough', 'env-passthrough'],
+] as const)('binds declared strategy %s to bridge mechanism %s', (strategy, mechanism) => {
+  expect(strategiesForDef({ def: { id: 'custom-host-agent', externalMcpInjection: strategy } }).mcpBridgeMechanism).toBe(mechanism);
 });

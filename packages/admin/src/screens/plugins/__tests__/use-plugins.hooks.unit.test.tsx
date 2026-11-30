@@ -191,3 +191,12 @@ it("reloads authoritative rows after accepting a newly installed package", async
   expect(result.current.plugins).toEqual([search, metrics]);
   expect(result.current.plugins?.find(plugin => plugin.id === "metrics")?.enabled).toBe(false);
 });
+
+it('settles an already-closed settings save without naming an unrelated plugin', async () => {
+  const { result } = setup({ listPlugins: async () => ({ plugins: [metrics, search] }) });
+  await waitFor(() => expect(result.current.plugins).toEqual([metrics, search]));
+  act(() => result.current.onSettingsSaved());
+  expect(result.current.settingsPlugin).toBeNull();
+  expect(result.current.settingsNotice).toBe(' settings saved');
+  expect(result.current.plugins).toEqual([metrics, search]);
+});

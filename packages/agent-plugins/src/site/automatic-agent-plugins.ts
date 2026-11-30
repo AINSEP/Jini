@@ -274,8 +274,8 @@ export function createScopedAutomaticPluginRuns({ deps, surfaces, askAgentPlugin
   // A terminal attempt cannot publish its late answer. Hand it to the next turn in this chat.
   const lateAnswers = new Map<string, ChatAgentPluginState>();
   const state = { deps, surfaces, askAgentPluginChoice, runs, turns, lateAnswers };
-  const loadRegistration = buildPluginGuidanceRegistration({ runs, turns, deps });
-  if (loadRegistration === undefined) throw new Error('Agent Plugin guidance has no load tool registration');
+  const loadRegistration = buildPluginGuidanceRegistration({ runs, turns, deps })!;
+  // The concrete builder throws for missing catalog/handler wiring before returning.
   return {
     start: (input: Parameters<typeof start>[0], _optional = {}) => start(input, state),
     offer: (input: Parameters<typeof offer>[0], _optional = {}) => offer(input, state),
