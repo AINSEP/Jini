@@ -1,17 +1,10 @@
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
 import { MEDIA_MAX_UPLOAD_BYTES } from '@jini-ai/core/contracts/site/media-upload-limits';
 import { MediaValidationError } from './types.js';
+import { DOCUMENT_CONTENT_TYPES, documentContentType } from './document-types.js';
 
 /** Shared 50 MiB document limit for admission, extraction and host upload policy. */
 export const MAX_DOCUMENT_BYTES = MEDIA_MAX_UPLOAD_BYTES;
-export const DOCUMENT_CONTENT_TYPES = {
-  md: 'text/markdown', txt: 'text/plain', csv: 'text/csv', json: 'application/json',
-  doc: 'application/msword', xls: 'application/vnd.ms-excel', rtf: 'application/rtf',
-  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  pages: 'application/vnd.apple.pages', key: 'application/vnd.apple.keynote',
-  pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-} as const;
 
 /** Streaming archive port: the existing host archive adapter supplies entries; never extract to disk.
  * File entries must include their ZIP compressed size for ratio checks.
@@ -24,17 +17,6 @@ export interface DocumentArchiveReaderPort {
 }
 
 function invalid(message: string): never { throw new MediaValidationError({ message }); }
-
-/** Names are display metadata only. Refuse path syntax rather than trying to normalize it. */
-export function documentContentType(required: { filename: string }, _optional: Record<string, never> = {}): string {
-  const name = required.filename;
-  if (!name.trim() || name.length > 255 || /[\\/\u0000-\u001f\u007f]/u.test(name)) invalid('document filename must be a plain filename of at most 255 characters');
-  const dot = name.lastIndexOf('.');
-  if (dot <= 0) invalid('document filename must include an allowed extension');
-  const extension = name.slice(dot + 1).toLowerCase();
-  if (!Object.hasOwn(DOCUMENT_CONTENT_TYPES, extension)) invalid(`document type must be ${Object.keys(DOCUMENT_CONTENT_TYPES).map(ext => '.' + ext).join(', ')}`);
-  return DOCUMENT_CONTENT_TYPES[extension as keyof typeof DOCUMENT_CONTENT_TYPES];
-}
 
 /** Fatal decoding and control checks reject binary content disguised with a text extension. */
 export function decodeDocumentUtf8(required: { bytes: Uint8Array }, _optional: Record<string, never> = {}): string {
@@ -235,11 +217,4 @@ export async function validateDocumentIngress(required: { filename: string; byte
   else if (signatureCheck) signatureCheck({ bytes: required.bytes });
   else assertDocumentText({ bytes: required.bytes, contentType });
   return { contentType };
-}
-
-/** Preserve the immutable extension while the editable title supplies the display-name stem. */
-export function documentDisplayFilename(required: { title: string; originalFilename?: string | null | undefined },
-  _optional: Record<string, never> = {}): string {
-  const original = required.originalFilename ?? '';
-  return required.title + (original.includes('.') ? original.slice(original.lastIndexOf('.')) : '');
 }

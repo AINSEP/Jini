@@ -4,7 +4,8 @@ import { decodeStrictBase64 } from "@jini-ai/core/contracts/site/strict-base64";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
-import { documentContentType, MAX_DOCUMENT_BYTES } from "../../../media/document-ingress.js";
+import { MAX_DOCUMENT_BYTES } from "../../../media/document-ingress.js";
+import { documentContentType } from "../../../media/document-types.js";
 import { parseOptionalStringField } from "../../../media/metadata-fields.js";
 import { resolveUploadContentType } from "../../../media/site/upload-content-type.js";
 import { MediaConflictError, MediaUploadSizeError, MediaValidationError, type MediaKind, type MediaRecord } from "../../../media/types.js";

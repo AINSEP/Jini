@@ -1,4 +1,5 @@
-import { DOCUMENT_CONTENT_TYPES, validateDocumentIngress, type DocumentArchiveReaderPort } from '../../document-ingress.js';
+import { validateDocumentIngress, type DocumentArchiveReaderPort } from '../../document-ingress.js';
+import { DOCUMENT_CONTENT_TYPES } from '../../document-types.js';
 import { boundDocumentText, DocumentTextExtractionError, type DocumentTextExtractorPort } from '../../document-text.js';
 import { loadDocumentTextModule } from './optional-module.js';
 

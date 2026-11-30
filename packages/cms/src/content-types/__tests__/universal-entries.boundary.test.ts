@@ -17,8 +17,14 @@ type Manifest = {
   peerDependenciesMeta?: Record<string, { optional: boolean }>;
 };
 
+// Every universal entry re-walks the shared CMS graph and its declared dependencies (unpdf alone
+// ships multi-megabyte bundles), so each distinct source is parsed once per run, not once per entry.
+const parsedDependencies = new Map<string, string[]>();
+
 /** Parse actual module edges, ignoring comments, strings and erased type-only references. */
 function runtimeDependencies(source: string): string[] {
+  const cached = parsedDependencies.get(source);
+  if (cached) return cached;
   const file = ts.createSourceFile("module.ts", source, ts.ScriptTarget.Latest, true);
   const dependencies: string[] = [];
   function visit(node: ts.Node): void {
@@ -48,6 +54,7 @@ function runtimeDependencies(source: string): string[] {
     ts.forEachChild(node, visit);
   }
   visit(file);
+  parsedDependencies.set(source, dependencies);
   return dependencies;
 }
 
@@ -124,12 +131,26 @@ test("CMS declares no production dependency on the database toolkit", () => {
   expect(Object.keys(production)).not.toContain("@jini-ai/db");
 });
 
+const sources = new Map<string, string>();
+function loadSource(path: string): string {
+  if (!sources.has(path)) sources.set(path, readFileSync(path, "utf8"));
+  return sources.get(path)!;
+}
+const resolved = new Map<string, string>();
+function resolveCached(from: string, specifier: string): string {
+  const key = `${from}\0${specifier}`;
+  if (!resolved.has(key)) resolved.set(key, resolveRuntimeImport(from, specifier));
+  return resolved.get(key)!;
+}
+
 // REGRESSION: fails if index-provisioning.ts restores import { createHash } from "node:crypto".
-test("no CMS universal entry reaches a Node builtin", () => {
+// Whole-graph walk from several hundred universal entries (like subpath-isolation.contract.test.ts):
+// ~3s alone even with the caches above, so the default 5s timeout fails under a loaded serial run.
+test("no CMS universal entry reaches a Node builtin", { timeout: 30_000 }, () => {
   expect(manifest.jini.entries["./content-types"]).toBe("universal");
   expect(universalEntries.length).toBeGreaterThan(0);
   const violations = universalEntries.flatMap(([entry]) =>
-    reachableBuiltins(exportedSource(packageRoot, entry), (path) => readFileSync(path, "utf8"), resolveRuntimeImport)
+    reachableBuiltins(exportedSource(packageRoot, entry), loadSource, resolveCached)
       .map((violation) => `${entry}: ${violation}`),
   );
   expect(violations).toEqual([]);

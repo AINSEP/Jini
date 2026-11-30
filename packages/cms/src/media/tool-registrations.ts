@@ -1,6 +1,6 @@
 import { DocumentTextExtractionError, type DocumentTextExtractorPort } from './document-text.js';
 import { readDocumentText } from "./document-read.js";
-import { documentContentType, documentDisplayFilename } from "./document-ingress.js";
+import { documentContentType, documentDisplayFilename } from "./document-types.js";
 import { listMediaPage, type MediaListTypeStore } from './list-page.js';
 import type { IdGenerator } from "@jini-ai/core/primitives";
 import type { Clock } from "@jini-ai/core/primitives";

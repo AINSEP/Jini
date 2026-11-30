@@ -1,5 +1,6 @@
 import { MediaValidationError } from '../../types.js';
-import { DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES } from '../../document-ingress.js';
+import { MAX_DOCUMENT_BYTES } from '../../document-ingress.js';
+import { DOCUMENT_CONTENT_TYPES } from '../../document-types.js';
 import { boundDocumentText, DocumentTextExtractionError, type DocumentTextExtraction, type DocumentTextExtractorPort } from '../../document-text.js';
 import { loadDocumentTextModule } from './optional-module.js';
 
