@@ -5,7 +5,7 @@ import { sql } from 'kysely';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { Kysely } from 'kysely';
-import type { EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
+import type { EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/core/contracts/event-log';
 import {
   SQLITE_EVENT_LOG_SCHEMA, resolveMaxEntriesPerRun, assertValidReplayCursor,
   existingAppendResult, replayResult, rowToEntry,

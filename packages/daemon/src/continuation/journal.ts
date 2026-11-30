@@ -18,7 +18,7 @@
  * — so the journal gets the identical durability/replay guarantees without
  * touching the run-protocol vocabulary at all.
  */
-import type { JournalEntry } from '@jini-ai/protocol';
+import type { JournalEntry } from '@jini-ai/core/contracts/journal';
 import type { EventLog } from '../event-log.js';
 
 /** The one event name every journal entry is appended under — never a `RunProtocolEvent` kind, so a shared-instance mistake would be immediately obvious in a replay. */

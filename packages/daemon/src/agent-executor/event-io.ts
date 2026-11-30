@@ -2,7 +2,7 @@ import { appendSerialTask } from '@jini-ai/core/primitives';
 import { createMessageRelay } from './message-relay.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { ChildProcess } from 'node:child_process';
-import type { JournalEntry } from '@jini-ai/protocol';
+import type { JournalEntry } from '@jini-ai/core/contracts/journal';
 import type { RunAgentPayload } from '@jini-ai/core/contracts/run-events';
 
 // A late emit can race a terminal run. Keep later events/cleanup ordered even after failure;
@@ -23,7 +23,7 @@ export function sentJournalEntry({ content }: { content: string }, _optional: Re
 /**
  * Gap 1's byte-journal record for bytes a child agent process produced on `channel` — always
  * `trust: 'untrusted'`, since this is attacker-influenceable agent output the kernel does not
- * control (see `@jini-ai/protocol`'s `JournalEntry` doc on why `trust` exists).
+ * control (see core's `JournalEntry` doc on why `trust` exists).
  */
 export function receivedJournalEntry({ channel, content }: { channel: 'stdout' | 'stderr'; content: string }, _optional: Record<string, never> = {}): JournalEntry {
   return { content, provenance: { source: 'agent', channel }, trust: 'untrusted' };

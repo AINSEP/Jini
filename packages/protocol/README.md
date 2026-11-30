@@ -3,7 +3,8 @@
 The Jini wire contract: run, event, journal, registry, and error types shared by every other
 package in the engine. Everything here is a plain TypeScript type/interface or a small `zod`
 schema — there is no runtime behavior beyond a handful of pure helper functions
-(`createApiError`, `isTerminalRunState`). It depends on `zod` and the dependency-free `@jini-ai/core` kernel for shared run, event, and error contracts,
+(`createApiError`, `isTerminalRunState`). It depends on `zod` and the dependency-free
+`@jini-ai/core` kernel for shared run, event, error, storage and registry contracts,
 so every consumer — an HTTP route, a CLI renderer, an MCP tool, a
 browser UI — can agree on the same `RunEvent`/`RunStatus`/`ApiError` shapes without pulling in
 Node-only or product-specific code.
@@ -20,7 +21,11 @@ The run lifecycle, run-event vocabulary and API error helpers are owned by
 `@jini-ai/core/contracts/run`, `@jini-ai/core/contracts/run-events` and
 `@jini-ai/core/contracts/api-errors`. Protocol re-exports every existing name with the same
 signatures and values. Runtimes that need only these contracts can import core directly without
-loading the registry validators. Journal, event-log and registry contracts remain in protocol.
+loading the registry validators. Event-log and journal types are owned by
+`@jini-ai/core/contracts/event-log` and `@jini-ai/core/contracts/journal`. Registry types and
+backend ports are owned by `@jini-ai/core/contracts/registry`; their Zod validators stay here.
+All existing protocol exports remain available. The core registry types describe validated
+outputs, including defaults, explicit `undefined` in optional fields and extension fields.
 
 ## What you get
 
@@ -41,7 +46,7 @@ loading the registry validators. Journal, event-log and registry contracts remai
   `AgentFixIntent` — what a coding agent, its model list, and its unavailability diagnostics look
   like on the wire, shared between `@jini-ai/agent-runtime` and any UI that renders a model
   picker or an agent-health card.
-- **Registry schemas** — `zod` schemas + inferred types for a package registry's manifest,
+- **Registry schemas** — `zod` schemas + compatible core types for a package registry's manifest,
   entries, versions, trust/signature metadata, and publish/search/doctor/yank request-response
   shapes (`RegistryEntrySchema`, `RegistryManifestSchema`, `ResolvedRegistryEntrySchema`,
   `RegistryBackend`/`RegistryBackendFactory`, etc.).

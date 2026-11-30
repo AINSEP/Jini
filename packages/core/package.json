@@ -311,7 +311,10 @@
       "./tool-exposure": "universal",
       "./contracts/run": "universal",
       "./contracts/run-events": "universal",
-      "./contracts/api-errors": "universal"
+      "./contracts/api-errors": "universal",
+      "./contracts/event-log": "universal",
+      "./contracts/journal": "universal",
+      "./contracts/registry": "universal"
     },
     "isolation": {
       "entries": {
@@ -1879,6 +1882,21 @@
       "types": "./dist/contracts/api-errors.d.ts",
       "import": "./dist/contracts/api-errors.js",
       "default": "./dist/contracts/api-errors.js"
+    },
+    "./contracts/event-log": {
+      "types": "./dist/contracts/event-log.d.ts",
+      "import": "./dist/contracts/event-log.js",
+      "default": "./dist/contracts/event-log.js"
+    },
+    "./contracts/journal": {
+      "types": "./dist/contracts/journal.d.ts",
+      "import": "./dist/contracts/journal.js",
+      "default": "./dist/contracts/journal.js"
+    },
+    "./contracts/registry": {
+      "types": "./dist/contracts/registry.d.ts",
+      "import": "./dist/contracts/registry.js",
+      "default": "./dist/contracts/registry.js"
     }
   },
   "files": [

@@ -1,17 +1,15 @@
 /**
  * Wire-type schemas for a plugin/skill registry (marketplace) protocol: entries, versions,
  * search, publish/yank outcomes, and the async `RegistryBackend` contract every concrete
- * backend (GitHub-hosted, HTTP, local filesystem, database-backed) implements. Pure zod
- * schemas + inferred types — no runtime/backend logic lives here, matching this package's
+ * backend (GitHub-hosted, HTTP, local filesystem, database-backed) implements. Zod validators with shared core
+ * contracts — no runtime/backend logic lives here, matching this package's
  * "pure wire types" charter (see `run.ts`/`events.ts`/`errors.ts` for the same pattern).
  */
 import { z } from 'zod/v3';
 
 export const RegistryBackendKindSchema = z.enum(['github', 'http', 'local', 'db']);
-export type RegistryBackendKind = z.infer<typeof RegistryBackendKindSchema>;
 
 export const RegistryTrustSchema = z.enum(['official', 'trusted', 'restricted']);
-export type RegistryTrust = z.infer<typeof RegistryTrustSchema>;
 
 export const RegistryDistSchema = z
   .object({
@@ -21,7 +19,6 @@ export const RegistryDistSchema = z
     manifestDigest: z.string().min(1).optional(),
   })
   .passthrough();
-export type RegistryDist = z.infer<typeof RegistryDistSchema>;
 
 export const RegistryPublisherSchema = z
   .object({
@@ -32,7 +29,6 @@ export const RegistryPublisherSchema = z
     verified: z.boolean().optional(),
   })
   .passthrough();
-export type RegistryPublisher = z.infer<typeof RegistryPublisherSchema>;
 
 export const RegistryMetricsSchema = z
   .object({
@@ -43,7 +39,6 @@ export const RegistryMetricsSchema = z
     lastPublishedAt: z.string().optional(),
   })
   .passthrough();
-export type RegistryMetrics = z.infer<typeof RegistryMetricsSchema>;
 
 export const RegistrySignatureSchema = z
   .object({
@@ -55,7 +50,6 @@ export const RegistrySignatureSchema = z
     signedAt: z.string().optional(),
   })
   .passthrough();
-export type RegistrySignature = z.infer<typeof RegistrySignatureSchema>;
 
 export const RegistryVersionSchema = z
   .object({
@@ -71,7 +65,6 @@ export const RegistryVersionSchema = z
     yankReason: z.string().optional(),
   })
   .passthrough();
-export type RegistryVersion = z.infer<typeof RegistryVersionSchema>;
 
 /** `name` is a stable `vendor/plugin-name` id — the registry's primary key shape. */
 export const RegistryEntrySchema = z
@@ -100,7 +93,6 @@ export const RegistryEntrySchema = z
     signatures: z.array(RegistrySignatureSchema).optional(),
   })
   .passthrough();
-export type RegistryEntry = z.infer<typeof RegistryEntrySchema>;
 
 /**
  * A registry's whole published index: one or more {@link RegistryEntry}
@@ -117,7 +109,6 @@ export const RegistryManifestSchema = z
     entries: z.array(RegistryEntrySchema),
   })
   .passthrough();
-export type RegistryManifest = z.infer<typeof RegistryManifestSchema>;
 
 export const RegistryListFilterSchema = z
   .object({
@@ -127,7 +118,6 @@ export const RegistryListFilterSchema = z
     includeYanked: z.boolean().optional(),
   })
   .optional();
-export type RegistryListFilter = z.infer<typeof RegistryListFilterSchema>;
 
 export const RegistrySearchQuerySchema = z.object({
   query: z.string().default(''),
@@ -135,14 +125,12 @@ export const RegistrySearchQuerySchema = z.object({
   limit: z.number().int().positive().max(500).optional(),
   includeYanked: z.boolean().optional(),
 });
-export type RegistrySearchQuery = z.infer<typeof RegistrySearchQuerySchema>;
 
 export const RegistrySearchResultSchema = z.object({
   entry: RegistryEntrySchema,
   score: z.number().nonnegative(),
   matched: z.array(z.string()),
 });
-export type RegistrySearchResult = z.infer<typeof RegistrySearchResultSchema>;
 
 export const ResolvedRegistryEntrySchema = z.object({
   backendId: z.string().min(1),
@@ -181,7 +169,6 @@ export const ResolvedRegistryEntrySchema = z.object({
     }
   }
 });
-export type ResolvedRegistryEntry = z.infer<typeof ResolvedRegistryEntrySchema>;
 
 export const RegistryPublishRequestSchema = z.object({
   entry: RegistryEntrySchema,
@@ -190,7 +177,6 @@ export const RegistryPublishRequestSchema = z.object({
   tag: z.string().optional(),
   changelog: z.string().optional(),
 });
-export type RegistryPublishRequest = z.infer<typeof RegistryPublishRequestSchema>;
 
 export const RegistryPublishOutcomeSchema = z.object({
   ok: z.boolean(),
@@ -199,7 +185,6 @@ export const RegistryPublishOutcomeSchema = z.object({
   changedFiles: z.array(z.string()).default([]),
   warnings: z.array(z.string()).default([]),
 });
-export type RegistryPublishOutcome = z.infer<typeof RegistryPublishOutcomeSchema>;
 
 export const RegistryDoctorIssueSchema = z.object({
   severity: z.enum(['error', 'warning', 'info']),
@@ -207,7 +192,6 @@ export const RegistryDoctorIssueSchema = z.object({
   message: z.string().min(1),
   pluginName: z.string().optional(),
 });
-export type RegistryDoctorIssue = z.infer<typeof RegistryDoctorIssueSchema>;
 
 export const RegistryDoctorReportSchema = z.object({
   ok: z.boolean(),
@@ -216,7 +200,6 @@ export const RegistryDoctorReportSchema = z.object({
   entriesChecked: z.number().int().nonnegative(),
   issues: z.array(RegistryDoctorIssueSchema),
 });
-export type RegistryDoctorReport = z.infer<typeof RegistryDoctorReportSchema>;
 
 export const RegistryYankOutcomeSchema = z.object({
   ok: z.boolean(),
@@ -227,32 +210,6 @@ export const RegistryYankOutcomeSchema = z.object({
   pullRequestUrl: z.string().optional(),
   warnings: z.array(z.string()).default([]),
 });
-export type RegistryYankOutcome = z.infer<typeof RegistryYankOutcomeSchema>;
 
-/** One concrete registry source (a GitHub-hosted index, an HTTP endpoint, a local dir, a DB). */
-export interface RegistryBackend {
-  readonly id: string;
-  readonly kind: RegistryBackendKind;
-  readonly trust: RegistryTrust;
-
-  list(requiredArgs: Record<string, never>, optionalArgs?: NonNullable<RegistryListFilter>): Promise<RegistryEntry[]>;
-  search(
-    requiredArgs: Pick<RegistrySearchQuery, 'query'>,
-    optionalArgs?: Omit<RegistrySearchQuery, 'query'>,
-  ): Promise<RegistrySearchResult[]>;
-  resolve(requiredArgs: { name: string }, optionalArgs?: { range?: string }): Promise<ResolvedRegistryEntry | null>;
-  manifest(requiredArgs: { name: string; version: string }): Promise<RegistryEntry | null>;
-  doctor(requiredArgs: Record<string, never>): Promise<RegistryDoctorReport>;
-
-  publish?(
-    requiredArgs: Pick<RegistryPublishRequest, 'entry'>,
-    optionalArgs?: Omit<RegistryPublishRequest, 'entry'>,
-  ): Promise<RegistryPublishOutcome>;
-  yank?(requiredArgs: { name: string; version: string; reason: string }): Promise<RegistryYankOutcome>;
-}
-
-/** Constructs a `RegistryBackend` of a given kind from backend-specific config. */
-export interface RegistryBackendFactory<TConfig = unknown> {
-  readonly kind: RegistryBackendKind;
-  create(requiredArgs: { config: TConfig }): RegistryBackend;
-}
+/** Published type compatibility; validators stay at the wire boundary. */
+export type * from '@jini-ai/core/contracts/registry';

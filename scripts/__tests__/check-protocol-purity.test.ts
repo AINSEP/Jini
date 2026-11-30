@@ -31,7 +31,27 @@ it.each([
   writeProtocol({ source: `export * from '${spec}';` });
   expect(await checkProtocolPurity({ repoRoot: root })).toEqual([{
     rule: 'R3-protocol-purity', file: 'packages/protocol/src/fixture.ts',
-    reason: `imports "${spec}" — @jini-ai/protocol may depend only on its shared core run, run-event and API error contracts`,
+    reason: `imports "${spec}" — @jini-ai/protocol may depend only on its shared core contracts`,
+  }]);
+});
+
+it('permits storage and registry contract compatibility without opening schema or service subpaths', async () => {
+  writeProtocol({ source: [
+    "export type * from '@jini-ai/core/contracts/event-log';",
+    "export type * from '@jini-ai/core/contracts/journal';",
+    "export type * from '@jini-ai/core/contracts/registry';",
+  ].join('\n') });
+  expect(await checkProtocolPurity({ repoRoot: root })).toEqual([]);
+});
+
+it.each([
+  '@jini-ai/core/contracts/event-log/extra', '@jini-ai/core/contracts/journal/extra',
+  '@jini-ai/core/contracts/registry/schemas', '@jini-ai/core/contracts/registry/../server',
+])('rejects extended storage and registry subpaths: %s', async spec => {
+  writeProtocol({ source: `export * from '${spec}';` });
+  expect(await checkProtocolPurity({ repoRoot: root })).toEqual([{
+    rule: 'R3-protocol-purity', file: 'packages/protocol/src/fixture.ts',
+    reason: `imports "${spec}" — @jini-ai/protocol may depend only on its shared core contracts`,
   }]);
 });
 
