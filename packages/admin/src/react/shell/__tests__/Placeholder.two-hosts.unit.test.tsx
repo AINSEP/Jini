@@ -1,8 +1,22 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { Placeholder, findNavGroupLabel } from "../Placeholder.js";
+import { ComingSoonNotice, Placeholder, findNavGroupLabel } from "../Placeholder.js";
 
 afterEach(cleanup);
+
+test("a standalone coming-soon notice uses its host's fallback locale", () => {
+  const copy = {
+    fallbackLocale: "fr", defaultGroupLabel: "Accueil", unknownSectionPrefix: () => "Inconnu", unknownSectionLabel: "Section inconnue",
+    comingSoonDescription: ({ locale, label }: { locale: string; label: string }) => `${locale}: ${label} arrive bientôt`,
+    comingSoonLabel: ({ label }: { label: string }) => `${label} bientôt`,
+  };
+  const view = render(<ComingSoonNotice copy={copy} kicker="Studio" label="Bibliothèque" />);
+  expect(view.getByRole("heading", { name: "Bibliothèque" })).toBeVisible();
+  expect(view.getByText("fr: Bibliothèque arrive bientôt")).toBeVisible();
+  view.rerender(<ComingSoonNotice copy={copy} kicker="Studio" label="Bibliothèque" locale="de" />);
+  expect(view.getByText("de: Bibliothèque arrive bientôt")).toBeVisible();
+  expect(view.queryByText("fr: Bibliothèque arrive bientôt")).toBeNull();
+});
 
 test("each host supplies its own nav groups and copy", () => {
   const copy = { fallbackLocale: "en", defaultGroupLabel: "Home", unknownSectionPrefix: () => "Unknown", unknownSectionLabel: "Unknown section", comingSoonDescription: ({ label }: { label: string; locale: string }) => `${label} soon`, comingSoonLabel: ({ label }: { label: string }) => `${label} pending` };

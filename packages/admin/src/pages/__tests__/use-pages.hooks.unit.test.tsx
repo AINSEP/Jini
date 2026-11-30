@@ -140,3 +140,59 @@ it("keeps rows intact and clears busy state on publish, trash, and create errors
   expect(result.current.pages?.map(p => [p.id, p.status])).toEqual([["pg1", "published"], ["draft", "draft"]]);
   expect(navigate.mock.calls).toEqual([]);
 });
+
+it.each(["toggle", "delete"] as const)("an older %s settlement cannot clear another page's in-flight lock", async firstAction => {
+  const other = { ...PAGE, id: "pg2", title: "Contact", slug: "contact" };
+  let rows = [PAGE, other];
+  let finishOlder!: () => void;
+  let finishNewer!: () => void;
+  const older = new Promise<void>(resolve => { finishOlder = resolve; });
+  const newer = new Promise<void>(resolve => { finishNewer = resolve; });
+  const port: PagesPort = {
+    ...fakePort([]), listPages: async () => ({ posts: rows.map(post => ({ post })) }),
+    updatePost: async ({ target, patch }) => {
+      await (target.id === PAGE.id ? older : newer);
+      const updated = { ...(target.id === PAGE.id ? PAGE : other), ...patch, version: 2 };
+      rows = rows.map(row => row.id === target.id ? updated : row);
+      return { post: updated };
+    },
+    deletePage: async ({ id }) => { await (id === PAGE.id ? older : newer); rows = rows.filter(row => row.id !== id); return { post: id === PAGE.id ? PAGE : other }; },
+  };
+  const deps = { port, navigate: vi.fn(), t: (key: string) => key, locale: "en", events: fakeEvents(), pageAdminPath: ({ slug }: { slug: string }) => `/pages/${slug}` };
+  const { result } = renderHook(() => usePages(deps), { wrapper });
+  await waitFor(() => expect(result.current.pages).toEqual([PAGE, other]));
+  act(() => result.current.setPendingDelete(PAGE));
+  let first!: Promise<void>;
+  act(() => { first = firstAction === "toggle" ? result.current.togglePagePublish(PAGE) : result.current.removePage(); });
+  act(() => result.current.setPendingDelete(other));
+  let second!: Promise<void>;
+  act(() => { second = firstAction === "toggle" ? result.current.removePage() : result.current.togglePagePublish(other); });
+  expect(result.current.rowSavingId).toBe("pg2");
+  await act(async () => { finishOlder(); await first; });
+  expect(result.current.rowSavingId).toBe("pg2");
+  await act(async () => { finishNewer(); await second; });
+  expect(result.current.rowSavingId).toBeNull();
+  expect(result.current.error).toBeNull();
+  expect(result.current.pages?.map(row => [row.id, row.status])).toEqual(firstAction === "toggle" ? [["pg1", "draft"]] : [["pg2", "draft"]]);
+});
+
+it.each(["toggle", "delete"] as const)("a %s before the initial list arrives does not manufacture a list from an empty cache", async action => {
+  const port = fakePort([]);
+  let finishRead!: (value: { posts: { post: PageListRow }[] }) => void;
+  const read = new Promise<{ posts: { post: PageListRow }[] }>(resolve => { finishRead = resolve; });
+  vi.mocked(port.listPages).mockReturnValue(read);
+  vi.mocked(port.updatePost).mockResolvedValue({ post: { ...PAGE, status: "draft", version: 2 } });
+  const deps = { port, navigate: vi.fn(), t: (key: string) => key, locale: "en", events: fakeEvents(), pageAdminPath: ({ slug }: { slug: string }) => `/pages/${slug}` };
+  const { result } = renderHook(() => usePages(deps), { wrapper });
+  expect(result.current.pages).toBeNull();
+  act(() => result.current.setPendingDelete(PAGE));
+  await act(async () => { await (action === "toggle" ? result.current.togglePagePublish(PAGE) : result.current.removePage()); });
+  expect(result.current.pages).toBeNull();
+  expect(result.current.rowSavingId).toBeNull();
+  expect(result.current.error).toBeNull();
+  expect(action === "toggle" ? vi.mocked(port.updatePost).mock.calls : vi.mocked(port.deletePage).mock.calls).toEqual(action === "toggle" ? [[{
+    target: { id: "pg1" }, patch: { title: "About", slug: "about", bodyJson: {}, status: "draft", expectedVersion: 1 },
+  }]] : [[{ id: "pg1" }]]);
+  await act(async () => { finishRead({ posts: [{ post: PAGE }] }); });
+  await waitFor(() => expect(result.current.pages).toEqual([PAGE]));
+});

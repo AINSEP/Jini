@@ -13,6 +13,20 @@ const next = { ...original, id: "after-import", watermarkAtCapture: 81 };
 const disclosure: AdminDisclosureResult = { partial: true, watermarkBaselineAvailable: true, counts: { posts_pages: 54 } };
 const host = { useLocale: () => "en", describeError: ({ fallback }: { fallback: string }) => fallback };
 
+it("binds restore copy to the host locale and updates it when the locale changes", async () => {
+  const port: RestoreFlowPort = {
+    computeRecoveryDisclosure: async () => disclosure, planRestore: vi.fn(), confirmRestore: vi.fn(), executeRestore: vi.fn(),
+  };
+  const { result, rerender } = renderHook(({ locale }) => useRestoreFlow({ point: original, host: { ...host, useLocale: () => locale }, port }),
+    { initialProps: { locale: "es" } });
+  await waitFor(() => expect(result.current.disclosure).toEqual(disclosure));
+  expect(result.current.locale).toBe("es");
+  expect(result.current.t("Failed to plan the restore")).toBe("No se pudo planificar la restauración");
+  rerender({ locale: "en" });
+  expect(result.current.locale).toBe("en");
+  expect(result.current.t("Failed to plan the restore")).toBe("Failed to plan the restore");
+});
+
 function fixture() {
   const computeRecoveryDisclosure = vi.fn<RestoreFlowPort["computeRecoveryDisclosure"]>(async () => disclosure);
   const planRestore = vi.fn<RestoreFlowPort["planRestore"]>(async () => ({ planId: "plan-31", planHash: "plan-hash-7", details: {} }));

@@ -33,6 +33,22 @@ function mount(api: AdminFormsPort, formId = "f1", options: Parameters<typeof us
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe("useFormEditor seeding and saving", () => {
+  it("creates a form with its explicitly selected non-built-in provider", async () => {
+    const api = createMemoryFormsApi({});
+    const createFormDefinition = vi.fn<AdminFormsPort["createFormDefinition"]>(async (input, options) => ({
+      ...stored(), ...input, notify: options?.notify ?? { enabled: false, recipients: [] },
+    }));
+    const { result, navigate } = mount({ ...api, createFormDefinition }, "new");
+    const provider = { id: "external", config: { destination: "leads" } };
+    act(() => { result.current.editor.setName("Leads"); result.current.editor.setSlug("leads"); result.current.editor.setProvider(provider); });
+    await act(async () => { await result.current.editor.handleSave(); });
+    expect(createFormDefinition.mock.calls).toEqual([[
+      { name: "Leads", slug: "leads", fields: [{ id: "", label: "", type: "text", required: false }], provider },
+      { notify: { enabled: false, recipients: [] } },
+    ]]);
+    expect(navigate.mock.calls).toEqual([["/forms/leads"]]);
+  });
+
   it("keeps in-progress edits when the same form is refetched in the background", async () => {
     const api = createMemoryFormsApi({}, { forms: [stored()] });
     const get = vi.spyOn(api, "getFormDefinition");
@@ -144,6 +160,30 @@ describe("useFormEditor tab keyboard", () => {
 });
 
 describe("useWiredFormEditor", () => {
+  it("forwards the host refresh subscription and base-aware navigation without a clipboard override", async () => {
+    const api = createMemoryFormsApi({}, { forms: [stored({ version: 1 })] });
+    const listeners = new Set<() => void>();
+    const formsEvents = { subscribe: ({ onRefresh }: { onRefresh: () => void }) => {
+      listeners.add(onRefresh); return () => { listeners.delete(onRefresh); };
+    } };
+    const navigate = vi.fn();
+    const hostWrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider>
+      <FormsPortsContext.Provider value={{ formsApi: api, formsCatalog: fakeFormsCatalog(), formsTrash: api.trash, formsEvents, formsNavigation: { navigate } }}>
+        <FormsOptionsContext.Provider value={{ adminBase: "/console", t }}>{children}</FormsOptionsContext.Provider>
+      </FormsPortsContext.Provider>
+    </FetchQueryProvider>;
+    const { result, unmount } = renderHook(() => useWiredFormEditor({ formId: "f1", tab: "fields" }), { wrapper: hostWrapper });
+    await waitFor(() => expect(result.current.name).toBe("Contact"));
+    expect(listeners.size).toBe(1);
+    await api.updateFormDefinition({ id: "f1" }, { name: "External update", expectedVersion: 1 });
+    act(() => listeners.forEach(listener => listener()));
+    await waitFor(() => expect(result.current.name).toBe("External update"));
+    act(() => result.current.onTabChange("submissions"));
+    expect(navigate.mock.calls).toEqual([[{ base: "/console", routePath: "/forms/f1/submissions" }]]);
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
+
   it("refuses tab navigation when the host wired no navigation port, and uses the host clipboard", async () => {
     const api = createMemoryFormsApi({}, { forms: [stored()] });
     const writeText = vi.fn(async () => {});

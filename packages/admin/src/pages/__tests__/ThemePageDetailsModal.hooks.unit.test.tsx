@@ -11,6 +11,23 @@ function Details({ open, onClose }: { open: boolean; onClose: () => void }) {
   </dialog>;
 }
 
+it("opens a dialog whose DOM is attached only after its details become available", () => {
+  const onClose = vi.fn();
+  function DeferredDetails({ ready, open }: { ready: boolean; open: boolean }) {
+    const { dialogRef, handleNativeCancel, handleBackdropClick } = useThemePageDetailsModal({ open, onClose });
+    return ready ? <dialog ref={dialogRef} onCancel={handleNativeCancel} onClick={handleBackdropClick} aria-label="Deferred details">Loaded metadata</dialog> : null;
+  }
+  const view = render(<DeferredDetails ready={false} open={false} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(<DeferredDetails ready open />);
+  const dialog = screen.getByRole("dialog", { name: "Deferred details" });
+  expect(dialog).toHaveAttribute("open");
+  expect(dialog).toHaveTextContent("Loaded metadata");
+  view.rerender(<DeferredDetails ready open={false} />);
+  expect(dialog).not.toHaveAttribute("open");
+  expect(onClose.mock.calls).toEqual([]);
+});
+
 it("keeps the native dialog controlled and routes cancellation and backdrop clicks, not inner clicks", async () => {
   const user = userEvent.setup();
   const onClose = vi.fn();

@@ -31,6 +31,20 @@ function fixture({ withRemove = true }: { withRemove?: boolean } = {}) {
 }
 
 describe('useEntityEdit', () => {
+  it('retry without a failed mutation preserves the loaded draft and performs no write', async () => {
+    const f = fixture();
+    const { result } = f.mount('a');
+    await waitFor(() => expect(result.current.form?.draft.title).toBe('Alpha'));
+    act(() => result.current.setField({ name: 'title', value: 'Local revision' }));
+    await act(async () => { await result.current.retry(); });
+    expect(result.current.form?.draft).toEqual({ title: 'Local revision', payload: { n: 1 } });
+    expect(result.current.failure).toBeNull();
+    expect(result.current.pending).toBeNull();
+    expect(vi.mocked(f.port.update).mock.calls).toEqual([]);
+    expect(vi.mocked(f.port.create).mock.calls).toEqual([]);
+    expect(f.routes.navigate.mock.calls).toEqual([]);
+  });
+
   it('ignores writes to unknown fields and JSON text for non-JSON fields', async () => {
     const f = fixture();
     const { result } = f.mount('a');

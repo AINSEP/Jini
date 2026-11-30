@@ -143,6 +143,16 @@ test("appearance normalizes unknown themes and preserves per-theme drafts on sca
   expect((await tabs.loadAppearance()).accentColors).toEqual(loaded.accentColors);
 });
 
+test("a scalar appearance save with no theme overrides leaves their ledger entry absent", async () => {
+  const { tabs, values, deps } = fixture();
+  await expect(tabs.saveAppearance({ theme: "dark", accentColor: "#654321" }, deps.DEFAULT_APPEARANCE))
+    .resolves.toEqual(["theme", "accentColor"]);
+  expect(values.get("core.appearance")).toEqual(new Map([
+    ["theme", "dark"], ["accentColor", "#654321"],
+  ]));
+  expect(await tabs.loadAppearance()).toEqual({ theme: "dark", accentColor: "#654321" });
+});
+
 test("clearing instructions stores the ledger default instead of an undefined value", async () => {
   const { tabs, events } = fixture();
   await tabs.saveInstructions({ next: "Summarize before saving.", previous: "" });

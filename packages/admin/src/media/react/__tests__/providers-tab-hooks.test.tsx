@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '../../../__tests__/fetch-query-support.js';
+import { act, renderHook, waitFor, testAdminKit } from '../../../__tests__/fetch-query-support.js';
 import type { ChangeEvent, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useProvidersTab } from '../hooks/ProvidersTab.hooks.js';
@@ -6,6 +6,9 @@ import { MediaPortsContext } from '../hooks/MediaPorts.hooks.js';
 import type { MediaProvider } from '../../models.js';
 import type { MediaApiPort, MediaProvidersPort } from '../../ports.js';
 import { realEmbedPolicy } from '../../__tests__/fakes/embed-policy.js';
+import { AdminKitProvider } from '../../../react/kit.js';
+import type { AdminMediaProvidersKit } from '../../../react/kit-media-providers.js';
+import { fakeAdminKit } from '../../../react/testing-kit.js';
 
 const change = (value: string) => ({ currentTarget: { value } }) as ChangeEvent<HTMLInputElement>;
 function deferred<T>() {
@@ -41,6 +44,27 @@ function mount(mediaProviders?: MediaProvidersPort) {
 }
 const row = (view: ReturnType<typeof mount>, id: string) => view.result.current.rows.find(item => item.id === id)!;
 const loaded = (view: ReturnType<typeof mount>) => waitFor(() => expect(view.result.current.reloadDisabled).toBe(false));
+
+it('the policy handed to the host preserves literal provider IDs and copies maps without changing entries', async () => {
+  let received: Parameters<AdminMediaProvidersKit['useMediaProvidersTab']>[0]['catalogPolicy'] | undefined;
+  const kit = fakeAdminKit({ ...testAdminKit, mediaProviders: { ...testAdminKit.mediaProviders,
+    useMediaProvidersTab: options => { received = options.catalogPolicy; return testAdminKit.mediaProviders.useMediaProvidersTab(options); },
+  } });
+  const port = service([]);
+  const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={kit}>
+    <MediaPortsContext.Provider value={{ embedPolicy: realEmbedPolicy, mediaApi: {} as MediaApiPort, mediaProviders: port }}>{children}</MediaPortsContext.Provider>
+  </AdminKitProvider>;
+  const view = renderHook(() => useProvidersTab(), { wrapper });
+  await loaded(view);
+  expect(received?.canonicalMediaProviderId({ id: 'nano-banana' })).toBe('nano-banana');
+  expect(received?.canonicalMediaProviderId({ id: 'nanobanana' })).toBe('nanobanana');
+  const providers = { 'nano-banana': { model: 'host-model' }, nanobanana: { apiKeyTail: '4321' } };
+  const normalized = received!.normalizeMediaProviderMap({ providers });
+  expect(normalized).toEqual({ 'nano-banana': { model: 'host-model' }, nanobanana: { apiKeyTail: '4321' } });
+  expect(normalized).not.toBe(providers);
+  expect(normalized['nano-banana']).toBe(providers['nano-banana']);
+  expect(providers).toEqual({ 'nano-banana': { model: 'host-model' }, nanobanana: { apiKeyTail: '4321' } });
+});
 
 describe('media useProvidersTab', () => {
   it('fails closed and reports the service unreachable without a provider port', async () => {
