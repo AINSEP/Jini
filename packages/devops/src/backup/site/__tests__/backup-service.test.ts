@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { SiteShareRefusal } from "../share-refusal.js";
 import type { PlannedDiskFile } from "../sources.js";
-import { createSiteBackupService, planSiteBackup, pushSiteBackup, type SiteBackupToolDeps, type SiteBackupPlan, type SiteBackupRequestDeps, type SiteBackupRepositoryPlanContent } from "../backup-service.js";
+import { createSiteBackupService, planSiteBackup, pushSiteBackup, type SiteBackupToolDeps, type SiteBackupPlan, type SiteBackupPushInput, type SiteBackupRequestDeps, type SiteBackupRepositoryPlanContent } from "../backup-service.js";
 import { SiteBackupPushJobs } from "../../push-jobs.js";
 import { SiteBackupPlanStore } from "../../plan-store.node.js";
 import { inProgressResult, pushWaitBudget, runObservedBackupPush } from "../backup-service.push.js";
@@ -33,6 +33,36 @@ function fixture() {
     cancelled: { ok: false, code: "CANCELLED", message: "Cancelled" }, siteBackupFailureLog: vi.fn(), isCustomCredentialSecretStoreUnconfiguredError: () => false,
   } as unknown as SiteBackupToolDeps;
   return { deps, plan, provider, repository, captureDatabaseSnapshot, collectSiteBackupFiles, save, uploadBackupBlob, commitBackupTree };
+}
+
+function warnedBackupFixture({ observed = false }: { observed?: boolean }) {
+  const f = fixture();
+  const databaseBytes = Buffer.from('password = "original-database-secret"');
+  const fileBytes = Buffer.from("Authorization: Bearer original-file-secret");
+  const file: PlannedDiskFile = {
+    scope: "settings", path: "settings/config.json", bytes: fileBytes.length,
+    absPath: "/site/settings/config.json", root: "/site", identity: null, nlink: 1, mtimeMs: 1,
+  };
+  const credentialWarnings = [
+    { path: "database/content.db:settings.value", kind: "labeled secret" },
+    { path: file.path, kind: "authorization header" },
+    { path: "settings/[REDACTED:provider].json", kind: "credential filename" },
+  ];
+  const store = new SiteBackupPlanStore<SiteBackupRepositoryPlanContent>({}, { newId: () => "warned-plan" });
+  const plan = store.save({ principalId: "owner", workspaceId: "w", content: {
+    ...f.plan, database: { bytes: databaseBytes, watermarkAtCapture: 1 }, files: [file],
+    credentialWarnings, totalBytes: databaseBytes.length + fileBytes.length,
+  } });
+  const readPlannedFile = vi.fn<ReturnType<SiteBackupToolDeps["backupPushUploadPolicy"]>["readPlannedFile"]>(async () => ({ ok: true, bytes: fileBytes }));
+  const manifestBytes = Buffer.from("manifest");
+  const request = { ...f.deps.request, ...(observed ? { observability: createNoopObservabilityPort({}) } : {}) };
+  const deps: SiteBackupToolDeps = { ...f.deps, request, deps: { ...f.deps.deps, buildAuthorizationHeader: () => "Bearer fixture" }, siteBackupPlanStore: store, backupPushUploadPolicy: () => ({
+    databasePath: "database/content.db", readPlannedFile, cancelled: f.deps.cancelled,
+    buildManifest: () => ({ path: "backup.json", content: manifestBytes }),
+  }) };
+  f.uploadBackupBlob.mockImplementation(async (_target, input) => ({ ok: true, blob: { blobSha: `blob:${input.path}` } }));
+  f.commitBackupTree.mockResolvedValue({ ok: true, commitSha: "commit", commitUrl: "https://git.example/commit" });
+  return { ...f, deps, plan, databaseBytes, fileBytes, file, manifestBytes, readPlannedFile };
 }
 
 it("a private-target refusal precedes snapshot, collection and plan writes", async () => {
@@ -438,11 +468,89 @@ it("does not start an upload when the reviewed plan contains a credential warnin
     run: { signal: new AbortController().signal, progress: initialPushProgress({ plan }) },
   })).resolves.toEqual({
     pushed: false, cancelled: false, code: "UNSAFE_FILE",
-    message: "The export contains files with possible credentials. Remove the credentials and export again.",
+    message: "The backup contains files with possible credentials: settings.json (authorization header). Nothing was written. Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository.",
   });
   expect(f.provider.inspectBackupRepository).toHaveBeenCalledOnce();
   expect(uploadBackupPlan).not.toHaveBeenCalled();
   expect(commit).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("pushes warned database and file bytes unchanged after explicit acknowledgement (observability: %s)", async observed => {
+  const f = warnedBackupFixture({ observed });
+  const originalBytes = { database: Buffer.from(f.databaseBytes), file: Buffer.from(f.fileBytes) };
+  const input: SiteBackupPushInput = { planId: f.plan.planId, acknowledgeCredentialWarnings: true };
+  const result = await pushSiteBackup({ deps: f.deps, call: {
+    input,
+    principal: { id: "owner" }, signal: new AbortController().signal,
+  } }, { waitMs: 1000 });
+  expect(result).toEqual({ pushed: true, commitSha: "commit", commitUrl: "https://git.example/commit",
+    repository: "owner/repo", branch: "main", folder: "site", filesWritten: 3,
+    totalBytes: f.plan.totalBytes + f.manifestBytes.length, credentialWarnings: f.plan.credentialWarnings });
+  expect(f.uploadBackupBlob.mock.calls.map(([, input]) => input)).toEqual([
+    { path: "database/content.db", content: originalBytes.database },
+    { path: f.file.path, content: originalBytes.file },
+    { path: "backup.json", content: f.manifestBytes },
+  ]);
+  expect(f.readPlannedFile).toHaveBeenCalledExactlyOnceWith({ file: f.file });
+  expect(f.commitBackupTree).toHaveBeenCalledExactlyOnceWith({
+    baseUrl: "https://git.example", authorization: "Bearer fixture",
+    owner: "owner", repo: "repo", branch: "main", folder: "site", commitMessage: "Backup",
+    parentCommitSha: "reviewed", baseTreeSha: "tree", htmlUrl: "https://git.example/repo",
+    entries: expect.arrayContaining([
+      expect.objectContaining({ path: "database/content.db", blobSha: "blob:database/content.db", bytes: f.databaseBytes.length }),
+      expect.objectContaining({ path: f.file.path, blobSha: `blob:${f.file.path}`, bytes: f.fileBytes.length }),
+    ]),
+  });
+  expect(await pushSiteBackup({ deps: f.deps, call: {
+    input: { planId: f.plan.planId, acknowledgeCredentialWarnings: true },
+    principal: { id: "owner" }, signal: new AbortController().signal,
+  } })).toMatchObject({ pushed: false, code: "PLAN_NOT_FOUND" });
+  expect(f.commitBackupTree).toHaveBeenCalledOnce();
+});
+
+it.each([undefined, false, "true", 1])("lists every warning without secret values and refuses acknowledgement %s", async acknowledgement => {
+  const f = warnedBackupFixture({});
+  const result = await pushSiteBackup({ deps: f.deps, call: {
+    input: { planId: f.plan.planId, ...(acknowledgement === undefined ? {} : { acknowledgeCredentialWarnings: acknowledgement }) },
+    principal: { id: "owner" }, signal: new AbortController().signal,
+  } }, { waitMs: 1000 });
+  expect(result).toEqual({ pushed: false, cancelled: false, code: "UNSAFE_FILE",
+    message: "The backup contains files with possible credentials: database/content.db:settings.value (labeled secret); settings/config.json (authorization header); settings/[REDACTED:provider].json (credential filename). Nothing was written. Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository.",
+  });
+  expect(JSON.stringify(result)).not.toContain("original-database-secret");
+  expect(JSON.stringify(result)).not.toContain("original-file-secret");
+  expect(f.uploadBackupBlob).not.toHaveBeenCalled();
+  expect(f.readPlannedFile).not.toHaveBeenCalled();
+  expect(f.commitBackupTree).not.toHaveBeenCalled();
+});
+
+it("still refuses a public repository after credential warnings are acknowledged", async () => {
+  const f = warnedBackupFixture({});
+  f.provider.inspectBackupRepository.mockResolvedValueOnce({ ok: false, code: "repo-not-private", message: "Private repository required" } as never);
+  expect(await pushSiteBackup({ deps: f.deps, call: {
+    input: { planId: f.plan.planId, acknowledgeCredentialWarnings: true },
+    principal: { id: "owner" }, signal: new AbortController().signal,
+  } }, { waitMs: 1000 })).toMatchObject({ pushed: false, code: "REPOSITORY_NOT_PRIVATE" });
+  expect(f.uploadBackupBlob).not.toHaveBeenCalled();
+  expect(f.commitBackupTree).not.toHaveBeenCalled();
+});
+
+it("keeps the acknowledged push running when a later poll omits acknowledgement", async () => {
+  const f = warnedBackupFixture({});
+  let finishRead!: () => void;
+  const reading = new Promise<void>(resolve => { finishRead = resolve; });
+  f.readPlannedFile.mockImplementation(async () => { await reading; return { ok: true, bytes: f.fileBytes }; });
+  const call = { input: { planId: f.plan.planId }, principal: { id: "owner" }, signal: new AbortController().signal };
+  expect(await pushSiteBackup({ deps: f.deps, call: {
+    ...call, input: { ...call.input, acknowledgeCredentialWarnings: true },
+  } }, { waitMs: 0 })).toMatchObject({ pushed: false, inProgress: true, planId: f.plan.planId });
+  finishRead();
+  expect(await pushSiteBackup({ deps: f.deps, call }, { waitMs: 1000 })).toMatchObject({
+    pushed: true, commitSha: "commit", credentialWarnings: f.plan.credentialWarnings,
+  });
+  expect(f.readPlannedFile).toHaveBeenCalledOnce();
+  expect(f.uploadBackupBlob).toHaveBeenCalledTimes(3);
+  expect(f.commitBackupTree).toHaveBeenCalledOnce();
 });
 
 it("keeps upload diagnostics out of the response and never commits a failed blob", async () => {

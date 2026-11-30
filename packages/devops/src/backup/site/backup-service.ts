@@ -207,6 +207,12 @@ export async function planSiteBackup<TSource extends SiteBackupSources, TContent
 // site_backup_push
 // ---------------------------------------------------------------------------
 
+export interface SiteBackupPushInput {
+  readonly planId: string;
+  /** Confirms the reviewed warnings for this private-repository push; preserves the original bytes. */
+  readonly acknowledgeCredentialWarnings?: boolean;
+}
+
 export type PushResult =
   | { pushed: true; commitSha: string; commitUrl: string; repository: string; branch: string; folder: string; filesWritten: number; totalBytes: number; credentialWarnings?: readonly CredentialWarning[] }
   | { pushed: false; cancelled: true }
@@ -225,7 +231,9 @@ export async function pushSiteBackup<TSource extends SiteBackupSources, TContent
   optional: { waitMs?: number } = {}
 ): Promise<PushResult> {
   const { deps, call: ctx } = required;
-  const planId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "planId" });
+  const input = requireInputRecord({ input: ctx.input });
+  const planId = requireString({ input, key: "planId" });
+  const acknowledgeCredentialWarnings = input["acknowledgeCredentialWarnings"] === true;
   await requireBackupPermissions(deps, ctx);
   if (ctx.signal.aborted) return { pushed: false, cancelled: false, reason: "abandoned" };
 
@@ -235,7 +243,7 @@ export async function pushSiteBackup<TSource extends SiteBackupSources, TContent
   if (!job) {
     const taken = (deps.request.siteBackupPlanStore ?? deps.siteBackupPlanStore).take(key);
     if (!taken.ok) return { pushed: false, cancelled: false, code: taken.code, message: PLAN_TAKE_MESSAGES[taken.code] };
-    job = jobs.start({ key, progress: deps.initialPushProgress({ plan: taken.plan }), run: ({ signal, progress }) => runObservedBackupPush({ deps, plan: taken.plan, run: { signal, progress } }) });
+    job = jobs.start({ key, progress: deps.initialPushProgress({ plan: taken.plan }), run: ({ signal, progress }) => runObservedBackupPush({ deps, plan: taken.plan, acknowledgeCredentialWarnings, run: { signal, progress } }) });
   }
 
   const waited = await jobs.wait({ job, signal: ctx.signal, budgetMs: pushWaitBudget({ deps, waitMs: optional.waitMs }) });

@@ -87,6 +87,17 @@ describe("share backend host injection", () => {
   });
 });
 
+it("refuses public delivery of warned files before creating a share", async () => {
+  const createSiteShare = vi.fn<SiteShareHost["createSiteShare"]>();
+  const b = backend({
+    prepare: async () => content({ credentialWarnings: [{ path: "settings.json", kind: "authorization header" }] }),
+    delivery: async () => ({ provider: "remote", binding: "private" }),
+    host: { createSiteShare },
+  });
+  await expect(b.create({ principalId: "owner", signal: new AbortController().signal }, { waitMs: 5000 })).rejects.toSatisfy(code("UNSAFE_FILE"));
+  expect(createSiteShare).not.toHaveBeenCalled();
+});
+
 const fixedTime = new Date("2026-11-09T11:00:00Z");
 const captureContext: NonNullable<SiteShareBackendRequired["staticSite"]> = {
   now: () => fixedTime,

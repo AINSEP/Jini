@@ -7,7 +7,7 @@ import type { SiteBackupPushProgress } from "../push-jobs.js";
 
 
 
-import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, SiteBackupPlan, Refusal, PushResult } from "./backup-service.js";
+import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, SiteBackupPlan, SiteBackupPushInput, Refusal, PushResult } from "./backup-service.js";
 import { PUSH_WAIT_MS, SITE_BACKUP_PUSH_TOOL_ID, providerRefusal, inspect } from "./backup-service.shared.js";
 import { backupTarget, resolveBackupCredential } from "./backup-service.credentials.js";
 
@@ -19,6 +19,17 @@ function backupBlobUploadOptions(provider: { readonly backupInlineTextMaxBytes?:
   return provider.backupInlineTextMaxBytes === undefined ? {} : { inlineTextMaxBytes: provider.backupInlineTextMaxBytes };
 }
 
+function unacknowledgedCredentialWarnings({ plan, acknowledgeCredentialWarnings }: { plan: SiteBackupPlan } & Pick<SiteBackupPushInput, "acknowledgeCredentialWarnings">): Refusal | undefined {
+  if (!plan.credentialWarnings?.length || acknowledgeCredentialWarnings === true) return undefined;
+  // The scanner stores redacted locations and fixed kind labels, never matched secret values.
+  const files = plan.credentialWarnings.map(({ path, kind }) => `${path} (${kind})`).join("; ");
+  return {
+    ok: false, code: "UNSAFE_FILE",
+    message: `The backup contains files with possible credentials: ${files}. Nothing was written. ` +
+      "Call site_backup_plan again, review every warning, then call site_backup_push with the new planId and acknowledgeCredentialWarnings: true to back up the original bytes to this private repository.",
+  };
+}
+
 /**
  * The authorized push: re-resolve the credential, re-check the repository (still
  * private, branch not moved), upload, commit on the PLAN's parent. Stopping (`signal`) takes effect
@@ -27,7 +38,7 @@ function backupBlobUploadOptions(provider: { readonly backupInlineTextMaxBytes?:
  * @complexity O(total bytes); see Jini's `backup/site/push-content` for the uploads, plus a few fixed tree writes,
  *   one commit and one ref update.
  */
-async function pushPlannedBackup<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, plan, run }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; plan: SiteBackupPlan<TContent>; run: { signal: AbortSignal; progress: SiteBackupPushProgress } }, _optional: Record<string, never> = {}): Promise<PushResult> {
+async function pushPlannedBackup<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>({ deps, plan, run, acknowledgeCredentialWarnings = false }: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; plan: SiteBackupPlan<TContent>; run: { signal: AbortSignal; progress: SiteBackupPushProgress } } & Pick<SiteBackupPushInput, "acknowledgeCredentialWarnings">, _optional: Record<string, never> = {}): Promise<PushResult> {
   const credential = await resolveBackupCredential({ deps, requested: plan.credentialLabel });
   if (!credential.ok) return pushRefusal(credential, deps.cancelled.code);
   const target = backupTarget({ deps: deps.deps, credential, owner: plan.owner, repo: plan.repo });
@@ -42,7 +53,8 @@ async function pushPlannedBackup<TSource extends SiteBackupSources, TContent ext
     }, deps.cancelled.code);
   }
 
-  if (plan.credentialWarnings?.length) return pushRefusal({ ok: false, code: "UNSAFE_FILE", message: "The export contains files with possible credentials. Remove the credentials and export again." }, deps.cancelled.code);
+  const warningRefusal = unacknowledgedCredentialWarnings({ plan, acknowledgeCredentialWarnings });
+  if (warningRefusal) return pushRefusal(warningRefusal, deps.cancelled.code);
   const uploaded = await deps.uploadBackupPlan({
     plan, signal: run.signal, progress: run.progress, ...deps.backupPushUploadPolicy({ plan }),
     uploadBlob: async (file, _optional = {}) => {
@@ -58,7 +70,7 @@ async function pushPlannedBackup<TSource extends SiteBackupSources, TContent ext
   return committed.result;
 }
 
-export async function runObservedBackupPush<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; plan: SiteBackupPlan<TContent>; run: { signal: AbortSignal; progress: SiteBackupPushProgress } }): Promise<PushResult> {
+export async function runObservedBackupPush<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(required: { deps: SiteBackupToolDeps<TSource, TContent, TRequest>; plan: SiteBackupPlan<TContent>; run: { signal: AbortSignal; progress: SiteBackupPushProgress } } & Pick<SiteBackupPushInput, "acknowledgeCredentialWarnings">): Promise<PushResult> {
   if (!required.deps.request.observability) return pushPlannedBackup(required);
   const operation = required.deps.request.observability.trackOperation({ name: "site.backup" });
   return operation.run(() => pushPlannedBackup(required)).then(result => {
