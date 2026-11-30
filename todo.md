@@ -12,14 +12,14 @@ live in Open Design's own repo rather than Jini's.
   and `packages/cms/src/media/transform-lock.ts:33` both own per-key promise chaining.
   Retain current behavior in this extraction; assess consolidation as a separate change.
 
-- **`features/html-viewer/` extraction** — dispatched 2026-07-18, fires
-  09:20 UTC (2:20 AM PDT), branch `feature/jini-ui-html-viewer`. See details
-  below; this entry stays until the branch is verified (not just
-  self-reported) as actually done. Also folds in the audit-report lessons
-  from PR #5228 and tonight's `port/source-config-list-resource-dashboard`
-  failure (false i18n claims, unfulfilled port contracts, silently swallowed
-  errors, per-file-vs-full-package coverage confusion, undetected duplicate
-  primitives) as explicit things not to repeat.
+- **HTML viewer port acceptance (J12, reconciled 2026-11-30).** Deck/zoom/
+  presentation controls, version history, `CodeWithLines`, and `JsonPanel`
+  already ship in `packages/ui`; do not re-extract them. Shared sandbox,
+  annotation, and HTML-editor capabilities also exist. Remaining work is
+  version-manager async/cache safety, composed viewer/editor/pin acceptance,
+  and the event-derived "Files from this turn" summary. See the scoped queue
+  under Priority and [CODEX-REPORT.md](CODEX-REPORT.md) for source/test evidence
+  and verification limits. This is a source audit, not a green runtime gate.
 
 ## Unaudited / untested — complexity sweep, 2026-08-06
 
@@ -107,6 +107,52 @@ Open decisions carried from the handoff's §9, still unmade:
   of this work. Re-index before relying on it.
 
 ## Priority
+
+### HTML viewer reconciliation — J12, 2026-11-30
+
+The July extraction request below is retained as the original intent, not a
+request to rebuild the shipped slices. In priority order:
+
+1. **NEXT SLICE — version-manager safety acceptance**, in
+   `packages/ui/src/features/version-manager/react/hooks/useVersionManager.state.ts`
+   and its existing hook tests. Use deferred injected ports to verify rejected/
+   malformed lists settle loading with a translated error, out-of-order list
+   requests cannot replace the latest file's history, and an old file's pending
+   content cannot populate another file's cache when version IDs repeat. Also
+   correct the stale-current-content and keep-open restore behavior already
+   characterized as "reported, not fixed" in `useVersionManager.test.tsx`.
+   Cover retry, empty content, and restore rejection without closing the modal.
+2. **NEXT SLICE — "Files from this turn"**, in
+   `packages/chat/src/react/components/MessageRow.tsx` and its hook/rule owners.
+   The inspected transcript has per-tool file actions and attachment previews,
+   but no dedicated turn-file summary. Derive it from persisted tool events;
+   reuse host file-opening callbacks. Test deduplication, turn isolation,
+   history replay, malformed inputs, and failure/pending outcomes. Keep Tovu's
+   `events_json` decoding and file access in Tovu (see report).
+3. **NEXT SLICE — composed HTML viewer acceptance**, reusing
+   `packages/ui/src/renderers`, `features/html-viewer`, `features/viewer-shell`,
+   and the separate `@jini-ai/ui/html-editor` entry. Prove a sandboxed document
+   actually handles deck commands and reports state, zoom affects its preview,
+   and navigation to another document clears old deck state. Exercise fullscreen
+   refusal/exit and sandboxed new-tab presentation. The current deck parser
+   also needs explicit acceptance for fractional/out-of-range indices and
+   empty decks; do not call a parser-only test complete viewer acceptance.
+4. **NEXT SLICE — inline-edit/comment-pin parity acceptance**, using the same
+   components. Existing editor text/block editing, annotation targets, and
+   comment side panels do not prove the original element-edit/undo/redo/pin
+   journey. Compare against the original source when available, then add only
+   the missing neutral bridge/controller behavior. Persist comments, save HTML,
+   authorize file actions, and supply product-specific rendering in the host.
+
+**VERIFY IN CLOUD:** run existing affected Vitest suites; exercise the composed
+viewer/version modal in a real browser, including sandbox isolation, keyboard/
+focus behavior, narrow layouts, wrapping, translations, and restore warnings.
+No tests, builds, installs, or typechecks ran for this audit. Neither original
+OD reference file was available at its documented local path, so exact original
+source parity remains unverified. Product deploy/export, board collaboration,
+brand extraction, and product analytics remain outside this neutral queue.
+
+### Original extraction intent (historical)
 
 - **Extract a `features/html-viewer/` slice from `HtmlViewer` +
   `FileVersionManagerModal` into `@jini/ui`** (source:
