@@ -8,6 +8,7 @@ import type { PluginDeployHostKit as DeployHostKit } from "@jini-ai/devops/deplo
 import type { DeployTargetCredential } from "@jini-ai/core/contracts/site/devops-deploy";
 import type { resolveForPublish } from "../publish-credentials/store-resolution.js";
 import type { DbPublishCredentialSourceDeps } from "./credentials.js";
+import { healAccountLabel } from "../publish-credentials/store.js";
 type VendorCredentialSetRepoPort = DbPublishCredentialSourceDeps['repo'];
 import { projectConnectionForPublish, toDeployTargetCredential } from "./credentials.js";
 import type { PublishCredentialSource, PublishVerificationBasis, StaticPublishTargetId } from "@jini-ai/devops/deploy/site/static-publish/types";
@@ -116,6 +117,13 @@ export interface PublishCredentialVerificationCache {
    *  verification from a since-deleted/replaced credential can never keep reporting `ready: true`
    *  for a target that currently has nothing configured. */
   delete(input: { workspaceId: UUID; target: StaticPublishTargetId }): void;
+  /** Capture before resolving/opening a credential; invalidation during any await fences the write. */
+  checkpoint(required: Record<string, never>): number;
+  /** Commit only if this target has not been invalidated or replaced since the checkpoint. */
+  setIfCurrent(input: {
+    workspaceId: UUID; target: StaticPublishTargetId; basis: PublishVerificationBasis;
+    checkpoint: number; result: PublishCredentialVerificationResult;
+  }): void;
 }
 
 /**
@@ -129,6 +137,8 @@ export interface PublishCredentialVerificationCache {
  */
 export class InMemoryPublishCredentialVerificationCache implements PublishCredentialVerificationCache {
   private readonly entries = new Map<string, { basis: PublishVerificationBasis; result: PublishCredentialVerificationResult }>();
+  private readonly changedAt = new Map<string, number>();
+  private version = 0;
 
   private static key(input: { workspaceId: UUID; target: StaticPublishTargetId }): string {
     return `${input.workspaceId}::${input.target}`;
@@ -138,17 +148,34 @@ export class InMemoryPublishCredentialVerificationCache implements PublishCreden
     const entry = this.entries.get(InMemoryPublishCredentialVerificationCache.key(input));
     if (!entry) return undefined;
     const matches = "kind" in input.basis
-      ? "kind" in entry.basis
+      ? "kind" in entry.basis && entry.basis.fingerprint === input.basis.fingerprint
       : !("kind" in entry.basis) && entry.basis.id === input.basis.id && entry.basis.revision === input.basis.revision;
     return matches ? entry.result : undefined;
   }
 
   set(input: { workspaceId: UUID; target: StaticPublishTargetId; basis: PublishVerificationBasis }, result: PublishCredentialVerificationResult): void {
-    this.entries.set(InMemoryPublishCredentialVerificationCache.key(input), { basis: input.basis, result });
+    const key = InMemoryPublishCredentialVerificationCache.key(input);
+    this.changedAt.set(key, ++this.version);
+    this.entries.set(key, { basis: { ...input.basis }, result });
   }
 
   delete(input: { workspaceId: UUID; target: StaticPublishTargetId }): void {
-    this.entries.delete(InMemoryPublishCredentialVerificationCache.key(input));
+    const key = InMemoryPublishCredentialVerificationCache.key(input);
+    // Keep a tombstone even for an empty slot: an in-flight first check can still be invalidated.
+    this.changedAt.set(key, ++this.version);
+    this.entries.delete(key);
+  }
+
+  checkpoint(_required: Record<string, never>, _optional = {}): number {
+    return this.version;
+  }
+
+  setIfCurrent(input: {
+    workspaceId: UUID; target: StaticPublishTargetId; basis: PublishVerificationBasis;
+    checkpoint: number; result: PublishCredentialVerificationResult;
+  }, _optional = {}): void {
+    const changed = this.changedAt.get(InMemoryPublishCredentialVerificationCache.key(input)) ?? 0;
+    if (changed <= input.checkpoint) this.set(input, input.result);
   }
 }
 
@@ -287,6 +314,7 @@ export async function verifyPublishCredential(
   deps: VerifyPublishCredentialDeps,
   input: { workspaceId: UUID; target: StaticPublishTargetId }
 ): Promise<PublishCredentialVerificationResult | null> {
+  const checkpoint = deps.cache.checkpoint({});
   const resolved = await deps.credentialSource.resolve(input);
   if (!resolved.ok) {
     deps.cache.delete(input);
@@ -295,7 +323,7 @@ export async function verifyPublishCredential(
 
   const context = { assertCredentialToken: deps.assertCredentialToken, CredentialInputError: deps.CredentialInputError, credentialText: deps.credentialText, registry: await deps.loadDeployTargets({ workspaceId: input.workspaceId }), kit: verificationKit(deps), clock: deps.clock };
   const result = await computeVerificationResult({ context, target: input.target, credential: toDeployTargetCredential(resolved) });
-  deps.cache.set({ ...input, basis: resolved.basis }, result);
+  deps.cache.setIfCurrent({ ...input, basis: resolved.basis, checkpoint, result });
   return result;
 }
 
@@ -344,6 +372,7 @@ export async function verifyPublishCredentialById(
   deps: VerifyPublishCredentialByIdDeps,
   input: { workspaceId: UUID; id: UUID }
 ): Promise<PublishCredentialVerificationResult | null> {
+  const checkpoint = deps.cache.checkpoint({});
   const resolved = await deps.resolveForPublish(deps, input);
   if (!resolved) return null;
 
@@ -353,10 +382,31 @@ export async function verifyPublishCredentialById(
   const result = projected?.ok
     ? await computeVerificationResult({ context, target: resolved.providerId, credential: toDeployTargetCredential(projected) })
     : cannotVerify({ reason: projected?.reason ?? noCheckReason(resolved.providerId), clock: deps.clock });
+  const basis = await verifiedAccountBasis({ deps, input, resolved, result });
   if (resolved.isDefault) {
-    deps.cache.set({ workspaceId: input.workspaceId, target: resolved.providerId, basis: { id: input.id, revision: resolved.revision } }, result);
+    deps.cache.setIfCurrent({ workspaceId: input.workspaceId, target: resolved.providerId, basis, checkpoint, result });
   }
   return result;
+}
+
+/** Healing belongs inside verification: only this function still knows which revision was probed. */
+async function verifiedAccountBasis({ deps, input, resolved, result }: {
+  deps: VerifyPublishCredentialByIdDeps; input: { workspaceId: UUID; id: UUID };
+  resolved: NonNullable<Awaited<ReturnType<VerifyPublishCredentialByIdDeps["resolveForPublish"]>>>;
+  result: PublishCredentialVerificationResult;
+}, _optional = {}): Promise<{ id: UUID; revision: number }> {
+  const basis = { id: input.id, revision: resolved.revision };
+  if (result.status !== "valid" || result.accountLabel === undefined) return basis;
+  try {
+    const healed = await healAccountLabel({ repo: deps.repo }, { ...input, accountLabel: result.accountLabel, expectedBasis: basis });
+    // Legacy custom rows cannot store account labels; their original basis remains usable.
+    // A stale basis also remains safe: it cannot match a replacement row's revision.
+    return healed ?? basis;
+  } catch {
+    // A metadata failure must not turn an accepted key or a committed save into a failed response.
+    // Retain only the original basis; never re-read and bless a potentially replaced credential.
+    return basis;
+  }
 }
 
 /** Check a human-submitted replacement through the existing host verifier before overwriting.

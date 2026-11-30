@@ -194,6 +194,19 @@ test.each([
   expect(readEnabledExternalMcpConfigs.mock.calls).toEqual([]);
 });
 
+test('live connection checks report only the requested server probe result', async () => {
+  const externalMcpProbe = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpProbe']>>()
+    .mockResolvedValueOnce({ ok: false, body: { error: 'Reconnect OAuth' } })
+    .mockResolvedValueOnce({ ok: false, body: { error: 'Could not reach the server.' } })
+    .mockResolvedValueOnce({ ok: true, body: { tools: [], probedAt: 'stamp' } });
+  const f = registrationsFixture(accessRecord(), { externalMcpProbe });
+  const check = () => f.invoke('external_mcp_test_connection', { id: 'server' });
+  expect(await check()).toStrictEqual({ ok: false, body: { error: 'Reconnect OAuth' } });
+  expect(await check()).toStrictEqual({ ok: false, body: { error: 'Could not reach the server.' } });
+  expect(await check()).toStrictEqual({ ok: true, body: { tools: [], probedAt: 'stamp' } });
+  expect(externalMcpProbe.mock.calls).toStrictEqual(Array.from({ length: 3 }, () => [{ serverId: 'server' }]));
+});
+
 test('B199: a resolvable saved server cannot pass Test connection without a live probe', async () => {
   const readEnabledExternalMcpConfigs = vi.fn<ExternalMcpToolDeps['readEnabledExternalMcpConfigs']>()
     .mockResolvedValue({ configs: [{ serverId: 'server' }], failures: [] });

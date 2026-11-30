@@ -447,24 +447,20 @@ export async function deletePublishCredential(deps: {
 }
 
 /**
- * Persists a freshly-verified account label onto an existing row — see this file's own header for
- * why {@link createPublishCredential}/{@link updatePublishCredential} never do this themselves. The
- * ONE intended caller is the admin credential-CRUD route (`server/routes/admin/system/publish-
- * credentials.ts`), immediately after its own `verifyPublishCredentialById` call returns a `"valid"`
- * result carrying an `accountLabel`. Never call this with an EMPTY/absent label to "clear" one: a
- * failed or inconclusive re-verify carries no `accountLabel` at all and must leave a previously-healed
- * value alone — the caller's own `result.accountLabel !== undefined` check enforces that.
- *
- * A targeted single-column write ({@link VendorCredentialSetRepoPort.updateAccountLabel}), not a
- * full-row replace — never touches `sealed`, `isDefault`, or `updatedAt`.
- *
- * Written where the row lives: this site's vault, else the project's.
- *
- * @complexity O(1) — one lookup and one repo write (a no-op, not an error, if the row vanished meanwhile).
+ * Persist the public account only against the exact basis opened before the provider probe.
+ * The verifier owns this step so its cache can use the resulting revision. Older hosts may still
+ * call without a basis after verification; those calls safely do nothing because reading a fresh
+ * basis here would silently attach an old probe's account to a replacement credential.
+ * Written in the owning site/project store, with no envelope/default/timestamp changes.
+ * @returns The committed basis, or null when no conditional heal was possible.
  */
-export async function healAccountLabel(deps: { repo: VendorCredentialSetRepoPort }, input: { workspaceId: UUID; id: UUID; accountLabel: string }): Promise<void> {
+export async function healAccountLabel(deps: { repo: VendorCredentialSetRepoPort }, input: {
+  workspaceId: UUID; id: UUID; accountLabel: string; expectedBasis?: { id: UUID; revision: number };
+}): Promise<{ id: UUID; revision: number } | null> {
+  if (!input.expectedBasis || input.expectedBasis.id !== input.id) return null;
   const owner = await ownerOf(deps.repo, input);
-  await owner.repo.updateAccountLabel({ ...input, workspaceId: owner.workspaceId });
+  return owner.repo.updateAccountLabelIfRevision({ workspaceId: owner.workspaceId, id: input.id,
+    accountLabel: input.accountLabel, expectedRevision: input.expectedBasis.revision });
 }
 
 /** Jini checks exact ownership before opening. Keep the typed error used by HTTP and daemon

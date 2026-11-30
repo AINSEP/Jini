@@ -27,7 +27,7 @@ export function credentialFixture() {
   const dbDeps: DbPublishCredentialSourceDeps = {
     loadDeployTargets: f.loadDeployTargets, describeCredential, resolveForPublish, hasDefaultForPublish, resolveDefaultForPublish,
     repo: { insert: unexpected, update: unexpected, delete: unexpected, findById: unexpected, findDefaultByVendor: unexpected,
-      listByVendor: unexpected, listByWorkspace: unexpected, updateAccountLabel: unexpected },
+      listByVendor: unexpected, listByWorkspace: unexpected, updateAccountLabel: unexpected, updateAccountLabelIfRevision: unexpected },
     sealer: { open: unexpected, seal: unexpected },
   };
   return { ...f, target, registry, dbDeps, describeCredential, resolveForPublish, hasDefaultForPublish, resolveDefaultForPublish };

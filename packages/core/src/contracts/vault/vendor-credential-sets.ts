@@ -73,4 +73,11 @@ export interface VendorCredentialSetRepoPort {
   /** Target only accountLabel: verification must not rewrite sealed/default/tail/updatedAt state.
    * A missing row is a no-op, as with delete. */
   updateAccountLabel(input: { workspaceId: string; id: string; accountLabel: string }): Promise<void>;
+
+  /** Compare and patch atomically against the revision opened by a provider probe. Return the
+   * committed basis (unchanged for an identical label), or null for a missing/replaced row.
+   * Preserve the envelope, defaults, hints and timestamps. Never retry against a newer revision. */
+  updateAccountLabelIfRevision(input: {
+    workspaceId: string; id: string; accountLabel: string; expectedRevision: number;
+  }): Promise<{ id: string; revision: number } | null>;
 }

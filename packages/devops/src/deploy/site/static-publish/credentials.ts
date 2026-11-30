@@ -1,4 +1,5 @@
 import { redactSecrets } from "@jini-ai/core";
+import { canonicalArgumentDigest, type DigestCryptoPort } from "@jini-ai/core/records";
 import type { UUID } from "@jini-ai/core/primitives";
 
 import type { SecretSealerPort } from "@jini-ai/core/contracts/vault";
@@ -107,6 +108,15 @@ function chosenConnectionUnavailableFromEnvReason(target: StaticPublishTargetId)
 }
 
 type EnvCredentialResult = { readonly token: string; readonly fields: Readonly<Record<string, string>> } | { readonly reason: string };
+
+/** Hash the actual trimmed credential, including secondary fields, so rotation cannot reuse a
+ * previous account's verification. Canonical ordering also works across source instances. */
+async function environmentBasis({ token, fields, crypto }: {
+  token: string; fields: Readonly<Record<string, string>>; crypto: DigestCryptoPort;
+}, _optional = {}): Promise<PublishVerificationBasis> {
+  const entries = Object.keys(fields).sort().map(name => [name, fields[name]]);
+  return { kind: "env", fingerprint: await canonicalArgumentDigest({ args: [token, entries], crypto }) };
+}
   /** The first set, non-blank var of `tokenVars` (blank counts as unset). The failure reason names
    *  every var the operator could have set, not just the first. */
   function readToken(env: NodeJS.ProcessEnv, target: StaticPublishTargetId, tokenVars: readonly string[]): { token: string } | { reason: string } {
@@ -148,8 +158,9 @@ type EnvCredentialResult = { readonly token: string; readonly fields: Readonly<R
  * @complexity One registry load per call, then O(v) env reads for the target's declared vars.
  */
 export function createEnvPublishCredentialSource(
-  { workspaceId, loadDeployTargets, env }: {
+  { workspaceId, loadDeployTargets, env, crypto = globalThis.crypto }: {
     env: NodeJS.ProcessEnv;
+    crypto?: DigestCryptoPort;
     workspaceId: UUID;
     loadDeployTargets: ({ workspaceId }: { workspaceId: string }, optional?: Record<string, never>) => Promise<DeployTargetRegistry>;
   },
@@ -181,11 +192,11 @@ export function createEnvPublishCredentialSource(
   return {
     async resolve(input) {
       const result = await readCredential({ target: input.target, requestedWorkspaceId: input.workspaceId }, input.credentialId === undefined ? {} : { credentialId: input.credentialId });
-      return "token" in result ? { ok: true, token: result.token, ...result.fields, basis: { kind: "env" } } : { ok: false, reason: result.reason };
+      return "token" in result ? { ok: true, token: result.token, ...result.fields, basis: await environmentBasis({ ...result, crypto }) } : { ok: false, reason: result.reason };
     },
     async isConfigured(input: Parameters<PublishCredentialSource["resolve"]>[0], _options = {}) {
       const result = await readCredential({ target: input.target, requestedWorkspaceId: input.workspaceId }, input.credentialId === undefined ? {} : { credentialId: input.credentialId });
-      return "token" in result ? { configured: true, basis: { kind: "env" } } : { configured: false, reason: result.reason };
+      return "token" in result ? { configured: true, basis: await environmentBasis({ ...result, crypto }) } : { configured: false, reason: result.reason };
     },
   };
 }
@@ -310,6 +321,8 @@ export interface ComposePublishCredentialSourceInput {
    *  `createEnvPublishCredentialSource`'s own `env` parameter documents. Only read when
    *  `executionMode` is `"self-hosted-cli"` — see this function's own doc for why. */
   env: NodeJS.ProcessEnv;
+  /** Optional WebCrypto hook for environments without a global implementation. */
+  crypto?: DigestCryptoPort;
 }
 
 /**
@@ -331,7 +344,8 @@ export function composePublishCredentialSource(input: ComposePublishCredentialSo
     return dbSource;
   }
 
-  const envSource = createEnvPublishCredentialSource({ workspaceId: input.workspaceId, loadDeployTargets: input.dbDeps.loadDeployTargets, env: input.env });
+  const envSource = createEnvPublishCredentialSource({ workspaceId: input.workspaceId, loadDeployTargets: input.dbDeps.loadDeployTargets, env: input.env,
+    ...(input.crypto === undefined ? {} : { crypto: input.crypto }) });
   return {
     async resolve(req) {
       const fromDb = await dbSource.resolve(req);

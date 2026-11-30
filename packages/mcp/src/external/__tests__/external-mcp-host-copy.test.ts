@@ -54,7 +54,7 @@ test("the operations catalog and refusals point the model at the host's read too
 
 test("B199: probe copy never offers a configuration-only Test connection alternative", () => {
   const tool = createExternalMcpOperationsToolCatalog({ copy }).find(entry => entry.name === "external_mcp_probe_connection")!;
-  assert.doesNotMatch(tool.description, /external_mcp_test_connection for a configuration-only check|without a remote connection/i);
+  assert.doesNotMatch(allText(createExternalMcpOperationsToolCatalog({ copy })), /configuration-only|without a remote connection/i);
   assert.match(tool.description, /connecting once, listing advertised tools and closing/);
 });
 

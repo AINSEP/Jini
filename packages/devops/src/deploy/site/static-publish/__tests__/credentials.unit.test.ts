@@ -19,10 +19,13 @@ test('environment resolution skips blank token variables and trims all selected 
   const input = { workspaceId: 'workspace-7', target: 'host' };
   const env = { PRIMARY_KEY: '  ', FALLBACK_KEY: ' second ', PUBLISH_ACCOUNT: ' media ' };
   const source = createEnvPublishCredentialSource({ workspaceId: input.workspaceId, loadDeployTargets: f.loadDeployTargets, env });
-  expect(await source.resolve(input)).toEqual({ ok: true, token: 'second', account: 'media', basis: { kind: 'env' } });
-  expect(await source.isConfigured(input)).toEqual({ configured: true, basis: { kind: 'env' } });
+  const secondBasis = { kind: 'env', fingerprint: 'a59edc5be5e551c0245ec678a2fbc0240faeeb59fa7f0d64f679cf0a093f5991' };
+  expect(await source.resolve(input)).toEqual({ ok: true, token: 'second', account: 'media', basis: secondBasis });
+  expect(await source.isConfigured(input)).toEqual({ configured: true, basis: secondBasis });
   env.PRIMARY_KEY = ' first ';
-  expect(await source.resolve(input)).toEqual({ ok: true, token: 'first', account: 'media', basis: { kind: 'env' } });
+  expect(await source.resolve(input)).toEqual({ ok: true, token: 'first', account: 'media', basis: {
+    kind: 'env', fingerprint: 'a2b829e004f53268203527a4a26e22a7b09588bb819d54e79ec27bc77d8eea41',
+  } });
 });
 
 test('environment readiness explains missing token alternatives and required extra fields', async () => {
@@ -38,7 +41,9 @@ test('environment readiness explains missing token alternatives and required ext
   expect(await source.resolve(input)).toEqual({ ok: false, reason: 'ONLY_TOKEN is not set — publishing to host requires a token with write access configured in the server environment' });
   // A target declaring no extra fields resolves on its token alone.
   const tokenOnly = createEnvPublishCredentialSource({ workspaceId: input.workspaceId, loadDeployTargets: f.loadDeployTargets, env: { ONLY_TOKEN: ' t ' } });
-  expect(await tokenOnly.resolve(input)).toEqual({ ok: true, token: 't', basis: { kind: 'env' } });
+  expect(await tokenOnly.resolve(input)).toEqual({ ok: true, token: 't', basis: {
+    kind: 'env', fingerprint: 'cb98367780dc914fb948003d9d3f56aaf7ee8e43aba10078fefc33cd9c208303',
+  } });
 });
 
 test('environment resolution refuses explicit choices and foreign workspaces before looking up targets', async () => {
@@ -110,8 +115,9 @@ test('saved connections outrank environment credentials and hosted mode never us
   expect(await hosted.resolve(input)).toEqual({ ok: false, reason: "no default 'host' credential is saved for this workspace yet — add one in the Static Site tab" });
   expect(await hosted.isConfigured(input)).toEqual({ configured: false, reason: "no default 'host' credential is saved for this workspace yet — add one in the Static Site tab" });
   expect(f.loadDeployTargets).not.toHaveBeenCalled();
-  expect(await local.resolve(input)).toEqual({ ok: true, token: 'env-only', account: 'operator', basis: { kind: 'env' } });
-  expect(await local.isConfigured(input)).toEqual({ configured: true, basis: { kind: 'env' } });
+  const envBasis = { kind: 'env', fingerprint: 'd1df7aaca5072566d982d08e7faaf75255b750850fb31046841143edfdd372da' };
+  expect(await local.resolve(input)).toEqual({ ok: true, token: 'env-only', account: 'operator', basis: envBasis });
+  expect(await local.isConfigured(input)).toEqual({ configured: true, basis: envBasis });
   f.resolveDefaultForPublish.mockResolvedValue({ id: 'saved', revision: 3, label: 'Media',
     connection: { providerId: 'host', apiKey: 'saved-token', account: 'public-site' } });
   f.hasDefaultForPublish.mockResolvedValue({ id: 'saved', revision: 3 });
