@@ -4,6 +4,7 @@
  */
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { request as httpRequest } from 'node:http';
 import type { Server, ServerRoute } from '@jini-ai/core/contracts/server';
 import { createNodeServer, matchServerPath, type NodeServer } from './node-server.ts';
 
@@ -105,7 +106,9 @@ describe('node-server adapter', () => {
   });
 
   it('rejects a second registration of the same method and path', () => {
-    assert.throws(() => app.route({ method: 'POST', path: '/notes', handler: () => new Response(null) }), /already registered/);
+    assert.throws(() => app.route({ method: 'POST', path: '/notes', handler: () => new Response(null) }), {
+      message: 'The route POST /notes is registered twice. Remove one of the two registrations.',
+    });
   });
 });
 
@@ -135,7 +138,47 @@ describe('node-server route precedence', () => {
   });
 
   it('treats paths that differ only in param names as the same path', () => {
-    assert.throws(() => app.route({ method: 'GET', path: '/x/:slug', handler: () => new Response(null) }), /already registered/);
+    assert.throws(() => app.route({ method: 'GET', path: '/x/:slug', handler: () => new Response(null) }), {
+      message: 'The route GET /x/:slug is registered twice. Remove one of the two registrations.',
+    });
+  });
+});
+
+describe('Notes consumption of the shared dispatcher', () => {
+  let app: NodeServer;
+  let base = '';
+  before(async () => {
+    app = createNodeServer();
+    app.route({ method: 'GET', path: '/locals', handler: ({ locals }) => {
+      if (!locals) return new Response('no request locals', { status: 500 });
+      const previous = locals.visited ?? null;
+      locals.visited = true;
+      return Response.json({ previous });
+    } });
+    base = `http://127.0.0.1:${(await app.listen({ port: 0 })).port}`;
+  });
+  after(() => app.close());
+
+  it('gives handlers fresh request locals without retaining a previous request', async () => {
+    for (let index = 0; index < 2; index += 1) {
+      const response = await fetch(`${base}/locals`);
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { previous: null });
+    }
+  });
+
+  it('does not normalize dot segments into a registered route', async () => {
+    const result = await new Promise<{ status: number | undefined; body: string }>((resolve, reject) => {
+      const request = httpRequest(`${base}/`, { path: '/other/../locals' }, (response) => {
+        let body = '';
+        response.setEncoding('utf8');
+        response.on('data', (chunk: string) => { body += chunk; });
+        response.on('end', () => resolve({ status: response.statusCode, body }));
+      });
+      request.on('error', reject);
+      request.end();
+    });
+    assert.deepEqual(result, { status: 404, body: 'Not Found' });
   });
 });
 
@@ -209,7 +252,7 @@ describe('node-server onUnmatched hook', () => {
     hook = () => { throw failure; };
     const response = await fetch(`${base}/boom`);
     assert.equal(response.status, 500);
-    assert.equal(await response.text(), 'Internal Server Error');
+    assert.match(await response.text(), /^The server could not finish this request\. Reference: [0-9a-f]{12}\. Try again; if it keeps failing, send this reference to the site's owner\.$/);
     assert.deepEqual(reported.splice(0), [failure]);
     calls.splice(0);
   });

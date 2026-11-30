@@ -23,6 +23,16 @@ There is no daemon, agent-runtime or CMS dependency.
 - Origin and bearer guards, including core's canonical origin validation and Node token comparison.
 - Cursor-aware and raw SSE primitives, route registration inventory and `mountPackHttp`.
 - `./rate-limit`, `./middleware`, `./observability` and `./range`.
+- `./node-bridge` exports `createNodeDispatcher`, `nodeRequestHeaders` and `sendWebResponse`.
+  The dispatcher serves generic `Server` routes on plain Node HTTP or an existing Express host.
+  A standalone host may supply `createNodeDispatcher({}, { onUnmatched })` to serve a Fetch-style
+  fallback, such as a static admin bundle. Returning `undefined` keeps the plain 404. Registered
+  routes and 405 answers take precedence; invalid addresses never reach the hook. If the host
+  supplies `handle(..., { next })`, that framework fallback takes precedence over `onUnmatched`.
+  Fallbacks share request cancellation, HEAD body cancellation, cookie writing and referenced
+  error reporting with routes. Route middleware wraps registered routes only; the host must
+  establish any access policy its fallback needs. See `examples/notes-app/src/node-server.ts`
+  for a standalone listener; it imports this public subpath without needing Express.
 - `./dev-proxy` exports `createDevProxyRequestHandler({ devProxyUrl, basePath })`, `createDevProxyUpgradeListener({ devProxyUrl, basePath })` (the host decides whether to attach it; the module reads no environment), `resolveDevProxyPath({ url, basePath })` and `stripHopByHopHeaders(headers)`: a streaming same-origin reverse proxy to a frontend dev server, including the WebSocket HMR upgrade.
 
 - `rate-limit` exports `createRateLimiter({ profile, clock, store })`,

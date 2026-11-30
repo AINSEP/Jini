@@ -21,9 +21,9 @@ Node 22.18+ runs the `.ts` files directly (type stripping).
 
 | Piece | From Jini | In the app |
 |---|---|---|
-| Routes | `Server` (`@jini-ai/core/contracts/server`, types only) | `src/node-server.ts`: Node `http` adapter, path matching, 404/405 |
+| Routes | `Server`, `matchServerPath` (`@jini-ai/core/contracts/server`), `createNodeDispatcher` (`@jini-ai/http-kit/node-bridge`) | `src/node-server.ts`: Node `http` listener lifecycle and fallback/error-sink wiring |
 | Database | `openSqliteConnection` (`@jini-ai/db/sqlite`), `sqliteKernel` (`@jini-ai/db/kernel/sqlite`) | `src/db.ts` passes `better-sqlite3` in |
-| Notes | `createEntry`, `updateEntry`, `publishEntry`, `listEntries` (`@jini-ai/cms/entries`) | `src/notes-repo.ts`: a SQL entry repo (none is exported) |
+| Notes | `createEntry`, `updateEntry`, `publishEntry`, `listEntries` (`@jini-ai/cms/entries`) | `src/notes-repo.ts`: a local JSON-row SQL repo; the shipped `SqlEntryRepo` (`@jini-ai/cms/entries/sql`) has not been adopted here |
 | Notes table | `declareDataModule` (`@jini-ai/db/data-modules`) | declared as a plugin data module (no entries table bootstrap exists) |
 | Contact form | `createFormDefinition`, `submitForm` (`@jini-ai/cms/forms`), `createFormsTables`, repos (`@jini-ai/cms/forms/sql`), `renderHtmlForm` (`@jini-ai/cms/forms/html-render`), `createRateLimiter` (`@jini-ai/http-kit/rate-limit`) | `src/ports.ts`: authorize, outbox, dispatcher; the form's client address is the socket peer |
 | Pages | `escapeHtml` (`@jini-ai/core/text`) | `src/pages.ts`: hand-written templates |
@@ -81,15 +81,33 @@ A request is refused with 403 and `{ error: { code, message } }` when:
 A POST with no `Origin` from the same host (curl, scripts) is allowed. Requests that match no route
 (the adapter's 404 and any `onUnmatched` hook) are not behind the guard.
 
-## Unmatched requests
+## Shared Node dispatch and unmatched requests
+
+Notes consumes the same public bridge as Tovu's Express adapter. Jini owns path matching,
+request conversion, fresh request locals, socket-peer identity, cancellation, cookie lines and
+response streaming. Notes opens and closes its own listener. Gap G1 is closed; the listener is
+host wiring. The existing socket tests and the shared bridge's Vitest tests still need a cloud run.
 
 `createNodeServer({}, { onUnmatched })`: `onUnmatched({ request })` may return a `Response` for a request
 whose path matches no route (return `undefined` to keep the plain 404). It is never called for a matched path,
-so a wrong method still gets the 405. A hook that throws gets a 500 and the error goes to `reportError`
-(default `console.error`).
+so a wrong method still gets the 405. A hook that throws gets a plain-words 500 with a reference;
+the error goes to `reportError` when supplied, otherwise to the bridge's redacted stderr sink.
+HEAD answers discard and cancel the hook's response body. Route middleware does not wrap the hook:
+the host owns the access policy for the fallback (the Notes bundle serves only public static files).
+
+The shared bridge's `onUnmatched` option is for standalone hosts. A framework host that supplies
+`handle(..., { next })` keeps control of its fallback chain; the hook is not called there.
+Invalid request addresses are refused before the hook. Matching uses the raw path, so dot segments
+cannot normalize into a registered route. Duplicate registrations use the shared route table's
+diagnostic, naming the method and path to remove.
 
 ## Gaps
 
 `GAPS.json` lists every file that holds code Jini should own, with its gap id and a line budget.
 `pnpm --filter @jini-example/notes-app run gaps` fails when a listed file is missing, lacks its
 `// GAP: <id>` header, or has grown past its budget. The counts only go down.
+
+The old G2 comments predate `@jini-ai/cms/entries/sql`: the shared SQL repository now exists
+and Tovu consumes it. The remaining Notes work is adoption against its persisted JSON-row schema,
+including retained revisions, with a new migration for existing databases. Do not extract a second
+repository from this example or edit a shipped migration to make it fit.

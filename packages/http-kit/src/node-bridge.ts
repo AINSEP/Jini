@@ -10,7 +10,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { inspect } from 'node:util';
 import { redactSecrets, type SecretRedactionPattern } from '@jini-ai/core';
-import { createRouteTable, type RouteMatch, type Server } from '@jini-ai/core/contracts/server';
+import { createRouteTable, type RouteMatch, type Server, type ServerHandler } from '@jini-ai/core/contracts/server';
 import { UNAVAILABLE_ERROR_ID, type ErrorReporter } from '@jini-ai/core/errors/reporter';
 
 /** Optional per-request hints from a host framework that already touched the request. */
@@ -43,8 +43,19 @@ export interface UnhandledErrorReport {
   readonly reference: string;
 }
 
+/** Answers a path no registered route owns; `undefined` keeps the dispatcher's plain 404. */
+export type NodeUnmatchedHook = (required: { readonly request: Request }) => Response | undefined | Promise<Response | undefined>;
+
 /** Optional settings for {@link createNodeDispatcher}. */
 export interface NodeDispatcherOptions {
+  /**
+   * Fetch-style fallback for a standalone host (for example an admin bundle). Called only when
+   * no registered path matches, never for a 405 or an invalid request address. `next`, when
+   * supplied to `handle`, takes precedence: a framework host owns its fallback chain.
+   * The hook shares route body reading, cancellation, HEAD writing and error reporting.
+   * Registered route middleware does not wrap it; the host owns the fallback's access policy.
+   */
+  readonly onUnmatched?: NodeUnmatchedHook;
   /**
    * Where a handler failure goes when no `next` was given, and where a failure after the headers
    * were sent always goes (default: redacted, to stderr). A sink that throws is contained: the
@@ -379,8 +390,11 @@ interface Dispatch {
   readonly expressCompatible: boolean;
 }
 
-/** Calls the matched route and writes its answer; a handler failure goes to `next(error)` or a plain 500. */
-async function serveRoute({ incoming, out, method, options, reportIncident }: Dispatch, { url, match }: { url: URL; match: Extract<RouteMatch, { kind: 'route' }> }): Promise<void> {
+/** Calls a route or fallback and writes its answer; a handler failure goes to `next(error)` or a referenced 500. */
+async function serveHandler({ dispatch, url, handler, params }: {
+  dispatch: Dispatch; url: URL; handler: ServerHandler; params: Readonly<Record<string, string>>;
+}): Promise<void> {
+  const { incoming, out, method, options, reportIncident } = dispatch;
   // A client that hangs up aborts `request.signal`, which is how a handler or stream notices.
   // Observe response close: request close can fire when a POST body finishes while its response is still streaming. A normally finished response does not abort the signal.
   const abort = new AbortController();
@@ -390,7 +404,7 @@ async function serveRoute({ incoming, out, method, options, reportIncident }: Di
   let response: Response;
   try {
     const request = toWebRequest({ incoming, url, signal: abort.signal, parsedBody: options.parsedBody });
-    response = await match.route.handler({ request, params: match.params, locals: { ...options.locals }, ...(address ? { client: { address } } : {}) });
+    response = await handler({ request, params, locals: { ...options.locals }, ...(address ? { client: { address } } : {}) });
   } catch (error) {
     out.off('close', onClose);
     // Before any head went out the host's own error handler owns this failure, so it is handed over
@@ -418,6 +432,16 @@ async function serveRoute({ incoming, out, method, options, reportIncident }: Di
   }
 }
 
+/** Reuse route dispatch so fallback streams and failures have exactly the same lifecycle. */
+function unmatchedAnswer({ dispatch, target, match, onUnmatched }: {
+  dispatch: Dispatch; target: ReturnType<typeof requestTarget>; match: RouteMatch | null; onUnmatched: NodeUnmatchedHook | undefined;
+}): Promise<void> | undefined {
+  if (!target || match?.kind !== 'not-found' || !onUnmatched) return undefined;
+  return serveHandler({ dispatch, url: target.url, params: {},
+    handler: async ({ request }) => (await onUnmatched({ request })) ?? unroutedResponse(match),
+  });
+}
+
 /** Writes an answer the dispatcher itself chose; a failed write cuts the connection. */
 function answerItself({ dispatch, response }: { dispatch: Dispatch; response: Response }): Promise<void> {
   return sendWebResponse({ response, res: dispatch.out }, { headOnly: dispatch.method === 'HEAD' })
@@ -443,22 +467,24 @@ function expressAnswer({ dispatch, match }: { dispatch: Dispatch; match: RouteMa
  * @param optional.redactionPatterns - Host key shapes the default stderr sink also masks.
  * @param optional.reporter - The host's error reporter; its ERR- IDs replace the 12-hex references (see {@link NodeDispatcherOptions}).
  * @param optional.expressCompatible - Keep Express's answers for path spellings, a bad percent-escape and OPTIONS (see {@link NodeDispatcherOptions}).
+ * @param optional.onUnmatched - A standalone host's Fetch-style fallback; `next` takes precedence when supplied.
  */
 export function createNodeDispatcher(
   _required: Record<string, never> = {},
-  { onUnhandledError, redactionPatterns = [], expressCompatible = false, reporter }: NodeDispatcherOptions = {},
+  { onUnhandledError, redactionPatterns = [], expressCompatible = false, reporter, onUnmatched }: NodeDispatcherOptions = {},
 ): NodeDispatcher {
   const table = createRouteTable({}, { lenientPaths: expressCompatible });
   const reportIncident = incidentSource({ reporter, onUnhandledError, redactionPatterns });
   const dispatch = async (dispatchArgs: Dispatch): Promise<void> => {
     const target = requestTarget({ incoming: dispatchArgs.incoming, origin: dispatchArgs.options.origin });
     const match = target ? table.match({ method: dispatchArgs.method, pathname: target.pathname }) : null;
-    if (target && match?.kind === 'route') return serveRoute(dispatchArgs, { url: target.url, match });
+    if (target && match?.kind === 'route') return serveHandler({ dispatch: dispatchArgs, url: target.url, handler: match.route.handler, params: match.params });
     const answer = expressAnswer({ dispatch: dispatchArgs, match });
     if (answer) return answer;
     // Not ours (or no usable URL): the host's own routes and validation decide, as before the dispatcher.
     if (dispatchArgs.options.next) return dispatchArgs.options.next();
-    return answerItself({ dispatch: dispatchArgs, response: unroutedResponse(match) });
+    return unmatchedAnswer({ dispatch: dispatchArgs, target, match, onUnmatched })
+      ?? answerItself({ dispatch: dispatchArgs, response: unroutedResponse(match) });
   };
   return {
     server: { route: (route) => table.route(route) },
