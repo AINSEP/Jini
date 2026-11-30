@@ -34,6 +34,51 @@ function reporterPorts() {
 /** Same-origin is not under test here; the host context only carries `errors`. */
 const ANY_ORIGIN = { isSameOrigin: () => true };
 
+it.each([
+  ['legacy', false], ['legacy', true], ['reporter', false], ['reporter', true],
+] as const)('%s releases a late response after disconnect (body=%s) without a write or incident', async (mode, withBody) => {
+  const ports = reporterPorts();
+  const app = express();
+  const writes: number[] = [];
+  const internal = vi.fn();
+  const cancel = vi.fn();
+  let entered!: () => void;
+  let finished!: () => void;
+  let failed!: (error: unknown) => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const completed = new Promise<void>((resolve, reject) => { finished = resolve; failed = reject; });
+  const mountedApp = { get: (path: string, handler: (req: express.Request, res: express.Response) => Promise<void>) => {
+    app.get(path, (req, res) => {
+      const end = vi.spyOn(res, 'end');
+      void handler(req, res).then(() => { writes.push(end.mock.calls.length); end.mockRestore(); finished(); },
+        error => { end.mockRestore(); failed(error); });
+    });
+  } } as unknown as express.Express;
+  const spec = defineRawRoute<object>({ method: 'get', path: '/late-success', handle: async (_args, { signal }) => {
+    const disconnected = new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+    entered();
+    await disconnected;
+    return new Response(withBody ? new ReadableStream<Uint8Array>({ cancel }) : null);
+  } });
+  mountRawRoute({ app: mountedApp, spec, deps: {}, adapter: { originPolicy: ANY_ORIGIN, onInternalError: internal,
+    ...(mode === 'reporter' ? { errors: ports.errors } : {}),
+  } });
+  const controller = new AbortController();
+  const pending = fetch(`${await listen({ app })}/late-success`, { signal: controller.signal });
+  const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  await started;
+  controller.abort();
+  await rejected;
+  await completed;
+  expect(cancel.mock.calls).toEqual(withBody ? [[undefined]] : []);
+  expect(writes).toEqual([0]);
+  expect(internal).not.toHaveBeenCalled();
+  expect(ports.entries).toEqual([]);
+  expect(ports.reports).toEqual([]);
+  expect(ports.operations.map(op => op.ends)).toEqual(mode === 'reporter'
+    ? [[{ outcome: 'cancelled', failed: false, attributes: { 'http.status_code': 499 } }]] : []);
+});
+
 function mounted(spec: RawRouteSpec<object>, ports: ReturnType<typeof reporterPorts>) {
   const app = express();
   mountRawRoute({ app, spec, deps: {}, adapter: { originPolicy: ANY_ORIGIN, errors: ports.errors } });
@@ -41,6 +86,56 @@ function mounted(spec: RawRouteSpec<object>, ports: ReturnType<typeof reporterPo
 }
 
 describe('mountRawRoute reporter mode', () => {
+  it('a raw 503 response ends failed without inventing an incident for the producer', async () => {
+    const ports = reporterPorts();
+    const spec = defineRawRoute<object>({ method: 'get', path: '/offline', handle: async () => new Response('retry later', { status: 503 }) });
+    const response = await fetch(`${await mounted(spec, ports)}/offline`);
+    expect([response.status, await response.text()]).toEqual([503, 'retry later']);
+    expect(ports.operations.map(op => op.ends)).toEqual([[{ outcome: 'failed', failed: true, attributes: { 'http.status_code': 503 } }]]);
+    expect(ports.entries).toEqual([]);
+    expect(ports.reports).toEqual([]);
+  });
+
+  it('legacy mode cuts a partial failed stream without sending an error envelope', async () => {
+    const internal = vi.fn();
+    let producer!: ReadableStreamDefaultController<Uint8Array>;
+    const app = express();
+    const spec = defineRawRoute<object>({ method: 'get', path: '/legacy-stream', handle: async () => new Response(
+      new ReadableStream<Uint8Array>({ start: controller => { producer = controller; controller.enqueue(Buffer.from('partial')); } }),
+    ) });
+    mountRawRoute({ app, spec, deps: {}, adapter: { originPolicy: ANY_ORIGIN, onInternalError: internal } });
+    const response = await fetch(`${await listen({ app })}/legacy-stream`);
+    const reader = response.body!.getReader();
+    expect(response.status).toBe(200);
+    expect(new TextDecoder().decode((await reader.read()).value)).toBe('partial');
+    producer.error(new Error('disk failed'));
+    await expect(reader.read()).rejects.toBeInstanceOf(TypeError);
+    expect(internal).not.toHaveBeenCalled();
+  });
+
+  it('a handler failure after the head was flushed is reported once and cuts the partial reply', async () => {
+    const ports = reporterPorts();
+    const onError = vi.fn();
+    const app = express();
+    let release!: () => void;
+    const proceed = new Promise<void>(resolve => { release = resolve; });
+    app.use((_req, res, next) => { res.status(202).write('partial'); next(); });
+    const spec = defineRawRoute<object>({ method: 'get', path: '/flushed', handle: async () => {
+      await proceed;
+      throw new Error('handler failed after flushing');
+    } }, { ports: { onError } });
+    mountRawRoute({ app, spec, deps: {}, adapter: { originPolicy: ANY_ORIGIN, errors: ports.errors } });
+    const response = await fetch(`${await listen({ app })}/flushed`);
+    const reader = response.body!.getReader();
+    try {
+      expect([response.status, new TextDecoder().decode((await reader.read()).value)]).toEqual([202, 'partial']);
+    } finally { release(); }
+    await expect(reader.read()).rejects.toBeInstanceOf(TypeError);
+    expect(onError).not.toHaveBeenCalled();
+    expect(ports.reports.map(report => report.context.incidentId)).toEqual([ID]);
+    expect(ports.entries).toHaveLength(1);
+    expect(ports.operations.map(op => op.ends)).toEqual([[{ outcome: 'failed', failed: true }]]);
+  });
   it('releases a late body on disconnect and does not report its abort-like cancellation', async () => {
     const ports = reporterPorts();
     let entered!: () => void;

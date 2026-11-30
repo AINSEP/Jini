@@ -5,7 +5,7 @@
 // falls through to the buffered write) leaves the body empty and drops `Vary: Accept`: these go red.
 import { request } from 'node:http';
 import express from 'express';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { defineRawRoute, mountRawRoute } from '../raw-route.js';
 import { listen } from './route-test-host.js';
 
@@ -52,6 +52,20 @@ async function host({ status, location }: { status: number; location: string }):
 const REQUESTS = [{}, { headers: { accept: 'text/html' } }, { headers: { accept: 'application/json' } }, { headers: { accept: 'text/plain' } }, { method: 'HEAD' }];
 
 describe("mountRawRoute bufferedReply: 'redirect'", () => {
+  it('discards a redirect body and merges its Vary header with host and Accept negotiation', async () => {
+    const cancel = vi.fn();
+    const app = express();
+    app.use((_req, res, next) => { res.vary('Origin'); next(); });
+    const spec = defineRawRoute<object>({ method: 'get', path: '/with-body', handle: async () => new Response(
+      new ReadableStream<Uint8Array>({ cancel }),
+      { status: 302, headers: { location: '/next', vary: 'Cookie' } },
+    ) }, { bufferedReply: 'redirect' });
+    mountRawRoute({ app, spec, deps: {} });
+    const wire = await send(`${await listen({ app })}/with-body`, { headers: { accept: 'text/plain' } });
+    expect([wire.status, wire.body, wire.headers.location, wire.headers.vary])
+      .toEqual([302, 'Found. Redirecting to /next', '/next', 'Origin, Cookie, Accept']);
+    expect(cancel.mock.calls).toEqual([[undefined]]);
+  });
   it('answers a 303 with the negotiated redirect body, Vary: Accept and the route headers', async () => {
     const base = await host({ status: 303, location: '/signin#oidcError=LOGIN_INVALID' });
     const html = await send(`${base}/spec`, { headers: { accept: 'text/html' } });

@@ -62,3 +62,53 @@ test("an explicit theme suppresses previews and is passed only to the fresh app"
   expect(buildPreviewExportManifest.mock.calls.at(-1)?.[1]).toEqual({ includeThemePreviews: false });
   expect(routeDeps.createSiteApp).toHaveBeenCalledWith({ themeId: "selected" });
 });
+
+test("the selected theme is resolved by the manifest without activating it", async () => {
+  const { routeDeps } = fixture();
+  const resolved: string[] = [];
+  const buildPreviewExportManifest: ExportSiteRouteDeps["buildPreviewExportManifest"] = async ({ routeDeps: themed }, options) => {
+    if (!themed.resolveActiveThemeId) throw new Error("selected theme resolver missing");
+    resolved.push(await themed.resolveActiveThemeId());
+    expect(options).toEqual({ includeThemePreviews: false });
+    return { manifest: { routes: [], skipped: [] }, themeCount: 1 };
+  };
+  await exportHostSite({ routeDeps: { ...routeDeps, buildPreviewExportManifest }, outputDir: "/unused-export", themeId: "chosen" });
+  expect(resolved).toEqual(["chosen"]);
+  expect(Object.hasOwn(routeDeps, "resolveActiveThemeId")).toBe(false);
+});
+
+test.each([['', '/'], ['/copy', '/copy']])('a destination on a non-default HTTPS port owns the output prefix %s', async (suffix, basePath) => {
+  const { routeDeps } = fixture();
+  const result = await exportHostSite({ routeDeps, outputDir: '/unused-export', publicUrl: 'https://destination.example:8443' + suffix });
+  expect(result.publicOrigin).toBe('https://destination.example:8443');
+  expect(runner.run.mock.calls.at(-1)![1]).toEqual({ basePath });
+});
+
+test("the runner's fresh app serves the host listener and is released afterwards", async () => {
+  const { routeDeps } = fixture();
+  const createSiteApp = vi.fn<ExportSiteRouteDeps["createSiteApp"]>(() => (_req, res) => {
+    res.statusCode = 202;
+    res.end("selected theme page");
+  });
+  await exportHostSite({ routeDeps: { ...routeDeps, createSiteApp }, outputDir: "/unused-export", themeId: "chosen" });
+  const args = runner.run.mock.calls.at(-1)![0];
+  const session = await args.app.open({});
+  try {
+    const response = await fetch(session.baseUrl + "/page");
+    expect([response.status, await response.text()]).toEqual([202, "selected theme page"]);
+    expect(createSiteApp).toHaveBeenCalledExactlyOnceWith({ themeId: "chosen" });
+  } finally { await session.close({}); }
+});
+
+test("the runner receives the 4xx probe policy, safe failure formatter and optional empty consent assets", async () => {
+  const { routeDeps } = fixture();
+  const { cookieConsent: _consent, ...withoutConsent } = routeDeps;
+  await exportHostSite({ routeDeps: withoutConsent, outputDir: "/unused-export" });
+  const args = runner.run.mock.calls.at(-1)![0];
+  expect([399, 400, 404, 499, 500].map(status => args.errorPage.acceptStatus({ status })))
+    .toEqual([false, true, true, true, false]);
+  expect(args.errorPage.rejectionReason!({ status: 503 })).toBe("expected a 4xx response for the 404 probe, got 503");
+  expect(args.describeError({ error: new Error("disk unavailable") })).toBe("disk unavailable");
+  expect(args.describeError({ error: "transport stopped" })).toBe("transport stopped");
+  expect(typeof args.assetUrls === "function" ? await args.assetUrls() : args.assetUrls).toEqual(["/theme-assets/active.js"]);
+});

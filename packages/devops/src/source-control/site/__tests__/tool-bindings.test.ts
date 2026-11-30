@@ -5,6 +5,7 @@ import { bindSourceControlTools, buildSourceControlCredentialHandler, buildSourc
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { SourceControlCredentialSetRecord } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { SourceControlProviderRegistry } from "../store.js";
+import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 function fixture() {
   const catalog = createSourceControlAgentToolCatalog({ credentialSaveToolId: "credential_save" });
@@ -284,4 +285,115 @@ test("reports a provider-owned key by its credential source without opening it o
   expect(f.describeByLabel.mock.calls).toEqual([[{ workspaceId: "site", label: "github" }], [{ workspaceId: "site", label: "github" }]]);
   expect(describe).not.toHaveBeenCalled();
   expect(f.resolveByLabel).not.toHaveBeenCalled();
+});
+
+test("builds the plugin commit adapter with the host observability port", async () => {
+  const f = commitFixture({ pluginAdapter: true, rows: [record("github", "key", true)] });
+  const unexpected = async () => { throw new Error("unexpected provider operation"); };
+  const provider = { ...github.descriptor, commitSite: f.commit, readAccountLabel: unexpected,
+    planFileWrite: unexpected, commitFiles: unexpected, inspectBackupRepository: unexpected,
+    uploadBackupBlob: unexpected, commitBackupTree: unexpected };
+  const observability = createNoopObservabilityPort({});
+  f.buildSourceControlProvider.mockResolvedValueOnce({ ok: true, provider });
+  f.commitSiteToSourceControl.mockResolvedValueOnce({ ok: false, code: "EXPORT_FAILED", message: "No export was written." });
+  expect(await f.execute(commitCommand, { observability })).toEqual({
+    committed: false, cancelled: false, code: "EXPORT_FAILED", message: "No export was written.",
+  });
+  expect(f.buildSourceControlProvider).toHaveBeenCalledExactlyOnceWith({
+    load: f.loadSourceControlProviders, observability, workspaceId: "site", providerId: "github",
+  });
+  expect(f.commitSiteToSourceControl.mock.calls).toHaveLength(1);
+  expect(f.commitSiteToSourceControl.mock.calls[0]![0].gitAdapter).toEqual({ commit: f.commit });
+});
+
+test("a switched-off host is recognized but refuses folder commits before credential lookup", async () => {
+  const f = commitFixture({ switchedOff: new Map([["off", "off-plugin"]]) });
+  expect(await f.execute({ ...commitCommand, provider: "off" })).toEqual({
+    committed: false, reason: "folder-unsupported",
+    message: "off does not support folder commits. Update its provider before selecting a folder.",
+  });
+  expect(f.authorize).toHaveBeenCalledTimes(1);
+  expect(f.repo.listByProvider).not.toHaveBeenCalled();
+  expect(f.commitSiteToSourceControl).not.toHaveBeenCalled();
+});
+
+test("an empty provider registry gives an actionable unknown-host error", async () => {
+  const f = commitFixture({ hosts: [] });
+  await expect(f.execute({ ...commitCommand, provider: "unknown" })).rejects.toThrow(new ToolInputError({
+    message: "source_control_execute_commit: 'unknown' is not a source control host. No turned-on Agent Plugin provides one (see source_control_get_capabilities).",
+  }));
+  expect(f.commitSiteToSourceControl).not.toHaveBeenCalled();
+});
+
+test("saved-key resolution does not borrow a key when an explicit credential owns the provider", async () => {
+  const f = commitFixture({ rows: [record("github", "explicit", true)] });
+  const observed: unknown[] = [];
+  f.commitSiteToSourceControl.mockImplementationOnce(async ({ credentialDeps }) => {
+    observed.push(await credentialDeps.resolveSavedApiKey({ workspaceId: "site", providerId: "github" }));
+    return { ok: false, code: "EXPORT_FAILED", message: "No export was written." };
+  });
+  expect(await f.execute()).toEqual({ committed: false, cancelled: false, code: "EXPORT_FAILED", message: "No export was written." });
+  expect(observed).toEqual([null]);
+  expect(f.resolveByLabel).not.toHaveBeenCalled();
+  expect(f.describeByLabel).not.toHaveBeenCalled();
+});
+
+test("a saved API key removed after presence inspection resolves to no credential", async () => {
+  const f = commitFixture();
+  f.describeByLabel.mockResolvedValue({ label: "github" });
+  f.resolveByLabel.mockResolvedValueOnce(null);
+  const observed: unknown[] = [];
+  f.commitSiteToSourceControl.mockImplementationOnce(async ({ credentialDeps }) => {
+    observed.push(await credentialDeps.resolveSavedApiKey({ workspaceId: "site", providerId: "github" }));
+    return { ok: false, code: "EXPORT_FAILED", message: "No key remains." };
+  });
+  expect(await f.execute()).toEqual({ committed: false, cancelled: false, code: "EXPORT_FAILED", message: "No key remains." });
+  expect(observed).toEqual([null]);
+  expect(f.resolveByLabel).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", label: "github" });
+});
+
+test("a saved-only provider explains that no enabled plugin can commit without a switch-on hint", async () => {
+  const f = commitFixture({ hosts: [], rows: [record("retired", "old-key", true)] });
+  expect(await f.run("source_control_get_capabilities", {})).toEqual({ providers: [{
+    providerId: "retired", configured: true, commitSupported: false, supportsFolder: false,
+    savedCredentials: [{ id: "old-key", label: "old-key", isDefault: true, createdAt: "2026-11-01", updatedAt: "2026-11-02" }],
+    guidance: "A retired credential is saved, but no enabled Agent Plugin supports committing to retired.",
+  }] });
+  expect(f.switchedOffPluginSentence).not.toHaveBeenCalled();
+  expect(f.resolveByLabel).not.toHaveBeenCalled();
+});
+
+test("a provider-owned credential with no saved key refuses a real commit", async () => {
+  const f = commitFixture({ rows: [record("github", "obsolete-legacy-key", true)] });
+  Object.assign(f.repo, { canonical: { supports: ({ providerId }: { providerId: string }) => providerId === "github", list: async () => [] } });
+  expect(await f.execute()).toEqual({
+    committed: false, reason: "no-credential",
+    message: "No GitHub source control credential is configured for this workspace. Call credential_save with kind source-control to open a human credential form before committing.",
+  });
+  expect(f.describeByLabel).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", label: "github" });
+  expect(f.resolveByLabel).not.toHaveBeenCalled();
+  expect(f.commitSiteToSourceControl).not.toHaveBeenCalled();
+});
+
+test("the bound credential handler uses the bound label validator and the workspace provider loader", async () => {
+  const f = commitFixture();
+  const assertCredentialFreeField = vi.fn<SourceControlToolDeps["assertCredentialFreeField"]>();
+  const binding = bindSourceControlTools({ ...f.deps, assertCredentialFreeField });
+  const handler = binding.buildSourceControlCredentialHandler({ deps: f.deps, surfaces: f.surfaces });
+  await expect(handler({ ...f.ctx, input: { provider: "github", label: "Studio key" } })).rejects.toThrow(new ToolInputError({
+    message: "No enabled source control provider declares this credential form. Call source_control_get_capabilities for available hosts.",
+  }));
+  expect(assertCredentialFreeField).toHaveBeenCalledExactlyOnceWith({ value: "Studio key", field: "label" });
+  expect(f.loadSourceControlProviders).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site" });
+  expect(f.authorize).toHaveBeenCalledTimes(1);
+  expect(f.resolveByLabel).not.toHaveBeenCalled();
+});
+
+test("a root commit passes the provider's lack of folder support to the commit port", async () => {
+  const f = commitFixture({ hosts: [{ ...github, module: { create: github.module.create } }], rows: [record("github", "key", true)] });
+  f.commitSiteToSourceControl.mockResolvedValueOnce({ ok: false, code: "EXPORT_FAILED", message: "Export failed." });
+  expect(await f.execute({ ...commitCommand, folder: "" })).toEqual({ committed: false, cancelled: false, code: "EXPORT_FAILED", message: "Export failed." });
+  expect(f.commitSiteToSourceControl.mock.calls).toHaveLength(1);
+  expect(f.commitSiteToSourceControl.mock.calls[0]![0].supportsFolder).toBe(false);
+  expect(f.commitSiteToSourceControl.mock.calls[0]![1].folder).toBe("");
 });

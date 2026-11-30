@@ -4,6 +4,8 @@ import { expect, it, vi } from "vitest";
 import { VaultError } from "@jini-ai/core/contracts/vault";
 import type { CanonicalSourceControlKeys } from "@jini-ai/core/contracts/site/source-control-credentials";
 import type { HttpRequest } from "@jini-ai/core/primitives";
+import { SourceControlCredentialValidationError } from "../store.validation.js";
+import { SourceControlCredentialNotFoundError } from "../store.js";
 import { SecretsVaultService, InMemoryVaultRepo, createVaultMetaParsers } from "@jini-ai/platform/secrets/credential-sets";
 import { CredentialSetVaultAdapter, toSourceControlCredentialRecord } from "@jini-ai/integrations/vendor-credentials/vault-adapter";
 import { createSourceControlCredential, updateSourceControlCredential, describeCredential, deleteSourceControlCredential, findDefaultSourceControlCredential, isUniqueLabelViolation, listSourceControlCredentials,
@@ -66,6 +68,36 @@ it("permanent delete reviews and removes a canonical source-control credential",
 const destination = { workspaceId: "w", providerId: "git" };
 const inspected = { workspaceId: "w", id: "credential" };
 const original = { providerId: "git", token: "original-token-1111" };
+
+it("rejects an invalid create scope before sealing or saving a credential", async () => {
+  const { deps } = fixture();
+  const seal = vi.spyOn(deps.sealer, "seal");
+  try {
+    await expect(createSourceControlCredential({ deps, input: {
+      workspaceId: "w", label: "First key", connection: original, scope: "global",
+    } })).rejects.toThrow(new SourceControlCredentialValidationError('scope must be "site" or "project"'));
+    expect(await listSourceControlCredentials(deps, { workspaceId: "w" })).toEqual([]);
+    expect(seal).not.toHaveBeenCalled();
+  } finally { seal.mockRestore(); }
+});
+
+it("reports a credential deleted between its metadata lookup and vault read as missing", async () => {
+  const { deps, vault } = fixture();
+  await create(deps);
+  const find = vi.spyOn(vault, "find");
+  const realFind = vault.find.bind(vault);
+  find.mockImplementationOnce(async input => {
+    const row = await realFind(input);
+    if (!row) throw new Error("fixture credential was not saved");
+    await vault.delete({ ...input, expectedRevision: row.revision });
+    return row;
+  });
+  try {
+    await expect(updateSourceControlCredential({ deps, input: { ...inspected, label: "Renamed" } }))
+      .rejects.toThrow(new SourceControlCredentialNotFoundError("no source control credential 'credential' in this workspace"));
+    expect(await describeCredential(deps, inspected)).toBeNull();
+  } finally { find.mockRestore(); }
+});
 const create = (deps: SourceControlCredentialWriteDeps, label = "First key", isDefault?: boolean) =>
   createSourceControlCredential({ deps, input: { workspaceId: "w", label, connection: original, isDefault } });
 
@@ -318,4 +350,112 @@ it("preserves a project-owner duplicate label refusal without publishing a crede
     await expect(attempted).rejects.toThrow("This project already has a key named 'First key'.");
     expect(await listSourceControlCredentials(deps, { workspaceId: "w" })).toEqual([]);
   } finally { put.mockRestore(); }
+});
+
+it("an update of a missing credential reports its identity without creating a row", async () => {
+  const { deps } = fixture();
+  await expect(updateSourceControlCredential({ deps, input: { ...inspected, label: "Renamed" } }))
+    .rejects.toThrow(new SourceControlCredentialNotFoundError("no source control credential 'credential' in this workspace"));
+  expect(await listSourceControlCredentials(deps, { workspaceId: "w" })).toEqual([]);
+});
+
+it("provider-specific token patches rotate the saved connection and reject paired edits without a token", async () => {
+  const { deps, loadSourceControlProviders } = fixture();
+  const loaded = (await loadSourceControlProviders({ workspaceId: "w" })).get({ providerId: "git" })!;
+  const provider = { ...loaded, descriptor: { ...loaded.descriptor, credential: {
+    tokenField: "pat", fields: [{ name: "pat", label: "Token", required: true, secret: true },
+      { name: "account", label: "Account", required: false }],
+  } } };
+  loadSourceControlProviders.mockResolvedValue({ list: () => [provider], get: ({ providerId }) => providerId === "git" ? provider : undefined, refusals: [] });
+  await create(deps);
+  await updateSourceControlCredential({ deps, input: { ...inspected, connection: { pat: "rotated-token", account: "studio" } } });
+  expect(await resolveDefaultForSourceControl(deps, destination)).toEqual({
+    id: "credential", label: "First key", connection: { providerId: "git", token: "rotated-token", account: "studio" },
+  });
+  await expect(updateSourceControlCredential({ deps, input: { ...inspected, connection: { pat: "", account: "other" } } }))
+    .rejects.toThrow(new SourceControlCredentialValidationError("changing account requires a new token"));
+  await updateSourceControlCredential({ deps, input: { ...inspected, connection: { pat: "" }, label: "Metadata only", isDefault: true } });
+  expect(await resolveDefaultForSourceControl(deps, destination)).toEqual({
+    id: "credential", label: "Metadata only", connection: { providerId: "git", token: "rotated-token", account: "studio" },
+  });
+  expect(await describeCredential(deps, inspected)).toMatchObject({ label: "Metadata only", isDefault: true });
+});
+
+it("moving an envelope to a token-only host clears its old account label and preserves the token", async () => {
+  const { deps, loadSourceControlProviders } = fixture();
+  const old = (await loadSourceControlProviders({ workspaceId: "w" })).get({ providerId: "git" })!;
+  const next = { ...old, descriptor: { ...old.descriptor, id: "next", label: "Next" } };
+  loadSourceControlProviders.mockResolvedValue({ list: () => [old, next], get: ({ providerId }) => [old, next].find(row => row.descriptor.id === providerId), refusals: [] });
+  const { send } = useAccountProbe(deps);
+  send.mockResolvedValueOnce({ status: 200, headers: {}, bodyText: "old-account" });
+  await create(deps);
+  expect(await describeCredential(deps, inspected)).toMatchObject({ accountLabel: "old-account" });
+  send.mockClear();
+  await updateSourceControlCredential({ deps, input: { ...inspected, connection: { providerId: "next", token: "" }, isDefault: true } });
+  expect(await describeCredential(deps, inspected)).toMatchObject({ providerId: "next", accountLabel: null, isDefault: true });
+  expect(await resolveDefaultForSourceControl(deps, { workspaceId: "w", providerId: "next" })).toEqual({
+    id: "credential", label: "First key", connection: { ...original, providerId: "next" },
+  });
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("updates a canonical key through its owning store and falls back only for an unowned id", async () => {
+  const { deps } = fixture();
+  await create(deps);
+  let current = { id: "shared", providerId: "git", label: "Shared key", configured: true as const,
+    isDefault: true, accountLabel: null, createdAt: "2026-11-01", updatedAt: "2026-11-02" };
+  const update = vi.fn<CanonicalSourceControlKeys["update"]>(async ({ workspaceId, id, patch }) => {
+    if (workspaceId !== "w") throw new Error("unexpected canonical workspace");
+    if (id !== "shared") return { owned: false };
+    if (typeof patch.label !== "string") throw new Error("this scenario requires a label");
+    current = { ...current, label: patch.label };
+    return { owned: true, summary: current };
+  });
+  const canonical: CanonicalSourceControlKeys = { supports: () => false, describe: async () => null, resolve: async () => null,
+    list: async () => [current], update, remove: async () => ({ owned: false }) };
+  Object.assign(deps.repo, { canonical });
+  expect(await updateSourceControlCredential({ deps, input: { workspaceId: "w", id: "shared", label: "Shared renamed" } }))
+    .toMatchObject({ id: "shared", label: "Shared renamed" });
+  expect(await describeCredential(deps, { workspaceId: "w", id: "shared" })).toMatchObject({ id: "shared", label: "Shared renamed" });
+  await updateSourceControlCredential({ deps, input: { ...inspected, label: "Legacy renamed" } });
+  expect(update.mock.calls).toEqual([
+    [{ workspaceId: "w", id: "shared", patch: { label: "Shared renamed", connection: undefined, isDefault: undefined } }],
+    [{ ...inspected, patch: { label: "Legacy renamed", connection: undefined, isDefault: undefined } }],
+  ]);
+  expect(await describeCredential(deps, inspected)).toMatchObject({ id: "credential", label: "Legacy renamed" });
+  expect(await describeCredential(deps, { workspaceId: "w", id: "shared" })).toMatchObject({ id: "shared", label: "Shared renamed" });
+});
+
+it("a project-vault label collision keeps the existing key and names the project remedy", async () => {
+  const site = fixture("new-key");
+  const project = fixture("existing-key");
+  await createSourceControlCredential({ deps: project.deps, input: { workspaceId: "project", label: "In use", connection: original } });
+  Object.assign(site.deps.repo, { project: { workspaceId: "project", repo: project.deps.repo, keyring: project.deps.keyring, sealer: project.deps.sealer } });
+  await expect(create(site.deps, "In use")).rejects.toThrow(new SourceControlCredentialDuplicateLabelError(
+    "Your project already has a key named 'In use'. Use it here, or pick another name.",
+  ));
+  expect((await listSourceControlCredentials(site.deps, { workspaceId: "w" })).map(row => ({ id: row.id, label: row.label, scope: row.scope })))
+    .toEqual([{ id: "existing-key", label: "In use", scope: "project" }]);
+  expect(await resolveDefaultForSourceControl(site.deps, destination)).toEqual({ id: "existing-key", label: "In use", connection: original });
+});
+
+/** Metadata-only hosts can implement the repo contract without wiring its optional vault. */
+function metadataOnlyRepo({ repo }: { repo: SourceControlCredentialWriteDeps["repo"] }): SourceControlCredentialWriteDeps["repo"] {
+  return { insert: row => repo.insert(row), update: row => repo.update(row), delete: input => repo.delete(input),
+    findById: input => repo.findById(input), findDefaultByProvider: input => repo.findDefaultByProvider(input),
+    listByProvider: input => repo.listByProvider(input), listByWorkspace: input => repo.listByWorkspace(input) };
+}
+
+it("a metadata-only repo refuses writes while leaving its existing credential readable", async () => {
+  const { deps } = fixture();
+  await create(deps);
+  deps.repo = metadataOnlyRepo({ repo: deps.repo });
+  await expect(updateSourceControlCredential({ deps, input: { ...inspected, label: "Must not change" } }))
+    .rejects.toThrow(new SourceControlCredentialSecretStoreUnconfiguredError(CREDENTIAL_MESSAGES.storage));
+  deps.idGen = { newId: () => "must-not-create" };
+  const attempted = create(deps, "Second key");
+  await expect(attempted).rejects.toBeInstanceOf(VaultError);
+  await expect(attempted).rejects.toMatchObject({ code: "invalid-record" });
+  expect((await listSourceControlCredentials(deps, { workspaceId: "w" })).map(row => ({ id: row.id, label: row.label })))
+    .toEqual([{ id: "credential", label: "First key" }]);
 });

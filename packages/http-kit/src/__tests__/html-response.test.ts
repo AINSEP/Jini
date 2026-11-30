@@ -8,6 +8,83 @@ import express from 'express';
 import { expect, test, vi } from 'vitest';
 import { captureHtmlResponse } from '../html-response.js';
 
+test('captures Uint8Array writes and decodes explicit string encodings before transforming', async () => {
+  const transform = vi.fn(async ({ body }: { body: Buffer }) => Buffer.from(body.toString('utf8') + '!'));
+  const response = await request((_req, res) => {
+    captureHtmlResponse({ response: res, transform });
+    res.writeHead(200, { 'Content-Type': 'text/html', 'X-Kept': 'yes', 'X-Omitted': undefined });
+    res.write(new Uint8Array(Buffer.from('<p>')));
+    res.end('c3a93c2f703e', 'hex');
+  });
+  expect(response.body).toBe('<p>é</p>!');
+  expect(transform.mock.calls).toEqual([[{ body: Buffer.from('<p>é</p>') }]]);
+  expect(response.headers.get('x-kept')).toBe('yes');
+  expect(response.headers.get('x-omitted')).toBeNull();
+});
+
+test('end(callback) flushes buffered markup and invokes its callback once', async () => {
+  const completed = vi.fn();
+  const transform = vi.fn(async ({ body }: { body: Buffer }) => Buffer.from(body.toString() + '!'));
+  const response = await request((_req, res) => {
+    captureHtmlResponse({ response: res, transform });
+    res.writeHead(200);
+    res.write('<p>buffered</p>');
+    res.end(completed);
+  });
+  expect(response.body).toBe('<p>buffered</p>!');
+  expect(completed).toHaveBeenCalledExactlyOnceWith();
+  expect(transform.mock.calls).toEqual([[{ body: Buffer.from('<p>buffered</p>') }]]);
+});
+
+test('an empty end keeps validators and acknowledges the callback without invoking the transform', async () => {
+  const completed = vi.fn();
+  const transform = vi.fn(async () => Buffer.from('unexpected'));
+  const response = await request((_req, res) => {
+    captureHtmlResponse({ response: res, transform });
+    res.setHeader('Content-Type', 'text/html');
+    res.setHeader('ETag', 'empty-original');
+    res.end(undefined, completed);
+  });
+  expect(response.body).toBe('');
+  expect(response.headers.get('etag')).toBe('empty-original');
+  expect(completed).toHaveBeenCalledExactlyOnceWith();
+  expect(transform).not.toHaveBeenCalled();
+});
+
+test('an encoded HTML response bypasses capture and retains its original validators', async () => {
+  const transform = vi.fn(async () => Buffer.from('unexpected'));
+  const response = await request((_req, res) => {
+    captureHtmlResponse({ response: res, transform });
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'identity', ETag: 'encoded-original' });
+    res.end('<p>encoded</p>');
+  });
+  expect(response.body).toBe('<p>encoded</p>');
+  expect(response.headers.get('etag')).toBe('encoded-original');
+  expect(response.headers.get('content-encoding')).toBe('identity');
+  expect(transform).not.toHaveBeenCalled();
+});
+
+test('does not end a response destroyed while its HTML transform is completing', async () => {
+  const bodies: Buffer[] = [];
+  const endCounts: Array<() => number> = [];
+  const restores: Array<() => void> = [];
+  try {
+    await expect(request((_req, res) => {
+      const end = vi.spyOn(res, 'end');
+      endCounts.push(() => end.mock.calls.length);
+      restores.push(() => end.mockRestore());
+      captureHtmlResponse({ response: res, transform: async ({ body }) => {
+        bodies.push(body);
+        res.destroy();
+        return Buffer.from('replacement');
+      } });
+      res.end('<p>original</p>');
+    })).rejects.toThrow('fetch failed');
+    expect(bodies).toEqual([Buffer.from('<p>original</p>')]);
+    expect(endCounts.map(count => count())).toEqual([0]);
+  } finally { for (const restore of restores) restore(); }
+});
+
 async function request(handler: RequestListener): Promise<{ body: string; headers: Headers }> {
   const server = createServer(handler);
   server.listen(0, '127.0.0.1');

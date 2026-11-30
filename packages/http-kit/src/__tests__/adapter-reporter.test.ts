@@ -28,6 +28,7 @@ import { defineJsonRoute, mountJsonRoute } from '../adapter.js';
 import { rejectOversizedJsonBody } from '../middleware.js';
 import { createReporterRouteInternalError } from '../reporter-internal-error.js';
 import type { JsonRouteSpec, RouteMountOptions } from '../types.js';
+import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 
 const IDS = ['ERR-AAAA-AAAA-AAAA-0001', 'ERR-AAAA-AAAA-AAAA-0002', 'ERR-AAAA-AAAA-AAAA-0003'];
 const ERR_ID = /ERR-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/;
@@ -85,6 +86,60 @@ function harness(options: { readonly endThrows?: boolean } = {}) {
 }
 
 describe('mountJsonRoute reporter mode', () => {
+  it('destroys an unfinished host-policy reply after reporting both the policy and original failures', async () => {
+    const recording = createRecordingReporter({ ids: IDS, iso: '2026-01-01T00:00:00.000Z' });
+    let dispatch!: (req: express.Request, res: express.Response) => Promise<void>;
+    const app = { get: (_path: string, handler: typeof dispatch) => { dispatch = handler; } } as unknown as express.Express;
+    const sent = { headers: false };
+    const response = { statusCode: 200, get headersSent() { return sent.headers; }, writableEnded: false, status: vi.fn().mockReturnThis(), json: vi.fn(),
+      write: vi.fn((_body: string) => { sent.headers = true; return true; }), destroy: vi.fn(),
+    };
+    const spec = defineJsonRoute<void, never, object>({ method: 'get', path: '/partial-policy', parse: () => ok({ value: undefined }),
+      handle: () => { throw new Error('original failure'); },
+    }, { ports: { onError: ({ res }) => { res.write('partial'); throw new Error('policy failure'); } } });
+    mountJsonRoute({ app, spec, deps: {}, adapter: { originPolicy: { isSameOrigin: () => true },
+      errors: { reporter: recording.reporter, observability: createNoopObservabilityPort({}) },
+    } });
+    await dispatch({ body: {}, query: {}, params: {} } as unknown as express.Request, response as unknown as express.Response);
+    expect(response.write.mock.calls).toEqual([['partial']]);
+    expect(response.destroy).toHaveBeenCalledExactlyOnceWith();
+    expect(response.status).not.toHaveBeenCalled();
+    expect(response.json).not.toHaveBeenCalled();
+    expect(recording.reports.map(report => report.context.incidentId)).toEqual([IDS[0], IDS[1]]);
+    expect(recording.entries).toHaveLength(2);
+  });
+  it('a JSON writer that fails after sending headers is recorded once and destroys the partial response', async () => {
+    const failure = new Error('socket write failed');
+    const recording = createRecordingReporter({ ids: [IDS[0]!], iso: '2026-01-01T00:00:00.000Z' });
+    let dispatch!: (req: express.Request, res: express.Response) => Promise<void>;
+    const app = { get: (_path: string, handler: typeof dispatch) => { dispatch = handler; } } as unknown as express.Express;
+    const value = { saved: 'draft' };
+    const sent = { headers: false };
+    const response = { statusCode: 200, get headersSent() { return sent.headers; }, status: vi.fn().mockReturnThis(),
+      json: vi.fn(() => { sent.headers = true; throw failure; }), destroy: vi.fn(),
+    };
+    const spec = defineJsonRoute<void, typeof value, object>({ method: 'get', path: '/partial', parse: () => ok({ value: undefined }), handle: () => ok({ value }) });
+    mountJsonRoute({ app, spec, deps: {}, adapter: { originPolicy: { isSameOrigin: () => true },
+      errors: { reporter: recording.reporter, observability: createNoopObservabilityPort({}) },
+    } });
+    await dispatch({ body: {}, query: {}, params: {} } as unknown as express.Request, response as unknown as express.Response);
+    expect(response.status.mock.calls).toEqual([[200]]);
+    expect(response.json.mock.calls).toEqual([[value]]);
+    expect(response.destroy).toHaveBeenCalledExactlyOnceWith();
+    expect(recording.entries).toHaveLength(1);
+    expect(recording.reports.map(report => report.context.incidentId)).toEqual([IDS[0]]);
+  });
+  it('a host policy that answers 503 ends failed without reporting an already handled error', async () => {
+    const h = harness();
+    const post = await h.mount({ handle: () => { throw new Error('provider unavailable'); }, ports: {
+      onError: ({ res }) => { res.status(503).json({ code: 'PROVIDER_OFFLINE' }); },
+    } });
+    const response = await post();
+    expect([response.status, await response.json()]).toEqual([503, { code: 'PROVIDER_OFFLINE' }]);
+    expect(h.ends).toEqual([{ outcome: 'failed', failed: true, attributes: { 'http.status_code': 503 } }]);
+    expect(h.entries).toEqual([]);
+    expect(h.reports).toEqual([]);
+  });
   it('uses a stand-in reference when recording a failed response write also throws', async () => {
     const h = harness();
     const record = vi.fn<ErrorReporter['record']>(() => { throw new Error('error store offline'); });

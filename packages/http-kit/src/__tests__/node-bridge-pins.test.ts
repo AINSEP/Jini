@@ -34,6 +34,22 @@ function bodyEchoRoute(dispatcher: ReturnType<typeof createNodeDispatcher>) {
 }
 
 describe('body provenance', () => {
+  it.each(['text', 'buffer', 'uint8array', 'null'] as const)('preserves a consumed %s body through its parsed representation', async kind => {
+    const dispatcher = createNodeDispatcher();
+    bodyEchoRoute(dispatcher);
+    const app = express();
+    app.use(express.raw({ type: '*/*' }));
+    app.use((req, res, next) => {
+      if (!Buffer.isBuffer(req.body)) throw new Error('raw parser did not produce bytes');
+      const parsedBody = kind === 'null' ? null : kind === 'text' ? req.body.toString('utf8') : kind === 'buffer' ? req.body : new Uint8Array(req.body);
+      void dispatcher.handle({ incoming: req, out: res }, { next, parsedBody });
+    });
+    const bytes = kind === 'text' ? Buffer.from('café') : Buffer.from([0, 127, 128, 255]);
+    const res = await fetch(`${await listen(createServer(app))}/body`, {
+      method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: bytes,
+    });
+    expect([res.status, await res.json()]).toEqual([200, { seen: kind === 'null' ? 'null' : kind === 'text' ? '636166c3a9' : '007f80ff' }]);
+  });
   it('hands the route the untouched stream when nothing upstream read it: bytes >= 0x80 arrive intact', async () => {
     const dispatcher = createNodeDispatcher();
     bodyEchoRoute(dispatcher);
@@ -120,6 +136,42 @@ describe('HEAD and OPTIONS', () => {
 });
 
 describe('sendWebResponse', () => {
+  it('a disconnect releases a streaming producer whose cancel callback rejects', async () => {
+    let finish!: () => void;
+    let fail!: (error: unknown) => void;
+    const finished = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+    let cancels = 0;
+    const body = new ReadableStream<Uint8Array>({ start: controller => controller.enqueue(Buffer.from('first')),
+      cancel: () => { cancels++; throw new Error('producer cleanup failed'); },
+    });
+    const base = await listen(createServer((_incoming, out) => {
+      void sendWebResponse({ response: new Response(body), res: out }).then(finish, fail);
+    }));
+    const controller = new AbortController();
+    const response = await fetch(`${base}/`, { signal: controller.signal });
+    try {
+      const reader = response.body!.getReader();
+      expect(new TextDecoder().decode((await reader.read()).value)).toBe('first');
+    } finally { controller.abort(); }
+    await finished;
+    expect(cancels).toBe(1);
+    expect(body.locked).toBe(false);
+  });
+  it('releases a producer when the response is already destroyed, even if cancellation fails', async () => {
+    let finish!: () => void;
+    let fail!: (error: unknown) => void;
+    const finished = new Promise<void>((resolve, reject) => { finish = resolve; fail = reject; });
+    let cancels = 0;
+    const body = new ReadableStream<Uint8Array>({ cancel: () => { cancels++; throw new Error('producer cleanup failed'); } });
+    const base = await listen(createServer((_incoming, out) => {
+      out.destroy();
+      void sendWebResponse({ response: new Response(body), res: out }).then(finish, fail);
+    }));
+    await expect(fetch(`${base}/`)).rejects.toThrow('fetch failed');
+    await finished;
+    expect(cancels).toBe(1);
+    expect(body.locked).toBe(false);
+  });
   it('writes status, headers, every Set-Cookie on its own line, and the body to a plain Node response', async () => {
     const base = await listen(createServer((_incoming, out) => {
       const headers = new Headers({ 'x-kind': 'built', 'content-type': 'text/plain' });

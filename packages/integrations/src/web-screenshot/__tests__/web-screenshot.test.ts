@@ -24,6 +24,13 @@ import {
 
 const AT_MS = Date.UTC(2026, 9, 8, 13, 4, 5, 67);
 
+test("capture names fall back to page when a URL contains no ASCII slug characters", () => {
+  const input = readWebScreenshotInput({ input: { url: "https://[::]/", viewport: "mobile" } });
+  expect(captureRelativePaths({ capturedAtMs: AT_MS, input, count: 1 })).toEqual([
+    "2026-10-08/130405-067-page-mobile.jpg",
+  ]);
+});
+
 function shot(overrides: Partial<PageCapture> = {}): PageCapture {
   return { png: Buffer.from("png"), finalUrl: "https://example.com/about", status: 200, title: "About", pageHeight: 800, capturedHeight: 800, blockedRequests: 2, ...overrides };
 }

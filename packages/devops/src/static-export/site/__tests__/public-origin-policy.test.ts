@@ -5,6 +5,14 @@ import { exportPublicOrigin, rewriteExportOriginResponse, rewriteRenderOrigins }
 
 const VERIFIED_AT = '2026-10-30T00:00:00Z';
 
+test('a body with no content type remains byte-for-byte streaming without origin rewriting', async () => {
+  const response = new Response(new Uint8Array([0, 255, 60, 62]));
+  const result = await rewriteExportOriginResponse({ response, url: 'http://127.0.0.1:4000/blob' });
+  assert.equal(result, response);
+  assert.deepEqual([...new Uint8Array(await result.arrayBuffer())], [0, 255, 60, 62]);
+  assert.equal(result.headers.get('content-type'), null);
+});
+
 /** A registry whose canonical origin is exactly `evidence` (or a refusal when `evidence` is an Error). */
 function registryReturning(evidence: VerifiedOrigin | Error): OriginRegistryPort {
   return {
