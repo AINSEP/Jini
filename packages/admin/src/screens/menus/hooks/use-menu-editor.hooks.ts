@@ -214,7 +214,7 @@ export function useMenuEditor(
   const { menu, title, slug, items, mode, html, original } = state;
   const pageChoices = useMenuPageChoices({ port, items, useFetchQuery });
   useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit });
-  const { confirmLeave } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: (key) => key });
+  const { confirmLeave } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
   const activeMenuIdRef = useActiveMenuIdRef({ menuId });
   const { save, saving } = useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navigate, t, kit, pageChoices });
   const copyHtmlEmbed = useMenuCopyEmbed({ state, menuId, activeMenuIdRef, clipboard, t, kit });

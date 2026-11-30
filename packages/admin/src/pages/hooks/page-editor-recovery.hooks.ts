@@ -41,7 +41,7 @@ export function usePageEditorRecovery(input: ReturnType<typeof usePageEditorPrev
       current: { title, slug, status, html, templateChoice },
       original: pageDirtyGuardBaseline({ page, savedHtml, savedTemplateChoice }),
     },
-    { host: window, translate: (key) => key },
+    { host: window, translate: (key) => t({ locale, key }) },
   );
 
   const onBackLinkClick = useCallback(

@@ -124,6 +124,7 @@ import { useEditorHtmlJump } from "../hooks/use-editor-html-jump.hooks.js";
 import { useExternalEntryRefresh } from "../../shell/hooks/use-external-entry-refresh.hooks.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
+import { createPageEditorTranslator } from "../page-editor-i18n.js";
 
 const editorPage: AdminPost = {
   id: "page-id", workspaceId: "workspace", kind: "page", title: "Page", slug: "page", status: "draft",
@@ -274,12 +275,15 @@ test("HTML pane edits preserve exact source in both the displayed draft and the 
   expect(screen.getByRole("dialog", { name: "Template source" })).toHaveTextContent("theme/page.html");
   await user.click(screen.getByRole("button", { name: "Close source" }));
   expect(screen.queryByRole("dialog", { name: "Template source" })).toBeNull();
-  // The sentinel option is offered only while it is the current choice (see PageEditorTemplateOptions),
-  // so after picking a real template the way back is a real value: "No template" stores "".
-  expect(screen.queryByRole("option", { name: "Theme default" })).toBeNull();
+  // Owner (2026-11-26): choosing a template must never remove the way back to Theme default.
+  expect(screen.getByRole<HTMLOptionElement>("option", { name: "Theme default" }).value).toBe("host-default");
+  fireEvent.change(screen.getByLabelText("Template"), { target: { value: "host-default" } });
+  expect(view.deps.pickerValueToChoice).toHaveBeenLastCalledWith({ value: "host-default" });
+  await waitFor(() => expect(current.value?.templateChoice).toBeNull());
   fireEvent.change(screen.getByLabelText("Template"), { target: { value: "" } });
   expect(view.deps.pickerValueToChoice).toHaveBeenLastCalledWith({ value: "" });
   await waitFor(() => expect(current.value?.templateChoice).toBe(""));
+  expect(screen.getByRole<HTMLOptionElement>("option", { name: "Theme default" }).value).toBe("host-default");
   const frame = vi.fn(DevicePreviewFrame);
   view.kit.DevicePreviewFrame = frame;
   view.deps.devicePreviewWidths = { ...DEVICE_PREVIEW_WIDTHS, desktop: 1111 };
@@ -586,6 +590,37 @@ test("does not navigate away on declined confirmation, redirects after flushing 
     expect(preventDefault.mock.calls).toEqual([[], []]);
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(result.current.html).toBe("<p>unreported edit</p>");
+    expect(binding.deps.navigate.mock.calls).toEqual([["/pages"]]);
+  } finally {
+    confirm.mockRestore();
+  }
+});
+
+test("localizes Page leave confirmation for tracked edits and flushed canvas edits", async () => {
+  const binding = editorBinding();
+  const message = "Tienes cambios sin guardar. ¿Salir sin guardar?";
+  binding.hooks.useLocaleHook = () => "es";
+  const t = createPageEditorTranslator({ commonDictionary: {
+    es: { "You have unsaved changes. Leave without saving?": message },
+  } });
+  const { useWiredPageEditor } = bindPageEditorHooks({ hooks: binding.hooks, deps: { ...binding.deps, t } });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  try {
+    const { result } = renderHook(() => useWiredPageEditor({ routeSlug: "page" }));
+    await waitFor(() => expect(result.current.page).toEqual(editorPage));
+    expect(result.current.confirmLeave()).toBe(true);
+    expect(confirm.mock.calls).toEqual([]);
+    act(() => result.current.setTitle("Unsaved title"));
+    const preventDefault = vi.fn();
+    await act(() => result.current.onBackLinkClick({ preventDefault }));
+    expect(preventDefault.mock.calls).toEqual([[]]);
+    expect(binding.deps.navigate.mock.calls).toEqual([]);
+    expect(confirm.mock.calls).toEqual([[message]]);
+    act(() => result.current.setTitle(editorPage.title));
+    result.current.interactiveEditorRef.current = { flush: async () => "<p>canvas edit</p>" };
+    await act(() => result.current.onBackLinkClick({ preventDefault }));
+    expect(preventDefault.mock.calls).toEqual([[], []]);
+    expect(confirm.mock.calls).toEqual([[message], [message]]);
     expect(binding.deps.navigate.mock.calls).toEqual([["/pages"]]);
   } finally {
     confirm.mockRestore();
