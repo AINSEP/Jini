@@ -49,10 +49,10 @@ export function mergeCredential({ context, kind, result, isNew }: { context: Acc
   const { setPublishCredentials, setSourceControlCredentials } = context.stores;
     if (kind === "publish") {
       const row = result as AdminPublishCredentialSummary;
-      setPublishCredentials((prev) => ({ status: "ok", rows: mergeRaw({ list: prev.rows ?? [], result: row, isNew }) }));
+      setPublishCredentials((prev) => ({ ...prev, status: "ok", rows: mergeRaw({ list: prev.rows ?? [], result: row, isNew }) }));
     } else {
       const row = result as AdminSourceControlCredentialSummary;
-      setSourceControlCredentials((prev) => ({ status: "ok", rows: mergeRaw({ list: prev.rows ?? [], result: row, isNew }) }));
+      setSourceControlCredentials((prev) => ({ ...prev, status: "ok", rows: mergeRaw({ list: prev.rows ?? [], result: row, isNew }) }));
     }
   }
 
@@ -132,8 +132,8 @@ function applyPromotedDefault({ context, kind, result }: { context: AccessTokenA
   const deps = context.args.deps;
   const { withPromotedDefault } = deps;
   const { setPublishCredentials, setSourceControlCredentials } = context.stores;
-    if (kind === "publish") setPublishCredentials((prev) => ({ status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminPublishCredentialSummary }) }));
-    else setSourceControlCredentials((prev) => ({ status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminSourceControlCredentialSummary }) }));
+    if (kind === "publish") setPublishCredentials((prev) => ({ ...prev, status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminPublishCredentialSummary }) }));
+    else setSourceControlCredentials((prev) => ({ ...prev, status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminSourceControlCredentialSummary }) }));
   }
 
   /** Best-effort re-read after a promotion the server already confirmed — same shape and reasoning as

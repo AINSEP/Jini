@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { accessTokensLoadErrorMessage } from "../../security-i18n.js";
 import type { AccessTokensArgs } from "./use-access-tokens.hooks.js";
 import type { useAccessTokenQueries } from "./access-token-queries.hooks.js";
-import type { useAccessTokenStores } from "./access-token-stores.hooks.js";
+import { settleAccessTokenInventory, type useAccessTokenStores } from "./access-token-stores.hooks.js";
 import { accessTokensLoadError, firstRejectionReason } from "./access-token-store-operations.js";
 
 const UNKNOWN_ERROR = "unknown error";
@@ -83,9 +83,9 @@ export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessT
     const results = await Promise.allSettled([port.publish.list(), port.sourceControl.list(), port.custom.list()]);
     if (!settlement.isCurrent({ generation: requestGeneration })) return; // superseded by a newer reload
     const [publishResult, sourceControlResult, customResult] = results;
-    setPublishCredentials(publishResult.status === "fulfilled" ? { status: "ok", rows: publishResult.value.credentials } : { status: "error" });
-    setSourceControlCredentials(sourceControlResult.status === "fulfilled" ? { status: "ok", rows: sourceControlResult.value.credentials } : { status: "error" });
-    setCustomCredentials(customResult.status === "fulfilled" ? { status: "ok", rows: customResult.value.credentials } : { status: "error" });
+    setPublishCredentials(previous => settleAccessTokenInventory({ previous, result: publishResult }));
+    setSourceControlCredentials(previous => settleAccessTokenInventory({ previous, result: sourceControlResult }));
+    setCustomCredentials(previous => settleAccessTokenInventory({ previous, result: customResult }));
     const failureReason = firstRejectionReason(results);
     setReloadError(failureReason === undefined ? null : accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: failureReason, fallback: t(UNKNOWN_ERROR) }) }));
     setHasReloadedOnce(true);
