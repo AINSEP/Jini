@@ -85,7 +85,7 @@
       "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/integrations/saved-requests — JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/integrations/webhooks/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "typescript": "opt-in: typescript source analysis; import @jini-ai/integrations/webhooks/site/seal-aad-invariant — TypeScript source analysis could not load typescript. Install typescript to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react browser bindings; import @jini-ai/integrations/react/credentials/credential-copy — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
+      "react": "opt-in: react browser bindings; import @jini-ai/integrations/react/site-key/SiteKeyTab — React browser bindings could not load react. Install react to enable this feature, or check its installed version.",
       "react-dom": "opt-in: react browser bindings; import @jini-ai/integrations/react/credentials/credential-copy — React browser bindings could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     },
     "isolation": {

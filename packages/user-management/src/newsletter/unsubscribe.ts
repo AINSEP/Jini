@@ -131,7 +131,7 @@ export async function processUnsubscribe(required: {
 
   const now = deps.clock.nowIso();
   const updated: SubscriptionRow = { ...subscription, status: "unsubscribed", unsubscribedAt: now, updatedAt: now };
-  await deps.subscriptionRepo.save(updated);
+  await deps.subscriptionRepo.save(updated, { expected: subscription });
   return { outcome: "unsubscribed" };
 }
 

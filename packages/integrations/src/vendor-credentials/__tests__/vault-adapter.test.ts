@@ -73,7 +73,9 @@ test("the sealed fixture requires the original owner and writes only after prote
   vi.spyOn(sealer, "open").mockImplementation(async (input, optional) => { order.push("verify"); return open(input, optional); });
   vi.spyOn(raw, "put").mockImplementation(async input => { order.push("put"); return put(input); });
   await vault.put({ ...binding.scope({ workspaceId: "site", kind: "source-control" }), id: "new", expectedRevision: null, provider: "provider", label: "new", meta: {}, payload: { token: "next-token" } });
-  expect(order).toEqual(["seal", "verify", "put"]);
+  // `put` seals and writes without opening its fresh envelope again: only rotate and copy-overwrite add that
+  // open-back (owner decision, .changeset/platform-vault-copy-overwrite-open-back.md), so hosts pinning open counts hold.
+  expect(order).toEqual(["seal", "put"]);
 });
 
 

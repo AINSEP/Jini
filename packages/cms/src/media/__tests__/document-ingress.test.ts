@@ -1,7 +1,8 @@
 /** Archive and OOXML admission policy for Library documents, driven through a fake archive port. */
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { validateDocumentIngress, documentDisplayFilename, MAX_DOCUMENT_BYTES, type DocumentArchiveReaderPort } from '../document-ingress.js';
+import { validateDocumentIngress, MAX_DOCUMENT_BYTES, type DocumentArchiveReaderPort } from '../document-ingress.js';
+import { documentDisplayFilename } from '../document-types.js';
 import { MediaValidationError } from '../types.js';
 
 test('document admission uses the inclusive 50 MiB upload limit and names it on refusal', async () => {

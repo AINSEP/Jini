@@ -5,7 +5,9 @@ import type { ImageCodecPort, MediaProvenance, MediaRecord, StagedMediaFile, Med
 import type { ImportedMediaView, MediaImportRefusalPorts, MediaImportSourcePorts, MediaLocalImportStoragePorts, MediaToolStoragePorts, MediaToolUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-import";
 import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
-import { sniffContentType, MediaValidationError } from "../index.js";
+// Leaf modules, not the media barrel (see media/site/blob-write-bindings.ts).
+import { sniffContentType } from "../content-type-sniffer.js";
+import { MediaValidationError } from "../types.js";
 import { buildImportFilename, MediaImportValidationError } from "../import/index.js";
 
 export interface MediaImportToolDeps {

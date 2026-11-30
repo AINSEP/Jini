@@ -33,7 +33,7 @@ export interface PublishContentBaselineRecord {
   readonly hashVersion: number;
   readonly syncedAt: string;
   /** The `publish_content_runs` row this baseline was last stamped by (Task 8/10's audit trail) —
-   *  opaque to this port; never inspected or compared here. */
+   *  opaque to this port; compared only for snapshot equality, never ordered as a version. */
   readonly runId: string;
 }
 
@@ -52,7 +52,14 @@ export interface PublishContentBaselineRepoPort {
    *  own `publish_content_baselines_unique` index target. Not called anywhere in Task 7; Task 8's
    *  apply loop is the real caller (plan §4 task 8's own "baseline upserted for created/unchanged/
    *  applied/forced only"). */
-  upsert(required: { record: PublishContentBaselineRecord }, optional?: {}): Promise<void>;
+  upsert(required: PublishContentBaselineWrite, optional?: {}): Promise<void>;
+}
+
+export interface PublishContentBaselineWrite {
+  record: PublishContentBaselineRecord;
+  /** Snapshot read before applying content; null means insert only. A mismatch leaves the newer
+   * baseline untouched. Omit only for an unconditional seed/administrative write. */
+  expected?: PublishContentBaselineRecord | null;
 }
 
 /** In-process `PublishContentBaselineRepoPort` — hermetic tests and this feature's own unit tests.
@@ -76,7 +83,13 @@ export class InMemoryPublishContentBaselineRepo implements PublishContentBaselin
     return record ? { ...record } : null;
   }
 
-  async upsert({ record }: { record: PublishContentBaselineRecord }): Promise<void> {
-    this.recordsByKey.set(InMemoryPublishContentBaselineRepo.keyOf(record), { ...record });
+  async upsert({ record, expected }: PublishContentBaselineWrite): Promise<void> {
+    const key = InMemoryPublishContentBaselineRepo.keyOf(record);
+    const current = this.recordsByKey.get(key);
+    if (expected === null && current) return;
+    if (expected && (!current || current.hashAtLastSync !== expected.hashAtLastSync ||
+      current.hashVersion !== expected.hashVersion || current.syncedAt !== expected.syncedAt ||
+      current.runId !== expected.runId)) return;
+    this.recordsByKey.set(key, { ...record });
   }
 }

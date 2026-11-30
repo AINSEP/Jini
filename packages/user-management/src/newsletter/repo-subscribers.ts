@@ -18,6 +18,7 @@ import {
   updatableSubscriptionColumns,
 } from "./repo.rows.js";
 import type { ConfirmationTokenRecord, NewsletterListRow, SubscriptionRow } from "./types.js";
+import { newsletterSaveConflict, newsletterSaveGuard, type NewsletterSaveOptions } from "./save-guard.js";
 
 /**
  * @file The list, subscription and confirmation-token repositories over the host's
@@ -76,16 +77,23 @@ export class SqlNewsletterListRepo implements NewsletterListRepoPort {
     return rows.map(toListRecord);
   }
 
-  async save(row: NewsletterListRow): Promise<void> {
+  async save(row: NewsletterListRow, optional: NewsletterSaveOptions<NewsletterListRow> = {}): Promise<void> {
     const values = toListRow(row);
-    await this.kernel.run((db) =>
-      db
-        .withTables<ListTableViews>()
-        .insertInto(this.tables.lists)
-        .values(values)
-        .onConflict((oc) => oc.column("id").doUpdateSet(updatableListColumns(values)))
-        .execute()
-    );
+    const guard = newsletterSaveGuard({ row, options: optional });
+    const saved = await this.kernel.run((db) => {
+      const connection = db.withTables<ListTableViews>();
+      // An expected existing row uses UPDATE so a concurrent removal cannot recreate it.
+      if (optional.expected) return connection.updateTable(this.tables.lists)
+        .set(updatableListColumns(values))
+        .where("workspace_id", "=", row.workspaceId).where("id", "=", row.id)
+        .where("status", "=", optional.expected.status).where("updated_at", "=", optional.expected.updatedAt)
+        .returning("id").executeTakeFirst();
+      return connection.insertInto(this.tables.lists).values(values)
+        .onConflict((oc) => oc.column("id").doUpdateSet(updatableListColumns(values))
+          .where("status", "in", guard.statuses))
+        .returning("id").executeTakeFirst();
+    });
+    if (!saved) throw newsletterSaveConflict({ row, entity: "list" });
   }
 }
 
@@ -171,16 +179,22 @@ export class SqlNewsletterSubscriptionRepo implements NewsletterSubscriptionRepo
     return rows.map(toSubscriptionRecord);
   }
 
-  async save(row: SubscriptionRow): Promise<void> {
+  async save(row: SubscriptionRow, optional: NewsletterSaveOptions<SubscriptionRow> = {}): Promise<void> {
     const values = toSubscriptionRow(row);
-    await this.kernel.run((db) =>
-      db
-        .withTables<SubscriptionTableViews>()
-        .insertInto(this.tables.subscriptions)
-        .values(values)
-        .onConflict((oc) => oc.column("id").doUpdateSet(updatableSubscriptionColumns(values)))
-        .execute()
-    );
+    const guard = newsletterSaveGuard({ row, options: optional });
+    const saved = await this.kernel.run((db) => {
+      const connection = db.withTables<SubscriptionTableViews>();
+      if (optional.expected) return connection.updateTable(this.tables.subscriptions)
+        .set(updatableSubscriptionColumns(values))
+        .where("workspace_id", "=", row.workspaceId).where("id", "=", row.id)
+        .where("status", "=", optional.expected.status).where("updated_at", "=", optional.expected.updatedAt)
+        .returning("id").executeTakeFirst();
+      return connection.insertInto(this.tables.subscriptions).values(values)
+        .onConflict((oc) => oc.column("id").doUpdateSet(updatableSubscriptionColumns(values))
+          .where("status", "in", guard.statuses))
+        .returning("id").executeTakeFirst();
+    });
+    if (!saved) throw newsletterSaveConflict({ row, entity: "subscription" });
   }
 
   async remove(required: { workspaceId: string; id: string }): Promise<void> {

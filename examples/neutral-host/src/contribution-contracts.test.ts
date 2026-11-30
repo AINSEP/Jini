@@ -30,7 +30,7 @@ import { parseConsentContributions } from '@jini-ai/cookie-consent/plugins';
 import { asFormDestinationModule, formDestinationMissingMethods, parseFormDestinationsFile } from '@jini-ai/cms/forms';
 import { parseLoginProviders } from '@jini-ai/user-management/server';
 
-const PREFIX = 'tovu-';
+const PREFIX = 'jini-';
 /** The host's client-setting namespace the bundled connection files name: the file prefix, upper-cased. */
 const CLIENT_NAMESPACE = `${PREFIX.slice(0, -1).toUpperCase()}_`;
 const pluginsDir = fileURLToPath(new URL('../../../packages/agent-plugins/', import.meta.url));

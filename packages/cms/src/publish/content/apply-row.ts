@@ -2,7 +2,7 @@ import { nowIso as clockNowIso, type Clock as ClockPort } from "@jini-ai/core/pr
 
 import { applyRetiringRow as applyRetiringRowSequence } from "./apply-retire.js";
 import { downgradedRow, downgradeOrRethrow, type ApplyRowResult } from "./apply-failure.js";
-import type { PublishContentBaselineRepoPort } from "./baseline-repo.js";
+import type { PublishContentBaselineRecord, PublishContentBaselineRepoPort } from "./baseline-repo.js";
 import { CONTENT_HASH_VERSION } from "./content-hash.js";
 import { publishContentItemIdempotencyKey } from "./idempotency.js";
 import { entityKey, type PublishContentOutcomeRow } from "./plan-rows.js";
@@ -148,6 +148,7 @@ export async function checkAgreement(
 export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _optional = {}): Promise<ApplyRowResult> {
   const { row, ctx, key, entity, handler, current } = step;
   try {
+    const expectedBaseline = await readBaseline({ row, ctx });
     const { changeSetId } = await handler.apply({
       entity,
       // This row is the server-verified report, not bundle flags or writes:true.
@@ -164,18 +165,27 @@ export async function applyOrdinaryRow({ step }: { step: ApplyRowStep }, _option
     // Persist the change-set id BEFORE the baseline write. If that next write fails, status lookup
     // still proves exactly which content mutation landed and a retry can use the same command key.
     await ctx.recordContentApplied({ itemKey: key, changeSetId });
-    await refreshBaseline({ row, entity, ctx });
+    await refreshBaseline({ row, entity, ctx, expectedBaseline });
     return { row, changeSetId, retiredChangeSetId: null };
   } catch (error) {
     return downgradeOrRethrow({ error, row, handler });
   }
 }
 
+function readBaseline({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyRowContext }): Promise<PublishContentBaselineRecord | null> {
+  return ctx.baselineRepo.findOne({ workspaceId: ctx.workspaceId, peerPrincipalId: ctx.sourcePrincipalId,
+    entityType: row.entityType, entityId: row.entityId });
+}
+
 /** Replacement sanitizing may normalize source metadata; remember what actually landed.
- * One indexed inspect per replaced row, with no additional reads on ordinary imports. */
-export async function refreshBaseline({ row, entity, ctx }: { row: PublishContentOutcomeRow; entity: PackedEntity; ctx: ApplyRowContext }, _optional = {}): Promise<void> {
+ * The snapshot predates content writes and ledger awaits, so a newer run wins even if this
+ * run completes later. Replacement rows also need one indexed inspect for the normalized hash. */
+export async function refreshBaseline({ row, entity, ctx, expectedBaseline }: {
+  row: PublishContentOutcomeRow; entity: PackedEntity; ctx: ApplyRowContext;
+  expectedBaseline: PublishContentBaselineRecord | null;
+}, _optional = {}): Promise<void> {
   const destination = row.sourceReplacement ? await ctx.handlerByType.get(row.entityType)?.inspect({ id: row.entityId }) : null;
-  return ctx.baselineRepo.upsert({ record: {
+  return ctx.baselineRepo.upsert({ expected: expectedBaseline, record: {
     workspaceId: ctx.workspaceId,
     peerPrincipalId: ctx.sourcePrincipalId,
     entityType: row.entityType,
@@ -187,7 +197,11 @@ export async function refreshBaseline({ row, entity, ctx }: { row: PublishConten
   } });
 }
 
-export async function refreshNonWritingRow({ row, ctx }: { row: PublishContentOutcomeRow; ctx: ApplyRowContext }, _optional = {}): Promise<ApplyRowResult> {
+export async function refreshNonWritingRow({ row, ctx, destinationSnapshot }: {
+  row: PublishContentOutcomeRow; ctx: ApplyRowContext;
+  /** The apply loop's verified destination; direct refreshes capture their own snapshot. */
+  destinationSnapshot?: InspectedRow | null;
+}, _optional = {}): Promise<ApplyRowResult> {
   const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
   // `conflict`/`blocked` pass through untouched — no baseline write (plan §4 task 8: baselines are
   // upserted for created/unchanged/applied/forced ONLY). `unchanged` is the one non-writing outcome
@@ -197,7 +211,17 @@ export async function refreshNonWritingRow({ row, ctx }: { row: PublishContentOu
   if (row.outcome === "unchanged") {
     const entity = ctx.entityByKey.get(key);
     if (entity) {
-      await refreshBaseline({ row, entity, ctx });
+      const handler = ctx.handlerByType.get(row.entityType);
+      const snapshot = destinationSnapshot === undefined ? await handler?.inspect({ id: row.entityId }) : destinationSnapshot;
+      const expectedBaseline = await readBaseline({ row, ctx });
+      // This row only refreshes sync memory. Compare destination snapshots across the baseline
+      // read, not destination versus source: a stable destination is not a concurrent edit.
+      // The baseline CAS still prevents a later-finishing refresh from replacing a newer run.
+      const destination = await handler?.inspect({ id: row.entityId });
+      if (!snapshot || !destination || destination.hash !== snapshot.hash || destination.version !== snapshot.version) {
+        return downgradedRow({ row, outcome: "conflict", reason: "The destination changed before its sync baseline was saved." });
+      }
+      await refreshBaseline({ row, entity, ctx, expectedBaseline });
     }
   }
   return { row, changeSetId: null, retiredChangeSetId: null };
@@ -209,7 +233,8 @@ export type RetiringRowStep = ApplyRowStep & { readonly row: RetiringRow };
 
 /** Host binding of the retire/create/rollback sequence owned by `@jini-ai/cms`: the downgrade
  *  wording, baseline refresh and item idempotency key stay here. */
-export function applyRetiringRow({ step }: { step: RetiringRowStep }, _optional = {}): Promise<ApplyRowResult> {
+export async function applyRetiringRow({ step }: { step: RetiringRowStep }, _optional = {}): Promise<ApplyRowResult> {
+  const expectedBaseline = await readBaseline({ row: step.row, ctx: step.ctx });
   return applyRetiringRowSequence<RetiringRow, PackedEntity, PublishContentHandler, ApplyRowContext, ApplyRowResult>({
     step,
     collaborators: {
@@ -220,7 +245,7 @@ export function applyRetiringRow({ step }: { step: RetiringRowStep }, _optional 
         sourcePrincipalId: ctx.sourcePrincipalId,
         entity,
       }),
-      refreshBaseline,
+      refreshBaseline: (input) => refreshBaseline({ ...input, expectedBaseline }),
       appliedResult: ({ row, changeSetId, retiredChangeSetId }) => ({ row, changeSetId, retiredChangeSetId }),
       rollbackFailureMessage: ({ row, createCause, undoCause }) =>
         `${row.entityType} '${row.entityId}' was not created (${createCause}), and putting the retired ` +

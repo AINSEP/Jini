@@ -7,6 +7,7 @@
  */
 import { upsertRecord } from "@jini-ai/core/records";
 import { decodeListCursor, pageFromArray, type ListPage } from "@jini-ai/core/list-page";
+import { assertNewsletterSave, type NewsletterSaveOptions } from "./save-guard.js";
 import type {
   AudienceSnapshotRow,
   CampaignRecord,
@@ -106,23 +107,28 @@ export class InMemoryNewsletterListRepo implements NewsletterListRepoPort {
   private rows: NewsletterListRow[];
 
   constructor(_required: Record<string, never> = {}, { initialRows = [] }: { initialRows?: NewsletterListRow[] } = {}) {
-    this.rows = [...initialRows];
+    // Read/write snapshots must not let callers mutate stored state around the save guard.
+    this.rows = initialRows.map((row) => ({ ...row }));
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<NewsletterListRow | null> {
-    return this.rows.find((r) => r.workspaceId === required.workspaceId && r.id === required.id) ?? null;
+    const row = this.rows.find((r) => r.workspaceId === required.workspaceId && r.id === required.id);
+    return row ? { ...row } : null;
   }
 
   async findDefault(required: { workspaceId: string }): Promise<NewsletterListRow | null> {
-    return this.rows.find((r) => r.workspaceId === required.workspaceId && r.isDefault) ?? null;
+    const row = this.rows.find((r) => r.workspaceId === required.workspaceId && r.isDefault);
+    return row ? { ...row } : null;
   }
 
   async list(required: { workspaceId: string }): Promise<NewsletterListRow[]> {
-    return this.rows.filter((r) => r.workspaceId === required.workspaceId);
+    return this.rows.filter((r) => r.workspaceId === required.workspaceId).map((row) => ({ ...row }));
   }
 
-  async save(row: NewsletterListRow): Promise<void> {
-    upsertRecord({ records: this.rows, record: row, identity: { workspaceId: row.workspaceId, id: row.id } });
+  async save(row: NewsletterListRow, optional: NewsletterSaveOptions<NewsletterListRow> = {}): Promise<void> {
+    const current = this.rows.find((item) => item.workspaceId === row.workspaceId && item.id === row.id);
+    assertNewsletterSave({ row, current, options: optional, entity: "list" });
+    upsertRecord({ records: this.rows, record: { ...row }, identity: { workspaceId: row.workspaceId, id: row.id } });
   }
 }
 
@@ -130,11 +136,13 @@ export class InMemoryNewsletterSubscriptionRepo implements NewsletterSubscriptio
   private rows: SubscriptionRow[];
 
   constructor(_required: Record<string, never> = {}, { initialRows = [] }: { initialRows?: SubscriptionRow[] } = {}) {
-    this.rows = [...initialRows];
+    // Match SQL snapshots: caller-owned objects must never alias stored rows.
+    this.rows = initialRows.map((row) => ({ ...row }));
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<SubscriptionRow | null> {
-    return this.rows.find((r) => r.workspaceId === required.workspaceId && r.id === required.id) ?? null;
+    const row = this.rows.find((r) => r.workspaceId === required.workspaceId && r.id === required.id);
+    return row ? { ...row } : null;
   }
 
   async findBySubscriberAndList(required: {
@@ -142,14 +150,9 @@ export class InMemoryNewsletterSubscriptionRepo implements NewsletterSubscriptio
     listId: string;
     subscriberId: string;
   }): Promise<SubscriptionRow | null> {
-    return (
-      this.rows.find(
-        (r) =>
-          r.workspaceId === required.workspaceId &&
-          r.listId === required.listId &&
-          r.subscriberId === required.subscriberId
-      ) ?? null
-    );
+    const row = this.rows.find((r) => r.workspaceId === required.workspaceId &&
+      r.listId === required.listId && r.subscriberId === required.subscriberId);
+    return row ? { ...row } : null;
   }
 
   /** Lists one list's subscriptions with the SQL adapter's position-based contract.
@@ -162,18 +165,20 @@ export class InMemoryNewsletterSubscriptionRepo implements NewsletterSubscriptio
   }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<SubscriptionRow>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
     if (optional.cursor != null) decodeListCursor({ cursor: optional.cursor, shape: ['string'] });
-    return pageFromArray({ rows: this.rows.filter(r => r.workspaceId === required.workspaceId && r.listId === required.listId),
+    return pageFromArray({ rows: this.rows.filter(r => r.workspaceId === required.workspaceId && r.listId === required.listId).map(row => ({ ...row })),
       limit, cursor: optional.cursor ?? null, positionOf: row => [row.id], shape: ['string'] });
   }
 
   async listSubscribed(required: { workspaceId: string; listId: string }): Promise<SubscriptionRow[]> {
     return this.rows.filter(
       (r) => r.workspaceId === required.workspaceId && r.listId === required.listId && r.status === "subscribed"
-    );
+    ).map((row) => ({ ...row }));
   }
 
-  async save(row: SubscriptionRow): Promise<void> {
-    upsertRecord({ records: this.rows, record: row, identity: { workspaceId: row.workspaceId, id: row.id } });
+  async save(row: SubscriptionRow, optional: NewsletterSaveOptions<SubscriptionRow> = {}): Promise<void> {
+    const current = this.rows.find((item) => item.workspaceId === row.workspaceId && item.id === row.id);
+    assertNewsletterSave({ row, current, options: optional, entity: "subscription" });
+    upsertRecord({ records: this.rows, record: { ...row }, identity: { workspaceId: row.workspaceId, id: row.id } });
   }
 
   async remove(required: { workspaceId: string; id: string }): Promise<void> {

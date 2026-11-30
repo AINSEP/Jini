@@ -1,7 +1,7 @@
 import type { Kysely, Selectable } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 
-import type { PublishContentBaselineRecord, PublishContentBaselineRepoPort } from "../baseline-repo.js";
+import type { PublishContentBaselineRecord, PublishContentBaselineRepoPort, PublishContentBaselineWrite } from "../baseline-repo.js";
 
 /**
  * @file THE `PublishContentBaselineRepoPort` adapter over the host's publish-content baselines
@@ -80,7 +80,7 @@ export class SqlPublishContentBaselineRepo implements PublishContentBaselineRepo
     return row ? toRecord(row) : null;
   }
 
-  async upsert({ record }: { record: PublishContentBaselineRecord }): Promise<void> {
+  async upsert({ record, expected }: PublishContentBaselineWrite): Promise<void> {
     const columns = {
       workspace_id: record.workspaceId,
       peer_principal_id: record.peerPrincipalId,
@@ -91,14 +91,28 @@ export class SqlPublishContentBaselineRepo implements PublishContentBaselineRepo
       synced_at: record.syncedAt,
       run_id: record.runId,
     };
-    await this.kernel.run((db) =>
-      view(db)
-        .insertInto(this.tables.baselines)
+    await this.kernel.run(async (db) => {
+      // Compare in the write itself: completion time does not order landed content versions.
+      // UPDATE also refuses to recreate an expected row that has since been removed.
+      if (expected) {
+        await view(db).updateTable(this.tables.baselines).set(columns)
+          .where("workspace_id", "=", record.workspaceId)
+          .where("peer_principal_id", "=", record.peerPrincipalId)
+          .where("entity_type", "=", record.entityType).where("entity_id", "=", record.entityId)
+          .where("hash_at_last_sync", "=", expected.hashAtLastSync)
+          .where("hash_version", "=", expected.hashVersion)
+          .where("synced_at", "=", expected.syncedAt).where("run_id", "=", expected.runId)
+          .execute();
+        return;
+      }
+      await view(db).insertInto(this.tables.baselines)
         .values(columns)
-        .onConflict((oc) =>
-          oc.columns(["workspace_id", "peer_principal_id", "entity_type", "entity_id"]).doUpdateSet(columns)
-        )
-        .execute()
-    );
+        .onConflict((oc) => {
+          const conflict = oc.columns(["workspace_id", "peer_principal_id", "entity_type", "entity_id"]);
+          if (expected === null) return conflict.doNothing();
+          return conflict.doUpdateSet(columns);
+        })
+        .execute();
+    });
   }
 }

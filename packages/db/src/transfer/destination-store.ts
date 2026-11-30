@@ -37,6 +37,16 @@ export class DestinationUnreadableError extends Error {
  * and a default-only read made an upgraded site's destination invisible (parity finding R1). */
 export type DatabaseDestinationRepoPort = VaultRepoPort & Required<Pick<VaultRepoPort, "findOne">>;
 
+/** Refuses a vault context outside the destination's scope (another kind, owner, or any principal).
+ * Public since the 0.7 API baseline (`api-baseline/jini-ai__db.json`); an untested extraction
+ * snapshot (37eabd5cd0) dropped it, which would break hosts importing it in a patch release. */
+export async function authorizeDestinationVaultContext(
+  { context, scope }: { readonly context: { readonly kind: string; readonly ownerKey: string; readonly principalId: string | null }; readonly scope: { readonly kind: string; readonly ownerKey: string } },
+  _options = {}
+): Promise<void> {
+  if (context.kind !== scope.kind || context.ownerKey !== scope.ownerKey || context.principalId !== null) throw new VaultError({ code: "context" });
+}
+
 export class SealedDatabaseDestinationStore implements DatabaseDestinationStorePort {
   constructor(private readonly deps: {
     readonly repo: DatabaseDestinationRepoPort;

@@ -1,4 +1,5 @@
-import { documentContentType, documentDisplayFilename, MAX_DOCUMENT_BYTES } from "./document-ingress.js";
+import { MAX_DOCUMENT_BYTES } from "./document-ingress.js";
+import { documentContentType, documentDisplayFilename } from "./document-types.js";
 import { sniffContentType } from "./content-type-sniffer.js";
 import { findMediaByIdOrSlug } from "./media-service.js";
 import { sanitizeSvg } from "./sanitize-svg.js";

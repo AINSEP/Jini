@@ -43,6 +43,8 @@ test('tests, the defining modules, comments and other readers of the same words 
   ] })).toEqual([]);
 });
 
+// Reads and comment-strips every source file in the repository: 12s under a parallel workspace
+// run, past Vitest's 5s default.
 test('the real tree has no caller outside the reviewed lists', () => {
   expect(checkErrorDisclosureCallers()).toEqual([]);
-});
+}, 120_000);

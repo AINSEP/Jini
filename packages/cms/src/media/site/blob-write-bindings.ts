@@ -1,5 +1,9 @@
 import type { BlobFence, BlobStorageKeyFor } from "@jini-ai/core/contracts/blob-gc";
-import { computeBlobStorageKey, withSha256Lock, type BlobStorePort } from "../index.js";
+// Leaf modules, not the media barrel: the barrel pulls in media-service and its jsdom-backed
+// validators, which this universal entry never calls.
+import { computeBlobStorageKey } from "../blob-key.js";
+import { withSha256Lock } from "../blob-gc-lock.js";
+import type { BlobStorePort } from "../ports.js";
 import type { bytesMatchSha256 as BytesMatchSha256 } from "../../publish/transfer/blob-staging.js";
 
 /**

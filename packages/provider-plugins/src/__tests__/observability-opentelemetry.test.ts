@@ -23,11 +23,17 @@ import { OBSERVABILITY_CONTEXT, describeTelemetryFailure, hostScope, withHost } 
 import { createOtelFactories as otelFactories, createOtelObservabilityAdapter as otelAdapter } from "../observability-opentelemetry/opentelemetry.js";
 import plugin, { createOpenTelemetryProvider as openTelemetryProvider, otlpAuthHeaders, otlpHeadersOf } from "../observability-opentelemetry/index.js";
 
+/** In-memory span processors mean "no network", but the port also records metrics (operation.completed,
+ * agent.run.*), and without explicit readers the adapter builds a real OTLP metric reader against the
+ * fixture endpoint (collector.test, 127.0.0.1:9). Dispose then flushed it over the wire and the OTLP
+ * exporter's retry backoff cost ~5-8s per test. An empty reader list is the adapter's own seam for "no
+ * metrics I/O"; a test that passes `metricReaders` itself still wins. */
+const offlineMetrics = (optional: { readonly spanProcessors?: unknown }) => (optional.spanProcessors ? { metricReaders: [] } : {});
 const createOtelFactories = (required: Record<string, never>, optional: Parameters<typeof otelFactories>[1] = {}) => otelFactories({ describeTelemetryFailure }, { exportEnabled: true, ...optional });
-// Span processors replace only traces; disable the independent metrics exporter in span-only cases.
+// Span processors replace only traces; isolate span-only fixtures while keeping the default pipeline real.
 // The metrics suite exercises aggregation and the default OTLP metrics pipeline separately.
-const createOtelObservabilityAdapter = (required: { config: ObservabilityConfigEnabled }, optional: Parameters<typeof otelAdapter>[1] = {}) => otelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, { exportEnabled: true, metricReaders: [], ...optional });
-const createOpenTelemetryProvider: typeof openTelemetryProvider = (required, optional = {}) => openTelemetryProvider(required, withHost({ exportEnabled: true, metricReaders: [], ...optional }));
+const createOtelObservabilityAdapter = (required: { config: ObservabilityConfigEnabled }, optional: Parameters<typeof otelAdapter>[1] = {}) => otelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, { exportEnabled: true, ...offlineMetrics(optional), ...optional });
+const createOpenTelemetryProvider: typeof openTelemetryProvider = (required, optional = {}) => openTelemetryProvider(required, withHost({ exportEnabled: true, ...offlineMetrics(optional), ...optional }));
 
 const TEST_CONFIG: ObservabilityConfigEnabled = {
   enabled: true,

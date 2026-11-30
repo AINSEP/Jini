@@ -56,7 +56,7 @@
     "optionalPeers": {
       "semver": "opt-in: plugin version compatibility; import @jini-ai/plugins/host — Plugin version compatibility could not load semver. Install semver to enable this feature, or check its installed version and native binaries.",
       "kysely": "opt-in: sql storage adapters; import @jini-ai/plugins/host/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react browser bindings; import @jini-ai/plugins/react/plugin-install-port — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/plugins/react/PluginProviderSettingsDialog — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",

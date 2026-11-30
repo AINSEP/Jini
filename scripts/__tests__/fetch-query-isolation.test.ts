@@ -6,6 +6,8 @@ import { checkPackageLayers } from '../check-package-layers.js';
 import { assertPackedExports } from '../lib/packed-exports.js';
 
 describe('fetch-query optional adapter isolation', () => {
+  // A whole-repo import-closure audit plus a whole-repo layer scan: 50s under a parallel
+  // workspace run, far past Vitest's 5s default.
   it('keeps TanStack out of the default runtime closure while the optional entry reaches it', () => {
     // Use the repository's AST import-closure owner, including transitive imports;
     // checking only index.ts would miss a hidden SDK import in a re-exported helper.
@@ -26,7 +28,7 @@ describe('fetch-query optional adapter isolation', () => {
     expect(audit.findings.filter(finding => finding.package === '@jini-ai/core' && finding.subpath === './fetch')).toEqual([]);
     expect(checkPackageLayers({ repoRoot }, { injection: false }).filter(finding =>
       finding.file.startsWith('packages/core/src/fetch/') || finding.file.startsWith('packages/ui/src/features/panel-kit/fetch-query/'))).toEqual([]);
-  });
+  }, 120_000);
 
   it('publishes a universal fetch entry with both runtime and declaration targets required by the packed-exports guard', () => {
     const manifest = JSON.parse(readFileSync(new URL('../../packages/core/package.json', import.meta.url), 'utf8'));

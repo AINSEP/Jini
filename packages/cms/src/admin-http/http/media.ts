@@ -1,6 +1,6 @@
 import type { AdminMediaDto, AdminMediaListEnvelope } from "@jini-ai/core/contracts/site/cms-media";
 
-import { documentContentType, documentDisplayFilename } from "../../media/document-ingress.js";
+import { documentContentType, documentDisplayFilename } from "../../media/document-types.js";
 import type { MediaRecord } from "../../media/types.js";
 import { safeMediaProvenance } from "../../media/provenance.js";
 

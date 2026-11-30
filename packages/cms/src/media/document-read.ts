@@ -1,6 +1,7 @@
 import type { AssetBlobRepoPort, BlobStorePort, MediaRepoPort } from './ports.js';
 import { MediaNotFoundError, MediaValidationError, type MediaRecord } from './types.js';
-import { decodeDocumentUtf8, documentContentType, DOCUMENT_CONTENT_TYPES, MAX_DOCUMENT_BYTES } from './document-ingress.js';
+import { decodeDocumentUtf8, MAX_DOCUMENT_BYTES } from './document-ingress.js';
+import { documentContentType, DOCUMENT_CONTENT_TYPES } from './document-types.js';
 
 import { DOCUMENT_EXTRACTION_LIMITS, DocumentTextExtractionError, type DocumentTextExtractorPort } from './document-text.js';
 

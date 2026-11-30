@@ -142,11 +142,13 @@ describe('env-access host scan (where it looks and which files are process entri
 });
 
 describe('env-access debt file of this repository', () => {
+  // Two TypeScript-AST passes over every package, plugin payload and example source file:
+  // 17s under a parallel workspace run, far past Vitest's 5s default.
   it('is current: no occurrence is missing from it and none in it is stale', () => {
     vi.spyOn(console, 'info').mockImplementation(() => {});
     const repoRoot = join(import.meta.dirname, '../..');
     const debt = JSON.parse(readFileSync(join(repoRoot, 'scripts/env-access-debt.json'), 'utf8')) as { violations: unknown[] };
     expect(checkEnvAccess({ repoRoot })).toEqual([]);
     expect(collectEnvAccess({ repoRoot })).toHaveLength(debt.violations.length);
-  });
+  }, 120_000);
 });

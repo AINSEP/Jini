@@ -52,6 +52,20 @@ function capitalize({ value }: { value: string }, _optional = {}): string {
   return value.length === 0 ? value : value.charAt(0).toUpperCase() + value.slice(1);
 }
 
+/** Verify the report's unchanged destination before refreshing sync memory. Carry that exact
+ * snapshot through the baseline read so an edit during either step cannot become agreement. */
+async function applyNonWritingRow({ row, ctx }: {
+  row: PublishContentOutcomeRow; ctx: ApplyRowContext;
+}, _optional = {}): Promise<ApplyRowResult> {
+  const entity = ctx.entityByKey.get(entityKey({ entityType: row.entityType, entityId: row.entityId }));
+  if (row.outcome !== "unchanged" || !entity) return refreshNonWritingRow({ row, ctx });
+  const destinationSnapshot = await ctx.handlerByType.get(row.entityType)?.inspect({ id: row.entityId });
+  if (!destinationSnapshot || destinationSnapshot.hash !== entity.contentHash) {
+    return downgradedRow({ row, outcome: "conflict", reason: "The destination changed before its sync baseline was saved." });
+  }
+  return refreshNonWritingRow({ row, ctx, destinationSnapshot });
+}
+
 /**
  * Applies exactly one report row, mutating nothing — returns the row as it actually resolved (which
  * may differ from the plan's own prediction, see `apply-row.ts`'s header) plus the `changeSetId` a write
@@ -70,7 +84,7 @@ async function applyOneRow({ row, ctx }: { row: PublishContentOutcomeRow; ctx: A
   const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
 
   if (!row.writes) {
-    return refreshNonWritingRow({ row, ctx });
+    return applyNonWritingRow({ row, ctx });
   }
   const entity = ctx.entityByKey.get(key);
   const handler = ctx.handlerByType.get(row.entityType);

@@ -13,7 +13,11 @@ import { createSentryObservabilityAdapter as sentryAdapter, type SentryConfigEna
 
 /** The host binds diagnostics' helpers and a span scope; these tests bind the real ones the same way. */
 // Correlation tests need real spans, while the independent metrics exporter belongs to its own suite.
-const createOtelObservabilityAdapter = (required: { config: Parameters<typeof rawOtelAdapter>[0]["config"] }, options: Parameters<typeof rawOtelAdapter>[1] = {}) => rawOtelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, { metricReaders: [], ...options });
+/** In-memory span processors mean "no network"; without explicit metric readers the adapter would also build a real
+ * OTLP metric reader against the fixture collector.invalid and flush it (with retry backoff) on dispose, which pushed
+ * the composed-tracker test past 5s. An empty reader list is the adapter's own "no metrics I/O" seam. */
+const createOtelObservabilityAdapter = (required: { config: Parameters<typeof rawOtelAdapter>[0]["config"] }, options: Parameters<typeof rawOtelAdapter>[1] = {}) =>
+  rawOtelAdapter({ ...required, context: OBSERVABILITY_CONTEXT, scope: hostScope() }, options.spanProcessors ? { metricReaders: [], ...options } : options);
 const CONFIG: SentryConfigEnabled = { enabled: true, dsn: "https://public@sentry.invalid/1", tracesSampleRate: 1 };
 const createSentryObservabilityAdapter = (required: { config: SentryConfigEnabled }, options: Parameters<typeof sentryAdapter>[1] = {}) =>
   sentryAdapter({ ...required, context: OBSERVABILITY_CONTEXT }, { exportEnabled: true, ...options });

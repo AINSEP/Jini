@@ -52,7 +52,7 @@ export async function saveList(required: {
     const existing = await deps.listRepo.findById({ workspaceId: input.workspaceId, id: input.id });
     if (!existing) throw new NewsletterListNotFoundError(`list ${input.id} was not found`);
     const list: NewsletterListRow = { ...existing, name: input.name, slug: input.slug, updatedAt: now };
-    await deps.listRepo.save(list);
+    await deps.listRepo.save(list, { expected: existing });
     return { list };
   }
 
@@ -82,7 +82,7 @@ export async function archiveList(required: {
     throw new NewsletterDefaultListProtectedError({ message: `the default list cannot be archived`, listId: existing.id });
   }
   const list: NewsletterListRow = { ...existing, status: "archived", updatedAt: deps.clock.nowIso() };
-  await deps.listRepo.save(list);
+  await deps.listRepo.save(list, { expected: existing });
   return { list };
 }
 

@@ -19,3 +19,18 @@ it('isolates each dimension of the baseline key and replaces only the exact same
   Object.assign(read ?? {}, { hashAtLastSync: 'mutated-reader-copy' });
   expect(await repo.findOne(key)).toEqual({ ...first, hashAtLastSync: 'hash-new', runId: 'run-new' });
 });
+
+it('compares baseline snapshots rather than completion timestamps', async () => {
+  const repo = new InMemoryPublishContentBaselineRepo();
+  const first: PublishContentBaselineRecord = { workspaceId: 'w', peerPrincipalId: 'p', entityType: 'note', entityId: 'n',
+    hashAtLastSync: 'first', hashVersion: 1, syncedAt: 't0', runId: 'first-run' };
+  await repo.upsert({ record: first, expected: null });
+  const newer = { ...first, hashAtLastSync: 'newer', runId: 'newer-run' };
+  await repo.upsert({ record: newer, expected: first });
+  const delayed = { ...first, syncedAt: 't9', runId: 'delayed-run' };
+  await repo.upsert({ record: delayed, expected: null });
+  await repo.upsert({ record: delayed, expected: first });
+  expect(await repo.findOne(first)).toStrictEqual(newer);
+  await repo.upsert({ record: { ...first, entityId: 'missing' }, expected: first });
+  expect(await repo.findOne({ ...first, entityId: 'missing' })).toBeNull();
+});

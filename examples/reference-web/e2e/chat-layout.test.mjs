@@ -1,13 +1,15 @@
-/** Run with node --test in the browser CI host, which supplies Playwright and Chromium. */
+/** Run with node --test; real-browser checks skip with a reason off a browser host (see ./browser-host.mjs). */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { launchChromiumOrSkip } from './browser-host.mjs';
 
+/** Returns null when the test was skipped for want of a browser host. */
 async function openFixture(t, viewport) {
-  const moduleName = 'playwright';
-  const { chromium } = await import(moduleName);
+  const browser = await launchChromiumOrSkip(t);
+  if (!browser) return null;
   const server = await createServer({ configFile: false,
     root: fileURLToPath(new URL('..', import.meta.url)),
     resolve: { dedupe: ['react', 'react-dom'] }, esbuild: { jsx: 'automatic' },
@@ -15,8 +17,6 @@ async function openFixture(t, viewport) {
   });
   t.after(() => server.close());
   await server.listen();
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
-  t.after(() => browser.close());
   const page = await browser.newPage({ viewport });
   await page.goto(`${server.resolvedUrls.local[0]}e2e/chat-layout.html`);
   await page.getByRole('button', { name: 'Open settings', exact: true }).waitFor();
@@ -25,6 +25,7 @@ async function openFixture(t, viewport) {
 
 test('a long unbroken host header keeps the header and composer inside a 379px dock', async t => {
   const page = await openFixture(t, { width: 420, height: 800 });
+  if (!page) return;
   const boxes = await page.locator('.jini-chat-pane').evaluate(pane => {
     const rect = element => { const { left, right, width } = element.getBoundingClientRect(); return { left, right, width }; };
     return { pane: rect(pane), children: [...pane.children].map(rect) };
@@ -37,6 +38,7 @@ test('a long unbroken host header keeps the header and composer inside a 379px d
 
 test('the standalone settings stylesheet bounds scrolling, styles controls, and preserves focus at phone width', async t => {
   const page = await openFixture(t, { width: 390, height: 600 });
+  if (!page) return;
   // Read through the package export so the same test fails if published consumers cannot resolve it.
   const stylesheet = import.meta.resolve('@jini-ai/chat/react/styles/chat-settings.css');
   await page.addStyleTag({ content: await readFile(new URL(stylesheet), 'utf8') });

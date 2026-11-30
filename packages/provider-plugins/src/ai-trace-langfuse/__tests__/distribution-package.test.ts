@@ -28,7 +28,11 @@ it('exports its provider subpaths from the shared distribution with build-only v
   expect(pkg.scripts.build).toContain(`node --import tsx scripts/build.ts ${id} .`);
   expect(pkg.scripts.prepack).toBe('pnpm run build');
   expect(pkg.devDependencies['@jini-ai/plugins']).toBe('workspace:^');
-  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) expect(pkg[field] ?? {}).toEqual({});
+  for (const field of ['dependencies', 'optionalDependencies']) expect(pkg[field] ?? {}).toEqual({});
+  // The shared distribution's tsc-emitted host subpaths (dist/xai/routes.js, dist/model-proxy-*) import core and protocol at
+  // runtime, so the package declares exactly those two as host-supplied peers (8cff6fb196, 73ab131069); the sealed payload
+  // itself still resolves neither (see artifact.integration.test.ts HOST_SUPPLIED_PEERS).
+  expect(pkg.peerDependencies).toEqual({ '@jini-ai/core': `^${pkg.version}`, '@jini-ai/protocol': `^${pkg.version}` });
   expect(pkg.bundledDependencies ?? []).toEqual([]);
   expect(pkg.bundleDependencies ?? []).toEqual([]);
 });

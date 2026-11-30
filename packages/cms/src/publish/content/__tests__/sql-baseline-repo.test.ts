@@ -36,6 +36,17 @@ async function roundTrip(kernel: KyselyKernel<unknown>): Promise<void> {
   const replaced = { ...record, hashAtLastSync: "h2", hashVersion: 2, runId: "run-2" };
   await repo.upsert({ record: replaced });
   assert.deepEqual(await repo.findOne(key), replaced);
+  // A later completion timestamp cannot authorize replacing a newer run's baseline.
+  const delayed = { ...record, syncedAt: "2026-11-25T00:00:00.000Z" };
+  await repo.upsert({ record: delayed, expected: record });
+  await repo.upsert({ record: delayed, expected: null });
+  assert.deepEqual(await repo.findOne(key), replaced);
+  const guarded = { ...replaced, runId: "run-guarded" };
+  await repo.upsert({ record: guarded, expected: replaced });
+  assert.deepEqual(await repo.findOne(key), guarded);
+  await repo.upsert({ record: { ...record, entityId: "e-2" }, expected: record });
+  assert.equal(await repo.findOne({ ...key, entityId: "e-2" }), null);
+  await repo.upsert({ record: replaced, expected: guarded });
   await repo.upsert({ record: { ...record, peerPrincipalId: "peer-2" } });
   assert.deepEqual(await repo.findOne(key), replaced);
   assert.equal(await repo.findOne({ ...key, entityId: "e-2" }), null);
