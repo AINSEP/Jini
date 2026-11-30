@@ -115,3 +115,38 @@ it.each(["read", "plan"] as const)("does not read the run slot on a failed publi
   expect(start.mock.calls).toEqual([]);
   expect(onBlocked.mock.calls).toEqual([[{ principalId: "release-owner", reasonClass: "config" }]]);
 });
+
+it('fails closed before preflight when publish authorization has no principal', async () => {
+  const f = triggerFixture();
+  const deps = { readConfig: f.readConfig, snapshot: f.snapshot, start: f.start, onBlocked: f.onBlocked,
+    plan: () => ({ ok: true as const }), hasCustomDomain: () => false, domainConfirmationText: 'confirm', deploymentCheck: async () => undefined };
+  await expect(createPublishTriggerRoute({ deps }).handle({ input: { body: { projectName: 'release', target: 'preview' } }, deps, authorize: async () => {} }))
+    .rejects.toThrow('publish-site route has no authenticated principal');
+  expect(f.readConfig.mock.calls).toEqual([]);
+  expect(f.start.mock.calls).toEqual([]);
+});
+
+it('mounts publish with the selected credential and preserves host incident metadata', async () => {
+  const { registerPublishTriggerRoute } = await import('../trigger.js');
+  type Binding = Parameters<Parameters<typeof registerPublishTriggerRoute<{ target: string }, string, { status: string }>>[0]['mount']>[0];
+  const mounted: Binding[] = [];
+  const start = vi.fn(() => ({ status: 'running' }));
+  const onBlocked = vi.fn();
+  registerPublishTriggerRoute({ mount: route => { mounted.push(route); },
+    readConfig: async () => ({ ok: true, config: { target: 'static' }, registry: 'registry' }), plan: () => ({ ok: true }),
+    start, snapshot: () => ({ status: 'idle' }), siteConsent: { deploymentCheck: async () => undefined },
+    consentUnavailable: () => ({ code: 'CONSENT_UNAVAILABLE' }), domainConfirmationText: 'confirm', onBlocked, operation: 'publish-trigger',
+  });
+  const route = mounted[0]!;
+  expect(await route.spec.handle({ input: { body: { projectName: 'release', target: 'static', credentialId: 'selected-key' } }, deps: route.deps, context: { id: 'owner' }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { status: 'running' } });
+  expect(start.mock.calls).toEqual([[{ principal: { id: 'owner' }, config: { target: 'static' }, parsed: { projectName: 'release', credentialId: 'selected-key' } }]]);
+  const incident = vi.fn();
+  const error = new Error('private details');
+  route.failure({ error, incident });
+  expect(incident.mock.calls).toEqual([[error, { operation: 'publish-trigger', code: 'INTERNAL_ERROR' }]]);
+  const json = vi.fn();
+  route.refusal({ response: { status: 400, body: { error: 'invalid config' } }, json, principalId: () => 'owner' });
+  expect(json.mock.calls).toEqual([[{ error: 'invalid config' }, 400]]);
+  expect(onBlocked.mock.calls).toEqual([]);
+});

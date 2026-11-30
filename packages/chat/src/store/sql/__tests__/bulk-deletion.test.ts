@@ -85,3 +85,46 @@ it('reports a chat kept when the database declines its guarded delete', async ()
   });
   expect(await store.get({ id: 'old' })).toMatchObject({ id: 'old', title: 'Old' });
 });
+
+it('previews pinned, open and active chats as kept while measuring only deletable UTF-8 bytes', async () => {
+  const { store, bulk, open } = await setup();
+  await store.appendMessage({ conversationId: 'old', message: { id: 'plain', role: 'user', content: 'café' } });
+  await store.create({ id: 'pinned', title: 'Pinned' });
+  await store.setPinned({ id: 'pinned', pinned: true });
+  await store.create({ id: 'open', title: 'Open' });
+  open.add('open');
+  await store.create({ id: 'active', title: 'Active' });
+  await store.appendMessage({ conversationId: 'active', message: { id: 'running', role: 'assistant', content: '', runStatus: 'running' } });
+  expect(await bulk.preview({ before: 10 })).toEqual({
+    ids: ['old'], count: 1, bytes: 5, before: 10,
+    kept: [{ id: 'active', title: 'Active', reason: 'active' }, { id: 'open', title: 'Open', reason: 'open' }, { id: 'pinned', title: 'Pinned', reason: 'pinned' }],
+  });
+});
+
+it.each(['unknown', 'rejected'] as const)('keeps every unpinned chat when the open-chat list is %s', async mode => {
+  const { store } = await setup();
+  const bulk = createChatBulkDeletion({ kernel: f.kernel, scope, now: () => 1, openConversations: async () => {
+    if (mode === 'rejected') throw new Error('desktop unavailable');
+    return undefined;
+  } });
+  expect(await bulk.preview({ before: 10 })).toEqual({ ids: [], count: 0, bytes: 0, before: 10, kept: [{ id: 'old', title: 'Old', reason: 'unknown' }] });
+  expect(await bulk.apply({ ids: ['old'] })).toEqual({ deleted: [], kept: [{ id: 'old', title: 'Old', reason: 'unknown' }] });
+  expect(await store.get({ id: 'old' })).toMatchObject({ title: 'Old' });
+});
+
+it('keeps a completed run with an open recovery window in preview', async () => {
+  const { bulk, store } = await setup();
+  await store.appendMessage({ conversationId: 'old', message: { id: 'recovering', role: 'assistant', content: 'saved', runId: 'daemon-1', runStatus: 'failed' } });
+  f.sql(`INSERT INTO assistant_run_attempts(message_id,engine,accepted_json,recovery_count,recovery_deadline,recovery_elapsed_ms,attempt_started_at,last_progress_at,session_confirmed,attempt_base_json)
+    VALUES('recovering','daemon','{}',1,100,0,1,1,0,'[]')`);
+  expect(await bulk.preview({ before: 10 })).toEqual({ ids: [], count: 0, bytes: 0, before: 10, kept: [{ id: 'old', title: 'Old', reason: 'recoverable' }] });
+});
+
+it('empty preview and empty apply do no deletion work', async () => {
+  const { bulk, store } = await setup();
+  expect(await bulk.preview({ before: 1 })).toEqual({ ids: [], count: 0, bytes: 0, before: 1, kept: [] });
+  const transaction = vi.spyOn(f.kernel, 'transaction');
+  expect(await bulk.apply({ ids: [] })).toEqual({ deleted: [], kept: [] });
+  expect(transaction.mock.calls).toEqual([]);
+  expect(await store.get({ id: 'old' })).toMatchObject({ title: 'Old' });
+});

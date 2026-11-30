@@ -52,3 +52,26 @@ it.each([
     expect(failure.mock.calls).toEqual([[error, { operation: "publish.credentials.list", code: "INTERNAL_ERROR" }]]);
   }
 });
+
+it.each(['foreign', 'denied'] as const)('does not list or heal credentials for a %s request', async gate => {
+  class StoreError extends Error {}
+  const mounted: Array<Parameters<Parameters<typeof registerPublishCredentialsListRoute>[0]['mount']>[0]> = [];
+  const list = vi.fn(async () => []);
+  const triggerAccountLabelHeal = vi.fn(async () => {});
+  registerPublishCredentialsListRoute({
+    mount: route => { mounted.push(route); }, workspaceId: 'ws-2', operation: 'publish.credentials.list', list,
+    executionMode: () => 'local', triggerAccountLabelHeal,
+    storeErrors: { validation: StoreError, duplicateLabel: StoreError, notFound: StoreError, secretStoreUnconfigured: StoreError },
+  });
+  const authorize = vi.fn(async () => false);
+  const principalId = vi.fn(() => 'reader');
+  const json = vi.fn();
+  const failure = vi.fn();
+  await mounted[0]!.handle({ foreignWorkspace: () => gate === 'foreign', principalId, authorize, json, failure });
+  expect(principalId.mock.calls).toEqual(gate === 'foreign' ? [] : [[]]);
+  expect(authorize.mock.calls).toEqual(gate === 'foreign' ? [] : [[{ principalId: 'reader', permission: 'system.publish', workspaceId: 'ws-2', entityType: 'site-publish' }]]);
+  expect(list.mock.calls).toEqual([]);
+  expect(triggerAccountLabelHeal.mock.calls).toEqual([]);
+  expect(json.mock.calls).toEqual([]);
+  expect(failure.mock.calls).toEqual([]);
+});

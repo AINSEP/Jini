@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PeerCallDeps } from "../../../../publish/content/peer-transport.js";
 import { peerPushPlanRoute, peerPushConfirmRoute, peerPushExecuteRoute, peerPullRoute, acceptOverwriteEntityKeys, createPeerCallResolver, OVERWRITE_REFUSED, type PeerActionRefusalFn } from "../peer-transport.js";
 import { raw, recordingAuthorize, refusalOf, WORKSPACE_ID } from "./transport-helpers.js";
+import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 
 const PULL = "/api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/pull";
 
@@ -186,4 +187,90 @@ it("opens each peer credential in the local workspace and uses that scope for pu
   });
   expect(resolveCredential.mock.calls).toEqual([[{ workspaceId: "local", id: "remote-7" }]]);
   expect(httpClient.send).not.toHaveBeenCalled();
+});
+
+it('preserves an already structured pull refusal without remapping it', async () => {
+  const error = new RouteRefusalError({ status: 409, body: { error: 'Retry later', code: 'PEER_BUSY' } });
+  const { deps } = makeDeps(error);
+  const peerActionRefusal = vi.fn();
+  await expect(peerPullRoute.handle({ input: { peerId: 'p' }, deps: { ...deps, peerActionRefusal }, context: { id: 'owner' }, authorize: async () => {} }))
+    .rejects.toBe(error);
+  expect(peerActionRefusal.mock.calls).toEqual([]);
+});
+
+it.each([
+  { scope: null, selectedEntityKeys: null, overwriteEntityKeys: [] },
+  { scope: { entityTypes: ['post'] } },
+])('forwards valid scope and nullable narrowing %j', async body => {
+  const { run, peer, plan } = scopedPlanFixture();
+  expect(await run(body)).toEqual({ ok: true, value: { updates: 2 } });
+  expect(plan.mock.calls).toEqual([[{ peer, principalId: 'owner-7', scope: body.scope,
+    selectedEntityKeys: null, overwriteEntityKeys: 'overwriteEntityKeys' in body ? [] : null,
+  }]]);
+});
+
+it('refuses invalid overwrite keys in a plan before opening a peer', async () => {
+  const { run, openPeer, plan } = scopedPlanFixture();
+  expect(await run({ overwriteEntityKeys: [7] })).toEqual({ ok: true, value: { status: 400, body: {
+    error: "'overwriteEntityKeys' must be an array of strings", code: 'VALIDATION_ERROR',
+  } } });
+  expect(openPeer.mock.calls).toEqual([]);
+  expect(plan.mock.calls).toEqual([]);
+});
+
+it.each(['plan', 'confirm', 'execute'] as const)('refuses a push %s without an authorizer before opening credentials', async operation => {
+  const openPeer = vi.fn();
+  const deps = { openPeer, requireOverwriteSession: vi.fn(), plan: vi.fn(), confirm: vi.fn(), execute: vi.fn() };
+  const route = { plan: peerPushPlanRoute, confirm: peerPushConfirmRoute, execute: peerPushExecuteRoute }[operation];
+  await expect(route.handle({ input: { peerId: 'p', body: {} }, deps, context: { id: 'owner' } }))
+    .rejects.toThrow('publish-content admin route has no authorizer');
+  expect(openPeer.mock.calls).toEqual([]);
+});
+
+it.each([{ planId: 7, planHash: 'hash' }, { planId: 'plan', planHash: null }])('refuses malformed push confirmation %j before credential access', async body => {
+  const openPeer = vi.fn();
+  const confirm = vi.fn();
+  expect(await peerPushConfirmRoute.handle({ input: { peerId: 'p', body }, deps: { openPeer, confirm }, context: { id: 'owner' }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { status: 400, body: { error: "'planId' and 'planHash' (strings) are required", code: 'VALIDATION_ERROR' } } });
+  expect(openPeer.mock.calls).toEqual([]);
+  expect(confirm.mock.calls).toEqual([]);
+});
+
+it.each([{ bundleId: 7, confirmationToken: 'token' }, { bundleId: 'bundle', confirmationToken: null }])('refuses malformed execution %j before credential access', async body => {
+  const openPeer = vi.fn();
+  const execute = vi.fn();
+  expect(await peerPushExecuteRoute.handle({ input: { peerId: 'p', body }, deps: { openPeer, execute, requireOverwriteSession: vi.fn() }, context: { id: 'owner' }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { status: 400, body: { error: "'bundleId' and 'confirmationToken' (strings) are required", code: 'VALIDATION_ERROR' } } });
+  expect(openPeer.mock.calls).toEqual([]);
+  expect(execute.mock.calls).toEqual([]);
+});
+
+it('parses execution ids from the path and omits absent overwrite keys from the transport call', async () => {
+  const { peer } = scopedPlanFixture();
+  const execute = vi.fn(async () => ({ runId: 'remote-run' }));
+  const requireOverwriteSession = vi.fn();
+  const parsed = peerPushExecuteRoute.parse(raw({ peerId: 'live-3' }, { bundleId: 'bundle', confirmationToken: 'token' }));
+  expect(parsed).toEqual({ ok: true, value: { peerId: 'live-3', body: { bundleId: 'bundle', confirmationToken: 'token' } } });
+  if (!parsed.ok) throw new Error('expected execution input');
+  expect(await peerPushExecuteRoute.handle({ input: parsed.value, deps: { openPeer: async () => peer, execute, requireOverwriteSession }, context: { id: 'owner' }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { runId: 'remote-run' } });
+  expect(execute.mock.calls).toStrictEqual([[{ peer, bundleId: 'bundle', confirmationToken: 'token' }]]);
+  expect(requireOverwriteSession.mock.calls).toEqual([]);
+});
+
+it('refuses malformed execution overwrite keys and requires a session for a nonempty overwrite', async () => {
+  const { peer } = scopedPlanFixture();
+  const openPeer = vi.fn(async () => peer);
+  const execute = vi.fn();
+  const error = new Error('owner session required');
+  const requireOverwriteSession = vi.fn(() => { throw error; });
+  const deps = { openPeer, execute, requireOverwriteSession };
+  const base = { bundleId: 'bundle', confirmationToken: 'token' };
+  expect(await peerPushExecuteRoute.handle({ input: { peerId: 'p', body: { ...base, overwriteEntityKeys: [3] } }, deps, context: { id: 'owner' }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { status: 400, body: { error: "'overwriteEntityKeys' must be an array of strings", code: 'VALIDATION_ERROR' } } });
+  await expect(peerPushExecuteRoute.handle({ input: { peerId: 'p', body: { ...base, overwriteEntityKeys: ['post:one'] } }, deps, context: { id: 'owner' }, authorize: async () => {} }))
+    .rejects.toBe(error);
+  expect(requireOverwriteSession.mock.calls).toEqual([[{}]]);
+  expect(openPeer.mock.calls).toEqual([]);
+  expect(execute.mock.calls).toEqual([]);
 });

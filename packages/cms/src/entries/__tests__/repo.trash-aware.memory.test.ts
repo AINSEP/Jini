@@ -154,3 +154,28 @@ test("a versioned save cannot modify a hidden entry even with its actual version
   assert.deepEqual(await repo.findAnyById({ workspaceId: WS, id: "held" }), hidden);
   assert.deepEqual(settled, []);
 });
+
+test('display ordering uses published and updated timestamps independently and keeps missing values first', async () => {
+  const { repo } = repoWithRecordedHook();
+  await repo.save(entry('later-published', { status: 'published', publishedAt: '2026-11-03', updatedAt: '2026-11-01' }));
+  await repo.save(entry('earlier-published', { status: 'published', publishedAt: '2026-11-01', updatedAt: '2026-11-03' }));
+  await repo.save(entry('missing', { status: 'published', publishedAt: null, updatedAt: '2026-11-02' }));
+  for (const [by, expected] of [
+    ['published', ['missing', 'earlier-published', 'later-published']],
+    ['updated', ['later-published', 'missing', 'earlier-published']],
+  ] as const) {
+    const rows = await repo.listPublishedForDisplay({ workspaceId: WS, query: { type: 'recipe', where: [], sort: { by, dir: 'asc' }, limit: 10 } });
+    assert.deepEqual(rows.map(row => row.id), expected);
+  }
+});
+
+test('display field sorting treats absent and null keys as equal and compares text in both directions', async () => {
+  const { repo } = repoWithRecordedHook();
+  for (const [id, site] of [['z-null', { rank: null }], ['a-missing', {}], ['beta', { rank: 'beta' }], ['alpha', { rank: 'alpha' }]] as const) {
+    await repo.save(entry(id, { status: 'published', fieldsJson: { ext: { site } } }));
+  }
+  const ascending = await repo.listPublishedForDisplay({ workspaceId: WS, query: { type: 'recipe', where: [], sort: { by: { field: 'rank' }, dir: 'asc' }, limit: 10 } });
+  const descending = await repo.listPublishedForDisplay({ workspaceId: WS, query: { type: 'recipe', where: [], sort: { by: { field: 'rank' }, dir: 'desc' }, limit: 10 } });
+  assert.deepEqual(ascending.map(row => row.id), ['a-missing', 'z-null', 'alpha', 'beta']);
+  assert.deepEqual(descending.map(row => row.id), ['beta', 'alpha', 'a-missing', 'z-null']);
+});

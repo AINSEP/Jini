@@ -87,3 +87,22 @@ it("the mounted feed delivers real preview markers without settings reads or led
   close();
   expect(work.size).toBe(0);
 });
+
+it('opens no stream, preview reader or ledger when admission rejects the workspace', async () => {
+  const schedule = vi.fn();
+  const writeHead = vi.fn();
+  const readHead = vi.fn();
+  const createPreviewFeed = vi.fn();
+  const authorize = vi.fn();
+  await openSettingsEventsRequest({ workspaceId: 'ws', resolveTimers: () => ({ schedule, clear: vi.fn() }),
+    admission: { rejectForeignWorkspace: () => true, settingsReady: Promise.resolve(), principal: () => ({ id: 'owner' }), report: vi.fn(), includePreview: () => true, authorize, json: vi.fn() },
+    request: { httpVersionMajor: () => 1, lastEventId: () => undefined, afterRevision: () => undefined, themeRevision: () => undefined, writeHead, write: vi.fn(), end: vi.fn(), onClose: vi.fn() },
+    settingsRepo: { findDefinitionBySettingId: async () => null }, readHead, readRevisions: async () => [], collect: async () => ({ namespaces: [], cursor: 0 }),
+    reauthorize: async () => ({ settings: false, preview: false }), createPreviewFeed, readPreview: () => null, isReservedPath: () => false, report: vi.fn(), headFailureText: 'unavailable',
+  });
+  expect(authorize.mock.calls).toEqual([]);
+  expect(schedule.mock.calls).toEqual([]);
+  expect(writeHead.mock.calls).toEqual([]);
+  expect(readHead.mock.calls).toEqual([]);
+  expect(createPreviewFeed.mock.calls).toEqual([]);
+});

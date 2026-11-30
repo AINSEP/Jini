@@ -283,3 +283,23 @@ it('returns an exhausted forward page without inventing a continuation position'
   });
   expect(h.getCalls).toEqual(['c']);
 });
+
+it('refuses a stored chat page whose opaque continuation alone exceeds the response budget', async () => {
+  const { runtimeFixture } = await import('./runtime-fixture.js');
+  const { createSqlChatStore } = await import('../../sql/store.js');
+  const fixture = runtimeFixture();
+  try {
+    let now = 1;
+    const store = createSqlChatStore({ kernel: fixture.kernel, scope: { scopeId: 'workspace', ownerKind: 'user', ownerId: 'authenticated-owner' }, clock: { nowMs: () => now } });
+    await store.create({ id: 'older', title: 'Older' });
+    now = 2;
+    const longId = 'opaque-'.repeat(6000);
+    await store.create({ id: longId, title: 'Newest' });
+    const tools = buildAssistantHistoryRegistrations({ ports: { getStore: async () => store } });
+    const list = tools.find(tool => tool.descriptor.id === 'assistant_chats_list');
+    if (!list) throw new Error('history list tool missing');
+    await expect(list.handler({ input: { limit: 1 }, principal: { id: 'authenticated-owner' }, executionId: 'exec', run: { id: 'run' }, signal: new AbortController().signal }))
+      .rejects.toThrow('Chat list exceeds its response size limit.');
+    expect((await store.list()).map(row => row.title)).toEqual(['Newest', 'Older']);
+  } finally { fixture.close(); }
+});

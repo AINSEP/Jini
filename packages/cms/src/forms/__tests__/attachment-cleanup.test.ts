@@ -154,3 +154,25 @@ test('captured original bytes are checked under their hash lock and retained if 
   await bus.publish(event);
   assert.deepEqual(removed, ['shared-original', 'metadata']);
 });
+
+test('captured cleanup without a storage-key writer lock remains retryable even when ownership can be checked', async () => {
+  const { FormDeliveryError } = await import('../delivery/errors.js');
+  const bus = new InMemoryEventBus();
+  const probes: string[] = [];
+  const removed: string[] = [];
+  await registerFormAttachmentCleanup({ bus, withHashLock: withSha256Lock,
+    findBlob: async () => null, hasOwners: async () => false,
+    hasStorageKeyOwners: async ({ storageKey }) => { probes.push(storageKey); return false; },
+    deleteBytes: async ({ storageKey }) => { removed.push(storageKey); }, removeBlob: async () => { removed.push('row'); },
+  });
+  await assert.rejects(bus.publish({ id: 'unlocked', name: 'form.attachment.cleanup', workspaceId: 'w', aggregateId: 'm', occurredAt: '2026-11-29T00:00:00.000Z',
+    payload: { workspaceId: 'w', sha256: 'source', storageKeys: ['rendition'] },
+  }), error => {
+    assert.ok(error instanceof FormDeliveryError);
+    assert.equal(error.code, 'delivery-failed');
+    assert.equal(error.retryable, true);
+    return true;
+  });
+  assert.deepEqual(probes, []);
+  assert.deepEqual(removed, []);
+});

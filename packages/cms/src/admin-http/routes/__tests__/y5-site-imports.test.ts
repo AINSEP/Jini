@@ -223,3 +223,61 @@ it("answers a withdrawn ZIP backend as an incident after parse instead of callin
     operation: "site-import:upload", code: "IMPORT_FAILED", message: "upload failed. No existing site was changed.", field: "message",
   }]]);
 });
+
+it.each(['get', 'post'] as const)('refuses a %s import request for a foreign workspace before authorization', async method => {
+  const f = fixture();
+  await f.mounted.get(`${method} ${ROOT}`)!({ ...f.request, workspaceId: () => 'foreign' });
+  expect(f.request.json.mock.calls).toEqual([[{ code: 'NOT_FOUND', message: `${method === 'get' ? 'history' : 'import'} failed: this workspace is not available.` }, 404]]);
+  expect(f.request.noStore.mock.calls).toEqual([[HEADERS]]);
+  expect(f.request.authorize.mock.calls).toEqual([]);
+  expect(f.backendBinding.mock.calls).toEqual([]);
+  expect(f.request.body.mock.calls).toEqual([]);
+});
+
+it.each(['get', 'post'] as const)('stops an authorized %s request when the import backend is unavailable', async method => {
+  const f = fixture();
+  f.request.authorize.mockResolvedValue(true);
+  f.backendBinding.mockReturnValue(undefined);
+  await f.mounted.get(`${method} ${ROOT}`)!(f.request);
+  expect(f.request.json.mock.calls).toEqual([[{ code: 'UNAVAILABLE', message: `${method === 'get' ? 'history' : 'import'} requires local site creation and a configured sites home.` }, 503]]);
+  expect(f.request.query.mock.calls).toEqual([]);
+  expect(f.request.body.mock.calls).toEqual([]);
+  expect(f.backend.listPage.mock.calls).toEqual([]);
+  expect(f.backend.importBackup.mock.calls).toEqual([]);
+});
+
+it('does not interpret list queries or import bodies when authorization is denied', async () => {
+  const f = fixture();
+  await f.mounted.get(`get ${ROOT}`)!(f.request);
+  await f.mounted.get(`post ${ROOT}`)!(f.request);
+  expect(f.request.query.mock.calls).toEqual([]);
+  expect(f.request.body.mock.calls).toEqual([]);
+  expect(f.backendBinding.mock.calls).toEqual([]);
+});
+
+it('does not read or parse owner setup after a denied write gate', async () => {
+  const f = fixture();
+  f.request.requireSession.mockReturnValue(true);
+  await f.mounted.get(`post ${ROOT}/:importId/owner`)!(f.request);
+  expect(f.backend.get.mock.calls).toEqual([]);
+  expect(f.request.parseForm.mock.calls).toEqual([]);
+  expect(f.request.origin.mock.calls).toEqual([]);
+});
+
+it('reports import and owner form parser failures without starting either backend operation', async () => {
+  const f = fixture();
+  f.request.authorize.mockResolvedValue(true);
+  f.request.requireSession.mockReturnValue(true);
+  f.backend.get.mockReturnValue(IMPORTED);
+  const failure = new Error('private parser details');
+  f.parseInput.mockImplementation(() => { throw failure; });
+  f.request.parseForm.mockRejectedValue(failure);
+  await f.mounted.get(`post ${ROOT}`)!(f.request);
+  await f.mounted.get(`post ${ROOT}/:importId/owner`)!(f.request);
+  expect(f.request.failure.mock.calls).toEqual([
+    [failure, { operation: 'site-import:import', code: 'IMPORT_FAILED', message: 'import failed. No existing site was changed.', field: 'message' }],
+    [failure, { operation: 'site-import:write owner', code: 'IMPORT_FAILED', message: 'write owner failed. No existing site was changed.', field: 'message' }],
+  ]);
+  expect(f.backend.importBackup.mock.calls).toEqual([]);
+  expect(f.backend.completeOwner.mock.calls).toEqual([]);
+});

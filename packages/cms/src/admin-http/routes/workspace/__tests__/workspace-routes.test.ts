@@ -140,3 +140,17 @@ describe('toAdminWorkspaceResponse', () => {
     expect(toAdminWorkspaceResponse({ workspace: { ...own, internal: 'x' } as typeof own })).toEqual(own);
   });
 });
+
+it('answers 204 after an unbound route request and persists the deletion', async () => {
+  const f = fixture([own, other]);
+  expect(await f.run(workspaceDeleteRoute, { params: { workspaceId: 'ws-8' } })).toEqual({ ok: true, value: undefined });
+  expect(await f.deps.workspaceRepo.list()).toEqual([other]);
+  expect(f.calls).toEqual([{ permission: 'workspace.manage', entityType: 'workspace' }]);
+});
+
+it('maps the domain last-workspace failure through the delete route without removing rows', async () => {
+  const f = fixture([own]);
+  expect(await refusal(f.run(workspaceDeleteRoute, { params: { workspaceId: 'ws-8' } })))
+    .toMatchObject({ status: 409, body: { code: 'LAST_WORKSPACE' } });
+  expect(await f.deps.workspaceRepo.list()).toEqual([own]);
+});

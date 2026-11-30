@@ -94,3 +94,35 @@ it("a valid shared selection refuses an unwired host instead of claiming it conn
   })).rejects.toBe(unavailable);
   expect(requireSharedSession.mock.calls).toEqual([[{}]]);
 });
+
+it('rejects an unsupported connect destination after authorization without starting OAuth', async () => {
+  const beginConnect = vi.fn();
+  const invalid = new Error('Choose local or shared');
+  const authorize = vi.fn(async () => {});
+  await expect(externalMcpOAuthConnectRoute.handle({ input: { serverId: 'calendar', body: { destination: 'someone-else' } }, context: { id: 'owner' }, authorize,
+    deps: { beginConnect, callbackUrl: () => 'https://admin.example/callback', requireSharedSession: vi.fn(), invalidDestination: () => invalid },
+  })).rejects.toBe(invalid);
+  expect(authorize.mock.calls).toEqual([[{ permission: 'admin.integrations.manage', entityType: 'integration' }]]);
+  expect(beginConnect.mock.calls).toEqual([]);
+});
+
+it('parses an absent poll server id as empty and forwards it unchanged to the service', async () => {
+  const parsed = externalMcpOAuthPollRoute.parse({ params: {}, query: {}, body: { serverId: 'untrusted' } });
+  expect(parsed).toEqual({ ok: true, value: { serverId: '' } });
+  if (!parsed.ok) throw new Error('expected path-only poll input');
+  const pollDeviceAuthorization = vi.fn(async () => ({ status: 'pending' as const, retryAfterSeconds: 5 }));
+  expect(await externalMcpOAuthPollRoute.handle({ input: parsed.value, authorize: async () => {}, deps: { pollDeviceAuthorization } }))
+    .toEqual({ ok: true, value: { status: 'pending', retryAfterSeconds: 5 } });
+  expect(pollDeviceAuthorization.mock.calls).toEqual([[{ serverId: '' }]]);
+});
+
+it('starts browser-local OAuth when no destination body is supplied without asking for a shared session', async () => {
+  const started = { kind: 'redirect_required' as const, authorizationUrl: 'https://provider.example/authorize', expiresAt: '2026-11-29T20:00:00Z' };
+  const beginConnect = vi.fn<Parameters<typeof externalMcpOAuthConnectRoute.handle>[0]['deps']['beginConnect']>(async () => started);
+  const requireSharedSession = vi.fn();
+  expect(await externalMcpOAuthConnectRoute.handle({ input: { serverId: 'calendar', body: undefined }, context: { id: 'owner' }, authorize: async () => {},
+    deps: { beginConnect, callbackUrl: () => 'https://admin.example/callback', requireSharedSession, invalidDestination: () => new Error('invalid') },
+  })).toEqual({ ok: true, value: { auth: started } });
+  expect(beginConnect.mock.calls).toEqual([[{ serverId: 'calendar', actorId: 'owner', redirectUri: 'https://admin.example/callback', delivery: 'hosted' }]]);
+  expect(requireSharedSession.mock.calls).toEqual([]);
+});

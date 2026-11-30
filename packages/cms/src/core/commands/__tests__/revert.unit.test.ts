@@ -126,3 +126,23 @@ test("does not overwrite or announce a revert already finalized by a concurrent 
   expect((await f.changeSets.findById({ workspaceId: "ws-4", id: "change-preflight" }))?.changeSet).toEqual(concurrent);
   expect(enqueue.mock.calls).toEqual([]);
 });
+
+test.each([undefined, 'protected-document'])('authorizes policy-bearing inverses using entity override %s before applying them', async authorizationEntityType => {
+  const f = preflight();
+  const checks: unknown[] = [];
+  f.deps.registry.register('document', 'update', {
+    currentVersion: f.currentVersion,
+    applyInverse: f.applyInverse,
+    policy: { permission: 'documents.undo', ...(authorizationEntityType === undefined ? {} : { authorizationEntityType }) },
+  });
+  await revertChangeSet({ deps: f.deps, input: { ...f.input, principalKind: 'user', force: true } }, {
+    authorizeItem: async check => {
+      expect(f.currentVersion.mock.calls).toEqual([]);
+      expect(f.applyInverse.mock.calls).toEqual([]);
+      checks.push(check);
+    },
+  });
+  expect(checks).toEqual([{ permission: 'documents.undo', entityType: authorizationEntityType ?? 'document', entityId: 'doc-9' }]);
+  expect(f.applyInverse).toHaveBeenCalledTimes(1);
+  expect((await f.changeSets.findById({ workspaceId: 'ws-4', id: 'change-preflight' }))?.changeSet.status).toBe('reverted');
+});

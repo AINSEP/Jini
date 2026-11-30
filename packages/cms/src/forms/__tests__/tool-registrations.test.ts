@@ -358,6 +358,38 @@ test("without a bound registry the providers tool lists only the built-in collec
   assert.deepEqual(listed.providers.map((provider) => provider.id), ["builtin"]);
 });
 
+test('duplicating a provider-backed form preserves the public selection without sharing its configuration', async () => {
+  const fixture = makeFixture();
+  const provider = { id: 'builtin', config: { publicLabel: 'Contact' } };
+  const created = await fixture.deps.formWrites.create({ deps: { ...fixture.deps, repo: fixture.repo }, input: {
+    workspaceId: WORKSPACE_ID, actor: { id: PRINCIPAL_ID, kind: 'user' }, name: 'Contact', slug: 'contact', fields: FIELDS, provider,
+  } });
+  const copied = await duplicateFormDefinition({ deps: fixture.deps, input: { principalId: PRINCIPAL_ID, id: created.definition.id, overrides: {} } }) as { definition: { id: string; provider: typeof provider } };
+  assert.deepEqual(copied.definition.provider, { id: 'builtin', config: { publicLabel: 'Contact' } });
+  copied.definition.provider.config.publicLabel = 'Changed copy';
+  const original = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: created.definition.id }) as { provider?: typeof provider } | null;
+  assert.deepEqual(original?.provider, { id: 'builtin', config: { publicLabel: 'Contact' } });
+  const storedCopy = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: copied.definition.id });
+  assert.equal(storedCopy?.slug, 'contact-2');
+});
+
+test('a legacy HTML duplicate supplies empty markup to its writer and propagates a refusal without creating a copy', async () => {
+  const fixture = makeFixture();
+  const formId = await seedForm(fixture);
+  const source = await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: formId });
+  if (!source) throw new Error('source form missing');
+  await fixture.repo.update({ ...source, mode: 'html' } as typeof source);
+  const inputs: unknown[] = [];
+  const refusal = new Error('HTML is required');
+  const formWrites: FormsWriteOps = { ...fixture.deps.formWrites, create: async ({ input }) => { inputs.push(input); throw refusal; } };
+  await assert.rejects(duplicateFormDefinition({ deps: { ...fixture.deps, formWrites }, input: { principalId: PRINCIPAL_ID, id: formId, overrides: { title: 'Legacy copy', slug: 'legacy-copy' } } }), error => error === refusal);
+  assert.deepEqual(inputs, [{ workspaceId: WORKSPACE_ID, actor: { id: PRINCIPAL_ID, kind: 'agent' },
+    name: 'Legacy copy', slug: 'legacy-copy', fields: FIELDS, mode: 'html', html: '', notify: source.notify,
+  }]);
+  assert.equal(await fixture.repo.findBySlug({ workspaceId: WORKSPACE_ID, slug: 'legacy-copy' }), null);
+  assert.equal((await fixture.repo.list({ workspaceId: WORKSPACE_ID })).length, 1);
+});
+
 test("create without a fields array falls back to an empty list and is refused by field validation, writing nothing", async () => {
   const fixture = makeFixture();
   await assert.rejects(
