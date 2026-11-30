@@ -159,9 +159,10 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
     useWiredEditorHtmlJump: (required, optional) => useEditorHtmlJump({ ...required, findEditorBlockOpening: () => undefined }, optional),
     useThemeCanvasStyling: () => ({ status: "ready", styling: {} }),
   };
-  const deps = {
+  const navigate = vi.fn<PageEditorDependencies["navigate"]>();
+  const deps: Omit<PageEditorDependencies, "locale" | "hooks"> & { navigate: typeof navigate } = {
     port, themeCanvasPort: { fetchThemeTokens: async () => ({}), fetchTemplateMarkup: async () => "", warmStylesheet: async () => {} },
-    navigate: vi.fn(), t: ({ key }: { key: string }) => key, HOME_PAGE_HANDLE: "home", PAGES_RESOURCE: "pages",
+    navigate, t: ({ key }: { key: string }) => key, HOME_PAGE_HANDLE: "home", PAGES_RESOURCE: "pages",
     pageAdminPath: ({ slug }: { slug: string }) => `/pages/${slug}`, resolveCanvasTemplateChoice: ({ templateChoice }: { templateChoice: string | null }) => templateChoice, isDevMode: false,
     parseEmbedMarkerConfig: () => ({ problem: "none" }), embedMarkerTarget: () => undefined,
     prettifyHtml, unchangedSaveHandlers, pageDirtyGuardBaseline, pageRefreshMayHaveUnsavedEdits,
@@ -170,7 +171,7 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
     pagePartialSaveMessage, pageSaveSuccessMessage, pageUnchangedSaveMessage,
     writePage, applySavedPage, applySaveFailure, PageBodyWriteError, readVersionConflict,
     isUnexpectedServerFailure: () => false, setTimeout, clearTimeout, document, window,
-  } satisfies Omit<PageEditorDependencies, "locale" | "hooks">;
+  };
   const binding = bindPageEditorHooks({ hooks, deps });
   return { ...binding, port, deps, hooks, scheduleAutosave, refresh: () => refresh(), external: (next: AdminPost) => { saved = next; } };
 }
