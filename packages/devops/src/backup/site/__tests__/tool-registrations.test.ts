@@ -18,6 +18,17 @@ it("preserves the eight catalog IDs, required fields and independent risk map wi
   expect(byId.get("site_share_create")?.description).toBe("Share archive");
 });
 
+it("offers optional credential-warning acknowledgement only on private backup pushes", () => {
+  const catalog = indexCatalogById({ catalog: createSiteBackupCatalog({ importDescription: "Import", commitDescription: "Commit", shareDescription: "Share" }) });
+  expect(catalog.get("site_backup_push")).toMatchObject({ inputSchema: {
+    type: "object", additionalProperties: false, required: ["planId"], properties: {
+      acknowledgeCredentialWarnings: { type: "boolean", description: expect.stringContaining("original bytes") },
+    },
+  } });
+  expect(catalog.get("site_backup_push")?.description).toContain("acknowledgeCredentialWarnings: true");
+  expect(catalog.get("site_share_create")?.inputSchema).not.toHaveProperty("properties.acknowledgeCredentialWarnings");
+});
+
 it("authorizes import and share handlers before any backend effect", async () => {
   const importBackup = vi.fn(); const listPage = vi.fn(); const create = vi.fn(); const list = vi.fn(); const revoke = vi.fn();
   const deps = { catalogModule: "site-backup", catalog: indexCatalogById({ catalog: createSiteBackupCatalog({ importDescription: "Import site", commitDescription: "Commit copy", shareDescription: "Share archive" }) }),

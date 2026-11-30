@@ -64,7 +64,10 @@ const PUSH_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["planId"],
-  properties: { planId: { type: "string", description: "The planId site_backup_plan returned. Single-use; valid for 10 minutes." } },
+  properties: {
+    planId: { type: "string", description: "The planId site_backup_plan returned. Single-use; valid for 10 minutes." },
+    acknowledgeCredentialWarnings: { type: "boolean", description: "Set true only after the human reviews and confirms every credential warning in the plan. Allows backing up the original bytes to the private repository. Omit or set false to refuse warned files." },
+  },
 } as const;
 
 export function createSiteBackupCatalog(required: { importDescription: string; commitDescription: string; shareDescription: string }, _optional = {}): AgentToolDefinition[] {
@@ -84,7 +87,7 @@ export function createSiteBackupCatalog(required: { importDescription: string; c
     inputSchema: { ...PLAN_SCHEMA, properties: { ...PLAN_SCHEMA.properties, commitMessage: { ...PLAN_SCHEMA.properties.commitMessage, description: required.commitDescription } } },
   },
   { name: SITE_BACKUP_PUSH_TOOL_ID,
-    description: "Pushes the single-use plan from site_backup_plan immediately in one non-force Git commit. Requires the original permissions and principal binding, and re-checks that the repository is private, the branch is unchanged and the planned files are fresh. Replaces only the backup folder; previous contents remain recoverable in Git history. Returns {pushed:true, commitSha, commitUrl, repository, branch, folder, filesWritten, totalBytes}. A large backup can take longer than one call: then it returns {pushed:false, cancelled:false, inProgress:true, planId, progress:{filesDone, filesTotal, bytesDone, bytesTotal}, message} while the upload keeps running; tell the human how far it is and call site_backup_push again with the SAME planId to keep waiting (it never starts a second upload). Failures return {pushed:false, cancelled:false, code, message}, including expired/missing plans, changed branches or files, public repositories and credential/provider/network errors; a failed upload names the file. Transient network errors, host errors and rate limits are already retried with backoff, so do not retry NETWORK_UNREACHABLE in a loop. Plan again after PLAN_STALE, DIVERGED_BRANCH or plan expiry.",
+    description: "Pushes the single-use plan from site_backup_plan immediately in one non-force Git commit. When the plan has credentialWarnings, show every warned path and kind to the human and pass acknowledgeCredentialWarnings: true only after their explicit confirmation; otherwise the push refuses with UNSAFE_FILE. Acknowledgement preserves the original bytes and applies only to private repository backups. Requires the original permissions and principal binding, and re-checks that the repository is private, the branch is unchanged and the planned files are fresh. Replaces only the backup folder; previous contents remain recoverable in Git history. Returns {pushed:true, commitSha, commitUrl, repository, branch, folder, filesWritten, totalBytes}. A large backup can take longer than one call: then it returns {pushed:false, cancelled:false, inProgress:true, planId, progress:{filesDone, filesTotal, bytesDone, bytesTotal}, message} while the upload keeps running; tell the human how far it is and call site_backup_push again with the SAME planId to keep waiting (it never starts a second upload). Failures return {pushed:false, cancelled:false, code, message}, including expired/missing plans, changed branches or files, public repositories and credential/provider/network errors; a failed upload names the file. Transient network errors, host errors and rate limits are already retried with backoff, so do not retry NETWORK_UNREACHABLE in a loop. Plan again after PLAN_STALE, DIVERGED_BRANCH or plan expiry.",
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: PUSH_PERMISSION },
     inputSchema: PUSH_SCHEMA,
