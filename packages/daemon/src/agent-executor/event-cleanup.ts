@@ -124,7 +124,9 @@ export function terminateChildTreeBestEffort(
     // never unset after being assigned — so `child.pid` is provably a number here. The non-null
     // assertion documents that invariant instead of a `?? null` fallback that could never
     // actually be exercised (same pattern as `pi-rpc/session.ts`'s `resolveSessionPathChangedSince`).
-    onCleanupFailure({ runId, phase, pid: child.pid!, error });
+    // The host's diagnostic sink is fallible too; it must not prevent the fallback kill
+    // or reject a promise cancellation/attach callers deliberately observe with `void`.
+    reportPostCloseFailure({ onCleanupFailure, context: { runId, phase, pid: child.pid!, error } });
     try {
       if (child.pid != null && !child.killed) child.kill('SIGKILL');
     } catch {
