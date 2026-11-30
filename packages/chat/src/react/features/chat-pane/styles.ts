@@ -784,6 +784,9 @@ export const CHAT_PANE_STYLES = `
   gap: 4px;
   max-height: 280px;
   overflow-y: auto;
+  /* Hover/focus descriptions grow in flow; reserve the scrollbar's width before they overflow
+     so the menu's content does not shift sideways when a classic scrollbar appears. */
+  scrollbar-gutter: stable;
   padding: 8px;
   color: var(--jini-chat-text);
   background: var(--jini-chat-panel);
