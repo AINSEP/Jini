@@ -3,6 +3,7 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { EditMediaPanelController } from "./hooks/use-edit-media-panel.hooks.js";
 import type { MediaProps } from "./Media.js";
 import { MediaEditFields } from "./MediaEditFields.js";
+import { MediaGenerationFacts } from "./MediaGenerationFacts.js";
 
 interface EditMediaPanelProps {
   item: AdminMedia;
@@ -76,6 +77,7 @@ function MediaEditForm({ titleId, t, item, createdByLabel, draft, setTitle, setA
       <p className="jini-hint media-edit-created-by">
         <span>{t("Created by")}</span>: <span>{createdByLabel}</span>
       </p>
+      <MediaGenerationFacts item={item} t={t} />
       {/* Field layout per the OD reference (od-settings-external-mcp-customform.png): uppercase
           letterspaced label above its control (`.field-label`), short fields pairing into a
           row (`.field-row`) instead of every field stacking full-width regardless of length. */}

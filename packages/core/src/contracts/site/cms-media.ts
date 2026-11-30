@@ -216,6 +216,9 @@ export interface AdminMediaDto {
   displayFilename: string;
   /** Stable creation principal ID; NULL means unknown legacy/pre-migration attribution. */
   createdBy: string | null;
+  /** Sanitized recorded origin, separate from the acting principal and editorial prose. Omitted
+   * for legacy/invalid origins; generated model/provider IDs are never inferred from captions. */
+  provenance?: MediaProvenance;
   workspaceId: string;
   title: string;
   /** Human-memorable, unique-per-workspace lookup key (2026-09-07) — see `MediaRecord.slug`'s own

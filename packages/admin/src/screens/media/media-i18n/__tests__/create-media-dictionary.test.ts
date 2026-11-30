@@ -40,6 +40,28 @@ describe("createMediaDictionary", () => {
   const keysPerLocale = (dictionary: Record<string, Record<string, string>>) =>
     Object.fromEntries(Object.entries(dictionary).map(([locale, entries]) => [locale, Object.keys(entries).sort()]));
 
+  it.each([
+    ["es", "Proveedor", "Modelo"], ["id", "Penyedia", "Model"], ["de", "Anbieter", "Modell"],
+    ["zh-CN", "提供商", "模型"], ["zh-TW", "供應商", "模型"], ["pt-BR", "Provedor", "Modelo"],
+    ["ru", "Провайдер", "Модель"], ["fa", "ارائه‌دهنده", "مدل"], ["ar", "المزوّد", "النموذج"],
+    ["ja", "プロバイダー", "モデル"], ["ko", "제공업체", "모델"], ["pl", "Dostawca", "Model"],
+    ["hu", "Szolgáltató", "Modell"], ["fr", "Fournisseur", "Modèle"], ["uk", "Постачальник", "Модель"],
+    ["tr", "Sağlayıcı", "Model"], ["th", "ผู้ให้บริการ", "โมเดล"], ["it", "Fornitore", "Modello"],
+    ["hi", "प्रदाता", "मॉडल"], ["ur", "فراہم کنندہ", "ماڈل"], ["bn", "প্রদানকারী", "মডেল"],
+  ])("translates generation attribution labels in %s", (locale, provider, model) => {
+    const { t } = createMediaDictionary({ commonDictionary });
+    expect(t({ locale, key: "Provider" })).toBe(provider);
+    expect(t({ locale, key: "Model" })).toBe(model);
+  });
+
+  it("uses the media translations for generation labels and keeps English fallback", () => {
+    const { t } = createMediaDictionary({ commonDictionary });
+    expect(t({ locale: "es", key: "Provider" })).toBe("Proveedor");
+    expect(t({ locale: "es", key: "Model" })).toBe("Modelo");
+    expect(t({ locale: "en", key: "Provider" })).toBe("Provider");
+    expect(t({ locale: "en", key: "Model" })).toBe("Model");
+  });
+
   it("composes every slice: every locale carries exactly the source key set", () => {
     expect(SOURCE_KEYS.length).toBeGreaterThan(0);
     expect(keysPerLocale(createMediaDictionary({ commonDictionary }).dictionary))

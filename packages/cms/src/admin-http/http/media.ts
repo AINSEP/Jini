@@ -2,6 +2,7 @@ import type { AdminMediaDto, AdminMediaListEnvelope } from "@jini-ai/core/contra
 
 import { documentContentType, documentDisplayFilename } from "../../media/document-ingress.js";
 import type { MediaRecord } from "../../media/types.js";
+import { safeMediaProvenance } from "../../media/provenance.js";
 
 /**
  * @file Admin-facing media response DTO (mirrors the members DTO and `admin-http/http/menus.ts`'s
@@ -18,10 +19,23 @@ import type { MediaRecord } from "../../media/types.js";
  * declarations; this module only serializes into them.
  */
 
-/** The DTO's optional keys, present only when the record has a value: a description and a confirmed
- *  video codec (an unknown codec is omitted, never guessed). @complexity O(1). */
-function optionalMediaFields({ media }: { media: MediaRecord }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'description' | 'videoCodec'> {
+/** Revalidate legacy origins at the read boundary: an unsafe origin must neither leak credentials
+ * nor hide the asset. Missing origins stay unknown rather than defaulting to upload. @complexity O(origin length). */
+function optionalProvenance({ media }: { media: MediaRecord }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'provenance'> {
+  const source = media.source.provenance;
+  if (typeof source !== "object" || source === null) return {};
+  try {
+    return { provenance: safeMediaProvenance({ source }) };
+  } catch {
+    return {};
+  }
+}
+
+/** The DTO's optional recorded facts: description, safe origin and confirmed video codec (unknown
+ * values are omitted, never guessed). @complexity O(origin length). */
+function optionalMediaFields({ media }: { media: MediaRecord }, _optional: Record<string, never> = {}): Pick<AdminMediaDto, 'description' | 'videoCodec' | 'provenance'> {
   return {
+    ...optionalProvenance({ media }),
     ...(media.description === undefined ? {} : { description: media.description }),
     ...(media.source.videoCodec ? { videoCodec: media.source.videoCodec } : {}),
   };

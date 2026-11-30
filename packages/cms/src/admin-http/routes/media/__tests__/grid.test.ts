@@ -58,6 +58,27 @@ async function call(d: MediaGridRouteDeps, query: Record<string, unknown>, { wor
 }
 
 describe("mediaGridRoute", () => {
+  it("carries recorded production provenance through page and exact-item responses", async () => {
+    const provenance = { kind: "generated" as const, model: "image-model/v2", provider: "actual-vendor" };
+    const rows = [
+      fakeMedia({ id: "generated", createdBy: "actor-one", caption: "Editorial caption", source: { sha256: "a".repeat(64), provenance } }),
+      fakeMedia({ id: "legacy", createdBy: "actor-two", credit: "Generated with an unverified vendor" }),
+    ];
+    const d = deps({ rows });
+    const first = await call(d, { tab: "images", orderBy: "created" });
+    expect(first.calls).toEqual([{ permission: "media.read", entityType: "media" }]);
+    expect(first.page.media.map(row => ({ id: row.id, createdBy: row.createdBy, provenance: row.provenance })))
+      .toEqual([
+        { id: "generated", createdBy: "actor-one", provenance },
+        { id: "legacy", createdBy: "actor-two", provenance: undefined },
+      ]);
+    expect(first.page.media[1]).not.toHaveProperty("provenance");
+    const exact = await call(d, { tab: "images", orderBy: "created", itemId: "generated" });
+    expect(exact.page.media).toEqual([first.page.media[0]]);
+    expect(d.lookups).toEqual([{ workspaceId: WORKSPACE_ID, tab: "images", id: "generated" }]);
+    expect(d.enriched).toEqual([["generated", "legacy"], ["generated"]]);
+  });
+
   it("Trash grid returns the current policy and only the returned rows’ stamped countdowns", async () => {
     const d = deps();
     const { page } = await call(d, { tab: "trash", orderBy: "created", limit: "2" });
