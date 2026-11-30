@@ -12,6 +12,7 @@ import { beginOwnerLogin, completeOwnerLogin, beginOwnerEnrollment, confirmOwner
 
 import { beginOwnerPasskeyEnrollment, confirmOwnerPasskeyEnrollment, beginOwnerPasskeyLogin, completeOwnerPasskeyLogin, removeOwnerPasskey } from '../mfa/passkey-service.js';
 import type { OwnerPasskeyDeps, PasskeyCredential } from '../mfa/passkey-ports.js';
+import { IdentityValidationError } from '../../core/types.js';
 const passkeyRefusal = 'This passkey attempt was not accepted or has expired. Start a new attempt, or use your authenticator app or recovery code.';
 
 async function mfaFixture() {
@@ -277,4 +278,55 @@ test('an expired or attempt-exhausted password proof cannot begin a passkey logi
   expect(f.pending().find(p => p.purpose === 'login')?.attempts).toBe(5);
   await expect(beginOwnerPasskeyLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: exhausted.pendingToken } })).rejects.toThrow(passkeyRefusal);
   expect(f.pending().filter(p => p.purpose === 'passkey-login')).toHaveLength(0);
+});
+
+test('a restored registration challenge cannot add a passkey after the fallback factor was removed', async () => {
+  const f = await fixture(); await f.enroll();
+  const started = await beginOwnerPasskeyEnrollment({ deps: f.deps,
+    input: { ...f.scope, password: 'old', code: '123456' } });
+  const store = f.deps.mfa.store;
+  const lookup = { workspaceId: 'a', tokenHash: f.deps.mfa.auth.tokens.hashToken({ rawToken: started.pendingToken }) };
+  const proof = await store.pending(lookup), factor = await store.factor(f.scope);
+  if (!proof || !factor) throw new Error('missing registration state');
+  await store.clear(f.scope);
+  await store.savePending(proof);
+  const result = confirmOwnerPasskeyEnrollment({ deps: f.deps,
+    input: { ...f.scope, pendingToken: started.pendingToken, response: 'valid' } });
+  await expect(result).rejects.toBeInstanceOf(IdentityValidationError);
+  await expect(result).rejects.toThrow(passkeyRefusal);
+  expect(await f.deps.credentials.list(f.scope)).toEqual([]);
+  expect(await store.factor(f.scope)).toBeNull();
+  expect(await store.pending(lookup)).toEqual({ ...proof, attempts: 5 });
+  await store.saveFactor(factor);
+  await expect(confirmOwnerPasskeyEnrollment({ deps: f.deps,
+    input: { ...f.scope, pendingToken: started.pendingToken, response: 'valid' } })).rejects.toThrow(passkeyRefusal);
+  expect(await f.deps.credentials.list(f.scope)).toEqual([]);
+  f.advance(); await f.register();
+  expect(await f.deps.credentials.list(f.scope)).toEqual([
+    { ...f.scope, id: 'key', publicKey: 'public', counter: 0, rpId: 'localhost' },
+  ]);
+});
+
+test('a restored passkey login challenge without its password-proof binding is spent without signing in', async () => {
+  const f = await fixture(); await f.enroll(); await f.register();
+  const begun = await f.begin(), store = f.deps.mfa.store;
+  const lookup = { workspaceId: 'a', tokenHash: f.deps.mfa.auth.tokens.hashToken({ rawToken: begun.pendingToken }) };
+  const proof = await store.pending(lookup);
+  const password = f.pending().find(pending => pending.purpose === 'login');
+  if (!proof || !password) throw new Error('missing login state');
+  // The sealed payload is a storage boundary: a legacy/incomplete payload must grant nothing.
+  const sealedSecret = await f.deps.mfa.secrets.seal({ ...f.scope,
+    secret: JSON.stringify({ challenge: 'login-challenge', origin: 'http://localhost:3000', rpId: 'localhost' }) });
+  await store.savePending({ ...proof, sealedSecret });
+  const result = f.complete(begun.pendingToken);
+  await expect(result).rejects.toBeInstanceOf(IdentityValidationError);
+  await expect(result).rejects.toThrow(passkeyRefusal);
+  expect(await store.pending(lookup)).toEqual({ ...proof, sealedSecret, attempts: 5 });
+  expect(await store.pending({ workspaceId: 'a', tokenHash: password.tokenHash })).toEqual(password);
+  expect(await f.deps.credentials.list(f.scope)).toEqual([
+    { ...f.scope, id: 'key', publicKey: 'public', counter: 0, rpId: 'localhost' },
+  ]);
+  expect(await f.sessions()).toEqual([]);
+  await expect(f.complete(begun.pendingToken)).rejects.toThrow(passkeyRefusal);
+  expect(await f.sessions()).toEqual([]);
 });

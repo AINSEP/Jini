@@ -184,4 +184,30 @@ describe("L189 — region analysis characterization", () => {
     ]);
     expect(scan.documentProblem).toBeUndefined();
   });
+
+  test("located parser clones still form one unsafe region with an explicit split-element diagnostic", () => {
+    const fragment = defaultTreeAdapter.createDocumentFragment();
+    const html = '<b data-agent-element="split">A</b>';
+    // parse5's adapter can return clones sharing an authored start tag. Complete locations do
+    // not make that shared address safe; this exercises the existing parser-output seam.
+    const location = { startLine: 1, startCol: 1, startOffset: 0, endLine: 1, endCol: 36, endOffset: 35 };
+    for (let copy = 0; copy < 2; copy += 1) {
+      const element = defaultTreeAdapter.createElement("b", parse5Html.NS.HTML, [
+        { name: "data-agent-element", value: "split" },
+      ]);
+      element.sourceCodeLocation = { ...location,
+        startTag: { ...location, endCol: 31, endOffset: 30 },
+        endTag: { ...location, startCol: 32, startOffset: 31 },
+      };
+      defaultTreeAdapter.appendChild(fragment, element);
+    }
+    vi.mocked(parseFragment).mockReturnValueOnce(fragment).mockReturnValueOnce(fragment).mockReturnValueOnce(fragment);
+    const reason = '"split" tags an element the parser had to split while ' +
+      "recovering misnested or unclosed tags — its content boundaries cannot be determined safely. " +
+      "Close the tag explicitly, inside the element that contains it.";
+    expect(scanHtmlRegions({ html }).regions).toEqual([
+      { handle: "split", tag: "b", start: 0, end: 35, innerStart: 30, innerEnd: 31, problem: reason },
+    ]);
+    expectRejected({ html, reason });
+  });
 });

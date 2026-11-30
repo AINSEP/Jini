@@ -8,6 +8,24 @@ import { openFileTreeProject } from './filesystem.js';
 
 const roots: string[] = [];
 afterEach(async () => { for (const root of roots.splice(0)) await fs.rm(root, { recursive: true, force: true }); });
+
+test.each([0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
+  'rejects a non-positive or unsafe project limit %s instead of silently accepting it', maxChanges => {
+    expect(() => projectLimits({ limits: { maxChanges } })).toThrow(
+      new TypeError('project limits must be positive safe integers'),
+    );
+  },
+);
+
+test('keeps every explicit project bound and does not mutate the caller limits', () => {
+  const limits = Object.freeze({ maxFiles: 7, maxFileBytes: 11, maxTreeBytes: 29,
+    maxDepth: 3, maxChanges: 2, validationTimeoutMs: 13 });
+  expect(projectLimits({ limits })).toEqual({ maxFiles: 7, maxFileBytes: 11, maxTreeBytes: 29,
+    maxDepth: 3, maxChanges: 2, validationTimeoutMs: 13 });
+  expect(projectLimits({})).toEqual({ maxFiles: 2_000, maxFileBytes: 2_097_152, maxTreeBytes: 67_108_864,
+    maxDepth: 32, maxChanges: 100, validationTimeoutMs: 30_000 });
+});
+
 test.each(['../x', '/absolute', 'a/../b', 'C:/x', '\\\\server\\share', 'a\\b', 'a//b',
   'con', 'CON.txt', 'nul.json', 'COM1.js', 'LPT9.log', 'COM¹.txt', 'a:stream', 'a<', 'a>', 'a"', 'a|', 'a?', 'a*', 'a\0', 'a\x1f', 'a.', 'a '])(
   'refuses nonportable path %j', relativePath => {

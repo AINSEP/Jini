@@ -9,6 +9,7 @@ import * as memory from '../repo.memory.js';
 import { login as legacyLogin, type AuthServiceDeps } from '../auth-service.js';
 import type { MfaFactor, MfaPending, OwnerMfaDeps } from '../mfa/ports.js';
 import { beginOwnerLogin, beginPrincipalSignIn, completeOwnerLogin, beginOwnerEnrollment, confirmOwnerEnrollment, removeOwnerFactor } from '../mfa/service.js';
+import { MfaProofRefusedError } from '../../core/types.js';
 
 const authenticatorRefusal = 'The authenticator code was not accepted or has expired. Enter a fresh code, or sign in again to start a new attempt.';
 
@@ -188,4 +189,67 @@ test('trusted principal sign-in refuses an active non-user principal and mints n
   await expect(beginPrincipalSignIn({ deps: f.deps, input: { workspaceId: 'a', principalId: 'agent-1' } }))
     .rejects.toThrow(authenticatorRefusal);
   expect(await repos.sessions.listByPrincipalId({ workspaceId: 'a', principalId: 'agent-1' })).toEqual([]);
+});
+
+test('a restored login proof without a factor or sealed secret spends attempts and grants no session', async () => {
+  const f = await fixture(); await f.enroll();
+  const login = await f.login();
+  if (!('pendingToken' in login)) throw new Error('missing login proof');
+  const lookup = { workspaceId: 'a', tokenHash: f.deps.auth.tokens.hashToken({ rawToken: login.pendingToken }) };
+  const proof = await f.deps.store.pending(lookup);
+  if (!proof) throw new Error('missing stored proof');
+  // A stale restored proof must fail closed even after its factor has been removed.
+  await f.deps.store.clear(f.scope);
+  await f.deps.store.savePending(proof);
+  for (const attempts of [1, 2]) {
+    const result = completeOwnerLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: login.pendingToken, code: '123456' } });
+    await expect(result).rejects.toBeInstanceOf(MfaProofRefusedError);
+    await expect(result).rejects.toThrow(authenticatorRefusal);
+    expect(await f.deps.store.pending(lookup)).toEqual({ ...proof, attempts });
+    expect(await f.sessions()).toEqual([]);
+    expect(await f.deps.store.factor(f.scope)).toBeNull();
+  }
+});
+
+test('a login proof carrying a valid sealed secret cannot replace a removed factor', async () => {
+  const f = await fixture(); await f.enroll();
+  const login = await f.login();
+  if (!('pendingToken' in login)) throw new Error('missing login proof');
+  const lookup = { workspaceId: 'a', tokenHash: f.deps.auth.tokens.hashToken({ rawToken: login.pendingToken }) };
+  const proof = await f.deps.store.pending(lookup), factor = await f.deps.store.factor(f.scope);
+  if (!proof || !factor) throw new Error('missing enrolled login state');
+  const restored = { ...proof, sealedSecret: factor.sealedSecret };
+  await f.deps.store.clear(f.scope);
+  await f.deps.store.savePending(restored);
+  const result = completeOwnerLogin({ deps: f.deps, input: { workspaceId: 'a', pendingToken: login.pendingToken, code: '123456' } });
+  await expect(result).rejects.toBeInstanceOf(MfaProofRefusedError);
+  await expect(result).rejects.toThrow(authenticatorRefusal);
+  expect(await f.sessions()).toEqual([]);
+  expect(await f.deps.store.factor(f.scope)).toBeNull();
+  // This refusal throws inside the identity transaction, so consumption is rolled back.
+  expect(await f.deps.store.pending(lookup)).toEqual(restored);
+});
+
+test('enrollment confirmation for another principal leaves the owner proof and existing session intact', async () => {
+  const f = await fixture();
+  await f.login();
+  const sessions = await f.sessions();
+  expect(sessions).toHaveLength(1);
+  const enrollment = await beginOwnerEnrollment({ deps: f.deps,
+    input: { ...f.scope, password: 'old', label: 'Owner', issuer: 'Test' } });
+  const lookup = { workspaceId: 'a', tokenHash: f.deps.auth.tokens.hashToken({ rawToken: enrollment.pendingToken }) };
+  const proof = await f.deps.store.pending(lookup);
+  if (!proof) throw new Error('missing enrollment proof');
+  const result = confirmOwnerEnrollment({ deps: f.deps,
+    input: { ...f.scope, principalId: 'other', pendingToken: enrollment.pendingToken, code: '123456' } });
+  await expect(result).rejects.toBeInstanceOf(MfaProofRefusedError);
+  await expect(result).rejects.toThrow(authenticatorRefusal);
+  expect(await f.deps.store.factor(f.scope)).toBeNull();
+  expect(await f.deps.store.pending(lookup)).toEqual(proof);
+  expect(await f.sessions()).toEqual(sessions);
+  await confirmOwnerEnrollment({ deps: f.deps,
+    input: { ...f.scope, pendingToken: enrollment.pendingToken, code: '123456' } });
+  expect(await f.deps.store.factor(f.scope)).toEqual({ ...f.scope, sealedSecret: proof.sealedSecret, lastStep: 60_000_000 });
+  expect(await f.deps.store.pending(lookup)).toBeNull();
+  expect(await f.sessions()).toEqual(sessions.map(session => ({ ...session, revokedAt: '2027-01-15T08:00:00.000Z' })));
 });

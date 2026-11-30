@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { getEventListeners } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -201,4 +202,103 @@ it('distinguishes a corrupt retained snapshot from an expired snapshot without r
   expect(await project.getRevision()).toEqual(current);
   expect(await project.target.readPart({ id: 'index.txt' })).toBe('latest');
   expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('latest');
+});
+
+it('refuses creating an existing file before validation and keeps its bytes and revision', async () => {
+  let validations = 0;
+  const { project, input } = await fixture({ validator: { validate: async () => {
+    validations += 1;
+    return { ok: true };
+  } } });
+  const expectedRevision = await project.getRevision();
+  await expect(project.applyTurn({ expectedRevision,
+    changes: [{ op: 'create', relativePath: 'index.txt', content: 'replacement disguised as creation' }] })).rejects.toMatchObject({
+    code: 'INVALID_CHANGE', message: 'file already exists: index.txt',
+  });
+  expect(validations).toBe(0);
+  expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('before');
+  expect(await project.getRevision()).toEqual(expectedRevision);
+  expect(project.history.entries()).toEqual([]);
+});
+
+it('cancellation after validation but before publication keeps bytes and history and allows retry', async () => {
+  const controller = new AbortController();
+  let cancelAtLock = false, validationSignal: AbortSignal | undefined;
+  const { project, input } = await fixture({
+    validator: { validate: async ({ signal }) => {
+      validationSignal = signal;
+      cancelAtLock = true;
+      return { ok: true };
+    } },
+    filesystem: { withFileLock: async (required, optional) => {
+      // The commit lock is acquired after validation's finally has removed its abort listener.
+      if (cancelAtLock) { cancelAtLock = false; controller.abort(); }
+      return withFileLock(required, optional);
+    } },
+  });
+  const expectedRevision = await project.getRevision();
+  const turn = { expectedRevision, changes: [{ op: 'replace' as const, id: 'index.txt', content: 'after' }] };
+  await expect(project.applyTurn(turn, { signal: controller.signal })).rejects.toMatchObject({
+    code: 'CANCELLED', message: 'turn cancelled',
+  });
+  expect(controller.signal.aborted).toBe(true);
+  if (!validationSignal) throw new Error('validator never ran');
+  expect(validationSignal.aborted).toBe(false);
+  expect(getEventListeners(controller.signal, 'abort')).toEqual([]);
+  expect(getEventListeners(validationSignal, 'abort')).toEqual([]);
+  expect(await project.getRevision()).toEqual(expectedRevision);
+  expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('before');
+  expect(project.history.entries()).toEqual([]);
+  expect((await project.applyTurn(turn, { label: 'Retry after cancellation' })).status).toBe('committed');
+  expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('after');
+  expect(project.history.entries().map(entry => entry.label)).toEqual(['Retry after cancellation']);
+});
+
+it.each([new Error('validator unavailable'), 'validator unavailable'])(
+  'validator failure %s removes caller and adapter abort listeners before retry', async cause => {
+    const controller = new AbortController();
+    let refuse = true, validationSignal: AbortSignal | undefined;
+    const { project, input } = await fixture({ validator: { validate: async ({ signal }) => {
+      validationSignal = signal;
+      if (refuse) throw cause;
+      return { ok: true };
+    } } });
+    const expectedRevision = await project.getRevision();
+    const turn = { expectedRevision, changes: [{ op: 'replace' as const, id: 'index.txt', content: 'after' }] };
+    await expect(project.applyTurn(turn, { signal: controller.signal })).rejects.toMatchObject({
+      code: 'VALIDATION', message: 'project validator failed', cause,
+    });
+    if (!validationSignal) throw new Error('validator never ran');
+    expect(getEventListeners(controller.signal, 'abort')).toEqual([]);
+    expect(getEventListeners(validationSignal, 'abort')).toEqual([]);
+    expect(await project.getRevision()).toEqual(expectedRevision);
+    expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('before');
+    expect(project.history.entries()).toEqual([]);
+    refuse = false;
+    expect((await project.applyTurn(turn, { signal: controller.signal })).status).toBe('committed');
+    expect(getEventListeners(controller.signal, 'abort')).toEqual([]);
+    if (!validationSignal) throw new Error('retry validator never ran');
+    expect(getEventListeners(validationSignal, 'abort')).toEqual([]);
+    expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('after');
+  },
+);
+
+it('clearing history when a snapshot restore releases its lock returns no stale history entry', async () => {
+  let afterRelease: (() => void) | undefined;
+  const { project, input } = await fixture({ filesystem: { withFileLock: async (required, optional) => {
+    const result = await withFileLock(required, optional);
+    // Another caller can clear the public synchronous history after the restore commits.
+    afterRelease?.();
+    return result;
+  } } });
+  const snapshot = await project.target.snapshot();
+  await project.target.replacePart({ id: 'index.txt', content: 'after' });
+  expect(project.history.entries()).toHaveLength(1);
+  afterRelease = () => project.history.clear();
+  expect(await project.history.restore({ snapshot })).toBeNull();
+  afterRelease = undefined;
+  expect(await fs.readFile(join(input.root, 'index.txt'), 'utf8')).toBe('before');
+  expect(project.history.entries()).toEqual([]);
+  expect(project.history.canUndo()).toBe(false);
+  expect(await project.target.readPart({ id: 'index.txt' })).toBe('before');
 });
