@@ -217,9 +217,9 @@ async function openKernelStorage({ options }: { options: CreateJiniKernelBaseOpt
     if (sqliteStorage && eventsDbPath !== null && dataDir !== null) {
       // A *second* connection to the same `events.db` the log above owns — safe: both run in WAL
       // mode, which permits multiple concurrently open handles on one file within a single process.
+      // Take ownership only after setup succeeds; openSqliteConnection closes on pragma failure.
       featureConnection = openSqliteConnection({ filePath: eventsDbPath, open({ filePath }, settings) {
-        featureConnection = sqliteStorage.open(filePath, settings);
-        return featureConnection;
+        return sqliteStorage.open(filePath, settings);
       } });
       sqlite = { connection: featureConnection, eventsDbPath, dataDir };
     }
