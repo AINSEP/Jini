@@ -1,4 +1,4 @@
-import { EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/core';
+import { EventType, type AGUIEvent, type RunAgentInput, type RunStartedEvent } from '@ag-ui/core';
 import { expect, it, vi } from 'vitest';
 import { createAgUiBrowserDelivery, createAgUiFetchAgent } from '../ag-ui-transport.js';
 import { createAgUiTextSegment } from '../../ag-ui/server.js';
@@ -6,7 +6,7 @@ import { createAgUiTextSegment } from '../../ag-ui/server.js';
 const wire = { threadId: 'thread', runId: 'segment' };
 const invocation = { runId: 'logical', invocationId: 'call', capabilityId: 'page.click', input: { handle: 'button' } };
 
-function started({ threadId = wire.threadId, runId = wire.runId }: { threadId?: string; runId?: string }): AGUIEvent {
+function started({ threadId = wire.threadId, runId = wire.runId }: { threadId?: string; runId?: string }): RunStartedEvent {
   return { type: EventType.RUN_STARTED, threadId, runId };
 }
 

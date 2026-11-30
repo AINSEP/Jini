@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EventType } from "@ag-ui/core";
+import { EventType, type ToolCallArgsEvent, type ToolCallEndEvent, type ToolCallStartEvent } from "@ag-ui/core";
 import { closeAgUiRun, createAgUiTranslationState, translateAgentEventToAgUi, type AgUiEvent } from "../event-projection.js";
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from "../event-reduction.js";
 import { assistantContentFromEvents } from '../../assistant-content.js';
@@ -97,9 +97,9 @@ it("filtered or oversized tool calls never produce a chat event", () => {
     acceptToolCall: ({ toolCallName }) => toolCallName === "page",
     maxToolArgsChars: 7,
   });
-  const start = (toolCallId: string, toolCallName = "page"): AgUiEvent => ({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName });
-  const args = (toolCallId: string, delta: string): AgUiEvent => ({ type: EventType.TOOL_CALL_ARGS, toolCallId, delta });
-  const end = (toolCallId: string): AgUiEvent => ({ type: EventType.TOOL_CALL_END, toolCallId });
+  const start = (toolCallId: string, toolCallName = "page"): ToolCallStartEvent => ({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName });
+  const args = (toolCallId: string, delta: string): ToolCallArgsEvent => ({ type: EventType.TOOL_CALL_ARGS, toolCallId, delta });
+  const end = (toolCallId: string): ToolCallEndEvent => ({ type: EventType.TOOL_CALL_END, toolCallId });
   const frames = [start("good"), start("large"), start("ignored", "other"), start("malformed"), start("empty"),
     args("good", '{"x":'), args("large", '{"x":10'), args("ignored", "{}"), args("malformed", "{"),
     args("large", "}"), args("good", "1}"), end("ignored"), end("large"), end("malformed"), end("empty"), end("good")];

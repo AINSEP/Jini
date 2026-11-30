@@ -1,13 +1,16 @@
-import { EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/core';
+import {
+  EventType, type AGUIEvent, type RunAgentInput, type RunFinishedEvent, type RunStartedEvent,
+  type TextMessageContentEvent,
+} from '@ag-ui/core';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAgUiLiveTurn, type AgUiLiveTurnPorts } from '../ag-ui-transport.js';
 
 const input: RunAgentInput = { threadId: 'thread', runId: 'initial', state: null,
   messages: [], tools: [], context: [], forwardedProps: {} };
-const text = ({ delta }: { delta: string }): AGUIEvent => ({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm', delta });
-const start = ({ runId = 'initial' }: { runId?: string }): AGUIEvent => ({ type: EventType.RUN_STARTED, threadId: 'thread', runId });
-const finish = ({ runId = 'initial' }: { runId?: string }): AGUIEvent => ({ type: EventType.RUN_FINISHED, threadId: 'thread', runId });
-const pause = (_required: Record<string, never>): AGUIEvent => ({ type: EventType.RUN_FINISHED, threadId: 'thread', runId: 'initial',
+const text = ({ delta }: { delta: string }): TextMessageContentEvent => ({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: 'm', delta });
+const start = ({ runId = 'initial' }: { runId?: string }): RunStartedEvent => ({ type: EventType.RUN_STARTED, threadId: 'thread', runId });
+const finish = ({ runId = 'initial' }: { runId?: string }): RunFinishedEvent => ({ type: EventType.RUN_FINISHED, threadId: 'thread', runId });
+const pause = (_required: Record<string, never>): RunFinishedEvent => ({ type: EventType.RUN_FINISHED, threadId: 'thread', runId: 'initial',
   outcome: { type: 'interrupt', interrupts: [{ id: 'challenge', reason: 'confirmation', message: 'Publish' }] } });
 const encode = ({ events }: { events: AGUIEvent[] }): string => events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('');
 const reply = ({ events }: { events: AGUIEvent[] }): Response => new Response(encode({ events }));
