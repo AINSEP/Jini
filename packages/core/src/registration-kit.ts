@@ -363,14 +363,16 @@ export function decorateWithSchema(params: {
   message: string;
 }): Error {
   const schema = params.catalog.get(params.toolId)?.inputSchema;
+  // Domain refusals may already be sentences; append guidance without doubling their punctuation.
+  const message = /[.!?]$/.test(params.message) ? params.message : `${params.message}.`;
   // A `ToolInputError`, not a plain `Error`: every rejection reaching here already passed the
   // caller's own `isShapeRejection` predicate — "a DIFFERENT input would fix this" — which is
   // exactly what the marker means. `@jini-ai/daemon`'s `ToolExecutor` reads it off the thrown error
   // to tag the execution result `errorKind: 'validation'` rather than folding it into the same
   // redacted-500 bucket a genuine internal failure gets.
   return new ToolInputError({ message: schema
-      ? `${params.message}. ${RETRY_IS_FUTILE} Schema for '${params.toolId}': ${JSON.stringify(schema)}`
-      : `${params.message}. ${RETRY_IS_FUTILE}` }
+      ? `${message} ${RETRY_IS_FUTILE} Schema for '${params.toolId}': ${JSON.stringify(schema)}`
+      : `${message} ${RETRY_IS_FUTILE}` }
   );
 }
 

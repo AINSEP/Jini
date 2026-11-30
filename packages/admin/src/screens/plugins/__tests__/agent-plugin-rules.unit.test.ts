@@ -137,6 +137,15 @@ describe("buildAgentPluginDisableConfirmCopy", () => {
     expect(copy.title).toBe("Turn off Notebook?");
     expect(copy.body).toBe(body);
   });
+
+  it("describes turning off a downloaded plugin without claiming it leaves Installed", () => {
+    const copy = buildAgentPluginDisableConfirmCopy({ name: "Writer", variant: "remove", origin: "operator-installed" });
+    expect(copy.title).toBe("Turn off Writer?");
+    expect(copy.body).toBe(
+      "Its skills stop reaching the assistant on the next run. The package stays on disk and can be enabled again. " +
+      "You added this package. Turning it off keeps its files and memory.",
+    );
+  });
 });
 
 describe("Agent Plugin lifecycle actions", () => {

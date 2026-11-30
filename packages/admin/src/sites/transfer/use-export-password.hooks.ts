@@ -65,7 +65,7 @@ export function useExportPassword({ port, labels, canManageSavedKeys, identity, 
     const copied = await copyText({ text: revealedPassword.password });
     if (request !== generation.current) return;
     setPasswordCopied(copied);
-    if (!copied) setPasswordError(labels.copyFailed);
+    setPasswordError(copied ? null : labels.copyFailed);
   }
 
   return { revealedPassword: canManageSavedKeys ? revealedPassword : null, passwordError, revealingId, passwordCopied, revealPassword, copyPassword, hidePassword };

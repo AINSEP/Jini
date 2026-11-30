@@ -71,20 +71,22 @@ async function refetchStore({ context, kind }: { context: AccessTokenActionConte
    *  fallback (`row.name`), which this now matches. Username joined this same fallback on 2026-09-01:
    *  once a custom row can carry a saved {@link AccessTokenRow.username}, touching Token first (before
    *  ever touching Username) would otherwise blank a saved username out of the draft the identical way
-   *  it used to blank Name. @complexity O(1). */
+   *  it used to blank Name. @complexity O(n) for n saved rows. */
 export function setExistingField({ context, rowId, patch }: { context: AccessTokenActionContext; rowId: string; patch: Partial<DraftFields> }, _optional: Record<string, never> = {}): void {
   const deps = context.args.deps;
   const { locale } = context.args;
   const { credentialDraftError } = deps;
   const { setExistingDrafts, setExistingBusy } = context.drafts;
   const { rows } = context;
+  const persistedRow = rows?.find((r) => r.id === rowId);
+  // Before the stores arrive there is no metadata to seed; a blank draft would hide the saved name.
+  if (!persistedRow) return;
     const token = patch.token;
     if (token !== undefined) setExistingBusy(prev => ({ ...prev, [rowId]: { saving: prev[rowId]?.saving ?? false, error: credentialDraftError({ value: token }, { locale }) } }));
     setExistingDrafts((prev) => {
       const existing = prev[rowId];
       if (existing) return { ...prev, [rowId]: { ...existing, ...patch } };
-      const persistedRow = rows?.find((r) => r.id === rowId);
-      return { ...prev, [rowId]: { ...blankDraft(), name: persistedRow?.name ?? "", username: persistedRow?.username ?? "", worksFor: persistedRow?.worksFor ?? [], ...patch } };
+      return { ...prev, [rowId]: { ...blankDraft(), name: persistedRow.name, username: persistedRow.username ?? "", worksFor: persistedRow.worksFor ?? [], ...patch } };
     });
   }
 

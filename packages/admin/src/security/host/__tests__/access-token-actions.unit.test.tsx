@@ -37,7 +37,7 @@ const sourceCredential = (over: Partial<AdminSourceControlCredentialSummary> = {
 const categories = [{ id: "all" as const, label: "All" }, { id: "hosting" as const, label: "Hosting" }];
 const providerCopy = { categories: [], publishPurposeLabel: "Hosting", sourceControlPurposeLabel: "Source control", customScopeGuidanceKey: "", customCredentialSubtitleKey: "Custom" };
 
-function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCredentialSummary[]; publish?: AdminPublishCredentialSummary[]; source?: AdminSourceControlCredentialSummary[]; onRefresh?: { current: (() => void) | null }; failingList?: "publish" | "custom"; pendingSourceProviders?: Promise<Array<{ id: string; label: string }>>; useFetchQuery?: AccessTokensArgs["hooks"]["useFetchQuery"] } = {}) {
+function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCredentialSummary[]; publish?: AdminPublishCredentialSummary[]; source?: AdminSourceControlCredentialSummary[]; onRefresh?: { current: (() => void) | null }; failingList?: "publish" | "custom"; pendingSourceProviders?: Promise<Array<{ id: string; label: string }>>; pendingPublishCredentials?: ReturnType<AccessTokensArgs["port"]["publish"]["list"]>; useFetchQuery?: AccessTokensArgs["hooks"]["useFetchQuery"] } = {}) {
   const port: AccessTokensArgs["port"] = {
     publish: {
       list: vi.fn(async () => ({ credentials: options.publish ?? [publishCredential()], executionMode: "hosted-api-only" as const })),
@@ -66,6 +66,7 @@ function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCr
   } as unknown as AccessTokensArgs["port"];
   if (options.failingList) vi.mocked(port[options.failingList].list).mockRejectedValue(new Error(`${options.failingList} forbidden`));
   if (options.pendingSourceProviders) vi.mocked(port.sourceControlProviders.list).mockReturnValue(options.pendingSourceProviders as never);
+  if (options.pendingPublishCredentials) vi.mocked(port.publish.list).mockReturnValue(options.pendingPublishCredentials);
   const ready = { add: true, existing: true };
   const deps: AccessTokensArgs["deps"] = {
     ACCESS_TOKENS_RESOURCE: "credentials", ACCESS_TOKEN_CATEGORIES: categories, ACCESS_TOKEN_PROVIDER_COPY: providerCopy,
@@ -227,6 +228,27 @@ describe("access-token add actions", () => {
 });
 
 describe("access-token replace actions", () => {
+  it("ignores edits before stores load so the first draft preserves saved metadata", async () => {
+    let resolve!: (value: Awaited<ReturnType<AccessTokensArgs["port"]["publish"]["list"]>>) => void;
+    const pendingPublishCredentials = new Promise<Awaited<ReturnType<AccessTokensArgs["port"]["publish"]["list"]>>>(done => { resolve = done; });
+    const hook = setup({ pendingPublishCredentials, custom: [customCredential({ username: "saved-user", worksFor: ["api"] })] });
+    expect(hook.result.current.groups).toBeUndefined();
+    act(() => hook.result.current.setExistingField({ rowId: "cus-1", patch: { token: "bad" } }));
+
+    await act(async () => {
+      resolve({ credentials: [publishCredential()], executionMode: "hosted-api-only" });
+      await pendingPublishCredentials;
+    });
+    await waitFor(() => expect(rowState(hook, "cus-1")?.name).toBe("Example API"));
+    expect(rowState(hook, "cus-1")).toMatchObject({
+      name: "Example API", username: "saved-user", worksFor: ["api"], token: "", error: null,
+    });
+    act(() => hook.result.current.setExistingField({ rowId: "cus-1", patch: { token: "new-token" } }));
+    expect(rowState(hook, "cus-1")).toMatchObject({
+      name: "Example API", username: "saved-user", worksFor: ["api"], token: "new-token", error: null,
+    });
+  });
+
   it("guards a hosting replace on draft error, readiness and a duplicate sibling name", async () => {
     const hook = await loaded();
     act(() => hook.result.current.setExistingField({ rowId: "pub-1", patch: { token: "bad" } }));
