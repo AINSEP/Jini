@@ -49,6 +49,26 @@ describe("surface extraction + diff", () => {
     expect(isBreaking({ diff: d })).toBe(true);
     expect(isBreaking({ diff: diffSurface({ base: pkg(v1, rest), cur: base }) })).toBe(false);
   });
+
+  it("refuses an absent declared types target instead of recording an empty baseline", () => {
+    expect(() => pkg({}, { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" } }))
+      .toThrow('Declared API types file is missing: ./dist/index.d.ts. Build the package before checking or updating its API baseline.');
+  });
+
+  it("keeps JavaScript-only entries without an explicit types target", () => {
+    expect(pkg({}, { ".": "./dist/index.js" })).toEqual({ ".": { types: null, symbols: {} } });
+  });
+
+  it("records a conditional root export as the root rather than fake condition subpaths", () => {
+    const surface = pkg(v1, { types: "./dist/index.d.ts", import: "./dist/index.js" });
+    expect(Object.keys(surface)).toEqual(["."]);
+    expect(Object.keys(surface["."]!.symbols)).toEqual(["I", "f", "k"]);
+  });
+
+  it("extracts declarations from the first applicable array alternative", () => {
+    const surface = pkg(v1, [null, { types: "./dist/index.d.ts", import: "./dist/index.js" }]);
+    expect(Object.keys(surface["."]!.symbols)).toEqual(["I", "f", "k"]);
+  });
 });
 
 describe("changeset rule", () => {

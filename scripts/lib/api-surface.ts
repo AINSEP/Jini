@@ -32,9 +32,18 @@ export interface SurfaceDiff {
 
 const CONDITION_ORDER = ["types", "import", "default", "require"];
 
+function pickArrayTarget(required: { values: unknown[]; wantTypes: boolean }): string | null {
+  for (const value of required.values) {
+    const target = pickTarget({ value, wantTypes: required.wantTypes });
+    if (target) return target;
+  }
+  return null;
+}
+
 /** First string target for the given condition priority, skipping nested non-matching branches. */
 export function pickTarget({ value, wantTypes }: { value: unknown; wantTypes: boolean }, _optional = {}): string | null {
   if (typeof value === "string") return value;
+  if (Array.isArray(value)) return pickArrayTarget({ values: value, wantTypes });
   if (!value || typeof value !== "object") return null;
   const obj = value as Record<string, unknown>;
   const order = wantTypes ? CONDITION_ORDER : CONDITION_ORDER.filter((c) => c !== "types");
@@ -55,7 +64,12 @@ export function resolveTypesFile({ pkgDir, value }: { pkgDir: string; value: unk
   if (/\.d\.[cm]?ts$/.test(target)) cand = target;
   else if (/\.[cm]?js$/.test(target)) cand = target.replace(/\.([cm]?)js$/, ".d.$1ts");
   if (!cand) return null;
-  return existsSync(join(pkgDir, cand)) ? cand : null;
+  if (existsSync(join(pkgDir, cand))) return cand;
+  // An explicitly declared API must never become an empty baseline merely because dist is absent.
+  if (/\.d\.[cm]?ts$/.test(target)) {
+    throw new Error(`Declared API types file is missing: ${target}. Build the package before checking or updating its API baseline.`);
+  }
+  return null;
 }
 
 const hash = (s: string) => createHash("sha1").update(s).digest("hex").slice(0, 10);
@@ -113,10 +127,17 @@ export function extractSymbols(
   return out;
 }
 
+function surfaceEntries(required: { exportsField: unknown }): [string, unknown][] {
+  let { exportsField } = required;
+  const conditionalRoot = exportsField !== null && typeof exportsField === "object"
+    && Object.keys(exportsField).some(key => !key.startsWith("."));
+  if (typeof exportsField === "string" || Array.isArray(exportsField) || conditionalRoot) exportsField = { ".": exportsField };
+  return Object.entries((exportsField ?? {}) as Record<string, unknown>);
+}
+
 export function buildPackageSurface({ pkgDir, exportsField }: { pkgDir: string; exportsField: unknown }, _optional = {}): PackageSurface {
   const surface: PackageSurface = {};
-  if (typeof exportsField === "string" || Array.isArray(exportsField)) exportsField = { ".": exportsField };
-  const entries = Object.entries((exportsField ?? {}) as Record<string, unknown>);
+  const entries = surfaceEntries({ exportsField });
   const typesBySub = new Map<string, string | null>();
   for (const [sub, val] of entries) typesBySub.set(sub, resolveTypesFile({ pkgDir, value: val }));
   const uniq = [...new Set([...typesBySub.values()].filter((v): v is string => !!v))];

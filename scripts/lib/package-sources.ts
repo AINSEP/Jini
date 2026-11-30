@@ -17,29 +17,59 @@ export interface PackageManifest {
 }
 export interface SourcePackage { directory: string; manifest: PackageManifest }
 
+function duplicateObjectKeys(required: {
+  file: string; path: string; value: ts.ObjectLiteralExpression; keys?: readonly string[];
+}): string[] {
+  const diagnostics: string[] = [];
+  const seen = new Set<string>();
+  for (const property of required.value.properties.filter(ts.isPropertyAssignment)) {
+    if (!ts.isStringLiteral(property.name)) continue;
+    const key = property.name.text;
+    if (required.keys && !required.keys.includes(key)) continue;
+    if (seen.has(key)) diagnostics.push(`${required.file}: duplicate ${required.path} key ${JSON.stringify(key)}`);
+    seen.add(key);
+  }
+  return diagnostics;
+}
+
+function duplicateExportTree(required: { file: string; path: string; value: ts.Expression }): string[] {
+  const { file, path, value } = required;
+  if (ts.isArrayLiteralExpression(value)) {
+    return value.elements.flatMap((entry, index) => duplicateExportTree({ file, path: `${path}[${index}]`, value: entry }));
+  }
+  if (!ts.isObjectLiteralExpression(value)) return [];
+  return [
+    ...duplicateObjectKeys({ file, path, value }),
+    ...value.properties.filter(ts.isPropertyAssignment).flatMap(property => {
+      if (!ts.isStringLiteral(property.name)) return [];
+      return duplicateExportTree({ file, path: `${path}[${JSON.stringify(property.name.text)}]`, value: property.initializer });
+    }),
+  ];
+}
+
+function duplicateManifestProperty(required: { file: string; property: ts.PropertyAssignment }): string[] {
+  const { file, property } = required;
+  if (!ts.isStringLiteral(property.name)) return [];
+  const value = property.initializer;
+  if (property.name.text === 'exports') return duplicateExportTree({ file, path: 'exports', value });
+  if (property.name.text !== 'jini' || !ts.isObjectLiteralExpression(value)) return [];
+  return [
+    ...duplicateObjectKeys({ file, path: 'jini', value, keys: ['entries'] }),
+    ...value.properties.filter(ts.isPropertyAssignment).flatMap(entry => {
+      if (!ts.isStringLiteral(entry.name) || entry.name.text !== 'entries') return [];
+      return duplicateExportTree({ file, path: 'jini.entries', value: entry.initializer });
+    }),
+  ];
+}
+
 export function duplicateManifestExportKeys({ file, source }: { file: string; source: string }, _optional: Record<string, never> = {}): string[] {
   const root = ts.parseJsonText(file, source).statements[0];
   if (!root || !ts.isExpressionStatement(root) || !ts.isObjectLiteralExpression(root.expression)) return [];
-  const maps = root.expression.properties.filter(ts.isPropertyAssignment).flatMap(property => {
-    if (!ts.isStringLiteral(property.name) || !ts.isObjectLiteralExpression(property.initializer)) return [];
-    if (property.name.text === 'exports') return [{ name: 'exports', value: property.initializer }];
-    if (property.name.text !== 'jini') return [];
-    return property.initializer.properties.filter(ts.isPropertyAssignment).flatMap(entry => {
-      if (!ts.isStringLiteral(entry.name) || entry.name.text !== 'entries' || !ts.isObjectLiteralExpression(entry.initializer)) return [];
-      return [{ name: 'jini.entries', value: entry.initializer }];
-    });
-  });
-  const diagnostics: string[] = [];
-  for (const map of maps) {
-    const seen = new Set<string>();
-    for (const property of map.value.properties.filter(ts.isPropertyAssignment)) {
-      if (!ts.isStringLiteral(property.name)) continue;
-      const key = property.name.text;
-      if (seen.has(key)) diagnostics.push(`${file}: duplicate ${map.name} key ${JSON.stringify(key)}`);
-      seen.add(key);
-    }
-  }
-  return diagnostics;
+  // Check the containers too: a second exports/entries object silently erases the first in JSON.parse.
+  return [
+    ...duplicateObjectKeys({ file, path: 'package', value: root.expression, keys: ['exports', 'jini'] }),
+    ...root.expression.properties.filter(ts.isPropertyAssignment).flatMap(property => duplicateManifestProperty({ file, property })),
+  ];
 }
 
 function readSourcePackage(required: { manifest: string; directory: string }): SourcePackage | undefined {
