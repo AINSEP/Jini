@@ -49,6 +49,18 @@ function fixture() {
 }
 
 describe("files copy execution", () => {
+  it("keeps a failed description capture beside the successfully copied media", async () => {
+    const { deps, handler, ctx, askHuman } = fixture();
+    const media = { id: "photo", createdBy: "agent", slug: "photo", title: "photo", alt: "", caption: "", credit: "", sha256: "hash", status: "active", version: 1, publicUrl: "/photo.png", sourceUrl: "" };
+    const descriptionCapture = { status: "failed", reason: "description-unavailable" } as const;
+    deps.source.readAsset.mockResolvedValue({ path: "photo.png", bytes: Buffer.from("fixture-png") });
+    deps.destination.media.persist.mockResolvedValue({ media, descriptionCapture });
+    const execution = ctx({ sources: [{ root: "site", path: "photo.png" }], destination: { kind: "media" } });
+    expect(await handler(execution)).toEqual({ applied: true, written: ["photo.png"], skipped: [], media: [{ ...media, descriptionCapture }] });
+    expect(deps.destination.media.persist.mock.calls[0]?.[1]).toEqual({ signal: execution.signal });
+    expect(askHuman.mock.calls).toEqual([]);
+  });
+
   it("one large video reaches Media without an approval payload", async () => {
     const { deps, described, askHuman, handler, ctx } = fixture();
     const bytes = Buffer.alloc(10_000_001);
@@ -59,7 +71,8 @@ describe("files copy execution", () => {
     const media = { id: "video", createdBy: "agent", slug: "clip", title: "clip", alt: "", caption: "", credit: "", sha256: "hash", status: "active", version: 1, publicUrl: "/clip.mp4", sourceUrl: "" };
     deps.destination.media.persist.mockResolvedValue({ media });
     const input = { sources: [{ root: "site", path: "clip.mp4" }], destination: { kind: "media" } };
-    expect(await handler(ctx(input))).toEqual({ applied: true, written: ["clip.mp4"], skipped: [], media: [media] });
+    const execution = ctx(input);
+    expect(await handler(execution)).toEqual({ applied: true, written: ["clip.mp4"], skipped: [], media: [media] });
     expect(deps.source.readAsset).toHaveBeenCalledExactlyOnceWith({ ctx: expect.objectContaining({ principal: { id: "agent" } }), input: input.sources[0], maxBytes: deps.mediaVideoMaxBytes }, {});
     // Identity, not deep equality: the read buffer itself is persisted (and a 10 MB element-wise compare is too slow).
     expect(deps.destination.media.persist).toHaveBeenCalledOnce();
@@ -67,7 +80,7 @@ describe("files copy execution", () => {
     expect(persisted.input.bytes).toBe(bytes);
     expect({ ...persisted, input: { ...persisted.input, bytes: "<read buffer>" } })
       .toEqual({ actorId: "agent", sourceUrl: "", input: { workspaceId: "workspace", bytes: "<read buffer>", filename: "clip.mp4", contentType: "video/mp4", createdByPrincipal: "agent" } });
-    expect(persistOptions).toEqual({});
+    expect(persistOptions).toEqual({ signal: execution.signal });
     expect(encode).not.toHaveBeenCalledWith("base64");
     expect(askHuman).not.toHaveBeenCalled();
     // The approval description is built from an empty batch: no video bytes enter an approval payload.
@@ -145,12 +158,13 @@ it("imports redirected URL bytes under the final URL's filename and passes that 
   const media = { id: "photo", createdBy: "agent", slug: "photo", title: "photo", alt: "", caption: "", credit: "", sha256: "hash", status: "active", version: 1, publicUrl: "/photo.png", sourceUrl: finalUrl.href };
   deps.source.fetchUrl.mockResolvedValue({ bytes, url: finalUrl });
   deps.destination.media.persist.mockResolvedValue({ media });
-  expect(await handler(ctx({ sources: [{ root: "url", url }], destination: { kind: "media" } })))
+  const execution = ctx({ sources: [{ root: "url", url }], destination: { kind: "media" } });
+  expect(await handler(execution))
     .toEqual({ applied: true, written: ["photo.png"], skipped: [], media: [media] });
   expect(deps.source.fetchUrl.mock.calls).toEqual([[{ url, media: true, maxBytes: deps.mediaVideoMaxBytes }, {}]]);
   expect(deps.destination.media.persist.mock.calls).toEqual([[{ actorId: "agent", sourceUrl: finalUrl.href,
     input: { workspaceId: "workspace", bytes, filename: "photo.png", contentType: "image/png", createdByPrincipal: "agent" },
-  }, {}]]);
+  }, { signal: execution.signal }]]);
   expect(askHuman.mock.calls).toEqual([]);
 });
 

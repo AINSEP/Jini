@@ -65,8 +65,9 @@ async function readObservedImage<Media extends MediaRecord>({ deps, media }: { d
   const bytes = await deps.blobStore.get({ storageKey: blob.storageKey });
   if (deps.createHash("sha256").update(bytes).digest("hex") !== media.source.sha256) throw new CaptureFailure({ reason: "image-bytes-unavailable" });
   // Adapters may mutate their input; they must never mutate the content-addressed store's buffer.
+  // Buffer.slice() shares memory, unlike Uint8Array.slice(); construction copies either input.
   // The repository owns editorial fields; an input snapshot only supplies identity/version guards.
-  return { bytes: bytes.slice(), observed: { ...media, ...current } };
+  return { bytes: new Uint8Array(bytes), observed: { ...media, ...current } };
 }
 
 function checkedDescription({ result }: { result: unknown }, _optional = {}): string {

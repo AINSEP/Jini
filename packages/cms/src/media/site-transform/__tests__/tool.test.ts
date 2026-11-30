@@ -54,6 +54,22 @@ function fixture() {
 }
 
 describe("image transform execution", () => {
+  it("reports the capture outcome for transformed media without treating capture failure as a failed transform", async () => {
+    const { deps, handler, ctx, askHuman } = fixture();
+    const media = { id: "small", createdBy: "agent", slug: "small", title: "small", alt: "", caption: "", credit: "", sha256: "hash", status: "active", version: 1, publicUrl: "/small.png", sourceUrl: "" };
+    const descriptionCapture = { status: "failed", reason: "permission-denied" } as const;
+    deps.destination.media.persist.mockResolvedValue({ media, descriptionCapture });
+    const execution = ctx({ source: { root: "site", path: "source.png" }, outputs: [{ path: "small.png", format: "png" }], destination: { kind: "media" } });
+    expect(await handler(execution)).toEqual({ applied: true,
+      source: { format: "png", width: 32, height: 32, hasAlpha: true, bytes: 12 },
+      outputs: [{ path: "small.png", format: "png", width: 16, height: 16, bytes: 20 }],
+      written: ["small.png"], skipped: [], media: [{ ...media, descriptionCapture }],
+    });
+    expect(deps.destination.media.persist.mock.calls[0]?.[0].input.bytes).toEqual(Buffer.from("exact rendered bytes"));
+    expect(deps.destination.media.persist.mock.calls[0]?.[1]).toEqual({ signal: execution.signal });
+    expect(askHuman.mock.calls).toEqual([]);
+  });
+
   it("inspect never calls the destination kit", async () => {
     const { deps, destinationKit, askHuman, handler, ctx } = fixture();
     expect(await handler(ctx({ source: { root: "site", path: "source.png" } }))).toEqual({ applied: false, source: { format: "png", width: 32, height: 32, hasAlpha: true, bytes: 12 }, outputs: [] });

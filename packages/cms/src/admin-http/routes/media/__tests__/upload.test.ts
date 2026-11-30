@@ -67,6 +67,16 @@ describe("mediaUploadRoute", () => {
     });
   });
 
+  it("preserves a skipped capture beside the independent conversion notice", async () => {
+    const stored = fakeMedia({ id: "original-video" });
+    const d = { ...deps(), storeUpload: async () => ({ media: stored, conversionNotice: "web-copy-unavailable" as const,
+      descriptionCapture: { status: "skipped", reason: "not-image" } as const,
+    }) };
+    expect(await run(FIELDS, d)).toStrictEqual({ ok: true, value: { media: { id: stored.id },
+      conversionNotice: "web-copy-unavailable", descriptionCapture: { status: "skipped", reason: "not-image" },
+    } });
+  });
+
   it("successful and non-video uploads omit conversionNotice", async () => {
     const video = { ...FIELDS, filename: "a.mp4", contentType: "video/mp4", dataBase64: Buffer.from("000000186674797069736f6d0000000069736f6d6d703432", "hex").toString("base64") };
     for (const fields of [video, FIELDS]) {

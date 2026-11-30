@@ -93,6 +93,7 @@ export const mediaImportUrlRoute = defineJsonRoute<{ body: unknown }, MediaUploa
       // An upload succeeded even when making the optional playable copy failed; diagnostics never travel in the success response.
       return ok({ value: {
         media: await deps.toMediaResponse({ media, contentType: fetched.contentType, byteSize: fetched.bytes.byteLength }),
+        ...(result.descriptionCapture === undefined ? {} : { descriptionCapture: result.descriptionCapture }),
         ...(result.conversionNotice === "web-copy-unavailable" ? { conversionNotice: "web-copy-unavailable" as const } : {}),
       } });
     } catch (err) {
