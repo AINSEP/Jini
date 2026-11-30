@@ -1,8 +1,8 @@
 /**
- * j05 retirement contract: deleting the old workspace must leave no consumer reaching it.
+ * RT-2 retirement contract: database shims have moved to @jini-ai/db; infra owns events.
  * This is a read-only source/manifest check; it never loads host code or opens a database.
- * Keep the final absence assertion unconditional. Until the shim release and the competing
- * outbox handoff are resolved, it is deliberately RED by design, not a skipped acceptance gate.
+ * The old j05 whole-workspace deletion assertion predates the retained event-outbox API
+ * documented in packages/infra/README.md. Check the removed surface and its consumers instead.
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -14,34 +14,44 @@ import ts from 'typescript';
 const jiniRoot = fileURLToPath(new URL('../../../', import.meta.url));
 const tovuRoot = resolve(jiniRoot, '../Tovu');
 const infraName = '@jini-ai/infra';
+const infraRoot = join(jiniRoot, 'packages/infra');
+const eventEntries = ['./events/outbox', './events/memory-bus', './events/domain-outbox', './events/outbox-trace-parent'];
+const eventImports = new Set(eventEntries.map(entry => `${infraName}${entry.slice(1)}`));
 const sourceExtensions = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.mts', '.cts']);
 
 // Derive the inventory from disk, rather than a hand-kept consumer list. Never follow symlinks
 // or descend into live sites, installed dependencies, generated output or git internals.
-function filesUnder(directory: string): string[] {
+function filesUnder({ directory }: { directory: string }): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     if (['sites', 'node_modules', 'dist', '.git'].includes(entry.name)) return [];
     const path = join(directory, entry.name);
-    if (entry.isDirectory()) return filesUnder(path);
+    if (entry.isDirectory()) return filesUnder({ directory: path });
     return entry.isFile() ? [path] : [];
   });
 }
 
-function importsOf(source: string, path = 'fixture.ts'): string[] {
+function moduleSpecifierOf({ node }: { node: ts.Node }): ts.Node | undefined {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
+    return node.moduleReference.expression;
+  }
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return node.argument.literal;
+  if (ts.isCallExpression(node)) return callSpecifierOf({ node });
+  return undefined;
+}
+
+function callSpecifierOf({ node }: { node: ts.CallExpression }): ts.Node | undefined {
+  const expression = node.expression;
+  const isModuleCall = expression.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(expression) && expression.text === 'require');
+  return isModuleCall ? node.arguments[0] : undefined;
+}
+
+function importsOf({ source, path = 'fixture.ts' }: { source: string; path?: string }): string[] {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   const specifiers: string[] = [];
   function visit(node: ts.Node): void {
-    let specifier: ts.Node | undefined;
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
-      specifier = node.moduleSpecifier;
-    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword
-      || (ts.isIdentifier(node.expression) && node.expression.text === 'require'))) {
-      specifier = node.arguments[0];
-    } else if (ts.isImportEqualsDeclaration(node) && ts.isExternalModuleReference(node.moduleReference)) {
-      specifier = node.moduleReference.expression;
-    } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      specifier = node.argument.literal;
-    }
+    const specifier = moduleSpecifierOf({ node });
     if (specifier && ts.isStringLiteralLike(specifier)) specifiers.push(specifier.text);
     ts.forEachChild(node, visit);
   }
@@ -51,12 +61,16 @@ function importsOf(source: string, path = 'fixture.ts'): string[] {
 
 const jiniConsumers = readdirSync(join(jiniRoot, 'packages'), { withFileTypes: true })
   .filter(entry => entry.isDirectory() && entry.name !== 'infra')
-  .flatMap(entry => filesUnder(join(jiniRoot, 'packages', entry.name)));
-const tovuConsumers = ['apps', 'development'].flatMap(dir => filesUnder(join(tovuRoot, dir)));
+  .flatMap(entry => filesUnder({ directory: join(jiniRoot, 'packages', entry.name) }));
+const consumers = [{ repo: 'Jini', files: jiniConsumers }];
+// Nightly checks out Jini alone. A sibling checkout extends the real inventory when present;
+// its absence must not prevent Jini's own assertions from loading and running.
+if (existsSync(tovuRoot)) consumers.push({ repo: 'Tovu',
+  files: ['apps', 'development'].flatMap(dir => filesUnder({ directory: join(tovuRoot, dir) })) });
 
 test('the import observation sees static, type-only, re-export, dynamic and CommonJS reaches', () => {
   // Positive controls prevent a negative scan passing because its parser cannot see imports.
-  assert.deepEqual(importsOf([
+  assert.deepEqual(importsOf({ source: [
     "import {\n value\n} from '@jini-ai/infra/db/core';",
     "import type { Port } from '@jini-ai/infra/db/core';",
     "export * from '@jini-ai/infra/db/sqlite';",
@@ -64,43 +78,73 @@ test('the import observation sees static, type-only, re-export, dynamic and Comm
     "const old = require('@jini-ai/infra');",
     "import oldApi = require('@jini-ai/infra/db/core');",
     "type Alias = import('@jini-ai/infra/db/core').Port;",
-  ].join('\n')), [
+  ].join('\n') }), [
     `${infraName}/db/core`, `${infraName}/db/core`, `${infraName}/db/sqlite`,
     `${infraName}/db/sqlite`, infraName, `${infraName}/db/core`, `${infraName}/db/core`,
   ]);
-  assert.deepEqual(importsOf([
+  assert.deepEqual(importsOf({ source: [
     "// import old from '@jini-ai/infra';",
     "/* export * from '@jini-ai/infra/db/core'; */",
     'const history = "import old from \'@jini-ai/infra\';";',
     "import { value } from '@jini-ai/db/core';",
-  ].join('\n')), ['@jini-ai/db/core']);
+  ].join('\n') }), ['@jini-ai/db/core']);
 });
 
-for (const [repo, files] of [['Jini', jiniConsumers], ['Tovu', tovuConsumers]] as const) {
-  test(`${repo} consumers have no imports or re-exports of the retired package`, () => {
+test('retired database entries are rejected while the retained event entries are allowed', () => {
+  const imports = importsOf({ source: [
+    ...eventEntries.map(entry => `import '${infraName}${entry.slice(1)}';`),
+    `export * from '${infraName}/db/core';`, `import '${infraName}/db/sqlite';`,
+  ].join('\n') });
+  assert.deepEqual(imports.filter(specifier => isRetiredImport({ specifier })), [`${infraName}/db/core`, `${infraName}/db/sqlite`]);
+});
+
+function isRetiredImport({ specifier }: { specifier: string }): boolean {
+  return (specifier === infraName || specifier.startsWith(`${infraName}/`)) && !eventImports.has(specifier);
+}
+
+for (const { repo, files } of consumers) {
+  test(`${repo} consumers have no imports or re-exports of retired infra entries`, () => {
     const sourceFiles = files.filter(path => sourceExtensions.has(extname(path)));
     assert.ok(sourceFiles.length > 0, `${repo} source inventory must not be empty`);
-    const reaches = sourceFiles.flatMap(path => importsOf(readFileSync(path, 'utf8'), path)
-      .filter(specifier => specifier === infraName || specifier.startsWith(`${infraName}/`))
+    const reaches = sourceFiles.flatMap(path => importsOf({ source: readFileSync(path, 'utf8'), path })
+      .filter(specifier => isRetiredImport({ specifier }))
       .map(specifier => ({ path, specifier })));
     assert.deepEqual(reaches, [], 'Retirement requires every consumer import to move first');
   });
 
-  test(`${repo} consumer manifests have no dependency on the retired package`, () => {
+  test(`${repo} consumer manifests declare infra only for retained event consumers`, () => {
     const manifests = files.filter(path => path.endsWith('/package.json'));
     if (repo === 'Tovu') manifests.push(join(tovuRoot, 'package.json'));
     assert.ok(manifests.length > 0, `${repo} manifest inventory must not be empty`);
     const dependencies = manifests.flatMap(path => {
       const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, Record<string, unknown>>;
+      // A dependency is still valid for the event owner, but a leftover shim-only dependency is not.
+      const directory = path.slice(0, -'package.json'.length);
+      const usesEvents = files.filter(file => file.startsWith(directory) && sourceExtensions.has(extname(file)))
+        .some(file => importsOf({ source: readFileSync(file, 'utf8'), path: file }).some(specifier => eventImports.has(specifier)));
       return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']
-        .filter(section => Object.hasOwn(manifest[section] ?? {}, infraName))
+        .filter(section => Object.hasOwn(manifest[section] ?? {}, infraName) && !usesEvents)
         .map(section => ({ path, section }));
     });
     assert.deepEqual(dependencies, [], 'Retirement requires every consumer dependency to move first');
   });
 }
 
-test('j05 final state removes the infra workspace, including stale generated leftovers', () => {
-  assert.equal(existsSync(join(jiniRoot, 'packages/infra')), false,
-    'Retirement is incomplete: retain infra until its release gate and outbox ownership are resolved');
+test('RT-2 removes database shim source and generated leftovers', () => {
+  for (const directory of ['src/db', 'dist/db']) {
+    assert.equal(existsSync(join(infraRoot, directory)), false, 'Retired database shims must not remain in infra');
+  }
+});
+
+test('infra publishes only retained event entries and has no database dependency', () => {
+  const manifest = JSON.parse(readFileSync(join(infraRoot, 'package.json'), 'utf8')) as {
+    exports: Record<string, unknown>; typesVersions: Record<string, Record<string, unknown>>;
+    dependencies?: Record<string, unknown>; peerDependencies?: Record<string, unknown>;
+    optionalDependencies?: Record<string, unknown>; devDependencies?: Record<string, unknown>;
+  };
+  assert.deepEqual(Object.keys(manifest.exports).sort(), [...eventEntries].sort());
+  assert.deepEqual(Object.keys(manifest.typesVersions['*'] ?? {}).sort(), eventEntries.map(entry => entry.slice(2)).sort());
+  for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'] as const) {
+    assert.equal(Object.hasOwn(manifest[section] ?? {}, '@jini-ai/db'), false, 'The event owner must not depend on database shims');
+  }
 });

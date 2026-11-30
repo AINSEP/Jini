@@ -23,6 +23,8 @@
  */
 import type { UUID } from "@jini-ai/core/primitives";
 import type { ListPage } from "@jini-ai/core/list-page";
+import type { NewsletterSaveOptions } from "./save-guard.js";
+export type { NewsletterSaveOptions } from "./save-guard.js";
 import type {
   AudienceSnapshotRow,
   CampaignRecord,
@@ -131,7 +133,8 @@ export interface NewsletterListRepoPort {
   findById(required: { workspaceId: UUID; id: UUID }): Promise<NewsletterListRow | null>;
   findDefault(required: { workspaceId: UUID }): Promise<NewsletterListRow | null>;
   list(required: { workspaceId: UUID }): Promise<NewsletterListRow[]>;
-  save(row: NewsletterListRow): Promise<void>;
+  /** Atomically checks an expected snapshot; blind saves cannot restore an archived list. */
+  save(row: NewsletterListRow, optional?: NewsletterSaveOptions<NewsletterListRow>): Promise<void>;
 }
 
 /** C-003 — `p_newsletter__subscriptions`. */
@@ -145,7 +148,9 @@ export interface NewsletterSubscriptionRepoPort {
   /** Returns subscriptions in ID order, with a cursor when another page exists. */
   list(required: { workspaceId: UUID; listId: UUID }, optional?: { limit?: number; cursor?: string | null }): Promise<ListPage<SubscriptionRow>>;
   listSubscribed(required: { workspaceId: UUID; listId: UUID }): Promise<SubscriptionRow[]>;
-  save(row: SubscriptionRow): Promise<void>;
+  /** Atomically checks an expected snapshot; blind saves cannot undo an opt-out or suppression.
+   * Re-subscription requires a fresh expected snapshot, supplied by confirmation after consent. */
+  save(row: SubscriptionRow, optional?: NewsletterSaveOptions<SubscriptionRow>): Promise<void>;
   remove(required: { workspaceId: UUID; id: UUID }): Promise<void>;
 }
 

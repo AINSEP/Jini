@@ -80,7 +80,7 @@ export async function saveSubscription(required: {
     createdAt: now,
     updatedAt: now,
   };
-  await deps.subscriptionRepo.save(subscription);
+  await deps.subscriptionRepo.save(subscription, existing ? { expected: existing } : {});
 
   await issueConfirmationToken({
     deps: deps.confirmationDeps,
@@ -126,7 +126,7 @@ export async function unsubscribeSubscription(required: {
 
   const now = deps.clock.nowIso();
   const updated: SubscriptionRow = { ...existing, status: "unsubscribed", unsubscribedAt: now, updatedAt: now };
-  await deps.subscriptionRepo.save(updated);
+  await deps.subscriptionRepo.save(updated, { expected: existing });
   return { subscription: updated };
 }
 

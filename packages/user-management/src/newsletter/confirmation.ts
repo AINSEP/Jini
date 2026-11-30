@@ -190,6 +190,6 @@ export async function consumeConfirmationToken(required: {
     subscribedAt: now,
     updatedAt: now,
   };
-  await deps.subscriptionRepo.save(updated);
+  await deps.subscriptionRepo.save(updated, { expected: subscription });
   return { subscription: updated, changed: subscription.status !== "subscribed", eventId: `newsletter-subscribed:${token.id}` };
 }
