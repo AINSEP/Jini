@@ -76,7 +76,9 @@ export interface ShareProjectionHost {
     deps: {
       listTables(required: { kernel: Kernel }, optional?: Record<string, never>): Promise<string[]>;
       listColumns(required: { kernel: Kernel; table: string }, optional?: Record<string, never>): Promise<ColumnInfo[]>;
-      declareDataModule(required: { db: Kernel; dbPath: string; decl: DataModuleDecl }): Promise<{ ok: boolean; error?: { message?: string } }>;
+      declareDataModule(required: { db: Kernel; dbPath: string; decl: DataModuleDecl }, optional?: {
+        report?: Pick<import('@jini-ai/core/primitives').Logger, 'warn' | 'error'>;
+      }): Promise<{ ok: boolean; error?: { message?: string } }>;
       sqliteKernel(required: { source: SqliteConnectionSource }): Kernel;
       sqliteClientOf(required: { source: SqliteConnectionSource }): { serialize(): Buffer };
       sqliteConnectionOf(required: { kernel: Kernel }): { serialize(): Buffer } | undefined;

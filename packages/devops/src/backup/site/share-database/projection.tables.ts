@@ -57,13 +57,31 @@ function portableColumnsOnly(required: { name: string; table: TableDecl; columns
  * Logs the redacted declaration diagnostic; only the fixed refusal crosses the worker boundary.
  * @throws SiteShareRefusal when the owner refuses. O(declaration + diagnostic bytes). */
 async function declarePortableTables(required: { host: Parameters<typeof sanitizeShareDatabase>[0]["host"];  target: Kernel; decl: DataModuleDecl; tables: TableDecl[] }, { logger = createConsoleLogger({ prefix: "[site-share]" }) }: { logger?: Pick<Logger, "error"> } = {}): Promise<void> {
-  const result = await required.host.deps.declareDataModule({ db: required.target, dbPath: ":memory:", decl: { ...required.decl, tables: required.tables } });
+  const report = redactingSchemaReport({ host: required.host, logger });
+  const result = await required.host.deps.declareDataModule({ db: required.target, dbPath: ":memory:", decl: { ...required.decl, tables: required.tables } }, { report });
   if (result.ok) return;
   // A typed refusal is written verbatim to refusal.txt, so native error text belongs only in logs.
   logger.error({ message: "Cannot build portable plugin schema" }, {
     meta: { diagnostic: required.host.redactSecretShapes({ text: result.error?.message ?? "Declaration refused" }).text },
   });
   throw new SiteShareRefusal({ code: "UNSUPPORTED_SCHEMA", message: `Cannot build portable plugin schema for '${required.decl.pluginId}': the bundled portable-data declaration could not be installed.` });
+}
+
+/** Native errors are intentionally private diagnostics, but must be redacted before any sink. */
+function redactingSchemaReport({ host, logger }: {
+  host: Parameters<typeof sanitizeShareDatabase>[0]['host']; logger: Pick<Logger, 'error'>;
+}, _optional = {}): Pick<Logger, 'warn' | 'error'> {
+  const write: Logger['error'] = (required, optional = {}) => {
+    let diagnostic: string;
+    try {
+      diagnostic = JSON.stringify({ ...required, ...optional }, (_key, value: unknown) =>
+        value instanceof Error ? { ...value, name: value.name, message: value.message, stack: value.stack, cause: value.cause } : value) ?? 'Schema diagnostic could not be read';
+    } catch { diagnostic = 'Schema diagnostic could not be read'; }
+    logger.error({ message: 'Portable plugin schema diagnostic' }, {
+      meta: { diagnostic: host.redactSecretShapes({ text: diagnostic }).text },
+    });
+  };
+  return { warn: write, error: write };
 }
 
 /** Refuse populated undeclared tables by name before any portable-row projection.

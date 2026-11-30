@@ -24,9 +24,9 @@ import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
 import { createTimeoutScheduler, type SchedulerPort } from '../scheduler.js';
-import { RoutineActiveError, ScheduledRunPersistenceError } from './routine-errors.js';
+import { RoutineActiveError, RoutinePausedError, ScheduledRunPersistenceError } from './routine-errors.js';
 import { DurableScheduler, claimStrategy, type RoutineRunAttempt } from './durable-scheduler.js';
-import type { ReconcileReason, RoutineDurablePersistence } from './types.js';
+import type { ReconcileReason, RoutineDurablePersistence, RoutineAgentPauseGate } from './types.js';
 import { nextRunAtForSchedule } from './schedule.js';
 import type {
   Routine,
@@ -121,12 +121,14 @@ export class RoutineService {
   private readonly persistence: RoutinePersistence;
   private readonly now: () => number;
   private readonly newId: () => string;
+  private readonly agentPauseGate: RoutineAgentPauseGate | undefined;
   constructor(
-    { persistence }: { readonly persistence: RoutinePersistence },
+    { persistence, agentPauseGate }: { readonly persistence: RoutinePersistence; readonly agentPauseGate?: RoutineAgentPauseGate },
     options: RoutineServiceOptions = {},
   ) {
     const opts = resolveServiceOptions(options);
     this.persistence = persistence;
+    this.agentPauseGate = agentPauseGate;
     this.now = opts.now;
     this.newId = opts.newId;
     this.timerPort = opts.timers;
@@ -238,6 +240,7 @@ export class RoutineService {
           this.rescheduleOne({ routineId: routine.id });
         })
         .catch((error) => {
+          if (error instanceof RoutinePausedError) { this.retryScheduledSlot(routine.id, fireAt); return; }
           console.error(
             `[@jini-ai/daemon] routine ${routine.id} scheduled run failed:`,
             describeErrorForLog({ err: scheduledRunFailureDetail(error) }),
@@ -445,6 +448,8 @@ export class RoutineService {
     options: { scheduledSlotAt?: number; catchUp?: boolean; current?: () => boolean }): Promise<RoutineRunHandlerStart> {
     const handler = this.runHandler;
     if (!handler) throw new Error('Routine run handler is not configured');
+    // Admission precedes even handle creation, which may itself perform external work.
+    if (routine.createdByKind === 'agent') await this.admitRoutine({ routine });
     const handlerStart = await handler({ routine, trigger, startedAt, runId,
       ...(this.durable ? { catchUp: options.catchUp ?? false, slotAt: options.scheduledSlotAt ?? null } : {}),
     });
@@ -464,6 +469,15 @@ export class RoutineService {
     const launched = this.startPreparedRun(attempt);
     if (this.durable) await launched;
     return handlerStart;
+  }
+
+  /** Missing/unavailable gates fail closed for agent provenance; no native diagnostic escapes. */
+  private async admitRoutine({ routine }: { routine: Routine }, _optional = {}): Promise<void> {
+    if (routine.createdByKind !== 'agent') return;
+    try {
+      if (await this.agentPauseGate?.agentWorkAllowed({}, {})) return;
+    } catch { /* A gate outage must not release held work. */ }
+    throw new RoutinePausedError({});
   }
 
   private async start_(

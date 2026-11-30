@@ -37,7 +37,9 @@ function describeMatch({ plugin }: { plugin: AgentPluginSearchCandidate }, _opti
 function enabledPluginCatalog({ ctx, candidates, drafted }: {
   ctx: UseContext; candidates: readonly AgentPluginSearchCandidate[]; drafted: readonly string[];
 }, _options = {}): string {
-  const rows = [...candidates].filter(plugin => !ctx.state.excluded.includes(plugin.pluginId) && !ctx.delivered.has(plugin.pluginId) && !drafted.includes(plugin.pluginId))
+  // Installed/enabled is not consent: saved Ask selections may omit ids without excluding them.
+  const admitted = ctx.mode === 'ask' ? candidates.filter(plugin => ctx.state.decision?.asked === true && ctx.state.decision.selected.includes(plugin.pluginId)) : candidates;
+  const rows = [...admitted].filter(plugin => !ctx.state.excluded.includes(plugin.pluginId) && !ctx.delivered.has(plugin.pluginId) && !drafted.includes(plugin.pluginId))
     .sort((a, b) => a.pluginId.localeCompare(b.pluginId));
   return rows.length ? 'Enabled agent plugins (load one before acting on its part):\n' + rows.map(plugin => catalogRow({ ctx, plugin })).join('\n') : '';
 }

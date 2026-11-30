@@ -470,3 +470,51 @@ it("logs a fixed diagnostic when the DDL adapter refuses without an error messag
     expect(error.mock.calls).toEqual([[{ message: "Cannot build portable plugin schema" }, { meta: { diagnostic: "Declaration refused" } }]]);
   } finally { await target.close(); }
 });
+
+it("forwards a redacting report sink for native schema warnings and errors", async () => {
+  const { host } = projectionFixture();
+  const connection = new Database(":memory:");
+  const target = host.deps.sqliteKernel({ source: connection });
+  const logs: unknown[] = [];
+  const logger = { error: (required: unknown, optional?: unknown) => { logs.push([required, optional]); } };
+  const declare: ShareProjectionHost["deps"]["declareDataModule"] = async (_required, optional = {}) => {
+    const diagnostic = new Error("SQLITE_ERROR private_column token=fixture-marker");
+    optional.report?.warn({ message: "Schema inspection warning" }, { meta: { diagnostic } });
+    optional.report?.error({ message: "Schema installation failed" }, { meta: { diagnostic } });
+    return { ok: false, error: { message: "The schema could not be installed" } };
+  };
+  const bound = { ...host, deps: { ...host.deps, declareDataModule: declare } };
+  try {
+    await expect(prepareSharePluginTables({ host: bound, target, present: new Set(["p_library__titles"]),
+      modules: [moduleDecl] }, { logger })).rejects.toMatchObject({
+      code: "UNSUPPORTED_SCHEMA",
+      message: "Cannot build portable plugin schema for 'library': the bundled portable-data declaration could not be installed.",
+    });
+    expect(logs).toHaveLength(3);
+    const logged = JSON.stringify(logs);
+    expect(logged).toContain("SQLITE_ERROR");
+    expect(logged).toContain("private_column");
+    expect(logged).toContain("[REDACTED:labeled_secret]");
+    expect(logged).not.toContain("fixture-marker");
+  } finally { await target.close(); if (connection.open) connection.close(); }
+});
+
+it("keeps real declaration diagnostics redacted and out of the share refusal", async () => {
+  const { host } = projectionFixture();
+  const connection = new Database(":memory:");
+  const target = host.deps.sqliteKernel({ source: connection });
+  const logs: unknown[] = [];
+  // The real declaration service catches this injected storage failure and reports it privately.
+  target.query = async () => { throw new Error("SQLITE_ERROR private_column token=fixture-marker"); };
+  try {
+    await expect(prepareSharePluginTables({ host, target, present: new Set(["p_library__titles"]),
+      modules: [moduleDecl] }, { logger: { error: (required, optional) => { logs.push({ required, optional }); } } }))
+      .rejects.toMatchObject({ code: "UNSUPPORTED_SCHEMA",
+        message: "Cannot build portable plugin schema for 'library': the bundled portable-data declaration could not be installed." });
+    const logged = JSON.stringify(logs);
+    expect(logged).toContain("SQLITE_ERROR");
+    expect(logged).toContain("private_column");
+    expect(logged).toContain("REDACTED");
+    expect(logged).not.toContain("fixture-marker");
+  } finally { await target.close(); connection.close(); }
+});

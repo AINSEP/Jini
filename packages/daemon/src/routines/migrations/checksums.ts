@@ -7,5 +7,6 @@
  * and production runs tsc output, which would hash differently. Never change a shipped pin.
  */
 export const JINI_ROUTINES_MIGRATION_CHECKSUMS: Readonly<Record<string, string>> = {
+  '0002_jini_routine_creator_kind': '7dbafc21118f20d2a8a551db49429e9e074a3410940095dd2972ee9f426b0e20',
   '0001_jini_routines_v1': '95c75807894a477dcb3eeac8192c5a5e17fe1acafec2bc0b839cd30e0a8377b2',
 };

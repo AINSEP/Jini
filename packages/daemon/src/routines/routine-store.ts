@@ -27,7 +27,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { pageFromArray, type ListPage } from '@jini-ai/core/list-page';
-import type { Routine, RoutineContextSelection, RoutineProjectTarget, RoutineRun, RoutineSchedule } from './types.js';
+import type { Routine, RoutineContextSelection, RoutineProjectTarget, RoutineRun, RoutineSchedule, RoutineCreatorKind } from './types.js';
 
 export interface RoutineCreateInput {
   readonly name: string;
@@ -64,7 +64,7 @@ export interface RoutineStore {
   /** Returns `null` when no routine with `id` exists — never throws for a missing id. */
   get(args: { readonly id: string }, optional?: Record<string, never>): Promise<Routine | null>;
   /** Assigns and returns the new routine's `id` — never supplied by the caller, matching `EventLog.append`'s cursor-assignment precedent. */
-  create(requiredArgs: RoutineCreateInput, optionalArgs?: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string }): Promise<Routine>;
+  create(requiredArgs: RoutineCreateInput, optionalArgs?: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind }): Promise<Routine>;
   /** Applies a partial patch and returns the updated routine, or `null` if `id` does not exist. */
   update(args: { readonly id: string; readonly patch: RoutineUpdateInput }, optional?: { expectedRevision?: number }): Promise<Routine | null>;
   /** Returns whether a routine with `id` existed (and was removed). */
@@ -160,7 +160,7 @@ function cloneRoutine(routine: Routine): Routine {
  */
 function buildRoutine(
   { input, id, createdAt }: { readonly input: RoutineCreateInput; readonly id: string; readonly createdAt: number },
-  { creatorId }: { readonly creatorId?: string } = {},
+  { creatorId, createdByKind = 'person' }: { readonly creatorId?: string; readonly createdByKind?: RoutineCreatorKind } = {},
 ): Routine {
   return {
     id,
@@ -172,6 +172,7 @@ function buildRoutine(
     agentId: input.agentId ?? null,
     ...(input.model !== undefined ? { model: input.model } : {}),
     ...(creatorId !== undefined ? { creatorId } : {}),
+    createdByKind,
     context: input.context ?? {},
     enabled: input.enabled ?? true,
     nextRunAt: null,
@@ -269,10 +270,11 @@ export function createInMemoryRoutineStore(_requiredArgs: Record<string, never>,
       return routine ? withLastRun(routine) : null;
     },
 
-    async create(requiredArgs: RoutineCreateInput, optionalArgs: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string } = {}): Promise<Routine> {
+    async create(requiredArgs: RoutineCreateInput, optionalArgs: Pick<RoutineCreateInput, "skillId" | "agentId" | "model" | "context" | "enabled"> & { creatorId?: string; createdByKind?: RoutineCreatorKind } = {}): Promise<Routine> {
       const createdAt = now();
-      const { creatorId, ...fields } = optionalArgs;
-      const routine = buildRoutine({ input: { ...requiredArgs, ...fields }, id: `routine-${newId()}`, createdAt }, creatorId === undefined ? {} : { creatorId });
+      const { creatorId, createdByKind = 'person', ...fields } = optionalArgs;
+      const provenance = { createdByKind, ...(creatorId === undefined ? {} : { creatorId }) };
+      const routine = buildRoutine({ input: { ...requiredArgs, ...fields }, id: `routine-${newId()}`, createdAt }, provenance);
       routines.set(routine.id, routine);
       return withLastRun(routine);
     },

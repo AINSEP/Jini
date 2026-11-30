@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSqliteRoutineStore, SQLITE_ROUTINES_SCHEMA } from '../routine-store.sqlite.js';
-import { pinnedChecksum, JINI_ROUTINES_LEDGER_TABLE } from '../migrations/index.js';
+import { createSqliteRoutineStore, SQLITE_ROUTINES_SCHEMA, SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from '../routine-store.sqlite.js';
+import { pinnedChecksum, JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from '../migrations/index.js';
 import type { RoutineRun } from '../types.js';
 import { ToolInputError } from '@jini-ai/core';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
@@ -14,9 +14,14 @@ const handles: Database.Database[] = [];
 const dirs: string[] = [];
 function fixture(scope = 'a', file = ':memory:') {
   const db = new Database(file); handles.push(db); db.pragma('foreign_keys = ON');
-  if (!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='jini_routines'").get()) db.exec(SQLITE_ROUTINES_SCHEMA);
+  if (!db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='jini_routines'").get()) {
+    db.exec(SQLITE_ROUTINES_SCHEMA);
+    db.exec(SQLITE_ROUTINE_CREATOR_KIND_SCHEMA);
+  }
   db.exec(`CREATE TABLE IF NOT EXISTS ${JINI_ROUTINES_LEDGER_TABLE} (id TEXT PRIMARY KEY, checksum TEXT NOT NULL, applied_at TEXT NOT NULL)`);
-  db.prepare(`INSERT OR IGNORE INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0001_jini_routines_v1', pinnedChecksum({ id: '0001_jini_routines_v1' }, {}));
+  for (const step of JINI_ROUTINES_MIGRATIONS) {
+    db.prepare(`INSERT OR IGNORE INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run(step.id, step.checksum);
+  }
   let id = 0;
   const adapter = createSqliteRoutineStore({ db, scope }, { now: () => clock, newId: () => `${scope}-${++id}`, holderId: scope });
   adapter.persistence.acquireLease({ holderId: scope, now: clock, ttlMs: 90_000 }, {});
@@ -109,6 +114,7 @@ describe('durable routine storage', () => {
     f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0001_jini_routines_v1', 'wrong');
     expect(() => createSqliteRoutineStore({ db: f.db, scope: 'a' })).toThrow();
     f.db.prepare(`UPDATE ${JINI_ROUTINES_LEDGER_TABLE} SET checksum=?`).run(pinnedChecksum({ id: '0001_jini_routines_v1' }));
+    f.db.prepare(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES (?, ?, 'now')`).run('0002_jini_routine_creator_kind', pinnedChecksum({ id: '0002_jini_routine_creator_kind' }));
     f.db.exec(`INSERT INTO ${JINI_ROUTINES_LEDGER_TABLE} VALUES ('9999_future', 'future', 'now')`);
     expect(() => createSqliteRoutineStore({ db: f.db, scope: 'a' })).toThrow();
   });
@@ -149,7 +155,7 @@ describe('routine sidecar migration through the real ADR-066 runner', () => {
     const db = new Database(':memory:'); handles.push(db); db.pragma('foreign_keys = ON');
     const kernel = sqliteKernel<unknown>({ source: db });
     const first = await migrateJiniRoutines({ kernel, runMigrations }, {});
-    expect(first.applied).toEqual(['0001_jini_routines_v1']);
+    expect(first.applied).toEqual(['0001_jini_routines_v1', '0002_jini_routine_creator_kind']);
     expect((await migrateJiniRoutines({ kernel, runMigrations }, {})).applied).toEqual([]);
     const { store } = createSqliteRoutineStore({ db, scope: 'a' }, { now: () => clock, holderId: 'a' });
     expect((await store.create(draft, { creatorId: 'owner' })).revision).toBe(1);
@@ -180,6 +186,7 @@ it('rejects stale edits and deletes without rewriting the current revision', asy
 
 it('rejects a sole migration stamp with the right checksum under the wrong id', () => {
   const { db } = fixture();
+  db.prepare(`DELETE FROM ${JINI_ROUTINES_LEDGER_TABLE} WHERE id=?`).run('0002_jini_routine_creator_kind');
   db.prepare(`UPDATE ${JINI_ROUTINES_LEDGER_TABLE} SET id=?`).run('0001_wrong_routine_migration');
   expect(() => createSqliteRoutineStore({ db, scope: 'a' })).toThrow('Routine migration history mismatch');
 });
@@ -267,4 +274,36 @@ it('requires the active approval reference before changing a waiting run and exp
   expect(persistence.getLatestRun({ routineId: id })).toMatchObject({
     status: 'succeeded', completedAt: clock + 200, approvalState: 'expired', approvalRef: 'visible-card', approvalSince: clock,
   });
+});
+
+it('persists creator kind across reopen and refuses to change it through an edit', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'routine-kind-')); dirs.push(dir);
+  const file = join(dir, 'r.db');
+  const first = fixture('a', file);
+  const agent = await first.store.create(draft, { creatorId: 'agent-1', createdByKind: 'agent' });
+  const person = await first.store.create(draft, { creatorId: 'person-1', createdByKind: 'person' });
+  first.db.close();
+  const reopened = fixture('a', file);
+  const patch = { name: 'Renamed', createdByKind: 'person' as const };
+  await reopened.store.update({ id: agent.id, patch });
+  expect((await reopened.store.get({ id: agent.id }))?.createdByKind).toBe('agent');
+  expect((await reopened.store.get({ id: person.id }))?.createdByKind).toBe('person');
+  expect(reopened.persistence.list().find(row => row.id === agent.id)?.createdByKind).toBe('agent');
+});
+
+it('upgrades a pinned v1 database without rewriting its routines or history', async () => {
+  const { runMigrations } = await import('@jini-ai/db/migrate');
+  const { sqliteKernel } = await import('@jini-ai/db/kernel/sqlite');
+  const { JINI_ROUTINES_MIGRATIONS, migrateJiniRoutines } = await import('../migrations/index.js');
+  const db = new Database(':memory:'); handles.push(db);
+  const kernel = sqliteKernel<unknown>({ source: db });
+  await runMigrations(kernel, JINI_ROUTINES_MIGRATIONS.slice(0, 1), { ledgerTable: JINI_ROUTINES_LEDGER_TABLE, historyCheck: 'ordered-prefix' });
+  db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,context,creator_id,enabled,revision,created_at,updated_at)
+    VALUES ('a','legacy','Brief','Brief',?,?,'{}','owner',1,1,1,1)`).run(JSON.stringify(draft.schedule), JSON.stringify(draft.target));
+  const before = db.prepare('SELECT * FROM jini_routines').get();
+  expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual(['0002_jini_routine_creator_kind']);
+  expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...(before as Record<string, unknown>), created_by_kind: 'person' });
+  const { store } = createSqliteRoutineStore({ db, scope: 'a' });
+  expect((await store.get({ id: 'legacy' }))?.createdByKind).toBe('person');
+  expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual([]);
 });

@@ -10,6 +10,13 @@ export type RoutineRunStatus = 'queued' | 'running' | 'succeeded' | 'failed' | '
 
 export type RoutineRunTrigger = 'manual' | 'scheduled';
 
+export type RoutineCreatorKind = 'agent' | 'person';
+
+/** Host owns the durable assistant hold and human approval; the scheduler only asks admission. */
+export interface RoutineAgentPauseGate {
+  agentWorkAllowed(required: Record<string, never>, optional?: Record<string, never>): Promise<boolean>;
+}
+
 export type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export type RoutineSchedule =
@@ -44,6 +51,8 @@ export interface Routine {
   updatedAt: number;
   revision?: number;
   creatorId?: string;
+  /** Immutable provenance. Omitted legacy records retain their historical person-owned behavior. */
+  createdByKind?: RoutineCreatorKind;
   model?: string | null;
 }
 
@@ -145,6 +154,7 @@ export type ClaimResult =
 export interface DurableRoutine extends Routine {
   revision: number;
   creatorId: string;
+  createdByKind: RoutineCreatorKind;
   model: string | null;
 }
 
