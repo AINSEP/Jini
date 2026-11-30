@@ -10,6 +10,7 @@ import { InMemoryBlobStore } from "../blob-store.memory.js";
 import { MEDIA_HTML_ATTRIBUTE_ALLOWED_NAMES } from "../html-attributes.js";
 import type { MediaRecord } from "../types.js";
 import { uploadMedia } from "../media-service.js";
+import { ToolInputError } from "@jini-ai/core";
 
 /**
  * Covers `media_upload_asset`'s {@link MediaToolDeps.recordUploadContentType} hook — the fix for the
@@ -474,4 +475,79 @@ test("media_upload_asset stores a string description and ignores a non-string on
   const numericRow = await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: numeric.media.id });
   assert.ok(numericRow);
   assert.equal(Object.hasOwn(numericRow, "description"), false, "a non-string description is treated as omitted: no key is stored");
+});
+
+test.each([
+  { state: "absent", description: undefined, expected: {} },
+  { state: "cleared", description: "", expected: { description: "" } },
+  { state: "written", description: "A rose garden.", expected: { description: "A rose garden." } },
+])("upload, list and update preserve the $state description state in JSON", async ({ description, expected }) => {
+  const { deps } = fakeDeps();
+  const uploaded = await tool(deps, "media_upload_asset").handler(executionContext({ filename: "garden.png", contentType: "image/png",
+    dataBase64: PNG_BYTES.toString("base64"), ...(description === undefined ? {} : { description }) })) as { media: Record<string, unknown> };
+  const listed = await tool(deps, "media_list_assets").handler(executionContext({})) as { media: Array<Record<string, unknown>> };
+  const updated = await tool(deps, "media_update_metadata").handler(executionContext({ mediaId: uploaded.media.id, caption: "Editorial caption" })) as { media: Record<string, unknown> };
+  for (const view of [uploaded.media, listed.media[0]!, updated.media]) {
+    assert.deepEqual(Object.hasOwn(view, "description") ? { description: view.description } : {}, expected);
+    assert.equal(view.createdBy, PRINCIPAL_ID);
+    assert.deepEqual(view.source, { kind: "upload" }, "upload provenance stays separate from the actor and description");
+    assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+  }
+});
+
+test("metadata tools use the observed version and expose a safe conflict after a human edit", async () => {
+  const { deps, mediaRepo } = fakeDeps();
+  const mediaId = await seedAsset(deps);
+  const listed = await tool(deps, "media_list_assets").handler(executionContext({})) as { media: Array<{ version: number }> };
+  const expectedVersion = listed.media[0]!.version;
+  await tool(deps, "media_update_metadata").handler(executionContext({ mediaId, description: "Human text" }));
+  const before = structuredClone(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }));
+  await assert.rejects(tool(deps, "media_update_metadata").handler(executionContext({ mediaId, expectedVersion, description: "Assistant text" })),
+    error => error instanceof ToolInputError && /changed.*read.*inspect.*Nothing.*saved/i.test(error.message));
+  assert.deepEqual(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }), before);
+});
+
+test.each([null, "1", false, {}, 0, 1.5, Number.MAX_SAFE_INTEGER + 1])("metadata tools reject invalid expectedVersion %j instead of dropping the guard", async expectedVersion => {
+  const { deps, mediaRepo } = fakeDeps();
+  const mediaId = await seedAsset(deps);
+  const before = structuredClone(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }));
+  await assert.rejects(tool(deps, "media_update_metadata").handler(executionContext({ mediaId, expectedVersion, description: "Unreviewed" })),
+    error => error instanceof ToolInputError && /expectedVersion must be a positive safe integer/.test(error.message));
+  assert.deepEqual(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }), before);
+});
+
+test("a read-only principal cannot use an observed version to update descriptions", async () => {
+  const { deps, mediaRepo } = fakeDeps();
+  const mediaId = await seedAsset(deps);
+  const before = structuredClone(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }));
+  const readOnly: MediaToolDeps = { ...deps, authorize: async () => ({ allowed: false, reason: "read-only" }) };
+  await assert.rejects(tool(readOnly, "media_update_metadata").handler(executionContext({ mediaId, expectedVersion: 1, description: "Unreviewed" })), /not authorized/);
+  assert.deepEqual(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }), before);
+});
+
+test("a matching version reaches the tool writer and returns its next version", async () => {
+  const { deps, mediaRepo } = fakeDeps();
+  const mediaId = await seedAsset(deps);
+  const result = await tool(deps, "media_update_metadata").handler(executionContext({ mediaId, expectedVersion: 1, description: "  A rose garden.  " })) as {
+    media: { version: number; description: string; createdBy: string; source: unknown };
+  };
+  assert.deepEqual({ version: result.media.version, description: result.media.description, createdBy: result.media.createdBy, source: result.media.source },
+    { version: 2, description: "A rose garden.", createdBy: PRINCIPAL_ID, source: { kind: "upload" } });
+  assert.equal((await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: mediaId }))?.version, 2);
+});
+
+test("legacy missing descriptions and provenance stay absent after listing and updating", async () => {
+  const { deps, mediaRepo } = fakeDeps();
+  const id = await seedAsset(deps);
+  const seeded = await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id });
+  assert.ok(seeded);
+  const legacy = new InMemoryMediaRepo({}, { initialRows: [{ ...seeded, source: { sha256: seeded.source.sha256 }, description: undefined }] });
+  const legacyDeps = { ...deps, mediaRepo: legacy };
+  const listed = await tool(legacyDeps, "media_list_assets").handler(executionContext({})) as { media: Array<Record<string, unknown>> };
+  const updated = await tool(legacyDeps, "media_update_metadata").handler(executionContext({ mediaId: id, expectedVersion: 1, caption: "Caption only" })) as { media: Record<string, unknown> };
+  for (const view of [listed.media[0]!, updated.media]) {
+    assert.equal(Object.hasOwn(view, "description"), false);
+    assert.equal(Object.hasOwn(view, "source"), false);
+    assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
+  }
 });

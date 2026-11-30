@@ -35,13 +35,14 @@ import type { Clock } from "@jini-ai/core/primitives";
  * See docs/decisions/DR-004-journaled-blob-gc.md.
  */
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, ToolInputError, withSchemaOnRejection, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
 import { mediaAgentToolCatalog } from "./agent-tools.js";
 import { buildConvertVideoRegistrations, type VideoConversionToolOptions } from "./convert-video-tool.js";
 import { MediaValidationError, rollbackUploadedMedia, trashMedia, updateMediaMetadata, uploadMedia, type UploadMediaInput } from "./media-service.js";
 import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort } from "./ports.js";
-import { MediaNotFoundError, type MediaRecord } from "./types.js";
+import { MediaNotFoundError, MediaVersionConflictError, type MediaRecord } from "./types.js";
+import { parseOptionalMediaVersion } from "./metadata-fields.js";
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: mediaAgentToolCatalog });
 
@@ -157,8 +158,8 @@ interface MediaToolView {
   title: string;
   alt: string;
   caption: string;
-  /** Plain-language description written for search; empty when never described. */
-  description: string;
+  /** Absent means never described; an empty string is an explicit clear. */
+  description?: string | undefined;
   credit: string;
   sha256: string;
   status: MediaRecord["status"];
@@ -184,7 +185,7 @@ function toMediaToolView(record: MediaRecord): MediaToolView {
     title: record.title,
     alt: record.alt,
     caption: record.caption,
-    description: record.description ?? "",
+    ...(record.description === undefined ? {} : { description: record.description }),
     credit: record.credit,
     sha256: record.source.sha256,
     status: record.status,
@@ -337,6 +338,17 @@ function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandl
   };
 }
 
+/** Only the known observed-version refusal is caller-safe; other repository failures keep their
+ * existing error path rather than exposing potentially private storage diagnostics. */
+async function updateMetadataForTool(required: Parameters<typeof updateMediaMetadata>[0], _optional = {}) {
+  try {
+    return await updateMediaMetadata(required);
+  } catch (error) {
+    if (error instanceof MediaVersionConflictError) throw new ToolInputError({ message: error.message });
+    throw error;
+  }
+}
+
 function mediaUpdateHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
   return {
     media_update_metadata: async (ctx) => {
@@ -345,11 +357,12 @@ function mediaUpdateHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandl
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.update" }, { entityType: "media", entityId: mediaId });
       return withSchemaOnRejection({ toolId: "media_update_metadata", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
         ctx.signal.throwIfAborted();
-        const { media } = await updateMediaMetadata({
+        const { media } = await updateMetadataForTool({
           deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
           input: {
             workspaceId: routeDeps.workspaceId,
             id: mediaId,
+            expectedVersion: parseOptionalMediaVersion({ raw: input.expectedVersion }),
             title: typeof input.title === "string" ? input.title : undefined,
             alt: typeof input.alt === "string" ? input.alt : undefined,
             caption: typeof input.caption === "string" ? input.caption : undefined,

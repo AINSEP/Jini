@@ -271,6 +271,42 @@ it("a successful replace resolves the persisted record's URL and reports its new
   expect(deps.storage.resolvePublicUrls).toHaveBeenCalledWith({ assets: [saved] }, {});
 });
 
+it.each([
+  { state: "absent", description: undefined, expected: {} },
+  { state: "cleared", description: "", expected: { description: "" } },
+  { state: "written", description: "A rose garden.", expected: { description: "A rose garden." } },
+])("file replacement returns the saved $state description and production provenance", async ({ description, expected }) => {
+  const { deps, ctx, handler } = fixture();
+  const provenance = { kind: "generated" as const, model: "stored-model", provider: "stored-provider" };
+  const saved: MediaRecord = { ...media, description, version: 2, createdBy: "original-creator", credit: "Editorial credit",
+    source: { sha256: "new-hash", provenance } };
+  deps.replacement.replace.mockResolvedValue(saved);
+  const result = await handler("media_replace_file")(ctx({ mediaId: "asset", url: "https://submitted.example/picture" }));
+  expect(result).toStrictEqual({ media: { id: "asset", slug: "picture", title: "Picture", version: 2,
+    sha256: "new-hash", publicUrl: "https://public.example/picture", source: provenance, ...expected } });
+  expect(JSON.parse(JSON.stringify(result))).toStrictEqual(result);
+  expect(saved.createdBy).toBe("original-creator");
+  expect(saved.credit).toBe("Editorial credit");
+});
+
+it("replacement preview retains an explicit description clear and omits unknown provenance", async () => {
+  const { deps, ctx } = fixture();
+  deps.replacement.replace.mockResolvedValue({ ...media, description: "", version: 2 });
+  const imageCodec: ImageCodecPort = {
+    inspect: async () => { throw new Error("preview must only encode"); },
+    encode: async () => ({ bytes: Uint8Array.from([7, 8, 9]), width: 64, height: 32 }),
+    encodeTiles: async () => { throw new Error("preview must not tile"); },
+  };
+  const registration = buildMediaImportRegistrations({ deps: { ...deps, imageCodec }, catalog })
+    .find(({ descriptor }) => descriptor.id === "media_replace_file")!;
+  const result = await registration.handler(ctx({ mediaId: "asset", url: "https://submitted.example/picture" })) as {
+    content: [{ type: string; text: string }, { type: string; mimeType: string; data: string }];
+  };
+  expect(JSON.parse(result.content[0].text)).toStrictEqual({ media: { id: "asset", slug: "picture", title: "Picture", version: 2,
+    sha256: "hash", publicUrl: "https://public.example/picture", description: "" } });
+  expect(result.content[1]).toEqual({ type: "image", mimeType: "image/webp", data: "BwgJ", title: "Picture", href: "https://public.example/picture" });
+});
+
 it("a missing or trashed replacement target is refused before any source is read", async () => {
   for (const found of [null, { ...media, status: "trash" as const }]) {
     const { deps, ctx, handler } = fixture();

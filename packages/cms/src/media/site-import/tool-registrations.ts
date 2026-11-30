@@ -213,7 +213,10 @@ function createMediaReplaceFileHandler(routeDeps: MediaImportToolDeps, CATALOG_B
       const saved = await routeDeps.replacement.replace({ media, bytes: source.bytes, contentType: source.contentType, provenance: source.provenance, principalId: ctx.principal.id }, { signal: ctx.signal });
       if (!saved) throw new MediaImportValidationError({ message: "Media changed while replacing its file. Read the current item and retry; nothing was replaced." });
       const urls = await routeDeps.storage.resolvePublicUrls({ assets: [saved] }, {});
-      const result = { media: { id: saved.id, slug: saved.slug, title: saved.title, version: saved.version, sha256: saved.source.sha256, publicUrl: urls.get(saved.id) ?? null } };
+      const result = { media: { id: saved.id, slug: saved.slug, title: saved.title, version: saved.version, sha256: saved.source.sha256, publicUrl: urls.get(saved.id) ?? null,
+        ...(saved.description === undefined ? {} : { description: saved.description }),
+        ...(saved.source.provenance === undefined ? {} : { source: saved.source.provenance }),
+      } };
       return withChatPreview({ routeDeps, bytes: source.bytes, contentType: source.contentType, result });
     },
   });
