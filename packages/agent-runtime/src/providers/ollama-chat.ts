@@ -379,19 +379,27 @@ interface OllamaLineInput {
   readonly emitEnd: (reason: OllamaTurnEndReason) => void;
 }
 
+/** Keep failed requests out of tool dispatch while preserving already-emitted text and results. */
+function failOllamaStream(
+  { state, message, onEvent, emitEnd }: Omit<OllamaLineInput, 'line'> & { message: string },
+  { apiKey }: { apiKey?: string } = {},
+): void {
+  state.finishReason = 'error';
+  onEvent({ type: 'error', message: redactSecrets({ input: message }, { exactSecrets: apiKey ? [apiKey] : [] }) });
+  emitEnd('error');
+}
+
 /**
  * Ollama reports mid-stream failures as native NDJSON error objects even after HTTP 200:
  * https://github.com/ollama/ollama/blob/main/docs/api/errors.mdx
  * Fail before reading content or tools so a failed request cannot dispatch pending calls.
  */
 function stopOnOllamaStreamError(
-  { state, line, onEvent, emitEnd }: OllamaLineInput, { apiKey }: { apiKey?: string } = {},
+  { state, line, onEvent, emitEnd }: OllamaLineInput, optionalArgs: { apiKey?: string } = {},
 ): boolean {
   if (typeof line.error !== 'string') return false;
   const message = line.error.trim() || 'Ollama reported an error while streaming the response without error details';
-  state.finishReason = 'error';
-  onEvent({ type: 'error', message: redactSecrets({ input: message }, { exactSecrets: apiKey ? [apiKey] : [] }) });
-  emitEnd('error');
+  failOllamaStream({ state, message, onEvent, emitEnd }, optionalArgs);
   return true;
 }
 
@@ -545,11 +553,59 @@ async function* decodeNdjsonStream(body: AsyncIterable<Uint8Array | string>): As
   if (parsed !== undefined) yield parsed; // else: final partial line was never completed — nothing usable to yield
 }
 
+type OllamaStreamRead =
+  | { readonly type: 'line'; readonly line: unknown }
+  | { readonly type: 'eof' }
+  | { readonly type: 'error'; readonly error: unknown };
+
+/** Catch only upstream reads: host event callback exceptions must still reach the caller. */
+async function readOllamaLine({ iterator }: { iterator: AsyncGenerator<unknown> }): Promise<OllamaStreamRead> {
+  try {
+    const next = await iterator.next();
+    return next.done ? { type: 'eof' } : { type: 'line', line: next.value };
+  } catch (error) {
+    return { type: 'error', error };
+  }
+}
+
+/** Pending tool calls are provisional until native done; EOF alone never authorizes actions. */
+async function consumeOllamaStream(
+  { body, state, options, emitEnd }: {
+    body: AsyncIterable<Uint8Array | string>; state: OllamaStreamState; options: OllamaTurnOptions;
+    emitEnd: (reason: OllamaTurnEndReason) => void;
+  },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  const iterator = decodeNdjsonStream(body);
+  const { onEvent } = options;
+  try {
+    while (true) {
+      const read = await readOllamaLine({ iterator });
+      if (read.type !== 'line') {
+        const detail = read.type === 'error'
+          ? (read.error instanceof Error ? read.error.message : String(read.error)) : '';
+        const message = read.type === 'eof' ? 'Ollama response stream ended before done: true'
+          : `Ollama response stream failed: ${detail.trim() || 'upstream supplied no error details'}`;
+        failOllamaStream({ state, message, onEvent, emitEnd }, { apiKey: options.apiKey });
+        return;
+      }
+      const result = isRecord(read.line)
+        ? processOllamaLine({ state, line: read.line, onEvent, emitEnd }, { apiKey: options.apiKey }) : null;
+      if (result === 'break' || result === 'done') return;
+    }
+  } finally {
+    // Close on native done, in-band failure, contamination, or a host callback exception.
+    await iterator.return(undefined);
+  }
+}
+
 /** Runs exactly one Ollama `/api/chat` NDJSON streaming request and reduces it into a single outcome. Mirrors `anthropic-messages.ts#runSingleAnthropicRequest`'s `emitEnd` contract — see that function's doc. */
 async function runSingleOllamaRequest(
-  options: OllamaTurnOptions,
-  messages: readonly OllamaMessageParam[],
-  emitEnd: (reason: OllamaTurnEndReason) => void,
+  { options, messages, emitEnd }: {
+    options: OllamaTurnOptions; messages: readonly OllamaMessageParam[];
+    emitEnd: (reason: OllamaTurnEndReason) => void;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<SingleRequestOutcome> {
   const { onEvent } = options;
 
@@ -567,10 +623,7 @@ async function runSingleOllamaRequest(
     finishReason: null,
   };
 
-  for await (const line of decodeNdjsonStream(body)) {
-    const result = isRecord(line) ? processOllamaLine({ state: state, line: line, onEvent: onEvent, emitEnd: emitEnd }, { apiKey: options.apiKey }) : null;
-    if (result === 'break' || result === 'done') break;
-  }
+  await consumeOllamaStream({ body, state, options, emitEnd });
 
   if (state.finishReason === 'tool_calls') {
     emitPendingOllamaToolUseEvents(state.toolCalls, onEvent);
@@ -643,7 +696,7 @@ export async function runOllamaToolTurn(requiredArgs: Pick<OllamaTurnOptions, "a
   let lastFinishReason: string | null = null;
 
   while (true) {
-    const outcome = await runSingleOllamaRequest(options, messages, emitEnd);
+    const outcome = await runSingleOllamaRequest({ options, messages, emitEnd });
     lastFinishReason = outcome.finishReason;
 
     const verdict = toolLoopVerdict({ ended: endGuard.hasEnded(), hasExecutor: Boolean(executeTool), exitReason: () => ollamaLoopExitReason({ outcome: outcome, toolTurns: toolTurns, maxToolTurns: maxToolTurns }) });

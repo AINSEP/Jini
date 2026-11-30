@@ -299,11 +299,11 @@ describe('runOllamaToolTurn', () => {
     expect(result).toEqual({ finishReason: 'stop', toolTurns: 0 });
   });
 
-  it('completes the read loop normally when the unterminated final line is content rather than the done marker', async () => {
+  it('retains unterminated final content but reports missing native completion', async () => {
     // Distinct from the case above: there `done: true` breaks the read loop the moment the trailing
     // line is consumed, so the decoder never runs to completion. Here the stream just stops (a
     // dropped connection), the loop asks for another line, and the decoder must finish cleanly
-    // instead of hanging or throwing.
+    // instead of hanging or throwing. The turn reports the missing completion as an error.
     const body: AsyncIterable<string> = {
       async *[Symbol.asyncIterator]() {
         yield `${textLine('first ')}\n`;
@@ -313,17 +313,20 @@ describe('runOllamaToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue(okResponse(body)));
     const events: OllamaTurnEvent[] = [];
     const result = await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events.filter((e) => e.type === 'text_delta')).toEqual([
+    expect(events).toEqual([
+      { type: 'status', label: 'requesting' },
       { type: 'text_delta', delta: 'first ' },
       { type: 'text_delta', delta: 'and the tail' },
+      { type: 'error', message: 'Ollama response stream ended before done: true' },
+      { type: 'end', reason: 'error' },
     ]);
-    expect(result.finishReason).toBeNull();
+    expect(result).toEqual({ finishReason: 'error', toolTurns: 0 });
   });
 
   it('drops a truncated final line that is not valid JSON rather than throwing at end of stream', async () => {
     // A connection cut mid-line leaves an unparseable remainder, and there is no `done: true` line
     // to have broken out of the read loop first — so the decoder itself has to survive it. The turn
-    // ends on whatever text already arrived instead of rejecting.
+    // keeps whatever text already arrived and reports incomplete streaming instead of rejecting.
     const body: AsyncIterable<string> = {
       async *[Symbol.asyncIterator]() {
         yield `${textLine('partial answer')}\n`;
@@ -333,18 +336,28 @@ describe('runOllamaToolTurn', () => {
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue(okResponse(body)));
     const events: OllamaTurnEvent[] = [];
     const result = await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events).toContainEqual({ type: 'text_delta', delta: 'partial answer' });
-    expect(result.finishReason).toBeNull();
+    expect(events).toEqual([
+      { type: 'status', label: 'requesting' },
+      { type: 'text_delta', delta: 'partial answer' },
+      { type: 'error', message: 'Ollama response stream ended before done: true' },
+      { type: 'end', reason: 'error' },
+    ]);
+    expect(result).toEqual({ finishReason: 'error', toolTurns: 0 });
   });
 
-  it('ends cleanly when the connection closes right after a newline-terminated content line with no done marker', async () => {
+  it('reports incomplete streaming after a newline-terminated content line with no done marker', async () => {
     // Nothing is left buffered at end of stream, so the decoder has no trailing line to parse.
     const body = ndjsonBody(textLine('complete line'));
     vi.mocked(pinnedFetch).mockImplementation(vi.fn().mockResolvedValue(okResponse(body)));
     const events: OllamaTurnEvent[] = [];
     const result = await runOllamaToolTurn({ apiKey, model: 'llama3', messages: baseMessages, onEvent: (e) => events.push(e) });
-    expect(events.filter((e) => e.type === 'text_delta')).toEqual([{ type: 'text_delta', delta: 'complete line' }]);
-    expect(result.finishReason).toBeNull();
+    expect(events).toEqual([
+      { type: 'status', label: 'requesting' },
+      { type: 'text_delta', delta: 'complete line' },
+      { type: 'error', message: 'Ollama response stream ended before done: true' },
+      { type: 'end', reason: 'error' },
+    ]);
+    expect(result).toEqual({ finishReason: 'error', toolTurns: 0 });
   });
 
   it('ignores a line whose message field is not an object', async () => {

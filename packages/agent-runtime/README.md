@@ -65,6 +65,17 @@ turns remain available. The [stream-error tests](src/providers/__tests__/ollama-
 pin this behavior separately from SSE providers; a broader shared loop remains
 deferred until provider and ACP behavior is pinned.
 
+Ollama also requires a native `done: true` frame before releasing pending tool
+calls. EOF without that frame and exceptions while reading the response body
+produce one error/end pair with `finishReason: 'error'`; read error details are
+redacted. This includes a transport that throws while aborting a read. Prior
+text and completed tool results survive, and failed requests do not retry
+actions. Terminal frames still work without a trailing newline. Host event
+callback exceptions propagate to the caller, with the response iterator closed.
+The [interruption tests](src/providers/__tests__/ollama-stream-interruptions.test.ts)
+pin these boundaries. Cancellation between tool calls and executor rejections
+remain separate follow-up work.
+
 Provider network predicates now live in `@jini-ai/platform/net`; secret redaction lives in `@jini-ai/core` and takes `{ input }` with `{ exactSecrets }`. Runtime no longer re-exports those utilities. Core's conservative policy retains model/request identifiers and returns categorized redaction markers. Model catalog hosts pass core `Clock` (`nowMs()`); ACP transport values use `UnknownRecord` to avoid claiming validated JSON.
 
 PKCE providers pass `{ verifierBytes: 64 }` to the main OAuth API. Fixed-issuer token operations use its URL guard, bounded parser, timeout, redirect refusal and typed errors; the runtime maps normalized tokens into its existing persisted provider DTO. Pending callbacks use the main storage factory with an explicit exclusive expiry option and an unref scheduler. The cache is bounded to the main 256-entry default. The conversion report remains in the repository for relocation and is excluded from package files.
