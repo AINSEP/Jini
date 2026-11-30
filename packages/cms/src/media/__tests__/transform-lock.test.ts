@@ -14,7 +14,7 @@ test("a cold media lock starts work before an already queued microtask checkpoin
   const lock = createKeyedLock({});
   const order: string[] = [];
   const call = lock({ key: "asset", criticalSection: async () => { order.push("work"); } });
-  assert.deepEqual(order, []);
+  assert.deepEqual<string[]>(order, []);
   // The resolved priorTail schedules work directly; sidecar inserts afterSettled first.
   queueMicrotask(() => { order.push("checkpoint"); });
   await call;

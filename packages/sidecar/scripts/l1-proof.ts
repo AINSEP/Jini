@@ -77,7 +77,7 @@ function verifyReplacement(factories: Factories) {
   entries.set("site", replacement.entry);
   child.emit("exit", 1, null);
   assert.equal(entries.get("site"), replacement.entry, "L1: a previous child must not evict its replacement");
-  assert.deepEqual(reports, [], "L1: a replaced child's late exit must not trigger crash cleanup");
+  assert.deepEqual<Report[]>(reports, [], "L1: a replaced child's late exit must not trigger crash cleanup");
   replacement.child.emit("exit", 2, null);
   assert.equal(entries.has("site"), false, "L1: a replacement's own exit must remove its entry");
   assert.deepEqual(reports, [{ key: "site", entry: replacement.entry, exit: { code: 2, signal: null } }], "L1: replacement cleanup must report its own exit");

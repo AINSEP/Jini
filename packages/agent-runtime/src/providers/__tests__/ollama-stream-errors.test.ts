@@ -18,11 +18,11 @@ function createTransport({ responses }: { responses: readonly (readonly Chunk[])
     const chunks = responses[state.requests.length] ?? [];
     state.requests.push(init.body);
     return { ok: true, status: 200, text: async () => '', body: {
-      async *[Symbol.asyncIterator]() {
+      async *[Symbol.asyncIterator](): AsyncGenerator<Uint8Array> {
         try {
           for (const chunk of chunks) {
             state.chunksRead += 1;
-            yield chunk;
+            yield typeof chunk === 'string' ? new TextEncoder().encode(chunk) : chunk;
           }
         } finally { state.streamsClosed += 1; }
       },

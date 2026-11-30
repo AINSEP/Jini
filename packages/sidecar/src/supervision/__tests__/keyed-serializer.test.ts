@@ -114,7 +114,7 @@ test("a cold serializer starts work after an already queued microtask checkpoint
   const { run } = createKeyedSerializer({});
   const order: string[] = [];
   const call = run({ key: "site-a", fn: () => { order.push("work"); } });
-  assert.deepEqual(order, []);
+  assert.deepEqual<string[]>(order, []);
   // afterSettled adds a reaction before fn; media's keyed lock starts before this checkpoint.
   queueMicrotask(() => { order.push("checkpoint"); });
   await call;
