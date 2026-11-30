@@ -55,7 +55,8 @@ export type ValidateManifestOptional = Record<string, never>;
 export interface ValidateManifestResult {
   readonly warnings?: readonly string[];
   /** Every applicable error, collected — NOT first-failure (BR-02). Empty when the manifest is
-   * statically valid (integrity/`sdkRange` are separate, load-pipeline-time checks, BR-01). */
+   * statically valid (file integrity and runtime SDK compatibility are separate load-pipeline-time
+   * checks, BR-01; declaration shapes are checked here). */
   readonly errors: readonly PluginValidationError[];
 }
 
@@ -202,6 +203,19 @@ function validateIdentityFields(raw: Readonly<Record<string, unknown>>): PluginV
     errors.push(malformed(`version '${String(raw.version)}' must be a semver version (e.g. 1.0.0)`));
   }
   return [...errors, ...validateIntegrity({ integrity: raw.integrity })];
+}
+
+/** Validate the declaration in discovery and installation alike. Compatibility with the host's
+ * running SDK remains the loader's check, after file integrity and before executable import. */
+function validateSdkRange(
+  { sdkRange }: { sdkRange: unknown },
+  _optional: Record<string, never> = {},
+): PluginValidationError[] {
+  if (sdkRange === undefined) return []; // Required-key validation already reports the missing field.
+  // semver treats blank text and empty || alternatives as '*'; require explicit alternatives so
+  // an unfinished declaration cannot silently admit every SDK version after an upgrade.
+  if (typeof sdkRange === 'string' && sdkRange.split('||').every(part => part.trim() !== '') && semver.validRange(sdkRange) !== null) return [];
+  return [malformed("'sdkRange' must be a non-empty semver range with no empty || alternatives (e.g. ^0.1.0)")];
 }
 
 function validateIntegrity(
@@ -480,6 +494,7 @@ export function validateManifest<H extends HookPoints>(
     ...validatePluginIdentity({ manifest: raw, namespace: required.identityNamespace, legacyNamespace: required.legacyIdentityNamespace }).errors.map(message => ({ code: "PLUGIN_IDENTITY_INVALID", file: null, message })),
     ...idErrors,
     ...validateIdentityFields(raw),
+    ...validateSdkRange({ sdkRange: raw.sdkRange }),
     ...validateEngine(raw),
     ...validateTier(raw),
     ...validateCapabilities(raw, required.capabilityVocabulary),
