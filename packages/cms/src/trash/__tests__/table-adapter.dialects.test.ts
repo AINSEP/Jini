@@ -207,4 +207,98 @@ describeEachDialect<Bundle>({ title: "table trash adapter", options: { tables: [
     await adapter.unhide(args(null));
     assert.equal(reads, 1);
   });
+
+  test("versionless idempotent transitions do not invent a version or write a marker", async () => {
+    const { kernel, adapter } = make();
+    const { versionColumn: _version, ...unversioned } = form;
+    await seedForm(kernel, AT);
+    assert.deepEqual(await adapter(unversioned).hide(args(null)), { ok: true, version: null, noop: true });
+    assert.deepEqual(await formRow(kernel), { deleted_at: AT, version: 3 });
+    await kernel.execute(sql`UPDATE t_form SET deleted_at = NULL WHERE id = 'f1'`);
+    assert.deepEqual(await adapter(unversioned).unhide(args(null)), { ok: true, version: null, noop: true });
+    assert.deepEqual(await formRow(kernel), { deleted_at: null, version: 3 });
+    assert.deepEqual(await adapter(form).unhide({ ...args(3), entityId: "missing" }), { ok: false, reason: "not-found" });
+  });
+
+  for (const operation of ["hide", "unhide"] as const) {
+    test(`${operation} refuses a writer that edits the version after its snapshot`, async () => {
+      const { kernel, adapter } = make();
+      const marker = operation === "hide" ? null : AT;
+      await seedForm(kernel, marker);
+      let intercepted = false;
+      const racing: ContentKernel = { ...kernel, run: async fn => {
+        const result = await kernel.run(fn);
+        if (!intercepted) {
+          intercepted = true;
+          await kernel.execute(sql`UPDATE t_form SET version = 4 WHERE id = 'f1'`);
+        }
+        return result;
+      } };
+      assert.deepEqual(await adapter(form, racing)[operation](args(3)), { ok: false, reason: "version-changed" });
+      assert.deepEqual(await formRow(kernel), { deleted_at: marker, version: 4 });
+    });
+  }
+
+  for (const afterClaim of [false, true]) {
+    for (const deleted of [false, true]) {
+      test(`purge classifies a row ${deleted ? "deleted" : "edited"} ${afterClaim ? "after" : "before"} its claim`, async () => {
+        const { kernel, adapter } = make();
+        await seedForm(kernel, AT);
+        let reads = 0;
+        const racing: ContentKernel = { ...kernel, run: async fn => {
+          const result = await kernel.run(fn);
+          if (++reads === (afterClaim ? 2 : 1)) {
+            if (deleted) await kernel.execute(sql`DELETE FROM t_form WHERE id = 'f1'`);
+            else await kernel.execute(sql`UPDATE t_form SET version = 4 WHERE id = 'f1'`);
+          }
+          return result;
+        } };
+        const { purgeFirst: _cascades, ...noChildren } = form;
+        assert.equal(await adapter(noChildren, racing).purge({ workspaceId: WS, entityId: "f1", expectedVersion: 3 }),
+          deleted ? "already-gone" : "version-changed");
+        assert.deepEqual(await formRow(kernel), deleted ? undefined : { deleted_at: AT, version: 4 });
+      });
+    }
+  }
+
+  test("a two-hop cascade cleans only matching child trash rows and does nothing without through IDs", async () => {
+    const { kernel, adapter } = make();
+    await seedForm(kernel, AT);
+    await kernel.execute(sql`INSERT INTO t_sub VALUES ('s1', 'f1'), ('s2', 'f2')`);
+    await kernel.execute(sql`INSERT INTO t_kid VALUES ('k1', 's1'), ('k2', 's2')`);
+    for (const id of ["s1", "s2"]) await kernel.execute(sql.raw(`INSERT INTO trashed_items VALUES ('ti-${id}', '${WS}', 'form_submission', '${id}', '${AT}', '${AT}', 'p', NULL, 't', NULL, NULL, NULL, NULL, NULL, NULL, NULL)`));
+    const withVia: TrashEntry = { ...form, purgeFirst: [{ table: "t_kid", entityType: "form_submission",
+      via: { matchColumn: "menu_id", throughTable: "t_sub", throughIdColumn: "id", throughParentIdColumn: "form_id" } }] };
+    assert.equal(await adapter(withVia).purge({ workspaceId: WS, entityId: "f1", expectedVersion: 3 }), "purged");
+    assert.deepEqual(await kernel.query(sql`SELECT id FROM t_kid`), [{ id: "k2" }]);
+    assert.deepEqual(await kernel.query(sql`SELECT entity_id FROM trashed_items`), [{ entity_id: "s2" }]);
+    await seedForm(kernel, AT);
+    await kernel.execute(sql`DELETE FROM t_sub WHERE form_id = 'f1'`);
+    assert.equal(await adapter(withVia).purge({ workspaceId: WS, entityId: "f1", expectedVersion: 3 }), "purged");
+    assert.deepEqual(await kernel.query(sql`SELECT id FROM t_kid`), [{ id: "k2" }]);
+  });
+
+  test("malformed direct cascade declarations refuse purge and retain the parent", async () => {
+    const { kernel, adapter } = make();
+    await seedForm(kernel, AT);
+    for (const [cascade, message] of [
+      [{ table: "t_sub" }, "Trash cascade for t_sub has no parent ID column"],
+      [{ table: "t_sub", parentIdColumn: "form_id", entityType: "form_submission" }, "Trash cascade for t_sub has no child ID column"],
+    ] as const) {
+      await assert.rejects(adapter({ ...form, purgeFirst: [cascade] }).purge({ workspaceId: WS, entityId: "f1", expectedVersion: 3 }), { message });
+      assert.deepEqual(await formRow(kernel), { deleted_at: AT, version: 3 });
+    }
+  });
+
+  test("a nullable legacy version stays null on no-op transitions and permits an unguarded purge", async () => {
+    const { kernel, adapter } = make();
+    await kernel.execute(sql`INSERT INTO t_form VALUES ('f1', ${WS}, 'Legacy', ${AT}, NULL, NULL)`);
+    assert.deepEqual(await adapter(form).hide(args(null)), { ok: true, version: null, noop: true });
+    await kernel.execute(sql`UPDATE t_form SET deleted_at = NULL WHERE id = 'f1'`);
+    assert.deepEqual(await adapter(form).unhide(args(null)), { ok: true, version: null, noop: true });
+    assert.deepEqual(await adapter(form).hide(args(null)), { ok: true, version: null });
+    assert.deepEqual(await formRow(kernel), { deleted_at: AT, version: null });
+    assert.equal(await adapter(form).purge({ workspaceId: WS, entityId: "f1", expectedVersion: null }), "purged");
+    assert.deepEqual(await kernel.query(sql`SELECT id FROM t_form`), []);
+  });
 } });

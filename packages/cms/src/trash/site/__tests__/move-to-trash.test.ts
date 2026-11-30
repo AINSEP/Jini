@@ -73,3 +73,18 @@ test("the atomic Trash port receives the observed row and the caller sees its ex
     { ...input, display: { title: "Feature", subtitle: null }, expectedVersion: 6, at: "captured" },
   ]));
 });
+
+
+test.each([true, false])("a nullable snapshot version stays null for versioned=%s", async versioned => {
+  const input = { workspaceId: "site", entityType: "post", entityId: "article", actor: { principalId: "owner" }, expectedVersion: null };
+  const { versionColumn: _version, ...unversioned } = entry;
+  const selected = versioned ? entry : unversioned;
+  const marker = vi.fn<TrashPort["trash"]>(async () => ({ ok: true, version: null }));
+  const localTrash = { ...trash, trash: marker };
+  expect(await moveToTrash(input, { registry: new Map([["post", selected]]), trash: localTrash,
+    readLiveSnapshot: async () => ({ title: "Unversioned article", subtitle: "News" }),
+    authorize: async () => ({ allowed: true }), clock: { nowIso: () => "captured" },
+  })).toEqual({ ok: true, version: null });
+  expect(marker).toHaveBeenCalledExactlyOnceWith({ workspaceId: "site", entityType: "post", entityId: "article", actor: input.actor,
+    display: { title: "Unversioned article", subtitle: "News" }, expectedVersion: null, at: "captured" });
+});

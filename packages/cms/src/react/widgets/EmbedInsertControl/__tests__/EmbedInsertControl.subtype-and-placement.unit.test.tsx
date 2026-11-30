@@ -184,3 +184,49 @@ test("a placement request after the editor has detached does not mint a placemen
   expect(mintPlacementId.mock.calls).toEqual([]);
   expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([]);
 });
+
+
+test.each([
+  ["Form", "contact-form"], ["Menu", "menu"], ["Gallery", "gallery"],
+])("the %s shortcut cancels, reuses and creates its own subtype", async (label, widgetType) => {
+  const { live, createWidget } = renderEmbed();
+  const open = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Embed" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: label }));
+  };
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Cancel shortcut" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([]);
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Use existing" }));
+  expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([[{ placementId: "placement-1", widgetEntryId: `existing-${widgetType}` }]]);
+  open();
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Create widget" })); });
+  expect(createWidget.mock.calls).toEqual([[{ widgetType, title: "Fresh widget", config: { titleVisible: true } }]]);
+  expect(live.commands.insertWidgetEmbed.mock.calls).toEqual([
+    [{ placementId: "placement-1", widgetEntryId: `existing-${widgetType}` }],
+    [{ placementId: "placement-2", widgetEntryId: "fresh-widget" }],
+  ]);
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+
+test("a detached editor hides the entire insert control", () => {
+  const { container } = render(<EmbedInsertControl editor={null} useAdminLocaleHook={() => "en"} translate={({ key }) => key}
+    agentHandleAttributes={agentHandle} MediaPickerDialog={() => null} WidgetPickerDialog={() => null} WidgetSelectionDialog={() => null}
+    useEmbed={({ editor }) => useEmbedInsertControl({ editor, mintPlacementId: () => "unused",
+      useWidgetAddControlHook: () => ({ pickerType: null, error: null, setPickerType: () => {}, handleUseExisting: () => {}, handleCreateNew: () => {} }),
+    })} />);
+  expect(container.innerHTML).toBe("");
+});
+
+test("an untagged media picker omits the handle and still inserts the selected asset", () => {
+  const { live } = renderEmbed({ tagged: false });
+  fireEvent.click(screen.getByRole("button", { name: "Embed" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Media" }));
+  expect(screen.getByRole("dialog", { name: "Choose media" })).not.toHaveAttribute("data-agent-element");
+  fireEvent.click(screen.getByRole("button", { name: "Select owl" }));
+  expect(live.commands.insertMediaEmbed).toHaveBeenCalledExactlyOnceWith({ assetId: "snowy-owl", transformName: "public", alt: "Owl in snow" });
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});

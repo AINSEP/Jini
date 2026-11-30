@@ -2,6 +2,7 @@
 import { fireEvent, render, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useEffect, useState } from "react";
+import { FilterRow } from "../WidgetConfigFields.controls.js";
 import { WidgetConfigFields, type WidgetConfigFieldsProps } from "../WidgetConfigFields.js";
 
 afterEach(cleanup);
@@ -238,4 +239,17 @@ it("both media and legacy gallery use the bound media editor with the original c
   mounted.rerender(<WidgetConfigFields {...props} widgetType="media" {...{ config, MediaContentEditor, onChange }} />);
   fireEvent.click(mounted.getByRole("button", { name: "media editor" }));
   expect(onChange.mock.calls).toEqual([[{ images: ["/one.png"], alt: "new" }], [{ images: ["/one.png"], alt: "new" }]]);
+});
+
+
+it("an untagged filter value retains the selected field kind when edited", () => {
+  const onValueChange = vi.fn();
+  const props = configFixture();
+  render(<FilterRow fields={[{ name: "price", kind: "integer" }]} field="price" value="12"
+    onFieldChange={vi.fn()} onValueChange={onValueChange} rules={props.rules} t={props.t} />);
+  const value = screen.getByRole<HTMLInputElement>("textbox", { name: "Filter value" });
+  expect(value.value).toBe("12");
+  expect(value.hasAttribute("data-agent-element")).toBe(false);
+  fireEvent.change(value, { target: { value: "35" } });
+  expect(onValueChange).toHaveBeenCalledExactlyOnceWith("35", "integer");
 });

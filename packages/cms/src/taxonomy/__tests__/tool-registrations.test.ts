@@ -242,3 +242,49 @@ test("assignment and unassignment both reject an invalid middle term before chan
   assert.deepEqual((await f.deps.entryTermRepo.listForContent({ contentType: "post", contentId: "post-1" })).map(row => row.termId), [fromTermId]);
   assert.deepEqual(f.events, writes);
 });
+
+
+test("missing terms use the read-tool guidance and empty content returns no assignments", async () => {
+  const f = makeFixture();
+  await assert.rejects(f.call("taxonomy_get_term", { termId: "missing" }), (error: unknown) =>
+    error instanceof ToolInputError && error.message.includes("term 'missing' was not found") && error.message.includes("to list valid terms"));
+  assert.deepEqual(await f.call("taxonomy_get_assigned_terms", { contentType: "post", contentId: "post-1" }),
+    { contentType: "post", contentId: "post-1", terms: [] });
+  assert.deepEqual(f.events, []);
+});
+
+test("live collections may read assignments without using the builtin post/page allow-list", async () => {
+  const f = makeFixture();
+  const contentTypes: string[] = [];
+  f.deps.collectionTermPolicy = () => ({ taxonomiesFor: async ({ contentType }) => {
+    contentTypes.push(contentType); return [];
+  } });
+  assert.deepEqual(await f.call("taxonomy_get_assigned_terms", { contentType: "catalog", contentId: "item-1" }),
+    { contentType: "catalog", contentId: "item-1", terms: [] });
+  assert.deepEqual(contentTypes, ["catalog"]);
+});
+
+test("every mutating taxonomy tool preserves the host's trusted actor on its emitted event", async () => {
+  const f = makeFixture();
+  const events: Array<{ name: string; actor?: unknown; actorId?: string }> = [];
+  const actorCalls: Array<{ principalId: string }> = [];
+  f.deps.mutationActor = required => { actorCalls.push(required); return { id: required.principalId, kind: "agent" }; };
+  f.deps.outbox.enqueue = async event => { events.push(event); };
+  const { fromTermId, intoTermId } = await seedTerms(f);
+  await f.call("taxonomy_rename_term", { termId: intoTermId, newName: "Renamed" });
+  await f.call("taxonomy_unassign_terms", { contentType: "post", contentId: "post-1", termIds: [fromTermId] });
+  assert.deepEqual(events.map(({ name, actor, actorId }) => ({ name, actor, actorId })), [
+    "taxonomy.created", "taxonomy.term_created", "taxonomy.term_created", "taxonomy.terms_assigned", "taxonomy.term_renamed", "taxonomy.terms_unassigned",
+  ].map(name => ({ name, actor: { id: "p1", kind: "agent" }, actorId: "p1" })));
+  assert.deepEqual(actorCalls, Array.from({ length: 6 }, () => ({ principalId: "p1" })));
+  assert.equal((await f.termRepo.findById({ id: intoTermId }))?.name, "Renamed");
+  assert.deepEqual(await f.entryTermRepo.listForContent({ contentType: "post", contentId: "post-1" }), []);
+});
+
+test.each(["taxonomy_assign_terms", "taxonomy_unassign_terms"])("%s refuses a non-array term list without writing", async toolId => {
+  const f = makeFixture();
+  await assert.rejects(f.call(toolId, { contentType: "post", contentId: "post-1", termIds: "term-1" }),
+    (error: unknown) => error instanceof ToolInputError && error.message === "'termIds' (string array) is required");
+  assert.deepEqual(f.events, []);
+  assert.deepEqual(await f.entryTermRepo.listForContent({ contentType: "post", contentId: "post-1" }), []);
+});

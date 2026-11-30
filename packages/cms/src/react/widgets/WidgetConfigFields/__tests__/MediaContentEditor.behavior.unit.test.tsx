@@ -244,3 +244,123 @@ it("does not emit a configuration write for a move already at an editor boundary
   expect(result.current.rows.map(({ item }) => item.slug)).toEqual(["edge"]);
   expect(onChange).not.toHaveBeenCalled();
 });
+
+
+it("edits layout metadata, authored text and slug, then removes only the addressed row", async () => {
+  renderEditor({ mode: "media", layout: "grid", items: [{ slug: "sweet-pea", alt: "Authored", caption: "Caption" }, { slug: "wind-chime" }] });
+  await screen.findByPlaceholderText("Sweet pea alt");
+  fireEvent.change(screen.getByLabelText("Aspect ratio"), { target: { value: "16/9" } });
+  fireEvent.change(screen.getByLabelText("CSS class"), { target: { value: " wide " } });
+  fireEvent.change(screen.getByLabelText("Caption 1"), { target: { value: "New caption" } });
+  fireEvent.change(screen.getByLabelText("Alt text 1"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Media slug 1"), { target: { value: " ink-animation " } });
+  expect(savedConfig()).toEqual({ mode: "media", layout: "grid", aspectRatio: "16/9", cssClass: "wide",
+    items: [{ slug: "ink-animation", caption: "New caption" }, { slug: "wind-chime" }] });
+  fireEvent.click(screen.getByRole("button", { name: "Move up 2" }));
+  expect(savedConfig()).toEqual({ mode: "media", layout: "grid", aspectRatio: "16/9", cssClass: "wide",
+    items: [{ slug: "wind-chime" }, { slug: "ink-animation", caption: "New caption" }] });
+  fireEvent.click(screen.getByRole("button", { name: "Remove 2" }));
+  expect(savedConfig()).toEqual({ mode: "media", layout: "grid", aspectRatio: "16/9", cssClass: "wide", items: [{ slug: "wind-chime" }] });
+});
+
+it("keeps the line gutter aligned with the edited HTML source", () => {
+  renderEditor({ mode: "html", html: "first\nsecond\nthird" }, () => new Promise(() => {}));
+  const source = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "HTML source" });
+  const gutter = source.parentElement!.querySelector<HTMLDivElement>(".media-content-editor__gutter")!;
+  expect(gutter.textContent).toBe("1\n2\n3");
+  source.scrollTop = 37;
+  fireEvent.scroll(source);
+  expect(gutter.scrollTop).toBe(37);
+  fireEvent.change(source, { target: { value: "<p>New source</p>" } });
+  expect(savedConfig()).toEqual({ mode: "html", html: "<p>New source</p>" });
+  expect(gutter.textContent).toBe("1");
+});
+
+it("diagnoses invalid and duplicate rows while preserving unrelated overrides", () => {
+  const config = { mode: "media", layout: "single", items: [
+    { slug: "bad/slug" }, { slug: "same", alt: "Keep", caption: "Keep caption" }, { slug: "same" },
+  ] };
+  const onChange = vi.fn();
+  const { result } = renderHook(() => useMediaContentEditor({
+    config, onChange, widgetType: "media", locale: "en", acceptedMediaItems, acceptsMedia,
+    useEffect, useMemo, useRef, useState, useMediaPickerItems: () => ({ items: [], error: null }),
+    port: { listMedia: async () => ({ media: [] }), mediaOriginalUrl: () => "/unused" },
+  }));
+  expect(result.current.rows.map(({ item, problem }) => [item.slug, problem])).toEqual([
+    ["bad/slug", "invalid"], ["same", "unknown"], ["same", "duplicate"],
+  ]);
+  act(() => result.current.updateItem({ index: 1, patch: { caption: undefined } }));
+  expect(onChange).toHaveBeenLastCalledWith({ mode: "media", layout: "single", items: [
+    { slug: "bad/slug" }, { slug: "same", alt: "Keep" }, { slug: "same" },
+  ] });
+  act(() => result.current.setHtmlAttributes({ htmlAttributes: 'data-theme="dark"' }));
+  expect(onChange).toHaveBeenLastCalledWith({ ...config, htmlAttributes: 'data-theme="dark"' });
+});
+
+
+it.each([
+  { loading: true, error: null, message: "Loading preview…" },
+  { loading: false, error: "render failed", message: "Preview unavailable." },
+])("reports preview status $message while keeping authored content editable", ({ loading, error, message }) => {
+  const Editor = bindMediaContentEditor({ kit, deps: { acceptedMediaItems, acceptsMedia, locale: "en",
+    port: { listMedia: async () => ({ media: [] }), mediaOriginalUrl: () => "/unused" },
+    resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1 },
+    hooks: { ...hooks, useMediaPickerItems: () => ({ items: [], error: null }),
+      usePreview: () => ({ loading, error, document: "<p>Last preview</p>", paneWidth: 400, frameRef: () => {} }) } });
+  render(<Editor widgetType="media" config={{ mode: "html", html: "<p>Draft</p>" }} onChange={vi.fn()} />);
+  expect(screen.getByRole("status")).toHaveTextContent(message);
+  expect(screen.getByRole("textbox", { name: "HTML source" })).toHaveValue("<p>Draft</p>");
+  expect(screen.getByTitle("Preview").getAttribute("srcdoc")).toBe("<p>Last preview</p>");
+});
+
+it("attribute-row edits reach the saved configuration through the bound controller", () => {
+  const Editor = bindMediaContentEditor({ kit: { ...kit, HtmlAttributeRows: ({ value, onChange }) =>
+    <label>Attribute source<input value={value} onChange={event => onChange(event.target.value)} /></label> },
+    deps: { acceptedMediaItems, acceptsMedia, locale: "en", port: { listMedia: async () => ({ media: [] }), mediaOriginalUrl: () => "/unused" },
+      resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1 },
+    hooks: { ...hooks, useMediaPickerItems: () => ({ items: [], error: null }) } });
+  function Harness() {
+    const [config, onChange] = useState<Config>({ mode: "media", layout: "single", items: [], htmlAttributes: 'data-old="yes"' });
+    return <Editor widgetType="media" config={config} onChange={onChange} />;
+  }
+  render(<Harness />);
+  fireEvent.change(screen.getByLabelText("Attribute source"), { target: { value: 'data-new="yes"' } });
+  expect(savedConfig()).toEqual({ mode: "media", layout: "single", items: [], htmlAttributes: 'data-new="yes"' });
+});
+
+
+it("an explicit library port supplies the row fallback instead of the bound default", async () => {
+  const override = { listMedia: vi.fn<ListMedia>(async () => ({ media: assets })), mediaOriginalUrl: ({ id }: { id: string }) => `/override/${id}` };
+  const Editor = bindMediaContentEditor({ kit, hooks, deps: { acceptedMediaItems, acceptsMedia, locale: "en",
+    port: { listMedia: async () => { throw new Error("default port must not be used"); }, mediaOriginalUrl: () => "/wrong" },
+    resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1 } });
+  render(<FetchQueryProvider><Editor widgetType="media" port={override}
+    config={{ mode: "media", items: [{ slug: "sweet-pea" }] }} onChange={vi.fn()} /></FetchQueryProvider>);
+  expect(await screen.findByPlaceholderText("Sweet pea alt")).toHaveValue("");
+  expect(override.listMedia).toHaveBeenCalledTimes(1);
+  const image = screen.getByRole("list").querySelector("img");
+  expect(image).toHaveAttribute("src", "/override/id-sweet-pea");
+});
+
+it("reselecting the active tab does not emit a replacement config", () => {
+  const { changes } = renderEditor({ mode: "media", layout: "single", items: [{ slug: "sweet-pea" }] }, () => new Promise(() => {}));
+  fireEvent.click(screen.getByRole("tab", { name: "Media" }));
+  expect(screen.getByRole("tab", { name: "Media" })).toHaveAttribute("aria-selected", "true");
+  expect(savedConfig()).toEqual({ mode: "media", layout: "single", items: [{ slug: "sweet-pea" }] });
+  expect(changes).not.toHaveBeenCalled();
+});
+
+
+it("the host tab keyboard callback switches the visible tab without saving empty HTML", () => {
+  const changes = vi.fn();
+  const Editor = bindMediaContentEditor({ kit, deps: { acceptedMediaItems, acceptsMedia, locale: "en",
+    port: { listMedia: async () => ({ media: [] }), mediaOriginalUrl: () => "/unused" },
+    resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1 },
+    hooks: { ...hooks, useMediaPickerItems: () => ({ items: [], error: null }),
+      useTabBarKeyboard: ({ onChange }) => ({ onKeyDown: event => { if (event.key === "ArrowRight") onChange("html"); } }) } });
+  render(<Editor widgetType="media" config={{ mode: "media", layout: "single", items: [{ slug: "owl" }] }} onChange={changes} />);
+  fireEvent.keyDown(screen.getByRole("tablist", { name: "Widget content" }), { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { name: "Raw HTML" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("textbox", { name: "HTML source" })).toHaveValue("");
+  expect(changes).not.toHaveBeenCalled();
+});

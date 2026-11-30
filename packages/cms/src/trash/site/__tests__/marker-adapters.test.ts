@@ -243,3 +243,15 @@ test("member credential consumption touches only this member's unconsumed tokens
     expect(await kernel.query(sql`SELECT credentials_revoked_at FROM members ORDER BY workspace_id`)).toEqual([{ credentials_revoked_at: null }, { credentials_revoked_at: "2026-12-01" }]);
   } finally { await kernel.close(); }
 });
+
+
+test("media marker flips work without a change sink and retain the committed status and version", async () => {
+  const kernel = await makeMediaKernel();
+  try {
+    const adapter = createMediaTrashAdapter({ db: kernel, purgeAsset: async () => {}, isReferencedError: () => false });
+    expect(await adapter.hide(input)).toEqual({ ok: true, version: 2 });
+    expect(await kernel.query(sql`SELECT status,version,updated_at FROM media`)).toEqual([{ status: "trashed", version: 2, updated_at: input.at }]);
+    expect(await adapter.unhide({ ...input, at: "restored", expectedVersion: 2 })).toEqual({ ok: true, version: 3 });
+    expect(await kernel.query(sql`SELECT status,version,updated_at FROM media`)).toEqual([{ status: "active", version: 3, updated_at: "restored" }]);
+  } finally { await kernel.close(); }
+});
