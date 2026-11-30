@@ -225,3 +225,31 @@ test('in-process: the native resolver refuses to start without the flag, and res
     process.execArgv.splice(0, process.execArgv.length, ...original);
   }
 });
+
+test('a host without a named manifest reports absolute and bare missing imports without exemptions', () => {
+  const root = '/stage';
+  const file = '/stage/dist/main.js';
+  const fs = memoryFs({ files: {
+    [file]: 'import "missing-host-peer";\nimport "/absent.js";',
+    '/stage/package.json': '{"type":"module"}',
+    '/stage/node_modules/.cache/ignored.js': 'import "ignored";',
+  } });
+  assert.deepEqual(auditStagedClosure({ root, scan: [file], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve({ specifier }) { throw new Error(`missing ${specifier}`); } },
+  }), { checked: 1, optIns: [], problems: [
+    'dist/main.js:1 -> missing-host-peer: missing missing-host-peer',
+    'dist/main.js:2 -> /absent.js: missing /absent.js',
+  ] });
+});
+
+test('refuses a package symlink escaping the stage before reading its code', () => {
+  const fs = memoryFs({ files: { '/stage/node_modules/@jini-ai/core/dist/index.js': '' } }, {
+    realpaths: { '/stage/node_modules/@jini-ai/core': '/external/core' },
+  });
+  assert.throws(() => auditStagedClosure({ root: '/stage', scan: [], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw new Error('no imports should be resolved'); } },
+  }), { message: 'staged package escapes root: /stage/node_modules/@jini-ai/core' });
+  assert.deepEqual(fs.calls, []);
+});

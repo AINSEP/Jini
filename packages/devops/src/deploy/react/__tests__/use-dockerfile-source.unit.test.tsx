@@ -31,6 +31,33 @@ function fixture(overrides: Partial<Input> = {}) {
 
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
+it("save before the source loads does not send a write", async () => {
+  const { input, setDockerfileSource } = fixture({
+    useFetchQueryHook: () => ({ data: undefined, status: "loading", error: null, isFetching: true, refetch: () => {} }),
+  });
+  const { result } = renderHook(() => useDockerfileSource(input));
+  await act(() => result.current.save());
+  expect(setDockerfileSource).not.toHaveBeenCalled();
+  expect(result.current.snapshot).toBeUndefined();
+  expect(result.current.draft).toBe("");
+});
+
+it("duplicate saves share one write and a missing-file response clears only the submitted draft", async () => {
+  vi.useFakeTimers();
+  const { input, setDockerfileSource } = fixture();
+  let finish!: (value: typeof initial | { exists: false; contents: null; etag: string }) => void;
+  setDockerfileSource.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+  const { result } = renderHook(() => useDockerfileSource(input));
+  act(() => result.current.setDraft("FROM submitted"));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.save(); });
+  await act(() => result.current.save());
+  expect(setDockerfileSource).toHaveBeenCalledExactlyOnceWith({ contents: "FROM submitted", ifMatch: '"initial"' });
+  await act(async () => { finish({ exists: false, contents: null, etag: '"deleted"' }); await pending; });
+  expect(result.current.draft).toBe("");
+  expect(result.current.snapshot).toEqual({ exists: false, contents: null, etag: '"deleted"' });
+});
+
 it("an empty draft cannot be copied, and only a successful copy starts the confirmation timer", async () => {
   vi.useFakeTimers();
   const writeClipboard = vi.fn<Input["writeClipboard"]>()

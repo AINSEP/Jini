@@ -85,3 +85,31 @@ it('omits unset export options and exposes independently classified deployment t
     deployment_get_dockerfile: 'none', deployment_set_dockerfile: 'mutates-durable-state',
   });
 });
+
+it.each([null, [], 12])('an invalid export request %j is refused before permission checks or startup', async input => {
+  const f = fixture();
+  await expect(f.tool('deployment_trigger_export')(f.ctx(input))).rejects.toMatchObject({ constructor: ToolInputError, message: 'input must be an object' });
+  expect(f.requireToolPermission).not.toHaveBeenCalled();
+  expect(f.exportSiteBound).not.toHaveBeenCalled();
+});
+
+it('an omitted export request defaults to a non-clean run without absent options', async () => {
+  const f = fixture();
+  const snapshot = { status: 'running' as const, startedAtIso: 'now', finishedAtIso: null, outputDir: '/export' };
+  const startExportRun = vi.fn<DeploymentsToolDeps['startExportRun']>(() => snapshot);
+  const deps = { ...f.deps, startExportRun };
+  const tool = buildDeploymentsRegistrations(deps).find(item => item.descriptor.id === 'deployment_trigger_export');
+  if (!tool) throw new Error('export tool is not registered');
+  expect(await tool.handler(f.ctx(undefined))).toEqual(snapshot);
+  expect(startExportRun).toHaveBeenCalledExactlyOnceWith({ routeDeps: deps, runExportSite: expect.any(Function), clean: false }, {});
+});
+
+it('a conflict after the Dockerfile was deleted describes the missing file without inventing contents', async () => {
+  const f = fixture();
+  f.writeDockerfileSourceWithIfMatch.mockReturnValueOnce({ ok: false, reason: 'conflict', current: { exists: false, contents: null, etag: '"missing"' } });
+  const attempt = f.tool('deployment_set_dockerfile')(f.ctx({ contents: 'FROM alpine', ifMatch: '"original"' }));
+  await expect(attempt).rejects.toBeInstanceOf(ToolInputError);
+  await expect(attempt).rejects.toHaveProperty('message', 'deployment_set_dockerfile: refused — the Dockerfile changed on the server since your \'ifMatch\' (\'"original"\') was read; its current etag is now \'"missing"\'. ' +
+    "The file's CURRENT contents (as of right now, echoed here so you don't have to call deployment_get_dockerfile again just to see them) are:\n\n(the file does not exist)\n\n" +
+    'Reconcile your intended change against these current contents, then retry deployment_set_dockerfile with contents built on top of them and ifMatch set to \'"missing"\'. If you want to confirm nothing has changed a second time before retrying, call deployment_get_dockerfile again first. This will not resolve on retry with the same ifMatch.');
+});

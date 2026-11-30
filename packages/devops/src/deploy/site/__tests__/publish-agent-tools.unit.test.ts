@@ -10,6 +10,9 @@ import { createDeployHostKit } from "../deploy-targets/host-kit.js";
 import { InMemoryPublishHistoryStore } from "../static-publish/publish-history.js";
 import type { PublishCredentialSource, StaticPublishOutcome } from "../static-publish/types.js";
 import { credentialTarget, storeFixture } from "../publish-credentials/__tests__/store-fixture.js";
+import { credentialFixture } from "../static-publish/__tests__/credential.fixture.js";
+import { InMemoryPublishCredentialVerificationCache } from "../static-publish/verify.js";
+import { publishFixture } from "../static-publish/__tests__/publish.fixture.js";
 
 const docHost = credentialTarget("docs", "docs-vendor", [
   { name: "token", label: "Token", required: true },
@@ -55,11 +58,64 @@ function fixture(target = host) {
     checkToolPublishConsent: async () => null,
     issueCredentialSetup: vi.fn(({ setupToolId, prefill }: { setupToolId: string; prefill: Record<string, string> }) => ({ setupToolId, prefill })),
   } as unknown as StaticPublishToolDeps;
-  return { deps, buildOutcomeSurface, grants, credentialSource, publishJobs, historyStore };
+  return { deps, buildOutcomeSurface, grants, credentialSource, publishJobs, historyStore, store };
 }
 
 const readGrant = { workspaceId: "site", principalId: "operator", permission: "deployments.read", options: { entityType: "site-publish" } };
 const surfaces = {} as AssistantSurfaceDeps; // No card may be opened by a read or a preflight refusal.
+
+it("registered preview, capabilities and execute handlers preserve their read and preflight contracts", async () => {
+  const f = fixture();
+  const deps = { ...f.deps, credentialStorePorts: f.store, publishExecutionMode: "hosted-api-only" as const,
+    publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache() };
+  const registrations = contributeStaticPublishTools().build(deps, surfaces);
+  const handler = (id: string) => {
+    const tool = registrations.find(item => item.descriptor.id === id);
+    if (!tool) throw new Error(`missing publish tool ${id}`);
+    return tool.handler;
+  };
+  expect(await handler("deployment_preview_static_publish")(context({ target: "docs", repo: "guide" }))).toEqual({
+    target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: false, credentialGuidance: "Save a key first",
+  });
+  const capability = await handler("deployment_get_static_publish_capabilities")(context({}));
+  expect(capability).toMatchObject({ executionMode: "hosted-api-only", providers: [{ providerId: "docs", ready: false, guidance: "Save a key first" }], refusals: [] });
+  expect(await handler("deployment_execute_static_publish")(context({ target: "docs", repo: "guide", projectName: "Guide" }))).toMatchObject({ published: false, cancelled: false, reason: "no-credential" });
+  expect(f.grants).toEqual([readGrant, readGrant, { ...readGrant, permission: "deployments.publish" }]);
+  expect(f.publishJobs.latest()).toBeUndefined();
+});
+
+it("registration without a supplied credential source composes workspace-scoped database readiness", async () => {
+  const f = fixture();
+  const c = credentialFixture();
+  const { credentialSource: _source, ...base } = f.deps;
+  const deps: StaticPublishToolDeps = { ...base, credentialSourceStorePorts: c.dbDeps,
+    siteAssistantSecretSealer: c.dbDeps.sealer, publishExecutionMode: "hosted-api-only", env: {} };
+  const tool = contributeStaticPublishTools().build(deps, surfaces).find(item => item.descriptor.id === "deployment_preview_static_publish");
+  if (!tool) throw new Error("preview tool is not registered");
+  expect(await tool.handler(context({ target: "docs", repo: "guide" }))).toEqual({ target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: false,
+    credentialGuidance: "no default 'docs' credential is saved for this workspace yet — add one in the Static Site tab" });
+  expect(c.hasDefaultForPublish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ repo: f.deps.vendorCredentialSetRepo }), { workspaceId: "site", providerId: "docs" });
+  expect(c.resolveDefaultForPublish).not.toHaveBeenCalled();
+});
+
+it("an omitted status input reads the latest job and a host without setup steps is refused", async () => {
+  const f = fixture();
+  const tools = contributeStaticPublishTools().build(f.deps, surfaces);
+  const status = tools.find(item => item.descriptor.id === "deployment_get_static_publish_status");
+  const setup = tools.find(item => item.descriptor.id === "deployment_generate_bucket_hosting_setup");
+  if (!status || !setup) throw new Error("publish read tools are missing");
+  expect(await status.handler(context(undefined))).toEqual({ code: "PUBLISH_JOB_NOT_FOUND", message: "No retained publish job was found for this site. A restart clears job snapshots. Check the hosting dashboard before starting another publish." });
+  await expect(setup.handler(context({ target: "docs" }))).rejects.toMatchObject({ constructor: ToolInputError, message: "docs has no hosting-setup steps: publishing to it serves the site." });
+  expect(f.grants).toEqual([readGrant]);
+});
+
+it("hosting setup preserves a thrown non-Error explanation as a caller-safe input error", async () => {
+  const f = fixture({ ...host, module: { ...host.module, hostingSetup() { throw "Choose another region"; } } });
+  const setup = contributeStaticPublishTools().build(f.deps, surfaces).find(item => item.descriptor.id === "deployment_generate_bucket_hosting_setup");
+  if (!setup) throw new Error("hosting setup tool is missing");
+  await expect(setup.handler(context({ target: "docs", region: "west" }))).rejects.toMatchObject({ constructor: ToolInputError, message: "Choose another region" });
+  expect(f.grants).toEqual([readGrant]);
+});
 
 it("status looks up only this site's retained publish and replaces its outcome with model-facing facts", async () => {
   const { deps, publishJobs, grants } = fixture();
@@ -274,4 +330,90 @@ it("authenticated preview gives the plugin the exact saved connection but return
     kit, config: { target: "docs", repo: "guide" }, projectName: "Guide", credential: { token: "private-fixture-token", region: "west" },
   });
   expect(result).toEqual({ target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: true, providerInspection: inspection });
+});
+
+it("a failed outcome-card delivery warns once and leaves the retained publish result available", async () => {
+  const f = fixture();
+  const runtime = publishFixture();
+  let warned!: () => void;
+  const warning = new Promise<void>(resolve => { warned = resolve; });
+  const warn = vi.fn(() => { warned(); });
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" } }),
+    resolve: async () => ({ ok: false, reason: "Selected key was removed" }) };
+  const approvalToolHandler: StaticPublishToolDeps["approvalToolHandler"] = (steps, _flags) => async (ctx, options = {}) => {
+    const prepared = await steps.prepare({ ctx }, options);
+    return steps.run({ ctx, prepared, confirmer: { id: "operator", kind: "user" } }, options);
+  };
+  const deps: StaticPublishToolDeps = { ...f.deps, approvalToolHandler,
+    staticPublishPorts: { ...runtime.deps, publishJobs: f.publishJobs, warn }, clock: { nowMs: () => 0 }, idGen: { newId: () => "delivery-job" },
+    publishOutputRootDir: "/unused", exportSiteBound: runtime.exportSiteBound, resolveOperatorLocale: async () => "en",
+    toolApprovalConfirmation: () => ({ toolId: "deployment_execute_static_publish", errorCode: "PUBLISH", title: "Publish?", details: [], confirmLabel: "Publish" }),
+  };
+  const emitSurface = vi.fn().mockRejectedValueOnce(new Error("client disconnected"));
+  expect(await executeStaticPublish({ deps, surfaces, credentialSource: source, historyStore: f.historyStore,
+    inputCtx: context({ target: "docs", repo: "guide", projectName: "Guide" }), optional: { emitSurface } })).toMatchObject({ accepted: true, jobId: "delivery-job" });
+  await warning;
+  expect(warn).toHaveBeenCalledExactlyOnceWith("[static-publish] result card could not be delivered; read deployment_get_static_publish_status for the result");
+  expect(emitSurface).toHaveBeenCalledExactlyOnceWith({ channel: "mcp-ui", payload: { resource: { type: "resource", resource: {
+    uri: "ui://test.host/deployment-execute-static-publish/delivery-job", mimeType: "text/html", text: "Publish failed",
+  } } } });
+  expect(f.publishJobs.get({ scopeId: "site", jobId: "delivery-job" })).toMatchObject({ status: "errored", result: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", message: "Selected key was removed" } });
+  expect(runtime.exportSiteBound).not.toHaveBeenCalled();
+});
+
+it("custom-domain execution requires the shared domain gateway before attempting ordinary publication", async () => {
+  const target = { ...host, descriptor: { ...host.descriptor, configFields: [...host.descriptor.configFields, { name: "customDomain", label: "Domain" }] },
+    module: { ...host.module, preview: async () => ({ targetId: "docs", resourceName: "Guide", hostingChanges: [] }) } };
+  const f = fixture(target);
+  await expect(executeStaticPublish({ deps: f.deps, surfaces, credentialSource: f.credentialSource, historyStore: f.historyStore,
+    inputCtx: context({ target: "docs", repo: "guide", projectName: "Guide", customDomain: "docs.example.test" }), optional: {} })).rejects.toMatchObject({ constructor: ToolInputError,
+      message: "DOMAIN_APPROVAL_UNAVAILABLE: The shared mutation gateway is not configured. Contact the installation owner; no domain changes were made." });
+  expect(f.credentialSource.isConfigured).not.toHaveBeenCalled();
+  expect(f.publishJobs.latest()).toBeUndefined();
+});
+
+it("an already-aborted publish stops after readiness without opening approval or reserving a job", async () => {
+  const f = fixture();
+  const ctx = { ...context({ target: "docs", repo: "guide", projectName: "Guide" }), signal: AbortSignal.abort(new Error("caller left")) };
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" } }), resolve: vi.fn() };
+  expect(await executeStaticPublish({ deps: f.deps, surfaces, credentialSource: source, historyStore: f.historyStore, inputCtx: ctx, optional: {} }))
+    .toEqual({ published: false, cancelled: false, reason: "abandoned" });
+  expect(f.publishJobs.latest()).toBeUndefined();
+  expect(source.resolve).not.toHaveBeenCalled();
+});
+
+it("an abort during approval prevents credential resolution and job creation", async () => {
+  const f = fixture();
+  const controller = new AbortController();
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" } }), resolve: vi.fn() };
+  const approvalToolHandler: StaticPublishToolDeps["approvalToolHandler"] = (steps, _flags) => async (ctx, options = {}) => {
+    const prepared = await steps.prepare({ ctx }, options);
+    controller.abort(new Error("approval session closed"));
+    return steps.run({ ctx, prepared, confirmer: { id: "operator", kind: "user" } }, options);
+  };
+  const deps = { ...f.deps, approvalToolHandler, resolveOperatorLocale: async () => "en",
+    toolApprovalConfirmation: () => ({ toolId: "deployment_execute_static_publish", errorCode: "PUBLISH", title: "Publish?", details: [], confirmLabel: "Publish" }) };
+  expect(await executeStaticPublish({ deps, surfaces, credentialSource: source, historyStore: f.historyStore,
+    inputCtx: { ...context({ target: "docs", repo: "guide", projectName: "Guide" }), signal: controller.signal }, optional: {} }))
+    .toEqual({ published: false, cancelled: false, reason: "abandoned" });
+  expect(f.publishJobs.latest()).toBeUndefined();
+  expect(source.resolve).not.toHaveBeenCalled();
+});
+
+it("a target with no config fields names that fact when refusing an undeclared field", async () => {
+  const target = { ...host, descriptor: { ...host.descriptor, configFields: [] } };
+  const f = fixture(target);
+  await expect(previewStaticPublish({ deps: f.deps, credentialSource: f.credentialSource, ctx: context({ target: "docs", extra: "wrong" }) }))
+    .rejects.toMatchObject({ constructor: ToolInputError, message: "'extra' is not a field of docs. It takes no config fields." });
+  expect(f.credentialSource.isConfigured).not.toHaveBeenCalled();
+});
+
+it("a failure card keeps the configured application identity and omits absent credential-setup instructions", () => {
+  const f = fixture();
+  const app = { appName: "publish-result", appVersion: "1" };
+  const mapped = mapPublishOutcomeToToolResult({ deps: { ...f.deps, publishOutcomeApp: app }, outcome: { ok: false, code: "PROVIDER_ERROR", message: "Upload refused" },
+    exchange: { id: "card" }, config: { target: "docs" }, detailRows: [], projectName: "Guide" });
+  expect(mapped.result).toEqual({ published: false, cancelled: false, code: "PROVIDER_ERROR", message: "Upload refused" });
+  expect(f.buildOutcomeSurface).toHaveBeenCalledExactlyOnceWith({ uri: "ui://test.host/deployment-execute-static-publish/card", title: "Publish failed", state: "failure", message: "Upload refused", app,
+    details: [{ label: "Target", value: "docs" }, { label: "Project name", value: "Guide" }], preferredFrameSize: ["100%", "360px"] });
 });

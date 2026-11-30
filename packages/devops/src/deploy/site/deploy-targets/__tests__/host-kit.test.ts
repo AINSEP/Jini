@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it, vi, onTestFinished } from "vitest";
 import { createDeployHostKit } from "../host-kit.js";
 
 it("caller abort identity wins and reachability closes on refusal", async () => {
@@ -104,4 +104,44 @@ it("host fetch reports only its timeout with an origin-only error and maintains 
   } finally {
     timeout.mockRestore();
   }
+});
+
+it("the plugin polling ABI uses the host clock and sleep and closes its transport after becoming reachable", async () => {
+  const dateNow = vi.spyOn(Date, "now").mockReturnValue(0);
+  onTestFinished(() => dateNow.mockRestore());
+  let now = 10;
+  let attempts = 0;
+  const close = vi.fn(async () => {});
+  const sleep = vi.fn(async ({ ms }: { ms: number }) => { now += ms; });
+  const kit = createDeployHostKit({ fetchFn: vi.fn(),
+    createReachability: () => ({ guard: { assertSafeUrl: ({ raw }) => new URL(raw) },
+      fetch: async () => new Response(null, { status: ++attempts <= 2 ? 503 : 200 }), close }),
+    now: () => now, sleep, createSigV4Client: () => ({ fetch: vi.fn(), sign: vi.fn() }),
+  });
+  expect(await kit.waitForReachableDeploymentUrl(["docs.example.test"], { timeoutMs: 100, intervalMs: 7 })).toEqual({
+    status: "ready", url: "https://docs.example.test", statusMessage: "Public link is ready.", reachableAt: 17,
+  });
+  expect(sleep).toHaveBeenCalledExactlyOnceWith({ ms: 7 });
+  expect(close).toHaveBeenCalledExactlyOnceWith();
+  expect(kit.normalizeDeploymentUrl(" docs.example.test/path ")).toBe("https://docs.example.test/path");
+  expect(kit.safeDnsLabel(" My   Site! ")).toBe("my-site");
+  expect(kit.safeProjectLabel("Long Project", 6)).toBe("long-p");
+  const init: RequestInit = { method: "POST", redirect: "follow" };
+  expect(kit.redirectGuardInit(init)).toEqual({ method: "POST", redirect: "manual" });
+  expect(init.redirect).toBe("follow");
+  expect(await kit.checkDeploymentUrl("https://docs.example.test")).toEqual({ reachable: true, statusCode: 200 });
+  expect(close).toHaveBeenCalledTimes(2);
+});
+
+it("the host deadline is still reported as a timeout when a caller supplied a live signal", async () => {
+  const deadline = new Error("host deadline");
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(deadline));
+  try {
+    const kit = createDeployHostKit({ fetchFn: async (_url, init) => { init?.signal?.throwIfAborted(); throw new Error("request unexpectedly proceeded"); },
+      createReachability: () => { throw new Error("unexpected reachability probe"); }, now: () => 0, sleep: async () => {},
+      createSigV4Client: () => ({ fetch: vi.fn(), sign: vi.fn() }),
+    });
+    await expect(kit.fetch("https://docs.example.test/private", { signal: new AbortController().signal }, { timeoutMs: 7 }))
+      .rejects.toMatchObject({ message: "fetch timed out after 7ms: https://docs.example.test", cause: deadline });
+  } finally { timeout.mockRestore(); }
 });

@@ -297,3 +297,48 @@ it("refuses canonical creation without a provider-owned create action", async ()
     .rejects.toThrow(new ToolInputError({ message: "Open the provider API key card to save this key." }));
   expect(await canonical.list({ workspaceId: "site" })).toEqual([]);
 });
+
+it("a saved result without a recognition hint does not invent hint copy", async () => {
+  const f = cardFixture();
+  f.create.mockResolvedValueOnce({ id: "key-no-hint", providerId: "forge", label: "Editorial copy", configured: true, isDefault: false,
+    accountLabel: null, createdAt: "2026-11-01", updatedAt: "2026-11-02" });
+  expect(await f.run()).toEqual({ saved: true, credentialId: "key-no-hint", provider: "forge", label: "Editorial copy",
+    connection: "saved", message: "en: Saved, not tested." });
+  expect(f.outcomes).toEqual([{ title: "Credential saved", state: "success", message: "en: Saved, not tested." }]);
+});
+
+it("a minimal vault retains its required operations without advertising absent optional methods", async () => {
+  const f = cardFixture();
+  const vault = {
+    find: f.vault.find.bind(f.vault), list: f.vault.list.bind(f.vault), put: f.vault.put.bind(f.vault),
+    patchMeta: f.vault.patchMeta.bind(f.vault), delete: f.vault.delete.bind(f.vault),
+  };
+  const { canonical: _canonical, ...store } = f.store;
+  const guarded = abortGuardedSourceControlRepo({ store: { ...store, vault }, signal: new AbortController().signal, deps: f.deps.deps });
+  expect(Object.keys(guarded.vault!).sort()).toEqual(["delete", "find", "list", "patchMeta", "put"]);
+  expect(Object.hasOwn(guarded, "canonical")).toBe(false);
+  expect(await guarded.vault!.find({ workspaceId: "site", id: "absent" })).toBeNull();
+  expect(await guarded.vault!.delete({ workspaceId: "site", id: "absent", expectedRevision: 1 })).toBe(false);
+});
+
+it.each([false, true])("project vault writes retain the abort guard with create port %s", async withCreate => {
+  const f = cardFixture();
+  const vault = new InMemoryVaultRepo({});
+  const projectRepo = { ...f.store, vault };
+  const abort = new AbortController();
+  const guarded = abortGuardedSourceControlRepo({ store: { ...f.store, project: {
+    workspaceId: "project", repo: projectRepo, sealer: f.deps.siteAssistantSecretSealer, keyring: f.deps.siteAssistantSecretKeyring,
+    ...(withCreate ? { createRepo: projectRepo } : {}),
+  } }, signal: abort.signal, deps: f.deps.deps });
+  const row: VaultPutRecord = { id: "project-row", workspaceId: "project", ownerKey: "host", kind: "source-control", provider: "forge", principalId: null,
+    binding: null, label: "Original", sealed: { ciphertext: "sealed", nonce: "nonce", alg: "test", keyId: "key" },
+    last4: null, tokenLength: null, revision: 1, isDefault: true, meta: { accountLabel: null }, createdAt: "2026-11-01", updatedAt: "2026-11-02" };
+  if (!guarded.project?.repo.vault) throw new Error("project vault was not forwarded");
+  await guarded.project.repo.vault.put({ record: row, expectedRevision: null });
+  const writer = guarded.project.createRepo ?? guarded.project.repo;
+  if (!writer.vault) throw new Error("project create vault was not forwarded");
+  const reason = new Error("owner card ended");
+  abort.abort(reason);
+  await expect(Promise.resolve().then(() => writer.vault!.put({ record: { ...row, revision: 2, label: "Must not land" }, expectedRevision: 1 }))).rejects.toBe(reason);
+  expect(await vault.find({ workspaceId: "project", id: "project-row" })).toEqual(row);
+});

@@ -41,6 +41,20 @@ test('activity probe errors reopen intake so retirement can be retried', async (
   expect(hasWork.mock.calls).toEqual([[], []]);
 });
 
+test('releasing the same intake twice cannot retire a server with another request active', async () => {
+  const hasWork = vi.fn(async () => false);
+  const guard = createDevServerRetirement({ hasWork });
+  const first = guard.begin({});
+  const second = guard.begin({});
+  first();
+  first();
+  expect(await guard.retire({})).toBe(false);
+  expect(hasWork).not.toHaveBeenCalled();
+  second();
+  expect(await guard.retire({})).toBe(true);
+  expect(hasWork).toHaveBeenCalledExactlyOnceWith();
+});
+
 test('an unresponsive activity owner times out and late completion cannot fence intake', async () => {
   vi.useFakeTimers();
   try {

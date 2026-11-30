@@ -1,8 +1,35 @@
 import { describe, expect, it, vi } from "vitest";
 import { createAdminPublishRead } from "../admin-publish-read.js";
 import { createAdminPublishStart } from "../publish-run.js";
+import { publishFixture } from "./publish.fixture.js";
+import { missingRequiredFieldMessage, planStaticPublish, readStaticPublishConfig, unknownTargetMessage } from "../adapter-plan.js";
 
 describe("admin publish bindings", () => {
+  it("bound target reads retain exact configuration refusals and the workspace's registry", async () => {
+    const f = publishFixture();
+    const deps: Parameters<typeof createAdminPublishRead>[0]["deps"] = {
+      workspaceId: "workspace-7", loadDeployTargets: f.loadDeployTargets, refusal: f.warn,
+      unknownTargetMessage, readStaticPublishConfig, missingRequiredFieldMessage, planStaticPublish,
+      inspectStaticPublish: async () => ({}),
+    };
+    const read = createAdminPublishRead({ deps, credentialSource: f.deps.credentialSource });
+    expect(await read.readTargetConfig({ targetId: "gone", raw: {}, blankAsAbsent: true })).toEqual({ ok: false, error: "publish target 'gone' is not available; choose one of: host" });
+    expect(await read.readTargetConfig({ targetId: "host", raw: { bucket: 12 }, blankAsAbsent: true })).toEqual({ ok: false, error: "'bucket' must be a string" });
+    expect(await read.readTargetConfig({ targetId: "host", raw: { bucket: "docs", region: " " }, blankAsAbsent: true })).toEqual({ ok: true, target: f.target, registry: f.registry, config: { target: "host", bucket: "docs" } });
+    expect(f.loadDeployTargets.mock.calls).toEqual(Array.from({ length: 3 }, () => [{ workspaceId: "workspace-7" }]));
+  });
+
+  it("public targets retain optional credential guidance and omit private vendor and module identity", async () => {
+    const f = publishFixture();
+    const credential = { vendorId: "private-vendor", vendorLabel: "Vendor", help: "Agent note", userHelp: "Create a key", tokenPageUrl: "https://keys.test/new", tokenField: "token", fields: [{ name: "token", label: "Token", required: true }] };
+    const target = { ...f.target, descriptor: { ...f.target.descriptor, credential } };
+    const registry = { ...f.registry, list: () => [target], get: () => target };
+    const reader = createAdminPublishRead({ deps: { workspaceId: "ws", loadDeployTargets: async () => registry, refusal: f.warn,
+      unknownTargetMessage, readStaticPublishConfig, missingRequiredFieldMessage, planStaticPublish, inspectStaticPublish: async () => ({}) }, credentialSource: f.deps.credentialSource });
+    expect(await reader.publishTargets()).toEqual([{ id: "host", label: "Studio host", configFields: target.descriptor.configFields,
+      defaultForNewDestination: false, authenticatedPreview: false,
+      credential: { vendorLabel: "Vendor", help: "Agent note", userHelp: "Create a key", tokenPageUrl: "https://keys.test/new", tokenField: "token", fields: credential.fields } }]);
+  });
   it("keeps registry refusal logging and public target projection in the read owner", async () => {
     const refusal = vi.fn();
     const reader = createAdminPublishRead({ deps: { workspaceId: "ws", loadDeployTargets: async () => ({ refusals: ["module unavailable"], list: () => [], get: () => undefined }), refusal } as unknown as Parameters<typeof createAdminPublishRead>[0]["deps"], credentialSource: {} as Parameters<typeof createAdminPublishRead>[0]["credentialSource"] });
