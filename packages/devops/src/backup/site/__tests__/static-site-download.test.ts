@@ -309,3 +309,51 @@ it("removes the entire srcset candidate when its local media was not exported", 
   assert.equal(edits.attribute({ node: image, name: "srcset" }), "../../media/photo.webp 1x");
   assert.deepEqual([...extractHtmlReferences({ html })], [{ url: "../../media/photo.webp", attribute: "srcset" }]);
 });
+
+it('returns a safe omission reason when capture work fails inside the owned temp scope', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'copy-failed-work-'));
+  try {
+    const result = await captureStaticSite({
+      ports: { now: () => new Date(0), context: async () => { throw new Error('context unavailable'); }, render: async () => report() },
+      host: { sourceEdits: countingEdits().edits, fileStem: () => 'site', tempPrefix: 'unused-' },
+    }, { tempRoot: async ({ work }) => work({ root }) });
+    assert.deepEqual(result, { reason: 'Error: context unavailable' });
+    assert.deepEqual(await readdir(root), []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+it('rewrites refresh targets, ignores base tags and keeps foreign, fragment and malformed URLs', () => {
+  const html = '<head><base href="/prefix/"><meta http-equiv="refresh" content="0; url=/prefix/about/"></head>'
+    + '<body><a href="#part">Part</a><a href="//cdn.example/a">CDN</a><a href="http://[">Broken</a>'
+    + '<a href="https://foreign.example/page">Foreign</a></body>';
+  const files = staticDownloadLayout({ copy: { ...copy([{ path: 'index.html', content: Buffer.from(html) }, page('about/index.html')]), basePath: '/prefix/' }, host: layoutHost() });
+  const rendered = files.find(file => file.path === 'sites/folder-t1/index.html')!.content.toString();
+  assert.equal(rendered, '<head><meta http-equiv="refresh" content="0; url=about/index.html"></head>'
+    + '<body><a href="#part">Part</a><a href="//cdn.example/a">CDN</a><a href="http://[">Broken</a>'
+    + '<a href="https://foreign.example/page">Foreign</a></body>');
+});
+
+it('preserves malformed manifests and binary files while relocating nonstandard theme assets', () => {
+  const files = staticDownloadLayout({ copy: copy([
+    page('index.html'), { path: 'theme-assets/t1/icons/app.ico', content: Buffer.from([0, 255]) },
+    { path: 'theme-assets/t1/font/display.woff2', content: Buffer.from([4, 5]) },
+    { path: 'theme-assets/t1/raw/custom.bin', content: Buffer.from([9, 0]) },
+    { path: 'theme-assets/t1/app.webmanifest', content: Buffer.from('{broken') },
+  ]), host: layoutHost() });
+  assert.deepEqual(files.filter(file => file.path !== 'index.html').map(file => [file.path, file.content]), [
+    ['sites/folder-t1/index.html', page('index.html').content],
+    ['sites/folder-t1/icons/app.ico', Buffer.from([0, 255])],
+    ['sites/folder-t1/fonts/display.woff2', Buffer.from([4, 5])],
+    ['sites/folder-t1/raw/custom.bin', Buffer.from([9, 0])],
+    ['sites/folder-t1/app.webmanifest', Buffer.from('{broken')],
+  ]);
+});
+
+it('allocates fallback theme identity and landing names for a minimal capture', () => {
+  const files = staticDownloadLayout({ copy: { files: [page('index.html')] }, host: layoutHost() });
+  assert.deepEqual(files.map(file => file.path), ['sites/folder-site/index.html', 'index.html']);
+  assert.deepEqual(JSON.parse(files.find(file => file.path === 'index.html')!.content.toString()), {
+    siteName: 'Website', themes: [{ title: 'folder-site', folder: 'folder-site', active: false,
+      pages: [{ href: 'sites/folder-site/index.html', label: '/', title: 'T' }] }],
+  });
+});

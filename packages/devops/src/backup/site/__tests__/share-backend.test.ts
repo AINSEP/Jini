@@ -236,3 +236,140 @@ it("reports in-flight progress, blocks concurrent work and resumes only for the 
   expect(prepare).toHaveBeenCalledOnce();
   expect(b.hasWork?.({})).toBe(false);
 });
+
+it.each<{ label: string; changes: Partial<SiteShareRecord> }>([
+  { label: 'already acknowledged', changes: { needsAcknowledgement: false } },
+  { label: 'no remote locator', changes: { needsAcknowledgement: true } },
+  { label: 'credential warning', changes: { needsAcknowledgement: true, credentialWarnings: [{ path: 'config', kind: 'credential filename' }] } },
+])('acknowledges locally without resolving a delivery for $label', async ({ changes }) => {
+  const original = row({ storage: { provider: 'remote', key: 'key' }, ...changes });
+  const { storage: _omitted, ...withoutStorage } = original;
+  const stored = label === 'no remote locator' ? withoutStorage : original;
+  const delivery = vi.fn<SiteShareBackendRequired['delivery']>();
+  const acknowledge = vi.fn<SiteShareHost['acknowledgeSiteShare']>(async () => ({ ...stored, needsAcknowledgement: false }));
+  const b = backend({ rows: [stored], delivery, host: { acknowledgeSiteShare: acknowledge } });
+  expect(await b.acknowledge({ shareId: stored.shareId })).toMatchObject({ shareId: stored.shareId, needsAcknowledgement: false });
+  expect(delivery).not.toHaveBeenCalled();
+  expect(acknowledge.mock.calls).toEqual([[{ registry: b.registry, site: 'site-a', shareId: stored.shareId }, { delivery: undefined }]]);
+});
+
+it.each([
+  { status: 'revoked' as const, code: 'NOT_FOUND', message: 'This export is missing or was revoked.' },
+  { status: 'expired' as const, code: 'EXPIRED', message: 'Expired 2026-01-08T00:00:00Z.' },
+])('refuses acknowledgement of a $status share and releases the lane', async ({ status, code, message }) => {
+  const acknowledge = vi.fn<SiteShareHost['acknowledgeSiteShare']>();
+  const b = backend({ rows: [row({ status, expiresAt: '2026-01-08T00:00:00Z' })], host: { acknowledgeSiteShare: acknowledge } });
+  await expect(b.acknowledge({ shareId: 'share-1' })).rejects.toMatchObject({ code, message });
+  expect(acknowledge).not.toHaveBeenCalled();
+  expect(b.hasWork?.({})).toBe(false);
+});
+
+it('uses the active theme title as identity when no theme id or roster is provided', async () => {
+  const b = backend({ staticSite: { now: () => fixedTime, context: async () => ({ name: 'Site', slug: 'site', theme: 'Classic' }) } });
+  expect(await b.staticOptions({})).toEqual({ activeThemeId: 'Classic', themes: [{ themeId: 'Classic', name: 'Classic' }] });
+});
+
+it('refuses an empty static selection before capture or delivery', async () => {
+  const captureStaticSite = vi.fn<SiteShareHost['captureStaticSite']>();
+  const b = backend({ staticSite: captureContext, host: { captureStaticSite, parseStaticExportInput: () => ({ themeIds: [] }) } });
+  await expect(b.create({ principalId: 'owner', format: 'static', signal: new AbortController().signal }, { waitMs: 5000 })).rejects.toMatchObject({
+    code: 'INVALID_INPUT', message: 'Select at least one theme to share.',
+  });
+  expect(captureStaticSite).not.toHaveBeenCalled();
+  expect(b.hasWork?.({})).toBe(false);
+});
+
+it('returns verified public backup links without the ZIP-only message', async () => {
+  const record = row({ shareId: 'share-new', url: 'https://download.example/site.zip' });
+  const b = backend({ host: { createSiteShare: async () => record } });
+  const result = await b.create({ principalId: 'owner', signal: new AbortController().signal }, { waitMs: 5000 });
+  expect(result).toMatchObject({ shareId: 'share-new', url: 'https://download.example/site.zip' });
+  expect(result).not.toHaveProperty('message');
+});
+
+it.each<Partial<SiteShareContent>>([
+  { encryptedKeys: {} },
+  { sealedPassword: {} },
+  { bufferedFiles: [{ path: 'saved-keys.json' }] },
+])('refuses a retired saved-key payload before archiving (%j)', async forbidden => {
+  const { SAVED_KEYS_PATH } = await import('../saved-keys-port.js');
+  const payload = 'bufferedFiles' in forbidden ? { bufferedFiles: [{ path: SAVED_KEYS_PATH }] } : forbidden;
+  const zip = vi.fn<SiteShareHost['buildShareZip']>();
+  const b = backend({ prepare: async () => content(payload), host: { buildShareZip: zip } });
+  await expect(b.create({ principalId: 'owner', signal: new AbortController().signal }, { waitMs: 5000 })).rejects.toMatchObject({
+    code: 'INVALID_INPUT', message: 'Exports no longer include saved keys. Update the export adapter and create this export again.',
+  });
+  expect(zip).not.toHaveBeenCalled();
+  expect(b.hasWork?.({})).toBe(false);
+});
+
+it('shows archive progress while encoding and refuses another acknowledgement until that work completes', async () => {
+  let reachedArchive!: () => void;
+  const encoding = new Promise<void>(resolve => { reachedArchive = resolve; });
+  let release!: (value: Buffer) => void;
+  const held = new Promise<Buffer>(resolve => { release = resolve; });
+  const b = backend({ host: { buildShareZip: async () => { reachedArchive(); return held; } } });
+  const input = { principalId: 'owner', signal: new AbortController().signal };
+  const running = await b.create(input, { waitMs: 0 }) as { jobId: string };
+  await encoding;
+  try {
+    expect(await b.create({ ...input, jobId: running.jobId }, { waitMs: 0 })).toEqual({
+      jobId: running.jobId, phase: 'archive-or-upload', progress: { filesDone: 0, filesTotal: 2, bytesDone: 0, bytesTotal: 2 },
+    });
+    await expect(b.acknowledge({ shareId: 'share-1' })).rejects.toMatchObject({ code: 'BUSY', message: 'Export acknowledgement is waiting for another export or delivery. Retry when it finishes.' });
+  } finally {
+    release(Buffer.from('zip'));
+    await b.create({ ...input, jobId: running.jobId }, { waitMs: 5000 });
+  }
+  expect(b.hasWork?.({})).toBe(false);
+});
+
+it('returns the latest registry status when delivery finishes after a share was revoked', async () => {
+  const revoked = row({ shareId: 'share-new', status: 'revoked', revokedAt: '2026-11-10T00:00:00Z' });
+  const b = backend({ rows: [revoked], host: { createSiteShare: async () => row({ shareId: 'share-new' }) } });
+  expect(await b.create({ principalId: 'owner', signal: new AbortController().signal }, { waitMs: 5000 })).toMatchObject({
+    shareId: 'share-new', status: 'revoked', revokedAt: '2026-11-10T00:00:00Z',
+  });
+  expect((await b.list({})).map(item => ({ shareId: item.shareId, status: item.status }))).toEqual([{ shareId: 'share-new', status: 'revoked' }]);
+});
+
+it('omits domainless instructions when the static copy records a public origin', async () => {
+  const b = backend({ staticSite: captureContext, host: {
+    captureStaticSite: async () => ({ filename: 'gallery.zip', publicOrigin: 'https://gallery.example', files: [],
+      metadata: { exportedAt: fixedTime.toISOString(), theme: 'Gallery A', routes: [], failed: { routes: [], assets: [] }, skipped: { routes: [], assets: [], references: [] } } }),
+    buildStaticSiteZip: async () => Buffer.from('static zip'),
+    createSiteShare: async (_, options) => row({ shareId: 'static', notices: options.notices ?? [] }),
+  } });
+  const result = await b.create({ principalId: 'owner', format: 'static', signal: new AbortController().signal }, { waitMs: 5000 });
+  expect(result).toMatchObject({ shareId: 'static', notices: [], message: 'Extract the ZIP, then open index.html inside the extracted folder in your browser; it lists every exported theme and page. No local server is needed to view the exported pages. README.txt lists features that need a server.' });
+});
+
+it.each([undefined, { provider: 'local-fs', key: 'local-key' }])('delegates revocation without destination discovery for local or unbound storage (%j)', async storage => {
+  const stored = storage === undefined ? row() : row({ storage });
+  const delivery = vi.fn<SiteShareBackendRequired['delivery']>();
+  const revoke = vi.fn<SiteShareHost['revokeSiteShare']>(async () => ({ ...stored, status: 'revoked' }));
+  const b = backend({ rows: [stored], delivery, host: { revokeSiteShare: revoke } });
+  expect(await b.revoke({ shareId: stored.shareId })).toMatchObject({ shareId: stored.shareId, status: 'revoked' });
+  expect(delivery).not.toHaveBeenCalled();
+  expect(revoke.mock.calls).toEqual([[{ registry: b.registry, site: 'site-a', shareId: stored.shareId }, { delivery: undefined }]]);
+});
+
+it('refuses a theme selection changed during capture before reading an uninstalled theme', async () => {
+  const selected = ['a', 'b'];
+  let reachedCapture!: () => void;
+  const started = new Promise<void>(resolve => { reachedCapture = resolve; });
+  let release!: (copy: Awaited<ReturnType<SiteShareHost['captureStaticSite']>>) => void;
+  const held = new Promise<Awaited<ReturnType<SiteShareHost['captureStaticSite']>>>(resolve => { release = resolve; });
+  const captureStaticSite = vi.fn<SiteShareHost['captureStaticSite']>(async () => { reachedCapture(); return held; });
+  const buildStaticSiteZip = vi.fn<SiteShareHost['buildStaticSiteZip']>();
+  const b = backend({ staticSite: captureContext, host: { captureStaticSite, buildStaticSiteZip, parseStaticExportInput: () => ({ themeIds: selected }) } });
+  const result = b.create({ principalId: 'owner', format: 'static', signal: new AbortController().signal }, { waitMs: 5000 });
+  const rejected = expect(result).rejects.toMatchObject({ code: 'INVALID_INPUT', message: "Selected theme 'removed' is not installed." });
+  await started;
+  selected[1] = 'removed';
+  release({ filename: 'a.zip', files: [], metadata: { exportedAt: fixedTime.toISOString(), theme: 'A', routes: [], failed: { routes: [], assets: [] }, skipped: { routes: [], assets: [], references: [] } } });
+  await rejected;
+  expect(captureStaticSite.mock.calls.map(([, options]) => options.themeId)).toEqual(['a']);
+  expect(buildStaticSiteZip).not.toHaveBeenCalled();
+  expect(b.hasWork?.({})).toBe(false);
+});

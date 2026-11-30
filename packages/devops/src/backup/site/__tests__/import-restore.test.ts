@@ -193,3 +193,22 @@ describe('restoreStagedImport', () => {
     expect(restore.stagedImportWarnings({ root: h.root })).toEqual(['Saved keys were left out because their restore service was unavailable.']);
   });
 });
+
+it('restores keys without optional password or signal and accepts legacy state without warning arrays', async () => {
+  const h = harness();
+  const restoreKeys = vi.fn(async () => ({ notices: ['keys restored'] }));
+  const restore = createImportRestore({ host: host({ keepImportedCodeOff: async () => ['content kept off'] }) });
+  restore.stageVerifiedImport({ root: h.root, verified: verified({}, { encryptedKeys: Buffer.from('sealed') }) });
+  const stateFile = path.join(h.root, '.archive-state.json');
+  const legacy = state(h.root);
+  delete legacy.warnings;
+  delete legacy.keptOff;
+  fs.writeFileSync(stateFile, JSON.stringify(legacy));
+  expect(restore.stagedImportWarnings({ root: h.root })).toEqual([]);
+  await restore.restoreStagedImport(request(h, { siteId: 'allocated', savedKeys: { restore: restoreKeys } }));
+  expect(restoreKeys.mock.calls).toEqual([[{
+    encryptedKeys: Buffer.from('sealed'), siteId: 'allocated', dir: h.dir, dbPath: h.dbPath,
+  }, {}]]);
+  expect(restore.stagedImportWarnings({ root: h.root })).toEqual(['content kept off', 'keys restored']);
+  expect(read(h.dbPath)).toBe('db-bytes');
+});

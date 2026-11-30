@@ -142,3 +142,45 @@ it("dispatches valid create, revoke and import inputs with the caller scope and 
   expect(revoke.mock.calls).toEqual([[{ shareId: "share" }]]);
   expect(importBackup.mock.calls).toEqual([[{ source: { url: "https://share.example/a.zip" }, requestId: "request-1", principalId: "site-owner" }, { signal }]]);
 });
+
+it('dispatches static selection through its parser and reports invalid import cursors without calling storage', async () => {
+  const create = vi.fn<NonNullable<SiteBackupToolDeps['siteShareBackend']>['create']>(async () => ({ jobId: 'running' }));
+  const listPage = vi.fn<NonNullable<SiteBackupToolDeps['siteImportBackend']>['listPage']>();
+  const deps: SiteBackupToolDeps = { workspaceId: 'workspace', authorize: async () => ({ allowed: true }),
+    siteShareBackend: { create, list: vi.fn(), revoke: vi.fn() }, siteImportBackend: { importBackup: vi.fn(), listPage } };
+  const parseStaticExportInput = vi.fn(() => ({ themeIds: ['gallery', 'plain'], publicUrl: 'https://site.example' }));
+  const bound = bindSiteBackupTools({ importDescription: 'Import', commitDescription: 'Commit', shareDescription: 'Share',
+    catalogModule: 'site-backup', toolMetadata: {}, modelFacingErrors: [], resolveDeps: ({ deps }: { deps: SiteBackupToolDeps }) => deps,
+    planSiteBackup: vi.fn(), pushSiteBackup: vi.fn(), parseStaticExportInput, parseSiteImportInput,
+    parseSiteImportListQuery: () => ({ ok: false, error: { message: 'Cursor is malformed.' } }),
+  });
+  const registrations = bound.buildSiteBackupRegistrations({ deps, surfaces: {} as AssistantSurfaceDeps });
+  const signal = new AbortController().signal;
+  const ctx = ({ input }: { input: unknown }): ToolExecutionContext => ({ executionId: 'call', run: { id: 'run' }, principal: { id: 'owner' }, signal, input });
+  const call = ({ id, input }: { id: string; input: unknown }) => registrations.find(item => item.descriptor.id === id)!.handler(ctx({ input }));
+  const raw = { themeIds: ['gallery', 'plain'], publicUrl: 'https://site.example' };
+  expect(await call({ id: 'site_export_static', input: raw })).toEqual({ jobId: 'running' });
+  expect(parseStaticExportInput.mock.calls).toEqual([[{ input: raw }]]);
+  expect(create.mock.calls).toEqual([[{ principalId: 'owner', signal, format: 'static', ...raw }]]);
+  expect(await call({ id: 'site_import_list', input: { cursor: 'broken' } })).toEqual({ ok: false, code: 'INVALID_CURSOR', message: 'Cursor is malformed.' });
+  expect(await call({ id: 'site_import_list', input: { extra: true } })).toEqual({ ok: false, code: 'INVALID_INPUT', message: 'site_import_list accepts only cursor.' });
+  expect(await call({ id: 'site_share_list', input: { extra: true } })).toEqual({ ok: false, code: 'INVALID_INPUT', message: 'site_share_list takes no fields.' });
+  expect(listPage).not.toHaveBeenCalled();
+});
+
+it('reports missing runtime backends and propagates unexpected import storage errors', async () => {
+  const deps: SiteBackupToolDeps = { workspaceId: 'w', authorize: async () => ({ allowed: true }) };
+  const bound = bindSiteBackupTools({ importDescription: 'Import', commitDescription: 'Commit', shareDescription: 'Share',
+    catalogModule: 'site-backup', toolMetadata: {}, modelFacingErrors: [], resolveDeps: ({ deps }: { deps: SiteBackupToolDeps }) => deps,
+    planSiteBackup: vi.fn(), pushSiteBackup: vi.fn(), parseStaticExportInput: vi.fn(), parseSiteImportInput,
+    parseSiteImportListQuery: () => ({ ok: true, value: {} }),
+  });
+  const ctx: ToolExecutionContext = { executionId: 'call', run: { id: 'run' }, input: {}, principal: { id: 'owner' }, signal: new AbortController().signal };
+  const registrations = bound.buildSiteBackupRegistrations({ deps, surfaces: {} as AssistantSurfaceDeps });
+  const call = ({ id }: { id: string }) => registrations.find(item => item.descriptor.id === id)!.handler(ctx);
+  expect(await call({ id: 'site_import_list' })).toEqual({ ok: false, code: 'UNAVAILABLE', message: 'Import requires local site creation and a configured sites home.' });
+  expect(await call({ id: 'site_share_list' })).toEqual({ ok: false, code: 'UNAVAILABLE', message: 'Site sharing requires a site folder and private storage.' });
+  const error = new Error('history unavailable');
+  Object.assign(deps, { siteImportBackend: { importBackup: vi.fn(), listPage: async () => { throw error; } } });
+  await expect(call({ id: 'site_import_list' })).rejects.toBe(error);
+});

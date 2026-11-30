@@ -76,3 +76,17 @@ it("trusts only the bundled agent package whose complete inventory is identical"
   expect(verified.warnings).toEqual(["edited agent-plugins/edited"]);
   expect(verified.files.get("runtime/agent-plugins/changed/package/main.js")).toEqual(Buffer.from("different"));
 });
+
+it('forwards a live cancellation signal and preserves a plain projection without optional notices', async () => {
+  const signal = new AbortController().signal;
+  const seen: unknown[] = [];
+  const result = await verifySiteImport({
+    archive: Buffer.from('zip'), reader, schema, host: host({ [ARCHIVE_DATABASE_PATH]: 'db' }),
+    sanitize: async (required, optional) => { seen.push([required, optional]); return { bytes: Buffer.from('clean') }; },
+  }, { signal });
+  expect(seen).toEqual([[{ snapshot: Buffer.from('db') }, { signal }]]);
+  expect(result).toEqual({
+    name: 'Site A', database: Buffer.from('clean'), files: new Map(), warnings: [], credentialWarnings: [],
+    modified: new Set(), plugins: [], trustedPlugins: [],
+  });
+});

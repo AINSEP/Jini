@@ -1,3 +1,8 @@
+import Database from 'better-sqlite3';
+import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
+import type { ImportHistoryPolicy } from '@jini-ai/core/contracts/site/site-import-history';
+import { migrateImportIndex } from '../import-index/schema.js';
+import { createImportIndexStore } from '../import-index/store.js';
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -191,4 +196,73 @@ it("leaves an inaccessible record intact and continues expiring the other owner'
     status: "failed", error: "Owner setup expired. Import the archive again.",
   });
   expect(fs.existsSync(registry.stagePath(b))).toBe(false);
+});
+
+it('keeps unreadable and null history intact while migrating finished links to origin-only records', async () => {
+  const { registry, directory } = setup();
+  const unreadable = path.join(directory, `${ID_A}.json`);
+  const empty = path.join(directory, `${ID_B}.json`);
+  const completedId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+  fs.writeFileSync(unreadable, '{torn');
+  fs.writeFileSync(empty, 'null');
+  fs.writeFileSync(path.join(directory, 'unrelated.json'), '{}');
+  fs.writeFileSync(path.join(directory, `${completedId}.json`), JSON.stringify(record({ importId: completedId, status: 'ready' })));
+  fs.mkdirSync(registry.stagePath({ importId: ID_A }));
+  fs.mkdirSync(registry.stagePath({ importId: ID_B }));
+  registry.expire({});
+  expect(fs.readFileSync(unreadable, 'utf8')).toBe('{torn');
+  expect(fs.readFileSync(empty, 'utf8')).toBe('null');
+  expect(fs.existsSync(registry.stagePath({ importId: ID_A }))).toBe(true);
+  expect(fs.existsSync(registry.stagePath({ importId: ID_B }))).toBe(false);
+  expect(registry.get({ importId: completedId, principalId: 'owner' }).source).toEqual({ url: 'https://share.example.test' });
+  expect(fs.readFileSync(path.join(directory, 'unrelated.json'), 'utf8')).toBe('{}');
+});
+
+it('performs reads and expiry through a legacy authority while requiring confirmation only for writes', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-read-authority-'));
+  dirs.push(directory);
+  const confirm = vi.fn();
+  const history: NonNullable<SiteImportRegistry['history']> = {
+    read: ({ run }) => run({ kind: 'legacy' }), locked: ({ run }) => run({ kind: 'legacy', confirm }),
+  };
+  const registry = new SiteImportRegistry({ directory, history, payload: nodePayload({ writes: [], locks: [] }) });
+  const data = record({ expiresAt: 1, source: { uploadId: ID_B }, status: 'failed' });
+  await registry.exclusive({ run: async () => { registry.put({ row: data }); } });
+  expect(registry.get({ importId: ID_A, principalId: 'owner' })).toEqual(data);
+  await registry.exclusive({ run: async () => { registry.expireHistory({}); } });
+  expect(registry.list({ principalId: 'owner' })).toEqual([data]);
+  expect(confirm.mock.calls).toEqual([[{}]]);
+});
+
+it('uses indexed statuses to keep active stages and retire absent or terminal ones under the import lock', async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'registry-index-status-'));
+  dirs.push(directory);
+  const native = new Database(':memory:');
+  const db = native as unknown as SqliteSyncClient;
+  const clock = { nowMs: () => 500 };
+  const policy: ImportHistoryPolicy = { cutoverPolicy: 'enable', historyVisibleMs: HOUR, replayFenceMs: HOUR, legacyRetireMs: HOUR, sweepOnClockRollback: false };
+  try {
+    migrateImportIndex({ db, clock });
+    const store = createImportIndexStore({ db, clock, policy });
+    const session: Extract<SiteImportRegistry['session'], { kind: 'index' }> = { kind: 'index', db, store, policy, beforeWrite: () => {}, expireHistory: () => {}, sweep: () => {} };
+    const registry = new SiteImportRegistry({ directory, payload: { ...nodePayload({ writes: [], locks: [] }), clock },
+      history: { read: ({ run }) => run(session), locked: ({ run }) => run(session) } });
+    const active = record({ expiresAt: 900 });
+    const terminal = record({ importId: ID_B, expiresAt: 900 });
+    const absent = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+    await registry.exclusive({ run: async () => {
+      registry.put({ row: active });
+      registry.put({ row: terminal });
+      registry.put({ row: { ...terminal, status: 'failed' } });
+      for (const importId of [ID_A, ID_B, absent]) fs.mkdirSync(registry.stagePath({ importId }));
+      registry.expirePayloads({});
+      expect(registry.get({ importId: ID_A, principalId: 'owner' })).toEqual(active);
+    } });
+    expect(fs.existsSync(registry.stagePath({ importId: ID_A }))).toBe(true);
+    expect(fs.existsSync(registry.stagePath({ importId: ID_B }))).toBe(false);
+    expect(fs.existsSync(registry.stagePath({ importId: absent }))).toBe(false);
+    expect(store.statusOf({ importId: ID_B })).toBe('failed');
+    expect(registry.session).toEqual({ kind: 'legacy' });
+    expect(fs.existsSync(path.join(directory, `${ID_A}.json`))).toBe(false);
+  } finally { native.close(); }
 });

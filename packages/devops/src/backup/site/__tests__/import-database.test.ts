@@ -195,3 +195,32 @@ it("kills an unresponsive verifier at 90 seconds, keeps its timeout refusal, and
     expect(vi.getTimerCount()).toBe(0);
   } finally { vi.useRealTimers(); }
 });
+
+it('uses the host-owned staging scope and passes omitted media to the helper', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), PREFIX));
+  cleanup.push(root);
+  const withFileLock = vi.fn<ImportDatabaseHost['withFileLock']>();
+  const { fork } = forkThat(({ root: workerRoot, child }) => {
+    writeOutputs(workerRoot);
+    child.emit('close', 0);
+  });
+  const result = await api({ withFileLock }).rebuildImportDatabase({ ...input, omittedMediaIds: ['media-7'] }, {
+    statfs: plenty, fork, tempRoot: async ({ work }) => work({ root }),
+  });
+  expect(result.bytes).toEqual(Buffer.from('rebuilt'));
+  expect(withFileLock).not.toHaveBeenCalled();
+  expect(fs.readFileSync(path.join(root, 'input.db'))).toEqual(Buffer.from('input'));
+  expect(JSON.parse(fs.readFileSync(path.join(root, 'omitted-media.json'), 'utf8'))).toEqual(['media-7']);
+});
+
+it('gives the lock port an actionable cleanup-timeout message', async () => {
+  const failure = new Error('lock refused');
+  const withFileLock: ImportDatabaseHost['withFileLock'] = async ({ lockPath }, options) => {
+    expect(path.basename(lockPath).startsWith(PREFIX)).toBe(true);
+    expect(options?.staleMs).toBe(Infinity);
+    expect(options?.timeoutMessage?.()).toBe('The temporary import database is still being cleaned up. Try importing again.');
+    throw failure;
+  };
+  const { fork } = forkThat(() => undefined);
+  await expect(api({ withFileLock }).rebuildImportDatabase(input, { statfs: plenty, fork })).rejects.toBe(failure);
+});

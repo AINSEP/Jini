@@ -168,3 +168,61 @@ it('a digest or origin fence never matches an uploaded archive, and is decided w
   }
   expect(digestSource).not.toHaveBeenCalled();
 });
+
+it.each([
+  { label: 'without optional fields', patch: { requestId: undefined, sourceDigest: undefined } },
+  { label: 'uploaded source', patch: { source: { uploadId: other } } },
+  { label: 'creating without allocation', patch: { status: 'creating' as const, creation: undefined } },
+])('preserves a valid legacy row $label', ({ patch }) => {
+  const row = { ...base, ...patch };
+  const f = fixture({ [id]: { state: 'ok', value: row } });
+  expect(f.runBackfill()).toEqual({ state: 'cutover', dbId: other, cutoverAt: 1, backfillCount: 1 });
+  expect(JSON.parse(String(f.rows().get(id)!.rowJson))).toEqual(JSON.parse(JSON.stringify(row)));
+  expect(f.fences().size).toBe(row.requestId === undefined ? 0 : 1);
+});
+
+it.each([
+  { label: 'non-object row', value: null },
+  { label: 'non-object source', value: { ...base, source: null } },
+  { label: 'unparseable URL', value: { ...base, source: { url: 'broken' } } },
+  { label: 'extra source key', value: { ...base, source: { url: 'https://share.example', extra: true } } },
+  { label: 'non-HTTPS URL', value: { ...base, source: { url: 'http://share.example' } } },
+  { label: 'URL username', value: { ...base, source: { url: 'https://user@share.example' } } },
+  { label: 'URL password', value: { ...base, source: { url: 'https://:pass@share.example' } } },
+  { label: 'URL fragment', value: { ...base, source: { url: 'https://share.example/#fragment' } } },
+  { label: 'invalid upload ID', value: { ...base, source: { uploadId: 'bad' } } },
+  { label: 'invalid request ID', value: { ...base, requestId: 'space key' } },
+  { label: 'invalid digest', value: { ...base, sourceDigest: 'bad' } },
+  { label: 'invalid allocation', value: { ...base, status: 'creating', creation: { siteId: 42 } } },
+])('blocks cutover for $label without opening a candidate', ({ value }) => {
+  const f = fixture({ [id]: { state: 'ok', value } });
+  expect(f.runBackfill()).toEqual({ state: 'blocked' });
+  expect(f.openCandidate).not.toHaveBeenCalled();
+  expect(f.log.mock.calls).toEqual([[{
+    message: 'An import record could not be read; imports keep using the old store until it is fixed.',
+    counts: { unreadable: 0, malformed: 1 },
+  }, {}]]);
+});
+
+it.each([20_000, 20_001])('warns only above 20,000 legacy records while preserving unreadable history (%s)', count => {
+  const records = Object.fromEntries(Array.from({ length: count }, (_, index) => [
+    `11111111-1111-1111-1111-${index.toString(16).padStart(12, '0')}`, { state: 'missing' as const },
+  ]));
+  const f = fixture(records);
+  expect(f.runBackfill()).toEqual({ state: 'blocked' });
+  expect(f.openCandidate).not.toHaveBeenCalled();
+  const blocked = [{ message: 'An import record could not be read; imports keep using the old store until it is fixed.', counts: { unreadable: count, malformed: 0 } }, {}];
+  expect(f.log.mock.calls).toEqual(count === 20_000 ? [blocked] : [
+    [{ message: 'Import history contains more than 20,000 records.', counts: { records: 20_001 } }, {}], blocked,
+  ]);
+});
+
+it.each([null, 'driver failed'])('preserves unclassified candidate failures (%s) instead of relabeling them as storage exhaustion', error => {
+  const f = fixture({ [id]: { state: 'ok', value: base } });
+  f.openCandidate.mockImplementationOnce(() => { throw error; });
+  // toThrow cannot check non-Error identity; capture the outcome without swallowing an assertion.
+  const outcome = (() => { try { return { returned: f.runBackfill() }; } catch (caught) { return { error: caught }; } })();
+  expect(outcome).toEqual({ error });
+  expect(f.log).not.toHaveBeenCalled();
+  expect(f.close).not.toHaveBeenCalled();
+});

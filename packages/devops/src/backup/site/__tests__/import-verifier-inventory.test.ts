@@ -160,3 +160,86 @@ it("claims explicit archive directories as directories without counting them as 
     code: "INVALID_ARCHIVE", message: "Duplicate directory or file/directory collision.",
   });
 });
+
+it('discards static copies and Finder files in both archive passes without reading their contents', async () => {
+  const entries = [file('manifest.json', '{}'), { kind: 'directory', entryPath: 'static_site/' } as const,
+    file('static_site/index.html', 'ignored'), file('.DS_Store', 'ignored'), file('content.db', 'db')];
+  const h = host();
+  const scan = await scanArchiveMetadata({ archive: Buffer.alloc(0), reader: reader(entries), host: h });
+  expect([...scan.fileAliases]).toEqual(['manifest.json', 'content.db']);
+  expect([...scan.directories]).toEqual([]);
+  const inventory = buildManifestInventory({ files: [
+    { path: 'static_site/index.html', bytes: 7, sha256: 'a'.repeat(64) },
+    { path: 'content.db', bytes: 2, sha256: sha256Hex({ bytes: Buffer.from('db') }) },
+  ], host: h });
+  const files = await readListedFiles({ archive: Buffer.alloc(0), reader: reader(entries), inventory, manifestBytes: manifest, host: h });
+  expect([...inventory.keys()]).toEqual(['content.db']);
+  expect([...files]).toEqual([['content.db', Buffer.from('db')]]);
+});
+
+it('refuses a second-pass entry outside the declared wrapper', async () => {
+  await expect(readListedFiles({
+    archive: Buffer.alloc(0), reader: reader([file('outside/a.txt')]), inventory: new Map(),
+    wrapper: 'bundle/', manifestBytes: manifest, host: host(),
+  })).rejects.toMatchObject({ code: 'INVALID_ARCHIVE', message: 'Files outside the single wrapper folder are forbidden.' });
+});
+
+it.each([NaN, 1.5, -1])('refuses an invalid declared size on editable code (%s)', async declaredSize => {
+  const entry = { ...file('plugins/p/a.js', 'x'), declaredSize };
+  const inventory = new Map([['plugins/p/a.js', { path: 'plugins/p/a.js', bytes: 1, sha256: 'a'.repeat(64) }]]);
+  await expect(readListedFiles({ archive: Buffer.alloc(0), reader: reader([entry]), inventory,
+    manifestBytes: manifest, modified: new Set(), host: host() })).rejects.toMatchObject({
+    code: 'INVALID_ARCHIVE', message: 'ZIP has an invalid declared size.',
+  });
+});
+
+it('refuses a truncated stream even when its declared size matches the inventory', async () => {
+  const inventory = new Map([['media/a.png', { path: 'media/a.png', bytes: 3, sha256: 'a'.repeat(64) }]]);
+  await expect(readListedFiles({ archive: Buffer.alloc(0), reader: reader([{ ...file('media/a.png', 'ab'), declaredSize: 3 }]),
+    inventory, manifestBytes: manifest, host: host() })).rejects.toMatchObject({ code: 'INVALID_ARCHIVE', message: 'ZIP declared and actual size differ.' });
+});
+
+it('honors cancellation during the bounded content read', async () => {
+  const controller = new AbortController();
+  const reason = new Error('content read cancelled');
+  const archiveReader: Parameters<typeof readListedFiles>[0]['reader'] = {
+    entries: async function* () {
+      yield { kind: 'file', entryPath: 'content.db', declaredSize: 2, openReadStream: async function* () {
+        yield new Uint8Array([1]);
+        controller.abort(reason);
+        yield new Uint8Array([2]);
+      } };
+    },
+  };
+  await expect(readListedFiles({ archive: Buffer.alloc(0), reader: archiveReader,
+    inventory: new Map([['content.db', { path: 'content.db', bytes: 2, sha256: 'a'.repeat(64) }]]),
+    manifestBytes: manifest, host: host(),
+  }, { signal: controller.signal })).rejects.toBe(reason);
+});
+
+it.each(['file first', 'directory first'])('refuses a file/directory collision with canonical spelling (%s)', async order => {
+  const h = host({ claimSharePath: ({ path, directory, aliases, files }) => {
+    aliases.set(path.toLowerCase(), path);
+    if (!directory) files.add(path.toLowerCase());
+  } });
+  const directory: Entry = { kind: 'directory', entryPath: 'media/item/' };
+  const regular = file('media/item');
+  const entries = [file('manifest.json', '{}'), ...(order === 'file first' ? [regular, directory] : [directory, regular])];
+  await expect(scanArchiveMetadata({ archive: Buffer.alloc(0), reader: reader(entries), host: h })).rejects.toMatchObject({
+    code: 'INVALID_ARCHIVE', message: order === 'file first' ? 'Duplicate directory or file/directory collision.' : 'ZIP file/directory collision.',
+  });
+});
+
+it.each([1, 2])('honors cancellation in metadata pass %s before reading any payload', async cancelledPass => {
+  const controller = new AbortController();
+  const error = new Error('metadata read cancelled');
+  let pass = 0;
+  let reads = 0;
+  const archiveReader: Parameters<typeof scanArchiveMetadata>[0]['reader'] = { entries: async function* () {
+    if (++pass === cancelledPass) controller.abort(error);
+    yield { kind: 'file', entryPath: 'manifest.json', declaredSize: 2, openReadStream: async function* () { reads++; yield new Uint8Array([123, 125]); } };
+  } };
+  await expect(scanArchiveMetadata({ archive: Buffer.alloc(0), reader: archiveReader, host: host() }, { signal: controller.signal })).rejects.toBe(error);
+  expect(pass).toBe(cancelledPass);
+  expect(reads).toBe(0);
+});

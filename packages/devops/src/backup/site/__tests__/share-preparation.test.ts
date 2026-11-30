@@ -197,3 +197,23 @@ it("prepares a content-only site without inventing media, keys or notices", asyn
   expect(plan).not.toHaveProperty("encryptedKeys");
   expect(plan.bufferedFiles).toEqual([{ path: "settings.json", content: Buffer.from('{"name":"no-media","template":{}}') }]);
 });
+
+it('retains projection credential warnings and combines independent notice lists without mutating them', async () => {
+  const projectedNotices = ['projection notice'];
+  const collectedNotices = ['collection notice'];
+  const extensionNotices = ['extension notice'];
+  const credentialWarnings = [{ path: 'database/content.db:settings.value', kind: 'credential value' }];
+  const steps = createShareSteps(stepDeps({ collectFiles: async () => ({ files: [], skipped: [], scopeNotes: {}, notices: collectedNotices }) }));
+  const plan = await prepareShareContent({
+    dbOps, snapshotRoot: '/private', sources: { siteDir: '/sites/plain' }, blobStore: {}, imageTransformer: {},
+    sanitize: async () => ({ bytes: Buffer.from('projected'), media: [], notices: projectedNotices, credentialWarnings }),
+    rewriteMedia: async ({ bytes }) => bytes,
+    deps: { include: { database: true, media: true, zone: true }, steps, checkShareLimits: stepDeps().checkShareLimits,
+      prepareExtensions: async () => ({ files: [], plugins: [], notices: extensionNotices }), bufferArchiveMedia: async () => [], runtimeSchema: () => ({ index: 1, tag: 'one' }) },
+  });
+  expect(plan.notices).toEqual(['projection notice', 'collection notice', 'extension notice']);
+  expect(plan.credentialWarnings).toEqual([{ path: 'database/content.db:settings.value', kind: 'credential value' }]);
+  expect(projectedNotices).toEqual(['projection notice']);
+  expect(collectedNotices).toEqual(['collection notice']);
+  expect(extensionNotices).toEqual(['extension notice']);
+});

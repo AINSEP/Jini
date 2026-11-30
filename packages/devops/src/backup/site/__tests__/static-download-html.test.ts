@@ -117,3 +117,29 @@ test("refuses to emit an enabled backend form when the editor loses its opening-
     name: "Error", message: "Static export form has no start tag location",
   });
 });
+
+test('preserves dialogs, actionless search forms, external and malformed actions', () => {
+  const html = '<a>plain</a><form method="dialog"></form><form><input name="q"></form>'
+    + '<form action="http://[" method="post"></form><form action="https://external.example/send"></form>';
+  assert.deepEqual(downloadForms({ html, page: '/', sourceEdits }), { html, removed: [], serverLinks: [] });
+});
+
+test('disables actionless POST and slugged forms while retaining surrounding text exactly', () => {
+  const html = '<form method="POST">one</form><form data-form-slug="contact">two</form>';
+  const result = downloadForms({ html, page: '/contact', sourceEdits });
+  assert.equal(result.html, '<form method="dialog">one</form><p>This form needs a server to send messages.</p>'
+    + '<form data-form-slug="contact" method="dialog">two</form><p>This form needs a server to send messages.</p>');
+  assert.deepEqual(result.removed, Array(2).fill({ page: '/contact', url: '/contact', attribute: 'action', reason: 'needs-server' }));
+});
+
+test('rewrites only well-formed refresh URL directives and retains unrelated meta content', () => {
+  const html = '<meta http-equiv="refresh"><meta http-equiv="refresh" content="5">'
+    + '<meta http-equiv="refresh" content="0; other=/x"><meta name="description" content="0; url=/x">'
+    + '<meta http-equiv="REFRESH" content="5; URL= &apos;/about&apos; ">';
+  const urls: string[] = [];
+  const rewritten = downloadDocumentBase({ html, sourceEdits, rewrite: url => { urls.push(url); return 'about/index.html'; } });
+  assert.deepEqual(urls, ['/about']);
+  assert.equal(rewritten, '<meta http-equiv="refresh"><meta http-equiv="refresh" content="5">'
+    + '<meta http-equiv="refresh" content="0; other=/x"><meta name="description" content="0; url=/x">'
+    + '<meta http-equiv="REFRESH" content="5; URL=about/index.html">');
+});

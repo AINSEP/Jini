@@ -42,7 +42,7 @@ function memoryRegistry(directory: string): SiteImportRegistry {
   } as unknown as SiteImportRegistry;
 }
 
-function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"] } = {}) {
+function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; tracker?: SiteImportBackendRequired<SiteImportWorkspace>["tracker"]; report?: (input: { importId: string; status: string }) => void } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-backend-"));
   roots.push(directory);
   const registry = overrides.registry ?? memoryRegistry(directory);
@@ -56,7 +56,7 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
   const workspace: SiteImportWorkspace = { home: () => directory };
   const backend = createSiteImportBackend({
     authority: overrides.authority ?? { refusal: () => undefined, retire: () => ({ removed: 0, finished: true }) },
-    registry, workspace, host, setupBase: "/imports", reader: {} as never, schema: { index: 1, tag: "t" }, sanitize: async () => ({ bytes: Buffer.alloc(0) }),
+    registry, workspace, host, ...(overrides.tracker ? { tracker: overrides.tracker } : {}), setupBase: "/imports", reader: {} as never, schema: { index: 1, tag: "t" }, sanitize: async () => ({ bytes: Buffer.alloc(0) }),
     http: overrides.http ?? { send: async () => ({ status: 200, headers: { "content-type": "application/zip" }, bodyBytes: Buffer.from("zip"), bodyBytesTruncated: false }) },
     startSite: async () => ({ adminUrl: "http://site.example/admin", status: "running" }),
     createSite: overrides.createSite ?? (async (required, optional) => {
@@ -66,7 +66,7 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
       return { siteId: "site-1", name: required.name } as never;
     }),
     restoreStagedImport: async () => undefined,
-  });
+  }, overrides.report ? { report: overrides.report } : {});
   return { backend, registry, created, directory };
 }
 
@@ -315,4 +315,83 @@ it("replays the original indexed outcome after the detailed record ages out of h
     expect(verifySiteImport).toHaveBeenCalledOnce();
     expect(created).toEqual([{ name: "verified-name", displayName: "Verified Name", adminPassword: "resolved:fixture-password" }]);
   } finally { native.close(); }
+});
+
+it('honors explicit names, exposes staged warnings and checks cancellation immediately before registration', async () => {
+  const controller = new AbortController();
+  const stopped = new Error('stopped before registration');
+  const createSite = vi.fn<SiteImportBackendRequired<SiteImportWorkspace>['createSite']>(async (args, options) => {
+    options.onAllocated({ siteId: 'allocated', name: args.name, dir: '/d', dbPath: '/db' });
+    await options.verifiedRestore.restore({ dir: '/d', dbPath: '/db', siteId: 'allocated' });
+    controller.abort(stopped);
+    options.beforeRegister();
+    throw new Error('registration must be prevented');
+  });
+  const { backend, registry } = fixture({ createSite, host: { stagedImportWarnings: () => ['Review imported code'] } });
+  const pending = await backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/a.zip' }, displayName: 'My Copy' });
+  expect(pending).toMatchObject({ status: 'needs-owner', warnings: ['Review imported code'] });
+  const lookup = { principalId: 'p1', importId: pending.importId };
+  await expect(backend.completeOwner({ ...lookup, adminPassword: 'pw' }, { signal: controller.signal })).rejects.toBe(stopped);
+  expect(backend.get(lookup)).toMatchObject({
+    status: 'failed', newSiteId: null, newSiteName: null,
+    error: 'Site creation failed and was rolled back. Import the archive again.',
+  });
+  expect(fs.existsSync(registry.stagePath(lookup))).toBe(false);
+  expect(createSite.mock.calls.map(([args]) => args)).toEqual([{ name: 'my-copy', displayName: 'My Copy', adminPassword: 'resolved:pw' }]);
+});
+
+it('retains the safe refusal message when verification rejects an archive', async () => {
+  const error = new SiteShareRefusal({ code: 'INVALID_ARCHIVE', message: 'Archive checksum differs.' });
+  const { backend } = fixture({ host: { verifySiteImport: async () => { throw error; } } });
+  await expect(backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/a.zip' } })).rejects.toBe(error);
+  const rows = await backend.list({ principalId: 'p1' });
+  expect(rows.map(row => ({ status: row.status, error: row.error }))).toEqual([{ status: 'failed', error: 'Archive checksum differs.' }]);
+  expect(await backend.listPage({ principalId: 'p1' })).toEqual({ imports: rows });
+});
+
+it.each([42, 'x'.repeat(1025)])('rejects an invalid saved-keys password before allocating a site (%s)', async savedKeysPassword => {
+  const { backend, registry, created } = fixture();
+  const pending = await backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/a.zip' } });
+  const lookup = { principalId: 'p1', importId: pending.importId };
+  await expect(backend.completeOwner({ ...lookup, adminPassword: 'pw', savedKeysPassword })).rejects.toMatchObject({
+    code: 'INVALID_INPUT', message: 'Saved keys password must be text of at most 1024 characters.',
+  });
+  expect(created).toEqual([]);
+  expect(backend.get(lookup).status).toBe('needs-owner');
+  expect(fs.existsSync(registry.stagePath(lookup))).toBe(true);
+});
+
+it('traces verification and restore, reports durable statuses, and reads through legacy history authority', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-import-authority-'));
+  roots.push(dir);
+  const registry = new SiteImportRegistry({ directory: dir, payload: nodePayload({ writes: [], locks: [] }),
+    history: { read: ({ run }) => run({ kind: 'legacy' }), locked: ({ run }) => run({ kind: 'legacy', confirm: () => {} }) } });
+  const spans: string[] = [];
+  const capture = vi.fn();
+  const report = vi.fn();
+  const tracker: NonNullable<SiteImportBackendRequired<SiteImportWorkspace>['tracker']> = {
+    capture, error: () => {}, metric: () => {},
+    trace: async ({ name, run }) => { spans.push(name); return run({ setOutcome: () => {} }); },
+  };
+  const createSite = vi.fn<SiteImportBackendRequired<SiteImportWorkspace>['createSite']>(async (args, options) => {
+    options.onAllocated({ siteId: 'allocated', name: args.name, dir: '/d', dbPath: '/db' });
+    await options.verifiedRestore.restore({ dir: '/d', dbPath: '/db', siteId: 'allocated' });
+    options.beforeRegister();
+    return { siteId: 'allocated', name: args.name } as Awaited<ReturnType<SiteImportBackendRequired<SiteImportWorkspace>['createSite']>>;
+  });
+  const { backend } = fixture({ registry, tracker, report, createSite });
+  const pending = await backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/a.zip' } });
+  const lookup = { principalId: 'p1', importId: pending.importId };
+  const ready = await backend.completeOwner({ ...lookup, adminPassword: 'pw' });
+  expect(spans).toEqual(['site.import.verify', 'site.import.restore']);
+  expect(capture.mock.calls).toEqual([[{ name: 'site_imported', userId: 'p1' }, { properties: {
+    targetSiteId: 'allocated', operationId: pending.importId, eventId: `import:${pending.importId}`, source: 'admin',
+  } }]]);
+  expect(report.mock.calls.map(([value]) => value.status)).toEqual(['verifying', 'needs-owner', 'creating', 'creating', 'creating', 'ready', 'ready']);
+  const persisted = { ...ready, source: { url: 'https://share.example' } };
+  expect(await backend.list({ principalId: 'p1' })).toEqual([persisted]);
+  expect(await backend.listPage({ principalId: 'p1' })).toEqual({ imports: [persisted] });
+  expect(backend.get(lookup)).toEqual(persisted);
+  expect(await backend.completeOwner({ ...lookup, adminPassword: 'unused' })).toEqual(persisted);
+  expect(createSite).toHaveBeenCalledTimes(1);
 });
