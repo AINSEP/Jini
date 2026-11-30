@@ -195,6 +195,8 @@
     "@modelcontextprotocol/sdk": "^1.32.2"
   },
   "devDependencies": {
+    "@jini-ai/agent-plugins": "workspace:^",
+    "@jini-ai/plugins": "workspace:^",
     "@cfworker/json-schema": "^4.1.1",
     "@jini-ai/core": "workspace:^",
     "@jini-ai/daemon": "workspace:^",
