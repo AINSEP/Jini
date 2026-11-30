@@ -175,3 +175,13 @@ it('keeps a literal bracketed label or empty value suffix instead of inventing a
     scope: 'manual', note: 'Keep this [value:]',
   });
 });
+
+it.each(['\u2028', '\u2029'])('ignores a malformed answer containing an embedded line separator %j while keeping valid answers', separator => {
+  const form: QuestionForm = { id: 'brief', title: 'Brief', questions: [
+    { id: 'platform', label: 'Platform', type: 'text' },
+    { id: 'summary', label: 'Summary', type: 'text' },
+  ] };
+  expect(parseSubmittedAnswers({ form, userMessageContent:
+    `[form answers — brief]\n- Platform: Mobile${separator}Injected\n- Summary: Keep this answer`,
+  })).toEqual({ summary: 'Keep this answer' });
+});

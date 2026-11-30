@@ -170,3 +170,33 @@ it('matches a retry by numeric target zero without merging it with blank or stri
   expect([...retriedToolRowIds({ rows })]).toEqual(['numeric']);
   expect(summarizeToolGroup({ rows })).toEqual({ kind: 'done', count: 4, failed: 2 });
 });
+
+it.each([
+  ['missing use', undefined, { input: {} }],
+  ['null input', { input: null }, { input: {} }],
+  ['primitive input', { input: 'opaque' }, { input: {} }],
+  ['missing tool id', { input: { input: { postId: 7 } } }, { input: { input: { post_id: 7 } } }],
+  ['empty tool id', { input: { toolId: '', input: { postId: 7 } } }, { input: { input: { post_id: 7 } } }],
+  ['numeric tool id', { input: { toolId: 42, input: { postId: 7 } } }, { input: { input: { post_id: 7 } } }],
+] satisfies [string, ToolDisplayRow['use'], NonNullable<ToolDisplayRow['use']>][])(
+  'matches a retried wrapper by its fallback identity with %s', (_label, use, successUse) => {
+    const rows: ToolDisplayRow[] = [
+      { id: 'failed-wrapper', name: 'execute_delegated_tool', status: 'error', ...(use ? { use } : {}) },
+      { id: 'other-tool', name: 'other_tool', status: 'complete', ...(use ? { use } : {}) },
+      { id: 'successful-wrapper', name: 'execute_delegated_tool', status: 'complete', use: successUse },
+    ];
+    expect([...retriedToolRowIds({ rows: rows.slice(0, 2) })]).toEqual([]);
+    expect([...retriedToolRowIds({ rows })]).toEqual(['failed-wrapper']);
+    expect(summarizeToolGroup({ rows })).toEqual({ kind: 'done', count: 3, failed: 0 });
+});
+
+it('does not clear a delegated target failure with a targetless success or a different inner tool', () => {
+  const rows: ToolDisplayRow[] = [
+    { id: 'targeted', name: 'execute_delegated_tool', status: 'error', use: { input: { toolId: 'post_update', input: { postId: 7 } } } },
+    { id: 'targetless', name: 'execute_delegated_tool', status: 'complete', use: { input: { toolId: 'post_update', input: null } } },
+    { id: 'different-tool', name: 'execute_delegated_tool', status: 'complete', use: { input: { toolId: 'page_update', input: { postId: 7 } } } },
+  ];
+  expect([...retriedToolRowIds({ rows })]).toEqual([]);
+  const retry: ToolDisplayRow = { id: 'retry', name: 'execute_delegated_tool', status: 'complete', use: { input: { toolId: 'post_update', input: { post_id: 7, title: 'Corrected' } } } };
+  expect([...retriedToolRowIds({ rows: [...rows, retry] })]).toEqual(['targeted']);
+});

@@ -504,3 +504,36 @@ describe('TAG-A: inactive or disabled controls never receive effects', () => {
     expect(root.querySelector('input')!.value).toBe('original');
   });
 });
+
+it('uses native modal ownership to refuse background clicks and allows its own control', async () => {
+  const view = document.defaultView!;
+  const priorCss = Object.getOwnPropertyDescriptor(view, 'CSS');
+  const supports = vi.fn((condition: string) => condition === 'selector(:modal)');
+  Object.defineProperty(view, 'CSS', { configurable: true, value: { supports } });
+  mount('<button data-agent-element="background">Background</button><dialog open><button data-agent-element="native">Confirm</button></dialog>');
+  // jsdom lacks :modal. Supply that browser selector result while keeping real DOM ancestry,
+  // visibility, resolution and click effects; every other selector uses the real implementation.
+  const query = document.querySelectorAll.bind(document);
+  const selectors: string[] = [];
+  vi.spyOn(document, 'querySelectorAll').mockImplementation((selector: string) => {
+    selectors.push(selector);
+    return query(selector.replace(':modal,', 'dialog[open],'));
+  });
+  const clicked = vi.fn();
+  root.querySelector('dialog button')!.addEventListener('click', clicked);
+  try {
+    const driver = makeDriver();
+    await expect(driver.click({ handle: 'background' })).rejects.toThrow('"background" is behind the active modal');
+    expect(clicked).not.toHaveBeenCalled();
+    await driver.click({ handle: 'native' });
+    expect(clicked).toHaveBeenCalledTimes(1);
+    expect(selectors).toEqual([
+      ':modal,[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]',
+      ':modal,[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]',
+    ]);
+    expect(supports.mock.calls).toEqual([['selector(:modal)'], ['selector(:modal)']]);
+  } finally {
+    if (priorCss) Object.defineProperty(view, 'CSS', priorCss);
+    else Reflect.deleteProperty(view, 'CSS');
+  }
+});

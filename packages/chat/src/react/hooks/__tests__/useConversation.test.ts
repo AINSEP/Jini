@@ -478,3 +478,18 @@ it('uses distinct supplied entropy for pending user and assistant fallback IDs',
     expect(transport.calls[0]?.input.assistantMessageId).toBe(result.current.messages[1]!.id);
   } finally { unmount(); clock.mockRestore(); vi.unstubAllGlobals(); }
 });
+
+
+it('retries with the prior user folders alongside the original prompt', async () => {
+  const transport = createFakeChatTransport();
+  const { result, unmount } = renderHook(() => useConversation({ transport }));
+  await act(async () => { await result.current.sendMessage('Review these projects', { folders: ['/projects/alpha', '/projects/beta'] }); });
+  act(() => transport.fail(new Error('network blip')));
+  const failed = result.current.messages.find(message => message.role === 'assistant')!;
+  await act(async () => { await result.current.retry(failed.id); });
+  expect(transport.calls).toHaveLength(2);
+  expect(transport.calls[1]?.input.folders).toEqual(['/projects/alpha', '/projects/beta']);
+  expect(transport.calls[1]?.input.history.map(message => message.content)).toEqual(['Review these projects']);
+  expect(result.current.messages.find(message => message.role === 'user')?.folders).toEqual(['/projects/alpha', '/projects/beta']);
+  unmount();
+});

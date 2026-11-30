@@ -92,3 +92,21 @@ describe('AgentRuntimePicker agent handles', () => {
     expect(document.querySelector('[data-agent-element]')).toBeNull();
   });
 });
+
+it('keeps BYOK model selection usable when agent handles are explicitly disabled', () => {
+  const onByokModelChange = vi.fn();
+  render(<AgentRuntimePicker agentHandle={false} agents={agents} value={{ agentId: 'runtime/a' }}
+    onChange={vi.fn()} executionMode="api" apiModeAvailable onByokModelChange={onByokModelChange}
+    byokRuntime={{ providerLabel: 'Provider', model: 'model-a', models: [
+      { id: 'model-a', label: 'Model A' }, { id: 'model-b', label: 'Model B' },
+    ] }} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Choose AI runtime' }));
+  const trigger = document.querySelector('.jini-runtime-byok-model .jini-select-trigger')!;
+  expect(trigger.textContent).toBe('Model A');
+  expect(document.querySelector('[data-agent-element]')).toBeNull();
+  fireEvent.click(trigger);
+  expect(screen.getByRole('option', { name: 'Model B' })).not.toHaveAttribute('data-agent-element');
+  fireEvent.click(screen.getByRole('option', { name: 'Model B' }));
+  expect(onByokModelChange).toHaveBeenCalledExactlyOnceWith('model-b');
+  expect(document.querySelector('[data-agent-element]')).toBeNull();
+});

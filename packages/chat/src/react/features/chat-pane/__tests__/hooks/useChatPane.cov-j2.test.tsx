@@ -178,3 +178,98 @@ describe('useChatPane — queued messages that own an upload', () => {
     expect(transport.calls[1]?.input.attachments).toEqual([image]);
   });
 });
+
+it('consumes the staged folders after an agent-driven prompt is accepted', async () => {
+  __resetComposerDraftCacheForTests();
+  const transport = createFakeChatTransport();
+  const { result, unmount } = renderHook(() => useChatPane({ transport, agents, selection: { agentId: 'claude' } }));
+  act(() => result.current.composer.addFolders({ folders: ['/projects/alpha', '/projects/beta'] }));
+  await act(() => result.current.sendPrompt('Review both folders'));
+  expect(transport.calls).toHaveLength(1);
+  expect(transport.calls[0]?.input.folders).toEqual(['/projects/alpha', '/projects/beta']);
+  expect(transport.calls[0]?.input.history.at(-1)?.content).toBe('Review both folders');
+  expect(result.current.composer.folders).toEqual([]);
+  unmount();
+});
+
+it('restores the captured queued folders when starting the queued turn fails', async () => {
+  __resetComposerDraftCacheForTests();
+  const { result, transport, unmount } = await startStreamingRun(undefined);
+  act(() => result.current.composer.addFolders({ folders: ['/projects/queued'] }));
+  await act(() => result.current.send());
+  expect(result.current.queuedMessages).toEqual([expect.objectContaining({ text: 'also fix the footer', folders: ['/projects/queued'] })]);
+  expect(result.current.composer.folders).toEqual([]);
+  let refuse!: (error: Error) => void;
+  const start = vi.fn<typeof transport.startRun>(() => new Promise((_resolve, reject) => { refuse = reject; }));
+  transport.startRun = start;
+  act(() => transport.finish());
+  await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
+  expect(start.mock.calls[0]?.[0].folders).toEqual(['/projects/queued']);
+  await act(async () => { refuse(new Error('Start refused')); });
+  await waitFor(() => expect(result.current.composer.draft).toBe('also fix the footer'));
+  expect(result.current.composer.folders).toEqual(['/projects/queued']);
+  expect(result.current.queuedMessages).toEqual([]);
+  unmount();
+});
+
+it.each([false, true])('preserves the redaction signal on a directly delivered mid-run bubble (%s)', async redacted => {
+  __resetComposerDraftCacheForTests();
+  const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => ({ delivery: 'delivered', id: 'accepted-steer' }));
+  const redactUserText = ({ text }: { text: string }) => ({
+    text: text.replace('SECRET', '[token removed]'), secretRedacted: text.includes('SECRET'), count: text.includes('SECRET') ? 1 : 0,
+  });
+  const { result, unmount } = await startStreamingRun(deliver, { redactUserText });
+  act(() => result.current.composer.setDraft(redacted ? 'Use SECRET' : 'Use public words'));
+  await act(() => result.current.send());
+  const expectedText = redacted ? 'Use [token removed]' : 'Use public words';
+  expect(deliver).toHaveBeenCalledExactlyOnceWith({ runId: 'run-1', text: expectedText });
+  const bubble = receipts(result.current.conversation.messages).flatMap(receipt => receipt.inputs ?? [receipt])
+    .find(input => input.id === 'accepted-steer');
+  expect(bubble).toMatchObject({ id: 'accepted-steer', text: expectedText });
+  if (redacted) expect(bubble?.secretRedaction).toEqual({ secretRedacted: true, count: 1 });
+  else expect(bubble).not.toHaveProperty('secretRedaction');
+  unmount();
+});
+
+it('does not retry a refused message over a newer draft while a different start is pending', async () => {
+  __resetComposerDraftCacheForTests();
+  const transport = createFakeChatTransport();
+  let accept!: (value: { runId: string }) => void;
+  const start = vi.fn<typeof transport.startRun>().mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(() => new Promise(resolve => { accept = resolve; }));
+  transport.startRun = start;
+  const { result, unmount } = renderHook(() => useChatPane({ transport, agents,
+    selection: { agentId: 'claude' }, initialDraft: 'original refused message' }));
+  await act(() => result.current.send());
+  expect(result.current.composer.draft).toBe('original refused message');
+  act(() => result.current.composer.setDraft('newer draft'));
+  let sending!: Promise<void>;
+  act(() => { sending = result.current.sendPrompt('different prompt'); });
+  expect(start).toHaveBeenCalledTimes(2);
+  await act(() => result.current.retrySend());
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(result.current.composer.draft).toBe('newer draft');
+  await act(async () => { accept({ runId: 'other-run' }); await sending; });
+  expect(start.mock.calls.map(([input]) => input.history.at(-1)?.content))
+    .toEqual(['original refused message', 'different prompt']);
+  unmount();
+});
+
+it('restores an unconsumed live message after its fallback run is refused, even without folder context', async () => {
+  __resetComposerDraftCacheForTests();
+  const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => ({ delivery: 'delivered', id: 'unconsumed' }));
+  const { result, transport, unmount } = await startStreamingRun(deliver);
+  await act(() => result.current.send());
+  expect(result.current.queuedMessages).toEqual([expect.objectContaining({ id: 'unconsumed', text: 'also fix the footer' })]);
+  expect(result.current.queuedMessages[0]).not.toHaveProperty('folders');
+  const start = vi.fn<typeof transport.startRun>().mockRejectedValueOnce(new Error('Fallback refused'));
+  transport.startRun = start;
+  act(() => transport.finish());
+  await waitFor(() => expect(result.current.composer.draft).toBe('also fix the footer'));
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(start.mock.calls[0]?.[0].history.at(-1)?.content).toBe('also fix the footer');
+  expect(start.mock.calls[0]?.[0]).not.toHaveProperty('folders');
+  expect(result.current.composer.folders).toEqual([]);
+  expect(result.current.queuedMessages).toEqual([]);
+  unmount();
+});

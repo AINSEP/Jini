@@ -90,3 +90,10 @@ it('pairs a known reply cost with itself when no conversation total was supplied
   }));
   expect(result.current).toEqual({ text: '1m 5s · $0.35 · total $0.35', title: undefined, ariaLabel: undefined });
 });
+
+it('labels an explicitly canceled turn as Canceled even when its model completed normally', () => {
+  expect(usageEndLabel({ usage: { kind: 'usage', stopReason: 'end_turn' }, message: {
+    id: 'cancelled-answer', role: 'assistant', content: '', runStatus: 'canceled',
+    events: [{ kind: 'status', code: 'run_terminal', label: 'Run canceled' }],
+  } })).toBe('Canceled');
+});

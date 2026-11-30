@@ -96,3 +96,47 @@ test('closing the card aborts its second answer after the first settles while th
   expect(await second).toEqual({ saved: false });
   expect(secondSignal.aborted).toBe(true);
 });
+
+test.each([
+  ['ordinary caller', () => ({ delivered: true })],
+  ['missing answer', Object.assign(() => ({ delivered: true }), { restore: async () => undefined })],
+  ['nonfunction restore', Object.assign(() => ({ delivered: true }), { restore: 'unavailable', answer: async () => undefined })],
+  ['nonfunction answer', Object.assign(() => ({ delivered: true }), { restore: async () => undefined, answer: false })],
+] as const)('keeps the original submission route for a %s', (_label, caller) => {
+  const { result, unmount } = renderHook(() => useSurfaceRecovery({ resource,
+    call: { name: 'save', input: {} }, runStreaming: false, onToolCall: caller }));
+  expect(result.current.onToolCall).toBe(caller);
+  expect(result.current.resource).toBe(resource);
+  expect(result.current.restored).toBe(false);
+  expect(result.current.live).toBe(false);
+  unmount();
+});
+
+test('ignores unrelated and malformed recovery emissions before accepting a valid replacement', async () => {
+  type Caller = import('../../features/chat-pane/create-mcp-ui-tool-caller.js').RecoverableMcpUiToolCaller;
+  let emit!: Parameters<Caller['restore']>[0]['onSurface'];
+  let finish!: () => void;
+  const restore: Caller['restore'] = input => {
+    emit = input.onSurface;
+    return new Promise<void>(resolve => { finish = resolve; });
+  };
+  const caller: Caller = Object.assign(() => ({ delivered: true }), { restore, answer: async () => ({ delivered: true }) });
+  const { result, unmount } = renderHook(() => useSurfaceRecovery({ resource,
+    call: { name: 'save', input: {} }, runStreaming: false, onToolCall: caller }));
+  act(() => {
+    emit({ channel: 'progress', payload: { resource } });
+    emit({ channel: 'mcp-ui', payload: { resource: { invalid: true } } });
+  });
+  expect(result.current.resource).toBe(resource);
+  expect(result.current.restored).toBe(false);
+  expect(result.current.live).toBe(false);
+  act(() => emit({ channel: 'mcp-ui', payload: { resource: {
+    ...resource, resource: { ...resource.resource, text: '<form>Recovered</form>' },
+  }, surfaceExchange: info } }));
+  expect(result.current.resource?.resource.text).toBe('<form>Recovered</form>');
+  expect(result.current.restored).toBe(true);
+  expect(result.current.live).toBe(true);
+  await act(async () => { finish(); });
+  expect(result.current.live).toBe(false);
+  unmount();
+});
