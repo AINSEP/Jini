@@ -19,6 +19,7 @@ it('publishes every isolated extraction entry with its browser or universal clas
     '@electric-sql/pglite': '0.5.8',
     'pg': '^8.23.0',
     '@ag-ui/core': '1.0.4',
+    'zod': '^3.25.18 || ^4.0.0',
     '@mcp-ui/client': '7.1.1',
     '@radix-ui/react-checkbox': '^1.3.11',
     '@radix-ui/react-label': '^2.1.15',
@@ -57,4 +58,15 @@ it('publishes direct universal AG-UI server and resume entries', () => {
   expect(manifest.peerDependenciesMeta['@ag-ui/core']).toStrictEqual({ optional: true });
   expect(manifest.dependencies['@ag-ui/core']).toBeUndefined();
   expect(manifest.dependencies.express).toBeUndefined();
+});
+
+it('declares the schema validator peer for opt-in AG-UI entries', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  // A dev dependency is absent from a published consumer's install, where AG-UI schemas need it.
+  expect(manifest.peerDependencies.zod).toBe('^3.25.18 || ^4.0.0');
+  expect(manifest.peerDependenciesMeta.zod).toEqual({ optional: true });
+  expect(manifest.jini.optionalPeers.zod).toBe(
+    'opt-in: ag ui schema validation; import @jini-ai/chat/core/ag-ui — AG UI schema validation could not load zod. Install zod alongside @ag-ui/core to enable this feature, or check its installed version.',
+  );
+  expect(manifest.dependencies).not.toHaveProperty('zod');
 });
