@@ -251,3 +251,21 @@ test.each([{ code: "RESTORE_REJECTED" }, { code: "RESTORE_REJECTED", message: "T
     ]]);
   },
 );
+
+test.each([null, "token", [], { confirmationToken: "" }])("a malformed confirmed value %j cannot acquire the restore lock", async value => {
+  const f = fixture();
+  f.host.confirm = async () => ({ ok: true, value });
+  await expect(registered(f, "backup_execute_restore")(ctx, { emitSurface: vi.fn() }))
+    .rejects.toThrow("RESTORE_CONFIRM_MALFORMED: the confirmation step returned no confirmation token, so nothing was restored.");
+  expect(f.host.operationLock.acquireOperationLock).not.toHaveBeenCalled();
+  expect(f.host.execute).not.toHaveBeenCalled();
+});
+
+test.each([null, [], "invalid"])("a non-object deep-link input %j is rejected before authorization or lookup", async input => {
+  const f = fixture();
+  const failure = registered(f, "recovery_resolve_deep_link")({ ...ctx, input });
+  await expect(failure).rejects.toBeInstanceOf(ToolInputError);
+  await expect(failure).rejects.toThrow("'envelope' (object) is required");
+  expect(f.host.authorize).not.toHaveBeenCalled();
+  expect(f.deps.deepLinkRestorePointLookup.findRestorePointById).not.toHaveBeenCalled();
+});

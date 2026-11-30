@@ -295,6 +295,43 @@ describe('incrementalVacuumStep', () => {
   const step = (db: Database.Database, marker: SqliteCompactionMarkerStore, extraRequired: Partial<Parameters<typeof incrementalVacuumStep>[0]> = {}, optional: Parameters<typeof incrementalVacuumStep>[1] = {}) =>
     incrementalVacuumStep({ db, filePath: file, marker, fs: nodeFs, mono: () => 0, ...extraRequired }, optional);
 
+  it('rejects a converted marker when auto_vacuum is no longer incremental', async () => {
+    const marker = memoryMarker();
+    await convert(marker);
+    const db = keep(new Database(file));
+    db.pragma('auto_vacuum = NONE');
+    db.exec('VACUUM');
+    expect(db.pragma('auto_vacuum', { simple: true })).toBe(0);
+    expect(await step(db, marker)).toMatchObject({ status: 'skipped', reason: 'not-converted' });
+    expect(db.prepare('SELECT count(*) AS n FROM notes').get()).toEqual({ n: 200 });
+  });
+
+  it('uses the default free-page ratio when bytes alone are below the default threshold', async () => {
+    const { db, marker } = await converted();
+    const free = Number(db.pragma('freelist_count', { simple: true }));
+    const size = Number(db.pragma('page_size', { simple: true }));
+    const pages = Number(db.pragma('page_count', { simple: true }));
+    expect(free * size).toBeLessThan(8 * 2 ** 20);
+    expect(free / pages).toBeGreaterThanOrEqual(0.2);
+    const result = await step(db, marker);
+    expect(result).toMatchObject({ status: 'reclaimed', before: { freePages: free }, after: { freePages: 0 } });
+    expect(db.pragma('freelist_count', { simple: true })).toBe(0);
+  });
+
+  it('restores the busy timeout and propagates non-busy vacuum failures', async () => {
+    const { db, marker } = await converted();
+    db.pragma('busy_timeout = 4321');
+    const nativePragma = db.pragma.bind(db);
+    const failure = new Error('disk I/O error');
+    db.pragma = ((source: string, options?: Database.PragmaOptions) => {
+      if (source.startsWith('incremental_vacuum(')) throw failure;
+      return nativePragma(source, options);
+    }) as typeof db.pragma;
+    await expect(step(db, marker, {}, { minFreeBytes: 0, busyTimeoutMs: -10 })).rejects.toBe(failure);
+    expect(nativePragma('busy_timeout', { simple: true })).toBe(4321);
+    expect(db.prepare('SELECT count(*) AS n FROM notes').get()).toEqual({ n: 25 });
+  });
+
   it('unconverted file is skipped', async () => {
     expect(await step(keep(new Database(file)), memoryMarker())).toMatchObject({ status: 'skipped', reason: 'not-converted' });
   });

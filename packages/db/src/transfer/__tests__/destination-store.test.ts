@@ -170,3 +170,16 @@ it.each([{ code: "conflict", attempts: 3 }, { code: "invalid-record", attempts: 
     expect(await store.get("ws")).toEqual({ ...initial, connectionString: "postgres://fixture-a.invalid/site" });
   },
 );
+
+it("a non-vault status-write failure propagates without retry or credential changes", async () => {
+  const { make, service, saved } = sealedFixture();
+  const store = make();
+  await store.save("ws", initial);
+  const before = await saved();
+  const failure = new Error("storage disconnected");
+  const patch = vi.fn<typeof service.patchMeta>(async () => { throw failure; });
+  await expect(make(patch).recordRun("ws", summary)).rejects.toBe(failure);
+  expect(patch.mock.calls).toEqual([[{ ...scope, workspaceId: "ws", id: "fixture-destination", expectedRevision: 1, patch: { lastRun: summary } }]]);
+  expect(await saved()).toEqual(before);
+  expect(await store.lastRun("ws")).toBeNull();
+});

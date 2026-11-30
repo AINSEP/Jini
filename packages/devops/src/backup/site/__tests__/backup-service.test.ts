@@ -10,6 +10,7 @@ import { SiteBackupPushJobs } from "../../push-jobs.js";
 import { SiteBackupPlanStore } from "../../plan-store.node.js";
 import { inProgressResult, pushWaitBudget, runObservedBackupPush } from "../backup-service.push.js";
 import { providerRefusal } from "../backup-service.shared.js";
+import { parsePlanInput, planResult } from "../backup-service.plan.js";
 
 import { initialPushProgress, uploadBackupPlan, commitBackupPlan } from "../push-content.js";
 import type { SiteBackupSources } from "../sources.js";
@@ -626,4 +627,110 @@ it("returns a distinct expired-plan refusal without trying to open a provider", 
     message: "no backup plan with that planId is waiting (a planId works once, for this principal, and a server restart drops plans). Call site_backup_plan again.",
   });
   expect(buildSourceControlProviders).not.toHaveBeenCalled();
+});
+
+
+it.each(['credential', 'branch', 'folder', 'commitMessage'] as const)("rejects a non-string optional %s before provider work", async field => {
+  const f = fixture();
+  const result = planSiteBackup({ deps: f.deps, call: planCall({ [field]: 7 }) });
+  await expect(result).rejects.toBeInstanceOf(CustomCredentialValidationError);
+  await expect(result).rejects.toThrow(`'${field}' must be a string`);
+  expect(f.provider.inspectBackupRepository.mock.calls).toEqual([]);
+  expect(f.captureDatabaseSnapshot.mock.calls).toEqual([]);
+  expect(f.save.mock.calls).toEqual([]);
+});
+
+it("parses explicit branch, folder and commit text while defaulting only absent include switches", () => {
+  const { deps } = fixture();
+  expect(parsePlanInput({ deps: deps.deps, SITE_BACKUP_SCOPES, rawInput: {
+    owner: 'owner', repo: 'repo', credential: 'selected-key', branch: 'release/backup',
+    folder: 'exports/site', commitMessage: 'Reviewed backup', include: { media: false, plugins: false },
+  } })).toEqual({ owner: 'owner', repo: 'repo', credential: 'selected-key', branch: 'release/backup',
+    folder: 'exports/site', commitMessage: 'Reviewed backup',
+    include: { database: true, media: false, themes: true, plugins: false, settings: true },
+  });
+});
+
+it.each([
+  { config: '{"name":"   "}', name: 'site' }, { config: '{"name":42}', name: 'site' },
+  { config: '{}', name: 'site' }, { config: '{"name":"Human Site"}', name: 'Human Site' },
+])("plan names from config $config preserve an explicit commit message", async ({ config, name }) => {
+  const f = fixture();
+  const store = new SiteBackupPlanStore<SiteBackupRepositoryPlanContent>({}, { now: () => 0, newId: () => 'named-plan' });
+  f.collectSiteBackupFiles.mockResolvedValue({ files: [], skipped: [], scopeNotes: {} });
+  const deps: SiteBackupToolDeps = {
+    ...f.deps, deps: { ...f.deps.deps, buildAuthorizationHeader: () => 'Bearer fixture' },
+    siteBackupPlanStore: store, readConfigText: async () => config, siteBackupNow: () => new Date(0),
+    runtimeSchemaVersion: () => ({ index: 3, tag: 'three' }), completePlanContent: ({ content }) => content,
+    defaultCommitMessage: () => { throw new Error('explicit commit message must win'); },
+    formatByteSize: ({ bytes }) => `${bytes} B`, checkSiteBackupLimits: () => ({ ok: true, totalBytes: 0 }),
+    skipOversizedFiles: ({ files }) => ({ files: [...files], skipped: [] }), manifestName: 'backup.json',
+  };
+  expect(await planSiteBackup({ deps, call: planCall({ include: { database: false }, commitMessage: 'Reviewed backup', branch: 'release/backup' }) }))
+    .toMatchObject({ planned: true, planId: 'named-plan', files: [], credentialWarnings: [] });
+  expect(store.take({ planId: 'named-plan', workspaceId: 'w', principalId: 'owner' })).toMatchObject({
+    ok: true, plan: { site: { name, folderName: 'site' }, commitMessage: 'Reviewed backup', database: null },
+  });
+  expect(f.provider.inspectBackupRepository.mock.calls).toEqual([[{
+    baseUrl: 'https://git.example', authorization: 'Bearer fixture',
+    owner: 'owner', repo: 'repo', branch: 'release/backup', folder: 'site',
+  }]]);
+});
+
+it("a legacy plan without warnings describes a new folder and its exact file inventory", () => {
+  const f = fixture();
+  const { credentialWarnings: _warnings, ...legacy } = f.plan;
+  const planned = { ...legacy, expiresAtMs: 0, database: null,
+    repository: { ...legacy.repository, folderExists: false },
+    files: [{ scope: 'settings' as const, path: 'settings.json', bytes: 3, absPath: '/site/settings.json', root: '/site', identity: null, nlink: 1, mtimeMs: 1 }],
+    totalBytes: 3, scopeNotes: { media: 'No local media' },
+  };
+  expect(planResult(planned, { ...f.deps, formatByteSize: ({ bytes }) => `${bytes} B`, manifestName: 'backup.json' })).toEqual({
+    planned: true, planId: 'plan', expiresAt: '1970-01-01T00:00:00.000Z', credential: 'key', repository: 'owner/repo',
+    visibility: 'private', branch: 'main', folder: 'site', folderExists: false, include: {}, fileCount: 1,
+    totalBytes: 3, totalSize: '3 B', files: [{ path: 'settings.json', bytes: 3 }], skipped: [], credentialWarnings: [], notes: ['No local media'],
+    nextStep: "Show the human this plan: owner/repo, branch 'main', folder 'site' (new), 1 files (3 B), plus anything skipped. Then call site_backup_push with this planId within 10 minutes; it pushes the planned backup immediately (a large one may return inProgress: call it again with the same planId). A backup.json manifest is added at push time.",
+  });
+});
+
+it("a failed snapshot with no diagnostic detail returns the refusal without fabricating a server log", async () => {
+  const f = fixture();
+  f.captureDatabaseSnapshot.mockResolvedValue({ ok: false, message: 'Snapshot unavailable' });
+  expect(await planSiteBackup({ deps: f.deps, call: planCall() }))
+    .toEqual({ planned: false, code: 'DATABASE_SNAPSHOT_FAILED', message: 'Snapshot unavailable' });
+  expect(f.deps.siteBackupFailureLog).not.toHaveBeenCalled();
+  expect(f.collectSiteBackupFiles.mock.calls).toEqual([]);
+  expect(f.save.mock.calls).toEqual([]);
+});
+
+it("a missing push credential refuses before repository inspection or upload", async () => {
+  const f = fixture();
+  const upload = vi.fn<SiteBackupToolDeps['uploadBackupPlan']>();
+  const result = await runObservedBackupPush({ deps: { ...f.deps, listCustomCredentials: async () => [], uploadBackupPlan: upload },
+    plan: f.plan, run: { signal: new AbortController().signal, progress: initialPushProgress({ plan: f.plan }) },
+  });
+  expect(result).toEqual({ pushed: false, cancelled: false, code: 'CREDENTIAL_NOT_FOUND', message: "no saved credential is labeled 'key' (none are saved)" });
+  expect(f.provider.inspectBackupRepository.mock.calls).toEqual([]);
+  expect(upload.mock.calls).toEqual([]);
+  expect(f.commitBackupTree.mock.calls).toEqual([]);
+});
+
+it("provider inline limits reach upload and a failed commit returns its mapped refusal", async () => {
+  const f = fixture();
+  const provider = { ...f.provider, backupInlineTextMaxBytes: 123 };
+  const upload = vi.fn<SiteBackupToolDeps['uploadBackupPlan']>(async () => ({ ok: true, entries: [] }));
+  const commit = vi.fn<SiteBackupToolDeps['commitBackupPlan']>(async () => ({ ok: false, code: 'diverged', message: 'Branch changed', logDetail: 'private transport detail' }));
+  const policy = { databasePath: 'db/content.db', readPlannedFile: vi.fn(), buildManifest: vi.fn(), cancelled: f.deps.cancelled };
+  const deps: SiteBackupToolDeps = { ...f.deps, deps: { ...f.deps.deps, buildAuthorizationHeader: () => 'Bearer fixture' },
+    buildSourceControlProviders: async () => ({ providers: [provider], refusals: [], noProviderMessage: 'none' }),
+    uploadBackupPlan: upload, commitBackupPlan: commit, backupPushUploadPolicy: () => policy,
+  };
+  const run = { signal: new AbortController().signal, progress: initialPushProgress({ plan: f.plan }) };
+  expect(await runObservedBackupPush({ deps, plan: f.plan, run }))
+    .toEqual({ pushed: false, cancelled: false, code: 'DIVERGED_BRANCH', message: 'Branch changed' });
+  expect(upload.mock.calls[0]?.[1]).toEqual({ inlineTextMaxBytes: 123 });
+  expect(commit.mock.calls).toEqual([[{ provider, target: {
+    baseUrl: 'https://git.example', authorization: 'Bearer fixture', owner: 'owner', repo: 'repo',
+  }, plan: f.plan, entries: [] }]]);
+  expect(f.deps.siteBackupFailureLog).toHaveBeenCalledExactlyOnceWith('[site-backup] site_backup_push: failed code=diverged detail=private transport detail');
 });

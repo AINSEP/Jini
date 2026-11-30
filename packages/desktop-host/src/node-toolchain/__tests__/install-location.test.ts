@@ -73,3 +73,16 @@ it("uses the native write probe by default to detect a read-only mount", () => {
   } finally { access.mockRestore(); }
 });
 
+
+it("a durable-launcher check uses the native volume probe before trusting a mounted executable", () => {
+  const dir = tempDir();
+  const launcherPath = path.join(dir, "node");
+  fs.writeFileSync(launcherPath, `#!/bin/sh\nexec '${DMG_INPUT.electronPath}' "$@"\n`);
+  const access = vi.spyOn(fs, "accessSync").mockImplementation(() => {
+    throw Object.assign(new Error("mounted installer"), { code: "EROFS" });
+  });
+  try {
+    assert.equal(launcherNamesDurableInstall({ launcherPath }), false);
+    assert.deepEqual(access.mock.calls, [["/Volumes/Sample 1.0", fs.constants.W_OK]]);
+  } finally { access.mockRestore(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

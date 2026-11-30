@@ -93,3 +93,102 @@ it.each([
     code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity.",
   }));
 });
+
+it.each([null, [], 0, "manifest", { ...valid, schema: null }, { ...valid, schema: { index: "2", tag: "two" } },
+  { ...valid, schema: { index: 2, tag: 9 } }, { ...valid, site: null }, { ...valid, scopes: null },
+  { ...valid, files: {} }, { ...valid, media: {} }, { ...valid, plugins: {} },
+])("rejects malformed manifest structure %j with the archive refusal", manifest => {
+  expect(() => parse(manifest)).toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+});
+
+it("rejects invalid JSON before consulting the schema journal", () => {
+  const identities: unknown[] = [];
+  const local = createArchiveManifestCodec({ ...deps, isBundledSchemaIdentity: input => { identities.push(input); return true; } });
+  expect(() => local.parseArchiveManifest({ bytes: Buffer.from("{"), schema }))
+    .toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+  expect(identities).toEqual([]);
+});
+
+it.each([
+  { path: 3, bytes: 1, sha256: hash }, { bytes: 1, sha256: hash },
+  { path: "media/x", bytes: "1", sha256: hash }, { path: "media/x", bytes: 0.5, sha256: hash },
+  { path: "media/x", bytes: Infinity, sha256: hash }, { path: "media/x", bytes: 1 },
+  { path: "media/x", bytes: 1, sha256: 3 }, { path: "media/x", bytes: 1, sha256: "B".repeat(64) },
+])("rejects malformed file metadata %j independently of path claiming", file => {
+  expect(() => requireArchiveFileRecord({ file })).toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+});
+
+it.each([
+  { id: null }, { id: "" }, { slug: 7 }, { path: 7 }, { path: "media/nested/x" },
+  { sha256: "bad" }, { sha256: "c".repeat(64) },
+])("rejects malformed or inventory-mismatched media %j", patch => {
+  const media = { id: "m1", slug: "photo", path: "media/x.bin", sha256: hash };
+  const manifest = { ...valid, files: [...base.files, { path: media.path, bytes: 1, sha256: hash }], media: [{ ...media, ...patch }] };
+  expect(() => parse(manifest)).toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+});
+
+it.each(['id', 'path'] as const)("rejects duplicate media %s without confusing the inventory with the media list", field => {
+  const inventory = mediaFiles(2);
+  const first = inventory.media[0]!;
+  const second = { ...inventory.media[1]!, [field]: first[field] };
+  expect(() => parse({ ...valid, ...inventory, media: [first, second] }))
+    .toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+});
+
+it("requires every media inventory file to have a media record", () => {
+  expect(() => parse({ ...valid, files: [...base.files, { path: "media/unlisted.bin", bytes: 1, sha256: hash }] }))
+    .toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+});
+
+it.each([
+  { kind: "unsupported" }, { id: null }, { id: "a".repeat(65) },
+  { id: "-demo" }, { id: "demo-" }, { id: "Demo" }, { id: "demo..x" }, { id: "demo!" },
+  { version: null }, { version: "" }, { digest: "short" }, { enabled: 1 }, { shipped: false },
+])("rejects malformed plugin declaration %j", patch => {
+  const plugin = { kind: "site", id: "demo", version: "1.0", digest: hash, enabled: false, shipped: true };
+  const id = "id" in patch && typeof patch.id === "string" ? patch.id : "demo";
+  const files = [...base.files, { path: `plugins/${id}/package/manifest.json`, bytes: 1, sha256: hash }];
+  expect(() => parse({ ...valid, files, plugins: [{ ...plugin, ...patch }] }))
+    .toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: "Invalid v2 share manifest, inventory or schema identity." }));
+});
+
+it.each(['site', 'agent'] as const)("valid %s plugin metadata must name a present package and be unique", kind => {
+  const plugin = { kind, id: "demo", version: "1.0", digest: hash, enabled: true, shipped: true };
+  const root = kind === 'site' ? 'plugins' : 'agent-plugins';
+  const manifest = { ...valid, files: [...base.files, { path: `${root}/demo/package/manifest.json`, bytes: 0, sha256: hash }], plugins: [plugin] };
+  expect(parse(manifest)).toEqual(manifest);
+  expect(() => parse({ ...manifest, plugins: [plugin, plugin] })).toThrow(expect.objectContaining(invalid));
+  expect(() => parse({ ...manifest, files: base.files })).toThrow(expect.objectContaining(invalid));
+});
+
+it.each(["a", "a".repeat(64), "demo.name-1"])("accepts the valid plugin id boundary %s", id => {
+  const plugin = { kind: "site", id, version: "1", digest: hash, enabled: false, shipped: true };
+  const manifest = { ...valid, files: [...base.files, { path: `plugins/${id}/package/manifest.json`, bytes: 0, sha256: hash }], plugins: [plugin] };
+  expect(parse(manifest)).toEqual(manifest);
+});
+
+it.each(["content-other.db", "unknown/file.json", "secrets/plaintext.json"])("rejects an unsupported inventory root %s", path => {
+  expect(() => parse({ ...valid, files: [...base.files, { path, bytes: 0, sha256: hash }] })).toThrow(expect.objectContaining(invalid));
+});
+
+it("matching schema indices with different tags still require the trusted journal", () => {
+  expect(() => parse({ ...valid, schema: { index: 2, tag: "forged" } }))
+    .toThrow(expect.objectContaining({ code: "INVALID_ARCHIVE", message: 'Unknown archive schema identity {"index":2,"tag":"forged"}.' }));
+});
+
+it.each([null, 0, { path: null, bytes: 1, sha256: hash }])("rejects malformed inventory record %j through the full manifest parser", record => {
+  expect(() => parse({ ...valid, files: [...base.files, record] })).toThrow(expect.objectContaining({
+    code: 'INVALID_ARCHIVE', message: 'Invalid v2 share manifest, inventory or schema identity.',
+  }));
+});
+
+it('a null encrypted-key descriptor cannot authorize a saved-key attachment', () => {
+  expect(() => parse({ ...encrypted, encryptedKeys: null })).toThrow(expect.objectContaining({
+    code: 'INVALID_ARCHIVE', message: 'Invalid v2 share manifest, inventory or schema identity.',
+  }));
+});
+
+it('informational static files do not become restore inventory dependencies', () => {
+  const manifest = { ...valid, files: [...base.files, { path: 'static_site/index.html', bytes: -1, sha256: 'not-trusted' }] };
+  expect(parse(manifest)).toEqual(manifest);
+});

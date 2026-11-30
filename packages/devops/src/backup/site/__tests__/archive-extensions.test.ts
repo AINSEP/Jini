@@ -83,3 +83,39 @@ it("refuses two unindexed disk revisions for one agent plugin", async () => {
     code: "UNSUPPORTED_PLUGIN", message: "Plugin 'alpha' has multiple installed digests.",
   });
 });
+
+it("an installed unbundled plugin keeps its revision and defaults missing version and activation metadata", async () => {
+  const path = `agent-plugins/ws/w1/beta/package/sha256/${digestB}/manifest.json`;
+  const out = await prepareArchiveExtensions({ sources, files: [file(path)],
+    deps: makeDeps({ installed: [{ pluginId: "beta", archiveDigest: digestB }] }),
+  });
+  expect(out.files.map(file => file.path)).toEqual([path]);
+  expect(out.plugins).toEqual([{ kind: "agent", id: "beta", version: "unknown", digest: digestB, enabled: true, shipped: true }]);
+});
+
+it("an existing theme baseline is preserved without consulting a packaged original", async () => {
+  const files = [file("themes/static/t1/theme.json", { scope: "themes" }), file("themes/__original-themes__/static/t1/theme.json", { scope: "themes", absPath: "/baseline/theme.json" })];
+  const deps = { ...makeDeps(), resolveThemeOriginalSource: () => { throw new Error("baseline already present"); } };
+  const out = await prepareArchiveExtensions({ sources, files, deps });
+  expect(out).toEqual({ files, plugins: [] });
+  expect(files.map(file => file.absPath)).toEqual(["/site/themes/static/t1/theme.json", "/baseline/theme.json"]);
+});
+
+it("collecting theme originals ignores non-theme files and accepts an absent notices list", async () => {
+  const live = file("themes/static/t1/theme.json", { scope: "themes" });
+  const original = file("themes/theme.json", { scope: "themes", absPath: "/stock/theme.json" });
+  const calls: unknown[] = [];
+  const deps: ArchiveExtensionsDeps = { ...makeDeps({ original: { originalDir: "/stock" } }),
+    collectSiteBackupFiles: async (...args) => { calls.push(args); return { files: [original, file("settings.json", { scope: "settings" })], skipped: [], scopeNotes: {} }; },
+  };
+  expect(await prepareArchiveExtensions({ sources, files: [live], deps }, { packageThemesRoot: "/packages/themes" }))
+    .toEqual({ files: [live, { ...original, path: "themes/__original-themes__/static/t1/theme.json" }], plugins: [] });
+  expect(calls).toEqual([[{ sources: { ...sources, themesDir: "/stock" }, include: { database: false, media: false, themes: true, plugins: false, settings: false } }, { profile: "share" }]]);
+});
+
+it.each([{ manifest: {}, version: "unknown" }, { manifest: { version: null }, version: "unknown" }, { manifest: { version: 0 }, version: "0" }])("a site manifest $manifest uses version $version", async ({ manifest, version }) => {
+  const path = "plugins/p1/package/manifest.json";
+  const out = await prepareArchiveExtensions({ sources, files: [file(path)], deps: makeDeps({ reads: new Map([[path, JSON.stringify(manifest)]]) }) });
+  expect(out.plugins).toMatchObject([{ kind: "site", id: "p1", version, enabled: false, shipped: true }]);
+  expect(out.files.map(file => file.path)).toEqual([path]);
+});

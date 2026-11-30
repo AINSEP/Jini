@@ -56,7 +56,7 @@ function setup(names: string[], over: { holders?: StrictRead<HolderRecord[]>; ro
     readHoldersStrict: async () => over.holders ?? { state: 'ok' as const, value: [] },
     isManaged, newToken: () => 'cd34',
   };
-  return { fs: fs as ReturnType<typeof rootFs>, store, order, required: { interlock, fs: fs as ReturnType<typeof rootFs>, marker, evidence: GO, version: '2.0.0', isUpdate: true } };
+  return { ctx, fs: fs as ReturnType<typeof rootFs>, store, order, required: { interlock, fs: fs as ReturnType<typeof rootFs>, marker, evidence: GO, version: '2.0.0', isUpdate: true } };
 }
 
 describe('clearCodeCacheOnUpdate', () => {
@@ -207,4 +207,97 @@ describe('maybeClearCodeCacheAtOpen through acquireSiteSession', () => {
     expect(calls).toEqual([]);
     expect(settled).toEqual([]);
   });
+});
+
+
+it.each(['absent', 'unknown', 'unlistable'] as const)('handles a %s partitions root without inventing cache clears', async state => {
+  const w = setup([A]);
+  if (state === 'absent') w.ctx.resolveRoot = async () => ({ state: 'absent' });
+  if (state === 'unknown') w.ctx.resolveRoot = async () => ({ state: 'unknown', reason: 'unmounted' });
+  if (state === 'unlistable') w.fs.readdir = async () => { throw new Error('unreadable'); };
+  const result = await clearCodeCacheOnUpdate(w.required);
+  expect(result).toEqual(state === 'absent' ? { state: 'ran', update: true, cleared: [], kept: [] } : { state: 'skipped', reason: 'root-unknown' });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await w.store.readCodeCache()).toEqual(state === 'absent'
+    ? { state: 'ok', lastLaunchVersion: '2.0.0', forVersion: '2.0.0', pending: [] }
+    : { state: 'ok', lastLaunchVersion: null, forVersion: null, pending: [] });
+});
+
+it.each(['pending', 'version'] as const)('a failed %s marker write prevents cache mutation', async failedWrite => {
+  const w = setup([A]);
+  if (failedWrite === 'pending') w.required.marker.writeCodeCachePending = async () => { throw new Error('disk full'); };
+  else w.required.marker.writeLaunchVersion = async () => { throw new Error('disk full'); };
+  expect(await clearCodeCacheOnUpdate(w.required)).toEqual({ state: 'skipped', reason: 'marker-failed' });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await w.store.readCodeCache()).toEqual({ state: 'ok', lastLaunchVersion: null,
+    forVersion: failedWrite === 'pending' ? null : '2.0.0', pending: failedWrite === 'pending' ? [] : [A] });
+});
+
+it('a corrupt marker schedules all present partitions and an absent cache settles as cleared', async () => {
+  const w = setup([A]);
+  w.required.marker.readCodeCache = async () => ({ state: 'unknown', reason: 'corrupt' });
+  w.fs.fail.set(`${ROOT}/${A}/Code Cache`, ['ENOENT']);
+  expect(await clearCodeCacheOnUpdate({ ...w.required, isUpdate: false }))
+    .toEqual({ state: 'ran', update: true, cleared: [A], kept: [] });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await w.store.readCodeCache()).toEqual({ state: 'ok', lastLaunchVersion: '2.0.0', forVersion: '2.0.0', pending: [] });
+});
+
+it('a vanished pending partition is settled without clearing a different partition', async () => {
+  const w = setup([B]);
+  await w.store.writeLaunchVersion({ version: '2.0.0' });
+  await w.store.writeCodeCachePending({ forVersion: '2.0.0', pending: [A] });
+  expect(await clearCodeCacheOnUpdate({ ...w.required, isUpdate: false }))
+    .toEqual({ state: 'ran', update: false, cleared: [], kept: [] });
+  expect(w.fs.renamed).toEqual([]);
+  expect(await w.store.readCodeCache()).toEqual({ state: 'ok', lastLaunchVersion: '2.0.0', forVersion: '2.0.0', pending: [] });
+});
+
+it.each(['skipped', 'throw'] as const)('an unavailable writer (%s) leaves the marker and caches untouched', async state => {
+  const w = setup([A]);
+  const withPartitionWriter = async () => {
+    if (state === 'throw') throw new Error('lock unavailable');
+    return { state: 'skipped' as const, reason: 'writer-busy' as const };
+  };
+  expect(await clearCodeCacheOnUpdate({ ...w.required, interlock: { ...w.required.interlock, withPartitionWriter } }))
+    .toEqual({ state: 'skipped', reason: 'writer-busy' });
+  expect(w.fs.renamed).toEqual([]);
+  expect(w.order).toEqual([]);
+});
+
+it('a throwing open-time measurement is unmeasured and never clears or settles', async () => {
+  const calls: unknown[] = [];
+  expect(await maybeClearCodeCacheAtOpen({ evidence: GO, measure: async () => { throw { code: 'EIO' }; },
+    session: { clearCodeCaches: async options => { calls.push(options); } },
+    marker: { settle: async () => { calls.push('settled'); } }, clock: { sleep: () => new Promise<void>(() => {}) },
+  })).toEqual({ state: 'skipped', reason: 'unmeasured' });
+  expect(calls).toEqual([]);
+});
+
+it('successful code-cache clearing survives a failed settlement marker and uses exact native options', async () => {
+  const calls: unknown[] = [];
+  expect(await maybeClearCodeCacheAtOpen({ evidence: GO, measure: async () => ({ state: 'measured', bytes: 65 * MiB }),
+    session: { clearCodeCaches: async options => { calls.push(options); } },
+    marker: { settle: async () => { calls.push('settle'); throw new Error('disk full'); } },
+    clock: { sleep: () => new Promise<void>(() => {}) },
+  })).toEqual({ state: 'cleared', bytes: 65 * MiB });
+  expect(calls).toEqual([{}, 'settle']);
+});
+
+it('lost code-cache settlements remain pending and recover on a later boot', async () => {
+  const w = setup([B]);
+  await w.store.writeLaunchVersion({ version: '2.0.0' });
+  await w.store.writeCodeCachePending({ forVersion: '2.0.0', pending: [A, B] });
+  const settle = w.required.marker.settleCodeCache;
+  const attempts: string[] = [];
+  w.required.marker.settleCodeCache = async ({ partition }) => { attempts.push(partition); throw new Error('marker unavailable'); };
+  expect(await clearCodeCacheOnUpdate({ ...w.required, isUpdate: false }))
+    .toEqual({ state: 'ran', update: false, cleared: [B], kept: [] });
+  expect(attempts).toEqual([A, B]);
+  expect(w.fs.renamed).toEqual([`${ROOT}/${B}/Code Cache`]);
+  expect(await w.store.readCodeCache()).toMatchObject({ pending: [A, B] });
+  w.required.marker.settleCodeCache = settle;
+  w.fs.fail.set(`${ROOT}/${B}/Code Cache`, ['ENOENT']);
+  expect(await clearCodeCacheOnUpdate({ ...w.required, isUpdate: false })).toEqual({ state: 'ran', update: false, cleared: [B], kept: [] });
+  expect(await w.store.readCodeCache()).toMatchObject({ pending: [] });
 });

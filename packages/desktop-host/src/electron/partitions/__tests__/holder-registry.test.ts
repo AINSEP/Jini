@@ -57,3 +57,41 @@ describe('holder presence', () => {
     expect(await read()).toEqual({ state: 'unknown', reason: 'holders directory unreadable (EACCES)' });
   });
 });
+
+it.each([
+  null, { v: 2 }, { pid: 32 }, { token: 'def' }, { bootId: 3 }, { hostname: null },
+  { seq: null }, { intents: 'site-a' }, { intents: [1] }, { held: [false] },
+])('a malformed holder %j fails the complete read closed after one retry', async patch => {
+  const { fs, clock, registry, read } = fixture();
+  registry.register();
+  const file = `${directory}/31-abc.json`;
+  const original = JSON.parse(await fs.readFile({ path: file }));
+  fs.writeFileSync({ path: file, data: JSON.stringify(patch === null ? null : { ...original, ...patch }) });
+  expect(await read()).toEqual({ state: 'unknown', reason: 'holder 31-abc.json malformed' });
+  expect(clock.mono()).toBe(20);
+});
+
+it('keeps foreign-host holders but drops earlier-boot records without probing reused PIDs', async () => {
+  const { fs, registry } = fixture();
+  registry.register();
+  const own = JSON.parse(await fs.readFile({ path: `${directory}/31-abc.json` }));
+  const foreign = { ...own, pid: 42, token: 'def', hostname: 'remote-host', bootId: 'older-boot', held: ['site-a'] };
+  fs.writeFileSync({ path: `${directory}/42-def.json`, data: JSON.stringify(foreign) });
+  fs.writeFileSync({ path: `${directory}/43-fed.json`, data: JSON.stringify({ ...own, pid: 43, token: 'fed', bootId: 'older-boot' }) });
+  fs.writeFileSync({ path: `${directory}/readme.txt`, data: 'ignored' });
+  const probes: number[] = [];
+  const result = await readHoldersStrict({ interlockDir, fs, scheduler: { sleep: async () => {}, every: () => ({ cancel() {} }) },
+    process: { pid: 31, bootId: 'boot-3', hostname: 'test-host', newToken: () => 'abc', isAlive: ({ pid }) => { probes.push(pid); return true; } },
+  });
+  expect(result).toEqual({ state: 'ok', value: [own, foreign] });
+  expect(probes).toEqual([]);
+});
+
+it('reports uncoded holder and directory failures without claiming an empty profile', async () => {
+  const { fs, registry, read } = fixture();
+  registry.register();
+  fs.gate = async op => { if (op === 'read') throw new Error('storage offline'); };
+  expect(await read()).toEqual({ state: 'unknown', reason: 'holder 31-abc.json unreadable (error)' });
+  fs.gate = async op => { if (op === 'readdir') throw 'offline'; };
+  expect(await read()).toEqual({ state: 'unknown', reason: 'holders directory unreadable (error)' });
+});
