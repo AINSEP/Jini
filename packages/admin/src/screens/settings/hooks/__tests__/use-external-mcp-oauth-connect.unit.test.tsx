@@ -195,3 +195,76 @@ it("does not reopen a provider flow when the operator cancels before the request
   expect(popup.location.href).toBe("about:blank");
   expect(onConnected).not.toHaveBeenCalled();
 });
+
+it.each(["pending", "connected", "rejected"] as const)("ignores a device poll that is %s after cancellation", async (outcome) => {
+  vi.useFakeTimers();
+  const { win, opened, listeners } = fakeWindow();
+  type PollReply = Awaited<ReturnType<ExternalMcpOAuthConnectPort["pollExternalMcpOAuthDevice"]>>;
+  let resolve!: (reply: PollReply) => void;
+  let reject!: (error: unknown) => void;
+  const pending = new Promise<PollReply>((done, fail) => { resolve = done; reject = fail; });
+  const onConnected = vi.fn();
+  const port: ExternalMcpOAuthConnectPort = {
+    connectExternalMcpOAuth: vi.fn().mockResolvedValue({ auth: { kind: "device_code", userCode: "OLD-CODE", verificationUri: "https://idp.example/device", verificationUriComplete: null, expiresAt: "z", intervalSeconds: 3 } }),
+    pollExternalMcpOAuthDevice: vi.fn(() => pending),
+  };
+  const { result, unmount } = renderHook(() => useExternalMcpOAuthConnect({
+    serverId: "atlas", grant: "device_code", onConnected, port, callbackMessageType: CALLBACK_TYPE,
+  }, { win: () => win }));
+  await act(() => result.current.connect());
+  expect(result.current.state).toEqual({ phase: "device", userCode: "OLD-CODE", verificationUri: "https://idp.example/device" });
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(port.pollExternalMcpOAuthDevice).toHaveBeenCalledExactlyOnceWith({ serverId: "atlas" });
+  act(() => result.current.cancel());
+  await act(async () => {
+    if (outcome === "rejected") reject(new Error("late private failure"));
+    else resolve(outcome === "connected" ? { status: "connected" } : { status: "pending", retryAfterSeconds: 2 });
+  });
+  expect(result.current.state).toEqual({ phase: "idle" });
+  expect(onConnected).not.toHaveBeenCalled();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(listeners.size).toBe(0);
+  expect(opened).toEqual(["https://idp.example/device"]);
+  unmount();
+});
+
+it("keeps a newer redirect waiting when the cancelled start later rejects", async () => {
+  const { win, listeners, opened } = fakeWindow();
+  const cancelledPopup = { location: { href: "about:blank" }, close: vi.fn() };
+  const currentPopup = { location: { href: "about:blank" }, close: vi.fn() };
+  // Separate windows preserve which flow owns each navigation and close.
+  const open = vi.fn<ExternalMcpOAuthConnectWindow["open"]>()
+    .mockImplementationOnce(({ url }) => { opened.push(url); return cancelledPopup; })
+    .mockImplementationOnce(({ url }) => { opened.push(url); return currentPopup; });
+  const browser = { ...win, open };
+  type StartReply = Awaited<ReturnType<ExternalMcpOAuthConnectPort["connectExternalMcpOAuth"]>>;
+  let reject!: (error: unknown) => void;
+  const pending = new Promise<StartReply>((_resolve, fail) => { reject = fail; });
+  const onConnected = vi.fn();
+  const connectExternalMcpOAuth = vi.fn<ExternalMcpOAuthConnectPort["connectExternalMcpOAuth"]>()
+    .mockImplementationOnce(() => pending).mockResolvedValueOnce({ auth: { kind: "redirect_required", authorizationUrl: "https://idp.example/new", expiresAt: "z" } });
+  const port = { connectExternalMcpOAuth, pollExternalMcpOAuthDevice: vi.fn<ExternalMcpOAuthConnectPort["pollExternalMcpOAuthDevice"]>() };
+  const { result, unmount } = renderHook(() => useExternalMcpOAuthConnect({
+    serverId: "atlas", grant: "authorization_code", onConnected, port, callbackMessageType: CALLBACK_TYPE,
+  }, { win: () => browser }));
+  let cancelled!: Promise<void>;
+  act(() => { cancelled = result.current.connect(); });
+  expect(result.current.state).toEqual({ phase: "starting" });
+  act(() => result.current.cancel());
+  await act(() => result.current.connect());
+  expect(result.current.state).toEqual({ phase: "waiting" });
+  await act(async () => { reject(new Error("old start failed")); await cancelled; });
+  expect(result.current.state).toEqual({ phase: "waiting" });
+  expect(cancelledPopup.close).toHaveBeenCalledExactlyOnceWith();
+  expect(cancelledPopup.location.href).toBe("about:blank");
+  expect(currentPopup.close).not.toHaveBeenCalled();
+  expect(currentPopup.location.href).toBe("https://idp.example/new");
+  expect(opened).toEqual(["about:blank", "about:blank"]);
+  expect(open.mock.calls).toEqual([[{ url: "about:blank" }], [{ url: "about:blank" }]]);
+  act(() => listeners.get("message")!(new MessageEvent("message", { origin: win.origin, data: { type: CALLBACK_TYPE } })));
+  expect(result.current.state).toEqual({ phase: "idle" });
+  expect(onConnected).toHaveBeenCalledExactlyOnceWith();
+  expect(listeners.size).toBe(0);
+  expect(connectExternalMcpOAuth.mock.calls).toEqual([[{ serverId: "atlas" }], [{ serverId: "atlas" }]]);
+  unmount();
+});

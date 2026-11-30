@@ -144,6 +144,25 @@ it("reports bootstrap failure without posting and never answers messages before 
   expect(mounted.post).not.toHaveBeenCalled();
 });
 
+it("withholds bootstrap and action dispatch while the loaded frame is detached", async () => {
+  const pending = deferred<typeof bootstrapData>();
+  const bootstrap = vi.fn<AgentPluginSurfacesPort["bootstrap"]>(() => pending.promise);
+  const action = vi.fn<AgentPluginSurfacesPort["action"]>();
+  const hostPost = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+  const mounted = mountHook(unusedPort({ bootstrap, action }));
+  act(() => mounted.result.current.onLoad());
+  expect(bootstrap).toHaveBeenCalledExactlyOnceWith(target);
+  // A host may detach its frame while the bootstrap request is still pending.
+  mounted.result.current.frameRef.current = null;
+  await mounted.message("request-1", null);
+  await act(async () => pending.resolve(bootstrapData));
+  expect(action).not.toHaveBeenCalled();
+  expect(mounted.post).not.toHaveBeenCalled();
+  expect(hostPost).not.toHaveBeenCalled();
+  expect(mounted.result.current.height).toBeNull();
+  expect(mounted.result.current.signIns).toEqual([]);
+});
+
 it("routes resize and checked links separately and passes only action outcomes back to the frame", async () => {
   const action = vi.fn<AgentPluginSurfacesPort["action"]>()
     .mockResolvedValueOnce({ ok: true, result: { ready: true }, hostSignIns: [

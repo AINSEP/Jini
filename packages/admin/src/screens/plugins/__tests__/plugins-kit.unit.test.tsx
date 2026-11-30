@@ -50,6 +50,19 @@ const props: PluginsProps = {
   },
 };
 
+it("shows initial loading and fatal failure before any plugin rows are available", () => {
+  const initial = { ...controller, plugins: null };
+  const hooks = { ...props.hooks, usePluginsHook: () => initial };
+  const view = renderWithAdminKit(<Plugins {...props} hooks={hooks} />);
+  expect(screen.getByText("Loading plugins…")).toBeVisible();
+  expect(screen.queryByRole("listitem")).toBeNull();
+  view.unmount();
+  renderWithAdminKit(<Plugins {...props} hooks={{ ...hooks, usePluginsHook: () => ({ ...initial, error: "Plugin inventory unavailable" }) }} />);
+  expect(screen.getByText("Plugin inventory unavailable")).toBeVisible();
+  expect(screen.queryByText("Loading plugins…")).toBeNull();
+  expect(screen.queryByRole("listitem")).toBeNull();
+});
+
 it("bindPlugins selects the supplied rules provider and preserves the rules instance", () => {
   const HostProvider: typeof PluginRulesProvider = ({ children }) => <>{children}</>;
   const Bound = bindPlugins({ ...props, kit: { ...kit, PluginRulesProvider: HostProvider } });

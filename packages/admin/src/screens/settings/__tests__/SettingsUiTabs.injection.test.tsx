@@ -116,6 +116,24 @@ function setupScreen() {
   return { props, controller, navigate, onTab, setCredential, localeSync, rootRef };
 }
 
+it("displays the host runtime warning and execution policy note as separate statuses", () => {
+  const h = setupScreen();
+  h.controller.loading = false;
+  const baseExecution = h.props.hooks.useSettingsExecutionHook;
+  const basePresentation = h.props.hooks.useAiAgentPresentationHook;
+  const hooks: SettingsUiProps["hooks"] = {
+    ...h.props.hooks,
+    useAiAgentPresentationHook: (input) => ({ ...basePresentation(input), warning: "No supported local agent is installed." }),
+    useSettingsExecutionHook: (input, options) => ({ ...baseExecution(input, options), note: "This workspace requires the shared server agent." }),
+  };
+  render(<SettingsUi {...h.props} hooks={hooks} tabId="execution" />);
+  expect(screen.getAllByRole("status").map(status => status.textContent)).toEqual([
+    "No supported local agent is installed.", "This workspace requires the shared server agent.",
+  ]);
+  expect(screen.getByText("No supported local agent is installed.")).toHaveAttribute("aria-live", "polite");
+  expect(screen.getByRole("tab", { name: "Agent IA", selected: true })).toBeVisible();
+});
+
 it("gates settings on all slices, then shows the load and save failures separately", () => {
   const h = setupScreen();
   const { rerender } = render(<SettingsUi {...h.props} tabId="instructions" />);
