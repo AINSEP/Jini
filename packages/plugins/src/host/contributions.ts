@@ -1,4 +1,4 @@
-import { describeErrorForLog } from '@jini-ai/core';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 /** Executable contribution admission on the existing plugin loader, never a second loader.
  * Captures stay private until setup succeeds. A sealed generation cannot register from a timer.
  * Tier-3 currently runs with full in-process authority; a hardened worker at this boundary is

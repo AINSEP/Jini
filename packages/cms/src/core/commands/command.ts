@@ -1,4 +1,4 @@
-import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
+import { ForbiddenError } from "@jini-ai/core/tool-permissions";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { JsonObject, UUID } from "@jini-ai/core/primitives";
 import type {

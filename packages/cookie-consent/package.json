@@ -63,7 +63,8 @@
       "./site/request": "universal",
       "./site/revisions.repo": "node",
       "./site/document-state": "universal",
-      "./site/document-assets": "universal"
+      "./site/document-assets": "universal",
+      "./contract": "universal"
     },
     "optionalPeers": {
       "react": "opt-in: react consent settings; import @jini-ai/cookie-consent/react — React consent settings could not load react. Install react to enable this feature, or check its installed version.",
@@ -205,6 +206,11 @@
       "types": "./dist/site/document-assets.d.ts",
       "import": "./dist/site/document-assets.js",
       "default": "./dist/site/document-assets.js"
+    },
+    "./contract": {
+      "types": "./dist/contract.d.ts",
+      "import": "./dist/contract.js",
+      "default": "./dist/contract.js"
     }
   },
   "files": [

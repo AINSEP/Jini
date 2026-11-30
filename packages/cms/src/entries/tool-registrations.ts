@@ -16,7 +16,8 @@ import type { Clock } from "@jini-ai/core/primitives";
  * inline check itself, mirroring `entries/list.ts`'s admin route.
  */
 import type { AuthorizeFn, OutboxPort } from "@jini-ai/core/contracts/events";
-import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, fromResult, indexCatalogById, optionalString, requireInputRecord, requireNumber, requireString, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, fromResult, indexCatalogById, optionalString, requireInputRecord, requireNumber, requireString, withSchemaOnRejection } from "@jini-ai/core/registration-kit";
+import type { AgentToolSideEffect, DerivedRiskByToolId, ToolHandler, ToolRegistration } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "../core/tools/index.js";
 import { entriesAgentToolCatalog } from "./agent-tools.js";
 import { EntryFieldValidationError } from "./errors.js";

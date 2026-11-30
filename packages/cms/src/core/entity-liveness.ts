@@ -1,4 +1,4 @@
-import { ToolInputError } from "@jini-ai/core";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 
 /**
  * @file The write-side counterpart to `not-trashed.ts`'s read-side `notTrashed()` filter (host

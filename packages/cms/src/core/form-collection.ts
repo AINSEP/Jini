@@ -1,7 +1,8 @@
 /** Shared browser-collection read model for Forms authoring and Widgets rendering.
  * Submission, persistence and notification behavior stay with the Forms domain. */
 /** Collection plans concern browser collection only; delivery and imported history keep their owners. */
-import { createProviderRegistry, type ProviderRegistry } from '@jini-ai/core';
+import { createProviderRegistry } from '@jini-ai/core/provider-registry';
+import type { ProviderRegistry } from '@jini-ai/core';
 import { FORM_COLLECTION_CONTRACT, type FormCollectionCapabilities, type FormCollectionPlan, type FormCollectionProvider, type FormProviderDescription, type FormProviderSelection } from '@jini-ai/core/contracts/forms';
 
 export type FormCollectionRegistry = ProviderRegistry<FormCollectionProvider>;

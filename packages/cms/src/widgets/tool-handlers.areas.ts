@@ -6,7 +6,10 @@
  * `tool-handlers.instances.ts` use (the deps type, the schema guard, the error mapping) and the
  * id -> handler table; see that file's header for the authorization shape these share.
  */
-import { AGENT_TOOL_PRINCIPAL_KIND, isRecord, requireInputRecord, requireNumber, requireString, ToolInputError, type ToolHandler } from "@jini-ai/core";
+import { AGENT_TOOL_PRINCIPAL_KIND, requireInputRecord, requireNumber, requireString } from "@jini-ai/core/registration-kit";
+import { isRecord } from "@jini-ai/core/records";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
+import type { ToolHandler } from "@jini-ai/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { requireWidgetPermission } from "./authorize-helper.js";
 import { insertWidgetEmbed, removeWidgetEmbed, reorderWidgetEmbeds } from "./embed-service.js";

@@ -1,4 +1,4 @@
-import { redactSecrets } from '@jini-ai/core';
+import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard } from '../role-marker-guard.js';
 import { extractProviderErrorDetail } from './response-text.js';
 import { pinnedFetch } from './connection-guard.js';

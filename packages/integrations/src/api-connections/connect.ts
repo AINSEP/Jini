@@ -4,7 +4,7 @@ import { waitForHostedSignIn } from './hosted-sign-in.js';
 import type { ApiConnectionIntent } from './types.js';
 import type { CompletedAuthorization } from './finish-authorization.js';
 import type { ApiConnectionSignInLink, ApiConnectionConnectMessages, DeclaredApiConnection } from './host-ports.js';
-import { ToolInputError } from "@jini-ai/core";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 
 import type { ApiConnectionHost } from "./host.js";
 import type { ApiConnectionConnectStatus } from "@jini-ai/core/contracts/site/integrations-api-connections";

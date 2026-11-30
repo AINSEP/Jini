@@ -301,7 +301,14 @@
       "./contracts/site/post-revision-lock": "universal",
       "./tool-metadata/media-video-conversion": "universal",
       "./tool-metadata/routines": "universal",
-      "./contracts/site/site-serving-gate": "universal"
+      "./contracts/site/site-serving-gate": "universal",
+      "./tool-input-errors": "universal",
+      "./tool-permissions": "universal",
+      "./registration-kit": "universal",
+      "./host-read-vocabulary": "universal",
+      "./redaction": "universal",
+      "./origin-validation": "universal",
+      "./tool-exposure": "universal"
     },
     "isolation": {
       "entries": {
@@ -1812,6 +1819,41 @@
       "types": "./dist/contracts/site/site-serving-gate.d.ts",
       "import": "./dist/contracts/site/site-serving-gate.js",
       "default": "./dist/contracts/site/site-serving-gate.js"
+    },
+    "./tool-input-errors": {
+      "types": "./dist/tool-input-errors.d.ts",
+      "import": "./dist/tool-input-errors.js",
+      "default": "./dist/tool-input-errors.js"
+    },
+    "./tool-permissions": {
+      "types": "./dist/tool-permissions.d.ts",
+      "import": "./dist/tool-permissions.js",
+      "default": "./dist/tool-permissions.js"
+    },
+    "./registration-kit": {
+      "types": "./dist/registration-kit.d.ts",
+      "import": "./dist/registration-kit.js",
+      "default": "./dist/registration-kit.js"
+    },
+    "./host-read-vocabulary": {
+      "types": "./dist/host-read-vocabulary.d.ts",
+      "import": "./dist/host-read-vocabulary.js",
+      "default": "./dist/host-read-vocabulary.js"
+    },
+    "./redaction": {
+      "types": "./dist/redaction.d.ts",
+      "import": "./dist/redaction.js",
+      "default": "./dist/redaction.js"
+    },
+    "./origin-validation": {
+      "types": "./dist/origin-validation.d.ts",
+      "import": "./dist/origin-validation.js",
+      "default": "./dist/origin-validation.js"
+    },
+    "./tool-exposure": {
+      "types": "./dist/tool-exposure.d.ts",
+      "import": "./dist/tool-exposure.js",
+      "default": "./dist/tool-exposure.js"
     }
   },
   "files": [

@@ -1,5 +1,5 @@
 import { parseGalleryConfig } from "./markers/gallery.js";
-import { isNonArrayRecord } from "@jini-ai/core";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 
 /**
  * @file A minimal JSON-Schema-subset validator for `fields.ext.widget.*` config bags.
