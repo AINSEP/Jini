@@ -3,7 +3,7 @@
  * (extraction-plan §12 C1).
  *
  * The port's own types (`EventLog`, `EventLogEntry`, `EventLogAppendInput`,
- * `EventLogReplayResult`) moved to `@jini-ai/protocol` on 2026-07-29 so a storage adapter can
+ * `EventLogReplayResult`) live in `@jini-ai/core/contracts/event-log` (also re-exported by protocol) so a storage adapter can
  * implement them without depending on this runtime package — see that file's module doc. They are
  * re-exported below, so every existing `import { EventLog } from '@jini-ai/daemon'` keeps working
  * unchanged.
@@ -23,9 +23,9 @@ export type {
   EventLogAppendOptions,
   EventLogEntry,
   EventLogReplayResult,
-} from '@jini-ai/protocol';
+} from '@jini-ai/core/contracts/event-log';
 
-import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
+import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/core/contracts/event-log';
 import { createTimeoutScheduler, type SchedulerPort } from './scheduler.js';
 
 /**

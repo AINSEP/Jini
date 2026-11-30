@@ -1,7 +1,7 @@
 /**
  * R3: packages/protocol/** must not import any OD DTO / prompts / analytics / design-systems /
  * anything under foundry/**, examples/**, or AI-Dev-Shop/**.
- * Enforces the downward-only edge @od/* -> @jini-ai/protocol. Shared run/event/error contracts
+ * Enforces the downward-only edge @od/* -> @jini-ai/protocol. Shared run/event/error/storage/registry contracts
  * now live in the dependency-free core kernel; protocol re-exports their exact public subpaths
  * for published compatibility. No other `@jini-ai/*` imports are allowed, so a wire contract
  * cannot start depending on kernel services or a feature runtime.
@@ -19,6 +19,9 @@ const SHARED_CORE_CONTRACTS = new Set([
   '@jini-ai/core/contracts/run',
   '@jini-ai/core/contracts/run-events',
   '@jini-ai/core/contracts/api-errors',
+  '@jini-ai/core/contracts/event-log',
+  '@jini-ai/core/contracts/journal',
+  '@jini-ai/core/contracts/registry',
 ]);
 
 export interface CheckProtocolPurityOptions {
@@ -37,7 +40,7 @@ function checkProtocolImports({ root, absFile, file, violations }: { root: strin
       violations.push({
         rule: 'R3-protocol-purity',
         file,
-        reason: `imports "${spec}" — @jini-ai/protocol may depend only on its shared core run, run-event and API error contracts`,
+        reason: `imports "${spec}" — @jini-ai/protocol may depend only on its shared core contracts`,
       });
       continue;
     }

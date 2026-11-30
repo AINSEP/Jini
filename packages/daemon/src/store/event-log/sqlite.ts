@@ -4,7 +4,7 @@ import type { Clock } from '@jini-ai/core/primitives';
  * §2.6: "`@jini-ai/daemon/store/event-log/sqlite` is the default adapter... an adapter conformance suite covers
  * transactions/ordering/cursor-durability/cancellation/migrations").
  *
- * Implements the protocol's two-object `EventLog` call shape, with the same distinguishable `'replay-gap'` result,
+ * Implements core's two-object `EventLog` call shape, with the same distinguishable `'replay-gap'` result,
  * same never-reused monotonic per-run cursor allocation, same FIFO eviction at
  * `maxEntriesPerRun` — see `createInMemoryEventLog` in `@jini-ai/daemon` for the
  * reference behavior this mirrors. `better-sqlite3` is synchronous; every public
@@ -28,7 +28,7 @@ import type {
   EventLogAppendOptions,
   EventLogEntry,
   EventLogReplayResult,
-} from '@jini-ai/protocol';
+} from '@jini-ai/core/contracts/event-log';
 
 import {
   resolveMaxEntriesPerRun, assertValidReplayCursor, existingAppendResult,

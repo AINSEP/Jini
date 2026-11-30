@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Import event-log and journal types directly from core while preserving daemon's event-log
+  exports and the existing in-memory/SQLite adapters' behavior.
+
 - Import shared run, run-event and API error contracts and pure helpers from core,
   avoiding protocol's registry validators on these runtime paths. Public behavior is unchanged.
 

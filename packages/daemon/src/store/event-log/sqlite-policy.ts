@@ -1,6 +1,6 @@
 /** Shared event-log schema and policies; synchronous and kernel execution retain distinct transactions. */
 import type { Clock } from '@jini-ai/core/primitives';
-import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/protocol';
+import type { EventLog, EventLogAppendInput, EventLogAppendOptions, EventLogEntry, EventLogReplayResult } from '@jini-ai/core/contracts/event-log';
 
 /**
  * Default per-run retention cap applied when `SqliteEventLogOptions.maxEntriesPerRun` is

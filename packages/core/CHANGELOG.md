@@ -1,5 +1,9 @@
 ## Unreleased
 
+- Own the type-only event-log, journal and registry contracts at `./contracts/event-log`,
+  `./contracts/journal` and `./contracts/registry`. Registry schema defaults and extension fields
+  remain represented without adding a schema-library dependency.
+
 - Own the shared run, run-event and API error contracts and pure helpers at
   `./contracts/run`, `./contracts/run-events` and `./contracts/api-errors`.
   These universal subpaths add no runtime dependencies; protocol keeps its existing exports.

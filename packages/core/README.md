@@ -110,6 +110,9 @@ Tool handlers receive required execution context first and optional `{ emitSurfa
 | `./contracts/run` | Run states, terminal-state classification, status and cancellation contracts. Existing protocol exports remain available. |
 | `./contracts/run-events` | Transport-neutral event envelopes, agent payloads and message-relay receipts; `RUN_PROTOCOL_VERSION` stays `1`. |
 | `./contracts/api-errors` | API error types, generic codes and pure construction/decoding helpers. Pack-specific codes remain accepted. |
+| `./contracts/event-log` | Async durable event-log port, append/dedupe inputs and discriminated replay results. Types only; protocol and daemon preserve their exports. |
+| `./contracts/journal` | Raw byte-journal entries with provenance and trust. Types only; protocol preserves its exports. |
+| `./contracts/registry` | Registry records, validated-output shapes and async backend/factory ports. Types only; Zod validators remain in protocol. |
 | `./contracts/runtime/testing` | Test-only in-memory fakes of the runtime ports (`fakeFileLock`, `fakeAtomicWriter`, `fakeProcessControl`, `fakeHttpFetch`, `fakeGuardedHttp`): each records the arguments it was given, in order, and does no I/O. For tests of other packages; never import from production code. |
 | `./records` | `canonicalJson({ value })`, async WebCrypto `canonicalArgumentDigest({ args, crypto })`, and `CanonicalJsonError`; recursively sorted Unicode code-point keys, strict JSON validation, and lowercase SHA-256 hex. |
 | `./contracts/storage` | Library-neutral storage kernel (`StorageKernel<Handle, Schema>`, generic over the host's query handle), row/value helpers, SQLite client shapes and the migration-step type. Kernels and drivers live in `@jini-ai/db`; the command/event vocabulary is `./contracts/events`. |

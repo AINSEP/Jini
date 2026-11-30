@@ -1,5 +1,8 @@
 ## Unreleased
 
+- Preserve event-log, journal and registry type exports through the new core contract entries.
+  Registry validators retain their existing behavior and schema-inferred output shapes.
+
 - Re-export the shared run, run-event and API error contracts and helpers from core.
   All published names and wire shapes are retained. Core is now a regular dependency.
 
