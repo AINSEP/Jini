@@ -29,7 +29,33 @@ export class InMemoryChangeSetRepo implements ChangeSetRepoPort {
   ): Promise<void> {
     this.rows.push(record);
     this.itemRows.push(...items);
-    if (event) await this.outbox?.enqueue(event);
+    try {
+      if (event) await this.outbox?.enqueue(event);
+    } catch (error) {
+      // Undo only this insert: another successful insert may have landed while enqueue awaited.
+      this.rows = this.rows.filter(row => row !== record);
+      const insertedItems = new Set(items);
+      this.itemRows = this.itemRows.filter(item => !insertedItems.has(item));
+      throw error;
+    }
+  }
+
+  /**
+   * Hosts compose this with the content repository's transaction so a later inverse or record
+   * failure restores both stores. Like the post memory adapter, this snapshots replacement-based
+   * writes; callers must serialize work using these stores for the whole boundary. It does not
+   * roll back an external outbox or other repositories, which need their own shared boundary.
+   */
+  async transaction<T>({ work }: { work: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
+    const rowsSnapshot = [...this.rows];
+    const itemsSnapshot = [...this.itemRows];
+    try {
+      return await work();
+    } catch (error) {
+      this.rows = rowsSnapshot;
+      this.itemRows = itemsSnapshot;
+      throw error;
+    }
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<ChangeSetWithItems | null> {
