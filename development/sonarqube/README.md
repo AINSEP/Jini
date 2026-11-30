@@ -12,6 +12,15 @@ is independent of SonarQube Cloud; capture a fresh run and revision before using
 historical October totals as a comparison. See the November refresh in
 [quality-tools.md](../../docs/quality-tools.md#sonar-triage-refresh--2026-11-30-execution-pending).
 
+For the pending cloud baseline, use
+`pnpm quality:sonar:capture --output-dir /tmp/jini-sonar-evidence-2026-11-30`.
+Choose a new directory whose parent exists. This saves both report formats from one
+analysis plus a manifest with revision, initial worktree state, UTC time, tool versions
+and exit status. A missing manifest means interrupted capture. Check analysis status
+as well as exit status: tooling warnings or an empty scan are incomplete even when
+the advisory command succeeds. This command does not refresh documented totals;
+review the cloud evidence before claiming a baseline.
+
 `sonar-project.properties` is reserved for Cloud. The `sonar-cloud` GitHub Actions
 job is disabled with `if: ${{ false }}`. Enable when the repo is public
 (SonarQube Cloud is free for public repos), after these prerequisites are reviewed:
