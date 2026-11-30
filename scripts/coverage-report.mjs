@@ -1,8 +1,9 @@
 /** Cloud-only measurement: keep existing Vitest exclusions and gates, and expose incomplete runs. */
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createSourceCensus, renderSourceCensus, sourceCensusWarnings, workspacePackages } from './coverage-source-census.mjs';
 
 const groups = [
   ['agent-runtime', 'core'], ['daemon', 'platform'], ['chat', 'user-management'],
@@ -16,15 +17,9 @@ const groups = [
 
 /** Discover the workspace's package suites so a newly added package cannot silently escape the report. */
 export function coverageMatrix({ root }) {
-  const dirs = readdirSync(join(root, 'packages'), { withFileTypes: true })
-    .filter(entry => entry.isDirectory()).map(entry => `packages/${entry.name}`);
-  // pnpm-workspace.yaml also admits this nested package; arbitrary vendored manifests are not workspaces.
-  dirs.push('packages/cms/forms');
-  const remaining = new Set(dirs.filter(dir => {
-    const manifest = join(root, dir, 'package.json');
-    if (!existsSync(manifest) || dir === 'packages/commerce') return false;
-    return Boolean(JSON.parse(readFileSync(manifest, 'utf8')).scripts?.test);
-  }).sort());
+  const remaining = new Set(workspacePackages({ root })
+    .filter(({ path, manifest }) => path !== 'packages/commerce' && manifest.scripts?.test)
+    .map(({ path }) => path));
   const include = [];
   // These three suites dominate the source report; split their tests, then union their coverage maps.
   for (const name of ['admin', 'cms', 'ui']) {
@@ -153,8 +148,9 @@ function reportHeader({ rows, statuses, warnings, revision }) {
     `Files below 99% on any axis: **${rows.filter(row => row.below99).length}**`, '',
     "Measured with `vitest run --coverage --coverage.all --coverage.include='src/**'`; package configurations and thresholds unchanged.",
     'packages/commerce deferred, matching development/coverage-full-2026-11-28.md.',
-    'All-source coverage includes never-loaded files subject to each package’s existing exclusions.',
-    'Only files present in coverage maps enter the totals; missing coverage is listed below.', '',
+    'Coverage maps remain subject to each package’s existing exclusions.',
+    'Only files present in coverage maps enter these totals; they are not full-source totals.',
+    'coverage-source-census.md and .json independently list package src files and missing maps on every axis.', '',
     ...warnings.map(warning => `- ${warning}`),
     ...statuses.filter(status => status.testOutcome !== 'success')
       .map(status => `- ${status.id}: tests ${status.testOutcome}; build ${status.buildOutcome}`), '',
@@ -178,11 +174,15 @@ export function writeReport({ root, input, output, revision }, { summaryFile } =
   const expected = coverageMatrix({ root }).include;
   const { inputs, statuses, warnings } = readShardInputs({ input, expected });
   const merged = mergeCoverage({ inputs });
+  const census = createSourceCensus({ root, merged, revision });
+  warnings.push(...sourceCensusWarnings({ census }));
   if (!merged.files().length) warnings.push('NO COVERAGE DATA: totals are empty, not evidence of full coverage.');
   const rendered = renderReports({ merged, statuses, warnings, revision });
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, 'coverage-report.md'), rendered.full);
   writeFileSync(join(output, 'coverage-report-summary.md'), rendered.summary);
+  writeFileSync(join(output, 'coverage-source-census.json'), `${JSON.stringify(census, null, 2)}\n`);
+  writeFileSync(join(output, 'coverage-source-census.md'), renderSourceCensus({ census }));
   if (summaryFile) appendFileSync(summaryFile, rendered.summary);
 }
 
