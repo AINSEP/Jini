@@ -47,7 +47,9 @@ export function worksForChoices({ providers, value }: { providers: readonly Pick
 }
 /** Source control has no compatibility list; publish and custom rows send `worksFor` only when it changed. */
 export function worksForPart({ draft, saved }: { draft: CredentialDraft; saved?: readonly string[] | undefined }, _optional = {}): Pick<CredentialPatch, 'worksFor'> {
-  return draft.kind !== 'source-control' && worksForChanged({ draft: draft.worksFor, saved }) ? { worksFor: [...(draft.worksFor ?? [])] } : {};
+  const worksFor = draft.worksFor;
+  if (draft.kind === 'source-control' || worksFor === undefined) return {};
+  return worksForChanged({ draft: worksFor, saved }) ? { worksFor: [...worksFor] } : {};
 }
 /** A custom create: no top-level `username` (it travels in `connection`), and `additionalHosts` only when any were typed. */
 export function customCreateFields({ draft }: { draft: CredentialDraft }, _optional = {}): CredentialPatch {

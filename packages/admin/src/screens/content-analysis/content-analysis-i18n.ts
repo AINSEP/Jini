@@ -1,3 +1,4 @@
+import type { TranslationRow } from "../../core/i18n-types.js";
 import { ADMIN_COMMON_I18N } from "../../core/i18n-common.js";
 import { CONTENT_ANALYSIS_ROWS_RTL_ASIA, MINUTES_SHORT } from "./content-analysis-i18n-rows-rtl-asia.js";
 import { createDictionaryTranslator } from '@jini-ai/core/text';
@@ -81,7 +82,9 @@ export const CONTENT_ANALYSIS_KEYS = [
 ] as const;
 
 /** One row per locale, in {@link CONTENT_ANALYSIS_KEYS} order. */
-export const CONTENT_ANALYSIS_ROWS: Record<string, readonly string[]> = {
+export type ContentAnalysisRow = TranslationRow<typeof CONTENT_ANALYSIS_KEYS>;
+
+export const CONTENT_ANALYSIS_ROWS: Record<string, ContentAnalysisRow> = {
   es: [
     "Análisis de contenido", "Analizar ahora", "Analizando…", "Tabla de contenidos", "Aún no hay encabezados.", "Comprobaciones",
     "Del último guardado.", "De tu borrador actual, con los cambios sin guardar.", "Aún sin analizar. Guarda o haz clic en Analizar ahora.", "Análisis no disponible.",
@@ -405,19 +408,17 @@ export const CONTENT_ANALYSIS_ROWS: Record<string, readonly string[]> = {
 };
 
 function buildDictionary(
-  keys: readonly string[],
-  rows: Record<string, readonly string[]>,
+  { keys, rows }: { keys: typeof CONTENT_ANALYSIS_KEYS; rows: Record<string, ContentAnalysisRow> },
+  _optional = {},
 ): Record<string, Record<string, string>> {
   return Object.fromEntries(
     Object.entries(rows).map(([locale, row]) => [locale, Object.fromEntries(keys.map((key, index) => {
-      const value = row[index];
-      if (value === undefined) throw new Error(`content analysis dictionary ${locale} is missing ${key}`);
-      return [key, value];
+      return [key, row[index]!];
     }))]),
   );
 }
 
-export const CONTENT_ANALYSIS_DICT: Record<string, Record<string, string>> = buildDictionary(CONTENT_ANALYSIS_KEYS, CONTENT_ANALYSIS_ROWS);
+export const CONTENT_ANALYSIS_DICT: Record<string, Record<string, string>> = buildDictionary({ keys: CONTENT_ANALYSIS_KEYS, rows: CONTENT_ANALYSIS_ROWS });
 
 /** `CONTENT_ANALYSIS_DICT[locale]?.[key] ?? ADMIN_COMMON_I18N[locale]?.[key] ?? key` — the feature's hook
  *  binds it to the admin locale (`use-content-analysis.hooks.ts`). */

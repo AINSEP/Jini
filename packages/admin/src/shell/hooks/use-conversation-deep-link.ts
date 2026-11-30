@@ -30,11 +30,13 @@ export function useApplyConversationDeepLink({ query, chats, lookupConversation,
     let current = true; // fences a lookup that resolves after the link or principal changed
     void (async () => {
       const ports = latest.current;
+      // A non-empty conversation id came from this render's query, which cannot be null.
+      const lookupQuery = ports.query!;
       let found: boolean;
       try { found = await ports.lookupConversation({ id: conversationId }); } catch { return; }
       if (!current) return;
       if (found) { ports.openDock(); latest.current.chats.select({ id: conversationId }, {}); return; }
-      const next = new URLSearchParams(ports.query ?? undefined);
+      const next = new URLSearchParams(lookupQuery);
       next.delete("conversation");
       ports.notify({ key: CONVERSATION_GONE_KEY });
       ports.replaceQuery({ query: next });

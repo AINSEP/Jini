@@ -193,7 +193,6 @@ function useMergeTermState(
   // Same deps as the pre-migration effect ([term.id]) — the three mutation objects are
   // intentionally excluded, same reasoning as `use-term-detail-panel.hooks.ts`'s identical effect.
   useEffect(() => {
-    if (activeTermIdRef.current !== term.id) return;
     setIntoTermId("");
     setStep("idle");
     setPlan(null);

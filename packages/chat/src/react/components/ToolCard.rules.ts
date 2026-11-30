@@ -42,14 +42,14 @@ function isErrorResult(obj: Record<string, unknown>): boolean {
  */
 function resultName(content: string | undefined): string | undefined {
   if (!content || !content.trimStart().startsWith('{')) return undefined;
-  let parsed: unknown;
+  let parsed: Record<string, unknown>;
   try {
     parsed = JSON.parse(content);
   } catch {
     return undefined;
   }
-  if (parsed == null || typeof parsed !== 'object') return undefined;
-  const obj = parsed as Record<string, unknown>;
+  // A successful JSON parse of text starting with `{` always produces an object.
+  const obj = parsed;
   if (isErrorResult(obj)) return undefined;
   // The nested level gets the same error check: `{ result: { error, name: 'NotFoundError' } }` is still a failure.
   const nested = Object.values(obj).filter((v): v is Record<string, unknown> => v != null && typeof v === 'object' && !Array.isArray(v) && !isErrorResult(v as Record<string, unknown>));

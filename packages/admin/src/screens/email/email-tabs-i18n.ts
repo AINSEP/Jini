@@ -3,9 +3,11 @@
  * Each row has one value per EMAIL_TAB_LOCALES entry; the tuple keeps all 21 translations required.
  * Placeholders are literal tokens, including the double braces used in template examples.
  */
+import type { TranslationRow } from "../../core/i18n-types.js";
+
 export const EMAIL_TAB_LOCALES = ["es", "fr", "de", "it", "pt-BR", "id", "pl", "tr", "hu", "ru", "uk", "ar", "fa", "ur", "hi", "bn", "th", "ja", "ko", "zh-CN", "zh-TW"] as const;
 
-type Translations = readonly [string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string, string];
+type Translations = TranslationRow<typeof EMAIL_TAB_LOCALES>;
 
 export const EMAIL_TAB_ROWS: readonly (readonly [key: string, translations: Translations])[] = [
   ["Not set", ["Sin configurar", "Non défini", "Nicht festgelegt", "Non impostato", "Não definido", "Belum diatur", "Nie ustawiono", "Ayarlanmadı", "Nincs beállítva", "Не задано", "Не задано", "غير محدد", "تنظیم نشده", "متعین نہیں", "सेट नहीं", "সেট করা হয়নি", "ยังไม่ได้ตั้งค่า", "未設定", "설정되지 않음", "未设置", "未設定"]],
@@ -197,8 +199,6 @@ export const EMAIL_TAB_ROWS: readonly (readonly [key: string, translations: Tran
 
 export const EMAIL_TABS_DICT: Record<string, Record<string, string>> = Object.fromEntries(
   EMAIL_TAB_LOCALES.map((locale, index) => [locale, Object.fromEntries(EMAIL_TAB_ROWS.map(([key, values]) => {
-    const value = values[index];
-    if (value === undefined) throw new Error(`email tabs dictionary ${locale} is missing ${key}`);
-    return [key, value];
+    return [key, values[index]!];
   }))]),
 );

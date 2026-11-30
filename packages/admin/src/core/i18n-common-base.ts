@@ -4,7 +4,7 @@
  * size gate's 500-line limit; the dictionary's rationale and its assembly order stay in
  * `./i18n-common.ts`, which is the one public entry (`@jini-ai/admin/core/i18n-common`).
  */
-export const BASE_COMMON_I18N: Record<string, Record<string, string>> = {
+export const BASE_COMMON_I18N = {
   es: {
     Save: "Guardar",
     "Saving…": "Guardando…",
@@ -446,4 +446,4 @@ export const BASE_COMMON_I18N: Record<string, Record<string, string>> = {
     More: "আরও",
     "Creating…": "তৈরি করা হচ্ছে…",
   },
-};
+} satisfies Record<string, Record<string, string>>;

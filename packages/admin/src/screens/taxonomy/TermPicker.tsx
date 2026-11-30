@@ -123,7 +123,7 @@ function buildTermPickerHandles({ taxonomies }: { taxonomies: readonly AdminTaxo
   // term's handle must not change with what else is on screen.
   const termIds = taxonomies.flatMap(({ terms }) => terms.map((term) => term.id));
   const termHandles = buildAgentListHandles({ prefix: "term-picker-term", ids: termIds });
-  const termHandleById = new Map(termIds.map((termId, index) => [termId, termHandles[index]]));
+  const termHandleById = new Map(termIds.map((termId, index) => [termId, termHandles[index]!]));
   const taxonomyIds = taxonomies.map(({ taxonomy }) => taxonomy.id);
   const rowHandles = zipRowHandles({
     addInput: buildAgentListHandles({ prefix: "term-picker-new-term", ids: taxonomyIds }),
@@ -133,16 +133,9 @@ function buildTermPickerHandles({ taxonomies }: { taxonomies: readonly AdminTaxo
     search: buildAgentListHandles({ prefix: "term-picker-search", ids: taxonomyIds }),
   });
   return {
-    term: (termId) => {
-      const handle = termHandleById.get(termId);
-      if (handle === undefined) throw new Error(`taxonomy term ${termId} has no picker handle`);
-      return handle;
-    },
-    row: (groupIndex) => {
-      const handles = rowHandles[groupIndex];
-      if (handles === undefined) throw new Error(`taxonomy row ${groupIndex} has no picker handles`);
-      return handles;
-    },
+    // Lookups render only terms and taxonomy rows from the same input used to build both lists.
+    term: (termId) => termHandleById.get(termId)!,
+    row: (groupIndex) => rowHandles[groupIndex]!,
   };
 }
 
@@ -153,19 +146,12 @@ function buildTermPickerHandles({ taxonomies }: { taxonomies: readonly AdminTaxo
  */
 function zipRowHandles(lists: { [K in keyof TermPickerRowHandles]: string[] }): TermPickerRowHandles[] {
   return lists.addInput.map((_handle, index) => ({
-    addInput: handleAt({ list: lists.addInput, index }),
-    addTrigger: handleAt({ list: lists.addTrigger, index }),
-    addButton: handleAt({ list: lists.addButton, index }),
-    more: handleAt({ list: lists.more, index }),
-    search: handleAt({ list: lists.search, index }),
+    addInput: lists.addInput[index]!,
+    addTrigger: lists.addTrigger[index]!,
+    addButton: lists.addButton[index]!,
+    more: lists.more[index]!,
+    search: lists.search[index]!,
   }));
-}
-
-/** One row's entry of a handle list; every list is as long as the taxonomy list, so a gap is a bug. */
-function handleAt({ list, index }: { list: readonly string[]; index: number }): string {
-  const handle = list[index];
-  if (handle === undefined) throw new Error(`taxonomy row ${index} has no picker handle`);
-  return handle;
 }
 
 /** Props shared by a taxonomy row's add controls. */

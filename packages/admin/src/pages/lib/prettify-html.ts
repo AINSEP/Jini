@@ -156,7 +156,7 @@ function consumeTag({ html, i, length, tokens }: { html: string; i: number; leng
 
   const raw = match[0];
   // TAG_PATTERN's group 1 is not optional, so a match always carries the tag name.
-  const { name, tagKind } = parseTagMeta({ raw, tagName: match[1] ?? "" });
+  const { name, tagKind } = parseTagMeta({ raw, tagName: match[1]! });
   tokens.push({ kind: "tag", text: raw, tagKind, name });
   const next = i + raw.length;
 

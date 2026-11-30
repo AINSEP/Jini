@@ -8,8 +8,8 @@ const RELEASABLE_ROUTES = ['/', '/dashboard'];
 export function useDesktopViewRelease({ routePath, signedIn }: { routePath: string; signedIn: boolean }, _options = {}): void {
   useEffect(() => {
     const onReleaseCheck = (event: Event) => {
-      const path = routePath.split(/[?#]/, 1)[0];
-      if (!signedIn || !RELEASABLE_ROUTES.includes(path ?? '')) event.preventDefault();
+      const [path = ''] = routePath.split(/[?#]/, 1);
+      if (!signedIn || !RELEASABLE_ROUTES.includes(path)) event.preventDefault();
     };
     window.addEventListener('jini:release-check', onReleaseCheck);
     return () => window.removeEventListener('jini:release-check', onReleaseCheck);

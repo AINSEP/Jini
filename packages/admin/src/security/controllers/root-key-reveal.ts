@@ -35,10 +35,12 @@ export function createRootKeyReveal(
     const port = api.reveal;
     if (!port || !canReveal()) return false;
     const mine = ++ticket; store.set({ patch: { revealing: true, revealError: null } });
+    let ok = false;
     try {
-      return settle({ mine, reply: await port({}, { signal: store.signal }) });
-    } catch (error) { if (mine === ticket) store.set({ patch: { revealError: failureText(error) } }); return false; }
+      ok = settle({ mine, reply: await port({}, { signal: store.signal }) });
+    } catch (error) { if (mine === ticket) store.set({ patch: { revealError: failureText(error) } }); }
     finally { if (mine === ticket) store.set({ patch: { revealing: false } }); }
+    return ok;
   }
   /** A denied clipboard is silent: the value stays on screen to copy by hand. */
   async function copy(_required: Record<string, never> = {}, _optional = {}) {

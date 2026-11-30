@@ -215,8 +215,8 @@ function SitesGrid<TPrefs, TList extends SitesListView>(props: AllSitesTabProps<
       {list.visible.length === 0 ? <p className="jini-sites-empty-lead">{t("Every site is hidden. Open Hidden to bring one back.")}</p> : null}
       <div className="jini-sites-grid" role="group" aria-label={t("Sites")}>
         {list.visible.map(({ site }) => {
-          const handle = handleOf.get(site.name);
-          if (handle === undefined) throw new Error(`site ${site.name} has no card handle`);
+          // The visible list is drawn from the same sites used to build the row handles.
+          const handle = handleOf.get(site.name)!;
           return <SiteCardView
             key={site.name}
             site={site}

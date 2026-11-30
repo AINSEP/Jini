@@ -45,7 +45,8 @@ function summarize({ live, locale, t }: { live: RetentionPassResult | undefined;
   if (live === undefined) return {};
   const swept = policies.flatMap(policy => (policy.status === "swept" ? [policy.result.freedBytes] : []));
   const failed = policies.flatMap(policy => (policy.status === "failed" ? [policy.message] : []));
-  const freed = swept.includes(null) ? null : swept.reduce<number>((sum, bytes) => sum + (bytes ?? 0), 0);
+  const measured = swept.filter((bytes): bytes is number => bytes !== null);
+  const freed = measured.length === swept.length ? measured.reduce((sum, bytes) => sum + bytes, 0) : null;
   return { freed: formatBytes({ bytes: freed, locale, t }), ...(failed.length === 0 ? {} : { failures: failed.join("; ") }) };
 }
 

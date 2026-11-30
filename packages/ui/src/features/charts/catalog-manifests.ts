@@ -20,12 +20,17 @@ export const CHART_SPEC_COMPONENT_ID = 'chart.spec';
 export const CHART_TABLE_PROVIDER = 'core.table';
 const LEGACY_KINDS: readonly ChartKind[] = ['bar', 'line', 'pie'];
 
+/** Catalog entries carry no provider code; only the browser's provider registry can load it. */
+function rejectCatalogLoad(): Promise<never> {
+  return Promise.reject(new Error('Chart catalogs list providers; they never load them.'));
+}
+
 /** Catalog selection only needs ids and kinds; provider code always loads in the browser. */
 function catalogProviderRegistry(
   { providers }: { providers: readonly ChartCatalogProvider[] }, _options: Record<string, never> = {},
 ): ChartProviderRegistry {
   return createChartProviderRegistry({ providers: providers.map(({ id, kinds }) => ({
-    id, kinds, enabled: true, load: () => Promise.reject(new Error('Chart catalogs list providers; they never load them.')),
+    id, kinds, enabled: true, load: rejectCatalogLoad,
   })) });
 }
 
