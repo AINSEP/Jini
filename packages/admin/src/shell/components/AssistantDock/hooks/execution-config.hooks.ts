@@ -79,7 +79,9 @@ export function useStoredAdminKey(
           if (!controller.signal.aborted) setHasStoredAdminKey(view.isSet);
         })
         .catch((error: unknown) => {
-          if (isAbortError({ error })) return;
+          if (controller.signal.aborted || isAbortError({ error })) return;
+          // Only a terminal failure means unavailable; a pending restart retry stays unknown.
+          setHasStoredAdminKey(false);
           onLoadFailure(error);
         });
     };

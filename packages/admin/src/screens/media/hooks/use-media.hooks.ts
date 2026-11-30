@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type Dispatch, type SetStateAction, type
 import type { AdminMedia, MediaGridPage, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { MediaConversionNotice, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { FetchQueryAdapter, MutationResult, QueryKey } from "@jini-ai/core/fetch";
-import { KEYS, MEDIA_RESOURCE, findEditingItem, visibleMediaError, type MediaOrderBy } from "../rules.js";
+import { KEYS, MEDIA_RESOURCE, MediaFileReadFailure, findEditingItem, visibleMediaError, type MediaOrderBy } from "../rules.js";
 import type { MediaPort } from "./media-port.hooks.js";
 
 /**
@@ -175,6 +175,8 @@ function describeUploadFailure({ failure, locale, deps }: { failure: unknown; lo
   if (!failure) return null;
   if (failure === SIZE_REFUSAL) return deps.translate({ locale, key: "This file is too large to upload here. The limit is {limit} MiB." })
     .replace("{limit}", String(deps.maxJsonUploadBytes / (1024 * 1024)));
+  // The local fallback is approved copy; arbitrary browser diagnostics still use the host policy.
+  if (failure instanceof MediaFileReadFailure) return deps.translate({ locale, key: failure.messageKey });
   return deps.sizeRefusalFromError({ t: (key) => deps.translate({ locale, key }), error: failure })
     ?? deps.translate({ locale, key: deps.describeApiError({ e: failure, fallback: "upload failed" }) });
 }

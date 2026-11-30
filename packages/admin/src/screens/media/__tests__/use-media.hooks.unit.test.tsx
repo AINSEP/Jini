@@ -3,6 +3,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { bindMedia, type MediaDependencies } from "../hooks/use-media.hooks.js";
 import { readFileAsBase64 } from "../rules.js";
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import { FetchQueryProvider, useFetchMutation, useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
 import { useMediaWrites } from "@jini-ai/cms/react/media/hooks/use-media-writes.hooks";
 import { createFakeMediaPort } from "../hooks/fake-media-port.js";
@@ -50,7 +51,7 @@ it("An oversized video never reaches FileReader.", async () => {
   expect(result.current.uploading).toBe(false);
 });
 
-function mediaHookSetup() {
+function mediaHookSetup({ deps = {} }: { deps?: Partial<MediaDependencies["deps"]> }, _optional = {}) {
   const store = createFakeMediaPort();
   const uploadMedia = vi.fn(store.uploadMedia);
   const port = { ...store, uploadMedia, listMediaGrid: vi.fn<MediaDependencies["port"]["listMediaGrid"]>() };
@@ -68,14 +69,14 @@ function mediaHookSetup() {
       useContentRefreshSubscription: () => {},
     },
     deps: { port, readFileAsBase64, sizeRefusalFromError, maxJsonUploadBytes: 1024,
-      translate: ({ key }) => key, describeApiError: ({ fallback, e }) => e instanceof Error ? e.message : fallback },
+      translate: ({ key }) => key, describeApiError: ({ fallback, e }) => e instanceof Error ? e.message : fallback, ...deps },
   });
   const mounted = renderHook(() => useBoundMedia({ tab: "all" }), { wrapper: FetchQueryProvider });
   return { ...mounted, store, uploadMedia, readFileAsBase64, sizeRefusalFromError };
 }
 
 it("ignores fileless submits, keeps the file and alt through Cancel, and reports a conversion notice on success", async () => {
-  const { result, store, uploadMedia, readFileAsBase64 } = mediaHookSetup();
+  const { result, store, uploadMedia, readFileAsBase64 } = mediaHookSetup({});
   const opener = document.createElement("button");
   document.body.append(opener);
   try {
@@ -121,7 +122,7 @@ it("ignores fileless submits, keeps the file and alt through Cancel, and reports
 });
 
 it("keeps failed reads and typed server size refusals in the upload dialog while preserving the grid", async () => {
-  const { result, readFileAsBase64, uploadMedia, sizeRefusalFromError } = mediaHookSetup();
+  const { result, readFileAsBase64, uploadMedia, sizeRefusalFromError } = mediaHookSetup({});
   const file = new File(["asset"], "cover.png", { type: "image/png" });
   const input = document.createElement("input");
   Object.defineProperty(input, "files", { value: [file] });
@@ -146,7 +147,7 @@ it("keeps failed reads and typed server size refusals in the upload dialog while
 });
 
 it("switches the active editor by item ID, toggles the same item closed and closes it after saving", async () => {
-  const { result, store } = mediaHookSetup();
+  const { result, store } = mediaHookSetup({});
   const { media: a } = await store.uploadMedia({ filename: "a.png", contentType: "image/png", dataBase64: "YQ==" });
   const { media: b } = await store.uploadMedia({ filename: "b.png", contentType: "image/png", dataBase64: "Yg==" });
   act(() => result.current.toggleEditing(a));
@@ -162,7 +163,7 @@ it("switches the active editor by item ID, toggles the same item closed and clos
 });
 
 it("returns a t bound to the host locale, and clears the chosen file name when the picker comes back empty", () => {
-  const { result } = mediaHookSetup();
+  const { result } = mediaHookSetup({});
   const picked = document.createElement("input");
   Object.defineProperty(picked, "files", { value: [new File(["a"], "logo.png", { type: "image/png" })] });
   act(() => result.current.onFileChange({ currentTarget: picked } as React.ChangeEvent<HTMLInputElement>));
@@ -195,4 +196,21 @@ it("translates through the host translator with the hook's locale", () => {
   translate.mockClear();
   expect(result.current.t("Upload")).toBe("fr:Upload");
   expect(translate).toHaveBeenCalledExactlyOnceWith({ locale: "fr", key: "Upload" });
+});
+
+it.each([
+  { error: new AdminApiError({ message: "Storage quota reached", status: 507 }), expected: "Storage quota reached" },
+  { error: new Error("password=UPLOAD_CANARY"), expected: "upload failed" },
+])("preserves specific API upload copy while hiding untyped errors ($expected)", async ({ error, expected }) => {
+  const { result, uploadMedia } = mediaHookSetup({ deps: {
+    describeApiError: ({ e, fallback }) => e instanceof AdminApiError ? e.message : fallback,
+  } });
+  uploadMedia.mockRejectedValueOnce(error);
+  const input = document.createElement("input");
+  Object.defineProperty(input, "files", { value: [new File(["x"], "image.png")] });
+  result.current.fileInputRef.current = input;
+  await act(() => result.current.upload());
+  expect(result.current.uploadError).toBe(expected);
+  expect(result.current.uploadError).not.toContain("UPLOAD_CANARY");
+  expect(uploadMedia).toHaveBeenCalledTimes(1);
 });
