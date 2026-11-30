@@ -109,3 +109,83 @@ test("settling an older job cannot release a newer same-key tail", async () => {
   await Promise.all([two, three]);
   assert.deepEqual(order, ["two", "three"]);
 });
+
+test("a cold serializer starts work after an already queued microtask checkpoint", async () => {
+  const { run } = createKeyedSerializer({});
+  const order: string[] = [];
+  const call = run({ key: "site-a", fn: () => { order.push("work"); } });
+  assert.deepEqual(order, []);
+  // afterSettled adds a reaction before fn; media's keyed lock starts before this checkpoint.
+  queueMicrotask(() => { order.push("checkpoint"); });
+  await call;
+  assert.deepEqual(order, ["checkpoint", "work"]);
+});
+
+test("a synchronous throw preserves its identity and lets queued same-key work proceed", async () => {
+  const { run } = createKeyedSerializer({});
+  const failure = new Error("site launch failed");
+  const order: string[] = [];
+  const first = run({ key: "site-a", fn: () => { order.push("first"); throw failure; } });
+  const rejected = assert.rejects(first, error => error === failure);
+  const second = run({ key: "site-a", fn: () => { order.push("second"); return "recovered"; } });
+  await rejected;
+  assert.equal(await second, "recovered");
+  assert.deepEqual(order, ["first", "second"]);
+});
+
+test("separate serializer instances never share a key namespace", async () => {
+  const first = createKeyedSerializer({});
+  const second = createKeyedSerializer({});
+  const gate = deferred();
+  const held = first.run({ key: "same-key", fn: () => gate.promise });
+  try {
+    const value = { site: "second-instance" };
+    assert.equal(await second.run({ key: "same-key", fn: () => value }), value);
+  } finally {
+    gate.resolve();
+    await held;
+  }
+});
+
+test("rejection cleanup creates no unhandled derived promise", async () => {
+  const { run } = createKeyedSerializer({});
+  const failure = new Error("site launch rejected");
+  const unhandled: unknown[] = [];
+  const listener = (reason: unknown): void => { unhandled.push(reason); };
+  process.on("unhandledRejection", listener);
+  try {
+    await assert.rejects(run({ key: "site-a", fn: () => Promise.reject(failure) }), error => error === failure);
+    // Node reports unhandled rejections at the end of a turn, after promise reactions drain.
+    await new Promise<void>(resolve => { setImmediate(resolve); });
+    assert.deepEqual(unhandled, []);
+    assert.equal(await run({ key: "site-a", fn: () => "reused" }), "reused");
+  } finally {
+    process.off("unhandledRejection", listener);
+  }
+});
+
+test("rejecting an older job cannot release a newer same-key tail", async () => {
+  const { run } = createKeyedSerializer({});
+  const firstGate = deferred();
+  const secondGate = deferred();
+  const secondStarted = deferred();
+  const failure = new Error("first site launch failed");
+  const order: string[] = [];
+  const first = run({ key: "a", fn: async () => { await firstGate.promise; throw failure; } });
+  const rejected = assert.rejects(first, error => error === failure);
+  const second = run({ key: "a", fn: async () => {
+    order.push("second-start");
+    secondStarted.resolve();
+    await secondGate.promise;
+    order.push("second-end");
+  } });
+  firstGate.resolve();
+  await rejected;
+  await secondStarted.promise;
+  const third = run({ key: "a", fn: () => { order.push("third"); } });
+  await new Promise<void>(resolve => { setImmediate(resolve); });
+  assert.deepEqual(order, ["second-start"]);
+  secondGate.resolve();
+  await Promise.all([second, third]);
+  assert.deepEqual(order, ["second-start", "second-end", "third"]);
+});
