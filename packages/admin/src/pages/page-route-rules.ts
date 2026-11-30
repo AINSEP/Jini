@@ -90,8 +90,9 @@ function themePageRowMenuItems({ row, handlers, t, deps }: { row: { pageId: stri
  * `host src/features/theme/static-render.ts`), so picking it back explicitly in the UI is a
  * no-op. When the active theme ships neither name (a declarative/handlebars theme, or a static theme
  * with no page shell at all), there is no real filename to show, so this returns
- * {@link THEME_DEFAULT_SENTINEL} instead — the one case the picker renders one extra, synthetic
- * "Theme default" option for. {@link pickerValueToChoice} maps it back to `null`.
+ * {@link THEME_DEFAULT_SENTINEL} instead. The picker always offers the synthetic "Theme default"
+ * option so an explicit template choice can return to `null`; {@link pickerValueToChoice} performs
+ * that conversion. When a shell filename exists, this display rule still shows that resolved file.
  *
  * `""` and a real filename pass straight through unchanged — the picker's value already IS the
  * stored `templateChoice` for those two cases; only `null` needs translating into something a
