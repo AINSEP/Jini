@@ -519,7 +519,7 @@ describe('useVersionManager list and restore characterization (L204)', () => {
     expect(port.fetchVersionContent).toHaveBeenCalledTimes(expectedFetches);
   });
 
-  it('keeps the cached current body after currentContent changes (reported, not fixed)', async () => {
+  it('refreshes the cached current body after currentContent changes', async () => {
     const current = makeVersion({ id: 'current', version: 1, current: true });
     const port = createTestPort({ versions: [current] });
     const dependencies = createTestDependencies(port);
@@ -531,8 +531,8 @@ describe('useVersionManager list and restore characterization (L204)', () => {
     rerender({ currentContent: 'updated body' });
     await waitFor(() => expect(port.listVersions).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.selectedContent).toBe('first body');
-    expect(result.current.previewDocument).toBe('<doc>first body</doc>');
+    expect(result.current.selectedContent).toBe('updated body');
+    expect(result.current.previewDocument).toBe('<doc>updated body</doc>');
     expect(port.fetchVersionContent).not.toHaveBeenCalled();
   });
 

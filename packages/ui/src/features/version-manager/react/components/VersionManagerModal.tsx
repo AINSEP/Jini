@@ -127,6 +127,18 @@ function VersionManagerPreview<TVersion extends VersionRecord>({
   );
 }
 
+function VersionHistoryRetry<TVersion extends VersionRecord>({ controller, useI18nHook = useI18n }: {
+  controller: VersionManagerController<TVersion>;
+  useI18nHook?: typeof useI18n;
+}) {
+  const { t } = useI18nHook();
+  if (!controller.historyFailed) return null;
+  return (
+    <button type="button" className="jini-viewer-action" disabled={controller.loading}
+      onClick={() => void controller.retryHistory()}>{t('Retry')}</button>
+  );
+}
+
 interface VersionManagerHeaderProps<TVersion extends VersionRecord> {
   controller: VersionManagerController<TVersion>;
   fileName: string;
@@ -157,6 +169,7 @@ function VersionManagerHeader<TVersion extends VersionRecord>({
           promptOpenRef.current = open;
         }}
       />
+      <VersionHistoryRetry controller={controller} />
       <VersionHeaderActions controller={controller} onClose={onClose} />
     </header>
   );
