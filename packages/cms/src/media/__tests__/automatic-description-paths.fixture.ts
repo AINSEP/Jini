@@ -16,7 +16,8 @@ import type { MediaToolDeps } from "../tool-registrations.js";
 
 type GenerationBindings = ReturnType<typeof bindMediaGenerationTools>;
 type DescriptionPathDeps = Parameters<GenerationBindings["buildMediaGenerationRegistrations"]>[0]
-  & MediaImportToolDeps & Pick<MediaToolDeps, "mediaRepo">;
+  & MediaImportToolDeps & Pick<MediaToolDeps, "mediaRepo">
+  & { imageDescription: AutomaticImageDescriptionPort };
 
 export interface DescriptionPathFixture {
   deps: DescriptionPathDeps;
