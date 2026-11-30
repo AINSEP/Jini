@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useComposer, type UseComposerOptions } from '../useComposer.js';
-import { __resetComposerDraftCacheForTests, COMPOSER_DRAFT_STORAGE_PREFIX } from '../composer-draft-cache.js';
+import { __resetComposerDraftCacheForTests, COMPOSER_DRAFT_STORAGE_PREFIX, writeCachedAttachments, readCachedAttachments } from '../composer-draft-cache.js';
 
 function release(): boolean {
   return window.dispatchEvent(new Event('jini:release-check', { cancelable: true }));
@@ -146,4 +146,23 @@ it('blocks release when the host draft writer throws and allows a retry after it
   act(() => result.current.setDraft('keep this edited release draft'));
   expect(release()).toBe(true);
   expect(saved).toBe('keep this edited release draft');
+});
+
+
+it('blocks release while attachment validation is pending without deleting the saved references', async () => {
+  __resetComposerDraftCacheForTests();
+  const attachment = { path: 'attachment:pending', name: 'draft.txt', kind: 'file' as const };
+  writeCachedAttachments({ conversationId: 'pending-restore', attachments: [attachment] });
+  let finish!: (attachments: readonly typeof attachment[]) => void;
+  const validate = vi.fn(() => new Promise<readonly typeof attachment[]>(resolve => { finish = resolve; }));
+  const { result, unmount } = renderHook(() => useComposer({ conversationId: 'pending-restore', validateAttachments: validate }));
+  expect(validate).toHaveBeenCalledExactlyOnceWith([attachment]);
+  expect(result.current.attachments).toEqual([]);
+  expect(release()).toBe(false);
+  expect(readCachedAttachments({ conversationId: 'pending-restore' })).toEqual([attachment]);
+  await act(async () => { finish([attachment]); });
+  expect(result.current.attachments).toEqual([attachment]);
+  expect(release()).toBe(true);
+  expect(readCachedAttachments({ conversationId: 'pending-restore' })).toEqual([attachment]);
+  unmount();
 });

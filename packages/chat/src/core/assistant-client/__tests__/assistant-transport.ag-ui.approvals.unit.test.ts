@@ -1,7 +1,7 @@
 import type { RunAgentInput } from "@ag-ui/core";
 import { createAgUiApprovalRunClient, type AgUiClient, type AgUiDurableLocalCliBinding } from "../ag-ui-transport.js";
 import { describe, expect, it, vi } from "vitest";
-import { createAgUiApprovalRelay, createAgUiResumeInput, routeApprovalToolCall } from "../ag-ui-approval-relay.js";
+import { createAgUiAnswerOnce, createAgUiApprovalRelay, createAgUiResumeInput, routeApprovalToolCall } from "../ag-ui-approval-relay.js";
 
 describe("AG-UI parked approvals", () => {
   it("resumes one parked exchange once with its original parent run", async () => {
@@ -336,4 +336,31 @@ it.each(["detach", "cancel"] as const)("a parked turn loses its answer right on 
   expect(observers).toHaveLength(1);
   expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
   expect(handlers.onError).not.toHaveBeenCalled();
+});
+
+
+it("latches a synchronous submission failure so a later choice cannot submit again", async () => {
+  const failure = new Error("Approval service unavailable");
+  const submit = vi.fn((): Promise<boolean> => { throw failure; });
+  const once = createAgUiAnswerOnce<boolean, boolean>({ submit });
+  const first = once.answer({ choice: true });
+  const second = once.answer({ choice: false });
+  expect(second).toBe(first);
+  await expect(first).rejects.toBe(failure);
+  await expect(second).rejects.toEqual(new Error("Approval service unavailable"));
+  expect(submit).toHaveBeenCalledExactlyOnceWith({ choice: true }, {});
+});
+
+it("shares the first answer even when the submission port reenters with a different choice", async () => {
+  let reentrant: Promise<string> | undefined;
+  const submit = vi.fn(({ choice }: { choice: string }) => {
+    reentrant = once.answer({ choice: "deny" });
+    return Promise.resolve(`submitted:${choice}`);
+  });
+  const once = createAgUiAnswerOnce<string, string>({ submit });
+  const first = once.answer({ choice: "allow" });
+  expect(reentrant).toBe(first);
+  expect(await first).toBe("submitted:allow");
+  expect(await reentrant).toBe("submitted:allow");
+  expect(submit).toHaveBeenCalledExactlyOnceWith({ choice: "allow" }, {});
 });

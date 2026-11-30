@@ -448,3 +448,12 @@ it('replaces the expired question with the restored view instead of applying the
   expect(view.queryByTitle('Old question')).toBeNull();
   expect(restore.mock.calls).toEqual([[{ ...info, signal: expect.any(AbortSignal), onSurface: expect.any(Function) }]]);
 });
+
+it('closes a receipt-owned card as Answered while the readable answer is still missing', () => {
+  const { container, getByRole } = renderWithChatSurfaces(<McpUiSurfaceCard {...BASE_PROPS}
+    runStreaming answerRecorded events={[resourceEvent('ui://question/receipt-first', '<form>Pick</form>')]}
+    call={{ name: 'assistant_ask_choice', input: {} }} />);
+  expect(getByRole('status').textContent).toBe('Answered');
+  expect(container.querySelector('iframe')).toBeNull();
+  expect(container.querySelector('.jini-message-user')).toBeNull();
+});

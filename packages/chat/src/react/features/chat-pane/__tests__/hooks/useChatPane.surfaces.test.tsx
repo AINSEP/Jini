@@ -15,3 +15,17 @@ it('renders host-only request cards in the same transcript and disposes its list
   ] }]);
   hook.unmount(); expect(dispose).toHaveBeenCalledOnce();
 });
+
+it('preserves a non-MCP host surface payload without unwrapping its resource field', () => {
+  let receive!: (emission: SurfaceEmission) => void;
+  const dispose = vi.fn();
+  const subscribeToSurfaces = (listener: typeof receive) => { receive = listener; return dispose; };
+  const payload = { resource: { uri: 'chart://data' }, points: [3, 1, 4] };
+  const { result, unmount } = renderHook(() => useChatPane({ transport: createFakeChatTransport(), agents: [], subscribeToSurfaces }));
+  act(() => receive({ channel: 'chart', payload }));
+  expect(result.current.conversation.messages).toEqual([expect.objectContaining({
+    role: 'assistant', content: '', events: [{ kind: 'ext', name: 'chart', data: payload }],
+  })]);
+  unmount();
+  expect(dispose).toHaveBeenCalledTimes(1);
+});

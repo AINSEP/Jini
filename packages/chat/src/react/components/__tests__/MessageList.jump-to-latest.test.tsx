@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
 import { MessageList } from '../MessageList.js';
+import { useMessageListAutoScroll } from '../MessageList.hooks.js';
 import { CHAT_PANE_STYLES } from '../../features/chat-pane/styles.js';
 
 const messages: ChatMessage[] = [
@@ -127,4 +128,24 @@ it.each([false, true])('jumps in both directions with the motion preference resp
     expect(scrollTo.mock.calls).toEqual([[{ top: 0, behavior }], [{ top: 300, behavior }]]);
     expect(matchMedia.mock.calls).toEqual([['(prefers-reduced-motion: reduce)'], ['(prefers-reduced-motion: reduce)']]);
   } finally { vi.unstubAllGlobals(); }
+});
+
+
+it('waits for the transcript ref before jumping to top and disabling follow mode', () => {
+  const { result, unmount } = renderHook(() => useMessageListAutoScroll(
+    { messages, scrollIntent: false }, { reducedMotion: () => true },
+  ));
+  act(() => result.current.jumpToTop());
+  expect(result.current.containerRef.current).toBeNull();
+  expect(result.current.awayFromLatest).toBe(false);
+  const list = document.createElement('div');
+  list.scrollTop = 200;
+  const scrollTo = vi.fn(({ top }: ScrollToOptions) => { list.scrollTop = top ?? list.scrollTop; });
+  list.scrollTo = scrollTo as unknown as typeof list.scrollTo;
+  result.current.containerRef.current = list;
+  act(() => result.current.jumpToTop());
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'auto' });
+  expect(list.scrollTop).toBe(0);
+  expect(result.current.awayFromLatest).toBe(true);
+  unmount();
 });

@@ -1279,3 +1279,18 @@ it.each([false, null, undefined])('uses the built-in Bash card when a registered
   expect(container.textContent).toContain('printf fallback');
   expect(renderer.mock.calls).toHaveLength(1);
 });
+
+it('announces a copied failed-choice diagnostic after the clipboard accepts it', async () => {
+  const user = userEvent.setup();
+  const { container, unmount } = render(<ToolCard
+    use={{ kind: 'tool_use', id: 'copy-feedback', name: 'assistant_ask_choice', input: {} }}
+    result={{ kind: 'tool_result', toolUseId: 'copy-feedback', content: 'Invalid selection: choose a listed option.', isError: true }}
+    runSucceeded />);
+  await user.click(screen.getByRole('button', { name: /couldn't open/ }));
+  expect(container.querySelector('.jini-message-copy-status')?.textContent).toBe('');
+  await user.click(screen.getByRole('button', { name: 'Copy details' }));
+  expect(await navigator.clipboard.readText()).toBe('Invalid selection: choose a listed option.');
+  expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  expect(container.querySelector('.jini-message-copy-status')?.textContent).toBe('Copied to clipboard');
+  unmount();
+});

@@ -1505,3 +1505,17 @@ it('hides the manual working-directory control when the host requests no control
   expect(transport.calls[0]?.input.history).toMatchObject([{ content: 'Use the host default directory' }]);
   act(() => transport.finish([]));
 });
+
+it('shows the unresolved-model notice without an upload spinner', () => {
+  const transport = createFakeChatTransport();
+  renderWithChatSurfaces(<ChatPane transport={transport} agents={[{
+    ...agents[0]!, supportsConcreteModelSelection: false,
+  }]} selection={{ agentId: 'codex' }} />);
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Keep this prompt' } });
+  const notice = screen.getByText('Choose a model to send.');
+  expect(notice.closest('.jini-chat-pane__blocker')?.getAttribute('role')).toBe('status');
+  expect(notice.closest('.jini-chat-pane__blocker')?.querySelector('svg')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+  expect(screen.getByRole('textbox')).toHaveValue('Keep this prompt');
+  expect(transport.calls).toEqual([]);
+});

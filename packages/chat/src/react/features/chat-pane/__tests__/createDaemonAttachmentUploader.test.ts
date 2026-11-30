@@ -544,3 +544,17 @@ it('keeps the first file error when aborting the sibling upload also produces an
   expect(fetch.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
   expect(fetch).toHaveBeenCalledTimes(2);
 });
+
+it('reports a non-megabyte batch cap in exact bytes and accepts the boundary', async () => {
+  const fetch = vi.fn(async () => jsonResponse({ attachment: uploadedFile }, 201));
+  const upload = createDaemonAttachmentUploader({ baseUrl: '', fetch }, { maxBatchBytes: 5 });
+  await expect(upload([new File(['123456'], 'too-large.txt')], signalOptions('byte-limit')))
+    .rejects.toThrow('Attachments for one message must total 5 bytes or less.');
+  expect(fetch).not.toHaveBeenCalled();
+  const file = new File(['12345'], 'fits.txt');
+  await expect(upload([file], signalOptions('byte-limit'))).resolves.toEqual([uploadedFile]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith('/api/attachments?batch=byte-limit&name=fits.txt', {
+    method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file, signal: expect.any(AbortSignal),
+  });
+});

@@ -307,3 +307,27 @@ describe('MessageList display props', () => {
     expect(document.querySelector('.jini-message-usage')).toBeNull();
   });
 });
+
+it('keeps a text-only saved answer visible in hidden mode when no events were persisted', () => {
+  const { container } = render(<MessageRow toolCallDisplay="hidden" message={{
+    id: 'legacy-answer', role: 'assistant', content: 'The saved answer is still readable.', runStatus: 'succeeded',
+  }} />);
+  expect(screen.getByText('The saved answer is still readable.')).toBeVisible();
+  expect(container.querySelector('.jini-tool-group')).toBeNull();
+  expect(container.querySelector('.jini-message-tools')).toBeNull();
+});
+
+it('hides per-reply usage as well as the footer when usage display is disabled', () => {
+  const message = assistant('segmented-usage', [
+    { kind: 'text', text: 'First answer.' }, { kind: 'usage', costUsd: 0.25 },
+    { kind: 'ext', name: 'user_message', data: { id: 'follow-up', text: 'Continue.' } },
+    { kind: 'text', text: 'Second answer.' }, { kind: 'usage', costUsd: 0.5 },
+  ]);
+  const { container, rerender } = render(<MessageRow message={message} />);
+  expect([...container.querySelectorAll('.jini-message-usage')].map(node => node.textContent))
+    .toEqual(['●Done · $0.25 · total $0.25', '●Done · $0.50 · total $0.75']);
+  rerender(<MessageRow message={message} showUsageLine={false} />);
+  expect(screen.getByText('First answer.')).toBeVisible();
+  expect(screen.getByText('Second answer.')).toBeVisible();
+  expect(container.querySelector('.jini-message-usage')).toBeNull();
+});
