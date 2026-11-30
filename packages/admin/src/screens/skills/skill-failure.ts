@@ -1,6 +1,7 @@
 import { formatUserFacingError, type UserFacingError, type UserFacingErrorOptions } from "@jini-ai/core";
 
 import { type Translate } from '@jini-ai/core/text';
+import { SkillUploadFailure } from "./skill-upload.js";
 
 /** The host's transport error class, read only for the server incident ID its JSON body may carry. */
 export type SkillFailureApiError = abstract new (...args: never[]) => Error & { readonly body?: Readonly<Record<string, unknown>> | undefined };
@@ -18,7 +19,9 @@ export function skillFailure(
   },
   _options = {},
 ): UserFacingError {
-  return formatUserFacingError({ message: t(describeApiError({ e: error, fallback: message })),
+  // Trust the producer's bounded key, never a browser Error.message that happens to match it.
+  const key = error instanceof SkillUploadFailure ? error.messageKey : describeApiError({ e: error, fallback: message });
+  return formatUserFacingError({ message: t(key),
     action: t("Reload skills before trying the change again."), step: "skills", cause: error },
   { ...redactionOptions,
     ...(error instanceof ApiError && typeof error.body?.errorId === "string" ? { errorId: error.body.errorId } : {}) });

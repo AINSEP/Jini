@@ -157,6 +157,16 @@ export interface Base64FileReader {
   readAsDataURL(file: Blob): void;
 }
 
+/** Trusted fallback only when the browser supplied no diagnostic; browser errors stay private. */
+export class MediaFileReadFailure extends Error {
+  readonly messageKey = "failed to read file";
+
+  constructor({ cause }: { cause: unknown }, _optional = {}) {
+    super("failed to read file", { cause });
+    this.name = "MediaFileReadFailure";
+  }
+}
+
 /** Reads a browser `File` into a base64 string (no data: URL prefix).
  *  @param optional.createReader - Builds the reader; defaults to the browser's `FileReader`. */
 export function readFileAsBase64(
@@ -166,7 +176,10 @@ export function readFileAsBase64(
   const createReader = optional.createReader ?? (() => new FileReader());
   return new Promise((resolve, reject) => {
     const reader = createReader();
-    reader.onerror = () => reject(reader.error ?? new Error("failed to read file"));
+    reader.onerror = () => {
+      const cause = reader.error;
+      reject(cause ?? new MediaFileReadFailure({ cause }));
+    };
     reader.onload = () => {
       const result = String(reader.result ?? "");
       const commaIndex = result.indexOf(",");

@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { useStoredAdminKey, useExecutionConfig } from "../execution-config.hooks.js";
 
-it("keeps failed credential presence unknown and reports no credential bytes", async () => {
+it("settles a terminal credential load failure as false and reports the original failure", async () => {
   const error = new Error("unavailable");
   const credentialLoader = { load: vi.fn(() => Promise.reject(error)), peek: () => undefined, replace: vi.fn() };
   const onLoadFailure = vi.fn();
@@ -13,8 +13,9 @@ it("keeps failed credential presence unknown and reports no credential bytes", a
   const subscribeRefresh = vi.fn(() => () => {});
   const retry = <T,>({ load }: { load: () => Promise<T>; signal: AbortSignal }) => load();
   const { result } = renderHook(() => useStoredAdminKey({ credentialLoader, invalidate, credentialKey, retry, subscribeRefresh, onLoadFailure }));
+  expect(result.current).toBeNull();
   await waitFor(() => expect(onLoadFailure).toHaveBeenCalledWith(error));
-  expect(result.current).toBe(null);
+  expect(result.current).toBe(false);
   expect(credentialLoader.load).toHaveBeenCalledWith();
 });
 
@@ -86,5 +87,73 @@ it("does not report credential cancellation as a read failure", async () => {
   }));
   await act(async () => { await pending.catch(() => {}); });
   expect(result.current).toBeNull();
+  expect(onLoadFailure).not.toHaveBeenCalled();
+});
+
+it.each(["resolve", "reject"] as const)("ignores a late credential %s settlement after unmount", async settlement => {
+  let resolveLoad!: (value: { isSet: boolean }) => void;
+  let rejectLoad!: (error: unknown) => void;
+  const pending = new Promise<{ isSet: boolean }>((resolve, reject) => { resolveLoad = resolve; rejectLoad = reject; });
+  const onLoadFailure = vi.fn();
+  const { result, unmount } = renderHook(() => useStoredAdminKey({
+    credentialLoader: { load: () => pending, peek: () => undefined, replace: vi.fn() },
+    invalidate: vi.fn(), credentialKey: ["credential"], onLoadFailure,
+    retry: ({ load }) => load(), subscribeRefresh: () => () => {},
+  }));
+  expect(result.current).toBeNull();
+  unmount();
+  await act(async () => {
+    if (settlement === "resolve") resolveLoad({ isSet: true });
+    else rejectLoad(new Error("load failed after unmount"));
+    await pending.catch(() => {});
+  });
+  expect(result.current).toBeNull();
+  expect(onLoadFailure).not.toHaveBeenCalled();
+});
+
+it("keeps presence unknown while a restart retry is pending, then accepts its result", async () => {
+  const initialFailure = new Error("API restarting");
+  let finish!: (value: { isSet: boolean }) => void;
+  const pending = new Promise<{ isSet: boolean }>(resolve => { finish = resolve; });
+  const load = vi.fn<() => Promise<{ isSet: boolean }>>()
+    .mockRejectedValueOnce(initialFailure).mockReturnValueOnce(pending);
+  const onLoadFailure = vi.fn();
+  const retry: Parameters<typeof useStoredAdminKey>[0]["retry"] = async ({ load }) => {
+    try { return await load(); } catch { return load(); }
+  };
+  const input: Parameters<typeof useStoredAdminKey>[0] = {
+    credentialLoader: { load, peek: () => undefined, replace: vi.fn() },
+    invalidate: vi.fn(), credentialKey: ["credential"], onLoadFailure,
+    retry, subscribeRefresh: () => () => {},
+  };
+  const { result } = renderHook(() => useStoredAdminKey(input));
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+  expect(result.current).toBeNull();
+  expect(onLoadFailure).not.toHaveBeenCalled();
+  await act(async () => { finish({ isSet: true }); });
+  expect(result.current).toBe(true);
+  expect(onLoadFailure).not.toHaveBeenCalled();
+});
+
+it.each(["resolve", "reject"])("ignores a late %s state settlement after unmount", async outcome => {
+  let resolve!: (value: { isSet: boolean }) => void;
+  let reject!: (reason: unknown) => void;
+  const pending = new Promise<{ isSet: boolean }>((yes, no) => { resolve = yes; reject = no; });
+  const onLoadFailure = vi.fn();
+  const unsubscribe = vi.fn();
+  const input: Parameters<typeof useStoredAdminKey>[0] = {
+    credentialLoader: { load: () => pending, peek: () => undefined, replace: vi.fn() },
+    invalidate: vi.fn(), credentialKey: ["credential"], onLoadFailure,
+    retry: ({ load }) => load(), subscribeRefresh: () => unsubscribe,
+  };
+  const { result, unmount } = renderHook(() => useStoredAdminKey(input));
+  expect(result.current).toBeNull();
+  unmount();
+  await act(async () => {
+    if (outcome === "resolve") resolve({ isSet: true });
+    else reject(new Error("late credential failure"));
+  });
+  expect(result.current).toBeNull();
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(onLoadFailure).not.toHaveBeenCalled();
 });

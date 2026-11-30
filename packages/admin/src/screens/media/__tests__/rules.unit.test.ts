@@ -3,7 +3,7 @@ import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import {
   describeMediaHtmlAttributeError, filterMediaByTab, findEditingItem, hasUntypedMedia, mediaAltText,
   mediaContentTabCounts, mediaFillsPreview, mediaRowMenuItems, mediaShapeBadges, mediaUploadAccept,
-  mediaUploadLabel, parseOptionalPixelSize, readFileAsBase64, resolveLightboxItem, showsUntypedMediaNote,
+  mediaUploadLabel, parseOptionalPixelSize, readFileAsBase64, MediaFileReadFailure, resolveLightboxItem, showsUntypedMediaNote,
   sortMediaByOrder, visibleMediaError, type Base64FileReader,
 } from "../rules.js";
 
@@ -103,6 +103,19 @@ it("rejects the browser's file error, with a specific fallback when the browser 
   const reader = readerFor(null);
   reader.readAsDataURL = function () { this.onerror?.(); };
   await expect(readFileAsBase64({ file }, { createReader: () => reader })).rejects.toThrow("failed to read file");
+  const failure: unknown = await readFileAsBase64({ file }, { createReader: () => reader }).catch(error => error);
+  expect(failure).toBeInstanceOf(MediaFileReadFailure);
+  expect(failure).toMatchObject({ messageKey: "failed to read file", cause: undefined });
+});
+
+it("retains a missing reader error as the typed read failure's private cause", async () => {
+  const reader: Base64FileReader = {
+    error: null, result: null, onload: null, onerror: null,
+    readAsDataURL() { this.onerror?.(); },
+  };
+  const error: unknown = await readFileAsBase64({ file: new File([], "broken.png") }, { createReader: () => reader }).catch(error => error);
+  expect(error).toBeInstanceOf(MediaFileReadFailure);
+  expect(error).toMatchObject({ message: "failed to read file", messageKey: "failed to read file", cause: null });
 });
 
 it("counts and filters asset families without double-counting Trash or treating missing types as unknown formats", () => {
