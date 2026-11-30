@@ -105,3 +105,24 @@ it("does not ship rendered pages or invent omission metadata for a successful st
   expect(build).toHaveBeenCalledOnce();
   expect(build.mock.calls[0]![0]).not.toHaveProperty("staticSiteOmitted");
 });
+
+it('encodes a database-free plan and passes encrypted-key metadata without scanning its ciphertext', async () => {
+  const build = vi.fn<ShareZipHost['buildArchiveManifest']>(input => JSON.stringify(input));
+  const scan = vi.fn<ShareZipHost['requireShareSecretFree']>(() => true);
+  const { ENCRYPTED_KEYS_DESCRIPTOR, SAVED_KEYS_PATH } = await import('../saved-keys-port.js');
+  const encoded = await buildShareZip({ plan: plan({ database: null, totalBytes: 6,
+    bufferedFiles: [{ path: SAVED_KEYS_PATH, content: Buffer.from('sealed') }], encryptedKeys: ENCRYPTED_KEYS_DESCRIPTOR,
+  }), zip: zipNames, host: host({ buildArchiveManifest: build, requireShareSecretFree: scan }) });
+  expect(await decode(encoded)).toEqual([`share/${SAVED_KEYS_PATH}`, 'manifest.json']);
+  expect(build.mock.calls[0]![0]).toMatchObject({ encryptedKeys: ENCRYPTED_KEYS_DESCRIPTOR, media: [], plugins: [] });
+  expect(build.mock.calls[0]![0].files.map(file => file.path)).toEqual([SAVED_KEYS_PATH]);
+  expect(scan).not.toHaveBeenCalled();
+});
+
+it('counts static files and bytes in progress and returns non-Error encoder failures unchanged', async () => {
+  const progress = { filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0 };
+  const out = await buildStaticSiteZip({ copy: { filename: 'demo.zip' } as never, zip: zipNames, host: host() }, { progress });
+  expect(await decode(out)).toEqual(['share/demo/index.html']);
+  expect(progress).toEqual({ filesDone: 1, filesTotal: 1, bytesDone: 9, bytesTotal: 9 });
+  await expect(buildShareZip({ plan: plan(), zip: async () => { throw 'encoder stopped'; }, host: host() })).rejects.toBe('encoder stopped');
+});

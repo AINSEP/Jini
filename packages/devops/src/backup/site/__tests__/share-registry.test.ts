@@ -101,3 +101,35 @@ it("retries revocation without replacing its existing tombstone", async () => {
   expect(await r.get({ shareId: a.shareId })).toEqual(first);
   expect(await r.findToken({ token: a.token, file: a.file })).toBeNull();
 });
+
+it('fails closed for mismatched token claims, inactive rows and credential warnings', async () => {
+  const r = registry();
+  const a = row();
+  await r.put({ record: a });
+  const otherToken = 'ZZZZZZZZZZZZZZZZ';
+  fs.writeFileSync(path.join(r.directory, `${otherToken}.token`), a.shareId);
+  expect(await r.findToken({ token: otherToken, file: a.file })).toBeNull();
+  await r.put({ record: { ...a, credentialWarnings: [{ path: 'settings.json', kind: 'credential filename' }] } });
+  expect(await r.findToken({ token: a.token, file: a.file })).toBeNull();
+  await r.put({ record: { ...a, status: 'failed' } });
+  expect(await r.findToken({ token: a.token, file: a.file })).toBeNull();
+  expect(await r.get({ shareId: a.shareId, site: 'other' })).toBeNull();
+});
+
+it('propagates storage read errors instead of presenting corrupt records or claims as absent', async () => {
+  const r = registry();
+  const a = row();
+  fs.writeFileSync(path.join(r.directory, `${a.shareId}.json`), '{broken');
+  await expect(r.get({ shareId: a.shareId })).rejects.toBeInstanceOf(SyntaxError);
+  fs.unlinkSync(path.join(r.directory, `${a.shareId}.json`));
+  fs.mkdirSync(path.join(r.directory, `${a.token}.token`));
+  await expect(r.findToken({ token: a.token, file: a.file })).rejects.toMatchObject({ code: 'EISDIR' });
+  fs.rmdirSync(path.join(r.directory, `${a.token}.token`));
+  await r.put({ record: a });
+  fs.mkdirSync(path.join(r.directory, `${a.shareId}.revoked`));
+  await expect(r.get({ shareId: a.shareId })).rejects.toMatchObject({ code: 'EISDIR' });
+  fs.rmdirSync(path.join(r.directory, `${a.shareId}.revoked`));
+  fs.mkdirSync(r.artifactPath(a));
+  await expect(r.deleteArtifact(a)).rejects.toMatchObject({ code: expect.stringMatching(/^(EPERM|EISDIR)$/) });
+  expect(fs.statSync(r.artifactPath(a)).isDirectory()).toBe(true);
+});

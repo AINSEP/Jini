@@ -157,3 +157,98 @@ it('reports exhausted disk space without committing the namespace marker', () =>
   expect(f.entries.has(f.paths.dir)).toBe(false);
   expect(f.entries.has(f.paths.marker)).toBe(false);
 });
+
+it.each(['../escape', '', 'AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA'])('rejects an invalid payload identity %s on every path builder', invalid => {
+  const paths = payloadPaths({ root });
+  for (const build of [() => paths.upload({ uploadId: invalid }), () => paths.uploadMeta({ uploadId: invalid }), () => paths.stage({ importId: invalid })]) {
+    expect(build).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', message: 'Invalid import or upload id.' }));
+  }
+});
+
+it('keeps unowned names and wrong-kind entries while migrating only regular payloads', () => {
+  const f = fixture();
+  f.entries.set(`${root}/notes.txt`, 'file');
+  f.entries.set(`${root}/${id}.upload.zip`, 'directory');
+  f.entries.set(`${root}/${stale}.upload.json`, 'file');
+  ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs });
+  expect(f.entries.get(`${root}/notes.txt`)).toBe('file');
+  expect(f.entries.get(`${root}/${id}.upload.zip`)).toBe('directory');
+  expect(f.entries.has(f.paths.upload({ uploadId: id }))).toBe(false);
+  expect(f.entries.get(f.paths.uploadMeta({ uploadId: stale }))).toBe('file');
+  expect(countStagedPayloads(f)).toBe(0);
+});
+
+it.each(['EPERM', 'EIO'])('preserves migration inputs when writing the marker fails with %s', code => {
+  const f = fixture();
+  const error = Object.assign(new Error('marker write failed'), { code });
+  f.fs.writeExclusive = () => { throw error; };
+  if (code === 'EPERM') {
+    expect(() => ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs })).toThrow(expect.objectContaining({ code: 'IMPORT_PAYLOADS_UNMOVABLE', status: 503, cause: error }));
+  } else {
+    expect(() => ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs })).toThrow(error);
+  }
+  expect(f.entries.has(f.paths.marker)).toBe(false);
+  expect(f.fs.fsyncFile).not.toHaveBeenCalled();
+});
+
+it('expires orphan zips but preserves unreadable metadata and active stages', () => {
+  const f = fixture();
+  ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs });
+  f.entries.set(f.paths.upload({ uploadId: id }), 'file');
+  f.entries.set(f.paths.uploadMeta({ uploadId: id }), 'file');
+  f.entries.set(f.paths.stage({ importId: id }), 'directory');
+  f.entries.set(f.paths.stage({ importId: stale }), 'directory');
+  f.entries.set(`${f.paths.dir}/unrelated`, 'file');
+  f.readUpload.mockReturnValue({ state: 'unreadable', text: '{' });
+  f.statusOf.mockImplementation(({ importId }) => importId === id ? 'active' : 'absent');
+  f.expire();
+  expect(f.entries.has(f.paths.upload({ uploadId: id }))).toBe(false);
+  expect(f.entries.get(f.paths.uploadMeta({ uploadId: id }))).toBe('file');
+  expect(f.entries.get(f.paths.stage({ importId: id }))).toBe('directory');
+  expect(f.entries.has(f.paths.stage({ importId: stale }))).toBe(false);
+  expect(f.entries.get(`${f.paths.dir}/unrelated`)).toBe('file');
+});
+
+it('retains an upload at exactly one hour and removes expired metadata even if its zip is absent', () => {
+  const f = fixture();
+  ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs });
+  f.entries.set(f.paths.upload({ uploadId: id }), 'file');
+  f.entries.set(f.paths.uploadMeta({ uploadId: id }), 'file');
+  f.entries.set(f.paths.uploadMeta({ uploadId: stale }), 'file');
+  f.entries.set(f.paths.stage({ importId: stale }), 'file');
+  f.readUpload.mockImplementation(({ uploadId }) => ({ state: 'ok', value: { createdAt: uploadId === id ? -3_599_999 : -3_600_000 } }));
+  f.expire();
+  expect(f.entries.get(f.paths.upload({ uploadId: id }))).toBe('file');
+  expect(f.entries.get(f.paths.uploadMeta({ uploadId: id }))).toBe('file');
+  expect(f.entries.has(f.paths.uploadMeta({ uploadId: stale }))).toBe(false);
+  expect(f.entries.get(f.paths.stage({ importId: stale }))).toBe('file');
+});
+
+it.each(['marker', 'directory'])('refuses a non-directory namespace or non-file %s without touching legacy payloads', damaged => {
+  const f = fixture();
+  const original = `${root}/${id}.upload.zip`;
+  f.entries.set(original, 'file');
+  f.entries.set(damaged === 'marker' ? f.paths.marker : f.paths.dir, 'other');
+  expect(() => ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs })).toThrow(expect.objectContaining({ code: 'IMPORT_PAYLOADS_UNMOVABLE', status: 503, message: 'Imports are paused because the app could not move its import files. Check that the app can write to its data folder, then try again.' }));
+  expect(f.entries.get(original)).toBe('file');
+  expect(f.entries.has(f.paths.upload({ uploadId: id }))).toBe(false);
+  expect(f.fs.fsyncFile).not.toHaveBeenCalled();
+});
+
+it('reports a failed payload deletion and continues sweeping other orphan stages', () => {
+  const f = fixture();
+  ensurePayloadNamespace({ root, paths: f.paths, fs: f.fs });
+  const blocked = f.paths.stage({ importId: id });
+  const removed = f.paths.stage({ importId: stale });
+  f.entries.set(blocked, 'directory');
+  f.entries.set(removed, 'directory');
+  f.statusOf.mockReturnValue('absent');
+  const fault = new Error('busy stage');
+  const rm = f.fs.rm;
+  f.fs.rm = args => { if (args.file === blocked) throw fault; rm(args); };
+  const report = vi.fn();
+  expirePayloads({ ...f, clock: { nowMs: () => 0 }, report });
+  expect(f.entries.get(blocked)).toBe('directory');
+  expect(f.entries.has(removed)).toBe(false);
+  expect(report.mock.calls).toEqual([[{ operation: 'expire-import-payload', error: fault }]]);
+});

@@ -519,3 +519,52 @@ it("returns a distinct expired-plan refusal without trying to open a provider", 
   });
   expect(buildSourceControlProviders).not.toHaveBeenCalled();
 });
+
+it('returns a missing-credential refusal before repository checks and snapshot work', async () => {
+  const f = fixture();
+  const deps = { ...f.deps, listCustomCredentials: async () => [] };
+  expect(await planSiteBackup({ deps, call: planCall({ credential: 'gone' }) })).toEqual({
+    planned: false, code: 'CREDENTIAL_NOT_FOUND', message: "no saved credential is labeled 'gone' (none are saved)",
+  });
+  expect(f.provider.inspectBackupRepository).not.toHaveBeenCalled();
+  expect(f.captureDatabaseSnapshot).not.toHaveBeenCalled();
+  expect(f.save).not.toHaveBeenCalled();
+});
+
+it('passes explicit folder, branch and the provider target validator into planning', async () => {
+  const f = fixture();
+  const validateTarget = vi.fn();
+  Object.assign(f.provider, { validateTarget });
+  const validateRepositoryTarget = vi.fn<SiteBackupToolDeps['validateRepositoryTarget']>(() => ({ owner: 'canonical-owner', repo: 'canonical-repo' }));
+  f.provider.inspectBackupRepository.mockResolvedValueOnce({ ok: false, code: 'branch-not-found', message: 'Unknown reviewed branch' } as never);
+  expect(await planSiteBackup({ deps: { ...f.deps, deps: { ...f.deps.deps, buildAuthorizationHeader: () => 'Bearer fixture' }, validateRepositoryTarget }, call: planCall({ folder: 'reviewed/copy', branch: 'release' }) })).toEqual({
+    planned: false, code: 'BRANCH_NOT_FOUND', message: 'Unknown reviewed branch',
+  });
+  expect(validateRepositoryTarget.mock.calls).toEqual([[{ owner: 'owner', repo: 'repo' }, { validateTarget }]]);
+  expect(f.provider.inspectBackupRepository.mock.calls).toEqual([[{
+    baseUrl: 'https://git.example', authorization: 'Bearer fixture', owner: 'canonical-owner', repo: 'canonical-repo', branch: 'release', folder: 'reviewed/copy',
+  }]]);
+  expect(f.captureDatabaseSnapshot).not.toHaveBeenCalled();
+});
+
+it('does not consume a plan for an already cancelled push and reports abandonment during a job wait', async () => {
+  const f = fixture();
+  const take = vi.fn(f.deps.siteBackupPlanStore.take);
+  const deps = { ...f.deps, siteBackupPlanStore: { ...f.deps.siteBackupPlanStore, take } };
+  const input = { planId: 'plan' }, principal = { id: 'owner' };
+  expect(await pushSiteBackup({ deps, call: { input, principal, signal: AbortSignal.abort() } })).toEqual({ pushed: false, cancelled: false, reason: 'abandoned' });
+  expect(take).not.toHaveBeenCalled();
+  const jobs = f.deps.siteBackupPushJobs;
+  const result = { pushed: false as const, cancelled: true as const };
+  let release!: (value: typeof result) => void;
+  const held = new Promise<typeof result>(resolve => { release = resolve; });
+  const job = jobs.start({ key: { planId: 'plan', principalId: 'owner', workspaceId: 'w' }, progress: initialPushProgress({ plan: f.plan }), run: () => held });
+  const controller = new AbortController();
+  const realWait = jobs.wait.bind(jobs);
+  const wait = vi.spyOn(jobs, 'wait').mockImplementationOnce(args => { controller.abort(); return realWait(args); });
+  try {
+    expect(await pushSiteBackup({ deps, call: { input, principal, signal: controller.signal } })).toEqual({ pushed: false, cancelled: false, reason: 'abandoned' });
+    expect(wait.mock.calls[0]![0].job).toBe(job);
+    expect(take).not.toHaveBeenCalled();
+  } finally { wait.mockRestore(); release(result); await job.settled; }
+});

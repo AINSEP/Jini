@@ -399,3 +399,63 @@ it("does not capture a restore point when its private snapshot directory cannot 
   expect(captureRestorePoint).not.toHaveBeenCalled();
   expect(existsSync(path.join(root, "absent"))).toBe(false);
 });
+
+it.each(['ENOENT', 'EACCES'])('handles identity-read %s after finding a settings file without inventing a file', async code => {
+  const site = tmp();
+  write(path.join(site, 'config.json'), '{}');
+  const fault = Object.assign(new Error('identity read failed'), { code });
+  const fileSystem: SiteBackupWalkFileSystem = {
+    readdir: ({ dir }) => readdir(dir, { withFileTypes: true }), lstat: ({ file }) => lstat(file),
+    lstatBigInt: async () => { throw fault; },
+  };
+  const work = collectSiteBackupFiles({ sources: makeSources(site), include: { ...NONE, settings: true }, deps: makeDeps() }, { fileSystem });
+  if (code === 'ENOENT') expect(await work).toEqual({ files: [], skipped: [], scopeNotes: {}, notices: [] });
+  else await expect(work).rejects.toBe(fault);
+});
+
+it('does not walk uploads when the current media provider is remote', async () => {
+  const site = tmp();
+  write(path.join(site, 'uploads/local.png'), 'obsolete');
+  const remote = vi.fn(async () => true);
+  const result = await collectSiteBackupFiles({ sources: makeSources(site, { mediaUploadsDir: path.join(site, 'uploads'), isMediaRemote: remote }), include: { ...NONE, media: true }, deps: makeDeps() });
+  expect(result).toEqual({ files: [], skipped: [], scopeNotes: { media: 'host media note' }, notices: [] });
+  expect(remote).toHaveBeenCalledTimes(1);
+});
+
+it('pins external packaged theme bytes against their package root and propagates a stale theme refusal', async () => {
+  const site = realpathSync(tmp());
+  const themesDir = realpathSync(tmp());
+  write(path.join(themesDir, 'main.css'), 'packaged');
+  const readReviewedFile = vi.fn<SiteBackupSourceDeps['readReviewedFile']>(async () => Buffer.from('packaged'));
+  const args = { sources: makeSources(site, { themesDir }), include: { ...NONE, themes: true }, deps: makeDeps({ readReviewedFile }) };
+  const result = await collectSiteBackupFiles(args, { profile: 'share' });
+  expect(result.files.map(file => ({ path: file.path, root: file.root, sha256: file.sha256 }))).toEqual([
+    { path: 'themes/main.css', root: themesDir, sha256: sha('packaged') },
+  ]);
+  expect(readReviewedFile.mock.calls[0]![0].file.absPath).toBe(path.join(themesDir, 'main.css'));
+  readReviewedFile.mockResolvedValueOnce(null);
+  await expect(collectSiteBackupFiles(args, { profile: 'share' })).rejects.toMatchObject({
+    code: 'PLAN_STALE', message: "'themes/main.css' changed since the plan was made. Call site_backup_plan again.",
+  });
+});
+
+it.each([7, 8])('bounds snapshots inside the owned root at %s bytes and removes their artifact', async maxBytes => {
+  const root = tmp();
+  const artifactRef = path.join(root, 'snapshot.db');
+  const captureRestorePoint = vi.fn(async () => { write(artifactRef, 'snapshot'); return { artifactRef, watermarkAtCapture: 9 }; });
+  const dbOps = { getCapabilities: async () => ({ restorePoint: { kind: 'file-snapshot', costClass: 'cheap' } }), captureRestorePoint } as unknown as DbOpsPort;
+  const result = await captureDatabaseSnapshot({ dbOps, scopeId: 'review', snapshotDirPrefix: 'unused-' }, {
+    maxBytes, tempRoot: async ({ work }) => work({ root }),
+  });
+  expect(result).toEqual(maxBytes === 7 ? { ok: false, message: 'Database snapshot exceeds the 300 MiB share cap.' } : { ok: true, bytes: Buffer.from('snapshot'), watermarkAtCapture: 9 });
+  expect(captureRestorePoint.mock.calls).toEqual([[{ scopeId: 'review' }, { directory: root }]]);
+  expect(existsSync(artifactRef)).toBe(false);
+});
+
+it('keeps all disk files without a provider limit and represents a database-free manifest explicitly', () => {
+  const files = [1, 100, 10000].map(bytes => ({ path: `media/${bytes}`, bytes } as PlannedDiskFile));
+  expect(skipOversizedFiles({ files, host: { label: 'Unbounded' } })).toEqual({ files, skipped: [] });
+  const manifest = JSON.parse(buildSiteBackupManifest({ createdAt: 'fixed', hostVersion: '1', schema: { index: 1, tag: 'v1' }, site: { name: 'Site', folderName: 'site' }, database: null, include: NONE, scopeNotes: {}, files: [] }, { format: 'backup', producerKey: 'producer' }));
+  expect(manifest.database).toBeNull();
+  expect(manifest.scopes).toEqual({ database: { included: false }, media: { included: false }, themes: { included: false }, plugins: { included: false }, settings: { included: false } });
+});

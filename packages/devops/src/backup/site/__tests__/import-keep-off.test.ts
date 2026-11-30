@@ -167,3 +167,25 @@ it("does not recheck or rewrite ordinary menu items and forms whose documents ca
   expect(log.disabled).toEqual([]);
   expect(log.closed).toBe(1);
 });
+
+it('scans nested templates and foreign markup while stripping only inert native form hints', async () => {
+  const markup = [
+    '<!--comment--><select><optgroup label="Group"><option>One</option></optgroup></select>',
+    '<template><div title="&lt;script&gt;">hidden</div></template>',
+    '<svg><text title="&lt;script&gt;">foreign</text></svg>',
+    '<fieldset><legend>Title</legend><input readonly pattern="[a-z]+"><span>text</span></fieldset>',
+  ];
+  const { s, log } = store({ forms: markup.map((html, id) => ({ id, name: `f${id}`, fieldsJson: JSON.stringify({ mode: 'html', html }) })) });
+  expect(await run(s)).toEqual(['form:f1:1', 'form:f2:2']);
+  expect(log.disabled).toEqual([1, 2]);
+  expect(log.closed).toBe(1);
+  expect(pageBodyMayRunScript({ html: '<!--comment--><template><p>safe text</p></template>', host })).toBe(false);
+});
+
+it.each([127, 128])('disables form markup at the 128-level scan boundary (depth %s)', async depth => {
+  const html = '<div>'.repeat(depth) + '<input>' + '</div>'.repeat(depth);
+  const { s, log } = store({ forms: [{ id: 7, name: 'Deep', fieldsJson: JSON.stringify({ mode: 'html', html }) }] });
+  expect(await run(s)).toEqual(depth === 128 ? ['form:Deep:7'] : []);
+  expect(log.disabled).toEqual(depth === 128 ? [7] : []);
+  expect(log.closed).toBe(1);
+});

@@ -107,3 +107,30 @@ it('rejects compiled declarations outside the static tier or without a string so
   expect(result).toEqual({ quarantinedThemes: new Set(['declarative/built', 'static/other']), compiledSources: new Map() });
   expect(loadTheme).not.toHaveBeenCalled();
 });
+
+it.each([1, 2])('explains %s compiled source files even when their theme can otherwise go live', async count => {
+  const files = ['themes/static/built/theme.json', ...Array.from({ length: count }, (_, i) => `themes/static/built/src/${i}.ts`)];
+  const root = await stage({ [files[0]!]: compiled });
+  expect(explainThemeTree({ root, id: 'static/built', files, checks: checks() })).toEqual([
+    `It includes its build source (${count} ${count === 1 ? 'file' : 'files'}), which is never placed live.`,
+  ]);
+});
+
+it('bounds the unsupported-file explanation to five names and counts the rest', async () => {
+  const files = ['themes/static/t/theme.json', ...Array.from({ length: 7 }, (_, i) => `themes/static/t/${i}.ts`)];
+  const root = await stage({ [files[0]!]: plain });
+  expect(explainThemeTree({ root, id: 'static/t', files, checks: checks() })).toEqual([
+    'It holds files that are not plain web files: 0.ts, 1.ts, 2.ts, 3.ts, 4.ts and 2 more.',
+  ]);
+});
+
+it('keeps the first quarantine decision when a compiled-theme recheck changes its verdict', async () => {
+  const files = ['themes/static/built/theme.json'];
+  const root = await stage({ [files[0]!]: compiled });
+  const loadTheme = vi.fn<ImportPlacementChecks['loadTheme']>()
+    .mockReturnValueOnce({ status: 'invalid' }).mockReturnValueOnce({ status: 'valid' });
+  expect(explainThemeTree({ root, id: 'static/built', files, checks: checks({ loadTheme }) })).toEqual([
+    'It did not pass the import safety checks.',
+  ]);
+  expect(loadTheme.mock.calls).toEqual(Array(2).fill([{ themeDir: path.join(root, 'themes/static/built'), id: 'built', source: 'site' }]));
+});

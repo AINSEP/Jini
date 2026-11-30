@@ -519,9 +519,9 @@ function humanCard({ state = 'submitted', beforeSave }: {
     defineSecretCardTool: (spec, options) => ({
       toolId: spec.toolId,
       secretFieldNames: () => ['value'],
-      handler: deps => async ctx => {
+      handler: deps => async (ctx, executionOptions) => {
         if (deps.surfaceExchanges !== surfaceExchanges) throw new Error('Wrong exchange store');
-        definitions.push({ toolId: spec.toolId, uriHost: options?.uriHost });
+        definitions.push({ toolId: spec.toolId, uriHost: options?.uriHost, ...(executionOptions?.emitSurface ? { emitSurface: executionOptions.emitSurface } : {}) });
         const prep = await spec.prepare({ ctx });
         const drawn = spec.form({ prep });
         const field = drawn.fields.find(f => f.name === 'value');
@@ -774,4 +774,115 @@ it("refuses secret work on an observe-only platform or an already cancelled requ
   await expect(noAdapter).rejects.toBeInstanceOf(ToolInputError);
   await expect(noAdapter).rejects.toThrow("Deployment ops platform 'library' has no secrets adapter. Platforms with one: (none).");
   expect(list).not.toHaveBeenCalled();
+});
+
+it.each([
+  { method: 'GET', category: 'transport', message: "Could not reach deployment ops host 'api.library.test' using credential 'key'. Retry the check." },
+  { method: 'POST', category: 'transport', message: "Lost the connection to deployment ops host 'api.library.test' during a POST; it may or may not have been accepted. Check lib_state before retrying." },
+  { method: 'GET', category: 'validation', message: "Credential 'key' changed or no longer allows host 'api.library.test'. Check its saved hosts or choose another credentialLabel." },
+  { method: 'GET', category: 'not-found', message: "Credential 'key' changed or no longer allows host 'api.library.test'. Check its saved hosts or choose another credentialLabel." },
+] as const)('maps $category during $method without exposing transport details', async ({ method, category, message }) => {
+  const f = wire();
+  const error = new Error('private provider token');
+  const request = vi.fn<DeployOpsRuntime['credentials']['request']>().mockRejectedValue(error);
+  f.deps.credentials.request = request;
+  f.deps.credentials.classifyError = () => ({ category, error, callerSafeMessage: 'Request failed' });
+  const ctx = await boundContext({ deps: f.deps, platform: f.platform });
+  const result = method === 'GET' ? ctx.get(endpoint) : ctx.send({ method, url: endpoint });
+  await expect(result).rejects.toBeInstanceOf(ToolInputError);
+  await expect(result).rejects.toMatchObject({ message });
+  expect(request.mock.calls).toEqual([[{
+    workspaceId: 'space', label: 'key', method, url: endpoint, maxResponseBytes: 256_000,
+  }, method === 'GET' ? { signal: undefined } : { headers: { accept: 'application/json' }, signal: undefined }]]);
+});
+
+it('uses the default monotonic clock when a wait immediately observes a healthy deployment', async () => {
+  vi.useFakeTimers();
+  const performanceNow = vi.spyOn(performance, 'now').mockReturnValue(100);
+  try {
+    const last: DeployOpsStatus = { ...input, state: 'healthy', summary: 'ready', items: [], checkedAt: 'now' };
+    const status = vi.fn(async () => last);
+    expect(await waitForDeployOps({ deps: { status }, until: 'healthy' })).toEqual({ reached: true, waitedSeconds: 0, polls: 1, last });
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { performanceNow.mockRestore(); vi.useRealTimers(); }
+});
+
+it('polls the real registered status adapter through the wait tool', async () => {
+  const last: DeployOpsStatus = { ...input, state: 'healthy', summary: 'ready', items: [], checkedAt: 'now' };
+  const status = vi.fn<DeployOpsModule['status']>(async () => last);
+  const f = wire({ status });
+  f.deps.waitClock = { now: () => 0, sleep: async () => { throw new Error('no sleep after healthy'); } };
+  expect(await f.call(ids.wait, { ...input, until: 'healthy', runId: 'run-7', branch: 'main', timeoutSeconds: 10 })).toEqual({
+    reached: true, waitedSeconds: 0, polls: 1, last,
+  });
+  expect(status.mock.calls.map(([, args]) => args)).toEqual([{ ...input, credentialLabel: undefined, runId: 'run-7', branch: 'main' }]);
+});
+
+it('propagates cancellation during secret comparison instead of falling back to an inventory', async () => {
+  const f = secretHost();
+  const controller = new AbortController();
+  const error = new Error('read interrupted');
+  f.readSecret.mockImplementationOnce(async () => { controller.abort(); throw error; });
+  await expect(runSetSecret({ deps: f.deps, input: fromSite }, { signal: controller.signal })).rejects.toBe(error);
+  expect(f.listSecrets).not.toHaveBeenCalled();
+  expect(f.setSecret).not.toHaveBeenCalled();
+  expect([...f.inventory]).toEqual([]);
+});
+
+it('a secure card reports success for an identical secret without writing a new version', async () => {
+  const f = secretHost({ entries: [{ name: 'RELEASE_KEY', value: humanValue, digest: 'existing' }] });
+  const card = humanCard();
+  const result = await collectTypedDeploySecret({ ctx: execution(cardInput), deps: f.deps, cards: card.cards, input: cardInput, permit: async () => {} });
+  expect(result).toMatchObject({ changed: false, comparison: 'same', deployNeeded: false });
+  expect(f.inventory.get('RELEASE_KEY')).toEqual({ value: humanValue, digest: 'existing' });
+  expect(f.setSecret).not.toHaveBeenCalled();
+  expect(card.outcomes).toEqual([{ run: 'saved', surface: { title: 'RELEASE_KEY · catalog', state: 'success', message: 'fr:savedTitle' } }]);
+});
+
+it('uses the default locale and avoids credential reads for a card cancelled before prepare', async () => {
+  const f = secretHost();
+  const card = humanCard({ state: 'cancelled' });
+  const load = vi.fn(f.deps.loadDeployOps);
+  f.deps.loadDeployOps = load;
+  expect(await collectTypedDeploySecret({ ctx: execution(cardInput, AbortSignal.abort()), deps: f.deps, cards: card.cards, input: cardInput, permit: async () => {} })).toEqual({ changed: false, cancelled: true });
+  expect(card.form.mock.calls).toEqual([[{ locale: 'en', title: 'RELEASE_KEY · catalog' }]]);
+  expect(load).not.toHaveBeenCalled();
+  expect(f.setSecret).not.toHaveBeenCalled();
+});
+
+it('refuses secure collection on a platform without a secrets adapter before asking for a value', async () => {
+  const f = wire();
+  const card = humanCard();
+  const permit = vi.fn<() => Promise<void>>();
+  const result = collectTypedDeploySecret({ ctx: execution(cardInput), deps: f.deps, cards: card.cards, input: cardInput, permit });
+  await expect(result).rejects.toBeInstanceOf(ToolInputError);
+  await expect(result).rejects.toMatchObject({ message: 'This platform has no secrets adapter.' });
+  expect(card.form).not.toHaveBeenCalled();
+  expect(permit).not.toHaveBeenCalled();
+});
+
+it('forwards the caller surface emitter into the secure card handler', async () => {
+  const f = secretHost();
+  const card = humanCard({ state: 'cancelled' });
+  const emitSurface = vi.fn();
+  expect(await collectTypedDeploySecret({ ctx: execution(cardInput), deps: f.deps, cards: card.cards, input: cardInput, permit: async () => {} }, { emitSurface })).toEqual({ changed: false, cancelled: true });
+  expect(card.definitions).toEqual([{ toolId: ids.setSecret, uriHost: 'fixture', emitSurface }]);
+  expect(f.setSecret).not.toHaveBeenCalled();
+});
+
+it('reports immediate secret application without inventing a version or a deploy instruction', async () => {
+  const f = secretHost();
+  f.platform.module.secretCapabilities = { appliesOn: 'immediately', supportsStaging: false };
+  f.setSecret.mockImplementationOnce(async (_, { name, value }) => {
+    f.inventory.set(name, { value, digest: 'immediate' });
+    return {};
+  });
+  expect(await runSetSecret({ deps: f.deps, input: fromSite })).toEqual({
+    ...fromSite, comparison: 'absent', fingerprint: 'fixture-id', fingerprintKind: 'sha256',
+    appliesOn: 'immediately', supportsStaging: false, deployNeeded: false, changed: true,
+    summary: "Set 'RELEASE_KEY' on 'catalog' from this site's key.",
+  });
+  expect(f.inventory.get('RELEASE_KEY')).toEqual({ value: 'site-key-fixture', digest: 'immediate' });
+  expect(f.setSecret.mock.calls.map(([, args]) => args)).toEqual([{ target: 'catalog', name: 'RELEASE_KEY', value: 'site-key-fixture' }]);
 });

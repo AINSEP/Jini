@@ -174,3 +174,31 @@ it("verifies runtime shares with an abortable anonymous HEAD request and treats 
     request: { method: "HEAD", url, headers: {}, idleTimeoutMs: 15_000, totalDeadlineMs: 20_000, maxResponseBytes: 1024, signal },
   }, { redirect: "error" }]));
 });
+
+it.each<Record<string, string>>([
+  { 'x-content-type-options': 'sniff' },
+  { 'x-robots-tag': 'index, follow' },
+  { 'content-disposition': '' },
+])('refuses an attachment missing a public-download safety header (%j)', async override => {
+  const { hosting } = fixture();
+  const transport = http(() => attachment(7, override));
+  const store = hosting.createPeerShareDelivery({ peer, http: transport.http }).store;
+  expect(await store.verify({ key: KEY, url: `${PEER_BASE}/${KEY}`, present: true, bytes: 7 })).toBe(false);
+  expect(transport.sent).toEqual([{ headers: {}, redirect: 'error' }]);
+});
+
+it('returns a private-download fallback when object-store resolution fails or its provider changed', async () => {
+  const { hosting } = fixture();
+  const base = { peer: async () => undefined, http: http(() => attachment(7)).http };
+  expect(await hosting.resolveShareDelivery({ ...base, objectStore: async () => { throw new Error('credential unreadable'); } })).toBeUndefined();
+  expect(await hosting.resolveShareDelivery({ ...base, objectStore: async () => undefined })).toBeUndefined();
+  expect(await hosting.resolveShareDelivery({ ...base, objectStore: async () => ({ provider: 'new', store: {} as never }) }, { provider: 'old' })).toBeUndefined();
+});
+
+it('refuses a download response with no content disposition instead of assuming it is an attachment', async () => {
+  const { hosting } = fixture();
+  const response = attachment(7);
+  response.headers.delete('content-disposition');
+  const store = hosting.createPeerShareDelivery({ peer, http: http(() => response).http }).store;
+  expect(await store.verify({ key: KEY, url: `${PEER_BASE}/${KEY}`, bytes: 7, present: true })).toBe(false);
+});

@@ -177,3 +177,94 @@ it('accepts a migration that completed before the writer acquired its lock', () 
     native.close();
   }
 });
+
+it.each(['missing ledger', 'wrong migration id', 'missing schema', 'wrong schema'])('refuses %s in both readers and writers', defect => {
+  for (const readonly of [false, true]) {
+    const native = new Database(':memory:');
+    const db = native as unknown as SqliteSyncClient;
+    try {
+      migrateImportIndex({ db, clock: { nowMs: () => 5 } });
+      if (defect === 'missing ledger') native.exec('DELETE FROM site_import_migrations');
+      if (defect === 'wrong migration id') native.exec("UPDATE site_import_migrations SET id='unknown'");
+      if (defect === 'missing schema') native.exec("DELETE FROM meta WHERE key='schema'");
+      if (defect === 'wrong schema') native.exec("UPDATE meta SET value='wrong' WHERE key='schema'");
+      const checkIntegrity = vi.fn();
+      expect(() => openImportIndex({
+        file: ':memory:', open: () => db, clock: { nowMs: () => 6 }, policy,
+        checkIntegrity, integrityMemo: createImportIndexIntegrityMemo({}),
+      }, { readonly })).toThrow(expect.objectContaining({
+        code: 'IMPORT_HISTORY_DAMAGED', status: 503,
+        message: 'Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID.',
+      }));
+      expect(native.open).toBe(false);
+      expect(checkIntegrity).not.toHaveBeenCalled();
+    } finally { if (native.open) native.close(); }
+  }
+});
+
+it('keeps the original integrity error even if closing the failed handle also throws', () => {
+  const native = new Database(':memory:');
+  const fault = new Error('integrity failed');
+  const db = new Proxy(native, {
+    get(target, key) {
+      if (key === 'close') return () => { throw new Error('close failed'); };
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as unknown as SqliteSyncClient;
+  try {
+    expect(() => openImportIndex({
+      file: ':memory:', open: () => db, clock: { nowMs: () => 5 }, policy,
+      checkIntegrity: () => { throw fault; }, integrityMemo: createImportIndexIntegrityMemo({}),
+    })).toThrow(fault);
+    expect(native.prepare("SELECT value FROM meta WHERE key='schema'").get()).toEqual({ value: 'site-imports-v1' });
+  } finally { native.close(); }
+});
+
+it('accepts the schema another opener committed before the migration transaction acquired its lock', () => {
+  const native = new Database(':memory:');
+  let competingMigration = true;
+  const db = new Proxy(native, {
+    get(target, key) {
+      if (key === 'transaction') return (body: () => unknown) => ({ immediate: () => {
+        if (competingMigration) {
+          competingMigration = false;
+          migrateImportIndex({ db: native as unknown as SqliteSyncClient, clock: { nowMs: () => 17 } });
+        }
+        return target.transaction(body).immediate();
+      } });
+      const value: unknown = Reflect.get(target, key);
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as unknown as SqliteSyncClient;
+  try {
+    migrateImportIndex({ db, clock: { nowMs: () => 99 } });
+    expect(native.prepare('SELECT id, applied_at FROM site_import_migrations').all()).toEqual([{ id: 'site-imports-v1', applied_at: 17 }]);
+    expect(native.prepare('SELECT key, value FROM meta').all()).toEqual([{ key: 'schema', value: 'site-imports-v1' }]);
+  } finally { native.close(); }
+});
+
+it.each([0, 2])('rejects a schema version changed to %s before final validation', version => {
+  const native = new Database(':memory:');
+  const db = native as unknown as SqliteSyncClient;
+  try {
+    migrateImportIndex({ db, clock: { nowMs: () => 1 } });
+    let reads = 0;
+    const interleaved = new Proxy(native, {
+      get(target, key) {
+        if (key === 'pragma') return (sql: string, options: { simple: boolean }) => {
+          if (sql === 'user_version' && ++reads === 2) target.pragma(`user_version = ${version}`);
+          return target.pragma(sql, options);
+        };
+        const value: unknown = Reflect.get(target, key);
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    }) as unknown as SqliteSyncClient;
+    expect(() => migrateImportIndex({ db: interleaved, clock: { nowMs: () => 2 } })).toThrow(expect.objectContaining({
+      code: version === 2 ? 'IMPORT_HISTORY_NEWER' : 'IMPORT_HISTORY_DAMAGED', status: 503,
+      message: version === 2 ? 'Import history was written by a newer version of the app. Update the app to continue.'
+        : 'Import history could not be read. Imports are paused and nothing was changed. Contact support with this error ID.',
+    }));
+    expect(native.prepare('SELECT applied_at FROM site_import_migrations').get()).toEqual({ applied_at: 1 });
+  } finally { native.close(); }
+});
