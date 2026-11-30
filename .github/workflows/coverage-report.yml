@@ -1,0 +1,129 @@
+name: Coverage report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: matrix
+        run: node scripts/coverage-report.mjs matrix >> "$GITHUB_OUTPUT"
+
+  coverage:
+    needs: plan
+    name: coverage (${{ matrix.id }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      # Match nightly.yml: cross-package imports need the workspace build in a clean checkout.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r run build
+        id: build
+        timeout-minutes: 15
+
+      - name: Package tests with all-source coverage
+        id: suites
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 25
+        env:
+          PACKAGES: ${{ toJSON(matrix.packages) }}
+          PARTITION: ${{ matrix.partition }}
+        shell: bash
+        run: |
+          failed=0
+          shard_args=()
+          if [ -n "$PARTITION" ]; then shard_args+=("--shard=$PARTITION"); fi
+          while IFS= read -r package_dir; do
+            # Keep running after a red package so the rest of this group still produces coverage.
+            if pnpm --dir "$package_dir" run test \
+              --coverage --coverage.all --coverage.include='src/**' \
+              --coverage.reporter=json --coverage.reportOnFailure=true \
+              --coverage.reportsDirectory=coverage "${shard_args[@]}"; then
+              echo "Coverage completed: $package_dir"
+            else
+              failed=1
+            fi
+          done < <(jq -r '.[]' <<< "$PACKAGES")
+          exit "$failed"
+
+      - name: Record shard outcome
+        if: ${{ always() }}
+        env:
+          SHARD_ID: ${{ matrix.id }}
+          TEST_OUTCOME: ${{ steps.suites.outcome }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from 'node:fs';
+          writeFileSync('coverage-shard-status.json', JSON.stringify({
+            id: process.env.SHARD_ID,
+            testOutcome: process.env.TEST_OUTCOME,
+            buildOutcome: process.env.BUILD_OUTCOME,
+          }));
+          NODE
+      - name: Upload coverage even after a failed suite or setup
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-shard-${{ matrix.id }}
+          path: |
+            coverage-shard-status.json
+            packages/**/coverage/coverage-final.json
+          if-no-files-found: warn
+
+  report:
+    needs: [plan, coverage]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      # The merge uses the same Istanbul library pinned through @vitest/coverage-v8; no build needed.
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: coverage-shard-*
+          path: coverage-shards
+      - name: Merge coverage and write the full report and job summary
+        run: node scripts/coverage-report.mjs report coverage-shards coverage-output
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: coverage-report
+          path: coverage-output/*.md
+          if-no-files-found: error
