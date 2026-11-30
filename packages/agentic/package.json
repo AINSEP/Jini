@@ -33,7 +33,7 @@
     },
     "optionalPeers": {
       "@jini-ai/protocol": "opt-in: agent protocol adapters; import @jini-ai/agentic/render-surface — Agent protocol adapters could not load @jini-ai/protocol. Install @jini-ai/protocol to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react browser bindings; import @jini-ai/agentic/react/skills/api — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
+      "react": "opt-in: react browser bindings; import @jini-ai/agentic/react/skills/use-skills.hooks — React browser bindings could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",

@@ -87,7 +87,8 @@ it.each([
   expect(manifest.jini.optionalPeers[dependency]).toMatch(/^opt-in: .+ — .+could not load .+/);
   expect(manifest.dependencies?.[dependency]).toBeUndefined();
 });
-it.each([['daemon', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
+// smol-toml moved with the codex defs from daemon to agent-runtime (688e593bb9).
+it.each([['agent-runtime', 'smol-toml'], ['cms', 'mammoth'], ['cms', 'unpdf'],
   ['agent-runtime', '@jini-ai/integrations'],
   ['agent-runtime', '@jini-ai/platform'],
   ['mcp', '@modelcontextprotocol/sdk'], ['mcp', '@cfworker/json-schema'],
@@ -184,7 +185,8 @@ it('cms forms entries reach only required libraries or optional peers that name 
   const unnamed = auditSubpathIsolation({ repoRoot }).closures
     .filter(closure => closure.package === '@jini-ai/cms' && closure.subpath.startsWith('./forms'))
     .flatMap(closure => closure.dependencies
-      .filter(peer => !manifest.dependencies[peer]
+      // A self-import (`@jini-ai/cms/forms` from inside cms) resolves within the same tarball: nothing to install.
+      .filter(peer => peer !== manifest.name && !manifest.dependencies[peer]
         && !manifest.jini.optionalPeers[peer]?.includes(`import @jini-ai/cms${closure.subpath.slice(1)} —`))
       .map(peer => `${closure.subpath} → ${peer}`));
   expect(unnamed).toEqual([]);

@@ -67,7 +67,7 @@
     },
     "optionalPeers": {
       "react": "opt-in: react consent settings; import @jini-ai/cookie-consent/react — React consent settings could not load react. Install react to enable this feature, or check its installed version.",
-      "kysely": "opt-in: SQL consent revisions — Install kysely to use the site consent SQL store."
+      "kysely": "opt-in: SQL consent revisions; import @jini-ai/cookie-consent/site/revisions.repo — Install kysely to use the site consent SQL store."
     }
   },
   "type": "module",
