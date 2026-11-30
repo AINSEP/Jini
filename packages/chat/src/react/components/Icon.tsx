@@ -23,6 +23,8 @@ export type IconName =
   | 'comment'
   | 'search'
   | 'plus'
+  | 'monitor'
+  | 'globe'
   | 'pencil'
   | 'copy'
   | 'external-link'
@@ -51,6 +53,8 @@ const ICON_GLYPHS: Record<IconName, ReactNode> = {
   ),
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></>,
   plus: <><path d="M12 5v14" /><path d="M5 12h14" /></>,
+  monitor: <><rect x="3" y="3" width="18" height="13" rx="2" /><path d="M12 16v5M8 21h8" /></>,
+  globe: <><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></>,
   'chevron-left': <path d="m15 18-6-6 6-6" />,
   'chevron-right': <path d="m9 18 6-6-6-6" />,
   attach: <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />,

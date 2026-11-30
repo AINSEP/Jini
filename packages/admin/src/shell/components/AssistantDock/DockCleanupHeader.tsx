@@ -25,6 +25,8 @@ export interface DockCleanupHeaderProps<Cleanup extends DockChatCleanup> extends
   readonly chatCleanup: Cleanup;
   /** The list half: "Delete selected" and "Done" at the foot of the switcher while rows are ticked. */
   readonly ChatCleanupSelectionActions: DockChatCleanupPanel<Cleanup>;
+  /** A host wrapper can bind desktop/site routing without replacing the shared cleanup header. */
+  readonly creationActions?: DockConversationTools["listProps"]["creationActions"];
 }
 
 /**
@@ -40,9 +42,10 @@ export interface DockCleanupHeaderProps<Cleanup extends DockChatCleanup> extends
  * @returns The Jini header with the cleanup mounted.
  * @complexity O(1) beyond `DockHeader`'s own render.
  */
-export function DockCleanupHeader<Cleanup extends DockChatCleanup>({ DockHeader, chatCleanup, ChatCleanupSelectionActions, ...header }: DockCleanupHeaderProps<Cleanup>, _optional = {}) {
+export function DockCleanupHeader<Cleanup extends DockChatCleanup>({ DockHeader, chatCleanup, ChatCleanupSelectionActions, creationActions, ...header }: DockCleanupHeaderProps<Cleanup>, _optional = {}) {
   const conversationTools: DockConversationTools = {
     listProps: {
+      ...(creationActions ? { creationActions } : {}),
       hooks: chatCleanup.listHooks,
       onTogglePin: chatCleanup.togglePin,
       selectable: chatCleanup.open,

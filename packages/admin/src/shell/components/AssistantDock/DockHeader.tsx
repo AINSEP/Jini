@@ -21,7 +21,7 @@ type DockConversationRow = UseAssistantChats["conversations"][number];
  * the switcher: the header row holds only icon buttons (owner, 2026-11-29).
  */
 export interface DockConversationTools {
-  readonly listProps: Pick<KitConversationListProps, "hooks" | "selectable" | "selectedIds" | "onTogglePin" | "onSelectionChange" | "selectionActions">;
+  readonly listProps: Pick<KitConversationListProps, "hooks" | "selectable" | "selectedIds" | "onTogglePin" | "onSelectionChange" | "selectionActions" | "creationActions" | "createDisabled">;
   readonly visibleConversations: (required: { conversations: DockConversationRow[] }) => DockConversationRow[];
 }
 

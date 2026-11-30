@@ -4,6 +4,8 @@ import type { ChatMessage } from "../messages.js";
 
 export interface AssistantConversation {
   id: string;
+  /** Transcript ownership supplied by the host; independent of active-site tools. */
+  kind?: 'desktop' | 'site';
   title: string | null;
   titleSource: "fallback" | "generated" | "manual";
   messageCount: number;

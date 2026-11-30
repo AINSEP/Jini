@@ -116,6 +116,48 @@ See the archived provenance ledger for per-file provenance and scope decisions. 
 
 ## Storage concern subpaths
 
+`./host/store/sqlite` exports `createSqliteConversationStore`, an implementation of the host's
+existing `ConversationStorePort<Message>` over an injected SQLite kernel. It stores complete message
+JSON (including resume/event fields and host extensions), preserves message order on upsert, and
+keeps the latest 1,000 tool-gap audit entries by append order. Audit revisions move to the end;
+listing returns newest first with the JSON adapter's default 100 and bounds of 1–200. Removing a
+conversation retains its audit history. No SQLite driver is imported, opened, configured or closed.
+
+The host must run `SQLITE_CONVERSATION_MIGRATIONS` through the TS runner using
+`SQLITE_CONVERSATION_LEDGER_TABLE` before constructing the adapter. Opening verifies that history
+and the required columns without performing DDL. The exported `SqliteConversationDatabase` type is
+the table subset; hosts may extend it with their own tables.
+
+```ts
+import { runMigrations } from '@jini-ai/db/migrate';
+import {
+  createSqliteConversationStore, SQLITE_CONVERSATION_MIGRATIONS, SQLITE_CONVERSATION_LEDGER_TABLE,
+} from '@jini-ai/daemon/host/store/sqlite';
+
+// kernel, now, newId and readSnapshot are host-owned bindings; the host opens the chosen file.
+await runMigrations(kernel, SQLITE_CONVERSATION_MIGRATIONS, {
+  ledgerTable: SQLITE_CONVERSATION_LEDGER_TABLE, historyCheck: 'ordered-prefix',
+});
+const conversations = await createSqliteConversationStore<ChatMessage>({ kernel, now, newId });
+await conversations.importLegacySnapshot({ sourceId: 'daemon-json-v1', readSnapshot });
+```
+
+`readSnapshot({})` returns the durable JSON `JsonFileRead` contract and must only read the source.
+Stop legacy writers before import and expose the SQL store only after import succeeds. Import owns
+one kernel transaction, so call it outside host transactions. It accepts the existing
+`{ conversations: [{ id, title, createdAt, updatedAt, messages }], toolGaps? }` snapshot. It validates
+the entire snapshot and rejects malformed rows, duplicate conversation/message IDs, and overlapping
+conversation IDs rather than replacing history. Tool gaps use the existing decoder, including the
+default type on older entries, and the same upsert/retention policy as live writes.
+
+The successful import receipt commits with all rows, keyed by the stable `sourceId`. Subsequent
+calls return `already-imported` without reading the source, even after conversations are deleted.
+An empty valid snapshot also records a receipt. `missing` returns without a receipt, allowing a
+later attempt; unreadable sources and read/SQL failures abort without a receipt. Keep the source
+identifier unchanged across boots and file archival. Result counts describe snapshot rows, including
+audit revisions before deduplication/retention. The adapter never writes or deletes source bytes.
+The host owns source archival, failed-boot cleanup, shutdown, and database file routing.
+
 The root remains driver-free. `./store/event-log/sqlite` exports the unchanged cursor/dedupe/replay
 adapter. `createSqliteEventLog({ db, clock }, { maxEntriesPerRun })` borrows the host handle, ensures
 its dedicated schema idempotently, never changes pragmas, and has a harmless `close({})`.

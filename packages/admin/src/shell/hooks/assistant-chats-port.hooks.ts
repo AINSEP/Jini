@@ -3,6 +3,8 @@ import type { ChatMessage } from "../../react/kit.js";
 /** Structural slice of the host chat library's conversation summary, as the chats endpoint lists it. */
 export interface AssistantConversation {
   id: string;
+  /** Transcript ownership supplied by the host; independent of active-site tools. */
+  kind?: 'desktop' | 'site';
   title: string | null;
   titleSource: "fallback" | "generated" | "manual";
   messageCount: number;
