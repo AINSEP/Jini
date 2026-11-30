@@ -187,7 +187,10 @@ export function createAgUiConfirmationSession({ signal, ports }: {
   signal.addEventListener('abort', state.onAbort, { once: true });
   if (signal.aborted) stop({ state });
   return {
-    beginSegment(required, _optional = {}) { return beginSegment({ state, ...required }); },
+    beginSegment({ threadId, runId }, _optional = {}) {
+      // A full RunAgentInput also has state; only segment ids may cross into private session state.
+      return beginSegment({ state, threadId, runId });
+    },
     answer({ interruptId, allow }, _optional = {}): Promise<boolean> {
       if (state.disposed || state.pending?.interrupt.interruptId !== interruptId) return Promise.resolve(false);
       return state.pending.answer.answer({ choice: allow ? 'allow' : 'deny' });
