@@ -148,6 +148,30 @@ export function computeClosure({ registry, rootNames }: { registry: Map<string, 
 }
 
 /**
+ * Reads `pnpm pack --json` stdout for one package. pnpm runs the package's own `prepack`/`prepare`
+ * scripts first and prints their `> @jini-ai/x prepack …` banners and output on the same stdout,
+ * ahead of the JSON (e.g. `@jini-ai/plugin-catalog` regenerates its catalog on prepack). The JSON
+ * itself is pretty-printed, so its opening brace is the last line that is exactly `{`; everything
+ * before that line is lifecycle output and is dropped.
+ */
+export function parsePnpmPackJson({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): { readonly filename: string } {
+  const lines = stdout.split(/\r?\n/);
+  const start = lines.lastIndexOf('{');
+  const json = start === -1 ? stdout : lines.slice(start).join('\n');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    throw new Error(`pack-jini-packages: pnpm pack --json printed no readable JSON object. Its output began: ${JSON.stringify(stdout.slice(0, 200))}`);
+  }
+  const filename = (parsed as { filename?: unknown } | null)?.filename;
+  if (typeof filename !== 'string') {
+    throw new Error(`pack-jini-packages: pnpm pack --json printed an object with no "filename" naming the tarball: ${JSON.stringify(json.slice(0, 200))}`);
+  }
+  return { filename };
+}
+
+/**
  * `pnpm pack`s one package into `destDir`, then rewrites the tarball's own `package.json` so every
  * `@jini-ai/*` dependency points at its sibling tarball's file path (`file:<abs path>.tgz`). This is
  * what lets `npm install` build a real, self-contained dependency tree entirely from local
@@ -162,7 +186,7 @@ export function packAndRewrite(
     cwd: dir,
     encoding: 'utf8',
   });
-  const packed = JSON.parse(raw) as { readonly filename: string };
+  const packed = parsePnpmPackJson({ stdout: raw });
   const expected = tarballPathByName.get(name);
   if (expected && expected !== packed.filename) {
     throw new Error(
