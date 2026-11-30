@@ -298,7 +298,7 @@ test("identity_user_create requires username and password but not email — emai
 
 test("identity_user_update_email accepts a blank email — that is how the tool clears the stored value", () => {
   const schema = schemaOf("identity_user_update_email");
-  const parsed = parseIdentityToolInput({ schema, input: { principalId: "p-1", email: "" } });
+  const parsed = parseIdentityToolInput({ schema, input: { principalId: "p-1", email: "", expectedVersion: 1 } });
 
   assert.equal(parsed.ok, true, "a blank email must survive the boundary so updateUser can clear the field");
   assert.equal(parsed.ok && parsed.value.email, "");

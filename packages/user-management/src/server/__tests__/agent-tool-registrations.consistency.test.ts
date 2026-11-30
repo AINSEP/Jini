@@ -58,10 +58,10 @@ describe("identity tool read-back consistency", () => {
       findById: async (required) => (vanished ? null : h.repos.principals.findById(required)),
     });
     const deps: IdentityToolDeps = { ...h.tools, userRepo: users, principalRepo: principals };
-    await expect(tool(deps, "identity_user_update_email").handler(as(h.ownerPrincipalId, { principalId: target.principalId, email: "new@example.test" })))
+    await expect(tool(deps, "identity_user_update_email").handler(as(h.ownerPrincipalId, { principalId: target.principalId, email: "new@example.test", expectedVersion: target.version })))
       .rejects.toThrow(`principal '${target.principalId}' was not found`);
     vanished = false;
-    await expect(tool(deps, "identity_user_change_username").handler(as(h.ownerPrincipalId, { principalId: target.principalId, username: "renamed" })))
+    await expect(tool(deps, "identity_user_change_username").handler(as(h.ownerPrincipalId, { principalId: target.principalId, username: "renamed", expectedVersion: target.version + 1 })))
       .rejects.toThrow(`principal '${target.principalId}' was not found`);
   });
 

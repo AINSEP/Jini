@@ -194,7 +194,8 @@ async function provision(workspaceId: string, ownerUsername: string, ownerPasswo
 | `identity_user_list` | None | None | `user.manage` OR `member.manage` |
 | `identity_role_list`, `identity_policy_list` | None | None | `role.manage` |
 | `identity_user_create` | `username`, `password` | `email` | `user.manage` OR `member.manage` |
-| `identity_user_update_email` | `principalId` | `email` | `user.manage` OR `member.manage` |
+| `identity_user_update_email` | `principalId`, `expectedVersion` | `email` | `user.manage` OR `member.manage` |
+| `identity_user_change_username` | `principalId`, `username`, `expectedVersion` | None | `user.manage` |
 | `identity_user_disable`, `identity_user_enable` | `principalId` | None | `user.manage` |
 | `identity_role_create` | `name` | None | `role.manage` |
 | `identity_role_assign` | `principalId`, `roleId` | None | `role.manage` |
@@ -205,7 +206,7 @@ async function provision(workspaceId: string, ownerUsername: string, ownerPasswo
 | `identity_policy_delete` | `policyId` | None | `role.manage` |
 | `identity_policy_attach` | `principalId`, `policyId` | None | `role.manage` |
 
-All fields are strings and additional keys are rejected. Lists have `sideEffects: 'none'`; all other entries have `'mutates-durable-state'`. The host binds workspace and authenticated actor, runs input parsing and service guards, projects results, and enforces any confirmation policy. Metadata alone authorizes nothing.
+Additional keys are rejected. Fields are strings except for the integer `expectedVersion` edit basis. User results include their profile `version`; pass the version returned by `identity_user_list` or the preceding save as `expectedVersion` when editing email or username. Missing bases are refused with read guidance; stale bases raise a version conflict without changing the profile. Omitting `email` still clears it when the basis is current. Lists have `sideEffects: 'none'`; all other entries have `'mutates-durable-state'`. The host binds workspace and authenticated actor, runs input parsing and service guards, projects results, and enforces any confirmation policy. Metadata alone authorizes nothing.
 
 `parseIdentityToolInput({ schema: Readonly<Record<string, unknown>>; input: unknown }): IdentityToolInputResult`, where the exported union is `{ ok: true; value: Readonly<Record<string, string>> } | { ok: false; error: Error }`. It supplies shape validation, without authorization or I/O.
 
