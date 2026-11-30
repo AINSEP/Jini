@@ -1,6 +1,6 @@
 /** @module agent-protocol/acp/session
  * ACP session orchestrator: performs the full initialize → session/new (or
- * session/load) → session/prompt handshake with an already-spawned ACP
+ * session/resume or session/load) → session/prompt handshake with an already-spawned ACP
  * subprocess, streams updates to the daemon event bus, handles permission
  * replies, artifact-write mirroring, DSML text suppression, and clean abort.
  * Depends on every other acp/ file and the core JSON-line stream. Consumed by
@@ -28,6 +28,7 @@ import { type AcpSessionEffects, type AcpSessionState, type AttachAcpSessionOpti
 import { handleThoughtChunkUpdate, handleMessageChunkUpdate } from './session-text-updates.js';
 import { handleToolCallUpdate } from './session-tool-updates.js';
 import { handleRpcError, routeResultById } from './session-results.js';
+import { handleUsageUpdate } from './session-usage.js';
 /** Promotes an AMR retry-status `session/update` into a structured account-failure error, if the classifier matches. Returns `true` when it did (and thus failed the session). */
 export function tryPromoteAmrRetryStatus({
   effects,
@@ -100,6 +101,10 @@ function routeSessionUpdateKind({
   effects: AcpSessionEffects;
   update: UnknownRecord;
 }): void {
+  if (update.sessionUpdate === 'usage_update') {
+    handleUsageUpdate({ state, effects, update });
+    return;
+  }
   if (update.sessionUpdate === 'agent_thought_chunk') {
     handleThoughtChunkUpdate({ state, effects, update });
     return;
@@ -131,7 +136,7 @@ function resolveAcpSessionOptionDefaults(options: AttachAcpSessionOptions): Reso
  *
  * Sequence:
  * 1. Sends `initialize` to confirm the protocol version.
- * 2. Sends `session/new` (or `session/load` when `resumeSessionId` is set).
+ * 2. Sends `session/new` (or advertised `session/resume`/`session/load` for a saved session).
  * 3. Optionally sends `session/set_model` when a non-default model is requested.
  * 4. Sends `session/prompt` with the user's prompt and any image attachments.
  * 5. Streams `session/update` events to the `send` callback, translating:

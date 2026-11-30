@@ -86,7 +86,8 @@ export interface AttachAcpSessionOptions {
   // not having this feature at all. See acp/account-failure.ts.
   accountFailureClassifier?: AccountFailureClassifier;
   // When set, resume an existing upstream session instead of creating a new
-  // one: the handshake sends `session/load { sessionId }` (the durable handle
+  // one: the handshake sends advertised `session/resume` or `session/load`
+  // with the sessionId (the durable handle
   // captured from a prior run via `getDurableSessionId()`) rather than
   // `session/new`. The agent verifies the session and, if it is gone, returns a
   // structured `resume_failed` error the caller maps to its reseed path.
