@@ -126,9 +126,9 @@ export class SqlEntryTermRepo implements EntryTermRepoPort, EntryTermReadPort, U
         .select((eb) => eb.fn.countAll().as("n"))
         .where("workspace_id", "=", this.workspaceId)
         .where("term_id", "=", params.termId)
-        .executeTakeFirst()
+        .executeTakeFirstOrThrow()
     );
-    return Number(row?.n ?? 0);
+    return Number(row.n);
   }
 
   /**

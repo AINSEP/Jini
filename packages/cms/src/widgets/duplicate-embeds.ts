@@ -53,11 +53,7 @@ function queueEmbedObject(
   place({ value: copy });
   // Clone every field, including leaf text nodes, marks and nested attrs; walking only content
   // would leave the copy sharing mutable objects with its source.
-  const entries = Object.entries(source);
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i];
-    if (entry === undefined) throw new Error("Embed copy has no source entry at its recorded position");
-    const [key, value] = entry;
+  for (const [key, value] of Object.entries(source).reverse()) {
     stack.push({ node: value, place: ({ value: cloned }, _optional = {}) => { copy[key] = cloned; } });
   }
 }
@@ -71,8 +67,7 @@ function walk({ root, newPlacementId }: { root: unknown; newPlacementId: () => s
   let result: unknown;
   const stack: EmbedCopyFrame[] = [{ node: root, place: ({ value }, _optional = {}) => { result = value; } }];
   while (stack.length > 0) {
-    const frame = stack.pop();
-    if (frame === undefined) throw new Error("Embed copy has no frame to process");
+    const frame = stack.pop()!; // The loop only pops a non-empty stack.
     const { node, place } = frame;
     if (Array.isArray(node)) {
       const copy: unknown[] = [];

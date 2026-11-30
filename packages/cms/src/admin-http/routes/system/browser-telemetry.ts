@@ -69,7 +69,7 @@ const URL_QUERY = /(\b[a-z][a-z0-9+.-]*:\/\/[^\s?#()'"]{0,2048})[?#][^\s()'"]{0,
  * @complexity O(n) in the route length (capped by the caller).
  */
 export function toRouteTemplate({ raw }: { raw: string }, _optional = {}): string | null {
-  const path = raw.split(/[?#]/, 1)[0] ?? "";
+  const path = raw.replace(/[?#][\s\S]*$/, "");
   if (!ROUTE_SHAPE.test(path)) return null;
   return path.split("/").map((segment) => ((STRUCTURED_ID_SEGMENT.test(segment) || MIXED_ID_SEGMENT.test(segment)) ? ":id" : segment)).join("/");
 }

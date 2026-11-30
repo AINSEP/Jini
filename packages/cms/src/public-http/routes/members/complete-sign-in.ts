@@ -1,4 +1,3 @@
-import type { RouteReply } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { memberClientAddress, memberRequestLimitReply, memberStringBody, refuseMemberAuthError, type MemberAuthRefusalFor, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
 
@@ -56,7 +55,7 @@ export function memberCompletionCredential({ body }: { body: unknown }, _optiona
 }
 
 /** A JSON answer as Express's `res.json` wrote it: the same content type and serialized bytes. O(n) body. */
-function jsonResponse({ status, body, headers = {} }: { status: number; body: unknown; headers?: Readonly<Record<string, string>> }, _optional: Record<string, never> = {}): Response {
+function jsonResponse({ status, body, headers }: { status: number; body: unknown; headers: Readonly<Record<string, string>> }, _optional: Record<string, never> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
 }
 
@@ -73,8 +72,8 @@ export const memberCompleteSignInRoute: PublicMemberRawRoute<MemberCompleteSignI
     if (!credential) rejectRoute({ status: 400, error: "expected token or challengeId and six-digit code strings" });
     const clientAddress = memberClientAddress({ raw });
     try {
-      const limited: RouteReply | undefined = await memberRequestLimitReply({ clientAddress, ipLimiter: deps.attemptLimiter });
-      if (limited) return jsonResponse({ status: limited.status, body: limited.body, headers: limited.headers ?? {} });
+      const limited = await memberRequestLimitReply({ clientAddress, ipLimiter: deps.attemptLimiter });
+      if (limited) return jsonResponse({ status: limited.status, body: limited.body, headers: limited.headers });
       const result = await deps.completeSignIn({ workspaceId: deps.workspaceId, ...credential, userAgent: raw.facts?.userAgent, ip: clientAddress });
       const cookie = deps.sessionCookie({ rawToken: result.rawSessionToken, expiresAtIso: result.session.expiresAt });
       deps.signedIn({ result });

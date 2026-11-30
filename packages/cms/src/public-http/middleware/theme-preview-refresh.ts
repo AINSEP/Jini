@@ -44,9 +44,8 @@ export function createPreviewRevisionCache({ limit }: { limit: number }, _option
     remember: ({ revision }) => {
       revisions.add(revision);
       if (revisions.size > limit) {
-        const oldest = revisions.values().next();
-        if (oldest.done) throw new Error("theme preview revision cache has no oldest entry");
-        revisions.delete(oldest.value);
+        // remember() just inserted an entry, so this iterator cannot be empty.
+        revisions.delete(revisions.values().next().value!);
       }
     },
     has: ({ revision }) => revisions.has(revision),

@@ -48,8 +48,9 @@ export function createCommentsSelectionStore(deps: SetCommentsSettingsDeps, _opt
           if (current.revision !== input.expectedRevision) throw new ToolInputError({ message: 'Comments provider changed; read it again.' });
           await target.saveWorkspaceValue(record);
         };
-        const member = Reflect.get(target, key, target);
-        return typeof member === 'function' ? member.bind(target) : member;
+        // set() reads only SettingsRepoPort methods; preserve each method's receiver.
+        const member = Reflect.get(target, key, target) as (...args: never[]) => unknown;
+        return member.bind(target);
       } });
       await set({ deps: { repo, clock: 'nowMs' in clock ? clock : { nowMs: () => Date.parse(clock.nowIso()) }, ids: deps.ids,
         authorize: deps.authorize, principals: deps.createPrincipalLookup({ repo: deps.principals }) },

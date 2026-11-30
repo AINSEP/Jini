@@ -40,8 +40,7 @@ function answerText(required: { field: FieldDescriptor; value: unknown }, _optio
   const value = resolved.value;
   if (typeof value === "string") return safeText({ value });
   if (typeof value === "boolean" || typeof value === "number") return String(value);
-  if (Array.isArray(value)) return safeText({ value: value.join(", ") });
-  return undefined;
+  return safeText({ value: value.join(", ") });
 }
 
 /** Copies the allowlist only. Absent/invalid values stay absent; defaults and samples never enter mail.

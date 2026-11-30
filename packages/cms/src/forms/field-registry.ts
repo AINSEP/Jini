@@ -1,6 +1,6 @@
 /** The form field vocabulary and control semantics. Validation and rendering both read this registry. */
 import type { FieldDescriptor, FormFileInput, FormFileStoragePort } from "./types.js";
-import type { FormAnswer } from "@jini-ai/core/contracts/forms";
+import type { FormAnswer, FormFileReference } from "@jini-ai/core/contracts/forms";
 import { portableFieldValidators, isSafeFieldPattern } from "./portable-validation.js";
 export { isSafeFieldPattern } from "./portable-validation.js";
 
@@ -17,7 +17,8 @@ export const ATTRIBUTE_NAME_PATTERN =
 export type FieldResolution =
   | { kind: "absent" }
   | { kind: "rejected"; reason: string }
-  | { kind: "accepted"; value: FormAnswer }
+  // File fields resolve as uploads, never as already stored file references.
+  | { kind: "accepted"; value: Exclude<FormAnswer, FormFileReference> }
   | { kind: "upload"; file: FormFileInput };
 type FieldValidator = (required: { field: FieldDescriptor; value: unknown }, optional?: Record<string, never>) => FieldResolution;
 interface FieldKind { control: "input" | "textarea" | "select" | "group"; htmlType: string; validate: FieldValidator; multiple?: boolean; choices?: boolean; textual?: boolean; attributes?: Readonly<Record<string, string>>; }

@@ -30,7 +30,7 @@ function isJsonObject(value: unknown): value is JsonObject {
  */
 export function pageHtmlInverseOf({ row }: { row: Pick<PostRecord, "bodyFormat" | "bodyHtml" | "bodyJson"> }, _optional = {}): PageHtmlInverse | null {
   if (row.bodyFormat === "html") return typeof row.bodyHtml === "string" ? { format: "html", html: row.bodyHtml } : null;
-  return isJsonObject(row.bodyJson) ? { format: "doc", bodyJson: row.bodyJson } : null;
+  return { format: "doc", bodyJson: row.bodyJson };
 }
 
 /**

@@ -40,7 +40,7 @@ export function formValidationCopy({ locale }: { locale: string }, _optional = {
   let key = Object.keys(FORM_VALIDATION_COPY).find((key) => key.toLowerCase() === normalized);
   if (key === undefined) {
     if (normalized.startsWith("zh")) key = /(tw|hk|hant)/.test(normalized) ? "zh-TW" : "zh-CN";
-    else key = normalized.split("-")[0] ?? normalized;
+    else key = normalized.split("-")[0]!;
   }
   return ownCopy({ key }) ?? (key === "pt" ? FORM_VALIDATION_COPY["pt-BR"] : undefined) ?? ENGLISH_COPY;
 }

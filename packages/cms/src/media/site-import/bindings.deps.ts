@@ -13,7 +13,7 @@ export function bindMediaImportDeps<TVideo extends Pick<VideoImportOptions, "por
     videoImport?: TVideo | undefined;
     required: Parameters<typeof bindMediaImportTools<TVideo>>[0];
     resolveLocalImportRequest: (input: Parameters<Parameters<typeof bindMediaImportTools<TVideo>>[0]["resolveSiteFileRequest"]>[0], optional?: Record<string, never>) => { rootPath: string; relativePath: string };
-    refusals: MediaImportRefusalPorts;
+    refusals: Omit<MediaImportRefusalPorts, "logEgressRefusal">;
   }, _optional: Record<string, never> = {},
 ): Ports {
   return {

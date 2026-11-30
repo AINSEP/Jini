@@ -162,8 +162,8 @@ async function findSetting(
   if (!definition) return null;
   const row = await ports.settings.getWorkspaceValue({ workspaceId, settingId: definition.settingId });
   if (!row) return null;
-  const label = publishableSettings[id];
-  if (label === undefined) throw new Error(`Publishable setting ${id} has no label`);
+  // publishableDefinition already checked that the allowlist owns this key.
+  const label = publishableSettings[id]!;
   return row.state === "cleared" ? { key: id, label, value: null, cleared: true, version: row.seq } : { key: id, label, value: row.valueJson, version: row.seq };
 }
 

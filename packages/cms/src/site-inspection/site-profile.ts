@@ -550,7 +550,7 @@ async function collectSettings(deps: SiteProfileDeps): Promise<CollectedSection<
     INVENTORY_SAFE_SETTINGS.map(async ({ namespace, key }): Promise<SiteProfileSettingSummary> => {
       const value = await deps.readSetting({ namespace, key });
       if (value === null) return { namespace, key, configured: false, value: null };
-      const serialized = JSON.stringify(value) ?? "";
+      const serialized = JSON.stringify(value);
       if (serialized.length > MAX_SETTING_VALUE_CHARS) {
         return { namespace, key, configured: true, value: null, truncated: true };
       }

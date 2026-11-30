@@ -112,7 +112,7 @@ export async function replaceMediaFile({ deps, media, bytes, contentType, princi
   // Library v1 supports metadata rename, never byte replacement under an immutable document name.
   if (media.kind === 'document') throw new MediaValidationError({ message: 'document file replacement is unavailable' });
   if (media.source.private) throw new MediaValidationError({ message: 'Private submitted file replacement is unavailable. Keep the original submission file and upload a separate public media item if needed.' });
-  const safeBytes = await validatedReplacementBytes({ bytes, contentType, maxUploadBytes: resolveUploadCap({ contentType: sniffContentType({ bytes }) ?? contentType }, { maxUploadBytes, maxVideoUploadBytes }) });
+  const safeBytes = await validatedReplacementBytes({ bytes, contentType, maxUploadBytes: resolveUploadCap({ contentType: sniffContentType({ bytes }) }, { maxUploadBytes, maxVideoUploadBytes }) });
   const sha256 = deps.createHash('sha256').update(safeBytes).digest('hex');
   if (expectedSha256 !== undefined && expectedSha256 !== sha256) {
     throw new MediaValidationError({ message: 'Replacement bytes do not match the reviewed sha256 after sanitizing. Re-import the file and plan publishing again.' });

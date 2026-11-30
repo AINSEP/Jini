@@ -25,7 +25,7 @@ async function trashPageCommand(
   _optional: Record<string, never> = {},
 ) {
   const { pageId } = input;
-  let prior: ContentEntry | null = null;
+  let prior!: ContentEntry;
   return runContentCommand({ deps, command: {
     actorId, idempotencyKey: input.idempotencyKey, summary: `Delete page ${pageId}`, entityId: pageId, operation: "delete",
     captureInverse: async () => {
@@ -33,7 +33,8 @@ async function trashPageCommand(
       return { deletedAt: null };
     },
     execute: () => deps.trashEntry({ workspaceId: deps.workspaceId, id: pageId, actorId }),
-    rollback: () => (prior ? deps.restoreEntry({ prior, actorId }) : Promise.resolve()),
+    // The gateway completes captureInverse before executing or rolling back the mutation.
+    rollback: () => deps.restoreEntry({ prior, actorId }),
   } });
 }
 

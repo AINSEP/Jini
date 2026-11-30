@@ -26,7 +26,7 @@ export async function saveLibraryDocument({ deps, bytes, name, principalId }: {
   captureMediaUploaded({ ...(deps.tracker === undefined ? {} : { tracker: deps.tracker }), actorId: principalId, byteLength: bytes.byteLength, kind: 'document', source: 'assistant' });
   return { document: { id: media.id, title: media.title, filename: documentDisplayFilename(media), originalFilename: media.originalFilename,
     contentType: documentContentType({ filename: name }), byteSize: bytes.byteLength, createdAt: media.createdAt,
-    createdBy: media.createdBy ?? null, publicUrl: null } };
+    createdBy: media.createdBy, publicUrl: null } };
 }
 
 /** Decode only generated Markdown/plain text. Bound UTF-8 bytes before allocation; Jini's document

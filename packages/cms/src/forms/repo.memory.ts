@@ -1,5 +1,5 @@
 import { deleteMapRecord } from "@jini-ai/core/records";
-import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
+import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 // The local trash fork was removed; @jini-ai/cms/trash owns the shared adapter/hooks.
 import { encodeKeysetCursor } from "@jini-ai/core/keyset-cursor";
 import type { UUID } from "@jini-ai/core/primitives";
@@ -97,9 +97,9 @@ export class InMemoryFormDefinitionRepo implements FormDefinitionRepoPort {
     const existing = this.rows.get(record.id);
     const { expectedVersion } = optional;
     if (expectedVersion !== undefined && !isLiveVersionMatch({ existing, record, expectedVersion })) {
-      await assertVersionedWrite({
-        changedRows: 0, recordKind: "form", recordId: record.id, expectedVersion,
-        readCurrentVersion: async () => existing?.workspaceId === record.workspaceId && existing.deletedAt === null ? existing.version : null,
+      throw new RecordVersionConflictError({
+        recordKind: "form", recordId: record.id, expectedVersion,
+        currentVersion: existing?.workspaceId === record.workspaceId && existing.deletedAt === null ? existing.version : null,
       });
     }
     // Do not yield between the in-memory comparison and write: concurrent calls share this map.

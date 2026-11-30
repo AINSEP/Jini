@@ -69,11 +69,10 @@ const ITEM_PERMISSION_DENIED_MESSAGE = "You don't have permission to undo one of
  * @complexity O(1) plus the injected authorizer.
  */
 function itemAuthorizer(
-  { authorize }: { authorize: JsonRouteAuthorize | undefined },
+  { authorize }: { authorize: JsonRouteAuthorize },
   _optional: Record<string, never> = {},
 ): NonNullable<RevertChangeSetOptional["authorizeItem"]> {
   return async ({ permission, entityType, entityId }) => {
-    if (!authorize) throw new Error("change-sets admin route has no authorizer");
     try {
       await authorize({ permission, entityType }, { entityId });
     } catch (err) {
@@ -135,10 +134,12 @@ export const changeSetRevertRoute = defineJsonRoute<{ changeSetId: string; force
     const principal = revertPrincipal({ context });
     await authorizeChangeSet({ authorize, permission: "changeset.revert" }, { entityId: input.changeSetId });
     try {
+      // The outer authorizeChangeSet call already refused a missing authorizer.
+      const authorizeItem = itemAuthorizer({ authorize: authorize! });
       const reverted = await revertChangeSet({
         deps: { changeSets: deps.changeSets, registry: deps.revertRegistry, clock: deps.clock, idGen: deps.idGen, outbox: deps.outbox, transaction: deps.transaction },
         input: { workspaceId: deps.workspaceId, changeSetId: input.changeSetId, force: input.force, principalKind: principal.kind, actor: revertActor({ principal }) },
-      }, { actorId: principal.id, authorizeItem: itemAuthorizer({ authorize }) });
+      }, { actorId: principal.id, authorizeItem });
       return ok({ value: { changeSet: deps.toChangeSetHeader({ changeSet: reverted }) } });
     } catch (err) {
       return rejectRevertError({ err });

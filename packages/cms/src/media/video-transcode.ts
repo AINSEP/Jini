@@ -50,8 +50,8 @@ export class VideoConversionError extends Error {
 }
 
 /** Normalizes `Video/MP4; codecs=...` to `video/mp4`. */
-const baseType = (contentType: string | undefined) => (contentType ?? "").split(";")[0]!.trim().toLowerCase();
-const isVideoType = (contentType: string | undefined) => baseType(contentType).startsWith("video/");
+const baseType = (contentType: string) => contentType.split(";")[0]!.trim().toLowerCase();
+const isVideoType = (contentType: string) => baseType(contentType).startsWith("video/");
 
 /**
  * Import-time rule: convert only a video strictly larger than the threshold (default 50 MiB).

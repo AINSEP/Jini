@@ -12,8 +12,7 @@ export type EntryCreateOutput = OkValue<Awaited<ReturnType<typeof createEntry>>>
 /** This route's required `type`/`slug`/`title` (strings) plus the optional `fieldsJson`/`bodyJson`
  *  fields, read off an untyped body in one place. `null` means the required strings failed
  *  validation. @complexity O(1). */
-function parseCreateEntryBody({ rawBody }: { rawBody: unknown }, _optional = {}): { type: string; slug: string; title: string; fieldsJson: unknown; bodyJson: unknown } | null {
-  const body = (rawBody ?? {}) as Record<string, unknown>;
+function parseCreateEntryBody({ rawBody: body }: { rawBody: Record<string, unknown> }, _optional = {}): { type: string; slug: string; title: string; fieldsJson: unknown; bodyJson: unknown } | null {
   if (typeof body.type !== "string" || typeof body.slug !== "string" || typeof body.title !== "string") return null;
   return {
     type: body.type,

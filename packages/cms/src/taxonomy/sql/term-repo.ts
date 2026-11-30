@@ -173,9 +173,9 @@ export class SqlTermRepo implements TermRepoPort, TermListPort, ImportableTermRe
         .select((eb) => eb.fn.countAll().as("n"))
         .where("workspace_id", "=", this.workspaceId)
         .where("parent_id", "=", params.parentId)
-        .executeTakeFirst()
+        .executeTakeFirstOrThrow()
     );
-    return Number(row?.n ?? 0);
+    return Number(row.n);
   }
 
   private async findLive({ id }: { id: string }): Promise<Term | null> {

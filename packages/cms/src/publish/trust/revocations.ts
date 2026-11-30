@@ -191,8 +191,6 @@ function refusalMessage(
       return `${siteLabel} is still set up for this computer's previous sign-in. This happens right after the Site key is regenerated — reconnect and deploy once to finish the change.`;
     case "revocations-unreadable":
       return `${siteLabel} can't check which computers are allowed to publish right now, so it isn't accepting changes. This clears once the site is healthy again.`;
-    default:
-      return undefined as never;
   }
 }
 

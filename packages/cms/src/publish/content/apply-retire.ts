@@ -25,6 +25,10 @@ export interface ApplyRetireHandler<TEntity, TTarget extends ApplyRetireTarget> 
     Promise<{ changeSetId: string }>;
 }
 
+type RetireValidation<THandler extends { retire?: unknown }, TResult> =
+  | { readonly ok: false; readonly result: TResult }
+  | { readonly ok: true; readonly handler: THandler & { retire: NonNullable<THandler["retire"]> } };
+
 export interface ApplyRetireContext {
   readonly principalId: string;
   readonly runId: string;
@@ -72,23 +76,24 @@ async function validateRetire<TRow extends ApplyRetireRow, TEntity, THandler ext
     collaborators: ApplyRetireCollaborators<TRow, TEntity, THandler, TCtx, TResult>;
   },
   _optional = {},
-): Promise<TResult | null> {
+): Promise<RetireValidation<THandler, TResult>> {
   const { row, entity, handler, current } = step;
   if (current !== null) {
-    return collaborators.downgradedRow({ row, outcome: "conflict", reason: `${row.entityType} '${row.entityId}' was created on the destination between plan and apply` });
+    return { ok: false, result: collaborators.downgradedRow({ row, outcome: "conflict", reason: `${row.entityType} '${row.entityId}' was created on the destination between plan and apply` }) };
   }
   if (!handler.planRetire || !handler.retire) {
-    return collaborators.downgradedRow({
+    return { ok: false, result: collaborators.downgradedRow({
       row,
       outcome: "blocked",
       reason: `internal inconsistency: no planRetire()/retire() on the ${row.entityType} handler for a retire-offered row at apply time`,
-    });
+    }) };
   }
   const freshTarget = await handler.planRetire({ entity });
   if (!freshTarget || freshTarget.entityId !== row.retires.entityId || freshTarget.hash !== row.retires.hash) {
-    return collaborators.downgradedRow({ row, outcome: "conflict", reason: `the live ${row.entityType} at this address changed after this run's plan was built` });
+    return { ok: false, result: collaborators.downgradedRow({ row, outcome: "conflict", reason: `the live ${row.entityType} at this address changed after this run's plan was built` }) };
   }
-  return null;
+  // The registered handler retains its operations throughout this apply sequence.
+  return { ok: true, handler: handler as THandler & { retire: NonNullable<THandler["retire"]> } };
 }
 
 export async function applyRetiringRow<TRow extends ApplyRetireRow, TEntity, THandler extends ApplyRetireHandler<TEntity, TRow["retires"]>, TCtx extends ApplyRetireContext, TResult>(
@@ -98,14 +103,14 @@ export async function applyRetiringRow<TRow extends ApplyRetireRow, TEntity, THa
   },
   _optional = {},
 ): Promise<TResult> {
-  const { row, ctx, key, entity, handler } = step;
-  const refused = await validateRetire({ step, collaborators });
-  if (refused) return refused;
+  const { row, ctx, key, entity } = step;
+  const validation = await validateRetire({ step, collaborators });
+  if (!validation.ok) return validation.result;
+  const { handler } = validation;
   const itemIdempotencyKey = collaborators.itemIdempotencyKey({ ctx, entity });
   let retireResult: { changeSetId: string; undo(): Promise<void> } | undefined;
   let changeSetId: string;
   try {
-    if (!handler.retire) throw new Error("Publish content handler has no retire operation");
     retireResult = await handler.retire({
       target: row.retires,
       principalId: ctx.principalId,

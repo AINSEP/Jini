@@ -46,10 +46,10 @@ export function createRedirectTrashAdapter({ store, tables }: { store: MarkerSto
       const [row] = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select(["match_type", "status"])
         .where("workspace_id", "=", required.workspaceId).where("id", "=", required.entityId).execute());
       if (row?.match_type === "wildcard" && row.status !== REDIRECT_LIVE_STATUS) {
-        const [active] = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select((eb) => eb.fn.countAll<number>().as("count"))
+        const active = await kernel().run((db) => loose(db).selectFrom(REDIRECTS_TABLE).select((eb) => eb.fn.countAll<number>().as("count"))
           .where("workspace_id", "=", required.workspaceId).where("match_type", "=", "wildcard")
-          .where("status", "=", REDIRECT_LIVE_STATUS).execute());
-        if (Number(active?.count ?? 0) >= DYNAMIC_SET_LIMIT) {
+          .where("status", "=", REDIRECT_LIVE_STATUS).executeTakeFirstOrThrow());
+        if (Number(active.count) >= DYNAMIC_SET_LIMIT) {
           throw new RedirectValidationError("This site already has 500 active wildcard redirects, the most it can use. Turn off or merge some before restoring another.");
         }
       }

@@ -46,12 +46,8 @@ export function isSafeCaptionTrackSrc({ src }: { src: string }, _optional: Recor
   if (!src.startsWith(MEDIA_ROUTE_PREFIX) || UNSAFE_URL_CHARS.test(src)) return false;
   const rawPath = src.split(/[?#]/, 1)[0]!;
   if (ENCODED_DELIMITER.test(rawPath)) return false;
-  let resolved: URL;
-  try {
-    resolved = new URL(src, PLACEHOLDER_ORIGIN);
-  } catch {
-    return false;
-  }
+  // The validated /m/ prefix makes this a path against a fixed, valid base URL.
+  const resolved = new URL(src, PLACEHOLDER_ORIGIN);
   if (resolved.origin !== PLACEHOLDER_ORIGIN || !resolved.pathname.startsWith(MEDIA_ROUTE_PREFIX)) return false;
   const segments = resolved.pathname.slice(MEDIA_ROUTE_PREFIX.length).split("/");
   // An empty segment (`/m//host/...`) or a `.`/`..` segment could re-target the path off the media route.

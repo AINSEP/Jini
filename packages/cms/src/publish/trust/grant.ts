@@ -305,7 +305,7 @@ export function grantAllowsEntityType({ grant, entityType }: { grant: PublishTru
  */
 export function isPublishTrustRoute({ method, path }: { method: string; path: string }, _optional = {}): boolean {
   const wanted = method.toUpperCase();
-  const actual = (path.split("?")[0] ?? "").split("/");
+  const actual = path.split("?")[0]!.split("/");
   return PUBLISH_TRUST_ROUTES.some((route) => {
     if (route.method !== wanted) return false;
     const template = route.path.split("/");

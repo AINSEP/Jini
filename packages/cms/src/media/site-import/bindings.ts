@@ -56,11 +56,11 @@ export function bindMediaImportTools<TVideo extends Pick<VideoImportOptions, "po
       throw new MediaImportValidationError({ message });
     }
   };
-  const refusals: MediaImportRefusalPorts = {
+  const refusals: Omit<MediaImportRefusalPorts, "logEgressRefusal"> = {
     isEgressRefusal: ({ error }) => error instanceof required.EgressRefusedError,
     describeEgressRefusal: ({ error }) => error instanceof required.EgressRefusedError
       ? { logMessage: error.message, callerSafeError: new required.EgressRefusedError({ message: error.callerSafeMessage }, { callerSafeMessage: error.callerSafeMessage }) } : undefined,
-    isPathRefusal: required.isPathRefusal, logEgressRefusal: ({ line }) => required.logEgressRefusal(line),
+    isPathRefusal: required.isPathRefusal,
   };
   return { mediaImportAgentToolCatalog: catalog, resolveLocalImportRequest,
     isImportShapeRejection: (input: { error: unknown }, _optional: Record<string, never> = {}) => isImportShapeRejection({ ...input, refusals }),

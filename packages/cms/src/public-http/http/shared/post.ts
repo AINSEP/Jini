@@ -18,7 +18,7 @@ import type { AdminPost, ContentPost } from "@jini-ai/core/contracts/headless/co
  * guarantees `bodyFormat: "html"` implies a non-null `bodyHtml`, so reaching this branch with a null
  * one is a genuine data-integrity violation this function should fail loudly on, not paper over.
  */
-export function toHeadlessPost(record: PostRecord): AdminPost {
+export function toHeadlessPost(record: PostRecord): AdminPost & { showAuthor: boolean } {
   const post = requirePublicPost({ post: record });
   const base = {
     id: post.id,
@@ -68,7 +68,7 @@ export function toHeadlessContentPost(record: PostRecord): ContentPost {
     slug: post.slug,
     updatedAt: post.updatedAt,
     author: postAuthorForDisplay({ post: record }),
-    showAuthor: post.showAuthor ?? false,
+    showAuthor: post.showAuthor,
   };
   return post.bodyFormat === "html"
     ? { ...base, bodyFormat: "html", bodyJson: null, bodyHtml: post.bodyHtml }

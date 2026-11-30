@@ -1,7 +1,7 @@
 /** Portable validation owner shared by native forms and published static receivers. No Node APIs. */
 import type { FieldDescriptor } from "./types.js";
-import type { FormAnswer } from "@jini-ai/core/contracts/forms";
 import type { FieldResolution } from "./field-registry.js";
+type AcceptedAnswer = Extract<FieldResolution, { kind: "accepted" }>["value"];
 type FieldValidator = (required: { field: FieldDescriptor; value: unknown }, optional?: Record<string, never>) => FieldResolution;
 /** Native email syntax shared by the registry and the compatibility submission guard. */
 // Match native type=email syntax (WHATWG HTML email state), including single-label domains.
@@ -14,7 +14,7 @@ export function isValidFormEmail({ value }: { value: string }, _optional = {}): 
   return EMAIL_PATTERN.exec(value)?.[0] === value;
 }
 
-const accepted = (value: FormAnswer): FieldResolution => ({ kind: "accepted", value });
+const accepted = (value: AcceptedAnswer): FieldResolution => ({ kind: "accepted", value });
 const rejected = (reason: string): FieldResolution => ({ kind: "rejected", reason });
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const fullMatch = (pattern: RegExp, value: string): boolean => pattern.exec(value)?.[0] === value;
@@ -22,7 +22,7 @@ const fullMatch = (pattern: RegExp, value: string): boolean => pattern.exec(valu
 const absent: FieldResolution = { kind: "absent" };
 /** A blank answer is a missing one: refused when required, otherwise absent. */
 const blank = (field: FieldDescriptor): FieldResolution => (field.required ? rejected("required") : absent);
-const outcome = (reason: string | undefined, value: FormAnswer): FieldResolution => (reason === undefined ? accepted(value) : rejected(reason));
+const outcome = (reason: string | undefined, value: AcceptedAnswer): FieldResolution => (reason === undefined ? accepted(value) : rejected(reason));
 
 function textLengthViolation(field: FieldDescriptor, value: string): string | undefined {
   if (value.length > (field.maxLength ?? 5000)) return "too_long";

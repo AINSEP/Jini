@@ -506,8 +506,7 @@ function treeFileSecretReason({ file, scanTextForSecrets }: { file: FileTreeFile
   if (file.textSample === undefined) return `"${file.path}" is missing the text required for its secret scan`;
   const hits = scanTextForSecrets({ text: file.textSample });
   if (hits.length > 0) {
-    const hit = hits[0];
-    if (hit === undefined) throw new Error("Secret scan reported a hit without details");
+    const hit = hits[0]!; // The scanner returned a non-empty hit list.
     return `"${file.path}" looks like it holds a key (${hit.patternName})`;
   }
   return null;

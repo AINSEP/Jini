@@ -69,13 +69,16 @@ export function memberClientAddress({ raw }: { raw: RouteInputContext }, _option
   return raw.facts.clientAddress;
 }
 
+/** Every limiter refusal carries its Retry-After header. */
+type MemberRequestLimitReply = RouteReply & { readonly headers: Readonly<Record<string, string>> };
+
 /** The 429 every member limit answers, with the wait in `Retry-After` and in its JSON detail. */
-function tooManyMemberRequests({ retryAfterSeconds }: { retryAfterSeconds: number }, _optional: Record<string, never> = {}): RouteReply {
+function tooManyMemberRequests({ retryAfterSeconds }: { retryAfterSeconds: number }, _optional: Record<string, never> = {}): MemberRequestLimitReply {
   return routeReply({
     status: 429,
     body: { error: "too many member authentication requests", code: "RATE_LIMIT_EXCEEDED", details: { retryAfterSeconds } },
     headers: { "Retry-After": String(retryAfterSeconds) },
-  });
+  }) as MemberRequestLimitReply;
 }
 
 /** W-002/W-003 changed by owner 2026-10-26: check the IP limit first. An already rate-limited
@@ -93,7 +96,7 @@ export async function memberRequestLimitReply(
     identity?: { key: string; limiter: MemberRequestLimiter };
   },
   _optional: Record<string, never> = {},
-): Promise<RouteReply | undefined> {
+): Promise<MemberRequestLimitReply | undefined> {
   const ip = await ipLimiter.check({ key: clientAddress });
   if (!ip.allowed) return tooManyMemberRequests({ retryAfterSeconds: ip.retryAfterSeconds });
   const checks = await Promise.all([

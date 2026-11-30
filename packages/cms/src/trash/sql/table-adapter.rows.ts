@@ -19,8 +19,8 @@ export function isMarkerValueLive({ marker, value }: { marker: TrashMarkerSpec; 
 }
 
 /** A row count off a write result: Kysely reports `bigint` on some drivers. @complexity O(1). */
-export function affected({ value }: { value: bigint | number | undefined }, _optional = {}): number {
-  return Number(value ?? 0);
+export function affected({ value }: { value: bigint | number }, _optional = {}): number {
+  return Number(value);
 }
 
 /** All table operations skip version comparison only for an unversioned entry or a null expectation. */

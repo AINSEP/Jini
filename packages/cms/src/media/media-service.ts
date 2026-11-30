@@ -466,10 +466,13 @@ function saveOriginalRendition(
   });
 }
 
+/** Fresh uploads always carry the principal supplied at ingress, including private documents. */
+type UploadedMediaRecord = MediaRecord & { createdBy: string };
+
 export async function uploadMedia(
   required: UploadMediaRequired,
   optional: UploadMediaOptional = {}
-): Promise<{ media: MediaRecord }> {
+): Promise<{ media: UploadedMediaRecord }> {
   const { deps, input } = required;
   const kind = resolveUploadKind(input);
   const provenance = safeMediaProvenance({ source: input.provenance });
@@ -493,7 +496,7 @@ export async function uploadMedia(
 
 export async function uploadStagedVideo({ deps, input }: {
   deps: UploadMediaDeps; input: Omit<UploadMediaInput, "bytes" | "kind"> & { staged: StagedMediaFile };
-}, optional: UploadMediaOptional = {}): Promise<{ media: MediaRecord }> {
+}, optional: UploadMediaOptional = {}): Promise<{ media: UploadedMediaRecord }> {
   const { staged } = input;
   if (!staged.contentType.startsWith("video/") || staged.contentType !== input.contentType) throw new MediaValidationError({ message: "staged import must contain a video" });
   if (!Number.isSafeInteger(staged.byteLength) || staged.byteLength < 1) throw new MediaValidationError({ message: "staged video length is invalid" });
@@ -517,11 +520,11 @@ async function commitUploadedMedia({ deps, input, kind, provenance, sha256, nowI
   deps: UploadMediaDeps; input: Omit<UploadMediaInput, "bytes">; kind: UploadKind;
   provenance: ReturnType<typeof safeMediaProvenance>; sha256: string; nowIso: string; storageKey: string;
   contentType: string; codec: { videoCodec?: VideoCodec };
-}, _optional: Record<string, never> = {}): Promise<{ media: MediaRecord }> {
+}, _optional: Record<string, never> = {}): Promise<{ media: UploadedMediaRecord }> {
   const title = deriveTitleFromFilename(input.filename);
   const slug = await deriveUniqueMediaSlug(deps.mediaRepo, input.workspaceId, title);
 
-  const media: MediaRecord = {
+  const media: UploadedMediaRecord = {
     kind,
     originalFilename: input.filename.replace(/^.*[\\/]/, ''),
     id: deps.idGen.newId(),

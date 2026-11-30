@@ -60,8 +60,7 @@ export function sanitizePageHtml({ html }: { html: string }, { report, reportDro
   ): false => { dropped.set(key, (dropped.get(key) ?? 0) + 1); return false; };
   const parents: { parent: DefaultTreeAdapterMap['documentFragment'] | Element; depth: number }[] = [{ parent: root, depth: 0 }];
   while (parents.length) {
-    const pending = parents.pop();
-    if (pending === undefined) throw new Error('Media HTML sanitizer has no pending parent');
+    const pending = parents.pop()!; // The loop only pops a non-empty stack.
     const { parent, depth } = pending;
     parent.childNodes = parent.childNodes.filter(child => {
       if (!('tagName' in child)) return child.nodeName === '#text';
@@ -70,7 +69,8 @@ export function sanitizePageHtml({ html }: { html: string }, { report, reportDro
       const allowed = ELEMENTS_BY_NAMESPACE.get(child.namespaceURI);
       if (!allowed?.has(child.tagName)) return drop({ key: child.tagName });
       if (child.tagName === 'style') {
-        const css = child.childNodes.map(node => 'value' in node ? node.value : '').join('');
+        // Allowed HTML style elements are parsed as RAWTEXT, so every child is text.
+        const css = (child.childNodes as DefaultTreeAdapterMap['textNode'][]).map(node => node.value).join('');
         // A stylesheet may use Unicode glyph escapes; the inline-attribute policy rejects them.
         // Validate with the shared stylesheet context without changing the authored rule bytes.
         if (!safeAttribute({ name: 'style', value: css }, { styleContext: 'stylesheet' })) return drop({ key: 'style' });
@@ -141,8 +141,7 @@ function resolveMediaTree({ root, visit }: { root: DefaultTreeAdapterMap['docume
   const elements: Element[] = [];
   const stack: { node: Child; parent: Element | DefaultTreeAdapterMap['documentFragment'] }[] = root.childNodes.map(node => ({ node, parent: root }));
   while (stack.length) {
-    const pending = stack.pop();
-    if (pending === undefined) throw new Error('Media HTML scan has no pending node');
+    const pending = stack.pop()!; // The loop only pops a non-empty stack.
     const { node, parent } = pending;
     if (!visit(node)) {
       dropRejectedNode({ node, parent, dropped });

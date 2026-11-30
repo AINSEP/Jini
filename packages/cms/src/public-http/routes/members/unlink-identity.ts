@@ -48,7 +48,7 @@ function isEmptyObject({ body }: { body: unknown }, _optional: Record<string, ne
 }
 
 /** A JSON answer as Express's `res.json` wrote it: the same content type and serialized bytes. O(n) body. */
-function jsonResponse({ status, body, headers = {} }: { status: number; body: unknown; headers?: Readonly<Record<string, string>> }, _optional: Record<string, never> = {}): Response {
+function jsonResponse({ status, body, headers }: { status: number; body: unknown; headers: Readonly<Record<string, string>> }, _optional: Record<string, never> = {}): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
 }
 
@@ -61,7 +61,7 @@ async function unlinkSteps({ raw, deps, clientAddress }: { raw: Parameters<Publi
   const memberId = await deps.currentMemberId({ cookieHeader });
   if (!memberId) throw new MemberUnlinkRequestInvalid();
   const limited = await memberRequestLimitReply({ clientAddress, ipLimiter: deps.ipLimiter, identity: { key: memberId, limiter: deps.perMemberLimiter } });
-  if (limited) return jsonResponse({ status: limited.status, body: limited.body, headers: limited.headers ?? {} });
+  if (limited) return jsonResponse({ status: limited.status, body: limited.body, headers: limited.headers });
   const result = await deps.unlinkIdentity({ cookieHeader, providerId: raw.params.providerId, userAgent: raw.facts?.userAgent, ip: clientAddress });
   const cookie = deps.sessionCookie({ rawToken: result.rawSessionToken, expiresAtIso: result.session.expiresAt });
   return jsonResponse({ status: 200, body: { ok: true }, headers: { "set-cookie": cookie } });

@@ -1,5 +1,5 @@
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
-import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
+import { RecordVersionConflictError } from "@jini-ai/core/optimistic-concurrency";
 import { type Clock as ClockPort } from "@jini-ai/core/primitives";
 import { assertEntityLive, ForbiddenError } from "../core/index.js";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -279,10 +279,11 @@ async function saveWithRevision(required: {
 async function refuseRetryOnEditorBasis(
   { postRepo, input, expectedVersion }: { postRepo: PostRepoPort; input: SetEntrySeoOverridesInput; expectedVersion: number },
   _optional = {},
-): Promise<void> {
-  await assertVersionedWrite({ changedRows: 0, recordKind: "entry", recordId: input.entryId,
+): Promise<never> {
+  const currentVersion = (await postRepo.findById({ workspaceId: input.workspaceId, id: input.entryId }))?.version ?? null;
+  throw new RecordVersionConflictError({ recordKind: "entry", recordId: input.entryId,
     expectedVersion,
-    readCurrentVersion: async () => (await postRepo.findById({ workspaceId: input.workspaceId, id: input.entryId }))?.version ?? null });
+    currentVersion });
 }
 
 /** Reads the entry afresh for one merge attempt.
@@ -348,15 +349,15 @@ async function mergeOverridesOntoCurrentRow(
   for (let attempt = 0; attempt < MAX_MERGE_ATTEMPTS; attempt += 1) {
     const existing = await readLiveEntryForMerge({ postRepo, input });
     if (optional.expectedVersion !== undefined && existing.version !== optional.expectedVersion) {
-      await assertVersionedWrite({ changedRows: 0, recordKind: "entry", recordId: input.entryId,
-        expectedVersion: optional.expectedVersion, readCurrentVersion: async () => existing.version });
+      throw new RecordVersionConflictError({ recordKind: "entry", recordId: input.entryId,
+        expectedVersion: optional.expectedVersion, currentVersion: existing.version });
     }
 
     const { mergedOverrides, updatedRecord } = mergePatchIntoRow({ existing, patch: input.patch });
     const applied = await saveWithRevision({ postRepo, clock, existing, updatedRecord, actorId: input.callerPrincipalId });
     if (applied) return mergedOverrides;
     if (optional.expectedVersion !== undefined) {
-      await refuseRetryOnEditorBasis({ postRepo, input, expectedVersion: optional.expectedVersion });
+      return refuseRetryOnEditorBasis({ postRepo, input, expectedVersion: optional.expectedVersion });
     }
   }
 
