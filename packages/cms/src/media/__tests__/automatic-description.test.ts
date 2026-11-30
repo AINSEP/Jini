@@ -4,13 +4,14 @@ import { uploadMedia, updateMediaMetadata, MEDIA_MAX_DESCRIPTION_LENGTH, type Up
 import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } from "../repo.memory.js";
 import { InMemoryBlobStore } from "../blob-store.memory.js";
 import type { MediaRecord } from "../types.js";
+import type { AutomaticImageDescriptionPort } from "../automatic-description.js";
 
 const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64"));
 
 function fixture() {
   let id = 0;
-  const describe = vi.fn(async (_required: { bytes: Uint8Array; contentType: string }, _optional?: { signal?: AbortSignal }) => ({ description: " A white square. " }));
-  const authorize = vi.fn(async (_input: { workspaceId: string; principalId: string; permission: string; entityType?: string; entityId?: string }) => ({ allowed: true, reason: "grant" }));
+  const describe = vi.fn<AutomaticImageDescriptionPort["describe"]>(async () => ({ description: " A white square. " }));
+  const authorize = vi.fn<AutomaticImageDescriptionPort["authorize"]>(async () => ({ allowed: true, reason: "grant" }));
   const deps = {
     createHash, clock: { nowMs: () => 0 }, idGen: { newId: () => `id-${++id}` },
     mediaRepo: new InMemoryMediaRepo({}), blobRepo: new InMemoryAssetBlobRepo({}),

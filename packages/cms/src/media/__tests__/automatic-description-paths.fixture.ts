@@ -1,24 +1,35 @@
 import { createHash } from "node:crypto";
-import { vi } from "vitest";
+import { vi, type Mock } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { uploadMedia } from "../media-service.js";
 import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } from "../repo.memory.js";
 import { InMemoryVersionedMediaRepo } from "../versioned-repo.js";
 import { InMemoryBlobStore } from "../blob-store.memory.js";
 import { bindMediaGenerationTools } from "../site-generation/tool-registrations.js";
-import { bindMediaImportTools } from "../site-import/bindings.js";
+import { bindMediaImportTools, type MediaImportToolDeps } from "../site-import/bindings.js";
 import { InMemoryMediaContentTypeStore } from "../site/content-type-store.js";
 import { createConvertingUploader, createConvertingStagedUploader, type VideoImportOptions } from "../site/import-video-conversion.js";
 import { replaceMediaFile } from "../replace-media-file.js";
 import { sniffContentType } from "../content-type-sniffer.js";
+import type { AutomaticImageDescriptionPort } from "../automatic-description.js";
+
+type GenerationBindings = ReturnType<typeof bindMediaGenerationTools>;
+type DescriptionPathDeps = Parameters<GenerationBindings["buildMediaGenerationRegistrations"]>[0] & MediaImportToolDeps;
+
+export interface DescriptionPathFixture {
+  deps: DescriptionPathDeps;
+  describe: Mock<AutomaticImageDescriptionPort["describe"]>;
+  context(input: unknown): ToolExecutionContext;
+  resolvePublicUrls: Parameters<GenerationBindings["buildMediaGenerationRegistrations"]>[1]["resolvePublicUrls"];
+}
 
 export const IMAGE_BYTES = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64"));
 
-export function descriptionPathFixture() {
+export function descriptionPathFixture(): DescriptionPathFixture {
   let next = 0;
-  const describe = vi.fn(async (_input: { bytes: Uint8Array; contentType: string }, _optional?: { signal?: AbortSignal }) => ({ description: "A white square." }));
-  const authorize = async () => ({ allowed: true, reason: "granted" });
-  const deps = { workspaceId: "site", authorize, createHash, clock: { nowMs: () => 0 }, idGen: { newId: () => `row-${++next}` },
+  const describe = vi.fn<AutomaticImageDescriptionPort["describe"]>(async () => ({ description: "A white square." }));
+  const authorize: AutomaticImageDescriptionPort["authorize"] = async () => ({ allowed: true, reason: "granted" });
+  const deps: DescriptionPathDeps = { workspaceId: "site", authorize, createHash, clock: { nowMs: () => 0 }, idGen: { newId: () => `row-${++next}` },
     mediaRepo: new InMemoryVersionedMediaRepo({}), assetBlobRepo: new InMemoryAssetBlobRepo({}), assetRenditionRepo: new InMemoryAssetRenditionRepo({}),
     blobStore: new InMemoryBlobStore(), imageDescription: { describe, authorize }, mediaProviderRegistry: {},
     mediaContentTypeStore: new InMemoryMediaContentTypeStore(), siteBinding: { dir: "/site" },
@@ -32,7 +43,7 @@ export function descriptionPathFixture() {
   return { deps, describe, context, resolvePublicUrls };
 }
 
-export function generationBinding() {
+export function generationBinding(): GenerationBindings {
   return bindMediaGenerationTools({
     imageModelIds: ["plugin-model"], defaultModelId: "plugin-model", mediaAssetReadToolId: "read_asset",
     imageModelIdsFrom: () => ["plugin-model"], findModel: () => ({ provider: "plugin" }),
@@ -53,7 +64,7 @@ class TestEgressRefusedError extends Error {
   constructor({ message }: { message: string }, { callerSafeMessage }: { callerSafeMessage: string }) { super(message); this.callerSafeMessage = callerSafeMessage; }
 }
 
-export function importBinding() {
+export function importBinding(): ReturnType<typeof bindMediaImportTools<VideoImportOptions>> {
   return bindMediaImportTools<VideoImportOptions>({
     fsRootIds: ["site"], recoveryText: "Pick a folder", mediaAssetReadToolId: "read_asset",
     resolveSiteFileRequest: ({ routeDeps, relativePath }) => ({ rootPath: routeDeps.siteBinding.dir, relativePath }),
