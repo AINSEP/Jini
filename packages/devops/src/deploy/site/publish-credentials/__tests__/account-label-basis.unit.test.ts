@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import type { VaultPutRecord } from "@jini-ai/core/contracts/vault";
 import { credentialTarget, storeFixture } from "./store-fixture.js";
 import { createPublishCredential, healAccountLabel } from "../store.js";
 
@@ -26,7 +27,8 @@ test("the repository atomically rejects rotation between the heal's read and met
   const before = await f.site.vault.find(identity);
   if (!before) throw new Error("Fixture key is missing");
   const patch = f.site.vault.patchMeta.bind(f.site.vault);
-  const replacement = { ...before, revision: before.revision + 1, sealed: { ...before.sealed, ciphertext: "replacement-envelope" } };
+  if (!before.sealed) throw new Error("Fixture key envelope is missing");
+  const replacement: VaultPutRecord = { ...before, revision: before.revision + 1, sealed: { ...before.sealed, ciphertext: "replacement-envelope" } };
   f.site.vault.patchMeta = async input => {
     await f.site.vault.put({ record: replacement, expectedRevision: before.revision });
     return patch(input);
