@@ -300,9 +300,14 @@ it('upgrades a pinned v1 database without rewriting its routines or history', as
   await runMigrations(kernel, JINI_ROUTINES_MIGRATIONS.slice(0, 1), { ledgerTable: JINI_ROUTINES_LEDGER_TABLE, historyCheck: 'ordered-prefix' });
   db.prepare(`INSERT INTO jini_routines (scope,id,name,prompt,schedule,target,context,creator_id,enabled,revision,created_at,updated_at)
     VALUES ('a','legacy','Brief','Brief',?,?,'{}','owner',1,1,1,1)`).run(JSON.stringify(draft.schedule), JSON.stringify(draft.target));
+  db.exec(`INSERT INTO jini_routine_runs (scope,id,routine_id,trigger,status,catch_up,holder_id,
+    project_id,conversation_id,agent_run_id,started_at,completed_at,approval_state)
+    VALUES ('a','legacy-run','legacy','manual','succeeded',0,'old-host','p','c','run',1,2,'none')`);
   const before = db.prepare('SELECT * FROM jini_routines').get();
+  const history = db.prepare('SELECT * FROM jini_routine_runs').all();
   expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual(['0002_jini_routine_creator_kind']);
   expect(db.prepare('SELECT * FROM jini_routines').get()).toEqual({ ...(before as Record<string, unknown>), created_by_kind: 'person' });
+  expect(db.prepare('SELECT * FROM jini_routine_runs').all()).toEqual(history);
   const { store } = createSqliteRoutineStore({ db, scope: 'a' });
   expect((await store.get({ id: 'legacy' }))?.createdByKind).toBe('person');
   expect((await migrateJiniRoutines({ kernel, runMigrations })).applied).toEqual([]);
