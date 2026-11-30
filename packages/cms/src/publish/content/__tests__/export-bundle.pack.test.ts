@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { packHandlerEntities } from "../export-bundle.js";
+import { buildExportBundle, packHandlerEntities } from "../export-bundle.js";
 import type { PublishContentHandler } from "../type-registry.js";
 import type { PackedEntity } from "../../transfer/index.js";
 
@@ -46,4 +46,23 @@ it("a handler that packs another type's entity, or a different schema version, f
   await await expect(collect(wrongType, new Set(["content.write"]))).rejects.toThrow(/handler 'post' packed incompatible entity metadata \(entityType 'page', schema version 1; expected 'post' version 1\)/);
   const wrongVersion = [fakeHandler({ entityType: "post", permission: "content.write", async *pack() { yield entity("post", "x", 2); } })];
   await await expect(collect(wrongVersion, new Set(["content.write"]))).rejects.toThrow(/schema version 2; expected 'post' version 1/);
+});
+
+it("builds a deduplicated blob manifest and reads the catalog afresh for skipped units", async () => {
+  const first = { ...entity("note", "one"), requiredBlobs: ["shared", "first"] };
+  const second = { ...entity("note", "two"), requiredBlobs: ["shared", "second"] };
+  const empty = entity("note", "three");
+  const packed = fakeHandler({ entityType: "note", permission: "note.write", async *pack() { yield first; yield second; yield empty; } });
+  const skipped = fakeHandler({ entityType: "note", permission: "note.write", listSkipped: async () => [{ entityType: "note", id: "refused", label: "Refused", reason: "Not ready" }] });
+  const clock = { nowMs: () => 0 };
+  const deps = { workspaceId: "ws", clock, idGen: { newId: () => "unused" }, ports: {} };
+  const catalogReads: unknown[] = [];
+  const authorizations: unknown[] = [];
+  expect(await buildExportBundle({ deps: { workspaceId: "ws", principalId: "operator", sourceLabel: "Atlas",
+    publishContentDeps: deps, authorize: async input => { authorizations.push(input); return { allowed: true }; },
+    catalog: { build: input => { catalogReads.push(input); const handler = catalogReads.length === 1 ? packed : skipped;
+      return { handlers: [handler], handlerByType: new Map([["note", handler]]), applyOrder: ["note"] }; } },
+  } })).toEqual({ artifactFormatVersion: 1, hashVersion: 1, sourceLabel: "Atlas", entities: [first, second, empty], blobManifest: ["shared", "first", "second"], skipped: [{ entityType: "note", id: "refused", label: "Refused", reason: "Not ready" }] });
+  expect(catalogReads).toEqual([deps, deps]);
+  expect(authorizations).toEqual([{ workspaceId: "ws", principalId: "operator", permission: "note.write" }, { workspaceId: "ws", principalId: "operator", permission: "note.write" }]);
 });

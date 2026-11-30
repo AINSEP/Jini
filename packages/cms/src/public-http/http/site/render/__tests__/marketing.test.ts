@@ -34,3 +34,20 @@ it("omits an empty announcement and gives a present link its default label", () 
     '<div class="topbar"><div class="wrap"><p class="topbar__text">News &amp; notes <a class="topbar__link" href="/offers">Learn more →</a></p></div></div>',
   );
 });
+
+
+it("renders optional hero and CTA copy and omits absent media and actions", () => {
+  const mediaPlaceholderClasses = { box: "frame", label: "caption" };
+  expect(hero({ props: { title: "Welcome", badge: "New <now>", eyebrow: "Local & live", subtitle: "Read <on>" }, mediaPlaceholderClasses })).toBe('<section class="hero"><div class="wrap hero__inner"><div class="hero__text"><span class="hero__badge">New &lt;now&gt;</span><p class="eyebrow">Local &amp; live</p><h1 class="hero__title">Welcome</h1><p class="hero__sub">Read &lt;on&gt;</p></div></div></section>');
+  expect(ctaBand({ props: { title: "Join", eyebrow: "Now & then", subtitle: "Read <more>" } })).toBe('<section class="cta"><div class="wrap"><div class="cta__inner"><p class="eyebrow eyebrow--on-dark">Now &amp; then</p><h2 class="cta__title">Join</h2><p class="cta__sub">Read &lt;more&gt;</p></div></div></section>');
+  expect(announcement({ props: { text: "News <today>" } })).toBe('<div class="topbar"><div class="wrap"><p class="topbar__text">News &lt;today&gt;</p></div></div>');
+});
+
+it("renders plain and default-right sections without empty copy wrappers", () => {
+  const mediaPlaceholderClasses = { box: "frame", label: "caption" };
+  expect(section({ props: {}, mediaPlaceholderClasses })).toBe('<section class="section section--plain"><div class="wrap section__inner"><div class="section__text"></div></div></section>');
+  const right = section({ props: { media: { label: "Map" } }, mediaPlaceholderClasses });
+  expect(right).toContain('<section class="section section--media-right">');
+  expect(right).toContain('<span class="caption">Map</span>');
+  expect(featureGrid({ props: { eyebrow: "Our & yours", title: "Features <today>", items: [null, { tag: "New <tag>", title: "Maps", body: "Go & see" }] } })).toBe('<section class="feature-grid"><div class="wrap"><header class="feature-grid__head"><p class="eyebrow">Our &amp; yours</p><h2 class="section__title">Features &lt;today&gt;</h2></header><div class="features"><article class="feature"><div class="feature__head"><span class="feature__tag">New &lt;tag&gt;</span><h3 class="feature__title">Maps</h3></div><p class="feature__body">Go &amp; see</p></article></div></div></section>');
+});

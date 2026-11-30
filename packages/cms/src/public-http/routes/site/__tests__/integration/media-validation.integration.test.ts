@@ -277,3 +277,66 @@ it('binds the member check and adapted rendition writer to the current request',
   expect(decide).toHaveBeenCalledExactlyOnceWith({ access: memberAccess, context });
   expect(result).toEqual({ status: 200, headers: { 'Cache-Control': 'private, no-store', 'Content-Type': 'image/webp' }, body: bytes, ended: false });
 });
+
+function boundMediaFixture({ f }: { f: ReturnType<typeof mediaFixture> }) {
+  const writeMediaOriginalReply = vi.fn<Parameters<typeof createPublicMediaHandlers>[0]["writeMediaOriginalReply"]>();
+  const sendMediaOriginalTrashed = vi.fn<Parameters<typeof createPublicMediaHandlers>[0]["sendMediaOriginalTrashed"]>();
+  const accessDeps: Parameters<Parameters<typeof createPublicMediaHandlers>[0]["createRenditionAccess"]>[0] = {
+    workspaceId: "coast", cache: new Map(), nowMs: () => 10, findMedia: async () => f.record,
+    readEntries: async () => [], readRetiredSlugs: async () => [], readWidgetRows: undefined, isGated: () => false,
+  };
+  const handlers = createPublicMediaHandlers({ deps: f.deps, accessDeps, createRenditionAccess: () => f.deps.access,
+    createMemberAccessResolver: () => ({ resolveContext: async () => ({}), decide: () => ({ allowed: true }) }),
+    readSessionToken: () => undefined, nowIso: () => "2026-01-02T00:00:00Z", resolvePostMemberAccess: () => ({}),
+    writer: { status: ({ response, code }) => { response.status(code); }, set: ({ response, name, value }) => { response.set(name, value); },
+      json: ({ response, body }) => { response.json(body); }, end: ({ response }) => { response.end(); }, send: ({ response, bytes }) => { response.send(bytes); },
+    } satisfies Parameters<typeof createPublicMediaHandlers<unknown, unknown, unknown, Route["res"]>>[0]["writer"],
+    sendMediaOriginalTrashed, writeMediaOriginalReply,
+  });
+  return { handlers, writeMediaOriginalReply, sendMediaOriginalTrashed };
+}
+
+it("forwards a real original reply and trashed-original decision to the current response", async () => {
+  const f = mediaFixture();
+  const bound = boundMediaFixture({ f });
+  const bytes = new TextEncoder().encode("WEBVTT\n\n00:00.000 --> 00:01.000\nCoast\n");
+  await f.storeOriginal(bytes);
+  const { res: response } = responseFixture();
+  await bound.handlers.original.handle({ request: {}, response, params: { assetId: "coast-captions" }, ifNoneMatch: () => undefined, range: () => undefined });
+  expect(bound.writeMediaOriginalReply.mock.calls).toEqual([[{ response, reply: { status: 200, headers: [
+    ["X-Content-Type-Options", "nosniff"], ["Content-Security-Policy", "default-src 'none'; sandbox"],
+    ["Cross-Origin-Resource-Policy", "same-origin"], ["Cache-Control", "private, no-store"], ["Content-Type", "text/vtt"], ["Accept-Ranges", "bytes"],
+  ], body: bytes } }]]);
+  await f.mediaRepo.save({ ...f.record, status: "trashed" });
+  await bound.handlers.original.handle({ request: {}, response, params: { assetId: "coast-captions", ext: "vtt" }, ifNoneMatch: () => undefined, range: () => undefined });
+  expect(bound.sendMediaOriginalTrashed.mock.calls).toEqual([[{ response }]]);
+  expect(bound.writeMediaOriginalReply).toHaveBeenCalledTimes(1);
+});
+
+it("ends a bound conditional rendition and rejects absent rendition parameters before access", async () => {
+  const f = mediaFixture();
+  await f.storeRendition();
+  const { handlers } = boundMediaFixture({ f });
+  const { result, res: response } = responseFixture();
+  await handlers.rendition.handle({ request: {}, response, params: { assetId: "coast-captions", transformSpec: "public.v4" }, ifNoneMatch: () => '"stored-tag"', range: () => undefined });
+  expect(result).toEqual({ status: 304, headers: { "Cache-Control": "public, max-age=60", ETag: '"stored-tag"' }, body: undefined, ended: true });
+  const malformed = responseFixture();
+  f.decide.mockClear();
+  await handlers.rendition.handle({ request: {}, response: malformed.res, params: {}, ifNoneMatch: () => undefined, range: () => undefined });
+  expect(malformed.result).toEqual({ status: 400, headers: {}, body: { error: "malformed media rendition URL" }, ended: false });
+  expect(f.decide).not.toHaveBeenCalled();
+});
+
+it("does not reuse a validator when its transform definition is missing and derives SVG identity without a stored rendition", async () => {
+  const f = mediaFixture();
+  const missing = responseFixture();
+  await mediaRenditionRoute({ deps: f.deps, facts: { ...f.facts, transformSpec: "missing.v4", ifNoneMatch: () => '"stored-tag"' }, res: missing.res });
+  expect(missing.result.status).toBe(410);
+  expect(f.resolveMediaRendition).toHaveBeenCalledTimes(1);
+  f.decide.mockResolvedValueOnce({ allowed: true, gated: false, record: { ...f.record, source: { ...f.record.source, contentType: "image/svg+xml" } } });
+  const svg = responseFixture();
+  await mediaRenditionRoute({ deps: f.deps, facts: { ...f.facts, ifNoneMatch: () => '"stored-tag"' }, res: svg.res });
+  expect(svg.result).toEqual({ status: 304, headers: { "Cache-Control": "public, max-age=60", ETag: '"stored-tag"' }, body: undefined, ended: true });
+  expect(f.hash.mock.calls).toEqual([[{ identity: '["source-sha","public",4,"svg"]' }]]);
+  expect(f.resolveMediaRendition).toHaveBeenCalledTimes(1);
+});

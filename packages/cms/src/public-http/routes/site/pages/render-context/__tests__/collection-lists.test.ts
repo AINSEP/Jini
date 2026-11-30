@@ -114,3 +114,15 @@ it.each([
   expect(markup).not.toContain(title === 'Dune' ? 'Foundation' : 'Kindred');
   expect(markup).toContain(`data-jini-more-href="/library/_more/4/${next}"`);
 });
+
+it("forwards authored templates, FAQ data, site dates and missing field values on a final batch", async () => {
+  const renderEntryList = vi.fn<CollectionListsCollaborators["listing"]["renderEntryList"]>(() => "<section>Final book</section>");
+  const listPublishedForDisplay = vi.fn<CollectionListsRenderDeps["entryRepo"]["listPublishedForDisplay"]>(async () => [{ ...row, publishedAt: null, fieldsJson: {} }]);
+  const html = `<div data-jini-listing="4" data-embed-config='{"type":"collection","id":"books","limit":1,"structuredData":"faq-page"}'><template><b>{{title}}</b></template></div>`;
+  const result = await resolveCollectionListsForRender({ html, pagePath: "/library", deps: { ...deps(contentType),
+    siteTimeZone: { resolveTimeZone: async () => "America/Los_Angeles" },
+    entryRepo: { listPublishedForDisplay }, collaborators: { ...collaborators, listing: { ...collaborators.listing, renderEntryList } },
+  } });
+  expect([...result.values()]).toEqual(["<section>Final book</section>"]);
+  expect(renderEntryList.mock.calls).toEqual([[{ items: [{ title: "Dune", href: null, dateIso: "2026-01-02T00:00:00.000Z", dateLabel: "Jan 1, 2026", fields: [{ name: "author", label: "Author", kind: "text", value: undefined }] }], attribute: "data-host-entry-list", options: { template: "<b>{{title}}</b>", columns: 3, layout: "cards", typeKey: "books", structuredData: "faq-page", listingKey: 4 } }]]);
+});

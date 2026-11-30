@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { siteFooter, siteFooterRich, siteHeader, siteNav } from "../layout.js";
 import type { SiteRenderContext } from "../../../render-context.js";
 
@@ -55,4 +55,20 @@ describe("siteFooter host credit", () => {
   it("escapes the credit and drops the badge when the theme is off", () => {
     expect(siteFooter(ctx({ themeName: null }), { creditText: "<b>x</b>" })).toContain("<span>Acme &amp; Co — &lt;b&gt;x&lt;/b&gt;</span></div>");
   });
+});
+
+
+it("uses the site brand without a CTA and omits absent footer details", () => {
+  const nav = siteNav(ctx(), {});
+  expect(nav).toContain('<a class="brand" href="/">Acme &amp; Co</a>');
+  expect(nav).toContain('<ul class="nav-list"></ul></nav>');
+  expect(nav).not.toContain("nav-cta");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2028-06-01T12:00:00Z"));
+  try {
+    expect(siteFooterRich(ctx(), {})).toBe('<footer class="site-footer site-footer--rich"><div class="wrap footer__top"><div class="footer__brandcol"><a class="brand" href="/">Acme &amp; Co</a><div class="footer__socials"></div></div><div class="footer__cols"></div></div><div class="wrap footer__bottom"><span>© 2028 Acme &amp; Co</span><span class="theme-badge">theme: Fresh</span></div></footer>');
+    const branded = siteFooterRich(ctx(), { brand: "Local <Press>" });
+    expect(branded).toContain('<a class="brand" href="/">Local &lt;Press&gt;</a>');
+    expect(branded).toContain('<span>© 2028 Local &lt;Press&gt;</span>');
+  } finally { vi.useRealTimers(); }
 });

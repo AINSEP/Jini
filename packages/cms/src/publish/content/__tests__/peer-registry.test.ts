@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { VaultError, type VaultMeta, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
 import {
   createPublishContentPeer, listPublishContentPeers, maskApiKey, resolvePeerCredential, VaultPublishContentPeerRepo,
+  saveConnectedDestination, selectConnectedDestination, removeConnectedDestination, type PublishContentPeerRecord,
   updatePublishContentPeer, getPublishContentPeerSummary, deletePublishContentPeer,
   type PeerVaultServiceOptions, type PublishContentPeerVaultBinding,
 } from "../peer-registry.js";
@@ -228,4 +229,122 @@ it("returns a credential-store refusal without writing a peer when the vault fai
   } finally {
     put.mockRestore();
   }
+});
+
+it("read-only vault bindings refuse keyring access and implicit peer IDs", async () => {
+  const { deps, calls } = setup();
+  await createPublishContentPeer({ deps, input: INPUT });
+  await resolvePeerCredential({ deps, input: { workspaceId: INPUT.workspaceId, id: "peer-1" } });
+  const options = calls.options!;
+  await expect(options.keyring.activeKey({})).rejects.toThrowError(new Error("peer read cannot access keyring"));
+  await expect(options.keyring.derive({ workspaceId: "ws", purpose: "peer", info: "read" })).rejects.toThrowError(new Error("peer read cannot access keyring"));
+  expect(() => options.newId()).toThrowError(new Error("peer ID must be supplied"));
+  for (const context of [{ kind: "other", ownerKey: "acme-host", principalId: null }, { kind: "publish-peer", ownerKey: "acme-host", principalId: "operator" }]) {
+    await expect(options.authorize({ context })).rejects.toMatchObject({ code: "context" });
+  }
+});
+
+it("refuses credential replacement if the row disappears between metadata read and vault CAS", async () => {
+  const { deps, repo } = setup();
+  const original = await createPublishContentPeer({ deps, input: INPUT });
+  const target = { workspaceId: INPUT.workspaceId, id: original.id };
+  const saved = await repo.vault.find(target);
+  const read = vi.spyOn(repo.vault, "find").mockResolvedValueOnce(saved).mockResolvedValueOnce(null);
+  try {
+    await expect(updatePublishContentPeer({ deps, input: { ...target, apiKey: "new-key" } })).rejects.toThrowError(new PublishContentPeerNotFoundError({ message: "peer 'peer-1' was not found" }));
+  } finally { read.mockRestore(); }
+  expect(await getPublishContentPeerSummary({ deps, input: target })).toEqual(original);
+  expect((await resolvePeerCredential({ deps, input: target })).apiKey).toBe(INPUT.apiKey);
+});
+
+it.each([null, { payload: null }, { payload: {} }, { payload: { apiKey: 7 } }])("refuses malformed opened credential payload %j without returning it", async opened => {
+  const calls = { scopes: [] as unknown[] };
+  const base = binding(calls);
+  const repo = new VaultPublishContentPeerRepo({ vault: memoryVault(), binding: { ...base, createService: options => ({ ...base.createService(options), get: async () => opened }) } });
+  const deps = { ...setup().deps, repo };
+  await createPublishContentPeer({ deps, input: INPUT });
+  await expect(resolvePeerCredential({ deps, input: { workspaceId: INPUT.workspaceId, id: "peer-1" } })).rejects.toThrowError(new PublishContentPeerSecretStoreUnconfiguredError({ message: "peer 'Live' credential could not be opened" }));
+});
+
+it("maps SQL label conflicts and preserves other typed vault errors without overwriting stored peers", async () => {
+  const { deps, repo } = setup();
+  const original = await createPublishContentPeer({ deps, input: INPUT });
+  const target = { workspaceId: INPUT.workspaceId, id: original.id };
+  const conflict = new Error("UNIQUE constraint failed: publish_content_peers.workspace_id, publish_content_peers.label");
+  const context = new VaultError({ code: "context" });
+  const put = vi.spyOn(repo.vault, "put").mockRejectedValueOnce(conflict).mockRejectedValueOnce(context);
+  try {
+    await expect(createPublishContentPeer({ deps, input: INPUT })).rejects.toThrowError(new PublishContentPeerDuplicateLabelError({ message: "a peer labelled 'Live' already exists in this workspace" }));
+    await expect(updatePublishContentPeer({ deps, input: { ...target, apiKey: "new-key" } })).rejects.toBe(context);
+  } finally { put.mockRestore(); }
+  expect(await getPublishContentPeerSummary({ deps, input: target })).toEqual(original);
+});
+
+it("moves a connection without deleting manual peers and uses the address when their label collides", async () => {
+  const { deps, repo } = setup();
+  const manual = await createPublishContentPeer({ deps, input: INPUT });
+  const first = await saveConnectedDestination({ deps, input: { workspaceId: INPUT.workspaceId, label: "Connected", baseUrl: "https://first.example/", remoteWorkspaceId: "first" } });
+  const second = await saveConnectedDestination({ deps: { ...deps, clock: { nowMs: () => 1000 } }, input: { workspaceId: INPUT.workspaceId, label: "Live", baseUrl: "https://second.example", remoteWorkspaceId: "second" } });
+  expect(second).toMatchObject({ label: "https://second.example", baseUrl: "https://second.example", hasCredential: false, masked: null });
+  expect(await repo.findById({ workspaceId: INPUT.workspaceId, id: first.id })).toBeNull();
+  expect(await getPublishContentPeerSummary({ deps, input: { workspaceId: INPUT.workspaceId, id: manual.id } })).toEqual(manual);
+  const updated = await saveConnectedDestination({ deps: { ...deps, clock: { nowMs: () => 2000 } }, input: { workspaceId: INPUT.workspaceId, label: "Renamed", baseUrl: "https://second.example", remoteWorkspaceId: "renamed" } });
+  expect(updated).toEqual({ ...second, label: "Renamed", remoteWorkspaceId: "renamed" });
+  const rows = await repo.listByWorkspace({ workspaceId: INPUT.workspaceId });
+  expect(rows.map(row => row.id).sort()).toEqual([manual.id, second.id].sort());
+  expect(selectConnectedDestination({ rows })?.id).toBe(second.id);
+  expect(await removeConnectedDestination({ deps, input: { workspaceId: INPUT.workspaceId, baseUrl: INPUT.baseUrl } })).toBe(false);
+  expect(await removeConnectedDestination({ deps, input: { workspaceId: INPUT.workspaceId, baseUrl: second.baseUrl } })).toBe(true);
+  expect(await removeConnectedDestination({ deps, input: { workspaceId: INPUT.workspaceId, baseUrl: second.baseUrl } })).toBe(false);
+  expect(await listPublishContentPeers({ deps, input: { workspaceId: INPUT.workspaceId } })).toEqual([manual]);
+});
+
+it("selects the newest legacy connection independently of repository order", () => {
+  const row: PublishContentPeerRecord = { workspaceId: "w", id: "new", label: "New", baseUrl: "https://new.example", remoteWorkspaceId: "r", sealed: null, masked: null, aadVersion: 1, createdAt: "2026-01-01", updatedAt: "2026-04-01" };
+  const old = { ...row, id: "old", updatedAt: "2026-02-01" };
+  expect(selectConnectedDestination({ rows: [row, old] })).toEqual(row);
+  expect(selectConnectedDestination({ rows: [old, row] })).toEqual(row);
+  expect(selectConnectedDestination({ rows: [] })).toBeNull();
+});
+
+it.each([
+  { baseUrl: "http://live.example", message: "baseUrl was refused because its scheme must be https" },
+  { baseUrl: "https://user:password@live.example", message: "baseUrl was refused because it carries a userinfo component" },
+  { baseUrl: "https://live.example?secret=key", message: "baseUrl was refused because it carries a query string or fragment" },
+  { baseUrl: "not-a-url", message: "baseUrl is not a parseable URL" },
+])("refuses an unsafe peer address before sealing or saving: $baseUrl", async ({ baseUrl, message }) => {
+  const { deps, calls } = setup();
+  await expect(createPublishContentPeer({ deps, input: { ...INPUT, baseUrl } })).rejects.toThrowError(new PublishContentPeerValidationError({ message }));
+  expect(calls.scopes).toEqual([]);
+  expect(await listPublishContentPeers({ deps, input: { workspaceId: INPUT.workspaceId } })).toEqual([]);
+});
+
+it("preserves a peer and its credential when a metadata-only write fails outside label-conflict handling", async () => {
+  const { deps, repo } = setup();
+  const original = await createPublishContentPeer({ deps, input: INPUT });
+  const failure = new VaultError({ code: "context" });
+  const put = vi.spyOn(repo.vault, "put").mockRejectedValueOnce(failure);
+  try {
+    await expect(updatePublishContentPeer({ deps, input: { workspaceId: INPUT.workspaceId, id: original.id, label: "Changed" } })).rejects.toBe(failure);
+  } finally { put.mockRestore(); }
+  expect(await getPublishContentPeerSummary({ deps, input: { workspaceId: INPUT.workspaceId, id: original.id } })).toEqual(original);
+});
+
+it.each([
+  { tokenLength: null, last4: "6789" }, { tokenLength: 11, last4: "6789" }, { tokenLength: 12, last4: null },
+])("withholds short or missing legacy credential hints: %j", async ({ tokenLength, last4 }) => {
+  const { deps, repo } = setup();
+  const original = await createPublishContentPeer({ deps, input: INPUT });
+  const target = { workspaceId: INPUT.workspaceId, id: original.id };
+  const record = (await repo.vault.find(target))!;
+  await repo.vault.put({ record: { ...record, tokenLength, last4, revision: record.revision + 1 }, expectedRevision: record.revision });
+  expect(await getPublishContentPeerSummary({ deps, input: target })).toEqual({ ...original, masked: "••••" });
+});
+
+it("does not resurrect an absent peer through a metadata update and refuses its credential lookup", async () => {
+  const { repo, deps } = setup();
+  const record: PublishContentPeerRecord = { workspaceId: INPUT.workspaceId, id: "deleted", label: "Deleted", baseUrl: INPUT.baseUrl, remoteWorkspaceId: "remote", sealed: null, masked: null, aadVersion: 1, createdAt: "2026-01-01", updatedAt: "2026-01-02" };
+  await repo.update({ record });
+  expect(await listPublishContentPeers({ deps, input: { workspaceId: INPUT.workspaceId } })).toEqual([]);
+  await expect(resolvePeerCredential({ deps, input: { workspaceId: INPUT.workspaceId, id: record.id } })).rejects.toThrowError(new PublishContentPeerNotFoundError({ message: "peer 'deleted' was not found" }));
 });

@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { renderHtmlPageBody } from "../page-body.js";
+import type { PublicPostRecord } from "../../../../../posts/post.js";
 import type { WidgetRenderIR } from "../../../../../widgets/index.js";
 
 it("retains unowned and keyless content and keeps duplicate occurrences independent", () => {
@@ -66,4 +67,28 @@ it("keeps forwarded media attributes and controls local to each occurrence of th
     [{ ir: { componentId: "media-image", props: { assetId: "asset", controls: true, markerAttributes: [{ name: "preload", value: "metadata" }] } } }],
   ]));
   expect(ir.props).toEqual({ assetId: "asset", controls: true });
+});
+
+it("projects only the presented post's cover and leaves other embedded posts unchanged", () => {
+  const cover = { type: "image", attrs: { assetId: "cover", transformName: "public" } };
+  const paragraph = { type: "paragraph", content: [{ type: "text", text: "Body" }] };
+  const bodyJson = { type: "doc", content: [cover, paragraph] };
+  const post: PublicPostRecord = { id: "p", workspaceId: "w", title: "Post", slug: "post", kind: "post", bodyFormat: "doc", bodyHtml: null, bodyJson, status: "published", updatedAt: "2026-01-02T00:00:00Z", version: 1 };
+  const ir: WidgetRenderIR = { componentId: "post-content", props: { title: "Post", bodyJson, mediaTransformVersions: { public: 1 }, mediaAssetMetadata: { cover: { width: 40, height: 30, contentType: "image/jpeg" } } } };
+  const renderWidgetIr = vi.fn<Parameters<typeof renderHtmlPageBody>[0]["renderWidgetIr"]>(({ ir }) => JSON.stringify(ir.props.bodyJson));
+  const html = `<div data-embed-config='{"type":"content","id":"p"}'></div><div data-embed-config='{"type":"post","id":"other"}'></div>`;
+  const result = renderHtmlPageBody({ html, resolved: new Map([["content", new Map([["p", ir]])], ["post", new Map([["other", ir]])]]), renderWidgetIr, postAuthorForHeader: () => "" }, { postPresentation: post });
+  expect(result).toBe(`<div>${JSON.stringify({ type: "doc", content: [paragraph] })}</div><div>${JSON.stringify(bodyJson)}</div>`);
+  expect(ir.props.bodyJson).toEqual(bodyJson);
+  const missing = { ...ir, props: { ...ir.props, mediaAssetMetadata: {} } };
+  expect(renderHtmlPageBody({ html: `<div data-embed-config='{"type":"content","id":"p"}'></div>`, resolved: new Map([["content", new Map([["p", missing]])]]), renderWidgetIr, postAuthorForHeader: () => "" }, { postPresentation: post })).toBe(`<div>${JSON.stringify(bodyJson)}</div>`);
+});
+
+it("selects HTML mode for an authored form occurrence without changing the shared form IR", () => {
+  const ir: WidgetRenderIR = { componentId: "contact-form", props: { slug: "contact" } };
+  const html = `<div data-embed-config='{"type":"form","id":"contact","mode":"html"}'></div>`;
+  const renderWidgetIr = vi.fn<Parameters<typeof renderHtmlPageBody>[0]["renderWidgetIr"]>(() => "<form>Custom form</form>");
+  expect(renderHtmlPageBody({ html, resolved: new Map([["form", new Map([["contact", ir]])]]), renderWidgetIr, postAuthorForHeader: () => "" })).toBe("<div><form>Custom form</form></div>");
+  expect(renderWidgetIr.mock.calls).toEqual([[{ ir: { componentId: "contact-form", props: { slug: "contact", mode: "html" } } }]]);
+  expect(ir.props).toEqual({ slug: "contact" });
 });

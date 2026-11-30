@@ -310,3 +310,89 @@ it("collection-backed forms send authored HTML only in HTML mode and keep embed 
   expect(renderWidgetContactForm({ props: { ...props, collectionPlan: embed, collectionConsentOff: true }, host }))
     .toContain('<iframe src="https://forms.example.test/embed"');
 });
+
+it("renders raw media HTML through the managed image renderer", () => {
+  const base = mediaHost();
+  const props = { assetId: "a7", transformName: "public", version: 3 };
+  const host: WidgetMediaHost = { ...base, renderMediaRawHtml: ({ html, media, renderMedia }) => {
+    expect({ html, media }).toEqual({ html: "<p/>", media: {} });
+    return renderMedia({ props });
+  } };
+  expect(renderMediaWidget({ ir: { componentId: "media", props: {} }, host, docRendering: { renderDocNode: () => "", renderNodes: () => "" } })).toBe('<stub-img src="/stub/key(a7)/transform" responsive="false"/>');
+});
+
+it("normalizes malformed recent-entry fields and keeps linked list entries escaped", () => {
+  const renderEntryListStructuredData = vi.fn<WidgetEntriesHost["renderEntryListStructuredData"]>(() => "<script>faq</script>");
+  const host: WidgetEntriesHost = { classes: ENTRIES_CLASSES, isCollectionListLayout, collectionListFaqPage: "faq-page", entryListAttribute: "data-list", renderEntryList: () => undefined, renderEntryListStructuredData };
+  expect(renderWidgetSocialLinks({ props: { links: [null, { platform: "News & notes", url: "/news" }] }, host })).toBe('<ul class="h-social"><li><a class="h-social-a" href="/news">News &amp; notes</a></li></ul>');
+  expect(renderWidgetEntrySummary({ props: { slug: "/evil.example", title: "Still <visible>" }, host })).toBe('<li class="h-entry"><a href="#">Still &lt;visible&gt;</a></li>');
+  const ir = { componentId: "recent-entries", props: { layout: "list", structuredData: "faq-page" }, children: [{ componentId: "entry-summary", props: { title: "Local <news>", href: "/news?a=1&b=2", fields: [null, { name: "answer", label: "Answer", kind: "text" }] } }] };
+  expect(renderWidgetRecentEntries({ ir, host })).toBe('<ul class="h-recent"><li class="h-entry"><a href="/news?a=1&amp;b=2">Local &lt;news&gt;</a></li></ul><script>faq</script>');
+  expect(renderEntryListStructuredData.mock.calls).toEqual([[{ items: [{ title: "Local <news>", href: "/news?a=1&b=2", dateIso: "", dateLabel: "", fields: [{ name: "", label: "", kind: "", value: null }, { name: "answer", label: "Answer", kind: "text", value: null }] }] }, { structuredData: "faq-page" }]]);
+});
+
+it("reconstructs optional media metadata and malformed title nodes without losing the body", () => {
+  const renderDocNode = vi.fn<WidgetDocRendering["renderDocNode"]>(() => "<p>Body</p>");
+  const renderNodes = vi.fn<WidgetDocRendering["renderNodes"]>(() => "");
+  const host: WidgetPostContentHost = { classes: POST_CLASSES, postDisplayDateIso: () => "", formatDateLabel: () => "" };
+  const bodyJson = { type: "doc", content: [{ type: "title", attrs: { textAlign: false }, content: null }] };
+  expect(renderWidgetPostContent({ host, docRendering: { renderDocNode, renderNodes }, props: {
+    title: "Legacy", bodyJson, postAuthorByline: "<span>Author</span>", mediaAssetMetadata: {
+      full: { width: null, height: 200, cssClass: "photo", htmlAttributes: 'title="Photo"' }, bad: false },
+    inlineWidgets: { bad: null, wrong: { componentId: 7, props: {} } },
+  } })).toBe('<div class="h-post-head"><h1></h1><div class="h-post-meta"><span>Author</span></div></div><div class="h-post-body"><p>Body</p></div>');
+  expect(renderNodes.mock.calls).toEqual([[{ nodes: undefined, inlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map(), depth: 0 }]]);
+  expect(renderDocNode.mock.calls).toEqual([[{ node: bodyJson }, { inlineResolved: new Map(), mediaTransformVersions: new Map(), mediaAssetMetadata: new Map([["full", { width: null, height: 200, cssClass: "photo", htmlAttributes: 'title="Photo"', contentType: null, slug: null }]]) }]]);
+});
+
+it.each([null, { type: "doc", content: null }, { type: "doc", content: [false] }, { type: "doc", content: [{ type: "paragraph" }] }])("uses the escaped legacy title for bodies without a title node: %j", bodyJson => {
+  expect(renderWidgetPostContent({ props: { title: "Legacy <title>", bodyJson }, docRendering: { renderDocNode: () => "<p>Body</p>", renderNodes: () => { throw new Error("unexpected title"); } }, host: { classes: POST_CLASSES, postDisplayDateIso: () => "", formatDateLabel: () => "" } })).toBe('<div class="h-post-head"><h1>Legacy &lt;title&gt;</h1></div><div class="h-post-body"><p>Body</p></div>');
+});
+
+it("uses fallback HTML-form options without adding range scripts for malformed fields", () => {
+  const renderHtmlForm = vi.fn<ContactFormWidgetHost["forms"]["renderHtmlForm"]>(() => "<form>Body</form>");
+  const unexpected = () => { throw new Error("unexpected form operation"); };
+  const host: ContactFormWidgetHost = { newOccurrenceId: () => "plain", presentation: {
+    formClass: "h-form", errorClass: "h-error", widgetClass: "h-widget", contactFormClass: "h-contact", successExtraClass: "h-success", errorExtraClass: "h-failure", submitLabel: "Send", successMessageFallback: "Thanks", baselineStyle: "BASE", rangeReadoutScript: "RANGE",
+    fieldClasses: { fieldClass: "field", fieldHelpClass: "help", errorClass: "error", fieldCheckboxClass: "checkbox" }, hooks: { field: "data-field", form: "data-form", success: "data-success", error: "data-error" },
+  }, forms: { renderHtmlForm, stampFormFieldMaxLengths: ({ html }) => html, fieldMaxChars: () => undefined, renderFormCollection: unexpected, renderFormSuccessSlot: unexpected, renderFormErrorSlot: unexpected, renderHtmlFormBody: unexpected, renderFormSchemaHash: unexpected } };
+  const fields = [null, [], false, { type: "text" }];
+  expect(renderWidgetContactForm({ props: { slug: "inquiry", mode: "html", fields }, host })).toBe("BASE<form>Body</form>");
+  expect(renderHtmlForm.mock.calls).toEqual([[{ slug: "inquiry", action: "/forms/inquiry/submit", hooks: host.presentation.hooks, fields }, { idPrefix: "widget-contact-plain", successMessage: "Thanks", className: "h-form", ...host.presentation.fieldClasses }]]);
+});
+
+it.each([
+  { slug: "", href: "#" }, { slug: "a".repeat(120), href: "/" + "a".repeat(120) },
+  { slug: "a".repeat(121), href: "#" }, { slug: "valid!", href: "#" },
+])("validates entry-summary slug independently at the maximum length: $slug", ({ slug, href }) => {
+  expect(renderWidgetEntrySummary({ props: { slug, title: "Read <this>" }, host: { classes: ENTRIES_CLASSES } })).toBe(`<li class="h-entry"><a href="${href}">Read &lt;this&gt;</a></li>`);
+});
+
+it("sets multipart encoding only for a file-bearing built-in form and escapes its success copy", () => {
+  const unexpected = () => { throw new Error("unexpected form mode"); };
+  const host: ContactFormWidgetHost = { newOccurrenceId: () => "files", presentation: {
+    formClass: "h-form", errorClass: "h-error", widgetClass: "h-widget", contactFormClass: "h-contact", successExtraClass: "h-success", errorExtraClass: "h-failure", submitLabel: "Send", successMessageFallback: "Thanks", baselineStyle: "BASE", rangeReadoutScript: "RANGE",
+    fieldClasses: { fieldClass: "field", fieldHelpClass: "help", errorClass: "error", fieldCheckboxClass: "checkbox" }, hooks: { field: "data-field", form: "data-form", success: "data-success", error: "data-error" },
+  }, forms: { renderHtmlForm: unexpected, stampFormFieldMaxLengths: ({ html }) => html, fieldMaxChars: () => undefined,
+    renderFormSuccessSlot: ({ message }) => `<p>${message}</p>`, renderFormErrorSlot: () => "ERROR", renderHtmlFormBody: () => "FIELDS", renderFormSchemaHash: () => "HASH", renderFormCollection: unexpected } };
+  const props = { slug: "upload", successMessage: "Saved <file>", fields: [null, { type: "file" }] };
+  const html = renderWidgetContactForm({ props, host });
+  expect(html).toContain('BASE<p>Saved &lt;file&gt;</p><form class="h-widget h-form h-contact"');
+  expect(html).toContain('method="post" enctype="multipart/form-data" action="/forms/upload/submit"');
+  expect(html).toContain('ERRORFIELDSHASH<div hidden');
+  expect(html).not.toContain("RANGE");
+  const withoutFiles = renderWidgetContactForm({ props: { ...props, fields: [{ type: "text" }] }, host });
+  expect(withoutFiles).toContain('method="post" action="/forms/upload/submit"');
+  expect(withoutFiles).not.toContain("enctype");
+});
+
+it("refuses missing media identity and incomplete post content with the public placeholder", () => {
+  const base = mediaHost();
+  const renderImageTag = vi.fn<WidgetMediaHost["media"]["renderImageTag"]>(() => "unexpected");
+  expect(renderWidgetMediaImage({ props: { transformName: "public", version: 1 }, host: { ...base, media: { ...base.media, renderImageTag } } })).toBe('<div class="widget widget-placeholder" aria-hidden="true"></div>');
+  expect(renderImageTag).not.toHaveBeenCalled();
+  const docRendering: WidgetDocRendering = { renderDocNode: () => { throw new Error("unexpected body"); }, renderNodes: () => { throw new Error("unexpected title"); } };
+  const host: WidgetPostContentHost = { classes: POST_CLASSES, postDisplayDateIso: () => { throw new Error("unexpected date"); }, formatDateLabel: () => "" };
+  expect(renderWidgetPostContent({ props: { title: 7, bodyJson: {} }, docRendering, host })).toBe('<div class="widget widget-placeholder" aria-hidden="true"></div>');
+  expect(renderWidgetPostContent({ props: { title: "Missing body" }, docRendering, host })).toBe('<div class="widget widget-placeholder" aria-hidden="true"></div>');
+});

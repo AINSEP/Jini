@@ -79,7 +79,7 @@ async function setup(options: { failOn?: { id: string; error: Error }; backstop?
     applyPublishContentReport({
       input, host, report: overrides.report ?? reportOf(["n1", "n2"]), principalId: "op", actor: { id: "op", kind: "user" }, bundleId: overrides.bundleId ?? bundleId, restorePointId: "rp",
     });
-  return { run, applied, builtWith, runRepo, store, baselineRepo, snapshots };
+  return { run, applied, builtWith, runRepo, store, baselineRepo, snapshots, input, host, bundleId };
 }
 
 describe("applyPublishContentReport", () => {
@@ -322,4 +322,144 @@ it("refuses a raw file send without a transaction and records the failed attempt
     { result: "pending", details: {}, inverses: [] },
     { result: "failure", details: { error: message, rollbackErrors: [] }, inverses: [] },
   ]);
+});
+
+it("retains the landed change set and recovery phase when saving its baseline fails", async () => {
+  const s = await setup();
+  const error = new Error("baseline store unavailable");
+  const save = vi.spyOn(s.baselineRepo, "upsert").mockRejectedValueOnce(error);
+  try { await expect(s.run()).rejects.toBe(error); }
+  finally { save.mockRestore(); }
+  expect([...s.store]).toEqual([["n1", { version: 1, hash: "hash-n1" }]]);
+  const record = s.snapshots.at(-1)!;
+  expect(record.phase).toBe("failed");
+  expect(JSON.parse(record.changeSetIdsJson!)).toEqual(["cs-n1"]);
+  expect(JSON.parse(record.itemsJson!)).toMatchObject([
+    { entityId: "n1", phase: "content_applied", changeSetId: "cs-n1", errorSummary: "baseline store unavailable" },
+    { entityId: "n2", phase: "pending", changeSetId: null },
+  ]);
+});
+
+it("does not start writing when audit storage is installed but not ready", async () => {
+  const save = vi.fn(async () => {});
+  const s = await setup({ backstop: true, ports: { coveredRoots: [], coveredTables: [], audit: { ready: async () => false, save, get: async () => null, gaps: async () => [] } } });
+  await expect(s.run()).rejects.toThrowError(new Error("Send by hand needs its audit storage installed before it can send anything."));
+  expect(s.store.size).toBe(0);
+  expect(s.snapshots).toEqual([]);
+  expect(save).not.toHaveBeenCalled();
+});
+
+it("keeps committed content when the final success audit fails and records the failed bookkeeping", async () => {
+  const audits: BackstopAuditRecord[] = [];
+  const error = new Error("success audit write failed");
+  const s = await setup({ backstop: true, ports: { coveredRoots: [], coveredTables: [], audit: {
+    ready: async () => true, get: async () => null, gaps: async () => [], save: async ({ record }) => {
+      if (record.result === "success") throw error;
+      audits.push(record);
+    },
+  } } });
+  await expect(s.run()).rejects.toBe(error);
+  expect([...s.store]).toEqual([["n1", { version: 1, hash: "hash-n1" }], ["n2", { version: 1, hash: "hash-n2" }]]);
+  const record = s.snapshots.at(-1)!;
+  expect(record.phase).toBe("failed");
+  expect(JSON.parse(record.changeSetIdsJson!)).toEqual(["cs-n1", "cs-n2"]);
+  expect(audits.map(record => record.result)).toEqual(["pending", "failure"]);
+  expect(audits.at(-1)?.details).toEqual({ error: "success audit write failed", rollbackErrors: [] });
+});
+
+it("reports non-Error verification failures without failing the applied run", async () => {
+  const s = await setup({ handler: { verifyApplied: async () => { throw "verification offline"; } } });
+  const result = await s.run();
+  expect(result.verificationProblems).toEqual(["Note could not be checked after publishing: verification offline"]);
+  expect(s.store.size).toBe(2);
+  expect((await s.runRepo.findById({ workspaceId: "ws", id: result.runId }))?.phase).toBe("applied");
+});
+
+it("uses per-call authority and backstop ports when constructing handlers", async () => {
+  const s = await setup();
+  const authorize = vi.fn(async () => ({ allowed: true }));
+  const backstop: BackstopPorts = { coveredRoots: ["theme"], coveredTables: [] };
+  const result = await applyPublishContentReport({ input: s.input, host: s.host, report: reportOf(["n1"]), principalId: "op", actor: { id: "op", kind: "user" }, bundleId: s.bundleId, restorePointId: "rp", authorize, backstop });
+  expect(s.builtWith).toEqual([{ ...s.input.publishContentDeps, mutationActor: { id: "op", kind: "user" }, authorize, backstop }]);
+  expect(result.changeSetIds).toEqual(["cs-n1"]);
+  expect(s.store.get("n1")).toEqual({ version: 1, hash: "hash-n1" });
+});
+
+it("audits raw-row inverses using the captured row and null for a newly created row", async () => {
+  const existing: PackedEntity = { ...entity("existing"), entityType: "raw-row" };
+  const added: PackedEntity = { ...entity("added"), entityType: "raw-row" };
+  const before = { table: "notes", columns: [], pk: { key: "existing" }, values: { body: "Before" } };
+  const audits: BackstopAuditRecord[] = [];
+  const inverses: BackstopInverse[] = [];
+  const rows: RawRowPort = { read: async () => before, columns: async () => [], upsert: async () => {}, removeCreated: async () => {}, transaction: async ({ work }) => work() };
+  const live = new Map([["existing", "Before"]]);
+  const s = await setup({ backstop: true, entities: [existing, added], ports: { coveredRoots: [], coveredTables: ["notes"], rows, inverses,
+    audit: { ready: async () => true, save: async ({ record }) => { audits.push(record); }, get: async () => null, gaps: async () => [] },
+  }, handler: { entityType: "raw-row", inspect: async () => null, apply: async ({ entity: packed }) => {
+    inverses.push({ entity: packed, kind: "raw-row", before: packed.id === "existing" ? before : null, afterHash: packed.contentHash });
+    live.set(packed.id, packed.id);
+    return { changeSetId: "change-" + packed.id };
+  } } });
+  await s.run({ report: { ...reportOf([]), applyOrder: ["raw-row"], rows: [existing, added].map(packed => ({ ...row(packed.id), entityType: "raw-row" })) } });
+  const expectedHash = createHash("sha256").update('{"entityType":"raw-row","state":{"columns":[],"pk":{"key":"existing"},"table":"notes","values":{"body":"Before"}}}').digest("hex");
+  expect(audits.at(-1)?.items).toEqual([
+    { entityType: "raw-row", id: "existing", beforeHash: expectedHash, afterHash: "hash-existing" },
+    { entityType: "raw-row", id: "added", beforeHash: null, afterHash: "hash-added" },
+  ]);
+  expect([...live]).toEqual([["existing", "existing"], ["added", "added"]]);
+  expect(s.snapshots.at(-1)?.phase).toBe("applied");
+});
+
+it("records a raw transaction's non-Error failure and non-Error compensation refusal safely", async () => {
+  const raw: PackedEntity = { ...entity("theme.css"), entityType: "raw-file" };
+  const audits: BackstopAuditRecord[] = [];
+  const rows: RawRowPort = { read: async () => null, columns: async () => [], upsert: async () => {}, removeCreated: async () => {}, transaction: async () => { throw "private driver detail"; } };
+  const s = await setup({ backstop: true, entities: [raw], ports: { rows, coveredRoots: [], coveredTables: [],
+    fileRollbacks: [async () => { throw "private rollback detail"; }],
+    audit: { ready: async () => true, save: async ({ record }) => { audits.push(record); }, get: async () => null, gaps: async () => [] },
+  }, handler: { entityType: "raw-file" } });
+  await expect(s.run({ report: { ...reportOf([]), applyOrder: ["raw-file"], rows: [{ ...row(raw.id), entityType: "raw-file" }] } })).rejects.toBe("private driver detail");
+  expect(s.applied).toEqual([]);
+  const final = s.snapshots.at(-1)!;
+  expect(JSON.parse(final.reportJson!).rows).toEqual([{ ...row(raw.id), entityType: "raw-file", outcome: "blocked", writes: false, reason: "This send was rolled back. A file could not be rolled back." }]);
+  expect(audits.at(-1)?.details).toEqual({ error: "This send was rolled back.", rollbackErrors: ["A file could not be rolled back."] });
+});
+
+it.each(["created", "removed"] as const)("downgrades a destination row that was %s after planning without writing it", async race => {
+  const verifyApplied = vi.fn<NonNullable<PublishContentHandler["verifyApplied"]>>(async () => []);
+  const s = await setup({ handler: { verifyApplied } });
+  if (race === "created") s.store.set("n1", { version: 4, hash: "destination-created" });
+  const planned = { ...row("n1"), outcome: race === "created" ? "created" as const : "applied" as const };
+  const result = await s.run({ report: { ...reportOf([]), rows: [planned] } });
+  expect(result.report?.rows).toEqual([{ ...planned, outcome: "conflict", writes: false,
+    reason: `note 'n1' was ${race === "created" ? "created on" : "removed from"} the destination between plan and apply` }]);
+  expect(s.applied).toEqual([]);
+  expect([...s.store]).toEqual(race === "created" ? [["n1", { version: 4, hash: "destination-created" }]] : []);
+  expect(result.changeSetIds).toEqual([]);
+  expect(verifyApplied).not.toHaveBeenCalled();
+});
+
+it("records a safe summary for a non-Error ordinary apply failure", async () => {
+  const s = await setup({ handler: { apply: async () => { throw "private driver detail"; } } });
+  await expect(s.run()).rejects.toBe("private driver detail");
+  expect(s.store.size).toBe(0);
+  const snapshot = s.snapshots.at(-1)!;
+  expect(snapshot.phase).toBe("failed");
+  expect(JSON.parse(snapshot.itemsJson!)).toMatchObject([
+    { entityId: "n1", phase: "failed", errorSummary: "unknown apply failure", changeSetId: null },
+    { entityId: "n2", phase: "pending", errorSummary: null, changeSetId: null },
+  ]);
+});
+
+it("finishes a retirement without a reference-repair hook and verifies only its own type", async () => {
+  const retires = { entityType: "note", entityId: "old", entityLabel: "Old", hash: "hash-old" };
+  const verifyApplied = vi.fn<NonNullable<PublishContentHandler["verifyApplied"]>>(async () => []);
+  const s = await setup({ handler: { planRetire: async () => retires, retire: async () => ({ changeSetId: "retired-old", undo: async () => {} }), verifyApplied } });
+  const result = await s.run({ report: { ...reportOf([]), rows: [
+    { ...row("n1"), outcome: "forced", retires },
+    { ...row("foreign"), entityType: "other", outcome: "blocked", writes: false },
+  ] } });
+  expect(result).toMatchObject({ changeSetIds: ["cs-n1"], retiredChangeSetIds: ["retired-old"], repointChangeSetIds: [], menuLinksUpdated: 0, menuLinksNotUpdated: [], verificationProblems: [] });
+  expect(verifyApplied.mock.calls).toEqual([[{ entities: [entity("n1")] }]]);
+  expect([...s.store]).toEqual([["n1", { version: 1, hash: "hash-n1" }]]);
 });
