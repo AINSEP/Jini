@@ -29,6 +29,8 @@ export const familyRequired = ({ copy }: { copy: PluginHostCopy }): string => `'
  * Retention is not permission: the connection's per-call gate now also checks the provisioning
  * plugin's activation, and reload withdraws its frozen registrations from discovery. The note must
  * distinguish saved credentials from callable tools so the model cannot keep using an OFF plugin.
+ * Explicit setup guidance stays readable through load_agent_plugin under the person's access
+ * settings; disabling execution must not conceal how to connect or imply that reading grants access.
  * @complexity O(1).
  */
 export function restartNote({ request, copy }: { request: SetEnabledRequest; copy: PluginHostCopy }, _optional = {}): string {
@@ -37,8 +39,10 @@ export function restartNote({ request, copy }: { request: SetEnabledRequest; cop
       ? `Enabled and saved. Read its guidance now with load_agent_plugin({pluginId:"${request.pluginId}"}) and use ` +
           `agent_plugin_connect for account sign-in when needed. Tool discovery refreshes without restarting; ` +
           `search for agent_plugin_${request.pluginId} to read its guidance. Do not ask the person to restart ${copy.productName}.`
-      : 'Disabled and saved. Its guidance and provisioned external MCP tools stop immediately. ' +
-          'The connection rows and saved sign-in are retained. Ask to turn the plugin on through plugins_set_enabled before using it again.';
+      : 'Disabled and saved. Its executable tools and provisioned external MCP tools stop immediately. ' +
+          `Its setup guidance remains readable with load_agent_plugin({pluginId:"${request.pluginId}"}), subject to the person's access settings. ` +
+          'Reading guidance does not enable the plugin or grant tool access. The connection rows and saved sign-in are retained. ' +
+          'Ask to turn the plugin on through plugins_set_enabled before running its tools again.';
   }
   return request.enabled
     ? "Enabled and saved. The plugin's hooks are live now, but any tool it contributes is registered only when the agent " +
