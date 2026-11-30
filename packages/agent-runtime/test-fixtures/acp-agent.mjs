@@ -1,0 +1,70 @@
+import { createInterface } from 'node:readline';
+
+// Test-only executable peer, independent of the client's routing helpers. Stderr is
+// the receipt log so tests can inspect frames after both pipes have closed.
+const scenario = process.argv[2];
+let promptId;
+let modelReady = false;
+const write = (frame) => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', ...frame })}\n`);
+const reply = (frame) => write({ id: frame.id, result: {} });
+
+function initialize({ frame }) {
+  const capabilities = {
+    loadSession: scenario !== 'unsupported' && scenario !== 'resume-only',
+    ...(scenario.startsWith('resume') ? { sessionCapabilities: { resume: {} } } : {}),
+  };
+  write({ id: frame.id, result: { protocolVersion: 1, agentCapabilities: capabilities } });
+}
+
+function session({ frame }) {
+  const model = scenario === 'id-free-error' ? {
+    configOptions: [{ id: 'model', category: 'model', type: 'select', currentValue: 'old', options: [] }],
+  } : {};
+  write({ id: frame.id, result: { ...model, ...(frame.method === 'session/new' ? { sessionId: 'session-1' } : {}) } });
+}
+
+function prompt({ frame }) {
+  promptId = frame.id;
+  if (scenario === 'id-free-error' && !modelReady) {
+    write({ id: frame.id, error: { code: -32001, message: 'Prompt arrived before model acknowledgement' } });
+    return;
+  }
+  if (scenario === 'cancel') {
+    write({ id: 'permission-1', method: 'session/request_permission', params: {
+      sessionId: 'session-1', toolCall: { toolCallId: 'tool-1', title: 'Read file' },
+      options: [{ optionId: 'once', kind: 'allow_once' }],
+    } });
+    return;
+  }
+  if (scenario === 'unknown') {
+    write({ id: 'agent-request', method: 'fs/read_text_file', params: { path: '/fixture' } });
+    return;
+  }
+  if (scenario.startsWith('usage')) {
+    const cost = scenario === 'usage-no-cost' ? {} : { cost: {
+      amount: 0.045, currency: scenario === 'usage-credits' ? 'credits' : 'USD',
+    } };
+    write({ method: 'session/update', params: { sessionId: 'session-1', update: {
+      sessionUpdate: 'usage_update', used: 53000, size: 200000, ...cost,
+    } } });
+  }
+  write({ id: frame.id, result: { stopReason: 'end_turn', usage: { inputTokens: 7, outputTokens: 2 } } });
+}
+
+function receive({ frame }) {
+  process.stderr.write(`${JSON.stringify(frame)}\n`);
+  if (frame.method === 'initialize') return initialize({ frame });
+  if (['session/new', 'session/load', 'session/resume'].includes(frame.method)) return session({ frame });
+  if (frame.method === 'session/set_config_option') {
+    // The barrier prevents a premature prompt from hiding behind a later ack
+    // delivered in the same stdout chunk as this uncorrelated error.
+    write({ error: { code: -32603, message: 'Uncorrelated protocol error' }, result: {} });
+    write({ id: 'barrier', method: 'fixture/barrier' });
+    return;
+  }
+  if (frame.id === 'barrier') { modelReady = true; reply({ id: 3 }); return; }
+  if (frame.method === 'session/prompt') return prompt({ frame });
+  if (frame.id === 'agent-request') write({ id: promptId, result: { stopReason: 'end_turn' } });
+}
+
+createInterface({ input: process.stdin }).on('line', (line) => receive({ frame: JSON.parse(line) }));

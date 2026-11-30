@@ -96,30 +96,39 @@ function failWithRpcError({
   });
 }
 
-/** Handles the `initialize` ack: sends `session/load` (resume) or `session/new` (fresh). */
+/** Prefer no-replay resume when advertised; older peers still use load. */
+function sessionRestoreMethod({ result }: { result: UnknownRecord }): 'session/resume' | 'session/load' | null {
+  const capabilities = asObject({ value: result.agentCapabilities });
+  const sessions = asObject({ value: capabilities?.sessionCapabilities });
+  if (asObject({ value: sessions?.resume })) return 'session/resume';
+  return capabilities?.loadSession === true ? 'session/load' : null;
+}
+
+/** Handles the `initialize` ack: restores an advertised session or creates a fresh one. */
 export function handleInitializeAck({ state, effects, result }: { state: AcpSessionState; effects: AcpSessionEffects; result: UnknownRecord }, _optional: Record<string, never> = {}): void {
   const message = unsupportedAcpProtocolVersionMessage({ protocolVersion: result.protocolVersion });
   if (message) {
     effects.fail(message);
     return;
   }
-  if (effects.resumeSessionId && asObject({ value: result.agentCapabilities })?.loadSession !== true) {
+  const restoreMethod = sessionRestoreMethod({ result });
+  if (effects.resumeSessionId && !restoreMethod) {
     effects.fail('This agent cannot reopen a saved conversation (it does not offer session/load); a new conversation is needed.', { details: { reason: 'load_session_unsupported' } });
     return;
   }
   state.expectedId = state.nextId;
-  if (effects.resumeSessionId) {
+  if (effects.resumeSessionId && restoreMethod) {
     // Resume the prior upstream session instead of creating a fresh one.
     effects.writeRpc(
       state.nextId,
-      'session/load',
+      restoreMethod,
       {
         ...buildAcpSessionNewParams({ cwd: effects.effectiveCwd }, effects.mcpServers
           ? { mcpServers: effects.mcpServers, envFormat: effects.envFormat }
           : { envFormat: effects.envFormat }),
         sessionId: effects.resumeSessionId,
       },
-      'session/load',
+      restoreMethod,
     );
   } else {
     effects.writeRpc(
