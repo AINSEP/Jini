@@ -48,6 +48,15 @@ function guardFixture(root: string): string {
 }
 
 for (const entry of ['canonical', 'symlink'] as const) {
+  test(`assertion review refuses missing arguments through a ${entry} entry`, () => {
+    const { alias } = fixture();
+    const script = path.join(entry === 'symlink' ? alias : realpathSync(workspace), 'scripts/review-test-assertions.ts');
+    const refused = run(script);
+    expect(refused.status, refused.stderr).toBe(1);
+    expect(refused.stderr).toContain('Usage: review-test-assertions.ts BASE HEAD -- PATH...');
+    expect(refused.stdout).toBe('');
+  });
+
   test(`patch canary applies a real patch and refuses missing arguments through a ${entry} entry`, () => {
     const { root, alias } = fixture();
     const script = path.join(entry === 'symlink' ? alias : realpathSync(workspace), 'scripts/patch-canary.ts');
@@ -84,7 +93,7 @@ for (const entry of ['canonical', 'symlink'] as const) {
   }, 65_000);
 }
 
-test.each(['patch-canary.ts', 'check-guard-drift.ts'])('%s remains importable from stdin without running the command', script => {
+test.each(['patch-canary.ts', 'check-guard-drift.ts', 'review-test-assertions.ts'])('%s remains importable from stdin without running the command', script => {
   const imported = spawnSync(process.execPath, ['--import', 'tsx', '--input-type=module', '-'], {
     cwd: workspace, encoding: 'utf8', timeout: 60_000,
     input: `import ${JSON.stringify(pathToFileURL(path.join(workspace, 'scripts', script)).href)}; console.log('imported');`,
