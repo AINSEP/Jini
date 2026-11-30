@@ -279,3 +279,17 @@ it("resets a quota draft to server truth without sending a write", async () => {
   expect(result.current.dirty).toBe(false);
   expect(configure.mock.calls).toEqual([]);
 });
+
+it("rejects an invalid limits draft without writing, then preserves a valid draft after save refusal", async () => {
+  const configure = vi.fn(async () => false);
+  const { result } = renderHook(() => useVisitorToolLimitsDraft({ tool: tool("list_posts"), configure }));
+  act(() => result.current.edit({ key: "perIpPerHour", value: "0" }));
+  await act(() => result.current.save());
+  expect(result.current.invalid).toBe(true);
+  expect(configure.mock.calls).toEqual([]);
+  act(() => result.current.edit({ key: "perIpPerHour", value: "51" }));
+  await act(() => result.current.save());
+  expect(configure.mock.calls).toEqual([[{ toolId: "list_posts", limits: { perIpPerHour: 51 } }]]);
+  expect(result.current.draft).toEqual({ perIpPerHour: "51", perSitePerDay: "1000" });
+  expect(result.current.dirty).toBe(true);
+});

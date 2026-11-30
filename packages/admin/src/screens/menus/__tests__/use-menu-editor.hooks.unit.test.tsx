@@ -5,6 +5,7 @@ import { useCachedLoader, useDirtyGuard, useFetchQuery } from "../../../react/ki
 import { createFakeMenusPort } from "../hooks/menus-dependencies.hooks.js";
 import { useMenuEditor } from "../hooks/use-menu-editor.hooks.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
+import { useDirtyGuard as useRealDirtyGuard } from "@jini-ai/ui/panel-kit";
 import { MENU, stubKit } from "./menus-fixtures.js";
 
 /**
@@ -315,4 +316,19 @@ it("does not save or copy while an existing menu has not been loaded yet", async
   expect(result.current.saving).toBe(false);
   await act(async () => finish({ menu: MENU }));
   expect(result.current.menu).toEqual(MENU);
+});
+
+it("BUG: uses the editor translator for the unsaved-changes confirmation", async () => {
+  const port = createFakeMenusPort({ menus: [MENU] });
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  try {
+    const dependencies = { port, navigate: vi.fn(), t: (key: string) => `localized:${key}`, kit: stubKit({ useDirtyGuard: useRealDirtyGuard }) };
+    const { result } = renderHook(() => useMenuEditor({ menuId: "m1", dependencies }));
+    await waitFor(() => expect(result.current.menu?.id).toBe("m1"));
+    act(() => result.current.setTitle({ next: "Unsaved title" }));
+    expect(result.current.confirmLeave()).toBe(false);
+    expect(confirm.mock.calls).toEqual([["localized:You have unsaved changes. Leave without saving?"]]);
+  } finally {
+    confirm.mockRestore();
+  }
 });

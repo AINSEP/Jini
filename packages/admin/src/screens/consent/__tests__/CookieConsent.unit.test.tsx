@@ -241,3 +241,16 @@ it('announces a failed autosave and leaves the edited draft visible without enab
   expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
   expect(saveDraft.mock.calls).toEqual([[{ config: { ...CONSENT_CONFIG, enabled: false, title: 'Keep this title' }, expectedDraftId: null }]]);
 });
+
+it("keeps editor fields usable when a host controller supplies settings without editor limits", async () => {
+  const { ui, seen } = recordingUi();
+  const hostHooks = { ...hooks, useConsentPage: (required: Parameters<typeof useConsentPage>[0], optional?: Parameters<typeof useConsentPage>[1]) => ({ ...useConsentPage(required, optional), editor: null }) };
+  renderWithAdminKit(<CookieConsent hooks={hostHooks} agentHandle={agentHandle} tabId="banner"
+    port={fakeConsentPort({ preview: async () => ({ html: "<p>Preview ready</p>", blockingProblems: [], warnings: [{ code: "css", message: "Skip this warning without banner modes." }], revisionId: null }) })}
+    useTranslate={english} errors={consentErrors} ui={ui} delays={{ previewMs: 0 }} />);
+  await screen.findByText("<p>Preview ready</p>");
+  expect(seen.BannerFields).toMatchObject({ value: { enabled: false }, disabled: false });
+  expect((seen.BannerFields as ConsentScreenFieldsProps).limits).toBeUndefined();
+  expect(screen.queryByText("Skip this warning without banner modes.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Reset to default" })).not.toBeInTheDocument();
+});

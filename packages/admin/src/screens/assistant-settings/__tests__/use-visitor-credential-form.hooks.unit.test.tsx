@@ -171,3 +171,30 @@ it("keeps a successful connection result when refreshing model discovery fails",
   expect(result.current.connectionTest).toEqual({ status: "error", message: "connection refused" });
   expect(listModels.mock.calls).toEqual([[custom]]);
 });
+
+it("ignores hydration errors after unmount", async () => {
+  let reject!: (error: unknown) => void;
+  const pending = new Promise<{ data: SiteAssistantCredential }>((_done, fail) => { reject = fail; });
+  const describeApiError = vi.fn(({ fallback }: { e: unknown; fallback: string }) => fallback);
+  const { port } = fakePort();
+  const d = deps({ ...port, getAssistantSiteCredential: () => pending });
+  const hook = renderHook(() => useVisitorCredentialForm({ ...d, rules: { ...d.rules, describeApiError } }));
+  expect(hook.result.current.loadState).toEqual({ status: "loading" });
+  hook.unmount();
+  await act(async () => { reject(new Error("late failure")); await pending.catch(() => undefined); });
+  expect(describeApiError.mock.calls).toEqual([]);
+});
+
+it("blocks both explicit probes when the stored key belongs to another endpoint", async () => {
+  const { port } = fakePort(credential({ isSet: true }));
+  const d = deps(port);
+  const listModels = vi.fn<NonNullable<ExecutionPort["listModels"]>>(async () => ["should-not-be-requested"]);
+  const testConnection = vi.fn<NonNullable<ExecutionPort["testConnection"]>>(async () => ({ ok: true }));
+  const { result } = await mount({ ...d, createExecutionPort: () => ({ listModels, testConnection }), rules: { ...d.rules, storedKeyIsForOtherEndpoint: () => true, storedKeyBlocksProbe: () => true } });
+  await act(() => result.current.runKeyTest());
+  await act(() => result.current.runTestConnection());
+  expect(listModels.mock.calls).toEqual([]);
+  expect(testConnection.mock.calls).toEqual([]);
+  expect(result.current.discovery).toEqual({ status: "idle" });
+  expect(result.current.connectionTest).toEqual({ status: "idle" });
+});

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { AdminKitProvider } from "../../../react/kit.js";
 import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { EmailActivityTab } from "../EmailActivityTab.js";
@@ -82,4 +83,24 @@ it("uses the locale's own singular sentence when exactly one message was cleared
   cleanup();
   mount(2, { kind: "cleared", deleted: 2 }, "fr");
   expect((await screen.findByRole("status")).textContent).toBe("2 messages de test capturés effacés.");
+});
+
+it("forwards the reviewed capture-clear confirmation only when Clear is clicked", async () => {
+  const user = userEvent.setup();
+  const { confirm } = mount(3, { kind: "confirm", plan: { count: 3, newestAt: null }, revision: "reviewed-3", error: "Clear was refused. Try again.", pending: false });
+  const dialog = screen.getByRole("dialog", { name: "Clear all captured test messages?" });
+  expect(dialog.querySelector('[role="alert"]')?.textContent).toBe("Clear was refused. Try again.");
+  expect(confirm.mock.calls).toEqual([]);
+  await user.click(within(dialog).getByRole("button", { name: "Clear", exact: true }));
+  expect(confirm.mock.calls).toEqual([[]]);
+  expect(screen.getByText("owner@example.com")).toBeInTheDocument();
+});
+
+it("displays a failed clear as an alert and disables the initial button while checking", () => {
+  mount(3, { kind: "error", message: "Only the site owner can clear test emails." });
+  expect(screen.getByRole("alert").textContent).toBe("Only the site owner can clear test emails.");
+  cleanup();
+  mount(3, { kind: "checking" });
+  expect(screen.getByRole("button", { name: "Checking…" })).toBeDisabled();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

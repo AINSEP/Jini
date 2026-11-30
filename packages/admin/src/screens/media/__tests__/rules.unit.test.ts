@@ -210,3 +210,13 @@ it("resolves editors by ID, lightboxes by index and closes either when the row i
   expect(resolveLightboxItem({ items: media, activeIndex: 2 })).toBeNull();
   expect(resolveLightboxItem({ items: media, activeIndex: null })).toBeNull();
 });
+
+it("moves an older asset behind newer assets even when it starts in the middle of the input", () => {
+  const media = [
+    asset("newest", { createdAt: "2026-11-03T00:00:00Z" }),
+    asset("oldest", { createdAt: "2026-11-01T00:00:00Z" }),
+    asset("middle", { createdAt: "2026-11-02T00:00:00Z" }),
+  ];
+  expect(sortMediaByOrder({ media, orderBy: "created" }).map(({ id }) => id)).toEqual(["newest", "middle", "oldest"]);
+  expect(media.map(({ id }) => id)).toEqual(["newest", "oldest", "middle"]);
+});

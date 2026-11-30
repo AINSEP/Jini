@@ -203,3 +203,42 @@ it("allows rotating only the username on a stored key without sending a blank to
   expect(saveProviderKey.mock.calls).toEqual([[{ providerId: "relay", input: { username: "service-account" } }]]);
   expect(result.current.notice).toEqual({ providerId: "relay", tone: "ok", text: "Key saved." });
 });
+
+it("can add a provider before the choices list arrives without inventing a choices list", async () => {
+  let release!: (value: { agentPlugins: AdminAgentPluginRow[] }) => void;
+  const pending = new Promise<{ agentPlugins: AdminAgentPluginRow[] }>(resolve => { release = resolve; });
+  const pluginApi: EmailProviderPluginApi = {
+    listAgentPlugins: vi.fn(() => pending),
+    setAgentPluginEnabled: vi.fn(async () => ({ warnings: [] })),
+  };
+  const refresh = vi.fn(async () => ({ ...report, providers: [fixtureProvider] }));
+  const { result } = renderHook(() => useProviderChoices({ pluginApi, refresh, ApiError: FakeApiError }));
+  expect(result.current.choices).toBeNull();
+  await act(async () => { expect(await result.current.addProvider({ pluginId: "mail-plugin" })).toBe("relay"); });
+  expect(result.current.choices).toBeNull();
+  expect(result.current.addWarning).toBeNull();
+  expect(result.current.adding).toBeNull();
+  expect(pluginApi.setAgentPluginEnabled).toHaveBeenCalledExactlyOnceWith({ pluginId: "mail-plugin", enabled: true });
+  expect(refresh.mock.calls).toEqual([[]]);
+  await act(async () => { release({ agentPlugins: [] }); });
+  expect(result.current.choices).toEqual([]);
+});
+
+it("normalizes an opaque provider-enable rejection and unlocks the flow for a retry", async () => {
+  const pluginApi: EmailProviderPluginApi = {
+    listAgentPlugins: async () => ({ agentPlugins: [mail()] }),
+    setAgentPluginEnabled: vi.fn<EmailProviderPluginApi["setAgentPluginEnabled"]>()
+      .mockRejectedValueOnce("opaque refusal").mockResolvedValueOnce({}),
+  };
+  const refresh = vi.fn(async () => ({ ...report, providers: [fixtureProvider] }));
+  const { result } = renderHook(() => useProviderChoices({ pluginApi, refresh, ApiError: FakeApiError }));
+  await waitFor(() => expect(result.current.choices?.map(row => row.pluginId)).toEqual(["mail-plugin"]));
+  await act(async () => { expect(await result.current.addProvider({ pluginId: "mail-plugin" })).toBeUndefined(); });
+  expect(result.current.addError).toBe("Something went wrong. Try again.");
+  expect(result.current.adding).toBeNull();
+  expect(refresh.mock.calls).toEqual([]);
+  await act(async () => { expect(await result.current.retryAdd()).toBe("relay"); });
+  expect(result.current.addError).toBeNull();
+  expect(result.current.choices).toEqual([]);
+  expect(pluginApi.setAgentPluginEnabled).toHaveBeenCalledTimes(2);
+});

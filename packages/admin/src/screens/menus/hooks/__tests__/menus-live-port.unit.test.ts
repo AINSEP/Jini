@@ -82,3 +82,24 @@ describe("in-memory menus port", () => {
     await expect(port.getMenu({ id: "fake-1" })).resolves.toEqual({ menu: { ...menu, status: "trash" } });
   });
 });
+
+it("keeps authoring fields absent when creating a menu with default options", async () => {
+  const port = createFakeMenusPort();
+  await port.createMenu({ input: { title: "Footer", slug: "footer" }, options: {} });
+  const { menu } = await port.getMenu({ id: "footer" });
+  expect(menu).toEqual({
+    id: "fake-1", workspaceId: "fake-ws", title: "Footer", slug: "footer", status: "draft", items: [],
+    locations: [], updatedAt: "1970-01-01T00:00:00.000Z", version: 1,
+  });
+  await expect(port.listMenus()).resolves.toEqual({ menus: [menu] });
+});
+
+it("retains the stored slug when an update changes the title without supplying a slug", async () => {
+  const port = createFakeMenusPort();
+  await port.createMenu({ input: { title: "Footer", slug: "footer" }, options: {} });
+  await port.updateMenuTree({ target: { id: "fake-1", expectedVersion: 1, items: [] }, options: { title: "Revised footer" } });
+  await expect(port.getMenu({ id: "footer" })).resolves.toEqual({ menu: {
+    id: "fake-1", workspaceId: "fake-ws", title: "Revised footer", slug: "footer", status: "draft", items: [],
+    locations: [], updatedAt: "1970-01-01T00:00:00.000Z", version: 2,
+  } });
+});

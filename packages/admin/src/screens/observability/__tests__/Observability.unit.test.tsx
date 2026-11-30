@@ -160,3 +160,13 @@ it("passes readOnly and the page translator to a host-supplied Queries panel", (
   expect(screen.getByText("host:Can edit")).toBeVisible();
   expect(screen.queryByText("Live cache entries")).toBeNull();
 });
+
+it("lets the dialog choose its initial tab when the host has no active tab yet", async () => {
+  const { props } = setup();
+  const onTabChange = vi.fn();
+  render(<Observability {...props} useObservabilityTabHook={() => ({ activeTabId: undefined, subtitle: undefined, onTabChange })} />);
+  expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByRole("region", { name: "Observability Overview" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("tab", { name: "Recent errors" }));
+  expect(onTabChange.mock.calls).toEqual([[{ nextTabId: "recent-errors" }]]);
+});
