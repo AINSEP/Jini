@@ -98,6 +98,8 @@
     "NOTICE",
     "README.md",
     "catalog.json",
+    "dist/telemetry-reporter.js",
+    "dist/telemetry-reporter.d.ts",
     "dist/observability-opentelemetry",
     "dist/xai",
     "dist/model-proxy-anthropic",
