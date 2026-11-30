@@ -21,6 +21,30 @@ const OPERATION = 'site.export';
 const trace = { traceId: 'test-trace', spanId: 'test-span' };
 const tracker = createRecordingObservability().observability.trackOperation({ name: OPERATION });
 const fallback = { message: 'The site export could not be completed.', action: 'Try the export again.' };
+
+test.each(['fixed', 'sentence'] as const)('uses safe fallback words when an injected %s match omits its copy', mode => {
+  const built = build({ catalog: { ...catalog, match: () => ({ scope: 'members', code: 'CONFLICT', mode }) } });
+  const result = built.reporter.describe({ error: new Error('private upstream text'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback });
+  expect(result).toEqual({ kind: 'refusal', status: 409, error: { code: 'CONFLICT', message: 'The site export could not be completed.' } });
+  expect(built.entries).toEqual([]);
+  expect(built.reports).toEqual([]);
+});
+
+test('renders a parameterless injected sentence without inventing details', () => {
+  const built = build({ catalog: { ...catalog, match: () => ({ scope: 'members', code: 'MEMBERS_NOT_FOUND', mode: 'sentence',
+    sentence: { status: 404, retryable: false, message: 'That member does not exist.', action: 'Check the member list.', audience: 'anyone' } }) } });
+  expect(built.reporter.describe({ error: new Error('private'), step: STEP, operation: OPERATION, tracker, scope: 'members', fallback })).toEqual({
+    kind: 'refusal', status: 404, error: { code: 'MEMBERS_NOT_FOUND', retryable: false, message: 'That member does not exist.' },
+  });
+  expect(built.entries).toEqual([]);
+});
+
+test('ignores blank exact secrets while still admitting a safe diagnostic attribute', () => {
+  const built = build({ redaction: { exactSecrets: ['', undefined, null] } });
+  built.reporter.record({ error: new Error('disk'), step: STEP, operation: OPERATION }, { attributes: { 'tool.id': 'site.export' } });
+  expect(built.entries[0]?.meta?.attributes).toEqual({ 'tool.id': 'site.export' });
+  expect(built.reports[0]?.context.attributes).toEqual({ 'tool.id': 'site.export' });
+});
 const CANARIES = [
   'Private draft body: Acme merger closes Friday',
   'customer memo: violet-unlisted-passphrase',

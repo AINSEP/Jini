@@ -34,6 +34,11 @@ const IPC_SECRET: EnvVarSpec = { ...base, name: 'HOST_STARTUP_TOKEN', field: 'st
 const IMPORT_SECRET: EnvVarSpec = { ...base, name: 'HOST_OWNER_SIGNIN', field: 'ownerSignIn', type: 'string', secret: true, delivery: 'consume-at-import', phase: 'import', doc: doc('nothing to set.') };
 const schema: EnvSchema<HostConfig> = { specs: [...SPECS, IPC_SECRET, IMPORT_SECRET] as EnvSchema<HostConfig>['specs'], ownedPrefixes: ['HOST_'] };
 const parse = (env: Record<string, string | undefined>) => parseEnv({ schema, env });
+
+it('describes unrestricted text and an enum with no declared values', () => {
+  expect(describeExpected({ spec: { ...base, name: 'TEXT', field: 'text', type: 'string', doc: doc('set text') } })).toBe('text');
+  expect(describeExpected({ spec: { ...base, name: 'MODE', field: 'mode', type: 'enum', doc: doc('set mode') } })).toBe('one of: ');
+});
 const field = <K extends keyof HostConfig>(name: string, key: K, value: string | undefined) => parse({ [name]: value }).config[key];
 /** The shared hostile table of the design (§4.4), run against every type. */
 const HOSTILE = [undefined, '', '  ', 'abc', '0', '-1', 'true', 'TRUE', 'yes', 'off', 'x'.repeat(5000)] as const;

@@ -10,6 +10,28 @@ import type { ConsentConfig } from "@jini-ai/core/contracts/site/cookie-consent"
 
 const config: ConsentConfig = { enabled: true, regionMode: "opt-in", policyVersion: "p", privacyPolicyUrl: "/privacy", title: "", message: "", acceptLabel: "", rejectLabel: "", preferencesLabel: "" };
 
+it('document owner distinguishes absent, unmounted and mounted sites and reflects off-mode publication', async () => {
+  const owner = createSiteConsentDocumentOwner({ schedule: () => () => {}, exportUnavailableWarning: 'not published' });
+  const consent: import('@jini-ai/core/contracts/headless/site-cookie-consent').SiteCookieConsentDeps = { regionResolvers: async () => [] };
+  expect(owner.client({ consent: undefined })).toBeUndefined();
+  expect(owner.client({ consent })).toBeUndefined();
+  expect(await owner.documentPolicy({ consent: undefined })).toBeNull();
+  expect(await owner.documentDeclarations({ consent: undefined })).toEqual([]);
+  expect(await owner.documentDeclarations({ consent })).toEqual([]);
+  const client = { src: '/client.js', body: new Uint8Array([4]) };
+  const readPolicy = vi.fn(async () => ({ ...config, enabled: false }));
+  owner.siteDocumentState({ now: () => 0, consent, client: () => client, readPolicy,
+    readDeclarations: async () => ({ scripts: [] }), policyFailure: vi.fn(), declarationFailure: vi.fn(), exportAssets: async () => ['/client.js'] });
+  expect(consent.embedConsentOff?.()).toBe(false);
+  await consent.refresh?.();
+  expect(consent.embedConsentOff?.()).toBe(true);
+  expect(owner.client({ consent })).toEqual(client);
+  expect(await consent.exportWarning?.()).toBeUndefined();
+  readPolicy.mockResolvedValueOnce({ ...config, enabled: true });
+  await consent.refresh?.();
+  expect(consent.embedConsentOff?.()).toBe(false);
+});
+
 it("refuses a collector before rate or handler work and refuses a retired receipt at delivery", async () => {
   const rateAllowed = vi.fn(async () => true);
   const state = readConsent({ cookieHeader: "", policy: "p", regionMode: "opt-in" });
@@ -131,6 +153,106 @@ it('refreshes an expired document snapshot while continuing to serve its last go
 });
 
 const http = createSiteConsentHttp({ endpoint: '/consent', pluginBase: '/consent/p', regionCookieName: 'region', legacyCookieName: 'legacy' });
+
+it('reads analytics proof lazily and gates diagnostics without exposing cacheable responses', async () => {
+  const cookieHeader = vi.fn(() => undefined);
+  const state = readConsent({ cookieHeader: '', policy: 'p', regionMode: 'opt-in' });
+  expect(await http.readAnalyticsProof({ readState: async () => state, cookieHeader })).toBeUndefined();
+  expect(cookieHeader).not.toHaveBeenCalled();
+  const order: string[] = [];
+  const ports = { setCache: (value: string) => order.push(value), missing: () => order.push('missing'), send: () => order.push('sent') };
+  await http.diagnostics({ ...ports, enabled: async () => false });
+  await http.diagnostics({ ...ports, enabled: async () => true });
+  expect(order).toEqual(['private, no-store', 'missing', 'private, no-store', 'sent']);
+});
+
+it('derives analytics proof only from an identified full grant, including absent-cookie fallbacks', async () => {
+  const raw = { v: 1, p: 'p', c: { functional: false, analytics: true, marketing: false }, t: 1000, a: 'save', r: 'receipt-active-0009' };
+  const cookieHeader = vi.fn(() => `${CONSENT_COOKIE}=${encodeURIComponent(JSON.stringify(raw))}`);
+  const state = readConsent({ cookieHeader: `${CONSENT_COOKIE}=${encodeURIComponent(JSON.stringify(raw))}`, policy: 'p', regionMode: 'opt-in' }, { nowMs: 1000 });
+  expect(await http.readAnalyticsProof({ readState: async () => state, cookieHeader })).toEqual({ receiptId: 'receipt-active-0009', policyVersion: 'p' });
+  expect(cookieHeader.mock.calls).toEqual([[]]);
+  expect(analyticsProof({ state, cookieHeader: undefined })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: 'unrelated=1' })).toBeUndefined();
+});
+
+it('preserves receipt error correlation and contains context and loader diagnostic failures', async () => {
+  const failure = { report: vi.fn(() => ({ errorId: 'incident-9' })), diagnosticFailure: vi.fn(), write: vi.fn() };
+  const error = new Error('unavailable');
+  await http.receipts({ readPolicy: async () => { throw error; }, request: vi.fn(), store: { save: vi.fn() },
+    now: () => 0, ids: () => 'unused', allow: async () => true, write: vi.fn(), failure });
+  expect(failure.report.mock.calls).toEqual([[error]]);
+  expect(failure.write.mock.calls).toEqual([['incident-9']]);
+  failure.report.mockImplementation(() => { throw new Error('reporter'); });
+  await http.context({ readPolicy: async () => { throw error; }, resolvers: async () => [], request: { header: () => null, ip: null },
+    setRegionCookie: vi.fn(), clearLegacyCookie: vi.fn(), setCache: vi.fn(), json: vi.fn(), unavailable: () => error, failure });
+  await http.staticThemeLoader({ readThemeId: undefined, resolveTheme: () => null, noThemeId: 'none',
+    assets: async () => { throw error; }, exporting: () => false, write: vi.fn(), failure });
+  expect(failure.diagnosticFailure.mock.calls).toEqual([[], []]);
+  expect(failure.write.mock.calls).toEqual([['incident-9'], [undefined], [undefined]]);
+});
+
+it.each([[true, 'http://site.example', true], [false, 'http://site.example', false]] as const)(
+  'uses transport security %s for a region cookie on %s', (secure, origin, expected) => {
+    const cookie = vi.fn();
+    const clearCookie = vi.fn();
+    http.setRegionCookie({ secure, origin, hint: 'us', cookieHeader: undefined, cookie, clearCookie });
+    expect(cookie.mock.calls).toEqual([['region', 'us', { path: '/', sameSite: 'lax', secure: expected, maxAge: 86_400_000 }]]);
+    http.clearLegacyCookie({ cookieHeader: undefined, clearCookie });
+    expect(clearCookie).not.toHaveBeenCalled();
+  });
+
+it('falls back to policy only without a snapshot and fails closed on unavailable or throwing reads', async () => {
+  const readPolicy = vi.fn(async () => ({ ...config, regionMode: 'auto' as const }));
+  const facts = vi.fn(() => ({ cookieHeader: undefined, nowMs: 0 }));
+  const input = { readSnapshot: async () => null, snapshotUnavailable: () => false, readPolicy, facts };
+  const state = await readVisitorConsent(input);
+  expect(state.policy).toBe('p');
+  expect(state.allowed).toEqual({ necessary: true, functional: false, analytics: false, marketing: false });
+  expect(readPolicy.mock.calls).toEqual([[{}]]);
+  expect((await readVisitorConsent({ ...input, snapshotUnavailable: () => true })).policy).toBe('');
+  expect((await readVisitorConsent({ ...input, readSnapshot: async () => { throw new Error('offline'); } })).policy).toBe('');
+  expect(facts).toHaveBeenCalledTimes(1);
+  expect(readPolicy).toHaveBeenCalledTimes(1);
+});
+
+it('checks origin before state and returns rate refusal only after an allowed category', async () => {
+  const state = { ...readConsent({ cookieHeader: '', policy: 'p', regionMode: 'opt-in' }), allowed: { necessary: true as const, functional: false, analytics: true, marketing: false }, analyticsLevel: 'full' as const };
+  const readState = vi.fn(async () => state);
+  const rateAllowed = vi.fn(async () => false);
+  const input = { siteOrigin: () => 'site', adapter: { category: 'analytics' }, readState, rateAllowed };
+  expect(await collectorDecision({ ...input, origin: 'foreign' })).toEqual({ status: 403, analyticsLevel: 'none' });
+  expect(readState).not.toHaveBeenCalled();
+  expect(await collectorDecision({ ...input, origin: 'site' })).toEqual({ status: 429, analyticsLevel: 'full' });
+  expect(rateAllowed.mock.calls).toEqual([[{}]]);
+});
+
+it('plugin POST gates delivery, preserves explicit content type, and contains handler failures', async () => {
+  const handle = vi.fn(async () => ({ status: 202, body: 'accepted', contentType: 'application/json', cacheControl: 'public' }));
+  const writer = { setHeader: vi.fn(), status: vi.fn(), end: vi.fn() };
+  const state = { ...readConsent({ cookieHeader: '', policy: 'p', regionMode: 'opt-in' }), allowed: { necessary: true as const, functional: false, analytics: true, marketing: false }, analyticsLevel: 'full' as const };
+  const facts = { method: 'POST', path: '/adapter/collect', body: new Uint8Array([8]), contentType: 'application/json', origin: 'site' };
+  const input = { facts, plugins: () => [{ adapter: { id: 'adapter', kind: 'analytics' as const, category: 'analytics' }, http: { path: '/consent/p/adapter', handle } }], siteOrigin: () => 'site', readState: async () => state, rateAllowed: async () => true, writer, next: vi.fn() };
+  await http.pluginHttp({ ...input, facts: { ...facts, origin: 'foreign' } });
+  expect(writer.status.mock.calls).toEqual([[403]]);
+  expect(writer.end.mock.calls).toEqual([[]]);
+  expect(handle).not.toHaveBeenCalled();
+  await http.pluginHttp(input);
+  expect(handle.mock.calls).toEqual([[{ method: 'POST', path: '/collect', body: new Uint8Array([8]), contentType: 'application/json', analyticsLevel: 'full' }]]);
+  expect(writer.setHeader.mock.calls).toEqual([['Content-Type', 'application/json'], ['Cache-Control', 'private, no-store']]);
+  expect(writer.end).toHaveBeenLastCalledWith('accepted');
+  handle.mockRejectedValueOnce(new Error('collector offline'));
+  await http.pluginHttp(input);
+  expect(writer.status.mock.calls).toEqual([[403], [202], [502]]);
+  expect(writer.end).toHaveBeenLastCalledWith();
+});
+
+it('uses the diagnostic fallback when both client loading and error formatting fail', () => {
+  const warn = vi.fn();
+  expect(http.loadClient({ load: () => { throw new Error('asset'); }, hash: () => 'unused', diagnosticUnavailable: 'asset unavailable',
+    formatError: () => { throw new Error('formatter'); }, warn })).toBeUndefined();
+  expect(warn.mock.calls).toEqual([['asset unavailable']]);
+});
 
 it('serves a resumed live analytics proof only when its receipt matches current policy and lifetime', async () => {
   const now = Date.parse('2026-11-24T00:00:00.000Z');

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { redactSecrets, redactSecretsWithCounts } from '../redact.js';
 
+it('resumes after a partial overlapping match fails without swallowing the intervening public text', () => {
+  expect(redactSecretsWithCounts({ input: 'ababacabab' }, { policy: 'exact-only', exactSecrets: ['abab'], marker: '#' }))
+    .toEqual({ redacted: '#ac#', counts: { exact_secret: 2 } });
+  expect(redactSecretsWithCounts({ input: 'ababacababac' }, { policy: 'exact-only', exactSecrets: ['ababac'], marker: '#' }))
+    .toEqual({ redacted: '##', counts: { exact_secret: 2 } });
+});
+
 describe('exact-only redaction', () => {
   it('preserves every character when secrets are absent or empty, ignoring every heuristic pass', () => {
     const input = 'Bearer abc123 password=hunter2 person@example.com 10.1.2.3 4111 1111 1111 1111 opaque_token_123456789012345';

@@ -3,6 +3,21 @@ import { createSseStream, lastEventCursor, type SseEvent, type SseSchedulerPort 
 
 const event = (n: number): SseEvent => ({ opaqueCursor: String(n), kind: 'tick' });
 
+it('ignores sends and keepalive ticks after ending and closes exactly once', async () => {
+  const { scheduler, state } = fakeScheduler();
+  let closed = 0;
+  const stream = createSseStream<SseEvent>({ scheduler }, { onClose: () => { closed += 1; } });
+  stream.send({ event: event(7) });
+  stream.end();
+  stream.send({ event: event(8) });
+  state.tick!();
+  expect(await stream.response.text()).toBe('id: 7\nevent: tick\ndata: {"opaqueCursor":"7","kind":"tick"}\n\n');
+  stream.send({ event: event(9) });
+  state.tick!();
+  stream.end();
+  expect([stream.closed, closed, state.cancelled]).toEqual([true, 1, 1]);
+});
+
 function fakeScheduler() {
   const state = { tick: undefined as (() => void) | undefined, cancelled: 0 };
   const scheduler: SseSchedulerPort = {

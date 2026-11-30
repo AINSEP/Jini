@@ -4,6 +4,38 @@ import { renderMediaRawHtml, sanitizePageHtml, type MediaHtmlEvent } from '../ht
 const renderPhoto = ({ props }: { props: Record<string, unknown> }): string => props.slug === 'photo' ? '<img src="/photo" alt="Library">' : '';
 const media = { photo: { slug: 'photo' } };
 
+it('drops unresolved media at the root and prunes empty containers while preserving independent sources', () => {
+  const html = '{{media:missing}}<picture><source data-media-slug="missing"></picture>' +
+    '<audio src="/keep.mp3"><source data-media-slug="missing"></audio><video></video>' +
+    '<img data-media-slug="photo" alt="Authored"><source data-media-slug="photo">';
+  expect(renderMediaRawHtml({ html, media, renderMedia: renderPhoto })).toBe(
+    '<audio src="/keep.mp3"></audio><video></video><img data-media-slug="photo" src="/photo" alt="Authored">' +
+    '<source data-media-slug="photo" src="/photo" alt="Library">');
+});
+
+it('caches a failed canonical rendering and removes every dependent attribute and text parent', () => {
+  const calls: unknown[] = [];
+  const issues: string[] = [];
+  const html = '<p>{{media:photo}}</p><a href="{{media:photo}}">lost</a><img data-media-slug="photo"><b>kept</b>';
+  expect(renderMediaRawHtml({ html, media, renderMedia: required => { calls.push(required); return '<span>no image</span>'; } },
+    { reportIssue: ({ slug }) => issues.push(slug) })).toBe('<b>kept</b>');
+  expect(calls).toEqual([{ props: { slug: 'photo', galleryResponsive: true } }]);
+  expect(issues).toEqual(['photo']);
+});
+
+it('rejects library binding on unsupported tags and tokens whose canonical media has no source', () => {
+  const calls: unknown[] = [];
+  const issues: string[] = [];
+  const html = '<p data-media-slug="photo">unsupported</p><span>{{media:photo}}</span>' +
+    '<a href="{{media:photo}}">broken link</a><b>kept</b>';
+  expect(renderMediaRawHtml({ html, media, renderMedia: required => {
+    calls.push(required);
+    return 'renderer note<!-- note --><img alt="No source">';
+  } }, { reportIssue: ({ slug }) => issues.push(slug) })).toBe('<b>kept</b>');
+  expect(calls).toEqual([{ props: { slug: 'photo', galleryResponsive: true } }]);
+  expect(issues).toEqual([]);
+});
+
 describe('media-html diagnostics reach the injected report, never a console', () => {
   it('reports the sanitizer drops, then each kind mismatch and unknown slug, in visit order', () => {
     const events: MediaHtmlEvent[] = [];

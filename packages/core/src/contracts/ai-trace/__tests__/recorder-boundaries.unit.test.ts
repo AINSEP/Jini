@@ -3,6 +3,37 @@ import { createAiTraceRecorder } from '../recorder.js';
 import { createRecordingAiTraceSink } from '../sinks.js';
 import type { AiTraceEvent } from '../types.js';
 
+it('keeps the first start, explicit TTFT, safe error code and terminal result across repeated lifecycle calls', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { now: () => 100, capture: 'full' });
+  recorder.start({ input: 'first' });
+  recorder.start({ input: 'replacement' });
+  recorder.observe({ type: 'status', model: 'chosen', ttftMs: 7 });
+  recorder.observe({ type: 'status', model: null });
+  recorder.observe({ type: 'text_delta', delta: 42 });
+  recorder.observe({ type: 'error', message: 'failed safely', code: 'E_BUSY' });
+  recorder.finish({ outcome: 'failed' });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.map(event => event.kind)).toEqual(['run_started', 'model_turn', 'run_finished']);
+  expect(sink.events[0]).toMatchObject({ input: { chars: 5, text: 'first' } });
+  expect(sink.events[1]).toMatchObject({ model: 'chosen', ttftMs: 7, output: null, error: 'failed safely', errorCode: 'E_BUSY' });
+  expect(sink.events[2]).toMatchObject({ outcome: 'failed', error: { message: 'failed safely', code: 'E_BUSY' } });
+});
+
+it('ignores absent tool ids and gives unnamed valid calls their stable fallback name', () => {
+  const sink = createRecordingAiTraceSink();
+  const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { now: () => 0 });
+  recorder.observe({ type: 'tool_use', id: null, name: 'ignored' });
+  recorder.observe({ type: 'tool_use', id: 'valid' });
+  recorder.observe({ type: 'tool_result', toolUseId: 'valid', content: 'done' });
+  recorder.finish({ outcome: 'succeeded' });
+  expect(sink.events.filter(event => event.kind === 'tool_call')).toEqual([{
+    kind: 'tool_call', traceId: 'r', turnId: 'r:turn:0', toolCallId: 'r:turn:0:tool:valid', name: 'unknown',
+    input: null, output: { chars: 4 }, isError: false, errorClass: null, startedAt: 0, endedAt: 0,
+  }]);
+  expect(sink.events.at(-1)).toHaveProperty('totals', { turns: 1, toolCalls: 1, toolErrors: 0, inputTokens: null, outputTokens: null, costUsd: null });
+});
+
 it('attaches a late prompt only to the first model turn and ignores later prompt replacements', () => {
   const sink = createRecordingAiTraceSink();
   const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { capture: 'full', now: () => 100 });

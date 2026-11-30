@@ -1,6 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
 import { resolveApproval } from '../approval.js';
 
+it('clears the pending notification and abort listener even when the human transport rejects', async () => {
+  const controller = new AbortController();
+  const add = vi.spyOn(controller.signal, 'addEventListener');
+  const remove = vi.spyOn(controller.signal, 'removeEventListener');
+  const failure = new Error('transport offline');
+  const states: { pending: boolean }[] = [];
+  try {
+    await expect(resolveApproval({ signal: controller.signal, askHuman: async () => { throw failure; } },
+      { onApprovalStateChange: state => states.push(state) })).rejects.toBe(failure);
+    expect(states).toEqual([{ pending: true }, { pending: false }]);
+    expect(add.mock.calls).toHaveLength(1);
+    expect(remove.mock.calls).toEqual([['abort', add.mock.calls[0]![1]]]);
+  } finally { add.mockRestore(); remove.mockRestore(); }
+});
+
 /** L2 §8.5: the human-confirmation reducer under abort — before, during and racing the answer —
  *  always yields `abandoned`, never revives an aborted op, and never leaks its abort listener. */
 function watched() {

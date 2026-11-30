@@ -8,6 +8,28 @@ import {
 
 const SKIPPED = 'Skipped: an earlier change to this file in the same call failed.';
 
+it('reports non-Error failures per target and still commits an independent target', async () => {
+  const store = fakeVersionedStore({ 'a.css': '', 'b.css': '' });
+  const handler = createChainedBatchHandler<FakePrepared, number>({
+    prepare: fakePrepare({ store }), targetKey: ({ prepared }) => prepared.key,
+    successor: ({ prepared }) => prepared,
+    run: async ({ prepared }) => {
+      if (prepared.key === 'a.css') throw 'host refused A';
+      const committed = store.write({ key: prepared.key, pinned: prepared.pinned, append: prepared.append });
+      return { output: 'B written', committed };
+    },
+  });
+  expect(await handler(toolContext({ input: items(['a.css', '1'], ['a.css', '2'], ['b.css', '1']) }))).toEqual({
+    batch: true, total: 3, results: [
+      { index: 0, ok: false, error: 'host refused A' },
+      { index: 1, ok: false, error: 'Skipped: an earlier change to this target in the same call failed.' },
+      { index: 2, ok: true, result: 'B written' },
+    ],
+  });
+  expect(store.bytes({ key: 'a.css' })).toBe('');
+  expect(store.bytes({ key: 'b.css' })).toBe('1');
+});
+
 type Hooks = {
   afterWrite?: (required: { prepared: FakePrepared }) => void;
   beforeRun?: (required: { prepared: FakePrepared }) => void;

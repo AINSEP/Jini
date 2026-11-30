@@ -7,6 +7,22 @@ const inputSchema = { type: 'object', additionalProperties: false, required: ['t
   themeId: { type: 'string' }, path: { type: 'string' }, version: { type: 'integer' }, optional: { type: 'boolean' },
 } };
 
+it('accepts a scalar call with no required declaration and explains a missing boolean-schema field as unknown', async () => {
+  const ctx: ToolExecutionContext = { executionId: 'e', principal: { id: 'p' }, run: { id: 'r' }, signal: new AbortController().signal, input: {} };
+  const handler = vi.fn(async ({ input }: ToolExecutionContext) => ({ accepted: input }));
+  const wrap = ({ schema }: { schema: Record<string, unknown> }) => withBatchInput({ registration: {
+    descriptor: { id: 'read_file', inputSchema: schema }, handler, policy: { authorize: () => 'allow' },
+  }, tool: { toolId: 'read_file' } });
+  const noRequired = wrap({ schema: { type: 'object', properties: {} } });
+  const normalized = await noRequired.normalizeInput!({ input: {} });
+  expect(normalized).toEqual({ input: {}, notes: [] });
+  expect(await noRequired.handler({ ...ctx, input: normalized.input })).toEqual({ accepted: {} });
+  const missing = wrap({ schema: { type: 'object', required: ['opaque'], properties: { opaque: true } } }).normalizeInput!({ input: {} });
+  await expect(missing).rejects.toBeInstanceOf(ToolInputError);
+  await expect(missing).rejects.toMatchObject({ name: 'ToolInputError', message: 'read_file: missing required inputs: opaque. Required inputs: opaque (unknown).' });
+  expect(handler.mock.calls).toHaveLength(1);
+});
+
 function setup(mode: 'items' | 'plan') {
   const registry = createToolRegistry({});
   const handler = vi.fn(async ({ input }: ToolExecutionContext) => {

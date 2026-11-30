@@ -5,6 +5,18 @@ import { createRouteTable, matchServerPath } from '../route-table.js';
 
 const text = (body: string): ServerHandler => () => new Response(body);
 
+it('compares specificity beyond equal prefixes and rejects malformed captures with a mismatched suffix', () => {
+  const table = createRouteTable({}, { lenientPaths: true });
+  const literal = text('literal');
+  table.route({ method: 'GET', path: '/x/:id/:tail', handler: text('two params') });
+  table.route({ method: 'GET', path: '/x/:id/details', handler: literal });
+  expect(table.match({ method: 'GET', pathname: '/x/value/details' })).toEqual({
+    kind: 'route', route: { method: 'GET', path: '/x/:id/details', handler: literal }, params: { id: 'value' },
+  });
+  expect(matchServerPath({ pattern: '/x/:id/details', pathname: '/x/%ZZ/other' })).toBeNull();
+  expect(matchServerPath({ pattern: '/x/:id', pathname: '/x/' })).toBeNull();
+});
+
 function jsonRequest(body: string, headers: Record<string, string> = {}): Request {
   return new Request('http://local/x', { method: 'POST', body, headers: { 'content-type': 'application/json', ...headers } });
 }

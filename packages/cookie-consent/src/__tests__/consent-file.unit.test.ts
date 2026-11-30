@@ -3,6 +3,14 @@ import { consentBridgeContribution, declaredScriptsContribution, parseConsentCon
 
 const file = (contributions: unknown[]) => JSON.stringify({ schemaVersion: 2, contributions });
 
+it('refuses null files and filters recognized contributions whose identifier is not a string', () => {
+  expect(parseConsentContributions({ raw: 'null' })).toEqual({ ok: false, reason: 'expected { "schemaVersion": 2, "contributions": [...] }' });
+  expect(parseConsentContributions({ raw: file([
+    { kind: 'region-resolver', id: 3 }, { kind: 'consent-bridge', src: '/bridge.js' },
+    { kind: 'region-resolver', id: 'valid', header: 'x-region' },
+  ]) })).toEqual({ ok: true, descriptors: [{ kind: 'region-resolver', id: 'valid', header: 'x-region' }] });
+});
+
 describe('consent contribution file', () => {
   it('keeps known kinds and skips unknown or malformed entries', () => {
     const parsed = parseConsentContributions({ raw: file([

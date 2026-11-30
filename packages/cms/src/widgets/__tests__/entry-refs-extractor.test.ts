@@ -5,6 +5,14 @@ import type { EntryRefRow } from "../ports.js";
 
 const source = { workspaceId: "workspace-a", sourceEntryId: "source-a" };
 
+test("caps single-target HTML references at fifty without indexing later markers", () => {
+  const html = Array.from({ length: 51 }, (_, index) =>
+    `<div data-embed-config='{"type":"widget","id":"widget-${index}"}'></div>`).join("");
+  const refs = extractHtmlEntryRefs({ ...source, html });
+  assert.deepEqual(refs.map(ref => ref.targetId), Array.from({ length: 50 }, (_, index) => `widget-${index}`));
+  assert.deepEqual(refs[49], { ...source, sourceKind: "page-html-embed", fieldPath: "bodyHtml[embed:widget#50]", targetKind: "entry", targetId: "widget-49" });
+});
+
 test("indexes typed config references across namespaces without treating arbitrary strings as references", () => {
   const refs = extractEntryRefs({
     ...source, sourceEntryType: "widget", bodyJson: null,

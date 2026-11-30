@@ -4,9 +4,95 @@ import type { ConsentConfig } from '@jini-ai/core/contracts/site/cookie-consent'
 import { SITE_CONSENT_DEFAULTS } from '../config.js';
 import { SiteConsentConflict, type SiteConsentState, type SiteConsentStore } from '../revisions.js';
 import { createSiteConsentService, type ConsentServicePorts } from '../service.js';
+import { buildConsentRegistrations, type ConsentApprovalDescription, type ConsentToolHost } from '../tool-registrations.js';
+import { readConsentRequest, consentRevisionToken } from '../request.js';
+import type { ToolExecutionContext } from '@jini-ai/core';
 
 const config: ConsentConfig = { ...SITE_CONSENT_DEFAULTS, enabled: true, title: 'Example privacy', policyVersion: 'policy-7', privacyPolicyUrl: '/privacy', regionMode: 'opt-in' };
 const editor = { principalId: 'owner-7' };
+
+function consentTools({ service }: { service: ReturnType<typeof createSiteConsentService> }) {
+  const descriptions: ConsentApprovalDescription[] = [];
+  // This injected host grants confirmation; these tests verify the prepared service contract.
+  const host: ConsentToolHost = {
+    readConsentRequest, consentRevisionToken,
+    approvalToolHandler: steps => async ctx => {
+      const prepared = await steps.prepare({ ctx });
+      descriptions.push(steps.describe({ prepared }));
+      return steps.run({ ctx, prepared });
+    },
+  };
+  const registrations = buildConsentRegistrations({ siteConsent: service, host }, { surfaceExchanges: {
+    open: () => { throw new Error('unexpected surface'); }, deliver: () => { throw new Error('unexpected delivery'); },
+    findTypedAnswerTarget: () => undefined, size: () => 0,
+  } });
+  const invoke = ({ id, input, signal = new AbortController().signal }: { id: string; input?: unknown; signal?: AbortSignal }) => {
+    const registration = registrations.find(item => item.descriptor.id === id);
+    if (!registration) throw new Error(`Unknown tool: ${id}`);
+    const ctx: ToolExecutionContext = { executionId: 'e', principal: { id: 'owner-7' }, run: { id: 'r' }, input, signal };
+    return registration.handler(ctx);
+  };
+  return { invoke, descriptions };
+}
+
+it('settings tools read without input and carry approved draft and publication tokens into durable state', async () => {
+  const h = site();
+  const tools = consentTools({ service: h.service });
+  expect(await tools.invoke({ id: 'consent_get_settings' })).toMatchObject({ draft: null, published: null, effective: { title: 'Example privacy' } });
+  const signal = new AbortController().signal;
+  const save = vi.spyOn(h.store, 'saveDraft');
+  const publish = vi.spyOn(h.store, 'publish');
+  try {
+    await tools.invoke({ id: 'consent_update_settings', input: { config, expectedDraftId: null }, signal });
+    expect((await h.store.read({})).draft).toEqual({ id: 'revision-1', config, actorId: 'owner-7', createdAt: '2026-11-20T00:00:00.000Z' });
+    expect(save.mock.calls).toEqual([[{ revision: { id: 'revision-1', config, actorId: 'owner-7', createdAt: '2026-11-20T00:00:00.000Z' }, expectedDraftId: null, signal }]]);
+    await tools.invoke({ id: 'consent_publish_settings', input: { draftId: 'revision-1', expectedPublishedId: null }, signal });
+    expect(publish.mock.calls).toEqual([[{ draftId: 'revision-1', expectedPublishedId: null, signal }]]);
+    expect((await h.store.readPublished({}))?.config).toEqual(config);
+    expect(tools.descriptions.map(({ toolId, title, confirmLabel, warning }) => ({ toolId, title, confirmLabel, warning }))).toEqual([
+      { toolId: 'consent_update_settings', title: 'Save this cookie consent draft?', confirmLabel: 'Save draft', warning: undefined },
+      { toolId: 'consent_publish_settings', title: 'Publish this cookie consent policy?', confirmLabel: 'Publish policy', warning: 'Visitors will be asked again for this policy revision.' },
+    ]);
+    expect(tools.descriptions[1]?.details).toMatchObject([{ label: 'Revision', value: 'revision-1' }, { label: 'Configuration', value: config, previous: { title: 'Example privacy' } }]);
+    expect(tools.descriptions[0]?.details).toMatchObject([{ label: 'Configuration', value: config, previous: { title: 'Example privacy' } }]);
+  } finally { save.mockRestore(); publish.mockRestore(); }
+});
+
+it('draft preparation compares against the saved draft and warns explicitly before publishing off mode', async () => {
+  const h = site();
+  await h.service.saveDraft({ ...editor, config: { ...config, title: 'Previous draft' }, expectedDraftId: null });
+  const tools = consentTools({ service: h.service });
+  await tools.invoke({ id: 'consent_update_settings', input: { config: { ...config, enabled: false }, expectedDraftId: 'revision-1' } });
+  expect(tools.descriptions[0]?.details).toMatchObject([{ label: 'Configuration', previous: { title: 'Previous draft' }, value: { enabled: false } }]);
+  await tools.invoke({ id: 'consent_publish_settings', input: { draftId: 'revision-2', expectedPublishedId: null } });
+  expect(tools.descriptions[1]?.warning).toBe('The banner and declared-script consent will be disabled. Optional scripts may run without a visitor choice.');
+  expect((await h.store.readPublished({}))?.config.enabled).toBe(false);
+});
+
+it('published policies drive deployment and preview even when defaults are untouched or draft is absent', async () => {
+  const revision = { id: 'published-8', config, actorId: 'owner-7', createdAt: '2026-11-20T00:00:00.000Z' };
+  const h = site({ draft: null, published: revision });
+  h.ports.defaultOnly.mockResolvedValue(true);
+  expect(await h.service.deploymentCheck({ ...editor, permission: 'system.publish' })).toBeNull();
+  expect(h.ports.defaultOnly).not.toHaveBeenCalled();
+  expect(h.ports.readLegacy).not.toHaveBeenCalled();
+  expect(await h.service.preview(editor)).toMatchObject({ revisionId: 'published-8', blockingProblems: [] });
+  expect((await site().service.preview(editor)).revisionId).toBeNull();
+  const { store: _store, ...ports } = h.ports;
+  expect(await createSiteConsentService({ ports }).deploymentCheck({ ...editor, permission: 'system.publish' })).toEqual({
+    code: 'CONSENT_BLOCKED', error: 'Deployment blocked', choices: [], blockingProblems: [{ code: 'CONSENT_UNAVAILABLE', message: 'The published consent policy could not be verified. Deployment was not started.' }],
+  });
+});
+
+it('refuses a legacy policy missing optional copy instead of coercing it or writing a repair', async () => {
+  const h = site();
+  const { secondaryLinkLabel: _label, ...legacy } = config;
+  h.ports.readLegacy.mockResolvedValueOnce(legacy);
+  const reading = h.service.read(editor);
+  await expect(reading).rejects.toBeInstanceOf(ToolInputError);
+  await expect(reading).rejects.toMatchObject({ name: 'ToolInputError', message: 'Invalid consent field: secondaryLinkLabel.' });
+  expect(await h.store.read({})).toEqual({ draft: null, published: null });
+});
 
 function site(initial: SiteConsentState = { draft: null, published: null }) {
   let state = initial;

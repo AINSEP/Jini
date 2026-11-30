@@ -4,6 +4,18 @@ import { fakeScheduler, fixedIds } from './approval-fakes.js';
 import type { ToolExecutionContext } from '../tool-registry.js';
 
 const context = (signal = new AbortController().signal): ToolExecutionContext => ({ executionId: 'exec', run: { id: 'run' }, principal: { id: 'human' }, input: { target: 'original', decision: 'confirm' }, signal });
+
+it('an already-aborted app-dialog request creates neither a proposal nor an expiry timer', async () => {
+  const scheduler = fakeScheduler();
+  const ids = { newId: vi.fn(() => 'unused') };
+  const store = createApprovalProposalStore({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids, scheduler });
+  const controller = new AbortController();
+  controller.abort();
+  expect(await store.request({ description: 'delete', signal: controller.signal })).toEqual({ confirmed: false, reason: 'abandoned' });
+  expect(store.getSnapshot()).toEqual({ pending: null, error: null });
+  expect(scheduler.pending.size).toBe(0);
+  expect(ids.newId).not.toHaveBeenCalled();
+});
 function harness(options: { answer?: ApprovalAnswer; ask?: boolean; remembered?: RememberedApprovalPort; key?: string } = {}) {
   const events: string[] = [];
   const steps: ApprovalSteps<unknown, string> = {
