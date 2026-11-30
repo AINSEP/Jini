@@ -135,6 +135,8 @@ user-management/src/newsletter/send-pipeline.ts:529 | REFACTOR | deferred always
 
 Read [the pinned-cut audit and merge-30 crosswalk](j16-cut-reconciliation-2026-11-30.md) before dispatching these historical proposals. Thirty pinned cuts already exist in source; J-R15's adoption guard has a reachable counterexample, and J-R19 needs its test-witness rewrite. The 111 rows above remain historical evidence, with current proof still needed for the audit's NEXT rows.
 
+Round 2: see the audit's **Round 2 — identity witness and lookup cuts** addendum. J-R19 now uses real diagnostic fixtures and its source cut is implemented; J-R15's lookup cut is implemented while its adoption guard and preservation witness remain. Both await cloud verification. The 111 historical rows above keep their dispositions.
+
 ## File-and-axis review inventory (J13 continuation)
 
 The table above preserves the original claims and citations. Generate explicit

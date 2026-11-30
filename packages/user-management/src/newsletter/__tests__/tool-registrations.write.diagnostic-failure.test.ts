@@ -1,49 +1,61 @@
 /**
- * @file Fault injection for the resend acknowledgement's log path: the Core log describer is
- * replaced (only here) by one that throws, to prove a diagnostics failure can neither break the
- * constant acknowledgement nor leak the raw error into the log.
+ * Real confirmation failures must preserve the constant acknowledgement and redacted diagnostics.
+ * The concrete core describer owns unreadable-error handling; no module replacement is needed.
  */
 import { afterEach, expect, it, vi } from "vitest";
 import { resendPendingSubscriptionConfirmation } from "../tool-registrations.write.js";
 import { newsletterHarness, subscriptionRow } from "./tool-registrations.harness.js";
 
-const describer = vi.hoisted(() => ({ fail: false, calls: [] as unknown[] }));
-vi.mock("@jini-ai/core/model-facing-tool-errors", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@jini-ai/core/model-facing-tool-errors")>();
-  return { ...real, describeErrorForLog: (required: { err: unknown }) => {
-    describer.calls.push(required.err);
-    if (describer.fail) throw new Error("describer broke");
-    return real.describeErrorForLog(required);
-  } };
-});
+const privateDetail = "smtp refused person-s1@example.test token=confirmation-secret https://mail.example.test/private";
+const logMessage = "[newsletter] confirmation request could not be processed; inspect mail configuration";
 
-afterEach(() => { vi.restoreAllMocks(); describer.fail = false; describer.calls = []; });
+afterEach(() => { vi.restoreAllMocks(); });
 
-function failingResend() {
+async function failingResend({ failure }: { failure: unknown }, _optional: Record<string, never> = {}) {
   const { deps } = newsletterHarness({ subscriptions: [subscriptionRow("s1", { status: "pending" })] });
   deps.newsletterSubscriberDirectory = { getContact: async ({ subscriberId }) => ({ subscriberId, workspaceId: "ws-1", email: "person-s1@example.test", emailDeliverable: true }), getContacts: async () => [] };
-  const failure = new Error("smtp refused person-s1@example.test");
-  deps.buildConfirmationDeps = () => { throw failure; };
-  return { deps, failure };
+  const buildConfirmationDeps = vi.fn(() => { throw failure; });
+  deps.buildConfirmationDeps = buildConfirmationDeps;
+  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const result = await resendPendingSubscriptionConfirmation({ deps, subscriptionId: "s1", signal: new AbortController().signal });
+  expect(buildConfirmationDeps).toHaveBeenCalledExactlyOnceWith({ deps });
+  expect(result).toEqual({ delivered: true, mailDeliveryAvailable: true });
+  expect(log).toHaveBeenCalledTimes(1);
+  return log;
 }
 
-it("a describer that throws still acknowledges and logs only the fixed placeholder", async () => {
-  const { deps, failure } = failingResend();
-  describer.fail = true;
-  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  expect(await resendPendingSubscriptionConfirmation({ deps, subscriptionId: "s1", signal: new AbortController().signal })).toEqual({ delivered: true, mailDeliveryAvailable: true });
-  expect(describer.calls).toEqual([failure]);
-  expect(log).toHaveBeenCalledTimes(1);
-  expect(log).toHaveBeenCalledWith("[newsletter] confirmation request could not be processed; inspect mail configuration", "[diagnostic unavailable]");
+it("an uninspectable confirmation error still acknowledges and logs only the fixed placeholder", async () => {
+  // Revocation makes instanceof itself throw, exercising the real describer's fallback.
+  const { proxy, revoke } = Proxy.revocable(new Error(privateDetail), {});
+  revoke();
+  const log = await failingResend({ failure: proxy });
+  expect(log).toHaveBeenCalledWith(logMessage, "[diagnostic unavailable]");
 });
 
-it("a working describer's text replaces the placeholder", async () => {
-  const { deps, failure } = failingResend();
-  const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  await resendPendingSubscriptionConfirmation({ deps, subscriptionId: "s1", signal: new AbortController().signal });
-  expect(describer.calls).toEqual([failure]);
+it("a working describer's text replaces the placeholder without exposing confirmation details", async () => {
+  const log = await failingResend({ failure: new Error(privateDetail) });
+  expect(log).toHaveBeenCalledWith(logMessage, "Error");
   const logged = log.mock.calls[0]?.[1];
   expect(typeof logged).toBe("string");
   expect(logged).not.toBe("[diagnostic unavailable]");
   expect(logged).not.toContain("person-s1@example.test");
+  expect(logged).not.toContain("confirmation-secret");
+  expect(logged).not.toContain("https://mail.example.test/private");
+});
+
+it("unreadable confirmation error fields preserve acknowledgement and redact the diagnostic", async () => {
+  const failure = new RangeError(privateDetail);
+  Object.defineProperties(failure, {
+    code: { get() { throw new Error(privateDetail); } },
+    cause: { get() { throw new Error(privateDetail); } },
+  });
+  const log = await failingResend({ failure });
+  expect(log).toHaveBeenCalledWith(logMessage, "RangeError cause=[diagnostic unavailable]");
+});
+
+it("an uninspectable confirmation cause preserves the safe outer error label", async () => {
+  const { proxy, revoke } = Proxy.revocable(new Error(privateDetail), {});
+  revoke();
+  const log = await failingResend({ failure: new TypeError(privateDetail, { cause: proxy }) });
+  expect(log).toHaveBeenCalledWith(logMessage, "TypeError cause=[diagnostic unavailable]");
 });

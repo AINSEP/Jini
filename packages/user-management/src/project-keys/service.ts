@@ -149,8 +149,8 @@ export function createProjectKeys(required: CreateProjectKeysRequired, _optional
     listGranted: async input => (await listRows(input)).map(row => ({ ...row, usedBy: [] })),
     permissionFor: async input => {
       if (!isSiteKey(input)) return permissionForRow({ row: await find(input) });
-      if (!siteKeys) throw new Error("Project key lookup has no site key source");
-      const row = await siteKeys.find(input);
+      // isSiteKey checks this same immutable capture; adoption reads a separate capture and keeps its guard.
+      const row = await siteKeys!.find(input);
       if (!row) throw new ToolInputError({ message: copy.missingSiteKey });
       return permissionForRow({ row });
     },
