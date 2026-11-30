@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { findFirstPresentMaterial, inspectSiteKeyMaterial, readSiteMetaId, revealSiteKeyMaterial } from "../material.js";
+import { findFirstPresentMaterial, inspectSiteKeyMaterial, readSiteMetaId, readSiteMetaJson, readSiteKeySourceMaterial, revealSiteKeyMaterial } from "../material.js";
 
 it("an invalid first-present key stops source inspection before a later valid key", () => {
   const readSiteKeySourceMaterial = vi.fn(({ source }: { source: { kind: string } }) => ({ raw: source.kind === "env" ? "invalid" : "aa".repeat(32), envVarName: "HOST_KEY" }));
@@ -47,4 +47,19 @@ it.each([
   const readSiteMetaJson = vi.fn(() => meta);
   expect(readSiteMetaId({ siteDir: '/site', readSiteMetaJson, idField: 'id', fallbackIdField: 'keyId' })).toBe(id);
   expect(readSiteMetaJson).toHaveBeenCalledExactlyOnceWith({ siteDir: '/site' });
+});
+
+it.each(['null', '[]', '4', '"text"', '{broken'])('treats non-object metadata as unreadable (%s)', raw => {
+  expect(readSiteMetaJson({ filePath: '/meta', readFileSync: () => raw })).toBeUndefined();
+});
+
+it('does not probe a pathless file source or invent a missing write target', () => {
+  const existsSync = vi.fn(() => true);
+  const readFileSync = vi.fn(() => 'unexpected');
+  expect(readSiteKeySourceMaterial({ source: { kind: 'file' }, env: {}, fs: { existsSync, readFileSync },
+    resolveSiteKeyEnv: () => ({ kind: 'absent' }) })).toBeUndefined();
+  expect(existsSync.mock.calls).toEqual([]);
+  expect(readFileSync.mock.calls).toEqual([]);
+  expect(revealSiteKeyMaterial({ sources: [], env: () => ({}), siteKeyFilePathFrom: () => undefined,
+    readSiteKeySourceMaterial: () => { throw new Error('No sources'); } })).toEqual({ active: false, source: 'none', keyFilePath: '' });
 });

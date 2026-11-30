@@ -153,3 +153,22 @@ test('an anonymous collector rejection leaves revocation usable without starting
   expect(await revoker?.revoke?.()).toBe(true);
   expect(sdk).not.toHaveBeenCalled();
 });
+
+test('anonymous delivery uses browser fetch when the host supplies no request port', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response('1'));
+  vi.stubGlobal('fetch', request);
+  try {
+    const loadSdk = vi.fn();
+    const controller = new AbortController();
+    const adapter = createPostHogConsentAdapter({ ports: { loadSdk, location } });
+    const revoker = await adapter.grant({ purge: purgeStorage, config: postHogConsentContribution(input).adapter.config,
+      state: anonymous, signal: controller.signal });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/_consent/posthog/e/', {
+      method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { 'content-type': 'application/json' },
+      body: '{"api_key":"phc_fixture_key","event":"$pageview","properties":{"distinct_id":"visitor:ephemeral","$process_person_profile":false,"$geoip_disable":true,"surface":"site","site_id":"site-1"}}',
+      signal: controller.signal,
+    });
+    expect(await revoker!.revoke!()).toBe(true);
+    expect(loadSdk.mock.calls).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
+});

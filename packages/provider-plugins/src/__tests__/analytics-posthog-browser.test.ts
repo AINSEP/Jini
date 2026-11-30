@@ -199,3 +199,12 @@ it('serves neither the SDK nor the collector for unsupported method and path com
   }
   expect(effects).toEqual([]);
 });
+
+it('reports a missing bundled SDK asset from the provider directory when no loader is supplied', async () => {
+  const contribution = postHogBrowserContribution({ apiKey: 'phc_fixture', host: 'https://collector.example',
+    sessionReplay: false, surface: 'site', attributes: {} });
+  await expect(contribution.http!.handle({ method: 'GET', path: `/sdk-${POSTHOG_BROWSER_VERSION}.js`,
+    body: new Uint8Array(), contentType: '' })).rejects.toMatchObject({
+    code: 'ENOENT', path: expect.stringMatching(/analytics-posthog\/posthog-browser\.js$/),
+  });
+});

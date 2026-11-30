@@ -743,3 +743,23 @@ test('ended operation IDs are unavailable even while application work retains it
   const { traceId, spanId } = span.spanContext();
   assert.deepEqual(live, { traceId, spanId });
 });
+
+test.each(['Name=', 'Name=one\ntwo', 'Name=one\rtwo', 'Name=one\u2028two', 'Name=one\u2029two'])
+('OTLP text headers reject empty or multiline values (%j)', value => {
+  assert.throws(() => otlpHeadersOf({ value }), new TypeError('headers must be Name=Value pairs separated by commas'));
+});
+
+test('a factory can consume another factory\'s OTLP exporter without losing ended spans', async () => {
+  const producer = createOtelFactories({});
+  const consumer = createOtelFactories({});
+  const exporter = producer.exporterFactory.create({ endpoint: 'http://collector.invalid/v1/traces' });
+  if (!(exporter instanceof OTLPExporterBase)) throw new Error('Expected a real OTLP exporter');
+  const batches: string[][] = [];
+  // The exporter is an external SDK boundary. Retain its lifecycle, replacing only outbound delivery.
+  exporter.export = (spans: ReadableSpan[], complete) => { batches.push(spans.map(span => span.name)); complete({ code: 0 }); };
+  try {
+    const tracer = consumer.tracerProviderFactory.create({ serviceName: 'external-exporter', exporter }).getTracer({ name: 'fixture' });
+    tracer.startSpan({ name: 'retained-operation', kind: 'internal', attributes: {} }).end({});
+  } finally { await consumer.shutdown(); await producer.shutdown(); }
+  assert.deepEqual(batches, [['retained-operation']]);
+});

@@ -58,3 +58,19 @@ it('resolves local sources from configured metadata fields without reading an un
   expect(paths.siteKeyEnvOnlySources()).toEqual([{ kind: 'env' }]);
   expect(reads).toEqual([[metadata, 'utf8'], [metadata, 'utf8'], [metadata, 'utf8']]);
 });
+
+it.each([
+  { raw: '{}', keyId: undefined, stamp: undefined },
+  { raw: '{"id":"fallback","keyId":"","stamp":""}', keyId: 'fallback', stamp: undefined },
+  { raw: '{"id":"","keyId":4,"stamp":4}', keyId: undefined, stamp: undefined },
+  { raw: 'null', keyId: undefined, stamp: undefined },
+])('resolves only nonempty configured metadata values ($raw)', ({ raw, keyId, stamp }) => {
+  const reads = createSiteKeySources({ envName: 'KEY', metadataFilename: '.meta.json',
+    fields: { siteId: 'id', siteKeyId: 'keyId', fingerprint: 'stamp' },
+    localSegments: ['keys'], sharedSegments: ['legacy'], volumeSegments: ['volume'], legacyVolumeSegments: ['old'],
+    assertHomeIsolation: () => {}, fs: { existsSync: () => false, readFileSync: () => raw } });
+  expect(reads.resolveSiteKeyId({ siteDir: '/site' })).toBe(keyId);
+  expect(reads.resolveSiteKeyFingerprint({ siteDir: '/site' })).toBe(stamp);
+  expect(reads.resolveSiteKeyEnv({ env: {} })).toEqual({ kind: 'absent' });
+  expect(reads.siteKeyFilePathFrom({ sources: [{ kind: 'env' }, { kind: 'volume-file', path: '/volume' }] })).toBe('/volume');
+});

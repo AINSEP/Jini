@@ -94,3 +94,26 @@ test('the fingerprint getter is read after per-site material and before later so
   await reconcileRootKey({ ports: f.ports });
   assert.deepEqual(order.slice(0, 3), ['per-site', 'stamp', 'other']);
 });
+
+// SHA-256 of 32 bytes of 0x11, truncated to 12 hex digits; independent of the production fingerprint helper.
+test('minting on an empty site replaces a stale stamp without scanning dependent data twice', async () => {
+  const writes: string[] = [];
+  const f = fixture({ meta: { kind: 'meta', fingerprint: 'stale', write: ({ fingerprint }) => { writes.push(fingerprint); } } });
+  assert.deepEqual(await reconcileRootKey({ ports: f.ports }), { action: 'mint', fingerprint: '02d449a31fbb' });
+  assert.deepEqual(writes, ['02d449a31fbb']);
+  assert.deepEqual(f.calls, ['per-site', 'scan', 'mint', `create:${key}`, 'stamp']);
+});
+
+test('an existing per-site key preserves a differing stamp as evidence without a data scan', async () => {
+  const writes: string[] = [];
+  const f = fixture({ perSite: key, meta: { kind: 'meta', fingerprint: 'stale', write: ({ fingerprint }) => { writes.push(fingerprint); } } });
+  assert.deepEqual(await reconcileRootKey({ ports: f.ports }), { action: 'mismatch', fingerprint: '02d449a31fbb' });
+  assert.deepEqual(writes, []);
+  assert.deepEqual(f.calls, ['per-site', 'stamp']);
+});
+
+test('stamped-key lookup skips an absent source before adopting the matching source', async () => {
+  const f = fixture({ stamped: '02d449a31fbb', dependent: true, others: [() => undefined, () => other, () => key] });
+  assert.deepEqual(await reconcileRootKey({ ports: f.ports }), { action: 'adopt', fingerprint: '02d449a31fbb' });
+  assert.deepEqual(f.calls, ['per-site', `create:${key}`, 'stamp']);
+});

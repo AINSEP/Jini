@@ -2,7 +2,7 @@
  * `./host/node` entry only, with its own wording, source policy, Tier-2 runner, SDK hook id,
  * telemetry projection, lookup/admission and importer. Proves each required input is the one the
  * runtime uses (none is defaulted inside Jini) and the moved error class keeps its identity. */
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +82,24 @@ function secondHost(setup: (sdk: Record<string, unknown>) => void) {
 }
 
 describe('createPluginRuntimeCore (second host via @jini-ai/plugins/host/node)', () => {
+  it('installs without a lookup service using the explicitly approved package digest', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'acme-default-install-'));
+    dirs.push(root);
+    const sourceDir = path.join(root, 'source');
+    await mkdir(sourceDir);
+    const localManifest = { ...manifest, id: 'local-fixture', tier: 'tier-1', hooks: [], capabilities: [] };
+    const bytes = JSON.stringify(localManifest);
+    await writeFile(path.join(sourceDir, 'jini.plugin.json'), bytes);
+    const host = secondHost(() => {});
+    const runtime = createPluginRuntimeCore(host.required, { installDir: path.join(root, 'plugins') });
+    try {
+      const preview = await runtime.pluginInstaller!.preview({ sourceDir });
+      const result = await runtime.pluginInstaller!.install({ sourceDir, expectedDigest: preview.digest });
+      expect(result).toMatchObject({ id: 'local-fixture', version: '1.0.0', tier: 'tier-1' });
+      expect(await readFile(path.join(root, 'plugins', 'local-fixture', '1.0.0', 'jini.plugin.json'), 'utf8')).toBe(bytes);
+    } finally { await runtime.dispose({}, {}); }
+  });
+
   it('loads through the host importer, SDK hook id and lookup, and projects quarantine telemetry', async () => {
     let sdkSeen: Record<string, unknown> | undefined;
     const host = secondHost((sdk) => {

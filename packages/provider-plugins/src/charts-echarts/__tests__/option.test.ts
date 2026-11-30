@@ -172,3 +172,11 @@ describe('ChartSpec to ECharts option', () => {
     expect(chartTitle({ spec: shares })).toBe('Posts by status');
   });
 });
+
+it('renders structured category labels as JSON and missing pie values as zero', () => {
+  const result = option({ kind: 'pie', categoryKey: 'category', series: [{ key: 'count' }],
+    data: [{ category: { group: 'A' }, count: null }, { category: ['B', 2] }, { category: null, count: 3 }] });
+  expect(result.series.map(({ name, data }) => ({ name, data }))).toEqual([
+    { name: 'count', data: [{ name: '{"group":"A"}', value: 0 }, { name: '["B",2]', value: 0 }, { name: '', value: 3 }] },
+  ]);
+});
