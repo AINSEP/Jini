@@ -32,3 +32,16 @@ test('each host tool name is optional; an absent one drops only its own sentence
   expect(text).toContain('toggle_plugin changes enabled status.');
   expect(text).toContain('Once you have the right id, load that plugin\'s full guidance.');
 });
+
+test.each([
+  {},
+  { messages: { searchHostTools: { setEnabled: 'toggle_plugin', loadGuidance: 'read_guidance' } } },
+])('search explains reading off-plugin sign-in guidance before offering enablement (%j)', options => {
+  const text = description(options);
+  expect(text).toContain('Read its guidance while it is off, before offering an enable card or requesting credentials');
+  expect(text).toContain('Reading guidance never enables the plugin or authorizes its tools.');
+  expect(text).toContain('For an OAuth-only plugin, offer browser sign-in, never an API-key card.');
+  expect(text).toContain('Running its tools still requires enablement through the existing approval flow and the person\'s access settings.');
+  expect(text).toContain('Never offer to enable a coming-soon result, which cannot be turned on.');
+  expect(text).not.toContain('then read its guidance');
+});

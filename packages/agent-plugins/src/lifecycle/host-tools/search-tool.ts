@@ -109,7 +109,11 @@ function searchAgentPluginLocalDescription(names: HostSearchToolNames = {}): str
     "Nonblank queries return ranked matches. " +
     "Results are byte-bounded: id, pluginId, enabled, maturity when declared, and a short description. " +
     (names.setEnabled ? `${names.setEnabled} changes enabled status. ` : "") +
-    "An installed, off result is only a catalog entry. Offer its enable card (never for a coming-soon result, which cannot be turned on), then read its guidance before connecting or requesting credentials; never guess its sign-in method. " +
+    // Setup discovery must precede consent: an off OAuth plugin can explain sign-in without a key card or tool grant.
+    "An installed, off result is only a catalog entry. Read its guidance while it is off, before offering an enable card or requesting credentials; never guess its sign-in method. " +
+    "Reading guidance never enables the plugin or authorizes its tools. For an OAuth-only plugin, offer browser sign-in, never an API-key card. " +
+    "Running its tools still requires enablement through the existing approval flow and the person's access settings. " +
+    "Never offer to enable a coming-soon result, which cannot be turned on. " +
     "Local packages only — never a marketplace or the web. Once you have the right id, " +
     (names.loadGuidance ? `call ${names.loadGuidance} for that plugin's full guidance. ` : "load that plugin's full guidance. ") +
     "Page with the returned nextOffset as offset, keeping query and limit unchanged.";

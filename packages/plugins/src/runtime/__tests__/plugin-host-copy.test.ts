@@ -86,8 +86,21 @@ test("the restart note differs per family and direction, and agent-plugin notes 
       "agent_plugin_connect for account sign-in when needed. Tool discovery refreshes without restarting; " +
       "search for agent_plugin_guide to read its guidance. Do not ask the person to restart Acme.");
   assert.equal(messages.restartNote({ family: "agent-plugin", pluginId: "guide", enabled: false }),
-    "Disabled and saved. Its guidance and provisioned external MCP tools stop immediately. " +
-      "The connection rows and saved sign-in are retained. Ask to turn the plugin on through plugins_set_enabled before using it again.");
+    "Disabled and saved. Its executable tools and provisioned external MCP tools stop immediately. " +
+      'Its setup guidance remains readable with load_agent_plugin({pluginId:"guide"}), subject to the person\'s access settings. ' +
+      "Reading guidance does not enable the plugin or grant tool access. The connection rows and saved sign-in are retained. " +
+      "Ask to turn the plugin on through plugins_set_enabled before running its tools again.");
+});
+
+test("disabling an agent plugin keeps its guidance reader available without granting execution", () => {
+  const messages = createPluginToolMessages({ copy });
+  const note = messages.restartNote({ family: "agent-plugin", pluginId: "oauth-media", enabled: false });
+  assert.match(note, /setup guidance remains readable with load_agent_plugin\(\{pluginId:"oauth-media"\}\)/);
+  assert.match(note, /subject to the person's access settings/);
+  assert.match(note, /Reading guidance does not enable the plugin or grant tool access/);
+  assert.match(note, /executable tools and provisioned external MCP tools stop immediately/);
+  assert.match(note, /plugins_set_enabled before running its tools again/);
+  assert.doesNotMatch(note, /guidance.*stop immediately/);
 });
 
 test("only a pending update recommends a restart; other journal refusals name their code and forbid the restart loop", () => {

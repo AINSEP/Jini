@@ -2,6 +2,7 @@ import { createToolRegistry, type ToolRegistration } from '@jini-ai/core';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
 import { expect, it, vi } from 'vitest';
 import { createIssuedTokenMemories } from '../../lifecycle/tools/capabilities.js';
+import { createAutomaticAgentPluginUse } from '../../lifecycle/automatic-use.js';
 import { defineAgentPluginToolContribution, type LoadedAgentPluginTool } from '../../lifecycle/tools/definition.js';
 import { registerAgentPluginExecutableTools } from '../executable/index.js';
 import type { AgentPluginExecutableRuntimeHost, ApplyAgentPluginApproval, ApplyAgentPluginPolicy } from '../executable/ports.js';
@@ -87,4 +88,32 @@ it('a failed reload does not poison the next refresh or allow a disposed scope t
   } finally { runtime.dispose(); }
   await expect(runtime.refresh()).rejects.toThrow('Plugin tool registration was disposed.');
   expect(f.registry.list({})).toEqual([]);
+});
+
+it('reading off-plugin OAuth guidance leaves retained executable registrations denied', async () => {
+  const f = fixture();
+  const invoke = vi.fn(() => ({ status: 'executed' }));
+  f.loadContributions.mockResolvedValue({ items: [{ ...tool('status', 'read'), module: { invoke } }], refusals: [] });
+  // Keep a registration as a running daemon could during a pending roster refresh.
+  const runtime = await registerAgentPluginExecutableTools({ ...f.options, isActive: async () => false });
+  const resolve = vi.fn(async () => ({ ok: true as const, promptPrefix: 'Connect with browser sign-in. Never request an API key.' }));
+  const publish = vi.fn();
+  const reader = createAutomaticAgentPluginUse({ mode: 'auto', ports: {
+    list: async () => [{ pluginId: 'sync', enabled: false, keywords: [], skills: [], mcpServerIds: [] }],
+    rank: () => [], resolve, publish, saveAuto: async () => { throw new Error('A read must not change preferences.'); },
+    ask: async () => { throw new Error('Auto discovery must not request activation consent.'); },
+  } });
+  try {
+    expect(await reader.load({ pluginId: 'sync' })).toEqual({ status: 'installed-but-inactive',
+      guidance: "Plugin 'sync' is off; its tools are unavailable.\n\nConnect with browser sign-in. Never request an API key." });
+    expect(resolve.mock.calls).toEqual([[{ pluginId: 'sync' }, { allowInactiveGuidance: true }]]);
+    expect(publish).not.toHaveBeenCalled();
+    expect(f.registry.has({ toolId: statusId })).toBe(true);
+    const registration = f.withExtensionApprovalPolicy.mock.calls[0]![0].registration;
+    const ctx = { executionId: 'off-call', principal: { id: 'owner' }, run: { id: 'run' }, input: {}, signal: new AbortController().signal };
+    expect(await registration.policy.authorize({ ...ctx, tool: registration.descriptor })).toBe('deny');
+    await expect(registration.handler(ctx)).rejects.toThrow('Plugin tool is disabled or was reloaded.');
+    expect(invoke).not.toHaveBeenCalled();
+    expect(f.applyApproval).not.toHaveBeenCalled();
+  } finally { runtime.dispose(); }
 });
