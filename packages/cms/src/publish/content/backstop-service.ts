@@ -163,7 +163,8 @@ function isBackstopBody({ body }: { body: unknown }, _optional = {}): boolean {
   return !!body && typeof body === "object" && !Array.isArray(body);
 }
 
-function hasRepeatedBackstopItems({ rows, files }: BackstopSelection, _optional = {}): boolean {
+// The sole caller checks both arrays before duplicate detection, so neither is optional here.
+function hasRepeatedBackstopItems({ rows, files }: Required<BackstopSelection>, _optional = {}): boolean {
   return new Set(files).size !== files.length || new Set(rows.map((row) => `${row.table}:${JSON.stringify(Object.fromEntries(Object.entries(row.pk).sort(([a], [b]) => a.localeCompare(b))))}`)).size !== rows.length;
 }
 
