@@ -5,6 +5,17 @@ validation slice. It does not certify running marketplace, browser or worker jou
 versions stay 0.x; the site manifest's `engine: 1` and the Agent Plugin host contract's `1.0.0`
 describe independent contracts.
 
+Round 2 also completes the **site/provider Plugins screen** management list
+([screen](../../admin/src/screens/plugins/Plugins.tsx),
+[actions](../../admin/src/screens/plugins/InstalledPluginAction.tsx)): Installed contains every
+on/off package; every row has a switch, with host-refused activation disabled. Built-ins have a
+translated Built in label and no removal control. Site packages expose the existing confirmed
+Trash action alongside activation, retaining the enabled-package refusal. Downloaded is absent
+from navigation and old deep links fall back to Installed. The existing host hooks, authorization,
+install preview and Trash port remain the lifecycle owners. Both Agent Plugins views named below
+still need their separate single-list/uninstall work; their disabled uninstall controls are not
+evidence about the now-completed site/provider list. Tests are authored, not locally executed.
+
 | Boundary | Existing implementation | Remaining work |
 | --- | --- | --- |
 | Manifest families and kinds | Agent Plugins use `plugin.json`, optional `mcp.json` and namespace extensions ([manifest](../../agent-plugins/src/manifest.ts)). Site/provider artifacts use `jini.plugin.json`, trust tiers, capability/hook declarations and `contributes` ([types](../src/host/manifest-types.ts), [validator](../src/host/manifest.ts)). Catalog kinds `agent` and `provider` describe distribution, not execution grants ([catalog](../../plugin-catalog/README.md)). Provider artifacts use the existing site loader ([provider distribution](../../provider-plugins/README.md)). | Inventory the remaining domain-specific extension files against their existing schemas and host contracts before proposing a unified, versioned extension-kind registry. Do not collapse the two manifest formats or infer execution trust from a catalog kind. |

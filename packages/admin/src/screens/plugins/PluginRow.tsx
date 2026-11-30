@@ -11,6 +11,10 @@ import { usePluginRowFocus } from "./hooks/use-plugin-row-focus.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
 /**
+ * J08 round 2: the Installed action slot now combines activation and confirmed site-package
+ * removal; built-ins have activation only. The tab split described below is historical. The
+ * slot stays caller-owned so this row shell does not decide lifecycle policy.
+ *
  * @file One host-format plugin package plugin, as a ROW — the shared shell both the Installed and Downloaded
  * tabs render through. Structurally mirrors `AgentPluginRow.tsx` (icon, name + version chip, a
  * one-line subline, an expander, then right-aligned controls), the sibling screen's own
@@ -48,9 +52,8 @@ export interface PluginRowProps {
   readonly expanded: boolean;
   readonly onToggleExpanded: () => void;
   readonly agentHandleBase: string;
-  /** The tab-specific right-aligned control — the Enabled toggle button (Installed) or the Remove
-   *  icon button (Downloaded). Rendered as-is; this component makes no decision about which one it
-   *  is. */
+  /** Caller-owned lifecycle controls. Rendered as-is so the row shell does not own admission,
+   * confirmation, or which actions the host can support. */
   readonly action: ReactNode;
   /** Opens the read-only package-files viewer for this plugin (`PluginPackageFilesModal`). */
   readonly onInspect: () => void;

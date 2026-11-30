@@ -3,6 +3,16 @@
 The site (CMS/runtime) Plugins screen's wire types, API client, ports and small hooks. Agent
 Plugins live separately in `../../agent-plugins/`; nothing here duplicates that module.
 
+`Plugins` has one Installed management list plus Add a plugin and Marketplace tabs. Installed
+retains on and off packages, shows a switch for every row, and labels built-ins using the existing
+translated product-name copy. Invalid/incompatible off packages have disabled switches but remain
+inspectable and removable. An enabled invalid package can still be turned off.
+
+Only site-installed packages expose Remove, through the existing named confirmation and Trash
+port. Enabled packages must first be switched off; the server remains responsible for checking
+other workspaces. Shipped packages have no remove control. `?tab=downloaded` falls back to
+Installed; the legacy panel exports and injected icon slot remain for compatibility.
+
 ## Wiring
 
 What the host injects for each module:

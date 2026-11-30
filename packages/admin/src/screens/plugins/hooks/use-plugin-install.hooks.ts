@@ -116,7 +116,7 @@ export function usePluginInstall(required: { port: PluginInstallPort; t: Transla
     zipSizeLabel: zipFile ? formatByteSize({ bytes: zipFile.size }, { megabyteLabel: "MiB" }) : "",
     reviewDisabled: busy || folderUpload.zipping || !hasSource(),
     previewDisplay: preview ? required.rules.pluginInstallPreviewDisplay({ preview, translate: required.t }) : null,
-    installedMessage: installedName ? required.t("{name} is installed and switched off. Turn it on in Downloaded.").replace("{name}", () => installedName) : null,
+    installedMessage: installedName ? required.t("{name} is installed and switched off. Turn it on in Installed.").replace("{name}", () => installedName) : null,
     setFolder: chooseFolder,
     onFolderChange: (event: ChangeEvent<HTMLInputElement>) => chooseFolder({ value: event.target.value }),
     onSubmitFolder: (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); void perform({ install: false }); },
