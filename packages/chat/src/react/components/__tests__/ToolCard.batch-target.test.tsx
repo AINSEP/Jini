@@ -3,6 +3,37 @@ import { describe, expect, it } from 'vitest';
 import { ToolCard } from '../ToolCard.js';
 
 describe('tool targets for batches across CLIs', () => {
+  it.each([0, 4000])('distinguishes a batched theme read at offset %s, including after reload', offset => {
+    const use = { kind: 'tool_use' as const, id: `batch-${offset}`, name: 'theme_read_file',
+      input: { items: [{ themeId: 'cafe', path: 'css/theme.css', offset, limit: 4000 }] } };
+    const expected = `Tool call · Theme Read File css/theme.css (offset ${offset}, limit 4000)`;
+    const view = render(<ToolCard use={use} runSucceeded />);
+    expect(screen.getByRole('button', { name: expected })).toBeInTheDocument();
+    view.unmount();
+    render(<ToolCard use={JSON.parse(JSON.stringify(use))} runSucceeded />);
+    expect(screen.getByRole('button', { name: expected })).toBeInTheDocument();
+  });
+
+  it.each(['envelope', 'array'])('keeps the first member read window before the remaining count for a %s batch', shape => {
+    const items = [
+      { path: 'index.html', offset: 4000, limit: 2000 },
+      { path: 'about.html', offset: 0, limit: 1000 },
+    ];
+    render(<ToolCard use={{ kind: 'tool_use', id: shape, name: 'theme_read_file',
+      input: shape === 'array' ? items : { items } }} runSucceeded />);
+    expect(screen.getByRole('button', {
+      name: 'Tool call · Theme Read File index.html (offset 4000, limit 2000) +1',
+    })).toBeInTheDocument();
+  });
+
+  it('shows a batched read limit even when the member has no offset', () => {
+    render(<ToolCard use={{ kind: 'tool_use', id: 'batch-limit', name: 'theme_read_file',
+      input: { items: [{ path: 'index.html', limit: 5 }] } }} runSucceeded />);
+    expect(screen.getByRole('button', {
+      name: 'Tool call · Theme Read File index.html (limit 5)',
+    })).toBeInTheDocument();
+  });
+
   it.each(['theme_read_file', 'content_post_create', 'custom_batch'])('summarizes %s by the first target and remaining count', name => {
     render(<ToolCard use={{ kind: 'tool_use', id: name, name,
       input: { items: [{ path: 'index.html' }, { path: 'about.html' }, { path: 'contact.html' }] } }} runSucceeded />);
