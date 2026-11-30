@@ -32,4 +32,36 @@ describe('manifest export keys', () => {
     }`;
     expect(duplicateManifestExportKeys({ file: 'packages/example/package.json', source })).toEqual([]);
   });
+
+  it('rejects repeated conditions inside subpaths and array alternatives', () => {
+    const file = 'packages/example/package.json';
+    const source = `{"exports": {
+      ".": {"node": {"types": "./old.d.ts", "types": "./new.d.ts"}},
+      "./fallback": [{"import": "./old.js", "import": "./new.js"}]
+    }}`;
+    expect(duplicateManifestExportKeys({ file, source })).toEqual([
+      `${file}: duplicate exports["."]["node"] key "types"`,
+      `${file}: duplicate exports["./fallback"][0] key "import"`,
+    ]);
+  });
+
+  it('rejects repeated containers before JSON parsing discards a public map', () => {
+    const file = 'packages/example/package.json';
+    const source = `{
+      "exports": {"./old": "./old.js"}, "exports": {"./new": "./new.js"},
+      "jini": {"entries": {"./old": "node"}, "entries": {"./new": "node"}}
+    }`;
+    expect(duplicateManifestExportKeys({ file, source })).toEqual([
+      `${file}: duplicate package key "exports"`,
+      `${file}: duplicate jini key "entries"`,
+    ]);
+  });
+
+  it('allows repeated condition names in separate nested branches and ignores unrelated maps', () => {
+    const source = `{
+      "exports": {".": {"node": {"types": "./node.d.ts"}, "browser": {"types": "./browser.d.ts"}}},
+      "scripts": {"build": "old", "build": "new"}
+    }`;
+    expect(duplicateManifestExportKeys({ file: 'package.json', source })).toEqual([]);
+  });
 });

@@ -31,6 +31,13 @@ jobs:
 
       - run: pnpm -r run build
 
+      - name: Public tarball export contracts
+        run: >-
+          pnpm exec vitest run
+          scripts/__tests__/api-surface.test.ts
+          scripts/__tests__/manifest-export-keys.unit.test.ts
+          scripts/__tests__/public-tarball-surface.integration.test.ts
+
       - run: pnpm exec tsx scripts/publish-pending.ts --plan
       - run: pnpm guard:plugins
       - run: pnpm guard:plugins:catalog
