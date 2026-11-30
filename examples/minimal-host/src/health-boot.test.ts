@@ -3,8 +3,8 @@
 // import ban" and "health-boot from tarballs" (ADS-memory/reports/jini-port/extraction-plan.md
 // §7, §8 task 1).
 //
-// Nothing under test here exists yet — this file PINS the target behavior for
-// `m1-impl` and must go green without editing these assertions:
+// This file pins the installed-artifact behavior. The harness now exists; retain
+// its original packed-install assertions as the direct tool proof is added:
 //
 //   `scripts/health-boot.ts`, run as `tsx scripts/health-boot.ts` from the repo
 //   root, must: pack every `@jini-ai/*` dependency of examples/minimal-host into
@@ -44,6 +44,7 @@ describe('milestone 1 gate N — health-boot from packed @jini-ai/* tarballs', (
     const report = JSON.parse(lastLine);
     expect(report.ok).toBe(true);
     expect(report.marker).toBe('HEALTH_BOOT_OK');
+    expect(report.toolBoundary).toBe(true);
     expect(Array.isArray(report.packedTarballs)).toBe(true);
     expect(report.packedTarballs.length).toBeGreaterThan(0);
     for (const tarball of report.packedTarballs) {

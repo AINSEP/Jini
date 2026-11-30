@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 // health-boot runs this file with plain `node`, whose type stripping never maps .js to .ts.
 import { acpFixtureDef } from './acp-fixture.ts';
+import { runToolBoundaryCanary } from './tool-boundary.ts';
 import { createAgentExecutor } from '@jini-ai/daemon';
 import { createAgentRuntimeBindings, createNativeAgentRuntime, runAnthropicToolTurn, runAzureToolTurn, runGoogleToolTurn, runOllamaToolTurn, runOpenAiToolTurn, validateBaseUrl } from '@jini-ai/agent-runtime';
 import { type AgentLaunchResolution } from '@jini-ai/core/contracts/agents';
@@ -67,6 +68,9 @@ function sseEventIds(body: string): string[] {
 }
 
 async function main(): Promise<void> {
+  const toolBoundary = await runToolBoundaryCanary({});
+  // eslint-disable-next-line no-console
+  console.log(toolBoundary.marker);
   const dataDir = mkdtempSync(join(tmpdir(), 'jini-minimal-host-'));
   const cancellationCompletions = new Map<string, Promise<unknown>>();
   const startDaemon = () => {

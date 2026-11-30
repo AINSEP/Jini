@@ -24,6 +24,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAndPackClosure, jiniDependencyNames, readPackageJson } from './lib/pack-jini-packages.js';
+import { requirePackedHostWitnesses } from './lib/packed-host-witnesses.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..');
@@ -91,11 +92,9 @@ async function main(): Promise<void> {
     // 6. Boot/run the entry point from the scratch copy — a real exercise of the packed
     //    dependency (constructs+starts a daemon, does a real HTTP round trip, shuts it down).
     const bootOutput = execFileSync('node', ['src/index.ts'], { cwd: scratchHostDir, encoding: 'utf8' });
-    if (!bootOutput.includes('MINIMAL_HOST_BOOT_OK')) {
-      throw new Error(`health-boot: entry point did not report MINIMAL_HOST_BOOT_OK. Output:\n${bootOutput}`);
-    }
+    requirePackedHostWitnesses({ output: bootOutput });
 
-    console.log(JSON.stringify({ ok: true, marker: 'HEALTH_BOOT_OK', packedTarballs }));
+    console.log(JSON.stringify({ ok: true, marker: 'HEALTH_BOOT_OK', packedTarballs, toolBoundary: true }));
   } finally {
     // Clean up scratch directories on both success and failure — never anything inside this repo.
     rmSync(packDestDir, { recursive: true, force: true });

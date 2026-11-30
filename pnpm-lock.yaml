@@ -84,6 +84,9 @@ importers:
       '@jini-ai/agent-runtime':
         specifier: workspace:*
         version: link:../../packages/agent-runtime
+      '@jini-ai/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@jini-ai/daemon':
         specifier: workspace:*
         version: link:../../packages/daemon
