@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { planAgentPluginUpdate } from '../../packages/agent-plugins/src/lifecycle/update-plan.js';
+import { planAgentPluginUpdate } from '../../packages/agent-plugins/src/core/update-plan.js';
 import { computePluginIntegrity } from '@jini-ai/plugins/host/node';
 import { catalogEntry, type CatalogEntry } from '../../packages/plugin-catalog/scripts/generate.js';
 import { checkPluginReleaseConsistency } from '../check-plugin-packages.js';
