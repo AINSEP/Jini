@@ -1,6 +1,12 @@
 import { expect, it, vi } from "vitest";
+import type { ToolExecutionContext } from "@jini-ai/core";
 import { buildWebRegistrations, contributeWebTools } from "../tool-registrations.js";
 import type { WebFetchResult } from "../web-page.js";
+
+function toolContext<Input>(input: Input): ToolExecutionContext & { readonly input: Input } {
+  return { executionId: "exec", principal: { id: "actor" }, run: { id: "run" }, input,
+    signal: new AbortController().signal };
+}
 
 function fixture(screenshot?: WebFetchResult['screenshot']) {
   const budget = { used: 0 };
@@ -20,7 +26,7 @@ function fixture(screenshot?: WebFetchResult['screenshot']) {
       matchCount: body.includes(find ?? "") ? 1 : 0,
     }),
   };
-  const ctx = { executionId: "exec", principal: { id: "actor" }, run: { id: "run" }, input: { url: "https://example.test", format: "text", maxChars: 10 }, signal: new AbortController().signal };
+  const ctx = toolContext({ url: "https://example.test", format: "text", maxChars: 10 });
   return { ports, host, ctx };
 }
 

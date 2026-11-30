@@ -664,7 +664,7 @@ test('missing saved stdio arguments mean an empty argument list when checking ca
     args: null, allowedToolNames: '["read"]' };
   const known = vi.fn<NonNullable<ExternalMcpToolDeps['externalMcpKnownToolNames']>>().mockReturnValue(null);
   const f = registrationsFixture(record, { externalMcpKnownToolNames: known });
-  const input = { ...httpSave, transport: 'stdio', command: 'node', args: '' };
+  const input: SaveExternalMcpServerInput = { ...httpSave, transport: 'stdio', command: 'node', args: '' };
   requireKnownMcpSave({ routeDeps: f.routeDeps, record, input });
   expect(known.mock.calls).toEqual([]);
   expect(() => requireKnownMcpSave({ routeDeps: f.routeDeps, record, input: { ...input, args: 'another.mjs' } }))

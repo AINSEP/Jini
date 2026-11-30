@@ -241,7 +241,7 @@ it.each<{ label: string; changes: Partial<SiteShareRecord> }>([
   { label: 'already acknowledged', changes: { needsAcknowledgement: false } },
   { label: 'no remote locator', changes: { needsAcknowledgement: true } },
   { label: 'credential warning', changes: { needsAcknowledgement: true, credentialWarnings: [{ path: 'config', kind: 'credential filename' }] } },
-])('acknowledges locally without resolving a delivery for $label', async ({ changes }) => {
+])('acknowledges locally without resolving a delivery for $label', async ({ label, changes }) => {
   const original = row({ storage: { provider: 'remote', key: 'key' }, ...changes });
   const { storage: _omitted, ...withoutStorage } = original;
   const stored = label === 'no remote locator' ? withoutStorage : original;

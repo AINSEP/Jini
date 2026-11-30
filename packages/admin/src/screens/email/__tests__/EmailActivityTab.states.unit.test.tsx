@@ -8,7 +8,7 @@ import type { EmailActivityController } from "../hooks/use-email-activity.hooks.
 function controller({ moreError }: { moreError: string }): EmailActivityController {
   return {
     filter: {}, setFilter: vi.fn(), openId: null, detail: null, toggleDetail: vi.fn(), search: "", setSearch: vi.fn(),
-    activity: { view: { kind: "loaded", data: { items: [], nextCursor: null, empty: "none_recorded" } },
+    activity: { view: { kind: "loaded", data: { access: "full", items: [], nextCursor: null, empty: "none_recorded" } },
       loadingMore: false, moreError, loadMore: vi.fn(), reload: vi.fn() },
     suppressions: { view: { kind: "loaded", data: { items: [], nextCursor: null, empty: "none_recorded" } },
       loadingMore: false, moreError: null, loadMore: vi.fn(), reload: vi.fn() },
