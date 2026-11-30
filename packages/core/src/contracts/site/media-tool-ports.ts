@@ -1,4 +1,4 @@
-import type { MediaRecord, MediaProvenance, StagedMediaFile } from "./cms-media.js";
+import type { MediaRecord, MediaProvenance, StagedMediaFile, MediaUploadResult } from "./cms-media.js";
 
 export interface MediaToolUploadInput {
   workspaceId: string;
@@ -42,7 +42,7 @@ export interface ImportedMediaView {
 }
 
 export interface MediaToolStoragePorts {
-  upload(required: { input: MediaToolUploadInput }, optional?: Record<string, never>): Promise<{ media: MediaRecord }>;
+  upload(required: { input: MediaToolUploadInput }, optional?: { signal?: AbortSignal }): Promise<MediaUploadResult<MediaRecord>>;
   recordContentType(required: { workspaceId: string; sha256: string; contentType: string }, optional?: Record<string, never>): Promise<void>;
   resolvePublicUrls(required: { assets: readonly MediaRecord[] }, optional?: Record<string, never>): Promise<Map<string, string | null>>;
 }

@@ -1,5 +1,8 @@
 import { MediaValidationError } from "./types.js";
 
+/** Shared bound for explicit metadata edits and byte-observed automatic descriptions. */
+export const MEDIA_MAX_DESCRIPTION_LENGTH = 2000;
+
 /** A supplied concurrency guard must never degrade into an unconditional write through coercion
  * or a wrong JSON type. Safe integers keep the version comparison exact across JSON transports. */
 export function parseOptionalMediaVersion({ raw }: { raw: unknown }, _optional = {}): number | undefined {

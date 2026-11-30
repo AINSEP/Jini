@@ -265,7 +265,18 @@ export interface AdminMediaDto {
 }
 
 export type MediaConversionNotice = "web-copy-unavailable";
-export type MediaUploadResult<Media> = { media: Media; conversionNotice?: MediaConversionNotice };
+/** Request outcome, separate from editorial text and production provenance. Hosts localize codes. */
+export type MediaDescriptionCapture =
+  | { status: "saved" }
+  | { status: "skipped"; reason: "description-present" | "not-image" | "private-image" | "inactive" }
+  | { status: "failed"; reason: "permission-denied" | "authorization-unavailable" | "version-conflict" | "image-bytes-unavailable" | "description-unavailable" | "invalid-description" | "cancelled" | "conditional-write-unavailable" | "metadata-write-unavailable" };
+
+export type MediaUploadResult<Media> = {
+  media: Media;
+  conversionNotice?: MediaConversionNotice;
+  /** Omitted when the host has not configured automatic description capture. */
+  descriptionCapture?: MediaDescriptionCapture;
+};
 
 /** The single-asset body (update, trash). */
 export interface AdminMediaEnvelope { media: AdminMediaDto }

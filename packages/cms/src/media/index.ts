@@ -44,6 +44,8 @@ export type {
 } from "./ports.js";
 
 export { parseOptionalStringField, parseOptionalTitleField, parseOptionalSlugField, parseOptionalMediaVersion } from "./metadata-fields.js";
+export { captureUploadedImageDescription, type AutomaticImageDescriptionPort } from "./automatic-description.js";
+export type { MediaDescriptionCapture } from "@jini-ai/core/contracts/site/cms-media";
 
 export { computeBlobStorageKey } from "./blob-key.js";
 export { preserveMediaCreator, mediaRepoWithCreator } from "./created-by.js";

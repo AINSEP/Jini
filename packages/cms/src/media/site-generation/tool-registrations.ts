@@ -1,7 +1,7 @@
 import { captureMediaUploaded } from "../site/analytics.js";
 import { withChatPreview } from "../site/chat-preview.js";
 import { sniffContentType } from "../content-type-sniffer.js";
-import type { ImageCodecPort, MediaRecord, MediaProvenance } from "@jini-ai/core/contracts/site/cms-media";
+import type { ImageCodecPort, MediaRecord, MediaProvenance, MediaDescriptionCapture } from "@jini-ai/core/contracts/site/cms-media";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import type { GeneratedImageBytes, ImageGenerationCredential, ImageGenerationPorts, MediaToolStoragePorts } from "@jini-ai/core/contracts/site/media-tool-ports";
 import type { ToolFailureDiagnostic } from "@jini-ai/core/contracts/site/daemon-tool-recovery";
@@ -165,7 +165,7 @@ function generatedProvenance(required: { model: string; generated: GeneratedImag
 async function storeGeneratedImage(
   required: { routeDeps: MediaGenerationToolDeps; ctx: ToolExecutionContext; input: Record<string, unknown>; prompt: string; generated: GeneratedImageBytes; provenance: MediaProvenance },
   _options = {}
-): Promise<{ media: MediaRecord; sniffed: string }> {
+): Promise<{ media: MediaRecord; sniffed: string; descriptionCapture?: MediaDescriptionCapture }> {
   const { routeDeps, ctx, input, prompt, generated, provenance } = required;
   // A best-effort initial guess, corrected immediately below by a real sniff of the actual
   // bytes — most registered vendors return PNG (`dispatch/stub.ts`'s placeholder included),
@@ -173,7 +173,7 @@ async function storeGeneratedImage(
   const contentType = "image/png";
   // A started multi-write storage sequence must not be interrupted halfway through.
   ctx.signal.throwIfAborted();
-  const { media } = await routeDeps.storage.upload({
+  const { media, descriptionCapture } = await routeDeps.storage.upload({
     input: {
       workspaceId: routeDeps.workspaceId,
       bytes: generated.bytes,
@@ -187,7 +187,7 @@ async function storeGeneratedImage(
       createdByPrincipal: ctx.principal.id,
       provenance,
     },
-  }, {});
+  }, { signal: ctx.signal });
 
   // Same "record what the bytes actually are" write the host's `server/inbound/admin-http/routes/media/upload.ts` performs
   // after every human upload — see that route's own doc for why this is sniffed rather than
@@ -195,7 +195,7 @@ async function storeGeneratedImage(
   const sniffed = sniffContentType({ bytes: generated.bytes });
   await routeDeps.storage.recordContentType({ workspaceId: routeDeps.workspaceId, sha256: media.source.sha256, contentType: sniffed }, {});
   captureMediaUploaded({ ...(routeDeps.tracker === undefined ? {} : { tracker: routeDeps.tracker }), actorId: ctx.principal.id, byteLength: generated.bytes.byteLength, kind: "image", source: "assistant" });
-  return { media, sniffed };
+  return { media, sniffed, ...(descriptionCapture === undefined ? {} : { descriptionCapture }) };
 }
 
 /** What `media_generate_asset` returns — the SAME shape `media_upload_asset`/`media_list_assets`
@@ -272,15 +272,16 @@ async function executeGeneration(
   ctx.signal.throwIfAborted();
   const generated = await routeDeps.providers.generateImage({ model, prompt, providerId, credentials: credential ?? {}, allowStubFallback }, { signal: ctx.signal });
 
-  const { media, sniffed } = await storeGeneratedImage({ routeDeps, ctx, input, prompt, generated, provenance: generatedProvenance({ model, generated }) });
+  const { media, sniffed, descriptionCapture } = await storeGeneratedImage({ routeDeps, ctx, input, prompt, generated, provenance: generatedProvenance({ model, generated }) });
 
   const urls = await routeDeps.storage.resolvePublicUrls({ assets: [media] }, {});
   // `model`/`provider` let the assistant tell the user which generator it used; `provider` is
   // the vendor the engine actually ran, reported even for a placeholder (`media.placeholder`).
-  const result: { media: GeneratedMediaView; model: string; provider: string } = {
+  const result: { media: GeneratedMediaView; model: string; provider: string; descriptionCapture?: MediaDescriptionCapture } = {
     model,
     provider: generated.providerId,
     media: toGeneratedMediaView({ media, publicUrl: urls.get(media.id) ?? null, placeholder: generated.usedStubFallback }),
+    ...(descriptionCapture === undefined ? {} : { descriptionCapture }),
   };
   return withChatPreview({ routeDeps, bytes: generated.bytes, contentType: sniffed, result });
 }
@@ -351,7 +352,7 @@ export function bindMediaGenerationTools<TRegistry extends object = object>(requ
       findModel: ({ id }) => required.findModel({ registry: registry!, id }),
       missingCredential: ({ providerId }) => ({ generated: false, message: required.buildNoCredentialError({ providerId, registry: registry! }).message,
         credentialSetup: required.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "media-provider", target: providerId } }, {}) }),
-      storage: { upload: ({ input }) => required.uploadMedia({ deps: { createHash: routeDeps.createHash, clock: routeDeps.clock, idGen: routeDeps.idGen, mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo, renditionRepo: routeDeps.assetRenditionRepo, blobStore: routeDeps.blobStore }, input }, required.uploadCaps),
+      storage: { upload: ({ input }, optional = {}) => required.uploadMedia({ deps: { createHash: routeDeps.createHash, clock: routeDeps.clock, idGen: routeDeps.idGen, mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo, renditionRepo: routeDeps.assetRenditionRepo, blobStore: routeDeps.blobStore, imageDescription: routeDeps.imageDescription }, input }, { ...required.uploadCaps, ...optional }),
         recordContentType: input => routeDeps.mediaContentTypeStore.set(input), resolvePublicUrls: input => resolvePublicUrls({ deps: routeDeps, ...input }) },
       providers: { readSavedSelections: input => required.getMediaProviderCredentials({ deps: { ...required.credentialBindings, repo: routeDeps.mediaProviderCredentialRepo }, ...input }),
         readSavedCredential: ({ workspaceId, providerId }) => required.resolveMediaProviderCredential({ deps: { ...required.credentialBindings, repo: routeDeps.mediaProviderCredentialRepo, sealer: routeDeps.siteAssistantSecretSealer }, workspaceId, providerId }).then(saved => saved ? { apiKey: saved.apiKey, ...(saved.baseUrl ? { baseUrl: saved.baseUrl } : {}) } : null),

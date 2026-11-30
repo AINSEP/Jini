@@ -141,7 +141,7 @@ test("URL receipts retain the final source URL and the converter receives the in
   const tool = tools.find(row => row.descriptor.id === "media_import_from_url")!;
   expect(await tool.handler({ ...f.ctx, input: { url: "https://request.example/image" } })).toMatchObject({ media: { sourceUrl: "https://cdn.example/final.png", publicUrl: "/m/asset/", version: 3 } });
   expect(f.createConvertingUploader).toHaveBeenCalledWith(expect.objectContaining({ caps: { maxUploadBytes: 100 } }), { video: videoImport });
-  expect(f.upload).toHaveBeenCalledWith(expect.objectContaining({ provenance: { kind: "url", url: "https://cdn.example/final.png" } }));
+  expect(f.upload).toHaveBeenCalledWith(expect.objectContaining({ provenance: { kind: "url", url: "https://cdn.example/final.png" } }), { signal: f.ctx.signal });
   expect(f.routeDeps.mediaContentTypeStore.set).toHaveBeenCalledWith({ workspaceId: "site", sha256: "hash", contentType: "image/png" });
   await tools.find(row => row.descriptor.id === "media_import_local_file")!.handler({ ...f.ctx, input: { root: "site", path: "asset.png" } });
   expect(f.createConvertingUploader).toHaveBeenCalledTimes(2);

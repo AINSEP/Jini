@@ -6,7 +6,9 @@ import type { StagedMediaFile } from "@jini-ai/core/contracts/site/cms-media";
 import { resolveUploadCap } from "./upload-cap.js";
 import { validateDocumentIngress, documentContentType, MAX_DOCUMENT_BYTES, type DocumentArchiveReaderPort } from "./document-ingress.js";
 import { safeMediaProvenance } from './provenance.js';
-import { parseOptionalMediaVersion } from "./metadata-fields.js";
+import { parseOptionalMediaVersion, MEDIA_MAX_DESCRIPTION_LENGTH } from "./metadata-fields.js";
+import { captureUploadedImageDescription, type AutomaticImageDescriptionPort } from "./automatic-description.js";
+import type { MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import { sanitizeSvg } from "./sanitize-svg.js";
 import { sniffContentType } from "./content-type-sniffer.js";
 import { isValidMediaSlugFormat } from "./slug.js";
@@ -290,11 +292,13 @@ export interface UploadMediaDeps {
   createHash: typeof CreateHash;
   clock: Clock;
   idGen: IdGenerator;
-  mediaRepo: MediaRepoPort;
+  mediaRepo: MediaRepoPort & Partial<Pick<VersionedMediaRepoPort, "saveIfVersion">>;
   blobRepo: AssetBlobRepoPort;
   renditionRepo: AssetRenditionRepoPort;
   blobStore: BlobStorePort;
   documentArchiveReader?: DocumentArchiveReaderPort | undefined;
+  /** Host-selected vision adapter and policy; no provider or spending policy is chosen here. */
+  imageDescription?: AutomaticImageDescriptionPort | undefined;
   /** Writer-side journal binding (J1a): bind it on durable hosts, inside the same transaction as the
    *  ownership row. Clears pending unlink eligibility for the key every claim takes. */
   journalEligibility?: BlobJournalEligibility | undefined;
@@ -312,7 +316,8 @@ export interface UploadMediaOptional {
   allowedMimeTypes?: ReadonlySet<string> | undefined;
   /** Host codec probe for admitted, byte-sniffed videos; omitted records no codec hint. */
   videoCodecProbe?: VideoCodecProbePort | undefined;
-  /** Forwarded to the codec probe only; upload itself keeps its existing cancellation behavior. */
+  /** Forwarded to the codec probe and post-commit description capture; the upload's multi-write
+   * sequence itself keeps its existing cancellation behavior. */
   signal?: AbortSignal | undefined;
 }
 
@@ -372,7 +377,7 @@ const uploadText = ({ alt, caption, credit, description }: Omit<UploadMediaInput
  * one: a few detailed paragraphs fit, a pasted document does not. Exported so tool schemas can state
  * the same number.
  */
-export const MEDIA_MAX_DESCRIPTION_LENGTH = 2000;
+export { MEDIA_MAX_DESCRIPTION_LENGTH } from "./metadata-fields.js";
 
 /** Rejects an over-long description before any write. `undefined` (omitted) always passes. */
 function assertDescriptionWithinLimit(description: string | undefined): void {
@@ -474,7 +479,7 @@ type UploadedMediaRecord = MediaRecord & { createdBy: string };
 export async function uploadMedia(
   required: UploadMediaRequired,
   optional: UploadMediaOptional = {}
-): Promise<{ media: UploadedMediaRecord }> {
+): Promise<MediaUploadResult<UploadedMediaRecord>> {
   const { deps, input } = required;
   const kind = resolveUploadKind(input);
   const provenance = safeMediaProvenance({ source: input.provenance });
@@ -493,7 +498,10 @@ export async function uploadMedia(
 
   const contentType = kind === 'document' ? documentContentType({ filename: input.filename }) : sniffContentType({ bytes });
   const codec = kind === 'media' ? await probeVideoCodec({ bytes, contentType }, optional) : {};
-  return commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec });
+  const { media } = await commitUploadedMedia({ deps, input, kind, provenance, sha256, nowIso, storageKey, contentType, codec });
+  // Capture follows successful storage: an unavailable describer must never make a saved upload
+  // look failed and induce duplicate uploads. Its explicit outcome travels beside the record.
+  return captureUploadedImageDescription({ deps, media, principalId: input.createdByPrincipal }, { signal: optional.signal });
 }
 
 export async function uploadStagedVideo({ deps, input }: {

@@ -18,7 +18,7 @@ import type { MediaStagedUploadInput } from "@jini-ai/core/contracts/site/media-
 
 /** The only facts about an upload the hook reads; the host's own input type carries more. */
 interface UploadFacts { bytes: Uint8Array; contentType: string; createdByPrincipal: string }
-type StoreUpload<Input extends UploadFacts> = (input: Input) => Promise<MediaUploadResult<MediaRecord>>;
+type StoreUpload<Input extends UploadFacts> = (input: Input, optional?: { signal?: AbortSignal }) => Promise<MediaUploadResult<MediaRecord>>;
 
 export interface ImportVideoConversion {
   /** The upload ports plus the injected converter and the "this copy came from that video" link. */
@@ -81,8 +81,8 @@ export function withVideoConversionOnImport<Input extends UploadFacts>(
 ): StoreUpload<Input> {
   const { storeUpload, conversion } = required;
   if (!conversion) return storeUpload;
-  return async (input) => {
-    const stored = await storeUpload(input);
+  return async (input, optional) => {
+    const stored = optional === undefined ? await storeUpload(input) : await storeUpload(input, optional);
     const conversionNotice = await convertStoredUpload({ conversion, input, stored, sizeBytes: input.bytes.byteLength,
       convert: () => convertMediaVideo({ deps: conversion.deps,
         input: { workspaceId: stored.media.workspaceId, mediaId: stored.media.id, createdByPrincipal: input.createdByPrincipal },
@@ -144,10 +144,10 @@ export function createConvertingUploader(
     uploadDeps: UploadMediaDeps; caps: { maxUploadBytes: number; maxVideoUploadBytes?: number };
   },
   optional: { video?: VideoImportOptions | undefined } = {},
-): (input: UploadMediaInput) => Promise<MediaUploadResult<MediaRecord>> {
+): (input: UploadMediaInput, optional?: { signal?: AbortSignal }) => Promise<MediaUploadResult<MediaRecord>> {
   const { uploadDeps, caps } = required;
   return withVideoConversionOnImport({
-    storeUpload: (input: UploadMediaInput) => uploadMedia({ deps: uploadDeps, input }, { ...caps, videoCodecProbe: optional.video?.ports.videoCodecProbe }),
+    storeUpload: (input: UploadMediaInput, request: { signal?: AbortSignal } = {}) => uploadMedia({ deps: uploadDeps, input }, { ...caps, videoCodecProbe: optional.video?.ports.videoCodecProbe, ...request }),
     conversion: buildImportVideoConversion({ uploadDeps, video: optional.video }),
   });
 }

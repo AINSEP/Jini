@@ -1,7 +1,7 @@
 import type { ToolContributor } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import type { ImageCodecPort, MediaRecord } from "@jini-ai/core/contracts/site/cms-media";
+import type { ImageCodecPort, MediaRecord, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { MediaImportRefusalPorts, MediaImportSourcePorts, MediaStagedUploadInput, MediaToolUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
 import type { UploadMediaDeps } from "../media-service.js";
 import type { VideoImportOptions } from "../site/import-video-conversion.js";
@@ -36,7 +36,7 @@ export function bindMediaImportTools<TVideo extends Pick<VideoImportOptions, "po
   uploadCaps: { maxUploadBytes: number; maxVideoUploadBytes?: number };
   fetchImage(required: { deps: { httpClient: MediaImportHttpClient; plainHttpTestOrigins?: readonly string[] | undefined }; url: string }): ReturnType<MediaImportSourcePorts["fetchRemote"]>;
   validateImageBytes: MediaImportSourcePorts["validateBytes"];
-  createConvertingUploader(input: { uploadDeps: UploadMediaDeps; caps: { maxUploadBytes: number; maxVideoUploadBytes?: number }; mediaRepo: MediaImportToolDeps["mediaRepo"]; clock: MediaImportToolDeps["clock"] }, optional: { video?: TVideo | undefined }): (input: MediaToolUploadInput) => Promise<{ media: MediaRecord }>; replaceMediaFile: typeof replaceMediaFile;
+  createConvertingUploader(input: { uploadDeps: UploadMediaDeps; caps: { maxUploadBytes: number; maxVideoUploadBytes?: number }; mediaRepo: MediaImportToolDeps["mediaRepo"]; clock: MediaImportToolDeps["clock"] }, optional: { video?: TVideo | undefined }): (input: MediaToolUploadInput, optional?: { signal?: AbortSignal }) => Promise<MediaUploadResult<MediaRecord>>; replaceMediaFile: typeof replaceMediaFile;
   createConvertingStagedUploader(input: { uploadDeps: UploadMediaDeps; caps: { maxUploadBytes: number; maxVideoUploadBytes?: number }; mediaRepo: MediaImportToolDeps["mediaRepo"]; clock: MediaImportToolDeps["clock"] }, optional: { video?: TVideo | undefined }): (input: MediaStagedUploadInput, optional?: { signal?: AbortSignal }) => Promise<{ media: MediaRecord }>;
   EgressRefusedError: new (required: { message: string }, optional: { callerSafeMessage: string }) => Error & { readonly callerSafeMessage: string };
   isPathRefusal: MediaImportRefusalPorts["isPathRefusal"]; logEgressRefusal: (line: string) => void;

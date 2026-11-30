@@ -1,7 +1,7 @@
 import { captureMediaUploaded } from "../site/analytics.js";
 import { withChatPreview } from "../site/chat-preview.js";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
-import type { ImageCodecPort, MediaProvenance, MediaRecord, StagedMediaFile } from "@jini-ai/core/contracts/site/cms-media";
+import type { ImageCodecPort, MediaProvenance, MediaRecord, StagedMediaFile, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { ImportedMediaView, MediaImportRefusalPorts, MediaImportSourcePorts, MediaLocalImportStoragePorts, MediaToolStoragePorts, MediaToolUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-import";
 import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
@@ -112,12 +112,13 @@ export const mediaImportDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = 
  */
 export async function persistImportedMedia(
   required: { storage: MediaToolStoragePorts; input: MediaToolUploadInput; sourceUrl: string; actorId: string; tracker?: Tracker | undefined },
-  _optional: Record<string, never> = {},
-): Promise<{ media: ImportedMediaView }> {
+  optional: { signal?: AbortSignal } = {},
+): Promise<MediaUploadResult<ImportedMediaView>> {
   const { storage, input, sourceUrl, actorId, tracker } = required;
-  const { media } = await storage.upload({ input }, {});
+  const { media, descriptionCapture } = await storage.upload({ input }, optional);
   const sniffed = sniffContentType({ bytes: input.bytes });
-  return formatImportedMedia({ storage, media, workspaceId: input.workspaceId, contentType: sniffed, byteLength: input.bytes.byteLength, sourceUrl, actorId, tracker });
+  const result = await formatImportedMedia({ storage, media, workspaceId: input.workspaceId, contentType: sniffed, byteLength: input.bytes.byteLength, sourceUrl, actorId, tracker });
+  return { ...result, ...(descriptionCapture === undefined ? {} : { descriptionCapture }) };
 }
 
 async function formatImportedMedia({ storage, media, workspaceId, contentType, byteLength, sourceUrl, actorId, tracker }: {
@@ -244,7 +245,7 @@ async function persistLocalImport({ routeDeps, input, relativePath, provenancePa
     description: optionalString({ input, key: "description" }), createdByPrincipal: actorId,
   };
   if ("bytes" in source) {
-    const result = await persistImportedMedia({ ...persistence, input: { ...uploadInput, bytes: source.bytes }, sourceUrl: "" });
+    const result = await persistImportedMedia({ ...persistence, input: { ...uploadInput, bytes: source.bytes }, sourceUrl: "" }, { signal });
     return withChatPreview({ routeDeps, bytes: source.bytes, contentType, result });
   }
   const { media } = await routeDeps.storage.uploadStagedVideo({ input: { ...uploadInput, staged: source.staged } }, { signal });
@@ -338,7 +339,7 @@ function createMediaImportFromUrlHandler(routeDeps: MediaImportToolDeps, CATALOG
             createdByPrincipal: ctx.principal.id,
           },
           sourceUrl: fetched.url.href,
-        });
+        }, { signal: ctx.signal });
         return withChatPreview({ routeDeps, bytes: fetched.bytes, contentType: fetched.contentType, result });
       } })
   });

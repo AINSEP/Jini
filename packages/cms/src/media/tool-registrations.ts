@@ -64,6 +64,7 @@ export interface MediaToolDeps {
   assetBlobRepo: AssetBlobRepoPort;
   assetRenditionRepo: AssetRenditionRepoPort;
   blobStore: BlobStorePort;
+  imageDescription?: import("./automatic-description.js").AutomaticImageDescriptionPort | undefined;
   /** Optional format adapters; SDKs are loaded only when library_read extracts that format. */
   documentTextExtractors?: readonly DocumentTextExtractorPort[] | undefined;
   /**
@@ -297,6 +298,7 @@ function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandl
     blobRepo: routeDeps.assetBlobRepo,
     renditionRepo: routeDeps.assetRenditionRepo,
     blobStore: routeDeps.blobStore,
+    imageDescription: routeDeps.imageDescription,
   });
 
   return {
@@ -308,10 +310,10 @@ function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandl
         // and stops at padding, so an invalid payload decodes to fewer bytes, which the upload
         // validator below then judges (empty/unsniffable bytes are refused there).
         const bytes = new Uint8Array(Buffer.from(requireString({ input, key: "dataBase64" }), "base64"));
-        const { media } = await uploadMedia({
+        const { media, descriptionCapture } = await uploadMedia({
           deps: mediaWriteDeps(),
           input: mediaUploadInput({ routeDeps, input, bytes, ctx }),
-        }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes });
+        }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes, signal: ctx.signal });
         if (routeDeps.recordUploadContentType) {
           try {
             await routeDeps.recordUploadContentType({ media, bytes });
@@ -332,7 +334,7 @@ function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandl
           }
         }
         const [view] = await toMediaToolViewsWithPublicUrls(routeDeps, [media]);
-        return { media: view };
+        return { media: view, ...(descriptionCapture === undefined ? {} : { descriptionCapture }) };
       } });
     },
   };
@@ -406,6 +408,7 @@ export function buildMediaRegistrations(required: Omit<MediaToolDeps, "resolvePu
     assetRenditionRepo: required.assetRenditionRepo,
     blobStore: required.blobStore,
     documentTextExtractors: required.documentTextExtractors,
+    imageDescription: required.imageDescription,
     ...optional,
   };
   const handlers: Record<string, ToolHandler> = {
