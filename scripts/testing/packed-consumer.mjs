@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { isAllowedEndpointUrl } from '@jini-ai/ui/core';
+import * as runtime from '@jini-ai/agent-runtime';
 import { validateBaseUrl, runOpenAiToolTurn } from '@jini-ai/agent-runtime';
 import { resolveProviderProtocol } from '@jini-ai/agent-runtime/providers/tool-turn';
+
+const providerContract = JSON.parse(readFileSync(new URL('./provider-public-surface.json', import.meta.url), 'utf8'));
+for (const name of providerContract.forbiddenSymbols) {
+  assert.equal(Object.hasOwn(runtime, name), false, `Runtime exposes internal provider symbol: ${name}`);
+}
+for (const name of providerContract.requiredRuntime) {
+  assert.ok(Object.hasOwn(runtime, name), `Runtime is missing public provider symbol: ${name}`);
+}
 
 // The settings policy and provider guard must agree when composed by an external host.
 for (const { url, allowed } of [

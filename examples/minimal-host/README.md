@@ -22,9 +22,13 @@ An unpacked source file cannot satisfy a missing tarball file. The downstream
 canary also checks the installed UI declaration surface (`Icon` and `IconName`
 are public; `ICON_RENDERERS` stays internal), checks endpoint policy through
 `@jini-ai/ui/core` and the runtime root, and completes a tool-call turn through
-the public runtime API with a host-owned in-memory transport.
+the public runtime API with a host-owned in-memory transport. It requires the
+retained provider runtime exports and DTO types in installed declarations and
+rejects internal request/reduction helpers there and in the installed JavaScript.
+The [provider migration guide](../../packages/agent-runtime/docs/provider-public-surface.md)
+documents the 0.x surface correction.
 
 The dependency check covers literal module specifiers. Computed imports, CSS asset
 URLs, browser rendering, and full downstream application journeys need separate
-checks. Provider export retirement and any supported Open Design patch/facade
-proof remain separate from these commands.
+checks. Any supported Open Design patch/facade proof remains separate from these
+commands.

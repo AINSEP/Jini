@@ -54,6 +54,12 @@ callback handling and persistence. None of these entries selects a site layout.
 OAuth is a regular runtime dependency because the root statically imports its
 redaction and PKCE helpers; consumers receive it automatically on installation.
 
+Provider exports use an explicit consumer list. Native turn runners and their
+message, tool, event, options and result types remain public; request reducers and
+mutable stream state are internal. The [provider surface migration guide](docs/provider-public-surface.md)
+lists the retired root symbols and their replacements. The packed consumer canary
+checks the installed declarations and JavaScript against this boundary.
+
 ## Design decisions
 
 - [Provider adapters preserve native continuation and tool events](docs/decisions/DR-001-provider-native-tool-lifecycle.md).

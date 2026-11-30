@@ -3,6 +3,16 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runPackedConsumerCanary, type ConsumerCommand } from '../lib/packed-consumer.js';
 
+const providerContract: { requiredRuntime: string[]; requiredTypes: string[] } =
+  JSON.parse(readFileSync(new URL('../testing/provider-public-surface.json', import.meta.url), 'utf8'));
+
+function providerDeclarations(_required: Record<string, never>): string {
+  return [
+    ...providerContract.requiredRuntime.map(name => `export declare const ${name}: unknown;`),
+    ...providerContract.requiredTypes.map(name => `export type ${name} = unknown;`),
+  ].join('\n');
+}
+
 function harness(_required: Record<string, never>, optional: {
   install?: (required: { cwd: string }) => void;
   run?: () => string;
@@ -23,6 +33,10 @@ function harness(_required: Record<string, never>, optional: {
       writeFileSync(join(ui, 'package.json'), JSON.stringify({ name: '@jini-ai/ui', type: 'module',
         exports: { '.': { types: './index.d.ts' } } }));
       writeFileSync(join(ui, 'index.d.ts'), 'export declare function Icon(): null; export type IconName = "check";');
+      const runtime = join(command.cwd, 'node_modules', '@jini-ai', 'agent-runtime');
+      writeFileSync(join(runtime, 'package.json'), JSON.stringify({ name: '@jini-ai/agent-runtime', type: 'module',
+        exports: { '.': { types: './index.d.ts' } } }));
+      writeFileSync(join(runtime, 'index.d.ts'), providerDeclarations({}));
       optional.install?.({ cwd: command.cwd });
       return '';
     }
@@ -39,6 +53,7 @@ describe('packed downstream consumer canary', () => {
       for (const path of Object.values(manifest.dependencies)) expect(path).toMatch(/^file:.*\.tgz$/);
       expect(manifest.devDependencies).toBeUndefined();
       expect(readFileSync(join(cwd, 'consumer.mjs'), 'utf8')).toContain('@jini-ai/ui/core');
+      expect(JSON.parse(readFileSync(join(cwd, 'provider-public-surface.json'), 'utf8'))).toMatchObject(providerContract);
     } });
     const report = runPackedConsumerCanary({ repoRoot: '/unused-checkout' }, state.options);
     expect(report.marker).toBe('PACKED_CONSUMER_OK');
@@ -119,5 +134,29 @@ describe('packed downstream consumer canary', () => {
     expect(() => runPackedConsumerCanary({ repoRoot: '/unused-checkout' }, state.options))
       .toThrow('packed-consumer: @jini-ai/ui is missing public IconName');
     expect(state.commands).toHaveLength(1);
+  });
+
+  it.each(['openAiLoopExitReason', 'OpenAiStreamState'])('rejects installed provider internal %s', name => {
+    const state = harness({}, { install: ({ cwd }) => {
+      writeFileSync(join(cwd, 'node_modules', '@jini-ai', 'agent-runtime', 'index.d.ts'),
+        `${providerDeclarations({})}\nexport declare const ${name}: unknown;`);
+    } });
+    expect(() => runPackedConsumerCanary({ repoRoot: '/unused-checkout' }, state.options))
+      .toThrow(`packed-consumer: @jini-ai/agent-runtime exposes internal ${name}`);
+    expect(state.commands).toHaveLength(1);
+    expect(existsSync(state.commands[0]!.cwd)).toBe(false);
+    expect(existsSync(state.tarballDir())).toBe(false);
+  });
+
+  it.each(['runOpenAiToolTurn', 'AnthropicTurnOptions'])('rejects a missing installed provider API %s', name => {
+    const state = harness({}, { install: ({ cwd }) => {
+      const declarations = providerDeclarations({}).split('\n').filter(line => !line.includes(` ${name} `));
+      writeFileSync(join(cwd, 'node_modules', '@jini-ai', 'agent-runtime', 'index.d.ts'), declarations.join('\n'));
+    } });
+    expect(() => runPackedConsumerCanary({ repoRoot: '/unused-checkout' }, state.options))
+      .toThrow(`packed-consumer: @jini-ai/agent-runtime is missing public ${name}`);
+    expect(state.commands).toHaveLength(1);
+    expect(existsSync(state.commands[0]!.cwd)).toBe(false);
+    expect(existsSync(state.tarballDir())).toBe(false);
   });
 });
