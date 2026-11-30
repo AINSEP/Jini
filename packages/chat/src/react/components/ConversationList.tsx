@@ -315,10 +315,11 @@ function ConversationRows({ view, t, selectionActions, ...rowProps }: {
   onDelete: ConversationListProps['onDelete'];
   selectionActions: ConversationListProps['selectionActions'];
 }) {
-  const { conversations, visible, emptyLabel } = view;
+  const { visible, emptyLabel } = view;
   return <>
     <div className="jini-conv-list" data-testid="conversation-list">
-      {conversations.length === 0 || visible.length === 0 ? (
+      {/* Server search can find rows even when the host has no loaded conversations. */}
+      {visible.length === 0 ? (
         <div className="jini-conv-empty">{emptyLabel()}</div>
       ) : (
         visible.map((item) => <ConversationRow key={item.id} item={item} view={view} t={t} {...rowProps} />)

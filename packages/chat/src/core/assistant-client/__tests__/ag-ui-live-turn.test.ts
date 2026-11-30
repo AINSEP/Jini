@@ -254,7 +254,7 @@ it('keeps the approval deadline while resume headers hang and cancels an unanswe
   await vi.advanceTimersByTimeAsync(60);
   expect(parked.cancel).toHaveBeenCalledExactlyOnceWith({ input: { threadId: 'thread', runId: 'resume-1',
     parentRunId: 'initial', state: null, messages: [], tools: [], context: [],
-    resume: [{ interruptId: 'challenge', status: 'resolved', payload: 'cancelled' }] } }, {});
+    resume: [{ interruptId: 'challenge', status: 'cancelled' }] } }, {});
   expect(parked.onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'failed', events: [] }, {});
 });
 
@@ -348,7 +348,7 @@ it('allows Stop from the card callback and sends one cancellation before final d
     confirmation: { onConfirmation: ({ interrupt }) => { if (interrupt) s.turn.stop({}); } } });
   await s.turn.startSegment({ input }).completed;
   expect(s.cancel).toHaveBeenCalledOnce();
-  expect(s.cancel.mock.calls[0]![0].input.resume).toEqual([{ interruptId: 'challenge', status: 'resolved', payload: 'cancelled' }]);
+  expect(s.cancel.mock.calls[0]![0].input.resume).toEqual([{ interruptId: 'challenge', status: 'cancelled' }]);
   expect(s.onDone).toHaveBeenCalledExactlyOnceWith({ outcome: 'stopped', events: [] }, {});
   expect(s.onFailure).not.toHaveBeenCalled();
   expect(s.onEvent).not.toHaveBeenCalled();

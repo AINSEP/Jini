@@ -157,7 +157,10 @@ export function createAgUiBrowserDelivery(
   ports.signal.addEventListener('abort', dispose, { once: true });
   if (ports.signal.aborted) dispose();
   return {
-    beginSegment(required, _optional = {}): AgUiBrowserDeliverySegment { return beginSegment({ state, ...required }); },
+    beginSegment({ threadId, runId }, _optional = {}): AgUiBrowserDeliverySegment {
+      // A full RunAgentInput also has state; only segment ids may cross into private delivery state.
+      return beginSegment({ state, threadId, runId });
+    },
     dispose(_required, _optional = {}): void { dispose(); },
   };
 }
