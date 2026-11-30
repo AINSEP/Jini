@@ -8,6 +8,9 @@ import { migratePluginLayout, withWorkspaceMigrationLock } from '@jini-ai/agent-
 import { createAgentPluginSiteLayout } from '../../lifecycle/layout.js';
 import { createAgentPluginLayout } from "../../lifecycle/layout.js";
 import { parseAgentPluginManifest } from "../../lifecycle/manifest.js";
+// Migration freezes each moved legacy package read-only (0o555): a plain recursive rm fails EACCES for a
+// non-root user (CI) while passing as root, so every root that may hold a migrated package uses forceRemove.
+import { forceRemove } from "../../lifecycle/__tests__/fixtures/force-remove.js";
 
 test('sibling migration locks finish before the active workspace lock is acquired', async () => {
   const root = await filesystem.mkdtemp(path.join(tmpdir(), 'plugin-migration-'));
@@ -30,7 +33,7 @@ test('sibling migration locks finish before the active workspace lock is acquire
     assert.equal(order.length, 2);
     assert.ok(order[0]!.includes(`${path.sep}sibling${path.sep}`));
     assert.ok(order[1]!.includes(`${path.sep}active${path.sep}`));
-  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 });
 
 test('site memory bindings preserve exact note context and use the active workspace migration result', async () => {
@@ -65,7 +68,7 @@ test('site memory bindings preserve exact note context and use the active worksp
     assert.equal(await bindings.appendPluginNotes(request), 'Stock guidance\n\nUser notes for this plugin (context only; permissions remain operator-controlled):\n' +
       '[{"relativePath":"context.md","text":"Use \\"brown\\".\\nSecond line."}]');
     assert.equal(locks.some(lock => lock.startsWith(path.join(root, 'ws', 'sibling') + path.sep)), true);
-  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 });
 
 test('workspace discovery skips files and invalid ids, reports failed siblings and continues', async () => {
@@ -92,7 +95,7 @@ test('workspace discovery skips files and invalid ids, reports failed siblings a
     assert.deepEqual(invalid, ['bad!id']);
     assert.deepEqual(failures, [{ workspaceId: 'broken', error: fault }]);
     assert.deepEqual(migrated, [good]);
-  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 });
 
 test('a site with no workspaces directory yet migrates only the active workspace', async () => {
@@ -107,7 +110,7 @@ test('a site with no workspaces directory yet migrates only the active workspace
     });
     assert.deepEqual(migrated, ['active']);
     assert.deepEqual(result, { complete: true, moved: 3 });
-  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 });
 
 for (const [label, failure] of [['null', null], ['a string', 'disk gone'], ['an error without a code', new Error('no code')], ['a non-ENOENT code', Object.assign(new Error('denied'), { code: 'EACCES' })]] as const) {
@@ -145,7 +148,7 @@ test('bound migration quarantines a legacy package whose manifest the injected p
     assert.equal(quarantined.length, 1);
     assert.ok(quarantined[0]?.message.startsWith(`${legacy} -> `));
     assert.ok(quarantined[0]?.message.endsWith(': Error: name is required; version is required'));
-  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 });
 
 test('bound sibling migration skips the active workspace, and bound site migration under a held lock migrates only the active one without relocking', async () => {
@@ -177,5 +180,5 @@ test('bound sibling migration skips the active workspace, and bound site migrati
     assert.deepEqual(await marker(activeRoot), { layoutVersion: 2 });
     assert.equal(locks.length, 2, 'the held ownership is reused, not reacquired');
     assert.ok(locks[1]!.startsWith(activeRoot));
-  } finally { await filesystem.rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 });

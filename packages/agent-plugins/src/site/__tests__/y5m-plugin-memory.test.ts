@@ -3,9 +3,12 @@ import * as filesystem from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { bindAgentPluginMemory } from '../plugin-memory.js';
+import { forceRemove } from '../../lifecycle/__tests__/fixtures/force-remove.js';
 
 const roots: string[] = [];
-afterEach(async () => { for (const root of roots.splice(0)) await filesystem.rm(root, { recursive: true, force: true }); });
+// Migration freezes each moved legacy package read-only (0o555), so a plain recursive rm fails EACCES
+// for a non-root user (CI) while passing as root; forceRemove restores write permission first.
+afterEach(async () => { for (const root of roots.splice(0)) await forceRemove(root); });
 
 async function fixture() {
   const root = await filesystem.realpath(await filesystem.mkdtemp(path.join(os.tmpdir(), 'plugin-memory-')));

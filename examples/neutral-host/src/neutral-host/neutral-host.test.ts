@@ -4,7 +4,7 @@
  * class turns its `.todo` into a check here, through the test dispatcher, with the moved tool itself
  * (never a stand-in fixture). The cost counters are read across complete calls, before and after.
  */
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import {
 } from '@jini-ai/agent-plugins/lifecycle/host-tools';
 import { buildDomainRegistrations, indexCatalogById } from '@jini-ai/core';
 import { createRandomUuidGenerator, createSystemClock } from '@jini-ai/platform/system';
+import { removeDirectoryTree } from '@jini-ai/platform/fs';
 import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
 import { askOnce, createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import {
@@ -28,7 +29,9 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'neutral-host-'));
   host = createNeutralHost({ root });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+// Installed plugin packages are sealed read-only (0o555) by design, so a plain recursive rm fails
+// EACCES for a non-root user (CI) while passing as root; restore owner-write first.
+afterEach(() => removeDirectoryTree({ root }));
 
 describe('neutral host harness', () => {
   it('boots as "Another Studio" from public entries, with nothing installed and nothing counted', async () => {
