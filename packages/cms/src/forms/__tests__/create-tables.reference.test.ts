@@ -69,7 +69,9 @@ test("sqlite: createFormsTables matches the reference DDL's catalog", async () =
   }
 });
 
-test("pglite: createFormsTables matches the reference DDL's catalog", async () => {
+// Boots two PGlite (WASM Postgres) kernels: ~3.7s alone, so the default 5s fails under a loaded
+// serial run. 20s matches the sibling pglite tests (e.g. publish/content sql-baseline-repo.test.ts).
+test("pglite: createFormsTables matches the reference DDL's catalog", { timeout: 20_000 }, async () => {
   const reference = openPgliteKernel({ PGlite }, {});
   const created = openPgliteKernel({ PGlite }, {});
   try {
