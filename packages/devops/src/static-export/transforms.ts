@@ -148,7 +148,7 @@ function assetCandidates(required: { html: string; prefixes: readonly string[] }
   if (optional.format === 'json') return jsonUrls({ body: required.html });
   if (optional.format === 'xml') return [...required.html.matchAll(/<(?:[\w-]+:)?(?:loc|url)>([^<]+)<\//g)].map(match => match[1]!);
   const candidates: string[] = [];
-  for (const { start, end, kind } of htmlUrlLocations(required)) {
+  for (const { start, end, kind } of htmlUrlLocations(required, { scriptAssets: true })) {
     if (kind === 'action') continue;
     const value = required.html.slice(start, end);
     candidates.push(...(kind === 'css' ? extractCssUrls({ css: value, cssUrl: '/', prefixes: required.prefixes }) : attributeUrls(kind, value)));
@@ -156,7 +156,7 @@ function assetCandidates(required: { html: string; prefixes: readonly string[] }
   return candidates;
 }
 
-/** Crawl only positions matching the response format; HTML text and script contents stay inert. */
+/** Crawl format-specific positions, including bounded inline asset literals; scripts stay inert. */
 export function extractAssetUrls(required: { html: string; prefixes: readonly string[] }, optional: { format?: 'html' | 'json' | 'xml' } = {}): string[] {
   const found = new Set<string>();
   for (const url of assetCandidates(required, optional)) {

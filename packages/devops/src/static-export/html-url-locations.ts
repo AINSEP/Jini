@@ -1,5 +1,6 @@
 import { parse, type DefaultTreeAdapterMap } from 'parse5';
 import { cssUrlTokens } from './css-urls.js';
+import { dynamicAssetBudget, scriptAssetLocations, takeDynamicUrl, type DynamicAssetBudget } from './dynamic-asset-locations.js';
 
 type Node = DefaultTreeAdapterMap['node'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -55,11 +56,23 @@ function isIdentityLink({ element }: { element: Element }, _optional = {}): bool
   return rel.includes('canonical') || (rel.includes('alternate') && (type === 'application/rss+xml' || type === 'application/atom+xml'));
 }
 
-/** Collect one element's real URL/style positions, excluding lookalike strings in text and scripts. */
-function elementLocations({ element, html }: { element: Element; html: string }, _optional = {}): HtmlUrlLocation[] {
+/** Only inline JavaScript and JSON scripts supply literal assets, never external-script fallback text. */
+function inlineLocations({ element, html, budget }: { element: Element; html: string; budget: DynamicAssetBudget }, _optional = {}): HtmlUrlLocation[] {
+  if (element.tagName !== 'script' || element.attrs.some(attr => attr.name === 'src')) return [];
+  const type = element.attrs.find(attr => attr.name === 'type')?.value.trim().toLowerCase() ?? '';
+  if (!/^(?:|module|(?:text|application)\/(?:javascript|ecmascript)|application\/(?:ld\+)?json)$/.test(type)) return [];
+  const source = element.sourceCodeLocation;
+  if (!source?.startTag) return [];
+  const start = source.startTag.endOffset;
+  return scriptAssetLocations({ script: html.slice(start, source.endTag?.startOffset ?? source.endOffset), start, budget });
+}
+
+/** Collect real URL/style positions and bounded whole-URL data attributes. Inline literals
+ * are discovery-only so relocating output never changes authored JavaScript semantics. */
+function elementLocations({ element, html, budget }: { element: Element; html: string; budget: DynamicAssetBudget }, _optional = {}): HtmlUrlLocation[] {
   const locations: HtmlUrlLocation[] = [];
   for (const attr of element.attrs) {
-    const kind = attributeKind({ element, name: attr.name });
+    const kind = assetAttributeKind({ element, attr, budget });
     const source = element.sourceCodeLocation?.attrs?.[attr.name];
     if (!kind || !source) continue;
     const location = attributeLocation({ html, start: source.startOffset, end: source.endOffset, kind });
@@ -69,17 +82,31 @@ function elementLocations({ element, html }: { element: Element; html: string },
   return locations;
 }
 
+function assetAttributeKind({ element, attr, budget }: { element: Element; attr: { name: string; value: string }; budget: DynamicAssetBudget }, _optional = {}): HtmlUrlLocation['kind'] | undefined {
+  const kind = attributeKind({ element, name: attr.name });
+  if (kind) return kind;
+  if (!attr.name.startsWith('data-')) return undefined;
+  return takeDynamicUrl({ value: attr.value, budget }) ? 'url' : undefined;
+}
+
 /** Source ranges from the workspace's HTML parser; no serialization can alter article content.
  * @complexity O(n + a log a) in HTML bytes and source attributes; iterative traversal avoids recursion limits. */
-export function htmlUrlLocations({ html }: { html: string }, _optional = {}): HtmlUrlLocation[] {
+export function htmlUrlLocations({ html }: { html: string }, optional: { scriptAssets?: boolean } = {}): HtmlUrlLocation[] {
   const pending: Node[] = [parse(html, { sourceCodeLocationInfo: true })];
   const locations: HtmlUrlLocation[] = [];
+  const budget = dynamicAssetBudget({});
+  const scripts: Element[] = [];
   while (pending.length) {
     const node = pending.pop()!;
-    if ('childNodes' in node) for (const child of node.childNodes) pending.push(child);
-    if ('tagName' in node) locations.push(...elementLocations({ element: node, html }));
+    if ('childNodes' in node) for (const child of [...node.childNodes].reverse()) pending.push(child);
+    if ('tagName' in node) {
+      locations.push(...elementLocations({ element: node, html, budget }));
+      if (node.tagName === 'script') scripts.push(node);
+    }
     if ('content' in node) pending.push(node.content);
   }
+  // Attributes have priority so crawl admission matches base-path rewriting, which never scans JS.
+  if (optional.scriptAssets) for (const element of scripts) locations.push(...inlineLocations({ element, html, budget }));
   return locations.sort((a, b) => a.start - b.start);
 }
 
