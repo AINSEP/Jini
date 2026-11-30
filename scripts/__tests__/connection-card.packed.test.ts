@@ -32,7 +32,8 @@ describe('packed connection-card consumer', () => {
           skipped: { title: 'Atlas skipped', message: 'Continue without calendar' } };
         const emissions = [];
         let status, body;
-        const res = { status(value) { status = value; return this; }, json(value) { body = value; return this; } };
+        // deliverSurfaceCallback returns a web Response and takes a keepalive scheduler + signal (4125c09280).
+        const sseScheduler = { every: ({ callback, intervalMs }) => setInterval(callback, intervalMs), cancel: ({ handle }) => clearInterval(handle) };
         const result = await waitAtSignInCard({ surfaceExchanges: store, toolId,
           ctx: { executionId: 'e', run: { id: 'r' }, principal: { id: 'atlas-owner' }, input: {}, signal: new AbortController().signal },
           card: state => buildSignInCard({ ...spec, ...state }), missingEmitterMessage: 'Atlas needs a chat',
@@ -44,8 +45,10 @@ describe('packed connection-card consumer', () => {
               deadline = setTimeout(() => reject(new Error('Atlas watcher did not stop after Skip')), 1000);
               signal.addEventListener('abort', resolve, { once: true });
             });
-            await deliverSurfaceCallback({ res, store, exchangeId: 'atlas-exchange', toolId, principalId: 'atlas-owner', params: { __dismissed: true },
+            const response = await deliverSurfaceCallback({ store, scheduler: sseScheduler, signal: new AbortController().signal,
+              exchangeId: 'atlas-exchange', toolId, principalId: 'atlas-owner', params: { __dismissed: true },
               admit: input => isSurfaceCallbackPermitted({ admitted: input.toolId === toolId, answersAnExchange: input.answersAnExchange, exchangeOnly: true }, { typedAnswer: input.typedAnswer }) });
+            status = response.status; body = await response.json();
             await stopped; clearTimeout(deadline);
             assert.equal(signal.aborted, true);
             return { status: 'not-connected' };
