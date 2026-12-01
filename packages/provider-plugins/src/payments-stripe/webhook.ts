@@ -1,16 +1,12 @@
 import type { PaymentMode, StripeProviderContext, WebhookFact } from "./contract.js";
 import { readSession } from "./session-reading.js";
+import { record } from "./http.js";
 
 type Translation = { kind: "facts"; facts: readonly WebhookFact[] } | { kind: "ignored" } | { kind: "malformed"; reason: string };
 const SUPPORTED_EVENTS: ReadonlySet<string> = new Set(["checkout.session.completed", "checkout.session.expired",
   "checkout.session.async_payment_succeeded", "checkout.session.async_payment_failed"]);
 
 interface EventEnvelope { id: string; type: string; created: number; livemode: unknown; object: Record<string, unknown> }
-
-/** Narrows untrusted JSON to records, never arrays or primitives. O(1) time/space. */
-function record({ value }: { value: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | null {
-  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
 
 /** Reads the event's required envelope fields without coercion; null means malformed. O(1). */
 function readEnvelope({ event }: { event: unknown }, _optional: Record<string, never> = {}): EventEnvelope | null {

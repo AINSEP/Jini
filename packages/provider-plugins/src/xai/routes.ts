@@ -117,7 +117,16 @@ function reportXaiInternalError(
 
 /** Resolves every optional `XaiHttpDeps` field to a concrete value. Idempotent — calling this again on an already-resolved object (e.g. `xaiRoutes`'s own single resolution, passed through to each route's `handle`) is a harmless pass-through. See module doc on why stateful fields (`pending`/`listenerRef`) must be resolved once per registration, not once per request. */
 function resolveXaiHttpDeps(deps: XaiHttpDeps): ResolvedXaiHttpDeps {
-  return { ...resolveOAuthFlowDeps(deps), ...resolveStorageAndSearchDeps(deps) };
+  return {
+    ...resolveOAuthFlowDeps(deps),
+    dataDir: deps.dataDir ?? process.cwd(),
+    tokenFileName: deps.tokenFileName ?? DEFAULT_TOKEN_FILE_NAME,
+    searchBaseUrl: deps.searchBaseUrl ?? DEFAULT_SEARCH_BASE_URL,
+    searchDefaultModel: deps.searchDefaultModel ?? DEFAULT_SEARCH_MODEL,
+    fetchImpl: deps.fetchImpl ?? fetch,
+    searchTimeoutMs: deps.searchTimeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS,
+    reportInternalError: deps.reportInternalError,
+  };
 }
 
 /** The OAuth dance's provider, loopback-callback and in-flight state defaults. */
@@ -132,19 +141,6 @@ function resolveOAuthFlowDeps(deps: XaiHttpDeps): Pick<ResolvedXaiHttpDeps, 'pro
     oauth: deps.oauth,
     baseUrlGuard: deps.baseUrlGuard,
     now: deps.now,
-  };
-}
-
-/** Token storage, search transport and error-sink defaults. */
-function resolveStorageAndSearchDeps(deps: XaiHttpDeps): Pick<ResolvedXaiHttpDeps, 'dataDir' | 'tokenFileName' | 'searchBaseUrl' | 'searchDefaultModel' | 'fetchImpl' | 'searchTimeoutMs' | 'reportInternalError'> {
-  return {
-    dataDir: deps.dataDir ?? process.cwd(),
-    tokenFileName: deps.tokenFileName ?? DEFAULT_TOKEN_FILE_NAME,
-    searchBaseUrl: deps.searchBaseUrl ?? DEFAULT_SEARCH_BASE_URL,
-    searchDefaultModel: deps.searchDefaultModel ?? DEFAULT_SEARCH_MODEL,
-    fetchImpl: deps.fetchImpl ?? fetch,
-    searchTimeoutMs: deps.searchTimeoutMs ?? DEFAULT_SEARCH_TIMEOUT_MS,
-    reportInternalError: deps.reportInternalError,
   };
 }
 
