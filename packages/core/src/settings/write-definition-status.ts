@@ -2,7 +2,7 @@ import { nowIso as kernelNowIso } from "../primitives/index.js";
 import type { JsonValue, UUID } from "../primitives/index.js";
 import { DefinitionInvalidError, ValueValidationFailedError } from "./errors.js";
 import { invalidateDefinitionNamespaceCache, validateValueAgainstSchema } from "./settings.js";
-import { type SettingsWriteServiceDeps, authorizeDefinitionsManage, resolveActiveDefinitionOrThrow } from './write-service.js';
+import { DEFINITION_REVISION_DEFAULTS, type SettingsWriteServiceDeps, authorizeDefinitionsManage, resolveActiveDefinitionOrThrow } from './write-service.js';
 export interface ReconcileDefinitionDefaultRequired {
   deps: SettingsWriteServiceDeps;
   input: {
@@ -80,19 +80,15 @@ export async function reconcileDefinitionDefault(
     await deps.repo.saveDefinition({ ...current, defaultValue: input.defaultValue, updatedAt: now });
 
     await deps.repo.appendRevision({
-      entityKind: "definition",
+      ...DEFINITION_REVISION_DEFAULTS,
       settingId: current.settingId,
-      scope: null,
       workspaceId: current.workspaceId,
-      principalId: null,
       op: "redefault",
       beforeJson: current.defaultValue,
       afterJson: input.defaultValue,
       // Unchanged, deliberately — see the retype contrast above.
       defVersion: current.version,
       actor: input.callerPrincipalId,
-      originPluginId: null,
-      changeSetId: null,
       createdAt: now,
     });
   });
@@ -133,18 +129,12 @@ async function transitionDefinitionStatus(
     const now = kernelNowIso({ clock: deps.clock });
     await deps.repo.saveDefinition({ ...current, status: target.status, updatedAt: now });
     await deps.repo.appendRevision({
-      entityKind: "definition",
+      ...DEFINITION_REVISION_DEFAULTS,
       settingId: current.settingId,
-      scope: null,
       workspaceId: current.workspaceId,
-      principalId: null,
       op: target.revisionOp,
-      beforeJson: null,
-      afterJson: null,
       defVersion: current.version,
       actor: input.callerPrincipalId,
-      originPluginId: null,
-      changeSetId: null,
       createdAt: now,
     });
     return { settingId: current.settingId, version: current.version };

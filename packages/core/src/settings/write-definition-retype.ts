@@ -2,8 +2,8 @@ import { nowIso as kernelNowIso } from "../primitives/index.js";
 import type { JsonValue, UUID } from "../primitives/index.js";
 import { DefinitionInvalidError, RenameRetypeConflictError } from "./errors.js";
 import { invalidateDefinitionNamespaceCache } from "./settings.js";
-import { SCOPE_BIT, type SettingValueSchema } from "./types.js";
-import { type SettingsWriteServiceDeps, type ActiveDefinition, authorizeDefinitionsManage, resolveActiveDefinitionOrThrow } from './write-service.js';
+import { SCOPE_BIT, type SettingDefinitionRecord, type SettingValueSchema } from "./types.js";
+import { DEFINITION_REVISION_DEFAULTS, type SettingsWriteServiceDeps, authorizeDefinitionsManage, resolveActiveDefinitionOrThrow } from './write-service.js';
 export interface RetypeDefinitionRequired {
   deps: SettingsWriteServiceDeps;
   input: {
@@ -30,7 +30,7 @@ export interface RetypeDefinitionRequired {
 
 /** One transaction body: deprecate the prior active version, insert the new one, ledger the retype. */
 async function writeRetypedVersion(
-  { deps, input, current }: { deps: SettingsWriteServiceDeps; input: RetypeDefinitionRequired["input"]; current: ActiveDefinition },
+  { deps, input, current }: { deps: SettingsWriteServiceDeps; input: RetypeDefinitionRequired["input"]; current: SettingDefinitionRecord },
 ): Promise<{ settingId: string; version: number }> {
   const now = kernelNowIso({ clock: deps.clock });
   const newVersion = current.version + 1;
@@ -60,18 +60,12 @@ async function writeRetypedVersion(
   });
 
   await deps.repo.appendRevision({
-    entityKind: "definition",
+    ...DEFINITION_REVISION_DEFAULTS,
     settingId: current.settingId,
-    scope: null,
     workspaceId: current.workspaceId,
-    principalId: null,
     op: "retype",
-    beforeJson: null,
-    afterJson: null,
     defVersion: newVersion,
     actor: input.callerPrincipalId,
-    originPluginId: null,
-    changeSetId: null,
     createdAt: now,
   });
 
@@ -146,10 +140,10 @@ export async function extendDefinitionScopes({ deps, input }: {
     const now = kernelNowIso({ clock: deps.clock });
     await deps.repo.saveDefinition({ ...current, scopes, updatedAt: now });
     // Re-registration of metadata, not a value/schema change; retain the existing revision vocabulary.
-    await deps.repo.appendRevision({ entityKind: "definition", settingId: current.settingId,
-      scope: null, workspaceId: current.workspaceId, principalId: null, op: "register",
+    await deps.repo.appendRevision({ ...DEFINITION_REVISION_DEFAULTS, settingId: current.settingId,
+      workspaceId: current.workspaceId, op: "register",
       beforeJson: { scopes: current.scopes }, afterJson: { scopes }, defVersion: current.version,
-      actor: input.callerPrincipalId, originPluginId: null, changeSetId: null, createdAt: now });
+      actor: input.callerPrincipalId, createdAt: now });
   });
   invalidateDefinitionNamespaceCache({ repo: deps.repo, namespace: input.namespace });
 }
