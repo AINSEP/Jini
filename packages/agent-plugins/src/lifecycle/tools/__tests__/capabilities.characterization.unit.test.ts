@@ -4,7 +4,7 @@
  * (a frozen gate-guarded writer that passes the call through and is revoked with the session).
  */
 import { expect, test } from 'vitest';
-import { createIssuedTokenMemories, openCapabilitySession, REVOKED_MESSAGE } from '../capabilities.js';
+import { CALL_ENDED_MESSAGE, createIssuedTokenMemories, openCapabilityGate, openCapabilitySession, REVOKED_MESSAGE, runInCapabilitySession } from '../capabilities.js';
 import { fakeCapabilities } from './support.js';
 
 test('a host artifact store is wrapped: frozen, passed through while live, revoked after', async () => {
@@ -28,4 +28,34 @@ test('capability sessions sanitize a failed call and end exactly once before pro
     end: () => { events.push('end'); },
   }, run: async () => { events.push('run'); throw failure; } })).rejects.toBe(sanitized);
   expect(events).toEqual(['run', ['sanitize', failure], 'end']);
+});
+
+test.each(['return', 'throw'] as const)('a session that finishes by %s retires retained capabilities before the caller resumes', async (completion) => {
+  const gate = openCapabilityGate({ isLive: () => true, issued: new Set<string>() });
+  const calls: Array<{ key: string }> = [];
+  const retained = gate.guard(async (input: { key: string }) => { calls.push(input); return { allowed: true }; });
+  const failure = new Error('upstream refusal');
+  const pending = runInCapabilitySession({ session: gate, run: async () => {
+    const result = await retained({ key: 'live-operation' });
+    if (completion === 'throw') throw failure;
+    return result;
+  } });
+  if (completion === 'throw') await expect(pending).rejects.toBe(failure);
+  else await expect(pending).resolves.toEqual({ allowed: true });
+  await expect(retained({ key: 'stale-operation' })).rejects.toThrow(CALL_ENDED_MESSAGE);
+  expect(calls).toEqual([{ key: 'live-operation' }]);
+});
+
+test('a failing sanitizer still retires the session and propagates its failure', async () => {
+  const gate = openCapabilityGate({ isLive: () => true, issued: new Set<string>() });
+  const retained = gate.guard(async ({ key }: { key: string }) => key);
+  expect(await retained({ key: 'live-operation' })).toBe('live-operation');
+  const originalFailure = new Error('plugin failure');
+  const sanitizerFailure = new Error('sanitizer failure');
+  const received: unknown[] = [];
+  await expect(runInCapabilitySession({ session: {
+    sanitize: ({ error }) => { received.push(error); throw sanitizerFailure; }, end: gate.end,
+  }, run: async () => { throw originalFailure; } })).rejects.toBe(sanitizerFailure);
+  expect(received).toEqual([originalFailure]);
+  await expect(retained({ key: 'stale-operation' })).rejects.toThrow(CALL_ENDED_MESSAGE);
 });

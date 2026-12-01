@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
 import { NOW, WORKSPACE, postRepo, postRow } from "./post-coverage.fixture.js";
+import { bindInMemoryPostRepo } from "../repo.memory.js";
+import { createMediaAccessEvidence } from "../../media/site/access-evidence.js";
 
 it("go-live candidates use an exclusive lower bound and include its immediate successor", async () => {
   const publishAt = "2026-11-25T11:00:00.000Z";
@@ -36,4 +38,28 @@ it("a failed transaction restores saved content, autosaves and revision history 
     return "saved";
   } })).toBe("saved");
   expect(await repo.findById(key)).toMatchObject({ title: "Committed", version: 5 });
+});
+
+it.each(["commit", "rollback"] as const)("a transaction clears evidence computed during its writes on %s", async (completion) => {
+  const evidence = createMediaAccessEvidence({});
+  const unexpected = () => { throw new Error("transaction should not allocate revisions or hash content"); };
+  const Repo = bindInMemoryPostRepo({ nowIso: () => NOW, newId: unexpected, hashJsonText: unexpected, createEvidence: () => evidence });
+  const original = postRow({ title: "Original title" });
+  const repo = new Repo({}, { initialRows: [original], mediaAccessEvidence: evidence });
+  const failure = new Error("roll back after scanning access metadata");
+  const pending = repo.transaction({ fn: async () => {
+    await repo.save({ ...original, title: "Transaction title", version: 5 });
+    // A reader may rebuild evidence after save() invalidates it; settlement must drop that scan too.
+    const cache = evidence.getCache({ postRepo: repo });
+    cache.set(WORKSPACE, { expiresAt: 0, value: Promise.resolve({ byAsset: new Map(), opaqueGated: new Set() }) });
+    expect(cache.has(WORKSPACE)).toBe(true);
+    if (completion === "rollback") throw failure;
+    return "committed";
+  } });
+  if (completion === "rollback") await expect(pending).rejects.toBe(failure);
+  else await expect(pending).resolves.toBe("committed");
+  expect([...evidence.getCache({ postRepo: repo }).entries()]).toEqual([]);
+  expect(await repo.findById({ workspaceId: WORKSPACE, id: original.id })).toEqual(
+    completion === "rollback" ? original : { ...original, title: "Transaction title", version: 5 },
+  );
 });
