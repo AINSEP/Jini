@@ -93,16 +93,14 @@ export function useSitePreview(
     if (plan.kind === "skip") return undefined;
 
     let cancelled = false;
+    const settle = ({ outcome }: Pick<Parameters<typeof nextPreviewUrl>[0], "outcome">) => {
+      const next = nextPreviewUrl({ cancelled, outcome });
+      if (next !== undefined) setUrl(next);
+    };
     plan.bridge
       .getSitePreview({ id: plan.id })
-      .then((result) => {
-        const next = nextPreviewUrl({ cancelled, outcome: { ok: true, url: result } });
-        if (next !== undefined) setUrl(next);
-      })
-      .catch(() => {
-        const next = nextPreviewUrl({ cancelled, outcome: { ok: false } });
-        if (next !== undefined) setUrl(next);
-      });
+      .then((result) => settle({ outcome: { ok: true, url: result } }))
+      .catch(() => settle({ outcome: { ok: false } }));
     return () => {
       cancelled = true;
     };

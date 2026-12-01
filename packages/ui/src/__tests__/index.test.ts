@@ -16,14 +16,12 @@ import * as settingsInstructions from '../features/instructions/index.js';
 import * as settingsPrivacy from '../features/privacy/index.js';
 import * as settingsIntegrations from '../features/integrations/index.js';
 import * as settingsExecution from '../features/execution/index.js';
-import * as settingsSkills from '../features/skills/index.js';
 import * as settingsProjectLocations from '../features/project-locations/index.js';
 import * as settingsAbout from '../features/about/index.js';
 import * as settingsMediaProviders from '../features/media-providers/index.js';
 import * as memory from '../features/memory/index.js';
 import * as resourceDashboard from '../features/resource-dashboard/index.js';
 import * as folderPathDrop from '../features/folder-path-drop/index.js';
-import * as sketchEditor from '../features/sketch-editor/index.js';
 
 // Guards against the exact bug found while merging browser-chrome and
 // viewer-shell: both features were fully built, individually tested, and
@@ -49,7 +47,6 @@ const featureModules: Record<string, object> = {
   'features/privacy': settingsPrivacy,
   'features/integrations': settingsIntegrations,
   'features/execution': settingsExecution,
-  'features/skills': settingsSkills,
   'features/project-locations': settingsProjectLocations,
   'features/about': settingsAbout,
   'features/media-providers': settingsMediaProviders,
@@ -73,23 +70,5 @@ describe('package barrel (src/index.ts)', () => {
       }
     }
     expect(missing, 'exports present in a feature module but missing from the package barrel').toEqual([]);
-  });
-
-  it('does NOT re-export sketch-editor — it carries a heavy npm dependency (@excalidraw/excalidraw) and lives at its own subpath', () => {
-    // Inverse of the guard above: this feature module is deliberately EXCLUDED from the
-    // barrel (2026-07-29) so importing anything else from `@jini-ai/ui` never drags in Excalidraw.
-    // Checks every export by REFERENCE, not just name presence, so a coincidental
-    // same-name-different-function export elsewhere on the barrel is not flagged as a leak
-    // (the deleted Lexical editor's `buildMentionToken` once collided with
-    // `mention-autocomplete`'s exactly that way; see git history).
-    const leaked: string[] = [];
-    for (const [path, mod] of Object.entries({
-      'features/sketch-editor': sketchEditor,
-    })) {
-      for (const [exportName, value] of Object.entries(mod)) {
-        if ((barrel as Record<string, unknown>)[exportName] === value) leaked.push(`${exportName} (from ${path})`);
-      }
-    }
-    expect(leaked, 'exports that should only be reachable via their own subpath, not the root barrel').toEqual([]);
   });
 });

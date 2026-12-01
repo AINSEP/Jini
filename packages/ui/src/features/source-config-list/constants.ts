@@ -9,7 +9,7 @@ export const MASKED_VALUE_MIN_MASK_LENGTH = 6;
 
 /**
  * Pseudo-id used to key pending/result tracking for a "test before save"
- * call on the add-form's unsaved draft (`testSource(undefined, draft)`),
+ * call on the add-form's unsaved draft (`testSource(undefined)`),
  * which has no real item id yet — mirrors `features/resource-dashboard`'s
  * `BULK_DELETE_SCOPE` pattern for a mutation that isn't scoped to one
  * already-persisted item.

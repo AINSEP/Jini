@@ -136,20 +136,20 @@ describe('createFakeSourceConfigPort', () => {
       expect(result.ok).toBe(true);
     });
 
-    it('testSource passes the draft and matched source through to a custom onTest', async () => {
+    it('testSource passes the id and matched source through to a custom onTest', async () => {
       const seed: SourceConfigItem = { id: 'a', fields: { url: 'https://old.example' } };
       const onTest = vi.fn().mockReturnValue({ ok: false, message: 'boom' });
       const port = createFakeSourceConfigPort({ sources: [seed], createSource, onTest });
-      const result = await port.testSource!('a', { url: 'https://draft.example' });
-      expect(onTest).toHaveBeenCalledWith('a', { url: 'https://draft.example' }, seed);
+      const result = await port.testSource!('a');
+      expect(onTest).toHaveBeenCalledWith('a', seed);
       expect(result).toEqual({ ok: false, message: 'boom' });
     });
 
     it('testSource resolves source to undefined when testing an unsaved draft (id undefined)', async () => {
       const onTest = vi.fn().mockReturnValue({ ok: true });
       const port = createFakeSourceConfigPort({ createSource, onTest });
-      await port.testSource!(undefined, { apiKey: 'sk-draft' });
-      expect(onTest).toHaveBeenCalledWith(undefined, { apiKey: 'sk-draft' }, undefined);
+      await port.testSource!(undefined);
+      expect(onTest).toHaveBeenCalledWith(undefined, undefined);
     });
 
     it('updateSource defaults to a shallow merge of label/enabled/fields onto the stored source', async () => {

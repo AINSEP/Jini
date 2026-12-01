@@ -2520,11 +2520,6 @@
     "value": 2
   },
   {
-    "file": "packages/ui/src/features/sketch-editor/rules.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/ui/src/features/source-config-list/react/hooks/useSourceConfigList.ts",
     "rule": "catch-reads-error",
     "value": 1

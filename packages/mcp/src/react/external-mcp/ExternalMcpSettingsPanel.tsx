@@ -12,7 +12,7 @@ export interface ExternalMcpSettingsPanelProps {
     addSource: (input: { fields: Record<string, string>; trust?: string }) => Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }>;
     removeSource: (id: string) => Promise<boolean>;
     updateSource?: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<SourceConfigItem | null>;
-    testSource?: (id: string | undefined, draft?: Record<string, string>) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
+    testSource?: (id: string | undefined) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
   } };
   saveStatusLabel?: string | undefined;
   showTitle?: boolean;
@@ -27,7 +27,7 @@ export interface ExternalMcpSettingsPanelProps {
       reload: () => Promise<void>; addSourceToList: (source: SourceConfigItem) => void;
       remove: (id: string) => Promise<void>; refresh: (id: string) => Promise<void>;
       setTrust: (id: string, trust: string) => Promise<void>;
-      test: (id: string | undefined, draft?: Record<string, string>) => Promise<void>;
+      test: (id: string | undefined) => Promise<void>;
       update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<void>;
     };
     useExternalMcpAddFormHook: (required: {
@@ -252,7 +252,7 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
         canTest={list.capabilities.canTest}
         testing={list.isPending(DRAFT_TEST_SCOPE, "test")}
         testResult={list.testResults[DRAFT_TEST_SCOPE]}
-        onTest={() => void list.test(undefined, addForm.values)}
+        onTest={() => void list.test(undefined)}
         // Cancel discards the draft, not just hides it — see `useExternalMcpAddForm`'s `cancelForm`.
         onCancel={cancelForm}
       />

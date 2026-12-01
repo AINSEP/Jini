@@ -248,42 +248,6 @@ export type { ProjectLocationsPort } from './features/project-locations/ports.js
 export { createFakeProjectLocationsPort } from './features/project-locations/dependencies.js';
 export type { FakeProjectLocationsPortOptions } from './features/project-locations/dependencies.js';
 
-// --- skills ---
-export type {
-  SkillDetail,
-  SkillDraft,
-  SkillDraftError,
-  SkillFileEntry,
-  SkillFilterOption,
-  SkillFilters,
-  SkillSource,
-  SkillSummary,
-  SourceFilter,
-} from './features/skills/types.js';
-export {
-  EMPTY_SKILL_DRAFT,
-  filterSkills,
-  formatSkillFileSize,
-  hasAnyCategory,
-  humanizeSkillCategory,
-  isBuiltInSkill,
-  isDeletableSkill,
-  localizedSkillDescription,
-  localizedSkillName,
-  parseTriggers,
-  skillFileLeafName,
-  skillFileTreeIndent,
-  skillFilterOptions,
-  skillMatchesFilters,
-  skillMatchesSearch,
-  summaryToDraft,
-  validateSkillDraft,
-} from './features/skills/rules.js';
-export type { SkillFilterDimension } from './features/skills/rules.js';
-export type { SkillWritePayload, SkillsPort } from './features/skills/ports.js';
-export { createFakeSkillsPort } from './features/skills/dependencies.js';
-export type { FakeSkillsPortOptions } from './features/skills/dependencies.js';
-
 // --- source-config-list ---
 // Full surface of the source-config-list domain logic. `export *`, matching the old ui-core
 // source-config-list barrel: the React side imports these modules directly, so an omission here

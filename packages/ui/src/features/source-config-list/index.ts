@@ -1,9 +1,6 @@
 export {
-  sourceConfigActionHandle,
-  sourceConfigAgentProps,
   sourceConfigFieldHandle,
 } from './agent-handles.js';
-export type { SourceConfigAgentPropsOptions } from './agent-handles.js';
 export {
   MASK_CHAR,
   MASKED_VALUE_MIN_MASK_LENGTH,
@@ -67,7 +64,3 @@ export { SourceConfigAddForm } from './react/components/SourceConfigAddForm.js';
 export type { SourceConfigAddFormBaseProps, SourceConfigAddFormProps } from './react/components/SourceConfigAddForm.js';
 export { SourceConfigItemCard } from './react/components/SourceConfigItemCard.js';
 export type { SourceConfigItemCardBaseProps, SourceConfigItemCardProps } from './react/components/SourceConfigItemCard.js';
-export { SourceConfigListView } from './react/components/SourceConfigListView.js';
-export type { SourceConfigListViewProps } from './react/components/SourceConfigListView.js';
-export { SourceConfigList } from './react/components/SourceConfigList.js';
-export type { SourceConfigListProps } from './react/components/SourceConfigList.js';

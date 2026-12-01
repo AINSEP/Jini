@@ -46,7 +46,5 @@ describe('source-config-list barrel (index.ts)', () => {
     expect(typeof SourceConfigListFeature.SourceConfigTestControl).toBe('function');
     expect(typeof SourceConfigListFeature.SourceConfigAddForm).toBe('function');
     expect(typeof SourceConfigListFeature.SourceConfigItemCard).toBe('function');
-    expect(typeof SourceConfigListFeature.SourceConfigListView).toBe('function');
-    expect(typeof SourceConfigListFeature.SourceConfigList).toBe('function');
   });
 });

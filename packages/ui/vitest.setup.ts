@@ -20,35 +20,8 @@ afterEach(() => {
   cleanup();
 });
 
-// jsdom implements zero canvas rendering by design (real 2D drawing needs
-// the native `canvas` npm package, a heavy Cairo/Pango-backed addon this
-// repo deliberately doesn't take on as a devDependency for one package's
-// tests). This single fake 2D context satisfies two independent consumers
-// that both need `HTMLCanvasElement.prototype.getContext('2d')` to return
-// something usable:
-//
-// - `@excalidraw/excalidraw`'s dev bundle runs an unconditional
-//   module-load-time capability probe
-//   (`"filter" in document.createElement("canvas").getContext("2d")`) that
-//   throws under jsdom's real (unimplemented) `getContext`, crashing the
-//   import itself before any test body runs — not just canvas-drawing
-//   tests. Every `@jini-ai/ui` test that touches `@excalidraw/excalidraw`
-//   (directly or via `features/sketch-editor`) always renders against the
-//   package's own fake engine (`createFakeSketchEditorEngine`), never the
-//   real `<Excalidraw>` canvas — this shim exists only to let the real
-//   module load without crashing, since importing `dependencies.ts` for its
-//   real-binding shape (see `dependencies.test.ts`) is legitimate even when
-//   no test renders it.
-// - `renderers/annotation-canvas`'s drawing/redraw logic (`drawing.ts`,
-//   `useAnnotationCanvas`'s `redraw`/`compositeWithBackground`) is
-//   unit-tested against a hand-rolled fake `CanvasRenderingContext2D`
-//   passed in directly (see `drawing.test.ts`'s `fakeCtx()`), but the
-//   *hook's own* browser-capability guard and its calls to
-//   `canvas.getContext('2d')` need this global stub to exercise
-//   end-to-end through a mounted `<AnnotationCanvas>` or a hook test with a
-//   real canvas ref assigned — hence the broader method/property set below
-//   (folded in when `@jini-ai/renderers-react` moved into this package as
-//   `./renderers`) beyond what Excalidraw's probe alone requires.
+// jsdom has no canvas renderer. Annotation-canvas hooks need a context for their
+// capability checks and mounted redraw paths; drawing-rule tests inject their own fake.
 if (typeof HTMLCanvasElement !== 'undefined') {
   const context2d = {
     filter: 'none',
@@ -145,16 +118,8 @@ if (typeof window !== 'undefined') {
   }
 }
 
-// jsdom does not implement `window.matchMedia`. Several features call it
-// unconditionally as part of light/dark theme detection (this package's own
-// `renderers/shiki.ts`'s `isDarkMode`, plus `features/sketch-editor`'s
-// `dom.ts`/`useSketchTheme.ts` and `utils/smooth-scroll-to-top.ts`, both of
-// which already guard the call with optional chaining or a `typeof`
-// check — this stub reports the exact same "no preference" outcome those
-// guards fall back to when `matchMedia` is absent, so it changes nothing
-// for them); this stub always reports "no preference" so tests can exercise
-// those paths without a real browser. Individual tests that need a specific
-// `matches` value stub over this with `vi.stubGlobal`/`vi.spyOn` themselves.
+// jsdom has no matchMedia. Shared theme and smooth-scroll paths use the same
+// no-preference fallback; individual tests can override it for a specific preference.
 if (typeof window !== 'undefined' && !window.matchMedia) {
   window.matchMedia = (query: string) =>
     ({
