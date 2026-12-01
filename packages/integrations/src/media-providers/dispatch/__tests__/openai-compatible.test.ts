@@ -39,20 +39,20 @@ describe('truncate', () => {
 
 describe('withRequestInit', () => {
   it('merges ctx.requestInit under an explicit init, with init winning on overlap', () => {
-    const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
+    const dispatcher = {};
     const merged = withRequestInit({ requestInit: { dispatcher } }, { method: 'POST' });
     expect(merged).toEqual({ dispatcher, method: 'POST' });
   });
 
   it('defaults to ctx.requestInit alone when no explicit init is given', () => {
-    const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
+    const dispatcher = {};
     expect(withRequestInit({ requestInit: { dispatcher } })).toEqual({ dispatcher });
   });
 });
 
 describe('jsonPostInit', () => {
   it('sends no authorization header without an apiKey, keeps the request init and serializes the body', () => {
-    const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
+    const dispatcher = {};
     expect(jsonPostInit({ ctx: { requestInit: { dispatcher } }, body: { prompt: 'cat' } })).toEqual({
       dispatcher, method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"prompt":"cat"}',
     });
@@ -413,7 +413,7 @@ describe('bytesFromOpenAICompatibleData', () => {
     const fetchMock = vi.fn(async () => new Response(Buffer.from('ok'), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     // Opaque marker object: the guarded outbound client refuses any dispatcher, so no real undici Dispatcher is needed.
-    const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
+    const dispatcher = {};
     await expect(
       bytesFromOpenAICompatibleData({ data: { data: [{ url: 'https://example.com/x.png' }] }, providerTag: 'test' }, { httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch, ...{ requestInit: { dispatcher } } }),
     ).rejects.toThrow('Configure media connection pooling on the guarded HTTP client');

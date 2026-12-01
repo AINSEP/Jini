@@ -430,6 +430,15 @@ describe('createMediaDispatchEngine — characterization', () => {
         await expect(engine.generate(...partitionArgs({ value: { surface: 'image', model: 'gpt-image-2', requestInit: { dispatcher } } satisfies MediaGenerationRequest, requiredKeys: ['surface', 'model'] }))).rejects.toThrow('host says: no dispatcher');
         expect(fetchMock).not.toHaveBeenCalled();
     });
+    it('preserves the default dispatcher refusal before I/O', async () => {
+        const fetchMock = vi.fn(async () => b64Image());
+        vi.stubGlobal('fetch', fetchMock);
+        // Opaque marker object: the outbound layer refuses any dispatcher, so no real undici Dispatcher is needed.
+        const dispatcher = {} as NonNullable<RequestInit['dispatcher']>;
+        const engine = createMediaDispatchEngine({ registry: createBuiltinVendorAdapterRegistry(), httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch }, { credentials: { openai: { apiKey: 'k' } } });
+        await expect(engine.generate(...partitionArgs({ value: { surface: 'image', model: 'gpt-image-2', requestInit: { dispatcher } } satisfies MediaGenerationRequest, requiredKeys: ['surface', 'model'] }))).rejects.toThrow('Configure media connection pooling on the guarded HTTP client');
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
 });
 
 vi.mock('@jini-ai/platform/http/guarded', async (importOriginal) => {

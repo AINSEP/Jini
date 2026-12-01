@@ -3,4 +3,10 @@
  * renders it: its tool id, display copy, enabled state and where it came from. Type-only, so the
  * admin package's screen and the host's transport read one declaration.
  */
-export interface InstalledSkill { toolId: string; name: string; description: string; enabled: boolean; source: "uploaded" | { githubUrl: string; commit: string } }
+export interface InstalledSkill<Source = "uploaded" | { githubUrl: string; commit: string }> {
+  toolId: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  source: Source;
+}

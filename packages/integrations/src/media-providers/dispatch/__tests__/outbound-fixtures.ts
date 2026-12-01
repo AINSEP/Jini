@@ -12,9 +12,10 @@ export function testNodeGuardedHttpPorts(): ReturnType<typeof createNodeGuardedH
     clock: { nowMs: () => Date.now(), timeoutSignal: ({ timeoutMs }) => AbortSignal.timeout(timeoutMs) },
     transport: { requestPinned: async ({ request }) => {
       testPinnedRequests.push(request);
+      const body = typeof request.body === 'string' || request.body === undefined ? request.body : new Uint8Array(request.body);
       const response = await globalThis.fetch(request.url, {
         method: request.method, headers: request.headers,
-        ...(request.body === undefined ? {} : { body: request.body }),
+        ...(body === undefined ? {} : { body }),
         ...(request.signal === undefined ? {} : { signal: request.signal }),
         redirect: 'error',
       });
@@ -28,9 +29,10 @@ export function testNodeGuardedHttpPorts(): ReturnType<typeof createNodeGuardedH
 /** Raw fetch doubles in the persistence tests sit at the injected trusted port boundary. */
 export function testHttpClient(fetchImpl: (url: string, init: RequestInit) => Promise<Response>): HttpClientPort {
   return { send: async ({ request }, optional = {}) => {
+    const body = typeof request.body === 'string' || request.body === undefined ? request.body : new Uint8Array(request.body);
     const response = await fetchImpl(request.url, {
       method: request.method, headers: request.headers,
-      ...(request.body === undefined ? {} : { body: request.body }),
+      ...(body === undefined ? {} : { body }),
       signal: request.signal ?? AbortSignal.timeout(request.totalDeadlineMs ?? request.timeoutMs ?? request.idleTimeoutMs!),
       redirect: optional.redirect ?? 'error',
     });

@@ -9,10 +9,13 @@ export interface InitSiteResult {
   dir: string;
 }
 
-export interface SiteCreationAllocation extends InitSiteResult { name: string; dbPath: string }
-
 export interface CreateSiteResult extends InitSiteResult {
   name: string;
+}
+
+/** The creation receipt's identity plus the database path needed to reconcile an interrupted allocation. */
+export interface SiteCreationAllocation extends CreateSiteResult {
+  dbPath: string;
 }
 
 /** What THIS process is actually bound to right now — see the host's `describeSiteBinding`. */

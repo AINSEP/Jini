@@ -3,9 +3,8 @@
  * its models and the adapters serving its routes) can be registered without the host's neutral code
  * naming that vendor.
  *
- * Why structural, not imported: a plugin cannot import the host's dispatch package, so every shape a
- * contribution touches is restated here at the smallest size the adapters need. The host's own richer
- * request/context types are assignable to these (a function taking fewer fields accepts more).
+ * Plugins see the smallest context and credentials their adapters need. Built-in adapters can
+ * specialize the same contract with the richer values supplied by the host's dispatch engine.
  *
  * Wire helpers arrive as {@link MediaWirePort} through provider initialization, so a vendor's adapter
  * reuses the host's request builder, response parsing and safe download instead of copying them.
@@ -47,13 +46,18 @@ export interface MediaRenderResult {
 }
 
 /** Throws a plain-words error when the credentials cannot make a request. */
-export type MediaCredentialGuard = (required: { credentials: MediaProviderCredentials }) => void;
+export type MediaCredentialGuard<Credentials extends MediaProviderCredentials = MediaProviderCredentials> =
+  (required: { credentials: Credentials }) => void;
 
 /** One route's request/response pair: validate credentials, build one request, parse its response. */
-export interface MediaVendorAdapter<Meta = never> {
-  readonly requireCredential?: MediaCredentialGuard;
-  buildRequest(required: { ctx: MediaRenderContext; credentials: MediaProviderCredentials }): MediaVendorRequest<Meta>;
-  parseResponse(required: { resp: Response; ctx: MediaRenderContext; request: MediaVendorRequest<Meta> }): Promise<MediaRenderResult>;
+export interface MediaVendorAdapter<
+  Meta = never,
+  Context extends MediaRenderContext = MediaRenderContext,
+  Credentials extends MediaProviderCredentials = MediaProviderCredentials,
+> {
+  readonly requireCredential?: MediaCredentialGuard<Credentials>;
+  buildRequest(required: { ctx: Context; credentials: Credentials }): MediaVendorRequest<Meta>;
+  parseResponse(required: { resp: Response; ctx: Context; request: MediaVendorRequest<Meta> }): Promise<MediaRenderResult>;
 }
 
 /** The options a raw-bytes response parser needs; `Meta` is whatever `buildRequest` returned. */
@@ -87,9 +91,9 @@ export interface MediaContributionModel extends MediaModel {
 }
 
 /** Everything one vendor brings, registered as one unit. */
-export interface MediaProviderContribution {
+export interface MediaProviderContribution<Adapter = MediaVendorAdapter<never>> {
   readonly provider: MediaProvider;
   readonly models: readonly MediaContributionModel[];
   /** Route key (`image`, `video`, `audio:speech`, ...) to the adapter serving it. */
-  readonly adapters: Readonly<Record<string, MediaVendorAdapter<never>>>;
+  readonly adapters: Readonly<Record<string, Adapter>>;
 }

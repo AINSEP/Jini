@@ -29,7 +29,8 @@
  * `parseResponse` is a function, not a further declarative shape.
  */
 import { truncate } from './openai-compatible.js';
-import type { VendorResponseParser } from './vendor-adapter.js';
+import type { MediaRawBytesParserOptions, MediaVendorAdapter } from '@jini-ai/core/contracts/site/media-provider-contribution';
+import type { VendorResponseParser } from './types.js';
 
 type Resolvable<T, Args extends object> = T | ((required: Args) => T);
 
@@ -37,7 +38,7 @@ function resolve<T, Args extends object>(value: Resolvable<T, Args>, args: Args)
   return typeof value === 'function' ? (value as (required: Args) => T)(args) : value;
 }
 
-export interface RawBytesParserOptions<Meta> {
+export interface RawBytesParserOptions<Meta> extends Omit<MediaRawBytesParserOptions<Meta>, 'errorTag' | 'zeroBytesMessage' | 'suggestedExt'> {
   /** Used in the `${tag} ${status}: ${truncated body}` message thrown on a non-OK response. A function receives the request's `meta` (e.g. so a dynamically-computed azure/non-azure tag survives the port — see `providers/openai.ts`). */
   readonly errorTag: Resolvable<string, { meta: Meta }>;
   /** Thrown verbatim when the response body decodes to zero bytes. */
@@ -56,7 +57,7 @@ export interface RawBytesParserOptions<Meta> {
  * `fishaudio.ts`'s `renderFishAudioTTS` and `openai.ts`'s
  * `renderOpenAISpeech` each independently hand-wrote before this pass.
  */
-export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOptions<Meta>): VendorResponseParser<Meta> {
+export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOptions<Meta>): MediaVendorAdapter<Meta>['parseResponse'] {
   return async ({ resp, request }) => {
     if (!resp.ok) {
       const text = await resp.text();

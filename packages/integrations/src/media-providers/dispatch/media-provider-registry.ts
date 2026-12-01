@@ -14,26 +14,15 @@ import {
   createProviderRegistry, type ProviderDefinition, type ProviderRegistry, type RegisteredProvider,
 } from '@jini-ai/core/provider-registry';
 import { AUDIO_MODELS_BY_KIND, IMAGE_MODELS, MEDIA_PROVIDERS, VIDEO_MODELS, canonicalMediaProviderId } from '../providers.js';
-import type { AudioKind, MediaSurface } from '../types.js';
+import type { AudioKind } from '../types.js';
 import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
 import { registerBuiltinVendorAdapters } from './builtin-vendors.js';
 import type { MediaModelCatalog, VendorAdapter, VendorAdapterLookup } from './types.js';
 
-/** A catalogued model plus the surface (and audio kind) it is offered on. */
-export interface MediaProviderModel extends MediaModel {
-  readonly surface: MediaSurface;
-  readonly audioKind?: AudioKind;
-  /** Sort key within a surface; built-ins carry their catalogue index. Unset sorts after, in registration order. */
-  readonly order?: number;
-}
+import type { MediaContributionModel as MediaProviderModel, MediaProviderContribution as CoreMediaProviderContribution } from '@jini-ai/core/contracts/site/media-provider-contribution';
+export type { MediaProviderModel };
 
-/** Everything one vendor brings, registered as one unit. */
-export interface MediaProviderContribution {
-  readonly provider: MediaProvider;
-  readonly models: readonly MediaProviderModel[];
-  /** Route key (`image`, `video`, `audio:speech`, …) -> the adapter serving it. */
-  readonly adapters: Readonly<Record<string, VendorAdapter<never>>>;
-}
+export interface MediaProviderContribution extends CoreMediaProviderContribution<VendorAdapter<never>> {}
 
 export interface MediaProviderRegistry extends VendorAdapterLookup, MediaModelCatalog {
   /** The shared registry; plugin loaders contribute here (`contributeProviders`). */

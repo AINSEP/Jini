@@ -55,7 +55,7 @@ describe('xAI media is absent without the plugin and preserves image and TTS dis
   });
 
   it('routes image and speech to the injected contribution with the credentials saved under its id', async () => {
-    const registry = createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution() as never] });
+    const registry = createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution()] });
     const fetchMock = vi.fn(async (url: string) => (url.endsWith('/tts')
       ? new Response(Buffer.from('audio'))
       : new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('x').toString('base64') }] }))));
@@ -75,16 +75,16 @@ describe('xAI media is absent without the plugin and preserves image and TTS dis
   });
 
   it('resolves a legacy provider id only through an alias the host injected', () => {
-    const registry = createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution() as never], aliases: { grok: 'xai-grok-imagine' } });
+    const registry = createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution()], aliases: { grok: 'xai-grok-imagine' } });
     expect(registry.findProvider({ id: 'grok' })?.id).toBe('xai-grok-imagine');
-    expect(createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution() as never] }).findProvider({ id: 'grok' })).toBeNull();
+    expect(createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution()] }).findProvider({ id: 'grok' })).toBeNull();
     expect(normalizeMediaProviderMap({ providers: { grok: { apiKey: 'old' } } }, { aliases: { grok: 'xai-grok-imagine' } })).toEqual({ 'xai-grok-imagine': { apiKey: 'old' } });
   });
 });
 
 describe('ImageRouter routed xAI video is not claimed by the plugin', () => {
   it('keeps the routed xAI video row owned by ImageRouter beside an injected contribution of the same family', () => {
-    const registry = createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution() as never] });
+    const registry = createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), injectedContribution()] });
     expect(registry.findModel({ id: 'xAI/grok-imagine-video' })).toMatchObject({ provider: 'imagerouter' });
     expect(registry.findModel({ id: 'grok-imagine-video' })).toMatchObject({ provider: 'xai-grok-imagine' });
     expect(createMediaProviderRegistry().findModel({ id: 'xAI/grok-imagine-video' })).toMatchObject({ provider: 'imagerouter' });

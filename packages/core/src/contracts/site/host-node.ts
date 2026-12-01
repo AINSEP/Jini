@@ -1,21 +1,16 @@
 import type { PluginTier } from "./db-data-modules.js";
+import type { PluginIdentityExtension } from "../../../plugin-directory.js";
 /**
  * @file The plugin host's discovery record, package-file listing and installer port, with the
  * manifest shapes they carry, as types only.
  *
  * Shared declaration owner for the Plugins manifest, discovery, package listing and installer
  * contracts. Plugins retains its runtime implementations and established public type exports.
- * The root plugin-directory declaration still carries the matching identity extension for packaging.
  */
 import type { PluginProviderDeclaration } from '../plugin-sdk.js';
 import type { PluginConflict } from "./plugins-host.js";
 
-/** Identical identity metadata for portable agent packages and host site plugins. */
-export interface PluginIdentityExtension {
-  readonly id?: string;
-  readonly provides?: readonly string[];
-  readonly [key: string]: unknown;
-}
+export type { PluginIdentityExtension };
 
 export interface BrowserProviderDeclaration {
   readonly id: string;
