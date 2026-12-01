@@ -261,20 +261,6 @@ function refusalBeforeUpload(
   return undefined;
 }
 
-/** The chunks of a web request body, as an async sequence the bounded writer can consume. */
-async function* bodyChunks({ body }: { readonly body: ReadableStream<Uint8Array> }): AsyncGenerator<Uint8Array> {
-  const reader = body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return;
-      yield value;
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 /**
  * Creates and exclusively opens one upload before its stream is consumed. Batch cleanup may
  * remove an empty directory between mkdir/chmod/open, so retry that preparation once on ENOENT.
@@ -311,7 +297,10 @@ async function storeAttachmentUpload(
 ): Promise<Response> {
   await deps.store.pruneExpired({});
   const { path, handle } = await openAttachmentUpload({ store: deps.store, batchId, name });
-  const upload = await writeBoundedAttachmentBody({ request: bodyChunks({ body: request.body }), filePath: path, maxBytes: maxAttachmentBytes }, { handle });
+  // Acquire the reader inside the writer's try so even a locked body closes/removes the file.
+  // Early exit releases the lock without cancelling the host's request stream.
+  const chunks = { [Symbol.asyncIterator]: () => request.body.values({ preventCancel: true }) };
+  const upload = await writeBoundedAttachmentBody({ request: chunks, filePath: path, maxBytes: maxAttachmentBytes }, { handle });
   if (upload.size === 0) {
     await rm(path, { force: true });
     return failureAnswer({ status: 400, error: createApiError({ code: 'BAD_REQUEST', message: 'Attachment is empty' }) });

@@ -1,4 +1,5 @@
 import { isWellFormedBase64 } from "@jini-ai/core/contracts/site/strict-base64";
+import { nonEmptyString } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 /**
  * @module connectors
  *
@@ -178,10 +179,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function nonEmptyString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim().length > 0 ? value : null;
-}
-
 function firstQueryValue(raw: unknown): string | undefined {
   const value = Array.isArray(raw) ? raw[0] : raw;
   return typeof value === 'string' ? value : undefined;
@@ -193,16 +190,16 @@ function firstQueryValue(raw: unknown): string | undefined {
 
 function parseAuthCredentials(input: RouteInputContext): Result<AuthCredentials> {
   if (!isRecord(input.body)) return err({ error: validationError({ message: BODY_NOT_OBJECT_MESSAGE }) });
-  const email = nonEmptyString(input.body.email);
+  const email = nonEmptyString({ value: input.body.email });
   if (!email) return err({ error: validationError({ message: 'email must be a non-empty string' }, { issues: [{ path: 'email', message: 'required non-empty string' }] }) });
-  const password = nonEmptyString(input.body.password);
+  const password = nonEmptyString({ value: input.body.password });
   if (!password) return err({ error: validationError({ message: 'password must be a non-empty string' }, { issues: [{ path: 'password', message: 'required non-empty string' }] }) });
   return ok({ value: { email, password } });
 }
 
 function parseAuthToken(input: RouteInputContext): Result<string> {
   if (!isRecord(input.body)) return err({ error: validationError({ message: BODY_NOT_OBJECT_MESSAGE }) });
-  const token = nonEmptyString(input.body.token);
+  const token = nonEmptyString({ value: input.body.token });
   if (!token) return err({ error: validationError({ message: 'token must be a non-empty string' }, { issues: [{ path: 'token', message: 'required non-empty string' }] }) });
   return ok({ value: token });
 }
