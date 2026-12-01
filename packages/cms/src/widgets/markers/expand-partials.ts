@@ -58,30 +58,13 @@ function resolveSlotMarker(
  *
  * @complexity O(n) over `html` for the single marker scan, plus one map lookup per marker — where the
  * pre-unification version ran one full regex pass per declared slot key, times two spellings.
- */
-function resolveSlots(
-  { html, partials, slots }: { html: string; partials: Record<string, string>; slots: Readonly<Record<string, PartialSlotDescriptor>> },
-  _optional = {},
-): string {
-  return substituteMarkers({ html: html, resolve: (marker) => {
-    if (marker.type !== PARTIAL_MARKER_TYPE || marker.id === undefined) return undefined;
-    const descriptor = slots[marker.id];
-    if (descriptor === undefined) return undefined;
-    return withElementKeptIfAttributed({ marker: marker, inner: resolveSlotMarker({ descriptor: descriptor, partials: partials, config: marker.config }) });
-  } });
-}
-
-/**
+ *
  * Partial-slot expansion as its OWN exported step (E2, 2026-09-23), so a caller can run it standalone
  * over already-assembled HTML rather than only as an inline rendering step. A host pipeline expands
  * partials first and only then scans the assembled result for widget/media/post/content/menu/
  * post-previews markers a partial itself might carry.
  *
- * Equivalent to {@link resolveSlots} called with the theme's own partials and declared (or default)
- * slots — no new behavior, just a named entry point for a caller that only has a `theme`, not the
- * two separate `partials`/`slots` arguments.
- *
- * @complexity Same as {@link resolveSlots}: O(n) over `html`'s length.
+ * @complexity O(n) over `html`'s length.
  */
 export function expandPartials(
   { html, theme, defaultSlots }: {
@@ -91,5 +74,12 @@ export function expandPartials(
   },
   _optional = {},
 ): string {
-  return resolveSlots({ html, partials: theme.partials, slots: theme.manifest.slots ?? defaultSlots });
+  const partials = theme.partials;
+  const slots = theme.manifest.slots ?? defaultSlots;
+  return substituteMarkers({ html, resolve: (marker) => {
+    if (marker.type !== PARTIAL_MARKER_TYPE || marker.id === undefined) return undefined;
+    const descriptor = slots[marker.id];
+    if (descriptor === undefined) return undefined;
+    return withElementKeptIfAttributed({ marker, inner: resolveSlotMarker({ descriptor, partials, config: marker.config }) });
+  } });
 }

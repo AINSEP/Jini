@@ -480,17 +480,14 @@ export function normalizeEmbedMarkerQuoting({ html }: { html: string }, _optiona
     const valueRange = (match as RegExpExecArray & { indices: RegExpIndicesArray }).indices[4];
     if (!valueRange) continue;
     const decoded = decodeAttributeValue(html.slice(...valueRange));
-    let validJson = true;
     try {
       JSON.parse(decoded);
     } catch {
-      validJson = false;
+      continue;
     }
-    if (validJson) {
-      // The value's quotes sit one character outside its capture group on either side.
-      result += `${html.slice(copiedUpTo, valueRange[0] - 1)}'${toSingleQuotedValue(decoded)}'`;
-      copiedUpTo = valueRange[1] + 1;
-    }
+    // The value's quotes sit one character outside its capture group on either side.
+    result += `${html.slice(copiedUpTo, valueRange[0] - 1)}'${toSingleQuotedValue(decoded)}'`;
+    copiedUpTo = valueRange[1] + 1;
   }
   return result + html.slice(copiedUpTo);
 }
@@ -643,7 +640,7 @@ export type EmbedMarkerTarget = { readonly key: EmbedMarkerTargetKey; readonly v
 
 /** `value` trimmed down to a usable target string, or `undefined` if it is not a non-empty string of
  *  at most {@link MAX_TARGET_VALUE_LENGTH} characters — the same absent-vs-present rule
- *  `packages/cms/src/widgets/html/html-embeds.ts`'s `normalizeEmbedId`/`normalizeEmbedSlug` apply to their own
+ *  `packages/cms/src/widgets/html/html-embeds.ts`'s `normalizeEmbedId` applies to its own
  *  config reads. @complexity O(1). */
 function normalizeTargetValue(value: unknown): string | undefined {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_TARGET_VALUE_LENGTH) return undefined;
