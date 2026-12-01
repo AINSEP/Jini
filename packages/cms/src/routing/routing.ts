@@ -21,7 +21,7 @@
  */
 import { postPublicPath } from "./public-path.js";
 import type { RouteResolverDeps, RoutingContentRecord, RoutingPorts } from './ports.js';
-import type { EntryRefTarget, RouteRefTarget, RouteResolveContext, RouteResolvePhaseHandler, RouteResolvePhaseName, RouteResolvePhaseOutcome, RouteResolveResult, RouteTarget, RouteUrl, SlugChangeCapture, TermRefTarget, UrlTarget } from './types.js';
+import type { EntryRefTarget, RouteRefTarget, RouteResolveContext, RouteResolvePhaseHandler, RouteResolvePhaseName, RouteResolvePhaseOutcome, RouteResolveResult, RouteTarget, RouteUrl, SlugChangeCapture, UrlTarget } from './types.js';
 
 /** Raised when a `RouteTarget` carries a discriminant this library does not recognize. */
 export class RouteResolutionError extends Error {}
@@ -217,18 +217,6 @@ function composeCanonicalUrl(path: string, ctx: RouteResolveContext): string {
   return origin ? `${origin}${path}` : path;
 }
 
-/**
- * Stub: taxonomy isn't implemented in this repo. The Round-3 audit fold
- * promoted "term-link schema" from an Open item to a Wave-1 acceptance
- * blocker — `entry_refs` covers entry-to-entry references only,
- * with no term-target schema yet (content-lib sign-off on a typed `term_refs`
- * index, or an accepted `entry_refs` extension for term targets, is owed).
- * Always resolves `null` until that schema lands.
- */
-function resolveTermRefTarget(_target: TermRefTarget, _ctx: RouteResolveContext): RouteUrl | null {
-  return null;
-}
-
 const UNSAFE_URL_SCHEMES = ["javascript:", "data:"] as const;
 
 /**
@@ -259,14 +247,7 @@ function createEntryResolvers(required: CreateRoutingRequired, postPublicPath: R
    * post itself 404s at every real render entrypoint. Same defect pattern as
    * caa116115c103630ba5253f9bbe3bceb234347d8 (sitemap.xml/llms.txt) and a5c9bac8 (media rendition
    * gating).
-   */
-  function isPublished(post: RoutingContentRecord): boolean {
-    // Scheduled publishing (2026-10-05): a published row whose `publishAt` is still ahead gets no
-    // live link yet either — `isLiveAt` is `status === "published" && !isTrashed` plus that check.
-    return required.ports.isLive({ post });
-  }
-
-  /**
+   *
    * Pure half of `entryRef` resolution: given a `PostRecord` already in hand, decides its public path
    * with no repo call of its own. Factored out of {@link resolveEntryRefTarget} (and exported) so a
    * caller that already holds the record — e.g. `features/post/tool-registrations.ts`'s
@@ -284,7 +265,8 @@ function createEntryResolvers(required: CreateRoutingRequired, postPublicPath: R
     { post, ctx }: { post: RoutingContentRecord; ctx: RouteResolveContext },
     _optional: EmptyOptions = {}
   ): RouteUrl | null {
-    if (!isPublished(post)) return null;
+    // Host visibility includes Trash and scheduled-publish checks.
+    if (!required.ports.isLive({ post })) return null;
     const path = postPublicPath({ slug: post.slug });
     return { path, canonicalUrl: composeCanonicalUrl(path, ctx) };
   }
@@ -337,7 +319,8 @@ function createInverseResolvers(required: CreateRoutingRequired, getNamedRoute: 
       case "entryRef":
         return resolveEntryRefTarget(deps, target, ctx);
       case "termRef":
-        return resolveTermRefTarget(target, ctx);
+        // Public term archives have no route yet; authored term links remain unavailable.
+        return null;
       case "url":
         return resolveUrlTarget(target, ctx);
       case "route":

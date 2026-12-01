@@ -7419,7 +7419,6 @@
   "symbols": {
    "CreateRedirectInput": "interface:0d260b8b46",
    "CreateRedirectRequired": "interface:597a15ba14",
-   "DYNAMIC_SET_LIMIT": "variable:29a2b54737",
    "ImportRedirectsFailure": "interface:53efa73cd2",
    "ImportRedirectsRequired": "interface:5067cbc759",
    "InMemoryRedirectRepo": "class:bc96617926",
@@ -7458,8 +7457,6 @@
    "RedirectRequest": "interface:5648bfeef7",
    "RedirectResolution": "type:d55e85dd70",
    "RedirectResolutionReport": "interface:c034f7a863",
-   "RedirectResolveHook": "type:fe9b24a517",
-   "RedirectResolveHookContext": "interface:848d4ae236",
    "RedirectResolvePhase": "type:d1fd9923a6",
    "RedirectResolver": "interface:313f8d8987",
    "RedirectResolverWithRefusals": "interface:769fedab82",
@@ -7477,11 +7474,7 @@
    "RedirectsWriteDeps": "interface:ca75f2cea3",
    "RegisterRedirectHitOutboxHandlerDeps": "interface:1feb4a4859",
    "RemoveRedirectFn": "type:1d8387a4a9",
-   "RouteResolveContext": "interface:69289cdaa2",
-   "RouteResolvePhaseOutcome": "type:93bb21c6ea",
    "SameOriginDestinationCheck": "type:f0c482d500",
-   "SlugChangeCapture": "interface:05d0731170",
-   "SlugChangeCaptureInput": "interface:9f3e111df6",
    "TombstoneRedirectRequired": "interface:f4f3fdbb50",
    "UpdateRedirectInput": "interface:dbeacc755a",
    "UpdateRedirectRequired": "interface:297e5400ea",
@@ -7523,18 +7516,6 @@
    "createRedirectMiddleware": "function:eb81900a29"
   }
  },
- "./redirects/host-config": {
-  "types": "./dist/redirects/host-config/index.d.ts",
-  "symbols": {
-   "HostRedirectExport": "interface:85262795b8",
-   "HostRedirectRefusal": "interface:c849db67f0",
-   "HostRedirectRefusalReason": "type:88c6d8b41f",
-   "HostRedirectRequired": "interface:88aa305e39",
-   "VercelRedirect": "interface:ba0291a976",
-   "toNetlifyRedirects": "function:77274329fb",
-   "toVercelRedirects": "function:f7528299c5"
-  }
- },
  "./redirects/publish-ports": {
   "types": "./dist/redirects/publish-ports.d.ts",
   "symbols": {
@@ -7566,15 +7547,6 @@
    "RedirectsToolHostPolicy": "interface:82c36a9dea",
    "buildRedirectsRegistrations": "function:727f666f0f",
    "contributeRedirectsTools": "function:204cf6c7ee"
-  }
- },
- "./redirects/spa": {
-  "types": "./dist/redirects/spa/index.d.ts",
-  "symbols": {
-   "SpaRedirectGuard": "type:ec2a7c892d",
-   "SpaRedirectRequired": "interface:00a25c6c6f",
-   "SpaRedirectResult": "interface:44e013ed1b",
-   "createSpaRedirectGuard": "function:3f3695cfe6"
   }
  },
  "./redirects/sql": {
@@ -7760,9 +7732,7 @@
    "CheckId": "type:1c9d0309e4",
    "CheckStatus": "type:14afe2790d",
    "ContentAnalysisReport": "interface:48db2d4dac",
-   "ContentBlock": "type:2311fec36a",
    "ContentCheck": "interface:3f0ad2d57f",
-   "HeadingLevel": "type:f127b16b2e",
    "ReadabilityBand": "type:01de3ad6ce",
    "TocEntry": "interface:f4670fce48",
    "analyzeContent": "function:82656b6fad",
@@ -7789,12 +7759,6 @@
    "withContentImageSource": "function:9e91a07f33",
    "withCoverReadDeps": "function:86a5a39998",
    "withCoverSeoDefaults": "function:9b4ae2b5da"
-  }
- },
- "./seo/dom": {
-  "types": "./dist/seo/dom/index.d.ts",
-  "symbols": {
-   "applyHeadElements": "function:6bf5c82dce"
   }
  },
  "./seo/site/capability-card": {

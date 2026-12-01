@@ -9,8 +9,6 @@ import {
 import { createRedirectResolver } from "../resolver.js";
 import { redirectMatcher } from "../matcher.js";
 import { InMemoryRedirectRepo } from "../repo.memory.js";
-import { createSpaRedirectGuard } from "../spa/index.js";
-import { toNetlifyRedirects, toVercelRedirects } from "../host-config/index.js";
 import { createRedirectMiddleware, RedirectMiddlewareContextError } from "../express/index.js";
 import type { RedirectTargetOracle } from "../target-gate.js";
 import type { RedirectRecord } from "../types.js";
@@ -67,15 +65,9 @@ for (const entry of cases) {
     const { oracle, candidates } = origin("allowlist" in entry ? entry.allowlist : []);
     const resolver = createRedirectResolver({ repo: new InMemoryRedirectRepo({ seed: [dynamicRule] }, {}), matcher: redirectMatcher, originRegistry: oracle, reservedSegments }, {});
     const resolution = await resolver.resolve(request, {});
+    const resolverCandidateCount = candidates.length;
     assert.equal(resolution.matched, entry.allowed, "resolver verdict");
     if (resolution.matched) assert.equal(resolution.location, entry.location);
-
-    const navigations: string[] = [];
-    const guard = createSpaRedirectGuard({ rules: [dynamicRule], oracle, reservedSegments, navigate: ({ location }) => { navigations.push(location); } }, {});
-    const guarded = await guard({ request }, {});
-    assert.equal(guarded.navigated, entry.allowed, "SPA verdict");
-    assert.deepEqual(navigations, entry.allowed ? [entry.location] : [], "SPA effect only after approval");
-    assert.equal(guarded.refused.length, entry.allowed ? 0 : 1, "SPA reports its refusal");
 
     const sent: Array<{ status: number; location: string }> = [];
     let nextCalls = 0;
@@ -90,58 +82,30 @@ for (const entry of cases) {
     assert.ok("refused" in http);
     if ("refused" in http) assert.equal(http.refused.length, entry.allowed ? 0 : 1, "HTTP reports its refusal");
 
-    // Static exporters check the SAME finished Location as a literal rule. They cannot ship the
-    // dynamic template itself: its other inputs cannot be rechecked by a static host file.
-    const literal = rule({ matchType: "exact", fromPattern: "/old", toTarget: entry.location });
-    const netlify = await toNetlifyRedirects({ rules: [literal], oracle, reservedSegments }, {});
-    const vercel = await toVercelRedirects({ rules: [literal], oracle, reservedSegments }, {});
-    assert.equal(netlify.emitted.length > 0, entry.allowed, "Netlify literal verdict");
-    assert.equal(vercel.emitted.redirects.length, entry.allowed ? 1 : 0, "Vercel literal verdict");
-    assert.equal(netlify.refused.length, entry.allowed ? 0 : 1);
-    assert.equal(vercel.refused.length, entry.allowed ? 0 : 1);
-    if (entry.allowed) {
-      assert.equal(netlify.emitted, `/old ${entry.location} 308!\n`);
-      assert.deepEqual(vercel.emitted.redirects, [{ source: "/old", destination: entry.location, statusCode: 308 }]);
-    }
-    for (const exporter of [toNetlifyRedirects, toVercelRedirects]) {
-      const dynamic = await exporter({ rules: [dynamicRule], oracle, reservedSegments }, {});
-      assert.equal(dynamic.refused.length, 1, "unbounded template is explicitly refused");
-    }
     if (entry.name !== "Express referrer alias") {
       const expectedCandidate = /^(?:\/\/|[a-z][a-z0-9+.-]*:)/i.test(entry.location)
         ? entry.location : `https://trusted.example${entry.location}`;
-      assert.ok(candidates.length >= 3, "every runtime boundary reached the real oracle");
+      assert.ok(resolverCandidateCount > 0, "resolver reached the real oracle");
+      assert.ok(candidates.length > resolverCandidateCount, "HTTP boundary reached the real oracle");
       assert.ok(candidates.every(candidate => candidate === expectedCandidate), "oracle sees interpolated Location, never the template");
     } else assert.deepEqual(candidates, [], "no candidate can describe Express's Referer substitution");
   });
 }
 
-test("an omitted verified origin refuses every effect boundary", async () => {
+test("an omitted verified origin refuses resolution", async () => {
   const registry = new OriginRegistry({ repo: new InMemoryOriginSettingRepo({ seeds: [] }) });
   const literal = rule({ matchType: "exact", fromPattern: "/old", toTarget: "/new" });
   const resolver = createRedirectResolver({ repo: new InMemoryRedirectRepo({ seed: [literal] }, {}), matcher: redirectMatcher, originRegistry: registry, reservedSegments }, {});
   assert.deepEqual(await resolver.resolve({ workspaceId, path: "/old", phase: "post_content" }, {}), { matched: false });
-  let navigated = false;
-  const guard = createSpaRedirectGuard({ rules: [literal], oracle: registry, reservedSegments, navigate: () => { navigated = true; } }, {});
-  assert.equal((await guard({ request: { workspaceId, path: "/old", phase: "post_content" } }, {})).refused.length, 1);
-  assert.equal(navigated, false);
-  assert.equal((await toNetlifyRedirects({ rules: [literal], oracle: registry, reservedSegments }, {})).emitted, "");
-  assert.deepEqual((await toVercelRedirects({ rules: [literal], oracle: registry, reservedSegments }, {})).emitted, { redirects: [] });
 });
 
-test("required reserved segments are host policy on resolver, SPA and exporter, with no admin-only default", async () => {
+test("required reserved segments are host policy on resolver, with no admin-only default", async () => {
   const { oracle } = origin();
   const literal = rule({ matchType: "exact", fromPattern: "/old", toTarget: "/private" });
   for (const reservePrivate of [false, true]) {
     const hostReserved = new Set(reservePrivate ? ["private"] : []);
     const resolver = createRedirectResolver({ repo: new InMemoryRedirectRepo({ seed: [literal] }, {}), matcher: redirectMatcher, originRegistry: oracle, reservedSegments: hostReserved }, {});
     assert.equal((await resolver.resolve({ workspaceId, path: "/old", phase: "post_content" }, {})).matched, !reservePrivate);
-    let navigated = false;
-    const guard = createSpaRedirectGuard({ rules: [literal], oracle, reservedSegments: hostReserved, navigate: () => { navigated = true; } }, {});
-    await guard({ request: { workspaceId, path: "/old", phase: "post_content" } }, {});
-    assert.equal(navigated, !reservePrivate);
-    assert.equal((await toNetlifyRedirects({ rules: [literal], oracle, reservedSegments: hostReserved }, {})).emitted.length > 0, !reservePrivate);
-    assert.equal((await toVercelRedirects({ rules: [literal], oracle, reservedSegments: hostReserved }, {})).emitted.redirects.length > 0, !reservePrivate);
   }
 });
 

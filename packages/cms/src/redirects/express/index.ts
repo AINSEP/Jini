@@ -1,6 +1,7 @@
 /** Express binding; origin and reserved-path decisions remain in the required resolver. */
 import type { NextFunction, Request, Response } from "express";
-import type { RedirectResolutionReport, RedirectResolverWithRefusals, RouteResolveContext } from "../ports.js";
+import type { RedirectResolutionReport, RedirectResolverWithRefusals } from "../ports.js";
+import type { RouteResolveContext } from "../../routing/index.js";
 import type { RedirectResolvePhase } from "../types.js";
 
 export class RedirectMiddlewareContextError extends Error {
@@ -28,7 +29,7 @@ export function createRedirectMiddleware(
 ): RedirectMiddleware {
   return async (request, response, next) => {
     try {
-      const context = response.locals.redirectContext as RouteResolveContext | undefined;
+      const context = response.locals.redirectContext as Pick<RouteResolveContext, "workspaceId"> | undefined;
       if (typeof context?.workspaceId !== "string" || context.workspaceId.length === 0) throw new RedirectMiddlewareContextError({}, {});
       const report = await resolver.resolveWithRefusals({ workspaceId: context.workspaceId, path: request.path, phase }, {});
       response.locals.redirectRefusals = report.refused;

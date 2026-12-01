@@ -65,37 +65,17 @@ export function registerRedirectsPhaseHandlers(
     ? required.resolver
     : createRedirectResolver(withoutRegistration(required), optional);
 
-  const preContentHandler = async (
-    path: string,
-    ctx: RouteResolveContext
-  ): Promise<RouteResolvePhaseOutcome | null> => {
-    const resolution = await resolver.resolve({ workspaceId: ctx.workspaceId, path, phase: "pre_content" });
-    return toOutcome(resolution);
-  };
-
-  const postContentHandler = async (
-    path: string,
-    ctx: RouteResolveContext
-  ): Promise<RouteResolvePhaseOutcome | null> => {
-    const resolution = await resolver.resolve({ workspaceId: ctx.workspaceId, path, phase: "post_content" });
-    return toOutcome(resolution);
-  };
-
   // onError: "skip" (t91 F4.3 — routing.ts's default changed to "fail"): a redirect lookup
   // failure can only DECLINE to redirect (INV-03, toOutcome above never fabricates one), so one
   // broken rule store must not 500 every page on the site the way a guard-type handler should.
-  const disposePreContent = registerResolvePhase({ phase: "pre_content", resolver: preContentHandler }, {
-    owner: REDIRECTS_PHASE_OWNER,
-    onError: "skip",
-  });
-  const disposePostContent = registerResolvePhase({ phase: "post_content", resolver: postContentHandler }, {
-    owner: REDIRECTS_PHASE_OWNER,
-    onError: "skip",
-  });
-  return () => {
-    disposePreContent();
-    disposePostContent();
-  };
+  const disposers = (["pre_content", "post_content"] as const).map(phase =>
+    registerResolvePhase({
+      phase,
+      resolver: async (path: string, ctx: RouteResolveContext): Promise<RouteResolvePhaseOutcome | null> =>
+        toOutcome(await resolver.resolve({ workspaceId: ctx.workspaceId, path, phase })),
+    }, { owner: REDIRECTS_PHASE_OWNER, onError: "skip" }),
+  );
+  return () => { for (const dispose of disposers) dispose(); };
 }
 
 /** The resolver's own ports only — the routing registration is this module's, not the resolver's. */

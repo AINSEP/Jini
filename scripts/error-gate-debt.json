@@ -870,11 +870,6 @@
     "value": 1
   },
   {
-    "file": "packages/cms/src/redirects/host-config/index.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/cms/src/redirects/redirects.ts",
     "rule": "no-generic-failure-text",
     "value": 1

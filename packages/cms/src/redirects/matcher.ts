@@ -26,7 +26,8 @@
  * Architectural role: INTERNAL SEAM (not a rule-of-two port, see `ports.ts`'s
  * file header) — pure functions only, no I/O.
  */
-import { sameRedirectPath } from "./path-key.js";
+import { compareTieBreak } from "./order.js";
+import { redirectPrefixMatches, sameRedirectPath } from "./path-key.js";
 import type { RedirectMatcher } from "./ports.js";
 import type { RedirectMatchType, RedirectRecord, RedirectRequest, RedirectResolution } from "./types.js";
 
@@ -99,8 +100,7 @@ function matchExact(rule: RedirectRecord, path: string): CandidateMatch | null {
 function matchPrefix(rule: RedirectRecord, path: string): CandidateMatch | null {
   const pattern = rule.fromPattern;
   const isExactPrefix = path === pattern;
-  const isNestedPrefix = path.startsWith(pattern.endsWith("/") ? pattern : `${pattern}/`);
-  if (!isExactPrefix && !isNestedPrefix) return null;
+  if (!redirectPrefixMatches({ path, pattern })) return null;
   const tail = isExactPrefix ? "" : path.slice(pattern.length);
   return { rule, location: `${rule.toTarget}${tail}`, specificity: pattern.length };
 }
@@ -139,33 +139,15 @@ function matchOne(rule: RedirectRecord, path: string): CandidateMatch | null {
       return matchPrefix(rule, path);
     case "wildcard":
       return matchWildcard(rule, path);
-    case "regex":
-      // Deferred — never authored in v1 (validatePattern rejects it at write
-      // time), so no live rule should ever carry this matchType. Defensive no-match.
-      return null;
     default:
       return null;
   }
 }
 
-/**
- * Tie-break comparator (behavior.spec.md §2.1/§6.1): higher `priority` wins;
- * else more recent `updatedAt` (falling back to `createdAt`) wins; else the
- * lexicographically smaller `id` wins. Returns <0 if `a` should win over `b`.
- */
-function compareTieBreak(a: CandidateMatch, b: CandidateMatch): number {
-  if (a.rule.priority !== b.rule.priority) return b.rule.priority - a.rule.priority;
-  const aRecency = a.rule.updatedAt || a.rule.createdAt;
-  const bRecency = b.rule.updatedAt || b.rule.createdAt;
-  if (aRecency !== bRecency) return aRecency > bRecency ? -1 : 1;
-  if (a.rule.id < b.rule.id) return -1;
-  return a.rule.id > b.rule.id ? 1 : 0;
-}
-
 /** Within a precedence band, longest/most-specific `fromPattern` wins first, then the tie-break chain. */
 function compareWithinBand(a: CandidateMatch, b: CandidateMatch): number {
   if (a.specificity !== b.specificity) return b.specificity - a.specificity;
-  return compareTieBreak(a, b);
+  return compareTieBreak({ a: a.rule, b: b.rule });
 }
 
 export interface MatchRequired {

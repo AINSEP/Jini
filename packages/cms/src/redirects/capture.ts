@@ -40,7 +40,7 @@ import { assertRedirectSourceAllowed } from "./redirects.js";
  * injected `RedirectDbHandle`; reads go through the injected `RedirectRepoPort`.
  */
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
-import type { SlugChangeCapture, SlugChangeCaptureInput } from "./ports.js";
+import type { SlugChangeCapture, SlugChangeCaptureInput } from "../routing/index.js";
 
 import { insertRedirectAndRevision, type RedirectDbHandle } from "./ports.internal.js";
 import type { RedirectRecord, RedirectRevision } from "./types.js";
