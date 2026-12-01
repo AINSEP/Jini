@@ -4,6 +4,7 @@ import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/veri
 import type { PublishContentPeerView, PublishDestinationView } from "@jini-ai/core/contracts/site/cms-publish-content";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
+import { siteLabelFor } from "../../../publish/content/publish-readiness.js";
 import { normalizePeerBaseUrl } from "../../../publish/content/peer-url.js";
 import {
   authorizePublishContent, bodyRecord, rejectPublishError,

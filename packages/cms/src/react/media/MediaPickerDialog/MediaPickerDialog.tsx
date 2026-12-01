@@ -79,13 +79,11 @@ export interface MediaPickerDialogProps {
   accept?: readonly string[];
 }
 
-type MediaPickerDialogState = MediaPickerDialogController;
-
 /** The dialog's body: a loading notice, the empty-library notice, or the grid of choices. */
 function MediaPickerItems({ items, itemHandles, dialog, emptyState }: {
   items: ReturnType<typeof acceptedMediaItems>;
   itemHandles: readonly string[] | undefined;
-  dialog: Pick<MediaPickerDialogState, "select" | "mediaOriginalUrl" | "t">;
+  dialog: Pick<MediaPickerDialogController, "select" | "mediaOriginalUrl" | "t">;
   emptyState: readonly [string | undefined, string | undefined];
 }) {
   const { select, mediaOriginalUrl, t } = dialog;

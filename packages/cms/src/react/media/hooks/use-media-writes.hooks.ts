@@ -84,58 +84,35 @@ export function useMediaWrites(required: MediaWritesDeps, _optional: Record<stri
     for (const write of writes) if (write !== active) write.reset();
   }
 
-  async function trash(item: AdminMedia) {
-    clearOtherWriteErrors(trashMutation);
+  async function writeRow({ item, mutation, onSettled }: {
+    item: AdminMedia;
+    mutation: { reset: () => void; mutate: (required: { input: string }) => Promise<unknown> };
+    onSettled?: () => void;
+  }) {
+    clearOtherWriteErrors(mutation);
     setRowSavingId(item.id);
     try {
-      await trashMutation.mutate({ input: item.id });
+      await mutation.mutate({ input: item.id });
     } catch {
-      // already surfaced through trashMutation.error -> error below
+      // The selected mutation already exposes its failure to the screen.
     } finally {
-      // Self-referential: only clear THIS call's own id. `trash` has no confirm step, so it can
-      // start on a different row at any time — including while a `purge` confirmation (see below)
-      // is genuinely still in flight on ANOTHER item. `rowSavingId` is the ONE field both actions
-      // share; an unconditional reset here would clobber that unrelated purge's busy signal the
-      // instant this trash happens to settle, flipping `MediaPurgeDialog`'s `pending` prop to
-      // `false` mid-request and re-enabling Confirm/Escape/backdrop dismissal for a destructive
-      // delete that has not actually finished. Same shape as `use-widgets-library.hooks.ts`'s
-      // `purge`'s `pendingForcePurge` reset.
+      // A different row may start while this request runs; settling must keep its busy state.
       setRowSavingId((current) => (current === item.id ? null : current));
+      onSettled?.();
     }
   }
 
-  async function restore(item: AdminMedia) {
-    clearOtherWriteErrors(restoreMutation);
-    setRowSavingId(item.id);
-    try {
-      await restoreMutation.mutate({ input: item.id });
-    } catch {
-      // already surfaced through restoreMutation.error -> error below
-    } finally {
-      // Self-referential for the same reason `trash`'s own finally is — see its comment above.
-      setRowSavingId((current) => (current === item.id ? null : current));
-    }
-  }
-
-  async function purge() {
-    if (!pendingPurge) return;
+  const trash = (item: AdminMedia) => writeRow({ item, mutation: trashMutation });
+  const restore = (item: AdminMedia) => writeRow({ item, mutation: restoreMutation });
+  function purge() {
+    if (!pendingPurge) return Promise.resolve();
     const item = pendingPurge;
-    clearOtherWriteErrors(purgeMutation);
-    setRowSavingId(item.id);
-    try {
-      await purgeMutation.mutate({ input: item.id });
-    } catch {
-      // already surfaced through purgeMutation.error -> error below
-    } finally {
-      // Self-referential for the same reason `trash`'s own finally now is — see its comment above.
-      // `pendingPurge` itself cannot be reassigned to a different item while THIS purge is in
-      // flight (opening a new purge confirmation requires the native `<dialog>`'s modal focus trap
-      // to release first, and `pending` blocks Escape/backdrop dismissal), so its own reset stays
-      // guarded here purely for symmetry with `rowSavingId` and to stay correct if that invariant
-      // ever changes.
-      setRowSavingId((current) => (current === item.id ? null : current));
-      setPendingPurge((current) => (current?.id === item.id ? null : current));
-    }
+    return writeRow({
+      item,
+      mutation: purgeMutation,
+      // Keep a replacement confirmation if a different item becomes pending during this request.
+      onSettled: () => setPendingPurge((current) => (current?.id === item.id ? null : current)),
+    });
   }
 
   return { ...mutations, clearOtherWriteErrors, trash, restore, pendingPurge, setPendingPurge, rowSavingId, purge };

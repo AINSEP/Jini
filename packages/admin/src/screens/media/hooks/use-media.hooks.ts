@@ -65,7 +65,7 @@ export interface MediaDependencies {
     useGridPages: (required: { port: MediaDependencies["port"]; tab: MediaGridTab; orderBy: MediaOrderBy; useFetchQuery: FetchQueryAdapter["useFetchQuery"]; listKey: QueryKey; useCallback: typeof useCallback; useState: typeof useState }, optional?: { itemId?: string | null | undefined }) => {
       items: AdminMedia[] | null; exactItem: AdminMedia | null; counts: MediaGridPage["counts"] | null; retentionDays: number | null;
       hasUntypedActive: boolean; error: Error | null; hasMore: boolean; loadingMore: boolean;
-      loadMoreError: Error | null; loadMore: () => Promise<void>; retryLoadMore: () => Promise<void>;
+      loadMoreError: Error | null; loadMore: () => Promise<void>;
     };
     useMediaWrites: (required: { port: MediaDependencies["port"]; locale: string; useFetchMutation: FetchQueryAdapter["useFetchMutation"]; useState: typeof useState; deps: { KEYS: { list: QueryKey }; translate: MediaDependencies["deps"]["translate"] } }, optional?: Record<string, never>) => {
       uploadMutation: MutationResult<{ filename: string; contentType: string; dataBase64: string; alt?: string | undefined }, MediaUploadResult<AdminMedia>>;

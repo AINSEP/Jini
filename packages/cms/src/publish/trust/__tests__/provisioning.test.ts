@@ -16,10 +16,6 @@ import {
   resolvePublishTrust,
   serializeGrantDocument,
 } from "../provisioning.js";
-import { describeConnection, describePublishTrustState } from "../provisioning-status.js";
-
-/** The host owns the override setting's name; any name proves it is forwarded, not assumed. */
-const SETTING_NAME = "PUBLISH_TRUST_SETTING";
 
 /**
  * @file Proofs for how a grant reaches the destination.
@@ -28,9 +24,7 @@ const SETTING_NAME = "PUBLISH_TRUST_SETTING";
  *
  * 1. **Connecting a second computer must not disconnect the first.** The document is a list keyed
  *    by `sourceInstallationId`, and provisioning merges into it.
- * 2. **A stale grant must be visible as stale.** Matching is on the PUBLIC KEY, not the generation,
- *    because regenerating the site key changes the key while leaving the generation alone.
- * 3. **Revoking publishing and revoking provider access are independent.** Two unrelated inputs can
+ * 2. **Revoking publishing and revoking provider access are independent.** Two unrelated inputs can
  *    each switch publishing off on their own, and neither read path touches a provider credential.
  */
 
@@ -135,13 +129,11 @@ test("a document whose grant would widen authority is refused whole", () => {
 // The destination's boot read, and the empty state
 // ---------------------------------------------------------------------------
 
-test("an install that has never been published to says so in a sentence", () => {
+test("an install that has never been published to resolves as absent", () => {
   const res = resolvePublishTrust({ envValue: undefined, fileContents: null });
   assert.equal(res.state, "absent");
   assert.equal(res.origin, "none");
   assert.deepEqual(res.grants, []);
-  assert.match(describePublishTrustState({ res, settingName: SETTING_NAME }), /^No computer is connected to this site for publishing yet\./);
-  assert.doesNotMatch(describePublishTrustState({ res, settingName: SETTING_NAME }), /[A-Z_]{6,}/, "the empty state must not surface an error code");
 });
 
 test("an empty committed trust file is absent rather than revoked", () => {
@@ -200,7 +192,6 @@ test("an operator with only the provider console can switch publishing off", () 
 
   assert.equal(res.state, "revoked", "the env var must override the committed file, or there is no kill switch");
   assert.equal(res.origin, "env");
-  assert.match(describePublishTrustState({ res, settingName: SETTING_NAME }), new RegExp(SETTING_NAME));
 });
 
 test("an operator with only the repository can switch publishing off", () => {
@@ -235,93 +226,9 @@ test("disconnecting a computer that was never connected is a no-op, not an error
   assert.equal(edit.ok && edit.grants.length, 1);
 });
 
-// ---------------------------------------------------------------------------
-// Staleness: a rotation the destination has not been redeployed for
-// ---------------------------------------------------------------------------
-
-test("a Site key regeneration is reported as a stale key, not as connected", () => {
-  // The generation is unchanged — only the derived key moved. A generation comparison would call
-  // this current and leave the owner debugging a refusal the source insisted could not happen.
-  const res = resolvePublishTrust({ envValue: undefined, fileContents: JSON.stringify([grantFor("laptop")]) });
-  const status = describeConnection({ settingName: SETTING_NAME,
-    resolution: res,
-    sourceInstallationId: "laptop",
-    publicKeyB64u: "pk-laptop-after-regenerating-the-site-key",
-    siteLabel: "example.com",
-    nowIso: NOW,
-  });
-
-  assert.equal(status.verdict, "superseded-key");
-  assert.match(status.message, /older key/);
-  assert.match(status.message, /deploy/i);
-});
-
-test("a rotation overlap window reads as connected for both keys", () => {
-  const overlapping = grantFor("laptop", {
-    publicKeys: [
-      { publicKeyB64u: "pk-old", generation: 0 },
-      { publicKeyB64u: "pk-new", generation: 1 },
-    ],
-  });
-  const res = resolvePublishTrust({ envValue: undefined, fileContents: JSON.stringify([overlapping]) });
-  const ask = (publicKeyB64u: string) =>
-    describeConnection({ settingName: SETTING_NAME, resolution: res, sourceInstallationId: "laptop", publicKeyB64u, siteLabel: "example.com", nowIso: NOW })
-      .verdict;
-
-  assert.equal(ask("pk-old"), "connected");
-  assert.equal(ask("pk-new"), "connected");
-});
-
-test("a computer the site has never seen is told what to do, in plain words", () => {
-  const res = resolvePublishTrust({ envValue: undefined, fileContents: JSON.stringify([grantFor("laptop")]) });
-  const status = describeConnection({ settingName: SETTING_NAME,
-    resolution: res,
-    sourceInstallationId: "desktop",
-    publicKeyB64u: "pk-desktop",
-    siteLabel: "example.com",
-    nowIso: NOW,
-  });
-
-  assert.equal(status.verdict, "not-connected");
-  assert.match(status.message, /does not recognise this computer yet/);
-  assert.doesNotMatch(status.message, /[A-Z_]{6,}/);
-});
-
-test("an expired grant is expired, and a soon-to-expire one warns before it bites", () => {
-  const ask = (notAfter: string) => {
-    const res = resolvePublishTrust({
-      envValue: undefined,
-      fileContents: JSON.stringify([grantFor("laptop", { notAfter })]),
-    });
-    return describeConnection({ settingName: SETTING_NAME,
-      resolution: res,
-      sourceInstallationId: "laptop",
-      publicKeyB64u: "pk-laptop",
-      siteLabel: "example.com",
-      nowIso: NOW,
-    });
-  };
-
-  assert.equal(ask("2026-09-18T12:00:00.000Z").verdict, "expired");
-  assert.equal(ask("2026-10-04T12:00:00.000Z").verdict, "expiring-soon");
-  assert.equal(ask("2027-09-19T12:00:00.000Z").verdict, "connected");
-});
-
 test("a freshly written grant is dated from now, not from a fixed calendar point", () => {
-  const notAfter = grantNotAfterFrom({ nowIso: NOW }, { lifetimeDays: 30 });
-  assert.equal(notAfter, "2026-10-19T12:00:00.000Z");
-});
-
-test("a destination whose config cannot be read tells the source that, not 'not connected'", () => {
-  const res = resolvePublishTrust({ envValue: "{ not json", fileContents: null });
-  const status = describeConnection({ settingName: SETTING_NAME,
-    resolution: res,
-    sourceInstallationId: "laptop",
-    publicKeyB64u: "pk-laptop",
-    siteLabel: "example.com",
-    nowIso: NOW,
-  });
-  assert.equal(status.verdict, "unavailable");
+  const notAfter = grantNotAfterFrom({ nowIso: NOW });
+  assert.equal(notAfter, "2027-09-19T12:00:00.000Z");
 });
 
 // ---------------------------------------------------------------------------
@@ -421,36 +328,9 @@ test("an env grant configures the running install in preference to the committed
   });
 });
 
-test("destination status messages distinguish one computer, several, revocation and invalid settings", () => {
-  assert.equal(describePublishTrustState({ res: { state: "configured", origin: "file", grants: [grantFor("one")], reason: null }, settingName: SETTING_NAME }),
-    "1 computer can publish to this site.");
-  assert.equal(describePublishTrustState({ res: { state: "configured", origin: "file", grants: [grantFor("one"), grantFor("two")], reason: null }, settingName: SETTING_NAME }),
-    "2 computers can publish to this site.");
-  assert.equal(describePublishTrustState({ res: { state: "revoked", origin: "file", grants: [], reason: null }, settingName: SETTING_NAME }),
-    "Publishing to this site is switched off. No computer is connected.");
-  for (const reason of [null, "Bad version."]) {
-    assert.equal(describePublishTrustState({ res: { state: "invalid", origin: "file", grants: [], reason }, settingName: SETTING_NAME }),
-      "This site's publishing settings could not be read, so nobody can publish to it." + (reason ? ` ${reason}` : ""));
-  }
-});
-
-test("expiry uses the default lifetime when options or lifetimeDays are omitted and honors zero", () => {
+test("expiry uses the fixed lifetime with omitted or empty options", () => {
   assert.equal(grantNotAfterFrom({ nowIso: NOW }), "2027-09-19T12:00:00.000Z");
   assert.equal(grantNotAfterFrom({ nowIso: NOW }, {}), "2027-09-19T12:00:00.000Z");
-  assert.equal(grantNotAfterFrom({ nowIso: NOW }, { lifetimeDays: 0 }), NOW);
-});
-
-test("connection renewal warnings include the boundary and singular day wording", () => {
-  for (const [notAfter, verdict, message] of [
-    ["2026-09-20T12:00:00.000Z", "expiring-soon", "This computer can publish to example.test for 1 more day. Reconnecting and deploying renews it."],
-    ["2026-10-19T12:00:00.000Z", "expiring-soon", "This computer can publish to example.test for 30 more days. Reconnecting and deploying renews it."],
-    ["2026-10-20T12:00:00.000Z", "connected", "This computer can publish to example.test."],
-  ] as const) {
-    assert.deepEqual(describeConnection({ settingName: SETTING_NAME,
-      resolution: { state: "configured", origin: "file", grants: [grantFor("laptop", { notAfter })], reason: null },
-      sourceInstallationId: "laptop", publicKeyB64u: "pk-laptop", siteLabel: "example.test", nowIso: NOW,
-    }), { verdict, message });
-  }
 });
 
 test("provisioning reports parse failures on reads without exposing a usable partial grant list", async () => {

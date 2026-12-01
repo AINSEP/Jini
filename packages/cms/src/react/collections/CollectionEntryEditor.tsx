@@ -56,35 +56,21 @@ function EntryLifecycleButtons(props: {
 
   return (
     <>
-      {entry && !isPublished ? (
+      {entry ? (
         <button
+          key={isPublished ? "unpublish" : "publish"}
           type="button"
-          onClick={() => onToggleLifecycle({ op: "publish" })}
+          className={isPublished ? "btn-warning" : undefined}
+          onClick={() => onToggleLifecycle({ op: isPublished ? "unpublish" : "publish" })}
           disabled={busy}
-          {...agentHandle({ handle: "entry-publish" }, {
+          {...agentHandle({ handle: isPublished ? "entry-unpublish" : "entry-publish" }, {
             role: "button",
-            label: "Publish this entry immediately, saving its current title, fields and body",
+            label: isPublished
+              ? "Unpublish this entry — removes it from the live site without deleting it"
+              : "Publish this entry immediately, saving its current title, fields and body",
           })}
         >
-          {t({ key: "Publish" })}
-        </button>
-      ) : null}
-      {/* Reversible-but-access-affecting (drops the entry off the site; still editable here,
-          still re-publishable) — `.btn-warning`, matching `Posts.tsx`/`Pages.tsx` RowMenu's
-          own Disable, not `.btn-danger`, which stays reserved for the genuinely destructive
-          trash action. */}
-      {entry && isPublished ? (
-        <button
-          type="button"
-          className="btn-warning"
-          onClick={() => onToggleLifecycle({ op: "unpublish" })}
-          disabled={busy}
-          {...agentHandle({ handle: "entry-unpublish" }, {
-            role: "button",
-            label: "Unpublish this entry — removes it from the live site without deleting it",
-          })}
-        >
-          {t({ key: "Unpublish" })}
+          {t({ key: isPublished ? "Unpublish" : "Publish" })}
         </button>
       ) : null}
       {/* Secondary while Publish is also showing (draft entries) so the two don't compete for

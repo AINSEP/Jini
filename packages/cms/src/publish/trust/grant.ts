@@ -281,19 +281,6 @@ export function grantAllowsCapability({ grant, capability }: { grant: PublishTru
 }
 
 /**
- * True when `grant` permits publishing `entityType`.
- *
- * An empty `entityTypes` allows nothing. That is the deliberate reading: a grant that never said
- * which types it covers has not granted any, and treating silence as "all" is exactly the
- * fail-open default this feature must not have.
- *
- * @complexity O(n) in the grant's entity-type count.
- */
-export function grantAllowsEntityType({ grant, entityType }: { grant: PublishTrustGrant; entityType: string }, _optional = {}): boolean {
-  return grant.entityTypes.includes(entityType);
-}
-
-/**
  * True when `method`/`path` is one of {@link PUBLISH_TRUST_ROUTES}.
  *
  * Matching is segment-wise against the express template so a `:param` matches exactly one

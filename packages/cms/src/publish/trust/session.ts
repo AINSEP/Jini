@@ -68,8 +68,8 @@ async function sessionKey(deps: { keyring: KeyringPort; workspaceId: string }, _
 }
 
 /** @complexity O(n) in the payload length. */
-function macOf({ key, encodedPayload }: { key: Buffer; encodedPayload: string }, _optional = {}): string {
-  return createHmac("sha256", key).update(encodedPayload).digest("base64url");
+function macOf({ key, encodedPayload }: { key: Buffer; encodedPayload: string }, _optional = {}): Buffer {
+  return createHmac("sha256", key).update(encodedPayload).digest();
 }
 
 /**
@@ -103,7 +103,7 @@ export async function mintPublishSession(
 
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const key = await sessionKey(deps);
-  return { token: `${encoded}.${macOf({ key, encodedPayload: encoded })}`, payload };
+  return { token: `${encoded}.${macOf({ key, encodedPayload: encoded }).toString("base64url")}`, payload };
 }
 
 /**
@@ -132,9 +132,8 @@ function splitToken({ token }: { token: unknown }, _optional = {}): { encoded: s
  * @complexity O(n) in the payload length, plus one HMAC.
  */
 function macMatches({ key, encoded, presentedMac }: { key: Buffer; encoded: string; presentedMac: string }, _optional = {}): boolean {
-  const expectedMac = macOf({ key, encodedPayload: encoded });
+  const expected = macOf({ key, encodedPayload: encoded });
   const presented = Buffer.from(presentedMac, "base64url");
-  const expected = Buffer.from(expectedMac, "base64url");
   return presented.length === expected.length && timingSafeEqual(presented, expected);
 }
 
