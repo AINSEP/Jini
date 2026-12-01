@@ -2,15 +2,9 @@ import { trimCharsEnd } from '@jini-ai/core/primitives';
 // evaluateArea and formatArea in the preserved rationale below are now evaluateDiskArea and
 // formatDiskArea; scripts/check-coverage.ts and coverage-floors.json are host-owned consumers.
 import { pct, sumCoverageCounters } from './lcov.js';
+import type { FileCoverage } from './lcov.js';
 
-export interface LcovCounters {
-  lf: number;
-  lh: number;
-  brf: number;
-  brh: number;
-  fnf: number;
-  fnh: number;
-}
+export interface LcovCounters extends Pick<FileCoverage, 'lf' | 'lh' | 'brf' | 'brh' | 'fnf' | 'fnh'> {}
 
 export type CoverageAxis = "line" | "branch" | "funcs";
 

@@ -66,18 +66,6 @@ export function violationKey(violation: ComplexityViolation): string {
   return `${violation.rule}|${violation.file}|${violation.reason}`;
 }
 
-/** Counts violations by key, so the diff is a MULTISET diff — two identical messages in one file
- *  are two violations, and fixing one of them must register.
- *  @complexity O(n). */
-function countByKey({ violations }: { violations: readonly ComplexityViolation[] }, _options = {}): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const v of violations) {
-    const key = violationKey(v);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
-}
-
 /**
  * Multiset difference between the grandfathered baseline and what ESLint reports now.
  *
@@ -89,14 +77,18 @@ export function diffAgainstBaseline(
   { baseline, current }: { baseline: readonly ComplexityViolation[]; current: readonly ComplexityViolation[] },
   _options = {}
 ): BaselineDiff {
-  const baseCounts = countByKey({ violations: baseline });
-  const currentCounts = countByKey({ violations: current });
-  const byKey = new Map([...baseline, ...current].map((v): [string, ComplexityViolation] => [violationKey(v), v]));
+  const byKey = new Map<string, { violation: ComplexityViolation; delta: number }>();
+  // Baseline first preserves key order; each overwrite keeps the last representative.
+  for (const { violations, change } of [{ violations: baseline, change: -1 }, { violations: current, change: 1 }]) {
+    for (const violation of violations) {
+      const key = violationKey(violation);
+      byKey.set(key, { violation, delta: (byKey.get(key)?.delta ?? 0) + change });
+    }
+  }
 
   const added: ComplexityViolation[] = [];
   const removed: ComplexityViolation[] = [];
-  for (const [key, violation] of byKey) {
-    const delta = (currentCounts.get(key) ?? 0) - (baseCounts.get(key) ?? 0);
+  for (const { violation, delta } of byKey.values()) {
     for (let i = 0; i < delta; i += 1) added.push(violation);
     for (let i = 0; i < -delta; i += 1) removed.push(violation);
   }
