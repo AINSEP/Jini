@@ -17,6 +17,7 @@
       "./secrets/root-key/reconcile": "node",
       ".": "node",
       "./fetch-with-timeout": "node",
+      "./asset-cache": "node",
       "./secrets": "node",
       "./secrets/credential-sets": "node",
       "./secrets/root-key": "node",
@@ -25,6 +26,7 @@
       "./http/guarded": "node",
       "./http/multipart": "node",
       "./mail": "node",
+      "./mail/senders": "universal",
       "./system": "universal",
       "./mail/email-template": "node",
       "./mail/email-template-operations": "node",
@@ -62,8 +64,7 @@
       "./secrets/root-key/material": "node",
       "./secrets/root-key/ordered-keyring": "node",
       "./secrets/root-key/sources": "node",
-      "./secrets/root-key/ensure": "node",
-      "./mail/senders": "universal"
+      "./secrets/root-key/ensure": "node"
     },
     "isolation": {
       "entries": {
@@ -84,12 +85,12 @@
       ]
     },
     "optionalPeers": {
-      "hast-util-from-parse5": "opt-in: html to markdown conversion; import @jini-ai/platform/web \u2014 HTML to Markdown conversion could not load hast-util-from-parse5. Install hast-util-from-parse5 to enable this feature, or check its installed version and native binaries.",
-      "hast-util-to-mdast": "opt-in: html to markdown conversion; import @jini-ai/platform/web \u2014 HTML to Markdown conversion could not load hast-util-to-mdast. Install hast-util-to-mdast to enable this feature, or check its installed version and native binaries.",
-      "mdast-util-to-markdown": "opt-in: html to markdown conversion; import @jini-ai/platform/web \u2014 HTML to Markdown conversion could not load mdast-util-to-markdown. Install mdast-util-to-markdown to enable this feature, or check its installed version and native binaries.",
-      "mdast-util-gfm-table": "opt-in: markdown table conversion; import @jini-ai/platform/web \u2014 Markdown table conversion could not load mdast-util-gfm-table. Install mdast-util-gfm-table to enable this feature, or check its installed version and native binaries.",
-      "parse5": "opt-in: html parsing; also loaded by @jini-ai/platform/mail/email-template and @jini-ai/platform/mail/email-template-operations; import @jini-ai/platform/web \u2014 HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/platform/mail/sql \u2014 SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
+      "hast-util-from-parse5": "opt-in: html to markdown conversion; import @jini-ai/platform/web — HTML to Markdown conversion could not load hast-util-from-parse5. Install hast-util-from-parse5 to enable this feature, or check its installed version and native binaries.",
+      "hast-util-to-mdast": "opt-in: html to markdown conversion; import @jini-ai/platform/web — HTML to Markdown conversion could not load hast-util-to-mdast. Install hast-util-to-mdast to enable this feature, or check its installed version and native binaries.",
+      "mdast-util-to-markdown": "opt-in: html to markdown conversion; import @jini-ai/platform/web — HTML to Markdown conversion could not load mdast-util-to-markdown. Install mdast-util-to-markdown to enable this feature, or check its installed version and native binaries.",
+      "mdast-util-gfm-table": "opt-in: markdown table conversion; import @jini-ai/platform/web — Markdown table conversion could not load mdast-util-gfm-table. Install mdast-util-gfm-table to enable this feature, or check its installed version and native binaries.",
+      "parse5": "opt-in: html parsing; also loaded by @jini-ai/platform/mail/email-template and @jini-ai/platform/mail/email-template-operations; import @jini-ai/platform/web — HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/platform/mail/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -116,6 +117,11 @@
       "types": "./dist/fetch-with-timeout.d.ts",
       "import": "./dist/fetch-with-timeout.js",
       "default": "./dist/fetch-with-timeout.js"
+    },
+    "./asset-cache": {
+      "types": "./dist/asset-cache.d.ts",
+      "import": "./dist/asset-cache.js",
+      "default": "./dist/asset-cache.js"
     },
     "./secrets": {
       "types": "./dist/secrets/index.d.ts",
@@ -161,6 +167,11 @@
       "types": "./dist/system.d.ts",
       "import": "./dist/system.js",
       "default": "./dist/system.js"
+    },
+    "./mail/senders": {
+      "types": "./dist/mail/senders.d.ts",
+      "import": "./dist/mail/senders.js",
+      "default": "./dist/mail/senders.js"
     },
     "./mail/email-template": {
       "types": "./dist/mail/email-template.d.ts",
@@ -346,11 +357,6 @@
       "types": "./dist/secrets/root-key/ensure.d.ts",
       "import": "./dist/secrets/root-key/ensure.js",
       "default": "./dist/secrets/root-key/ensure.js"
-    },
-    "./mail/senders": {
-      "types": "./dist/mail/senders.d.ts",
-      "import": "./dist/mail/senders.js",
-      "default": "./dist/mail/senders.js"
     }
   },
   "files": [

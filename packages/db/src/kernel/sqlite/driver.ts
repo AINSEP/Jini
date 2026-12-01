@@ -1,4 +1,4 @@
-import { checkedClients, checkedStates, rawKernelClients } from "../../sqlite/checked-state.js";
+import { checkedClients, checkedStates, connectionsByKernel, rawKernelClients } from "../../sqlite/checked-state.js";
 import path from "node:path";
 import { assertDatabaseCopySpace } from "../../sqlite/backup-policy.js";
 
@@ -39,8 +39,6 @@ export type SqliteKernel<DB> = KyselyKernel<DB>;
 export type SqliteConnectionSource = SqliteClient | { readonly $client: SqliteClient };
 
 const kernels = new WeakMap<SqliteClient, SqliteKernel<unknown>>();
-/** Reverse lookup also includes kernels that own their connection. */
-const connectionsByKernel = new WeakMap<KyselyKernel<unknown>, SqliteClient>();
 
 /** One turn lock per database FILE, shared by every connection to it in this process. */
 const fileTurnLocks = new Map<string, TurnLock>();
@@ -116,7 +114,7 @@ export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource },
         client.exec("COMMIT");
         return result;
       } catch (error) {
-        if (client.inTransaction) client.exec("ROLLBACK");
+        rollbackAfterFailure({ client, error, checked });
         throw error;
       }
     },

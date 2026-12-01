@@ -1,4 +1,5 @@
 import type { Kysely, RawBuilder } from "kysely";
+export type { RawBuilder } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 
 /**

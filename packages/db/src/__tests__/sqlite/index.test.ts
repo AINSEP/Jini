@@ -35,7 +35,7 @@ describe('@jini-ai/db/sqlite barrel', () => {
     // P11 ST-7a added the stopped-site compaction pair (convertToIncrementalVacuum, incrementalVacuumStep)
     // with its recovery-copy naming and owner-facing messages, from sqlite/compaction.ts. It ships no
     // filesystem default: the host injects the SqliteCompactionFs port.
-    expect(Object.keys(sqlite).sort()).toEqual(['COMPACTION_MESSAGES', 'DatabaseDiskSpaceError', 'SqliteDbOpsAdapter', 'assertSqliteStopped', 'compactionRecoveryCopyPath', 'convertToIncrementalVacuum', 'incrementalVacuumStep', 'inspectSqliteDatabase', 'inspectStoppedSqlite', 'openSqliteConnection', 'selectDatabaseCopiesToPrune', 'verifySqliteIntegrity']);
+    expect(Object.keys(sqlite).sort()).toEqual(['COMPACTION_MESSAGES', 'DEFAULT_PRAGMAS', 'DatabaseDiskSpaceError', 'SqliteClientError', 'SqliteDbOpsAdapter', 'assertSqliteStopped', 'compactionRecoveryCopyPath', 'convertToIncrementalVacuum', 'createCheckedSqliteClient', 'incrementalVacuumStep', 'inspectSqliteDatabase', 'inspectStoppedSqlite', 'openSqliteConnection', 'selectDatabaseCopiesToPrune', 'verifySqliteIntegrity', 'withSqliteTransaction']);
   });
 
   it('re-exports a working connection opener', () => {

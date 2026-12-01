@@ -30,9 +30,8 @@ const ADMIN_COLLECTIONS_MANAGE = "admin.collections.manage";
 
 /**
    * JSON Schema for this tool's `input`, published to the model via `ToolDescriptor.inputSchema`
-   * (`assistant/tool-registrations.ts`). Optional because the two cleanup entries are not wired to
-   * handlers yet and their input shape is not designed; `tool-registrations.ts` asserts that every
-   * tool it DOES wire has one.
+   * (`assistant/tool-registrations.ts`). Every supported tool has a schema;
+   * `tool-registrations.ts` asserts this when wiring each handler.
    *
    * These schemas are hand-authored, and enforcement lives elsewhere — `field-defs.ts` for
    * structure and `write-service.ts`'s chain for the domain rules. That is a
@@ -117,19 +116,6 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "admin.collections.read" },
     inputSchema: NO_INPUT_SCHEMA,
-  },
-  {
-    name: "collections_plan_cleanup",
-    description: "Recomputes and returns the destructive-removal eligibility plan for a tombstoned content type. Read-only; performs no removal.",
-    sideEffects: "none",
-    authorization: { permission: "admin.collections.read" },
-  },
-  {
-    name: "collections_execute_cleanup",
-    description: "Executes the destructive, atomic removal of a tombstoned content type and all of its scoped rows, using a previously redeemed token.",
-    sideEffects: MUTATES_DURABLE_STATE,
-    authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
-    actorClassRule: "confirmer-must-equal-own-delegatedBy",
   },
   {
     name: "collections_content_type_define",

@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/ui",
   "version": "0.7.4",
-  "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM). The GrapesJS-backed inline HTML editor lives behind ./html-editor.",
+  "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM). The Excalidraw editor lives behind ./sketch-editor; the GrapesJS-backed inline HTML editor lives behind ./html-editor.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,6 +17,7 @@
       "./core": "universal",
       "./browser": "browser",
       "./visible-interval": "universal",
+      "./sketch-editor": "browser",
       "./html-editor": "browser",
       "./mcp-ui": "browser",
       "./mcp-ui/surfaces": "universal",
@@ -55,8 +56,7 @@
       "./react-kit": "browser",
       "./number-stepper": "browser",
       "./app-shell": "browser",
-      "./find-bar": "browser",
-      "./sketch-editor": "browser"
+      "./find-bar": "browser"
     },
     "isolation": {
       "entries": {
@@ -76,21 +76,21 @@
       ]
     },
     "optionalPeers": {
-      "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack \u2014 Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
-      "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui \u2014 MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-checkbox": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui \u2014 Interactive UI controls could not load @radix-ui/react-checkbox. Install @radix-ui/react-checkbox to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-label": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui \u2014 Interactive UI controls could not load @radix-ui/react-label. Install @radix-ui/react-label to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-radio-group": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui \u2014 Interactive UI controls could not load @radix-ui/react-radio-group. Install @radix-ui/react-radio-group to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-select": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui \u2014 Interactive UI controls could not load @radix-ui/react-select. Install @radix-ui/react-select to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-slot": "opt-in: interactive ui controls \u2014 Interactive UI controls could not load @radix-ui/react-slot. Install @radix-ui/react-slot to enable this feature, or check its installed version and native binaries.",
-      "grapesjs": "opt-in: visual html editor; import @jini-ai/ui/html-editor \u2014 Visual HTML editor could not load grapesjs. Install grapesjs to enable this feature, or check its installed version and native binaries.",
-      "class-variance-authority": "opt-in: styled interactive ui components; import @jini-ai/ui/interactive-ui \u2014 Styled interactive UI components could not load class-variance-authority. Install class-variance-authority to enable this feature, or check its installed version and native binaries.",
-      "clsx": "opt-in: styled interactive ui components; import @jini-ai/ui/interactive-ui \u2014 Styled interactive UI components could not load clsx. Install clsx to enable this feature, or check its installed version and native binaries.",
-      "parse5": "opt-in: html parsing; import @jini-ai/ui/html-editor \u2014 HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
-      "shiki": "opt-in: syntax highlighting; import @jini-ai/ui/renderers \u2014 Syntax highlighting could not load shiki. Install shiki to enable this feature, or check its installed version and native binaries.",
-      "tailwind-merge": "opt-in: styled interactive ui components; import @jini-ai/ui/interactive-ui \u2014 Styled interactive UI components could not load tailwind-merge. Install tailwind-merge to enable this feature, or check its installed version and native binaries.",
-      "zod": "opt-in: schema-based features; import @jini-ai/ui/interactive-ui \u2014 Schema-based features could not load zod. Install zod to enable this feature, or check its installed version and native binaries.",
-      "@excalidraw/excalidraw": "opt-in: sketch editor; import @jini-ai/ui/sketch-editor \u2014 Sketch editor could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this feature, or check its installed version and native binaries."
+      "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack — Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
+      "@excalidraw/excalidraw": "opt-in: sketch editor; import @jini-ai/ui/sketch-editor — Sketch editor could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this feature, or check its installed version and native binaries.",
+      "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-checkbox": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-checkbox. Install @radix-ui/react-checkbox to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-label": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-label. Install @radix-ui/react-label to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-radio-group": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-radio-group. Install @radix-ui/react-radio-group to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-select": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-select. Install @radix-ui/react-select to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-slot": "opt-in: interactive ui controls — Interactive UI controls could not load @radix-ui/react-slot. Install @radix-ui/react-slot to enable this feature, or check its installed version and native binaries.",
+      "grapesjs": "opt-in: visual html editor; import @jini-ai/ui/html-editor — Visual HTML editor could not load grapesjs. Install grapesjs to enable this feature, or check its installed version and native binaries.",
+      "class-variance-authority": "opt-in: styled interactive ui components; import @jini-ai/ui/interactive-ui — Styled interactive UI components could not load class-variance-authority. Install class-variance-authority to enable this feature, or check its installed version and native binaries.",
+      "clsx": "opt-in: styled interactive ui components; import @jini-ai/ui/interactive-ui — Styled interactive UI components could not load clsx. Install clsx to enable this feature, or check its installed version and native binaries.",
+      "parse5": "opt-in: html parsing; import @jini-ai/ui/html-editor — HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
+      "shiki": "opt-in: syntax highlighting; import @jini-ai/ui/renderers — Syntax highlighting could not load shiki. Install shiki to enable this feature, or check its installed version and native binaries.",
+      "tailwind-merge": "opt-in: styled interactive ui components; import @jini-ai/ui/interactive-ui — Styled interactive UI components could not load tailwind-merge. Install tailwind-merge to enable this feature, or check its installed version and native binaries.",
+      "zod": "opt-in: schema-based features; import @jini-ai/ui/interactive-ui — Schema-based features could not load zod. Install zod to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -124,6 +124,11 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
+    },
+    "./sketch-editor": {
+      "types": "./dist/features/sketch-editor/index.d.ts",
+      "import": "./dist/features/sketch-editor/index.js",
+      "default": "./dist/features/sketch-editor/index.js"
     },
     "./html-editor": {
       "types": "./dist/features/html-editor/index.d.ts",
@@ -291,11 +296,6 @@
       "types": "./dist/features/find-bar/index.d.ts",
       "import": "./dist/features/find-bar/index.js",
       "default": "./dist/features/find-bar/index.js"
-    },
-    "./sketch-editor": {
-      "types": "./dist/features/sketch-editor/index.d.ts",
-      "import": "./dist/features/sketch-editor/index.js",
-      "default": "./dist/features/sketch-editor/index.js"
     }
   },
   "files": [

@@ -89,6 +89,7 @@ describe('verified shared leaves retain their existing owners', () => {
     ['@jini-ai/platform', './mail'],
     ['@jini-ai/platform', './net'],
     ['@jini-ai/platform', './web'],
+    ['@jini-ai/platform', './asset-cache'],
     ['@jini-ai/devops', './source-control'],
     ['@jini-ai/devops', './static-export/failure-summary'],
   ])('%s%s crosses no domain boundary', (owner, subpath) => {
@@ -96,7 +97,7 @@ describe('verified shared leaves retain their existing owners', () => {
       && finding.subpath === subpath && (finding.kind === 'a' || finding.kind === 'resolution'))).toEqual([]);
   });
 
-  it('only the web entry reaches HTML-to-Markdown peers, parse5 only its declared HTML entries; the root keeps Undici out of its closure', () => {
+  it('only the web entry reaches HTML-to-Markdown peers, parse5 only its declared HTML entries; the root and asset cache retain lazy Undici access', () => {
     const htmlPeers = ['parse5', 'hast-util-from-parse5', 'hast-util-to-mdast', 'mdast-util-to-markdown', 'mdast-util-gfm-table'].sort();
     // af2389793 added pure HTML email-template renders on parse5 (named in the peer's optionalPeers note);
     // their tool registrations and the web_fetch registrations run those parsers, so they reach it too.
@@ -107,7 +108,8 @@ describe('verified shared leaves retain their existing owners', () => {
       const expected = closure.subpath === './web' ? htmlPeers : parse5Entries.includes(closure.subpath) ? ['parse5'] : [];
       expect(closure.dependencies.filter(name => htmlPeers.includes(name)).sort(), closure.subpath).toEqual(expected);
     }
-    expect(platform.find(closure => closure.subpath === '.')?.dependencies).not.toContain('undici');
+    expect(platform.find(closure => closure.subpath === '.')?.dependencies).toContain('undici');
+    expect(platform.find(closure => closure.subpath === './asset-cache')?.dependencies).toEqual(['@jini-ai/core', 'undici']);
   });
 
   it('clears platform and infra subset dependency findings without weakening the guard', () => {

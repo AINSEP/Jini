@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { MemorySettingsPanel, type MemorySettingsPanelProps } from '../../../react/components/MemorySettingsPanel.js';
+import type { MemoryEntrySummary } from '../../../types.js';
 import { I18nProvider, type useT } from '../../../../i18n/index.js';
 
 function props(overrides: Partial<MemorySettingsPanelProps> = {}): MemorySettingsPanelProps {
@@ -117,8 +118,9 @@ describe('MemorySettingsPanel', () => {
 it('the expanded memory section retains its layout', async () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../settings/dialog/styles/settings-dialog.css'), 'utf8');
   const onToggleEnabled = vi.fn();
+  const entry: MemoryEntrySummary = { id: 'e1', name: 'Prefers tabs', description: 'd', type: 'feedback' };
   const { container } = render(<MemorySettingsPanel {...props({ onToggleEnabled, savedMemory: {
-    ...props().savedMemory, previewId: 'e1', previewBody: 'Full saved text',
+    ...props().savedMemory, entries: [entry], filtered: [entry], unifiedMemoryCount: 1, previewId: 'e1', previewBody: 'Full saved text',
   } })} />);
   expect(screen.getByText('Full saved text')).toBeInTheDocument();
   for (const token of ['jini-ui-memory-settings-panel', 'jini-ui-library-content', 'jini-ui-settings-section-card', 'jini-ui-toggle-switch', 'jini-ui-toggle-slider']) {

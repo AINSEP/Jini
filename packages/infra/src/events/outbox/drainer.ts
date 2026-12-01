@@ -55,7 +55,6 @@ function createSchedulingLoop<Result>(input: {
     }
     schedule(input.nextDelayMs(result));
   };
-  schedule(input.firstDelayMs);
   return {
     start(_input: Empty, _options: Empty = {}) {
       if (started || stopped) return;
@@ -135,5 +134,6 @@ export function startOutboxDrainer<Event extends EventEnvelope>(
       return claimed;
     },
     nextDelayMs: claimed => (claimed ?? 0) >= policy.batchSize ? 0 : intervalMs, onError });
+  pump.start({});
   return { stop: () => pump.stop({}) };
 }

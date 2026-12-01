@@ -13,12 +13,14 @@
     "runtime": "node",
     "admission": "locked",
     "isolation": {
-      "entries": {}
+      "entries": {
+        "./store/projects/sqlite": "storage"
+      }
     },
     "optionalPeers": {
       "node-pty": "opt-in: import @jini-ai/server/adapters/node-pty \u2014 Interactive terminals could not load node-pty. Install node-pty to enable this feature, or check its installed version and native binaries.",
       "better-sqlite3": "opt-in: sqlite storage \u2014 SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "@jini-ai/chat": "opt-in: chat host integrations \u2014 Chat host assembly could not load @jini-ai/chat. Install @jini-ai/chat to enable this feature, or check its installed version and native binaries."
+      "@jini-ai/chat": "opt-in: chat host assembly; import @jini-ai/server/storage/legacy/sqlite \u2014 Chat host assembly could not load @jini-ai/chat. Install @jini-ai/chat to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",

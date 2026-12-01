@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 
-test("worker entries declare matching runtime and type resolution metadata", () => {
+test("driver-neutral core and both adapters declare matching runtime entries", () => {
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
-  expect(manifest.jini.entries).toEqual({ "./node-worker": "node", "./node-worker/per-call-runner": "node" });
+  expect(manifest.jini.entries).toEqual({ "./core": "universal", "./e2b": "node", "./node-worker": "node", "./node-worker/per-call-runner": "node" });
   expect(Object.keys(manifest.exports).sort()).toEqual(Object.keys(manifest.jini.entries).sort());
   expect(manifest.exports["./node-worker"]).toEqual({
     import: { types: "./dist/node-worker.d.ts", default: "./dist/node-worker.js" },

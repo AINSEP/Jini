@@ -23,7 +23,7 @@
       "./adapters/jwt-auth": "node"
     },
     "optionalPeers": {
-      "ws": "opt-in: legacy websocket peer retained during adapter retirement \u2014 WebSocket realtime adapter could not load ws. Install ws only for a separately owned adapter."
+      "ws": "opt-in: websocket realtime adapter; import @jini-ai/capability-providers/adapters/ws \u2014 WebSocket realtime adapter could not load ws. Install ws to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",

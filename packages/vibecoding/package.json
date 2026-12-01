@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/vibecoding",
   "version": "0.7.4",
-  "description": "HTML region scanning and byte-preserving edit helpers for host-owned documents.",
+  "description": "Conversational artifact authoring: a target-agnostic edit loop — addressable parts, validated replace, operation-level undo/redo, and per-turn snapshot/rewind. Framework-free in `/core`; tagged-region HTML documents behind ./html; filesystem targets behind ./node and the chat/preview surface behind ./react.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -22,19 +22,19 @@
       "./node": "node"
     },
     "optionalPeers": {
-      "parse5": "opt-in: html parsing; import @jini-ai/vibecoding/html/node \u2014 HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react vibecoding ui; import @jini-ai/vibecoding/react \u2014 React vibecoding UI could not load react. Install react to enable this feature, or check its installed version."
+      "parse5": "opt-in: html parsing; import @jini-ai/vibecoding/html/node — HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react vibecoding ui; import @jini-ai/vibecoding/react — React vibecoding UI could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/html/index.js",
-  "types": "./dist/html/index.d.ts",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/html/index.d.ts",
-      "import": "./dist/html/index.js",
-      "default": "./dist/html/index.js"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./html": {
       "types": "./dist/html/index.d.ts",
