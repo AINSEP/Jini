@@ -65,18 +65,3 @@ export function withSiteConsentDefaultCss<T extends object>({ config }: { config
 export const SITE_CONSENT_TEXT_LIMITS: Readonly<Record<'title' | 'message' | 'acceptLabel' | 'rejectLabel' | 'preferencesLabel' | 'secondaryLinkLabel', number>> = {
   title: 120, message: 600, acceptLabel: 40, rejectLabel: 40, preferencesLabel: 40, secondaryLinkLabel: 60,
 };
-
-/** Mirrors the engine's consentPolicyHref so the admin can say why a link is refused before saving:
- * a local path (/privacy) or an https URL without credentials. Empty means "no link".
- * @returns null when acceptable, else a sentence naming the fix. @complexity O(url length). */
-export function siteConsentLinkProblem({ url }: { url: string }, _options = {}): string | null {
-  if (url === '') return null;
-  if (/^\/(?!\/)/.test(url)) return /[\\\x00-\x20]/.test(url) ? 'Remove spaces and backslashes from the link.' : null;
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return 'Use a page on this site, like /privacy, or an https:// address.';
-    return parsed.username || parsed.password ? 'Remove the user name or password from the link.' : null;
-  } catch {
-    return 'Use a page on this site, like /privacy, or an https:// address.';
-  }
-}
