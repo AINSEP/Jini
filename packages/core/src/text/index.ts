@@ -13,6 +13,7 @@ export { formatTimestamp } from './format-timestamp.js';
 export { resolveActiveTabId } from './resolve-active-tab-id.js';
 export { isAbortError } from './is-abort-error.js';
 export { extensionForMimeType } from './mime.js';
-export { formatByteLimit, formatByteSize } from './format-byte-size.js';
+export { formatByteSize } from './format-byte-size.js';
+export { formatByteLimit } from '../primitives/byte-limit.js';
 export type { FormatByteSizeOptions } from './format-byte-size.js';
 export { describeUploadOverLimit } from './upload-limit-message.js';

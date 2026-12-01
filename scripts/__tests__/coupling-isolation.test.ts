@@ -32,7 +32,7 @@ describe('platform OS helper import isolation', () => {
     'sanitize-untrusted-text', 'template-i18n', 'upload-limit-message']
     .map(name => `packages/core/src/text/${name}.ts`)
     .concat(['redact', 'redaction-collectors', 'redaction-exact-secrets', 'redaction-labels', 'redaction-patterns',
-      'redaction-spans', 'secret-shapes', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
+      'redaction-spans', 'secret-shapes', 'primitives/byte-limit', 'primitives/trim-chars'].map(name => `packages/core/src/${name}.ts`));
   it.each(['command', 'process', 'toolchain', 'proxy-env', 'shell', 'child-environment'])('%s reaches only its existing OS owners', name => {
     const entry = audit.closures.find(closure => closure.package === '@jini-ai/platform' && closure.subpath === `./${name}`);
     // Exact closure checks catch indirect barrel loads, including services without external deps.
