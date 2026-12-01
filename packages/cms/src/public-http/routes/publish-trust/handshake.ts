@@ -1,3 +1,4 @@
+import { CHALLENGE_PATH, IDENTITY_PATH, SESSION_PATH } from "../../../publish/trust/handshake-paths.js";
 import type { PublishChallengeResponse } from "../../../publish/trust/challenge.js";
 import { ok, routeReply, type JsonRouteSpec, type RateLimiter, type Result, type RouteInputContext, type RouteReply } from "@jini-ai/core/contracts/server";
 
@@ -74,10 +75,6 @@ export interface PublishTrustSessionRouteDeps extends PublishTrustHandshakeBaseD
 interface PublishTrustHandshakeInput { readonly clientAddress: string; readonly origin: string; readonly body: unknown }
 
 type HandshakeResult = Result<RouteReply<unknown>>;
-
-const IDENTITY_PATH = "/api/publish-trust/v1/identity";
-const CHALLENGE_PATH = "/api/publish-trust/v1/challenge";
-const SESSION_PATH = "/api/publish-trust/v1/session";
 
 /** True for an array whose every element is a string. */
 function isStringArray({ value }: { value: unknown }, _optional: Record<string, never> = {}): boolean {

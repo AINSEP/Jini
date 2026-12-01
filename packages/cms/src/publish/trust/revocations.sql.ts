@@ -1,7 +1,6 @@
 import {
   MAX_REVOCATIONS,
   isRevoked,
-  type PublishTrustRevocation,
   type PublishTrustRevocationPort,
   type RevocationRead,
   type RevocationWrite,
@@ -53,24 +52,21 @@ export class SqlPublishTrustRevocationStore<DB extends PublishTrustRevocationDat
     }
   }
 
-  private async read(): Promise<PublishTrustRevocation[]> {
-    const rows = await this.kernel.run((db) =>
-      db
-        .selectFrom("publish_trust_revocations")
-        .selectAll()
-        .orderBy("revoked_at", "asc")
-        .orderBy("source_installation_id", "asc")
-        .execute()
-    );
-    return rows.map((row) => ({ sourceInstallationId: row.source_installation_id, revokedAt: row.revoked_at, note: row.note }));
-  }
-
   async list(): Promise<RevocationRead> {
     try {
-      const revocations = await this.read();
-      if (revocations.length > MAX_REVOCATIONS) {
+      const rows = await this.kernel.run((db) =>
+        db.selectFrom("publish_trust_revocations")
+          .select(["source_installation_id", "revoked_at", "note"])
+          .orderBy("revoked_at", "asc")
+          .orderBy("source_installation_id", "asc")
+          // Read one extra row to detect overflow and refuse the whole list.
+          .limit(MAX_REVOCATIONS + 1)
+          .execute()
+      );
+      if (rows.length > MAX_REVOCATIONS) {
         return { ok: false, reason: `revocation list holds more than ${MAX_REVOCATIONS} records` };
       }
+      const revocations = rows.map((row) => ({ sourceInstallationId: row.source_installation_id, revokedAt: row.revoked_at, note: row.note }));
       return { ok: true, revocations };
     } catch (error) {
       return {

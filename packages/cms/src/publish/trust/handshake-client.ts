@@ -1,9 +1,10 @@
 import { siteLabelFor } from "../content/publish-readiness.js";
 import { PublishTrustHandshakeError } from "./handshake-error.js";
+import { CHALLENGE_PATH, IDENTITY_PATH, SESSION_PATH } from "./handshake-paths.js";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 
-import { buildChallengeMessage } from "./challenge.js";
+import { buildChallengeMessage, type PublishChallengeResponse } from "./challenge.js";
 import { DEFAULT_PUBLISHING_CAPABILITIES, type PublishingCapability } from "./grant.js";
 import { deriveInstallationId, derivePublishSigningKey } from "./keys.js";
 
@@ -45,7 +46,7 @@ import { deriveInstallationId, derivePublishSigningKey } from "./keys.js";
  */
 
 /** Where the destination's handshake routes live. Must match `handshake.ts`'s own mount path. */
-export const PUBLISH_TRUST_HANDSHAKE_BASE = "/api/publish-trust/v1";
+export { PUBLISH_TRUST_HANDSHAKE_BASE } from "./handshake-paths.js";
 
 /**
  * The rotation generation this source signs with.
@@ -141,7 +142,7 @@ async function sendHandshake({ deps, request, site }: { deps: HandshakeClientDep
   try {
     return await deps.httpClient.send({
       method: request.method,
-      url: `${request.baseUrl}${PUBLISH_TRUST_HANDSHAKE_BASE}${request.path}`,
+      url: `${request.baseUrl}${request.path}`,
       headers: request.body === undefined ? {} : { "content-type": "application/json" },
       ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
       timeoutMs: HANDSHAKE_TIMEOUT_MS,
@@ -234,7 +235,7 @@ export async function fetchDestinationIdentity(
   },
   _optional = {}
 ): Promise<DestinationIdentity> {
-  const body = await callHandshake({ deps, request: { method: "GET", baseUrl: input.baseUrl, path: "/identity" } });
+  const body = await callHandshake({ deps, request: { method: "GET", baseUrl: input.baseUrl, path: IDENTITY_PATH } });
   const { installationId, workspaceId, origin } = body;
   if (!isNonEmptyString(installationId) || !isNonEmptyString(workspaceId)) throw notAPeerSite({ site: siteLabelFor({ baseUrl: input.baseUrl }), protocol: deps.protocol });
   return { installationId, workspaceId, origin: typeof origin === "string" ? origin : input.baseUrl };
@@ -268,7 +269,7 @@ export async function openPublishSession(
   const generation = input.generation ?? PUBLISH_TRUST_GENERATION;
   const identity = await fetchDestinationIdentity({ deps, input });
 
-  const challenge = await callHandshake({ deps, request: { method: "POST", baseUrl: input.baseUrl, path: "/challenge", body: {} } });
+  const challenge = await callHandshake({ deps, request: { method: "POST", baseUrl: input.baseUrl, path: CHALLENGE_PATH, body: {} } });
   const { nonce, targetInstallationId } = challenge;
   if (!isNonEmptyString(nonce) || !isNonEmptyString(targetInstallationId)) throw notAPeerSite({ site: siteLabelFor({ baseUrl: input.baseUrl }), protocol: deps.protocol });
 
@@ -290,8 +291,8 @@ export async function openPublishSession(
     request: {
       method: "POST",
       baseUrl: input.baseUrl,
-      path: "/session",
-      body: { nonce, sourceInstallationId, generation, capabilities, signatureB64u },
+      path: SESSION_PATH,
+      body: { nonce, sourceInstallationId, generation, capabilities, signatureB64u } satisfies PublishChallengeResponse,
     },
   });
   const token = minted.token;

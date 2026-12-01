@@ -4,6 +4,7 @@ import type { CollectionEntryEditorProps } from "./CollectionEntryEditor.js";
 
 interface FieldControlProps {
   useJsonFieldControlHook: CollectionEntryEditorProps<unknown>["useJsonFieldControlHook"];
+  kind: ContentTypeFieldDef["kind"];
   inputId: string;
   value: unknown;
   onChange: (value: unknown) => void;
@@ -15,39 +16,30 @@ interface FieldControlProps {
   setFieldValidity: (fieldName: string, valid: boolean) => void;
 }
 
-function makeNumberFieldControl(required: { step: string | undefined }, _optional: Record<string, never> = {}) {
-  return function NumberFieldControl({ inputId, value, onChange, agentHandleProps }: FieldControlProps) {
-    return (
-      <input
-        id={inputId}
-        type="number"
-        step={required.step}
-        value={typeof value === "number" ? value : ""}
-        onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-        {...agentHandleProps}
-      />
-    );
-  };
+function NumberFieldControl({ inputId, value, onChange, agentHandleProps, kind }: FieldControlProps) {
+  return (
+    <input
+      id={inputId}
+      type="number"
+      step={kind === "integer" ? "1" : undefined}
+      value={typeof value === "number" ? value : ""}
+      onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
+      {...agentHandleProps}
+    />
+  );
 }
 
-function makeStringFieldControl(required: { type: "datetime-local" | undefined }, _optional: Record<string, never> = {}) {
-  return function StringFieldControl({ inputId, value, onChange, agentHandleProps }: FieldControlProps) {
-    return (
-      <input
-        id={inputId}
-        type={required.type}
-        value={typeof value === "string" ? value : ""}
-        onChange={(e) => onChange(e.target.value)}
-        {...agentHandleProps}
-      />
-    );
-  };
+function StringFieldControl({ inputId, value, onChange, agentHandleProps, kind }: FieldControlProps) {
+  return (
+    <input
+      id={inputId}
+      type={kind === "datetime" ? "datetime-local" : undefined}
+      value={typeof value === "string" ? value : ""}
+      onChange={(e) => onChange(e.target.value)}
+      {...agentHandleProps}
+    />
+  );
 }
-
-const TextFieldControl = makeStringFieldControl({ type: undefined });
-const DatetimeFieldControl = makeStringFieldControl({ type: "datetime-local" });
-const IntegerFieldControl = makeNumberFieldControl({ step: "1" });
-const RealFieldControl = makeNumberFieldControl({ step: undefined });
 
 function BooleanFieldControl({ inputId, value, onChange, agentHandleProps }: FieldControlProps) {
   return (
@@ -83,16 +75,16 @@ function JsonFieldControl({ inputId, value, onChange, agentHandleProps, fieldNam
  * kind to the union and `tsc` rejects this object until a control is added for it), but as a flat
  * lookup instead of nested conditionals.
  *
- * `relation` deliberately reuses `TextFieldControl` rather than a same-shaped duplicate: it stores
+ * `relation` deliberately reuses the text input because it stores
  * a foreign entity id and shares `text`'s storage class server-side (`@jini-ai/cms`'s
  * `content-types/types.ts`), so a plain text input is a correct control for it, not a fallback. */
 const FIELD_CONTROLS: Record<ContentTypeFieldDef["kind"], (props: FieldControlProps) => React.JSX.Element> = {
-  text: TextFieldControl,
-  integer: IntegerFieldControl,
-  real: RealFieldControl,
+  text: StringFieldControl,
+  integer: NumberFieldControl,
+  real: NumberFieldControl,
   boolean: BooleanFieldControl,
-  datetime: DatetimeFieldControl,
-  relation: TextFieldControl,
+  datetime: StringFieldControl,
+  relation: StringFieldControl,
   json: JsonFieldControl,
 };
 
@@ -118,6 +110,8 @@ function DynamicField(props: {
         {field.required ? " *" : ""}
       </label>
       <Control
+        key={field.kind === "relation" ? "text" : field.kind}
+        kind={field.kind}
         useJsonFieldControlHook={props.useJsonFieldControlHook}
         inputId={inputId}
         value={value}

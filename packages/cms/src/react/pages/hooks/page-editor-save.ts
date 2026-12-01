@@ -107,7 +107,7 @@ export class PageBodyWriteError<Row extends { slug: string; status: "draft" | "p
  *  `setMessage` (the caller shows the partial-failure text instead, via `pagePartialSaveMessage`) and
  *  no `nextStatus` override (the metadata write already wrote whatever status this attempt asked
  *  for, since it is what succeeded). */
-export function applyPartialSave<Row extends { slug: string; status: "draft" | "published"; version: number }>(
+function applyPartialSave<Row extends { slug: string; status: "draft" | "published"; version: number }>(
   { updated, form, setters }: {
     updated: Row;
     form: { templateChoice: string | null };
