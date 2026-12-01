@@ -103,6 +103,8 @@ export interface ChatTransport {
    * only way a caller can detach. See {@link ReattachRunOptions.signal}.
    */
   reattachRun(runId: string, handlers: RunHandlers, options?: ReattachRunOptions): Promise<void>;
+  /** Daemon adapters require a terminal status even when a lookup temporarily returns null. */
+  requiresTerminalConfirmation?: (runId: string) => boolean;
   fetchRunStatus(runId: string): Promise<ChatRunStatus | null>;
   stopRun(runId: string): Promise<void>;
   reportFeedback?(change: FeedbackChange): Promise<void>;

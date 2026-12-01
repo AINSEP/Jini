@@ -18,6 +18,7 @@ import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
  * comparison can't do this — `start()`'s handlers must exist before the
  * transport's promise resolves with the real id).
  */
+import { createAwaitableRunCancellation, createRunAcceptance } from './await-run-cancellation.js';
 import { mergeRunEvents } from '../../core/durable-projection.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ChatTransport, RunHandlers, StartRunInput } from '../../core/index.js';
@@ -44,6 +45,8 @@ export interface UseRunStreamResult extends RunStreamState {
   reattach: (runId: string, initialEvents?: AgentEvent[]) => Promise<void>;
   /** Aborts the current browser-side subscription AND asks the transport to stop the run host-side. */
   cancel: () => void;
+  /** Stops the current run and awaits transport acknowledgement and any authoritative terminal status. */
+  cancelAndWait: () => Promise<void>;
   /** Clears all state back to `idle` without touching the transport (e.g. moving to a fresh turn). */
   reset: () => void;
 }
@@ -80,10 +83,13 @@ const INITIAL_STATE: RunStreamState = {
   toolInputDeltas: {},
 };
 
-export function useRunStream({ transport }: { transport: ChatTransport }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}): UseRunStreamResult {
+export function useRunStream({ transport }: { transport: ChatTransport }, { report, cancellationTimeoutMs }: { report?: Pick<Logger, 'error'> | undefined; cancellationTimeoutMs?: number } = {}): UseRunStreamResult {
   const [state, setState] = useState<RunStreamState>(INITIAL_STATE);
   // Acceptance/checkpoints can precede React's next commit. Cancellation needs the live id,
   // even when the Stop handler still belongs to the render that showed a pending start.
+  const acceptanceRef = useRef<ReturnType<typeof createRunAcceptance> | null>(null);
+  const awaitCancellationRef = useRef<(() => Promise<void>) | null>(null);
+  const cancelingRef = useRef<Promise<void> | null>(null);
   const runIdRef = useRef<string | null>(null);
   const subscriptionAbortRef = useRef<AbortController | null>(null);
   const cancelAbortRef = useRef<AbortController | null>(null);
@@ -110,14 +116,20 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
 
   // Abort any in-flight subscription on unmount so a slow transport can't
   // call back into a hook instance that no longer exists.
-  useEffect(() => teardownSubscription, [teardownSubscription]);
+  useEffect(() => () => { generationRef.current += 1; teardownSubscription(); }, [teardownSubscription]);
 
   const makeHandlers = useCallback((generation: number): RunHandlers => {
     const isStale = () => generationRef.current !== generation;
     return {
       onCheckpoint: (message) => {
         if (isStale()) return;
-        runIdRef.current = message.runId ?? runIdRef.current;
+        const previousRunId = runIdRef.current;
+        runIdRef.current = message.runId ?? previousRunId;
+        if (message.runId) acceptanceRef.current?.resolve({ runId: message.runId });
+        if (message.runId && message.runId !== previousRunId) {
+          awaitCancellationRef.current = createAwaitableRunCancellation({ transport, acceptance: Promise.resolve({ runId: message.runId }) },
+            cancellationTimeoutMs === undefined ? {} : { timeoutMs: cancellationTimeoutMs });
+        }
         const statuses = { queued: 'streaming', running: 'streaming', succeeded: 'done', failed: 'error', canceled: 'canceled' } as const;
         setState((prev) => ({ ...prev, runId: message.runId ?? prev.runId,
           status: message.runStatus ? statuses[message.runStatus] : prev.status,
@@ -144,11 +156,12 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
         setState((prev) => ({ ...prev, status: prev.status === 'error' || prev.status === 'canceled' ? prev.status : 'done', events: mergeRunEvents({ saved: prev.events, incoming: finalEvents }, {}) }));
       },
     };
-  }, []);
+  }, [transport, cancellationTimeoutMs]);
 
   const start = useCallback(
     async (input: StartRunOptions): Promise<{ runId: string } | null> => {
       teardownSubscription();
+      cancelingRef.current = null;
       generationRef.current += 1;
       const generation = generationRef.current;
       runIdRef.current = null;
@@ -157,11 +170,16 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
       subscriptionAbortRef.current = subscriptionAbort;
       cancelAbortRef.current = cancelAbort;
       setState({ ...INITIAL_STATE, status: 'streaming' });
+      const acceptance = createRunAcceptance({});
+      acceptanceRef.current = acceptance;
+      awaitCancellationRef.current = createAwaitableRunCancellation({ transport, acceptance: acceptance.promise },
+        cancellationTimeoutMs === undefined ? {} : { timeoutMs: cancellationTimeoutMs });
       try {
         const { runId } = await transport.startRun(
           { ...input, signal: subscriptionAbort.signal, cancelSignal: cancelAbort.signal },
           makeHandlers(generation),
         );
+        acceptance.resolve({ runId });
         if (generationRef.current !== generation) {
           // Consumed rather than assumed: only a CANCEL leaves an orphan here.
           if (canceledGenerations.current.delete(generation)) {
@@ -173,6 +191,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
         setState((prev) => ({ ...prev, runId }));
         return { runId };
       } catch (err) {
+        acceptance.resolve(null);
         // A start that never produced a run id has nothing to stop; drop the intent so the set does
         // not accumulate one entry per failed start for the lifetime of the hook.
         canceledGenerations.current.delete(generation);
@@ -181,20 +200,24 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
         return null;
       }
     },
-    [makeHandlers, teardownSubscription, transport, report],
+    [makeHandlers, teardownSubscription, transport, report, cancellationTimeoutMs],
   );
 
   const reattach = useCallback(
     async (runId: string, initialEvents: AgentEvent[] = []): Promise<void> => {
       teardownSubscription();
+      cancelingRef.current = null;
       generationRef.current += 1;
       const generation = generationRef.current;
       runIdRef.current = runId;
+      acceptanceRef.current = null;
       const subscriptionAbort = new AbortController();
       const cancelAbort = new AbortController();
       subscriptionAbortRef.current = subscriptionAbort;
       cancelAbortRef.current = cancelAbort;
       setState({ ...INITIAL_STATE, runId, status: 'streaming', events: initialEvents });
+      awaitCancellationRef.current = createAwaitableRunCancellation({ transport, acceptance: Promise.resolve({ runId }) },
+        cancellationTimeoutMs === undefined ? {} : { timeoutMs: cancellationTimeoutMs });
       try {
         // The subscription controller reaches the transport, so `teardownSubscription()` (unmount,
         // reset, or a superseding start/reattach) actually detaches the stream. Without it the
@@ -206,7 +229,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
         setState((prev) => ({ ...prev, status: 'error', error: toError(err) }));
       }
     },
-    [makeHandlers, teardownSubscription, transport],
+    [makeHandlers, teardownSubscription, transport, cancellationTimeoutMs],
   );
 
   const cancel = useCallback(() => {
@@ -222,14 +245,36 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
     if (runId) runStopRunHostEffect({ effectName: 'transport.stopRun (cancel)', effect: () => transport.stopRun(runId) }, { report });
   }, [teardownSubscription, transport, report]);
 
+  const cancelAndWait = useCallback((): Promise<void> => {
+    if (cancelingRef.current !== null) return cancelingRef.current;
+    const wait = awaitCancellationRef.current;
+    if (wait === null) return Promise.resolve();
+    const generation = generationRef.current;
+    // Keep start/subscription signals alive until acceptance and stop are acknowledged. Aborting
+    // a pending POST first can discard the only response that identifies the run we must stop.
+    const pending = wait().then(() => {
+      if (generationRef.current !== generation) return;
+      generationRef.current += 1;
+      teardownSubscription();
+      setState(prev => ({ ...prev, status: prev.status === 'streaming' ? 'canceled' : prev.status }));
+    }).finally(() => {
+      if (cancelingRef.current === pending) cancelingRef.current = null;
+    });
+    cancelingRef.current = pending;
+    return pending;
+  }, [teardownSubscription]);
+
   const reset = useCallback(() => {
     generationRef.current += 1;
     runIdRef.current = null;
+    acceptanceRef.current = null;
+    awaitCancellationRef.current = null;
+    cancelingRef.current = null;
     teardownSubscription();
     setState(INITIAL_STATE);
   }, [teardownSubscription]);
 
-  return { ...state, isStreaming: state.status === 'streaming', start, reattach, cancel, reset };
+  return { ...state, isStreaming: state.status === 'streaming', start, reattach, cancel, cancelAndWait, reset };
 }
 
 function toError(err: unknown): Error {

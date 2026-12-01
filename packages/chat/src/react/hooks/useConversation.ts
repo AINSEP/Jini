@@ -64,6 +64,8 @@ export interface UseConversationResult {
   scrollIntent: boolean;
   sendMessage: (content: string, options?: SendMessageOptions) => Promise<void>;
   cancel: () => void;
+  /** Explicit Send now waits for host cancellation before starting another turn. */
+  cancelAndWait: () => Promise<void>;
   /** Re-send the same content as a failed/canceled assistant message's preceding user turn. */
   retry: (assistantMessageId: string) => Promise<void>;
   setMessages: (updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[])) => void;
@@ -83,7 +85,7 @@ function pendingUserMessage(
   options: UserTextRedactionOptions = {},
 ): ChatMessage {
   return redactUserMessage<ChatMessage>({ message: {
-  id: createMessageId(),
+  id: sendOptions.acceptedInputs?.length === 1 ? sendOptions.acceptedInputs[0]!.id : createMessageId(),
   role: 'user',
   inputPending: true,
   ...(sendOptions.acceptedInputs ? { events: sendOptions.acceptedInputs.map(input => acceptedInputUserEvent({ input }, { receipt: 'accepted' })) } : {}),
@@ -343,6 +345,15 @@ export function useConversation(options: UseConversationOptions): UseConversatio
   );
 
   const cancel = useCallback(() => run.cancel(), [run]);
+  const cancelAndWait = useCallback(async () => {
+    const assistantId = activeAssistantIdRef.current;
+    await run.cancelAndWait();
+    // Send now may start its next run before React commits the stream's terminal update. Settle
+    // the captured row here so replacing activeAssistantId cannot leave the old reply running.
+    setMessagesState(previous => previous.map(message => message.id === assistantId
+      && !isTerminalRunStatus({ status: message.runStatus })
+      ? { ...message, runStatus: 'canceled', endedAt: Date.now() } : message));
+  }, [run.cancelAndWait]);
   const acknowledgeScroll = useCallback(() => setScrollIntent(false), []);
   const suppressScroll = useCallback(() => setScrollIntent(false), []);
 
@@ -357,12 +368,13 @@ export function useConversation(options: UseConversationOptions): UseConversatio
       scrollIntent,
       sendMessage,
       cancel,
+      cancelAndWait,
       retry,
       setMessages,
       acknowledgeScroll,
       suppressScroll,
     }),
-    [messages, conversationId, run.isStreaming, run.error, sendRefused, scrollIntent, sendMessage, cancel, retry, setMessages, acknowledgeScroll, suppressScroll],
+    [messages, conversationId, run.isStreaming, run.error, sendRefused, scrollIntent, sendMessage, cancel, cancelAndWait, retry, setMessages, acknowledgeScroll, suppressScroll],
   );
 }
 

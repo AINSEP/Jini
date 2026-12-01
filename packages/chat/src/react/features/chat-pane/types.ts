@@ -1,3 +1,4 @@
+import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { useAgentHandle } from '@jini-ai/ui';
 import type { useT } from '../../hooks/context.js';
@@ -229,6 +230,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   useChatPaneComposerPlaceholderHook?: typeof useChatPaneComposerPlaceholder;
   useChatPaneRuntimeInventoryHook?: typeof useChatPaneRuntimeInventory;
   useChatPaneHook?: typeof useChatPane;
+  useQueuedMessagesHook?: typeof useQueuedMessages;
   useChatPaneAgentControlHook?: typeof useChatPaneAgentControl;
   useChatPaneFileDropHook?: typeof useChatPaneFileDrop;
   useChatPaneControlsHeightHook?: typeof useChatPaneControlsHeight;

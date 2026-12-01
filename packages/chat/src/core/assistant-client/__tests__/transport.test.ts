@@ -617,6 +617,13 @@ describe('reattachRun', () => {
 });
 
 describe('fetchRunStatus', () => {
+  it('requires terminal confirmation for daemon IDs and permits stream-only transports without status', () => {
+    const transport = harness().transport();
+    expect(transport.requiresTerminalConfirmation?.('run-1')).toBe(true);
+    expect(transport.requiresTerminalConfirmation?.('byok:1')).toBe(false);
+    expect(transport.requiresTerminalConfirmation?.('ag:1')).toBe(false);
+  });
+
   const statusFor = async (state: string) => {
     const h = harness({ fetch: async () => new Response(JSON.stringify({ run: { state } })) });
     return h.transport().fetchRunStatus('run-1');

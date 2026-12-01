@@ -478,3 +478,29 @@ it('uses distinct supplied entropy for pending user and assistant fallback IDs',
     expect(transport.calls[0]?.input.assistantMessageId).toBe(result.current.messages[1]!.id);
   } finally { unmount(); clock.mockRestore(); vi.unstubAllGlobals(); }
 });
+
+describe('queued cancellation handoff', () => {
+  it('settles the previous assistant before a same-batch Send now starts the next run', async () => {
+    const transport = createFakeChatTransport();
+    const { result } = renderHook(() => useConversation({ transport }));
+    await act(() => result.current.sendMessage('original'));
+    const assistantId = result.current.messages.at(-1)!.id;
+    await act(async () => {
+      await result.current.cancelAndWait();
+      await result.current.sendMessage('selected', { acceptedInputs: [{ id: 'queued-id', text: 'selected' }] });
+    });
+    expect(result.current.messages.find(message => message.id === assistantId)?.runStatus).toBe('canceled');
+    expect(result.current.messages.filter(message => message.role === 'user').map(message => message.id))
+      .toEqual([result.current.messages[0]!.id, 'queued-id']);
+    expect(transport.stoppedRunIds).toEqual(['run-1']);
+  });
+
+  it('propagates cancellation refusal without marking the active reply canceled', async () => {
+    const transport = createFakeChatTransport();
+    transport.stopRun = vi.fn().mockRejectedValue(new Error('not permitted'));
+    const { result } = renderHook(() => useConversation({ transport }));
+    await act(() => result.current.sendMessage('original'));
+    await act(async () => { await expect(result.current.cancelAndWait()).rejects.toThrow('not permitted'); });
+    expect(result.current.messages.at(-1)?.runStatus).toBe('running');
+  });
+});

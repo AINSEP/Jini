@@ -246,6 +246,7 @@ function buildChatTransport({ transport, options }: { transport: TransportCtx; o
   return {
     startRun: (input: StartRunInput, handlers: RunHandlers) => startTransportRun({ transport, input, handlers }, { options }),
     reattachRun: (runId: string, handlers: RunHandlers, reattachOptions?: ReattachRunOptions) => reattachTransportRun({ transport, runId, handlers, options: reattachOptions }),
+    requiresTerminalConfirmation: (runId: string) => !isByokRunId({ transport, runId }) && !transport.ports.agUi.isAgUiRunId({ runId }, {}),
     fetchRunStatus: (runId: string) => fetchTransportRunStatus({ transport, runId }),
     stopRun: (runId: string) => stopTransportRun({ transport, runId }),
   };

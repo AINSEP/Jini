@@ -544,3 +544,148 @@ describe('useRunStream', () => {
     expect(result.current.runId).toBe('run-b');
   });
 });
+
+function cancellationDeferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(yes => { resolve = yes; });
+  return { promise, resolve };
+}
+
+describe('awaitable cancellation', () => {
+  it('awaits stop, polls authoritative terminal status, and fences late events', async () => {
+    vi.useFakeTimers();
+    try {
+      const transport = createFakeChatTransport();
+      const stop = cancellationDeferred<void>();
+      transport.stopRun = vi.fn(() => stop.promise);
+      transport.fetchRunStatus = vi.fn().mockResolvedValueOnce('running').mockResolvedValue('canceled');
+      const { result } = renderHook(() => useRunStream({ transport }));
+      await act(() => result.current.start({ history: [] }));
+      let settled = false;
+      let canceling!: Promise<void>;
+      act(() => { canceling = result.current.cancelAndWait().then(() => { settled = true; }); });
+      expect(settled).toBe(false);
+      await act(async () => { stop.resolve(); await Promise.resolve(); });
+      expect(settled).toBe(false);
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); await canceling; });
+      act(() => transport.emit({ kind: 'text', text: 'late' }));
+      expect(settled).toBe(true);
+      expect(result.current.status).toBe('canceled');
+      expect(result.current.events).toEqual([]);
+      expect(transport.fetchRunStatus).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('waits for a late start acknowledgement and stops the acknowledged run once', async () => {
+    const transport = createFakeChatTransport();
+    const acceptance = cancellationDeferred<{ runId: string }>();
+    let pendingInput!: Parameters<ChatTransport['startRun']>[0];
+    transport.startRun = vi.fn(input => { pendingInput = input; return acceptance.promise; });
+    transport.stopRun = vi.fn(async () => {});
+    const { result } = renderHook(() => useRunStream({ transport }));
+    let starting!: ReturnType<typeof result.current.start>;
+    act(() => { starting = result.current.start({ history: [] }); });
+    let settled = false;
+    let canceling!: Promise<void>;
+    act(() => { canceling = result.current.cancelAndWait().then(() => { settled = true; }); });
+    expect(settled).toBe(false);
+    expect(pendingInput.signal.aborted).toBe(false);
+    expect(pendingInput.cancelSignal?.aborted).toBe(false);
+    await act(async () => { acceptance.resolve({ runId: 'late-run' }); await starting; await canceling; });
+    expect(transport.stopRun).toHaveBeenCalledExactlyOnceWith('late-run');
+    expect(result.current.status).toBe('canceled');
+  });
+
+  it('propagates rejected stop and permits an explicit retry', async () => {
+    const transport = createFakeChatTransport();
+    transport.stopRun = vi.fn().mockRejectedValueOnce(new Error('stop refused')).mockResolvedValue(undefined);
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(() => result.current.start({ history: [] }));
+    await act(async () => { await expect(result.current.cancelAndWait()).rejects.toThrow('stop refused'); });
+    expect(result.current.status).toBe('streaming');
+    act(() => transport.emit({ kind: 'text', text: 'still running after refused stop' }));
+    expect(result.current.events).toEqual([{ kind: 'text', text: 'still running after refused stop' }]);
+    await act(() => result.current.cancelAndWait());
+    expect(result.current.status).toBe('canceled');
+    expect(transport.stopRun).toHaveBeenCalledTimes(2);
+  });
+
+  it('bounds an unknown daemon status instead of treating it as cancellation', async () => {
+    vi.useFakeTimers();
+    try {
+      const transport = { ...createFakeChatTransport(), requiresTerminalConfirmation: () => true };
+      const { result } = renderHook(() => useRunStream({ transport }, { cancellationTimeoutMs: 100 }));
+      await act(() => result.current.start({ history: [] }));
+      let canceling!: Promise<void>;
+      act(() => { canceling = result.current.cancelAndWait(); });
+      const assertion = expect(canceling).rejects.toThrow('Timed out');
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); await assertion; });
+      expect(result.current.status).toBe('streaming');
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('bounds pending acceptance but still stops a run acknowledged after timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      const transport = createFakeChatTransport();
+      const acceptance = cancellationDeferred<{ runId: string }>();
+      transport.startRun = () => acceptance.promise;
+      transport.stopRun = vi.fn(async () => {});
+      const { result } = renderHook(() => useRunStream({ transport }, { cancellationTimeoutMs: 100 }));
+      let starting!: ReturnType<typeof result.current.start>;
+      act(() => { starting = result.current.start({ history: [] }); });
+      let canceling!: Promise<void>;
+      act(() => { canceling = result.current.cancelAndWait(); });
+      const assertion = expect(canceling).rejects.toThrow('Timed out');
+      await act(async () => { await vi.advanceTimersByTimeAsync(100); await assertion; });
+      await act(async () => { acceptance.resolve({ runId: 'late-after-timeout' }); await starting; });
+      expect(transport.stopRun).toHaveBeenCalledExactlyOnceWith('late-after-timeout');
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('cancellation acknowledgement identity', () => {
+  it('uses a checkpoint identity without waiting for the original start response', async () => {
+    const transport = createFakeChatTransport();
+    const acceptance = cancellationDeferred<{ runId: string }>();
+    let checkpoint!: NonNullable<import('../../../core/index.js').RunHandlers['onCheckpoint']>;
+    transport.startRun = (_input, handlers) => { checkpoint = handlers.onCheckpoint!; return acceptance.promise; };
+    transport.stopRun = vi.fn(async () => {});
+    const { result } = renderHook(() => useRunStream({ transport }));
+    let starting!: ReturnType<typeof result.current.start>;
+    act(() => { starting = result.current.start({ history: [] }); });
+    act(() => checkpoint({ id: 'reply', role: 'assistant', content: '', runId: 'checkpoint-run', runStatus: 'running' }));
+    await act(() => result.current.cancelAndWait());
+    expect(transport.stopRun).toHaveBeenCalledExactlyOnceWith('checkpoint-run');
+    await act(async () => { acceptance.resolve({ runId: 'checkpoint-run' }); await starting; });
+    expect(transport.stopRun).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('canceled');
+  });
+
+  it('a cancellation finishing after a new run starts cannot cancel the new stream', async () => {
+    const transport = createFakeChatTransport();
+    const stop = cancellationDeferred<void>();
+    transport.stopRun = () => stop.promise;
+    const { result } = renderHook(() => useRunStream({ transport }));
+    await act(() => result.current.start({ history: [] }));
+    let canceling!: Promise<void>;
+    act(() => { canceling = result.current.cancelAndWait(); });
+    await act(() => result.current.start({ history: [] }));
+    await act(async () => { stop.resolve(); await canceling; });
+    act(() => transport.emit({ kind: 'text', text: 'new stream' }));
+    expect(result.current.runId).toBe('run-2');
+    expect(result.current.status).toBe('streaming');
+    expect(result.current.events).toEqual([{ kind: 'text', text: 'new stream' }]);
+  });
+});
+
+it('cancels the latest checkpoint run when a durable reply advances to another segment', async () => {
+  const transport = createFakeChatTransport();
+  const { result } = renderHook(() => useRunStream({ transport }));
+  await act(() => result.current.start({ history: [] }));
+  act(() => transport.calls[0]!.handlers.onCheckpoint!({
+    id: 'reply', role: 'assistant', content: '', runId: 'next-segment', runStatus: 'running',
+  }));
+  await act(() => result.current.cancelAndWait());
+  expect(transport.stoppedRunIds).toEqual(['next-segment']);
+});
