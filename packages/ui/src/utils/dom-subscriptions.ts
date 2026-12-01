@@ -32,7 +32,7 @@ export function getDocumentBody(): HTMLElement | null {
  *
  * Uses `pointerdown` (not `mousedown`/`click`) to match every real popover/
  * dropdown call site that dismisses on outside interaction (verified against
- * `ViewportSwitcher`/`BrowserViewportControls` in `packages/ui/src/browser/
+ * `BrowserViewportControls` in `packages/ui/src/browser/
  * useDismissOnOutsideOrEscape.ts`'s callers) — it fires before `mouseup`-based
  * text selection can interfere and covers touch input `click` doesn't.
  *

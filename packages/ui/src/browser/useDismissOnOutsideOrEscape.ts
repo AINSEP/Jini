@@ -1,8 +1,7 @@
 // Shared "close this popover/dialog" plumbing. Six independent feature
 // extractions each hand-rolled a version of this: a `pointerdown` outside a
 // menu's own DOM subtree, or the Escape key anywhere, should close it.
-// ViewportSwitcher (viewer-shell) and BrowserViewportControls (browser-chrome)
-// wrote byte-for-byte identical `document.addEventListener('pointerdown', ...)`
+// Browser viewport controls originally wrote `document.addEventListener('pointerdown', ...)`
 // + `document.addEventListener('keydown', ...)` pairs; useTabbedDialog
 // (tabbed-dialog, called by SettingsDialogShell and any other host of that shell)
 // and DeleteConfirmDialog (asset-grid) each wrote the

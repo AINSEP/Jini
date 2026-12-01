@@ -54,7 +54,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
 | Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
-| Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
+| Versions / revisions / iframe reuse | `@jini-ai/ui` | RevisionDiffCard, IframeKeepAliveProvider; retained families below |
 
 ## engine · `@jini-ai/core`
 
@@ -359,7 +359,6 @@ Retained families exported from `@jini-ai/ui` (root); these are features, not ad
 | [resource-dashboard](packages/ui/src/features/resource-dashboard/index.ts) | Kanban/grid/row resource lists and run history | `ResourceBoard`, `ResourceRowList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [asset-grid](packages/ui/src/features/asset-grid/index.ts) | Search/facets, timeline, multi-select and bulk actions | `AssetGrid`, `useAssetGridSelection` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [asset-tree-browser](packages/ui/src/features/asset-tree-browser/index.ts) | Folder navigation, rename, upload and preview | `AssetTreeBrowser`, `useAssetTreeNavigation` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [version-manager](packages/ui/src/features/version-manager/index.ts) | Version selection, preview and guarded restore | `VersionManagerModal`, `VersionRestoreControl` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [browser-chrome](packages/ui/src/features/browser-chrome/index.ts) | Embeddable browser navigation/history and viewport controls | `BrowserViewportControls`, `useBrowserNavigationStack` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [revision-review](packages/ui/src/features/revision-review/index.ts) | Proposed-change diff and revision history | `RevisionDiffCard`, `RevisionHistoryList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [iframe-pool](packages/ui/src/features/iframe-pool/index.ts) | Bound mounted iframe count and park/LRU-evict inactive frames | `IframeKeepAliveProvider`, `PooledIframe` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |

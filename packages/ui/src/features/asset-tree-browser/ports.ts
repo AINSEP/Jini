@@ -38,7 +38,7 @@ export interface AssetTreeDomBridgePort {
    * bubbling to protect itself" trick (see its `menuPos` effect) — properly
    * scoping "outside" to the popover element is both more correct and
    * matches how this same shared util is already used elsewhere in this
-   * package (`ViewportSwitcher`/`BrowserViewportControls`, per
+   * package (`BrowserViewportControls`, per
    * `dom-subscriptions.ts`'s own doc comment).
    */
   subscribeOutsideDismiss(container: { current: HTMLElement | null } | undefined, onDismiss: () => void): () => void;

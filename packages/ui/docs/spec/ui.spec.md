@@ -23,7 +23,7 @@ React components use one props object; event callbacks retain their currently de
 | Root primitives | Component's exported props: labels/content/value/choices/actions | Icon size/name, status/tone, class/style, children and component-specific chrome; see `src/react/components/` |
 | Settings tabs | Preferences/config/catalogs and update callbacks in exported props | Corresponding host ports, labels, catalogs and optional capabilities; shell owns no tab persistence |
 | Assets and resources | Asset/file/resource DTOs and action/data ports | Toolbar/card/body/row composition; consumers own statuses, ids, selection side effects and downloads |
-| ViewerShell/version manager/HTML viewer | File/preview/version data and host action callbacks | Viewport controls, file actions, comment side panel/dock, markdown split/code/media bodies; version transport and clipboard ports |
+| Clipboard/code/HTML viewer | Clipboard ports, literal source text, wrap state and host preview callbacks | Copy feedback, numbered code, line-wrap controls and HTML preview |
 | List-detail, mention, schedule, palette/launcher, revisions, dropzone | Items/configuration/selection and declared callback/port inputs | Render callbacks and labels; scheduling/navigation/history/import semantics remain consumer-owned |
 | SketchEditor | scene, fileName, onSceneChange(scene,options?), onSave(scene?) | Engine port, export/clear/open callbacks, save state, theme hook and DOM/menu/tooltip/localization overrides |
 | InteractiveHtmlEditor | html, onChange(html) | ref flush handle, protection predicate, canvas CSS/wrapper/style assets, embed placeholders and className |

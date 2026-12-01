@@ -2535,11 +2535,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/version-manager/rules.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/ui/src/features/viewer-shell/rules.ts",
     "rule": "catch-reads-error",
     "value": 1

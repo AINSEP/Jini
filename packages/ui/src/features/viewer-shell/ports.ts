@@ -17,7 +17,3 @@
 export interface ViewerClipboardPort {
   copyText(text: string): Promise<boolean>;
 }
-
-export interface ViewerShellDependencies {
-  clipboard: ViewerClipboardPort;
-}

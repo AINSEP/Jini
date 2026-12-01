@@ -228,13 +228,11 @@ the archived provenance ledger for full per-section provenance:
   bulk-delete-with-confirm, keyboard shortcuts, kind-aware thumbnail
   dispatch. The first feature built under the **new**
   `react/{hooks,components}/` layout described above.
-- `src/features/viewer-shell/` — the file-viewer's media-viewer shell family
-  (2026-07-17), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s
-  consolidation map: a generic viewer-toolbar/body chrome, a resolved
-  viewport-switcher-overlap pair (`ViewportSwitcher`/`ViewportToggleGroup`),
-  the comment side-panel, and a markdown split-pane with scroll-sync. The
-  first feature built under the new `react/{hooks,components}` layout
-  described above (not yet retrofitted onto `connectors`/`progress-card`).
+- `src/features/viewer-shell/` — injectable clipboard hooks, numbered code
+  rendering and line-wrap controls, plus pure file-formatting, comment and
+  scroll-mapping rules. The unused version-history modal, comment dock,
+  Markdown split editor, viewport controls and media bodies were retired in
+  w2-158; see `development/cut-log/w2-158.md` for restoration references.
 - `src/features/settings-dialog/` (shell) + `src/features/settings-dialog/
   tabs/{appearance,notifications,language,instructions,integrations,privacy}/`
   — extracted from `SettingsDialog.tsx` (2026-07-17), per

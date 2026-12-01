@@ -29,9 +29,6 @@
  *   so dropzones and asset trees share one implementation.
  *
  * Rendering contracts:
- * - Hosts opt into real sandbox behavior for version-manager previews through
- *   resolvePreviewDocument. Its identity fake is a dependency default, not a
- *   claim that the renderer core is missing. Viewport toggles reuse viewer-shell.
  * - sandboxed-document and srcdoc/build have distinct builder and bridge
  *   contracts. The canonical splice helpers come from srcdoc/build and can fall
  *   back to DOMParser; the StringOnly aliases preserve html-utils' prepend/append
@@ -51,7 +48,6 @@ export * from './features/browser-chrome/index.js';
 export * from './features/asset-grid/index.js';
 export * from './features/asset-tree-browser/index.js';
 export * from './features/viewer-shell/index.js';
-export * from './features/version-manager/index.js';
 export * from './features/html-viewer/index.js';
 export * from './features/tabbed-dialog/index.js';
 export * from './features/settings/dialog/index.js';
