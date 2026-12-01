@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add reusable skill installation services, page WebMCP tools, and an A2UI render exchange.
+- Use a neutral skill install-state filename and send lifecycle failures through host reporters.
+
 ## 0.7.2
 
 ## 0.7.1

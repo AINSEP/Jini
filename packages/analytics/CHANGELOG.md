@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Add site ingestion, forwarding, configuration settings, and agent tools with host-supplied privacy and reporting ports.
+- Add declared product-event projection and catalog freezing.
+
 ## 0.7.2
 
 ### Patch Changes

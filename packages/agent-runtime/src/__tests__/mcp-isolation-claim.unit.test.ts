@@ -70,9 +70,11 @@ describe('per-run MCP isolation claims', () => {
   it('the Claude argument builder leaves the flag out in the cells a blanket claim would have covered', () => {
     const claude = AGENT_DEFS.find(def => def.id === 'claude')!;
     const withoutFlag = CELLS.filter(cell => cell.userMcp !== true && !builtArgs(claude, cell).includes(ISOLATION_FLAG));
-    // Unset capability with no folder limit: nothing staged, or staged with parity and bypass mode.
+    // owner decision 2026-11-30: unset MCP inherits without a folder isolation policy.
+
     expect(withoutFlag).toEqual([
       { userMcp: undefined, staged: true, parityBypass: true, folderLimit: false },
+      { userMcp: undefined, staged: true, parityBypass: false, folderLimit: false },
       { userMcp: undefined, staged: false, parityBypass: true, folderLimit: false },
       { userMcp: undefined, staged: false, parityBypass: false, folderLimit: false },
     ]);

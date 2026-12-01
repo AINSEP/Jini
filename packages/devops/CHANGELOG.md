@@ -1,5 +1,12 @@
 # @jini-ai/devops
 
+## 0.7.4
+
+### Changes
+
+- Add reusable deployment, static export, DNS, and approved site-update workflows with host-supplied ports.
+- Forward publish cancellation, honor the selected credential, and correct missing srcset assets and bounded retention sweeps.
+
 ## 0.7.2
 
 ### Patch Changes

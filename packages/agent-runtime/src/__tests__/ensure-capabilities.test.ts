@@ -71,13 +71,13 @@ describe('ensureAgentCapabilities — fills the capability gate on the run path,
     expect(agentCapabilities.get('claude')).toEqual({ partialMessages: false });
   });
 
-  it('records nothing when the probe fails, and does not re-spawn it on the next run', async () => {
+  it('records denied flags when the probe fails so overlay delivery can fall back, without re-probing', async () => {
     const def = getAgentDef({ id: 'claude' })!;
     mockState.responses.set('/fake/bin/claude-c', { error: new Error('boom') });
     await ensureAgentCapabilities({ def: def, launchPath: '/fake/bin/claude-c', env: {} });
     await ensureAgentCapabilities({ def: def, launchPath: '/fake/bin/claude-c', env: {} });
     expect(mockState.calls).toHaveLength(1);
-    expect(agentCapabilities.has('claude')).toBe(false);
+    expect(agentCapabilities.get('claude')).toEqual({ partialMessages: false, addDir: false, effort: false, appendSystemPrompt: false, settingSources: false, chrome: false });
     expect(def.buildArgs({ prompt: '', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: {} })).not.toContain('--include-partial-messages');
   });
 

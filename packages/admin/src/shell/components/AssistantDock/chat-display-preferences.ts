@@ -12,8 +12,8 @@ import type { ChatDisplayPreferences, ChatToolCallDisplay } from "./hooks/use-ch
  * Pure mapping plus the two ledger calls; the live state is `@jini-ai/admin`'s `use-chat-display-preferences.hooks`.
  */
 
-/** Collapsed tools (the owner's chosen default), Done line on, thinking hidden as it always was. */
-export const DEFAULT_CHAT_DISPLAY: ChatDisplayPreferences = { toolCalls: "collapsed", showUsageLine: true, showThinking: false };
+/** Owner decision 2026-11-30: display toggles default ON; tool rows remain visible and collapsed. */
+export const DEFAULT_CHAT_DISPLAY: ChatDisplayPreferences = { toolCalls: "collapsed", showUsageLine: true, showThinking: true };
 
 /** The host's per-user "interface" settings namespace; the server registers the three keys below in it. */
 export const CHAT_DISPLAY_NAMESPACE = "core.interface";

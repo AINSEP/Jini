@@ -175,7 +175,7 @@ function buildStaticPublishPreviewResult(
     ...(validationError !== null ? { validationError } : {}),
     basePath: basePath ?? null,
     credentialsConfigured: credential.configured,
-    ...(!credential.configured ? { credentialGuidance: credential.reason } : {}),
+    ...(!credential.configured ? { credentialGuidance: `${credential.reason} Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.` } : {}),
   };
 }
 
@@ -362,7 +362,7 @@ export async function executeStaticPublish({ deps, surfaces, credentialSource, h
           cancelled: false,
           reason: "no-credential",
           credentialSetup: deps.issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "publish-host", target } }, {}),
-          message: `No publish credential is configured for '${target}'. Call credential_save with kind publish-host to open its secure card, then retry once. The admin's Static Site tab is an alternative. (${readiness.reason})`,
+          message: `No publish credential is configured for '${target}'. Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind publish-host with credential_save. Then retry once after the key is saved. The admin's Static Site tab is an alternative. (${readiness.reason})`,
         };
       }
 

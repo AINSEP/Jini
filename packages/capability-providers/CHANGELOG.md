@@ -1,5 +1,12 @@
 # @jini-ai/capability-providers
 
+## 0.7.4
+
+### Changes
+
+- Align provider contracts and database adapters with their shared core and database owners.
+- Remove the unused platform peer and use byte arrays consistently in blob conformance fixtures.
+
 ## 0.7.2
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Publish compiled admin entry points, fix conversation pin controls, and keep email template previews in sync with the selected template.
+- Keep matching terms visible in pinned lists and harden plugin and routine error lookups.
+
 ## 0.7.2
 
 ## 0.7.1

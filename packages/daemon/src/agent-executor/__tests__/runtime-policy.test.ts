@@ -226,12 +226,14 @@ it('carries host shutdown timing into the native pi session and keeps two execut
   }
 });
 
-it('Claude parity removes only the eager MCP-loading default while keeping the background wait policy', async () => {
+// owner decision 2026-11-30: native ToolSearch defaults apply to every Claude run.
+it('Claude preserves native tool-search defaults and the background wait policy', async () => {
   const granted = await startFixture({ agentId: 'claude', hostEnv: { PATH: '/fake/bin' } }, {}, { cliParity: true, nativeToolAccess: true, permissionMode: 'bypass' });
   const locked = await startFixture({ agentId: 'claude', hostEnv: { PATH: '/fake/bin' } }, {}, { nativeToolAccess: false, permissionMode: 'restricted' });
   try {
     expect(granted.calls[0]!.env?.ENABLE_TOOL_SEARCH).toBeUndefined();
     expect(granted.calls[0]!.env?.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS).toBe('0');
-    expect(locked.calls[0]!.env?.ENABLE_TOOL_SEARCH).toBe('false');
+    expect(locked.calls[0]!.env?.ENABLE_TOOL_SEARCH).toBeUndefined();
+    expect(locked.calls[0]!.env?.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS).toBe('0');
   } finally { granted.child.emit('close', 0, null); locked.child.emit('close', 0, null); }
 });

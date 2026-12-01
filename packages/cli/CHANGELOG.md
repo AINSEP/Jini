@@ -1,5 +1,12 @@
 # @jini-ai/cli
 
+## 0.7.4
+
+### Changes
+
+- Add bounded stdin and quiet-line readers that stop when their input closes.
+- Accept injected writer and operating-system ports and remove the unused platform dependency.
+
 ## 0.7.2
 
 ### Patch Changes

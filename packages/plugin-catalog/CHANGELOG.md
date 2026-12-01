@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Publish stable release metadata and refresh available source and license digests for provider and agent plugins.
+- Include the xAI provider and ffmpeg transcode agent plugin while excluding model-proxy library folders from plugin discovery.
+
 ## 0.7.2
 
 ## 0.7.1

@@ -1,5 +1,12 @@
 # @jini-ai/sidecar
 
+## 0.7.4
+
+### Changes
+
+- Add supervision, parent watchdog, and daemon park-recovery helpers.
+- Require injected file writers and process-control ports and split IPC request settlement into smaller operations.
+
 ## 0.7.2
 
 ### Patch Changes

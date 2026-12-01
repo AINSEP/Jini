@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Scope capability discovery and entity schemas to the current principal.
+- Add reusable tool keyword metadata and remove unused database peer coupling.
+
 ## 0.7.2
 
 ### Patch Changes

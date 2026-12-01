@@ -120,6 +120,18 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     expect((cursor as unknown as { listModels?: unknown }).listModels).toBeUndefined();
   });
 
+  it('records denied capabilities when discovery cannot run the help probe', async () => {
+    const bin = path.join(dir, 'cursor-agent');
+    makeExecutable(bin);
+    mockState.responses.set(JSON.stringify(['--version']), { stdout: '1.2.3\n' });
+    mockState.responses.set(JSON.stringify(['--help']), { error: new Error('help unavailable') });
+    mockState.responses.set(JSON.stringify(['models']), { stdout: 'gpt-5 - GPT-5\n' });
+    mockState.responses.set(JSON.stringify(['status']), { stdout: 'authenticated' });
+    const results = await detectAgents({}, { configuredEnvByAgent: scopedEnv(bin) });
+    expect(results.find(agent => agent.id === 'cursor-agent')?.available).toBe(true);
+    expect(agentCapabilities.get('cursor-agent')).toEqual({ trust: false });
+  });
+
   // `stripFns` builds its result by spreading `...rest`, so any new
   // `RuntimeAgentDef` field is published into this API response *by default*
   // unless explicitly destructured out. antigravity is the only def declaring
@@ -172,8 +184,8 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(bin) });
     const cursor = results.find((a) => a.id === 'cursor-agent')!;
     expect(cursor.modelsSource).toBe('fallback');
-    // probeCapabilities swallows the failure into an empty caps map.
-    expect(agentCapabilities.get('cursor-agent')).toEqual({});
+    // A failed help probe disables declared flags so overlays can use the fallback.
+    expect(agentCapabilities.get('cursor-agent')).toEqual({ trust: false });
   });
 
   it('surfaces a missing-auth diagnostic and authStatus when the auth probe reports not-authenticated', async () => {

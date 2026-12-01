@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add shared mailer resolution, sealer failure contracts, credential storage, and tool catalogs behind injected host ports.
+- Always report the effective mail provider, clean up root-key temporary files on failure, and preserve literal dollar text in refusal messages.
+
 ## 0.7.2
 
 ### Patch Changes

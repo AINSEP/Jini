@@ -150,16 +150,20 @@ function unavailableAgent(def: RuntimeAgentDef, diagnostics: AgentDiagnostic[] =
 // from the main probe so it can run before model discovery. It shares the existing
 // capability cache with real launches (`ensureAgentCapabilities` only calls this
 // when the def declares help/capability metadata).
-async function probeCapabilitiesOrEmpty(
+async function probeCapabilitiesOrDenied(
   { helpArgs, capabilityFlags, launchPath, env }: { helpArgs: readonly string[]; capabilityFlags: Readonly<Record<string, string>>; launchPath: string; env: NodeJS.ProcessEnv },
 ): Promise<RuntimeCapabilityMap> {
   try {
     return await readCapabilities(helpArgs, capabilityFlags, launchPath, env);
   } catch {
-    // If --help fails, leave caps empty so buildArgs falls back to the
-    // safe baseline (no optional flags).
-    return {};
+    // Preserve failed-probe evidence so overlay delivery selects its prompt fallback.
+    return deniedCapabilities(capabilityFlags);
   }
+}
+
+/** Failed probes disable declared flags, including gates whose unknown value allows native delivery. */
+function deniedCapabilities(flags: Readonly<Record<string, string>>): RuntimeCapabilityMap {
+  return Object.fromEntries(Object.values(flags).map(key => [key, false]));
 }
 
 /** Runs the def's `--help` probe and maps each advertised flag to its capability key; throws on a failed probe. */
@@ -189,7 +193,7 @@ async function readCapabilities(
  *
  * A no-op when the def declares no probe or the map already has an entry (a `detectAgents` result
  * wins). Probes once per def id + launch path for the life of the process. A failed probe records
- * nothing, which keeps the safe baseline (no optional flags), and is not retried on every run.
+ * declared flags as false so the overlay can fall back, and is not retried on every run.
  *
  * @param def - The def about to be spawned.
  * @param launchPath - The resolved executable the run will spawn.
@@ -214,7 +218,9 @@ export function ensureAgentCapabilities(
     (caps) => {
       if (!agentCapabilities.has(def.id)) agentCapabilities.set(def.id, caps);
     },
-    () => undefined,
+    () => {
+      if (!agentCapabilities.has(def.id)) agentCapabilities.set(def.id, deniedCapabilities(capabilityFlags));
+    },
   );
   capabilityProbes.set(key, pending);
   return pending;
@@ -327,7 +333,7 @@ async function refreshCapabilities(
     state.capabilities.delete(def.id);
     if (force) state.capabilityProbes.delete(capabilityKey);
   }
-  await ensureAgentCapabilities({ def, launchPath, env: probeEnv }, { state, probe: probeCapabilitiesOrEmpty });
+  await ensureAgentCapabilities({ def, launchPath, env: probeEnv }, { state, probe: probeCapabilitiesOrDenied });
   return state.capabilities.get(def.id);
 }
 

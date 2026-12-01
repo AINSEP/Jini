@@ -28,8 +28,9 @@ describe("chat display preferences", () => {
     expect(CHAT_DISPLAY_KEYS).toEqual({ toolCalls: "chatToolCalls", showUsageLine: "chatShowUsageLine", showThinking: "chatShowThinking" });
   });
 
-  it("defaults to collapsed tools, the time-and-cost line on, thinking hidden", () => {
-    expect(DEFAULT_CHAT_DISPLAY).toEqual({ toolCalls: "collapsed", showUsageLine: true, showThinking: false });
+  // owner decision 2026-11-30: thinking display defaults ON alongside the usage line.
+  it("defaults to collapsed tools with usage and thinking on", () => {
+    expect(DEFAULT_CHAT_DISPLAY).toEqual({ toolCalls: "collapsed", showUsageLine: true, showThinking: true });
     expect(readChatDisplayPreferences({ values: new Map() })).toEqual(DEFAULT_CHAT_DISPLAY);
   });
 
@@ -56,7 +57,8 @@ describe("chat display preferences", () => {
     expect(candidates).toEqual([
       { key: "chatToolCalls", valueJson: "hidden", changed: true },
       { key: "chatShowUsageLine", valueJson: true, changed: false },
-      { key: "chatShowThinking", valueJson: false, changed: false },
+      // owner decision 2026-11-30: unchanged thinking inherits ON.
+      { key: "chatShowThinking", valueJson: true, changed: false },
     ]);
     expect(chatDisplayCandidates({ next: DEFAULT_CHAT_DISPLAY, previous: DEFAULT_CHAT_DISPLAY }).filter((c) => c.changed)).toEqual([]);
     expect(chatDisplayCandidates({ next: ALL_ON, previous: { toolCalls: "hidden", showUsageLine: false, showThinking: false } }).map((c) => c.changed))
@@ -66,7 +68,8 @@ describe("chat display preferences", () => {
   it("maps preferences onto ChatPane's prop names", () => {
     expect(chatPaneDisplayProps({ preferences: { toolCalls: "hidden", showUsageLine: false, showThinking: true } }))
       .toEqual({ toolCallDisplay: "hidden", showUsageLine: false, showThinking: true });
-    expect(chatPaneDisplayProps({ preferences: DEFAULT_CHAT_DISPLAY })).toEqual({ toolCallDisplay: "collapsed", showUsageLine: true, showThinking: false });
+    // owner decision 2026-11-30: show thinking in the pane by default.
+    expect(chatPaneDisplayProps({ preferences: DEFAULT_CHAT_DISPLAY })).toEqual({ toolCallDisplay: "collapsed", showUsageLine: true, showThinking: true });
   });
 
   it("offers the three modes in display order", () => {
@@ -95,7 +98,8 @@ describe("chat display ledger port", () => {
       namespace: "core.interface", scope: "user", candidates: [
         { key: "chatToolCalls", valueJson: "hidden", changed: true },
         { key: "chatShowUsageLine", valueJson: true, changed: false },
-        { key: "chatShowThinking", valueJson: true, changed: true },
+        // owner decision 2026-11-30: the loaded ON value equals its default.
+        { key: "chatShowThinking", valueJson: true, changed: false },
       ],
     }]);
   });
@@ -109,4 +113,12 @@ describe("chat display ledger port", () => {
     await expect(saveChatDisplayPreferences({ port, next: DEFAULT_CHAT_DISPLAY, previous: DEFAULT_CHAT_DISPLAY }, {}))
       .rejects.toThrow("settings write failed");
   });
+});
+
+
+it('keeps a stored OFF thinking choice while invalid or missing thinking defaults ON', () => {
+  for (const value of [undefined, null, 'false', 0]) {
+    expect(readChatDisplayPreferences({ values: new Map([['chatShowThinking', value]]) }).showThinking).toBe(true);
+  }
+  expect(readChatDisplayPreferences({ values: new Map([['chatShowThinking', false]]) }).showThinking).toBe(false);
 });

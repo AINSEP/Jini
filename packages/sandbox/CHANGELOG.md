@@ -1,5 +1,12 @@
 # @jini-ai/sandbox
 
+## 0.7.4
+
+### Changes
+
+- Add an isolated per-call Node worker runner for Tier-2 execution.
+- Adopt named argument objects and smaller worker lifecycle helpers.
+
 ## 0.7.2
 
 ## 0.7.1

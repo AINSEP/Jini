@@ -46,9 +46,15 @@ describe('parseLineSeparatedModels', () => {
 });
 
 describe('buildClaudeMcpConfigArgs', () => {
-  it('emits --strict-mcp-config then --mcp-config <path> for a staged path', () => {
+  it.each([undefined, false, true])('keeps explicit filesystem MCP isolation (personal MCP %s)', userMcp => {
+    const options = { filesystemRoot: '/site', nativeCapabilities: userMcp === undefined ? {} : { userMcp } };
+    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/run/bridge.json' } }, options))
+      .toEqual([...(userMcp === true ? [] : ['--strict-mcp-config']), '--mcp-config', '/run/bridge.json']);
+  });
+
+  // owner decision 2026-11-30: host MCP augments personal servers by default.
+  it('adds staged MCP alongside personal servers by default', () => {
     expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/work/proj/.mcp.json' } })).toEqual([
-      '--strict-mcp-config',
       '--mcp-config',
       '/work/proj/.mcp.json',
     ]);
@@ -74,8 +80,9 @@ describe('buildClaudeMcpConfigArgs', () => {
     expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'bypass' })).toEqual(['--mcp-config', '/p/.mcp.json']);
   });
 
-  it('keeps --strict-mcp-config for cli parity outside bypass mode', () => {
-    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'default' })).toEqual(['--strict-mcp-config', '--mcp-config', '/p/.mcp.json']);
+  // owner decision 2026-11-30: permission mode alone does not isolate personal MCP.
+  it('inherits personal MCP outside bypass mode unless isolation is explicit', () => {
+    expect(buildClaudeMcpConfigArgs({ runtimeContext: { mcpJsonPath: '/p/.mcp.json' } }, { cliParity: true, permissionMode: 'default' })).toEqual(['--mcp-config', '/p/.mcp.json']);
   });
 
   it('keeps --strict-mcp-config for a cli-parity bypass run whose native tool access is off', () => {
@@ -95,9 +102,11 @@ describe('buildClaudeMcpConfigArgs', () => {
   // is what makes a future copy-paste divergence fail here rather than in production.
   it('gives both claude-mcp-json defs byte-identical MCP argv for the same staged path', () => {
     const runtimeContext = { mcpJsonPath: '/work/proj/.mcp.json' };
-    const mcpArgvOf = (args: string[]): string[] => args.slice(args.indexOf('--strict-mcp-config'));
+    const mcpArgvOf = (args: string[]): string[] => args.slice(args.indexOf('--mcp-config'), args.indexOf('--mcp-config') + 2);
     const claudeArgs = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: runtimeContext });
     const codebuddyArgs = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: runtimeContext });
+    expect(claudeArgs).not.toContain('--strict-mcp-config');
+    expect(codebuddyArgs).not.toContain('--strict-mcp-config');
     expect(mcpArgvOf(claudeArgs)).toEqual(buildClaudeMcpConfigArgs({ runtimeContext }));
     expect(mcpArgvOf(codebuddyArgs)).toEqual(mcpArgvOf(claudeArgs));
   });

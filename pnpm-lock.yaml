@@ -571,6 +571,9 @@ importers:
       kysely:
         specifier: ^0.29.6
         version: 0.29.6
+      zod:
+        specifier: ^4.6.6
+        version: 4.6.7
     devDependencies:
       '@ag-ui/core':
         specifier: 1.0.4
@@ -650,9 +653,6 @@ importers:
       react-dom:
         specifier: ^19.2.0
         version: 19.2.7(react@19.2.7)
-      zod:
-        specifier: ^4.6.6
-        version: 4.6.7
 
   packages/cli:
     dependencies:
@@ -1407,7 +1407,7 @@ importers:
         specifier: workspace:^
         version: link:../cookie-consent
       '@jini-ai/core':
-        specifier: ^0.7.3-next.3
+        specifier: ^0.7.4
         version: link:../core
       '@jini-ai/diagnostics':
         specifier: workspace:^
@@ -1419,7 +1419,7 @@ importers:
         specifier: workspace:^
         version: link:../plugins
       '@jini-ai/protocol':
-        specifier: ^0.7.3-next.3
+        specifier: ^0.7.4
         version: link:../protocol
       '@jini-ai/ui':
         specifier: workspace:^

@@ -165,9 +165,10 @@ describe('codebuddyAgentDef.buildArgs', () => {
 // path, so Codebuddy was left relying on headless auto-discovery, the exact trust-prompt hang the
 // claude fix exists to avoid. These mirror claude.test.ts's equivalent block.
 describe('codebuddyAgentDef.buildArgs — staged .mcp.json delivery', () => {
-  it('adds --strict-mcp-config --mcp-config <path> when runtimeContext.mcpJsonPath is set', () => {
+  // owner decision 2026-11-30: staged servers augment the person's own MCP.
+  it('adds --mcp-config <path> without strict isolation by default', () => {
     const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: { mcpJsonPath: '/tmp/run-abc/.mcp.json' } });
-    expect(args).toContain('--strict-mcp-config');
+    expect(args).not.toContain('--strict-mcp-config');
     const idx = args.indexOf('--mcp-config');
     expect(idx).toBeGreaterThan(-1);
     expect(args[idx + 1]).toBe('/tmp/run-abc/.mcp.json');
@@ -184,11 +185,13 @@ describe('codebuddyAgentDef.buildArgs — staged .mcp.json delivery', () => {
     expect(args).not.toContain('--mcp-config');
   });
 
+  // owner decision 2026-11-30: explicit MCP OFF still isolates; default ON augments.
   // `--strict-mcp-config` is what stops the spawned CLI from also loading the interactive
   // developer's own global/project MCP servers. Both flags are documented on Codebuddy's own CLI
   // reference, so the isolation guarantee is not quietly weaker here than it is for claude.
-  it('keeps strict isolation rather than passing --mcp-config alone', () => {
-    const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: { mcpJsonPath: '/x/.mcp.json' } });
+  it('keeps strict isolation when personal MCP is explicitly off', () => {
+    const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: { nativeCapabilities: { userMcp: false } }, runtimeContext: { mcpJsonPath: '/x/.mcp.json' } });
+    expect(args).toContain('--strict-mcp-config');
     expect(args.indexOf('--strict-mcp-config')).toBeLessThan(args.indexOf('--mcp-config'));
   });
 
@@ -196,7 +199,9 @@ describe('codebuddyAgentDef.buildArgs — staged .mcp.json delivery', () => {
     const args = codebuddyAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: ['/a'], options: { model: 'gpt-5.5', reasoning: 'high' }, runtimeContext: { resumeSessionId: 'sess-1', mcpJsonPath: '/x/.mcp.json' } }
     );
     expect(args).toEqual(expect.arrayContaining(['--model', 'gpt-5.5', '--effort', 'high', '--add-dir', '--resume']));
-    expect(args.slice(-3)).toEqual(['--strict-mcp-config', '--mcp-config', '/x/.mcp.json']);
+    // owner decision 2026-11-30: the explicit bridge is additive by default.
+    expect(args.slice(-2)).toEqual(['--mcp-config', '/x/.mcp.json']);
+    expect(args).not.toContain('--strict-mcp-config');
   });
 });
 

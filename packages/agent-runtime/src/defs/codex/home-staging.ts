@@ -11,7 +11,6 @@ import type { NativeCapabilities } from '@jini-ai/core/contracts/agents';
 import type { CodexBridgeEntry, CodexHomeIo, CodexHttpEndpoint, CodexToolApprovalOwner, PreparedCodexHome } from './contracts.js';
 import { buildCodexHomeConfigToml } from './home-config.js';
 import { assertCodexHomeConfigParses, assertStagedHomeIsolated, CodexMcpIsolationError, codexIsolationRefusalMessage } from './isolation.js';
-import { omitKeys } from '../../core/omit-keys.js';
 
 export const CODEX_HOME_ENV = 'CODEX_HOME';
 
@@ -33,12 +32,11 @@ export function resolveSourceCodexHomeDir({ hostEnv }: { readonly hostEnv: NodeJ
 }
 
 /**
- * The child env pointed at a staged `CODEX_HOME`. Drops `CODEX_INTERNAL_ORIGINATOR_OVERRIDE`: a
- * first-party originator lets a mentioned skill install and start MCP servers (codex-rs
- * `mcp_skill_dependencies.rs`), and `codex exec` is `codex_exec` without it.
+ * Point the child at its staged `CODEX_HOME`, preserving native skills/plugin environment
+ * (owner decision 2026-11-30). Explicit capability limits live in the Codex argument policy.
  */
 export function withStagedCodexHome({ env, codexHomeDir }: { readonly env: NodeJS.ProcessEnv; readonly codexHomeDir: string }, _options = {}): NodeJS.ProcessEnv {
-  return { ...omitKeys({ source: env, keys: ['CODEX_INTERNAL_ORIGINATOR_OVERRIDE'] }), CODEX_HOME: codexHomeDir };
+  return { ...env, CODEX_HOME: codexHomeDir };
 }
 
 function defaultMkdtempCodexHome({ prefix }: { readonly prefix: string }): Promise<string> {

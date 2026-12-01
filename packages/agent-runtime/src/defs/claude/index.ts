@@ -277,11 +277,10 @@ export const claudeAgentDef = {
         // 2.1.309, 2026-10-23). dontAsk would deny Edit/Write and every MCP tool, because the CLI skips
         // an unanchored `--allowedTools '*'` (permissions docs, "Tool name wildcards").
         ...permissionModeArgs({ options }),
-        // Explicit `--strict-mcp-config --mcp-config <path>` instead of relying on Claude Code's
+        // Explicit `--mcp-config <path>` instead of relying on Claude Code's
         // auto-discovery of `.mcp.json` from cwd. Shared with every other `'claude-mcp-json'` def —
-        // see `buildClaudeMcpConfigArgs`'s own doc for why explicit, why strict, and why this is one
-        // implementation rather than a copy per def. A no-op (`[]`) whenever the caller staged no
-        // file, so a host that never configured MCP injection sees no argv change.
+        // see `buildClaudeMcpConfigArgs` for additive personal-server defaults and explicit isolation.
+        // With no staged file or isolation policy, the shared helper emits no flags.
         ...buildClaudeMcpConfigArgs({ runtimeContext }, options),
         ...claudeToolPolicyArgs(options),
         ...claudeSettingSourcesArgs({ options, caps }),
@@ -299,15 +298,9 @@ export const claudeAgentDef = {
     // launching (server.ts handles the cwd guard).
     mcpHttp: true,
     externalMcpInjection: 'claude-mcp-json',
-    // Load MCP tools up front instead of deferring them behind the CLI's ToolSearch tool.
-    // Deferral cost every run one extra model round (a `select:` ToolSearch call, ~3 s) before its
-    // first real tool call, while the run's MCP set is only what the daemon stages
-    // (`--strict-mcp-config`; 11 tools for the originating host), so loading it eagerly is cheap. Documented at
-    // code.claude.com/docs/en/mcp ("`false` — All MCP tools loaded upfront, no deferral"); verified
-    // in the installed 2.1.283 binary (a defined-falsy value selects the "standard" tool mode).
-    // A default only: a run's own env can still set ENABLE_TOOL_SEARCH (see agent-executor).
+    // Owner decision 2026-11-30: personal MCP loads alongside the bridge, so leave
+    // ToolSearch to the CLI/user rather than forcing every server into the prompt.
     env: {
-      ENABLE_TOOL_SEARCH: 'false',
       // 2026-10-10 plannie incident: the CLI stopped two background theme subagents ten minutes
       // after the reply ended. Installed Claude Code 2.1.296 confirms 0 waits indefinitely.
       // Complements the daemon's stdin hold while background tasks run (agent-executor/events.ts).

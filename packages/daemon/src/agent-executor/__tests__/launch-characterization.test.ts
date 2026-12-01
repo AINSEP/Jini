@@ -43,7 +43,9 @@ describe('launch characterization before W5 extraction', () => {
   it.each([false, true, undefined])('append flags honor only explicit capability denial: %s', capability => {
     const capabilities = { ...(capability === undefined ? {} : { appendSystemPrompt: capability }) };
     expect(resolveSystemPromptOverlayDelivery({ ...base, systemPromptDelivery: { strategy: 'append-flag', flag: '--rules', capabilityKey: 'appendSystemPrompt' } }, { capabilities }))
-      .toEqual({ promptPrefix: '', prompt: 'question', extraArgs: capability === false ? [] : ['--rules', 'rules'], envOverrides: {} });
+      .toEqual(capability === false
+        ? { promptPrefix: '<system-instructions>\nrules\n</system-instructions>\n\n', prompt: '<system-instructions>\nrules\n</system-instructions>\n\nquestion', extraArgs: [], envOverrides: {}, warning: 'The agent cannot accept its system prompt flag; sending system instructions before the user message instead.' }
+        : { promptPrefix: '', prompt: 'question', extraArgs: ['--rules', 'rules'], envOverrides: {} });
   });
   it.each([undefined, null, ''])('does not deliver an absent overlay: %s', overlay => {
     expect(resolveSystemPromptOverlayDelivery({ ...base, overlay }, { capabilities: undefined })).toEqual({ promptPrefix: '', prompt: 'question', extraArgs: [], envOverrides: {} });
@@ -54,9 +56,9 @@ describe('launch characterization before W5 extraction', () => {
       .toEqual({ promptPrefix: '', prompt: 'question', extraArgs: [], envOverrides: { RULES: 'rules' } });
     expect(resolveSystemPromptOverlayDelivery({ ...base, systemPromptDelivery: { strategy: 'config-instructions-file', varName: 'CONFIG' } }, { capabilities: undefined }))
       .toEqual({ promptPrefix: '', prompt: 'question', extraArgs: [], envOverrides: {} });
-    expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaAcpLoad: true, resumeSessionId: 'prior' }, { capabilities: undefined }).prompt).toBe('question');
-    expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined }).prompt).toBe('rules\n\n---\n\nquestion');
-    expect(resolveSystemPromptOverlayDelivery(base, { capabilities: undefined }).prompt).toBe('rules\n\n---\n\nquestion');
+    expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaAcpLoad: true, resumeSessionId: 'prior' }, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
+    expect(resolveSystemPromptOverlayDelivery({ ...base, resumesSessionViaCli: true, resumeSessionId: '' }, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
+    expect(resolveSystemPromptOverlayDelivery(base, { capabilities: undefined }).prompt).toBe('<system-instructions>\nrules\n</system-instructions>\n\nquestion');
   });
 });
 

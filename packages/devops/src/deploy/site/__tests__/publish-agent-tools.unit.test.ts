@@ -198,10 +198,10 @@ it("preview validates descriptor fields before readiness and forwards only the s
   await expect(preview({ target: "docs", repo: "guide", credentialId: " " })).rejects.toThrow("credentialId must be a non-empty string");
   expect(credentialSource.isConfigured).not.toHaveBeenCalled();
   expect(await preview({ target: "docs", repo: " " })).toEqual({
-    target: "docs", valid: false, validationError: "'repo' (non-empty string) is required for target 'docs'", basePath: null, credentialsConfigured: false, credentialGuidance: "Save a key first",
+    target: "docs", valid: false, validationError: "'repo' (non-empty string) is required for target 'docs'", basePath: null, credentialsConfigured: false, credentialGuidance: "Save a key first Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
   });
   expect(await preview({ target: "docs", repo: "guide", credentialId: "selected" })).toEqual({
-    target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: false, credentialGuidance: "Save a key first",
+    target: "docs", valid: true, basePath: "/docs/guide", credentialsConfigured: false, credentialGuidance: "Save a key first Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.",
   });
   expect(credentialSource.isConfigured).toHaveBeenNthCalledWith(1, { workspaceId: "site", target: "docs" });
   expect(credentialSource.isConfigured).toHaveBeenNthCalledWith(2, { workspaceId: "site", target: "docs", credentialId: "selected" });
@@ -222,7 +222,7 @@ it("execute refuses invalid configuration, missing consent and unavailable crede
   expect(await execute(valid)).toMatchObject({
     published: false, cancelled: false, reason: "no-credential",
     credentialSetup: { setupToolId: "credential_save", prefill: { kind: "publish-host", target: "docs" } },
-    message: expect.stringContaining("(Save a key first)"),
+    message: "No publish credential is configured for 'docs'. Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker. If the picker tool is unavailable, use kind publish-host with credential_save. Then retry once after the key is saved. The admin's Static Site tab is an alternative. (Save a key first)",
   });
   expect(publishJobs.latest()).toBeUndefined();
   expect(grants).toEqual(Array.from({ length: 3 }, () => ({ ...readGrant, permission: "deployments.publish" })));
@@ -313,8 +313,9 @@ it("approval rechecks consent and reserves one scoped publish job before backgro
       uri: "ui://test.host/deployment-execute-static-publish/job-7", mimeType: "text/html", text: "Publish failed",
     } } },
   });
+  // owner decision 2026-11-30: failed credential resolution also explains reuse before creating a key.
   expect(publishJobs.get({ scopeId: "site", requestId: "execution-7" })).toMatchObject({
-    jobId: "job-7", status: "errored", result: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", message: "Selected key was removed after review" },
+    jobId: "job-7", status: "errored", result: { ok: false, code: "NO_CREDENTIALS_CONFIGURED", message: "Selected key was removed after review If no key is saved for this site, call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker." },
   });
   expect(exportSiteBound).not.toHaveBeenCalled();
   expect(grants).toEqual(Array.from({ length: 6 }, () => ({ ...readGrant, permission: "deployments.publish" })));

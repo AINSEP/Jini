@@ -1,3 +1,11 @@
+## 0.7.4
+
+### Changes
+
+- Expand reusable content, media, SEO, taxonomy, import, restore, and route services with explicit host ports and mutation actors.
+- Preserve unchanged outcomes under baseline guards, compare versions when updating media, and retain complete taxonomy rows on rename.
+- Apply SEO patches transactionally, enforce redirect restore limits, and publish complete default export conditions.
+
 ## 0.7.2
 
 ### Patch Changes

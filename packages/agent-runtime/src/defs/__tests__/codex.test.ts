@@ -14,6 +14,7 @@ describe('codexAgentDef shape', () => {
     expect('automaticPluginGuidance' in codexAgentDef).toBe(false);
     expect(codexAgentDef.bin).toBe('codex');
     expect(codexAgentDef.promptViaStdin).toBe(true);
+    expect(codexAgentDef.systemPromptDelivery).toEqual({ strategy: 'config-override', flag: '-c', key: 'developer_instructions' });
     expect(codexAgentDef.resumesSessionViaCli).toBe(true);
     expect(codexAgentDef.capturesSessionIdFromStream).toBe(true);
     expect(codexAgentDef.streamFormat).toBe('json-event-stream');

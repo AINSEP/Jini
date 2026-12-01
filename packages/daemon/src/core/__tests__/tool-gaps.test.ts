@@ -297,3 +297,18 @@ describe('createToolGapCollector stored fields (g07 pin)', () => {
     );
   });
 });
+
+
+// owner decision 2026-11-30: every Bash use is a gap, including pi/OpenCode lowercase receipts.
+it.each(['bash', 'functions.bash'])('records %s as a redacted tool gap without requiring an explanation', async name => {
+  const { audit, rows } = collector();
+  const use = event({ type: 'tool_use', id: 'lower-bash', name, input: { cmd: 'curl password=supersecret' } });
+  audit.observe({ event: use });
+  audit.observe({ event: use });
+  await audit.flush();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ toolId: 'native_tool_gap', runId: 'r', workspaceId: 'w', principalId: 'owner' });
+  expect(JSON.parse(rows[0]!.detail)).toMatchObject({ type: 'tool_gap', toolUsed: name,
+    summary: 'curl password=[REDACTED]', gapLine: null });
+  expect(rows[0]!.detail).not.toContain('supersecret');
+});

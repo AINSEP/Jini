@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.4
+
+### Changes
+
+- Use core-owned command execution and actor contracts instead of coupling runtime imports to CMS.
+- Split form update validation into smaller helpers while keeping existing field IDs protected.
+
 ## 0.7.2
 
 ### Patch Changes

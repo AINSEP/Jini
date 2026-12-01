@@ -119,9 +119,34 @@ test("disabled and refused plugins disclose activation, not credentials or readi
     ready: false, credentialConfigured: null, savedCredentials: null,
     guidance: "The hosting plugin is enabled but its target could not be loaded. Inspect refusals before publishing.",
   });
-  assert.equal(byId.get("host")?.guidance, "Save a compatible key first");
+  assert.equal(byId.get("host")?.guidance, "Save a compatible key first Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.");
   assert.deepEqual(isConfigured.mock.calls, [[{ workspaceId: "ws", target: "host" }]]);
-  assert.deepEqual(result.credentialSetup, { toolId: "credential_copy_from_project", message: "Use a saved key to choose from Shared Keys, or enter a new key in the secure card." });
+  assert.deepEqual(result.credentialSetup, { toolId: "credential_copy_from_project", message: "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker." });
+});
+
+test.each([true, false])("missing publishing keys offer reuse, with save fallback only without project support (%s)", async (withProject) => {
+  const host = credentialTarget("host", "vendor");
+  const { deps: store, repo, registry } = storeFixture([host], { withProject });
+  const resolve = vi.fn(async () => assert.fail("capabilities must not open a key"));
+  const source: PublishCredentialSource = {
+    isConfigured: async () => ({ configured: false, reason: "No saved credential" }), resolve,
+  };
+  const deps = {
+    workspaceId: "ws", publishExecutionMode: "hosted-api-only", authorize: async () => ({ allowed: true }),
+    requireToolPermission: async () => {}, loadDeployTargets: async () => registry,
+    vendorCredentialSetRepo: repo, credentialStorePorts: store,
+    publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache(),
+  } as unknown as StaticPublishToolDeps;
+  const ctx: ToolExecutionContext = { executionId: "check", principal: { id: "operator" }, run: { id: "run" }, input: {}, signal: new AbortController().signal };
+  const historyStore = new InMemoryPublishHistoryStore({ peerKind: "peer", resolvePublishHistoryListLimit: ({ requested }) => requested ?? 20 });
+  const result = await getStaticPublishCapabilities({ deps, credentialSource: source, historyStore, ctx });
+  const reuseMessage = "Call credential_copy_from_project FIRST to choose from Shared Keys or keys saved on other sites; the picker includes 'Enter a new key'. Call credential_save directly only if credential_copy_from_project is unavailable. Never ask the person to create a token before showing the picker.";
+  assert.equal(result.providers[0]?.guidance, `No saved credential ${reuseMessage}`);
+  assert.deepEqual(result.credentialSetup, withProject
+    ? { toolId: "credential_copy_from_project", message: reuseMessage }
+    : { toolId: "credential_save", kind: "publish-host", message: "credential_copy_from_project is unavailable here. Call credential_save with kind publish-host to open the secure key card for this site." });
+  assert.equal(result.providers[0]?.ready, false);
+  assert.equal(resolve.mock.calls.length, 0);
 });
 
 test("provider rejections suggest replacement while a network failure suggests verifying again", async () => {

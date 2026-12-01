@@ -1,3 +1,10 @@
+## 0.7.4
+
+### Changes
+
+- Add external server connection forms, saved-server probes, and reusable tool registration services.
+- Honor cancellation before connection probes, preserve empty stdio arguments on save, and redact server logs.
+
 ## 0.7.2
 
 ### Patch Changes
