@@ -98,10 +98,7 @@ function createStreamCtx({ onEvent, options }: {
       onLine: line => { const trimmed = line.trim(); if (trimmed) feedLine(s, { line: trimmed }); },
       onOverflow: error => onEvent({ type: 'error', message: error.message, code: 'STREAM_LINE_TOO_LARGE' }),
     }),
-    segmentUsage: createClaudeSegmentUsage({}, {
-      ...(options.nowMs === undefined ? {} : { nowMs: options.nowMs }),
-      ...(options.costBasis === undefined ? {} : { costBasis: options.costBasis }),
-    }),
+    segmentUsage: createClaudeSegmentUsage({}, options),
     blocks: new Map<string, BlockState>(),
     streamedToolUseIds: new Set<string>(),
     currentMessageId: null,
@@ -304,10 +301,6 @@ function flush(s: StreamCtx) {
   if (s.segmentUsage.hasObserved()) s.onEvent({ type: 'usage', ...s.segmentUsage.finish({ result: {}, interrupted: true }), stopReason: null });
 }
 
-function handleToolUseBlock(s: StreamCtx, { block }: { block: Record<string, unknown> }): void {
-  emitToolUse(s, { id: block.id, name: block.name, input: block.input ?? null });
-}
-
 function handleAssistantContentBlock(s: StreamCtx, { block, ctx }: {
   block: unknown;
   ctx: {
@@ -319,7 +312,7 @@ function handleAssistantContentBlock(s: StreamCtx, { block, ctx }: {
 }): void {
   if (!isRecord(block)) return;
   if (block.type === 'tool_use') {
-    handleToolUseBlock(s, { block });
+    emitToolUse(s, { id: block.id, name: block.name, input: block.input ?? null });
     return;
   }
   if (isUnstreamedTextBlock(block, { alreadyStreamed: ctx.textAlreadyStreamed })) {

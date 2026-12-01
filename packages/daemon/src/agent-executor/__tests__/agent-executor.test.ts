@@ -1141,7 +1141,7 @@ describe('createAgentExecutor — real default collaborators', () => {
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
 
-      // Run-scoped filename, not `.mcp.json` — see `mcpJsonPathForRun`. Discovered by listing rather
+      // Run-scoped filename, not `.mcp.json` — see `buildClaudeMcpDelivery`. Discovered by listing rather
       // than hardcoding the naming scheme, so this test asserts the real-fs round trip (its subject)
       // and leaves the naming rule to the tests that own it.
       const writtenNames = (await fs.readdir(tmpDir)).filter((name) => name.startsWith('.mcp.'));
@@ -1194,7 +1194,7 @@ describe('createAgentExecutor — real default collaborators', () => {
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hi', cwd: tmpDir });
 
-      // Inside the run cwd, run-scoped, and never the project's own `.mcp.json` — see `mcpJsonPathForRun`.
+      // Inside the run cwd, run-scoped, and never the project's own `.mcp.json` — see `buildClaudeMcpDelivery`.
       expect(path.dirname(seenMcpJsonPath as string)).toBe(tmpDir);
       expect(seenMcpJsonPath).not.toBe(path.join(tmpDir, '.mcp.json'));
       expect(seenMcpJsonPath).toContain(run.id);
@@ -3862,7 +3862,7 @@ describe('AgentExecutor — gap 3 part 2 spawn-time .mcp.json injection (CreateA
 
     expect(readCalls).toEqual(['/work/proj/.mcp.json']);
     expect(writeCalls).toHaveLength(1);
-    // Run-scoped path in the same directory — see `mcpJsonPathForRun` and the "two runs sharing one
+    // Run-scoped path in the same directory — see `buildClaudeMcpDelivery` and the "two runs sharing one
     // working directory" block below for why the write target is not the file that was read.
     expect(writeCalls[0]!.path).toBe(`/work/proj/.mcp.jini-${run.id}.json`);
     const written = JSON.parse(writeCalls[0]!.content);
@@ -4248,7 +4248,7 @@ describe('buildMcpBridgeDelivery', () => {
     expect(buildMcpBridgeDelivery({ ...boundMcpConfigFile(), ...base, mechanism: undefined })).toBeNull();
   });
 
-  // Run-scoped, not a shared `cwd/.mcp.json` — see `mcpJsonPathForRun`'s own doc for the cross-run
+  // Run-scoped, not a shared `cwd/.mcp.json` — see `buildClaudeMcpDelivery`'s own doc for the cross-run
   // credential leak a shared filename caused (two runs in one cwd overwrite each other's bearer
   // token before either child has read it).
   it('maps claude-mcp-json to a run-scoped .mcp.jini-<runId>.json path, not a shared cwd/.mcp.json', () => {
