@@ -1,7 +1,14 @@
 import { bodyText } from '../body-text.js';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
-import { MFA_PROOF_REFUSED_MESSAGE, MfaProofRefusedError } from '../../core/types.js';
-import { bodyRecord, refuse, requireAuthRequest, type AuthPrincipal, type AuthSessionOptions, type SignInAuth } from './auth-request.js';
+import { MFA_PROOF_REFUSED_MESSAGE, MfaProofRefusedError } from '../../core/errors.js';
+import {
+  bodyRecord,
+  refuse,
+  requireAuthRequest,
+  type AuthPrincipal,
+  type AuthSessionOptions,
+  type SignInAuth,
+} from './auth-request.js';
 
 export interface MfaLoginRouteDeps {
   readonly workspaceId: string;

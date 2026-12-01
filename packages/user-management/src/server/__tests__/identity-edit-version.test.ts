@@ -2,7 +2,7 @@ import { assertVersionedWrite, RecordVersionConflictError } from "@jini-ai/core/
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import type { AuthServiceDeps } from "../auth-service.js";
 import { updatePolicy, updateRole, updateUser } from "../admin-crud-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";

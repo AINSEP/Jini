@@ -1,8 +1,14 @@
+import type { TrashMarkerResult } from "@jini-ai/core/contracts/site/cms-trash";
 import type { UUID } from "@jini-ai/core/primitives";
-import { IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError, principalKindMayExercisePermission } from "../core/index.js";
-import { resolveEffectivePermissions } from "../server/authorize.js";
+import {
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
+} from "../core/index.js";
 import type { AuthServiceDeps } from "../server/auth-service.js";
-import { authorizeDepsFrom } from "../server/grant-service.js";
+import { principalHoldsOwnerWildcard, countActiveOwnerWildcardPrincipals } from "../server/grant-service.js";
+export { principalHoldsOwnerWildcard } from "../server/grant-service.js";
 import { UserDeleteUnsupportedError } from "./user-purge-types.js";
 
 /**
@@ -22,11 +28,8 @@ import { UserDeleteUnsupportedError } from "./user-purge-types.js";
  *
  * Architectural role:
  * Ordinary core function, not a port (mirrors `disablePrincipal`'s reasoning). `removeUser`'s type
- * below (`RemoveUserFn`) is a structural copy of `features/trash`'s `RemoveEntity`/`TrashMarkerResult`
- * — this file deliberately does not import the Trash feature, the same "no cross-feature import,
- * only a structurally-compatible callback" convention `features/post/post.ts`'s `RemovePostFn`
- * uses for the identical seam. `principalHoldsOwnerWildcard`/`countActiveOwnerWildcardPrincipals`
- * are a private copy of `admin-crud-service.ts`'s same-named helpers, for the reason given below.
+ * below (`RemoveUserFn`) keeps the injected callback while using the core Trash result contract.
+ * Owner guards share the grant-service predicate and count within each caller's transaction.
  */
 
 /** Self-trash, permanent delete and disable refusal (409 `SELF_DELETE`). */
@@ -39,16 +42,7 @@ export class SelfDeleteError extends Error {}
  *  file, so every consumer throws (and every route maps) the exact same error identity. */
 export class UserInTrashError extends Error {}
 
-/** OWNER DECISION 2026-09-24 (delete-user plan v2, decision 7) — thrown by `create` when the
- *  requested username belongs to a principal currently in the Trash: the username stays reserved
- *  until that principal is restored or purged. Maps to 409 `USERNAME_IN_TRASH`. */
-export class UsernameInTrashError extends Error {}
-
-/**
- * Structurally identical to `features/trash/ports.ts`'s `RemoveEntity`/`TrashMarkerResult` — see
- * this file's header for why `features/identity` copies the shape instead of importing it.
- * `bindRemoveEntity(trash, USER_ENTITY_TYPE)` (composition root) satisfies this type as-is.
- */
+/** Host-bound user Trash operation; storage and mutation stay injected. */
 export type RemoveUserFn = (required: {
   workspaceId: UUID;
   id: UUID;
@@ -56,11 +50,7 @@ export type RemoveUserFn = (required: {
   at: string;
   expectedVersion: number | null;
   actor: { principalId: UUID; pluginId?: string | null };
-}) => Promise<
-  | { ok: true; version: number | null; priorMarker?: string | null; noop?: true }
-  | { ok: false; reason: "not-found" | "version-changed" }
-  | { ok: false; reason: "blocked"; code: string; count: number }
->;
+}) => Promise<TrashMarkerResult>;
 
 export interface DeleteUserDeps {
   identity: AuthServiceDeps;
@@ -96,23 +86,6 @@ export interface DeleteUserInput {
 }
 
 // Repo-bag assembly and its sharing rationale now live in Jini user-management/server (grant-service.ts).
-
-/** Private copy of `admin-crud-service.ts`'s same-named helper — see this file's header for why. */
-export async function principalHoldsOwnerWildcard(required: {
-  deps: AuthServiceDeps;
-  workspaceId: UUID;
-  principalId: UUID;
-}, _optional: Record<string, never> = {}): Promise<boolean> {
-  const { deps, workspaceId, principalId } = required;
-  const effectiveRows = await resolveEffectivePermissions({
-    deps: authorizeDepsFrom(deps.repos),
-    principalId,
-    workspaceId,
-  });
-  return effectiveRows.some(
-    (row) => row.permission === "*" && row.resourceType == null && row.constraintJson == null
-  );
-}
 
 /** Builtin admin identity is role-scoped, never inferred from a custom permission grant.
  * The host reconciles user.manage for builtin admins under the 2026-10-07 target rule. */
@@ -177,28 +150,6 @@ async function assertCallerMayManageUserTrash(required: {
   const { deps, workspaceId, callerPrincipalId } = required;
   if (await callerMayManageUserTrash({ deps, workspaceId, callerPrincipalId })) return;
   throw new IdentityForbiddenError({ message: `principal '${callerPrincipalId}' is not authorized to trash, restore or permanently delete users`, permission: "*", reason: "no_grant" });
-}
-
-/** Private copy of `admin-crud-service.ts`'s same-named helper — see this file's header for why.
- *  @complexity O(n) in the workspace's principal count, same bound that helper documents. */
-async function countActiveOwnerWildcardPrincipals(required: {
-  deps: AuthServiceDeps;
-  workspaceId: UUID;
-}): Promise<number> {
-  const { deps, workspaceId } = required;
-  const allPrincipals = await deps.repos.principals.list({ workspaceId });
-  // Same kind bar as the library helper: a site member can never be the remaining owner, and the
-  // member roster costs no grant reads here.
-  const activePrincipals = allPrincipals.filter(
-    (principal) =>
-      principal.status === "active" && principalKindMayExercisePermission({ kind: principal.kind, permission: "*" })
-  );
-  const flags = await Promise.all(
-    activePrincipals.map((principal) =>
-      principalHoldsOwnerWildcard({ deps, workspaceId, principalId: principal.id })
-    )
-  );
-  return flags.filter(Boolean).length;
 }
 
 /** Post-write invariant for grant removal; throw inside the transaction so the write rolls back. */
@@ -402,7 +353,8 @@ export function createTrashUserService(_required: Record<string, never> = {},
       // Keep the local queue's historical ordering, and join the shared transaction so competing
       // grant/status writers cannot race its owner-floor reads. The Trash runner joins this kernel.
       const atomicRun = () => deps.identity.repos.transactions.run({ workspaceId: input.workspaceId, execute: () => runTrashUser({ deps, input }) });
-      const result = tail.then(atomicRun, atomicRun);
+      // tail always fulfills: every rejected result is caught before it becomes the next tail.
+      const result = tail.then(atomicRun);
       // Swallow the rejection on `tail` itself (not on `result`, which the caller still awaits and
       // sees rejected) so one failed trash never poisons the chain for every trash queued after it —
       // the same "chain for ordering only, never for the value" shape a serialization promise needs

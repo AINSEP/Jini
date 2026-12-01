@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import Database from "better-sqlite3";
 import { Kysely, SqliteDialect, sql } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import type { IdentityTransactionPort } from "../../../../core/ports.js";
+import type { IdentityTransactionPort } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file Test kernel for the SQL identity stores: a real in-memory SQLite database behind kysely, with a

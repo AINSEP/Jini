@@ -6,7 +6,7 @@ import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transac
 import { InMemoryPrincipalRepo, InMemoryUserRepo, InMemorySessionRepo, InMemoryRoleRepo,
   InMemoryPolicyRepo, InMemoryPolicyPermissionRepo, InMemoryRolePolicyRepo,
   InMemoryPrincipalRoleRepo, InMemoryPrincipalPolicyRepo } from "../repo.memory.js";
-import { AuthInvalidCredentialsError } from "../../core/types.js";
+import { AuthInvalidCredentialsError } from "../../core/errors.js";
 
 const epochMs = Date.parse("2026-10-02T00:00:00.000Z");
 function fixture(): AuthServiceDeps {

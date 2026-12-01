@@ -5,8 +5,8 @@ import type {
   PrincipalRepoPort,
   PrincipalRoleRepoPort,
   RolePolicyRepoPort,
-} from "../core/ports.js";
-import type { PolicyPermissionRecord } from "../core/types.js";
+} from "@jini-ai/core/contracts/site/user-management";
+import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
 import { principalKindMayExercisePermission } from "../core/principal-kind-policy.js";
 
 /**
@@ -153,7 +153,7 @@ export async function authorize(required: {
     return { allowed: false, reason: "principal_disabled" };
   }
   // Ahead of every grant read: a barred kind is denied even when a `*` row reaches it.
-  if (!principalKindMayExercisePermission({ kind: principal.kind, permission })) {
+  if (!principalKindMayExercisePermission({ kind: principal.kind })) {
     return { allowed: false, reason: "principal_kind_denied" };
   }
 

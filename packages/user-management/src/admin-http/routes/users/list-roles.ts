@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import type { RoleRepoPort } from "../../../core/ports.js";
+import type { RoleRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import { toAdminRoleResponse, type AdminRoleResponse } from "../../http/users.js";
 import { authorizeRoleManage } from "./access-shared.js";
 import { type UserRoutePrincipal } from "./shared.js";

@@ -1,7 +1,7 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import type { IdentityRepos } from "../../../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import type { AuthServiceDeps } from "../../../../server/auth-service.js";
 import { createUser } from "../../../../server/grant-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../../../../server/hasher.js";

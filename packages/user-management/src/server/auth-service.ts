@@ -1,12 +1,17 @@
 import { inIdentityTransaction } from "./identity-transaction.js";
 import { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
-import type { SessionTokenPort, UsernameChangePort } from "../core/runtime-ports.js";
+import type { SessionTokenPort, UsernameChangePort } from "@jini-ai/core/contracts/site/user-management-server";
 
 import type { Clock, IdGenerator, ISODateTime, UUID } from "@jini-ai/core/primitives";
 import { resolveEffectivePermissions } from "./authorize.js";
-import type { IdentityRepos, PasswordHasherPort } from "../core/ports.js";
-import { AuthInvalidCredentialsError, IdentityValidationError, type PrincipalRecord, type SessionRecord, type UserRecord } from "../core/types.js";
+import type { IdentityRepos, PasswordHasherPort } from "@jini-ai/core/contracts/site/user-management";
+import { AuthInvalidCredentialsError, IdentityValidationError } from "../core/errors.js";
+import {
+  type PrincipalRecord,
+  type SessionRecord,
+  type UserRecord,
+} from "@jini-ai/core/contracts/site/user-management";
 import { normalizeUsername } from "./username.js";
 
 /**

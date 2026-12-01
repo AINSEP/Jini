@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { PolicyPermissionRepoPort, PolicyRepoPort } from "../../../core/ports.js";
-import type { PolicyPermissionRecord } from "../../../core/types.js";
+import type { PolicyPermissionRepoPort, PolicyRepoPort } from "@jini-ai/core/contracts/site/user-management";
+import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
 import { accessPathParam, authorizeRoleManage } from "./access-shared.js";
 import { type UserRoutePrincipal } from "./shared.js";
 

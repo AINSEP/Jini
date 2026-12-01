@@ -1,7 +1,11 @@
 import { inIdentityTransaction } from "./identity-transaction.js";
 import { BUILTIN_PERMISSION_MIGRATIONS, type PermissionMigration } from '../core/builtin-permissions.js';
 import type { IdGenerator, UUID } from "@jini-ai/core/primitives";
-import type { IdentityTransactionPort, PolicyPermissionRepoPort, PolicyRepoPort } from "../core/ports.js";
+import type {
+  IdentityTransactionPort,
+  PolicyPermissionRepoPort,
+  PolicyRepoPort,
+} from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file Shared deprecate-old/grant-new permission migration mechanism

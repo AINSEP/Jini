@@ -10,7 +10,7 @@ import type { AuthServiceDeps } from "../auth-service.js";
 import {
   InMemoryPolicyPermissionRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo, InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo,
 } from "../repo.memory.js";
-import { GrantExceedsIssuerError } from "../../core/types.js";
+import { GrantExceedsIssuerError } from "../../core/errors.js";
 
 const W = "w";
 type Row = { permission: string; resourceType?: string | null; constraintJson?: string | null };

@@ -3,7 +3,7 @@ import { updateUser } from "../admin-crud-service.js";
 import { login, validateSession } from "../auth-service.js";
 import { seedIdentity } from "../seed.js";
 import { renameHarness } from "./username-change.fixture.js";
-import { IdentityValidationError } from "../../core/types.js";
+import { IdentityValidationError } from "../../core/errors.js";
 
 it("reports a missing rename port as a wiring fault and preserves the user", async () => {
   const h = await renameHarness(); const target = await h.user("alice");

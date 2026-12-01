@@ -1,4 +1,4 @@
-import { IdentityValidationError, OwnerRequiredError } from '../../core/types.js';
+import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 import type { OwnerPasskeyDeps } from '../../server/mfa/passkey-ports.js';
 
 /** Trusted composition origin includes the public port; localhost uses the actual listener port.

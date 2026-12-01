@@ -1,4 +1,4 @@
-import { IdentityValidationError } from '../../core/types.js';
+import { IdentityValidationError } from '../../core/errors.js';
 import { createSessionForPrincipal } from '../auth-service.js';
 import { inIdentityTransaction } from '../identity-transaction.js';
 import { requireRecentOwnerAuthentication } from './service.js';

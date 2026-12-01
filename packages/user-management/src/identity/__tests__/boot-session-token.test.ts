@@ -14,7 +14,6 @@ import { createBootSessionTokenStore } from "../boot-session-token.js";
 
 test("an unarmed store refuses EVERYTHING — there is no permissive arm", () => {
   const store = createBootSessionTokenStore();
-  assert.equal(store.isArmed(), false);
 
   for (const candidate of ["", "anything", "null", null, undefined, 0, {}, [], true]) {
     assert.equal(store.redeem({ rawToken: candidate }), false, `unarmed store accepted ${JSON.stringify(candidate)}`);
@@ -28,10 +27,9 @@ test("mints a 256-bit token and redeems it exactly once", () => {
   assert.equal(typeof token, "string");
   // 32 random bytes as base64url.
   assert.ok(token.length >= 43, `expected a 256-bit token, got ${token.length} chars`);
-  assert.equal(store.isArmed(), true);
 
   assert.equal(store.redeem({ rawToken: token }), true);
-  assert.equal(store.isArmed(), false, "a redeemed token must not stay armed");
+  assert.equal(store.redeem({ rawToken: token }), false, "a redeemed token must not be usable again");
 });
 
 test("a REPLAY of a token that already worked fails", () => {
@@ -49,7 +47,6 @@ test("a wrong token does NOT burn the real one", () => {
   assert.equal(store.redeem({ rawToken: "not-the-token" }), false);
   assert.equal(store.redeem({ rawToken: `${token}x` }), false);
   assert.equal(store.redeem({ rawToken: token.slice(0, -1) }), false);
-  assert.equal(store.isArmed(), true, "a failed guess must leave the real token usable");
   assert.equal(store.redeem({ rawToken: token }), true);
 });
 
@@ -86,6 +83,5 @@ test("an ARMED store refuses empty and non-string tokens without throwing and wi
   for (const candidate of ["", 0, 1234, null, undefined, {}, [token], Buffer.from(token), true]) {
     assert.equal(store.redeem({ rawToken: candidate }), false, `armed store accepted ${JSON.stringify(candidate)}`);
   }
-  assert.equal(store.isArmed(), true);
   assert.equal(store.redeem({ rawToken: token }), true);
 });

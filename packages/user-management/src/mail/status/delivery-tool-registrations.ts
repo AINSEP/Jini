@@ -1,4 +1,14 @@
-import type { MailActivityDeps, MailSuppressionDeps, MailActivityPosition, MailActivityFilter, MailSuppressionReason, MailActivityRepo, MailLaunchGateResult, MailSuppressionAdminRepo, MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
+import type {
+  MailActivityDeps,
+  MailSuppressionDeps,
+  MailActivityPosition,
+  MailActivityFilter,
+  MailSuppressionReason,
+  MailActivityRepo,
+  MailLaunchGateResult,
+  MailSuppressionAdminRepo,
+  MailSenderIdentityPort,
+} from "@jini-ai/core/contracts/site/platform-mail";
 import type { PositionalMailer as MailerPort, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
@@ -68,17 +78,28 @@ type MailUseReadinessHostDeps = Omit<MailUseReadinessDeps, "newsletterLaunchGate
 type MailPurposeGateProbe = (required: { capabilityName: string; lane: "interactive" | "notification" }) => Promise<boolean>;
 
 import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, ToolPermissionDeniedError as ForbiddenError, requireToolPermission } from "@jini-ai/core";
+import {
+  buildDomainRegistrations,
+  indexCatalogById,
+  requireInputRecord,
+  ToolInputError,
+  type AgentToolSideEffect,
+  type ToolExecutionContext,
+  type ToolRegistration,
+} from "@jini-ai/core";
+import {
+  adaptLegacyAuthorize,
+  ToolPermissionDeniedError as ForbiddenError,
+  requireToolPermission,
+} from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import type { ToolContributor } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
 import type { HumanConfirmer, ToolHandler, ToolExecutionOptions } from "@jini-ai/core";
 import { mailDeliveryAgentToolCatalog } from "@jini-ai/user-management/mail/status/delivery-agent-tools";
 import { mailDomainDepsFrom, type MailHostActivityDeps } from "@jini-ai/user-management/mail/status/domain-deps";
 import { MAIL_STATUS_PERMISSION } from "@jini-ai/user-management/mail/status/permissions";
-import type { MailCaptureClearPlan, MailCaptureClearResult } from "@jini-ai/core/contracts/mail";
+import type { MailCaptureClearBinding } from "@jini-ai/core/contracts/mail";
 
 /**
  * @file Assistant adapters for the delivery visibility operations (`./use-readiness.ts`,
@@ -116,7 +137,7 @@ function removalCard({ prepared }: { prepared: MailSuppressionRemovalPlan }) {
 }
 
 /** A planned "clear all": the reviewed count and newest capture, the revision naming that exact set, and the clear bound to it. */
-export interface CaptureClearPlan { plan: MailCaptureClearPlan; revision: string; clear: () => Promise<MailCaptureClearResult> }
+export type CaptureClearPlan = MailCaptureClearBinding;
 
 /**
  * Plans "clear all" for this workspace as the caller, without deleting anything. Bound at the host
@@ -233,9 +254,4 @@ export function buildMailDeliveryRegistrations(
     { error: MailActivityUnavailableError, code: "MAIL_DELIVERY_UNAVAILABLE" },
     { error: MailSuppressionsUnavailableError, code: "MAIL_DELIVERY_UNAVAILABLE" },
   ] }) });
-}
-
-/** Registers the delivery visibility tools under their own contributor domain, with the host-bound capture-clear planner. */
-export function contributeMailDeliveryTools(collaborators: MailDeliveryToolCollaborators, _optional: Record<string, never> = {}): ToolContributor<MailDeliveryToolDeps, AssistantSurfaceDeps> {
-  return { domain: "system-mail-delivery", build: (deps, surfaces) => buildMailDeliveryRegistrations({ deps, surfaces, collaborators }), risk: mailDeliveryDerivedRisk };
 }

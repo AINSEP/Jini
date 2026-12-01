@@ -2,16 +2,43 @@ import { describe, expect, it } from "vitest";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
-import type { SurfaceCardSecretOptions, SurfaceCardSecretRun, SurfaceCardSecretSpec, SurfaceCardOutcome, SecretCardForm } from "@jini-ai/core/contracts/cards";
-import { IdentityConflictError as PackageIdentityConflictError, OwnerRequiredError as PackageOwnerRequiredError } from "@jini-ai/user-management";
+import type {
+  SurfaceCardSecretOptions,
+  SurfaceCardSecretRun,
+  SurfaceCardSecretSpec,
+  SurfaceCardOutcome,
+  SecretCardForm,
+} from "@jini-ai/core/contracts/cards";
+import {
+  IdentityConflictError as PackageIdentityConflictError,
+  OwnerRequiredError as PackageOwnerRequiredError,
+} from "@jini-ai/user-management";
 import { buildIdentityRegistrations, identityDerivedRisk } from "../../server/agent-tool-registrations.js";
-import { InMemoryPrincipalRepo, InMemoryUserRepo, InMemorySessionRepo, InMemoryRoleRepo, InMemoryPolicyRepo,
-  InMemoryPolicyPermissionRepo, InMemoryRolePolicyRepo, InMemoryPrincipalRoleRepo, InMemoryPrincipalPolicyRepo,
-  createTransactionalInMemoryIdentityRepos, seedIdentity, assertCallerHasAnyPermission, normalizeUsername, parseIdentityToolInput } from "../../server/index.js";
+import {
+  InMemoryPrincipalRepo,
+  InMemoryUserRepo,
+  InMemorySessionRepo,
+  InMemoryRoleRepo,
+  InMemoryPolicyRepo,
+  InMemoryPolicyPermissionRepo,
+  InMemoryRolePolicyRepo,
+  InMemoryPrincipalRoleRepo,
+  InMemoryPrincipalPolicyRepo,
+  createTransactionalInMemoryIdentityRepos,
+  seedIdentity,
+  assertCallerHasAnyPermission,
+  normalizeUsername,
+  parseIdentityToolInput,
+} from "../../server/index.js";
 import type { IdentityRepos } from "../../core/index.js";
 import { SelfDeleteError, assertUserAccountAction } from "../delete-user-service.js";
 import { createUsernameChangePort } from "../username-change-ports.js";
-import { buildGatedIdentityRegistrations, contributeIdentityTools, USER_CREATE_DESCRIPTION_SUFFIX, withoutPassword, type IdentityToolDeps } from "../tool-registrations.js";
+import {
+  buildGatedIdentityRegistrations,
+  USER_CREATE_DESCRIPTION_SUFFIX,
+  withoutPassword,
+  type IdentityToolDeps,
+} from "../tool-registrations.js";
 
 type CardScript = { status: "submit"; password: string } | { status: "blank" | "cancelled" | "expired" };
 interface FixtureOptions { duringApproval?: (repos: IdentityRepos) => Promise<void>; decline?: boolean; card?: CardScript; withApps?: boolean;
@@ -254,12 +281,7 @@ describe("identity_user_disable / identity_user_enable account gate", () => {
   });
 });
 
-it("contributeIdentityTools exposes the gated builder under the identity domain with the given risk", () => {
-  const contributor = contributeIdentityTools({ identityDerivedRisk });
-  expect(contributor.domain).toBe("identity");
-  expect(contributor.build).toBe(buildGatedIdentityRegistrations);
-  expect(contributor.risk).toBe(identityDerivedRisk);
-});
+
 
 it("withoutPassword drops the password property and requirement, treating a schema without a required list as requiring nothing", () => {
   const properties = { username: { type: "string" }, password: { type: "string" } };

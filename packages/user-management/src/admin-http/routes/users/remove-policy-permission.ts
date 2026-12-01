@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok, routeReply, type RouteReply } from "@jini-ai/core/contracts/server";
 
-import type { IdentityTransactionPort, PolicyPermissionRepoPort } from "../../../core/ports.js";
-import { OwnerRequiredError } from "../../../core/types.js";
+import type { IdentityTransactionPort, PolicyPermissionRepoPort } from "@jini-ai/core/contracts/site/user-management";
+import { OwnerRequiredError } from "../../../core/errors.js";
 import type { removePolicyPermission } from "../../../server/admin-crud-service.js";
 import type { AuthServiceDeps } from "../../../server/auth-service.js";
 import { accessPathParam, type AccessServiceRouteDeps } from "./access-shared.js";

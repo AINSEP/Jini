@@ -2,7 +2,12 @@ import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { InMemoryPolicyPermissionRepo, InMemoryPolicyRepo, InMemoryRolePolicyRepo, InMemoryRoleRepo } from "../../server/index.js";
+import {
+  InMemoryPolicyPermissionRepo,
+  InMemoryPolicyRepo,
+  InMemoryRolePolicyRepo,
+  InMemoryRoleRepo,
+} from "../../server/index.js";
 
 import {
   applyBuiltinRoleGrants,
@@ -236,7 +241,9 @@ test("registries are independent — a grant registered on one is never listed b
   first.register({ role: "admin", permission: "test.first-only", reason: "isolation" });
 
   assert.deepEqual(second.list({}), []);
-  assert.deepEqual(createBuiltinRoleGrantRegistry({}, { grants: first.list({}) }).list({}), first.list({}));
+  const copy = createBuiltinRoleGrantRegistry({});
+  for (const grant of first.list({})) copy.register(grant);
+  assert.deepEqual(copy.list({}), first.list({}));
 });
 
 test("an empty registry created with default arguments reconciles without altering existing permissions", async () => {
@@ -253,9 +260,8 @@ test("a dangling policy binding is skipped while a valid built-in binding still 
   const role = await seedRoleWithPolicy(fixture, { role: "dangling" });
   await fixture.rolePolicies.save({ id: "dangling-binding", workspaceId: WORKSPACE,
     roleId: role.roleId, policyId: "deleted-policy" });
-  const registry = createBuiltinRoleGrantRegistry({}, { grants: [
-    { role: "dangling", permission: "test.dangling", reason: "skip a removed policy" },
-  ] });
+  const registry = createBuiltinRoleGrantRegistry({});
+  registry.register({ role: "dangling", permission: "test.dangling", reason: "skip a removed policy" });
   assert.deepEqual(await apply(fixture, "grant", registry), { grantedCount: 1 });
   assert.deepEqual(await permissionsOf(fixture, role.policyId), ["test.dangling"]);
   assert.deepEqual(await permissionsOf(fixture, "deleted-policy"), []);
@@ -264,9 +270,8 @@ test("a dangling policy binding is skipped while a valid built-in binding still 
 test("a built-in role with no policy bindings receives no permission rows", async () => {
   const fixture = newFixture();
   await fixture.roles.save({ version: 1, id: "unbound", workspaceId: WORKSPACE, name: "unbound", isBuiltin: true });
-  const registry = createBuiltinRoleGrantRegistry({}, { grants: [
-    { role: "unbound", permission: "test.unbound", reason: "no implicit policy creation" },
-  ] });
+  const registry = createBuiltinRoleGrantRegistry({});
+  registry.register({ role: "unbound", permission: "test.unbound", reason: "no implicit policy creation" });
   assert.deepEqual(await apply(fixture, "grant", registry), { grantedCount: 0 });
   assert.deepEqual(await fixture.rolePolicies.listByRoleId({ workspaceId: WORKSPACE, roleId: "unbound" }), []);
 });

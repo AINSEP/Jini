@@ -4,7 +4,7 @@ import { parseExpectedVersion, RecordVersionConflictError, versionConflictBody }
 
 import {
   IdentityConflictError, PermissionUnknownError,
-} from "../../../core/types.js";
+} from "../../../core/errors.js";
 import type { AuthServiceDeps } from "../../../server/auth-service.js";
 import { USER_FORBIDDEN, USER_NOT_FOUND, USER_VALIDATION, type UserErrorRung } from "./shared.js";
 

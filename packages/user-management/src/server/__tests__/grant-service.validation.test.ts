@@ -6,13 +6,13 @@ import { NodeSessionTokens } from "../session-tokens.js";
 import { createPolicy, createRole, createUser } from "../grant-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
 import { MAX_PASSWORD_LENGTH } from "../password-policy.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import {
   InMemoryPolicyPermissionRepo, InMemoryPolicyRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo,
   InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo, InMemoryRoleRepo, InMemorySessionRepo, InMemoryUserRepo,
 } from "../repo.memory.js";
 import { seedIdentity } from "../seed.js";
-import { IdentityValidationError } from "../../core/types.js";
+import { IdentityValidationError } from "../../core/errors.js";
 import type { AuthServiceDeps } from "../auth-service.js";
 
 // Input validation of the grant-writing service. The typed signatures require these fields, but

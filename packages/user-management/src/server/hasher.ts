@@ -1,7 +1,7 @@
 import { loadOptionalPeer } from '@jini-ai/core/optional-peer';
 import { createRequire } from "node:module";
 
-import type { PasswordHasherPort } from "../core/ports.js";
+import type { PasswordHasherPort } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file argon2id password hashing.

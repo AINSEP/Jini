@@ -1,7 +1,11 @@
 import { ToolInputError } from "@jini-ai/core";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminMailSuppressionRemovalPreviewDto } from "@jini-ai/core/contracts/site/cms-mail";
-import type { MailCaptureClearAnswer, MailCaptureClearPlan, MailCaptureClearRequest, MailCaptureClearResult } from "@jini-ai/core/contracts/mail";
+import type {
+  MailCaptureClearAnswer,
+  MailCaptureClearRequest,
+  MailCaptureClearBinding,
+} from "@jini-ai/core/contracts/mail";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import { mailActorId, type MailRoutePrincipal } from "./mail-shared.js";
@@ -71,7 +75,7 @@ export interface MailSuppressionRemoveRouteDeps extends MailActivityFailureDeps 
   planSuppressionRemoval: (required: { principalId: string; input: Record<string, unknown> }) => Promise<MailSuppressionRemovalPlan>;
 }
 /** A reviewed clear of captured test emails: the plan answered in the preview, the revision naming the reviewed set, and the confirmed clear bound to exactly that set. */
-export interface MailCaptureClearBinding { plan: MailCaptureClearPlan; revision: string; clear: () => Promise<MailCaptureClearResult> }
+export type { MailCaptureClearBinding } from "@jini-ai/core/contracts/mail";
 /** `mail-capture/clear`: the host checks the owner permission, plans the clear for its workspace and binds the confirmed clear. */
 export interface MailCaptureClearRouteDeps extends MailActivityFailureDeps {
   planCaptureClear: (required: { principalId: string }) => Promise<MailCaptureClearBinding>;

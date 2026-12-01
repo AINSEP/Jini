@@ -1,4 +1,4 @@
-import { IdentityValidationError, MfaProofRefusedError, OwnerRequiredError } from '../../core/types.js';
+import { IdentityValidationError, MfaProofRefusedError, OwnerRequiredError } from '../../core/errors.js';
 import { createSessionForPrincipal, verifyCredentials } from '../auth-service.js';
 import { defaultUserManagementMessages } from '../messages.js';
 import { inIdentityTransaction } from '../identity-transaction.js';

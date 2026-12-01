@@ -9,7 +9,7 @@ const SEED_OWNER_PASSWORD = "seed-owner-pw";
 
 import { assignRole, attachPolicy, createPolicy, createRole, createUser } from "../grant-service.js";
 import { Argon2PasswordHasher, loadArgon2Binding } from "../hasher.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import {
   InMemoryPolicyPermissionRepo,
   InMemoryPolicyRepo,
@@ -28,8 +28,8 @@ import {
   IdentityForbiddenError,
   IdentityNotFoundError,
   IdentityValidationError,
-  type PrincipalRecord,
-} from "../../core/types.js";
+} from "../../core/errors.js";
+import { type PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { AuthServiceDeps } from "../auth-service.js";
 
 /**

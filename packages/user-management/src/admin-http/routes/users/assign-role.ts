@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import type { PrincipalRoleRecord } from "../../../core/types.js";
+import type { PrincipalRoleRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { assignRole } from "../../../server/grant-service.js";
 import { USER_GRANT_ERRORS, principalIdParam, rejectUserError, userActorId, type IdentityServicesFn, type UserRoutePrincipal } from "./shared.js";
 

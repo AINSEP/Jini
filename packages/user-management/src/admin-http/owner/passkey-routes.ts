@@ -1,8 +1,14 @@
 import type { ownerPasskeySite } from './passkey-route-deps.js';
 import type { answerOwnerPasskeyFailure, resolveOwnerPasskeyRouteDeps } from './passkey-route-deps.js';
 import { createOwnerPasskeyAdmission } from './passkey-admission.js';
-import { OwnerRequiredError } from '../../core/types.js';
-import type { beginOwnerPasskeyEnrollment, confirmOwnerPasskeyEnrollment, beginOwnerPasskeyLogin, completeOwnerPasskeyLogin, removeOwnerPasskey } from '../../server/mfa/passkey-service.js';
+import { OwnerRequiredError } from '../../core/errors.js';
+import type {
+  beginOwnerPasskeyEnrollment,
+  confirmOwnerPasskeyEnrollment,
+  beginOwnerPasskeyLogin,
+  completeOwnerPasskeyLogin,
+  removeOwnerPasskey,
+} from '../../server/mfa/passkey-service.js';
 import type { OwnerPasskeyDeps } from '../../server/mfa/passkey-ports.js';
 
 type Action = 'enroll' | 'confirm' | 'begin-login' | 'login' | 'remove';

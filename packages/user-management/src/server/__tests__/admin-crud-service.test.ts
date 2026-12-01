@@ -30,7 +30,7 @@ import {
   writePolicyPermission,
   removePolicyPermission,
 } from "../admin-crud-service.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import {
   InMemoryPolicyPermissionRepo,
   InMemoryPolicyRepo,
@@ -52,8 +52,8 @@ import {
   IdentityValidationError,
   OwnerRequiredError,
   PermissionUnknownError,
-  type PrincipalRecord,
-} from "../../core/types.js";
+} from "../../core/errors.js";
+import { type PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file Admin CRUD amendment —..32,..17.

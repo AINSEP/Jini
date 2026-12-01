@@ -1,5 +1,5 @@
 import type { AdminPolicy, AdminRole } from '@jini-ai/core/contracts/site/user-management-react';
-import type { PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "../../core/types.js";
+import type { PolicyRecord, PrincipalRecord, RoleRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file Admin-facing user/role/policy response DTOs (same split as the admin members DTO helper).
