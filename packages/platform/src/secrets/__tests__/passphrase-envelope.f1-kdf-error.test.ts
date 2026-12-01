@@ -16,3 +16,12 @@ it("a scrypt failure rejects opening with the KDF error itself", async () => {
   });
   await expect(openWithPassphrase({ envelope, passphrase: "x" })).rejects.toThrow(new RangeError("scrypt: memory limit exceeded"));
 });
+
+it("the historical fixture writer propagates a KDF failure instead of producing an unusable envelope", async () => {
+  const { createPassphraseFixture } = await import("./fixtures/passphrase-envelope.js");
+  const output = createPassphraseFixture({ payload: "secret fixture", passphrase: "fixture passphrase" }, {
+    randomBytesFn: ({ byteLength }) => Buffer.alloc(byteLength, 0xab),
+  });
+  await expect(output).rejects.toThrow(RangeError);
+  await expect(output).rejects.toThrow(new RangeError("scrypt: memory limit exceeded"));
+});

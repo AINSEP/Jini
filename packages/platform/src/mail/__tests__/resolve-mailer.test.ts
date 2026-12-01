@@ -6,7 +6,7 @@ import { ToolInputError } from "@jini-ai/core";
 import type { DomainRequirement, ProviderResult } from "@jini-ai/core/provider-registry";
 import { createMailProviderRegistry } from "../provider.js";
 import { createResolvedMailer } from "../resolve-mailer.js";
-import { ACCEPTED, BATCH, deferred, domainProvider, fixture, LABEL, SEND, WS } from "./resolver-fixtures.js";
+import { ACCEPTED, BATCH, deferred, domainProvider, fixture, LABEL, MESSAGE, SEND, WS } from "./resolver-fixtures.js";
 
 test("first boot with saved keys stays unconfigured, persists null lanes and never constructs a delivery provider", async () => {
   const host = fixture({ setting: null });
@@ -38,6 +38,34 @@ test("unconfigured local mode logs through the real console provider and succeed
   assert.equal(resolved.mailer.capabilities({}).driver, "console");
   assert.deepEqual(host.logs, ['[mail:console] to=a@example.com subject="hi"\nhi']);
   assert.deepEqual(host.warnings, []);
+});
+
+test.each([
+  { name: "text over HTML", content: { text: "Plain sign-in link", html: "<a>HTML link</a>" }, suffix: "\nPlain sign-in link" },
+  { name: "HTML when text is absent", content: { html: "<a>HTML sign-in link</a>" }, suffix: "\n<a>HTML sign-in link</a>" },
+  { name: "no body when both formats are absent", content: {}, suffix: "" },
+])("local fallback previews $name and issues a console receipt", async ({ content, suffix }) => {
+  const host = fixture({ setting: null, mode: "local" });
+  const { text: _text, ...message } = MESSAGE;
+  const resolved = host.create();
+  await resolved.ready;
+  assert.deepEqual(await resolved.mailer.send({ ...SEND, message: { ...message, ...content } }), {
+    ok: true, providerMessageId: "console-1", acceptedAt: "2026-10-22T10:00:00.000Z",
+  });
+  assert.deepEqual(host.logs, [`[mail:console] to=a@example.com subject="hi"${suffix}`]);
+  assert.deepEqual(host.sends, []);
+});
+
+test("default domain provider exposes verified status and an empty DNS requirement set for the sender", async () => {
+  const host = fixture();
+  domainProvider({ provider: host.provider });
+  const resolved = host.create({ readSenderEmail: async () => "news@Example.COM" });
+  await resolved.ready;
+  assert.deepEqual(await resolved.senderDomainVerification(), { state: "verified", domain: "example.com", providerId: "api" });
+  assert.deepEqual(await resolved.domainRequirements({ workspaceId: WS }), {
+    purpose: "mail", domain: "example.com", providerId: "api", records: [],
+  });
+  assert.deepEqual(host.sends, []);
 });
 
 test("a provider installed after first boot is never selected by its saved key", async () => {

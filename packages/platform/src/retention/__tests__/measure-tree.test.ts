@@ -384,3 +384,115 @@ test('the Node adapter closes a newly opened descriptor when metadata inspection
     if (handle.fd !== -1) await handle.close();
   }
 });
+
+test('a folder that disappears before opening contributes known zero without losing its sibling file', async () => {
+  const root = path.resolve('/site');
+  const vanished = path.join(root, 'vanished');
+  const opened: string[] = [];
+  const result = await measureStorageTree({ root, targets: [{ id: 'gone', path: vanished }] }, {
+    fs: {
+      lstat: async target => { assert.equal(target, root); return fakeDir(1); },
+      openDirectory: async target => {
+        opened.push(target);
+        if (target === vanished) throw Object.assign(new Error('folder vanished'), { code: 'ENOENT' });
+        assert.equal(target, root);
+        return fakeDirectory({ identity: fakeDir(1), children: { vanished: fakeDir(2), 'keep.bin': fakeFile(17, 3) } });
+      },
+    },
+  });
+  assert.deepEqual(opened, [root, vanished]);
+  assert.deepEqual(result.targets.gone, { bytes: 0, knownBytes: 0, files: 0, unknownPaths: [], skippedSymlinks: [] });
+  assert.deepEqual(result.total, { bytes: 17, knownBytes: 17, files: 1, unknownPaths: [], skippedSymlinks: [] });
+  assert.equal(result.other.bytes, 17);
+});
+
+test('directory close failures preserve measured bytes and do not stop traversal of nested folders', async () => {
+  const root = path.resolve('/site');
+  const nested = path.join(root, 'nested');
+  const closed: string[] = [];
+  const result = await measureStorageTree({ root, targets: [{ id: 'nested', path: nested }] }, {
+    fs: {
+      lstat: async target => { assert.equal(target, root); return fakeDir(1); },
+      openDirectory: async target => {
+        assert.equal([root, nested].includes(target), true);
+        const directory = target === root
+          ? fakeDirectory({ identity: fakeDir(1), children: { 'root.bin': fakeFile(7, 3), nested: fakeDir(2) } })
+          : fakeDirectory({ identity: fakeDir(2), children: { 'child.bin': fakeFile(5, 4) } });
+        return { ...directory, close: async () => {
+          closed.push(target);
+          throw Object.assign(new Error('descriptor close failed'), { code: 'EIO' });
+        } };
+      },
+    },
+  });
+  assert.deepEqual(closed, [root, nested]);
+  assert.deepEqual(result.total, { bytes: 12, knownBytes: 12, files: 2, unknownPaths: [], skippedSymlinks: [] });
+  assert.equal(result.targets.nested!.bytes, 5);
+  assert.equal(result.other.bytes, 7);
+});
+
+test('an opened folder on another device is unknown even if its inode number matches', async () => {
+  const root = path.resolve('/site');
+  let closed = 0;
+  let listings = 0;
+  const result = await measureStorageTree({ root, targets: [{ id: 'site', path: root }] }, {
+    fs: {
+      lstat: async target => { assert.equal(target, root); return fakeDir(1); },
+      openDirectory: async target => {
+        assert.equal(target, root);
+        return {
+          identity: { dev: 2, ino: 1 },
+          list: async () => { listings++; return ['foreign.bin']; },
+          lstatChild: async name => { assert.equal(name, 'foreign.bin'); return fakeFile(9000, 2); },
+          stillOpenedDirectory: async () => true,
+          close: async () => { closed++; },
+        };
+      },
+    },
+  });
+  assert.deepEqual(result.total, { bytes: null, knownBytes: 0, files: 0, unknownPaths: [root], skippedSymlinks: [] });
+  assert.deepEqual(result.targets.site, result.total);
+  assert.equal(listings, 0);
+  assert.equal(closed, 1);
+});
+
+test('the Node adapter enumerates by pathname when procfs is unavailable', async () => {
+  const root = await tempTree();
+  await write(root, 'payload.bin', 19);
+  const stat = vi.spyOn(fs, 'stat').mockRejectedValueOnce(Object.assign(new Error('no procfs'), { code: 'ENOENT' }));
+  let directory: StorageTreeDirectory | undefined;
+  try {
+    directory = await nodeStorageTreeFs.openDirectory(root);
+    assert.equal(stat.mock.calls.length, 1);
+    assert.match(String(stat.mock.calls[0]![0]), /^\/proc\/self\/fd\/\d+$/);
+    assert.deepEqual(await directory.list(), ['payload.bin']);
+    const child = await directory.lstatChild('payload.bin');
+    assert.equal(child.isFile(), true);
+    assert.equal(child.size, 19);
+    assert.equal(await directory.stillOpenedDirectory(), true);
+  } finally {
+    stat.mockRestore();
+    await directory?.close();
+  }
+});
+
+test('the Node adapter reports a missing pathname after its folder has been opened', async () => {
+  const root = await tempTree();
+  const target = path.join(root, 'original');
+  await fs.mkdir(target);
+  const directory = await nodeStorageTreeFs.openDirectory(target);
+  try {
+    assert.equal(await directory.stillOpenedDirectory(), true);
+    await fs.rename(target, path.join(root, 'moved'));
+    assert.equal(await directory.stillOpenedDirectory(), false);
+  } finally {
+    await directory.close();
+  }
+});
+
+test('the Node adapter refuses to treat a regular file as a directory', async () => {
+  const root = await tempTree();
+  const file = await write(root, 'payload.bin', 23);
+  await assert.rejects(nodeStorageTreeFs.openDirectory(file), { name: 'Error', code: 'ENOTDIR' });
+  assert.equal((await fs.stat(file)).size, 23);
+});

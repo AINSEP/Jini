@@ -17,6 +17,22 @@ test("a key replaced in the store is used by the very next send, with no invalid
   assert.deepEqual(host.sends, ["key-one", "key-one", "key-two"]);
 });
 
+test("revisionless credential facts reuse a mailer but revision zero rotates it immediately", async () => {
+  const host = fixture();
+  const row = host.rows.get(LABEL)!;
+  const fact: MailCredentialFact = { id: row.fact.id, label: row.fact.label, updatedAt: row.fact.updatedAt };
+  host.rows.set(LABEL, { fact, credential: row.credential });
+  const resolved = host.create();
+  await resolved.ready;
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(host.keys, ["key-one"]);
+  host.rows.set(LABEL, { fact: { ...fact, vaultRevision: 0 }, credential: { token: "revision-zero" } });
+  assert.deepEqual(await resolved.mailer.send(SEND), ACCEPTED);
+  assert.deepEqual(host.keys, ["key-one", "revision-zero"]);
+  assert.deepEqual(host.sends, ["key-one", "key-one", "revision-zero"]);
+});
+
 test("a deleted key makes the next send refuse instead of using the stale provider", async () => {
   const host = fixture();
   const { mailer } = host.create();

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
+import { VaultError } from "@jini-ai/core/contracts/vault";
 import { InMemoryKeyring } from "../keyring.memory.js";
 import { AesGcmSecretSealer } from "../secret-sealer.aesgcm.js";
 import { SecretsVaultService, InMemoryVaultRepo, createVaultMetaParsers, buildVaultAad } from "../credential-sets/index.js";
@@ -47,4 +48,23 @@ test("archive rejects an over-limit restore without preparing even the first ent
   const entries = Array.from({ length: 2001 }, (_, index) => ({ ...entry, id: `key-${index}` }));
   await assert.rejects(prepareVaultArchiveRestore({ vault: target.vault, workspaceId: "recipient", entries }), { code: "invalid-record" });
   assert.deepEqual(await target.repo.list(target.scope), []);
+});
+
+test.each(["personal-execution", "mcp-env", "mcp-auth"] as const)("archive refuses %s before preparing recipient secrets", async kind => {
+  const target = fixture("recipient");
+  const prepare = vi.spyOn(target.vault, "prepare");
+  try {
+    await assert.rejects(prepareVaultArchiveRestore({
+      vault: target.vault, workspaceId: "recipient", entries: [{ ...archiveEntry, kind }],
+    }), error => {
+      assert(error instanceof VaultError);
+      assert.equal(error.code, "context");
+      assert.equal(error.message, new VaultError({ code: "context" }).message);
+      return true;
+    });
+    assert.deepEqual(prepare.mock.calls, []);
+    assert.deepEqual(await target.repo.list(target.scope), []);
+  } finally {
+    prepare.mockRestore();
+  }
 });
