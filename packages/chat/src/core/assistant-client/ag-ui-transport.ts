@@ -124,16 +124,9 @@ interface DurableTurn {
  * (live rendering).
  */
 function handleAgUiEvent({ event, ctx }: { event: AgUiEvent; ctx: AgUiEventContext }, _optional: Record<string, never> = {}): void {
-  if (event.type === EventType.RUN_ERROR) {
-    if (event.code === "abort") {
-      ctx.finish();
-      return;
-    }
-    ctx.handlers.onError(new Error(event.message || "AG-UI run failed"));
-    ctx.finish();
-    return;
-  }
-  if (event.type === EventType.RUN_FINISHED) {
+  if (event.type === EventType.RUN_ERROR || event.type === EventType.RUN_FINISHED) {
+    const error = streamFrameError(event);
+    if (error) ctx.handlers.onError(error);
     ctx.finish();
     return;
   }
@@ -375,27 +368,27 @@ async function startRun(
   if (input.signal.aborted) throw new DOMException("Run cancelled", "AbortError");
   const durable = ports.durableLocalCli && start ? durableTurn({ binding: ports.durableLocalCli, start, acceptedRuns, input }) : undefined;
   const wire = requestBody({ input, runId, threadId, resume, durable });
-  return subscribeSegment({ ports, turns, acceptedRuns, runId, agent, input, handlers, durable, wire }, { prepare });
+  return subscribeSegment({ ports, turns, runId, agent, input, handlers, durable, wire }, { prepare });
 }
 
 /** Let the host wrap this segment's handlers, register the turn, then subscribe. */
 function subscribeSegment(
-  { ports, turns, acceptedRuns, runId, agent, input, handlers, durable, wire }: {
-    ports: AgUiClientPorts; turns: Map<string, AgUiRunTurn>; acceptedRuns: Map<string, AcceptedEntry>; runId: string; agent: AgUiClient;
+  { ports, turns, runId, agent, input, handlers, durable, wire }: {
+    ports: AgUiClientPorts; turns: Map<string, AgUiRunTurn>; runId: string; agent: AgUiClient;
     input: StartRunInput; handlers: RunHandlers; durable: DurableTurn | undefined; wire: RunAgentInput;
   },
   { prepare }: { prepare?: SegmentHook | undefined },
 ): Promise<{ runId: string }> {
   const segment = prepare?.({ wire, input, handlers });
-  const turn = attachTurn({ turns, runId, agent, signal: input.signal, handlers: segment?.handlers ?? handlers, durable, acceptedRuns });
+  const turn = attachTurn({ turns, runId, agent, signal: input.signal, handlers: segment?.handlers ?? handlers, durable });
   const state = createAgUiToAgentTranslationState({ customEventNames: ports.customEventNames }, {});
   return subscribeRun({ turn, runAgentInput: wire, state, ports, onRejected: segment?.reject, onStarted: segment?.started });
 }
 
 function attachTurn(
-  { turns, runId, agent, signal, handlers, durable, acceptedRuns }: {
+  { turns, runId, agent, signal, handlers, durable }: {
     turns: Map<string, AgUiRunTurn>; runId: string; agent: AgUiClient; signal: AbortSignal; handlers: RunHandlers;
-    durable: DurableTurn | undefined; acceptedRuns: Map<string, AcceptedEntry>;
+    durable: DurableTurn | undefined;
   },
 ): AgUiRunTurn {
   const abort = (): void => {
@@ -403,8 +396,8 @@ function attachTurn(
     if (!durable?.accepted) return;
     const entry = durable.accepted;
     durable.cancelSignal?.removeEventListener("abort", durable.requestStop);
-    if (entry.cancel) void entry.cancel.finally(() => acceptedRuns.delete(entry.accepted.runId)).catch(() => undefined);
-    else acceptedRuns.delete(entry.accepted.runId);
+    if (entry.cancel) void entry.cancel.finally(() => durable.acceptedRuns.delete(entry.accepted.runId)).catch(() => undefined);
+    else durable.acceptedRuns.delete(entry.accepted.runId);
   };
   signal.addEventListener("abort", abort, { once: true });
   const turn: AgUiRunTurn = { runId, agent, signal, abort, handlers,
