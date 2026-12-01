@@ -149,7 +149,7 @@ Three concerns, easy to confuse, so state them plainly:
 | Surface | Holds | Rule of thumb |
 |---|---|---|
 | `@jini-ai/ui/core` | framework-free half of this package's features | importable with zero React/DOM; never mounts UI by itself |
-| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`asset-grid`, `command-palette`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
+| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`command-palette`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
 | `@jini-ai/admin` | the admin application surface: panel registry, routing, transport, admin panels | only meaningful inside an admin |
 
 Known wrinkle, recorded rather than silently tolerated: this package holds both genuine primitives
@@ -220,14 +220,6 @@ the archived provenance ledger for full per-section provenance:
   the **new** `react/{hooks,components}/` layout described above, and the
   first to take a real third-party UI-library dependency (not just
   browser/DOM primitives).
-- `src/features/asset-grid/` — a generic `AssetGrid<TAsset>` ported from
-  `LibrarySection.tsx` (2026-07-17), per
-  `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Consolidation map:
-  rubber-band multi-select, day-bucketed timeline grouping, kind/source
-  facets, debounced search, SSE live-merge, grid/timeline view toggle,
-  bulk-delete-with-confirm, keyboard shortcuts, kind-aware thumbnail
-  dispatch. The first feature built under the **new**
-  `react/{hooks,components}/` layout described above.
 - `src/features/viewer-shell/` — the file-viewer's media-viewer shell family
   (2026-07-17), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s
   consolidation map: a generic viewer-toolbar/body chrome, a resolved

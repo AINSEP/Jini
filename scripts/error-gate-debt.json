@@ -2360,11 +2360,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/asset-grid/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/ui/src/features/browser-chrome/dependencies.ts",
     "rule": "catch-reads-error",
     "value": 2

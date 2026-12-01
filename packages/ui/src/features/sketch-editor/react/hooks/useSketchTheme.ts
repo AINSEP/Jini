@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { readExcalidrawTheme } from '../../dom.js';
 
-/** Tracks `data-theme` on `<html>` (this package's own theme convention, see
- *  `utils/appearance.ts`) plus the OS `prefers-color-scheme`, so the
+/** Tracks the host's `data-theme` on `<html>` plus the OS `prefers-color-scheme`, so the
  *  embedded Excalidraw instance re-themes itself without a page reload. */
 export function useSketchTheme(): 'light' | 'dark' {
   const [theme, setTheme] = useState<'light' | 'dark'>(readExcalidrawTheme);

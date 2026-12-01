@@ -969,10 +969,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `DismissSubscriptionPort` | port | interface | `packages/ui/src/browser/useDismissOnOutsideOrEscape.ts:41` |
 | `MatchMediaPort` | port | type | `packages/ui/src/core/theme/types.ts:28` |
 | `HtmlPreviewPort` | port | type | `packages/ui/src/features/admin-widgets/components/useDebouncedHtmlPreview.hooks.ts:3` |
-| `createFakeAssetGridDataPort` | port | function | `packages/ui/src/features/asset-grid/dependencies.ts:33` |
-| `createBrowserSseLiveUpdatesPort` | port | function | `packages/ui/src/features/asset-grid/dependencies.ts:59` |
-| `AssetGridDataPort` | port | interface | `packages/ui/src/features/asset-grid/ports.ts:15` |
-| `AssetGridLiveUpdatesPort` | port | interface | `packages/ui/src/features/asset-grid/ports.ts:36` |
 | `createBrowserAssetTreeClipboardPort` | port | function | `packages/ui/src/features/asset-tree-browser/dependencies.ts:26` |
 | `createBrowserAssetTreeDomBridgePort` | port | function | `packages/ui/src/features/asset-tree-browser/dependencies.ts:31` |
 | `AssetTreeClipboardPort` | port | interface | `packages/ui/src/features/asset-tree-browser/ports.ts:16` |

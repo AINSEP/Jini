@@ -41,14 +41,14 @@ it('aborts the old request and ignores both its late success and its late failur
   expect(pending[2]!.signal.aborted).toBe(true);
 });
 
-it('shows one short error, recovers, and reloads for a revision change', async () => {
+it('shows one short error, recovers, and reloads for a source change', async () => {
   let fail = true;
   const render: HtmlPreviewPort = () => { if (fail) throw new Error('private server detail'); return Promise.resolve('<p>recovered</p>'); };
-  const hook = renderHook(({ revision }) => useDebouncedHtmlPreview({ source: 'same', render }, { revision }), { initialProps: { revision: 'before' } });
+  const hook = renderHook(({ source }) => useDebouncedHtmlPreview({ source, render }), { initialProps: { source: 'before' } });
   await act(() => vi.advanceTimersByTimeAsync(400));
   expect(hook.result.current).toEqual({ document: '', loading: false, error: 'Preview unavailable.' });
   fail = false;
-  hook.rerender({ revision: 'after' });
+  hook.rerender({ source: 'after' });
   expect(hook.result.current.error).toBe(null);
   await act(() => vi.advanceTimersByTimeAsync(400));
   expect(hook.result.current).toEqual({ document: '<p>recovered</p>', loading: false, error: null });

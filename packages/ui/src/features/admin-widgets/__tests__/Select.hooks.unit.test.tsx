@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { focusableInDomOrder, resolveTabTarget, repositionSelectPopover } from "../../../react/components/select-popover.js";
 
 import {
   applyHighlightKey,
@@ -7,11 +8,8 @@ import {
   buildOptionId,
   computePosition,
   edgeHighlightIndex,
-  focusableInDomOrder,
   highlightedOptionOrNull,
-  repositionOrClose,
   scrollPaneTop,
-  resolveTabTarget,
   usePanelPosition,
   useSelectDropdown,
   type SelectOption,
@@ -130,7 +128,7 @@ describe("scrollPaneTop", () => {
   });
 });
 
-describe("repositionOrClose", () => {
+describe("repositionSelectPopover with widget geometry", () => {
   // Direct coverage of the scroll/resize decision extracted out of `usePanelPosition`'s effect
   // under the tightened ≤9/≤9 pass. `Select.unit.test.tsx`'s "repositions on scroll..." test already
   // pins the elementFromPoint-unavailable branch end-to-end; these exercise every branch directly.
@@ -139,7 +137,7 @@ describe("repositionOrClose", () => {
       const trigger = fakeTrigger({ top: -50, bottom: -10, left: 0, width: 50 }); // bottom <= 0
       const onOutOfView = vi.fn();
       const setPosition = vi.fn();
-      repositionOrClose({ trigger: trigger, onOutOfView: onOutOfView, setPosition: setPosition });
+      repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView });
       expect(onOutOfView).toHaveBeenCalledTimes(1);
       expect(setPosition).not.toHaveBeenCalled();
     });
@@ -155,7 +153,7 @@ describe("repositionOrClose", () => {
       try {
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        repositionOrClose({ trigger: trigger, onOutOfView: onOutOfView, setPosition: setPosition });
+        repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView });
         expect(onOutOfView).toHaveBeenCalledTimes(1);
         expect(setPosition).not.toHaveBeenCalled();
       } finally {
@@ -172,7 +170,7 @@ describe("repositionOrClose", () => {
       try {
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        repositionOrClose({ trigger: trigger, onOutOfView: onOutOfView, setPosition: setPosition });
+        repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView });
         expect(onOutOfView).not.toHaveBeenCalled();
         expect(setPosition).toHaveBeenCalledWith(computePosition({ trigger: trigger }));
       } finally {
@@ -190,7 +188,7 @@ describe("repositionOrClose", () => {
       try {
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        repositionOrClose({ trigger: trigger, onOutOfView: onOutOfView, setPosition: setPosition });
+        repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView });
         expect(onOutOfView).not.toHaveBeenCalled();
         expect(setPosition).toHaveBeenCalledWith(computePosition({ trigger: trigger }));
       } finally {

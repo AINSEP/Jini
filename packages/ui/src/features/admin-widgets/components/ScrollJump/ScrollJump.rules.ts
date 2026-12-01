@@ -1,8 +1,8 @@
 /** A page must be at least this many viewports tall before the jump buttons are worth their space. */
-export const SCROLL_JUMP_MIN_VIEWPORTS = 2;
+const SCROLL_JUMP_MIN_VIEWPORTS = 2;
 
 /** Within this many px of an edge counts as AT that edge (fractional scroll positions never hit 0 exactly). */
-export const SCROLL_JUMP_EDGE_SLACK_PX = 8;
+const SCROLL_JUMP_EDGE_SLACK_PX = 8;
 
 export interface ScrollMetrics {
   scrollTop: number;
@@ -22,12 +22,12 @@ export interface ScrollJumpVisibility {
  */
 export function scrollJumpVisibility(
   { scrollTop, scrollHeight, clientHeight }: ScrollMetrics,
-  { minViewports = SCROLL_JUMP_MIN_VIEWPORTS, edgeSlackPx = SCROLL_JUMP_EDGE_SLACK_PX }: { minViewports?: number; edgeSlackPx?: number } = {},
+  _optional: Record<string, never> = {},
 ): ScrollJumpVisibility {
-  if (clientHeight <= 0 || scrollHeight < clientHeight * minViewports) return { showTop: false, showBottom: false };
+  if (clientHeight <= 0 || scrollHeight < clientHeight * SCROLL_JUMP_MIN_VIEWPORTS) return { showTop: false, showBottom: false };
   return {
-    showTop: scrollTop > edgeSlackPx,
-    showBottom: scrollHeight - scrollTop - clientHeight > edgeSlackPx,
+    showTop: scrollTop > SCROLL_JUMP_EDGE_SLACK_PX,
+    showBottom: scrollHeight - scrollTop - clientHeight > SCROLL_JUMP_EDGE_SLACK_PX,
   };
 }
 

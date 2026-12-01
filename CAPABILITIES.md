@@ -53,7 +53,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
-| Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
+| Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetTreeBrowser; retained families below |
 | Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
 
 ## engine · `@jini-ai/core`
@@ -329,7 +329,7 @@ react-library · [README](packages/ui/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/ui` | Reusable React features: boards/assets/versions/browser chrome, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
+| `@jini-ai/ui` | Reusable React features: boards/assets/versions/browser chrome, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
 | `@jini-ai/ui/core` | Framework-free feature rules/ports for settings, agents, connectors, media and memory. | `ExecutionPort`, `DetectedAgent`, `resolveInitialActiveTabId` | universal | Tovu: admin |
 | `@jini-ai/ui/sketch-editor` | Excalidraw sketch integration with save/export/theme/DOM orchestration. | `SketchEditor`, `SketchScene` | browser | none yet |
 | `@jini-ai/ui/html-editor` | Interactive HTML canvas/editor integration and injected editor tools. | `InteractiveHtmlEditor`, `useInteractiveHtmlEditor` | browser | Tovu: admin; Jini: admin |
@@ -357,7 +357,6 @@ Retained families exported from `@jini-ai/ui` (root); these are features, not ad
 | Family / source | What it does | Key exports | Runtime | Used by |
 |---|---|---|---|---|
 | [resource-dashboard](packages/ui/src/features/resource-dashboard/index.ts) | Kanban/grid/row resource lists and run history | `ResourceBoard`, `ResourceRowList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [asset-grid](packages/ui/src/features/asset-grid/index.ts) | Search/facets, timeline, multi-select and bulk actions | `AssetGrid`, `useAssetGridSelection` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [asset-tree-browser](packages/ui/src/features/asset-tree-browser/index.ts) | Folder navigation, rename, upload and preview | `AssetTreeBrowser`, `useAssetTreeNavigation` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [version-manager](packages/ui/src/features/version-manager/index.ts) | Version selection, preview and guarded restore | `VersionManagerModal`, `VersionRestoreControl` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [browser-chrome](packages/ui/src/features/browser-chrome/index.ts) | Embeddable browser navigation/history and viewport controls | `BrowserViewportControls`, `useBrowserNavigationStack` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |

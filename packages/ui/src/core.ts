@@ -58,11 +58,9 @@ export {
 } from './features/about/rules.js';
 
 // --- appearance ---
-export type { SettingsThemeChoice } from './features/appearance/types.js';
-export { THEME_OPTIONS, DEFAULT_ACCENT_COLOR, ACCENT_SWATCHES, ACCENT_SWATCH_PRESETS } from './features/appearance/constants.js';
-export type { ThemeOption } from './features/appearance/constants.js';
-export { normalizeAccentColor, resolveAccentColor, accentVars } from './features/appearance/rules.js';
-export type { AccentCssVars } from './features/appearance/rules.js';
+export type { ColorSchemePreference as SettingsThemeChoice } from './core/theme/types.js';
+export { DEFAULT_ACCENT_COLOR, ACCENT_SWATCHES, ACCENT_SWATCH_PRESETS } from './features/appearance/constants.js';
+export { normalizeAccentColor, resolveAccentColor } from './features/appearance/rules.js';
 
 // --- connectors ---
 // Full surface of the connectors domain logic. `export *` rather than a hand-listed set,

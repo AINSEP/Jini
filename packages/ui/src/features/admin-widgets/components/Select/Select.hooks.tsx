@@ -5,8 +5,7 @@
  * React hook ordering. Extracting the live DOM key handling from pure highlight decisions
  * reduces the review burden without changing focus or event-order contracts.
  */
-import { useSelectPopover, useSelectPopoverPosition, repositionSelectPopover, openSelectOnKey, applySelectNavigationKey } from '../../../../react/components/select-popover.js';
-export { focusableInDomOrder, resolveTabTarget } from '../../../../react/components/select-popover.js';
+import { useSelectPopover, useSelectPopoverPosition, openSelectOnKey, applySelectNavigationKey } from '../../../../react/components/select-popover.js';
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 // Below eight options, a search field adds clutter to a list that is already easy to scan.
@@ -113,11 +112,6 @@ export function usePanelPosition({
   return useSelectPopoverPosition({ open, triggerRef, panelRef, measurePosition: computePosition }, {
     focusInitial: ({ panel }) => (showSearch ? searchInputRef.current : panel)?.focus(), onOutOfView,
   });
-}
-
-/** Compatibility geometry seam; lifecycle decisions are owned by the shared popover. */
-export function repositionOrClose({ trigger, onOutOfView, setPosition }: { trigger: HTMLElement; onOutOfView: () => void; setPosition: (position: PanelPosition) => void }, _optional: Record<string, never> = {}) {
-  repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView });
 }
 
 // A search can remove the previously highlighted option; re-anchor to the first match
