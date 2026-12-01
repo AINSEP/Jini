@@ -64,6 +64,21 @@ describe('descriptor guidance validation', () => {
     expect(parseDeployTargetsFile({ raw: file([{ ...host, credential: { ...credential, userHelp: 'x'.repeat(501) } }]) }))
       .toEqual({ ok: false, reason: 'targets[0].credential.userHelp must be a string of at most 500 characters' });
   });
+
+  it('validates common field flags before deployment-only field guidance', () => {
+    const parseField = (field: Record<string, unknown>) =>
+      parseDeployTargetsFile({ raw: file([{ ...host, credential: { ...credential, fields: [field] } }]) });
+    const token = { name: 'token', label: 'Token', required: true, userHelp: 42 };
+    expect(parseField({ ...token, secret: 'true' })).toEqual({
+      ok: false, reason: 'targets[0].credential.fields[0].secret must be a boolean',
+    });
+    expect(parseField(token)).toEqual({
+      ok: false, reason: 'targets[0].credential.fields[0].userHelp must be a string of at most 500 characters',
+    });
+    expect(parseField({ ...token, userHelp: undefined, required: false })).toEqual({
+      ok: false, reason: "targets[0].credential.tokenField 'token' must name a required field",
+    });
+  });
 });
 
 it('rejects each malformed environment token list without accepting a valid neighbour', () => {

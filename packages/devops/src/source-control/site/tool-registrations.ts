@@ -22,9 +22,9 @@ import type { StaticSitePackagerPort, StaticSiteIdentity } from "./static-site-p
 import type { ExportReport } from "../../static-export/contracts.js";
 import type { SourceControlProvider } from "./provider-module.js";
 import type { LoadSourceControlProviders, SourceControlProviderDescriptor, SourceControlProviderRegistry } from "./store.js";
-import { validateCommitTarget } from "@jini-ai/devops/source-control/site/commit-target";
-import type { RepositoryTargetValidator } from "@jini-ai/devops/source-control/site/provider-module";
-import { sourceControlSavedApiKeyLabels } from "@jini-ai/devops/source-control/site/saved-key-bindings";
+import { validateCommitTarget } from "./commit-target.js";
+import type { RepositoryTargetValidator } from "./provider-module.js";
+import { sourceControlSavedApiKeyLabels } from "./saved-key-bindings.js";
 import { proposeSourceControlCredential } from "./credential-setup.js";
 import { findDefaultSourceControlCredential, listSourceControlCredentials } from "./store.js";
 import type { SourceControlCredentialSetRepoPort } from "@jini-ai/core/contracts/site/source-control-credentials";
@@ -130,14 +130,14 @@ async function findSavedApiKey({ deps, providerId }: { deps: SourceControlToolDe
 async function findConfiguredCredential({ deps, providerId }: { deps: SourceControlToolDeps; providerId: string }, _options = {}) {
   if (deps.sourceControlCredentialSetRepo.canonical?.supports({ providerId })) {
     const saved = await findSavedApiKey({ deps, providerId });
-    return saved ? { providerId, credentialSource: "saved-api-key" } : null;
+    return saved ? "saved-api-key" : null;
   }
   const explicit = await findDefaultSourceControlCredential({ deps: deps.deps, repo: deps.sourceControlCredentialSetRepo }, { workspaceId: deps.workspaceId, providerId });
-  if (explicit) return { providerId, credentialSource: "source-control" };
+  if (explicit) return "source-control";
   const identities = await listSourceControlCredentials({ deps: deps.deps, repo: deps.sourceControlCredentialSetRepo }, { workspaceId: deps.workspaceId });
   if (identities.some(identity => identity.providerId === providerId)) return null;
   const saved = await findSavedApiKey({ deps, providerId });
-  return saved ? { providerId, credentialSource: "saved-api-key" } : null;
+  return saved ? "saved-api-key" : null;
 }
 
 /** Opens only the declared saved key through its existing reader; never logs or returns metadata.
@@ -149,7 +149,7 @@ async function resolveSavedApiKey({ deps, workspaceId, providerId }: {
   const label = sourceControlSavedApiKeyLabels.get(providerId);
   if (!label || !deps.sourceControlSavedKeys) return null;
   const configured = await findConfiguredCredential({ deps: { ...deps, workspaceId }, providerId });
-  if (configured?.credentialSource !== "saved-api-key") return null;
+  if (configured !== "saved-api-key") return null;
   const saved = await deps.sourceControlSavedKeys.resolveByLabel({ workspaceId, label });
   return saved ? { token: saved.connection.token } : null;
 }
@@ -421,7 +421,7 @@ async function executeSourceControlCommit({ deps, ctx }: { deps: SourceControlTo
   // The run ended during the pre-dialog reads: no dialog, and no call left waiting on an abort already past.
   if (ctx.signal.aborted) return { committed: false, cancelled: false, reason: "abandoned" };
   const outcome = await deps.commitSiteToSourceControl(
-    { providerId: existing.providerId, supportsFolder: host.supportsFolder === true, credentialDeps: { deps: deps.deps, repo: deps.sourceControlCredentialSetRepo, sealer: deps.siteAssistantSecretSealer,
+    { providerId: command.provider, supportsFolder: host.supportsFolder === true, credentialDeps: { deps: deps.deps, repo: deps.sourceControlCredentialSetRepo, sealer: deps.siteAssistantSecretSealer,
       resolveSavedApiKey: (input, options = {}) => resolveSavedApiKey({ deps, ...input }, options),
     }, gitAdapter: commitAdapter.adapter, ...(host.validateTarget ? { validateTarget: host.validateTarget } : {}) },
     commitInput({ deps, command })
@@ -483,5 +483,14 @@ export function buildSourceControlRegistrations(deps: SourceControlToolDeps, sur
 }
 
 export function bindSourceControlTools(required: Pick<SourceControlToolDeps, "deps" | "catalog" | "switchedOffPluginSentence" | "buildSourceControlProvider" | "previewCommitExport" | "commitSiteToSourceControl" | "defineSecretCardTool" | "applyPluginCredentialCard" | "findPluginCredentialCard" | "askThenReport" | "credentialSaveToolId" | "credentialFormUriHost" | "backupRepositoryRules" | "credentialText" | "formatCredentialHint" | "reportCredentialFailure" | "assertCredentialFreeField" | "isProjectKeyCreateConflictError">, _optional: Record<string, never> = {}) {
-  return { buildSourceControlCredentialHandler: ({ deps, surfaces }: { deps: Omit<SourceControlToolDeps, keyof typeof required>; surfaces: AssistantSurfaceDeps }, optional: Record<string, never> = {}) => buildSourceControlCredentialHandler({ deps: { ...deps, ...required }, surfaces }, optional), buildSourceControlRegistrations: (deps: Omit<SourceControlToolDeps, keyof typeof required>, surfaces: AssistantSurfaceDeps) => buildSourceControlRegistrations({ ...deps, ...required }, surfaces), contributeSourceControlTools: (): ToolContributor<Omit<SourceControlToolDeps, keyof typeof required>, AssistantSurfaceDeps> => ({ domain: "source-control", build: (deps, surfaces) => buildSourceControlRegistrations({ ...deps, ...required }, surfaces), risk: sourceControlDerivedRisk }) };
+  type HostDeps = Omit<SourceControlToolDeps, keyof typeof required>;
+  const build: ToolContributor<HostDeps, AssistantSurfaceDeps>["build"] =
+    (deps, surfaces) => buildSourceControlRegistrations({ ...deps, ...required }, surfaces);
+  return {
+    buildSourceControlCredentialHandler: ({ deps, surfaces }: { deps: HostDeps; surfaces: AssistantSurfaceDeps }, optional: Record<string, never> = {}) =>
+      buildSourceControlCredentialHandler({ deps: { ...deps, ...required }, surfaces }, optional),
+    buildSourceControlRegistrations: build,
+    contributeSourceControlTools: (): ToolContributor<HostDeps, AssistantSurfaceDeps> =>
+      ({ domain: "source-control", build, risk: sourceControlDerivedRisk }),
+  };
 }

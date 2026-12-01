@@ -42,6 +42,13 @@ test("non-object credential fields are refused with their field location", () =>
   }
 });
 
+test("ignores deployment-only field guidance while keeping the declared secret token", () => {
+  const fields = [{ ...TOKEN, required: false, help: 42, userHelp: "x".repeat(501) }];
+  assert.deepEqual(parseSourceControlCredentialForm({ value: { fields }, at: "c" }), {
+    tokenField: "token", fields: [{ ...TOKEN, required: false }],
+  });
+});
+
 test("non-boolean required flags are refused instead of silently becoming optional", () => {
   assert.equal(parseSourceControlCredentialForm({ value: { fields: [{ ...TOKEN, required: "true" }] }, at: "c" }),
     "c.fields[0].required must be a boolean");
