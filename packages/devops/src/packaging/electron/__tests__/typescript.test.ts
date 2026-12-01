@@ -62,3 +62,47 @@ test('keeps runtime imports distinct from type-only references in a pre-parsed T
   ]);
   assert.deepEqual(createTypeScriptImportReader({ compiler: ts }).imports({ file, source }), ['kept', 'runtime', 'lazy']);
 });
+
+test('accepts a host-parsed tree without parent links and recognizes the global createRequire loader', () => {
+  const file = 'host-parsed.ts';
+  const source = [
+    'let unused;', 'const require = capabilityLoader;',
+    'createRequire(import.meta.url)("native-loader");',
+    'require("not-a-module");', 'unknownLoader("not-a-module");',
+  ].join('\n');
+  // TypeScript's default parse omits parent links; the supplied tree is a supported caller-owned input.
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false);
+  assert.deepEqual(runtimeImportReferences({ compiler: ts, file, source }, { tree }), [
+    { specifier: 'native-loader', kind: 'require', syntax: 'require', typeOnly: false, line: 3, deferred: false },
+  ]);
+});
+
+test('namespace and empty named declarations are runtime references while inline type-only declarations are erased', () => {
+  const reader = createTypeScriptImportReader({ compiler: ts });
+  const source = [
+    'import * as namespace from "namespace-import";',
+    'export * as namespace from "namespace-export";',
+    'import {} from "empty-import";',
+    'export {} from "empty-export";',
+    'import { type A, type B } from "type-import";',
+    'export { type A, type B } from "type-export";',
+    'import { type A, value } from "mixed-import";',
+    'export { type A, value } from "mixed-export";',
+  ].join('\n');
+  assert.deepEqual(reader.imports({ file: 'namespaces.ts', source }), [
+    'namespace-import', 'namespace-export', 'empty-import', 'empty-export', 'mixed-import', 'mixed-export',
+  ]);
+});
+
+test('property createRequire loaders are recognized but unrelated property calls and unknown factories are ignored', () => {
+  const reader = createTypeScriptImportReader({ compiler: ts });
+  assert.deepEqual(reader.imports({ file: 'loaders.js', source: [
+    'const load = nodeModule.createRequire(import.meta.url);',
+    'load("property-alias");',
+    'nodeModule.createRequire(import.meta.url)("inline-property");',
+    'nodeModule.otherFactory(import.meta.url)("unrelated-property");',
+    'unknownFactory()("unknown-factory");',
+    'unknownLoader("unknown-loader");',
+    'createRequire(import.meta.url)("global-loader");',
+  ].join('\n') }), ['property-alias', 'inline-property', 'global-loader']);
+});
