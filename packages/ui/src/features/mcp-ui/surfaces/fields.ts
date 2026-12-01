@@ -1,4 +1,4 @@
-import type { StringField, NumberField, BooleanField, EnumField, MultiEnumField, SurfaceField } from '@jini-ai/core/contracts/cards';
+import type { EnumField, SurfaceField } from '@jini-ai/core/contracts/cards';
 export type { StringField, NumberField, BooleanField, EnumField, MultiEnumField, SurfaceField } from '@jini-ai/core/contracts/cards';
 /**
  * @module features/mcp-ui/surfaces/fields
@@ -18,20 +18,9 @@ export type { StringField, NumberField, BooleanField, EnumField, MultiEnumField,
  */
 import { renderCheckbox } from './checkbox.js';
 import { renderChoiceGroup } from './choice-group.js';
-import { renderSelect, type SelectOption } from './select.js';
+import { withoutUndefined } from '@jini-ai/core/records';
+import { renderSelect } from './select.js';
 import { renderTextInput, type SecretInputText } from './text-input.js';
-
-/** The listed properties that are present on `source`, in listed order.
- * Only the properties present on a given field are forwarded, because `exactOptionalPropertyTypes` makes `{ hint: undefined }` and `{}` different types.
- * @complexity O(k) in the key count. */
-function present<T extends object, K extends keyof T>(source: T, keys: readonly K[]): { [P in K]?: Exclude<T[P], undefined> } {
-  const picked: { [P in K]?: Exclude<T[P], undefined> } = {};
-  for (const key of keys) {
-    const value = source[key];
-    if (value !== undefined) picked[key] = value as Exclude<T[K], undefined>;
-  }
-  return picked;
-}
 
 /** Presentation the form decides for a field, not part of the field's own data. */
 export interface FieldRenderOptions {
@@ -40,7 +29,7 @@ export interface FieldRenderOptions {
 }
 
 function base(field: SurfaceField, options: FieldRenderOptions = {}): { name: string; label: string; hint?: string; required?: boolean; disabled?: boolean; labelHidden?: boolean } {
-  return { name: field.name, label: field.label, ...present(field, ['hint', 'required', 'disabled']), ...(options.labelHidden === true ? { labelHidden: true } : {}) };
+  return { name: field.name, label: field.label, ...withoutUndefined({ source: { hint: field.hint, required: field.required, disabled: field.disabled } }), ...(options.labelHidden === true ? { labelHidden: true } : {}) };
 }
 
 /** One-of-N, drawn as radios or a select per {@link EnumField.presentation}. @complexity O(n) in the rendered length. */
@@ -53,7 +42,7 @@ function renderEnumField(field: EnumField, options: FieldRenderOptions): string 
       ...(field.value === undefined ? {} : { value: [field.value] }),
     });
   }
-  return renderSelect({ ...base(field, options), options: field.options, ...present(field, ['value', 'placeholder']) });
+  return renderSelect({ ...base(field, options), options: field.options, ...withoutUndefined({ source: { value: field.value, placeholder: field.placeholder } }) });
 }
 
 /**
@@ -68,15 +57,15 @@ function renderEnumField(field: EnumField, options: FieldRenderOptions): string 
 export function renderFieldControl({ field }: { field: SurfaceField }, { text, options = {} }: { text?: Partial<SecretInputText> | undefined; options?: FieldRenderOptions | undefined } = {}): string {
   switch (field.kind) {
     case 'string':
-      return renderTextInput({ ...base(field, options), ...text, ...present(field, ['value', 'placeholder', 'multiline', 'rows', 'secret']) });
+      return renderTextInput({ ...base(field, options), ...text, ...withoutUndefined({ source: { value: field.value, placeholder: field.placeholder, multiline: field.multiline, rows: field.rows, secret: field.secret } }) });
     case 'number':
-      return renderTextInput({ ...base(field, options), inputType: 'number', ...present(field, ['value', 'placeholder', 'min', 'max', 'step']) });
+      return renderTextInput({ ...base(field, options), inputType: 'number', ...withoutUndefined({ source: { value: field.value, placeholder: field.placeholder, min: field.min, max: field.max, step: field.step } }) });
     case 'boolean':
-      return renderCheckbox({ ...base(field, options), ...present(field, ['value']) });
+      return renderCheckbox({ ...base(field, options), ...withoutUndefined({ source: { value: field.value } }) });
     case 'enum':
       return renderEnumField(field, options);
     case 'multi-enum':
-      return renderChoiceGroup({ ...base(field, options), selection: 'multiple', options: field.options, ...present(field, ['value']) });
+      return renderChoiceGroup({ ...base(field, options), selection: 'multiple', options: field.options, ...withoutUndefined({ source: { value: field.value } }) });
   }
   return field satisfies never;
 }
