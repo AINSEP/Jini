@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  authorizeCredentials, credentialErrorRows, credentialRouteInput, presentFields, withCredentialStoreErrors,
+  authorizeCredentials, credentialCreateInput, defaultCredentialRows, credentialRouteInput, presentFields, withCredentialStoreErrors,
   type CredentialRouteInput, type CredentialStoreErrorClasses,
 } from "./credential-routes-shared.js";
 
@@ -63,8 +63,6 @@ export interface SourceControlDeleteRouteDeps extends SourceControlBaseDeps {
   deleteCredential: (args: { workspaceId: string; id: string }) => Promise<void>;
 }
 
-const parse = (raw: Parameters<typeof credentialRouteInput>[0]["raw"]) => ok({ value: credentialRouteInput({ raw }) });
-const rowsFor = ({ deps }: { deps: SourceControlBaseDeps }, _optional: Record<string, never> = {}) => credentialErrorRows({ classes: deps.storeErrors });
 const authorizeSourceControl = ({ authorize }: { authorize: Parameters<typeof authorizeCredentials>[0]["authorize"] }, _optional: Record<string, never> = {}) =>
   authorizeCredentials({ authorize, permission: PERMISSION, entityType: ENTITY_TYPE });
 
@@ -89,10 +87,10 @@ function providerList({ registry }: { registry: SourceControlProviderRegistry },
 export const sourceControlProvidersRoute = defineJsonRoute<CredentialRouteInput, ReturnType<typeof providerList>, SourceControlProvidersRouteDeps, unknown>({
   method: "get",
   path: PROVIDERS_PATH,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ deps, authorize }) => {
     await authorizeSourceControl({ authorize });
-    const registry = await withCredentialStoreErrors({ run: () => deps.loadSourceControlProviders({ workspaceId: deps.workspaceId }), rows: rowsFor({ deps }) });
+    const registry = await withCredentialStoreErrors({ run: () => deps.loadSourceControlProviders({ workspaceId: deps.workspaceId }), rows: defaultCredentialRows({ deps }) });
     return ok({ value: providerList({ registry }) });
   },
 });
@@ -100,35 +98,22 @@ export const sourceControlProvidersRoute = defineJsonRoute<CredentialRouteInput,
 export const sourceControlListRoute = defineJsonRoute<CredentialRouteInput, { credentials: readonly SourceControlCredentialView[] }, SourceControlListRouteDeps, unknown>({
   method: "get",
   path: BASE_PATH,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ deps, authorize }) => {
     await authorizeSourceControl({ authorize });
-    const credentials = await withCredentialStoreErrors({ run: () => deps.listCredentials({ workspaceId: deps.workspaceId }), rows: rowsFor({ deps }) });
+    const credentials = await withCredentialStoreErrors({ run: () => deps.listCredentials({ workspaceId: deps.workspaceId }), rows: defaultCredentialRows({ deps }) });
     return ok({ value: { credentials } });
   },
 });
 
-/** The store input for a create. Only a project-bound create starts non-default (it is attached
- *  next); a site row, including every create where no project store is open, keeps the store's
- *  first-row auto-default. `scope`: "site" = only for this site; omitted = the project store. */
-function createInput({ deps, body }: { deps: SourceControlCreateRouteDeps; body: Record<string, unknown> }, _optional: Record<string, never> = {}): SourceControlCreateInput {
-  return {
-    workspaceId: deps.workspaceId,
-    label: body.label,
-    connection: body.connection,
-    isDefault: body.isDefault ?? (body.scope !== "site" && deps.hasProjectStore() ? false : undefined),
-    scope: body.scope,
-  };
-}
-
 export const sourceControlCreateRoute = defineJsonRoute<CredentialRouteInput, { credential: SourceControlCredentialView }, SourceControlCreateRouteDeps, unknown>({
   method: "post",
   path: BASE_PATH,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizeSourceControl({ authorize });
-    const credential = await withCredentialStoreErrors({ rows: rowsFor({ deps }), run: async () => {
-      const created = await deps.createCredential(createInput({ deps, body: input.body }));
+    const credential = await withCredentialStoreErrors({ rows: defaultCredentialRows({ deps }), run: async () => {
+      const created = await deps.createCredential(credentialCreateInput({ deps, body: input.body }));
       if (created.scope === "project") await deps.useProjectKey({ keyId: created.id });
       return created;
     } });
@@ -139,11 +124,11 @@ export const sourceControlCreateRoute = defineJsonRoute<CredentialRouteInput, { 
 export const sourceControlUpdateRoute = defineJsonRoute<CredentialRouteInput, { credential: SourceControlCredentialView }, SourceControlUpdateRouteDeps, unknown>({
   method: "put",
   path: `${BASE_PATH}/:id`,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizeSourceControl({ authorize });
     const update = { workspaceId: deps.workspaceId, id: input.id, ...presentFields({ body: input.body, keys: ["label", "connection", "isDefault"] }) };
-    const credential = await withCredentialStoreErrors({ run: () => deps.updateCredential(update), rows: rowsFor({ deps }) });
+    const credential = await withCredentialStoreErrors({ run: () => deps.updateCredential(update), rows: defaultCredentialRows({ deps }) });
     return ok({ value: { credential } });
   },
 });
@@ -151,12 +136,12 @@ export const sourceControlUpdateRoute = defineJsonRoute<CredentialRouteInput, { 
 export const sourceControlDeleteRoute = defineJsonRoute<CredentialRouteInput, undefined, SourceControlDeleteRouteDeps, unknown>({
   method: "delete",
   path: `${BASE_PATH}/:id`,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizeSourceControl({ authorize });
     // Idempotent: the store's delete is a no-op (not an error) for a missing row, so this answers
     // 204 always. A THROWN error (the repo itself unreachable) still needs an answer, not silence.
-    await withCredentialStoreErrors({ run: () => deps.deleteCredential({ workspaceId: deps.workspaceId, id: input.id }), rows: rowsFor({ deps }) });
+    await withCredentialStoreErrors({ run: () => deps.deleteCredential({ workspaceId: deps.workspaceId, id: input.id }), rows: defaultCredentialRows({ deps }) });
     return ok({ value: undefined });
   },
 }, { successStatus: 204 });

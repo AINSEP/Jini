@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { MenuConflictError, MenuNotFoundError } from "../../../navigation/menu-service.js";
 import type { TrashMenuInput } from "../../../navigation/site/trash-menu.js";
-import type { AdminTrashMenuEnvelope } from "@jini-ai/core/contracts/site/cms-menus";
+import type { AdminTrashMoveEnvelope } from "@jini-ai/core/contracts/site/cms-trash";
 import { toAdminTrashMenuResponse } from "../../http/menus.js";
 import { authorizeMenus, mapMenuError, menuIdParam, rejectMenuError, type MenuErrorMapping, type MenuRoutePrincipal } from "./shared.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
@@ -32,7 +32,7 @@ export interface MenuDeleteInput { menuId: string }
  * against an already-trashed menu 404s like any other not-found — there is no separate
  * `admin.menus.delete.force` permission or `?force=true` behavior left to gate.
  */
-export const menuDeleteRoute = defineJsonRoute<MenuDeleteInput, AdminTrashMenuEnvelope, MenuDeleteRouteDeps, MenuRoutePrincipal>({
+export const menuDeleteRoute = defineJsonRoute<MenuDeleteInput, AdminTrashMoveEnvelope, MenuDeleteRouteDeps, MenuRoutePrincipal>({
   method: "delete",
   path: "/api/admin/v1/workspaces/:workspaceId/menus/:menuId",
   parse: (raw) => ok({ value: { menuId: menuIdParam({ params: raw.params }) } }),

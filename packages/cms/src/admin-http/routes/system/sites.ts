@@ -1,3 +1,4 @@
+import { requireAdminAuthorize } from "../../authorize.js";
 /**
  * Admin Sites screen write routes: create a site, activate one, and list the bundled agent plugins
  * a new site can be connected to with a pasted access token.
@@ -72,8 +73,7 @@ function siteAdminRefusal({ refusal }: { refusal: SiteAdminRefusal }, _optional:
 
 /** The permission check every route shares; a mount without an authorizer is a wiring bug. @complexity O(1). */
 async function authorizeSites({ authorize, permission }: { authorize: JsonRouteAuthorize | undefined; permission: string }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error('sites admin route has no authorizer');
-  await authorize({ permission, entityType: 'site-registry' });
+  await requireAdminAuthorize({ authorize, message: "sites admin route has no authorizer" })({ permission, entityType: 'site-registry' });
 }
 
 /** The flag, then the binding — both checked before spending an authorize() call on an operation

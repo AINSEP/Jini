@@ -1,3 +1,4 @@
+import type { MailProviderCredentialInput, MailProviderOperationCode } from "@jini-ai/core/contracts/site/cms-mail";
 import { SettingsRevisionConflictError } from "@jini-ai/core/settings";
 import type { ProjectKeysPort } from "@jini-ai/user-management/project-keys/service";
 import type { MailProviderConfiguration, MailProviderConfigurationReport } from "@jini-ai/core/contracts/mail";
@@ -12,7 +13,6 @@ export interface MailProviderControl {
   invalidate?(): void;
 }
 
-
 /**
  * @file The mail provider operations the admin HTTP routes (`server/inbound/admin-http/routes/system/
  * mail-providers.ts`) and the assistant tools (`./tool-registrations.ts`) share (email phase 2,
@@ -24,8 +24,6 @@ export interface MailProviderControl {
  * leaves the current setup exactly as it was. Credentials are written through the existing
  * custom-credentials store (label + category from the provider catalog) — never a second store.
  */
-
-export type MailProviderOperationCode = "MAIL_PROVIDER_CONTROL_UNAVAILABLE" | "MAIL_PROVIDER_NOT_FOUND" | "MAIL_PROVIDER_KEYLESS" | "MAIL_PROVIDER_REFUSED" | "MAIL_PROVIDER_INPUT" | "MAIL_PROVIDER_CHANGED";
 
 /** A refusal with a caller-safe message; nothing was changed when one is thrown. */
 export class MailProviderOperationError extends Error {
@@ -84,13 +82,6 @@ export async function planMailProviderCredential(required: { control: MailProvid
   } };
 }
 
-/** Non-secret and secret parts of a key save; every part optional on a rotation. */
-export interface MailProviderCredentialInput {
-  readonly token?: string;
-  readonly username?: string;
-  readonly baseUrl?: string;
-}
-
 /**
  * Saves (creates or rotates) a provider's key WITHOUT activating it, attaches a project save through
  * the shared card-save owner, then drops cached mailers so the next send uses it. HTTP only:
@@ -106,7 +97,7 @@ export async function saveMailProviderCredential(
     create(input: { workspaceId: string; label: string; category: string; baseUrl: string | undefined; connection: { token: string; username?: string } }): Promise<{ id: string; username?: string }>;
     describe(input: { workspaceId: string; id: string }): Promise<{ id: string; username?: string } | null>;
     update(input: { workspaceId: string; id: string; connection?: { token: string }; username?: string; baseUrl?: string }): Promise<{ id: string; username?: string }>;
-  }; workspaceId: string; providerId: string; category: string; input: MailProviderCredentialInput },
+  }; workspaceId: string; providerId: string; category: string; input: Readonly<MailProviderCredentialInput> },
   optional: { projectKeys?: Pick<ProjectKeysPort, "savedResult"> } = {}
 ): Promise<MailProviderConfiguration> {
   const { credentials, workspaceId, input } = required;
@@ -122,7 +113,7 @@ export async function saveMailProviderCredential(
 }
 
 /** Creates the planned key and returns its safe identity for the shared save-result hook. */
-async function create(required: { credentials: Parameters<typeof saveMailProviderCredential>[0]["credentials"]; workspaceId: string; plan: MailProviderCredentialPlan; input: MailProviderCredentialInput }, _options: Record<string, never> = {}): Promise<{ id: string; username?: string }> {
+async function create(required: { credentials: Parameters<typeof saveMailProviderCredential>[0]["credentials"]; workspaceId: string; plan: MailProviderCredentialPlan; input: Readonly<MailProviderCredentialInput> }, _options: Record<string, never> = {}): Promise<{ id: string; username?: string }> {
   const { input, plan } = required;
   if (!input.token) throw new MailProviderOperationError({ code: "MAIL_PROVIDER_INPUT", message: `token is required to save the first key for '${plan.provider.id}'.` });
   return required.credentials.create({
@@ -133,7 +124,7 @@ async function create(required: { credentials: Parameters<typeof saveMailProvide
 
 /** Replacing the token resets the stored username unless one is passed, so the effective site/project
  * username is carried. Returns the saved identity. */
-async function rotate(required: { credentials: Parameters<typeof saveMailProviderCredential>[0]["credentials"]; workspaceId: string; id: string; input: MailProviderCredentialInput }, _options: Record<string, never> = {}): Promise<{ id: string; username?: string }> {
+async function rotate(required: { credentials: Parameters<typeof saveMailProviderCredential>[0]["credentials"]; workspaceId: string; id: string; input: Readonly<MailProviderCredentialInput> }, _options: Record<string, never> = {}): Promise<{ id: string; username?: string }> {
   const { credentials, workspaceId, id, input } = required;
   const existing = input.token && input.username === undefined ? await credentials.describe({ workspaceId, id }) : null;
   const username = input.username ?? existing?.username;

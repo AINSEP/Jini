@@ -1,5 +1,5 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
-import type { JsonRouteAuthorize, RouteInputContext } from "@jini-ai/core/contracts/server";
+import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import {
@@ -62,7 +62,6 @@ export interface CustomCredentialDeleteRouteDeps extends CustomCredentialBaseDep
   prepareInvalidation: PrepareCustomCredentialInvalidation;
 }
 
-const parse = (raw: RouteInputContext) => ok({ value: credentialRouteInput({ raw }) });
 /** Every error this route can produce, shaped once so each handler below stays a thin dispatch —
  *  mirrors `source-control-credentials.ts`'s own `sendStoreError`. */
 const rowsFor = ({ deps }: { deps: CustomCredentialBaseDeps }, _optional: Record<string, never> = {}) => credentialErrorRows({ classes: deps.storeErrors }, {
@@ -83,7 +82,7 @@ async function attachAddedProjectKey({ credential, keys }: { credential: CustomC
 export const customCredentialCreateRoute = defineJsonRoute<CredentialRouteInput, { credential: CustomCredentialView }, CustomCredentialCreateRouteDeps, CredentialRoutePrincipal>({
   method: "post",
   path: BASE_PATH,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizeCustom({ authorize });
     const { body } = input;
@@ -104,7 +103,7 @@ export const customCredentialCreateRoute = defineJsonRoute<CredentialRouteInput,
 export const customCredentialDeleteRoute = defineJsonRoute<CredentialRouteInput, undefined, CustomCredentialDeleteRouteDeps, CredentialRoutePrincipal>({
   method: "delete",
   path: `${BASE_PATH}/:id`,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize }) => {
     await authorizeCustom({ authorize });
     const target = { workspaceId: deps.workspaceId, id: input.id };
@@ -168,7 +167,7 @@ function withKeyUsage({ inventory, keys }: { inventory: readonly CustomCredentia
 export const customCredentialListRoute = defineJsonRoute<CredentialRouteInput, { credentials: readonly CustomCredentialView[]; projectKeysAvailable?: true }, CustomCredentialListRouteDeps, CredentialRoutePrincipal>({
   method: "get",
   path: BASE_PATH,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ deps, authorize, context }) => {
     await authorizeCustom({ authorize });
     if (deps.projectKeys()) await rejectUnlessOwnerSession({ deps, principal: context as CredentialRoutePrincipal });
@@ -180,33 +179,11 @@ export const customCredentialListRoute = defineJsonRoute<CredentialRouteInput, {
   },
 });
 
-/**
- * Builds the PUT body into `updateCustomCredential`'s partial-update input — each field is forwarded
- * only when the request actually supplied that key (an omitted key must leave the stored value
- * alone; see `UpdateCustomCredentialInput`'s own per-field "omitted = unchanged" doc). Extracted from
- * the PUT handler below: six independent `!== undefined` checks inlined into one object literal
- * pushed that handler's cyclomatic complexity to 10 against the repo's ceiling of 9 — this helper's
- * own complexity is a flat 7 (one per checked field, no nesting), comfortably under the gate.
- * @complexity O(1).
- */
-function updateInput({ workspaceId, input }: { workspaceId: string; input: CredentialRouteInput }, _optional: Record<string, never> = {}) {
-  return {
-    workspaceId,
-    id: input.id,
-    // Independent of `connection` (2026-09-01) — `body.username` travels through even on a
-    // request that carries no `connection` at all. `null` (an explicit clear) survives this
-    // check exactly like a string does; only an actually-absent JSON key reads as `undefined`
-    // and gets skipped, same "omitted key vs. present null" distinction `store.ts`'s own
-    // `UpdateCustomCredentialInput.username` doc relies on.
-    ...presentFields({ body: input.body, keys: ["label", "category", "baseUrl", "additionalHosts", "worksFor", "connection", "username"] }),
-  };
-}
-
 /** `PUT` one credential (owner-session shared-key replacement). */
 export const customCredentialUpdateRoute = defineJsonRoute<CredentialRouteInput, { credential: CustomCredentialView }, CustomCredentialUpdateRouteDeps, CredentialRoutePrincipal>({
   method: "put",
   path: `${BASE_PATH}/:id`,
-  parse,
+  parse: credentialRouteInput,
   handle: async ({ input, deps, authorize, context }) => {
     await authorizeCustom({ authorize });
     const credential = await withCredentialStoreErrors({ rows: rowsFor({ deps }), run: async () => {
@@ -214,7 +191,11 @@ export const customCredentialUpdateRoute = defineJsonRoute<CredentialRouteInput,
       const before = await deps.describeCredential({ workspaceId: deps.workspaceId, id: input.id });
       // Only the installation owner's own browser session may replace a shared (project) key.
       const ownerSession = deps.credentialKind() === "session" && (context as CredentialRoutePrincipal).id === await deps.ownerPrincipalId();
-      const updated = await deps.updateCredential({ allowSharedKeyReplacement: ownerSession, input: updateInput({ workspaceId: deps.workspaceId, input }) });
+      const updated = await deps.updateCredential({ allowSharedKeyReplacement: ownerSession, input: {
+        workspaceId: deps.workspaceId, id: input.id,
+        // Omitted fields leave stored values alone; explicit null clears survive, including username without connection.
+        ...presentFields({ body: input.body, keys: ["label", "category", "baseUrl", "additionalHosts", "worksFor", "connection", "username"] }),
+      } });
       if (before && input.body.worksFor !== undefined) invalidate?.({ before, after: updated });
       return updated;
     } });

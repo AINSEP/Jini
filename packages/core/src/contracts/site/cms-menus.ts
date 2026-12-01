@@ -112,10 +112,3 @@ export interface AdminAssignLocationEnvelope {
   binding: AdminMenuBindingDto;
   displacedMenu: AdminMenuDto | null;
 }
-
-/** `DELETE …/menus/:id` body: the trash acknowledgement. */
-export interface AdminTrashMenuEnvelope {
-  trashed: true;
-  id: string;
-  version: number | null;
-}

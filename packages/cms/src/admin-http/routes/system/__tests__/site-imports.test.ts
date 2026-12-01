@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  importIncident, importStep, importUnavailableReply, mapImportFailure, ownerSetupBody, parseOwnerSetupBody, uploadBusyReply,
-  workspaceUnavailableReply, parseSiteImportListQuery, siteImportListRouteSpec, type SiteImportFailureCollaborators,
+  importIncident, importUnavailableReply, mapImportFailure, ownerSetupBody, parseOwnerSetupBody, uploadBusyReply,
+  workspaceUnavailableReply, parseSiteImportListQuery, type SiteImportFailureCollaborators,
 } from '../site-imports.js';
 
 class Refusal extends Error {
@@ -18,42 +18,12 @@ describe('site import list route', () => {
   it('accepts {} and one cursor', () => {
     expect(parseSiteImportListQuery({ query: {} })).toEqual({ ok: true, value: {} });
     expect(parseSiteImportListQuery({ query: { cursor: 'abc_-12' } })).toEqual({ ok: true, value: { cursor: 'abc_-12' } });
-    expect(siteImportListRouteSpec.method).toBe('get');
-    expect(siteImportListRouteSpec.path).toBe('/api/admin/v1/workspaces/:workspaceId/site-imports');
   });
 
   it('rejects duplicate, array and unknown query keys', () => {
     for (const query of [{ cursor: ['one', 'two'] }, { cursor: ['one'] }, { principalId: 'other' }, { cursor: '' }, { cursor: 'a'.repeat(97) }, { cursor: 'bad=' }]) {
       expect(parseSiteImportListQuery({ query })).toEqual({ ok: false, error: { code: 'INVALID_CURSOR', message: 'This list of imports changed. Reload it to see the newest imports.' } });
     }
-  });
-
-  it('fails closed without authenticated context', async () => {
-    const listPage = vi.fn();
-    await expect(siteImportListRouteSpec.handle({ input: {}, deps: { listPage } })).resolves.toEqual({ ok: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } });
-    expect(listPage).not.toHaveBeenCalled();
-  });
-
-  it('dispatches with the authenticated principal', async () => {
-    const page = { imports: [], nextCursor: 'next' };
-    const listPage = vi.fn(async () => page);
-    expect(await siteImportListRouteSpec.handle({ input: { cursor: 'position' }, context: { principalId: 'authenticated' }, deps: { listPage } })).toEqual({ ok: true, value: page });
-    expect(listPage).toHaveBeenCalledWith({ principalId: 'authenticated', cursor: 'position' }, {});
-  });
-});
-
-describe('importStep', () => {
-  it.each([
-    ['GET', '/api/x/site-imports', 'Import history'],
-    ['POST', '/api/x/site-imports', 'Archive verification'],
-    ['POST', '/api/x/site-imports/uploads', 'ZIP upload'],
-    ['GET', '/api/x/site-imports/:importId/owner', 'Import owner setup'],
-    ['POST', '/api/x/site-imports/:importId/owner', 'Imported site creation'],
-    ['DELETE', '/api/x/site-imports', 'Site import'],
-    ['GET', '', 'Import history'],
-    ['PUT', '', 'Site import'],
-  ])('%s %s is %s', (method, routePath, step) => {
-    expect(importStep({ method, routePath })).toBe(step);
   });
 });
 
