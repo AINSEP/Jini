@@ -45,7 +45,6 @@ describe('traeCliAgentDef shape', () => {
     expect(traeCliAgentDef.versionProbeTimeoutMs).toBe(10_000);
     expect(traeCliAgentDef.fallbackModels).toEqual([DEFAULT_MODEL_OPTION]);
     expect(traeCliAgentDef.streamFormat).toBe('acp-json-rpc');
-    expect(traeCliAgentDef.mcpDiscovery).toBe('mature-acp');
     expect(traeCliAgentDef.externalMcpInjection).toBe('acp-merge');
   });
 });

@@ -87,9 +87,9 @@
       "default": "./dist/providers/credentials.js"
     },
     "./model-selection": {
-      "types": "./dist/model-discovery-shared.d.ts",
-      "import": "./dist/model-discovery-shared.js",
-      "default": "./dist/model-discovery-shared.js"
+      "types": "./dist/core/model-discovery-shared.d.ts",
+      "import": "./dist/core/model-discovery-shared.js",
+      "default": "./dist/core/model-discovery-shared.js"
     },
     "./model-discovery": {
       "types": "./dist/model-discovery.d.ts",
@@ -130,7 +130,7 @@
         "./dist/providers/credentials.d.ts"
       ],
       "model-selection": [
-        "./dist/model-discovery-shared.d.ts"
+        "./dist/core/model-discovery-shared.d.ts"
       ],
       "model-discovery": [
         "./dist/model-discovery.d.ts"

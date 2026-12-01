@@ -6,18 +6,22 @@ import { createAgentRuntimeState } from '../runtime-state.js';
 import { bindRuntimeAgentDef } from '../runtime-def-binding.js';
 import { loadClaudeCodeModels, type ClaudeCodeModelIo } from '../claude-code-models.js';
 import { ensureAgentCapabilities } from '../detection.js';
-import { configureExecutableResolutionEnv, userToolchainBinDirs } from '../executables.js';
+import { userToolchainBinDirs } from '../executables.js';
 import { buildExecutableDiagnostic } from '../diagnostics.js';
 import { getAgentDef } from '../registry.js';
 import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
 
 // hwb #14: identical agent/scope/binary values belong to different host instances.
-it('isolates model-catalog caches', () => {
+it('isolates model-catalog caches per host', () => {
   const a = createAgentRuntimeState({}); const b = createAgentRuntimeState({});
   const depsA = getRuntimeModelDiscoveryDeps({ state: a });
   expect(depsA).toBe(getRuntimeModelDiscoveryDeps({ state: a }));
   expect(depsA.cache).not.toBe(getRuntimeModelDiscoveryDeps({ state: b }).cache);
+  a.modelCatalog.set('scope', { retryAt: 10 });
+  b.modelCatalog.set('scope', { retryAt: 20 });
   a.clear({}, {});
+  expect(a.modelCatalog.size).toBe(0);
+  expect(b.modelCatalog.get('scope')).toEqual({ retryAt: 20 });
 });
 
 it('coalesces capability probes per host and binds the resulting flags into real launch arguments', async () => {
@@ -48,11 +52,10 @@ it('keeps executable configuration and toolchain caches per host', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'hwb-toolchain-'));
   try {
     const a = createAgentRuntimeState({}); const b = createAgentRuntimeState({});
-    configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: 'HOST_A_HOME' } }, { state: a });
-    configureExecutableResolutionEnv({ overrides: { agentHomeEnvVar: 'HOST_B_HOME' } }, { state: b });
-    const env = { HOST_A_HOME: join(dir, 'a'), HOST_B_HOME: join(dir, 'b') };
+    const env = { AGENT_RUNTIME_HOME: join(dir, 'a') };
+    const secondEnv = { AGENT_RUNTIME_HOME: join(dir, 'b') };
     const first = userToolchainBinDirs({}, { state: a, env });
-    const second = userToolchainBinDirs({}, { state: b, env });
+    const second = userToolchainBinDirs({}, { state: b, env: secondEnv });
     expect(first).toContain(join(dir, 'a', '.local', 'bin'));
     expect(second).toContain(join(dir, 'b', '.local', 'bin'));
     expect(buildExecutableDiagnostic({ def: { id: 'missing', name: 'Missing', bin: 'missing' } }, { state: a, env }).searchedDirs).toContain(join(dir, 'a', '.local', 'bin'));

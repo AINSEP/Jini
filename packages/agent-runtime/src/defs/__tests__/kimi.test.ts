@@ -35,7 +35,6 @@ describe('kimiAgentDef shape', () => {
     expect(kimiAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
     expect(kimiAgentDef.fallbackModels.length).toBeGreaterThan(1);
     expect(kimiAgentDef.streamFormat).toBe('acp-json-rpc');
-    expect(kimiAgentDef.mcpDiscovery).toBe('mature-acp');
     expect(kimiAgentDef.externalMcpInjection).toBe('acp-merge');
   });
 });

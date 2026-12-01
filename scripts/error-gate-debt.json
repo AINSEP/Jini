@@ -465,11 +465,6 @@
     "value": 1
   },
   {
-    "file": "packages/agent-runtime/src/mmd-routes.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/agent-runtime/src/model-discovery-adapters.ts",
     "rule": "catch-reads-error",
     "value": 7
@@ -478,11 +473,6 @@
     "file": "packages/agent-runtime/src/model-discovery.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "packages/agent-runtime/src/opencode-log.ts",
-    "rule": "catch-reads-error",
-    "value": 3
   },
   {
     "file": "packages/agent-runtime/src/providers/aihubmix.ts",

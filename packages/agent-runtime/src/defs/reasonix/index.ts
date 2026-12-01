@@ -28,7 +28,6 @@ export const reasonixAgentDef = {
     versionArgs: ['--version'],
     buildArgs: () => ['acp'],
     streamFormat: 'acp-json-rpc',
-    mcpDiscovery: 'mature-acp',
     ...ACP_NATIVE_DELIVERY,
     acpMcpEnvFormat: 'map',
     env: {

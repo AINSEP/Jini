@@ -50,3 +50,19 @@ for (const kind of ['opencode', 'codex']) {
     } finally { if (subscription.kind === 'ok') subscription.unsubscribe(); }
   });
 }
+
+it('keeps repeated native calls and a refusal before the bridge visible', () => {
+  const events: AgentEvent[] = [];
+  const receiver = createCliToolCallReceiver({ strategy: receiptFor('codex'), onEvent: payload => {
+    const translated = translateAgentRuntimeEvent({ rawEvent: payload });
+    if (translated.kind !== 'agent') return;
+    const event = translateRunAgentPayload({ payload: translated.payload });
+    if (event) events.push(event);
+  } });
+  for (const id of ['first', 'second']) {
+    receiver({ type: 'tool_use', id, name: 'read_file', input: { path: 'a' } });
+    receiver({ type: 'tool_result', toolUseId: id, content: 'refused', isError: true });
+  }
+  expect(foldDelegatedWrapperCalls({ events })).toEqual(events);
+  expect(events.filter(event => event.kind === 'tool_use')).toHaveLength(2);
+});

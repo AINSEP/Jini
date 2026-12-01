@@ -6,7 +6,6 @@ import { parseCodexDebugModels } from '../defs/codex/index.js';
 import { antigravityAgentDef, parseAgyModels } from '../defs/antigravity/index.js';
 import { parseGrokBuildModels } from '../defs/grok-build/index.js';
 import { parseLineSeparatedModels } from '../defs/shared.js';
-import { parsePiModels } from '../pi-models.js';
 import type {
   ModelDiscoveryContext,
   ModelDiscoveryDeps,
@@ -341,8 +340,7 @@ describe('parser fixtures', () => {
     expect(parseAgyModels({ stdout: 'Fetching available models...\nmodel-new\tModel New\n' })?.filter((row) => row.id !== 'default')).toEqual([{ id: 'model-new', label: 'Model New' }]);
     expect(parseLineSeparatedModels({ stdout: 'provider/model-new\nprovider/model-next\n' }).filter((row) => row.id !== 'default').map((row) => row.id)).toEqual(['provider/model-new', 'provider/model-next']);
   });
-  it('parses the Pi stdout table and authoritative RPC state', () => {
-    expect(parsePiModels({ stdout: 'provider model name\nopenai gpt-new GPT New\n' })?.map((row) => row.id)).toEqual(['default', 'openai/gpt-new']);
+  it('parses the authoritative Pi RPC state', () => {
     expect(parsePiRpcMetadata({ stdout: '{"type":"response","command":"get_available_models","success":true,"data":{"models":[{"provider":"openai","id":"gpt-new","name":"GPT New"}]}}\n{"type":"response","command":"get_state","success":true,"data":{"model":{"provider":"openai","id":"gpt-new"}}}\n' })).toEqual({ models: [{ id: 'openai/gpt-new', label: 'GPT New', identityKind: 'concrete', provider: 'openai' }], defaultSelectionId: 'openai/gpt-new', source: 'rpc', coverage: 'account' });
   });
   it('keeps Grok gateway rows as routing modes and provider-qualified IDs', () => {

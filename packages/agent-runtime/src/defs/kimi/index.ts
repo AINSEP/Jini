@@ -17,6 +17,5 @@ export const kimiAgentDef = {
     ],
     buildArgs: () => ['acp'],
     streamFormat: 'acp-json-rpc',
-    mcpDiscovery: 'mature-acp',
     ...ACP_NATIVE_DELIVERY,
 } satisfies RuntimeAgentDef;

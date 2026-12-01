@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { describe, expect, it } from 'vitest';
-import { modelConfigFiles, parseConfiguredModel, parseSettingsJson, readModelConfiguration } from '../model-discovery-config.js';
+import { parseSettingsJson } from '../model-discovery-config-types.js';
+import { modelConfigFiles, parseConfiguredModel, readModelConfiguration } from '../model-discovery-config.js';
 import { yamlModelCapture } from '../model-discovery-yaml.js';
 import type { ModelDiscoveryContext, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 

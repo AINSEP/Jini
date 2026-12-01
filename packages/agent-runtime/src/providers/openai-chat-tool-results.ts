@@ -1,4 +1,5 @@
 import { type OpenAiContentPart, type OpenAiToolResult, type OpenAiTextPart, type OpenAiImageUrlPart, type OpenAiMessageParam, type OpenAiToolExecutor, type OpenAiToolCall, type OpenAiTurnEvent, type OpenAiToolCallParam } from './openai-chat-types.js';
+type ToolResultOptions = { provider?: 'azure' };
 const OPENAI_ALLOWED_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 /**
@@ -31,13 +32,17 @@ const OPENAI_DATA_URI_PATTERN = /^data:([^;,]+)(?:;charset=[^;,]+)?;base64,(.+)$
  *
  * @complexity O(1) — reads `data.length`, never decodes or parses the base64 payload.
  */
-export function invalidOpenAiContentPartReason({ part }: { part: OpenAiContentPart }, _optional: Record<string, never> = {}): string | null {
+export function invalidOpenAiContentPartReason({ part }: { part: OpenAiContentPart }, { provider }: ToolResultOptions = {}): string | null {
   if (part.type === 'text') return null;
   const dataUriMatch = OPENAI_DATA_URI_PATTERN.exec(part.image_url.url);
   if (!dataUriMatch) return null;
   const [, mediaType, base64Data] = dataUriMatch;
   if (!mediaType || !OPENAI_ALLOWED_IMAGE_MEDIA_TYPES.has(mediaType.toLowerCase())) {
-    return `unsupported image media type ${JSON.stringify(mediaType)} (OpenAI's Chat Completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif)`;
+    // Keep each provider's existing diagnostic while sharing identical admission checks.
+    const explanation = provider === 'azure'
+      ? "Azure OpenAI's chat completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif — same as plain OpenAI"
+      : "OpenAI's Chat Completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif";
+    return `unsupported image media type ${JSON.stringify(mediaType)} (${explanation})`;
   }
   if (base64Data && base64Data.length > MAX_IMAGE_DATA_URI_BASE64_CHARS) {
     return `image exceeds this adapter's 20 MB base64 size guard (${base64Data.length} base64 chars)`;
@@ -63,13 +68,13 @@ export interface SanitizedOpenAiToolResult {
  *
  * @complexity O(n) in the number of content parts; O(1) per part (see `invalidOpenAiContentPartReason`).
  */
-export function sanitizeOpenAiToolResult({ result }: { result: OpenAiToolResult }, _optional: Record<string, never> = {}): SanitizedOpenAiToolResult {
+export function sanitizeOpenAiToolResult({ result }: { result: OpenAiToolResult }, options: ToolResultOptions = {}): SanitizedOpenAiToolResult {
   if (typeof result.content === 'string') return { content: result.content, isError: false };
   if (result.content.length > MAX_IMAGES_PER_OPENAI_TOOL_RESULT) {
     return { content: `tool result rejected: exceeds the ${MAX_IMAGES_PER_OPENAI_TOOL_RESULT}-image-per-request guard (${result.content.length} parts)`, isError: true };
   }
   for (const part of result.content) {
-    const reason = invalidOpenAiContentPartReason({ part: part });
+    const reason = invalidOpenAiContentPartReason({ part: part }, options);
     if (reason) return { content: `tool result rejected: ${reason}`, isError: true };
   }
   return { content: result.content, isError: false };
@@ -112,13 +117,13 @@ export interface OpenAiToolExecutionOutcome {
  * module doc's "Tool messages cannot carry an image" section for why the split exists and why the
  * follow-up is assembled once per batch rather than per call.
  */
-export async function executeOpenAiToolCalls({ executeTool, calls, onEvent }: { executeTool: OpenAiToolExecutor; calls: readonly OpenAiToolCall[]; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}
+export async function executeOpenAiToolCalls({ executeTool, calls, onEvent }: { executeTool: OpenAiToolExecutor; calls: readonly OpenAiToolCall[]; onEvent: (event: OpenAiTurnEvent) => void }, options: ToolResultOptions = {}
 ): Promise<OpenAiToolExecutionOutcome> {
   const toolResultMessages: OpenAiMessageParam[] = [];
   const followUpParts: OpenAiContentPart[] = [];
   for (const call of calls) {
     const result = await executeTool(call);
-    const sanitized = sanitizeOpenAiToolResult({ result: result });
+    const sanitized = sanitizeOpenAiToolResult({ result: result }, options);
     onEvent({ type: 'tool_result', toolUseId: call.id, content: sanitized.content, isError: sanitized.isError });
     const split = splitOpenAiToolResultContent({ content: sanitized.content });
     toolResultMessages.push({ role: 'tool', content: split.toolMessageContent, tool_call_id: call.id });

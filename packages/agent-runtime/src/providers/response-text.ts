@@ -1,3 +1,4 @@
+import type { ConnectionTestKind } from '@jini-ai/core/contracts/agents';
 /** Maximum bytes retained from an upstream provider's error response. */
 export const MAX_PROVIDER_ERROR_BYTES = 64 * 1024;
 
@@ -36,4 +37,35 @@ export function extractProviderErrorDetail({ rawText }: { rawText: string }, _op
     // Non-JSON error body — fall through to the raw text below.
   }
   return rawText.trim().slice(0, 500);
+}
+
+function nonBlankErrorMessage({ value }: { value: unknown }, _options = {}): string | undefined {
+  return typeof value === 'string' && value.trim() ? value : undefined;
+}
+
+/** Settings probes also accept string/root error messages and keep their original 240-character fallback. */
+export function providerProbeErrorDetail({ data, rawText }: { data: unknown; rawText: string }): string {
+  const obj = data && typeof data === 'object' ? data as { error?: unknown; message?: unknown } : null;
+  const error = obj ? obj.error : null;
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object') {
+    const message = nonBlankErrorMessage({ value: (error as { message?: unknown }).message });
+    if (message !== undefined) return message;
+  }
+  const message = nonBlankErrorMessage({ value: obj ? obj.message : null });
+  return message ?? rawText.trim().slice(0, 240);
+}
+
+const INVALID_BASE_URL_NETWORK_CODES: ReadonlySet<string | undefined> = new Set<string | undefined>(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE']);
+
+export function providerProbeNetworkErrorKind({ error: err }: { error: unknown }): ConnectionTestKind {
+  if (err instanceof Error) {
+    if (err.name === 'AbortError') return 'timeout';
+    const cause = (err as { cause?: { code?: string } }).cause;
+    const code = cause?.code;
+    if (INVALID_BASE_URL_NETWORK_CODES.has(code)) {
+      return 'invalid_base_url';
+    }
+  }
+  return 'unknown';
 }

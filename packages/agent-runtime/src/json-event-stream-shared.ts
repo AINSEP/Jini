@@ -56,10 +56,6 @@ export function trimmedNonBlank({ value }: { value: unknown }, _optional: Record
   return trimmed || null;
 }
 
-export function optionalString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return typeof value === 'string' ? value : undefined;
-}
-
 export function optionalNumber({ value }: { value: unknown }, _optional: Record<string, never> = {}): number | undefined {
   return typeof value === 'number' ? value : undefined;
 }
@@ -140,7 +136,7 @@ function extractRecordErrorMessage({ value, fallback }: { value: JsonObject; fal
 }
 
 export function initializingStatus({ obj }: { obj: JsonObject }, _optional: Record<string, never> = {}): StreamEvent {
-  return { type: 'status', label: 'initializing', model: optionalString({ value: obj.model }) };
+  return { type: 'status', label: 'initializing', model: typeof obj.model === 'string' ? obj.model : undefined };
 }
 
 /** Ordered status buckets: the first rule whose exact alias or prefix matches wins; else `pending`. */

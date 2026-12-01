@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { type AcpModelProbe, type PromptAugmenter } from '@jini-ai/core/contracts/agents';
-import { noopPromptAugmenter } from '../prompt-augmenter.js';
 import { noopTelemetrySink, type TelemetrySink, type RunLifecycleEvent } from '../telemetry-sink.js';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
@@ -36,16 +35,6 @@ describe('port satisfaction: AcpModelProbe', () => {
 });
 
 describe('port satisfaction: PromptAugmenter', () => {
-  it('the no-op default passes the base prompt through unchanged', () => {
-    const result = noopPromptAugmenter.augmentUserRequest({
-      basePrompt: 'hello',
-      selection: { items: [] },
-      agentId: 'claude',
-      hasPriorAssistantTurn: false,
-    });
-    expect(result).toBe('hello');
-    expect(noopPromptAugmenter.contextKinds()).toContain('file');
-  });
 
   it('a custom augmenter satisfies the interface and can inject context + a system overlay', async () => {
     const stub: PromptAugmenter = {

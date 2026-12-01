@@ -3,7 +3,7 @@ import {
   sanitizeCustomModel,
   validateRuntimeSelection,
 } from '../models.js';
-import { modelReasoningOptions } from '../model-discovery-shared.js';
+import { modelReasoningOptions } from '../core/model-discovery-shared.js';
 
 describe('validateRuntimeSelection', () => {
   const agents = [{ id: 'runtime', available: true, authStatus: 'ok' as const, modelsSource: 'live' as const, models: [

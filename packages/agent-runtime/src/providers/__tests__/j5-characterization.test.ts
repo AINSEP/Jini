@@ -17,10 +17,9 @@ describe('J5 behavior pins before cleanup', () => {
       { model_id: 'a', types: ' IMAGE_GENERATION, LLM ' }, { model_id: 'a', model_name: 'Chat' },
       { model_id: 'a', model_name: 'Duplicate' }, { model_id: ' b ', model_name: 2 },
       { model_id: 'c', types: null, model_name: '' }] };
-    expect(parseAIHubMixCatalog({ data }, { chatOnly: true })).toEqual([
+    expect(parseAIHubMixCatalog({ data })).toEqual([
       { id: 'a', label: 'Chat' }, { id: ' b ', label: ' b ' }, { id: 'c', label: 'c' },
     ]);
-    expect(parseAIHubMixCatalog({ data })[0]).toEqual({ id: 'a', label: 'a' });
     expect(parseAIHubMixCatalog({ data: { data: null } })).toEqual([]);
     expect(aihubmixCatalogUrl({ baseUrl: 'invalid', type: 'llm' })).toBe('https://aihubmix.com/api/v1/models?type=llm');
   });

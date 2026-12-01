@@ -261,8 +261,6 @@ export function anthropicRequestBody({ options, messages }: { options: Anthropic
   };
 }
 
-export const extractAnthropicErrorDetail = extractProviderErrorDetail;
-
 const ANTHROPIC_ALLOWED_IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([
   'image/jpeg',
   'image/png',
@@ -334,7 +332,6 @@ export function guardToolResult({ result }: { result: AnthropicToolResult }, _op
 
 export interface AnthropicBlockState {
   readonly type: 'text' | 'tool_use' | 'other';
-  text: string;
   toolId?: string;
   toolName?: string;
   inputJson: string;
@@ -356,18 +353,15 @@ export interface AnthropicStreamState {
   usage: Record<string, unknown> | null;
 }
 
-/** Parses one SSE frame's data as a JSON object, or `null` for a malformed/empty keep-alive frame or a non-object payload — both are tolerated by the caller as "nothing to do this frame". */
-export const parseAnthropicSseData = parseSseJsonRecord;
-
 export function handleContentBlockStart({ state, data }: { state: AnthropicStreamState; data: Record<string, unknown> }, _optional: Record<string, never> = {}): void {
   if (!isRecord(data.content_block) || typeof data.index !== 'number') return;
   const block = data.content_block;
   if (block.type === 'text') {
-    state.blocks.set(data.index, { type: 'text', text: '', inputJson: '' });
+    state.blocks.set(data.index, { type: 'text', inputJson: '' });
   } else if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') {
-    state.blocks.set(data.index, { type: 'tool_use', text: '', toolId: block.id, toolName: block.name, inputJson: '' });
+    state.blocks.set(data.index, { type: 'tool_use', toolId: block.id, toolName: block.name, inputJson: '' });
   } else {
-    state.blocks.set(data.index, { type: 'other', text: '', inputJson: '' });
+    state.blocks.set(data.index, { type: 'other', inputJson: '' });
   }
 }
 
@@ -376,10 +370,8 @@ export function handleContentBlockStart({ state, data }: { state: AnthropicStrea
  * `'break'` once the guard flags contamination (the caller ends the turn immediately), otherwise
  * `'continue'`.
  */
-export function handleAnthropicTextDelta({ state, index, text, onEvent }: { state: AnthropicStreamState; index: number; text: string; onEvent: (event: AnthropicTurnEvent) => void }, _optional: Record<string, never> = {}
+export function handleAnthropicTextDelta({ state, text, onEvent }: { state: AnthropicStreamState; index: number; text: string; onEvent: (event: AnthropicTurnEvent) => void }, _optional: Record<string, never> = {}
 ): 'continue' | 'break' {
-  const blockState = state.blocks.get(index);
-  if (blockState) blockState.text += text;
   // No `guard.contaminated` pre-check here: the only way it can become true is the `'break'`
   // this function returns, which the caller turns into an immediate loop `break` — a later text
   // delta in the same request can never reach this point already contaminated. (`feedText` itself
@@ -399,7 +391,7 @@ export function handleContentBlockDelta({ state, data, onEvent }: { state: Anthr
   if (!isRecord(data.delta) || typeof data.index !== 'number') return 'continue';
   const { delta, index } = data as { delta: Record<string, unknown>; index: number };
   if (delta.type === 'text_delta' && typeof delta.text === 'string') {
-    return handleAnthropicTextDelta({ state: state, index: index, text: delta.text, onEvent: onEvent });
+    return handleAnthropicTextDelta({ state: state, index, text: delta.text, onEvent: onEvent });
   }
   if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
     handleAnthropicInputJsonDelta({ state: state, index: index, partialJson: delta.partial_json });
@@ -518,7 +510,7 @@ async function resolveAnthropicResponse(
     }
     onEvent({
       type: 'error',
-      message: redactSecrets({ input: extractAnthropicErrorDetail({ rawText: rawText }) }, { exactSecrets: [options.apiKey] }),
+      message: redactSecrets({ input: extractProviderErrorDetail({ rawText: rawText }) }, { exactSecrets: [options.apiKey] }),
       code: String(response.status),
     });
     emitEnd('error');
@@ -606,7 +598,7 @@ async function runSingleAnthropicRequest(
 
   /** The handler's verdict for one frame, or `null` when the frame carries nothing to act on. */
   const handleFrame = (frame: DecodedSseEvent) => {
-    const data = parseAnthropicSseData({ raw: frame.data });
+    const data = parseSseJsonRecord({ raw: frame.data });
     if (!data) return null; // malformed/empty keep-alive frame, or a non-object payload
     const kind = anthropicFrameKind({ data: data, frameEvent: frame.event });
     const handler = Object.hasOwn(ANTHROPIC_FRAME_HANDLERS, kind) ? ANTHROPIC_FRAME_HANDLERS[kind] : undefined;

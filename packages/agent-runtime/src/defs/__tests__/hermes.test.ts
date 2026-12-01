@@ -51,7 +51,6 @@ describe('hermesAgentDef shape', () => {
     expect(hermesAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
     expect(hermesAgentDef.fallbackModels.length).toBeGreaterThan(1);
     expect(hermesAgentDef.streamFormat).toBe('acp-json-rpc');
-    expect(hermesAgentDef.mcpDiscovery).toBe('mature-acp');
     expect(hermesAgentDef.externalMcpInjection).toBe('acp-merge');
   });
 });

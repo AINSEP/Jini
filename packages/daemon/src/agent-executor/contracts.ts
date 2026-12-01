@@ -625,7 +625,7 @@ export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
    */
   readonly bufferedStdoutMaxBytes?: number;
   /**
-   * Host-owned system-prompt overlay — see `prompt-augmenter.ts`'s own doc for why this seam
+   * Host-owned system-prompt overlay — see the core `PromptAugmenter` contract for why this seam
    * exists (product-specific discovery/behavior instructions that don't belong in the engine).
    * When present, `systemOverlay()` is called once per `run()` and its result (if non-null) is
    * threaded through to `buildArgs` as `RuntimeBuildOptions.systemPromptOverlay` — a def with no

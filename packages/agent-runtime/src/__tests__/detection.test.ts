@@ -628,7 +628,7 @@ describe('probeAgentModels — the model half of detection, for hosts with their
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('returns the live list (without a --version probe) and its catalog', async () => {
+  it('returns the live list (without a --version probe) in the scoped catalog', async () => {
     const bin = path.join(dir, 'cursor-agent');
     makeExecutable(bin);
     mockState.responses.set(JSON.stringify(['models']), { stdout: 'gpt-probe-live - GPT Probe\n' });
@@ -638,6 +638,7 @@ describe('probeAgentModels — the model half of detection, for hosts with their
     expect(result.source).toBe('live');
     expect(result.catalog?.freshness).toBe('fresh');
     expect(result.models.some((m) => m.id === 'gpt-probe-live')).toBe(true);
+    expect(result.catalog?.models.some((m) => m.id === 'gpt-probe-live')).toBe(true);
   });
 
   it('returns fallbackModels when the binary cannot be found', async () => {

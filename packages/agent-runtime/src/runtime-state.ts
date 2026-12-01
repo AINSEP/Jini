@@ -1,4 +1,5 @@
 /** Mutable runtime data belongs to one host. Compatibility functions use defaultRuntimeState. */
+
 import type { AcpModelProbe, RuntimeCapabilityMap, RuntimeModelOption, ModelCacheEntry, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import type { DetectedAgent } from './types.js';
 
@@ -14,7 +15,7 @@ export interface AgentRuntimeState {
   discoveryDeps?: ModelDiscoveryDeps;
   readonly modelCatalog: Map<string, ModelCacheEntry>;
   readonly executable: {
-    /** Env var names consulted by detection-home/resource-root resolution. Overridable via `configureExecutableResolutionEnv`. */
+    /** Env var names consulted by detection-home/resource-root resolution. */
     envNames: { agentHomeEnvVar: string; resourceRootEnvVar: string };
     toolchainKey: string | null; toolchainDirs: string[] | null; toolchainDirsAt: number;
   };

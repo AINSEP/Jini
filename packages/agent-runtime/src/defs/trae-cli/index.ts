@@ -16,6 +16,5 @@ export const traeCliAgentDef = {
     buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) =>
       options.permissionMode === 'restricted' ? ['acp', 'serve'] : ['acp', 'serve', '--yolo'],
     streamFormat: 'acp-json-rpc',
-    mcpDiscovery: 'mature-acp',
     ...ACP_NATIVE_DELIVERY,
 } satisfies RuntimeAgentDef;

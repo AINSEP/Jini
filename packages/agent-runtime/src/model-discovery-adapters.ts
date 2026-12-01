@@ -6,13 +6,16 @@ import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { planCommandInvocation } from '@jini-ai/core/contracts/runtime';
 import { nativeAcpModelProbe } from './acp-model-probe.js';
-import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
+import {
+  type AcpModelProbe,
+} from '@jini-ai/core/contracts/agents';
 import { CLAUDE_CODE_INITIALIZE_ARGS, CLAUDE_CODE_INITIALIZE_REQUEST } from './claude-code-models.js';
 import { listProviderModels, type ProviderModelsInput } from './providers/model-catalog.js';
 import { ambientCommandShell, execAgentFile, type AmbientCommandShell } from './invocation.js';
 import { scheduleProbeProcess } from './probe-scheduler.js';
 import { probeDroidSdk } from './model-discovery-sdk.js';
-import { parseSettingsJson, readModelConfiguration } from './model-discovery-config.js';
+import { readModelConfiguration } from './model-discovery-config.js';
+import { parseSettingsJson } from './model-discovery-config-types.js';
 import { ModelProbeError, modelIdentityKind, withModelProbeTimeout } from './core/model-discovery-shared.js';
 import type { AgentDiscoveryConfiguration } from './model-discovery-types.js';
 import type {
@@ -46,10 +49,6 @@ export async function probeCliSubcommand({ context, config, deps, signal }: { co
   // a neighbouring line (which is what made the plain `\s*` version backtrack quadratically).
   const defaultSelectionId = stdout.match(/^[\t\v\f \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]*Default model:\s*(\S+)[\t\v\f \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000\ufeff]*$/mi)?.[1];
   return { models, source: 'cli', coverage: 'account', ...(defaultSelectionId ? { defaultSelectionId } : {}) };
-}
-/** ACP can create CLI session state/start services. It never sends a user prompt. */
-export async function probeAcpMetadata({ context, args, deps, signal }: { context: ModelDiscoveryContext; args: readonly string[]; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {
-  return deps.acp.probe({ context, args, signal });
 }
 /** Spread a native default selection only when the source reported one. */
 function withDefaultSelection(defaultSelectionId: string | undefined): { defaultSelectionId?: string } {
@@ -232,7 +231,7 @@ async function probeDeclaredListing(agentId: string, context: ModelDiscoveryCont
   }
 }
 async function probeAmrAcp(context: ModelDiscoveryContext, deps: ModelDiscoveryDeps, signal: AbortSignal): Promise<ModelProbeResult> {
-  const metadata = await probeAcpMetadata({ context, args: ACP_ARGS.amr!, deps, signal });
+  const metadata = await deps.acp.probe({ context, args: ACP_ARGS.amr!, signal });
   const first = metadata.models.find((row) => row.id !== 'default' && modelIdentityKind({ id: row.id }) === 'concrete');
   if (!first) throw new ModelProbeError('malformed-response');
   return { ...metadata, defaultSelectionId: context.env.VELA_DEFAULT_MODEL || metadata.defaultSelectionId || first.id };
@@ -254,7 +253,7 @@ async function probeAmrCatalog(context: ModelDiscoveryContext, configuration: Ag
 export async function probeAgentCatalog({ agentId, context, configuration, deps, signal }: { agentId: string; context: ModelDiscoveryContext; configuration: AgentDiscoveryConfiguration; deps: ModelDiscoveryDeps; signal: AbortSignal }, _optional: Record<string, never> = {}): Promise<ModelProbeResult> {
   const acpArgs = ACP_ARGS[agentId];
   // UNVERIFIED installed ACP agents: existing declared commands; metadata preserves native defaults.
-  if (acpArgs && agentId !== 'amr') return probeAcpMetadata({ context, args: acpArgs, deps, signal });
+  if (acpArgs && agentId !== 'amr') return deps.acp.probe({ context, args: acpArgs, signal });
   const probe = AGENT_PROBES.get(agentId);
   if (probe) return probe(agentId, context, deps, signal);
   if (configuration.args) return probeDeclaredListing(agentId, context, configuration, deps, signal);
@@ -320,11 +319,11 @@ function runProcess(input: Parameters<ModelDiscoveryDeps['process']['run']>[0]):
  */
 type ProviderCatalogModule = typeof import('@jini-ai/integrations/media-providers/catalog');
 /** The module-loading port for the optional catalog peer; Node's dynamic import by default. */
-export type ProviderCatalogImport = () => Promise<{ readonly VENDOR_API_BASE_URLS: Readonly<Record<keyof ProviderCatalogModule['VENDOR_API_BASE_URLS'], string>> }>;
+type ProviderCatalogImport = () => Promise<{ readonly VENDOR_API_BASE_URLS: Readonly<Record<keyof ProviderCatalogModule['VENDOR_API_BASE_URLS'], string>> }>;
 const importProviderCatalog: ProviderCatalogImport = () => import('@jini-ai/integrations/media-providers/catalog');
 async function defaultProviderBaseUrl(
   { provider }: { provider: keyof ProviderCatalogModule['VENDOR_API_BASE_URLS'] },
-  { importCatalog = importProviderCatalog }: { importCatalog?: ProviderCatalogImport } = {},
+  { importCatalog }: { importCatalog: ProviderCatalogImport },
 ): Promise<string> {
   try {
     const { VENDOR_API_BASE_URLS } = await importCatalog();
