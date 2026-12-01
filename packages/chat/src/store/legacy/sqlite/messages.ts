@@ -337,7 +337,8 @@ export function deleteMessage({ db, id }: { db: SqliteDb; id: string }) {
 
 /** @internal Converts a raw SQLite row to a plain object with JSON columns parsed and null coerced to undefined. */
 function normalizeMessage(row: DbRow) {
-  const folders = foldersFromReceipts({ events: parseJsonOrUndef({ s: row.eventsJson }) });
+  const events = parseJsonOrUndef({ s: row.eventsJson });
+  const folders = foldersFromReceipts({ events });
   return {
     id: row.id,
     role: row.role,
@@ -347,7 +348,7 @@ function normalizeMessage(row: DbRow) {
     runId: row.runId ?? undefined,
     runStatus: row.runStatus ?? undefined,
     lastRunEventId: row.lastRunEventId ?? undefined,
-    events: parseJsonOrUndef({ s: row.eventsJson }),
+    events,
     attachments: parseJsonOrUndef({ s: row.attachmentsJson }),
     ...(folders.length ? { folders } : {}),
     sessionMode: normalizeMessageSessionMode(row.sessionMode),
