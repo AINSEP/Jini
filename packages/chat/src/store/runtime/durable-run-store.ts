@@ -376,8 +376,8 @@ async function advanceRun({ deps, args: { run, nextRunId, now, events } }: { dep
   const { kernel } = deps;
   return kernel.transaction(async () => {
     await kernel.lockKey(runLockKey(run));
-    // The projection rebase needs this run's events, never the rest of its conversation.
-    const current = (await lockedRead({ deps, ...run }, { events: true }))?.head;
+    // This transaction already holds the message lock; read its events without taking it again.
+    const current = (await readRun({ deps, match: { column: "ai_chat_messages.id", value: run.messageId } }, { events: true }))?.head;
     if (!current || !mayAdvance({ current, run })) return false;
     const projection = continuationEvents({ current, incoming: events }, {});
     const content = runContentFromEvents({ events: projection });
