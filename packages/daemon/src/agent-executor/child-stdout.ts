@@ -33,9 +33,7 @@ export function createStdoutDiagnostics({ ctx, enqueueEmit }: {
       if (!journal) return;
       enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
     },
-    feed({ text }: { text: string }): void {
-      emit({ text });
-    },
+    feed: emit,
   };
 }
 

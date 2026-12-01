@@ -25,7 +25,6 @@ import {
   type AgentLaunchResolution,
   type ModelCatalogSnapshot,
   type PreparedAgentLogFile, type PreparedPromptFile,
-  type PromptAugmenter,
   type RuntimeAgentDef,
   type RuntimeBuildOptions, type RuntimeCapabilityMap, type RuntimeContext,
 } from '@jini-ai/core/contracts/agents';
@@ -43,7 +42,6 @@ import {
   AgentExecutorError,
   type AgentExecutorRunInput,
   type AgentExecutor,
-  type AgentCleanupFailureContext,
   type McpBridgeDelivery,
   type CreateAgentExecutorOptions,
   type FailBeforeSpawn,
@@ -282,16 +280,11 @@ function waitForSpawnOrError(child: ChildProcess): Promise<void> {
   });
 }
 
-interface ResolvedMiscExecutorDeps {
-  readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
-  readonly bufferedStdoutMaxBytes: number;
-}
-
 /**
  * Resolves the two remaining defaultable options. Split out of `createAgentExecutor`: a flat `options.x ?? default` sequence was
  * that function's cyclomatic-complexity excess (one branch point per default). Pure.
  */
-function resolveMiscExecutorDeps(options: CreateAgentExecutorOptions): ResolvedMiscExecutorDeps {
+function resolveMiscExecutorDeps(options: CreateAgentExecutorOptions) {
   return {
     onCleanupFailure: options.onCleanupFailure ?? defaultCleanupFailureSink,
     bufferedStdoutMaxBytes: options.bufferedStdoutMaxBytes ?? DEFAULT_BUFFERED_STDOUT_MAX_BYTES,
@@ -500,19 +493,6 @@ export function computeRuntimeContext({ preparedPromptFile, preparedLogFile, mcp
     ...sessionRuntimeContext({ resumeSessionId, newSessionId }, {}),
   };
   return Object.keys(context).length === 0 ? undefined : context;
-}
-
-/**
- * Phase 8: the host's `PromptAugmenter.systemOverlay()` result, if configured — see
- * `CreateAgentExecutorOptions.promptAugmenter`'s doc for `turnIndex`'s coarse 0/1 proxy.
- */
-function computeSystemPromptOverlay(
-  promptAugmenter: PromptAugmenter | undefined,
-  agentId: string,
-): string | null | undefined {
-  // Always turn 0: the only prior-turn signal, `RuntimeContext.hasPriorAssistantTurn`, is never
-  // populated by `computeRuntimeContext` (it carries staged-file, MCP and session-id fields only).
-  return promptAugmenter?.systemOverlay?.({ agentId, turnIndex: 0 });
 }
 
 type AgentBuildInput = Parameters<typeof buildAgentBuildArgsOptions>[0]['input'];
@@ -1014,7 +994,8 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // here, is what lets all four consume the same decision; resolving it later (as this used to,
   // inside `buildRunArgs`) could only ever reach `buildArgs`, so the 17 defs that discard that
   // argument, plus grok-build's staged file, silently received no overlay at all.
-  const hostOverlay = input.systemPromptOverlay ?? computeSystemPromptOverlay(scope.options.promptAugmenter, def.id);
+  // The executor has no prior-turn counter; preserve the shared callback's existing zero.
+  const hostOverlay = input.systemPromptOverlay ?? scope.options.promptAugmenter?.systemOverlay?.({ agentId: def.id, turnIndex: 0 });
   const systemPromptOverlay = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
     systemPromptDelivery: def.systemPromptDelivery,
@@ -1088,7 +1069,8 @@ function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cl
     ? wireChildLifecycle({
         ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
         ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
-        ...childLifecycleOptions({ scope, input, modelCatalog }),
+        ...(input.model ? { startingModel: input.model } : {}),
+        ...(modelCatalog ? { modelCatalog } : {}),
         runId: input.runId,
         def,
         streamFormat: formatForStdin.streamFormat,
@@ -1110,13 +1092,6 @@ function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cl
   });
   child.once('close', () => { scope.liveRunInputs.delete(runId); scope.liveRunRelays.delete(runId); });
   return stdinHandle;
-}
-
-function childLifecycleOptions({ scope, input, modelCatalog }: { scope: ExecutorScope; input: AgentExecutorRunInput; modelCatalog: ModelCatalogSnapshot | undefined }) {
-  return {
-    ...(input.model ? { startingModel: input.model } : {}),
-    ...(modelCatalog ? { modelCatalog } : {}),
-  };
 }
 
 async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery }: { scope: ExecutorScope;
@@ -1184,7 +1159,7 @@ async function dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanu
   );
 }
 
-function dispatchStdinPrompt({ scope, input, def, child, overlayDelivery, imageDelivery, stdinHandle }: { scope: ExecutorScope;
+function dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery, stdinHandle }: {
   input: AgentExecutorRunInput; def: RuntimeAgentDef; child: ChildProcess; overlayDelivery: SystemPromptOverlayDelivery;
   imageDelivery: ImagePromptDelivery; stdinHandle: StdinCloseHandle | null;
 }, _options = {}) {
@@ -1217,7 +1192,7 @@ async function dispatchPrompt({ scope, streamFormat, input, def, child, modelCat
     await dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, overlayDelivery }, {});
     return;
   }
-  dispatchStdinPrompt({ scope, input, def, child, overlayDelivery, imageDelivery, stdinHandle }, {});
+  dispatchStdinPrompt({ input, def, child, overlayDelivery, imageDelivery, stdinHandle }, {});
 }
 
 /** Mint this run's HTTP MCP delivery; a failure removes what was staged and fails the run before spawn. */
