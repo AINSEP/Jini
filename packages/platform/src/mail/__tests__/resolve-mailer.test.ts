@@ -427,3 +427,33 @@ test("unreadable sender settings make DNS requirements unavailable without a pro
   assert.deepEqual(readSenderEmail.mock.calls, [[]]);
   assert.deepEqual(requirements.mock.calls, []);
 });
+
+test.each([
+  [{ html: "<p>Sign in</p>" }, '\n<p>Sign in</p>'],
+  [{}, ''],
+] as const)("local fallback previews HTML or a bodyless message (%j)", async (body, preview) => {
+  const host = fixture({ mode: "local", setting: null, saved: false });
+  const { text: _text, ...message } = SEND.message;
+  const resolved = host.create();
+  const result = await resolved.mailer.send({ ...SEND, message: { ...message, ...body } });
+  assert.equal(result.ok, true);
+  assert.deepEqual(host.logs, [`[mail:console] to=a@example.com subject="hi"${preview}`]);
+  assert.deepEqual(host.sends, []);
+});
+
+test("the default domain provider verifies the sender and supplies an empty DNS plan", async () => {
+  const host = fixture();
+  domainProvider({ provider: host.provider });
+  const resolved = host.create({ readSenderEmail: async () => "News@Example.com" });
+  const report = await resolved.status();
+  assert.deepEqual(report.senderDomainVerification, { state: "verified", domain: "example.com", providerId: "api" });
+  assert.deepEqual(report.warnings, []);
+  assert.deepEqual(await resolved.domainRequirements({ workspaceId: WS }), { purpose: "mail", domain: "example.com", providerId: "api", records: [] });
+  assert.deepEqual(host.sends, []);
+});
+
+test("the resolver fixture refuses HTTP rather than silently allowing accidental network use", async () => {
+  const host = fixture();
+  await assert.rejects(host.deps.httpClient.send({ method: "GET", url: "https://api.mail.example/", headers: {}, timeoutMs: 100 }),
+    { message: "the resolver must only pass HTTP through" });
+});

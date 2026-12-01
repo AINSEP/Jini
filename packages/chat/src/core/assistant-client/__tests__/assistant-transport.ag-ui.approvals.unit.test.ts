@@ -1,3 +1,4 @@
+import type { RunHandlers } from "../../transport.js";
 import type { RunAgentInput } from "@ag-ui/core";
 import { createAgUiApprovalRunClient, type AgUiClient, type AgUiDurableLocalCliBinding } from "../ag-ui-transport.js";
 import { describe, expect, it, vi } from "vitest";
@@ -363,4 +364,186 @@ it("shares the first answer even when the submission port reenters with a differ
   expect(await first).toBe("submitted:allow");
   expect(await reentrant).toBe("submitted:allow");
   expect(submit).toHaveBeenCalledExactlyOnceWith({ choice: "allow" }, {});
+});
+
+it("forwards checkpoints and tool fragments while live, preserves stopped checkpoints, and silences settled segments", () => {
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn(), onCheckpoint: vi.fn(), onToolInputDelta: vi.fn() };
+  const controller = new AbortController();
+  const approvals = createAgUiApprovalRelay({ ports: { resume: vi.fn(), isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const segment = approvals.beginTurn({ threadId: "thread", signal: controller.signal, handlers });
+  const saved = { id: "message", role: "assistant" as const, content: "Saved reply" };
+  segment.onCheckpoint!(saved);
+  segment.onToolInputDelta!("call", "publish", '{"title":');
+  expect(handlers.onCheckpoint).toHaveBeenCalledExactlyOnceWith(saved);
+  expect(handlers.onToolInputDelta).toHaveBeenCalledExactlyOnceWith("call", "publish", '{"title":');
+  controller.abort();
+  segment.onCheckpoint!({ ...saved, content: "Final saved reply" });
+  segment.onToolInputDelta!("call", "publish", '"late"}');
+  expect(handlers.onCheckpoint.mock.calls).toEqual([[saved], [{ ...saved, content: "Final saved reply" }]]);
+  expect(handlers.onToolInputDelta).toHaveBeenCalledTimes(1);
+  segment.onDone([]);
+  segment.onCheckpoint!({ ...saved, content: "Ignored" });
+  segment.onToolInputDelta!("call", "publish", "ignored");
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
+  expect(handlers.onCheckpoint).toHaveBeenCalledTimes(2);
+  expect(handlers.onToolInputDelta).toHaveBeenCalledTimes(1);
+});
+
+it.each(["detach", "cancel"] as const)("begins an already %s-aborted turn inert and stops it once", async mode => {
+  const signal = new AbortController();
+  const cancelSignal = new AbortController();
+  (mode === "detach" ? signal : cancelSignal).abort();
+  const onStop = vi.fn();
+  const resume = vi.fn();
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const approvals = createAgUiApprovalRelay({ ports: { resume, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const segment = approvals.beginTurn({ threadId: "thread", signal: signal.signal, handlers }, { segmentRunId: "segment", cancelSignal: cancelSignal.signal, onStop });
+  approvals.observe({ threadId: "thread", input: createAgUiResumeInput({ threadId: "thread", runId: "segment", parentRunId: "parent", interruptId: "pause", decision: "allow" }), event: wireInterrupt("segment") });
+  segment.onEvent({ kind: "text", text: "late" });
+  expect(onStop).toHaveBeenCalledTimes(1);
+  expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);
+  expect(approvals.release({ runId: "segment" })).toBeUndefined();
+  expect(resume).not.toHaveBeenCalled();
+  expect(handlers.onEvent).not.toHaveBeenCalled();
+});
+
+it.each([false, true])("cancel releases a resume before its first frame (stop callback supplied=%s)", async supplied => {
+  const signal = new AbortController();
+  const cancelSignal = new AbortController();
+  const removeDetach = vi.spyOn(signal.signal, "removeEventListener");
+  const removeCancel = vi.spyOn(cancelSignal.signal, "removeEventListener");
+  const stopResume = vi.fn();
+  const onStop = vi.fn();
+  const approvals = createAgUiApprovalRelay({ ports: { resume: async () => ({ runId: "resumed" }), isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  approvals.beginTurn({ threadId: "thread", signal: signal.signal, handlers: { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() } }, { segmentRunId: "segment", cancelSignal: cancelSignal.signal, onStop, ...(supplied ? { stopResume } : {}) });
+  approvals.confirmStart({ segmentRunId: "segment", runId: "canonical" });
+  const input = { threadId: "thread", runId: "segment", state: null, messages: [], tools: [], context: [] };
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("canonical") });
+  expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
+  const resumed = createAgUiResumeInput({ threadId: "thread", runId: "resumed", parentRunId: "canonical", interruptId: "pause", decision: "allow" });
+  approvals.bindResume({ input: resumed });
+  cancelSignal.abort();
+  expect(stopResume.mock.calls).toEqual(supplied ? [["resumed"]] : []);
+  expect(onStop).toHaveBeenCalledTimes(1);
+  expect(removeDetach.mock.calls.map(([name]) => name)).toEqual(["abort"]);
+  expect(removeCancel.mock.calls.map(([name]) => name)).toEqual(["abort"]);
+  expect(await approvals.answer({ exchangeId: "exchange", allow: false })).toBe(false);
+  signal.abort();
+  expect(onStop).toHaveBeenCalledTimes(1);
+});
+
+it("honors optional handlers removed while a segment is streaming", () => {
+  const onCheckpoint = vi.fn();
+  const onToolInputDelta = vi.fn();
+  const handlers: RunHandlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn(), onCheckpoint, onToolInputDelta };
+  const approvals = createAgUiApprovalRelay({ ports: { resume: vi.fn(), isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const segment = approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal, handlers });
+  segment.onCheckpoint!({ id: "saved", role: "assistant", content: "First checkpoint" });
+  segment.onToolInputDelta!("call", "edit", "first");
+  delete handlers.onCheckpoint;
+  delete handlers.onToolInputDelta;
+  segment.onCheckpoint!({ id: "saved", role: "assistant", content: "Removed subscriber" });
+  segment.onToolInputDelta!("call", "edit", "ignored");
+  segment.onDone([]);
+  expect(onCheckpoint.mock.calls).toEqual([[{ id: "saved", role: "assistant", content: "First checkpoint" }]]);
+  expect(onToolInputDelta.mock.calls).toEqual([["call", "edit", "first"]]);
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
+});
+
+it("a resume acknowledged after cancellation cannot resurrect its approval", async () => {
+  let acknowledge!: (value: { runId: string }) => void;
+  const resume = vi.fn(() => new Promise<{ runId: string }>(resolve => { acknowledge = resolve; }));
+  const controller = new AbortController();
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const approvals = createAgUiApprovalRelay({ ports: { resume, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const segment = approvals.beginTurn({ threadId: "thread", signal: controller.signal, handlers });
+  const input = { threadId: "thread", runId: "parent", state: null, messages: [], tools: [], context: [] };
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("parent") });
+  segment.onDone([{ kind: "text", text: "Before Stop" }]);
+  const answer = approvals.answer({ exchangeId: "exchange", allow: true });
+  controller.abort();
+  acknowledge({ runId: "late-resume" });
+  expect(await answer).toBe(false);
+  expect(approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+  expect(approvals.release({ runId: "late-resume" })).toBeUndefined();
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([{ kind: "text", text: "Before Stop" }]);
+  expect(handlers.onError).not.toHaveBeenCalled();
+});
+
+it("ignores foreign confirmations and duplicate exchange frames without replacing the original pause", async () => {
+  const resume = vi.fn(async () => ({ runId: "resumed" }));
+  const approvals = createAgUiApprovalRelay({ ports: { resume, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal, handlers: { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() } });
+  const input = { threadId: "thread", runId: "parent", state: null, messages: [], tools: [], context: [] };
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("foreign-parent", "wrong-parent") });
+  approvals.observe({ threadId: "thread", input, event: { ...wireInterrupt("parent", "wrong-thread"), threadId: "foreign" } });
+  expect(approvals.answersExchange({ exchangeId: "wrong-parent" })).toBe(false);
+  expect(approvals.answersExchange({ exchangeId: "wrong-thread" })).toBe(false);
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("parent") });
+  approvals.observe({ threadId: "thread", input, event: { ...wireInterrupt("parent"), outcome: { type: "interrupt", interrupts: [{ id: "replacement-pause", reason: "confirmation", metadata: { exchangeId: "exchange" } }] } } });
+  expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
+  expect(resume.mock.calls).toEqual([[{
+    input: { history: [], signal: expect.any(AbortSignal), conversationId: "thread" }, handlers: expect.any(Object), threadId: "thread", parentRunId: "parent",
+    resume: [{ interruptId: "pause", status: "resolved", payload: "allow" }],
+  }, {}]]);
+});
+
+it("ignores unknown start and discard IDs and binds only a claimed resume with its matching parent", async () => {
+  const approvals = createAgUiApprovalRelay({ ports: { resume: async () => ({ runId: "resumed" }), isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal, handlers }, { segmentRunId: "segment" });
+  approvals.confirmStart({ segmentRunId: "missing", runId: "unrelated" });
+  approvals.discard({ runId: "missing" });
+  const resumeInput = createAgUiResumeInput({ threadId: "thread", runId: "resumed", parentRunId: "canonical", interruptId: "pause", decision: "allow" });
+  approvals.bindResume({ input: { ...resumeInput, threadId: "unknown" } });
+  approvals.bindResume({ input: resumeInput });
+  approvals.confirmStart({ segmentRunId: "segment", runId: "canonical" });
+  const input = { threadId: "thread", runId: "segment", state: null, messages: [], tools: [], context: [] };
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("canonical") });
+  approvals.bindResume({ input: resumeInput });
+  expect(approvals.release({ runId: "resumed" })).toBeUndefined();
+  expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
+  approvals.bindResume({ input: { ...resumeInput, parentRunId: "wrong", runId: "unrelated" } });
+  expect(approvals.release({ runId: "unrelated" })).toBeUndefined();
+  approvals.bindResume({ input: resumeInput });
+  expect(approvals.release({ runId: "resumed" })).toBe("resumed");
+  expect(approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+});
+
+it("a synchronous completion during Stop settles a held transcript exactly once", async () => {
+  const controller = new AbortController();
+  const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const approvals = createAgUiApprovalRelay({ ports: { resume: async () => ({ runId: "resumed" }), isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const segment = approvals.beginTurn({ threadId: "thread", signal: controller.signal, handlers }, { onStop: () => segment.onDone([{ kind: "text", text: "During Stop" }]) });
+  const input = { threadId: "thread", runId: "parent", state: null, messages: [], tools: [], context: [] };
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("parent") });
+  segment.onDone([{ kind: "text", text: "Before Stop" }]);
+  expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
+  approvals.observe({ threadId: "thread", input: { ...input, runId: "resumed", parentRunId: "parent" }, event: { type: "RUN_STARTED", threadId: "thread", runId: "resumed" } });
+  controller.abort();
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([{ kind: "text", text: "Before Stop" }, { kind: "text", text: "During Stop" }]);
+  expect(approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+});
+
+it("a resumed segment can park its own confirmation and refuses a terminal from its old parent", async () => {
+  const resume = vi.fn(async () => ({ runId: "next-resume" })).mockResolvedValueOnce({ runId: "resumed" });
+  const approvals = createAgUiApprovalRelay({ ports: { resume, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
+  const controller = new AbortController();
+  approvals.beginTurn({ threadId: "thread", signal: controller.signal, handlers: { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() } });
+  const input = { threadId: "thread", runId: "parent", state: null, messages: [], tools: [], context: [] };
+  approvals.observe({ threadId: "thread", input, event: { type: "RUN_STARTED", threadId: "thread", runId: "parent" } });
+  approvals.observe({ threadId: "thread", input, event: wireInterrupt("parent") });
+  expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
+  const resumed = createAgUiResumeInput({ threadId: "thread", runId: "resumed", parentRunId: "parent", interruptId: "pause", decision: "allow" });
+  approvals.bindResume({ input: resumed });
+  // A stale initial terminal has the correct thread but cannot mint a second approval.
+  approvals.observe({ threadId: "thread", input: resumed, event: wireInterrupt("parent", "stale") });
+  approvals.observe({ threadId: "thread", input: resumed, event: wireInterrupt("resumed", "second") });
+  expect(approvals.answersExchange({ exchangeId: "stale" })).toBe(false);
+  expect(await approvals.answer({ exchangeId: "second", allow: false })).toBe(true);
+  expect(resume.mock.calls).toEqual([
+    [{ input: { history: [], signal: controller.signal, conversationId: "thread" }, handlers: expect.any(Object), threadId: "thread", parentRunId: "parent", resume: [{ interruptId: "pause", status: "resolved", payload: "allow" }] }, {}],
+    [{ input: { history: [], signal: controller.signal, conversationId: "thread" }, handlers: expect.any(Object), threadId: "thread", parentRunId: "resumed", resume: [{ interruptId: "pause", status: "resolved", payload: "deny" }] }, {}],
+  ]);
+  controller.abort();
 });
