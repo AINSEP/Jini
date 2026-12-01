@@ -1,4 +1,4 @@
-import type { StoredAttachment } from './attachment-types.js';
+import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 
 /**
  * `true` when `body`'s bytes 4-7 spell `ftyp` — the ISO-BMFF box tag AVIF, HEIC, and MP4 all

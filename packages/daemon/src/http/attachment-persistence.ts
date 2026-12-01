@@ -1,7 +1,8 @@
 import { mkdir, readFile, readdir, rm, rmdir } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { writeJsonFileAtomicAsync } from '@jini-ai/platform/fs';
-import { BATCH_ID_PATTERN, type StoredAttachment } from './attachment-types.js';
+import { BATCH_ID_PATTERN } from './attachment-types.js';
+import type { StoredAttachment } from '@jini-ai/core/contracts/site/daemon-http';
 import { verifyClaimedAttachments, type AttachmentRecord } from './attachment-records.js';
 
 // ---------------------------------------------------------------------------

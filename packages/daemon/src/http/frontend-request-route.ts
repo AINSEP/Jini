@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createLineStream } from './line-stream.js';
 import { jsonResponse, readJsonBody } from '@jini-ai/core/contracts/server';
 import type { FrontendControl } from './frontend-control.js';
-import type { FrontendHookInput } from './frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 import type { FrontendSessionOwner } from '../frontend-session-registry.js';
 import type { ToolExecutor } from "../tool-executor-types.js";
 import type { DaemonRouteHost } from './route-host.js';

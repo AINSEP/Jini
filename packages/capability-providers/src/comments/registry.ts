@@ -3,7 +3,7 @@ import { freezeCommentsDefinition } from './definitions.js';
 
 /** Definition registry plus site-scoped executable resolution; core bindings still own DI.
  * Selection commits only after readiness, with storage CAS refusing stale confirmations.
- * @complexity O(1) lookups; list is O(p) for p registered providers. */
+ * @complexity O(1) lookups. */
 export function createCommentsProviderRegistry({ selections }: { selections: CommentsSelectionStorePort }, _options = {}): CommentsProviderRegistry {
   const providers = new Map<string, CommentsProviderBinding>();
   const registry: CommentsProviderRegistry = {
@@ -14,7 +14,6 @@ export function createCommentsProviderRegistry({ selections }: { selections: Com
     },
     get: ({ providerId }, _optional = {}) => providers.get(providerId)?.definition,
     has: ({ providerId }, _optional = {}) => providers.has(providerId),
-    list: (_required, _optional = {}) => Object.freeze([...providers.values()].map(binding => binding.definition)),
     async resolve({ siteId, providerId }, _optional = {}) {
       const binding = providers.get(providerId);
       if (!binding || binding.definition.implementation !== 'adapter') return undefined;

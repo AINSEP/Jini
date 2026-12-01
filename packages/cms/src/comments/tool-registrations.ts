@@ -1,3 +1,4 @@
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 /**
  * @file Comments' tool-registration wiring: maps `agent-tools.ts`'s
  * seven catalog entries onto the moderation queue, the four moderation transitions, and the two
@@ -16,7 +17,7 @@
  * the unexpected-key refusal as ports (`CommentsPackageToolDeps`), and adds its own search
  * vocabulary and approval policy around the registrations this file builds.
  */
-import { buildDomainRegistrations, indexCatalogById, optionalOneOf, optionalString, readToolLimit, requireInputRecord, requireNumber, requireString, type AgentToolSideEffect, type SurfaceExchangeStore, type ToolExecutionContext, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalOneOf, optionalString, readToolLimit, requireInputRecord, requireNumber, requireString, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration, resolveHostReadRefs, type HostReadVocabulary } from "@jini-ai/core";
 // `ToolInputError` specifically: it is the marker the daemon's tool executor reads to classify a
 // rejection 400 rather than redacting it into a message-stripped 500.
 import { ToolInputError } from "@jini-ai/core";
@@ -190,9 +191,7 @@ function requireCommentsSettingsPatch(input: Record<string, unknown>): Partial<C
 }
 
 /** A host-free view of the surfaces the approval-gated tool needs: the store the confirmation opens on. */
-export interface CommentsPackageSurfaces {
-  readonly surfaceExchanges: SurfaceExchangeStore;
-}
+export type CommentsPackageSurfaces = AssistantSurfaceDeps;
 
 /** The comments settings operations the tools call; the host binds them to its settings ledger. */
 export interface CommentsSettingsPort {

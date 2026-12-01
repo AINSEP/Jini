@@ -1,3 +1,4 @@
+import type { PluginTier } from "./db-data-modules.js";
 /**
  * @file The plugin host's discovery record, package-file listing and installer port, with the
  * manifest shapes they carry, as types only.
@@ -26,9 +27,7 @@ export interface BrowserProviderDeclaration {
   readonly stylesheet?: string;
 }
 
-/** Trust-tier vocabulary. Literal encoding reused verbatim from the
- * existing, approved data-module precedent (`DataModuleDecl.pluginTier`). */
-export type PluginTier = "tier-1" | "tier-2" | "tier-3";
+export type { PluginTier } from "./db-data-modules.js";
 
 /** REQ-06 field declaration — `ext.{pluginId}.{field}` (BR-06). `queryable` MUST be `false` in
  * v1 (EC-04); a `true` value is a validation error (`QUERYABLE_UNSUPPORTED_V1`), not silently

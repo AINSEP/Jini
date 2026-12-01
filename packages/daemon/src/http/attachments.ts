@@ -105,8 +105,8 @@ import { basename, extname, resolve } from 'node:path';
 import { createApiError, createApiErrorResponse, type ApiError } from '@jini-ai/protocol';
 import { jsonResponse, readJsonBody, readQuery, statusForError } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from './route-host.js';
-import { AttachmentRejectedError, type AttachmentRejectionReason, type StoredAttachment } from './attachment-types.js';
-import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
+import { AttachmentRejectedError, type AttachmentRejectionReason } from './attachment-types.js';
+import type { StoredAttachment, AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import { detectAttachmentKind } from './attachment-signatures.js';
 import { writeBoundedAttachmentBody } from './attachment-body.js';
 

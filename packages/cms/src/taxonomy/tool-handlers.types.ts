@@ -1,3 +1,4 @@
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 /**
  * @file The ports and deps the taxonomy agent-tool handlers are written against. Nothing here names
  * a host: the gateway, the human-confirm wrapper, the strict-keys guard, the slug function, the
@@ -7,7 +8,7 @@
 import type { AuthorizeFn, MutationActor, OutboxPort, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
 import type { GatedMutationHooks, GatewayPlan, PrincipalKind } from "@jini-ai/core/gated-mutations";
 import type { Clock } from "@jini-ai/core/primitives";
-import type { HostReadVocabulary, HumanConfirmer, SurfaceExchangeStore, ToolExecutionContext, ToolHandler } from "@jini-ai/core";
+import type { HostReadVocabulary, HumanConfirmer, ToolExecutionContext, ToolHandler } from "@jini-ai/core";
 import type { TaxonomyListPort, TermListPort } from "./list.js";
 import type { MergeTermPlanDetails, planMergeTerm } from "./merge-term.js";
 import type {
@@ -42,9 +43,7 @@ export interface TaxonomyMergePrepared {
   intoName: string;
 }
 
-export interface TaxonomyToolSurfaces {
-  readonly surfaceExchanges: SurfaceExchangeStore;
-}
+export type TaxonomyToolSurfaces = AssistantSurfaceDeps;
 
 /**
  * The slice of the host's deps the handlers read. The built objects (`contentTargetPorts`,

@@ -4,6 +4,7 @@ import type { CommentRepoPort } from '../../ports.js';
 import type { CommentRecord, CommentsSettings } from '../../types.js';
 import { createBuiltinCommentsProvider, BUILTIN_COMMENTS_DEFINITION, type BuiltinCommentsDeps } from '../builtin-provider.js';
 import { ToolInputError } from '@jini-ai/core';
+import { commentsModerationQueueRoute } from '../../../admin-http/routes/comments/moderation-queue.js';
 import type { CommentsProviderBinding, CommentsProviderRegistry, CommentsSelectionStorePort } from '@jini-ai/core/contracts/site/comments-providers';
 import type { PrincipalRepoPort } from '@jini-ai/core/contracts/site/user-management';
 import { InMemorySettingsRepo } from '@jini-ai/core/settings';
@@ -19,8 +20,7 @@ function fixture() {
   const settings: CommentsSettings = { enabled: true, requireModeration: true, maxDepth: 5, closeAfterDays: null, spamAutoRejectScore: .5, maxPerIpPerHour: 20 };
   let items = [row()]; let nextCursor: string | null = null; let accepted = true;
   const deps: BuiltinCommentsDeps = { siteId: 's', ready: Promise.resolve(), getSettings: async () => settings,
-    repo: { listModerationQueue: async input => { calls.query = input; calls.reads++; return { items, nextCursor }; },
-      findById: async ({ id }) => items.find(item => item.id === id) ?? null } as CommentRepoPort,
+    repo: { listModerationQueue: async input => { calls.query = input; calls.reads++; return { items, nextCursor }; } } as CommentRepoPort,
     ingress: { submit: async input => { calls.submit = input; return accepted ? { ok: true, comment: row({ status: 'pending' }), autoClassified: 'pending' } : { ok: false, reason: 'honeypot-tripped' }; } },
     writes: { applyModeration: async input => { calls.apply = input; return { ok: true }; }, purge: async input => { calls.purge = input; return { ok: true }; } },
   };
@@ -73,9 +73,6 @@ test('submission preserves CMS ingress, hash and honeypot; moderation keeps engi
   f.reject();
   assert.deepEqual(await f.provider.submission.submit(submission), { ok: false, reason: 'honeypot-tripped' });
   await assert.rejects(f.provider.submission.submit({ ...submission, siteId: 'foreign' }), /site mismatch/);
-  assert.equal((await f.provider.moderation.listQueue({ siteId: 's', status: 'pending', limit: 20 })).items.length, 1);
-  assert.equal((await f.provider.moderation.get({ siteId: 's', id: 'c' }))?.id, 'c');
-  assert.equal(await f.provider.moderation.get({ siteId: 's', id: 'missing' }), null);
   for (const [action, toStatus] of [['approve', 'approved'], ['mark_spam', 'spam'], ['trash', 'trash'], ['restore', 'approved']] as const) {
     const input = { siteId: 's', id: 'c', expectedVersion: 1, actorPrincipalId: 'owner', actorPluginId: 'assistant', note: null, action };
     assert.deepEqual(await f.provider.moderation.apply(input), { ok: true });
@@ -87,7 +84,13 @@ test('submission preserves CMS ingress, hash and honeypot; moderation keeps engi
   await assert.rejects(f.provider.moderation.apply({ siteId: 's', id: 'c', expectedVersion: 1, actorPrincipalId: 'owner', note: null, action: 'approve' }), /disabled/);
   assert.deepEqual(await f.provider.moderation.purge({ siteId: 's', id: 'c', actorPrincipalId: 'owner', note: null }), { ok: true }, 'erasure still works while disabled');
   await assert.rejects(f.provider.moderation.purge({ siteId: 'foreign', id: 'c', actorPrincipalId: 'owner', note: null }), /site mismatch/);
-  assert.equal((await f.provider.moderation.listQueue({ siteId: 's', status: 'pending', limit: 20 })).items.length, 1, 'disabled queue remains readable');
+  // Admin reads use the repository route even while public rendering and moderation writes are disabled.
+  const queue = await commentsModerationQueueRoute.handle({
+    input: { query: { status: 'pending', limit: '20' } }, context: { id: 'owner' },
+    deps: { workspaceId: 's', commentRepo: f.deps.repo, outwardErrorMessage: ({ error }) => error.message },
+    authorize: async input => { assert.deepEqual(input, { permission: 'comments.read', entityType: 'comment' }); },
+  }, { signal: new AbortController().signal });
+  assert.deepEqual(queue, { ok: true, value: { items: [row()], nextCursor: null } }, 'disabled queue remains readable');
   createBuiltinCommentsProvider(f.deps, {});
 });
 
@@ -124,7 +127,6 @@ function registryFor(selections: CommentsSelectionStorePort): CommentsProviderRe
     register: (binding) => { bindings.set(binding.definition.id, binding); },
     get: ({ providerId }) => bindings.get(providerId)?.definition,
     has: ({ providerId }) => bindings.has(providerId),
-    list: () => [...bindings.values()].map(({ definition }) => definition),
     resolve,
     active: async ({ siteId }) => {
       const choice = await selections.read({ siteId });

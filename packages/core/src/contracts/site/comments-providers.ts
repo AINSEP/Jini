@@ -13,11 +13,6 @@ export interface CommentThreadRendererPort {
     optional?: { nonce?: string; cursor?: string }): Promise<{ html: string; scripts?: readonly CommentThreadScript[] }>;
 }
 export interface CommentModerationPort {
-  listQueue(required: { siteId: string; status: CommentStatus; limit: number; cursor?: string | null }, optional?: Record<string, never>): Promise<{
-    items: readonly { id: string; entryId: string; status: CommentStatus; authorName: string; bodyText: string; version: number }[];
-    nextCursor: string | null;
-  }>;
-  get(required: { siteId: string; id: string }, optional?: Record<string, never>): Promise<{ id: string; entryId: string; status: CommentStatus; authorName: string; bodyText: string; version: number } | null>;
   apply(required: { siteId: string; id: string; expectedVersion: number; action: 'approve' | 'mark_spam' | 'trash' | 'restore'; actorPrincipalId: string; actorPluginId?: string | null; note: string | null }, optional?: Record<string, never>): Promise<
     { ok: true } | { ok: false; reason: 'not-found' | 'conflict'; currentVersion?: number | undefined }>;
   purge(required: { siteId: string; id: string; actorPrincipalId: string; note: string | null }, optional?: Record<string, never>): Promise<
@@ -57,7 +52,6 @@ export interface CommentsProviderRegistry {
   register(required: CommentsProviderBinding, optional?: Record<string, never>): void;
   get(required: { providerId: string }, optional?: Record<string, never>): CommentsProviderDefinition | undefined;
   has(required: { providerId: string }, optional?: Record<string, never>): boolean;
-  list(required: Record<string, never>, optional?: Record<string, never>): readonly CommentsProviderDefinition[];
   resolve(required: { siteId: string; providerId: string }, optional?: Record<string, never>): Promise<CommentsProviderAdapter | undefined>;
   active(required: { siteId: string }, optional?: Record<string, never>): Promise<{ providerId: string | null; revision: number; adapter: CommentsProviderAdapter | undefined }>;
   select(required: { siteId: string; providerId: string | null; expectedRevision: number; actorPrincipalId: string }, optional?: Record<string, never>): Promise<void>;

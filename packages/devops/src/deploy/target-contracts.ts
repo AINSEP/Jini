@@ -1,5 +1,5 @@
 import type { DescriptorI18n } from '@jini-ai/core/text';
-import type { ArtifactStorePort } from '../core/artifact-store.js';
+import type { ArtifactStorePort } from '@jini-ai/core/contracts/site/devops-deploy';
 import type { DeployPublishInput, DeployPublishOptions, DeployTarget, DeployPublishResult, DeployError, UnknownRecord } from '../core/deploy-types.js';
 import type { DeployTargetModule as DevopsDeployTargetModule, DeployHostKit as DevopsDeployHostKit, DeployTargetCreateContext as DevopsCreateContext, DeployCredentialCheckContext as DevopsCheckContext, SigV4ClientOptions } from './host-kit.js';
 

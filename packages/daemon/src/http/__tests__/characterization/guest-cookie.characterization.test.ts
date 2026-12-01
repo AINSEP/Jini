@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createFrontendGuestScope } from '../../frontend-guest-scope.js';
-import type { FrontendHookInput } from '../../frontend-hook-input.js';
+import type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 
 /**
  * The guest cookie a visitor's browser is given, recorded from today's code as the bytes of the

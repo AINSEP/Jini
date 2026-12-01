@@ -41,7 +41,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLocalTestOrigin } from './fixtures/local-origin.js';
 import type { ChatAttachment } from '@jini-ai/chat';
 import { ATTACHMENTS_ROUTE_PATH, handleAttachmentUpload, sanitizeAttachmentName, type AttachmentsHttpDeps } from '../attachments.js';
-import { AttachmentRejectedError, type StoredAttachment } from '../attachment-types.js';
+import { AttachmentRejectedError } from '../attachment-types.js';
+import type { StoredAttachment } from '../index.js';
 import { attachmentSidecarFileName, loadPersistedAttachments, parsePersistedAttachment, prepareAttachmentStorage, removeUnadoptedUploads } from '../attachment-persistence.js';
 import { createDiskAttachmentStore } from '../disk-attachment-store.js';
 import { detectAttachmentKind, hasAvifSignature, hasGifSignature, hasJpegSignature, hasPngSignature, hasWebpSignature } from '../attachment-signatures.js';
@@ -52,15 +53,11 @@ import type { AttachmentStore } from '@jini-ai/core/contracts/site/daemon-http';
 import type { CreateDiskAttachmentStoreOptions } from '../attachment-store-types.js';
 
 // ---------------------------------------------------------------------------
-// The mirrored wire type must stay assignable to `@jini-ai/chat/core`'s `ChatAttachment`
+// Both public attachment names must expose the same fields.
 // ---------------------------------------------------------------------------
 
-/**
- * `StoredAttachment` deliberately mirrors `ChatAttachment` rather than importing it, so that this
- * transport package does not depend on the `chat` domain package (see `attachments.ts`'s own note).
- * These two assignments are the price of that choice: a field added, removed, renamed, or retyped on
- * either side stops this file compiling, which is exactly the drift the mirror risks.
- */
+/** Core owns the shared fields. Keep these public-entry assignments to catch a package barrel
+ * accidentally dropping a field or diverging from the shared contract. */
 const _storedIsChatAttachment: ChatAttachment = {
   path: 'attachment:1',
   name: 'a.png',
