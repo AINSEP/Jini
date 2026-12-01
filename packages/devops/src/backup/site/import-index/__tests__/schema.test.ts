@@ -10,6 +10,20 @@ import { createImportIndexIntegrityMemo, openImportIndex } from '../open.js';
 
 const policy: ImportHistoryPolicy = { cutoverPolicy: 'rollback', historyVisibleMs: 2_592_000_000, replayFenceMs: 31_536_000_000, legacyRetireMs: 2_592_000_000, sweepOnClockRollback: false };
 
+it('refuses to migrate a newer schema without changing its version or tables', () => {
+  const native = new Database(':memory:');
+  try {
+    native.exec("PRAGMA user_version = 2; CREATE TABLE future_data(value TEXT); INSERT INTO future_data VALUES ('preserve me')");
+    expect(() => migrateImportIndex({ db: native as unknown as SqliteSyncClient, clock: { nowMs: () => 5 } })).toThrow(expect.objectContaining({
+      code: 'IMPORT_HISTORY_NEWER', status: 503,
+      message: 'Import history was written by a newer version of the app. Update the app to continue.',
+    }));
+    expect(native.pragma('user_version', { simple: true })).toBe(2);
+    expect(native.prepare('SELECT value FROM future_data').all()).toEqual([{ value: 'preserve me' }]);
+    expect(native.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).toEqual([{ name: 'future_data' }]);
+  } finally { native.close(); }
+});
+
 describe('import index schema', () => {
   it('site-imports-v1 DDL checksum and applied ledger are pinned', () => {
     const digest = createHash('sha256').update(IMPORT_INDEX_V1_DDL, 'utf8').digest('hex');

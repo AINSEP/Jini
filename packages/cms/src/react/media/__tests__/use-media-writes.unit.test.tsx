@@ -214,3 +214,24 @@ it('keeps a newer row action and purge target when an older purge settles', asyn
   expect(result.current.writes.rowSavingId).toBeNull();
   expect((await host.trashed()).map(({ id }) => id)).toEqual(['newer']);
 });
+
+it('settles a purge safely when its confirmation target was cleared while deletion was pending', async () => {
+  const row = asset('dismissed', 'trashed');
+  const purge = gate();
+  const host = mediaHost([row], { purge: purge.pending });
+  const { result } = renderWrites(host);
+  await waitFor(() => expect(result.current.trashed.data?.map(({ id }) => id)).toEqual(['dismissed']));
+  act(() => result.current.writes.setPendingPurge(row));
+  let deleted!: Promise<void>;
+  act(() => { deleted = result.current.writes.purge(); });
+  await waitFor(() => expect(host.port.deleteMedia.mock.calls).toEqual([['dismissed']]));
+  act(() => result.current.writes.setPendingPurge(null));
+  expect(result.current.writes.rowSavingId).toBe('dismissed');
+  expect(result.current.writes.pendingPurge).toBeNull();
+  await act(async () => { purge.release(); await deleted; });
+  expect(result.current.writes.rowSavingId).toBeNull();
+  expect(result.current.writes.pendingPurge).toBeNull();
+  expect(result.current.writes.purgeMutation.error).toBeNull();
+  await waitFor(() => expect(result.current.trashed.data).toEqual([]));
+  expect(await host.trashed()).toEqual([]);
+});

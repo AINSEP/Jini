@@ -117,3 +117,27 @@ it('a conflict after the Dockerfile was deleted describes the missing file witho
     "The file's CURRENT contents (as of right now, echoed here so you don't have to call deployment_get_dockerfile again just to see them) are:\n\n(the file does not exist)\n\n" +
     'Reconcile your intended change against these current contents, then retry deployment_set_dockerfile with contents built on top of them and ifMatch set to \'"missing"\'. If you want to confirm nothing has changed a second time before retrying, call deployment_get_dockerfile again first. This will not resolve on retry with the same ifMatch.');
 });
+
+it.each(['tracker-only', 'id-only', 'both'])('passes export event attribution only with both required ports (%s)', async mode => {
+  const f = fixture();
+  const tracker: NonNullable<DeploymentsToolDeps['tracker']> = {
+    capture: vi.fn(), error: vi.fn(), metric: vi.fn(),
+    trace: async ({ run }) => run({ setOutcome: () => {} }),
+  };
+  const newId = vi.fn(() => 'operation-42');
+  const startExportRun = vi.fn<DeploymentsToolDeps['startExportRun']>(() => ({
+    status: 'running', startedAtIso: 'now', finishedAtIso: null, outputDir: '/export',
+  }));
+  const deps: DeploymentsToolDeps = { ...f.deps, startExportRun,
+    ...(mode !== 'id-only' ? { tracker } : {}), ...(mode !== 'tracker-only' ? { idGen: { newId } } : {}),
+  };
+  const tool = buildDeploymentsRegistrations(deps).find(item => item.descriptor.id === 'deployment_trigger_export')!;
+  expect(await tool.handler(f.ctx({ clean: true, basePath: '/preview' }))).toEqual({
+    status: 'running', startedAtIso: 'now', finishedAtIso: null, outputDir: '/export',
+  });
+  expect(startExportRun.mock.calls).toEqual([[
+    { routeDeps: deps, runExportSite: expect.any(Function), clean: true },
+    mode === 'both' ? { basePath: '/preview', productEvent: { tracker, userId: 'operator', operationId: 'operation-42', source: 'assistant' } } : { basePath: '/preview' },
+  ]]);
+  expect(newId.mock.calls).toEqual(mode === 'both' ? [[]] : []);
+});

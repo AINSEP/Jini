@@ -13,7 +13,7 @@ const deviceOverrides = vi.hoisted(() => new Map<string, number>());
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const native = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...native, mkdir: vi.fn(native.mkdir), stat: async (path: Parameters<typeof native.stat>[0]) => {
+  return { ...native, mkdir: vi.fn(native.mkdir), rmdir: vi.fn(native.rmdir), stat: async (path: Parameters<typeof native.stat>[0]) => {
     const result = await native.stat(path);
     const device = deviceOverrides.get(String(path));
     if (device !== undefined) Object.defineProperty(result, "dev", { value: device });
@@ -448,5 +448,64 @@ test("hide refuses different source and parking devices before moving the live t
     message: `directory Trash requires atomic rename on one filesystem: '${liveParent}' -> '${parkedDir}'`,
   });
   assert.equal(await readFile(join(liveDir, "plugin.json"), "utf8"), "plugin-a");
+  assert.equal(await pathExists(parkedDir), false);
+});
+
+test('hide and restore report not-found without creating a parking root when the item is absent', async t => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  assert.equal(await pathExists(liveDir), false);
+  assert.equal(await pathExists(parkedDir), false);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: false, reason: 'not-found' });
+  assert.deepEqual(await adapter.unhide(markerArgs()), { ok: false, reason: 'not-found' });
+  assert.equal(await pathExists(liveDir), false);
+  assert.equal(await pathExists(parkedDir), false);
+});
+
+test('a failed park reservation preserves the live bytes and propagates the filesystem error', async t => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  const failure = Object.assign(new Error('parking root is read-only'), { code: 'EROFS' });
+  const native = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  vi.mocked(mkdir).mockImplementation(async (path, options) => {
+    if (String(path) === parkedDir) throw failure;
+    return native.mkdir(path, options);
+  });
+  t.onTestFinished(() => { vi.mocked(mkdir).mockImplementation(native.mkdir); });
+  await assert.rejects(adapter.hide(markerArgs()), error => error === failure);
+  assert.equal(await readFile(join(liveDir, 'plugin.json'), 'utf8'), 'plugin-a');
+  assert.equal(await pathExists(parkedDir), false);
+});
+
+test.each([
+  { label: 'an error without a code', failure: new Error('cleanup failed') },
+  { label: 'a permission error', failure: Object.assign(new Error('cleanup forbidden'), { code: 'EACCES' }) },
+])('restore propagates $label from parking cleanup after restoring the live tree', async ({ failure }, t) => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: true, version: null });
+  const native = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  vi.mocked(fsPromises.rmdir).mockImplementation(async path => {
+    if (String(path) === parkedDir) throw failure;
+    await native.rmdir(path);
+  });
+  t.onTestFinished(() => { vi.mocked(fsPromises.rmdir).mockImplementation(native.rmdir); });
+  await assert.rejects(adapter.unhide(markerArgs()), error => error === failure);
+  assert.equal(await readFile(join(liveDir, 'plugin.json'), 'utf8'), 'plugin-a');
+  assert.deepEqual(await readdir(parkedDir), []);
+});
+
+test('restore accepts a parking directory removed by another cleaner after its contents were restored', async t => {
+  const { adapter, liveDir, parkedDir } = await harness(t);
+  await makeLive(liveDir);
+  assert.deepEqual(await adapter.hide(markerArgs()), { ok: true, version: null });
+  const native = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  vi.mocked(fsPromises.rmdir).mockImplementation(async path => {
+    // Complete the other cleaner first; the adapter observes a genuine native ENOENT.
+    if (String(path) === parkedDir) await native.rmdir(path);
+    await native.rmdir(path);
+  });
+  t.onTestFinished(() => { vi.mocked(fsPromises.rmdir).mockImplementation(native.rmdir); });
+  assert.deepEqual(await adapter.unhide(markerArgs()), { ok: true, version: null });
+  assert.equal(await readFile(join(liveDir, 'plugin.json'), 'utf8'), 'plugin-a');
   assert.equal(await pathExists(parkedDir), false);
 });

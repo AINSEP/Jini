@@ -37,7 +37,7 @@ const sourceCredential = (over: Partial<AdminSourceControlCredentialSummary> = {
 const categories = [{ id: "all" as const, label: "All" }, { id: "hosting" as const, label: "Hosting" }];
 const providerCopy = { categories: [], publishPurposeLabel: "Hosting", sourceControlPurposeLabel: "Source control", customScopeGuidanceKey: "", customCredentialSubtitleKey: "Custom" };
 
-function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCredentialSummary[]; publish?: AdminPublishCredentialSummary[]; source?: AdminSourceControlCredentialSummary[]; onRefresh?: { current: (() => void) | null }; failingList?: "publish" | "custom"; pendingSourceProviders?: Promise<Array<{ id: string; label: string }>>; pendingPublishCredentials?: ReturnType<AccessTokensArgs["port"]["publish"]["list"]>; useFetchQuery?: AccessTokensArgs["hooks"]["useFetchQuery"] } = {}) {
+function setup(options: { projectKeysAvailable?: boolean; custom?: AdminCustomCredentialSummary[]; publish?: AdminPublishCredentialSummary[]; source?: AdminSourceControlCredentialSummary[]; onRefresh?: { current: (() => void) | null }; failingList?: "publish" | "sourceControl" | "custom"; pendingSourceProviders?: Promise<Array<{ id: string; label: string }>>; pendingPublishCredentials?: ReturnType<AccessTokensArgs["port"]["publish"]["list"]>; useFetchQuery?: AccessTokensArgs["hooks"]["useFetchQuery"] } = {}) {
   const port: AccessTokensArgs["port"] = {
     publish: {
       list: vi.fn(async () => ({ credentials: options.publish ?? [publishCredential()], executionMode: "hosted-api-only" as const })),
@@ -822,4 +822,43 @@ it("seeds an existing username and works-for list when the operator first edits 
   const hook = await loaded({ custom: [customCredential({ username: "stored-user", worksFor: ["mail", "search"] })] });
   act(() => hook.result.current.setExistingField({ rowId: "cus-1", patch: { token: "replacement" } }));
   expect(rowState(hook, "cus-1")).toMatchObject({ name: "Example API", username: "stored-user", worksFor: ["mail", "search"], token: "replacement" });
+});
+
+it.each([
+  { ref: HOST, store: 'publish' as const, id: 'pub-2' },
+  { ref: SOURCE, store: 'sourceControl' as const, id: 'src-2' },
+])('adds a confirmed $store credential after its initial inventory failed', async ({ ref, store, id }) => {
+  const hook = setup({ failingList: store });
+  await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(unknown error)`));
+  await waitFor(() => expect(addForm(hook, ref.kind, ref.providerId)?.name).toBe(''));
+  expect(rows(hook).filter(row => row.kind === ref.kind)).toEqual([]);
+  act(() => hook.result.current.setAddField(ref, { name: 'Recovered', token: 'new-secret' }));
+  await act(async () => { await hook.result.current.createToken(ref); });
+  expect(hook.port[store].create).toHaveBeenCalledExactlyOnceWith(store === 'publish'
+    ? { label: 'Recovered', connection: { token: 'new-secret' }, worksFor: ['suggested-for-Recovered'] }
+    : { label: 'Recovered', connection: { token: 'new-secret' } });
+  expect(rows(hook).filter(row => row.kind === ref.kind).map(row => ({ id: row.id, name: row.name }))).toEqual([{ id, name: 'Recovered' }]);
+  expect(addForm(hook, ref.kind, ref.providerId)).toMatchObject({ visible: false, name: '', token: '', saving: false, error: null });
+});
+
+it.each([
+  { ref: HOST, store: 'publish' as const, id: 'pub-1' },
+  { ref: SOURCE, store: 'sourceControl' as const, id: 'src-1' },
+])('applies a confirmed $store promotion to an unseeded inventory even when reconciliation fails', async ({ ref, store, id }) => {
+  const hook = setup({ failingList: store });
+  await waitFor(() => expect(hook.result.current.loadError).toBe(`Couldn't load saved access tokens: ${store} forbidden|t(unknown error)`));
+  await waitFor(() => expect(addForm(hook, ref.kind, ref.providerId)?.name).toBe(''));
+  expect(rows(hook).filter(row => row.kind === ref.kind)).toEqual([]);
+  const promotions: unknown[] = [];
+  hook.deps.withPromotedDefault = <T extends { id: string; isDefault: boolean },>({ credentials, promoted }: { credentials: readonly T[]; promoted: T }): T[] => {
+    promotions.push({ credentials, promoted });
+    return [...credentials.filter(credential => credential.id !== promoted.id).map(credential => ({ ...credential, isDefault: false })), promoted];
+  };
+  const row: AccessTokenRow = { ...ref, id, name: 'Previously saved', rawLabel: 'Previously saved', isDefault: false, createdAt: '2026-01-01', updatedAt: '2026-01-01' };
+  await act(async () => { await hook.result.current.makeDefault(row); });
+  expect(hook.port[store].update).toHaveBeenCalledExactlyOnceWith({ id, input: { isDefault: true } });
+  expect(promotions).toEqual([{ credentials: [], promoted: store === 'publish' ? publishCredential() : sourceCredential() }]);
+  expect(requireRow(hook, id).isDefault).toBe(true);
+  expect(rowState(hook, id)).toMatchObject({ saving: false, error: null });
+  expect(hook.port[store].list).toHaveBeenCalledTimes(2);
 });

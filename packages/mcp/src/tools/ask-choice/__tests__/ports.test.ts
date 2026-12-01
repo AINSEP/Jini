@@ -13,6 +13,22 @@ const policy: AskChoicePolicy = {
   inputError: ({ message }) => new Error(message),
 };
 
+test('the exchange fixture refuses unknown, closed and mismatched bindings without delivering them', async () => {
+  const exchanges = createSurfaceExchangeStore();
+  const exchange = exchanges.open({ toolId: 'host_question', principalId: 'human', emit: async () => {} });
+  const delivery = { exchangeId: exchange.id, toolId: 'host_question', principalId: 'human', params: { choice: 'now' } };
+  expect(exchanges.deliver({ ...delivery, exchangeId: 'unknown' })).toEqual({ ok: false, reason: 'unknown-or-closed' });
+  expect(exchanges.deliver({ ...delivery, toolId: 'other_question' })).toEqual({ ok: false, reason: 'binding-mismatch' });
+  expect(exchanges.deliver({ ...delivery, principalId: 'other-human' })).toEqual({ ok: false, reason: 'binding-mismatch' });
+  expect(exchanges.size()).toBe(1);
+  expect(exchanges.deliver(delivery)).toEqual({ ok: true });
+  expect(await exchange.receive({})).toEqual({ status: 'received', params: { choice: 'now' } });
+  exchange.close({});
+  expect(exchanges.size()).toBe(0);
+  expect(exchanges.deliver(delivery)).toEqual({ ok: false, reason: 'unknown-or-closed' });
+  expect(await exchange.receive({})).toEqual({ status: 'abandoned' });
+});
+
 function setup() {
   const exchanges = createSurfaceExchangeStore();
   let nowMs = 0;

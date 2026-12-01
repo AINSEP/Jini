@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { useRef } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConfirmButton } from '../../components/ConfirmButton/ConfirmButton.js';
+import { useConfirmButton } from '../../components/ConfirmButton/ConfirmButton.hooks.js';
 
 function renderButton(props: Partial<Parameters<typeof ConfirmButton>[0]> = {}) {
   const onConfirm = vi.fn();
@@ -129,3 +130,24 @@ describe('ConfirmButton hook injection', () => {
     expect(fakeHandleBlur).toHaveBeenCalledOnce();
   });
 });
+
+it.each([{ pending: true, disabled: false }, { pending: false, disabled: true }])(
+  'the hook blocks arming and confirmation while pending=$pending disabled=$disabled', blocked => {
+    const onConfirm = vi.fn();
+    const { result, rerender } = renderHook(options => useConfirmButton({ onConfirm, document }, options), { initialProps: blocked });
+    act(() => result.current.handleClick());
+    expect(result.current.confirming).toBe(false);
+    expect(onConfirm.mock.calls).toEqual([]);
+    rerender({ pending: false, disabled: false });
+    act(() => result.current.handleClick());
+    expect(result.current.confirming).toBe(true);
+    rerender(blocked);
+    act(() => result.current.handleClick());
+    expect(result.current.confirming).toBe(true);
+    expect(onConfirm.mock.calls).toEqual([]);
+    rerender({ pending: false, disabled: false });
+    act(() => result.current.handleClick());
+    expect(result.current.confirming).toBe(false);
+    expect(onConfirm.mock.calls).toEqual([[]]);
+  },
+);

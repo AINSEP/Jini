@@ -12,6 +12,7 @@ import type { SqliteSyncClient } from "@jini-ai/core/contracts/storage";
 import { SiteImportRegistry } from "../import-registry.js";
 import { createImportIndexStore } from "../import-index/store.js";
 import { migrateImportIndex } from "../import-index/schema.js";
+import { ImportHistoryUnavailable } from "../import-index/errors.js";
 import { nodePayload } from "./node-payload.fixture.js";
 
 const roots: string[] = [];
@@ -42,7 +43,7 @@ function memoryRegistry(directory: string): SiteImportRegistry {
   } as unknown as SiteImportRegistry;
 }
 
-function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; tracker?: SiteImportBackendRequired<SiteImportWorkspace>["tracker"]; report?: (input: { importId: string; status: string }) => void } = {}) {
+function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpClient; workspace?: SiteImportWorkspace; createSite?: SiteImportBackendRequired<SiteImportWorkspace>["createSite"]; registry?: SiteImportRegistry; authority?: SiteImportBackendRequired<SiteImportWorkspace>["authority"]; tracker?: SiteImportBackendRequired<SiteImportWorkspace>["tracker"]; report?: (input: { importId: string; status: string }) => void } = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-backend-"));
   roots.push(directory);
   const registry = overrides.registry ?? memoryRegistry(directory);
@@ -53,7 +54,7 @@ function fixture(overrides: { host?: Partial<SiteImportHost>; http?: ImportHttpC
     verifySiteImport: async () => VERIFIED, stageVerifiedImport: ({ root }) => { fs.mkdirSync(root); }, stagedImportWarnings: () => [],
     resolveNewSiteAdminPassword: ({ adminPassword }) => `resolved:${String(adminPassword)}`, tidyImportDatabases: async () => undefined, ...overrides.host,
   };
-  const workspace: SiteImportWorkspace = { home: () => directory };
+  const workspace: SiteImportWorkspace = overrides.workspace ?? { home: () => directory };
   const backend = createSiteImportBackend({
     authority: overrides.authority ?? { refusal: () => undefined, retire: () => ({ removed: 0, finished: true }) },
     registry, workspace, host, ...(overrides.tracker ? { tracker: overrides.tracker } : {}), setupBase: "/imports", reader: {} as never, schema: { index: 1, tag: "t" }, sanitize: async () => ({ bytes: Buffer.alloc(0) }),
@@ -251,7 +252,8 @@ it("uses indexed authority for admission, replay, lock-free expiry projection an
     const payload = nodePayload({ writes: [], locks: [] });
     const registry = new SiteImportRegistry({ directory: dir, history, payload: { ...payload, clock } });
     const verify = vi.fn<SiteImportHost["verifySiteImport"]>(async () => VERIFIED);
-    const { backend } = fixture({ registry, authority: { refusal: () => undefined, retire }, host: { verifySiteImport: verify } });
+    const report = vi.fn();
+    const { backend } = fixture({ registry, report, authority: { refusal: () => undefined, retire }, host: { verifySiteImport: verify } });
     const input = { principalId: "p1", source: { url: "https://share.example/site.zip" }, requestId: "indexed-request" };
     const pending = await backend.importBackup(input);
     const lookup = { principalId: "p1", importId: pending.importId };
@@ -259,6 +261,10 @@ it("uses indexed authority for admission, replay, lock-free expiry projection an
     expect(backend.get(lookup)).toMatchObject({ status: "needs-owner", setupUrl: `/imports/${pending.importId}/owner` });
     expect(await backend.importBackup(input)).toEqual(pending);
     expect(verify).toHaveBeenCalledOnce();
+    expect(report.mock.calls).toEqual([
+      [{ importId: pending.importId, status: 'verifying' }],
+      [{ importId: pending.importId, status: 'needs-owner' }],
+    ]);
     expect(beforeWrite.mock.calls).toEqual([[{}, {}], [{}, {}]]);
     expect(sweep).toHaveBeenCalledOnce();
     expect(expireHistory).toHaveBeenCalledOnce();
@@ -394,4 +400,85 @@ it('traces verification and restore, reports durable statuses, and reads through
   expect(backend.get(lookup)).toEqual(persisted);
   expect(await backend.completeOwner({ ...lookup, adminPassword: 'unused' })).toEqual(persisted);
   expect(createSite).toHaveBeenCalledTimes(1);
+});
+
+it('refuses overlapping imports while verification is pending and accepts another after it settles', async () => {
+  let release!: (value: Awaited<ReturnType<SiteImportHost['verifySiteImport']>>) => void;
+  const held = new Promise<Awaited<ReturnType<SiteImportHost['verifySiteImport']>>>(resolve => { release = resolve; });
+  let entered!: () => void;
+  const verifying = new Promise<void>(resolve => { entered = resolve; });
+  const verify = vi.fn<SiteImportHost['verifySiteImport']>(async () => VERIFIED)
+    .mockImplementationOnce(() => { entered(); return held; });
+  const { backend, registry } = fixture({ host: { verifySiteImport: verify } });
+  const first = backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/first.zip' } });
+  await verifying;
+  try {
+    await expect(backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/second.zip' } })).rejects.toMatchObject({
+      code: 'BUSY', message: 'Another import is running. Retry after it finishes.',
+    });
+    expect(verify).toHaveBeenCalledTimes(1);
+    expect(registry.list({ principalId: 'p1' }).map(row => row.status)).toEqual(['verifying']);
+  } finally { release(VERIFIED); await first; }
+  const second = await backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/second.zip' } });
+  expect(second.status).toBe('needs-owner');
+  expect(verify).toHaveBeenCalledTimes(2);
+  expect(registry.list({ principalId: 'p1' }).map(row => row.status)).toEqual(['needs-owner', 'needs-owner']);
+});
+
+it('removes a consumed upload and records a failed import when verification rejects it', async () => {
+  const failure = new SiteShareRefusal({ code: 'INVALID_ARCHIVE', message: 'Archive signature is invalid.' });
+  const { backend, registry } = fixture({ host: { verifySiteImport: async () => { throw failure; } } });
+  const { uploadId } = await backend.upload({ principalId: 'p1', archive: Buffer.from('bad zip') });
+  expect(fs.existsSync(registry.uploadPath({ uploadId }))).toBe(true);
+  await expect(backend.importBackup({ principalId: 'p1', source: { uploadId } })).rejects.toBe(failure);
+  const rows = registry.list({ principalId: 'p1' });
+  expect(rows.map(row => ({ status: row.status, error: row.error }))).toEqual([{ status: 'failed', error: 'Archive signature is invalid.' }]);
+  expect(fs.existsSync(registry.uploadPath({ uploadId }))).toBe(false);
+  expect(fs.existsSync(registry.stagePath(rows[0]!))).toBe(false);
+});
+
+it.each([false, true])('cleans the verified stage if home-volume inspection fails (missing home=%s)', async missingHome => {
+  const homeParent = fs.mkdtempSync(path.join(os.tmpdir(), 'import-home-'));
+  roots.push(homeParent);
+  const home = missingHome ? path.join(homeParent, 'not-created') : homeParent;
+  const { backend, registry, created } = fixture({ workspace: { home: () => home } });
+  const pending = await backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/a.zip' } });
+  const lookup = { principalId: 'p1', importId: pending.importId };
+  expect(fs.existsSync(registry.stagePath(lookup))).toBe(true);
+  const failure = Object.assign(new Error('home volume unavailable'), { code: 'EIO' });
+  const inspect = vi.spyOn(fs, 'statfsSync').mockImplementation(() => { throw failure; });
+  try {
+    await expect(backend.completeOwner({ ...lookup, adminPassword: 'pw' })).rejects.toBe(failure);
+    expect(inspect.mock.calls).toEqual([[homeParent]]);
+    expect(created).toEqual([]);
+    expect(fs.existsSync(registry.stagePath(lookup))).toBe(false);
+    expect(backend.get(lookup)).toMatchObject({ status: 'failed', newSiteId: null, newSiteName: null,
+      error: 'There is not enough free disk space. No site was created. Free up space and import the archive again.' });
+  } finally { inspect.mockRestore(); }
+});
+
+it('fails every backend operation closed when import-history authority is lost', async () => {
+  const failure = new ImportHistoryUnavailable({ code: 'IMPORT_HISTORY_MISSING', status: 503, message: 'History is missing; imports are paused.' });
+  const refusal = vi.fn(() => failure);
+  const retire = vi.fn(() => ({ removed: 0, finished: true }));
+  const tidyImportDatabases = vi.fn(async () => {});
+  const verifySiteImport = vi.fn<SiteImportHost['verifySiteImport']>(async () => VERIFIED);
+  const { backend, created, directory } = fixture({ authority: { refusal, retire }, host: { tidyImportDatabases, verifySiteImport } });
+  const lookup = { principalId: 'p1', importId: 'not-read' };
+  const operations = [
+    () => backend.upload({ principalId: 'p1', archive: Buffer.from('zip') }),
+    () => backend.importBackup({ principalId: 'p1', source: { url: 'https://share.example/a.zip' } }),
+    () => backend.completeOwner({ ...lookup, adminPassword: 'pw' }),
+    () => backend.list({ principalId: 'p1' }),
+    () => backend.listPage({ principalId: 'p1' }),
+    () => backend.get(lookup),
+    () => backend.tidy({}),
+  ];
+  for (const operation of operations) await expect(Promise.resolve().then<unknown>(operation)).rejects.toBe(failure);
+  expect(refusal.mock.calls).toEqual(Array.from({ length: 7 }, () => [{}]));
+  expect(verifySiteImport.mock.calls).toEqual([]);
+  expect(tidyImportDatabases.mock.calls).toEqual([]);
+  expect(retire.mock.calls).toEqual([]);
+  expect(created).toEqual([]);
+  expect(fs.readdirSync(directory)).toEqual([]);
 });
