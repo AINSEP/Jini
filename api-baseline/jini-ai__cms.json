@@ -725,7 +725,6 @@
   "types": "./dist/admin-http/routes/forms/write-error.d.ts",
   "symbols": {
    "FormsWriteErrorAnswer": "interface:95865ad6fe",
-   "formsWriteErrorAnswer": "function:6f55de8d9f",
    "rejectFormsWriteError": "function:14a7a0058a"
   }
  },
@@ -860,8 +859,7 @@
    "MediaGridRouteDeps": "interface:0c4fdb76b5",
    "MediaGridRouteInput": "interface:037cc7ff21",
    "MediaGridSummary": "interface:86662a44b2",
-   "mediaGridRoute": "variable:dc83e48bfd",
-   "parseMediaGridInput": "function:ea40d22a08"
+   "mediaGridRoute": "variable:dc83e48bfd"
   }
  },
  "./admin-http/routes/media/import-url": {
@@ -875,7 +873,6 @@
  "./admin-http/routes/media/list": {
   "types": "./dist/admin-http/routes/media/list.d.ts",
   "symbols": {
-   "MediaListKind": "type:2dce4b3a68",
    "MediaListLookup": "type:c37908559f",
    "MediaListRouteDeps": "interface:7bbfdfb976",
    "mediaListRoute": "variable:4112447fda"
@@ -927,7 +924,6 @@
    "describeMediaAsset": "function:16202ac96e",
    "mediaActorId": "function:45258bdf92",
    "mediaIdParam": "function:b265d30368",
-   "principalOf": "function:8f9b6b6d03",
    "rejectMediaError": "function:33f5e50b09",
    "rejectMediaNotFound": "function:fb2a29b890"
   }

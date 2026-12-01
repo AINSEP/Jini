@@ -10,8 +10,8 @@ and the host owns mounting: [`ADS-memory/reports/jini-port/extraction-plan.md`](
 `…/media/providers/:providerId`), `mediaDeleteProviderRoute` (DELETE `…/media/providers/:providerId`), `mediaDeleteRoute` (DELETE
 `…/media/:mediaId`), `mediaTrashRoute` (POST `…/media/:mediaId/trash`), `mediaWhereUsedRoute` (GET
 `…/media/:mediaId/where-used`), `mediaImportUrlRoute` (POST `…/media/import-url`, 201), `mediaGridRoute` (GET
-`…/media/grid`, bounded pages or one exact `itemId`; `parseMediaGridInput`), plus `shared.ts`
-(`authorizeMedia`, `authorizeMediaOrForbid`, `principalOf`, `rejectMediaNotFound`, `MediaRoutePrincipal`).
+`…/media/grid`, bounded pages or one exact `itemId`), plus `shared.ts`
+(`authorizeMedia`, `authorizeMediaOrForbid`, `mediaActorId`, `decodeMediaUploadBase64`, `rejectMediaNotFound`, `MediaRoutePrincipal`).
 `authorizeMediaOrForbid` re-answers the authorize port's 403 with a route's own body (built from the
 port's `details`), for routes whose denied-permission body predates the shared one.
 

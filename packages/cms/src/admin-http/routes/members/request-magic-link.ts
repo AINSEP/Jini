@@ -30,11 +30,6 @@ export interface MemberRequestMagicLinkRouteDeps {
  */
 interface MagicLinkInput { body: Record<string, unknown> }
 
-/** The two body fields, string-coerced as the hand-written route read them (call only after authorization). */
-function coerceMagicLinkBody({ body }: MagicLinkInput, _optional: Record<string, never> = {}): { rawEmail: string; redirectPath: string | undefined } {
-  return { rawEmail: String(body.email ?? ""), redirectPath: body.redirectPath ? String(body.redirectPath) : undefined };
-}
-
 /** The library failures this route answers itself; a not-found or conflict was never mapped here (a redacted 500). */
 const MAGIC_LINK_ERRORS: MemberErrorStatuses = { validation: 400 };
 
@@ -95,7 +90,8 @@ export const memberRequestMagicLinkRoute = defineJsonRoute<MagicLinkInput, Membe
   parse: (raw) => ok({ value: { body: (raw.body ?? {}) as Record<string, unknown> } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeMemberManage({ authorize });
-    const { rawEmail, redirectPath } = coerceMagicLinkBody(input);
+    const rawEmail = String(input.body.email ?? "");
+    const redirectPath = input.body.redirectPath ? String(input.body.redirectPath) : undefined;
     try {
       const limited = await rateLimitReply({ deps, rawEmail });
       if (limited) return ok({ value: limited });
