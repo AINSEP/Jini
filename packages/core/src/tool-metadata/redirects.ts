@@ -43,8 +43,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // Deliberately UNWIRED (never agent-callable, bulk write — see file header); entry added for
-    // consistency, same reasoning as backup_execute_restore above.
   "redirects_import": {
     search: {
       keywords: "url urls link links redirect redirects import bulk upload csv batch add many rules all at once migrate old urls",
