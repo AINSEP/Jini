@@ -1,8 +1,8 @@
 /**
  * @file The site-search provider contract and the query service's result, as types only.
  *
- * An additive copy of the declarations in `@jini-ai/search` (`contract.ts` and `api.ts`); that
- * package keeps its identical declarations, values and exports until the paired cutover. The
+ * Canonical declarations shared by the search runtime and its hosts. `@jini-ai/search` exports
+ * these types from its root so existing consumers keep using the same contracts. The
  * provider-key helpers (`encodeSearchKey`, `searchIndexName`, …) stay runtime code in
  * `@jini-ai/search`.
  */

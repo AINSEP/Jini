@@ -677,8 +677,6 @@
     },
     "packages/registry": {
       "entry": [
-        "src/index.ts",
-        "src/tool-catalog/index.ts",
         "src/tool-catalog/sqlite.ts",
         "src/tool-catalog-builder/index.ts",
         "src/tool-catalog-builder/sqlite.ts",
@@ -694,8 +692,6 @@
     },
     "packages/sandbox": {
       "entry": [
-        "src/core/index.ts",
-        "src/e2b/index.ts",
         "src/node-worker.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"

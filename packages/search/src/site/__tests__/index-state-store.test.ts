@@ -146,7 +146,7 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     assert.deepEqual(await indexState.getWatermark({ target: OTHER, collection: "post" }), { done: true });
   });
 
-  test("targets: empty site, setBuilding (replacing an unfinished one), promote, clearBuilding", async () => {
+  test("targets: empty site, setBuilding (replacing an unfinished one), promote", async () => {
     const { targets, kernel } = make();
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: null, building: null });
     await targets.setBuilding({ target: TARGET });
@@ -163,11 +163,6 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     assert.deepEqual(await targets.promote({ siteId: "site-a", expected: next }), { replaced: OTHER });
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: next, building: null });
 
-    await targets.setBuilding({ target: TARGET });
-    await targets.clearBuilding({ siteId: "site-a" });
-    assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: next, building: null });
-    await targets.clearBuilding({ siteId: "site-b" });
-    assert.deepEqual(await targets.get({ siteId: "site-b" }), { active: null, building: null }, "clearing an unknown site is a no-op");
     assert.equal(await targets.promote({ siteId: "site-b", expected: TARGET }), false);
     // The pointer row records when it last changed (injected clock, strictly increasing).
     const [stamp] = await kernel.run(db => tables(db)

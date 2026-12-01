@@ -17,7 +17,7 @@ import {
   type AgentToolDefinition, type ApprovalAnswer, type AgentToolSideEffect, type RememberedApprovalPort, type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler, type ToolRegistration,
 } from '@jini-ai/core';
 import type { ProviderRegistry } from '@jini-ai/core/provider-registry';
-import type { SearchProvider, SearchQuery } from './contract.js';
+import type { SearchProvider, SearchQuery } from '@jini-ai/core/contracts/site/search';
 import type { SearchIndexer, SearchService } from './api.js';
 
 export const SEARCH_TOOL_DOMAIN = 'search';

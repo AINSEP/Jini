@@ -9,7 +9,8 @@
 import {
   createProviderRegistry, PROVIDER_ID_PATTERN, type ProviderDefinition, type ProviderRegistry,
 } from '@jini-ai/core/provider-registry';
-import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT, type SearchProvider } from './contract.js';
+import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT } from './contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 
 export type SearchProviderRegistry = ProviderRegistry<SearchProvider>;
 

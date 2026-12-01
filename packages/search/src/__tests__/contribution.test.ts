@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { contributeProviders, createPluginContributionLoader, defineProviderContribution, type PluginContributionPorts } from '@jini-ai/agent-plugins/lifecycle';
-import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT, type SearchProvider } from '../contract.js';
+import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import {
   defineSearchProviderContribution, parseSearchProviderManifest, validateContributedSearchProvider,
   type SearchContributionSpec,
