@@ -1,5 +1,5 @@
-import type { RolesApiPort, RolesHttpTransport, RolesCallOptions } from '../ports.js';
-import { PeopleApiError } from '../ports.js';
+import type { RolesApiPort, RolesHttpTransport, RolesCallOptions } from '../../ports.js';
+import { PeopleApiError } from '../../ports.js';
 
 type RolesHttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
@@ -45,7 +45,7 @@ export function createHttpRolesApi({ transport, workspaceId }: {
 }
 
 /** All HTTP adapters use the same public host transport. No fetch global or auth policy leaks in. */
-export function createHttpUsersApi({ transport, workspaceId }: { transport: RolesHttpTransport; workspaceId: string }, { basePath = '/workspaces', authPath = '/auth' }: { basePath?: string; authPath?: string } = {}): import('../ports.js').UsersApiPort {
+export function createHttpUsersApi({ transport, workspaceId }: { transport: RolesHttpTransport; workspaceId: string }, { basePath = '/workspaces', authPath = '/auth' }: { basePath?: string; authPath?: string } = {}): import('../../ports.js').UsersApiPort {
     const root = workspaceRoot({ basePath, workspaceId });
     const user = (id: string) => `${root}/users/${encodeURIComponent(id)}`;
     const request = <T>(path: string, method: RolesHttpMethod, o: RolesCallOptions, body?: Record<string, unknown>) => sendRolesRequest<T>({ transport, path, method, options: o }, { body });
@@ -64,7 +64,7 @@ export function createHttpUsersApi({ transport, workspaceId }: { transport: Role
         deleteUser: (r, o = {}) => request(user(r.principalId), 'DELETE', o),
     };
 }
-export function createHttpMembersApi({ transport, workspaceId }: { transport: RolesHttpTransport; workspaceId: string }, { basePath = '/workspaces' }: { basePath?: string } = {}): import('../ports.js').MembersApiPort {
+export function createHttpMembersApi({ transport, workspaceId }: { transport: RolesHttpTransport; workspaceId: string }, { basePath = '/workspaces' }: { basePath?: string } = {}): import('../../ports.js').MembersApiPort {
     const root = `${workspaceRoot({ basePath, workspaceId })}/members`;
     const request = <T>(path: string, method: 'GET' | 'POST', o: RolesCallOptions, body?: Record<string, unknown>) => sendRolesRequest<T>({ transport, path, method, options: o }, { body });
     return {
@@ -88,7 +88,7 @@ export function createHttpMembersApi({ transport, workspaceId }: { transport: Ro
         requestMemberMagicLink: (r, o = {}) => request(`${root}/request-magic-link`, 'POST', o, { email: r.email, ...(o.redirectPath !== undefined ? { redirectPath: o.redirectPath } : {}) }),
     };
 }
-export function createHttpAuthApi({ transport }: { transport: RolesHttpTransport }, { authPath = '/auth' }: { authPath?: string } = {}): import('../ports.js').AuthApiPort {
+export function createHttpAuthApi({ transport }: { transport: RolesHttpTransport }, { authPath = '/auth' }: { authPath?: string } = {}): import('../../ports.js').AuthApiPort {
     return {
         login: (r, o = {}) => sendRolesRequest({ transport, path: `${authPath.replace(/\/$/, '')}/login`, method: 'POST', options: o }, { body: { username: r.username, password: r.password } })
     };

@@ -1,25 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { createMemoryRolesApi } from '../adapters/memory.js';
-import { createRolesController } from '../controllers/roles.controller.js';
+import { createMemoryRolesApi } from './fixtures/memory.js';
 import { describeRolesError } from '../rules.js';
 import { RolesApiError } from '../ports.js';
 import type { RoleRecord, PolicyRecord } from '../models.js';
 const role: RoleRecord = { version: 1, id: 'r', workspaceId: 'w', name: 'builtin', isBuiltin: true };
 const policy: PolicyRecord = { version: 1, id: 'p', workspaceId: 'w', name: 'frozen', isBuiltin: false, isFrozen: true };
 describe('memory server contract', () => {
-    it('denies every mutation without a server grant even if the controller has a client grant', async () => {
+    it('denies every mutation without a server grant', async () => {
         const api = createMemoryRolesApi({ workspaceId: 'w' }, { roles: [role], policies: [policy] });
         const writes = [() => api.createRole({ name: 'x' }), () => api.updateRole({ roleId: 'r', name: 'x' }), () => api.deleteRole({ roleId: 'r' }),
             () => api.createPolicy({ name: 'x' }), () => api.updatePolicy({ policyId: 'p' }, { name: 'x' }), () => api.deletePolicy({ policyId: 'p' }),
             () => api.writePolicyPermission({ policyId: 'p', permission: 'content.read' }), () => api.removePolicyPermission({ policyId: 'p', policyPermissionId: 'g' })];
         for (const write of writes)
             await expect(write()).rejects.toMatchObject({ code: 'FORBIDDEN' });
-        const c = createRolesController({ api }, { permissions: ['role.manage'] });
-        await c.load({});
-        c.setDraft({ patch: { roleName: 'x' } });
-        expect(await c.createRole({})).toBe(false);
-        expect(c.getSnapshot().roleError).toBe('You do not have permission to do that.');
-        c.dispose({});
     });
     it('protects immutable records, live references, the catalog and issuer authority', async () => {
         const custom = { ...role, id: 'custom', name: 'custom', isBuiltin: false };

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createHttpRolesApi } from '../adapters/http.js';
+import { createHttpRolesApi } from './fixtures/http.js';
 import { RolesApiError } from '../ports.js';
 import type { RolesHttpTransport } from '../ports.js';
 it('matches all workspace wire routes, encodes ids, preserves empty patches and forwards aborts', async () => {

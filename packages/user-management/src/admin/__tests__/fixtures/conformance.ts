@@ -5,7 +5,7 @@ function assert(value: unknown, message: string): void {
 
 }
 
-import type { RolesApiPort } from '../ports.js';
+import type { RolesApiPort } from '../../ports.js';
 /** Mutates a disposable, authenticated backend. Caller must hold role.manage and content.read.
  * Permission vocabulary can be supplied for another server's catalog. Cleanup failures are failures. */
 export async function runRolesApiConformance({ api }: {
@@ -85,7 +85,7 @@ function createRoleConformanceCheck(passed: string[], failed: { name: string; er
   return check;
 }
 
-import type { UsersApiPort,MembersApiPort,AuthApiPort } from '../ports.js';
+import type { UsersApiPort,MembersApiPort,AuthApiPort } from '../../ports.js';
 /** Isolated disposable host required. User deletion moves to Trash; its retention cleanup belongs
  * to the host. Members are disable-only, so conformance takes a dedicated fixture id. */
 export async function runUsersApiConformance({ api }: { api: UsersApiPort },{ prefix=`users-${Date.now()}`,roleId,policyId }: { prefix?: string; roleId?: string; policyId?: string }={}) {
