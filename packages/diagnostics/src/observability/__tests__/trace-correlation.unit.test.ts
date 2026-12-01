@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { combineObservabilityPorts } from '../fanout.js';
-import { createHookObservabilityPort } from '../hooks.js';
 import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observability';
 import { createTracker } from '../tracker.js';
 import type { ErrorReport } from '@jini-ai/core/contracts/observability';
@@ -56,7 +55,7 @@ it('isolates overlapping Node request spans and restores the outer span after a 
 });
 
 describe('active trace correlation', () => {
-  it('passes the first active provider IDs through hooks and the facade and into error context', () => {
+  it('passes the first active provider IDs through fanout and the facade into error context', () => {
     let active = false;
     const reports: ErrorReport[] = [];
     const noop = createNoopObservabilityPort({});
@@ -65,17 +64,16 @@ describe('active trace correlation', () => {
       { ...noop, activeTraceIds: () => active ? ids : undefined, activeTraceparent: () => active ? traceparent : undefined },
       { ...noop, reportError: report => { reports.push(report); } },
     ] });
-    const hooked = createHookObservabilityPort({ clock: { nowMs: () => 0 }, requestIdGenerator: { generate: () => 'request' } }, { tracing });
-    const tracker = createTracker({ observability: hooked });
+    const tracker = createTracker({ observability: tracing });
     expect(tracker.activeTraceIds?.()).toBeUndefined();
-    expect(hooked.activeTraceparent?.()).toBeUndefined();
+    expect(tracing.activeTraceparent?.()).toBeUndefined();
     active = true;
     expect(tracker.activeTraceIds?.()).toEqual(ids);
-    expect(hooked.activeTraceparent?.()).toBe(traceparent);
+    expect(tracing.activeTraceparent?.()).toBe(traceparent);
     tracker.error({ error: new Error('failed') }, { context: { operation: 'site.publish' } });
     expect(reports[0]?.context.trace).toEqual(ids);
     active = false;
-    expect(hooked.activeTraceparent?.()).toBeUndefined();
+    expect(tracing.activeTraceparent?.()).toBeUndefined();
     tracker.error({ error: new Error('outside') }, { context: { operation: 'site.publish' } });
     expect(reports[1]?.context.trace).toBeUndefined();
   });
@@ -83,7 +81,5 @@ describe('active trace correlation', () => {
   it('disabled telemetry never invents a trace', () => {
     expect(createTracker({}).activeTraceIds?.()).toBeUndefined();
     expect(createNoopObservabilityPort({}).activeTraceparent?.()).toBeUndefined();
-    const hooked = createHookObservabilityPort({ clock: { nowMs: () => 0 }, requestIdGenerator: { generate: () => 'request' } });
-    expect(hooked.activeTraceparent?.()).toBeUndefined();
   });
 });

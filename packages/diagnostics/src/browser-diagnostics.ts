@@ -36,18 +36,21 @@ export async function receiveBrowserDiagnostics({ body, contentType }: { body: U
     return Object.entries(parsed);
   }, fallback: [], step: 'Read browser diagnostics payload' });
   if (entries.length !== 1) return { status: 400, body: '' };
-  const accepted = await entries.map(async ([key, value]: [string, unknown]) => {
-    if (key === 'navigationMs' && typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 600_000) {
-      await deps.observability.metric({ name: 'browser.navigation.duration', value }, { kind: 'histogram', unit: 'ms', attributes: { surface: 'site' } });
-      return true;
-    }
-    if (key === 'errorKind' && (value === 1 || value === 2)) {
-      await deps.observability.metric({ name: value === 1 ? 'browser.error' : 'browser.unhandled_rejection', value: 1 }, { kind: 'counter', attributes: { surface: 'site' } });
-      return true;
-    }
-    return false;
-  })[0];
+  const accepted = await admitBrowserMetric({ entry: entries[0]!, observability: deps.observability });
   return { status: accepted ? 204 : 400, body: '' };
+}
+
+/** The intake has already required exactly one entry; only these bounded numeric signals can leave. */
+async function admitBrowserMetric({ entry: [key, value], observability }: { entry: [string, unknown]; observability: ObservabilityPort }): Promise<boolean> {
+  if (key === 'navigationMs' && typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 600_000) {
+    await observability.metric({ name: 'browser.navigation.duration', value }, { kind: 'histogram', unit: 'ms', attributes: { surface: 'site' } });
+    return true;
+  }
+  if (key === 'errorKind' && (value === 1 || value === 2)) {
+    await observability.metric({ name: value === 1 ? 'browser.error' : 'browser.unhandled_rejection', value: 1 }, { kind: 'counter', attributes: { surface: 'site' } });
+    return true;
+  }
+  return false;
 }
 
 const browserDiagnosticsSource = String.raw`function({ target, report }, options = {}) {

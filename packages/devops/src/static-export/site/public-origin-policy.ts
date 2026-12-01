@@ -1,14 +1,9 @@
 import {
   resolveConfiguredOrigin,
+  isLoopbackHost,
   type OriginRegistryPort,
 } from "@jini-ai/core/contracts/server/verified-origin";
 import { orFallback } from "@jini-ai/core/errors/idioms";
-
-/** Same loopback spellings URL normalizes from IPv4/IPv6 literals, including mapped IPv4. */
-function isRenderHost({ hostname }: { hostname: string }, _options = {}): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  return /^(?:localhost|.*\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[(?:::1|::|::ffff:7f[\da-f]{2}:[\da-f]+)\])$/.test(host);
-}
 
 /** Only the registry's public evidence counts; a dev seed must never become export identity.
  * Reuse the configured-origin owner's validation, including loopback and credential refusal.
@@ -22,8 +17,8 @@ export async function exportPublicOrigin({ registry, workspaceId }: { registry: 
   const raw = `${evidence.scheme}://${evidence.host}${evidence.port === undefined ? "" : `:${evidence.port}`}`;
   const accepted = resolveConfiguredOrigin({ env: { origin: raw }, envVarName: "origin", clock: { nowIso: () => evidence.verifiedAt }, warn: () => {} });
   if (!accepted) return undefined;
-  const parsed = new URL(raw);
-  return isRenderHost({ hostname: parsed.hostname }) ? undefined : parsed.origin;
+  // resolveConfiguredOrigin already refused loopback hosts, credentials and insecure schemes.
+  return new URL(raw).origin;
 }
 
 /** Replace render authority everywhere, including JSON-LD and plain-text discovery files.
@@ -35,7 +30,7 @@ export function rewriteRenderOrigins({ body, renderOrigin, publicOrigin, sourceO
   return body.replace(/(?:\bhttps?:|(?<![:\w]))(?:\/\/|\\\/\\\/)(?:[^\s/"'<>\\()?#@]+@)?(?:\[[\da-f:.]+\]|[\w.-]+)(?::\d+)?/gi, (raw, offset: number) => {
     let parsed: URL;
     try { parsed = new URL(raw.replaceAll("\\/", "/"), renderOrigin); } catch { return raw; }
-    if (parsed.origin !== renderOrigin && parsed.origin !== sourceOrigin && !isRenderHost({ hostname: parsed.hostname })) return raw;
+    if (parsed.origin !== renderOrigin && parsed.origin !== sourceOrigin && !isLoopbackHost({ host: parsed.hostname })) return raw;
     const tail = body.slice(offset + raw.length, offset + raw.length + 2);
     const replacement = publicOrigin ?? (/^(?:\/|\\\/)/.test(tail) ? "" : "/");
     return raw.includes("\\/") ? replacement.replaceAll("/", "\\/") : replacement;

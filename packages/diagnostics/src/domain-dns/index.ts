@@ -6,9 +6,8 @@ import type { TlsStatus } from "@jini-ai/core/contracts/site/diagnostics-domain-
 export type { TlsStatus } from "@jini-ai/core/contracts/site/diagnostics-domain-dns";
 import { DNS_TYPES, DomainDnsInputError, type DnsRecordType } from "@jini-ai/core/net/public-dns-vocabulary";
 
-// The error class and record-type vocabulary live in core so the DNS agent tools share one
-// `DomainDnsInputError` class identity; this entry keeps exporting them unchanged.
-export { DNS_TYPES, DomainDnsInputError };
+// Keep the shared error identity consumed by hosts; record vocabulary belongs to core.
+export { DomainDnsInputError };
 export type { DnsRecordType };
 export interface DnsQuery {
   type: DnsRecordType;
@@ -26,11 +25,6 @@ export interface DomainDnsDependencies {
   listExpectedHosts(required: Record<string, never>): Promise<string[]>;
   probeTls(input: { domain: string }): Promise<TlsStatus>;
 }
-function hostDnsStatus({ hasExpected, differs }: { hasExpected: boolean; differs: boolean }): "unknown" | "mismatch" | "matches-host-dns" {
-  if (!hasExpected) return "unknown";
-  return differs ? "mismatch" : "matches-host-dns";
-}
-
 /**
  * Normalizes a public hostname before any effect.
  * @param required Hostname text and the caller's error-message prefix.
@@ -115,7 +109,8 @@ async function checkHost(deps: DomainDnsDependencies, domain: string, selected: 
   const missing = { A: difference(expected.A, observed.A), AAAA: difference(expected.AAAA, observed.AAAA) };
   const hasExpected = expected.A.length + expected.AAAA.length > 0;
   const differs = unexpected.A.length + unexpected.AAAA.length + missing.A.length + missing.AAAA.length > 0;
-  return { domain, expectedHost, status: hostDnsStatus({ hasExpected, differs }), expectationSource: "host-dns" as const, expected, observed, unexpected, missing, untrusted: true as const, limitation: "Compares current public DNS, not provider-required records. Shared/CDN addresses do not prove that traffic reaches the correct app." };
+  const status: "unknown" | "mismatch" | "matches-host-dns" = !hasExpected ? "unknown" : differs ? "mismatch" : "matches-host-dns";
+  return { domain, expectedHost, status, expectationSource: "host-dns" as const, expected, observed, unexpected, missing, untrusted: true as const, limitation: "Compares current public DNS, not provider-required records. Shared/CDN addresses do not prove that traffic reaches the correct app." };
 }
 
 export interface DomainDnsChecks {

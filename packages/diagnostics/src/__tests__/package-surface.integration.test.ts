@@ -52,9 +52,9 @@ describe("published diagnostics surface", () => {
 
   it("keeps each runtime API reachable through its declared barrel", () => {
     const surfaces = [
-      [root, ["redactJsonValue", "redactJsonText", "redactText", "collectLogSource", "collectLogSources", "findMacOSCrashReports", "buildManifest", "buildMachineInfo", "diagnosticsFileName", "buildDiagnosticsZip", "buildRunEventLogSources", "buildAgentCliLogSources", "createNodeDiagnosticsPorts"]],
+      [root, ["redactText", "maskLocalPaths", "aggregateProcessMemory", "createMemoryGrowthDetector"]],
       [secrets, ["redactSecretShapes"]],
-      [observability, ["resolveObservabilityConfig", "createHookObservabilityPort", "instrumentStorageKernel", "trackHttpClient", "trackFetch", "describeQueryNode", "errorType"]],
+      [observability, ["resolveObservabilityConfig", "instrumentStorageKernel", "trackHttpClient", "trackFetch", "describeQueryNode", "errorType"]],
       [observabilityNode, ["createAsyncLocalSpanScope"]],
       [evidence, ["collectPageEvidence", "collectPageStructure", "normalizeSitePath", "verifiedOriginToBaseUrl", "resolveSameOriginUrl", "isSameOriginUrl"]],
       [browser, ["openPlaywrightSiteEvidenceBrowser"]],
@@ -65,6 +65,5 @@ describe("published diagnostics surface", () => {
       for (const name of names) expect(typeof (surface as Record<string, unknown>)[name], name).toBe("function");
     }
     expect(secrets.SECRET_PATTERNS.length).toBeGreaterThan(0);
-    expect(dns.DNS_TYPES).toEqual(["A", "AAAA", "CNAME", "MX", "TXT", "NS"]);
   });
 });
