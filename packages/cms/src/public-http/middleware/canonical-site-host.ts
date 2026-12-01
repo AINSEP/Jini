@@ -8,7 +8,7 @@ import type { VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-ori
  */
 
 /** The host's absolute-URL join for a verified origin (`@jini-ai/cms/seo`'s `toAbsoluteUrl`). */
-export type ToAbsoluteUrl = (required: { origin: VerifiedOrigin; path: string }, optional: {}) => string;
+type ToAbsoluteUrl = (required: { origin: VerifiedOrigin; path: string }, optional: {}) => string;
 
 /** Select only the configured origin's www counterpart; local hosts and dev seeds are not aliases.
  * Returns no destination for any other Host. No I/O; O(h) time/space for host text of length h. */

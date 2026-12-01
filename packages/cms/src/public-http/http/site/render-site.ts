@@ -325,28 +325,24 @@ export async function renderSite<TMenu = readonly StaticMenuItem[]>(required: Re
   const { theme, route } = required;
   const ctx = buildSiteRenderContext(required);
 
-  // No theme: straight to the fallback body, which is exactly the path a theme missing this route's
-  // template already takes — so this is not a new render path, it is an existing one reached one
-  // step earlier. Every tier branch below would otherwise dereference `theme`.
-  if (theme === null) {
-    const title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
-    const body = fallbackSiteBody(ctx, route, required);
-    return finishManagedDocument({ required, title, body });
-  }
-
-  const staticHomePage = await renderStaticTierHomePage({ theme, route, staticMenus: required.staticMenus, extraHead: required.extraHead, siteAssistantEnabled: required.siteAssistantEnabled ?? false, renderAssets: required.renderAssets, required });
-  if (staticHomePage !== undefined) return staticHomePage;
-
   let body: string;
-  if (theme.manifest.tier === "templated") {
-    body = await renderTemplatedTierBody({ theme, route, liquidTemplateIdOverride: required.liquidTemplateIdOverride, ctx, required });
-  } else if (theme.manifest.tier === "handlebars") {
-    body = await renderHandlebarsTierBody({ theme, route, ctx, required });
+  let title: string;
+  if (theme === null) {
+    // Keep title selection before fallback rendering on the no-theme path.
+    title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
+    body = fallbackSiteBody(ctx, route, required);
   } else {
-    body = renderDeclarativeTierBody({ theme, route, ctx, required });
+    const staticHomePage = await renderStaticTierHomePage({ theme, route, staticMenus: required.staticMenus, extraHead: required.extraHead, siteAssistantEnabled: required.siteAssistantEnabled ?? false, renderAssets: required.renderAssets, required });
+    if (staticHomePage !== undefined) return staticHomePage;
+    if (theme.manifest.tier === "templated") {
+      body = await renderTemplatedTierBody({ theme, route, liquidTemplateIdOverride: required.liquidTemplateIdOverride, ctx, required });
+    } else if (theme.manifest.tier === "handlebars") {
+      body = await renderHandlebarsTierBody({ theme, route, ctx, required });
+    } else {
+      body = renderDeclarativeTierBody({ theme, route, ctx, required });
+    }
+    title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
   }
-
-  const title = resolvePageTitle({ route, post: required.post, siteTitle: required.siteTitle });
   return finishManagedDocument({ required, title, body });
 }
 

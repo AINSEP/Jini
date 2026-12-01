@@ -15,7 +15,7 @@ import { renderWidgetPlaceholder } from "./widgets/placeholder.js";
 import type { WidgetRenderHost } from "./widgets/widget-render-contract.js";
 import type { SiteRenderContext } from "../render-context.js";
 
-export interface ContentHtmlRenderer {
+interface ContentHtmlRenderer {
   renderDocNode(required: { node: JsonValue }, options?: DocRenderOptions): string;
   renderDocBodyAsPageHtml(required: { bodyJson: unknown }, optional?: Record<string, never>): string;
   renderWidgetIr(required: { ir: WidgetRenderIR }, optional?: Record<string, never>): string;

@@ -133,7 +133,7 @@ export function renderWidgetMediaImage({ props, host }: { props: JsonObject; hos
  * document image renderer's scheme, credential and private-admin-route guards. No I/O.
  */
 function renderGalleryImage({ image, media, docRendering, host }: Parameters<GalleryImageRenderer>[0] & { docRendering: WidgetDocRendering; host: WidgetMediaHost }, _optional = {}): string {
-  const slug = (image as typeof image & { slug?: string }).slug;
+  const slug = image.slug;
   // URL image: no managed reference. `parseGalleryConfig` (Jini `markers/gallery.ts`) accepts a
   // legacy image only with exactly one of `mediaId`/`src`, and media-mode items are slug-only, so an
   // image reaching here with neither `slug` nor `mediaId` always carries its `src` (L082b: the old

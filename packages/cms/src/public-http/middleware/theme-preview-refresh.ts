@@ -7,7 +7,7 @@
  */
 
 /** The permission a theme preview reload is authorized against. */
-export const THEME_PREVIEW_RELOAD_PERMISSION = "theme.set";
+const THEME_PREVIEW_RELOAD_PERMISSION = "theme.set";
 
 /** Unique asset directory also versions relative CSS imports, url() assets and JS module imports. */
 export function freshThemePreviewHtml(
@@ -28,7 +28,7 @@ export function previewRevisionOf({ value }: { value: unknown }, _optional: Reco
 }
 
 /** The set of preview revisions an authenticated document established, oldest evicted first. */
-export interface PreviewRevisionCache {
+interface PreviewRevisionCache {
   remember(required: { revision: string }, optional?: Record<string, never>): void;
   has(required: { revision: string }, optional?: Record<string, never>): boolean;
 }
@@ -53,7 +53,7 @@ export function createPreviewRevisionCache({ limit }: { limit: number }, _option
 }
 
 /** What the host's `authorize` is asked, and answers. */
-export type ThemePreviewReloadAuthorize = (required: {
+type ThemePreviewReloadAuthorize = (required: {
   principalId: string;
   workspaceId: string;
   permission: string;
@@ -61,7 +61,7 @@ export type ThemePreviewReloadAuthorize = (required: {
 }) => Promise<{ allowed: boolean }>;
 
 /** How a reload attempt ended; the host maps each kind to its response. */
-export type ThemePreviewReloadOutcome =
+type ThemePreviewReloadOutcome =
   | { kind: "forbidden"; body: { error: string } }
   | { kind: "reloaded"; body: unknown }
   | { kind: "failed"; error: unknown };

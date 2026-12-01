@@ -1,3 +1,5 @@
+import { previewRevisionOf } from "./theme-preview-refresh.js";
+
 /**
  * @file The server-neutral decisions behind the host's theme-file mount (`/theme-assets/{themeId}/...`
  * and its preview twin `/theme-preview-assets/{revision}/{themeId}/...`): which preview revision a
@@ -10,7 +12,7 @@
 export type IsAuthenticatedPreviewRevision = (required: { revision: string }, optional: {}) => boolean;
 
 /** The part of a discovered theme this mount reads: its folder and the template sources it inherits. */
-export interface ThemeWithInheritedTemplates {
+interface ThemeWithInheritedTemplates {
   readonly dir: string;
   readonly inheritedTemplateSources?: Readonly<Record<string, string>>;
 }
@@ -30,7 +32,7 @@ export function trustedPreviewRevision(
 ): string | undefined {
   const { requestedRevision } = required;
   const revision = required.localsRevision ?? (
-    /^[\w-]{1,100}$/.test(requestedRevision) && optional.isAuthenticatedPreviewRevision?.({ revision: requestedRevision }, {})
+    previewRevisionOf({ value: requestedRevision }) !== undefined && optional.isAuthenticatedPreviewRevision?.({ revision: requestedRevision }, {})
       ? requestedRevision : undefined
   );
   return typeof revision === "string" ? revision : undefined;

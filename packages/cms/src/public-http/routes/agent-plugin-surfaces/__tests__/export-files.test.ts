@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPluginExport } from "@jini-ai/core/contracts/site/agent-plugins-manifest";
-import { createPluginExportFilesRoute, type PluginExportFilesRouteDeps, type PluginExportOwner } from "../export-files.js";
+import { createPluginExportFilesRoute } from "../export-files.js";
 
 /** @file The public plugin export-files spec: the limiter is charged per client before any catalog read, only a
  * declared stylesheet/image/script of the single enabled owner is read, every refusal or fault is the same plain
@@ -8,7 +8,8 @@ import { createPluginExportFilesRoute, type PluginExportFilesRouteDeps, type Plu
 
 const signal = new AbortController().signal;
 type Plugin = { readonly pluginId: string; readonly root: string };
-type Owner = PluginExportOwner<Plugin>;
+type Owner = { readonly enabled: boolean; readonly plugin: Plugin; readonly exports: Readonly<Record<string, AgentPluginExport>> };
+type PluginExportFilesRouteDeps = Parameters<ReturnType<typeof createPluginExportFilesRoute<Owner>>["handle"]>[0]["deps"];
 
 /** A declared export; only the files the route reads are modelled, the rest of the manifest entry is not. */
 function declared(files: Partial<Pick<AgentPluginExport, "styles" | "assets" | "scripts">>): AgentPluginExport {
@@ -20,7 +21,7 @@ const owner: Owner = { enabled: true, plugin: { pluginId: "demo", root: "/pkg" }
 
 function harness({ allowed = true, owners = [owner] as readonly Owner[], body = "body" as string | Uint8Array, fault = {} as { limiter?: Error; list?: Error; read?: Error } } = {}) {
   const calls: unknown[] = [];
-  const deps: PluginExportFilesRouteDeps<Owner> = {
+  const deps: PluginExportFilesRouteDeps = {
     workspaceId: "ws-1",
     limiter: { check: async (input) => { calls.push(["check", input]); if (fault.limiter) throw fault.limiter; return allowed ? { allowed: true } : { allowed: false, retryAfterSeconds: 42 }; } },
     source: {
@@ -33,7 +34,7 @@ function harness({ allowed = true, owners = [owner] as readonly Owner[], body = 
 
 const route = createPluginExportFilesRoute<Owner>({ pathPrefix: "/api/exports/v1" });
 
-function run(deps: PluginExportFilesRouteDeps<Owner>, { facts = { clientAddress: "198.51.100.7" } as { clientAddress: string } | null, component = "button", path = "components/mark.png" } = {}) {
+function run(deps: PluginExportFilesRouteDeps, { facts = { clientAddress: "198.51.100.7" } as { clientAddress: string } | null, component = "button", path = "components/mark.png" } = {}) {
   return route.handle({ raw: { body: undefined, query: {}, params: { pluginId: "demo", component, 0: path }, ...(facts ? { facts } : {}) }, deps }, { signal });
 }
 

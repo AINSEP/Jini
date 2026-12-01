@@ -1,9 +1,10 @@
+import type { WidgetDocRendering } from "../../doc/doc-render-contract.js";
 import { describe, expect, it, vi } from "vitest";
 import { renderWidgetMediaImage, renderMediaWidget } from "../media.js";
 import { renderWidgetEntrySummary, renderWidgetRecentEntries, renderWidgetSocialLinks } from "../social-entries.js";
 import { renderWidgetPostContent } from "../post-content.js";
 import { renderWidgetContactForm } from "../../contact-form-widget.js";
-import type { ContactFormWidgetHost, WidgetDocRendering, WidgetEntriesHost, WidgetMediaHost, WidgetPostContentHost } from "../widget-render-contract.js";
+import type { WidgetRenderHost, WidgetEntriesHost, WidgetMediaHost, WidgetPostContentHost } from "../widget-render-contract.js";
 import { renderFormCollection } from "../../../../../../forms/html-render.js";
 import { isCollectionListLayout } from "../../../../../../entries/site/contracts.js";
 
@@ -103,7 +104,7 @@ describe("widget renderers route through their injected host", () => {
         hooks: { field: "data-host-field", form: "f", success: "s", error: "e" },
       },
       newOccurrenceId: () => "OCC",
-    } as unknown as ContactFormWidgetHost;
+    } as unknown as WidgetRenderHost["contactForm"];
     const html = renderWidgetContactForm({ props: { slug: "s1", fields: [{ type: "range" }] }, host });
     expect(html.startsWith("<style>host</style>")).toBe(true);
     expect(html).toContain('<form class="h-widget host-form h-contact"');
@@ -241,19 +242,19 @@ it("forwards normalized FAQ fields and layout to the host card renderer and rend
 });
 
 it("stamps authored HTML form fields and allocates a distinct ID prefix for each occurrence", () => {
-  const presentation: ContactFormWidgetHost["presentation"] = {
+  const presentation: WidgetRenderHost["contactForm"]["presentation"] = {
     formClass: "h-form", errorClass: "h-error", widgetClass: "h-widget", contactFormClass: "h-contact",
     successExtraClass: "h-success", errorExtraClass: "h-failure", submitLabel: "Send",
     successMessageFallback: "Host thanks", baselineStyle: "<style>base</style>", rangeReadoutScript: "<script>range</script>",
     fieldClasses: { fieldClass: "h-field", fieldHelpClass: "h-help", errorClass: "h-inline-error", fieldCheckboxClass: "h-check" },
     hooks: { field: "data-h-field", form: "data-h-form", success: "data-h-success", error: "data-h-error" },
   };
-  const renderHtmlForm = vi.fn<ContactFormWidgetHost["forms"]["renderHtmlForm"]>((_required, options) => `<form id="${options?.idPrefix}"></form>`);
-  const stampFormFieldMaxLengths = vi.fn<ContactFormWidgetHost["forms"]["stampFormFieldMaxLengths"]>(({ html }) => `${html}<b>Stamped limits</b>`);
+  const renderHtmlForm = vi.fn<WidgetRenderHost["contactForm"]["forms"]["renderHtmlForm"]>((_required, options) => `<form id="${options?.idPrefix}"></form>`);
+  const stampFormFieldMaxLengths = vi.fn<WidgetRenderHost["contactForm"]["forms"]["stampFormFieldMaxLengths"]>(({ html }) => `${html}<b>Stamped limits</b>`);
   const newOccurrenceId = vi.fn<() => string>(() => { throw new Error("unexpected occurrence"); }).mockReturnValueOnce("first").mockReturnValueOnce("second");
-  const fieldMaxChars: ContactFormWidgetHost["forms"]["fieldMaxChars"] = () => 120;
+  const fieldMaxChars: WidgetRenderHost["contactForm"]["forms"]["fieldMaxChars"] = () => 120;
   const unexpected = () => { throw new Error("unexpected form mode"); };
-  const host: ContactFormWidgetHost = { presentation, newOccurrenceId, forms: {
+  const host: WidgetRenderHost["contactForm"] = { presentation, newOccurrenceId, forms: {
     stampFormFieldMaxLengths, fieldMaxChars, renderHtmlForm, renderFormCollection: unexpected,
     renderFormSuccessSlot: unexpected, renderFormErrorSlot: unexpected, renderHtmlFormBody: unexpected, renderFormSchemaHash: unexpected,
   } };
@@ -278,7 +279,7 @@ it("stamps authored HTML form fields and allocates a distinct ID prefix for each
 });
 
 it("collection-backed forms send authored HTML only in HTML mode and keep embed consent opt-in", () => {
-  const presentation: ContactFormWidgetHost["presentation"] = {
+  const presentation: WidgetRenderHost["contactForm"]["presentation"] = {
     formClass: "h-form", errorClass: "h-error", widgetClass: "h-widget", contactFormClass: "h-contact",
     successExtraClass: "h-success", errorExtraClass: "h-failure", submitLabel: "Send",
     successMessageFallback: "Thanks", baselineStyle: "<style>base</style>", rangeReadoutScript: "<script>range</script>",
@@ -287,7 +288,7 @@ it("collection-backed forms send authored HTML only in HTML mode and keep embed 
   };
   const collection = vi.fn(renderFormCollection);
   const notLocalForm = () => { throw new Error("provider owns this collection"); };
-  const host: ContactFormWidgetHost = { presentation, newOccurrenceId: () => "collection", forms: {
+  const host: WidgetRenderHost["contactForm"] = { presentation, newOccurrenceId: () => "collection", forms: {
     renderFormCollection: collection, stampFormFieldMaxLengths: notLocalForm, fieldMaxChars: notLocalForm,
     renderFormSuccessSlot: notLocalForm, renderFormErrorSlot: notLocalForm, renderHtmlFormBody: notLocalForm,
     renderHtmlForm: notLocalForm, renderFormSchemaHash: notLocalForm,

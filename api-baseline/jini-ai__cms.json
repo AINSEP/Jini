@@ -5727,13 +5727,6 @@
    "toContentPostResponse": "function:89c988647f"
   }
  },
- "./public-http/http/shared/post": {
-  "types": "./dist/public-http/http/shared/post.d.ts",
-  "symbols": {
-   "toHeadlessContentPost": "function:f685d7782f",
-   "toHeadlessPost": "function:28f4473961"
-  }
- },
  "./public-http/http/site/bare-page": {
   "types": "./dist/public-http/http/site/bare-page.d.ts",
   "symbols": {
@@ -5750,7 +5743,6 @@
  "./public-http/http/site/form-presentation-assets": {
   "types": "./dist/public-http/http/site/form-presentation-assets.d.ts",
   "symbols": {
-   "FORM_SLUG_ATTR": "variable:a1cd41d475",
    "FORM_SUCCESS_CLASS": "variable:ae769d3eeb",
    "FormPresentationNames": "interface:99583c776b",
    "formBaselineStyle": "function:545593deea",
@@ -5825,7 +5817,6 @@
  "./public-http/http/site/render/content-html": {
   "types": "./dist/public-http/http/site/render/content-html.d.ts",
   "symbols": {
-   "ContentHtmlRenderer": "interface:95a597eda5",
    "createContentHtmlRenderer": "function:33a6c32874"
   }
  },
@@ -5853,32 +5844,11 @@
    "WidgetDocRendering": "interface:db21049b19"
   }
  },
- "./public-http/http/site/render/doc/media-ref": {
-  "types": "./dist/public-http/http/site/render/doc/media-ref.d.ts",
-  "symbols": {
-   "mediaNodeStyleOverride": "function:f4e5f8dc72",
-   "tryRenderRefImage": "function:0f06c74b3b"
-  }
- },
- "./public-http/http/site/render/doc/nodes-media": {
-  "types": "./dist/public-http/http/site/render/doc/nodes-media.d.ts",
-  "symbols": {
-   "renderDocImage": "function:d1711c5d3c",
-   "renderDocMedia": "function:7a53870a3c",
-   "renderDocYoutube": "function:afe3ef1f6a"
-  }
- },
  "./public-http/http/site/render/media-placeholder": {
   "types": "./dist/public-http/http/site/render/media-placeholder.d.ts",
   "symbols": {
    "PlaceholderClasses": "interface:878efc4297",
    "mediaPlaceholder": "function:bf95d444db"
-  }
- },
- "./public-http/http/site/render/media-playback-copy": {
-  "types": "./dist/public-http/http/site/render/media-playback-copy.d.ts",
-  "symbols": {
-   "MEDIA_PLAYBACK_COPY": "variable:0459d13578"
   }
  },
  "./public-http/http/site/render/page-body": {
@@ -5892,8 +5862,7 @@
   "symbols": {
    "entryContent": "function:19fc510e44",
    "renderAssignedTermsBlock": "function:915b30d980",
-   "renderPostBody": "function:2482c46de6",
-   "shortDate": "function:9594be7cbb"
+   "renderPostBody": "function:2482c46de6"
   }
  },
  "./public-http/http/site/render/template-render-data": {
@@ -5903,22 +5872,6 @@
    "buildTemplateRenderData": "function:cb4b1f89fd",
    "featuredImageView": "function:49a1040b15",
    "formatProductMoney": "function:109d3b8d85"
-  }
- },
- "./public-http/http/site/render/value-readers": {
-  "types": "./dist/public-http/http/site/render/value-readers.d.ts",
-  "symbols": {
-   "arr": "function:015b3f9738",
-   "isObject": "function:654e395519",
-   "obj": "function:2960a14d59",
-   "str": "function:c90112bb62"
-  }
- },
- "./public-http/http/site/render/widgets/media": {
-  "types": "./dist/public-http/http/site/render/widgets/media.d.ts",
-  "symbols": {
-   "renderMediaWidget": "function:39074c7126",
-   "renderWidgetMediaImage": "function:ff54c45fc2"
   }
  },
  "./public-http/http/site/render/widgets/placeholder": {
@@ -5947,9 +5900,6 @@
  "./public-http/http/site/render/widgets/widget-render-contract": {
   "types": "./dist/public-http/http/site/render/widgets/widget-render-contract.d.ts",
   "symbols": {
-   "ContactFormPresentation": "interface:a70055f4df",
-   "ContactFormWidgetHost": "interface:38f78903cb",
-   "WidgetDocRendering": "interface:db21049b19",
    "WidgetEntriesClasses": "interface:b4467e52a6",
    "WidgetEntriesHost": "interface:38deaef4ff",
    "WidgetMediaHost": "interface:f96f787316",
@@ -5961,7 +5911,6 @@
  "./public-http/middleware/canonical-site-host": {
   "types": "./dist/public-http/middleware/canonical-site-host.d.ts",
   "symbols": {
-   "ToAbsoluteUrl": "type:ce7090157e",
    "canonicalSiteHostRedirectLocation": "function:2d0ff34c7c",
    "isCanonicalSiteHostCandidate": "function:2960496220"
   }
@@ -5975,7 +5924,6 @@
  "./public-http/middleware/render-theme-override": {
   "types": "./dist/public-http/middleware/render-theme-override.d.ts",
   "symbols": {
-   "RequestLocalStore": "interface:3515663af3",
    "hasRequestRenderTheme": "function:9d43d6ddb5",
    "resolveRenderThemeId": "function:66a1ab20ee",
    "setRequestRenderTheme": "function:19d58aa85c"
@@ -5984,8 +5932,6 @@
  "./public-http/middleware/theme-asset-dirs": {
   "types": "./dist/public-http/middleware/theme-asset-dirs.d.ts",
   "symbols": {
-   "ResolvePathWithin": "type:525e4478bb",
-   "ThemeIdCandidates": "type:65cba90cb4",
    "resolveThemeDirs": "function:7dbe2348b2"
   }
  },
@@ -5999,11 +5945,6 @@
   "types": "./dist/public-http/middleware/theme-page-preview.d.ts",
   "symbols": {
    "FindPreviewTheme": "type:bf5aa8d410",
-   "PreviewableTheme": "interface:585f4c28a4",
-   "StaticThemePreviewDeps": "interface:aa9bf924e4",
-   "TemplatedPreviewRenderInput": "interface:f252e6dddf",
-   "TemplatedPreviewRoute": "type:ec56d147a7",
-   "TemplatedThemePreviewDeps": "interface:8e85fb8375",
    "ThemePreviewResponse": "interface:d1247ac8e7",
    "liquidTemplateContextRoute": "function:132bb7ca91",
    "staticThemePagePreview": "function:d70e4f8afe",
@@ -6015,10 +5956,6 @@
  "./public-http/middleware/theme-preview-refresh": {
   "types": "./dist/public-http/middleware/theme-preview-refresh.d.ts",
   "symbols": {
-   "PreviewRevisionCache": "interface:b41dec43fa",
-   "THEME_PREVIEW_RELOAD_PERMISSION": "variable:2e540b6778",
-   "ThemePreviewReloadAuthorize": "type:89517c6f87",
-   "ThemePreviewReloadOutcome": "type:b2d362ba4e",
    "createPreviewRevisionCache": "function:5fc743cce7",
    "freshThemePreviewHtml": "function:658ba6b875",
    "isThemeAssetPath": "function:62630378cf",
@@ -6030,7 +5967,6 @@
   "types": "./dist/public-http/middleware/theme-static-assets.d.ts",
   "symbols": {
    "IsAuthenticatedPreviewRevision": "type:7fc7f71fb7",
-   "ThemeWithInheritedTemplates": "interface:6333ae0878",
    "inheritedTemplateSource": "function:6d3ee55b3b",
    "isRewritableCssPath": "function:e95341d071",
    "previewCss": "function:7ebe60fcbb",
@@ -6040,18 +5976,12 @@
  "./public-http/routes/agent-plugin-surfaces/export-files": {
   "types": "./dist/public-http/routes/agent-plugin-surfaces/export-files.d.ts",
   "symbols": {
-   "PluginExportFilesRoute": "interface:bffba51192",
-   "PluginExportFilesRouteDeps": "interface:80c98279db",
-   "PluginExportOwner": "interface:8f998a45d3",
    "createPluginExportFilesRoute": "function:5c2a05f6ba"
   }
  },
  "./public-http/routes/agent-plugin-surfaces/files": {
   "types": "./dist/public-http/routes/agent-plugin-surfaces/files.d.ts",
   "symbols": {
-   "AdminSurfaceFileRead": "type:862ca6d708",
-   "AdminSurfaceFilesRoute": "interface:6b5e21164d",
-   "AdminSurfaceFilesRouteDeps": "interface:e18c6e9f61",
    "createAdminSurfaceFilesRoute": "function:1bde9249dd"
   }
  },

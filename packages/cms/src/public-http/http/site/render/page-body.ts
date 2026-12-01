@@ -6,11 +6,7 @@ import { isPageEmbedType } from "../../../../widgets/page-embed-types.js";
 import { readMediaAssetMetadata, readMediaTransformVersions } from "./widgets/post-content.js";
 import { projectPostBody } from "../../../../media/cover-image.js";
 import type { JsonValue } from "@jini-ai/core/primitives";
-
-/** REQ-28-shaped default for an embed reference this render never resolved (never attempted, beyond
- * `MAX_HTML_EMBEDS_PER_PAGE`, or a genuine resolution failure) — see `html-embeds.ts`'s
- * `substituteHtmlEmbeds` doc for why no caller needs to distinguish those cases. */
-const HTML_EMBED_PLACEHOLDER_IR: WidgetRenderIR = { componentId: "widget-placeholder", props: {} };
+import { WIDGET_PLACEHOLDER_IR } from "./widgets/placeholder.js";
 
 /**
  * Substitutes every embed marker THIS STAGE OWNS in an `"html"`-format Page's `bodyHtml` with its
@@ -95,7 +91,7 @@ function resolvePageBodyEmbed(
   if (ref.type === "plugin") return pluginExportRender({ ir: resolvedIr });
   // Deleted/missing widget ids must not leave raw markers or placeholder markup on the public site.
   if (ref.type === "widget" && resolvedIr === undefined) return "";
-  const formIr = withHtmlFormMode(resolvedIr ?? HTML_EMBED_PLACEHOLDER_IR, ref);
+  const formIr = withHtmlFormMode(resolvedIr ?? WIDGET_PLACEHOLDER_IR, ref);
   const authorIr = withCurrentPostByline(formIr, { ref, postAuthor, byline });
   const presented = withPresentedPostBody(authorIr, { ref, post: postPresentation });
   return renderWidgetIr({ ir: withOccurrenceMediaAttributes({ ir: withOccurrenceHeader(presented, ref), ref, occurrence }) });

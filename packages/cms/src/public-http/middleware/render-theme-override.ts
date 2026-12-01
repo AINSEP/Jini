@@ -13,7 +13,7 @@
  */
 
 /** The request-local bag the override lives in (the host's per-response `locals`). */
-export interface RequestLocalStore {
+interface RequestLocalStore {
   readonly locals?: Record<string, unknown>;
 }
 

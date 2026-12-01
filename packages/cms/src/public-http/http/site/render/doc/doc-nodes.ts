@@ -112,21 +112,6 @@ function renderDocHeading({ node, content, deps }: DocNodeHandlerRequired, _opti
   return `<h${h}${idAttr}${alignStyleAttr({ node })}>${renderChildNodes({ content, deps })}</h${h}>`;
 }
 
-/**
- * Post-title-in-document feature (2026-08-11) — a dedicated first `doc` node an author can
- * center/style per post (the host editor's post-title extension). Renders empty in every
- * GENERIC doc walk: `entryContent`, `renderSlot("title")`, and `buildTemplateRenderData`'s
- * `post.content` already each print `post.title`/`ctx.post.title` (kept in sync with this
- * node — see `withTitleNode`/`titleNodeText`, the host editor's post rules) as
- * their OWN separate heading; letting this node ALSO emit its text here would duplicate the
- * title on every one of those render paths. `renderWidgetPostContent` is the one caller that
- * needs this node directly (for its alignment) and reads it via its own `extractTitleNode`,
- * bypassing this generic walk entirely for that one field.
- */
-function renderDocTitle(): string {
-  return "";
-}
-
 function renderDocText({ node }: DocNodeHandlerRequired, _optional = {}): string {
   return renderMarks({ text: typeof node.text === "string" ? node.text : "", marks: Array.isArray(node.marks) ? node.marks : undefined, toAllowedHref });
 }
@@ -199,21 +184,6 @@ function renderDocCodeBlock({ node, content, deps }: DocNodeHandlerRequired, _op
   const language = safeLanguageClass({ value: attrs.language });
   const classAttr = language ? ` class="language-${escapeHtml({ text: language })}"` : "";
   return `<pre><code${classAttr}>${renderChildNodes({ content, deps })}</code></pre>`;
-}
-
-function renderDocHorizontalRule(): string {
-  return "<hr/>";
-}
-
-// Leaf/atom node, `@tiptap/extension-hard-break` (Shift-Enter / Mod-Enter) — bundled by
-// StarterKit v3.27, no toolbar button needed to reach it. Its own `renderHTML` emits a bare
-// `["br", ...attrs]` with no content hole (verified against the installed dist), same
-// childless-leaf shape `horizontalRule` above already renders self-closed. Before this case
-// existed, an unrecognized `hardBreak` fell through to `default`'s `renderNodes(content, ...)`
-// — since a leaf node's `content` is always `undefined`, that resolved to `""`: the line break
-// silently vanished on the public site with no error and no visible difference in the editor.
-function renderDocHardBreak(): string {
-  return "<br/>";
 }
 
 function renderDocMention({ node, deps }: DocNodeHandlerRequired, _optional = {}): string {
@@ -341,7 +311,8 @@ export const DOC_NODE_HANDLERS: Record<string, DocNodeHandler> = {
   doc: renderDocDocNode,
   paragraph: renderDocParagraph,
   heading: renderDocHeading,
-  title: renderDocTitle,
+  // The post header renders the authored title separately; suppress its children here.
+  title: () => "",
   text: renderDocText,
   bulletList: renderDocBulletList,
   orderedList: renderDocOrderedList,
@@ -354,8 +325,9 @@ export const DOC_NODE_HANDLERS: Record<string, DocNodeHandler> = {
   tableHeader: renderDocTableHeader,
   blockquote: renderDocBlockquote,
   codeBlock: renderDocCodeBlock,
-  horizontalRule: renderDocHorizontalRule,
-  hardBreak: renderDocHardBreak,
+  horizontalRule: () => "<hr/>",
+  // StarterKit emits a childless hard break for Shift-Enter; preserve it in public HTML.
+  hardBreak: () => "<br/>",
   image: renderDocImage,
   media: renderDocMedia,
   youtube: renderDocYoutube,

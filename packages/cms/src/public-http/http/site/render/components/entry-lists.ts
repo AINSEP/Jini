@@ -3,7 +3,7 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 import { LISTING_BATCH_DEFAULT, renderListingMore, listingBatchPath, wrapListingItems } from "../../../../../listing/index.js";
 import { featuredImageView, formatProductMoney, type FeaturedImageView } from "../template-render-data.js";
 import { escapeHtml } from "@jini-ai/core/text";
-import { shortDate } from "../post-body.js";
+import { formatIsoDate } from "../../../../../widgets/date-label.js";
 import { postDisplayDateIso } from "@jini-ai/core/scheduled-publish";
 
 /** The host's money formatter (the catalog's own), injected so this module stays commerce-free. */
@@ -18,7 +18,7 @@ function entryListItem(
   const folio = String(index + 1).padStart(2, "0");
   const cover = featuredImageView({ ctx, post });
   const image = cover ? renderCoverImageTag({ image: cover }, { loading: "lazy" }) : "";
-  return `<li class="entry"><a class="entry-link" href="/${escapeHtml({ text: post.slug })}">${image}<span class="entry-index">№ ${folio}</span><h2 class="entry-title">${escapeHtml({ text: post.title })}</h2><p class="entry-meta">${escapeHtml({ text: shortDate({ iso: postDisplayDateIso(post), timeZone: ctx.timeZone }) })}</p></a></li>`;
+  return `<li class="entry"><a class="entry-link" href="/${escapeHtml({ text: post.slug })}">${image}<span class="entry-index">№ ${folio}</span><h2 class="entry-title">${escapeHtml({ text: post.title })}</h2><p class="entry-meta">${escapeHtml({ text: formatIsoDate({ iso: postDisplayDateIso(post) }, ctx.timeZone === undefined ? {} : { timeZone: ctx.timeZone }) })}</p></a></li>`;
 }
 
 export function entryList(
