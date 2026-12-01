@@ -6,7 +6,7 @@
 import { isAbortError } from '../../text/is-abort-error.js';
 import type { ServerMethod, ServerRoute } from '../server.js';
 import type { ObservabilityPort } from '../observability.js';
-import { runOperation, type DescribedFailure, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
+import { runOperation, type ErrorReporter, type OperationVerdict } from '../../errors/reporter.js';
 import { statusForError, type ServerApiError } from './api-error.js';
 import { guardSameOrigin, type OriginContext } from './origin.js';
 import { readQuery } from './query.js';
@@ -198,12 +198,8 @@ function tag({ response, verdict }: { readonly response: Response; readonly verd
  * report: the producer owns that report, so this only classifies it `failed` and never records it
  * again. Every other returned code is a refusal the caller caused or was told about.
  */
-function verdictFor({ apiError }: { readonly apiError: ServerApiError }): OperationVerdict {
-  return apiError.code === 'INTERNAL_ERROR' ? FAILED : REFUSED;
-}
-
 const errorTagged = ({ error }: { readonly error: ServerApiError }): TaggedAnswer =>
-  tag({ response: errorAnswer({ error }), verdict: verdictFor({ apiError: error }) });
+  tag({ response: errorAnswer({ error }), verdict: error.code === 'INTERNAL_ERROR' ? FAILED : REFUSED });
 
 interface RouteCall<I, O, D, C> {
   readonly spec: JsonRouteSpec<I, O, D, C>;
@@ -231,18 +227,16 @@ export function jsonRoute<I, O, D, C = undefined>(
   },
   { host }: { readonly host?: RouteHostContext } = {},
 ): ServerRoute {
-  const answer = answerJsonRoute<I, O, D, C>({ host });
+  // Choose the incident policy once when the route is built.
+  const errors = host?.errors;
+  const answer = errors
+    ? (call: RouteCall<I, O, D, C>) => reporterAnswer(call, { host, errors })
+    : (call: RouteCall<I, O, D, C>) => legacyAnswer(call, { host });
   return {
     method: spec.method.toUpperCase() as ServerMethod,
     path: spec.path,
     handler: ({ request, params, locals = {} }) => answer({ spec, deps, reportInternalError, request, params: { ...params }, locals }),
   };
-}
-
-/** Picks the route's mode once, at creation: reporter mode when the host passed `errors`, else legacy. */
-function answerJsonRoute<I, O, D, C>({ host }: { readonly host: RouteHostContext | undefined }): (call: RouteCall<I, O, D, C>) => Promise<Response> {
-  const errors = host?.errors;
-  return errors ? call => reporterAnswer(call, { host, errors }) : call => legacyAnswer(call, { host });
 }
 
 async function legacyAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host }: { readonly host: RouteHostContext | undefined }): Promise<Response> {
@@ -272,7 +266,7 @@ async function reporterAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, e
   }, { audience: 'anonymous' });
   if (run.ok) return run.value.response;
   if ('cancelled' in run) return new Response(null, { status: CLIENT_CLOSED_STATUS });
-  return failureResponse({ failure: run.failure });
+  return jsonResponse({ status: run.failure.status, body: { error: run.failure.error } });
 }
 
 async function tracedAnswer<I, O, D, C>(call: RouteCall<I, O, D, C>, { host, errors }: { readonly host: RouteHostContext | undefined; readonly errors: RouteErrorPorts }): Promise<TaggedAnswer> {
@@ -329,11 +323,6 @@ function disconnectVerdict({ request, error }: { readonly request: Request; read
   return abortLike ? { ...CANCELLED, attributes: { 'http.status_code': CLIENT_CLOSED_STATUS } } : undefined;
 }
 
-/** The reporter's answer: a refusal's own status and safe words (no ID), or an incident's 500 with the original incident ID as `requestId`. */
-function failureResponse({ failure }: { readonly failure: DescribedFailure }): Response {
-  return jsonResponse({ status: failure.status, body: { error: failure.error } });
-}
-
 async function readRawInput<I, O, D, C>({ spec, request, params }: RouteCall<I, O, D, C>): Promise<Result<RouteInputContext>> {
   const query = readQuery({ request });
   if (request.method === 'GET' || request.method === 'HEAD') return { ok: true, value: { body: {}, query, params } };
@@ -371,21 +360,16 @@ function makeAuthorize<I, O, D, C>({ spec, deps, context }: { readonly spec: Jso
   };
 }
 
-function authenticate<I, O, D, C>({ call, raw }: { readonly call: RouteCall<I, O, D, C>; readonly raw: RouteInputContext }): C | undefined | Promise<C | undefined> {
-  const { spec, deps, request, locals } = call;
-  return spec.ports?.authenticate ? spec.ports.authenticate({ raw, request, locals, deps }) : undefined;
-}
-
 /** Raw read → workspace → origin → authenticate → parse → handle → final answer, each exit tagged with its verdict. */
 async function routeAnswerTagged<I, O, D, C>(call: RouteCall<I, O, D, C>, { host }: { readonly host: RouteHostContext | undefined }): Promise<TaggedAnswer> {
-  const { spec, deps, request } = call;
+  const { spec, deps, request, locals } = call;
   const raw = await readRawInput(call);
   // Includes the 413 and 415 refusals of `readJsonBody`: refused, never reported.
   if (!raw.ok) return errorTagged({ error: raw.error });
   if (spec.ports?.workspace) await spec.ports.workspace({ raw: raw.value, deps });
   const refused = originRefusal(call, { host });
   if (refused) return tag({ response: refused, verdict: REFUSED });
-  const context = await authenticate({ call, raw: raw.value });
+  const context = await (spec.ports?.authenticate ? spec.ports.authenticate({ raw: raw.value, request, locals, deps }) : undefined);
   const parsed = spec.parse(raw.value);
   if (!parsed.ok) return errorTagged({ error: parsed.error });
   const authorize = makeAuthorize({ spec, deps, context });
