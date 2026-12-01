@@ -23,7 +23,7 @@ import type { AssetBlobRecord, AssetRenditionRecord, BlobGcJournalEntry, MediaRe
 import type { TransformDefinitionRecord } from "./transform-types.js";
 
 export class InMemoryMediaRepo implements MediaRepoPort {
-  private rows: MediaRecord[];
+  protected rows: MediaRecord[];
 
   constructor(requiredArgs: Record<string, never>, optionalArgs: { initialRows?: MediaRecord[] } = {}) {
     const { initialRows = [] } = optionalArgs;
