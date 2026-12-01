@@ -165,12 +165,6 @@ function onUpdaterError({ ctx, error }: { ctx: UpdateCtx; error: unknown }): voi
   if (ctx.state.installStarted) ctx.deps.quit();
 }
 
-function registerUpdaterListeners(ctx: UpdateCtx): void {
-  const { updater } = ctx.deps;
-  updater.on('update-downloaded', (info: { version: string }) => onDownloaded({ ctx, info }));
-  updater.on('error', (error: unknown) => onUpdaterError({ ctx, error }));
-}
-
 function otherInstances({ deps }: UpdateCtx): number { return deps.presence.readLive().filter(record => record.pid !== deps.pid).length; }
 function heartbeat(ctx: UpdateCtx): void {
   const { deps } = ctx;
@@ -264,7 +258,9 @@ export function createAutoUpdateController(deps: AutoUpdateControllerDeps, optio
   // Windows registers its quit handler only if this is true at download time; final-quit policy
   // later decides whether to allow installation. macOS must withhold Squirrel until the final quit.
   deps.updater.autoInstallOnAppQuit = deps.platform === 'win32';
-  registerUpdaterListeners(ctx);
+  const { updater } = deps;
+  updater.on('update-downloaded', info => onDownloaded({ ctx, info }));
+  updater.on('error', error => onUpdaterError({ ctx, error }));
   return {
     start: () => startController(ctx),
     tick: () => tick(ctx),
