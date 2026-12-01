@@ -11,9 +11,8 @@ export function createResourceStop<TSite extends StoppableSite>(
   _options = {},
 ) {
   const byId = new Map(projects.map((site) => [site.id, site]));
-  const onStop = ({ id }: { id: string }, _options = {}) => {
+  return ({ id }: { id: string }, _options = {}) => {
     const site = byId.get(id);
     if (site && !site.externalUrl && site.status === "running") void power.toggle(site);
   };
-  return onStop;
 }
