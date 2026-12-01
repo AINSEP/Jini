@@ -1,15 +1,9 @@
+import type { PersistedDisclosure } from "@jini-ai/ui";
 import type { DashboardActivityRow } from "./dashboard-view.types.js";
 
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { Icon } from "../../react/kit.js";
 
-/** The recent-activity panel's persisted open/closed state, from the host's disclosure hook. */
-export interface PersistedDisclosure {
-  open: boolean;
-  toggle: () => void;
-  /** DOM id for the collapsible body, so the header button can point `aria-controls` at it. */
-  panelId: string;
-}
 import type { DashboardController, StatState } from "./hooks/use-dashboard.hooks.js";
 import { commentsStatMeta, pagesStatMeta, postsStatMeta } from "./rules.js";
 
@@ -233,7 +227,7 @@ function DefaultPasswordBanner({ onDismiss, changePasswordHref, t }: { onDismiss
 /** Site-key plan (2026-09-24) §A.6 — the site-key warning banner. Same `.notice.warning` full block
  *  the tab's own {@link SiteKeyScopeNotice}-equivalent uses for a genuinely urgent state (unlike
  *  the deliberately-subtler {@link DefaultPasswordBanner}): `showSiteKeyBanner` is only ever `true`
- *  for `missing-with-data`/`mismatch`/`invalid` (`rules.ts`'s `shouldShowSiteKeyBanner`) — states
+ *  for `missing-with-data`/`mismatch`/`invalid` (`rules.ts`'s `siteKeyBanner`) — states
  *  where saved credentials genuinely cannot be opened, not a routine nag. No dismiss control (a
  *  standing fact about the install's data, not a one-time reminder) and no extra CTA link — the
  *  Secrets → site key tab is already one click away in the sidebar, and adding a link here would

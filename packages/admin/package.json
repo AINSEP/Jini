@@ -685,7 +685,6 @@
       "./screens/voice-input/voice-input-config": "universal",
       "./screens/voice-input/voice-unavailability": "universal",
       "./screens/authentication/authentication.css": "browser",
-      "./screens/database/Database.hooks": "browser",
       "./screens/database/Database": "browser",
       "./screens/email/email.css": "browser",
       "./screens/email/EmailProviderTab.hooks": "browser",
@@ -4437,11 +4436,6 @@
       "default": "./dist/screens/voice-input/voice-unavailability.js"
     },
     "./screens/authentication/authentication.css": "./src/screens/authentication/authentication.css",
-    "./screens/database/Database.hooks": {
-      "types": "./dist/screens/database/Database.hooks.d.ts",
-      "import": "./dist/screens/database/Database.hooks.js",
-      "default": "./dist/screens/database/Database.hooks.js"
-    },
     "./screens/database/Database": {
       "types": "./dist/screens/database/Database.d.ts",
       "import": "./dist/screens/database/Database.js",

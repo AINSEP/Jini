@@ -2486,15 +2486,13 @@
   "symbols": {
    "AdminComment": "interface:b30aab7314",
    "AdminCommentsQueuePage": "interface:92d750c057",
-   "CommentModerationAction": "type:586b5ae538",
-   "CommentStatus": "type:e89b6a6732",
-   "CommentsSettings": "interface:822d1ed6ee"
+   "CommentStatus": "type:e89b6a6732"
   }
  },
  "./screens/consent/consent-autosave": {
   "types": "./dist/screens/consent/consent-autosave.d.ts",
   "symbols": {
-   "ConsentAutosave": "interface:52bcfbf64f",
+   "ConsentAutosave": "interface:6e2d6ac7d3",
    "ConsentAutosaveEvents": "interface:3f6d8b2635",
    "ConsentTimers": "interface:05584bd0e1",
    "createConsentAutosave": "function:507c221523"
@@ -2546,14 +2544,12 @@
    "canResetConsentCss": "function:d1cda81d81",
    "consentProblemTab": "function:1e5e688bd5",
    "consentStatusKey": "function:3cc03665b5",
-   "pausedByCategory": "function:7aaa7beea8",
    "resolveConsentTabId": "function:53d06a5048"
   }
  },
  "./screens/consent/settings.hooks": {
   "types": "./dist/screens/consent/settings.hooks.d.ts",
   "symbols": {
-   "ConsentDetectedItem": "interface:1308e3c81a",
    "ConsentDraftSaved": "interface:e94a92625b",
    "ConsentEditorLimits": "interface:7f69712228",
    "ConsentPreview": "interface:21196241eb",
@@ -2570,7 +2566,7 @@
   "symbols": {
    "ConsentPageController": "interface:30203b2a2e",
    "ConsentPreviewScale": "type:3cb95c4539",
-   "ConsentPreviewState": "interface:2fdef351a4",
+   "ConsentPreviewState": "interface:2da4143698",
    "useConsentPage": "function:6dfc41df9b",
    "useConsentPreview": "function:797b91fe47",
    "useConsentPreviewScale": "function:ac8b3d5e22",
@@ -2649,15 +2645,13 @@
   "symbols": {
    "Dashboard": "function:f9e3ec2dfc",
    "DashboardLinks": "interface:f02eb84592",
-   "DashboardProps": "interface:766b4680ef",
-   "PersistedDisclosure": "interface:98bbc366a1"
+   "DashboardProps": "interface:766b4680ef"
   }
  },
  "./screens/dashboard/dashboard-i18n": {
   "types": "./dist/screens/dashboard/dashboard-i18n.d.ts",
   "symbols": {
    "DASHBOARD_DICT": "variable:51671fa773",
-   "createDashboardTranslator": "function:8d285970dd",
    "t": "variable:7041b7f41f"
   }
  },
@@ -2688,7 +2682,7 @@
  "./screens/dashboard/hooks/use-dashboard.hooks": {
   "types": "./dist/screens/dashboard/hooks/use-dashboard.hooks.d.ts",
   "symbols": {
-   "DashboardController": "interface:eb816d43b9",
+   "DashboardController": "interface:e4d2be6ecd",
    "DashboardDependencies": "interface:a40ed93766",
    "StatState": "interface:6f1766e171",
    "useDashboard": "function:b6ee95bb11"
@@ -2704,9 +2698,7 @@
    "mergeRecent": "function:7b6ce9fa1f",
    "pagesStatMeta": "function:fc25c5b4c4",
    "postsStatMeta": "function:fb70f75410",
-   "shouldShowDefaultPasswordBanner": "function:9396a58cc7",
-   "shouldShowSiteKeyBanner": "function:04f3ba31e2",
-   "siteKeyBannerCopy": "function:e17ea4bf85"
+   "shouldShowDefaultPasswordBanner": "function:9396a58cc7"
   }
  },
  "./screens/database/api/database-api": {
@@ -2733,12 +2725,6 @@
   "symbols": {
    "planReadyMessage": "function:1a2b8d69aa",
    "t": "variable:44d298bf90"
-  }
- },
- "./screens/database/Database.hooks": {
-  "types": "./dist/screens/database/Database.hooks.d.ts",
-  "symbols": {
-   "navigateDatabaseTab": "function:06322108da"
   }
  },
  "./screens/database/hooks/migrate-forward-section-port.hooks": {

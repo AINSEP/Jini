@@ -30,18 +30,3 @@ export interface AdminCommentsQueuePage {
   items: AdminComment[];
   nextCursor: string | null;
 }
-
-/** Mirrors `src/comments/types.ts`'s `CommentsSettings`. */
-export interface CommentsSettings {
-  enabled: boolean;
-  requireModeration: boolean;
-  maxDepth: number;
-  /** `null` = never closes (the UI never sends the backend's own sentinel value directly). */
-  closeAfterDays: number | null;
-  spamAutoRejectScore: number;
-  maxPerIpPerHour: number;
-}
-
-/** The 4 real per-comment moderation actions the backend exposes (`moderate.ts`'s `ACTIONS`);
- * `purge` is intentionally separate (no `expectedVersion` guard, its own route/permission). */
-export type CommentModerationAction = "approve" | "spam" | "trash" | "restore";

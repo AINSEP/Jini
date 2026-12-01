@@ -6,7 +6,6 @@ import { DataTable } from "../../react/components/DataTable.js";
 import { Icon, TabBar, type TabBarTab } from "../../react/kit.js";
 import { navigate } from "../../shell/lib/router.js";
 import { VIEWER_TIME_ZONE } from "../../shell/lib/viewer-time-zone.js";
-import { navigateDatabaseTab } from "./Database.hooks.js";
 import { t, planReadyMessage } from "./database-i18n.js";
 import type { MigrateForwardSectionController } from "./hooks/use-migrate-forward-section.hooks.js";
 import type { SchemaStateSectionController } from "./hooks/use-schema-state-section.hooks.js";
@@ -67,14 +66,6 @@ import { viewInRecoveryAccessibleName } from "./rules.js";
 
 const DATABASE_TAB_IDS = ["timeline", "migrate-forward"] as const;
 type DatabaseTabId = (typeof DATABASE_TAB_IDS)[number];
-
-/** Falls back to the first tab for an absent or unrecognized `?tab=` value. Delegates to the
- *  shared `../../lib/resolve-active-tab-id` guard — same "don't trust a raw query value" reason
- *  `Deployment.tsx`/`Security.tsx`/`SourceControl.tsx`/`Themes.tsx` and `SettingsUi.tsx`'s own
- *  `requestedTabId` all apply (a stale link or a typo must not blank the panel). */
-function resolveDatabaseTabId({ tabId }: { tabId: string | null | undefined }, _options = {}): DatabaseTabId {
-  return resolveActiveTabId({ tabId: tabId, validIds: DATABASE_TAB_IDS, defaultId: "timeline" });
-}
 
 const KIND_OPTIONS = [
   "core.migration",
@@ -327,19 +318,22 @@ export interface MigrateForwardSectionProps {
   useMigrateForwardSectionHook: () => MigrateForwardSectionController;
 }
 
-/** step === "idle": the entry point into the ceremony. */
-function PlanMigrationStep(props: { locale: string; busy: boolean; onStartPlan: () => void }) {
+/** Plain render helper: each step keeps its existing button position and component identity. */
+function migrationActionButton({ locale, busy, onClick, className, handle, label, idleKey, busyKey }: {
+  locale: string; busy: boolean; onClick: () => void; className: string; handle: string; label: string; idleKey: string; busyKey: string;
+}) {
   return (
-    <button
-      type="button"
-      className="jini-btn-ghost"
-      onClick={props.onStartPlan}
-      disabled={props.busy}
-      {...agentHandle({ handle: "database-migrate-plan" }, { role: "button", label: "Plan the forward migration" })}
-    >
-      {props.busy ? t({ locale: props.locale, key: "Planning…" }) : t({ locale: props.locale, key: "Plan migration" })}
+    <button type="button" className={className} onClick={onClick} disabled={busy}
+      {...agentHandle({ handle }, { role: "button", label })}>
+      {t({ locale, key: busy ? busyKey : idleKey })}
     </button>
   );
+}
+
+/** step === "idle": the entry point into the ceremony. */
+function PlanMigrationStep(props: { locale: string; busy: boolean; onStartPlan: () => void }) {
+  return migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onStartPlan,
+    className: "jini-btn-ghost", handle: "database-migrate-plan", label: "Plan the forward migration", idleKey: "Plan migration", busyKey: "Planning…" });
 }
 
 /** step === "planned": nothing is migrated yet — confirming only issues a one-time execution
@@ -350,15 +344,8 @@ function PlannedStep(props: { locale: string; plan: { planId: string }; busy: bo
   return (
     <div className="jini-notice">
       <p>{planReadyMessage({ locale: props.locale, planId: props.plan.planId })}</p>
-      <button
-        type="button"
-        className="jini-btn-secondary"
-        onClick={props.onConfirm}
-        disabled={props.busy}
-        {...agentHandle({ handle: "database-migrate-confirm" }, { role: "button", label: "Confirm the planned migration, issuing a one-time execution token" })}
-      >
-        {props.busy ? t({ locale: props.locale, key: "Confirming…" }) : t({ locale: props.locale, key: "Confirm migration" })}
-      </button>
+      {migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onConfirm,
+        className: "jini-btn-secondary", handle: "database-migrate-confirm", label: "Confirm the planned migration, issuing a one-time execution token", idleKey: "Confirm migration", busyKey: "Confirming…" })}
     </div>
   );
 }
@@ -369,15 +356,8 @@ function ConfirmedStep(props: { locale: string; busy: boolean; onExecute: () => 
   return (
     <div className="jini-notice">
       <p>{t({ locale: props.locale, key: "Confirmed. Executing runs the migration now." })}</p>
-      <button
-        type="button"
-        className="jini-btn-warning"
-        onClick={props.onExecute}
-        disabled={props.busy}
-        {...agentHandle({ handle: "database-migrate-execute" }, { role: "button", label: "Execute the confirmed migration now" })}
-      >
-        {props.busy ? t({ locale: props.locale, key: "Migrating…" }) : t({ locale: props.locale, key: "Execute migration" })}
-      </button>
+      {migrationActionButton({ locale: props.locale, busy: props.busy, onClick: props.onExecute,
+        className: "jini-btn-warning", handle: "database-migrate-execute", label: "Execute the confirmed migration now", idleKey: "Execute migration", busyKey: "Migrating…" })}
     </div>
   );
 }
@@ -510,13 +490,13 @@ export interface DatabaseSectionHooks {
 
 export interface DatabaseProps extends DatabaseHostParts, DatabaseSectionHooks {
   /** The `?tab=` query value from the host's `database` route (`URLSearchParams.get` returns
-   *  `null` when the param is absent). See {@link resolveDatabaseTabId}. */
+   *  `null` when the param is absent). Unknown values open Timeline. */
   tabId?: string | null | undefined;
 }
 
 export function Database(props: DatabaseProps) {
   const locale = props.useAdminLocaleHook();
-  const activeTabId = resolveDatabaseTabId({ tabId: props.tabId });
+  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: DATABASE_TAB_IDS, defaultId: "timeline" });
 
   // Icons (2026-09-06): the same icon-beside-label idiom every other `TabBar` row in this admin
   // carries — this was one of two rows still bare after the Media pass.
@@ -541,7 +521,7 @@ export function Database(props: DatabaseProps) {
         ariaLabel={t({ locale: locale, key: "Database" })}
         tabs={tabs}
         activeId={activeTabId}
-        onChange={(nextTabId) => navigateDatabaseTab({ nextTabId })}
+        onChange={(nextTabId) => navigate({ routePath: `/database?tab=${nextTabId}` }, { replace: true })}
         containerHandle="database-tab-bar"
       />
       {databaseTabPanel(activeTabId, props)}
