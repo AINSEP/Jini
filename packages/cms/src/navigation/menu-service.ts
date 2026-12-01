@@ -555,48 +555,42 @@ export interface AssignLocationRequired {
 
 export interface AssignLocationOptional {}
 
-function locationAssignedEvent({ deps, input }: AssignLocationRequired) {
-  return {
+async function assignMenuLocation(
+  { deps, input, menu, updatedMenu, now }: AssignLocationRequired & { menu: NavMenuEntry; updatedMenu: NavMenuEntry; now: string },
+  _optional: Record<string, never> = {},
+): Promise<{ menu: NavMenuEntry; binding: NavLocationBindingRow; displacedMenu: NavMenuEntry | null }> {
+  const displacedMenu = await displaceLocation({
+    deps, workspaceId: input.workspaceId, menuId: input.menuId, locationKey: input.locationKey, now,
+  });
+
+  await deps.repo.save(updatedMenu, { expectedVersion: menu.version });
+
+  const binding = await deps.bindingRepo.upsert({
+    workspaceId: input.workspaceId,
+    locationKey: input.locationKey,
+    menuId: input.menuId,
+    boundAt: now,
+  });
+
+  if (displacedMenu) {
+    await enqueueEvent({
+      deps,
+      name: "navigation.location.unassigned",
+      workspaceId: input.workspaceId,
+      aggregateId: displacedMenu.id,
+      payload: { locationKey: input.locationKey, menuId: displacedMenu.id },
+    });
+  }
+
+  await enqueueEvent({
     deps,
     name: "navigation.location.assigned",
     workspaceId: input.workspaceId,
     aggregateId: input.menuId,
     payload: { locationKey: input.locationKey, menuId: input.menuId },
-  };
-}
+  });
 
-function createLocationAssignmentTransaction(
-  { deps, input }: AssignLocationRequired,
-  { menu, updatedMenu, now }: { menu: NavMenuEntry; updatedMenu: NavMenuEntry; now: string },
-) {
-  return async () => {
-    const displacedMenu = await displaceLocation({
-      deps, workspaceId: input.workspaceId, menuId: input.menuId, locationKey: input.locationKey, now,
-    });
-
-    await deps.repo.save(updatedMenu, { expectedVersion: menu.version });
-
-    const binding = await deps.bindingRepo.upsert({
-      workspaceId: input.workspaceId,
-      locationKey: input.locationKey,
-      menuId: input.menuId,
-      boundAt: now,
-    });
-
-    if (displacedMenu) {
-      await enqueueEvent({
-        deps,
-        name: "navigation.location.unassigned",
-        workspaceId: input.workspaceId,
-        aggregateId: displacedMenu.id,
-        payload: { locationKey: input.locationKey, menuId: displacedMenu.id },
-      });
-    }
-
-    await enqueueEvent(locationAssignedEvent({ deps, input }));
-
-    return { menu: updatedMenu, binding, displacedMenu };
-  };
+  return { menu: updatedMenu, binding, displacedMenu };
 }
 
 /**
@@ -642,22 +636,15 @@ export async function assignLocation(
     version: menu.version + 1,
   };
 
-  return deps.repo.transaction({ fn: createLocationAssignmentTransaction({ deps, input }, { menu, updatedMenu, now }) });
+  return deps.repo.transaction({ fn: () => assignMenuLocation({ deps, input, menu, updatedMenu, now }) });
 }
 
 // ---------------------------------------------------------------------------
 // deleteMenu (trash → purge ladder, mirrors the media library's deletion ladder)
 // ---------------------------------------------------------------------------
 
-export interface DeleteMenuDeps {
-  repo: MenuRepoPort;
-  bindingRepo: NavLocationBindingRepoPort;
-  clock: Clock;
-  /** Not previously present on this deps bag — needed to mint outbox event ids. */ 
-  idGen: IdGenerator;
-  /** Enqueues `navigation.menu.updated` (trash) or `navigation.menu.deleted` (purge); nothing on a blocked purge. */ 
-  outbox: OutboxPort;
-}
+/** Same storage/event ports as assignment; delete emits updated/deleted only after successful writes. */
+export interface DeleteMenuDeps extends AssignLocationDeps {}
 
 export interface DeleteMenuServiceInput {
   workspaceId: UUID;
