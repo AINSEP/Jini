@@ -28,15 +28,6 @@ export function omitKeys<T extends object, K extends keyof T>({ source, keys }: 
   return copy as Omit<T, K>;
 }
 
-/** Parse a plugin contribution file and require `schemaVersion: 1`; callers validate their own list key. */
-export function parseSchemaV1Document({ raw }: { raw: string }, _optional: Record<string, never> = {}): { ok: true; document: Readonly<Record<string, unknown>> } | { ok: false; reason: string } {
-  let value: unknown;
-  try { value = JSON.parse(raw); } catch { return { ok: false, reason: "not valid JSON" }; }
-  const holder = { value };
-  if (!isNonArrayRecord(holder) || holder.value.schemaVersion !== 1) return { ok: false, reason: "schemaVersion must be 1" };
-  return { ok: true, document: holder.value };
-}
-
 /** Defined-only view of `T`: every key optional, and present only when its value is not `undefined`. */
 export type DefinedFields<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
 

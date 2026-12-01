@@ -16,13 +16,9 @@ export {
   SECRET_SHAPE_PATTERNS,
   createPrivateKeyLineRedactor,
   AGENT_FAILURE_SECRET_SHAPE_RE,
-  CREDENTIAL_FILE_DENY_SEGMENTS,
-  LOCAL_OWNER_PROXY_MARKER_PREFIXES,
-  LOCAL_OWNER_PROXY_MARKER_HEADERS,
 } from './secret-shapes.js';
 export {
   type SecretRedactionPattern,
-  GENERATED_MARKER_RE,
   type SecretRedactionOptions,
   LABELED_SECRET_RE,
   OPAQUE_TOKEN_RE,

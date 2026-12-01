@@ -44,10 +44,7 @@ The settings Express adapter lives in `@jini-ai/http-kit/settings`; core declare
 
 ## Usage
 
-The root exports baseline security vocabulary: `AGENT_FAILURE_SECRET_SHAPE_RE`,
-`CREDENTIAL_FILE_DENY_SEGMENTS`, `LOCAL_OWNER_PROXY_MARKER_PREFIXES`, and
-`LOCAL_OWNER_PROXY_MARKER_HEADERS`. Consumers apply these in their existing failure-redaction,
-guarded-file, and local-owner admission policies; the existing redactors are unchanged.
+The root exports `AGENT_FAILURE_SECRET_SHAPE_RE` for consumers' failure-redaction policies.
 
 ```ts
 import { bindings, definePack, createDaemon, token, createToolRegistry, registerPackTools } from '@jini-ai/core';
@@ -218,7 +215,7 @@ fill `headers`/`facts` or honour `routeReply`; only the http-kit Express adapter
 ## Shared kernel contracts
 
 Import `Clock`, `IdGenerator`, `UUID`, `ISODateTime`, `JsonPrimitive`, `JsonValue`,
-`JsonObject`, `JsonArray`, `HttpRequest`, `HttpResponse`, `RequestRedirect`, `HttpClientPort`,
+`JsonObject`, `HttpRequest`, `HttpResponse`, `RequestRedirect`, `HttpClientPort`,
 `Logger` and `Result` from `@jini-ai/core/primitives`. They are canonical structural types;
 UUIDs and timestamps remain unbranded strings. The HTTP contract includes binary response
 bytes, redirect provenance, socket idle budgets and an optional total deadline. Platform

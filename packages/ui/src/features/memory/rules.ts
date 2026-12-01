@@ -18,7 +18,7 @@
 import { applyConnectorStatuses, mergeConnectors } from '../connectors/rules.js';
 import type { Connector, ConnectorStatusMap } from '../connectors/types.js';
 import type { MemoryExtractionRecord, MemorySuggestion, MemoryType, UpdateMemoryConfigRequest } from './types.js';
-import { omitKeys } from '../../utils/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 /**
  * The per-hook config flags the hooks panel toggles individually. This union
@@ -87,7 +87,7 @@ export function applyMemoryConnectorStatus(
  *  tracks pending state separately rather than mutating the connector's
  *  displayed status, so this transform is genuinely local to this slice. */
 export function connectorWithPendingAuthorization(connector: Connector): Connector {
-  const base = omitKeys(connector, ['accountLabel', 'lastError']);
+  const base = omitKeys({ source: connector, keys: ['accountLabel', 'lastError'] });
   return {
     ...base,
     status: base.status === 'disabled' ? 'disabled' : 'available',

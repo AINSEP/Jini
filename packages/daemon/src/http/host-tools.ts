@@ -17,6 +17,7 @@
  * directly, so every platform/found/missing branch is exercisable from a
  * single-OS test runner without touching the real filesystem.
  */
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 import { spawn as nodeSpawn } from 'node:child_process';
 import { access as fsAccess, constants as fsConstants } from 'node:fs/promises';
 import { createCommandInvocation } from '@jini-ai/platform/command';
@@ -25,7 +26,7 @@ import { defineJsonRoute, validationError, err, ok, type Result, type RouteInput
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
-import { isRecord, readOptionalNonEmptyString, resolveResourceRoot, withoutUndefined } from './resource-request.js';
+import { readOptionalNonEmptyString, resolveResourceRoot } from './resource-request.js';
 
 export type RealPlatform = 'darwin' | 'win32' | 'linux';
 export type Platform = RealPlatform | 'unknown';
@@ -350,14 +351,14 @@ function parseOpenResourceInEditor(input: RouteInputContext): Result<OpenResourc
   if (typeof resourceRef !== 'string' || resourceRef.length === 0) {
     return err({ error: validationError({ message: 'resourceRef must be a non-empty path parameter' }) });
   }
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (!isNonArrayRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const editorId = (input.body as Record<string, unknown>).editorId;
   if (typeof editorId !== 'string' || editorId.length === 0) {
     return err({ error: validationError({ message: 'editorId is required' }, { issues: [{ path: 'editorId', message: 'required non-empty string' }] }) });
   }
   const detail = readOptionalNonEmptyString({ body: input.body as Record<string, unknown>, field: 'detail' });
   if (!detail.ok) return detail;
-  return ok({ value: { resourceRef, editorId, ...withoutUndefined({ detail: detail.value }) } });
+  return ok({ value: { resourceRef, editorId, ...withoutUndefined({ source: { detail: detail.value } }) } });
 }
 
 /** Looks `editorId` up in {@link CATALOGUE} and checks it applies to `platform`; both refusals are `BAD_REQUEST`. */

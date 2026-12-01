@@ -47,6 +47,7 @@
  *    for the same session id sees `killed: true` and is rejected — it never
  *    depends on the real process having actually exited yet.
  */
+import { withoutUndefined } from '@jini-ai/core/records';
 import type { Principal, ToolPolicy, ToolRegistration } from '@jini-ai/core';
 import {
   type TerminalService,
@@ -149,13 +150,6 @@ interface SessionMetadata {
   readonly principalId: string;
   readonly resourceRef: string | null;
   killed: boolean;
-}
-
-type DefinedOnly<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
-
-/** Drop undefined-valued keys so an omitted option never overrides the engine's own default. */
-function definedOnly<T extends object>(value: T): DefinedOnly<T> {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined)) as DefinedOnly<T>;
 }
 
 /**
@@ -313,7 +307,7 @@ export function createTerminalSessionManager({ terminalService }: CreateTerminal
   async function create({ principal, options: createOptions }: { readonly principal: Principal; readonly options: CreateTerminalSessionOptions }): Promise<TerminalSessionInfo> {
     const session = await terminalService.create({
       cwd: createOptions.cwd,
-      ...definedOnly({ cols: createOptions.cols, rows: createOptions.rows, shell: createOptions.shell }),
+      ...withoutUndefined({ source: { cols: createOptions.cols, rows: createOptions.rows, shell: createOptions.shell } }),
     });
     const resourceRef = createOptions.resourceRef ?? null;
     metadata.set(session.id, { principalId: principal.id, resourceRef, killed: false });
@@ -352,7 +346,7 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
 ): TerminalToolRegistrations {
   const { manager } = requiredArgs;
   const { policy = denyAllTerminalCreatePolicy, requiresConfirmation, timeoutMs } = optionalArgs;
-  const descriptorExtras = definedOnly({ requiresConfirmation, timeoutMs });
+  const descriptorExtras = withoutUndefined({ source: { requiresConfirmation, timeoutMs } });
 
   return {
     create: {
@@ -376,7 +370,7 @@ export function createTerminalToolRegistrations(requiredArgs: Pick<CreateTermina
         return manager.create({ principal: ctx.principal, options: {
           resourceRef,
           cwd,
-          ...definedOnly({ cols, rows }),
+          ...withoutUndefined({ source: { cols, rows } }),
           shell,
         } });
       },

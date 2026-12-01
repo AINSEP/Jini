@@ -4,8 +4,8 @@
  * framework) onto a concrete app instance. This is the piece of extraction-plan.md §3's
  * "@jini-ai/http-kit — HTTP/SSE transport + route-pack registrar" that ties a `Daemon` composed by
  * `createDaemon` to a real HTTP surface: a pack that declares an `http({ app, services })` function
- * gets called with the *same* app and the *same* services object `@jini-ai/cli` would receive via
- * `Pack.cli` (extraction-plan.md §2.3). `app` is typed `unknown` here (mirroring `Pack.http`'s own
+ * gets called with the *same* app and its already-composed services object.
+ * `app` is typed `unknown` here (mirroring `Pack.http`'s own
  * signature) rather than a concrete Express app type, since this registrar itself never touches
  * `app` beyond passing it straight through to each pack's own `http({ app, services })`.
  *

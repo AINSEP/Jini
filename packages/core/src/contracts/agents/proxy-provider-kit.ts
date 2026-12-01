@@ -10,8 +10,7 @@
  * package, which may import only core and protocol, builds its registration from the same helpers the daemon's
  * generic route layer is tested against.
  */
-import { isNonArrayRecord as isRecord } from '../../records.js';
-export { isNonArrayRecord as isRecord } from '../../records.js';
+import { isNonArrayRecord } from '../../records.js';
 import { err, ok, validationError, type Result } from '../server.js';
 import type { ServerApiError as ApiError } from '../server/api-error.js';
 
@@ -54,7 +53,7 @@ export const COMMON_OPTIONAL_CHECKS: readonly OptionalFieldCheck[] = [
   ['temperature', (value) => isNumber({ value }), 'temperature must be a number when provided'],
   ['maxTokens', (value) => isNumber({ value }), 'maxTokens must be a number when provided'],
   ['maxToolTurns', (value) => isNumber({ value }), 'maxToolTurns must be a number when provided'],
-  ['extraHeaders', (value) => isRecord({ value }), 'extraHeaders must be an object when provided'],
+  ['extraHeaders', (value) => isNonArrayRecord({ value }), 'extraHeaders must be an object when provided'],
 ];
 
 export interface ParsedProxyCommon {
@@ -102,7 +101,7 @@ export function firstRequiredFieldError(body: Record<string, unknown>): ApiError
  */
 export function parseCommon({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedProxyCommon> {
   const input = { value: body };
-  if (!isRecord(input)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  if (!isNonArrayRecord(input)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   const { value: record } = input;
   const error = firstRequiredFieldError(record) ?? firstOptionalFieldError({ record, checks: COMMON_OPTIONAL_CHECKS });
   if (error) return err({ error });

@@ -1,6 +1,6 @@
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import type { AgentAttrsPort, KitAttrs } from '../../kit.js';
-import { omitKeys } from '../../../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 
 /**
  * The agent-attribute port `ConfirmDialog` hands UI-kit's confirm controller. UI-kit names selects
@@ -22,5 +22,5 @@ export const confirmDialogAgentAttrs: AgentAttrsPort = (required, optional = {})
  * @complexity O(k) in the number of attributes.
  */
 export function withoutAccessibleName({ attrs }: { attrs: KitAttrs | undefined }, _optional: Record<string, never> = {}): KitAttrs {
-  return omitKeys(attrs ?? {}, ['aria-label']);
+  return omitKeys({ source: attrs ?? {}, keys: ['aria-label'] });
 }

@@ -1,6 +1,6 @@
 import type { AdminSeoPort } from '../ports.js';
 import type { SeoEntryMeta, SeoEntryAnalysis, SeoEntryOverridesPatch, SeoSettings, SeoSettingsPatch, AdminPost } from '../models.js';
-import { omitKeys } from '../../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 export interface SeoEntrySeed { meta: SeoEntryMeta; analysis: SeoEntryAnalysis }
 export interface MemorySeoOptions { settings?: SeoSettings; entries?: Record<string, SeoEntrySeed>; posts?: readonly AdminPost[]; pages?: readonly AdminPost[]; sitemapText?: string; sitemapError?: string; mediaOriginalUrl?: (required: { id: string }, optional?: Record<string, never>) => string }
 const defaultSettings = (): SeoSettings => ({ titleTemplate: '%s', defaultRobots: { noindex: false, nofollow: false }, sitemapEnabled: true, robotsRules: [] });
@@ -74,7 +74,7 @@ function settingOrCleared(patchValue: string | null | undefined, currentValue: s
  *  @complexity O(1) — three fixed field reads, no iteration. */
 function applySettingsPatch(current: SeoSettings, patch: SeoSettingsPatch): SeoSettings {
   const { defaultDescription, defaultOgImage, twitterSite, ...rest } = patch;
-  const retained = omitKeys(current, ['defaultDescription', 'defaultOgImage', 'twitterSite']);
+  const retained = omitKeys({ source: current, keys: ['defaultDescription', 'defaultOgImage', 'twitterSite'] });
   return {
     ...retained,
     ...rest,

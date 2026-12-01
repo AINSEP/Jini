@@ -1,3 +1,4 @@
+import type { MediaProviderOption as CoreMediaProviderOption } from '@jini-ai/core';
 import type { MediaAsset as PickerAsset } from '../contracts/media-picker.js';
 export interface MediaAsset extends PickerAsset {
   /** Optional for hosts without CMS metadata; blank dimensions mean native size, never inferred. */
@@ -58,12 +59,8 @@ export interface MediaProvider {
   /** A display-only tail, never recoverable credential material. */
   readonly apiKeyTail?: string;
 }
-export interface MediaProviderOption {
-  readonly id: string;
-  readonly label: string;
-  readonly defaultBaseUrl?: string;
-  readonly models?: readonly string[];
-}
+/** The Admin catalog exposes the shared provider fields as read-only. */
+export interface MediaProviderOption extends Readonly<CoreMediaProviderOption> {}
 /** Only operator-entered keys travel to the host; reads return markers and tails. */
 export interface MediaProviderConfiguration {
   apiKey?: string;

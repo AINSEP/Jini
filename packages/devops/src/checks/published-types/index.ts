@@ -1,3 +1,4 @@
+import { escapeRegExp } from '@jini-ai/core/text';
 import path from 'node:path';
 import type { CheckLoggerPort, FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
 export type { CheckLoggerPort, FilesystemPort, PackageInstallerPort, ProcessRequest, ProcessResult, ProcessRunnerPort } from '../ports.js';
@@ -44,7 +45,7 @@ function validatePins({ pins, scope }: {
   pins: Readonly<Record<string, string>>;
   scope: string;
 }): void {
-  const name = new RegExp(`^${escapeRegex(scope)}/[a-z0-9][a-z0-9._-]*$`);
+  const name = new RegExp(`^${escapeRegExp({ text: scope })}/[a-z0-9][a-z0-9._-]*$`);
   for (const pinned of Object.keys(pins)) if (!name.test(pinned)) throw new TypeError(`pin outside scope ${scope}: ${pinned}`);
 }
 
@@ -54,7 +55,7 @@ export function registryDependencies({ manifest, scope }: { manifest: Dependency
   const dependencies: Record<string, string> = {};
   for (const [name, spec] of Object.entries({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies, ...manifest.devDependencies })) {
     if (!name.startsWith(`${scope}/`) || /^(file:|workspace:|link:)/.test(spec)) continue;
-    if (!new RegExp(`^${escapeRegex(scope)}/[a-z0-9][a-z0-9._-]*$`).test(name)) throw new TypeError(`invalid dependency name: ${name}`);
+    if (!new RegExp(`^${escapeRegExp({ text: scope })}/[a-z0-9][a-z0-9._-]*$`).test(name)) throw new TypeError(`invalid dependency name: ${name}`);
     dependencies[name] = spec;
   }
   return dependencies;
@@ -82,7 +83,6 @@ function emptyResult(projectKey: string, status: PublishedTypesStatus, output = 
   return { projectKey, status, output, versions: {}, linkedPackages: [], diagnostics: [], baselineDiagnostics: [] };
 }
 function combined(result: ProcessResult): string { return `${result.stdout}${result.stderr}`; }
-function escapeRegex(text: string): string { return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 function checkLinks(project: LinksProject, deps: Record<string, string>, fs: FilesystemPort): PublishedTypesResult {
   const linkedPackages = Object.keys(deps).filter((name) => {
@@ -248,7 +248,7 @@ export interface TypecheckDiagnosis { ok: boolean; failures: readonly (Typecheck
 /** Diagnose captured CI results for the supplied scope without reading files or running commands. */
 export function diagnosePublishedTypes({ scope, logs }: { scope: string; logs: readonly TypecheckLog[] }, _optional: Record<string, never> = {}): TypecheckDiagnosis {
   validateScope(scope);
-  const escapedScope = escapeRegex(scope);
+  const escapedScope = escapeRegExp({ text: scope });
   // tsc wraps a module specifier in its own single quotes around the source's double quotes ('"@scope/pkg"'), so match one or two quote characters on each side.
   const missingExport = new RegExp(`Module ["']{1,2}${escapedScope}/[^"']+["']{1,2} has no exported member ["']([^"']+)["']`, 'g');
   const missingModule = new RegExp(`Cannot find module ["']{1,2}(${escapedScope}/[^"']+)["']{1,2} or its corresponding type declarations`, 'g');

@@ -1,3 +1,4 @@
+import { escapeRegExp } from '@jini-ai/core/text';
 import type {
   AddressDisplayParts,
   BrowserHistoryEntry,
@@ -5,7 +6,7 @@ import type {
   BrowserNavigationState,
 } from './types.js';
 import { DEFAULT_HOME_NAVIGATION_ENTRY, EMPTY_URL, HISTORY_LIMIT } from './constants.js';
-import { trimTrailingChars } from '../../utils/trim-chars.js';
+import { trimCharsEnd } from '@jini-ai/core/primitives';
 
 // ---------------------------------------------------------------------------
 // Address normalization
@@ -23,15 +24,11 @@ export interface NormalizeBrowserAddressOptions {
   appOrigin?: string;
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /** Resolves a `/`-rooted address: against `appOrigin` when it matches a configured app-route prefix, else as a local `file://` path. */
 function resolveAbsolutePath(value: string, options: NormalizeBrowserAddressOptions): string {
   const { appRoutePrefixes = [], appOrigin } = options;
   if (appOrigin && appRoutePrefixes.length > 0) {
-    const prefixPattern = new RegExp(`^/(${appRoutePrefixes.map(escapeRegExp).join('|')})(/|$)`);
+    const prefixPattern = new RegExp(`^/(${appRoutePrefixes.map((text) => escapeRegExp({ text })).join('|')})(/|$)`);
     if (prefixPattern.test(value)) return new URL(value, appOrigin).toString();
   }
   return `file://${encodeURI(value)}`;
@@ -66,7 +63,7 @@ export function formatAddressDisplayParts(
   if (!cleanTitle) return { url };
   const fallback = labelFromUrl({ url }, { homeLabel });
   if (cleanTitle === fallback || cleanTitle === url) return { url };
-  return { url: trimTrailingChars({ value: url, chars: '/' }), title: cleanTitle };
+  return { url: trimCharsEnd({ text: url, chars: '/' }), title: cleanTitle };
 }
 
 export function formatAddressDisplay(
@@ -105,7 +102,7 @@ export function isHistoryUrl({ url }: { url: string }, _optional: Record<string,
 }
 
 export function sameUrl({ left, right }: { left: string; right: string }, _optional: Record<string, never> = {}): boolean {
-  return trimTrailingChars({ value: left, chars: '/' }) === trimTrailingChars({ value: right, chars: '/' });
+  return trimCharsEnd({ text: left, chars: '/' }) === trimCharsEnd({ text: right, chars: '/' });
 }
 
 function cleanIconUrl(url?: string): string | undefined {

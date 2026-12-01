@@ -17,6 +17,7 @@
  * (`platform/temp/owned-root.ts`). The protocol is generic, so it lives here; hosts supply the
  * product-specific prefixes, parents, the lock adapter (and through it the liveness probe).
  */
+import { escapeRegExp } from '@jini-ai/core/text';
 import { basename, dirname, join } from "node:path";
 import type { Stats } from "node:fs";
 import type * as nodeFs from "node:fs/promises";
@@ -87,11 +88,10 @@ const entry = (path: string, outcome: OwnedTempRootOutcome, reason: OwnedTempRoo
 async function lstatOrUndefined(fs: OwnedTempRootFilesystem, path: string): Promise<Stat | undefined> {
   try { return await fs.lstat(path); } catch (error) { if (errorCodeOf({ error }) === "ENOENT") return undefined; throw error; }
 }
-function escapeRegExp(text: string): string { return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
 /** Distinct exact root names in `names` (from the root itself, its lock or its marker). O(n). */
 function exactRootNames(names: readonly string[], prefix: string): string[] {
-  const exact = new RegExp(`^(${escapeRegExp(prefix)}${UUID})(\\.lock|\\.owner)?$`);
+  const exact = new RegExp(`^(${escapeRegExp({ text: prefix })}${UUID})(\\.lock|\\.owner)?$`);
   const bases = new Set<string>();
   for (const name of names) { const match = exact.exec(name); if (match) bases.add(match[1]!); }
   return [...bases].sort();
