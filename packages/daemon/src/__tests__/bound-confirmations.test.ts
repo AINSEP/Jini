@@ -286,6 +286,18 @@ test('gate: a snapshot read fault after approval consumes the grant and reports 
   assert.equal(await f.gate.isApproved({ executionId: 'a', input: { q: 'x' } }), false);
 });
 
+test('gate: an approval-port failure reports the original error and resumes denied without a grant', async () => {
+  const failure = new Error('approval channel disconnected');
+  let readCount = 0;
+  const f = gateFixture({ readSnapshot: async () => { readCount += 1; return { revision: 1 }; },
+    requestApproval: async () => { throw failure; } });
+  f.gate.delegate.onConfirm!(f.request('failed-approval'));
+  await vi.waitFor(() => assert.deepEqual(f.resumed, ['deny']));
+  assert.deepEqual(f.errors, [failure]);
+  assert.equal(await f.gate.isApproved({ executionId: 'failed-approval', input: { q: 'x' } }), false);
+  assert.equal(readCount, 1, 'a failed approval must not retain a validator');
+});
+
 test('gate: forgetting one approval does not consume another execution’s approval', async () => {
   const f = gateFixture();
   await f.approve('a');

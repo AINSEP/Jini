@@ -1,6 +1,21 @@
 import { expect, test, vi } from "vitest";
 import { droppedUri, handleImageDrop, hexOrDefault, overridesThemePageFromSelectValue, overridesThemePageSelectValue, readFileAsDataUrl, showsCoverImageSlot, showsHideCoverInBodyToggle, titleNodeText, toolbarBtnClass, withTitleNode } from "../post-editor-input.rules.js";
 
+test('prepends a title to an existing untitled body without dropping or mutating its blocks', () => {
+  const content = [{ type: 'paragraph', content: [{ type: 'text', text: 'Opening' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Closing' }] }];
+  const bodyJson = { type: 'doc', content };
+  expect(withTitleNode({ bodyJson, title: 'Stored title' })).toEqual({ type: 'doc', content: [
+    { type: 'title', content: [{ type: 'text', text: 'Stored title' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Opening' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Closing' }] },
+  ] });
+  expect(bodyJson).toEqual({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Opening' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: 'Closing' }] },
+  ] });
+});
+
 test("file read errors reject with the reader error", async () => {
   const error = new Error("read failure");
   const reader = { result: null, error, onerror: null as ((event: ProgressEvent<FileReader>) => void) | null, onload: null as ((event: ProgressEvent<FileReader>) => void) | null, readAsDataURL: vi.fn() };

@@ -2,6 +2,31 @@ import { expect, it, vi } from "vitest";
 import { isRouteReply } from "@jini-ai/core/contracts/server";
 import { createPublishTriggerRoute } from "../trigger.js";
 
+it('preserves a host config refusal before planning or reserving the publish slot', async () => {
+  const { registerPublishTriggerRoute } = await import('../trigger.js');
+  type Binding = Parameters<Parameters<typeof registerPublishTriggerRoute<{ target: string }, string, { status: string }>>[0]['mount']>[0];
+  const mounted: Binding[] = [];
+  const readConfig = vi.fn(async () => ({ ok: false as const, error: 'The selected target has no credentials.' }));
+  const plan = vi.fn(() => ({ ok: true as const }));
+  const snapshot = vi.fn(() => ({ status: 'idle' }));
+  const start = vi.fn(() => ({ status: 'running' }));
+  const deploymentCheck = vi.fn(async () => null);
+  const onBlocked = vi.fn();
+  registerPublishTriggerRoute({ mount: binding => { mounted.push(binding); }, readConfig, plan, snapshot, start,
+    siteConsent: { deploymentCheck }, consentUnavailable: () => ({ code: 'CONSENT_UNAVAILABLE' }),
+    domainConfirmationText: 'confirm', onBlocked, operation: 'publish-trigger' });
+  const binding = mounted[0]!;
+  const body = { target: 'static', projectName: 'release' };
+  expect(await binding.spec.handle({ input: { body }, deps: binding.deps, context: { id: 'owner' }, authorize: async () => {} }))
+    .toEqual({ ok: true, value: { status: 400, body: { error: 'The selected target has no credentials.' } } });
+  expect(readConfig.mock.calls).toEqual([[{ targetId: 'static', raw: body, blankAsAbsent: false }]]);
+  expect(plan.mock.calls).toEqual([]);
+  expect(snapshot.mock.calls).toEqual([]);
+  expect(start.mock.calls).toEqual([]);
+  expect(deploymentCheck.mock.calls).toEqual([]);
+  expect(onBlocked.mock.calls).toEqual([[{ principalId: 'owner', reasonClass: 'config' }]]);
+});
+
 it("permission, config, domain and consent block before the one synchronous start and preserve the chosen credential", async () => {
   const start = vi.fn(() => ({ status: "running" }));
   const onBlocked = vi.fn((_input: { principalId: string; reasonClass: string }) => {}); const snapshot = vi.fn(() => ({ status: "idle" }));

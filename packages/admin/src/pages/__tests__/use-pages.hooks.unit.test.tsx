@@ -23,6 +23,21 @@ function wrapper({ children }: { children: ReactNode }) {
 
 const PAGE: PageListRow = { id: "pg1", title: "About", slug: "about", bodyJson: {}, status: "published", updatedAt: "2026-08-01T00:00:00.000Z", version: 1 };
 
+it('preserves an Error message from a failed page read and recovers on content refresh', async () => {
+  const port = fakePort([PAGE]);
+  vi.mocked(port.listPages).mockRejectedValueOnce(new Error('Pages are unavailable while the site is restoring.'));
+  const events = fakeEvents();
+  const { result, unmount } = renderHook(() => usePages({ port, events, navigate: vi.fn(), locale: 'en',
+    t: key => `translated:${key}`, pageAdminPath: page => `/pages/${page.slug}` }), { wrapper });
+  try {
+    await waitFor(() => expect(result.current.error).toBe('Pages are unavailable while the site is restoring.'));
+    expect(result.current.pages).toBeNull();
+    act(() => events.fire());
+    await waitFor(() => expect(result.current.pages).toEqual([PAGE]));
+    expect(result.current.error).toBeNull();
+  } finally { unmount(); }
+});
+
 function fakePort(pages: PageListRow[]): PagesPort {
   return {
     listPages: vi.fn(async () => ({ posts: pages.map((post) => ({ post })) })),

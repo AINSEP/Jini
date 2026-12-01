@@ -10,6 +10,22 @@ import { runReviewedThemeFileWrite, type ThemeFileAddress } from "../reviewed-wr
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
+test('replacing a file already in trash does not create recursive revisions', () => {
+  const f = fixture();
+  const file = { ...f.file, relativePath: '.trash/100/first.css' };
+  const target = join(f.themeDir, file.relativePath);
+  mkdirSync(join(f.themeDir, '.trash', '100'), { recursive: true });
+  writeFileSync(target, 'trashed bytes');
+  const revision = writeFileAtomically({ ports: f.ports, target, relativePathForError: file.relativePath,
+    fillTemp: temp => writeFileSync(temp, 'edited trashed bytes') }, { revisionFile: file, options: { now: () => 200 } });
+  assert.equal(revision, undefined);
+  assert.equal(readFileSync(target, 'utf8'), 'edited trashed bytes');
+  assert.equal(readFileSync(f.target, 'utf8'), 'first-0');
+  assert.deepEqual(readdirSync(join(f.themeDir, '.trash')), ['100']);
+  assert.deepEqual(readdirSync(join(f.themeDir, '.trash', '100')), ['first.css']);
+  assert.deepEqual(f.failures, []);
+});
+
 function fixture(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "theme-atomic-")));
   roots.push(root);
