@@ -28,10 +28,7 @@ type MediaLibraryBodyProps = MediaLibraryProps & {
 
 export function MediaLibraryPanel(props: MediaLibraryProps, _optional = {}) {
   const [gridSize, setGridSize] = props.hooks.useMediaGridSizeHook({ storageKey: props.deps.MEDIA_GRID_SIZE_STORAGE_KEY });
-  return <MediaLibraryBody {...props} gridSize={gridSize} setGridSize={setGridSize} />;
-}
-
-function MediaLibraryBody(props: MediaLibraryBodyProps, _optional = {}) {
+  const gridProps = { ...props, gridSize, setGridSize };
   const { kit, deps, hooks, error, conversionNotice, editingItem, onMetadataSaved, setEditingId,
     activeTab, hasUntypedActive, hasMore, loadingMore, loadMoreError, loadMore, t } = props;
   const { MediaLoadMore } = kit;
@@ -40,15 +37,15 @@ function MediaLibraryBody(props: MediaLibraryBodyProps, _optional = {}) {
       {error ? <div className="notice error">{error}</div> : null}
       {/* Success belongs on the page because the upload dialog closes after a successful upload. */}
       <UploadConversionStatus deps={deps} notice={conversionNotice} t={t} />
-      <MediaLibraryToolbar {...props} />
+      <MediaLibraryToolbar {...gridProps} />
       {/* EditMediaModal keys its form by asset id so changing assets reseeds the draft. */}
       <EditMediaModal useEditMediaPanelHook={hooks.useEditMediaPanelHook} useEditMediaModalHook={hooks.useEditMediaModalHook}
         useAdminKitValuesHook={hooks.useAdminKitValuesHook} item={editingItem} onSaved={onMetadataSaved}
         onCancel={() => setEditingId(null)} t={t} />
       {(activeTab === "images" || activeTab === "videos") && hasUntypedActive ? <UntypedMediaNote t={t} /> : null}
-      <MediaLibraryGrid {...props} />
+      <MediaLibraryGrid {...gridProps} />
       <MediaLoadMore hasMore={hasMore} loading={loadingMore} error={loadMoreError} onLoadMore={() => void loadMore()} t={t} />
-      <MediaLibraryOverlays {...props} />
+      <MediaLibraryOverlays {...gridProps} />
     </>
   );
 }

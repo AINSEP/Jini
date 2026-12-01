@@ -17,7 +17,12 @@ export function MediaEditFields({ item, t, controller, onCancel }: {
             this value (see `AdminMedia.slug`'s own doc); a duplicate slug is rejected server-side
             (409) and surfaces through the same `error` banner every other save failure uses, rather
             than a client-side pre-check duplicating the server's own uniqueness rule. */}
-        <MediaEditSlugField item={item} t={t} draft={draft} setSlug={setSlug} />
+        <MediaEditTextField id={`media-edit-slug-${item.id}`} label={t("Slug")}
+            value={draft.slug} onValueChange={setSlug}
+            fieldHandle={agentHandle({ handle: "media-edit-slug" }, {
+              role: "field",
+              label: "This asset's unique lookup slug — separate from Title, must be unique in this workspace",
+            })} />
         <MediaEditCaptionFields item={item} t={t} draft={draft} setCaption={setCaption} setCredit={setCredit} />
         <MediaEditRenderOverrideFields
           item={item}
@@ -61,17 +66,6 @@ function MediaEditTitleFields({ item, t, draft, setTitle, setAlt }: { item: Admi
   );
 }
 
-function MediaEditSlugField({ item, t, draft, setSlug }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setSlug: EditMediaPanelController["setSlug"] }, _optional = {}) {
-  return (
-<MediaEditTextField id={`media-edit-slug-${item.id}`} label={t("Slug")}
-            value={draft.slug} onValueChange={setSlug}
-            fieldHandle={agentHandle({ handle: "media-edit-slug" }, {
-              role: "field",
-              label: "This asset's unique lookup slug — separate from Title, must be unique in this workspace",
-            })} />
-  );
-}
-
 function MediaEditCaptionFields({ item, t, draft, setCaption, setCredit }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setCaption: EditMediaPanelController["setCaption"]; setCredit: EditMediaPanelController["setCredit"] }, _optional = {}) {
   return (
 <div className="field-row">
@@ -104,7 +98,9 @@ function MediaEditRenderOverrideFields(
           rather than defaulting to a computed value. Own row directly under Caption/Credit, per
           owner's explicit placement instruction. */}
       <MediaEditDimensions item={item} t={t} draft={draft} setWidth={setWidth} setHeight={setHeight} />
-      <MediaEditCssClass item={item} t={t} draft={draft} setCssClass={setCssClass} />
+      <MediaEditTextField id={`media-edit-css-class-${item.id}`} label={t("CSS class (optional)")}
+            value={draft.cssClass ?? ""} onValueChange={setCssClass}
+            fieldHandle={agentHandle({ handle: "media-edit-css-class" }, { role: "field", label: "Optional CSS class applied to this asset in post bodies" })} />
       {/* HTML attributes (2026-09-07, owner-directed — animations, custom WebMCP hooks on the
           emitted tag). `htmlAttributesError` below is a LIVE, as-you-type hint only — it must
           never disable Save (see `use-edit-media-panel.hooks.ts`'s own header for the regression
@@ -154,14 +150,6 @@ function MediaEditDimensions({ item, t, draft, setWidth, setHeight }: { item: Ad
           />
         </div>
       </div>
-  );
-}
-
-function MediaEditCssClass({ item, t, draft, setCssClass }: { item: AdminMedia; t: (key: string) => string; draft: EditMediaPanelController["draft"]; setCssClass: EditMediaPanelController["setCssClass"] }, _optional = {}) {
-  return (
-<MediaEditTextField id={`media-edit-css-class-${item.id}`} label={t("CSS class (optional)")}
-            value={draft.cssClass ?? ""} onValueChange={setCssClass}
-            fieldHandle={agentHandle({ handle: "media-edit-css-class" }, { role: "field", label: "Optional CSS class applied to this asset in post bodies" })} />
   );
 }
 
