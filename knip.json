@@ -279,7 +279,6 @@
         "src/navigation/index.ts",
         "src/routing/index.ts",
         "src/media/index.ts",
-        "src/settings/index.ts",
         "src/workspace/index.ts",
         "src/entries/index.ts",
         "src/content-types/index.ts",

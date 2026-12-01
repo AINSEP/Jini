@@ -8,6 +8,14 @@ import type { TransformFormat } from "@jini-ai/core/contracts/site/cms-media";
 // policy); this leaf keeps its runtime MIME map and re-exports the type for existing importers.
 export type { TransformFormat };
 
+/** Filename extensions are cosmetic; transform identity comes from its name and version. */
+export const EXT_BY_TRANSFORM_FORMAT: Record<TransformFormat, string> = {
+  jpeg: "jpg",
+  png: "png",
+  webp: "webp",
+  gif: "gif",
+};
+
 /** Maps a {@link TransformFormat} to the MIME type served on the rendition response. */
 export const MIME_BY_TRANSFORM_FORMAT: Record<TransformFormat, string> = {
   jpeg: "image/jpeg",

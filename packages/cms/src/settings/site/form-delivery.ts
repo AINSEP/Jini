@@ -164,8 +164,6 @@ function parseConfig(required: { value: unknown; where: string }): Record<string
       assertNotSecretValue({ path: next.path, value: next.value, where });
     } else if (next.value !== null && typeof next.value === "object") {
       pending.push(...childrenOf({ path: next.path, value: next.value, where }));
-    } else {
-      // Nulls and scalar values contain no child fields to inspect.
     }
   }
   return structuredClone(value);

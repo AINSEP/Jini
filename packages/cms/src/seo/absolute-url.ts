@@ -1,3 +1,4 @@
+import { isAbsoluteUrl } from "./url-kind.js";
 import type {
   OriginRegistryPort,
   VerifiedOrigin,
@@ -45,16 +46,6 @@ function originBaseUrl(origin: VerifiedOrigin): string {
   return `${origin.scheme}://${authority}${origin.basePath ?? ""}`;
 }
 
-const ABSOLUTE_URL_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
-
-/** Whether `value` already names a full URL (a scheme is present) rather than a site-relative path
- *  — mirrors `packages/cms/src/routing/routing.ts`'s and `packages/cms/src/seo/media.ts`'s own local copies of the
- *  identical check (both pre-existing, both unexported, so this is a third local copy by the same
- *  convention {@link originBaseUrl} follows above, not a new pattern). */
-function isAbsoluteUrl(value: string): boolean {
-  return ABSOLUTE_URL_PATTERN.test(value) || value.startsWith("//");
-}
-
 /**
  * Joins `path` onto `origin`'s base URL, producing an absolute URL.
  *
@@ -72,7 +63,7 @@ function isAbsoluteUrl(value: string): boolean {
  */
 export function toAbsoluteUrl(required: { origin: VerifiedOrigin | undefined; path: string; baseUrl?: string | undefined }, _optional: Record<string, never> = {}): string {
   const { origin, path } = required;
-  if (isAbsoluteUrl(path)) return required.baseUrl && path.startsWith("//") ? new URL(path, required.baseUrl).href : path;
+  if (isAbsoluteUrl({ value: path })) return required.baseUrl && path.startsWith("//") ? new URL(path, required.baseUrl).href : path;
   // A serving address is render data, never new redirect/egress trust or persisted identity.
   if (required.baseUrl) {
     const base = new URL(required.baseUrl);

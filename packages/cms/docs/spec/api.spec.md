@@ -297,7 +297,7 @@ interface SettingsToolDeps { authorize: AuthorizeFn; workspaceId: string; clock:
 Wiring (adapters/context are host-provided):
 
 ```ts
-import { getEffective, set } from "@jini-ai/cms/settings";
+import { getEffective, set } from "@jini-ai/core/settings";
 const resolved = await getEffective({ deps: { repo: settingsRepo },
   namespace, key, scopeContext: { workspaceId, principalId } });
 const written = await set({ deps: { repo: settingsRepo, clock, ids: idGen, authorize, principals },

@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { resolveSeoImageDetails, seoImageRefRefusal, type ResolveSeoImageRefDeps } from "../media.js";
-import type { SeoFeaturedImagePort } from "../ports.js";
+import { resolveSeoImageDetails, seoImageRefRefusal } from "../media.js";
+import type { SeoMediaPort, SeoFeaturedImagePort } from "../ports.js";
 import type { MediaRecord } from "../../media/types.js";
 import type { TransformDefinitionRecord, TransformParams } from "../../media/transform-types.js";
 
@@ -24,7 +24,7 @@ function fakeDeps({ found = asset as MediaRecord | null, definitions = [] as Tra
     mediaPublicPath: ({ key, variant }) => `/m/${key}/${variant.name}.v${variant.version}/image.${variant.ext}`,
     resolveFeaturedImageRef: async () => ({ ok: true }),
   };
-  const deps: ResolveSeoImageRefDeps = {
+  const deps: SeoMediaPort = {
     featuredImage,
     transformDefinitionRepo: {
       listByName: async ({ name }) => {

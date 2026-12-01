@@ -104,7 +104,7 @@ describe("actionLabel", () => {
 });
 
 describe("buildMediaRef", () => {
-  // readable-slugs S5b: prefers the slug over the id, matching resolveSeoImageRef's own id-or-slug
+  // readable-slugs S5b: prefers the slug over the id, matching resolveSeoImageDetails's own id-or-slug
   // lookup (`apps/website/src/features/seo/media.ts`, S4) — a saved SEO image reference now reads
   // as a slug in the field, not an opaque uuid.
   it("prefers the slug over the id — '{slug}:public'", () => {
