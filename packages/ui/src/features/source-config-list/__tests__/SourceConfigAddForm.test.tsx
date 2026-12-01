@@ -2,15 +2,11 @@ import { render, screen } from '../../../__tests__/ui-kit-render-support.js';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { validateSourceDraft } from '../rules.js';
-import type { SourceFieldSpec, SourceTrustOption } from '../types.js';
+import type { SourceFieldSpec } from '../types.js';
 import { SourceConfigAddForm } from '../react/components/SourceConfigAddForm.js';
 import type { ComponentProps } from 'react';
 
 const URL_FIELD: SourceFieldSpec = { key: 'url', label: 'URL', kind: 'url', required: true };
-const TRUST_OPTIONS: SourceTrustOption[] = [
-  { value: 'restricted', label: 'Restricted' },
-  { value: 'trusted', label: 'Trusted' },
-];
 
 function baseProps(overrides: Partial<ComponentProps<typeof SourceConfigAddForm>> = {}) {
   const values = { url: '' };
@@ -21,7 +17,6 @@ function baseProps(overrides: Partial<ComponentProps<typeof SourceConfigAddForm>
     submitAttempted: false,
     submitting: false,
     onFieldChange: vi.fn(),
-    onTrustChange: vi.fn(),
     onSubmit: vi.fn(),
     ...overrides,
   };
@@ -31,19 +26,6 @@ describe('SourceConfigAddForm', () => {
   it('renders one SourceConfigField per field spec', () => {
     render(<SourceConfigAddForm {...baseProps()} />);
     expect(screen.getByLabelText('URL', { exact: false })).toBeInTheDocument();
-  });
-
-  it('does not render a trust select when trustOptions is omitted', () => {
-    render(<SourceConfigAddForm {...baseProps()} />);
-    expect(screen.queryByLabelText('Trust level')).toBeNull();
-  });
-
-  it('renders a trust select when trustOptions is given, and reports changes', async () => {
-    const onTrustChange = vi.fn();
-    render(<SourceConfigAddForm {...baseProps({ trustOptions: TRUST_OPTIONS, onTrustChange })} />);
-    const select = screen.getByLabelText('Trust level');
-    await userEvent.selectOptions(select, 'trusted');
-    expect(onTrustChange).toHaveBeenCalledWith('trusted');
   });
 
   it('does not show field errors before a submit attempt', () => {
@@ -73,22 +55,6 @@ describe('SourceConfigAddForm', () => {
     );
     await userEvent.click(screen.getByRole('button', { name: 'Add source' }));
     expect(onSubmit).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not render a trust select when trustOptions is an empty list', () => {
-    render(<SourceConfigAddForm {...baseProps({ trustOptions: [] })} />);
-    expect(screen.queryByLabelText('Trust level')).toBeNull();
-  });
-
-  it('shows a hidden "Select…" placeholder option while no trust is chosen', () => {
-    render(<SourceConfigAddForm {...baseProps({ trustOptions: TRUST_OPTIONS })} />);
-    expect(screen.getByText('Select…')).toHaveValue('');
-  });
-
-  it('omits the "Select…" placeholder once a trust value is chosen', () => {
-    render(<SourceConfigAddForm {...baseProps({ trustOptions: TRUST_OPTIONS, trust: 'trusted' })} />);
-    expect(screen.queryByText('Select…')).toBeNull();
-    expect(screen.getByLabelText('Trust level')).toHaveValue('trusted');
   });
 
   it('renders a custom cancelLabel on the Cancel button', () => {
@@ -225,9 +191,9 @@ describe('SourceConfigAddForm', () => {
   });
 });
 
-describe('SourceConfigAddForm without the trust pair (SourceTrustSelectorProps)', () => {
-  it('renders and submits with neither trustOptions nor onTrustChange', async () => {
-    const { onTrustChange: _unused, trustOptions: _none, ...withoutTrust } = baseProps();
+describe('SourceConfigAddForm submission', () => {
+  it('renders and submits the form', async () => {
+    const withoutTrust = baseProps();
     const onSubmit = vi.fn();
     render(<SourceConfigAddForm {...withoutTrust} onSubmit={onSubmit} />);
     expect(screen.getByLabelText('URL', { exact: false })).toBeInTheDocument();

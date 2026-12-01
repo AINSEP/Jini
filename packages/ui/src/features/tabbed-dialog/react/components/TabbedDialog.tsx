@@ -45,15 +45,10 @@ export interface TabbedDialogProps<T extends TabbedDialogTab = TabbedDialogTab> 
    * hides the rest of the page from assistive tech.
    */
   presentation?: 'modal' | 'inline';
-  /** Renders the tall centered hero (kicker/title/subtitle) instead of the
-   *  normal per-tab header — e.g. a first-run "Welcome" variant. */
-  welcome?: boolean;
-  defaultSidebarCollapsed?: boolean;
   /** Shows the fullscreen toggle button and applies its expanded state as a
    *  modifier class. Defaults to `true`; a host with no use for fullscreen
    *  can turn it off. */
   fullscreenEnabled?: boolean;
-  defaultFullscreen?: boolean;
   labels?: TabbedDialogChromeLabels;
   /** Extra chrome rendered in the top-right strip, alongside the fullscreen
    *  toggle and close button — e.g. a host's own autosave-status indicator.
@@ -89,10 +84,7 @@ export function TabbedDialog<T extends TabbedDialogTab>({
   onActiveTabIdChange,
   onClose,
   presentation,
-  welcome = false,
-  defaultSidebarCollapsed = false,
   fullscreenEnabled = true,
-  defaultFullscreen = false,
   labels,
   chromeExtra,
   dialogAriaLabelledBy = 'tabbed-dialog-title',
@@ -108,8 +100,6 @@ export function TabbedDialog<T extends TabbedDialogTab>({
     activeTabId: controlledActiveTabId,
     onActiveTabIdChange,
     onClose,
-    defaultSidebarCollapsed,
-    defaultFullscreen,
   });
 
   const activeTab = findActiveTab({ tabs, activeTabId: shell.activeTabId });
@@ -130,7 +120,7 @@ export function TabbedDialog<T extends TabbedDialogTab>({
         labels={resolvedLabels}
       />
 
-      <TabbedDialogHeader id={dialogAriaLabelledBy} welcome={welcome} activeTab={activeTab} labels={resolvedLabels} />
+      <TabbedDialogHeader id={dialogAriaLabelledBy} activeTab={activeTab} labels={resolvedLabels} />
 
       <div className="jini-tabbed-dialog-body">
         <TabbedDialogSidebar
@@ -168,4 +158,3 @@ export function TabbedDialog<T extends TabbedDialogTab>({
     </div>
   );
 }
-

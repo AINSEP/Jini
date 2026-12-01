@@ -1,17 +1,14 @@
+import { pendingActionKey, isActionPending, withPendingAction, withoutPendingAction } from '../../../utils/pending-actions.js';
 import { describe, expect, it } from 'vitest';
 import {
   emptySourceDraft,
-  isActionPending,
   issueForField,
   maskFieldValue,
-  pendingActionKey,
   removeSourceById,
   sourceDisplayLabel,
   updateSourceById,
   upsertSourceById,
   validateSourceDraft,
-  withoutPendingAction,
-  withPendingAction,
 } from '../../../features/source-config-list/rules.js';
 import type { SourceConfigItem, SourceFieldSpec } from '../../../features/source-config-list/types.js';
 

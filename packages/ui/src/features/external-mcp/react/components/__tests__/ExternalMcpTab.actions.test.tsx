@@ -13,15 +13,13 @@ import { ExternalMcpTab } from '../ExternalMcpTab.js';
 const SOURCE: SourceConfigItem = { id: 'github', label: 'GitHub', enabled: true, trust: 'trusted', fields: { id: 'github', transport: 'stdio', command: 'npx' } };
 
 function createFullPort() {
-  const calls: { refresh: string[]; remove: string[]; trust: [string, string][]; update: [string, SourceUpdateInput][]; test: [string | undefined, SourceFieldValues | undefined][] } = {
-    refresh: [], remove: [], trust: [], update: [], test: [],
+  const calls: { remove: string[]; update: [string, SourceUpdateInput][]; test: [string | undefined, SourceFieldValues | undefined][] } = {
+    remove: [], update: [], test: [],
   };
   const port: SourceConfigPort = {
     fetchSources: async () => [SOURCE],
     addSource: async () => ({ ok: false, message: 'Rejected by host.' }),
     removeSource: async (id) => { calls.remove.push(id); return true; },
-    refreshSource: async (id) => { calls.refresh.push(id); return SOURCE; },
-    setTrust: async (id, trust) => { calls.trust.push([id, trust]); return { ...SOURCE, trust }; },
     updateSource: async (id, patch) => { calls.update.push([id, patch]); return { ...SOURCE, ...patch }; },
     testSource: async (id, draft) => { calls.test.push([id, draft]); return { ok: true, message: id ? `Reached ${id}` : 'Draft reachable' }; },
   };
@@ -29,13 +27,10 @@ function createFullPort() {
 }
 
 describe('ExternalMcpTab server actions', () => {
-  it('routes refresh, enable toggle, test and remove for a server to the port with that server id', async () => {
+  it('routes enable toggle, test and remove for a server to the port with that server id', async () => {
     const { port, calls } = createFullPort();
     render(<ExternalMcpTab dependencies={{ port }} />);
     await screen.findByText('GitHub');
-
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect(calls.refresh).toEqual(['github']);
 
     await userEvent.click(screen.getByRole('checkbox', { name: 'Enable GitHub' }));
     expect(calls.update).toEqual([['github', { enabled: false }]]);
@@ -49,19 +44,6 @@ describe('ExternalMcpTab server actions', () => {
     expect(calls.remove).toEqual(['github']);
   });
 
-  it('offers a trust picker only when the host supplies trust options, and routes a change to setTrust', async () => {
-    const { port, calls } = createFullPort();
-    const { unmount } = render(<ExternalMcpTab dependencies={{ port }} />);
-    await screen.findByText('GitHub');
-    expect(screen.queryByRole('combobox', { name: 'Trust level for GitHub' })).toBeNull();
-    unmount();
-
-    render(<ExternalMcpTab dependencies={{ port }} trustOptions={[{ value: 'trusted', label: 'Trusted' }, { value: 'untrusted', label: 'Untrusted' }]} />);
-    await screen.findByText('GitHub');
-    await userEvent.click(screen.getByRole('button', { name: /^GitHub/ }));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Trust level for GitHub' }), 'untrusted');
-    expect(calls.trust).toEqual([['github', 'untrusted']]);
-  });
 });
 
 describe('ExternalMcpTab draft test', () => {

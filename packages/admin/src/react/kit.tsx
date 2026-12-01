@@ -190,14 +190,14 @@ export interface SettingsDialogTab<TId extends string = string> {
 export interface SettingsDialogShellProps {
   readonly tabs: readonly SettingsDialogTab[]; readonly initialActiveTabId?: string; readonly activeTabId?: string;
   readonly onActiveTabIdChange?: (tabId: string) => void; readonly onClose?: () => void; readonly presentation?: 'modal' | 'inline';
-  readonly welcome?: boolean; readonly defaultSidebarCollapsed?: boolean; readonly fullscreenEnabled?: boolean; readonly defaultFullscreen?: boolean;
+  readonly fullscreenEnabled?: boolean;
   readonly chromeExtra?: ReactNode; readonly dialogAriaLabelledBy?: string; readonly className?: string;
   /** Chrome labels the shell renders itself; mirrors the UI owner's `TabbedDialogChromeLabels` (all optional). */
   readonly labels?: SettingsDialogChromeLabels | undefined;
 }
-/** Kit mirror of the UI shell's chrome labels (kicker, welcome copy, close/fullscreen/sidebar labels). */
+/** Kit mirror of the UI shell's chrome labels (kicker and close/fullscreen/sidebar labels). */
 export interface SettingsDialogChromeLabels {
-  readonly kicker?: string; readonly welcomeKicker?: string; readonly welcomeTitle?: string; readonly welcomeSubtitle?: string;
+  readonly kicker?: string;
   readonly closeLabel?: string; readonly fullscreenLabel?: string; readonly exitFullscreenLabel?: string;
   readonly collapseSidebarLabel?: string; readonly expandSidebarLabel?: string; readonly sidebarAriaLabel?: string;
 }
@@ -504,7 +504,7 @@ export type { AddSourceInput, AddSourceResult, CreateExecutionPortOptions, Curso
   ExecutionCredentialPatch, ExecutionCredentialPort, ExecutionCredentialSaveState, ExecutionCredentialView, ExecutionProbeFlags, ExecutionProbeTransport, FolderPathDropPort,
   HtmlPreviewPort, HtmlPreviewState, MemoryConfigFlagKey, MemoryEntrySummary, MemoryExtractionPhase, MemoryExtractionProvider, MemoryExtractionRecord,
   MemoryExtractionSkipReason, MemoryType, PrivacyConsentState, SecretInputProps, SearchableModelSelectProps, SeeMoreProps, FileDropzoneProps, SettingsRefreshScope, SettingsSlice, SettingsSliceOptions, SettingsSliceRefreshPort,
-  SourceConfigDependencies, SourceConfigItem, SourceConfigPort, SourceConnectionStatus, SourceFieldKind, SourceFieldOption, SourceFieldSpec, SourceFieldValues,
+  SourceConfigDependencies, SourceConfigItem, SourceConfigPort, SourceFieldKind, SourceFieldOption, SourceFieldSpec, SourceFieldValues,
   SourceTestResult, SourceUpdateInput, TelemetryPreferences, UseExecutionCredentialInput, PackageFileTreeController, PackageFileTreeInput, PackageFileTreeRowView } from './kit-ui-types.js';
 /** The standing-draft autosave's port, controller and options (the UI library's panel-kit shapes). */
 export interface StandingDraftAutosavePort {

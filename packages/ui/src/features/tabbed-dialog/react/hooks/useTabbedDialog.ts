@@ -20,8 +20,6 @@ export interface UseTabbedDialogParams<T extends TabbedDialogTabMeta> {
    *  the shell without a close button (a host embedding the shell inline,
    *  not as a modal). */
   onClose?: (() => void) | undefined;
-  defaultSidebarCollapsed?: boolean | undefined;
-  defaultFullscreen?: boolean | undefined;
 }
 
 export interface TabbedDialogController {
@@ -47,8 +45,6 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
   activeTabId: controlledActiveTabId,
   onActiveTabIdChange,
   onClose,
-  defaultSidebarCollapsed = false,
-  defaultFullscreen = false,
 }: UseTabbedDialogParams<T>): TabbedDialogController {
   const [uncontrolledActiveTabId, setUncontrolledActiveTabId] = useState<string | null>(() =>
     resolveInitialActiveTabId({ tabs }, { initialTabId: initialActiveTabId }),
@@ -61,10 +57,10 @@ export function useTabbedDialog<T extends TabbedDialogTabMeta>({
     onActiveTabIdChange?.(tabId);
   };
 
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(defaultSidebarCollapsed);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const toggleSidebarCollapsed = () => setSidebarCollapsed((current) => !current);
 
-  const [fullscreen, setFullscreen] = useState(defaultFullscreen);
+  const [fullscreen, setFullscreen] = useState(false);
   const toggleFullscreen = () => setFullscreen((current) => !current);
 
   const contentRef = useRef<HTMLDivElement | null>(null);

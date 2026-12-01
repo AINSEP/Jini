@@ -1,13 +1,5 @@
-// Assembled "External MCP servers" tab: OD as an MCP *client*. Built on top
-// of `features/source-config-list`'s generic `SourceConfigList` primitive
-// rather than mounting `SourceConfigListView` directly, because that view
-// renders its add-form unconditionally inline — OD's own chrome hides the
-// form behind an "Add server" button until clicked (see
-// `od-settings-external-mcp.png` vs `od-settings-external-mcp-customform.png`
-// in the parity handoff screenshots), which the generic view has no prop for.
-// This file wires the same two feature hooks
-// (`useWiredSourceConfigList`/`useWiredSourceConfigAddForm`) itself and adds
-// the header/toggle/footer chrome around them instead.
+// Assembled external MCP tab. It composes the source list and add-form hooks
+// so its own header controls when the add form is visible.
 //
 // Known, disclosed gap versus the OD reference: the origin add-server form
 // also has a "Display name (optional)" field and a "Need help? Map your MCP
@@ -115,7 +107,6 @@ export function ExternalMcpTab({
           submitting={addForm.submitting}
           submitError={addForm.submitError}
           onFieldChange={addForm.setField}
-          onTrustChange={addForm.setTrust}
           onSubmit={() => void addForm.submit()}
           canTest={list.capabilities.canTest}
           testing={list.isPending(DRAFT_TEST_SCOPE, 'test')}
@@ -171,13 +162,9 @@ function ExternalMcpSources({
           {...(trustOptions ? { trustOptions } : {})}
           capabilities={list.capabilities}
           removing={list.isPending(source.id, 'remove')}
-          refreshing={list.isPending(source.id, 'refresh')}
-          settingTrust={list.isPending(source.id, 'trust')}
           testing={list.isPending(source.id, 'test')}
           updating={list.isPending(source.id, 'update')}
-          onRefresh={() => void list.refresh(source.id)}
           onRemove={() => void list.remove(source.id)}
-          onTrustChange={(trust) => void list.setTrust(source.id, trust)}
           onTest={() => void list.test(source.id)}
           onUpdate={(patch) => void list.update(source.id, patch)}
           {...(list.testResults[source.id] ? { testResult: list.testResults[source.id] } : {})}

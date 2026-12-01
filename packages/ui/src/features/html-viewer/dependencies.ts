@@ -43,8 +43,7 @@ export function createDefaultHtmlViewerDependencies(): HtmlViewerDependencies {
   };
 }
 
-// Module-level singleton default, matching `features/version-manager/`'s
-// `defaultVersionManagerDependencies` precedent: every wired hook binds to
+// Module-level singleton default: every wired hook binds to
 // this SAME instance rather than each independently constructing its own,
 // so two hooks in one tree that both omit `dependencies` still share state
 // (e.g. the fullscreen-change subscription).

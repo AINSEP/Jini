@@ -46,15 +46,15 @@ describe('useSourceConfigList', () => {
   });
 
   it('derives capabilities from which optional port methods are present', async () => {
-    const fullPort = fakePort({ refreshSource: vi.fn(), setTrust: vi.fn(), testSource: vi.fn(), updateSource: vi.fn() });
+    const fullPort = fakePort({ testSource: vi.fn(), updateSource: vi.fn() });
     const { result: full } = renderHook(() => useSourceConfigList({ port: fullPort }));
     await waitFor(() => expect(full.current.loading).toBe(false));
-    expect(full.current.capabilities).toEqual({ canRefresh: true, canSetTrust: true, canTest: true, canUpdate: true });
+    expect(full.current.capabilities).toEqual({ canTest: true, canUpdate: true });
 
     const minimalPort = fakePort();
     const { result: minimal } = renderHook(() => useSourceConfigList({ port: minimalPort }));
     await waitFor(() => expect(minimal.current.loading).toBe(false));
-    expect(minimal.current.capabilities).toEqual({ canRefresh: false, canSetTrust: false, canTest: false, canUpdate: false });
+    expect(minimal.current.capabilities).toEqual({ canTest: false, canUpdate: false });
   });
 
   it('addSourceToList upserts a source into the in-memory list without a reload', async () => {
@@ -101,71 +101,6 @@ describe('useSourceConfigList', () => {
         await expect(result.current.remove('a')).rejects.toThrow('boom');
       });
       expect(result.current.isPending('a', 'remove')).toBe(false);
-    });
-  });
-
-  describe('refresh', () => {
-    it('is a no-op when the port has no refreshSource', async () => {
-      const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]) });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.refresh('a');
-      });
-      expect(result.current.sources).toEqual([SEED]);
-    });
-
-    it('updates the source with the refreshed value on success', async () => {
-      const refreshed: SourceConfigItem = { ...SEED, statusMessage: 'fresh' };
-      const port = fakePort({
-        fetchSources: vi.fn().mockResolvedValue([SEED]),
-        refreshSource: vi.fn().mockResolvedValue(refreshed),
-      });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.refresh('a');
-      });
-      expect(result.current.sources[0]?.statusMessage).toBe('fresh');
-    });
-
-    it('leaves the list unchanged when the port returns null', async () => {
-      const port = fakePort({
-        fetchSources: vi.fn().mockResolvedValue([SEED]),
-        refreshSource: vi.fn().mockResolvedValue(null),
-      });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.refresh('a');
-      });
-      expect(result.current.sources).toEqual([SEED]);
-    });
-  });
-
-  describe('setTrust', () => {
-    it('is a no-op when the port has no setTrust', async () => {
-      const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]) });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.setTrust('a', 'trusted');
-      });
-      expect(result.current.sources[0]?.trust).toBe('restricted');
-    });
-
-    it('updates the source trust on success', async () => {
-      const updated: SourceConfigItem = { ...SEED, trust: 'official' };
-      const port = fakePort({
-        fetchSources: vi.fn().mockResolvedValue([SEED]),
-        setTrust: vi.fn().mockResolvedValue(updated),
-      });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.setTrust('a', 'official');
-      });
-      expect(result.current.sources[0]?.trust).toBe('official');
     });
   });
 

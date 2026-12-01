@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { isActionPending, withPendingAction, withoutPendingAction } from '../../../../utils/pending-actions.js';
 import { DRAFT_TEST_SCOPE } from '../../constants.js';
 import type { SourceConfigDependencies, SourceConfigPort } from '../../ports.js';
 import {
-  isActionPending,
   removeSourceById,
   updateSourceById,
   upsertSourceById,
-  withoutPendingAction,
-  withPendingAction,
 } from '../../rules.js';
 import type {
   SourceActionKind,
@@ -18,8 +16,6 @@ import type {
 } from '../../types.js';
 
 export interface SourceConfigListCapabilities {
-  canRefresh: boolean;
-  canSetTrust: boolean;
   canTest: boolean;
   canUpdate: boolean;
 }
@@ -32,15 +28,12 @@ export interface SourceConfigListController<TSource extends SourceConfigItem> {
   sources: TSource[];
   loading: boolean;
   error: string | null;
-  pendingKeys: ReadonlySet<string>;
   testResults: Record<string, SourceTestResult>;
   capabilities: SourceConfigListCapabilities;
   isPending: (id: string, kind: SourceActionKind) => boolean;
   reload: () => Promise<void>;
   addSourceToList: (source: TSource) => void;
   remove: (id: string) => Promise<void>;
-  refresh: (id: string) => Promise<void>;
-  setTrust: (id: string, trust: string) => Promise<void>;
   /**
    * `id === undefined` tests the add-form's still-unsaved draft (the byok
    * "test before save" flow — see `ports.ts`'s `testSource` doc comment);
@@ -143,7 +136,7 @@ interface SourceMutationsDeps<TSource extends SourceConfigItem> {
   setPendingKeys: SetPendingKeys;
 }
 
-/** Per-item remove/refresh/trust/test/update actions, each tracked via `pendingKeys`. */
+/** Per-item remove/test/update actions, each tracked via `pendingKeys`. */
 function useSourceMutations<TSource extends SourceConfigItem>({
   port,
   setSources,
@@ -166,48 +159,29 @@ function useSourceMutations<TSource extends SourceConfigItem>({
     [port, setSources, setPendingKeys],
   );
 
-  const patchWith = useCallback(
-    (kind: SourceActionKind, id: string, call: () => Promise<TSource | null | undefined>) =>
-      runPending({
-        setPendingKeys,
-        key: id,
-        kind,
-        task: async () => {
-        const updated = await call();
-        if (updated) setSources((current) => updateSourceById({ list: current, id, patch: updated }));
-      },
-      }),
-    [setSources, setPendingKeys],
-  );
-
-  const refresh = useCallback(
-    async (id: string) => {
-      if (port.refreshSource) await patchWith('refresh', id, () => port.refreshSource!(id));
-    },
-    [port, patchWith],
-  );
-
-  const setTrust = useCallback(
-    async (id: string, trust: string) => {
-      if (port.setTrust) await patchWith('trust', id, () => port.setTrust!(id, trust));
-    },
-    [port, patchWith],
-  );
-
   const update = useCallback(
     async (id: string, patch: SourceUpdateInput) => {
-      if (port.updateSource) await patchWith('update', id, () => port.updateSource!(id, patch));
+      if (!port.updateSource) return;
+      await runPending({
+        setPendingKeys,
+        key: id,
+        kind: 'update',
+        task: async () => {
+          const updated = await port.updateSource!(id, patch);
+          if (updated) setSources((current) => updateSourceById({ list: current, id, patch: updated }));
+        },
+      });
     },
-    [port, patchWith],
+    [port, setSources, setPendingKeys],
   );
 
-  return { testResults, remove, refresh, setTrust, test, update };
+  return { testResults, remove, test, update };
 }
 
 /**
  * Loads a source list from the injected port and exposes per-item
- * refresh/remove/trust-change/test actions, each tracked independently via
- * `pendingKeys` (see `rules.ts`'s `pendingActionKey`) so one card's in-flight
+ * remove/update/test actions, each tracked independently via
+ * `pendingKeys` (see `utils/pending-actions.ts`) so one card's in-flight
  * action never disables an unrelated card. `capabilities` is derived from
  * which optional port methods the host actually implements — the React
  * layer never needs a separate set of boolean feature flags to keep in sync
@@ -219,7 +193,7 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
   const { port } = params;
   const { sources, setSources, loading, error, reload } = useSourceListLoader(port);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(new Set());
-  const { testResults, remove, refresh, setTrust, test, update } = useSourceMutations({
+  const { testResults, remove, test, update } = useSourceMutations({
     port,
     setSources,
     setPendingKeys,
@@ -231,8 +205,6 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
 
   const capabilities = useMemo<SourceConfigListCapabilities>(
     () => ({
-      canRefresh: Boolean(port.refreshSource),
-      canSetTrust: Boolean(port.setTrust),
       canTest: Boolean(port.testSource),
       canUpdate: Boolean(port.updateSource),
     }),
@@ -245,15 +217,12 @@ export function useSourceConfigList<TSource extends SourceConfigItem>(
     sources,
     loading,
     error,
-    pendingKeys,
     testResults,
     capabilities,
     isPending,
     reload,
     addSourceToList,
     remove,
-    refresh,
-    setTrust,
     test,
     update,
   };

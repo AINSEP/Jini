@@ -1,4 +1,3 @@
-import { TabStripFrame } from "./TabStripFrame.js";
 import type { ReactNode } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { resolveTabBarTabIndex, tabHandleProps, useActiveTabInView, useTabBarKeyboard } from "./TabBar.hooks.js";
@@ -132,7 +131,7 @@ export function TabBar({
   const { onKeyDown } = useTabBarKeyboardHook({ tabs: tabs, activeId: activeId, onChange: onChange });
   const stripRef = useActiveTabInViewHook({ activeId: activeId });
   return (
-    <TabStripFrame
+    <div
       ref={stripRef}
       className="jini-ui-tab-bar"
       role="tablist"
@@ -149,6 +148,6 @@ export function TabBar({
           onChange={onChange}
         />
       ))}
-    </TabStripFrame>
+    </div>
   );
 }

@@ -19,7 +19,6 @@ describe('useSourceConfigAddForm', () => {
   it('seeds an empty draft from the field specs', () => {
     const { result } = renderHook(() => useSourceConfigAddForm({ port: fakePort(), fieldSpecs: [URL_FIELD] }));
     expect(result.current.values).toEqual({ url: '' });
-    expect(result.current.trust).toBeUndefined();
     expect(result.current.submitAttempted).toBe(false);
   });
 
@@ -28,12 +27,6 @@ describe('useSourceConfigAddForm', () => {
     const { result } = renderHook(() => useSourceConfigAddForm({ port: fakePort(), fieldSpecs: specs }));
     act(() => result.current.setField('url', 'https://x.example'));
     expect(result.current.values).toEqual({ url: 'https://x.example', label: '' });
-  });
-
-  it('setTrust updates the trust selection', () => {
-    const { result } = renderHook(() => useSourceConfigAddForm({ port: fakePort(), fieldSpecs: [URL_FIELD] }));
-    act(() => result.current.setTrust('trusted'));
-    expect(result.current.trust).toBe('trusted');
   });
 
   it('validation reflects the current draft against the field specs', () => {
@@ -53,12 +46,11 @@ describe('useSourceConfigAddForm', () => {
     expect(addSource).not.toHaveBeenCalled();
   });
 
-  it('reset discards the whole draft — values, trust, submit attempt and error — without calling the port', async () => {
+  it('reset discards the whole draft — values, submit attempt and error — without calling the port', async () => {
     const addSource = vi.fn().mockResolvedValue({ ok: false, message: 'nope' });
     const { result } = renderHook(() => useSourceConfigAddForm({ port: fakePort({ addSource }), fieldSpecs: [URL_FIELD] }));
     act(() => {
       result.current.setField('url', 'https://draft.example');
-      result.current.setTrust('trusted');
     });
     await act(async () => {
       await result.current.submit();
@@ -68,13 +60,12 @@ describe('useSourceConfigAddForm', () => {
     act(() => result.current.reset());
 
     expect(result.current.values).toEqual({ url: '' });
-    expect(result.current.trust).toBeUndefined();
     expect(result.current.submitAttempted).toBe(false);
     expect(result.current.submitError).toBeNull();
     expect(addSource).toHaveBeenCalledTimes(1);
   });
 
-  it('submit calls addSource with the fields (and trust, when set) and resets the draft on success', async () => {
+  it('submit calls addSource with the fields and resets the draft on success', async () => {
     const created: SourceConfigItem = { id: 'new', fields: { url: 'https://new.example' }, trust: 'trusted' };
     const addSource = vi.fn().mockResolvedValue({ ok: true, source: created });
     const onAdded = vi.fn();
@@ -83,20 +74,18 @@ describe('useSourceConfigAddForm', () => {
     );
     act(() => {
       result.current.setField('url', 'https://new.example');
-      result.current.setTrust('trusted');
     });
     await act(async () => {
       await result.current.submit();
     });
-    expect(addSource).toHaveBeenCalledWith({ fields: { url: 'https://new.example' }, trust: 'trusted' });
+    expect(addSource).toHaveBeenCalledWith({ fields: { url: 'https://new.example' } });
     expect(onAdded).toHaveBeenCalledWith(created);
     expect(result.current.values).toEqual({ url: '' });
-    expect(result.current.trust).toBeUndefined();
     expect(result.current.submitAttempted).toBe(false);
     expect(result.current.submitting).toBe(false);
   });
 
-  it('submit omits trust from the port call when unset', async () => {
+  it('submit sends the current field values', async () => {
     const addSource = vi.fn().mockResolvedValue({ ok: true, source: { id: 'new', fields: { url: 'https://new.example' } } });
     const { result } = renderHook(() => useSourceConfigAddForm({ port: fakePort({ addSource }), fieldSpecs: [URL_FIELD] }));
     act(() => result.current.setField('url', 'https://new.example'));

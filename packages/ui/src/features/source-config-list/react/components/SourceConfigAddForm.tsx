@@ -6,17 +6,14 @@ import type {
   SourceFieldSpec,
   SourceFieldValues,
   SourceTestResult,
-  SourceTrustSelectorProps,
 } from '../../types.js';
 import { SourceConfigField } from './SourceConfigField.js';
 import { SourceConfigTestControl } from './SourceConfigTestControl.js';
-import { SourceConfigTrustOptions } from './SourceConfigTrustOptions.js';
 
-/** Every add-form prop except the trust selector's pair (see {@link SourceTrustSelectorProps}). */
-export interface SourceConfigAddFormBaseProps {
+/** Inputs and actions for the source form. */
+export interface SourceConfigAddFormProps {
   fieldSpecs: readonly SourceFieldSpec[];
   values: SourceFieldValues;
-  trust?: string | undefined;
   validation: SourceDraftValidation;
   submitAttempted: boolean;
   submitting: boolean;
@@ -57,14 +54,9 @@ export interface SourceConfigAddFormBaseProps {
   cancelLabel?: string;
 }
 
-/** `onTrustChange` is required only together with `trustOptions` — see {@link SourceTrustSelectorProps}. */
-export type SourceConfigAddFormProps = SourceConfigAddFormBaseProps & SourceTrustSelectorProps;
-
 /**
  * The "add a source" form: one `SourceConfigField` per host-supplied field
- * spec, an optional trust selector (rendered only when `trustOptions` is
- * given — the origin MCP-server shape has no trust concept at all), an
- * optional test-before-save control, and a submit button. Dumb/
+ * spec, an optional test-before-save control, and a submit button. Dumb/
  * presentational — the draft state lives in `useSourceConfigAddForm`. Field
  * errors only render once a submit has been attempted, matching the origin
  * sources' "don't yell at the user before they've tried to submit" UX.
@@ -77,7 +69,6 @@ export type SourceConfigAddFormProps = SourceConfigAddFormBaseProps & SourceTrus
  * |---|---|---|
  * | the form | `mcp-add` | `form` |
  * | one field (per `spec.key`) | `mcp-add-field-<kebab-cased key>` | `field` |
- * | the trust selector | `mcp-add-trust` | `field` |
  * | the test control | `mcp-add-test` / `mcp-add-test-status` | `button` / `status` |
  * | the submit button | `mcp-add-submit` | `button` |
  *
@@ -102,7 +93,6 @@ export function SourceConfigAddForm({ useTHook = useT, ...props }: SourceConfigA
       }}
     >
       <AddFormFields {...props} />
-      <AddFormTrustSelect {...props} />
       <AddFormTestControl {...props} />
       {submitError ? (
         <div className="jini-source-config-add-form-error" role="alert">
@@ -131,31 +121,6 @@ function AddFormFields({ fieldSpecs, values, validation, submitAttempted, submit
       />
     );
   });
-}
-
-/** Rendered only when `trustOptions` is non-empty — the origin MCP-server shape has no trust concept at all. */
-function AddFormTrustSelect({ useTHook = useT, ...props }: SourceConfigAddFormProps & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  // Narrow on `props` itself (not a destructured copy) so the non-empty `trustOptions` check also
-  // proves `onTrustChange` present — the `SourceTrustSelectorProps` union binds the two.
-  if (!props.trustOptions || props.trustOptions.length === 0) return null;
-  const { trustOptions, trust, submitting, onTrustChange, agentHandle } = props;
-  const trustLabel = t('Trust level');
-  return (
-    <label className="jini-ui-source-config-field" htmlFor="source-config-add-form-trust">
-      <span className="jini-ui-source-config-field-label">{trustLabel}</span>
-      <select
-        id="source-config-add-form-trust"
-        value={trust ?? ''}
-        disabled={submitting}
-        aria-label={trustLabel}
-        {...sourceConfigAgentProps({ base: agentHandle, role: 'field', label: trustLabel, action: 'trust' })}
-        onChange={(event) => onTrustChange(event.target.value)}
-      >
-        <SourceConfigTrustOptions trust={trust} trustOptions={trustOptions} />
-      </select>
-    </label>
-  );
 }
 
 /** Test-before-save: only when the host can test (`canTest`) and wired `onTest`; disabled while the draft is invalid. */

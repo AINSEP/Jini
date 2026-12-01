@@ -13,7 +13,7 @@ export interface ZoomMenuProps {
   useDismissOnOutsideOrEscapeHook?: typeof useDismissOnOutsideOrEscape;
 }
 
-/** Percentage zoom trigger + preset dropdown, matching the source's zoom-menu shape. Outside-click/Escape dismiss is local to this component (small, self-contained UI behavior — see `features/version-manager/`'s `VersionPromptPopover` for the same pattern). */
+/** Percentage zoom trigger + preset dropdown, matching the source's zoom-menu shape. Outside-click/Escape dismiss is local to this component. */
 export function ZoomMenu({ zoom, levels, isOpen, onToggle, onClose, onSelect, useTHook = useT, useDismissOnOutsideOrEscapeHook = useDismissOnOutsideOrEscape }: ZoomMenuProps) {
   const t = useTHook();
   const wrapRef = useRef<HTMLDivElement | null>(null);

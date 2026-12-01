@@ -241,21 +241,9 @@ the archived provenance ledger for full per-section provenance:
   `ADS-memory/reports/jini-port/god-components-extraction-plan.md` item 5. Uses the NEW
   `react/{hooks,components}` layout (this is the first feature built with it
   from scratch). See the archived provenance ledger.
-- `src/features/tab-strip/` — a consolidated draggable/reorderable tab-strip
-  primitive, published through the browser entry `@jini-ai/ui/tab-strip`, including
-  `TabBar`, `TabBarProps`, `TabBarTab`, `TabStrip`, `TabStripItem`, and their hooks.
-  The feature was consolidated (2026-07-18), per `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s
-  Consolidation map §A `features/tab-strip/` row: `WorkspaceTabsBar.tsx`'s
-  workspace-tab strip and `FileWorkspace.tsx`'s independently-reimplemented
-  inline `Tab` component (r6 confirms these are two divergent
-  implementations of the same interaction, not shared even within OD's own
-  codebase) both design into ONE generic primitive (`TabStrip`/
-  `TabStripItem`/`useTabStripDragReorder`) rather than porting either
-  verbatim — drag-to-reorder (with a `'live'`-vs-`'onDrop'` reorder-timing
-  option and pinned-tab drop-edge coercion), active/close-button
-  affordances, host-injected tab content. A dual-shape test proves both
-  source interaction shapes work correctly through the same code paths, not
-  just that they compile. See the archived provenance ledger.
+- `src/features/tab-strip/` — controlled `TabBar`, accessible keyboard navigation and
+  `useScrollableTabStrip`, published through `@jini-ai/ui/tab-strip`. The unused
+  drag-to-reorder strip was retired in audit w2-157; see `development/cut-log/w2-157.md`.
 - `src/features/list-detail-panel/` — a generic `ListDetailPanel<TItem>`
   master-detail (list+preview) navigator shell, ported from
   `DesignSystemsTab.tsx` (2026-07-18), per
@@ -324,15 +312,6 @@ the archived provenance ledger for full per-section provenance:
   `features/mention-autocomplete/` (already checked in that feature's
   source-map section) rather than re-litigated. See
   the archived provenance ledger.
-- `src/features/tab-launcher-menu/` — `TabLauncherMenu`, an anchored,
-  portal-rendered "+"-button command-palette dropdown (2026-07-18), ported
-  from `TabLauncherMenu.tsx`. Generic `TabLauncherResultItem` shared by both
-  the file list and the tab list; `TabLauncherAction<TActionCtx>` generic
-  over whatever context a host's actions run against, replacing the origin's
-  OD-specific `LauncherContext`. `features/tab-strip/` does not exist on
-  this branch despite the extraction plan describing it as already shipped
-  — documented as a discrepancy, matching the same pattern already recorded
-  for `features/progress-card/`. See the archived provenance ledger.
 - `src/features/revision-review/` — `RevisionDiffCard`/`RevisionHistoryList`,
   a generic "proposed change review" widget (2026-07-18), ported from
   `DesignSystemFlow.tsx`'s remaining pieces. Genericizes `DesignSystemRevision`
