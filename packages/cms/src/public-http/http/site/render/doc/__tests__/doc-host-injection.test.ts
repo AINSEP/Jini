@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderDocNodeWith, MAX_RENDER_DEPTH } from "../doc-nodes.js";
 import type { DocNodeHost } from "../doc-render-contract.js";
+import type { JsonValue } from "@jini-ai/core/primitives";
 
 /** Every host collaborator is a recording stub with a distinctive output, so each assertion proves
  *  the doc renderer routed through the INJECTED function rather than any built-in of its own. */
@@ -159,4 +160,87 @@ it("unknown node names that collide with Object prototype keys still preserve th
   expect(render({ node: { type: "doc", content: [
     { type: "constructor", content: [{ type: "paragraph", content: [{ type: "text", text: "Preserved" }] }] },
   ] } })).toBe("<p>Preserved</p>");
+});
+
+it("tolerates absent attributes and malformed text while keeping structural markup", () => {
+  expect(render({ node: { type: "doc", content: [
+    { type: "text", text: 42, marks: {} },
+    { type: "taskItem", content: [{ type: "text", text: "Next" }] },
+    { type: "tableHeader", content: [{ type: "text", text: "Heading" }] },
+    { type: "codeBlock", content: [{ type: "text", text: "<source>" }] },
+    { type: 7, content: [{ type: "text", text: "Unknown type" }] },
+  ] } })).toBe('<li data-type="taskItem"><label><input type="checkbox" disabled/><span></span></label><div>Next</div></li><th>Heading</th><pre><code>&lt;source&gt;</code></pre>Unknown type');
+});
+
+it.each([
+  { name: "no attributes", node: { type: "mention" } },
+  { name: "non-string id", node: { type: "mention", attrs: { id: 4, label: "Title" } } },
+  { name: "empty id", node: { type: "mention", attrs: { id: "", label: "Title" } } },
+  { name: "overlong id", node: { type: "mention", attrs: { id: "a".repeat(121), label: "Title" } } },
+  { name: "unsafe id", node: { type: "mention", attrs: { id: "/evil.example", label: "Title" } } },
+  { name: "missing label", node: { type: "mention", attrs: { id: "safe-id" } } },
+  { name: "empty label", node: { type: "mention", attrs: { id: "safe-id", label: "" } } },
+])("omits a mention with $name", ({ node }) => {
+  expect(render({ node })).toBe("");
+});
+
+it("accepts a maximum-length mention id and escapes its visible label", () => {
+  const id = "a".repeat(120);
+  expect(render({ node: { type: "mention", attrs: { id, label: "<Topic & title>" } } })).toBe(
+    `<a class="host-mention" href="/${id}">@&lt;Topic &amp; title&gt;</a>`,
+  );
+});
+
+it.each<JsonValue>([{ type: "widgetEmbed" }, { type: "widgetEmbed", attrs: { placementId: 9 } },
+  { type: "widgetEmbed", attrs: { placementId: "" } }, { type: "widgetEmbed", attrs: { placementId: "missing" } }])(
+  "renders an unresolved widget as the public placeholder IR (%j)", node => {
+    const renderWidget = vi.fn(() => "<placeholder/>");
+    expect(renderDocNodeWith({ node, host: stubHost(), renderWidget })).toBe("<placeholder/>");
+    expect(renderWidget.mock.calls).toEqual([[{ componentId: "widget-placeholder", props: {} }]]);
+  },
+);
+
+it.each<JsonValue>([{ type: "image" }, { type: "image", attrs: { alt: 9, src: "unsafe" } }])(
+  "uses the Image fallback label for an unrenderable image without usable alt (%j)", node => {
+    expect(render({ node })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Image</span></figure>');
+  },
+);
+
+it("retains only string or numeric legacy image extras", () => {
+  expect(render({ node: { type: "image", attrs: { src: "ok.png", title: false, width: 640, height: "480" } } })).toBe(
+    '<img src="https://stub.example/ok.png" alt="" width="640" height="480" loading="lazy" />',
+  );
+});
+
+it.each<JsonValue>([{ type: "media" }, { type: "media", attrs: { assetId: "invalid/id", alt: 9 } }])(
+  "uses the Media fallback label when the managed id is unavailable (%j)", node => {
+    expect(render({ node })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Media</span></figure>');
+  },
+);
+
+it.each([undefined, null, "application/pdf"])("degrades an unresolved media rendition with MIME %s safely", contentType => {
+  const mediaAssetMetadata = new Map(contentType === undefined ? [] : [["a1", {
+    contentType, width: null, height: null, cssClass: null, htmlAttributes: null, slug: null,
+  }] as const]);
+  expect(render({ node: { type: "media", attrs: { assetId: "a1", alt: "Unresolved", cssClass: 7, htmlAttributes: false } } },
+    { mediaAssetMetadata })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Unresolved</span></figure>');
+});
+
+it("renders a media image without an explicit alt using the reference pipeline", () => {
+  expect(render({ node: { type: "media", attrs: { assetId: "a1", transformName: "public" } } },
+    { mediaTransformVersions: VERSIONS, mediaAssetMetadata: META })).toBe('<stub-img src="/stub-path/key(a1,-)/transform" alt="" class=""/>');
+});
+
+it.each([
+  { start: 0, query: "" }, { start: -1, query: "" }, { start: 1.5, query: "" },
+  { start: "5", query: "" }, { start: 1, query: "?start=1" },
+  { start: 999999, query: "?start=999999" }, { start: 1000000, query: "" },
+])("bounds the YouTube start offset $start", ({ start, query }) => {
+  expect(render({ node: { type: "youtube", attrs: { src: "yt", start } } })).toBe(
+    `<div class="host-yt"><iframe src="https://www.youtube-nocookie.com/embed/ABC123${query}" title="YouTube video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`,
+  );
+});
+
+it("uses the video placeholder when a YouTube node has no attributes", () => {
+  expect(render({ node: { type: "youtube" } })).toBe('<figure class="host-ph" style="aspect-ratio:16 / 9"><span class="host-ph-label">Video unavailable</span></figure>');
 });

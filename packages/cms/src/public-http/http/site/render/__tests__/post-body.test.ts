@@ -47,3 +47,42 @@ it("renders a document entry with the site's calendar day, public byline, and re
   const { post: _post, ...withoutPost } = ctx;
   expect(entryContent({ ctx: withoutPost, renderers, bylinePrefix: "Written by & " })).toBe("");
 });
+
+function bodyFixture(_required: Record<string, never>) {
+  const missing = { type: "image", attrs: { assetId: "missing", transformName: "public" } };
+  const cover = { type: "image", attrs: { assetId: "cover", transformName: "public" } };
+  const paragraph = { type: "paragraph", content: [{ type: "text", text: "Story" }] };
+  const post: PostRecord = { id: "post-7", workspaceId: "ws", title: "Title", slug: "story", kind: "post", bodyFormat: "doc",
+    bodyHtml: null, bodyJson: { type: "doc", content: [missing, cover, paragraph] }, status: "published", updatedAt: "", version: 1 };
+  const ctx: SiteRenderContext = { siteTitle: "Atlas", route: "post", posts: [], post, products: [], themeName: null,
+    widgetRegions: {}, widgetInlineResolved: new Map(), mediaTransformVersions: new Map([["public", 3]]),
+    mediaAssetMetadata: new Map([["cover", { width: 640, height: 480, contentType: "image/png", cssClass: null, htmlAttributes: null }]]), assignedTerms: [] };
+  return { ctx, post, missing, cover, paragraph };
+}
+
+it("projects a resolved cover out of the document while preserving an unresolved image and the stored body", () => {
+  const f = bodyFixture({});
+  const renderDocNode = vi.fn<BodyRenderPorts["renderDocNode"]>(() => "<p>Story</p>");
+  expect(renderPostBody({ ctx: f.ctx, post: f.post, renderers: { renderDocNode, renderHtmlPageBody: () => "" } })).toBe("<p>Story</p>");
+  expect(renderDocNode.mock.calls).toEqual([[{ node: { type: "doc", content: [f.missing, f.paragraph] } },
+    { inlineResolved: f.ctx.widgetInlineResolved, mediaTransformVersions: f.ctx.mediaTransformVersions, mediaAssetMetadata: f.ctx.mediaAssetMetadata }]]);
+  expect(f.post.bodyJson).toEqual({ type: "doc", content: [f.missing, f.cover, f.paragraph] });
+});
+
+it("renders an absent HTML body as empty markup while forwarding resolved embeds", () => {
+  const f = bodyFixture({});
+  const pageHtmlEmbeds = new Map([["widget", new Map([["intro", { componentId: "text", props: { body: "Intro" } }]])]]);
+  const renderHtmlPageBody = vi.fn<BodyRenderPorts["renderHtmlPageBody"]>(() => "");
+  expect(renderPostBody({ ctx: { ...f.ctx, pageHtmlEmbeds }, post: { ...f.post, bodyFormat: "html", bodyHtml: null },
+    renderers: { renderHtmlPageBody, renderDocNode: () => { throw new Error("unexpected document"); } } })).toBe("");
+  expect(renderHtmlPageBody.mock.calls).toEqual([[{ html: "", resolved: pageHtmlEmbeds }]]);
+});
+
+it.each([true, false])("renders an undated entry with author visibility %s and no dangling separator", showAuthor => {
+  const f = bodyFixture({});
+  expect(entryContent({ ctx: { ...f.ctx, post: { ...f.post, author: "Ada", showAuthor } }, bylinePrefix: "By ",
+    renderers: { renderDocNode: () => "<p>Story</p>", renderHtmlPageBody: () => "" } })).toBe(
+    '<div class="wrap"><a class="back" href="/">← Atlas</a><article class="entry"><h1 class="entry-title">Title</h1><p class="entry-meta">' +
+    (showAuthor ? '<span class="post-author">By Ada</span>' : "") + '</p><div class="prose"><p>Story</p></div></article></div>',
+  );
+});
