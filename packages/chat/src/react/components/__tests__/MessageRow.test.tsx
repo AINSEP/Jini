@@ -710,7 +710,10 @@ describe('MessageRow', () => {
       await userEvent.click(button);
       expect(writeText).toHaveBeenCalledWith('hello there');
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
-      expect(screen.getByText('Copied to clipboard')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copied' })).toHaveClass('jini-message-action-btn');
+      const status = screen.getByText('Copied to clipboard');
+      expect(status).toHaveClass('jini-message-copy-status');
+      expect(status).toHaveAttribute('aria-live', 'polite');
     });
 
     it('copies the raw markdown source of an assistant message, not its rendered/flattened text', async () => {

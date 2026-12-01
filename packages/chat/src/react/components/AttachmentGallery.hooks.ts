@@ -15,7 +15,7 @@ export interface AttachmentPreviewNavigation {
   onNext: () => void;
 }
 
-export interface AttachmentGalleryController {
+interface AttachmentGalleryController {
   /** The attachment the modal shows, or `null` while it is closed. */
   opened: ChatAttachment | null;
   navigation: AttachmentPreviewNavigation | undefined;

@@ -26,7 +26,7 @@
 }
 
 /* The footer's children (.jini-composer-attachment-picker, .jini-composer-footer-accessories,
-   .jini-composer-plus-menu are <div>s; .jini-composer-send is a <button>) are a mix of block and
+   .jini-composer-footer-trailing are <div>s; .jini-composer-send is a <button>) are a mix of block and
    inline-block boxes — without flex, the block ones each force their own line, stacking the
    footer into several rows instead of one. */
 .jini-composer-footer {

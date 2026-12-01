@@ -1,11 +1,7 @@
 /**
  * @module AttachmentTray
  *
- * Renders staged composer attachments as removable chips. A dumb,
- * props-in/JSX-out implementation of the `AttachmentTraySlot` shape from
- * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §2 — a host can pass its own
- * `renderItem` for exotic attachment kinds (screenshots, Figma frames, ...)
- * and this component falls back to the built-in chip otherwise.
+ * Renders staged composer attachments as removable chips.
  *
  * The built-in chip shows a thumbnail for an image this browser staged (the same preview cache a
  * sent message's thumbnail reads) and opens the shared `AttachmentPreviewModal`, with previous/next
@@ -19,11 +15,9 @@ import type { AttachmentTraySlot } from '../slots.js';
 import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
 import { useAttachmentGallery } from './AttachmentGallery.hooks.js';
 import { isOpaqueAttachmentName } from './AttachmentGallery.rules.js';
-import { useSentAttachmentThumbnail, type ObjectUrlPort } from './SentAttachment.hooks.js';
+import { useSentAttachmentThumbnail } from './SentAttachment.hooks.js';
+import type { ObjectUrlPort } from './attachment-object-url.hooks.js';
 import { formatAttachmentSize } from './attachment-size.js';
-
-// Re-exported: callers and tests have always imported it from here.
-export { formatAttachmentSize };
 
 export type AttachmentTrayProps = AttachmentTraySlot & {
   agentHandle?: string | false | undefined;
@@ -34,10 +28,10 @@ export type AttachmentTrayProps = AttachmentTraySlot & {
 };
 
 /** Hooks AttachmentTray calls; defaults to the real ones, a test hands in fakes. */
-export const defaultAttachmentTrayHooks = { useT, useAttachmentGallery };
-export type AttachmentTrayHooks = typeof defaultAttachmentTrayHooks;
+const defaultAttachmentTrayHooks = { useT, useAttachmentGallery };
+type AttachmentTrayHooks = typeof defaultAttachmentTrayHooks;
 
-export function AttachmentTray({ agentHandle, attachments, onRemove, renderItem, objectUrls, uploading = false, hooks = defaultAttachmentTrayHooks }: AttachmentTrayProps & { hooks?: AttachmentTrayHooks | undefined }) {
+export function AttachmentTray({ agentHandle, attachments, onRemove, objectUrls, uploading = false, hooks = defaultAttachmentTrayHooks }: AttachmentTrayProps & { hooks?: AttachmentTrayHooks | undefined }) {
   const base = agentHandle || undefined;
   const t = hooks.useT();
   const gallery = hooks.useAttachmentGallery({ attachments });
@@ -52,7 +46,7 @@ export function AttachmentTray({ agentHandle, attachments, onRemove, renderItem,
           data-attachment-kind={a.kind}
           data-attachment-name={a.name}
         >
-          {renderItem ? renderItem(a) : <DefaultAttachmentChip base={base} attachment={a} onOpen={gallery.open} objectUrls={objectUrls} />}
+          <DefaultAttachmentChip base={base} attachment={a} onOpen={gallery.open} objectUrls={objectUrls} />
           <button {...agentHandleProps({}, { base, action: `remove-${agentHandleSegment({ value: a.path })}`, role: 'button', label: t('Remove {name}', { name: a.name }) })} type="button" className="jini-attachment-remove" onClick={() => onRemove(a.path)} title={t('Remove {name}', { name: a.name })} aria-label={t('Remove {name}', { name: a.name })}>
             <Icon name="close" size={12} />
           </button>

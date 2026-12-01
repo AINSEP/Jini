@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Composer, type ComposerProps } from '../Composer.js';
 import { useComposer } from '../../hooks/useComposer.js';
@@ -37,19 +38,36 @@ describe('Composer guards', () => {
     expect(screen.getByRole('textbox')).toHaveValue('Word Count plugin Word Count plugin');
   });
 
-  it('reports a host effect that throws synchronously and keeps rendering', () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const failure = new Error('boom api_key=SECRETSECRETSECRETSECRET');
-    render(<Harness slots={{ plusMenuItems: [{ id: 'p', label: 'Boom', onSelect: () => { throw failure; } }] }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Boom' }));
-    expect(error).toHaveBeenCalledWith('[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:', 'Error');
-    for (const leak of ['boom', 'SECRETSECRET', 'Composer.guards.test']) expect(JSON.stringify(error.mock.calls)).not.toContain(leak);
-    expect(screen.getByRole('button', { name: 'Boom' })).toBeInTheDocument();
-  });
-
   it('renders the footer-leading accessory slot', () => {
     const { container } = render(<Harness slots={{ footerLeadingAccessory: <b>lead</b> }} />);
     expect(container.querySelector('.jini-composer-footer-leading')?.textContent).toBe('lead');
+  });
+
+  it('remeasures the shared picker anchor on resize, scroll, and keyboard reopen', async () => {
+    const { container } = render(<Harness slots={{ discoveryGroups: GROUPS }} onChangeWorkingDirectory={vi.fn()} />);
+    const root = container.querySelector('.jini-composer')!;
+    const rect = vi.spyOn(root, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 360, 44));
+    const menu = openAddMenu();
+    expect(menu).toHaveStyle({ left: '18px' });
+    rect.mockReturnValue(new DOMRect(30, 120, 360, 44));
+    fireEvent(window, new Event('resize'));
+    expect(menu).toHaveStyle({ left: '38px' });
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Add context' })).toBeNull();
+
+    fireEvent.click(screen.getByTestId('composer-workdir-trigger'));
+    const workdir = screen.getByTestId('composer-workdir-panel');
+    expect(workdir).toHaveStyle({ left: '38px' });
+    rect.mockReturnValue(new DOMRect(50, 140, 360, 44));
+    fireEvent.scroll(window);
+    expect(workdir).toHaveStyle({ left: '58px' });
+    fireEvent.keyDown(screen.getByTestId('composer-workdir-input'), { key: 'Escape' });
+
+    rect.mockReturnValue(new DOMRect(70, 160, 360, 44));
+    const trigger = screen.getByRole('button', { name: 'Add context' });
+    trigger.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('menu', { name: 'Add context' })).toHaveStyle({ left: '78px' });
   });
 
   it('leaves popovers alone when the textarea is not inside a .jini-composer root', () => {

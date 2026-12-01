@@ -118,7 +118,7 @@ export type RunAgentPayload =
    * Deliberately NOT routed through the `mcp-ui` withheld-surface mechanism above: that path exists
    * for a security property (a UI-only resource must never reach the model — see `mcp-ui`'s doc),
    * and forcing an image through it would mean building the general MCP-UI host (iframe rendering,
-   * `registerMcpUiSurfaceRenderer`) this field is deliberately scoped to avoid needing yet. `media`
+   * extension renderer registration) this field is deliberately scoped to avoid needing yet. `media`
    * blocks stay on the ordinary `tool_result` event, visible to whatever reads the run stream — the
    * model still only ever sees `content`, since no driver forwards `media` into a prompt.
    */
@@ -205,8 +205,7 @@ export type RunAgentPayload =
    * known — `@jini-ai/ui`'s `parseUIResource` on the consuming side. `toolUseId` correlates the
    * surface with the `tool_use`/`tool_result` pair it was split out of.
    *
-   * A chat host renders these by calling `@jini-ai/chat`'s `registerMcpUiSurfaceRenderer()` once;
-   * this `type` deliberately matches that renderer's `MCP_UI_EXT_EVENT_NAME`.
+   * A chat host registers a renderer for `MCP_UI_EXT_EVENT_NAME` to display these events.
    */
   | { type: 'mcp-ui'; toolUseId: string; resource: unknown }
   /**

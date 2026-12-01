@@ -254,7 +254,6 @@ state · [README](packages/chat/README.md)
 | `@jini-ai/chat/core` | Message/transport contracts, transcripts, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `splitOnQuestionForms` | universal | Tovu: admin, desktop, site-chat, website |
 | `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` | universal | none yet |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` | browser | Tovu: admin, desktop, site-chat |
-| `@jini-ai/chat/react/chat-pane` | Focused ChatPane assembly, model/agent picker and attachment/answer adapters. | `ChatPane`, `AgentRuntimePicker`, `useChatPane` | browser | Tovu: desktop |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference chat stylesheet; no JavaScript exports. | stylesheet | browser | none yet |
 | `@jini-ai/chat/store` | Async owner-scoped conversation/message store contracts and paging errors. | `ChatStore`, `ChatOwnerScope`, `ChatStoreError` | universal | Tovu: website |
 | `@jini-ai/chat/store/sqlite` | Borrowed-kernel scoped chat store/maintenance; explicit legacy history DDL helper. | `createSqliteChatStore`, `createSqliteChatMaintenance`, `createChatHistoryStore` | node | Tovu: website; Jini: sqlite |

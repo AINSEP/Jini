@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import type { ChatAttachment } from '../../core/index.js';
 import { useT } from '../hooks/context.js';
-import { useSentAttachmentThumbnail, type ObjectUrlPort } from './SentAttachment.hooks.js';
+import { useSentAttachmentThumbnail } from './SentAttachment.hooks.js';
+import type { ObjectUrlPort } from './attachment-object-url.hooks.js';
 
 export interface SentAttachmentButtonProps {
   attachment: ChatAttachment;

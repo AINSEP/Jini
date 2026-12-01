@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { AttachmentTray, formatAttachmentSize } from '../AttachmentTray.js';
+import { AttachmentTray } from '../AttachmentTray.js';
+import { formatAttachmentSize } from '../attachment-size.js';
 
 describe('AttachmentTray', () => {
   it('keeps attachment action identity across reordering and suppresses both leaves on opt-out', () => {
@@ -54,11 +55,6 @@ describe('AttachmentTray', () => {
     expect(onRemove).toHaveBeenCalledWith('/a.png');
   });
 
-  it('uses a host-supplied renderItem when provided', () => {
-    render(<AttachmentTray attachments={[{ path: '/a.png', name: 'a.png', kind: 'image' }]} onRemove={() => {}} renderItem={(a) => <span data-testid="custom">{a.name.toUpperCase()}</span>} />);
-    expect(screen.getByTestId('custom')).toHaveTextContent('A.PNG');
-  });
-
   it('formats byte counts without inventing invalid metadata', () => {
     expect(formatAttachmentSize({ size: undefined })).toBeNull();
     expect(formatAttachmentSize({ size: Number.NaN })).toBeNull();
@@ -87,12 +83,11 @@ describe('AttachmentTray', () => {
     expect(chips[1]).toHaveAttribute('data-attachment-name', 'b.txt');
   });
 
-  it('emits the real attachment.kind enum value even when a host overrides the chip body via renderItem', () => {
+  it('exposes the attachment kind and sanitized name', () => {
     render(
       <AttachmentTray
         attachments={[{ path: '/emoji.png', name: '_.png', kind: 'image' }]}
         onRemove={() => {}}
-        renderItem={(a) => <span data-testid="custom">{a.name}</span>}
       />,
     );
     const chip = screen.getByTestId('attachment-chip');

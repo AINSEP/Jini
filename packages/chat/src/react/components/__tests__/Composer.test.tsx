@@ -85,8 +85,7 @@ describe('Composer', () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it('renders plusMenuItems, leadingAccessories, and footerAccessories slots when supplied', async () => {
-    const onSelect = vi.fn();
+  it('renders leadingAccessories and footerAccessories slots when supplied', () => {
     const { result } = renderHook(() => useComposer());
     render(
       <Composer
@@ -95,47 +94,11 @@ describe('Composer', () => {
         slots={{
           leadingAccessories: <span data-testid="leading">mode</span>,
           footerAccessories: <span data-testid="footer">agent</span>,
-          plusMenuItems: [{ id: 'p1', label: 'Import file', onSelect }],
         }}
       />,
     );
     expect(screen.getByTestId('leading')).toBeInTheDocument();
     expect(screen.getByTestId('footer')).toBeInTheDocument();
-    await userEvent.click(screen.getByText('Import file'));
-    expect(onSelect).toHaveBeenCalled();
-  });
-
-  it('reports a rejected legacy plus-menu host effect without leaving an unhandled rejection', async () => {
-    const failure = new Error('plus-menu host failed');
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { result } = renderHook(() => useComposer());
-
-    try {
-      render(
-        <Composer
-          composer={result.current}
-          onSend={() => {}}
-          slots={{
-            plusMenuItems: [{
-              id: 'p1',
-              label: 'Import file',
-              onSelect: () => Promise.reject(failure),
-            }],
-          }}
-        />,
-      );
-      await userEvent.click(screen.getByText('Import file'));
-      await act(async () => {
-        await Promise.resolve();
-      });
-
-      expect(consoleError).toHaveBeenCalledWith(
-        '[@jini-ai/chat] Composer plusMenuItems.onSelect host effect failed:',
-        'Error',
-      );
-    } finally {
-      consoleError.mockRestore();
-    }
   });
 
   it('keeps the zero-catalog baseline while injected discovery changes rendered output', () => {

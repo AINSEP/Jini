@@ -9,7 +9,7 @@
  * `@jini-ai/ui/mcp-ui/surfaces` (`../../features/mcp-ui/`), which owns no React. The dependency runs
  * one way only.
  *
- * `McpUiSurfaceCard`/`registerMcpUiSurfaceRenderer` moved to `@jini-ai/chat/react` 2026-08-03: it's
+ * `McpUiSurfaceCard` moved to `@jini-ai/chat/react` 2026-08-03: it's
  * a chat-transcript ext-event renderer (chat domain), not a generic mcp-ui hosting primitive, and
  * keeping it here would have made this package depend on `@jini-ai/chat` — a cycle, since
  * `@jini-ai/chat` already depends on `@jini-ai/ui` for shared React primitives. `McpUiHost` and

@@ -17,7 +17,6 @@
       "./testing": "universal",
       "./core": "universal",
       "./react": "browser",
-      "./react/chat-pane": "browser",
       "./react/conversation-chat-pane": "browser",
       "./react/conversations": "browser",
       "./react/bridged-chat": "browser",
@@ -117,11 +116,6 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
-    },
-    "./react/chat-pane": {
-      "types": "./dist/react/chat-pane.d.ts",
-      "import": "./dist/react/chat-pane.js",
-      "default": "./dist/react/chat-pane.js"
     },
     "./react/conversation-chat-pane": {
       "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
@@ -417,9 +411,6 @@
       ],
       "store/postgres": [
         "./dist/store/postgres/index.d.ts"
-      ],
-      "react/chat-pane": [
-        "./dist/react/chat-pane.d.ts"
       ],
       "react/conversation-chat-pane": [
         "./dist/react/features/conversation-chat-pane/index.d.ts"

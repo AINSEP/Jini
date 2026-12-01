@@ -426,7 +426,7 @@ describe('Markdown', () => {
 
     it('renders a "Copy code" button on a fenced block', () => {
       render(<Markdown>{'```ts\nconst x = 1;\n```'}</Markdown>);
-      expect(screen.getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copy code' })).toHaveClass('jini-md-code-copy');
     });
 
     it('copies the fenced block’s exact raw source, not a DOM/innerText read', async () => {
@@ -449,7 +449,9 @@ describe('Markdown', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Copy code' }));
       expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
-      expect(screen.getByText('Copied to clipboard')).toBeInTheDocument();
+      const status = screen.getByText('Copied to clipboard');
+      expect(status).toHaveClass('jini-md-code-copy-status');
+      expect(status).toHaveAttribute('aria-live', 'polite');
     });
 
     it('does not render a copy button for inline code spans, only fenced blocks', () => {

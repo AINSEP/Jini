@@ -72,26 +72,7 @@ describe('ExtEventErrorBoundary', () => {
     for (const leak of ['boom', 'SECRETSECRET', 'ExtEventErrorBoundary.test']) expect(JSON.stringify(ours)).not.toContain(leak);
   });
 
-  it('calls onError with the error and React\'s component stack, in addition to rendering the fallback', () => {
-    silenceReactErrorLogging();
-    const onError = vi.fn();
-    render(
-      <ExtEventErrorBoundary name="a2ui" onError={onError}>
-        <Boom message="reporting hook" />
-      </ExtEventErrorBoundary>,
-    );
-    expect(onError).toHaveBeenCalledTimes(1);
-    const [error, info] = onError.mock.calls[0]!;
-    expect(error).toEqual(expect.objectContaining({ message: 'reporting hook' }));
-    expect(info.componentStack).toContain('Boom');
-    // The built-in fallback is not opt-out: a host that only wants to log must still not get a
-    // silently blank slot where the surface was.
-    expect(screen.getByRole('alert')).toHaveTextContent('"a2ui" could not be rendered (Error).');
-  });
-
-  it('still renders the fallback when no onError handler is supplied', () => {
-    // The one path MessageRow itself takes — it never passes `onError`, so the optional call must
-    // not be load-bearing for the fallback.
+  it('renders the fallback with the same props as the message row', () => {
     silenceReactErrorLogging();
     render(
       <ExtEventErrorBoundary name="a2ui">

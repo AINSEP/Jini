@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
+  a2uiSurfaceIdOf,
   createA2uiInterpreter,
   createLabCatalog,
   type A2uiInterpreter,
 } from '@jini-ai/protocol/a2ui';
 import type { Clock } from '@jini-ai/core/primitives';
-import { useChatSurfaces, type ChatSurfaceRegistry } from '../surfaces.js';
+import type { ChatSurfaces, ChatSurfaceRegistry } from '../surfaces.js';
 import type { useT } from '../hooks/context.js';
 import type { A2uiAgentActionOutcome, A2uiSurfaceCardProps } from './A2uiSurfaceCard.js';
 
@@ -16,21 +17,6 @@ export interface RenderComponentProps {
   ancestors: ReadonlySet<string>;
   onAction: (componentId: string) => void;
   registry: Pick<ChatSurfaceRegistry, 'list' | 'resolveById'>;
-}
-
-/** Every agent→renderer message shape carries `surfaceId` under exactly one of these keys. */
-const SURFACE_ID_KEYS = ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'] as const;
-
-
-function extractSurfaceId(message: unknown): string | undefined {
-  if (typeof message !== 'object' || message === null) return undefined;
-  for (const key of SURFACE_ID_KEYS) {
-    const body = (message as Record<string, unknown>)[key];
-    if (body && typeof body === 'object' && typeof (body as Record<string, unknown>).surfaceId === 'string') {
-      return (body as Record<string, unknown>).surfaceId as string;
-    }
-  }
-  return undefined;
 }
 
 /**
@@ -51,26 +37,20 @@ function isThenable(value: unknown): value is PromiseLike<A2uiAgentActionOutcome
 }
 
 /** Apply streamed surface events and report local or agent action outcomes. */
-export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, clock }: {
+export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, clock, a2ui }: {
   clock: Clock;
   events: A2uiSurfaceCardProps['events']; runId: A2uiSurfaceCardProps['runId'];
   onAgentAction: A2uiSurfaceCardProps['onAgentAction']; registry: NonNullable<A2uiSurfaceCardProps['registry']>;
   t: ReturnType<typeof useT>;
+  a2ui: ChatSurfaces['a2ui'];
 }, _options = {}) {
-  const surfaces = useChatSurfaces();
-  // Merges the host registry (shadcn/recharts by default) into the lab catalog, keyed under
-  // the SAME `catalogId` the lab catalog already uses — so a tool built against
-  // `createLabCatalog({}).catalogId` (e.g. `demo-a2ui-tool.ts`) still validates unchanged, and now
-  // ALSO gains every registry component as a real, addable/removable catalog entry.
-  const catalog = useMemo(() => {
-    const base = createLabCatalog({});
-    return surfaces.a2ui.catalogFromRegistry({ registry, catalogId: base.catalogId }, { base });
-  }, [registry, surfaces]);
   const interpreterRef = useRef<A2uiInterpreter | null>(null);
   const actionIdCounterRef = useRef(0); // per-card sequence; the clock suffix keeps the wire format
   if (!interpreterRef.current) {
+    // Retain the lab catalog ID so existing surfaces can also use the host registry.
+    const base = createLabCatalog({});
     interpreterRef.current = createA2uiInterpreter({
-      catalog,
+      catalog: a2ui.catalogFromRegistry({ registry, catalogId: base.catalogId }, { base }),
       clock,
       ids: {
         next: (_required) => `a2ui-action-${(actionIdCounterRef.current += 1)}-${clock.nowMs().toString(36)}`,
@@ -100,7 +80,7 @@ export function useA2uiSurfaceCard({ events, runId, onAgentAction, registry, t, 
     while (appliedCountRef.current < events.length) {
       const message = events[appliedCountRef.current];
       appliedCountRef.current += 1;
-      const surfaceId = extractSurfaceId(message);
+      const surfaceId = a2uiSurfaceIdOf({ message });
       if (surfaceId) surfaceIdRef.current = surfaceId;
       const result = interpreter.applyAgentMessage({ raw: message });
       if (result.unattributedViolation) {

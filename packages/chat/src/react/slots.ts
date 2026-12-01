@@ -63,14 +63,6 @@ export interface ModelAgentPickerSlot {
   render?: (props: { value: AgentSelection; onChange: (next: AgentSelection) => void; agents: AgentOption[] }) => ReactNode;
 }
 
-/** Generalizes `ComposerPlusMenu`/`LibraryPicker`/Figma-import/plugin entries. */
-export interface ComposerPlusItem {
-  id: string;
-  label: string;
-  icon?: ReactNode;
-  onSelect: () => void | Promise<ChatAttachment | null>;
-}
-
 /**
  * Declares that a `ComposerDiscoveryItem` accepts a trailing argument, e.g. `/mcp <server-id>`.
  * Read only for its PRESENCE and `required` flag — never a typed value, never a host taxonomy,
@@ -157,7 +149,6 @@ export interface MentionSource {
 }
 
 export interface ComposerSlots {
-  plusMenuItems?: ComposerPlusItem[];
   /** Data-only host inventory rendered by the generic grouped add and slash primitives. */
   discoveryGroups?: readonly ComposerDiscoveryGroup[];
   /**
@@ -200,8 +191,6 @@ export interface ComposerSlots {
 export interface AttachmentTraySlot {
   attachments: ChatAttachment[];
   onRemove: (id: string) => void;
-  /** Host renders exotic attachment kinds it knows about; falls back to the built-in chip. */
-  renderItem?: (a: ChatAttachment) => ReactNode;
 }
 
 /** Optional comment/annotation bridge (OD's `comments.ts` + `PreviewDrawOverlay`). */

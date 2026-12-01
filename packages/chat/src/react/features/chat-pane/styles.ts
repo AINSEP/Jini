@@ -759,7 +759,7 @@ export const CHAT_PANE_STYLES = `
 .jini-chat-pane .jini-composer-attachment-picker { display: inline-flex; }
 /* Host controls slotted at the start of the footer row, right after the attach/discovery "+"
    trigger above -- see ComposerSlots.footerLeadingAccessory's own doc (slots.ts) for why this
-   exists as a third footer slot alongside footerAccessories/plusMenuItems. */
+   sits separately from the trailing footer accessories. */
 /* Basis 0, so a line break is decided on the slot's min-content, not its full width: a chip in it
    truncates before the trailing group wraps. It grows back to its content, never past it. */
 .jini-chat-pane .jini-composer-footer-leading {
