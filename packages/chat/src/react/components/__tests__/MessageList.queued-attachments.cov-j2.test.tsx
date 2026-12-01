@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
@@ -10,6 +10,9 @@ const report = { path: 'attachment:report', name: 'report.pdf', kind: 'file' as 
 it('opens a queued turn\'s attachment in the preview modal and closes it again', async () => {
   render(<MessageList messages={messages} pendingPrompts={[{ id: 'q1', text: 'see attached', attachments: [report], onCancel: () => {} }]} />);
   const queued = screen.getByTestId('chat-pane-queued');
+  expect(queued).toHaveClass('jini-message-user');
+  expect(queued.querySelectorAll('.jini-message-content')).toHaveLength(1);
+  expect(within(queued).getByText('Queued').closest('.jini-message-content')).toHaveTextContent('see attached');
   expect(queued.querySelector('[aria-label="Open report.pdf"]')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).toBeNull();
 

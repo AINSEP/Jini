@@ -1,0 +1,70 @@
+import type { ChatAttachment } from '../../core/index.js';
+import { useT } from '../hooks/context.js';
+import { AttachmentPreviewModal } from './AttachmentPreviewModal.js';
+import { useAttachmentGallery, type AttachmentGalleryController } from './AttachmentGallery.hooks.js';
+import { FolderChips } from './FolderChips.js';
+import type { MessageRowProps } from './MessageRow.js';
+import { SentAttachmentButton } from './SentAttachment.js';
+
+export interface PendingPrompt {
+  id?: string;
+  text: string;
+  folders?: string[];
+  attachments?: ChatAttachment[];
+  onCancel: () => void;
+  /** Optional so hosts using the original cancellation-only queue keep working. */
+  onSendNow?: (() => void) | undefined;
+  busy?: boolean | undefined;
+  /** Send readiness only: removal must still be able to abort an input's uploads. */
+  disabled?: boolean | undefined;
+}
+
+export interface QueuedUserMessageProps {
+  prompt: PendingPrompt;
+  renderAttachment?: MessageRowProps['renderAttachment'];
+  useTHook?: typeof useT | undefined;
+  useAttachmentGalleryHook?: typeof useAttachmentGallery | undefined;
+}
+
+/** A local queue entry uses the sent user bubble without inventing a persisted message identity. */
+export function QueuedUserMessage({ prompt, renderAttachment, useTHook = useT,
+  useAttachmentGalleryHook = useAttachmentGallery,
+}: QueuedUserMessageProps, _options = {}) {
+  const t = useTHook();
+  const gallery = useAttachmentGalleryHook({ attachments: prompt.attachments ?? [] });
+  return (
+    <div className="jini-message jini-message-user jini-message-user--queued"
+      role="group" aria-label={t('Queued user message')} aria-busy={prompt.busy === true}
+      data-testid="chat-pane-queued" data-agent-element="chat-message-pending" data-agent-role="region"
+      data-agent-label="A message queued to send once the current run finishes">
+      <QueuedAttachments prompt={prompt} gallery={gallery} renderAttachment={renderAttachment} />
+      <div className="jini-message-content">
+        <span className="jini-message-queue-tag" role="status">{t('Queued')}</span>
+        <span>{prompt.text}</span>
+      </div>
+      <div className="jini-message-queue-actions">
+        <button type="button" className="jini-message-queue-action" aria-label={t('Send now')} title={t('Send now')}
+          disabled={prompt.disabled || prompt.busy || !prompt.onSendNow} onClick={prompt.onSendNow}>
+          <span aria-hidden="true">↑</span>
+        </button>
+        {/* Removal stays available during cancellation; the queue coordinator owns that race. */}
+        <button type="button" className="jini-message-queue-action" aria-label={t('Remove queued message')}
+          title={t('Remove queued message')} onClick={prompt.onCancel}>
+          <span aria-hidden="true">×</span>
+        </button>
+      </div>
+      {gallery.opened !== null && <AttachmentPreviewModal attachment={gallery.opened} onClose={gallery.close} navigation={gallery.navigation} />}
+    </div>
+  );
+}
+
+function QueuedAttachments({ prompt, gallery, renderAttachment }: {
+  prompt: PendingPrompt; gallery: AttachmentGalleryController; renderAttachment: MessageRowProps['renderAttachment'];
+}, _options = {}) {
+  if (!prompt.attachments?.length && !prompt.folders?.length) return null;
+  return <div className="jini-message-attachments">
+    <FolderChips folders={prompt.folders} />
+    {(prompt.attachments ?? []).map(attachment => <SentAttachmentButton key={attachment.path}
+      attachment={attachment} onOpen={gallery.open} renderAttachment={renderAttachment} />)}
+  </div>;
+}

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '../../../core/index.js';
@@ -306,15 +306,36 @@ describe('MessageList', () => {
       const el = container.querySelector('.jini-message-list') as HTMLDivElement;
       expect(el.lastElementChild).toHaveAttribute('data-testid', 'chat-pane-queued');
       expect(screen.getByText('third turn')).toBeInTheDocument();
-      expect(screen.getByText('Queued — sends when this reply finishes')).toBeVisible();
-      expect(screen.getByText('Queued — sends when this reply finishes')).toHaveClass('jini-chat-pane__status');
+      const queued = screen.getByTestId('chat-pane-queued');
+      expect(queued).toHaveClass('jini-message', 'jini-message-user');
+      expect(within(queued).getByText('Queued')).toBeVisible();
+      expect(within(queued).getByText('Queued').closest('.jini-message-content')).toHaveTextContent('third turn');
     });
 
     it('invokes onCancel from the transcript entry\'s own cancel affordance', async () => {
       const onCancel = vi.fn();
       render(<MessageList messages={messages} pendingPrompt={{ text: 'third turn', onCancel }} />);
-      await userEvent.click(screen.getByTitle('Cancel queued message'));
+      await userEvent.click(screen.getByRole('button', { name: 'Remove queued message' }));
       expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+
+    it('routes each action to its own input and forwards injected queued-message hooks', async () => {
+      const onSendNow = [vi.fn(), vi.fn()];
+      const onCancel = [vi.fn(), vi.fn()];
+      const useAttachmentGalleryHook = vi.fn(() => ({ opened: null, open: vi.fn(), close: vi.fn(), navigation: undefined }));
+      render(<MessageList messages={messages} useTHook={() => key => `translated:${key}`}
+        useAttachmentGalleryHook={useAttachmentGalleryHook} pendingPrompts={['first', 'second'].map((text, index) => ({
+          id: text, text, onCancel: onCancel[index]!, onSendNow: onSendNow[index]!,
+        }))} />);
+      const queued = screen.getAllByTestId('chat-pane-queued');
+      expect(queued.map(row => within(row).getByRole('status').textContent)).toEqual(['translated:Queued', 'translated:Queued']);
+      await userEvent.click(within(queued[1]!).getByRole('button', { name: 'translated:Send now' }));
+      await userEvent.click(within(queued[0]!).getByRole('button', { name: 'translated:Remove queued message' }));
+      expect(onSendNow[1]).toHaveBeenCalledTimes(1);
+      expect(onCancel[0]).toHaveBeenCalledTimes(1);
+      expect(onSendNow[0]).not.toHaveBeenCalled();
+      expect(onCancel[1]).not.toHaveBeenCalled();
+      expect(useAttachmentGalleryHook).toHaveBeenCalledWith({ attachments: [] });
     });
 
     it('never mints a message id or writes the pending turn into the messages array it was given', () => {

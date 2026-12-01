@@ -261,65 +261,57 @@ export const CHAT_PANE_STYLES = `
 }
 .jini-chat-pane .jini-message-error { color: var(--danger); font-size: 13px; }
 .jini-chat-pane .jini-message-pending { color: var(--jini-chat-muted); font-size: 13px; font-style: italic; }
-/*
- * Queue receipts stay in the transcript beside the messages they will follow. The explicit queued
- * label and the row's status/aria-label distinguish them from sent messages; the text retains the
- * transcript's bubble geometry and this theme's own tokens. Cancel sits on a separate line so it
- * remains secondary to the receipt rather than competing with the text.
- */
-.jini-chat-pane__queued {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
+/* Local queue entries share the user bubble; their internal tag carries delivery state. */
+.jini-chat-pane .jini-message-user--queued {
   margin: 4px 0 0;
 }
-.jini-chat-pane__queued-text {
+.jini-chat-pane .jini-message-queue-tag {
+  display: block;
   width: fit-content;
-  max-width: 88%;
-  padding: 10px 13px;
-  color: var(--jini-chat-text);
-  background: var(--jini-chat-subtle);
-  border: 1px dashed var(--jini-chat-border);
-  border-radius: 12px 12px 3px 12px;
-  opacity: .68;
-  overflow-wrap: break-word;
+  margin-bottom: 6px;
+  padding: 1px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: normal;
+  opacity: .75;
 }
-.jini-chat-pane__queued-actions {
+.jini-chat-pane .jini-message-queue-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 2px;
+  margin-top: 4px;
 }
-/*
- * A plain-text cancel affordance below the pending bubble, not a primary action — without this
- * reset a host's own global 'button' styling (background, border, padding, border-radius, bold
- * text) paints it as a full pill-shaped button that visually competes with (and can overlap) the
- * transcript around it — the exact failure an operator hit live in one host. '.jini-chat-pane
- * button { font: inherit }' near the top of this file already resets font-family/line-height/etc
- * to this pane's own ambient values; font-size/font-weight are redeclared here (not just left at
- * that inherited ambient size) to size this specific control down to a caption scale, well under
- * the bubble's own 14px text.
- * NOTE: this comment avoids backtick quoting on purpose (see this file's own precedent further
- * down) — the whole stylesheet lives inside a JS template literal, so a literal backtick here
- * would terminate the string, not just this comment.
- */
-.jini-chat-pane__queued-cancel {
+/* Reset host button chrome while retaining visible keyboard focus and touch targets. */
+.jini-chat-pane .jini-message-queue-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 32px;
-  padding: 6px 12px;
+  min-width: 32px;
+  padding: 0;
   color: var(--jini-chat-muted);
   background: none;
   border: 0;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 20px;
+  line-height: 1;
   font-weight: 400;
   cursor: pointer;
 }
 @media (pointer: coarse) {
-  .jini-chat-pane__queued-cancel { min-height: 44px; min-width: 44px; }
+  .jini-chat-pane .jini-message-queue-action { min-height: 44px; min-width: 44px; }
 }
-.jini-chat-pane__queued-cancel:hover {
+.jini-chat-pane .jini-message-queue-action:hover:not(:disabled) {
   color: var(--jini-chat-text-strong);
   background: var(--jini-chat-border);
 }
+.jini-chat-pane .jini-message-queue-action:focus-visible {
+  outline: 2px solid var(--jini-chat-accent);
+  outline-offset: 2px;
+}
+.jini-chat-pane .jini-message-queue-action:disabled { opacity: .45; cursor: default; }
 /*
  * Per-message action row (MessageRow.tsx's 'CopyMessageButton', Icon.tsx's 'copy' glyph): quiet,
  * icon-only, always present rather than a hover-only reveal, so keyboard and touch users get the
