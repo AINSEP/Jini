@@ -9,7 +9,7 @@ import { type EnsureSettingDefinitionsDeps, type EnsureSettingDefinitionsPort, S
  * own ✕ closes it); `false` keeps the button on screen over the open dock so it can toggle it closed.
  *
  * `wrapTabs` (owner, 2026-10-07): on phones, whether the admin's tab strips wrap onto more rows
- * instead of scrolling sideways. Default `false` keeps the one-row swipeable strip.
+ * instead of scrolling sideways. Default `true` follows owner decision 2026-11-30.
  *
  * Per operator, same mask as `@jini-ai/core/settings`' Appearance and Language definitions: how one
  * admin wants the chrome to behave is not a property of the workspace. The `workspace` bit stays in
@@ -39,12 +39,9 @@ export const CHAT_AGENT_PLUGINS_KEY = "chatAgentPlugins";
 export const PREFER_SUBAGENTS_KEY = "preferSubagents";
 /** Per-person reply verbosity; Normal preserves the existing prompt without extra guidance. */
 export const REPLY_LENGTH_KEY = "replyLength";
-/** Per-person (2026-10-21): let this person's Claude Code runs use Claude in Chrome (`--chrome`) —
- *  the operator's real, logged-in Chrome. Default `false` (owner decision OD-4, 2026-11-17, replacing
- *  the 2026-10-22 "it should just work": one browser serves every chat on a daemon, so it is opt-in;
- *  a person's stored choice is never rewritten). It
- *  still applies only to the owner on a runtime whose CLI passes the `--chrome` probe, and Bash stays
- *  disabled. The assistant may change it only through an always-ask card (`features/settings/tool-registrations.ts`). Same reader and mirror as above. */
+/** Per-person: let Claude runs use the operator's real, logged-in Chrome (`--chrome`).
+ * Default `true` (owner decision 2026-11-30); stored choices are preserved. Owner-only,
+ * CLI support and browser-busy checks still apply. Same reader and mirror as above. */
 export const USE_CLAUDE_IN_CHROME_KEY = "useClaudeInChrome";
 export const ADMIN_THEME_KEY = "adminTheme";
 /** Per-admin-theme colours; Classic retains core.appearance.accentColor's scalar contract. */
@@ -73,14 +70,14 @@ export async function ensureAdminInterfaceSettingDefinitions(
     namespace: ADMIN_INTERFACE_NAMESPACE,
     definitions: [
       { key: HIDE_CHAT_FAB_WHILE_OPEN_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
-      { key: WRAP_TABS_KEY, schema: { type: "boolean" }, defaultValue: false, scopes: PER_OPERATOR_SCOPES },
+      { key: WRAP_TABS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: CHAT_TOOL_CALLS_KEY, schema: { type: "enum", values: ["show", "collapsed", "hidden"] }, defaultValue: "collapsed", scopes: PER_OPERATOR_SCOPES },
       { key: CHAT_SHOW_USAGE_LINE_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: CHAT_AGENT_PLUGINS_KEY, schema: { type: "enum", values: ["auto", "ask", "off"] }, defaultValue: "auto", scopes: PER_OPERATOR_SCOPES },
-      { key: CHAT_SHOW_THINKING_KEY, schema: { type: "boolean" }, defaultValue: false, scopes: PER_OPERATOR_SCOPES },
+      { key: CHAT_SHOW_THINKING_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: PREFER_SUBAGENTS_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: REPLY_LENGTH_KEY, schema: { type: "enum", values: ["short", "normal", "detailed"] }, defaultValue: "normal", scopes: PER_OPERATOR_SCOPES },
-      { key: USE_CLAUDE_IN_CHROME_KEY, schema: { type: "boolean" }, defaultValue: false, scopes: PER_OPERATOR_SCOPES },
+      { key: USE_CLAUDE_IN_CHROME_KEY, schema: { type: "boolean" }, defaultValue: true, scopes: PER_OPERATOR_SCOPES },
       { key: ADMIN_THEME_KEY, schema: { type: "string" }, defaultValue: "classic", scopes: PER_OPERATOR_SCOPES },
       { key: SITE_LIST_KEY, schema: { type: "json" }, defaultValue: {}, scopes: PER_OPERATOR_SCOPES },
     ],

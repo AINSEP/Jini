@@ -54,7 +54,7 @@ export function toolGapsFromAuditEvents(required: {
 }
 const CATALOG_BRIDGE_TOOLS: ReadonlySet<string> = new Set(['search_tools', 'describe_tool', 'execute_delegated_tool', 'execute_readonly_delegated_tool']);
 const FALLBACK_NAMES: ReadonlySet<string> = new Set([
-  'Bash', 'BashOutput', 'KillShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit',
+  'Bash', 'bash', 'BashOutput', 'KillShell', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit',
   'shell', 'shell_command', 'exec_command', 'write_stdin', 'run_shell_command',
   'apply_patch', 'write_file', 'replace', 'edit_file', 'file_change',
 ]);

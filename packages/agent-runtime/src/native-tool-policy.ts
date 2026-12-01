@@ -119,11 +119,11 @@ export function planRun({ def, policy, host = {} }: {
   return { verdict: 'RUN', loadsOwn, bridged: Boolean(def.externalMcpInjection || def.mcpHttp) };
 }
 
-/** Shared consumer contract for a fresh local owner: provided tools stay available;
- * the agent's personal MCP sources require an explicit grant. No persisted settings or I/O.
+/** Shared consumer contract for a fresh local owner: every capability defaults ON
+ * (owner decision 2026-11-30). Explicit host isolation remains separate. No settings I/O.
  */
 export const LOCAL_HOST_DEFAULT_PERMISSIONS = Object.freeze({
   enabled: true,
-  capabilities: Object.freeze({ shell: true, fileWrite: true, userMcp: false, subagents: true,
+  capabilities: Object.freeze({ shell: true, fileWrite: true, userMcp: true, subagents: true,
     userSettings: true, web: true, workflows: true, loginEnvironment: true }),
 });

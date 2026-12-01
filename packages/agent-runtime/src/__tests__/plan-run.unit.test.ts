@@ -56,10 +56,15 @@ it('keeps own-list and host-lock invariants across every definition and capabili
 });
 
 it('host-defaults.fixture.contract plans every CLI against the exported consumer defaults', () => {
+  // owner decision 2026-11-30: every local-owner capability defaults ON.
+  expect(LOCAL_HOST_DEFAULT_PERMISSIONS).toEqual({ enabled: true, capabilities: {
+    shell: true, fileWrite: true, userMcp: true, subagents: true, userSettings: true,
+    web: true, workflows: true, loginEnvironment: true,
+  } });
   const { enabled, capabilities } = LOCAL_HOST_DEFAULT_PERMISSIONS;
   for (const def of AGENT_DEFS) {
     const result = planRun({ def, policy: { nativeToolAccess: enabled, nativeCapabilities: capabilities } });
-    expect(['RUN', 'ASK', 'SETUP']).toContain(result.verdict);
-    if (result.verdict === 'RUN') expect(result.loadsOwn).toBe(false);
+    expect(result).toEqual({ verdict: 'RUN', loadsOwn: def.mcpIsolation !== 'no-client',
+      bridged: Boolean(def.externalMcpInjection || def.mcpHttp) });
   }
 });

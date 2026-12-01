@@ -61,15 +61,9 @@ describe('claudeAgentDef shape', () => {
     ]);
   });
 
-  // Claude Code defers MCP tools behind its ToolSearch tool by default, so every run paid one
-  // extra `select:` model round (~3 s) before its first real tool call. The run's MCP set is only
-  // the daemon's own server (`--strict-mcp-config`), so loading it up front is cheap. Documented
-  // at code.claude.com/docs/en/mcp: `ENABLE_TOOL_SEARCH=false` = "All MCP tools loaded upfront".
-  it('loads MCP tools up front instead of deferring them behind ToolSearch', () => {
-    expect(claudeAgentDef.env).toEqual({
-      ENABLE_TOOL_SEARCH: 'false',
-      CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0',
-    });
+  // owner decision 2026-11-30: personal servers can be large; preserve native ToolSearch defaults.
+  it('preserves native MCP tool-search defaults and background task lifetime', () => {
+    expect(claudeAgentDef.env).toEqual({ CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0' });
   });
 });
 
@@ -233,9 +227,10 @@ describe('claudeAgentDef.buildArgs', () => {
     expect(() => claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] })).not.toThrow();
   });
 
-  it('adds --strict-mcp-config --mcp-config <path> when runtimeContext.mcpJsonPath is set', () => {
+  // owner decision 2026-11-30: staged servers augment the person's own MCP.
+  it('adds --mcp-config <path> without strict isolation by default', () => {
     const args = claudeAgentDef.buildArgs({ prompt: 'hi', imagePaths: [] }, { extraAllowedDirs: [], options: {}, runtimeContext: { mcpJsonPath: '/tmp/run-abc/.mcp.json' } });
-    expect(args).toContain('--strict-mcp-config');
+    expect(args).not.toContain('--strict-mcp-config');
     const idx = args.indexOf('--mcp-config');
     expect(idx).toBeGreaterThan(-1);
     expect(args[idx + 1]).toBe('/tmp/run-abc/.mcp.json');

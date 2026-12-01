@@ -19,7 +19,7 @@ export const REPLY_LENGTH_OPTIONS: readonly { value: ReplyLength; label: string 
 export interface AssistantRuntimePreferences {
   /** Delegate multi-step or output-heavy work to a subagent when the runtime supports one. */
   preferSubagents: boolean;
-  /** Let Claude Code use Claude in Chrome (the person's real, logged-in Chrome). Default off (OD-4; owner-only, probe-gated server-side). */
+  /** Use the person's logged-in Chrome. Default ON (owner decision 2026-11-30); owner-only, probe-gated server-side. */
   useClaudeInChrome: boolean;
   /** How much the assistant writes; Normal preserves the existing prompt. */
   replyLength: ReplyLength;
@@ -27,7 +27,7 @@ export interface AssistantRuntimePreferences {
 
 export const DEFAULT_ASSISTANT_RUNTIME_PREFERENCES: Readonly<AssistantRuntimePreferences> = Object.freeze({
   preferSubagents: true,
-  useClaudeInChrome: false,
+  useClaudeInChrome: true,
   replyLength: 'normal',
 });
 

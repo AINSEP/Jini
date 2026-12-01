@@ -160,7 +160,8 @@ it('finds the operator home from the parent env and changes only stage-specific 
   const env = { CODEX_HOME: '/operator/home', CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'desktop', PATH: '/tools' };
   const home = strategiesForDef({ def: { id: 'test-cli', externalMcpInjection: 'codex-toml' } }).mcpHome!;
   expect(home.buildDelivery({ serverEntry: entry })).toEqual({ kind: 'codex-toml', serverEntry: entry });
-  expect(home.withStagedHome({ env, homeDir: '/scratch/staged' })).toEqual({ CODEX_HOME: '/scratch/staged', PATH: '/tools' });
+  // owner decision 2026-11-30: staging must preserve the person's native skills/plugin environment.
+  expect(home.withStagedHome({ env, homeDir: '/scratch/staged' })).toEqual({ ...env, CODEX_HOME: '/scratch/staged' });
   expect(env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE).toBe('desktop');
   expect(env.CODEX_HOME).toBe('/operator/home');
 });
