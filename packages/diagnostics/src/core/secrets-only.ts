@@ -21,6 +21,8 @@ export interface RedactionRule {
   readonly replacement: (required: { match: readonly (string | undefined)[] }) => string;
 }
 
+type PatternRule = Pick<RedactionRule, "pattern" | "replacement">;
+
 /** Adds the `g` flag when a source pattern (e.g. one of {@link SECRET_SHAPE_PATTERNS}, authored for a
  *  single `RegExp.exec` caller) does not already carry it — `String.replace` only replaces every
  *  match when the pattern is global. Mirrors `secret-scan-guard.ts`'s own `scanTextForSecrets`. */
@@ -31,8 +33,7 @@ function withGlobalFlag(flags: string): string {
 /** {@link SECRET_SHAPE_PATTERNS} reused for redaction — see this file's header. Each vendor pattern is
  *  wrapped in the same `RedactionRule` shape as every rule below, so the loop in
  *  {@link redactSecretShapes} treats them identically. */
-const REUSED_CREDENTIAL_RULES: readonly RedactionRule[] = SECRET_SHAPE_PATTERNS.map((vendor) => ({
-  kind: "credential",
+const REUSED_CREDENTIAL_RULES: readonly PatternRule[] = SECRET_SHAPE_PATTERNS.map((vendor) => ({
   pattern: new RegExp(vendor.pattern.source, withGlobalFlag(vendor.pattern.flags)),
   replacement: () => "[REDACTED:credential]",
 }));
@@ -60,30 +61,25 @@ const AUTH_HEADER_VALUE_RE = new RegExp(
 );
 
 /**
- * Every rule this module applies, in order. Order matters: `private_key` must run before the
- * reused PEM pattern (inside {@link REUSED_CREDENTIAL_RULES}) so a full block keeps this
- * policy's private_key marker rather than the generic credential marker; `auth_header` must run
- * before the bare `bearer_token` rule so a header's own scheme+token is not ALSO caught by the
- * looser bare-token rule.
+ * Rule groups preserve strict precedence: PEM, headers, vendor/JWT, host rules, then values.
+ * Vendor-only mode keeps PEM and vendor/JWT rules, followed by code vendors and host rules.
+ * PEM must precede the reused catalog; headers must precede bare bearer values.
  */
-const REDACTION_RULES: readonly RedactionRule[] = [
-  {
-    kind: "private_key",
+const PRIVATE_KEY_RULE: PatternRule = {
     // Matches a full PEM block, including a truncated one with no `-----END-----` line (the
     // `$` alternative). `\1` backreferences the captured key type (e.g. "RSA ") so a
     // "BEGIN RSA PRIVATE KEY" block cannot be closed by an unrelated "END EC PRIVATE KEY" line.
     pattern: /-----BEGIN ([A-Z ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g,
     replacement: () => "[REDACTED:private_key]",
-  },
+};
+const HEADER_RULES: readonly PatternRule[] = [
   {
-    kind: "auth_header",
     // Digest carries several quoted credentials; consume the complete list before the one-token
     // header rule can replace its prefix and leave the remaining parameters in chat or errors.
     pattern: DIGEST_AUTH_HEADER_RE,
     replacement: ({ match: m }) => `${m[1]}${m[2]}${m[3]}[REDACTED:auth_header]`,
   },
   {
-    kind: "auth_header",
     // The value is ONE token after an optional known scheme, never the rest of the line — a
     // rest-of-line value would eat a trailing IP/cause in a message like `request failed
     // (Authorization: Bearer <tok>): connect ECONNREFUSED 10.0.4.7:443`.
@@ -103,12 +99,10 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     replacement: ({ match: m }) => `${m[1]}${m[2]}${m[3] ?? ""}[REDACTED:auth_header]`,
   },
   {
-    kind: "auth_header",
     pattern: /(?<![a-z0-9-])((?:set-)?cookie)(\s*[:=]\s*)(?!\[REDACTED)[^\s"'),;]+(?:;\s*[^\s"'),;]+)*/gi,
     replacement: ({ match: m }) => `${m[1]}${m[2]}[REDACTED:auth_header]`,
   },
   {
-    kind: "url_credentials",
     // Host, port, IP and path all stay — only the `user:pass@` half is replaced. The password class
     // ADMITS `@` and backtracks to the LAST one before the authority ends (2026-09-16 security
     // review): a password that was never percent-encoded — `postgres://u:p@ss4@host/db` — otherwise
@@ -120,30 +114,27 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     pattern: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)(?!\[REDACTED)[^\s/@:]+:[^\s/?]+@/gi,
     replacement: () => "://[REDACTED:url_credentials]@",
   },
+];
+const VENDOR_RULES: readonly PatternRule[] = [
   ...REUSED_CREDENTIAL_RULES,
   {
-    kind: "stripe_key",
     pattern: /(?<!\w)(?:sk|rk)_(?:live|test)_[0-9A-Za-z]{16,}/g,
     replacement: () => "[REDACTED:stripe_key]",
   },
   {
-    kind: "stripe_key",
     pattern: /(?<!\w)whsec_[A-Za-z0-9]{24,}/g,
     replacement: () => "[REDACTED:stripe_key]",
   },
   {
-    kind: "github_token",
     // Covers `ghs_`/`ghu_`/`ghr_` and lengths the exact-length SECRET_SHAPE_PATTERNS entries miss.
     pattern: /(?<!\w)gh[pousr]_[A-Za-z0-9]{30,}/g,
     replacement: () => "[REDACTED:github_token]",
   },
   {
-    kind: "openai_key",
     pattern: /(?<![A-Za-z0-9_-])sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}/g,
     replacement: () => "[REDACTED:openai_key]",
   },
   {
-    kind: "anthropic_key",
     // SECRET_SHAPE_PATTERNS' own `sk-ant-` entry needs 90+ trailing characters, which is right for the
     // repo-wide static check (a committed key is whole) but wrong here (2026-09-16 security review):
     // an upstream 401 often echoes a TRUNCATED key, and `sk-[A-Za-z0-9]{40,}` cannot cover it either
@@ -152,22 +143,20 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     replacement: () => "[REDACTED:anthropic_key]",
   },
   {
-    kind: "google_api_key",
     pattern: /(?<![A-Za-z0-9_.-])AQ\.[A-Za-z0-9_-]{20,}/g,
     replacement: () => "[REDACTED:google_api_key]",
   },
   {
-    kind: "aws_access_key",
     pattern: /(?<![0-9A-Z])ASIA[0-9A-Z]{16}(?![0-9A-Z])/g,
     replacement: () => "[REDACTED:aws_access_key]",
   },
   {
-    kind: "jwt",
     pattern: /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
     replacement: () => "[REDACTED:jwt]",
   },
+];
+const VALUE_RULES: readonly PatternRule[] = [
   {
-    kind: "bearer_token",
     // Bare scheme outside a header line. The value must be at least 16 characters AND contain a
     // digit, so ordinary prose ("Bearer token", "Basic authentication is not supported") is
     // untouched.
@@ -175,19 +164,16 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     replacement: ({ match: m }) => `${m[1]} [REDACTED:bearer_token]`,
   },
   {
-    kind: "labeled_secret",
     // Assignment form only — never a bare prose colon (`password: must be...` is untouched).
     pattern: new RegExp(`(?<![A-Za-z0-9])(${LABELED_SECRET_LABELS})(\\s*=\\s*)(?!\\[REDACTED)([^\\s"'&,;})]+)`, "gi"),
     replacement: ({ match: m }) => `${m[1]}${m[2]}[REDACTED:labeled_secret]`,
   },
   {
-    kind: "labeled_secret",
     // JSON form: `"label":"value"`.
     pattern: new RegExp(`"(${LABELED_SECRET_LABELS})"(\\s*:\\s*)"(?!\\[REDACTED)[^"]+"`, "gi"),
     replacement: ({ match: m }) => `"${m[1]}"${m[2]}"[REDACTED:labeled_secret]"`,
   },
   {
-    kind: "labeled_secret",
     // Multi-word quoted keys can hold credentials too; translated phrases with spaces stay prose.
     pattern: new RegExp(
       String.raw`(["'])((?:[A-Za-z0-9_-]{1,32}[ \t]+){1,6}(?:${LABELED_SECRET_LABELS}))\1(\s*:\s*)(["'])(?!\[REDACTED)[^\s"'\\]{12,}\4`,
@@ -196,7 +182,6 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     replacement: ({ match: m }) => `${m[1]}${m[2]}${m[1]}${m[3]}${m[4]}[REDACTED:labeled_secret]${m[4]}`,
   },
   {
-    kind: "labeled_secret",
     // Colon form: `api_key: <value>`, `{ api_key: 'value' }`, `\"api_key\":\"value\"` (2026-09-16
     // security review). The `=` and double-quoted-JSON rules above miss every one of these, and they
     // are the shapes a real failure arrives in most often — `util.inspect` of a request config, a
@@ -215,7 +200,6 @@ const REDACTION_RULES: readonly RedactionRule[] = [
     replacement: ({ match: m }) => `${m[1]}${m[2]}${m[1]}${m[3]}${m[4] ?? ""}[REDACTED:labeled_secret]${m[4] ?? ""}`,
   },
   {
-    kind: "labeled_secret",
     // Query-string form: `?key=value` / `&token=value`.
     pattern: /([?&](?:key|api_key|api-key|token|access_token|sig|signature|(?:(?:activation|authorization|auth|device|user|recovery)[._-])?code)=)(?!\[REDACTED)[^&#\s"']+/gi,
     replacement: ({ match: m }) => `${m[1]}[REDACTED:labeled_secret]`,
@@ -223,13 +207,13 @@ const REDACTION_RULES: readonly RedactionRule[] = [
 ];
 
 // These dotted vendor formats were already part of the opt-in code policy.
-const CODE_VENDOR_RULES: readonly RedactionRule[] = [
-  { kind: "google_oauth", pattern: /ya29\.[\w-]{20,}/g, replacement: () => "[REDACTED:google_oauth]" },
-  { kind: "sendgrid_key", pattern: /SG\.[\w-]{16,}\.[\w-]{16,}/g, replacement: () => "[REDACTED:sendgrid_key]" },
+const CODE_VENDOR_RULES: readonly PatternRule[] = [
+  { pattern: /ya29\.[\w-]{20,}/g, replacement: () => "[REDACTED:google_oauth]" },
+  { pattern: /SG\.[\w-]{16,}\.[\w-]{16,}/g, replacement: () => "[REDACTED:sendgrid_key]" },
 ];
 
 function applyRedactionRules(
-  { text, rules }: { text: string; rules: readonly RedactionRule[] },
+  { text, rules }: { text: string; rules: readonly PatternRule[] },
   _options = {},
 ): SecretRedaction {
   let redactions = 0;
@@ -447,17 +431,12 @@ export interface RedactionPolicy {
   readonly vendorOnly?: boolean;
 }
 
-// Context rules guess from labels/headers/prose; on public package files they only produce false
-// positives, while a pasted provider key still has a provider shape.
-const CONTEXT_RULE_KINDS: ReadonlySet<string> = new Set(["auth_header", "url_credentials", "bearer_token", "labeled_secret"]);
-
 /** Redacts credential values with a required policy; returns text and replacement count. */
 export function redactSecretShapes({ text, policy }: { text: string; policy: RedactionPolicy }): SecretRedaction {
   if (text.length === 0) return { text, redactions: 0 };
 
   if (policy.vendorOnly) {
-    const vendorRules = REDACTION_RULES.filter(rule => !CONTEXT_RULE_KINDS.has(rule.kind));
-    return applyRedactionRules({ text, rules: [...vendorRules, ...CODE_VENDOR_RULES, ...(policy.additionalRules ?? [])] });
+    return applyRedactionRules({ text, rules: [PRIVATE_KEY_RULE, ...VENDOR_RULES, ...CODE_VENDOR_RULES, ...(policy.additionalRules ?? [])] });
   }
 
   if (policy.codeAware) {
@@ -470,11 +449,10 @@ export function redactSecretShapes({ text, policy }: { text: string; policy: Red
   }
 
   // Preserve the original policy slot: vendor/JWT matches take precedence over host formats.
-  const applicationRuleSlot = REDACTION_RULES.findIndex(rule => rule.kind === "bearer_token");
   const rules = [
-    ...REDACTION_RULES.slice(0, applicationRuleSlot),
+    PRIVATE_KEY_RULE, ...HEADER_RULES, ...VENDOR_RULES,
     ...(policy.additionalRules ?? []),
-    ...REDACTION_RULES.slice(applicationRuleSlot),
+    ...VALUE_RULES,
   ];
   return applyRedactionRules({ text, rules });
 }
