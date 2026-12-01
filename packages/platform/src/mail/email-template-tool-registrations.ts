@@ -12,14 +12,9 @@ import {
   listEmailTemplates,
   previewEmailTemplate,
   requireText,
+  type EmailTemplateStore,
 } from "@jini-ai/platform/mail/email-template-operations";
-export interface EmailTemplateStorePort {
-  find(args: { id: string }): Promise<{ id: string; name: string; html: string; version: number; updatedAt: string } | null>;
-  create(args: { name: string; seedHtml: string; actorId: string }): Promise<{ id: string; name: string; html: string; version: number; updatedAt: string }>;
-  openHtml(args: { id: string; actorId: string }): Promise<{ version: number | null; write(args: { html: string }): Promise<boolean> }>;
-  rename(args: { id: string; name: string; ifVersion: number }): Promise<boolean>;
-  listPage(args: { limit: number; before?: { updatedAt: string; id: string } }): Promise<Array<{ id: string; name: string; html: string; version: number; updatedAt: string } | null>>;
-}
+export interface EmailTemplateStorePort extends EmailTemplateStore {}
 
 export interface EmailTemplatesToolDeps {
   workspaceId: string;
