@@ -1,6 +1,6 @@
 import { type UUID, type JsonObject, type CreatorKind, type Clock as ClockPort, nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { PublicPostKind, PostStatus } from "@jini-ai/cms/core";
-import { type PostRepoPort, type PostRecord, type PostBodyFormat, PostValidationError, DEFAULT_BODY_JSON, type PublicPostRecord } from "@jini-ai/cms/posts/post";
+import { type PostRepoPort, type PostRecord, PostValidationError, DEFAULT_BODY_JSON, type PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { type BeforeSaveHookPort, runBeforeSaveHook, withCoverPresentation, mergeExt } from "@jini-ai/cms/posts/post-before-save";
 import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import { assertTitleWithinLimit, isJsonObject, isValidPostStatus, resolveBodyFields, normalizePostAuthor, normalizeShowPostAuthor, assertOptionalBoolean, assertPostPresentationFields, presentScheduleFields, normalizePublishAt, normalizeFeaturedMediaId } from "@jini-ai/cms/posts/post-write-fields";
@@ -107,8 +107,6 @@ interface ResolvedCreateFields {
   explicitSlug: string | undefined;
   bodyJson: JsonObject;
   status: PostStatus;
-  bodyFormat: PostBodyFormat;
-  bodyHtml: string | null;
 }
 
 /**
@@ -174,7 +172,7 @@ function resolveCreateFields(input: CreatePostInput, reservedSegments: ReadonlyS
   const explicitSlug = resolveExplicitSlug(input, reservedSegments);
   const bodyJson = resolveCreateBodyJson(input);
   const status = resolveCreateStatus(input);
-  return { title, explicitSlug, bodyJson, status, ...resolveBodyFields() };
+  return { title, explicitSlug, bodyJson, status };
 }
 
 /**
@@ -230,7 +228,7 @@ export async function createPost(
   postEventActor({ actorId: input.actorId, actor: input.actor });
   assertOptionalBoolean({ value: input.hideCoverImageInBody, name: "hideCoverImageInBody" });
   assertPostPresentationFields(input);
-  const { title, explicitSlug, bodyJson, status, bodyFormat, bodyHtml } = resolveCreateFields(input, deps.reservedSegments);
+  const { title, explicitSlug, bodyJson, status } = resolveCreateFields(input, deps.reservedSegments);
   const scheduleFields = presentScheduleFields({
     publishAt: normalizePublishAt({ value: input.publishAt }),
     featuredMediaId: normalizeFeaturedMediaId({ value: input.featuredMediaId }),
@@ -264,8 +262,7 @@ export async function createPost(
     title,
     slug,
     bodyJson,
-    bodyFormat,
-    bodyHtml,
+    ...resolveBodyFields(),
     status,
     kind: input.kind ?? "post",
     updatedAt: now,

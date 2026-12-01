@@ -216,20 +216,11 @@ async function readDuplicateBody(routeDeps: PostToolDeps, source: PostRecord, so
  * returns data; it imports the registry's TYPE, never its register function.
  */
 export function contributePostDuplicateHandlers({ deriveDuplicateName }: { deriveDuplicateName: DeriveDuplicateName }, _optional = {}): DuplicateResourceHandlerContributor<PostToolDeps>[] {
-  return [
-    {
-      resource: "post",
-      build: (routeDeps, _optional = {}) => ({
-        permission: routeDeps.contentWritePermission,
-        duplicate: (input, _optional = {}) => duplicatePostOrPage({ routeDeps, guardKind: "post", input, deriveDuplicateName }),
-      }),
-    },
-    {
-      resource: "page",
-      build: (routeDeps, _optional = {}) => ({
-        permission: routeDeps.contentWritePermission,
-        duplicate: (input, _optional = {}) => duplicatePostOrPage({ routeDeps, guardKind: "page", input, deriveDuplicateName }),
-      }),
-    },
-  ];
+  return (["post", "page"] as const).map<DuplicateResourceHandlerContributor<PostToolDeps>>(resource => ({
+    resource,
+    build: (routeDeps, _optional = {}) => ({
+      permission: routeDeps.contentWritePermission,
+      duplicate: (input, _optional = {}) => duplicatePostOrPage({ routeDeps, guardKind: resource, input, deriveDuplicateName }),
+    }),
+  }));
 }
