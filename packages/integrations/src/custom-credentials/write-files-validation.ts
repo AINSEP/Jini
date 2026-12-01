@@ -64,13 +64,13 @@ export const WRITE_FILES_LIMITS = {
 } as const;
 
 /** One validated, normalized file this call will write. */
-export interface NormalizedWriteFile {
+interface NormalizedWriteFile {
   readonly path: string;
   readonly content: string;
 }
 
 /** The host-independent half {@link validateWriteFilesInput} returns. */
-export interface WriteFilesRequest {
+interface WriteFilesRequest {
   readonly branch: string;
   readonly commitMessage: string;
   readonly files: readonly NormalizedWriteFile[];

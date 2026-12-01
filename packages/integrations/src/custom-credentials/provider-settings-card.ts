@@ -19,7 +19,7 @@ import type { CustomCredentialSecretCards } from "../credentialed-http/tools/cre
  */
 
 /** Host ports, bound by the composition root to the shared save rule and `ProviderConfigSource`. */
-export interface ProviderSettingsCardPorts {
+interface ProviderSettingsCardPorts {
   readonly usage?: (required: { pluginId: string }) => Promise<ProviderKeyUsage>;
   /** The provider plugin's declared settings; undefined when it is not installed or declares none. */
   readonly fields: (required: { pluginId: string }) => Promise<readonly PluginProviderSettingField[] | undefined>;
@@ -43,7 +43,7 @@ export interface ProviderSettingsCardIdentity {
 type SavedView = Awaited<ReturnType<ProviderSettingsCardPorts["readSettings"]>>;
 type Prep = { pluginId: string; card?: PluginCredentialCard | undefined; fields: readonly PluginProviderSettingField[]; saved: SavedView; usage?: ProviderKeyUsage | undefined };
 type Saved = { configured?: boolean; store: "project" | "site"; keyId?: string; usedByThisSite?: boolean; usedBy?: readonly string[]; appliesAt?: "now" | "restart" | "failed"; message?: string };
-export type ProviderSettingsSaveResult =
+type ProviderSettingsSaveResult =
   | { saved: true; pluginId: string; store: "project" | "site"; configured?: boolean; appliesAt: "now" | "restart" | "failed"; message?: string; keyId?: string; usedByThisSite?: boolean; usedBy?: readonly string[]; ask?: string }
   | { saved: false; reason: string; message?: string | undefined };
 
@@ -90,8 +90,7 @@ function secretFieldOf({ field, saved, required }: { field: PluginProviderSettin
   const kept = saved?.secretNames.includes(field.name) === true;
   const hint = [field.hint, kept ? "Leave blank to keep the saved one." : undefined].filter(Boolean).join(" ");
   return { kind: "string", name: field.name, label: field.label, secret: true, required, ...(kept ? { hasSavedValue: true } : {}),
-    ...(field.requiredUnless ? { requiredUnless: field.requiredUnless } : {}),
-    ...(field.requiredWhen ? { requiredWhen: field.requiredWhen } : {}),
+    ...fieldRequirements({ field }),
     allowBlank: !required || kept || Boolean(field.requiredUnless || field.requiredWhen), ...(hint ? { hint } : {}) };
 }
 

@@ -1,5 +1,5 @@
 import type { MediaProviderOption } from '@jini-ai/core';
-import { MEDIA_PROVIDERS, IMAGE_MODELS, VIDEO_MODELS, AUDIO_MODELS_BY_KIND } from './providers.js';
+import { MEDIA_PROVIDERS, IMAGE_MODELS, VIDEO_MODELS, AUDIO_MODELS_BY_KIND, isConfigurableMediaProvider } from './providers.js';
 
 /**
  * @file The provider roster a "Media providers" credentials screen renders, adapted from the real
@@ -26,24 +26,6 @@ import { MEDIA_PROVIDERS, IMAGE_MODELS, VIDEO_MODELS, AUDIO_MODELS_BY_KIND } fro
  * into a browser bundle.
  */
 
-/** Providers the operator can actually configure a credential for.
- *
- * Two exclusions, both deliberate:
- * - `settingsVisible === false` — the vendor's own catalogue entry says it has no settings surface.
- *   `hyperframes` is the only entry with this set: it names a planned local HTML → MP4 renderer
- *   (`integrated: false`), not a working REST endpoint, so there is no API key to collect and no
- *   adapter anywhere in this package to route a credential to yet.
- * - `stub` — the deterministic local placeholder renderer. It takes no credential and exists for
- *   tests; showing it as a configurable vendor would be noise.
- *
- * Everything else stays, INCLUDING vendors with `integrated: false`. Those are real services with
- * real API keys whose request-shape this workspace has not ported yet; an operator can legitimately
- * store the key ahead of that, and hiding them would misrepresent the catalogue as smaller than it
- * is. */
-function isConfigurable(provider: (typeof MEDIA_PROVIDERS)[number]): boolean {
-  return provider.settingsVisible !== false && provider.id !== "stub";
-}
-
 /** Model ids this provider advertises across every surface, de-duplicated and stably ordered.
  *
  * `MediaProviderOption.models` is a flat list with no surface dimension, so image, video, and audio
@@ -63,7 +45,7 @@ function modelIdsFor(providerId: string): string[] {
  * Computed once at module load: `MEDIA_PROVIDERS` is a frozen `as const` literal, so there is
  * nothing to recompute and a stable array identity keeps the tab from re-rendering on it.
  */
-export const CONFIGURABLE_MEDIA_PROVIDER_CATALOG: readonly MediaProviderOption[] = MEDIA_PROVIDERS.filter(isConfigurable).map(
+export const CONFIGURABLE_MEDIA_PROVIDER_CATALOG: readonly MediaProviderOption[] = MEDIA_PROVIDERS.filter(provider => isConfigurableMediaProvider({ provider })).map(
   (provider) => {
     const models = modelIdsFor(provider.id);
     return {

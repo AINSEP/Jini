@@ -41,7 +41,7 @@ export interface RawBytesParserOptions<Meta> {
   /** Used in the `${tag} ${status}: ${truncated body}` message thrown on a non-OK response. A function receives the request's `meta` (e.g. so a dynamically-computed azure/non-azure tag survives the port — see `providers/openai.ts`). */
   readonly errorTag: Resolvable<string, { meta: Meta }>;
   /** Thrown verbatim when the response body decodes to zero bytes. */
-  readonly zeroBytesMessage: Resolvable<string, { meta: Meta }>;
+  readonly zeroBytesMessage: string;
   /** Builds the successful `RenderResult.providerNote`. */
   readonly note: (required: { bytes: Buffer; meta: Meta }) => string;
   /** The successful `RenderResult.suggestedExt`. */
@@ -65,7 +65,7 @@ export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOp
     }
     const bytes = Buffer.from(await resp.arrayBuffer());
     if (bytes.length === 0) {
-      throw new Error(resolve(options.zeroBytesMessage, { meta: request.meta }));
+      throw new Error(options.zeroBytesMessage);
     }
     return {
       bytes,

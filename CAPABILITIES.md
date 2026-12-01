@@ -45,7 +45,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Skills validation / installation | `@jini-ai/agentic/skills/install` | `createSkillInstaller` |
 | Users, roles, grants and sessions | `@jini-ai/user-management/server` | `login`, `validateSession`, `buildIdentityRegistrations` |
 | User/member/login screens | `@jini-ai/user-management/react` | `Users`, `Members`, `Login` |
-| Media generation provider gateway | `@jini-ai/integrations/media-providers` | `createCapabilityRegistry`, `renderStub` |
+| Media generation provider gateway | `@jini-ai/integrations/media-providers` | `createMediaProviderRegistry`, `createMediaDispatchEngine` |
 | Media library and renditions | `@jini-ai/cms/media` | `MediaRecord`, `AssetBlobRecord` |
 | Credentialed HTTP and SSRF protection | `@jini-ai/integrations/credentialed-http` | makeCredentialedRequest; pair with platform/http/guarded |
 | Fixed-target saved requests with public output selection | `@jini-ai/integrations/saved-requests` | parseSavedRequestDefinition; executeSavedRequest |
@@ -550,7 +550,7 @@ vendor-integration-gateway · [README](packages/integrations/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor gateway, policy, staging and task stores. | `renderStub`, `createCapabilityRegistry`, `createSqliteMediaTaskStore` | node | Tovu: website |
+| `@jini-ai/integrations/media-providers` | Generate images/video/audio through vendor gateway, policy, staging and task stores. | `createMediaDispatchEngine`, `createMediaProviderRegistry`, `createSqliteMediaTaskStore` | node | Tovu: website |
 | `@jini-ai/integrations/media-providers/catalog` | Browser-safe provider/model capability catalog with no vendor dispatch. | `findProvider`, `findMediaModel`, `modelsForSurface` | universal | Tovu: admin, website |
 | `@jini-ai/integrations/credentialed-http` | Bind credentials to permitted origins and send audited/redacted guarded requests. | `makeCredentialedRequest`, `buildAuthorizationHeader`, `resolveRequestTarget` | node | Tovu: website |
 | `@jini-ai/integrations/saved-requests` | Interpret fixed HTTPS requests with host-resolved credentials, bounded input bindings and typed untrusted output. | `parseSavedRequestDefinition`, `executeSavedRequest` | node | Tovu T4: pending adoption |

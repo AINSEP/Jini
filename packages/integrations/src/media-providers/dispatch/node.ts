@@ -6,11 +6,11 @@ import type { DnsResolver } from '@jini-ai/core/contracts/runtime';
 import type { MediaGuardedFetch } from './outbound.js';
 
 /** The composer binds the platform's guarded fetch adapter here; hosts inject it beside the client
- * (`guardedFetch` on the engine options, render contexts and operation-runtime deps).
+ * (`guardedFetch` on the engine requirements and render contexts).
  */
 export const nodeMediaGuardedFetch: MediaGuardedFetch = guardedFetch;
 
-export interface NodeMediaHttpClientOptions {
+interface NodeMediaHttpClientOptions {
   readonly allowPrivateNetwork?: boolean;
   readonly dns?: DnsResolver;
 }

@@ -31,19 +31,16 @@
  * `parseResponse`.
  */
 import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
-import { sniffImageExt, standardImageAspectFor as openRouterAspectFor, truncate, withRequestInit } from '../openai-compatible.js';
+import { sniffImageExt, standardImageAspectFor, truncate, jsonPostInit, withRequestInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
+import { requireApiKey } from '../vendor-adapter.js';
 import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 // Chat-completions image generation can take a while for some routed
 // models; matches the same 10-minute ceiling `openai.ts`'s image dispatcher
 // uses for the same reason (see `OPENAI_IMAGE_TIMEOUT_MS` there — a single
 // `AbortSignal.timeout` covers the whole request for both vendors).
 const OPENROUTER_IMAGE_TIMEOUT_MS = 10 * 60 * 1000;
-
-export { openRouterAspectFor };
 
 const NO_CREDENTIAL_MESSAGE = 'no OpenRouter API key — configure it or set OPENROUTER_API_KEY';
 
@@ -52,7 +49,7 @@ interface OpenRouterImageMeta {
   readonly aspectRatio: string;
 }
 
-const openRouterImageAdapter: VendorAdapter<OpenRouterImageMeta> = {
+export const openRouterImageAdapter: VendorAdapter<OpenRouterImageMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<OpenRouterImageMeta> {
@@ -69,7 +66,7 @@ const openRouterImageAdapter: VendorAdapter<OpenRouterImageMeta> = {
     // output; image-only models (Flux, Recraft, Sourceful) only accept
     // ["image"]. A simple heuristic on the slug, matching the origin.
     const modalities: readonly string[] = wireModel.includes('gemini') ? ['image', 'text'] : ['image'];
-    const aspectRatio = openRouterAspectFor({ aspect: ctx.aspect });
+    const aspectRatio = standardImageAspectFor({ aspect: ctx.aspect });
 
     const body: Record<string, unknown> = {
       model: wireModel,
@@ -81,15 +78,10 @@ const openRouterImageAdapter: VendorAdapter<OpenRouterImageMeta> = {
 
     return {
       url: `${baseUrl}/chat/completions`,
-      init: withRequestInit(ctx, {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${apiKey}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify(body),
+      init: {
+        ...jsonPostInit({ ctx, body }, { apiKey }),
         signal: AbortSignal.timeout(OPENROUTER_IMAGE_TIMEOUT_MS),
-      }),
+      },
       meta: { wireModel, aspectRatio },
     };
   },
@@ -156,16 +148,4 @@ async function decodeOpenRouterImage({ imageUrl, ctx }: { imageUrl: string; ctx:
   const imgResp = await assertAndFetchExternalAsset({ url: imageUrl }, { ...ctx, init: withRequestInit(ctx) });
   if (!imgResp.ok) throw new Error(`openrouter image download ${imgResp.status}`);
   return Buffer.from(await imgResp.arrayBuffer());
-}
-
-export async function renderOpenRouterImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
-  return dispatchVendorRequest({ adapter: openRouterImageAdapter, ctx, credentials });
-}
-
-/** Explicit composition: importing a renderer never changes another module's registry. */
-export function registerVendorAdapters(
-  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
-  _optional: Record<string, never> = {},
-): void {
-  registry.register({ providerId: 'openrouter', routeKey: 'image', adapter: openRouterImageAdapter });
 }

@@ -1,3 +1,4 @@
+import type { CredentialCreatePrefill } from "../credentialed-http/tools/credential-tool-operations.js";
 import type { SecretCardForm, SurfaceCardApp, SurfaceOutcomeSpec } from "@jini-ai/core/contracts/cards";
 
 /**
@@ -40,15 +41,9 @@ import type { SecretCardForm, SurfaceCardApp, SurfaceOutcomeSpec } from "@jini-a
  *  API creation schema for the exact three fields this accepts. All three are optional; an
  *  absent field renders its form control blank rather than pre-filled. */
 /** The host's works-for suggester (`suggestCredentialWorksFor` from `@jini-ai/platform/secrets/credential-sets`). */
-export type SuggestWorksFor = (required: { label: string; providers: readonly { id: string; vendorId: string }[] }) => string[];
+type SuggestWorksFor = (required: { label: string; providers: readonly { id: string; vendorId: string }[] }) => string[];
 
-export interface CreateCredentialPrefill {
-  readonly label?: string;
-  readonly baseUrl?: string;
-  readonly category?: string;
-  readonly worksFor?: string[];
-}
-function buildCredentialCategoryField(prefill: CreateCredentialPrefill, categories: readonly string[]): SecretCardForm["fields"][number] {
+function buildCredentialCategoryField(prefill: CredentialCreatePrefill, categories: readonly string[]): SecretCardForm["fields"][number] {
   return {
         kind: "enum",
         name: "category",
@@ -87,7 +82,7 @@ function buildCredentialCategoryField(prefill: CreateCredentialPrefill, categori
  * @complexity O(1) — a fixed five-field form (`CUSTOM_CREDENTIAL_CATEGORIES.length` is a small,
  *   compile-time-fixed constant, so the category options list is effectively O(1) too).
  */
-export function buildCreateForm(spec: { prefill: CreateCredentialPrefill; providers?: readonly { id: string; vendorId: string; label?: string }[]; app: SurfaceCardApp; categories: readonly string[]; suggestWorksFor: SuggestWorksFor; baseUrlHint: string }, _optional = {}): SecretCardForm & { preferredFrameSize: readonly [string, string] } {
+export function buildCreateForm(spec: { prefill: CredentialCreatePrefill; providers?: readonly { id: string; vendorId: string; label?: string }[]; app: SurfaceCardApp; categories: readonly string[]; suggestWorksFor: SuggestWorksFor; baseUrlHint: string }, _optional = {}): SecretCardForm & { preferredFrameSize: readonly [string, string] } {
   const { prefill, providers = [], app, categories, suggestWorksFor, baseUrlHint } = spec;
   const worksForField = buildWorksForField({ prefill, providers, suggestWorksFor });
   return {
@@ -149,7 +144,7 @@ const CATALOG_CATEGORIES: ReadonlySet<string> = new Set(["hosting", "source-cont
  *
  * @complexity O(p + w) in the provider and target counts.
  */
-function buildWorksForField({ prefill, providers, suggestWorksFor }: { prefill: CreateCredentialPrefill; providers: readonly { id: string; vendorId: string }[]; suggestWorksFor: SuggestWorksFor }): SecretCardForm["fields"][number] | undefined {
+function buildWorksForField({ prefill, providers, suggestWorksFor }: { prefill: CredentialCreatePrefill; providers: readonly { id: string; vendorId: string }[]; suggestWorksFor: SuggestWorksFor }): SecretCardForm["fields"][number] | undefined {
   const worksFor = prefill.worksFor ?? suggestWorksFor({ label: prefill.label ?? "", providers });
   const catalog = providers.flatMap(provider => [provider.id, provider.vendorId]);
   const catalogRelevant = CATALOG_CATEGORIES.has(prefill.category ?? "") || worksFor.some(id => catalog.includes(id));
