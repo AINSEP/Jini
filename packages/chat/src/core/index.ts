@@ -25,7 +25,7 @@ export * from './assistant-content.js';
 export * from './compact-events.js';
 /** Chat-pane capability manifest. Generic agent-control vocabulary, markup and projections are
  * owned by @jini-ai/agentic; import them there so non-chat callers stay independent of chat. */
-export * from './agentic/index.js';
+export { CHAT_CAPABILITIES } from './agentic/chat-capabilities.js';
 /**
  * Durable chat history — the storage-neutral `ChatHistoryStore` port and the local title
  * heuristic. Types and pure functions only, so this package stays framework-free and
@@ -55,6 +55,5 @@ export * from './accepted-input.js';
 export * from './question-answer.js';
 
 export { checkpointIntervalMs, checkpointProgress } from './checkpoint-interval.js';
-export type { ChatAgentFailurePort, ChatAgentPolicyPort } from './agents-port.js';
 
 export { persistableMessages } from "./assistant-client/messages.js";

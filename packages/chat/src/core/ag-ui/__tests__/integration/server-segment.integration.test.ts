@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { EventSchemas } from '@ag-ui/core/schemas';
 import { createAgUiSseWriter, createAgUiTextSegment } from '../../server.js';
 
-function fixture(parentRunId?: string) {
+function fixture() {
   const chunks: string[] = [];
   const writer = createAgUiSseWriter({
     encoder: { getContentType: () => 'text/event-stream', encodeSSE: (event) => `data: ${JSON.stringify(EventSchemas.parse(event))}\n\n` },
@@ -11,12 +11,12 @@ function fixture(parentRunId?: string) {
   const segment = createAgUiTextSegment({ threadId: 'thread', runId: 'run', writeEvent: writer.writeEvent,
     ids: { next: ({ prefix, ordinal }) => `${prefix}-${ordinal}` }, customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext.' },
     copy: { noReply: 'No visible answer.', interrupted: 'Stream stopped.' },
-  }, parentRunId ? { parentRunId } : {});
+  }, {});
   return { segment, writer, chunks, events: () => chunks.map(chunk => JSON.parse(chunk.slice(6))) };
 }
 
 it('writer preserves ordered wire frames and writes one terminal', () => {
-  const { segment, writer, chunks, events } = fixture('parent');
+  const { segment, writer, chunks, events } = fixture();
   segment.start({});
   segment.text({ delta: '  ' });
   segment.text({ delta: 'hello' });
@@ -28,7 +28,7 @@ it('writer preserves ordered wire frames and writes one terminal', () => {
   expect(writer.contentType).toBe('text/event-stream');
   expect(chunks.every(chunk => chunk.startsWith('data: ') && chunk.endsWith('\n\n'))).toBe(true);
   expect(events()).toEqual([
-    { type: 'RUN_STARTED', threadId: 'thread', runId: 'run', parentRunId: 'parent' },
+    { type: 'RUN_STARTED', threadId: 'thread', runId: 'run' },
     { type: 'TEXT_MESSAGE_START', messageId: 'msg-1', role: 'assistant' },
     { type: 'TEXT_MESSAGE_CONTENT', messageId: 'msg-1', delta: '  hello' },
     { type: 'CUSTOM', name: 'directive', value: { key: 1 } },

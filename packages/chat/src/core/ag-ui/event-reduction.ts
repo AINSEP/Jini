@@ -33,7 +33,7 @@ function readExtraField({ event, key }: { event: object; key: string }, _optiona
 
 /** One call between its `TOOL_CALL_START` and `TOOL_CALL_END`. `toolOrigin` and `bridgeCall` are
  *  the start event's extra fields as received, not yet checked. */
-export interface AgUiOpenToolCall {
+interface AgUiOpenToolCall {
   name: string;
   argsJson: string;
   toolOrigin?: unknown;
@@ -78,14 +78,6 @@ function accumulateToolCallArgs({ toolCallId, delta, state }: {
   const max = state.toolOptions?.maxToolArgsChars ?? Infinity;
   if (call.argsJson.length + delta.length > max) state.toolCalls.delete(toolCallId);
   else call.argsJson += delta;
-}
-
-/** `TEXT_MESSAGE_START` keeps an explicit step boundary so two assistant messages cannot fuse into
- *  one word; every other unmapped event translates to nothing. Split out so this `if` is scored in
- *  its own complexity budget rather than the switch's. */
-function translateAgUiStepStart({ event }: { event: AgUiEvent }, _options = {}): AgentEvent[] {
-  if (event.type !== EventType.TEXT_MESSAGE_START) return [];
-  return [{ kind: 'status', code: 'step_start', label: '', data: { messageId: event.messageId } }];
 }
 
 /** The `TOOL_CALL_END` case of {@link translateAgUiEventToAgentEvent} — parses the accumulated
@@ -167,7 +159,11 @@ export function translateAgUiEventToAgentEvent({ event, state }: { event: AgUiEv
     case EventType.CUSTOM:
       return translateAgUiCustomEvent(event, state.customEventNames);
 
+    case EventType.TEXT_MESSAGE_START:
+      // Keep message boundaries explicit so adjacent assistant messages cannot fuse.
+      return [{ kind: 'status', code: 'step_start', label: '', data: { messageId: event.messageId } }];
+
     default:
-      return translateAgUiStepStart({ event });
+      return [];
   }
 }

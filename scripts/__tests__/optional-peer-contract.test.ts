@@ -112,7 +112,7 @@ it('feature load messages match the owning manifest classifications', async () =
   const { loadOptionalPeer } = await import('../../packages/core/src/optional-peer.js');
   const { default: ts } = await import('typescript');
   const sites = [
-    'capability-providers/src/adapters/ws/index.ts', 'cms/src/media/image-transformer.sharp.ts',
+    'cms/src/media/image-transformer.sharp.ts',
     'cms/src/media/document-ingress.ts', 'cms/src/media/sanitize-svg.ts',
     'server/src/adapters/node-pty.ts',
     'integrations/src/media-providers/sqlite-driver.adapter.ts', 'platform/src/asset-cache.adapter.ts',

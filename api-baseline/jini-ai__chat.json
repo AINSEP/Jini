@@ -17,8 +17,6 @@
    "CHAT_RUN_STATUSES": "variable:97da0abe3b",
    "COLLAPSED_DETAIL_MAX_CHARS": "variable:05e7a609d0",
    "CREDENTIAL_CARD_GUIDANCE": "variable:7b4b7e68d3",
-   "ChatAgentFailurePort": "interface:6faa9c10ad",
-   "ChatAgentPolicyPort": "interface:42b96c0ee7",
    "ChatAttachment": "interface:09c6600a09",
    "ChatConversation": "interface:22f04e57d2",
    "ChatHistoryMaintenance": "interface:96a37f6da3",
@@ -262,8 +260,6 @@
    "CHAT_RUN_STATUSES": "variable:97da0abe3b",
    "COLLAPSED_DETAIL_MAX_CHARS": "variable:05e7a609d0",
    "CREDENTIAL_CARD_GUIDANCE": "variable:7b4b7e68d3",
-   "ChatAgentFailurePort": "interface:6faa9c10ad",
-   "ChatAgentPolicyPort": "interface:42b96c0ee7",
    "ChatAttachment": "interface:09c6600a09",
    "ChatConversation": "interface:22f04e57d2",
    "ChatHistoryMaintenance": "interface:96a37f6da3",
@@ -445,17 +441,14 @@
    "EventIdGenerator": "interface:eebab26b20",
    "closeAgUiRun": "function:8abb007214",
    "confirmationInterrupt": "function:274789d692",
-   "createAgUiPauseStore": "function:2b8278d878",
    "createAgUiTranslationState": "function:9f3f65fe3c",
    "drainRunFramesToAgUi": "function:c9380c3835",
-   "readConfirmationResume": "function:194c3ae014",
    "translateAgentEventToAgUi": "function:f5da5df6c5"
   }
  },
  "./core/ag-ui/reduction": {
   "types": "./dist/core/ag-ui/event-reduction.d.ts",
   "symbols": {
-   "AgUiOpenToolCall": "interface:b1c00b797a",
    "AgUiToAgentTranslationState": "interface:8b0e47806f",
    "createAgUiToAgentTranslationState": "function:14835de0f4",
    "translateAgUiEventToAgentEvent": "function:f12838d4e8"
@@ -993,10 +986,7 @@
  "./server/ag-ui": {
   "types": "./dist/core/ag-ui/server.d.ts",
   "symbols": {
-   "AgUiSegmentOutcome": "type:98a6a1544e",
-   "AgUiSseEncoder": "interface:c7130f4af9",
    "AgUiSseWriter": "interface:db262757f9",
-   "AgUiTextSegment": "interface:f54d26ec01",
    "createAgUiSseWriter": "function:774b06ed82",
    "createAgUiTextSegment": "function:be870b6679"
   }
@@ -1006,12 +996,9 @@
   "symbols": {
    "AgUiApprovalCard": "interface:d47797ac5d",
    "AgUiResumeRecord": "interface:2beeb44bb0",
-   "AgUiResumeRegistry": "interface:656027d52b",
    "confirmationInterrupt": "function:274789d692",
-   "createAgUiPauseStore": "function:2b8278d878",
    "createAgUiResumeRegistry": "function:225effcb98",
-   "readAgUiApprovalCard": "function:f72408693e",
-   "readConfirmationResume": "function:194c3ae014"
+   "readAgUiApprovalCard": "function:f72408693e"
   }
  },
  "./server/ag-ui/run-input": {
@@ -1020,11 +1007,9 @@
    "AgUiChatMessage": "interface:9e7c5dee2a",
    "AgUiLaunchFields": "interface:3d9be5d20a",
    "AgUiRunBody": "interface:3cb6f89905",
-   "AgUiRunIdPort": "interface:9803f4caf8",
    "AgUiRunInput": "interface:2786920692",
    "projectAgUiLaunchFields": "function:3f51515a2f",
    "readAgUiLaunchFields": "function:74eafcd6ed",
-   "resolveAgUiMessages": "function:fcfaf2db4d",
    "resolveAgUiRunInput": "function:fc716f3a3f"
   }
  },

@@ -398,11 +398,9 @@ provider-adapters · [README](packages/capability-providers/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/capability-providers` | Swappable auth/storage/payments/document-store/realtime ports and DI tokens. | `AuthProvider`, `StorageProvider`, `PaymentsProvider`, `DbProvider`, `RealtimeProvider` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/visitor-auth` | Visitor auth provider definitions and public credential-field/catalog metadata. | `planVisitorAuthAuthorization`, `evaluateVisitorAuthCallback`, `validateVisitorAuthIdentityClaims` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/unsafe-reference` | Non-production stubs; auth stores plaintext and payment stubs always succeed. | `createInMemoryAuthProvider`, `createInMemoryStorageProvider`, `createInMemoryPaymentsProvider` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/ws` | WebSocket realtime pub/sub over injected server/socket interfaces. | `createWebSocketRealtimeProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/stripe` | Stripe REST charges/refunds with explicit credentials and fetch ports. | `StripePaymentsProvider`, `StripePaymentsProviderError` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| `@jini-ai/capability-providers/comments` | Site-scoped comments registry, validated immutable metadata and compare-and-set selection. | `createCommentsProviderRegistry` | universal | Jini CMS; Tovu comments composition |
+
+Unused provider ports, adapters, visitor-auth and demo subpaths were retired by w2-043; see [cut log](development/cut-log/w2-043.md).
 
 ## capability · `@jini-ai/cms`
 

@@ -10,8 +10,9 @@ describe("AG-UI parked approvals", () => {
       resume, isAccepted: () => false,
       copy: { expired: "Expired", unsent: "Unsent" },
     } });
-    approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal,
+    approvals.beginTurn({ threadId: "thread", segmentRunId: "parent", signal: new AbortController().signal,
       handlers: { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() } });
+    approvals.confirmStart({ segmentRunId: "parent", runId: "parent" });
     approvals.observe({ threadId: "thread", input: { threadId: "thread", runId: "parent" } as RunAgentInput,
       event: { type: "RUN_FINISHED", threadId: "thread", runId: "parent", outcome: { type: "interrupt",
         interrupts: [{ id: "pause", reason: "confirmation", metadata: { exchangeId: "exchange" } }] } } });
@@ -34,8 +35,9 @@ describe("AG-UI parked approvals", () => {
       resume, isAccepted: () => true, copy: { expired: "Expired", unsent: "Unsent" },
     } });
     const onDone = vi.fn();
-    approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal,
+    approvals.beginTurn({ threadId: "thread", segmentRunId: "parent", signal: new AbortController().signal,
       handlers: { onEvent: vi.fn(), onError, onDone } });
+    approvals.confirmStart({ segmentRunId: "parent", runId: "parent" });
     approvals.observe({ threadId: "thread", input: { threadId: "thread", runId: "parent" } as RunAgentInput,
       event: { type: "RUN_STARTED", runId: "parent" } });
     approvals.observe({ threadId: "thread", input: { threadId: "thread", runId: "parent" } as RunAgentInput,
@@ -78,7 +80,8 @@ describe("AG-UI parked approvals", () => {
     function relay(resume: (...args: never[]) => Promise<{ runId: string }>) {
       const handlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
       const approvals = createAgUiApprovalRelay({ ports: { resume: resume as never, isAccepted: () => false, copy: { expired: "Expired", unsent: "Unsent" } } });
-      const segment = approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal, handlers });
+      const segment = approvals.beginTurn({ threadId: "thread", segmentRunId: "parent", signal: new AbortController().signal, handlers });
+      approvals.confirmStart({ segmentRunId: "parent", runId: "parent" });
       return { approvals, segment, handlers };
     }
     const usage = (n: number) => ({ kind: "usage", inputTokens: n }) as never;
@@ -120,6 +123,7 @@ describe("AG-UI parked approvals", () => {
       expect(resume).toHaveBeenCalledWith(expect.objectContaining({ parentRunId: "parent", resume: [{ interruptId: "pause", status: "resolved", payload: "deny" }],
         input: { history: [], signal: expect.any(AbortSignal), conversationId: "thread" } }), {});
       const resumedInput = { threadId: "thread", runId: "resumed", parentRunId: "parent" } as RunAgentInput;
+      approvals.bindResume({ input: resumedInput });
       approvals.observe({ threadId: "thread", input: resumedInput, event: { type: "RUN_STARTED", runId: "resumed" } });
       segment.onDone([usage(5), text("after")]);
       expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([text("before"), usage(5), text("after")]);
@@ -128,8 +132,6 @@ describe("AG-UI parked approvals", () => {
 
     it("stop releases the bound run: returns the resumed run id and settles a turn whose segment already ended", async () => {
       const { approvals, segment, handlers } = relay(async () => ({ runId: "resumed" }));
-      approvals.bindRun({ threadId: "thread", runId: "parent" });
-      approvals.bindRun({ threadId: "unknown", runId: "stray" });
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt() });
       segment.onDone([text("held")]);
       expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
@@ -161,7 +163,6 @@ describe("AG-UI parked approvals", () => {
 
     it("a refused resume settles the held turn once, so a later stop does not deliver a second transcript", async () => {
       const { approvals, segment, handlers } = relay(async () => { throw new Error("HTTP 503"); });
-      approvals.bindRun({ threadId: "thread", runId: "parent" });
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt() });
       segment.onDone([text("held")]);
       expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(false);
@@ -173,7 +174,6 @@ describe("AG-UI parked approvals", () => {
     it("a resume refused after stop already settled the turn reports no refusal", async () => {
       let reject!: (error: unknown) => void;
       const { approvals, segment, handlers } = relay(() => new Promise<{ runId: string }>((_resolve, fail) => { reject = fail; }));
-      approvals.bindRun({ threadId: "thread", runId: "parent" });
       approvals.observe({ threadId: "thread", input: parentInput, event: interrupt() });
       segment.onDone([text("held")]);
       const answered = approvals.answer({ exchangeId: "exchange", allow: true });
@@ -204,8 +204,8 @@ describe("AG-UI parked approvals", () => {
         return { runId: "resumed" };
       });
       const approvals = createAgUiApprovalRelay({ ports: { resume: resume as never, isAccepted: ({ runId }) => runId === "canon", copy: { expired: "Expired", unsent: "Unsent" } } });
-      approvals.beginTurn({ threadId: "thread", signal: new AbortController().signal, handlers });
-      approvals.observe({ threadId: "thread", input: parentInput, event: { type: "RUN_STARTED", runId: "canon" } });
+      approvals.beginTurn({ threadId: "thread", segmentRunId: "parent", signal: new AbortController().signal, handlers });
+      approvals.confirmStart({ segmentRunId: "parent", runId: "canon" });
       approvals.observe({ threadId: "thread", input: parentInput, event: { ...interrupt(), runId: "canon" } });
       expect(await approvals.answer({ exchangeId: "exchange", allow: true })).toBe(true);
       expect(resume).toHaveBeenCalledTimes(1);
