@@ -287,13 +287,10 @@
   }
  },
  "./skills/tools": {
-  "types": "./dist/skills/tools/index.d.ts",
+  "types": "./dist/skills/tools/installed-skill-tools.d.ts",
   "symbols": {
    "InstalledSkillToolPorts": "interface:74816dfc68",
    "InstalledSkillToolSource": "interface:b88769f6f8",
-   "SkillBundledFile": "interface:43115c53d2",
-   "SkillFileReadPort": "type:e92a0cc5e2",
-   "SkillFileReadResult": "interface:e628c92d5b",
    "SkillToolRegistrationHost": "interface:659fc8bdb5",
    "buildSkillToolRegistrations": "function:f0cd1f755e",
    "loadInstalledSkillToolSources": "function:01e890829a",

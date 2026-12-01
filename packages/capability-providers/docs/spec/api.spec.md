@@ -1,7 +1,7 @@
 Spec ID: SPEC-JINI-CAPABILITY-PROVIDERS-API
-Version: 2.0.0
-Last Edited: 2026-10-03T04:10:53Z
-Hash: sha256:843a4a9db6915ebfb75038a4e9f5386c44747103ec34dfa07dfd36c57cc54952
+Version: 3.0.0
+Last Edited: 2026-12-01
+Hash: sha256:de47513be052de12b5fe7f255abd8499b9885dd9b165a2fa87525d705b334764
 spec_mode: reverse_spec
 
 
@@ -15,11 +15,8 @@ spec_mode: reverse_spec
 | `/visitor-auth` | Provider metadata, registry, authorization planning, callback/claims evaluation, ports and seven visitor-auth tokens |
 | `/unsafe-reference` | Five in-memory reference factories |
 | `/adapters/ws` | `WebSocketRealtimeProvider`, `createWebSocketRealtimeProvider`, structural socket/server types |
-| `/adapters/sqlite` | `SqliteDbProvider` |
-| `/adapters/blob-storage` | `BlobStorageProvider` |
-| `/adapters/jwt-auth` | `JwtAuthProvider` |
 
-Signatures below describe current source. Empty optional objects are shown only when accepted. The database interface and its implementations still use positional arguments; consumers must not wrap them in invented objects. Constructors generally have one required object; the SQLite constructor is positional.
+Signatures below describe current source. Empty optional objects are shown only when accepted. The database interface and its implementations still use positional arguments; consumers must not wrap them in invented objects. The remaining adapter constructors take a required object.
 
 ## Root ports
 
@@ -41,26 +38,16 @@ All operations return promises, except realtime subscription, which returns an u
 
 | Entry point | Current signature | Consumer supplies / return |
 | --- | --- | --- |
-| Blob storage | `new BlobStorageProvider({ blobStorage, namespace })` | `@jini-ai/platform` `BlobStorage` with `writeFile(namespace, key, Buffer)`, `readFile`, `deleteFile`, `listFiles`; nonempty namespace; implements `StorageProvider` |
-| SQLite | `new SqliteDbProvider(db)` | Open `better-sqlite3` database; implements `DbProvider`; consumer owns connection lifetime |
-| JWT | `new JwtAuthProvider({ secret }, { sessionTtlMs?, now? } = {})` | HMAC secret; optional millisecond clock; implements `AuthProvider`; uses Node crypto and local user state |
 | WebSocket | `new WebSocketRealtimeProvider({ server })` | Structural server supporting `on({ event: 'connection', listener })`; implements `RealtimeProvider` |
 | WebSocket factory | `createWebSocketRealtimeProvider({ wsOptions }, { createServer? } = {})` | `ws` server options; optional `createServer({ wsOptions })`; returns `{ provider, server }` |
 
 Structural sockets support `send({ data })`, `on({ event, listener })`, and `readyState`. `ws` is an optional peer but the adapter module imports it at load time. Node-specific adapters require a Node host; browser consumers should import appropriate subpaths rather than all adapters.
 
 ```ts
-import type { StorageProvider } from '@jini-ai/capability-providers';
-import { BlobStorageProvider } from '@jini-ai/capability-providers/adapters/blob-storage';
-import { SqliteDbProvider } from '@jini-ai/capability-providers/adapters/sqlite';
-import { JwtAuthProvider } from '@jini-ai/capability-providers/adapters/jwt-auth';
 import { createWebSocketRealtimeProvider } from '@jini-ai/capability-providers/adapters/ws';
-const storage: StorageProvider = new BlobStorageProvider({ blobStorage, namespace: 'uploads' });
-const records = new SqliteDbProvider(openDatabase);
-const auth = new JwtAuthProvider({ secret: sessionSecret });
 const { provider: realtime, server } = createWebSocketRealtimeProvider({ wsOptions: { noServer: true } });
 const unsubscribe = realtime.subscribe({ channel: 'updates', handler: ({ event }) => onUpdate(event) });
-// The host supplies blobStorage/openDatabase and owns WebSocket upgrades and server closure.
+// The host owns WebSocket upgrades and server closure.
 ```
 
 ## Reference factories
@@ -141,13 +128,11 @@ These names are also reachable through the current export map. Parameter declara
 | Additional exported names | Kind and source |
 |---|---|
 | `AuthCredentials` | interface; [auth.ts](../../src/auth.ts) |
-| `BlobStorageProviderOptions` | interface; [index.ts](../../src/adapters/blob-storage/index.ts) |
 | `ChargeInput` | interface; [payments.ts](../../src/payments.ts) |
 | `ChargeStatus` | type; [payments.ts](../../src/payments.ts) |
 | `CreateWebSocketRealtimeProviderOptions`, `RealtimeWebSocketLike`, `RealtimeWebSocketServerLike`, `WebSocketRealtimeProviderOptions` | interface; [index.ts](../../src/adapters/ws/index.ts) |
 | `DbQuery` | interface; [db.ts](../../src/db.ts) |
 | `InMemoryAuthProviderOptions` | interface; [auth.ts](../../src/unsafe-reference/auth.ts) |
-| `JwtAuthProviderOptionalArgs`, `JwtAuthProviderOptions` | interface; [index.ts](../../src/adapters/jwt-auth/index.ts) |
 | `RealtimeHandler`, `RealtimeUnsubscribe` | type; [realtime.ts](../../src/realtime.ts) |
 | `StoragePutOptions` | interface; [storage.ts](../../src/storage.ts) |
 | `VisitorAuthAuthorizationPlan`, `VisitorAuthCallbackParameters` | interface; [lifecycle.ts](../../src/visitor-auth/lifecycle.ts) |

@@ -390,8 +390,7 @@ artifact-store · [README](packages/artifacts/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/artifacts` | Artifact-store port, manifests, publication/regression guards and streaming text suppression. | `ArtifactStore`, `createInMemoryArtifactStore`, `assertArtifactPublicationAllowed`, `createTaggedTextSuppressor` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/artifacts/node` | Find earlier artifact files and evaluate regressions using bounded filesystem reads. | `findPriorArtifactSiblings`, `evaluateArtifactStubGuard` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| `@jini-ai/artifacts` | Artifact-store port and validated manifests; unused helper retirements logged in development/cut-log/w2-042.md. | `ArtifactStore`, `createInMemoryArtifactStore`, `validateArtifactManifestInput` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
 ## capability · `@jini-ai/capability-providers`
 
@@ -403,9 +402,6 @@ provider-adapters · [README](packages/capability-providers/README.md)
 | `@jini-ai/capability-providers/visitor-auth` | Visitor auth provider definitions and public credential-field/catalog metadata. | `planVisitorAuthAuthorization`, `evaluateVisitorAuthCallback`, `validateVisitorAuthIdentityClaims` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/unsafe-reference` | Non-production stubs; auth stores plaintext and payment stubs always succeed. | `createInMemoryAuthProvider`, `createInMemoryStorageProvider`, `createInMemoryPaymentsProvider` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/adapters/ws` | WebSocket realtime pub/sub over injected server/socket interfaces. | `createWebSocketRealtimeProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/sqlite` | Document-record provider over a borrowed SQLite handle. | `SqliteDbProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/blob-storage` | Namespace-scoped provider over platform Local/S3 BlobStorage. | `BlobStorageProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/jwt-auth` | HS256 sessions and scrypt passwords; users remain in process memory. | `JwtAuthProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/adapters/stripe` | Stripe REST charges/refunds with explicit credentials and fetch ports. | `StripePaymentsProvider`, `StripePaymentsProviderError` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
 ## capability · `@jini-ai/cms`

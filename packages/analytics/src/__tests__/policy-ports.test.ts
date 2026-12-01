@@ -33,7 +33,7 @@ test("arg-2 hooks transform the hit and sink failures propagate", async () => {
   const sink = new LocalBufferSink({});
   const deps = { sink, privacyPolicy: policy, rootKeySeed: "seed", saltContext: { extractionSalt: "host-hkdf", infoPrefix: "traffic:" },
     resolveWorkspaceForHost: () => "ws", config: { get: async () => ({ workspaceId: "ws", enabled: true, honorDoNotTrack: true, honorGlobalPrivacyControl: true, rawRetentionDays: 2, excludedPaths: [], excludedIpRanges: [], sink: "local" as const }) } };
-  const required = { deps, input: { beacon: { host: "example.test", path: "/original", referrer: null, kind: "pageview" as const }, context: { ip: "203.0.113.1", userAgent: "", acceptLanguage: null, receivedAt: "2026-10-01T00:00:00.000Z" } } };
+  const required = { deps, input: { beacon: { host: "example.test", path: "/original", referrer: null, kind: "pageview" as const }, context: { ip: "203.0.113.1", userAgent: "", receivedAt: "2026-10-01T00:00:00.000Z" } } };
   assert.deepEqual(await ingestHit(required, { hooks: { beforeIngest: async ({ hit }) => ({ ...hit, path: "/host-policy" }) } }), { accepted: true });
   assert.equal(sink.all({})[0]!.path, "/host-policy");
   sink.accept = async () => { throw new Error("sink unavailable"); };

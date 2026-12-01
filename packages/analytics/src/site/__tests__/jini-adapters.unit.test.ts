@@ -1,7 +1,8 @@
+import { analyticsPrivacyPolicy } from "../privacy-policy.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { analyticsPrivacyPolicy, createAnalyticsIngestBinding, createLocalAnalyticsSink, type AnalyticsIngestRouteDeps } from "../jini-adapters.js";
+import { createAnalyticsIngestBinding, createLocalAnalyticsSink, type AnalyticsIngestRouteDeps } from "../jini-adapters.js";
 import type { AnalyticsSaltContext, NormalizedHit } from "../../index.js";
 
 /** @file The host → @jini-ai/analytics port binding forwards each object argument. */

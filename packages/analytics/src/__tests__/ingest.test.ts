@@ -570,7 +570,6 @@ function makeContext(overrides: Partial<IngestContext> = {}): IngestContext {
   return {
     ip: RAW_IP,
     userAgent: RAW_USER_AGENT,
-    acceptLanguage: "en-US",
     receivedAt: "2026-07-10T12:00:00.000Z",
     ...overrides,
   };

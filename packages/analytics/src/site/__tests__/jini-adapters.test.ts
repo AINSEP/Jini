@@ -1,9 +1,10 @@
+import { analyticsPrivacyPolicy } from "../privacy-policy.js";
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { createAnalyticsForwardLimiter, type AnalyticsForwardReport, type AnalyticsSaltContext } from "../../index.js";
 
-import { analyticsPrivacyPolicy, createAnalyticsIngestBinding, createLocalAnalyticsSink, type AnalyticsIngestRouteDeps } from "../jini-adapters.js";
+import { createAnalyticsIngestBinding, createLocalAnalyticsSink, type AnalyticsIngestRouteDeps } from "../jini-adapters.js";
 import type { NormalizedHit } from "../../index.js";
 
 /** @file The host -> package port binding: injected salt context and REQUIRED forward-failure reporter. */

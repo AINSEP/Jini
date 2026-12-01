@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { RouteInputContext } from "@jini-ai/core/contracts/server";
 import type { IngestBeacon, IngestContext } from "@jini-ai/core/contracts/site/analytics";
@@ -18,7 +19,7 @@ import type { BrowserAnalyticsSource, VisitorAnalyticsDeps } from "../../site/co
  *
  * How it relates to the project:
  * - Delegates normalization/policy logic to the analytics ingest engine and owns the HTTP boundary: parsing the untrusted request body into an `IngestBeacon`, and
- *   pulling `ip`/`userAgent`/`acceptLanguage` off the request into an `IngestContext`.
+ *   pulling `ip`/`userAgent` off the request into an `IngestContext`.
  * - The response is ALWAYS `204 No Content`, regardless of `ingestHit`'s `{ accepted, reason }`
  *   result, and regardless of whether `ingestHit` itself throws. Leaking accept/reject (or a
  *   distinct error status) back to an anonymous caller would turn the beacon into an oracle for
@@ -36,7 +37,7 @@ const MAX_REFERRER_LENGTH = 2048;
 const MAX_EVENT_NAME_LENGTH = 200;
 
 /** The ingest ports the beacon reads (clock, sink, config, workspace lookup, seed, salt context, failure reporter, hooks). */
-export type AnalyticsIngestPorts = Omit<AnalyticsIngestRouteDeps, keyof VisitorAnalyticsDeps | "forwarders" | "vendorHooksAllowed" | "browserAnalytics">;
+type AnalyticsIngestPorts = Omit<AnalyticsIngestRouteDeps, keyof VisitorAnalyticsDeps | "forwarders" | "vendorHooksAllowed" | "browserAnalytics">;
 
 /** The deps this route reads. Every request-bound value is a closure the host binds for THAT request. */
 export interface AnalyticsIngestBeaconRouteDeps {
@@ -59,7 +60,7 @@ export interface AnalyticsIngestBeaconRouteDeps {
 
 /** A public raw route in the exact shape the server toolkit's raw spec mounts, kept structural so this
  *  domain package never imports the server toolkit. */
-export interface AnalyticsPublicRawRoute<Deps> {
+interface AnalyticsPublicRawRoute<Deps> {
   readonly method: "post";
   readonly path: string;
   readonly readHeaders: readonly string[];
@@ -70,11 +71,6 @@ export interface AnalyticsPublicRawRoute<Deps> {
 function boundedString({ value, maxLength }: { value: unknown; maxLength: number }, _optional = {}): string {
   const str = typeof value === "string" ? value : "";
   return str.slice(0, maxLength);
-}
-
-/** True only for a plain JSON object (not an array, not `null`) — guards `eventProps`. */
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -100,7 +96,7 @@ function parseBeacon({ body, fallbackHost }: { body: unknown; fallbackHost: stri
     referrer,
     kind,
     ...(eventName === undefined ? {} : { eventName }),
-    ...(isJsonObject(raw.eventProps) ? { eventProps: raw.eventProps } : {}),
+    ...(isNonArrayRecord({ value: raw.eventProps }) ? { eventProps: raw.eventProps as JsonObject } : {}),
     dnt: raw.dnt === true,
     gpc: raw.gpc === true,
   };
@@ -111,7 +107,6 @@ function buildContext({ headers, deps, receivedAt }: { headers: Readonly<Record<
   return {
     ip: deps.clientAddress() ?? "",
     userAgent: headers["user-agent"] ?? "",
-    acceptLanguage: headers["accept-language"] ?? null,
     receivedAt,
   };
 }
@@ -143,7 +138,7 @@ async function ingestBeacon({ deps, beacon, context }: { deps: AnalyticsIngestBe
 export const analyticsIngestRoute: AnalyticsPublicRawRoute<AnalyticsIngestBeaconRouteDeps> = {
   method: "post",
   path: "/_analytics/e",
-  readHeaders: ["dnt", "sec-gpc", "user-agent", "accept-language"],
+  readHeaders: ["dnt", "sec-gpc", "user-agent"],
   handle: async ({ raw, deps }) => {
     const headers = raw.headers ?? {};
     // Browser headers are authoritative even if the body omits or contradicts its privacy signal.

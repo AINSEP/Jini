@@ -1,14 +1,9 @@
 /**
  * Swappable minimal document-store port: collections and record ids, not a query language. See index.ts for capability-provider ownership and adoption scope.
  *
- * This file defines the port's stable interface/type surface and nothing else —
- * it has no imports at all, so a consumer implementing `DbProvider` themselves
- * installs nothing. The one real, production-quality adapter
- * (`SqliteDbProvider`, backed by `better-sqlite3`) lives at the separate
- * `@jini-ai/capability-providers/adapters/sqlite` entry point; the
- * non-production in-memory reference stub (`createInMemoryDbProvider`) lives
- * under `src/unsafe-reference/`, exported only from
- * `@jini-ai/capability-providers/unsafe-reference`.
+ * Interfaces only: host implementations install no adapter dependencies. The non-production
+ * `createInMemoryDbProvider` reference is confined to `@jini-ai/capability-providers/unsafe-reference`.
+ * The unused concrete adapter was retired; see development/cut-log/w2-042.md.
  */
 
 export interface DbRecord {

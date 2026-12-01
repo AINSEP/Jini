@@ -26,27 +26,6 @@
    "StoragePutOptions": "interface:2b22bbc0c0"
   }
  },
- "./adapters/blob-storage": {
-  "types": "./dist/adapters/blob-storage/index.d.ts",
-  "symbols": {
-   "BlobStorageProvider": "class:18737c19c7",
-   "BlobStorageProviderOptions": "interface:a0b6221233"
-  }
- },
- "./adapters/jwt-auth": {
-  "types": "./dist/adapters/jwt-auth/index.d.ts",
-  "symbols": {
-   "JwtAuthProvider": "class:b03fe43cda",
-   "JwtAuthProviderOptionalArgs": "interface:31bbd1b154",
-   "JwtAuthProviderOptions": "interface:3b7df075f8"
-  }
- },
- "./adapters/sqlite": {
-  "types": "./dist/adapters/sqlite/index.d.ts",
-  "symbols": {
-   "SqliteDbProvider": "class:f52bd8a195"
-  }
- },
  "./adapters/ws": {
   "types": "./dist/adapters/ws/index.d.ts",
   "symbols": {
