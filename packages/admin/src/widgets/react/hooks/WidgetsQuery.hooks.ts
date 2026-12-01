@@ -58,9 +58,7 @@ export function useWidgetRegionQuery({ api, regionKey }: { api: AdminWidgetsPort
   const fetch = useCallback(() => api.getWidgetRegion({ regionKey }), [api, regionKey]);
   const loader = useCachedLoader({ key, fetch }, { staleTime: 0 });
   const save = useFetchMutation({ run: ({ input }: { input: Parameters<AdminWidgetsPort['mutateWidgetRegionPlacements']> }) => api.mutateWidgetRegionPlacements(...input) }, { invalidates: [WIDGET_QUERY_KEYS.root] });
-  const widgetKey = useMemo(() => [...WIDGET_QUERY_KEYS.instances, 'lookup'] as const, []);
-  const fetchWidget = useCallback(async (): ReturnType<AdminWidgetsPort['getWidget']> => { throw new Error('Widget id required'); }, []);
-  const widgetLookup = useCachedLoader({ key: widgetKey, fetch: fetchWidget });
+  const widgetLookup = useCachedLoader<Awaited<ReturnType<AdminWidgetsPort['getWidget']>>>({ key: WIDGET_QUERY_KEYS.instances });
   const current = useRef({ loader, save, widgetLookup }); current.current = { loader, save, widgetLookup };
   return useMemo<AdminWidgetsPort>(() => ({ ...api,
     getWidgetRegion: () => current.current.loader.load(),

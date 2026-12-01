@@ -6,7 +6,6 @@ export interface MemoryWidgetsSeed {
   areas?: Record<string, { area: AdminWidgetArea; placements: AdminWidgetPlacement[] }> | undefined;
   whereUsed?: Record<string, AdminWidgetWhereUsed> | undefined; skippedCount?: number | undefined; skippedIds?: string[] | undefined;
 }
-function copy<T>(value: T): T { return structuredClone(value); }
 
 function createMemoryWidgetOperations(
   rows: AdminWidget[],
@@ -17,28 +16,28 @@ function createMemoryWidgetOperations(
   return {
     async listWidgets({ widgetType, includeInactive }, options = {}) {
       options.signal?.throwIfAborted();
-      return { widgets: copy(rows.filter(w => (!widgetType || w.widgetType === widgetType) && (includeInactive || w.status === 'active'))), ...(skippedCount === undefined ? {} : { skippedCount }), ...(skippedIds === undefined ? {} : { skippedIds: copy(skippedIds) }) };
+      return { widgets: structuredClone(rows.filter(w => (!widgetType || w.widgetType === widgetType) && (includeInactive || w.status === 'active'))), ...(skippedCount === undefined ? {} : { skippedCount }), ...(skippedIds === undefined ? {} : { skippedIds: structuredClone(skippedIds) }) };
     },
     async getWidget({ id }, options = {}) {
       options.signal?.throwIfAborted();
       const { widget } = instance(id);
-      return copy({ widget, whereUsed: usage[widget.id] ?? { count: 0, references: [] } });
+      return structuredClone({ widget, whereUsed: usage[widget.id] ?? { count: 0, references: [] } });
     },
     async createWidget(input, options = {}) {
       options.signal?.throwIfAborted();
       let id: string;
       do { widgetSequence += 1; id = `fake-${widgetSequence}`; } while (rows.some(w => w.id === id || w.slug === `fake-slug-${widgetSequence}`));
-      const widget: AdminWidget = { id, workspaceId, slug: `fake-slug-${widgetSequence}`, title: input.title, status: 'active', widgetType: input.widgetType, config: copy(input.config), updatedAt: now(), version: 1 };
+      const widget: AdminWidget = { id, workspaceId, slug: `fake-slug-${widgetSequence}`, title: input.title, status: 'active', widgetType: input.widgetType, config: structuredClone(input.config), updatedAt: now(), version: 1 };
       rows.push(widget);
-      return { widget: copy(widget) };
+      return { widget: structuredClone(widget) };
     },
     async updateWidget({ id, baseVersion, config, title }, options = {}) {
       options.signal?.throwIfAborted();
       const { index, widget } = instance(id);
       if (widget.version !== baseVersion) fail('WIDGETS_VERSION_CONFLICT', 'Widget version conflict');
-      const updated = { ...widget, config: copy(config), title: title ?? widget.title, updatedAt: now(), version: widget.version + 1 };
+      const updated = { ...widget, config: structuredClone(config), title: title ?? widget.title, updatedAt: now(), version: widget.version + 1 };
       rows[index] = updated;
-      return { widget: copy(updated) };
+      return { widget: structuredClone(updated) };
     },
     async trashWidget({ id }, options = {}) {
       options.signal?.throwIfAborted();
@@ -52,8 +51,8 @@ function createMemoryWidgetOperations(
 
 /** JSON-shaped port snapshots are detached; mutable fixture arrays are explicit on the returned adapter. */
 export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {}, whereUsed = {}, skippedCount, skippedIds }: MemoryWidgetsSeed = {}, { workspaceId = 'fake-ws', now = () => new Date(0).toISOString() }: { workspaceId?: string | undefined; now?: (() => string) | undefined } = {}): AdminWidgetsPort & { readonly widgets: AdminWidget[]; readonly regions: AdminWidgetRegionBinding[] } {
-  const rows = copy(widgets), bindings = copy(regions), regionRows = new Map(Object.entries(copy(areas)));
-  const usage = copy(whereUsed);
+  const rows = structuredClone(widgets), bindings = structuredClone(regions), regionRows = new Map(Object.entries(structuredClone(areas)));
+  const usage = structuredClone(whereUsed);
   let areaSequence = Math.max(bindings.length, regionRows.size);
   function fail(code: string, message: string): never { throw new AdminApiError({ message, status: code === 'NOT_FOUND' ? 404 : 409 }, { code }); }
   function instance(id: string) {
@@ -69,7 +68,7 @@ export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {},
   return {
     widgets: rows, regions: bindings,
     ...createMemoryWidgetOperations(rows, { workspaceId, now, usage, skippedCount, skippedIds }, { instance, fail }),
-    async listWidgetRegions(_required, options = {}) { options.signal?.throwIfAborted(); return { regions: copy(bindings) }; },
+    async listWidgetRegions(_required, options = {}) { options.signal?.throwIfAborted(); return { regions: structuredClone(bindings) }; },
     async bindWidgetRegion({ regionKey }, options = {}) {
       options.signal?.throwIfAborted();
       if (regionRows.has(regionKey) || bindings.some(b => b.regionKey === regionKey)) fail('WIDGETS_REGION_BOUND', 'Region already bound');
@@ -78,9 +77,9 @@ export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {},
       const area: AdminWidgetArea = { id, workspaceId, regionKey, updatedAt: now(), version: 1 };
       bindings.push({ workspaceId, regionKey, areaEntryId: id, updatedAt: area.updatedAt, placementCount: 0 });
       regionRows.set(regionKey, { area, placements: [] });
-      return { area: copy(area) };
+      return { area: structuredClone(area) };
     },
-    async getWidgetRegion({ regionKey }, options = {}) { options.signal?.throwIfAborted(); return copy(region(regionKey)); },
+    async getWidgetRegion({ regionKey }, options = {}) { options.signal?.throwIfAborted(); return structuredClone(region(regionKey)); },
     async mutateWidgetRegionPlacements({ regionKey, baseVersion, placements }, options = {}) {
       options.signal?.throwIfAborted();
       const entry = region(regionKey);
@@ -94,7 +93,7 @@ export function createMemoryWidgetsApi({ widgets = [], regions = [], areas = {},
       regionRows.set(regionKey, { area, placements: saved });
       const binding = bindings.find(b => b.regionKey === regionKey);
       if (binding) { binding.placementCount = saved.length; binding.updatedAt = area.updatedAt; }
-      return { area: copy(area) };
+      return { area: structuredClone(area) };
     },
   };
 }

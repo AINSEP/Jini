@@ -7302,42 +7302,14 @@
    "AdminWidgetsPort": "interface:7911883090",
    "WIDGETS_LIBRARY_RESOURCE": "variable:299bcc5a3a",
    "WIDGETS_REGIONS_RESOURCE": "variable:c2f305a983",
-   "WidgetEditorGate": "type:bcb8faacab",
    "WidgetEditorParams": "interface:707ec77934",
-   "WidgetInstanceGuard": "type:959b0aa5b8",
-   "WidgetInstanceGuardInput": "interface:32545d272c",
-   "WidgetSaveErrorOutcome": "interface:09fc855f5a",
    "WidgetSlugRedirectPath": "type:ea3ac3b518",
    "WidgetTypeOption": "interface:4fa02fda97",
    "WidgetsEventsPort": "interface:603428e22e",
    "WidgetsNavigationPort": "type:b4c867a986",
    "WidgetsRequestOptions": "interface:5a59350cba",
    "WidgetsTranslate": "type:e4d00cfc38",
-   "buildDraftPlacement": "function:40b2745ac2",
-   "createWidgetInstanceEditorController": "function:cae4976428",
-   "createWidgetRegionEditorController": "function:8a4aad79df",
-   "createWidgetRegionsController": "function:71215bc146",
-   "createWidgetsLibraryController": "function:0e50bed62e",
-   "isKnownWidgetType": "function:ddb2722a1f",
-   "movePlacement": "function:4a5e19a7d2",
-   "resolveEditorWidgetType": "function:d8d74e3102",
-   "resolveWidgetRegionSaveError": "function:1be63ceb5f",
-   "resolveWidgetSaveError": "function:56b9a00b44",
-   "widgetApiError": "function:2323e0a48d",
-   "widgetConfigFieldErrors": "function:c59b1fa8ac",
-   "widgetEditorGate": "function:d204e1b733",
-   "widgetEntityKey": "function:c1c6e09b3e",
-   "widgetInstanceGuard": "function:229a592223",
-   "widgetSlugRedirectPath": "function:b1235550b1",
-   "widgetTypeLabel": "function:6c40860198",
-   "widgetsAgentPageIds": "variable:68c9b138d0",
-   "widgetsApiToken": "variable:3f9bb66d56",
-   "widgetsEditorPaths": "variable:66fbf789d6",
-   "widgetsEnglish": "function:b0fff975b3",
-   "widgetsEventsToken": "variable:430dddb5ff",
-   "widgetsMessagesEn": "variable:6af0714ad8",
-   "widgetsModule": "variable:38566dce8b",
-   "widgetsNavigationToken": "variable:d8a01dddba"
+   "widgetTypeLabel": "function:6c40860198"
   }
  },
  "./widgets/adapters/http": {
@@ -7354,25 +7326,17 @@
    "createMemoryWidgetsApi": "function:cc6a50cd50"
   }
  },
- "./widgets/conformance": {
-  "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
-  "symbols": {
-   "runWidgetsApiConformance": "function:c99af8b793"
-  }
- },
  "./widgets/react": {
   "types": "./dist/widgets/react/index.d.ts",
   "symbols": {
    "WidgetInstanceEditorProps": "interface:99fb176ff4",
    "WidgetRegionEditorProps": "interface:9c460106ae",
    "WidgetRegionsProps": "interface:c3344ef2a8",
-   "WidgetsControllerContext": "variable:d103bcec5a",
    "WidgetsLibraryProps": "interface:a712deef17",
    "WidgetsModulePageProps": "type:23133e0bab",
    "WidgetsReactOptions": "interface:ad456c770c",
    "WidgetsSlots": "interface:d5c0462582",
    "useWidgetsOptions": "function:c4075eb9d5",
-   "useWidgetsPorts": "function:262f4fd604",
    "widgets": "function:2f5403fc99"
   }
  },
@@ -7380,36 +7344,6 @@
   "types": "./dist/widgets/react/widgets-i18n/create-widgets-dictionary.d.ts",
   "symbols": {
    "createWidgetsDictionary": "function:12b6a4eb34"
-  }
- },
- "./widgets/react/widgets-i18n/widgets-editors-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
-  "symbols": {
-   "WIDGETS_EDITORS_I18N": "variable:5d630cdc4c"
-  }
- },
- "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
-  "symbols": {
-   "WIDGETS_HOOKS_I18N": "variable:860b7fcbea"
-  }
- },
- "./widgets/react/widgets-i18n/widgets-library-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
-  "symbols": {
-   "WIDGETS_LIBRARY_I18N": "variable:8ac7bf2e8a"
-  }
- },
- "./widgets/react/widgets-i18n/widgets-preview-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
-  "symbols": {
-   "WIDGETS_PREVIEW_I18N": "variable:3ac2a20363"
-  }
- },
- "./widgets/react/widgets-i18n/widgets-regions-i18n": {
-  "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
-  "symbols": {
-   "WIDGETS_REGIONS_I18N": "variable:a8c9cc929a"
   }
  }
 }

@@ -33,6 +33,6 @@ export function createWidgetRegionsController({ api }: { api: AdminWidgetsPort }
   return {
     getSnapshot: store.getSnapshot, subscribe: store.subscribe, load, bind,
     setNewRegionKey({ value }: { value: string }, _optional: Record<string, never> = {}) { store.set({ patch: { newRegionKey: value } }); },
-    dispose(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) { generation++; store.dispose(); },
+    dispose: store.dispose,
   };
 }

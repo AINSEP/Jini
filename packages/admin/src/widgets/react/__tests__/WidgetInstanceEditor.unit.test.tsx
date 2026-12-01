@@ -72,15 +72,7 @@ describe("a known widget type on /widgets/new", () => {
 });
 
 describe("WidgetConfigFields wiring (Batch D2 i18n — components/shared-components-i18n.ts)", () => {
-  it("threads a Spanish locale into the nested WidgetConfigFields via a SECOND t bound to shared-components-i18n, not this screen's own widgets-i18n t", () => {
-    // This screen's own `t` (from `use-widget-instance-editor.hooks.ts`) is bound to
-    // `widgets-i18n.ts`'s `WIDGETS_DICT` — a DIFFERENT dictionary from `WidgetConfigFields`'s own
-    // `shared-components-i18n.ts`. Left as an untranslated passthrough here on purpose: this test
-    // only needs to prove `locale` reaches `WidgetInstanceEditor.tsx`'s own `sharedT` (built off
-    // `shared-components-i18n.ts`'s real, exported `t`), not that every string on the page is
-    // Spanish. "Texto" below is that real dictionary's actual `es` value for `WidgetConfigFields`'s
-    // "Text" key (`SHARED_COMPONENTS_DICT.es.Text`) — not a fake stand-in string — so this fails if
-    // `WidgetInstanceEditor.tsx` ever stops building `sharedT` or passes the wrong `locale` into it.
+  it("binds the config slot to the host's Spanish translator independently of screen copy", () => {
     function useFakeEditor() {
       return {
         isNew: true,
@@ -99,11 +91,10 @@ describe("WidgetConfigFields wiring (Batch D2 i18n — components/shared-compone
         save: vi.fn(),
         confirmLeave: vi.fn(() => true),
         t: (key: string) => key,
-        locale: "es",
       };
     }
 
-    render(<WidgetInstanceEditor widgetId={null} widgetType="text" useWidgetInstanceEditorHook={useFakeEditor} />);
+    render(<WidgetInstanceEditor widgetId={null} widgetType="text" locale="es" useWidgetInstanceEditorHook={useFakeEditor} />);
 
     expect(screen.getByLabelText("Texto")).toBeInTheDocument();
     expect(screen.queryByLabelText("Text")).not.toBeInTheDocument();
@@ -111,7 +102,7 @@ describe("WidgetConfigFields wiring (Batch D2 i18n — components/shared-compone
 });
 
 function editorController(overrides: Partial<WidgetInstanceEditorController> = {}): WidgetInstanceEditorController {
-  return { isNew: true, widget: null, whereUsed: { count: 0, references: [] }, title: "", setTitle: vi.fn(), config: {}, setConfig: vi.fn(), message: null, error: null, fieldErrors: [], loading: false, saving: false, widgetType: "text", save: vi.fn(), confirmLeave: vi.fn(() => true), t: (key) => key, locale: "en", ...overrides };
+  return { isNew: true, widget: null, whereUsed: { count: 0, references: [] }, title: "", setTitle: vi.fn(), config: {}, setConfig: vi.fn(), message: null, error: null, fieldErrors: [], loading: false, saving: false, widgetType: "text", save: vi.fn(), confirmLeave: vi.fn(() => true), t: (key) => key, ...overrides };
 }
 
 describe("editor controls", () => {

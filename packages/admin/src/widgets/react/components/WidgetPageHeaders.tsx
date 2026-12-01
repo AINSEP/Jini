@@ -8,6 +8,22 @@ import { WidgetRegionEditorHeaderActions } from "./WidgetRegionEditorHeaderActio
 /** @file The header block of each widgets page — markup only, moved out of the page components so each
  * page function stays within the size limit. State and translation arrive as props. */
 
+/** Keep the visible Back label in its accessible name for every destination. */
+function WidgetBackLink({ t, href, destination, handle, agentLabel, onClick }: {
+  t: Translate; href: string; destination: string; handle: string; agentLabel: string;
+  onClick?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
+}) {
+  return (
+    <div className="page-header-lead">
+      <a className="btn-secondary" href={href} onClick={onClick}
+        aria-label={`${t("Back")}: ${t(destination)}`}
+        {...agentHandle({ handle }, { role: "link", label: agentLabel })}>
+        ← {t("Back")}
+      </a>
+    </div>
+  );
+}
+
 /** Back link, title and the bind-a-region control of the regions list. */
 export function WidgetRegionsHeader({ t, headerActions, newRegionKey, setNewRegionKey, binding, bind }: { t: Translate; headerActions: ReactNode; newRegionKey: string; setNewRegionKey: (value: string) => void; binding: boolean; bind: () => void }, _optional: Record<string, never> = {}) {
   // `page-header-split` (`styles.css`) — same shared idiom every editor with a back button
@@ -25,20 +41,7 @@ export function WidgetRegionsHeader({ t, headerActions, newRegionKey, setNewRegi
         label: "Widget Regions header — the back link, the screen's title, and the bind-a-region control",
       })}
     >
-      <div className="page-header-lead">
-        {/* Visible label shortened to a plain "← Back" (owner, 2026-09-22 — every editor's back
-            button reads the same short way now). `aria-label` keeps "Back: Widgets" —
-            colon-joined rather than concatenated into a sentence so it needs no new per-locale
-            phrase key and still starts with the exact visible text (WCAG 2.5.3 Label in Name). */}
-        <a
-          className="btn-secondary"
-          href="/admin/widgets"
-          aria-label={`${t("Back")}: ${t("Widgets")}`}
-          {...agentHandle({ handle: "widget-regions-back" }, { role: "link", label: "Back to Widgets" })}
-        >
-          ← {t("Back")}
-        </a>
-      </div>
+      <WidgetBackLink t={t} href="/admin/widgets" destination="Widgets" handle="widget-regions-back" agentLabel="Back to Widgets" />
       <div className="page-header-text">
         <p className="page-kicker">{t("Content")}</p>
         <h1 className="page-title">{t("Widget Regions")}</h1>
@@ -134,41 +137,13 @@ export function WidgetInstanceEditorHeader({ t, isNew, message, error, saving, s
         label: "Widget editor header — the back link, the widget's title, and the Save button",
       })}
     >
-      <div className="page-header-lead">
-        {/* Visible label shortened to a plain "← Back" (owner, 2026-09-22 — every editor's back
-            button reads the same short way now). `aria-label` keeps "Back: Widgets" —
-            colon-joined rather than concatenated into a sentence so it needs no new per-locale
-            phrase key and still starts with the exact visible text (WCAG 2.5.3 Label in Name). */}
-        <a
-          className="btn-secondary"
-          href="/admin/widgets"
-          onClick={onBackClick}
-          aria-label={`${t("Back")}: ${t("Widgets")}`}
-          {...agentHandle({ handle: "widget-instance-back" }, { role: "link", label: "Back to Widgets" })}
-        >
-          ← {t("Back")}
-        </a>
-      </div>
+      <WidgetBackLink t={t} href="/admin/widgets" destination="Widgets" handle="widget-instance-back" agentLabel="Back to Widgets" onClick={onBackClick} />
       <div className="page-header-text">
         <p className="page-kicker">{t("Content")}</p>
         <h1 className="page-title">{t(isNew ? "New widget" : "Edit widget")}</h1>
         <p className="page-description">{t("Configure this widget's title and settings.")}</p>
       </div>
-      <div className="page-header-actions page-actions">
-        {message ? <span className="save-ok">{message}</span> : null}
-        {error ? (
-          <span className="save-error" role="alert">
-            {error}
-          </span>
-        ) : null}
-        <button
-          onClick={save}
-          disabled={saving}
-          {...agentHandle({ handle: "widget-instance-save" }, { role: "button", label: "Save this widget" })}
-        >
-          {saving ? t("Saving…") : t("Save")}
-        </button>
-      </div>
+      <WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={save} t={t} handle="widget-instance-save" agentLabel="Save this widget" />
     </div>
   );
 }
@@ -189,26 +164,13 @@ export function WidgetRegionEditorHeader({ t, regionKey, message, error, saving,
         label: "Widget region editor header — the back link, the region's title, and the Save button",
       })}
     >
-      <div className="page-header-lead">
-        {/* Visible label shortened to a plain "← Back" (owner, 2026-09-22 — every editor's back
-            button reads the same short way now). `aria-label` keeps "Back: Regions" —
-            colon-joined rather than concatenated into a sentence so it needs no new per-locale
-            phrase key and still starts with the exact visible text (WCAG 2.5.3 Label in Name). */}
-        <a
-          className="btn-secondary"
-          href="/admin/widgets/regions"
-          aria-label={`${t("Back")}: ${t("Regions")}`}
-          {...agentHandle({ handle: "widget-region-editor-back" }, { role: "link", label: "Back to Widget Regions" })}
-        >
-          ← {t("Back")}
-        </a>
-      </div>
+      <WidgetBackLink t={t} href="/admin/widgets/regions" destination="Regions" handle="widget-region-editor-back" agentLabel="Back to Widget Regions" />
       <div className="page-header-text">
         <p className="page-kicker">{t("Content")}</p>
         <h1 className="page-title">{t("Region:")} {regionKey}</h1>
         <p className="page-description">{t("Manage which widgets appear in this region and their order.")}</p>
       </div>
-      <WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={onSave} t={t} />
+      <WidgetRegionEditorHeaderActions message={message} error={error} saving={saving} onSave={onSave} t={t} handle="widget-region-editor-save" agentLabel="Save this region's placements" />
     </div>
   );
 }

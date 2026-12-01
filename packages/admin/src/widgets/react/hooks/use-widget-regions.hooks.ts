@@ -21,7 +21,7 @@ import { widgetsEnglish } from '../../messages.en.js';
 import { WIDGETS_REGIONS_RESOURCE } from '../../rules.js';
 import { useWidgetsPorts, useWidgetsOptions } from './WidgetsPorts.hooks.js';
 import { useWidgetsNavigate } from './navigation.hooks.js';
-export function useWidgetRegions({ api }: { api: AdminWidgetsPort }, { t = widgetsEnglish, events, navigate, useQuery = useWidgetRegionsQuery }: { useQuery?: typeof useWidgetRegionsQuery; t?: Translate | undefined; locale?: string | undefined; events?: WidgetsEventsPort | undefined; navigate?: ((path: string) => void) | undefined } = {}): WidgetRegionsController {
+export function useWidgetRegions({ api }: { api: AdminWidgetsPort }, { t = widgetsEnglish, events, navigate, useQuery = useWidgetRegionsQuery }: { useQuery?: typeof useWidgetRegionsQuery; t?: Translate | undefined; events?: WidgetsEventsPort | undefined; navigate?: ((path: string) => void) | undefined } = {}): WidgetRegionsController {
   const cached = useQuery({ api });
   const invalidate = useInvalidate();
   const latest = useRef({ t, navigate }); latest.current = { t, navigate };
@@ -38,7 +38,7 @@ function mergeRegionsState({ snapshot, data, queryError }: { snapshot: WidgetReg
 }
 export function useWiredWidgetRegions(): WidgetRegionsController {
   const { widgetsApi: api, widgetsEvents: events, widgetsNavigation } = useWidgetsPorts();
-  const { t, locale, navigationBase = '/admin' } = useWidgetsOptions();
+  const { t, navigationBase = '/admin' } = useWidgetsOptions();
   const navigate = useWidgetsNavigate({ navigation: widgetsNavigation, navigationBase });
-  return useWidgetRegions({ api }, { t, locale, events, navigate });
+  return useWidgetRegions({ api }, { t, events, navigate });
 }

@@ -21,7 +21,7 @@ it("creates through the host widget port and navigates through the configured ad
   );
   const { result } = renderHook(() => useWiredWidgetInstanceEditor({ widgetId: null, widgetType: "text" }), { wrapper });
   expect(result.current.config).toEqual({ body: "Draft body" });
-  expect(result.current.locale).toBe("fr");
+  expect(result.current.t("Save")).toBe("fr:Save");
   expect(result.current.t("New widget")).toBe("fr:New widget");
   act(() => result.current.setTitle("Weekly links"));
   await waitFor(() => expect(result.current.title).toBe("Weekly links"));

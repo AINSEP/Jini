@@ -2,10 +2,10 @@ import { WidgetsControllerContext } from '../../hooks/WidgetsPorts.hooks.js';
 import { useController } from '../../../../core/react/use-controller.js';
 import { createElement, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import * as library from '../../pages/WidgetsLibrary.js';
-import * as editor from '../../pages/WidgetInstanceEditor.js';
-import * as regions from '../../pages/WidgetRegions.js';
-import * as region from '../../pages/WidgetRegionEditor.js';
+import WidgetsLibraryPage, { type WidgetsLibraryProps } from '../../pages/WidgetsLibrary.js';
+import WidgetInstanceEditorPage, { type WidgetInstanceEditorProps } from '../../pages/WidgetInstanceEditor.js';
+import WidgetRegionsPage, { type WidgetRegionsProps } from '../../pages/WidgetRegions.js';
+import WidgetRegionEditorPage, { type WidgetRegionEditorProps } from '../../pages/WidgetRegionEditor.js';
 import { WidgetsPortsContext, WidgetsOptionsContext } from '../../hooks/WidgetsPorts.hooks.js';
 import type { WidgetsSlots } from '../../hooks/WidgetsPorts.hooks.js';
 import { useApi } from './bridge.js';
@@ -15,8 +15,8 @@ import { defaultConfig, widgetTypes, slugRedirectPath } from './catalog.js';
 import { t as translate } from './widgets-i18n.js';
 import { widgetInstanceGuard } from './rules.js';
 export { widgetInstanceGuard };
-export const WidgetsLibraryNotices = library.WidgetsLibraryNotices;
-export const WidgetRegionEditorHeaderActions = region.WidgetRegionEditorHeaderActions;
+export { WidgetsLibraryNotices } from '../../components/WidgetsLibraryNotices.js';
+export { WidgetRegionEditorHeaderActions } from '../../components/WidgetRegionEditorHeaderActions.js';
 /** Test slots verify callback/translation propagation; the real shared UI's suites stay in the host. */
 const ConfigFields: WidgetsSlots['ConfigFields'] = ({ config, onChange, t = key => key, agentHandle }) => (
   <label>{t('Text')}<textarea aria-label={t('Text')} value={typeof config.body === 'string' ? config.body : ''} onChange={e => onChange({ ...config, body: e.target.value })} data-agent-handle={agentHandle ? `${agentHandle}-body` : undefined} /></label>
@@ -38,16 +38,10 @@ function Host({ children, locale: explicitLocale }: { children: ReactNode; local
   const slots = useMemo<WidgetsSlots>(() => ({ ConfigFields: props => createElement(ConfigFields, { ...props, t }), AddControl }), [t]);
   return <WidgetsControllerContext.Provider value={useController}><WidgetsPortsContext.Provider value={{ widgetsApi: moduleApi, widgetsEvents: events }}><WidgetsOptionsContext.Provider value={{ slots, widgetTypes, defaultConfig, t, locale, slugRedirectPath }}>{children}</WidgetsOptionsContext.Provider></WidgetsPortsContext.Provider></WidgetsControllerContext.Provider>;
 }
-export function WidgetsLibrary(props: library.WidgetsLibraryProps = {}) { return <Host><library.WidgetsLibrary {...props} /></Host>; }
-export function WidgetRegions(props: regions.WidgetRegionsProps = {}) { return <Host locale="en"><regions.WidgetRegions {...props} /></Host>; }
-export function WidgetRegionEditor(props: region.WidgetRegionEditorProps) { return <Host locale="en"><region.WidgetRegionEditor {...props} /></Host>; }
-export function WidgetInstanceEditor(props: editor.WidgetInstanceEditorProps) {
-  // Injected hooks describe the host locale for the retained slot-translation assertion.
-  const useHook = props.useWidgetInstanceEditorHook;
-  if (useHook) return <InjectedEditor props={props} useHook={useHook} />;
-  return <Host><editor.WidgetInstanceEditor {...props} /></Host>;
-}
-function InjectedEditor({ props, useHook }: { props: editor.WidgetInstanceEditorProps; useHook: NonNullable<editor.WidgetInstanceEditorProps['useWidgetInstanceEditorHook']> }) {
-  const result = useHook({ widgetId: props.widgetId, widgetType: props.widgetType });
-  return <Host locale={result.locale}><editor.WidgetInstanceEditor {...props} useWidgetInstanceEditorHook={() => result} /></Host>;
+export function WidgetsLibrary(props: WidgetsLibraryProps = {}) { return <Host><WidgetsLibraryPage {...props} /></Host>; }
+export function WidgetRegions(props: WidgetRegionsProps = {}) { return <Host locale="en"><WidgetRegionsPage {...props} /></Host>; }
+export function WidgetRegionEditor(props: WidgetRegionEditorProps) { return <Host locale="en"><WidgetRegionEditorPage {...props} /></Host>; }
+/** Locale belongs to the fixture host, independently of the injected editor snapshot. */
+export function WidgetInstanceEditor({ locale, ...props }: WidgetInstanceEditorProps & { locale?: string | undefined }) {
+  return <Host locale={locale}><WidgetInstanceEditorPage {...props} /></Host>;
 }

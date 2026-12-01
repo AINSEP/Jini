@@ -4,15 +4,14 @@ import { buildDraftPlacement, movePlacement, resolveWidgetRegionSaveError, widge
 import { widgetsEnglish } from '../messages.en.js';
 import type { AdminWidgetsPort } from '../ports.js';
 import type { AdminWidgetArea, AdminWidgetPlacement, WidgetsTranslate } from '../models.js';
-export interface WidgetRegionEditorState { area: AdminWidgetArea | null; placements: AdminWidgetPlacement[]; message: string | null; error: string | null; loading: boolean; saving: boolean }
+interface WidgetRegionEditorState { area: AdminWidgetArea | null; placements: AdminWidgetPlacement[]; message: string | null; error: string | null; loading: boolean; saving: boolean }
 /** One generation guards both load call sites (route changes and post-save rereads). */
 export function createWidgetRegionEditorController({ api, regionKey: initialKey }: { api: AdminWidgetsPort; regionKey: string }, { t = widgetsEnglish }: { t?: WidgetsTranslate | undefined } = {}) {
   const store = createControllerStore<WidgetRegionEditorState>({ initial: { area: null, placements: [], message: null, error: null, loading: true, saving: false } });
   let regionKey = initialKey, generation = 0;
   const isLiveRead = ({ ticket }: { ticket: number }) => ticket === generation && !store.signal.aborted;
   async function load(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-    generation += 1;
-    const ticket = generation;
+    const ticket = ++generation;
     store.set({ patch: { loading: true, error: null, saving: false } });
     try {
       const result = await api.getWidgetRegion({ regionKey }, { signal: store.signal });
@@ -35,8 +34,7 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
     const { area, placements } = store.getSnapshot();
     if (!area) return;
     const ticket = generation;
-    store.set({ patch: { saving: true, message: null, error: null } });
-    let stale = false;
+    store.set({ patch: { saving: true, message: null, error: null } }); let stale = false;
     try {
       const { area: saved } = await api.mutateWidgetRegionPlacements({ regionKey, baseVersion: area.version, placements: placements.map(p => ({ placementId: p.placementId, widgetEntryId: p.widgetEntryId, enabled: p.enabled })) }, { signal: store.signal });
       stale = !isLiveRead({ ticket });
@@ -55,6 +53,6 @@ export function createWidgetRegionEditorController({ api, regionKey: initialKey 
     removeAt({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: store.getSnapshot().placements.filter(p => p.placementId !== placementId) } }); },
     moveAt({ index, direction }: { index: number; direction: -1 | 1 }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: movePlacement({ items: store.getSnapshot().placements, index, direction }) } }); },
     toggleEnabled({ placementId }: { placementId: string }, _optional: Record<string, never> = {}) { store.set({ patch: { placements: store.getSnapshot().placements.map(p => p.placementId === placementId ? { ...p, enabled: !p.enabled } : p) } }); },
-    dispose(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) { generation++; store.dispose(); },
+    dispose: store.dispose,
   };
 }

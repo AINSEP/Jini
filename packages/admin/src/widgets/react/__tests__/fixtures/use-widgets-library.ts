@@ -4,4 +4,4 @@ import { events } from './events.js';
 import type { WidgetsPort } from './legacy-ports.js';
 import type { WidgetsTranslate } from '../../../models.js';
 export type { WidgetsLibraryController } from '../../hooks/use-widgets-library.hooks.js';
-export function useWidgetsLibrary({ port, locale, t }: { port: WidgetsPort; locale: string; t: WidgetsTranslate }) { return useModule({ api: useApi(port) }, { locale, t: useTranslation(locale, t), events }); }
+export function useWidgetsLibrary({ port, locale, t }: { port: WidgetsPort; locale: string; t: WidgetsTranslate }) { return useModule({ api: useApi(port) }, { t: useTranslation(locale, t), events }); }
