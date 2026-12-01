@@ -35,9 +35,6 @@ export interface PostAutosaveReadAndClearRouteDeps {
   clearAutosave: (required: { workspaceId: string; id: string }) => Promise<void>;
 }
 
-/** The two body formats accepted by both the domain snapshot and route validation. */
-export type PostAutosaveBodyFormat = DomainPostAutosaveSnapshot["bodyFormat"];
-
 /** The editor payload before the server adds its two stamps; runtime validation stays here. */
 export type PostAutosaveBody = Omit<DomainPostAutosaveSnapshot, "savedAt" | "savedByPrincipalId">;
 

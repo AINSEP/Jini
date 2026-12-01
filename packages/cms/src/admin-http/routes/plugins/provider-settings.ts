@@ -99,10 +99,6 @@ const choicesOf = ({ default: fallback, options, allowCustom }: PluginProviderSe
   ...(fallback === undefined ? {} : { default: fallback }), ...(options ? { options } : {}), ...(allowCustom ? { allowCustom: true as const } : {}),
 });
 
-function fieldPresentation({ field }: { field: PluginProviderSettingField }, _optional: Record<string, never> = {}) {
-  return { ...(field.hint ? { hint: field.hint } : {}), ...(field.secret === true ? {} : choicesOf(field)) };
-}
-
 type SavedView = Awaited<ReturnType<ProviderSettingsStore["readSettings"]>>;
 
 /**
@@ -116,7 +112,9 @@ function savedProjection({ field, saved }: { field: PluginProviderSettingField; 
 }
 
 function cardField({ field, saved }: { field: PluginProviderSettingField; saved: SavedView }, _optional: Record<string, never> = {}): ProviderSettingsCardField {
-  return { name: field.name, label: field.label, ...fieldPresentation({ field }), secret: field.secret === true, required: field.required === true,
+  return { name: field.name, label: field.label,
+    ...(field.hint ? { hint: field.hint } : {}), ...(field.secret === true ? {} : choicesOf(field)),
+    secret: field.secret === true, required: field.required === true,
     ...(field.requiredUnless ? { requiredUnless: field.requiredUnless } : {}),
     ...(field.requiredWhen ? { requiredWhen: field.requiredWhen } : {}),
     ...savedProjection({ field, saved }) };
