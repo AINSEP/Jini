@@ -77,7 +77,7 @@ export const postUpdateRoute = defineJsonRoute<{ postId: string; body: unknown; 
   handle: async ({ input, deps, context }) => {
     const actorId = contentWriteActorId({ context, family: "posts" });
     try {
-      const postId = await resolveEntryId({ deps, rawParam: input.postId });
+      const postId = await resolveEntryId({ workspaceId: deps.workspaceId, findPostId: (input) => deps.findPostId(input), isNotFound: (input) => deps.postErrors.isNotFound(input), rawParam: input.postId });
       const result = await executePostUpdate({ deps, postId, actorId, input });
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });

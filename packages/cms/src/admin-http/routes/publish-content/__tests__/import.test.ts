@@ -9,8 +9,8 @@ import {
   readOverwriteEntityKeys,
   type ImportExecuteRouteDeps,
   type ImportPlanRouteDeps,
-  type ImportRouteRefusal,
 } from "../import.js";
+import type { RouteRefusal } from "../route-helpers.js";
 import { WORKSPACE_ID, refusalOf } from "./transport-helpers.js";
 
 /** @file The gated import ceremony specs: body refusals, the overwrite rule, the raw-values gate, the execute pre-check and the injected error mapping. */
@@ -19,7 +19,7 @@ const PRINCIPAL = { id: "u1" };
 const raw = (body: unknown, params: Record<string, string> = { workspaceId: WORKSPACE_ID }) => ({ body, query: {}, params });
 const REPORT = { refused: false, refusalReason: null, applyOrder: [], rows: [{ entityType: "post" }], holders: [] };
 const RAW_REPORT = { ...REPORT, rows: [{ entityType: "raw-row" }] };
-const noRefusal = (): ImportRouteRefusal | undefined => undefined;
+const noRefusal = (): RouteRefusal | undefined => undefined;
 
 function planDeps(overrides: Partial<ImportPlanRouteDeps> = {}) {
   const calls: string[] = [];

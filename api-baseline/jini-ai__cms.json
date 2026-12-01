@@ -1532,15 +1532,11 @@
  "./admin-http/routes/posts/autosave": {
   "types": "./dist/admin-http/routes/posts/autosave.d.ts",
   "symbols": {
-   "PostAutosaveBody": "interface:91de5ed28e",
-   "PostAutosaveBodyFormat": "type:7f77000ff6",
    "PostAutosaveDeleteRouteDeps": "type:b1a3279a63",
    "PostAutosaveGetRouteDeps": "type:b8281e3e96",
    "PostAutosavePutRouteDeps": "interface:09676d6902",
    "PostAutosaveReadAndClearRouteDeps": "interface:9aa98467a2",
    "PostAutosaveRoutePrincipal": "interface:7258e8d22f",
-   "PostAutosaveSnapshot": "interface:73d02327a6",
-   "PostIdLookupFn": "type:2295ed1ed9",
    "postAutosaveDeleteRoute": "variable:94d02580de",
    "postAutosaveGetRoute": "variable:fb1f6cda1d",
    "postAutosavePutRoute": "variable:82ec8c87f2"
@@ -1572,14 +1568,6 @@
   "symbols": {
    "PostListRouteDeps": "interface:5e3da2f773",
    "postListRoute": "variable:33d6f7c134"
-  }
- },
- "./admin-http/routes/posts/revision-thinning": {
-  "types": "./dist/admin-http/routes/posts/revision-thinning.d.ts",
-  "symbols": {
-   "RevisionThinningApplyDeps": "interface:7e3a7b3843",
-   "RevisionThinningPreviewDeps": "interface:cb6c880bb7",
-   "createRevisionThinningRoutes": "function:c59e8aa87e"
   }
  },
  "./admin-http/routes/posts/template-preview": {
@@ -1647,7 +1635,6 @@
    "BackstopPlanOutcome": "type:9f1793a079",
    "BackstopReadRouteDeps": "type:6484b6769a",
    "BackstopRefusalFn": "type:703e0ea54c",
-   "BackstopRouteRefusal": "interface:fd00cac83a",
    "BackstopSendRouteDeps": "interface:d427547991",
    "BackstopTarget": "interface:528c18b9c4",
    "BackstopUndo": "interface:ec157bc2a8",
@@ -1741,7 +1728,6 @@
    "ImportPlanRouteDeps": "interface:7dab70ed78",
    "ImportRefusalFn": "type:65685fa0f6",
    "ImportRouteBaseDeps": "interface:c2eaca9181",
-   "ImportRouteRefusal": "interface:c6be6f8dd1",
    "ImportRunStatusRouteDeps": "interface:b0ff975abe",
    "OverwriteEntityKeys": "type:f4204a7b2c",
    "importConfirmRoute": "variable:595ac2f628",
@@ -1763,7 +1749,6 @@
   "types": "./dist/admin-http/routes/publish-content/peer-transport.d.ts",
   "symbols": {
    "PeerActionRefusalFn": "type:1f026387be",
-   "PeerActionRouteRefusal": "interface:67171e6ab3",
    "PeerPullRouteDeps": "interface:5a575343a8",
    "peerPullRoute": "variable:4be732fc33",
    "peerPushConfirmRoute": "variable:76dad233a1",

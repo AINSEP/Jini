@@ -1,9 +1,10 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { BackstopAuditPort } from "../../../publish/transfer/index.js";
 import { readBackstopApplyReport, toPublishContentReportDto, type PublishContentReportSource } from "../../http/publish-content.js";
-import { bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
+import { mapRouteErrors, type RouteRefusal } from "./route-helpers.js";
+import { authorizePublishContent, principalOf, bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Task 7 of the publish-content (Publish Content) feature —
@@ -22,11 +23,8 @@ import { bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
  * identical reason: `computePlan()`/`executeMutation()` need to know what to recompute against).
  */
 
-/** The status-and-body pair the host maps one of its typed import errors to. */
-export interface ImportRouteRefusal { status: number; body: Record<string, unknown> }
-
 /** The host's typed-error mapping; `undefined` leaves the error to the mount's redacted 500. */
-export type ImportRefusalFn = (required: { error: unknown }) => ImportRouteRefusal | undefined;
+export type ImportRefusalFn = (required: { error: unknown }) => RouteRefusal | undefined;
 
 /** The fields every import spec reads. */
 export interface ImportRouteBaseDeps {
@@ -83,24 +81,6 @@ function refuseApiKeyOverwrite({ keys, credentialKind, context }: { keys: Overwr
   });
 }
 
-/** Runs `work`, turning a host-mapped typed error into its refusal; anything else is rethrown. @complexity O(1). */
-async function mapImportErrors<T>({ deps, work }: { deps: ImportRouteBaseDeps; work: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof RouteRefusalError) throw error;
-    const refusal = deps.importRefusal({ error });
-    if (refusal) throw new RouteRefusalError(refusal);
-    throw error;
-  }
-}
-
-/** The principal, or a fail-closed wiring error. @complexity O(1). */
-function principalOf({ context }: { context: PublishRoutePrincipal | undefined }, _optional: Record<string, never> = {}): PublishRoutePrincipal {
-  if (!context) throw new Error("publish-content admin route has no authenticated principal");
-  return context;
-}
-
 const BASE = "/api/admin/v1/workspaces/:workspaceId/publish-content";
 
 /** The plan spec's deps. */
@@ -144,7 +124,7 @@ export const importPlanRoute = defineJsonRoute<PlanInput, Record<string, unknown
     requireStrings({ body, fields: ["bundleId"], error: "'bundleId' (string) is required" });
     return ok({ value: { bundleId: body.bundleId as string, overwriteEntityKeys: overwriteKeysOrRefuse({ body }) } });
   },
-  handle: ({ input, deps, context }) => mapImportErrors({ deps, work: async () => {
+  handle: ({ input, deps, context }) => mapRouteErrors({ classify: (input) => deps.importRefusal(input), work: async () => {
     refuseApiKeyOverwrite({ keys: input.overwriteEntityKeys, credentialKind: deps.credentialKind, context });
     const principal = principalOf({ context });
     const { result, report } = await deps.planImport({ context: principal, ...input });
@@ -168,7 +148,7 @@ export const importConfirmRoute = defineJsonRoute<{ planId: string; planHash: st
     requireStrings({ body, fields: ["planId", "planHash"], error: "'planId' and 'planHash' (strings) are required" });
     return ok({ value: { planId: body.planId as string, planHash: body.planHash as string } });
   },
-  handle: ({ input, deps, context }) => mapImportErrors({ deps, work: async () => {
+  handle: ({ input, deps, context }) => mapRouteErrors({ classify: (input) => deps.importRefusal(input), work: async () => {
     const record = await deps.confirmImport({ context: principalOf({ context }), ...input });
     return ok({ value: { confirmationToken: record.confirmationToken } });
   } }),
@@ -208,7 +188,7 @@ export const importExecuteRoute = defineJsonRoute<ExecuteInput, Record<string, u
     requireStrings({ body, fields: ["bundleId", "confirmationToken"], error: "'bundleId' and 'confirmationToken' (strings) are required" });
     return ok({ value: { bundleId: body.bundleId as string, confirmationToken: body.confirmationToken as string, overwriteEntityKeys: overwriteKeysOrRefuse({ body }) } });
   },
-  handle: ({ input, deps, context }) => mapImportErrors({ deps, work: async () => {
+  handle: ({ input, deps, context }) => mapRouteErrors({ classify: (input) => deps.importRefusal(input), work: async () => {
     refuseApiKeyOverwrite({ keys: input.overwriteEntityKeys, credentialKind: deps.credentialKind, context });
     const principal = principalOf({ context });
     await authorizeImportExecute({ deps, principal });
@@ -225,12 +205,6 @@ export interface ImportRunStatusRouteDeps extends ImportRouteBaseDeps {
   runStatus(required: { runId: string }): Promise<unknown>;
 }
 
-/** `publish_content.read`, guarded, no entity type. @complexity O(1). */
-async function authorizeRead({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error("publish-content admin route has no authorizer");
-  await authorize({ permission: "publish_content.read" });
-}
-
 /** `GET .../runs/:runId` — a run's status, or the 404. */
 export const importRunStatusRoute = defineJsonRoute<{ runId: string }, unknown, ImportRunStatusRouteDeps, PublishRoutePrincipal>({
   method: "get",
@@ -238,8 +212,8 @@ export const importRunStatusRoute = defineJsonRoute<{ runId: string }, unknown, 
   // The hand-written route passed `req.params.runId` through with no fallback; kept as-is.
   parse: (raw) => ok({ value: { runId: raw.params.runId as string } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeRead({ authorize });
-    return mapImportErrors({ deps, work: async () => {
+    await authorizePublishContent({ authorize, permission: "publish_content.read" });
+    return mapRouteErrors({ classify: (input) => deps.importRefusal(input), work: async () => {
       const status = await deps.runStatus({ runId: input.runId });
       if (!status) rejectRoute({ status: 404, error: "publish-content run was not found", code: "RUN_NOT_FOUND" });
       return ok({ value: status });

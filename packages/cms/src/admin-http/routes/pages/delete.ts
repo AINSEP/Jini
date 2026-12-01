@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import {
-  DUPLICATE_RUNG, FORBIDDEN_RUNG, contentWriteActorId, findPageOrNotFound, idempotencyKeyOf, messageRung, pathParam, rejectContentWriteError, runContentCommand,
+  contentDeleteRungs, contentWriteActorId, findPageOrNotFound, idempotencyKeyOf, pathParam, rejectContentWriteError, runContentCommand,
   type ContentEntry, type ContentErrorTest, type ContentWriteBaseDeps, type ContentWriteRoutePrincipal, type PageLookupDeps,
 } from "../posts/shared.js";
 
@@ -12,12 +12,6 @@ export interface PageDeleteRouteDeps extends ContentWriteBaseDeps, PageLookupDep
   restoreEntry(required: { prior: ContentEntry; actorId: string }): Promise<void>;
   postErrors: { isNotFound: ContentErrorTest; isConflict: ContentErrorTest };
 }
-
-const pageDeleteRungs = ({ errors }: { errors: PageDeleteRouteDeps["postErrors"] }) => [
-  FORBIDDEN_RUNG, DUPLICATE_RUNG,
-  messageRung({ matches: errors.isNotFound, status: 404 }, { code: "ENTRY_NOT_FOUND" }),
-  messageRung({ matches: errors.isConflict, status: 409 }, { code: "ENTRY_CONFLICT" }),
-];
 
 /** Trashes the page as one `delete` command whose inverse clears the marker; the pre-trash page is kept for the rollback. @complexity O(1) plus the gateway. */
 async function trashPageCommand(
@@ -54,7 +48,7 @@ export const pageDeleteRoute = defineJsonRoute<{ pageId: string; idempotencyKey:
       await deps.drainOutbox();
       return ok({ value: deps.toAdminPostResponse({ post: result.post }) });
     } catch (err) {
-      return rejectContentWriteError({ err, rungs: pageDeleteRungs({ errors: deps.postErrors }) });
+      return rejectContentWriteError({ err, rungs: contentDeleteRungs({ errors: deps.postErrors }) });
     }
   },
 });

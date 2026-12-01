@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import type { PublishRoutePrincipal } from "./transport-shared.js";
+import { authorizePublishContent, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file S-F1 of `ADS-memory/.local-artifacts/publish-files-plan-2026-09-24.md` §5/§6.
@@ -74,8 +74,7 @@ export const capabilitiesRoute = defineJsonRoute<Record<string, never>, Capabili
   path: "/api/admin/v1/workspaces/:workspaceId/publish-content/capabilities",
   parse: () => ok({ value: {} }),
   handle: async ({ deps, context, authorize }) => {
-    if (!authorize) throw new Error("publish-content admin route has no authorizer");
-    await authorize({ permission: "publish_content.apply" });
+    await authorizePublishContent({ authorize, permission: "publish_content.apply" });
     const handlers = deps.handlers();
     const entityTypes = grantedTypes({ deps, handlers, trust: deps.publishTrust({ context }) });
     const schemaVersions: Record<string, number> = {};

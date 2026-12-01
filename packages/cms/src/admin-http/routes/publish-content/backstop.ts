@@ -1,8 +1,9 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
+import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { BackstopAuditPort, BackstopAuditRecord, BackstopGap, BackstopSelection } from "../../../publish/transfer/index.js";
-import { bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
+import { mapRouteErrors, type RouteRefusal } from "./route-helpers.js";
+import { authorizePublishContent, principalOf, bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
 
 /**
  * @file Send by hand (manual publishing, "backstop"): the five admin routes under
@@ -20,11 +21,8 @@ import { bodyRecord, type PublishRoutePrincipal } from "./transport-shared.js";
 const BASE = "/api/admin/v1/workspaces/:workspaceId/publish-content";
 const NOT_INSTALLED = "Send by hand needs its audit storage installed.";
 
-/** The status-and-body pair the host maps one of its typed errors to. */
-export interface BackstopRouteRefusal { status: number; body: Record<string, unknown> }
-
 /** The host's typed-error mapping; `undefined` leaves the error to the mount's redacted 500. */
-export type BackstopRefusalFn = (required: { error: unknown }) => BackstopRouteRefusal | undefined;
+export type BackstopRefusalFn = (required: { error: unknown }) => RouteRefusal | undefined;
 
 /** The fields the "may this actor send by hand" gate reads. */
 export interface BackstopActorDeps {
@@ -85,29 +83,11 @@ export interface BackstopUndoRouteDeps extends BackstopActorDeps {
   openUndo(): Promise<BackstopUndo | null>;
 }
 
-/** The principal, or a fail-closed wiring error. @complexity O(1). */
-function principalOf({ context }: { context: PublishRoutePrincipal | undefined }, _optional: Record<string, never> = {}): PublishRoutePrincipal {
-  if (!context) throw new Error("publish-content admin route has no authenticated principal");
-  return context;
-}
-
 /** The actor id when this principal may send by hand, else the flat 403. @complexity O(1) plus the host check. */
 async function requireBackstopActor({ deps, context }: { deps: BackstopActorDeps; context: PublishRoutePrincipal | undefined }, _optional: Record<string, never> = {}): Promise<string> {
   const principal = principalOf({ context });
   if (!(await deps.mayUseBackstop({ context: principal }))) rejectRoute({ status: 403, error: deps.forbiddenMessage, code: "FORBIDDEN" });
   return principal.id;
-}
-
-/** Runs `work`, turning a host-mapped typed error into its refusal; anything else is rethrown. @complexity O(1). */
-async function mapBackstopErrors<T>({ deps, work }: { deps: { backstopRefusal: BackstopRefusalFn }; work: () => Promise<T> }, _optional: Record<string, never> = {}): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof RouteRefusalError) throw error;
-    const refusal = deps.backstopRefusal({ error });
-    if (refusal) throw new RouteRefusalError(refusal);
-    throw error;
-  }
 }
 
 /** A destination-side run can be undone after a success, or after a failure that recorded inverses. */
@@ -205,14 +185,8 @@ export const backstopSendRoute = defineJsonRoute<{ body: Record<string, unknown>
   method: "post",
   path: `${BASE}/backstop`,
   parse: (raw) => ok({ value: { body: bodyRecord({ body: raw.body }) } }),
-  handle: async ({ input, deps, context }) => ok({ value: await mapBackstopErrors({ deps, work: () => handleBackstopRequest({ deps, context, body: input.body }) }) }),
+  handle: async ({ input, deps, context }) => ok({ value: await mapRouteErrors({ classify: (input) => deps.backstopRefusal(input), work: () => handleBackstopRequest({ deps, context, body: input.body }) }) }),
 });
-
-/** `publish_content.read` with no entity type; a mount without an authorizer fails closed. @complexity O(1). */
-async function authorizeHistoryRead({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): Promise<void> {
-  if (!authorize) throw new Error("publish-content admin route has no authorizer");
-  await authorize({ permission: "publish_content.read" });
-}
 
 /** `GET .../backstop/gaps` — the recorded gaps, or none while the audit storage is not installed. */
 export const backstopGapsRoute = defineJsonRoute<undefined, { gaps: readonly BackstopGap[] }, BackstopGapsRouteDeps, PublishRoutePrincipal>({
@@ -220,7 +194,7 @@ export const backstopGapsRoute = defineJsonRoute<undefined, { gaps: readonly Bac
   path: `${BASE}/backstop/gaps`,
   parse: () => ok({ value: undefined }),
   handle: async ({ deps, authorize }) => {
-    await authorizeHistoryRead({ authorize });
+    await authorizePublishContent({ authorize, permission: "publish_content.read" });
     const audit = await deps.readyAudit();
     return ok({ value: { gaps: audit ? await audit.gaps({ workspaceId: deps.workspaceId }) : [] } });
   },
@@ -242,5 +216,5 @@ export const backstopUndoRoute = defineJsonRoute<{ runId: string }, Record<strin
   method: "post",
   path: `${BASE}/runs/:runId/undo-backstop`,
   parse: (raw) => ok({ value: runIdOf(raw.params) }),
-  handle: async ({ input, deps, context }) => ok({ value: await mapBackstopErrors({ deps, work: () => handleUndoRequest({ deps, context, runId: input.runId }) }) }),
+  handle: async ({ input, deps, context }) => ok({ value: await mapRouteErrors({ classify: (input) => deps.backstopRefusal(input), work: () => handleUndoRequest({ deps, context, runId: input.runId }) }) }),
 });

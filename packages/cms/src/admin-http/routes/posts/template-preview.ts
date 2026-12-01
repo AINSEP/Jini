@@ -1,5 +1,6 @@
 import type { JsonRouteAuthorize, RawRouteInputContext } from "@jini-ai/core/contracts/server";
 import type { JsonObject } from "@jini-ai/core/primitives";
+import { isJsonObject } from "../../../posts/post-write-fields.js";
 
 /**
  * @file Template-preview fix (2026-08-11, extended 2026-08-12) — `ADS-memory/reports/implementation/
@@ -95,18 +96,6 @@ import type { JsonObject } from "@jini-ai/core/primitives";
  * browser believes it's looking at a real page, not an inline document).
  */
 
-/** Same minimal "is this a JSON object, not an array/primitive/null" shape check
- * `features/post/post.ts`'s own private `isJsonObject` and `Jini/packages/cms/src/widgets/resolver-service.ts`'s
- * `isPlainObject` use — kept as a separate local copy rather than importing either (neither is
- * exported, and this module already avoids reaching into `features/post`'s internals beyond its
- * published surface). Guards the POST body's `bodyJson` field: a malformed value (string, array,
- * `null`) is rejected here rather than handed to `renderViaTemplate`/`renderDocNode`, which expect an
- * actual TipTap document shape — same defensive shape check `updatePost`'s own `isJsonObject` applies
- * to a SAVED body, just re-applied here for a PENDING one (never persisted either way). */
-function isJsonObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Extracts a validated pending-body override from `req.body.bodyJson`, accepting it in either shape a
  * real caller can produce (see this file's header for why both transports are supported): already a
@@ -118,17 +107,18 @@ function isJsonObject(value: unknown): value is JsonObject {
  * elsewhere, since this endpoint has nothing to reject a bad request FOR (it writes nothing).
  */
 function extractPendingBodyJson({ body }: { body: unknown }, _options: Record<string, never> = {}): JsonObject | undefined {
-  if (!isJsonObject(body)) return undefined;
-  const raw = body.bodyJson;
-  if (isJsonObject(raw)) return raw;
-  if (typeof raw === "string") {
-    let parsed: unknown;
+  const candidate = { value: body };
+  if (!isJsonObject(candidate)) return undefined;
+  const raw = { value: candidate.value.bodyJson };
+  if (isJsonObject(raw)) return raw.value;
+  if (typeof raw.value === "string") {
+    const parsed: { value: unknown } = { value: undefined };
     try {
-      parsed = JSON.parse(raw);
+      parsed.value = JSON.parse(raw.value);
     } catch {
       return undefined;
     }
-    return isJsonObject(parsed) ? parsed : undefined;
+    return isJsonObject(parsed) ? parsed.value : undefined;
   }
   return undefined;
 }
@@ -144,22 +134,10 @@ function extractPendingBodyJson({ body }: { body: unknown }, _options: Record<st
  * writes nothing and so has nothing to reject a bad request FOR.
  */
 function extractPendingBodyHtml({ body }: { body: unknown }, _options: Record<string, never> = {}): string | undefined {
-  if (!isJsonObject(body)) return undefined;
-  const raw = body.bodyHtml;
+  const candidate = { value: body };
+  if (!isJsonObject(candidate)) return undefined;
+  const raw = candidate.value.bodyHtml;
   return typeof raw === "string" ? raw : undefined;
-}
-
-/**
- * Tri-state query contract, matching `templateChoice`'s own tri-state (see `resolveTemplate`'s
- * doc): the key absent entirely means "never chosen" (`null`), present but empty
- * (`?templateChoice=`) means the explicit "No template chosen" opt-out (`""`), present with a
- * value means that template filename. The admin client always sends one of the first two shapes
- * explicitly — see `templatePreviewUrl` in the admin app's API client.
- *
- * @complexity O(1).
- */
-function resolveOverrideTemplateChoice({ rawTemplateChoice }: { rawTemplateChoice: unknown }, _options: Record<string, never> = {}): string | null {
-  return rawTemplateChoice === undefined ? null : String(rawTemplateChoice);
 }
 
 /** The preview is author-controlled HTML served from the admin origin. The editors' iframe already
@@ -221,7 +199,8 @@ export async function renderAuthorizedTemplatePreview<Post>(
   _optional: Record<string, never> = {},
 ): Promise<{ html: string }> {
   const { post } = await deps.getPost({ workspaceId: deps.workspaceId, idOrSlug: postId });
-  const overrideTemplateChoice = resolveOverrideTemplateChoice({ rawTemplateChoice });
+  // An absent choice means never chosen; an empty string is the explicit opt-out.
+  const overrideTemplateChoice = rawTemplateChoice === undefined ? null : String(rawTemplateChoice);
   // Pending body override (2026-08-12) — POST-only. The body is parsed by whichever of the host's JSON parser or
   // the route's own urlencoded parser matched the request's `Content-Type`; a `GET` request never carries a body,
   // so it is empty there and `pendingBodyJson` stays `undefined` — the exact "byte-identical to before this
@@ -261,10 +240,8 @@ async function handlePreviewRequest(
 // `application/x-www-form-urlencoded`, populates the body too; a `fetch`-style JSON POST still works unchanged through
 // the host's JSON parser. Express dispatches to whichever parser matches the request's actual `Content-Type`, so
 // mounting both is additive, never a double-parse of the same request.
-const handle = handlePreviewRequest;
-
 /** `GET .../template-preview` — template-choice-only preview. */
-export const templatePreviewGetRoute: TemplatePreviewRoute = { method: "get", path: PATH, bufferedReply: true, handle };
+export const templatePreviewGetRoute: TemplatePreviewRoute = { method: "get", path: PATH, bufferedReply: true, handle: handlePreviewRequest };
 
 /** `POST .../template-preview` — preview through a pending template choice AND a pending body. */
-export const templatePreviewPostRoute: TemplatePreviewRoute = { method: "post", path: PATH, bufferedReply: true, handle };
+export const templatePreviewPostRoute: TemplatePreviewRoute = { method: "post", path: PATH, bufferedReply: true, handle: handlePreviewRequest };
