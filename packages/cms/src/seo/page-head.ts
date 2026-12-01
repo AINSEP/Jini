@@ -14,9 +14,6 @@ import { getEntryMeta, type GetEntryMetaDeps } from "./seo.js";
  * `page-head.ts`'s registry — never imported directly by `render.ts`.
  */
 
-/** Default contributor-level priority (irrelevant with a single v1 contributor; kept explicit for future ones). */
-// Contributor registration and its priority remain host-owned; this producer retains element priorities.
-
 function robotsContent(noindex: boolean, nofollow: boolean): string {
   return `${noindex ? "noindex" : "index"},${nofollow ? "nofollow" : "follow"}`;
 }

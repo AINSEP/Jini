@@ -1,4 +1,4 @@
-import type { MailTestModeSetting } from "@jini-ai/core/contracts/mail";
+import type { MailProviderSetting, MailTestModeSetting } from "@jini-ai/core/contracts/mail";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import { ensureSettingDefinitions, getEffective, resolveDefinitionRaw, DefinitionNotFoundError, SCOPE_BIT, type EnsureSettingDefinitionsDeps, type SetValueRequired, type SettingsRepoPort, type SettingsValueWriteOptions } from "@jini-ai/core/settings";
 
@@ -17,14 +17,9 @@ import { set, type SiteSettingsWritePolicies } from "./site-title-write.js";
  * as "unset", which would re-run the first-boot migration), an invalid test mode as `off`.
  */
 
-/** One provider adapter id per delivery lane; `null` is the explicit unconfigured state. Structurally
- * the mail platform's own `MailProviderSetting`, declared here so this module needs only core. */
-export type MailProviderSetting = { transactional: string | null; bulk: string | null };
-
 export const MAIL_PROVIDER_NAMESPACE = "core.mail";
 export const MAIL_PROVIDER_KEY = "provider";
 export const MAIL_TEST_MODE_KEY = "testMode";
-
 
 const UNCONFIGURED: MailProviderSetting = { transactional: null, bulk: null };
 

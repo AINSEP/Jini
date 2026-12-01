@@ -83,7 +83,7 @@ test("robots nofollow override beats the site default", async () => {
 test("with no resolvable image, openGraph carries no image metadata keys at all", async () => {
   const { deps } = fakeDeps({ missingAssets: true });
   const meta = await getEntryMeta({ deps, input });
-  assert.deepEqual(meta.openGraph, { title: "Page | Site", description: undefined, type: "article", url: "https://site.example/posts/page", image: undefined, siteName: undefined });
+  assert.deepEqual(meta.openGraph, { title: "Page | Site", description: undefined, type: "article", url: "https://site.example/posts/page", image: undefined });
 });
 
 test("an unresolved image override still flags the override, without an image source", async () => {
@@ -100,7 +100,7 @@ test("a resolved override image reports source 'override', its type, and keeps t
   assert.deepEqual(Object.entries(meta.openGraph), [
     ["title", "OG"], ["description", "OG desc"], ["type", "article"], ["url", "https://site.example/posts/page"],
     ["image", "https://site.example/m/cover/public.v1/image.webp"], ["imageSource", "override"], ["imageOverridden", true],
-    ["imageType", "image/webp"], ["siteName", undefined],
+    ["imageType", "image/webp"],
   ]);
 });
 

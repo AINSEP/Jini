@@ -19,10 +19,10 @@ import { computeIndexableEntries, type SeoSitemapDeps } from "./sitemap.js";
  */
 
 /** How many of the newest posts the feed carries. */
-export const FEED_ITEM_LIMIT = 20;
+const FEED_ITEM_LIMIT = 20;
 export const FEED_PATH = "/feed.xml";
 
-export interface FeedItem {
+interface FeedItem {
   readonly title: string;
   readonly link: string;
   /** ISO timestamp. The post's go-live time (`publishAt`) when it has one, else `updatedAt` — posts

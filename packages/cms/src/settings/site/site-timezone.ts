@@ -1,3 +1,4 @@
+import { errorClassOf } from "./error-class.js";
 import type { UUID } from "@jini-ai/core/primitives";
 import { SCOPE_BIT, type EnsureSettingDefinitionsDeps, type EnsureSettingDefinitionsPort, type GetEffectivePort, type SettingsRepoPort } from "@jini-ai/core/settings";
 import { DEFAULT_SITE_TIME_ZONE, normalizeTimeZone, type SiteTimeZonePort } from "../../widgets/date-label.js";
@@ -81,13 +82,7 @@ function creationOrDefault(deps: ResolveSiteTimeZoneDeps): string {
   return validTimeZone({ value: deps.creationTimeZone?.read() }) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
-const IDENTIFIER = /^[A-Za-z_$][\w$]{0,63}$/;
 
-/** A thrown value's class name, only when it is a plain identifier (never the error's message). */
-function errorClassOf({ err }: { err: unknown }, _optional: Record<string, never> = {}): string {
-  const name: unknown = err instanceof Error ? err.constructor.name : undefined;
-  return typeof name === "string" && IDENTIFIER.test(name) ? name : "Unknown";
-}
 
 /** A usable owner value: a workspace-layer string `Intl` accepts. */
 function ownerTimeZone({ resolved }: { resolved: { sourceLayer: string; value: unknown } | null }, _optional = {}): string | undefined {

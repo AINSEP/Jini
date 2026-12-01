@@ -16,12 +16,6 @@
  * object either. Documented here as a disclosed simplification, not a silent
  * one.
  *
- * `SitemapCollectHook` is kept (OQ-01: a real, empty, in-module registry ships
- * in v1 — Decision §7). `SeoQueryPort` is kept as the documented single read
- * surface INV-09 requires every route to go through — Code Review's
- * architecture check (T058) verifies every admin/public route calls into
- * `seo.ts`/`sitemap.ts`'s exported functions, matching this shape, rather than
- * literally constructing one object with these five methods.
  */
 
 /**
@@ -30,14 +24,13 @@
  * Dependencies are explicit function ports. The host binds its post, routing, settings and
  * featured-image owners; SEO never constructs a second implementation of those domains.
  * `SitemapCollectHook` remains the ordered contribution seam, scoped to a service instance.
- * `SeoQueryPort` documents the single evaluator every admin/public reader consumes (INV-09).
  */
 import type { JsonValue } from "@jini-ai/core/primitives";
 import type { MediaRecord } from "../media/types.js";
 import type { TransformDefinitionRepoPort } from "../media/ports.js";
 import type { PublicPostKind } from "../core/post-vocabulary.js";
 import type {
-  HeadElement, PageHeadContext, RobotsPolicy, SeoAnalysis, SeoMeta, SeoSettings,
+  SeoSettings,
   SitemapCollectContext, SitemapEntry,
 } from "./types.js";
 
@@ -126,15 +119,6 @@ export interface SeoMediaPort {
 export interface SitemapCollectHook {
   readonly priority: number;
   handle(ctx: SitemapCollectContext, optional?: Record<string, never>): Promise<SitemapEntry[]>;
-}
-
-/** Single read surface: evaluator, head producer and public documents share these contracts. */
-export interface SeoQueryPort {
-  getEntryMeta(input: { workspaceId: string; entryId: string }, optional?: Record<string, never>): Promise<SeoMeta>;
-  renderHead(ctx: PageHeadContext, optional?: Record<string, never>): Promise<HeadElement[]>;
-  buildSitemap(input: { workspaceId: string }, optional?: { renderBaseUrl?: string | undefined }): Promise<SitemapEntry[]>;
-  buildRobots(input: { workspaceId: string }, optional?: Record<string, never>): Promise<RobotsPolicy>;
-  analyzeEntry(input: { workspaceId: string; entryId: string }, optional?: Record<string, never>): Promise<SeoAnalysis>;
 }
 
 /** Idempotent outbox subscriptions: content changes invalidate that workspace's sitemap. */

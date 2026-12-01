@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { OriginNotVerifiedError } from "@jini-ai/core/contracts/server/verified-origin";
-import { createSitemapService, SITEMAP_INVALIDATED_EVENT } from "../sitemap.js";
+import { buildRobots, computeIndexableEntries, createSitemapService, SITEMAP_INVALIDATED_EVENT } from "../sitemap.js";
 import { setEntrySeoOverrides } from "../write-service.js";
 import { SeoFieldValidationError } from "../errors.js";
 import { buildPostRecord, InMemoryPostRepo } from "./support/post.fixture.js";
@@ -106,16 +106,16 @@ test.each(["onEntryPublished", "onEntryUpdated", "onEntryUnpublished"] as const)
   assert.deepEqual((await service.buildSitemap(input)).map(e => e.loc), ["/after"]);
 });
 
-test("the service's computeIndexableEntries lists published entries in id order with their resolved meta", async () => {
-  const { postRepo, service } = harness("b-slug");
+test("computeIndexableEntries lists published entries in id order with their resolved meta", async () => {
+  const { postRepo, deps } = harness("b-slug");
   await postRepo.save(buildPostRecord({ id: "post-0", slug: "a-slug" }));
   await postRepo.save(buildPostRecord({ id: "post-2", slug: "draft", status: "draft" }));
-  const entries = await service.computeIndexableEntries({ workspaceId: "workspace-1" });
+  const entries = await computeIndexableEntries({ deps, input: { workspaceId: "workspace-1" } });
   assert.deepEqual(entries.map(e => [e.post.id, e.meta.canonical]), [["post-0", "/a-slug"], ["post-1", "/b-slug"]]);
 });
 
-test("the service's buildRobots advertises the relative sitemap URL when no origin is verified", async () => {
-  const { service } = harness("a");
-  const robots = await service.buildRobots({ workspaceId: "workspace-1" });
+test("buildRobots advertises the relative sitemap URL when no origin is verified", async () => {
+  const { deps } = harness("a");
+  const robots = await buildRobots({ deps, input: { workspaceId: "workspace-1" } });
   assert.deepEqual(robots.sitemapUrls, ["/sitemap.xml"]);
 });
