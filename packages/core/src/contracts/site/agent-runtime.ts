@@ -68,7 +68,7 @@ export type DetectedAgent = Omit<
   // and mean nothing to a registry consumer picking an agent from a list.
   // `stdoutPolicy` additionally carries closures, which a
   // JSON response would silently flatten into a misleading half-object
-  // (`{"buffering":"until-close"}` with the sanitizer gone) rather than omit — see `detection.ts#stripFns`.
+  // (`{"buffering":"line"}` with the sanitizer gone) rather than omit — see `detection.ts#stripFns`.
   | 'needsAgentLogFile'
   | 'stdoutPolicy'
 > & {

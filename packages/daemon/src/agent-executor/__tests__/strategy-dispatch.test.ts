@@ -61,7 +61,7 @@ describe.each(FAKES)('fake runtime $def.id', ({ def, strategies, expectedReceipt
       strategies: port.strategies, identityKind: real.models.identityKind,
       def: createDef({ id: def.id, streamFormat: 'json-event-stream', ...(def.eventParser === undefined ? {} : { eventParser: def.eventParser }) }),
       streamFormat: 'json-event-stream', onCleanupFailure: vi.fn(), cleanupStagedFiles: async () => {},
-      journal: undefined, continuation: undefined, classifyFailure: undefined, bufferedStdoutMaxBytes: 1024, expectsJiniBridge: false,
+      journal: undefined, classifyFailure: undefined, bufferedStdoutMaxBytes: 1024, expectsJiniBridge: false,
       bridgeProbeEntry: undefined, probeMcpBridge: vi.fn(), listProcessSnapshots: async () => [], collectProcessTreePids: () => [],
       stopProcesses: async () => stopResult,
     });

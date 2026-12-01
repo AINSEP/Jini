@@ -26,9 +26,7 @@ describe('package barrel', () => {
       'createDelegatedToolBridge',
       // frontend-session-registry.ts
       'createFrontendSessionRegistry',
-      // agent-executor.ts
-      'isSupportedStreamFormat',
-      'translateAgentRuntimeEvent',
+      // agent-executor/index.ts
       'AgentExecutorError',
       'createAgentExecutor',
       // tokens.ts

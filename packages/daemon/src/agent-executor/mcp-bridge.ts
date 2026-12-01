@@ -1,3 +1,4 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { McpBridgeProbeResult } from './mcp-bridge-probe.js';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
 import { randomBytes } from 'node:crypto';
@@ -7,7 +8,6 @@ import type { AcpMcpServerInput } from '../ports/agent-runtime-sessions.js';
 import type { AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { McpBridgeMechanism, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import {
-  isRecord,
   errorMessage,
 } from './values.js';
 import { JINI_MCP_SERVER_KEY, type McpJsonServerEntry } from './mcp-json-file.js';

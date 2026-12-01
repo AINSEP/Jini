@@ -58,7 +58,6 @@ export {
   toolDiscoveryMetadata,
   ToolInputError,
 } from './tool-registry.js';
-export * from './tool-tokens.js';
 export * from './tool-exposure.js';
 
 export * from './gated-mutations.js';
@@ -99,7 +98,6 @@ export { normalizeToolInput, withNormalizationNotes, ToolInputNormalizationError
 export { decodeToolInputObject, unwrapToolInputEnvelope } from './tool-input-envelope.js';
 export {
   dispatchByIdPresence,
-  renameInputSelector,
   renameInputSelectors,
   renameSchemaSelector,
   rewriteSchemaDescriptions,

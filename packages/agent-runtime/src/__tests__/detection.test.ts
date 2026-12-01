@@ -137,7 +137,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
   // unless explicitly destructured out. antigravity is the only def declaring
   // `needsAgentLogFile`/`stdoutPolicy`, and `stdoutPolicy` carries a closure —
   // `JSON.stringify` would drop the function but keep its wrapper, publishing
-  // a misleading `{"buffering":"until-close"}`.
+  // a misleading `{"buffering":"line"}`.
   it("strips antigravity's spawn-orchestration fields out of the registry projection", async () => {
     const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(path.join(dir, 'nonexistent-cursor-agent')) });
     const antigravity = results.find((a) => a.id === 'antigravity')!;

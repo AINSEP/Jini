@@ -2,7 +2,7 @@ import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ToolGapEntry } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 import { createRecordingReporter } from '@jini-ai/core/errors/testing';
 import { vi, type Mock } from 'vitest';
-import type { AgentExecutor, McpJsonInjectionOptions, createAgentExecutor } from '../../agent-executor.js';
+import type { AgentExecutor, McpJsonInjectionOptions, createAgentExecutor } from '../../agent-executor/index.js';
 import { agentRuntimeFixture, runtimeFixture } from '../../agent-executor/__tests__/runtime-fixture.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { fakeDaemonRouteHost } from '../../http/__tests__/fakes/route-host.js';

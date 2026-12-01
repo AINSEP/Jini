@@ -1,18 +1,12 @@
 import type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
 export type { ToolExecutionPhase, ToolExecutionStatus } from '@jini-ai/core/contracts/site/daemon-tool-audit';
+import type { ToolAuthorizationContext } from '@jini-ai/core';
 import type { Principal, RunRef, ToolDescriptor, AuthorizationDecision, SurfaceEmitter, ToolRegistry, ToolHandler, ToolOutputValidator, ToolOutputMismatchReporter } from '@jini-ai/core';
 import type { ToolInvocationAuthorization } from '@jini-ai/core/composition';
 import type { PrepareToolGuidance } from "@jini-ai/core/contracts/site/daemon";
 
 
 export type ConfirmationDecision = 'confirm' | 'deny';
-
-export interface ToolAuthorizationRequest {
-  readonly principal: Principal;
-  readonly run: RunRef;
-  readonly tool: ToolDescriptor;
-  readonly input: unknown;
-}
 
 export interface ToolConfirmationRequest {
   readonly executionId: string;
@@ -37,7 +31,7 @@ export interface ExecutionDelegate {
    * to `'deny'`) overrides an `'allow'` from the policy; omitting
    * `onAuthorize` entirely leaves the policy's decision as final.
    */
-  onAuthorize?(request: ToolAuthorizationRequest): AuthorizationDecision | Promise<AuthorizationDecision>;
+  onAuthorize?(request: ToolAuthorizationContext): AuthorizationDecision | Promise<AuthorizationDecision>;
   /**
    * Notified when a tool requiring confirmation is about to run. Return a
    * decision (sync value or Promise) to supply it inline; return/resolve

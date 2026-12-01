@@ -97,19 +97,14 @@ export {
   type AgentExecutorErrorCode,
   AgentExecutorError,
   type AgentExecutorRunInput,
-  type ArgvPromptVariant,
-  type ArgvPromptVariants,
   type AgentExecutor,
   type UserMessageDelivery,
   type CollectProcessTreePidsPort,
   type StopProcessesPort,
   type AgentCleanupFailurePhase,
   type AgentCleanupFailureContext,
-  type ContinuationOptions,
   type McpJsonInjectionOptions,
   type McpBridgeDelivery,
-  type PreparedClaudeConfigDir,
-  type ClaudeConfigDirSeams,
   type ClaudeConfigDirIsolationOptions,
   type FailureClassificationContext,
   type ClassifyFailure,
@@ -119,37 +114,9 @@ export {
   type SpawnAgentChildProcessResult,
 } from './contracts.js';
 export {
-  isSupportedStreamFormat,
-  assessAgentExecutorCompatibility,
   isAgentExecutorSupported,
-  resolveDefAndStreamFormat,
-  resolveImageDeliveryAndArgvBudget,
-  resolveRunEnv,
-  selectAgentExecutorHostEnv,
-  resolveLaunch,
-  stagePromptFile,
-  stageLogFile,
-  computeChildEnv,
-  computeRuntimeContext,
-  buildAgentBuildArgsOptions,
-  resolveSystemPromptOverlayDelivery,
-  buildRunArgs,
-  prepareSystemPromptOverlayFileIfNeeded,
-  guardWindowsCommandLineBudget,
-  spawnAgentChildProcess,
-  isStdinDrivenFormat,
-  confirmChildSpawned,
   createAgentExecutor,
 } from './launch.js';
-export {
-  extractUsageTokens,
-  translateStatusEvent,
-  translateToolResultEvent,
-  translateErrorEvent,
-  translateTurnEndEvent,
-  translateAgentRuntimeEvent,
-  applyAgentTranslationSideEffects,
-} from './event-translation.js';
 export {
   MCP_BRIDGE_UNAVAILABLE,
   unavailableJiniBridgeStatus,
@@ -163,6 +130,3 @@ export { prepareRunHomeIfNeeded } from './run-home.js';
 export type { PreparedRunHome } from '../ports/agent-runtime.js';
 export { probeMcpBridge, type McpBridgeProbe, type McpBridgeProbeEntry, type McpBridgeProbeResult } from './mcp-bridge-probe.js';
 export { bridgePreflightEntry } from './mcp-bridge-preflight-entry.js';
-export { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
-export { runAcpDispatch } from './acp-events.js';
-export { runPiRpcDispatch } from './pi-rpc-events.js';

@@ -61,8 +61,8 @@ import { type ActorIdentityInput, type ActorPrincipalKind, type ContentTypeField
  * `resource_scope_mismatch` even though the route's pre-check allowed it, and why this chokepoint —
  * not the route — is the one that must stay at least as expressive.
  */
-export type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
-import type { AuthorizationPort as AuthorizeFn } from '../core/authorization.js';
+export type { AuthorizationPort as AuthorizeFn } from '@jini-ai/core/tool-permissions';
+import type { AuthorizationPort as AuthorizeFn } from '@jini-ai/core/tool-permissions';
 
 export interface ContentTypeRevisionInput {
   contentTypeKey: string;

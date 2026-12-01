@@ -1,3 +1,4 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type {
    RunAgentPayload,
    RunErrorPayload,
@@ -7,7 +8,6 @@ import type {
    AgentRuntimeEventTranslation,
 } from './contracts.js';
 import {
-  isRecord,
   asString,
   asOptionalString,
 } from './values.js';

@@ -1,4 +1,3 @@
-import { createLaunchRunner, type RunRequired, type RunOptions } from './launch-run.js';
 import { prepareHttpMcpForRun, type PreparedHttpMcp } from './http-mcp.js';
 import { buildAgentEnv } from './agent-env.js';
 import { redactSecrets } from '@jini-ai/core';
@@ -58,7 +57,7 @@ import {
   errorMessage,
 } from './values.js';
 import { defaultCleanupFailureSink } from './event-cleanup.js';
-import { confirmArgvPromptSelection, createArgvPromptBudget, createArgvPromptComposer, fitArgvPromptVariant } from './argv-prompt-variants.js';
+import { confirmArgvPromptSelection, createArgvPromptComposer, fitArgvPromptVariant } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
 import { wireChildLifecycle } from './child-lifecycle.js';
 import { writePromptToStdin } from './child-input.js';
@@ -73,13 +72,15 @@ import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
 
 type NoOptions = Record<string, never>;
+type RunRequired = Parameters<AgentExecutor['run']>[0];
+type RunOptions = NonNullable<Parameters<AgentExecutor['run']>[1]>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withHttpMcpJsonPath>;
 type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
 
-export interface AdmittedLaunch {
+interface AdmittedLaunch {
   readonly input: MutableRunInput;
   readonly def: RuntimeAgentDef;
   readonly streamFormat: SupportedStreamFormat;
@@ -90,7 +91,7 @@ export interface AdmittedLaunch {
   readonly modelCatalog: ModelCatalogSnapshot | undefined;
 }
 
-export interface LaunchResources {
+interface LaunchResources {
   readonly runId: string;
   readonly preparedPromptFile: StagedPromptFile;
   readonly preparedLogFile: StagedLogFile;
@@ -127,7 +128,7 @@ export interface LaunchResources {
   preparedSystemPromptOverlayFile: PreparedOverlayFile;
 }
 
-export interface PreparedLaunch {
+interface PreparedLaunch {
   readonly admitted: AdmittedLaunch;
   readonly resources: LaunchResources;
   readonly cleanupStagedFiles: () => Promise<void>;
@@ -135,7 +136,7 @@ export interface PreparedLaunch {
   readonly runtimeContext: RunRuntimeContext;
 }
 
-export interface StagedLaunch {
+interface StagedLaunch {
   readonly prepared: PreparedLaunch;
   readonly childEnv: NodeJS.ProcessEnv;
   readonly invocation: CommandInvocation;
@@ -201,6 +202,10 @@ export function assessAgentExecutorCompatibility({ def }: { readonly def: Runtim
       supported: false,
       reason: `AgentExecutor: agent "${def.id}" has streamFormat "${format.value}", which is not implemented in v1 — only ${SUPPORTED_STREAM_FORMATS.join(', ')} are supported`,
     };
+  }
+  // Reject stale definitions before output is wired: silently streaming them could expose secrets.
+  if (def.stdoutPolicy && !['live', 'line'].includes(def.stdoutPolicy.buffering)) {
+    return { supported: false, reason: `AgentExecutor: agent "${def.id}" has an unsupported stdout policy` };
   }
   const streamFormat = format.value;
   if (
@@ -552,7 +557,7 @@ function settingsBuildOptions({ input }: { input: AgentBuildInput }, _options = 
 
 /** A relay needs both a delivered bridge and a runtime that understands it. Pure, O(1). */
 function canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }: {
-  def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null; httpMcp?: boolean;
+  def: RuntimeAgentDef; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
 }, _options = {}): boolean {
   return (mcpBridge !== null || httpMcp === true) && supportsMessageRelay({ def });
 }
@@ -613,15 +618,11 @@ function appendFlagOverlay({ systemPromptDelivery, overlay, prompt }: {
  * Pure and synchronous: config-instructions-file staging happens separately. A failed native
  * flag probe returns the prompt fallback and a warning for the launch to log once, even when
  * argv budget selection composes several candidate prompts.
- * The resume flags/id remain accepted for compatibility; they never suppress current rules.
  */
 export function resolveSystemPromptOverlayDelivery(input: {
   readonly systemPromptDelivery: RuntimeAgentDef['systemPromptDelivery'];
-  readonly resumesSessionViaCli: boolean | undefined;
-  readonly resumesSessionViaAcpLoad: boolean | undefined;
   readonly overlay: string | null | undefined;
   readonly prompt: string;
-  readonly resumeSessionId: string | null | undefined;
 }, { capabilities }: { capabilities: RuntimeCapabilityMap | undefined }): SystemPromptOverlayDelivery {
   const { systemPromptDelivery, prompt } = input;
   if (!hasSystemPromptOverlay(input, {})) {
@@ -680,7 +681,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
     readonly overlayDelivery: SystemPromptOverlayDelivery;
     readonly runtimeContext: RuntimeContext | undefined;
   }; readonly deps: { readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn; readonly subagentStart?: AgentRuntimeStrategies['subagentStart'] } }
-): Promise<{ readonly args: string[]; readonly envOverrides: Readonly<Record<string, string>> }> {
+): Promise<string[]> {
   try {
     const delivery = input.overlayDelivery;
     const options = buildAgentBuildArgsOptions({ input: input.runInput, systemPromptOverlay: input.systemPromptOverlay });
@@ -694,7 +695,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
     );
     // Native argv flags/config overrides must be accepted after buildArgs' arguments (including
     // Codex's resume session id). Env overrides are applied later when the spawn env is finalized.
-    return { args: [...args, ...delivery.extraArgs], envOverrides: delivery.envOverrides };
+    return [...args, ...delivery.extraArgs];
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
@@ -838,7 +839,7 @@ export async function confirmChildSpawned({ input, deps }: { readonly input: { r
   }
 }
 
-export type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
+type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExecutorRunInput[K] } & { filesystemRuntimeReadPaths?: readonly string[]; filesystemTempDir?: string; filesystemSharedTempRoots?: readonly string[]; filesystemRuntimeTempBase?: string; filesystemNotice?: string };
 
 /** Only include declared capability restrictions; absence has a distinct downstream contract. */
 function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _options = {}) {
@@ -1022,23 +1023,11 @@ function resolveRunOverlay({ scope, input, def, imageDelivery }: { scope: Execut
   // here, is what lets all four consume the same decision; resolving it later (as this used to,
   // inside `buildRunArgs`) could only ever reach `buildArgs`, so the 17 defs that discard that
   // argument, plus grok-build's staged file, silently received no overlay at all.
-  //
-  // `computeSystemPromptOverlay` reads no `RuntimeContext` at all: the one field it could use,
-  // `hasPriorAssistantTurn`, is never populated by `computeRuntimeContext` from any of the
-  // staged-file/MCP inputs added to the fuller context built further down, so nothing between
-  // here and there can change the overlay this returns. The pre-staging context below is kept
-  // for the overlay delivery's `resumeSessionId` only.
-  //
-  // `turnIndex` is a coarse 0/1 proxy (no exact turn counter exists on this driver) — sufficient
-  // because every `PromptAugmenter.systemOverlay()` implementation this seam has today wants the
-  // same overlay on every turn, not a first-turn-only one; a caller that needs finer-grained turn
-  // numbering can track it itself and ignore this arg.
-  const preStagingRuntimeContext = computeRuntimeContext({ preparedPromptFile: null, preparedLogFile: null, mcpBridge: null }, sessionRuntimeContext(input, {}));
   const hostOverlay = input.systemPromptOverlay ?? computeSystemPromptOverlay(scope.options.promptAugmenter, def.id);
   const systemPromptOverlay = input.filesystemNotice ? `${hostOverlay ?? ''}\n${input.filesystemNotice}\n` : hostOverlay;
   const deliverOverlay = (prompt: string) => resolveSystemPromptOverlayDelivery({
-    systemPromptDelivery: def.systemPromptDelivery, resumesSessionViaCli: def.resumesSessionViaCli, resumesSessionViaAcpLoad: def.resumesSessionViaAcpLoad,
-    overlay: systemPromptOverlay, prompt, resumeSessionId: preStagingRuntimeContext?.resumeSessionId,
+    systemPromptDelivery: def.systemPromptDelivery,
+    overlay: systemPromptOverlay, prompt,
   }, { capabilities: scope.agentRuntime.defs.capabilities({ defId: def.id }) });
   const overlayDelivery = deliverOverlay(imageDelivery.prompt);
   if (overlayDelivery.warning) console.warn(redactSecrets({ input: overlayDelivery.warning }));
@@ -1081,42 +1070,43 @@ async function selectRunModel({ scope, input, def, launch, spawnEnv }: { scope: 
   return modelCatalog;
 }
 
-function bridgeProbeEntryForRun({ scope, mcpBridge }: { scope: ExecutorScope; mcpBridge: McpBridgeDelivery | null }, _options = {}) {
+function bridgeProbeEntryForRun({ mcpBridge }: { mcpBridge: McpBridgeDelivery | null }, _options = {}) {
   // probeMcpBridge itself strips the run credential and swaps in a diagnostic run id.
-  return mcpBridge?.kind === 'claude-mcp-json' && scope.options.mcpJsonInjection?.probeOnFailure !== false
+  return mcpBridge?.kind === 'claude-mcp-json'
     ? mcpBridge.serverEntry
     : undefined;
+}
+
+/** Keep receiver-bound runtime identity and process cleanup identical across the three drivers. */
+function driverLifecycleDeps({ scope, cleanupStagedFiles }: { scope: ExecutorScope; cleanupStagedFiles: () => Promise<void> }, _options = {}) {
+  return {
+    lifecycle: scope.lifecycle, ...scope.processTree, cleanupStagedFiles,
+    identityKind: (required: Parameters<AgentRuntimePort['models']['identityKind']>[0]) => scope.agentRuntime.models.identityKind(required),
+    onCleanupFailure: scope.onCleanupFailure, journal: scope.options.journal,
+    classifyFailure: scope.options.classifyFailure,
+  };
 }
 
 function wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath, mcpBridge, httpMcp }: { scope: ExecutorScope;
   input: AgentExecutorRunInput; def: RuntimeAgentDef; streamFormat: SupportedStreamFormat; child: ChildProcess;
   modelCatalog: ModelCatalogSnapshot | undefined; cleanupStagedFiles: () => Promise<void>;
-  writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp?: boolean;
+  writtenMcpJsonPath: string | undefined; mcpBridge: McpBridgeDelivery | null; httpMcp: boolean;
 }, _options = {}) {
   const formatForStdin = { streamFormat };
   const stdinHandle = isStdinDrivenFormat(formatForStdin)
     ? wireChildLifecycle({
-        ...(canRegisterRunMessageRelay({ def, mcpBridge, ...(httpMcp === undefined ? {} : { httpMcp }) }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
+        ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
+        ...(canRegisterRunMessageRelay({ def, mcpBridge, httpMcp }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
         ...childLifecycleOptions({ scope, input, modelCatalog }),
         runId: input.runId,
         def,
         streamFormat: formatForStdin.streamFormat,
         child,
-        lifecycle: scope.lifecycle,
         streams: scope.agentRuntime.streams,
         strategies: scope.agentRuntime.strategies,
-        identityKind: (required) => scope.agentRuntime.models.identityKind(required),
-        listProcessSnapshots: scope.processTree.listProcessSnapshots,
-        collectProcessTreePids: scope.processTree.collectProcessTreePids,
-        stopProcesses: scope.processTree.stopProcesses,
-        onCleanupFailure: scope.onCleanupFailure,
-        cleanupStagedFiles,
-        journal: scope.options.journal,
-        continuation: scope.options.continuation,
-        classifyFailure: scope.options.classifyFailure,
         bufferedStdoutMaxBytes: scope.bufferedStdoutMaxBytes,
         expectsJiniBridge: writtenMcpJsonPath !== undefined || httpMcp === true,
-        bridgeProbeEntry: bridgeProbeEntryForRun({ scope, mcpBridge }, {}),
+        bridgeProbeEntry: bridgeProbeEntryForRun({ mcpBridge }, {}),
         probeMcpBridge: scope.options.probeMcpBridge ?? (({ entry }) => probeMcpBridge({ entry, spawn: scope.runtime.spawn, hostEnv: scope.hostEnv })),
       })
     : null;
@@ -1168,18 +1158,10 @@ async function dispatchAcpPrompt({ scope, input, def, child, modelCatalog, clean
       envFormat: def.acpMcpEnvFormat,
       mcpBridge,
     }, deps: {
-      lifecycle: scope.lifecycle,
+      ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
       attachAcpSession: (required, optional) => scope.agentRuntime.sessions.attachAcp(required, optional),
-      identityKind: (required) => scope.agentRuntime.models.identityKind(required),
       ...(mcpBridge && supportsMessageRelay({ def }) ? { registerMessageRelay: (relay: RunMessageRelay) => scope.liveRunRelays.set(input.runId, relay) } : {}),
       onPermissionRequest: scope.options.acpPermissionHandler,
-      listProcessSnapshots: scope.processTree.listProcessSnapshots,
-      collectProcessTreePids: scope.processTree.collectProcessTreePids,
-      stopProcesses: scope.processTree.stopProcesses,
-      onCleanupFailure: scope.onCleanupFailure,
-      cleanupStagedFiles,
-      journal: scope.options.journal,
-      classifyFailure: scope.options.classifyFailure,
       releaseStagedResources,
       failBeforeSpawn: scope.failBeforeSpawn,
     } }
@@ -1205,16 +1187,8 @@ async function dispatchPiPrompt({ scope, input, def, child, modelCatalog, cleanu
       imagePaths: input.imagePaths ?? [],
       uploadRoot: input.uploadRoot,
     }, deps: {
-      lifecycle: scope.lifecycle,
+      ...driverLifecycleDeps({ scope, cleanupStagedFiles }),
       attachPiRpcSession: (required, optional) => scope.agentRuntime.sessions.attachPiRpc(required, optional),
-      identityKind: (required) => scope.agentRuntime.models.identityKind(required),
-      listProcessSnapshots: scope.processTree.listProcessSnapshots,
-      collectProcessTreePids: scope.processTree.collectProcessTreePids,
-      stopProcesses: scope.processTree.stopProcesses,
-      onCleanupFailure: scope.onCleanupFailure,
-      cleanupStagedFiles,
-      journal: scope.options.journal,
-      classifyFailure: scope.options.classifyFailure,
       releaseStagedResources,
       failBeforeSpawn: scope.failBeforeSpawn,
     } }
@@ -1385,7 +1359,7 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, cleanupStagedFiles: releaseStagedResources } = prepared;
 
   // Argument construction may throw; preserve staged-file cleanup and the typed launch failure.
-  const { args: baseArgs, envOverrides: systemPromptEnvOverrides } = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
+  const baseArgs = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
   // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
   // `mcpJsonPathForRun`) before spawn so the `--mcp-config <path>` argv buildArgs just produced
@@ -1433,7 +1407,7 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
   const boundStrategies = scope.agentRuntime.strategies.for({ def });
   const httpSpawnEnv = httpMcpSpawnEnv({ spawnEnv, preparedHttpMcp: resources.preparedHttpMcp, envVar: boundStrategies.mcpDelivery?.envContentVar, httpMcpEnv: boundStrategies.httpMcpEnv });
   const childEnv = computeChildEnv({ spawnEnv: httpSpawnEnv, mcpBridge }, stagedChildEnvOptions({
-    def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedClaudeConfigDir: resources.preparedClaudeConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
+    def, mcpHome, preparedRunHome: resources.preparedRunHome, preparedClaudeConfigDir: resources.preparedClaudeConfigDir, preparedSystemPromptOverlayFile: resources.preparedSystemPromptOverlayFile, systemPromptEnvOverrides: overlayDelivery.envOverrides, envContent: boundStrategies.envContent, instructionsDocument: boundStrategies.instructionsDocument,
   }, {}));
 
   return { baseArgs, childEnv };
@@ -1446,7 +1420,7 @@ async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: 
   // the verified last argument of that one argv is swapped, using pure budget predicates, because
   // sizing must not repeat adapter effects (`buildArgs`, policy, staging). A run without variants,
   // or a def that has not declared `argvPromptPosition: 'last'`, keeps `baseArgs` byte-identical.
-  const { args, selectedId } = await fitArgvPromptVariant({ runId: input.runId, def, resolvedBin: launch.launchPath, baseArgs, baseComposedPrompt: overlayDelivery.prompt, variants: input.argvPromptVariants, compose: composePrompt, budget: createArgvPromptBudget({ launch: scope.agentRuntime.launch }), releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
+  const { args, selectedId } = await fitArgvPromptVariant({ runId: input.runId, def, resolvedBin: launch.launchPath, baseArgs, baseComposedPrompt: overlayDelivery.prompt, variants: input.argvPromptVariants, compose: composePrompt, budget: scope.agentRuntime.launch, releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn });
 
   // Post-buildArgs guard for argv-bound defs whose resolved binary is a
   // Windows .cmd/.bat shim or a direct .exe: a prompt under the raw byte
@@ -1518,11 +1492,7 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   // The host passes its env and the runtime names the host-configured variables it reads; nothing here reads the ambient process env.
   const hostEnv = selectAgentExecutorHostEnv({ env: options.hostEnv, hostEnvNames: agentRuntime.launch.hostEnvNames() });
   const createCommandInvocationFn = createCommandPlanner({ commandShell: runtime.commandShell });
-  const {
-    listProcessSnapshots: listProcessSnapshotsFn,
-    collectProcessTreePids: collectProcessTreePidsFn,
-    stopProcesses: stopProcessesFn,
-  } = createProcessTreeDeps({ processes: runtime.processes });
+  const processTree = createProcessTreeDeps({ processes: runtime.processes });
   const { onCleanupFailure: onCleanupFailureFn, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
   validateStdoutJournalOptions(options);
   const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
@@ -1589,7 +1559,7 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   const scope: ExecutorScope = {
     options, lifecycle, agentRuntime, runtime, hostEnv, failBeforeSpawn, cleanupFilesystemTemp,
     filesystemTemps, liveRunInputs, liveRunRelays,
-    processTree: { listProcessSnapshots: listProcessSnapshotsFn, collectProcessTreePids: collectProcessTreePidsFn, stopProcesses: stopProcessesFn },
+    processTree,
     createCommandInvocation: createCommandInvocationFn, onCleanupFailure: onCleanupFailureFn,
     bufferedStdoutMaxBytes, claudeConfigDirIsolationEnabled,
   };
@@ -1604,12 +1574,13 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
    * @complexity O(1) setup (registry lookup, launch resolution, one spawn call); steady-state cost thereafter belongs to {@link wireChildLifecycle}.
    * @overallScore 100/100
    */
-  const run = createLaunchRunner({ phases: {
-    admit: (r) => admitLaunch({ scope, ...r }),
-    prepare: (r) => prepareLaunchInputs({ scope, ...r }),
-    stage: async ({ prepared }) => { const s = await stageLaunchConfiguration({ scope, prepared }); return prepareLaunchInvocation({ scope, prepared, ...s }); },
-    handoff: (r) => handoffLaunch({ scope, ...r }),
-  } });
+  const run: AgentExecutor['run'] = async (requiredArgs, optionalArgs = {}) => {
+    const admitted = await admitLaunch({ scope, requiredArgs, optionalArgs });
+    const prepared = await prepareLaunchInputs({ scope, admitted });
+    const configuration = await stageLaunchConfiguration({ scope, prepared });
+    const staged = await prepareLaunchInvocation({ scope, prepared, ...configuration });
+    await handoffLaunch({ scope, staged });
+  };
 
   return { run, sendUserMessage, claimUserMessages };
 }

@@ -2,7 +2,7 @@ import { createModelReceiptTracker } from './model-receipts.js';
 import type { AgentRuntimePort } from '../ports/agent-runtime.js';
 import { observeRunOutput } from './run-output.js';
 import { classifyRunCloseStatus } from '../close-status.js';
-import { createRunEventQueue, receivedJournalEntry } from './event-io.js';
+import { createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { reportPostCloseFailure, cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort } from './event-cleanup.js';
 import { createStdoutDiagnostics, createChildStdout } from './child-stdout.js';
 import { createChildInput } from './child-input.js';
@@ -16,7 +16,7 @@ import type { RunByteJournal } from '../continuation/journal.js';
 import type { RunMessageRelay } from './message-relay.js';
 import type { McpBridgeProbe, McpBridgeProbeEntry } from './mcp-bridge-probe.js';
 import type { TerminateChildTreeDeps, ChildDrivenStreamFormat, AgentCleanupFailureContext,
-  ContinuationOptions, ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
+  ClassifyFailure, StdinCloseHandle, StreamHandler } from './contracts.js';
 
 export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly streams: AgentRuntimePort['streams'];
@@ -46,11 +46,9 @@ export interface WireChildLifecycleContext extends TerminateChildTreeDeps {
   readonly cleanupStagedFiles: () => Promise<void>;
   /** Gap 1's byte-journal (see `continuation/journal.ts`). `undefined` when a caller configured none — every journal call site below is then a no-op. */
   readonly journal: RunByteJournal | undefined;
-  /** Gap 3's stdin-tool-result injection config. `undefined` means every `turn_end` closes stdin unconditionally — see `ContinuationOptions`'s own doc. */
-  readonly continuation: ContinuationOptions | undefined;
   /** Gap 4's failure classifier. `undefined` means every `'failed'` outcome stays `resumable: false` — byte-identical to pre-gap-4 behavior. See `ClassifyFailure`'s own doc. */
   readonly classifyFailure: ClassifyFailure | undefined;
-  /** Ceiling on the `'until-close'` stdout accumulator — see {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}. Always resolved by `run()`, never left to this function to default. */
+  /** Ceiling on each incomplete sanitized stdout line — see {@link DEFAULT_BUFFERED_STDOUT_MAX_BYTES}. Always resolved by `run()`, never left to this function to default. */
   readonly bufferedStdoutMaxBytes: number;
   /**
    * True when this run's CLI was handed the `jini` bridge (`'claude-mcp-json'` delivery). The first
@@ -117,15 +115,10 @@ export interface ChildBridgeState {
  *
  *   - `'live'` (the default) — emit per
  *     chunk, as it arrives.
- *   - `'until-close'` — accumulate, and emit the whole thing exactly once
- *     from the `close` handler, after `def.stdoutPolicy.sanitize`. For an
- *     adapter that can print a secret to stdout and still exit 0, no
- *     per-chunk decision is safe: the pattern to redact can straddle two
- *     `'data'` events.
  *   - `'line'` — sanitize each bounded complete wire line before both raw delivery and parsing;
  *     retain only its partial tail. Secrets split across chunks stay private without waiting for exit.
  *
- * The buffered path holds back the raw `'stdout'` echo too, not just the
+ * The line sanitizer holds back the raw `'stdout'` echo too, not just the
  * `'agent'`/`text_delta`, and sanitizes both. Emitting an unsanitized raw
  * echo while withholding the chat copy would leak the exact string the
  * sanitizer exists to remove to any client subscribed to the run's events —
@@ -208,11 +201,7 @@ function registerChildLifecycle({ ctx, signals, enqueueEmit }: {
   enqueueEmit: ReturnType<typeof createRunEventQueue>['enqueueEmit'];
 }, _options = {}) {
   const { runId, child, lifecycle, journal } = ctx;
-  child.stderr?.on('data', (chunk: Buffer | string) => {
-    const text = chunk.toString('utf8');
-    if (journal) enqueueEmit(() => journal.record({ runId: runId, entry: receivedJournalEntry({ channel: 'stderr', content: text }) }));
-    enqueueEmit(() => lifecycle.emit({ runId: runId, input: { event: 'stderr', data: { chunk: text } } }));
-  });
+  child.stderr?.on('data', createRawChannelListener({ runId, lifecycle, journal, enqueueEmit, channel: 'stderr' }));
 
   // EPIPE-tolerant: a fast-exiting child that closes its stdin read end
   // before every queued write lands must not crash the host process with
@@ -252,12 +241,11 @@ async function finishChildOnClose({ ctx, signals, bridge, queue, tools, stdout, 
   // `streamHandler` is null for `'plain'` (no
   // parser, hence nothing to flush) — `?.` skips it cleanly.
   input.flushControlTail();
-  stdout.flushBufferedStdout();
   stdout.flushLine();
   streamHandler?.flush();
   input.endSession();
   stdoutDiagnostics.flush();
-  // The buffered flush is queued before `await emitQueue` so its sanitized events are durable
+  // The line flush is queued before `await emitQueue` so its sanitized events are durable
   // ahead of `finish()`'s `'end'`, exactly like every live-path emit already is.
   await queue.getTail();
   if (signals.cancelRequested) await tools.cancelUnresolvedToolCalls();
@@ -290,4 +278,3 @@ async function resolveChildResumable(
       } })
     : false;
 }
-

@@ -1,7 +1,7 @@
 import type { Principal, ToolRegistration, ToolRegistry } from '@jini-ai/core';
 import type { ServerRoute } from '@jini-ai/core/contracts/server';
 import type { ErrorReporter, ErrorReporterPorts } from '@jini-ai/core/errors/reporter';
-import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
+import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import type { EventLog } from '../event-log.js';
 import type { DaemonRouteHost } from '../http/route-host.js';
 import type { ToolCatalogQuery } from '../http/tool-catalog.js';
