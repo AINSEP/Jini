@@ -159,3 +159,76 @@ describe('sameOriginRefusal', () => {
     expect([viaRoute.status, await viaRoute.text()]).toEqual([direct?.status, await direct?.text()]);
   });
 });
+
+it.each([false, true])('fails closed when authorization is requested without an authorizer (ports present: %s)', async (withPorts) => {
+  reports.length = 0;
+  let continued = false;
+  const app = mount({
+    ...(withPorts ? { ports: {} } : {}),
+    handle: async ({ input, authorize }) => {
+      await authorize!({ permission: 'rules.manage', entityType: 'rule' });
+      continued = true;
+      return ok({ value: input });
+    },
+  });
+  const response = await app.fetch(post({ n: 7 }));
+  expect([response.status, await response.json()]).toEqual([500, { error: {
+    code: 'INTERNAL_ERROR', requestId: 'req-1',
+    message: 'The server could not finish this request. Check whether your change was saved, then copy the request ID and report this problem.',
+  } }]);
+  expect(continued).toBe(false);
+  expect(reports).toEqual([{ method: 'post', path: '/r', error: new Error('JSON route authorizer is required') }]);
+});
+
+it('waits for the workspace gate with the raw request and dependencies before authenticating, parsing and handling', async () => {
+  const steps: string[] = [];
+  const seen: unknown[] = [];
+  const deps = { workspaceId: 'workspace-7' };
+  let release!: () => void;
+  let entered!: () => void;
+  const ready = new Promise<void>(resolve => { release = resolve; });
+  const gateEntered = new Promise<void>(resolve => { entered = resolve; });
+  const spec: JsonRouteSpec<unknown, unknown, typeof deps> = {
+    method: 'post', path: '/r/:id',
+    ports: {
+      workspace: async required => { steps.push('workspace'); seen.push(required); entered(); await ready; },
+      authenticate: () => { steps.push('authenticate'); return undefined; },
+    },
+    parse: raw => { steps.push('parse'); return ok({ value: raw.body }); },
+    handle: ({ input }) => { steps.push('handle'); return ok({ value: input }); },
+  };
+  const app = createInMemoryServer();
+  app.server.route(jsonRoute({ spec, deps, reportInternalError: () => { throw new Error('unexpected internal error'); } }));
+  const pending = app.fetch(new Request('http://local/r/item-9?view=full', {
+    method: 'POST', body: '{"n":7}', headers: { 'content-type': 'application/json' },
+  }));
+  try {
+    await gateEntered;
+    expect(steps).toEqual(['workspace']);
+    expect(seen).toEqual([{ raw: { body: { n: 7 }, query: { view: 'full' }, params: { id: 'item-9' } }, deps }]);
+  } finally {
+    release();
+  }
+  const response = await pending;
+  expect([response.status, await response.json()]).toEqual([200, { n: 7 }]);
+  expect(steps).toEqual(['workspace', 'authenticate', 'parse', 'handle']);
+});
+
+it('returns a workspace refusal before authentication, parsing or handling', async () => {
+  const steps: string[] = [];
+  const seen: unknown[] = [];
+  const response = await mount({
+    ports: {
+      workspace: required => {
+        seen.push(required);
+        throw new ClientFacingError({ apiError: { code: 'FORBIDDEN', message: 'Workspace access denied.' } });
+      },
+      authenticate: () => { steps.push('authenticate'); return undefined; },
+    },
+    parse: () => { steps.push('parse'); return ok({ value: { n: 99 } }); },
+    handle: ({ input }) => { steps.push('handle'); return ok({ value: input }); },
+  }).fetch(post({ n: 7 }));
+  expect([response.status, await response.json()]).toEqual([403, { error: { code: 'FORBIDDEN', message: 'Workspace access denied.' } }]);
+  expect(seen).toEqual([{ raw: { body: { n: 7 }, query: {}, params: {} }, deps: null }]);
+  expect(steps).toEqual([]);
+});
