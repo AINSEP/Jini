@@ -1,28 +1,11 @@
-import type { CommentStatus } from "@jini-ai/core/contracts/site/comments-providers";
+import type { AdminComment as QueueComment } from "../../../core/ports/comments.js";
 export type { CommentStatus } from "@jini-ai/core/contracts/site/comments-providers";
 
-/** Mirrors `src/comments/types.ts`'s `CommentRecord` — the moderation-queue row shape as
- * serialized over the wire (the queue route returns `CommentRecord[]` verbatim, no DTO layer). */
-export interface AdminComment {
-  id: string;
+/** The legacy client keeps mutable rows and requires the workspace metadata from the wire. */
+type MutableQueueComment = { -readonly [Key in keyof QueueComment]: QueueComment[Key] };
+
+export interface AdminComment extends MutableQueueComment {
   workspaceId: string;
-  entryId: string;
-  parentId: string | null;
-  threadRootId: string;
-  depth: number;
-  status: CommentStatus;
-  authorPrincipalId: string | null;
-  authorName: string;
-  authorEmail: string | null;
-  authorUrl: string | null;
-  authorIpHash: string | null;
-  bodyText: string;
-  spamScore: number | null;
-  spamProvider: string | null;
-  createdAt: string;
-  updatedAt: string;
-  /** Optimistic-concurrency version — required as `expectedVersion` on every moderation action. */
-  version: number;
 }
 
 /** A keyset-paginated moderation-queue page — mirrors `ModerationQueuePage`. */

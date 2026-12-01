@@ -407,18 +407,12 @@ export const CONTENT_ANALYSIS_ROWS: Record<string, ContentAnalysisRow> = {
   ...CONTENT_ANALYSIS_ROWS_RTL_ASIA,
 };
 
-function buildDictionary(
-  { keys, rows }: { keys: typeof CONTENT_ANALYSIS_KEYS; rows: Record<string, ContentAnalysisRow> },
-  _optional = {},
-): Record<string, Record<string, string>> {
-  return Object.fromEntries(
-    Object.entries(rows).map(([locale, row]) => [locale, Object.fromEntries(keys.map((key, index) => {
-      return [key, row[index]!];
-    }))]),
-  );
-}
-
-export const CONTENT_ANALYSIS_DICT: Record<string, Record<string, string>> = buildDictionary({ keys: CONTENT_ANALYSIS_KEYS, rows: CONTENT_ANALYSIS_ROWS });
+export const CONTENT_ANALYSIS_DICT: Record<string, Record<string, string>> = Object.fromEntries(
+  Object.entries(CONTENT_ANALYSIS_ROWS).map(([locale, row]) => [
+    locale,
+    Object.fromEntries(CONTENT_ANALYSIS_KEYS.map((key, index) => [key, row[index]!])),
+  ]),
+);
 
 /** `CONTENT_ANALYSIS_DICT[locale]?.[key] ?? ADMIN_COMMON_I18N[locale]?.[key] ?? key` — the feature's hook
  *  binds it to the admin locale (`use-content-analysis.hooks.ts`). */

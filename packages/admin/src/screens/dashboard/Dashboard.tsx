@@ -301,36 +301,15 @@ function renderDashboardStats(
   { t, posts, published, pages, drafts, media, comments, links }:
     Pick<DashboardController, "t" | "posts" | "published" | "pages" | "drafts" | "media" | "comments"> & { links: DashboardLinks }
 ) {
+  const cards = [
+    { href: links.posts, label: t("Posts"), state: posts, meta: postsStatMeta({ published, t }), agentHandleId: "dashboard-stat-posts" },
+    { href: links.pages, label: t("Pages"), state: pages, meta: pagesStatMeta({ drafts, t }), agentHandleId: "dashboard-stat-pages" },
+    { href: links.media, label: t("Media"), state: media, meta: t("items in the library"), agentHandleId: "dashboard-stat-media" },
+    { href: links.comments, label: t("Comments"), state: comments, meta: commentsStatMeta({ pendingCount: comments.value, t }), agentHandleId: "dashboard-stat-comments" },
+  ];
   return (
     <div className="jini-dash-stats">
-      <Stat
-        href={links.posts}
-        label={t("Posts")}
-        state={posts}
-        meta={postsStatMeta({ published, t })}
-        agentHandleId="dashboard-stat-posts"
-      />
-      <Stat
-        href={links.pages}
-        label={t("Pages")}
-        state={pages}
-        meta={pagesStatMeta({ drafts, t })}
-        agentHandleId="dashboard-stat-pages"
-      />
-      <Stat
-        href={links.media}
-        label={t("Media")}
-        state={media}
-        meta={t("items in the library")}
-        agentHandleId="dashboard-stat-media"
-      />
-      <Stat
-        href={links.comments}
-        label={t("Comments")}
-        state={comments}
-        meta={commentsStatMeta({ pendingCount: comments.value, t })}
-        agentHandleId="dashboard-stat-comments"
-      />
+      {cards.map((card) => <Stat key={card.agentHandleId} {...card} />)}
     </div>
   );
 }

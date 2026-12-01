@@ -107,14 +107,11 @@ function hasReportMetrics(
   );
 }
 
-function isArrayOf({ value, isItem }: { value: unknown; isItem: (item: unknown) => boolean }, _optional = {}): boolean {
-  return Array.isArray(value) && value.every(isItem);
-}
-
 function isReport(value: unknown): value is ContentAnalysisReport {
   if (!isRecord(value) || value.v !== 1) return false;
   if (!hasReportMetrics({ value }) || !isReadability(value.readability)) return false;
-  return isArrayOf({ value: value.toc, isItem: isTocEntry }) && isArrayOf({ value: value.checks, isItem: isCheck });
+  return Array.isArray(value.toc) && value.toc.every(isTocEntry) &&
+    Array.isArray(value.checks) && value.checks.every(isCheck);
 }
 
 /** The `report` field's JSON string as a v1 report, or `null` for anything else. */
