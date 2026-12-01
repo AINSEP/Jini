@@ -1,8 +1,8 @@
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import type { AdminMailProviderRefusalDto } from "@jini-ai/core/contracts/site/cms-mail";
+import type { AdminMailProviderRefusalDto, MailProviderCredentialInput, MailProviderOperationCode } from "@jini-ai/core/contracts/site/cms-mail";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { authorizeMail, mailActorId, type MailRoutePrincipal } from "./mail-shared.js";
+import { authorizeMail, bodyRecord, mailActorId, type MailRoutePrincipal } from "./mail-shared.js";
 
 /**
  * @file Admin mail provider actions beside `./mail-status.ts`: thin adapters over the host's mail
@@ -23,11 +23,6 @@ import { authorizeMail, mailActorId, type MailRoutePrincipal } from "./mail-shar
  * Every route answers its refusals through {@link mailProviderRefusal}, so the host's classifier and
  * the specs share one mapping table.
  */
-
-/** The provider operations' own refusal codes. */
-export type MailProviderOperationCode =
-  | "MAIL_PROVIDER_CONTROL_UNAVAILABLE" | "MAIL_PROVIDER_NOT_FOUND" | "MAIL_PROVIDER_KEYLESS"
-  | "MAIL_PROVIDER_REFUSED" | "MAIL_PROVIDER_INPUT" | "MAIL_PROVIDER_CHANGED";
 
 /** The credential store's refusal codes (the custom-credentials route's codes). */
 export type MailProviderStoreErrorCode = "VALIDATION" | "DUPLICATE_LABEL" | "NOT_FOUND" | "SECRET_STORE_UNCONFIGURED";
@@ -128,9 +123,6 @@ export const mailProviderActivateRoute = defineJsonRoute<{ providerId: string },
     run: () => deps.activateMailProvider({ providerId: input.providerId, principalId: mailActorId({ context }) }) }),
 });
 
-/** The credential parts a save accepts; any other body key is ignored. */
-export interface MailProviderCredentialInput { token?: string; username?: string; baseUrl?: string }
-
 /** `PUT …/:providerId/credential`: the host's save (never activates) and how this request authenticated. */
 export interface MailProviderCredentialSaveRouteDeps extends MailProviderFailureDeps {
   /** This request's credential kind (`"session"` for a human session); bound per request by the host. */
@@ -144,7 +136,7 @@ const CREDENTIAL_PARTS = ["token", "username", "baseUrl"] as const;
 
 /** The body's credential parts; any non-string part is refused rather than coerced. @complexity O(1). */
 function readCredentialInput({ body }: { body: unknown }, _optional: Record<string, never> = {}): MailProviderCredentialInput {
-  const record = (typeof body === "object" && body !== null && !Array.isArray(body) ? body : {}) as Record<string, unknown>;
+  const record = bodyRecord({ body });
   const input: Record<string, string> = {};
   for (const key of CREDENTIAL_PARTS) {
     if (record[key] === undefined) continue;

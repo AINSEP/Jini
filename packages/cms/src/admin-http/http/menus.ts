@@ -1,6 +1,6 @@
+import type { AdminTrashMoveEnvelope } from "@jini-ai/core/contracts/site/cms-trash";
 import type {
   AdminAssignLocationEnvelope, AdminMenuBindingDto, AdminMenuDto, AdminMenuEnvelope, AdminMenuItemDto, AdminMenuListEnvelope,
-  AdminTrashMenuEnvelope,
 } from "@jini-ai/core/contracts/site/cms-menus";
 
 import type { MenuHtmlAuthoring, NavItemNode, NavLocationBindingRow, NavMenuEntry, NavMenuMode } from "../../navigation/index.js";
@@ -76,7 +76,7 @@ export function toAdminAssignLocationResponse(required: {
   };
 }
 
-export function toAdminTrashMenuResponse(required: { id: string; version: number | null }, _optional: Record<string, never> = {}): AdminTrashMenuEnvelope {
+export function toAdminTrashMenuResponse(required: { id: string; version: number | null }, _optional: Record<string, never> = {}): AdminTrashMoveEnvelope {
   return { trashed: true, id: required.id, version: required.version };
 }
 

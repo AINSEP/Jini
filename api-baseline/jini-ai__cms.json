@@ -2227,7 +2227,6 @@
    "BrowserTelemetryRouteDeps": "interface:31bb165caa",
    "MAX_TELEMETRY_BODY_BYTES": "variable:2d6692265c",
    "browserTelemetryRoute": "variable:9b65c0ffca",
-   "forwardBrowserTelemetry": "function:6a1c74cca7",
    "parseBrowserTelemetry": "function:37fe89c0f7",
    "scrubTelemetryText": "function:681aaa10c3",
    "toRouteTemplate": "function:f7cd0b6ed1"
@@ -2236,7 +2235,6 @@
  "./admin-http/routes/system/credential-copy": {
   "types": "./dist/admin-http/routes/system/credential-copy.d.ts",
   "symbols": {
-   "CREDENTIAL_COPY_PATH": "variable:1687e30f19",
    "CredentialCopyChoice": "interface:47c92696da",
    "CredentialCopyPrincipal": "interface:f157eda0d0",
    "CredentialCopyProjectKeys": "interface:5bd1b1bb5e",
@@ -2342,12 +2340,10 @@
   "types": "./dist/admin-http/routes/system/mail-providers.d.ts",
   "symbols": {
    "MailProviderActivateRouteDeps": "interface:a95ef64ebb",
-   "MailProviderCredentialInput": "interface:485eee3b64",
    "MailProviderCredentialPlanRouteDeps": "interface:2b91438969",
    "MailProviderCredentialSaveRouteDeps": "interface:7aeb77f835",
    "MailProviderFailure": "type:c2c213fb97",
    "MailProviderFailureDeps": "interface:6c71c1abca",
-   "MailProviderOperationCode": "type:6ff9643a82",
    "MailProviderStoreErrorCode": "type:3758ba22ef",
    "MailProvidersListRouteDeps": "interface:421666839b",
    "classifyMailProviderError": "function:de397417c2",
@@ -2421,8 +2417,6 @@
    "PublishCredentialView": "interface:69e55f34a0",
    "VerifyPublishCredential": "type:075e274a1b",
    "authorizePublishCredentials": "variable:8dd7e36cf9",
-   "parsePublishCredential": "variable:b61dbf26bd",
-   "publishCredentialRows": "variable:6c6eae2434",
    "verifyIfConnectionChanged": "function:c645c76fb3"
   }
  },
@@ -2443,8 +2437,7 @@
  "./admin-http/routes/system/publish-site/destinations": {
   "types": "./dist/admin-http/routes/system/publish-site/destinations.d.ts",
   "symbols": {
-   "PublishDestinationsDeps": "interface:59e8d01ec9",
-   "createPublishDestinationsRoute": "function:d2e67f6ad6"
+   "PublishDestinationsDeps": "interface:59e8d01ec9"
   }
  },
  "./admin-http/routes/system/publish-site/preview": {
@@ -2477,7 +2470,7 @@
   "types": "./dist/admin-http/routes/system/publish-site/trigger.d.ts",
   "symbols": {
    "PublishTriggerDeps": "interface:6cb5d00f82",
-   "createPublishTriggerRoute": "function:0833f74ccc"
+   "createPublishTriggerRoute": "function:0d87c013b7"
   }
  },
  "./admin-http/routes/system/server-logs": {
@@ -2507,18 +2500,13 @@
    "OwnerSetupInput": "interface:0a0f38cb2e",
    "SiteImportFailureCollaborators": "interface:da096a2b8d",
    "SiteImportIncident": "interface:aecbad9227",
-   "SiteImportListPrincipal": "interface:2f124ca2d4",
-   "SiteImportListQuery": "type:62eea52578",
-   "SiteImportListRouteDeps": "interface:7be62fb38d",
    "SiteImportReply": "interface:ec7ae076fb",
    "importIncident": "function:b2026eb748",
-   "importStep": "function:777bd1912c",
    "importUnavailableReply": "function:239f9dd3a9",
    "mapImportFailure": "function:5156a2b5a8",
    "ownerSetupBody": "function:8a61c36950",
    "parseOwnerSetupBody": "function:6efcb42c4e",
    "parseSiteImportListQuery": "function:76c1f0e322",
-   "siteImportListRouteSpec": "variable:565fa04fb5",
    "uploadBusyReply": "function:ce9e8cb68d",
    "workspaceUnavailableReply": "function:7380d737a0"
   }
@@ -2589,7 +2577,6 @@
  "./admin-http/routes/system/tool-gaps": {
   "types": "./dist/admin-http/routes/system/tool-gaps.d.ts",
   "symbols": {
-   "AdminToolGapsRouteDeps": "type:aac1cf9edf",
    "ToolGapsPrincipal": "interface:353ed561a5",
    "toolGapsRoute": "variable:29b55ddd86"
   }
@@ -2617,14 +2604,12 @@
   "types": "./dist/admin-http/routes/taxonomy/create-term.d.ts",
   "symbols": {
    "TaxonomyCreateTermInput": "interface:0e11d86fab",
-   "TaxonomyCreateTermRouteDeps": "type:672d644239",
    "taxonomyCreateTermRoute": "variable:56cd51ae4d"
   }
  },
  "./admin-http/routes/taxonomy/delete-taxonomy": {
   "types": "./dist/admin-http/routes/taxonomy/delete-taxonomy.d.ts",
   "symbols": {
-   "TaxonomyDeleteOutput": "interface:68fb2de0a9",
    "TaxonomyDeleteRouteDeps": "interface:75bac64329",
    "taxonomyDeleteRoute": "variable:8c730b4dec"
   }
@@ -2632,7 +2617,6 @@
  "./admin-http/routes/taxonomy/delete-term": {
   "types": "./dist/admin-http/routes/taxonomy/delete-term.d.ts",
   "symbols": {
-   "TaxonomyDeleteTermOutput": "interface:c26264d72d",
    "TaxonomyDeleteTermRouteDeps": "interface:f38984afd9",
    "taxonomyDeleteTermRoute": "variable:1e11e725a0"
   }
@@ -3018,7 +3002,6 @@
  "./admin-http/routes/widgets/trash": {
   "types": "./dist/admin-http/routes/widgets/trash.d.ts",
   "symbols": {
-   "WidgetTrashResponse": "interface:d7ad62ab84",
    "WidgetTrashRouteDeps": "interface:7eae70af3f",
    "widgetTrashRoute": "variable:08f30d4ce7"
   }

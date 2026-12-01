@@ -6,7 +6,7 @@ it("permission, config, domain and consent block before the one synchronous star
   const start = vi.fn(() => ({ status: "running" }));
   const onBlocked = vi.fn((_input: { principalId: string; reasonClass: string }) => {}); const snapshot = vi.fn(() => ({ status: "idle" }));
   const deps = { readConfig: vi.fn(async () => ({ ok: true as const, config: { domain: false } })), plan: () => ({ ok: true as const }), hasCustomDomain: ({ config }: { config: { domain: boolean } }) => config.domain, domainConfirmationText: "confirm", deploymentCheck: vi.fn(async (): Promise<Record<string, unknown> | undefined> => undefined), snapshot, start, onBlocked };
-  const route = createPublishTriggerRoute({ deps }); const context = { id: "owner" };
+  const route = createPublishTriggerRoute<{ domain: boolean }, ReturnType<typeof snapshot>>({}); const context = { id: "owner" };
   const input = { body: { projectName: " project ", target: " target ", credentialId: " chosen " } };
   await expect(route.handle({ input, deps, context, authorize: async () => { throw new Error("denied"); } })).rejects.toThrow("denied");
   expect(deps.readConfig).not.toHaveBeenCalled();
@@ -58,7 +58,7 @@ function triggerFixture() {
     readConfig, snapshot, start, onBlocked, plan: () => ({ ok: true as const }),
     hasCustomDomain: () => false, domainConfirmationText: "confirm", deploymentCheck: async () => undefined,
   };
-  const route = createPublishTriggerRoute({ deps });
+  const route = createPublishTriggerRoute<{ region: string }, ReturnType<typeof snapshot>>({});
   const post = async (body: unknown) => {
     const parsed = await route.parse({ body, params: { workspaceId: "ws-1" }, query: {} });
     if (!parsed.ok) throw new Error("the route parser does not validate the body");
@@ -107,7 +107,7 @@ it.each(["read", "plan"] as const)("does not read the run slot on a failed publi
   const onBlocked = vi.fn();
   const deps = { readConfig, plan, snapshot, start, onBlocked, hasCustomDomain: () => false, domainConfirmationText: "confirm", deploymentCheck: async () => undefined };
   const body = { target: "preview", projectName: "release" };
-  const result = await createPublishTriggerRoute({ deps }).handle({ deps, input: { body }, context: { id: "release-owner" }, authorize: async () => {} });
+  const result = await createPublishTriggerRoute<{ targetId: string }, ReturnType<typeof snapshot>>({}).handle({ deps, input: { body }, context: { id: "release-owner" }, authorize: async () => {} });
   expect(result).toEqual({ ok: true, value: { status: 400, body: { error: failed === "read" ? "Unknown target." : "No deployment directory for preview." } } });
   expect(readConfig.mock.calls).toEqual([[{ targetId: "preview", raw: body }]]);
   expect(plan.mock.calls).toEqual(failed === "read" ? [] : [[{ config: { targetId: "preview" } }]]);

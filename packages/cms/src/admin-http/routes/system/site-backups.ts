@@ -1,3 +1,4 @@
+import { jsonReply } from "../../raw-json-reply.js";
 import type { RouteInputContext } from "@jini-ai/core/contracts/server";
 
 /**
@@ -53,11 +54,6 @@ export interface SiteBackupRoute {
 // A backup holds the whole database, so neither answer may be cached; a connected-computer
 // (publish-trust) session is refused outright, as on the share routes' admin operations.
 const SITE_BACKUP_RESPONSE_HEADERS: Readonly<Record<string, string>> = Object.freeze({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
-
-/** `res.json(body)`'s bytes and type. @complexity O(n) in the body. */
-function jsonReply({ status, body }: { status: number; body: unknown }, _optional: Record<string, never> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
-}
 
 /** The service step behind one path, with the route's gates and error ladder.
  * @complexity O(1) per request besides the service's own cost. */

@@ -60,7 +60,7 @@ function validOptionalCredential({ value }: { value: unknown }, _options = {}): 
 }
 
 export function createPublishTriggerRoute<TConfig, TSnapshot extends { status: string }>(
-  _required: { deps: PublishTriggerDeps<TConfig, TSnapshot> }, _optional = {},
+  _required: Record<string, never>, _optional = {},
 ): JsonRouteSpec<{ body: unknown }, unknown, PublishTriggerDeps<TConfig, TSnapshot>, PublishSitePrincipal> {
   return defineJsonRoute<{ body: unknown }, unknown, PublishTriggerDeps<TConfig, TSnapshot>, PublishSitePrincipal>({
     method: 'post', path: '/api/admin/v1/workspaces/:workspaceId/system/publish',
@@ -98,7 +98,7 @@ export function createPublishTriggerRoute<TConfig, TSnapshot extends { status: s
 /** Everything that can refuse a publish before the shared run slot is touched, in the order the refusals apply. */
 async function checkPublishPreconditions<TConfig, TSnapshot extends { status: string }>({ deps, principalId, body }: {
   deps: PublishTriggerDeps<TConfig, TSnapshot>; principalId: string; body: unknown;
-}): Promise<{ ok: true; parsed: Extract<ReturnType<typeof parsePublishRequestBody>, { ok: true }>; config: TConfig } | { ok: false; status: number; body: Record<string, unknown>; reasonClass: 'config' | 'consent' | 'busy' }> {
+}): Promise<{ ok: true; parsed: Extract<ReturnType<typeof parsePublishRequestBody>, { ok: true }>; config: TConfig } | { ok: false; status: number; body: Record<string, unknown>; reasonClass: 'config' | 'consent' }> {
   const parsed = parsePublishRequestBody({ body });
   if (!parsed.ok) return { ok: false, status: 400, body: { error: parsed.error }, reasonClass: 'config' };
   // Fails fast, before flipping the shared run slot to "running" or touching the
@@ -145,7 +145,7 @@ export function registerPublishTriggerRoute<TConfig extends { target: string; cu
     start: ({ config: read, projectName, principalId, credentialId }) => required.start({ principal: { id: principalId }, config: read.config, parsed: { projectName, ...(credentialId === undefined ? {} : { credentialId }) } }),
     onBlocked: required.onBlocked,
   };
-  required.mount({ spec: createPublishTriggerRoute({ deps }), deps,
+  required.mount({ spec: createPublishTriggerRoute<{ config: TConfig; registry: TRegistry }, TSnapshot>({}), deps,
     refusal: facts => {
       facts.json(facts.response.body, facts.response.status);
       if (facts.response.status === 403) required.onBlocked({ principalId: facts.principalId(), reasonClass: "auth" });

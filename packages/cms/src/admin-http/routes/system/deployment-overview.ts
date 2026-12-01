@@ -1,4 +1,5 @@
-import { defineJsonRoute, ok, type JsonRouteAuthorize } from '@jini-ai/core/contracts/server';
+import { requireAdminAuthorize } from "../../authorize.js";
+import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import type { DeploymentOverviewSnapshot } from '@jini-ai/core/contracts/site/cms-system-deploy';
 
 /**
@@ -67,13 +68,7 @@ export const deploymentOverviewRoute = defineJsonRoute<Record<string, never>, De
   path: '/api/admin/v1/workspaces/:workspaceId/system/deployment-overview',
   parse: () => ok({ value: {} }),
   handle: async ({ deps, authorize }) => {
-    await requireAuthorize({ authorize })({ permission: 'system.read', entityType: 'deployment-status' });
+    await requireAdminAuthorize({ authorize, message: "deployment-overview route has no authorizer" })({ permission: 'system.read', entityType: 'deployment-status' });
     return ok({ value: deps.buildSnapshot({ defaultOwnerPasswordUnsafe: await isOwnerOnDefaultPassword({ deps }) }) });
   },
 });
-
-/** The handler's own authorizer; a spec mounted without one is a wiring bug and fails closed. */
-function requireAuthorize({ authorize }: { authorize: JsonRouteAuthorize | undefined }, _optional: Record<string, never> = {}): JsonRouteAuthorize {
-  if (!authorize) throw new Error('deployment-overview route has no authorizer');
-  return authorize;
-}

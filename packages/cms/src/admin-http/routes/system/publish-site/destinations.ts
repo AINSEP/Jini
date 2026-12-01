@@ -28,10 +28,6 @@ export function createPublishDestinationsRouteSpec<TRegistry, TPeer, TOutput>(
   });
 }
 
-export function createPublishDestinationsRoute<TRegistry, TPeer, TOutput>(_required: { deps: PublishDestinationsDeps<TRegistry, TPeer, TOutput> }, _optional = {}) {
-  return createPublishDestinationsRouteSpec<TRegistry, TPeer, TOutput>({});
-}
-
 export function registerPublishDestinationsRoute<TRegistry, TPeer, TOutput, TTrust>(required: {
   mount(required: {
     spec: JsonRouteSpec<undefined, TOutput, PublishDestinationsDeps<TRegistry, TPeer, TOutput>, PublishSitePrincipal>;
