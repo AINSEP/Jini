@@ -30,7 +30,6 @@ async function readDocPageFallback<D extends PagesToolDeps>(
   return {
     id,
     html,
-    regions: [],
     bodyFormat: row.bodyFormat,
     version: row.version,
     hasDocContent,

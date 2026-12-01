@@ -179,6 +179,13 @@ export function extractPostPlainText({ bodyJson }: { bodyJson: unknown }, _optio
   return parts.join("").replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS);
 }
 
+/** Select stored prose without changing each consumer's whitespace or length policy. */
+export function extractPostBodyPlainText({ post }: { post: {
+  bodyJson: unknown; bodyFormat?: "doc" | "html"; bodyHtml?: string | null;
+} }, _optional: Record<string, never> = {}): string {
+  return post.bodyFormat === "html" ? extractPlainTextFromHtml({ html: post.bodyHtml ?? "" }) : extractPostPlainText({ bodyJson: post.bodyJson });
+}
+
 /** The projection of a post that the search index actually stores — see the 0022 migration's own
  * header for why the body is stored as extracted text rather than indexed as raw JSON. */
 export interface PostSearchDocument {
@@ -202,13 +209,12 @@ export function toPostSearchDocument(post: {
   id: UUID; title: string; slug: string; bodyJson: unknown;
   bodyFormat?: "doc" | "html"; bodyHtml?: string | null;
 }, _optional: Record<string, never> = {}): PostSearchDocument {
+  const rawText = extractPostBodyPlainText({ post });
   return {
     postId: post.id,
     title: post.title,
     slug: post.slug,
-    bodyText: post.bodyFormat === "html"
-      ? extractPlainTextFromHtml({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS)
-      : extractPostPlainText({ bodyJson: post.bodyJson }),
+    bodyText: post.bodyFormat === "html" ? rawText.replace(/\s+/g, " ").trim().slice(0, MAX_INDEXED_BODY_CHARS) : rawText,
   };
 }
 

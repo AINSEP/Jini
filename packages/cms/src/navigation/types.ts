@@ -35,7 +35,6 @@ import type { ISODateTime, JsonObject, UUID } from "@jini-ai/core/primitives";
  * (`fields.ext.navigation.*`) is `navigation`.
  */
 export const NAV_MENU_CONTENT_TYPE = "menu" as const;
-export const NAV_FIELD_NAMESPACE = "navigation" as const;
 
 /** Discriminator marking an entry's `bodyJson` as a navigation tree document. */
 export const NAV_DOC_TYPE = "menu" as const;
@@ -43,21 +42,6 @@ export const NAV_DOC_TYPE = "menu" as const;
 // ---------------------------------------------------------------------------
 // Link targets
 // ---------------------------------------------------------------------------
-
-/**
- * The v1 link-target kinds. `entryRef`/`termRef` are integrity-tracked (their
- * ids are extracted to `entry_refs`); `url`/`route` are validated-only.
- */
-export type NavTargetKind = "entryRef" | "termRef" | "url" | "route";
-
-/**
- * Reserved-but-rejected target kinds — the named deferred seams.
- * Recognized by the validator and **rejected with a clear "coming later" error**
- * until their resolver stage ships, so the discriminant never has to widen in a
- * breaking way. `dynamicQuery` needs a total/bounded expression
- * language; `content` needs a mega-menu block-embed resolver.
- */
-export type ReservedNavTargetKind = "dynamicQuery" | "content";
 
 /** A link to another content entry (page/post/media/…). Integrity-tracked. */
 export interface NavEntryTarget {

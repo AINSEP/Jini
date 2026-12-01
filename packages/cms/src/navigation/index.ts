@@ -5,8 +5,6 @@
  * from outside this directory should go through here.
  */
 export type {
-  NavTargetKind,
-  ReservedNavTargetKind,
   NavTarget,
   NavEntryTarget,
   NavTermTarget,
@@ -25,7 +23,7 @@ export type {
   ResolvedNav,
 } from "./types.js";
 
-export { NAV_MENU_CONTENT_TYPE, NAV_FIELD_NAMESPACE, NAV_DOC_TYPE } from "./types.js";
+export { NAV_MENU_CONTENT_TYPE, NAV_DOC_TYPE } from "./types.js";
 
 export type {
   NavLocationBindingRepoPort,

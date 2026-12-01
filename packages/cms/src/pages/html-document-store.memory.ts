@@ -12,11 +12,10 @@ import { announcePendingGoLive } from "../entries/go-live.js";
 import { SYSTEM_ACTOR_ID } from "../posts/post.js";
 import type { PostKind } from "@jini-ai/core/contracts/site/post-kind";
 import { normalizeEmbedMarkerQuoting } from "../widgets/markers/marker.js";
-import { normalizeWidgetSlugMarkers, type WidgetSlugLookupPort } from "../widgets/widget-slug-normalization.js";
-import type { UUID } from "@jini-ai/core/primitives";
-import { extractHtmlEntryRefs } from "../widgets/entry-refs-extractor.js";
+import type { WidgetSlugLookupPort } from "../widgets/widget-slug-normalization.js";
 import type { EntryRefsRepoPort } from "../widgets/ports.js";
 import {
+  withPageWidgetIds, readPageEmbedWarnings, replacePageEntryRefs, reindexPageHtmlEntryRefs,
   PageConcurrentEditError,
   PageKindMismatchError,
   PageNotFoundError,
@@ -57,9 +56,6 @@ export class InMemoryPagesHtmlDocumentStore {
 
   embedWarnings(): readonly PluginEmbedDiagnostic[] { return this.pluginWarnings; }
 
-  private async validatePluginEmbeds(input: { html: string }, _options = {}): Promise<void> {
-    this.pluginWarnings = await this.deps.validatePluginEmbeds?.({ workspaceId: this.scope.workspaceId, html: input.html }) ?? [];
-  }
   private readonly allowedKinds: ReadonlySet<PostKind>;
 
   private readonly scope: PagesHtmlDocumentStoreScope;
@@ -73,22 +69,8 @@ export class InMemoryPagesHtmlDocumentStore {
     this.allowedKinds = deps.allowedKinds ?? new Set(["page"]);
   }
 
-  /** B224: gives a slug-only widget marker its widget id before the HTML is stored (a no-op without `widgetSlugLookup`). */
-  private async withWidgetIds(html: string, _options = {}): Promise<string> {
-    const entryRepo = this.deps.widgetSlugLookup;
-    if (!entryRepo) return html;
-    return normalizeWidgetSlugMarkers({ deps: { entryRepo }, input: { workspaceId: this.scope.workspaceId as UUID, html } });
-  }
-
   private async load(): Promise<PostRecord | null> {
     return this.deps.repo.findById({ workspaceId: this.scope.workspaceId, id: this.scope.postId });
-  }
-
-  /** @see PagesHtmlDocumentStore's own `reindexEntryRefs` private method for the full rationale. */
-  private async reindexEntryRefs({ html }: { html: string }, _optional = {}): Promise<void> {
-    if (!this.deps.entryRefsRepo) return;
-    const refs = extractHtmlEntryRefs({ workspaceId: this.scope.workspaceId, sourceEntryId: this.scope.postId, html }, { report: this.deps.reportUnindexedRef });
-    await this.deps.entryRefsRepo.replaceForSource({ workspaceId: this.scope.workspaceId, sourceEntryId: this.scope.postId, refs });
   }
 
   /** @see PagesHtmlDocumentStorePort.capturedVersion */
@@ -124,7 +106,7 @@ export class InMemoryPagesHtmlDocumentStore {
   /** @see PagesHtmlDocumentStore.ensureHtmlFormat */
   async ensureHtmlFormat({ seedHtml: authoredSeedHtml, expectedVersion }: { seedHtml: string; expectedVersion?: number }, _optional = {}): Promise<void> {
     // Canvas-serialized `data-embed-config="{&quot;…}"` is stored in the readable single-quoted form.
-    const seedHtml = await this.withWidgetIds(normalizeEmbedMarkerQuoting({ html: authoredSeedHtml }));
+    const seedHtml = await withPageWidgetIds({ html: normalizeEmbedMarkerQuoting({ html: authoredSeedHtml }), scope: this.scope, deps: this.deps });
     const row = await this.load();
     if (!row) throw new PageNotFoundError(`page '${this.scope.postId}' was not found`);
     assertEntityLive({ entityType: "page", entityId: this.scope.postId, state: isTrashed(row) ? "trashed" : "live" });
@@ -139,7 +121,7 @@ export class InMemoryPagesHtmlDocumentStore {
       return;
     }
 
-    await this.validatePluginEmbeds({ html: seedHtml });
+    this.pluginWarnings = await readPageEmbedWarnings({ html: seedHtml, scope: this.scope, deps: this.deps });
     const nextVersion = row.version + 1;
     const updatedAt = clockNowIso({ clock: this.deps.clock });
 
@@ -161,7 +143,7 @@ export class InMemoryPagesHtmlDocumentStore {
       await this.catchUpGoLive({ row, nowIso: updatedAt });
     } });
     this.lastReadVersion = nextVersion;
-    await this.reindexEntryRefs({ html: seedHtml });
+    await reindexPageHtmlEntryRefs({ html: seedHtml, scope: this.scope, deps: this.deps });
   }
 
   /** @see PagesHtmlDocumentStore.read */
@@ -199,9 +181,9 @@ export class InMemoryPagesHtmlDocumentStore {
       throw new Error("PagesHtmlDocumentStore.write() called before read() — there is no version to condition the write on");
     }
     const expectedVersion = this.lastReadVersion;
-    const html = await this.withWidgetIds(quoted);
+    const html = await withPageWidgetIds({ html: quoted, scope: this.scope, deps: this.deps });
     // Preserve this call's read basis across asynchronous plugin validation (CIC-1).
-    await this.validatePluginEmbeds({ html });
+    this.pluginWarnings = await readPageEmbedWarnings({ html, scope: this.scope, deps: this.deps });
     const row = await this.load();
 
     // Disambiguate on the mismatch path: a trashed row is not "someone else edited it" — see
@@ -235,7 +217,7 @@ export class InMemoryPagesHtmlDocumentStore {
     await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
     await this.catchUpGoLive({ row, nowIso: updatedAt });
     this.lastReadVersion = nextVersion;
-    await this.reindexEntryRefs({ html });
+    await reindexPageHtmlEntryRefs({ html, scope: this.scope, deps: this.deps });
   }
   /** @see SqlPagesHtmlDocumentStore.restore — verbatim, version-conditioned, no authoring hooks. */
   async restore({ inverse, expectedVersion }: { inverse: PageHtmlInverse; expectedVersion: number }, _optional = {}): Promise<void> {
@@ -254,9 +236,8 @@ export class InMemoryPagesHtmlDocumentStore {
       await this.appendRevision({ seq: nextVersion, recordedAt: updatedAt });
     } });
     this.lastReadVersion = nextVersion;
-    if (this.deps.entryRefsRepo) {
-      const refs = this.deps.restoredEntryRefs({ inverse, workspaceId: this.scope.workspaceId, postId: this.scope.postId });
-      await this.deps.entryRefsRepo.replaceForSource({ workspaceId: this.scope.workspaceId, sourceEntryId: this.scope.postId, refs });
-    }
+    await replacePageEntryRefs({ scope: this.scope, entryRefsRepo: this.deps.entryRefsRepo, refs: () =>
+      this.deps.restoredEntryRefs({ inverse, workspaceId: this.scope.workspaceId, postId: this.scope.postId }),
+    });
   }
 }
