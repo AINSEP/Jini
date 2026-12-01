@@ -1,3 +1,4 @@
+import type { PublishContentOutcomeRowDto, PublishContentReportDto } from "@jini-ai/core/contracts/site/cms-publish-content";
 import { ToolInputError, type DerivedRiskByToolId, type AgentToolSideEffect } from "@jini-ai/core";
 import { PUBLISH_CONTENT_PUBLISH_TOOL_ID, PUBLISH_BACKSTOP_GAPS_TOOL_ID, PUBLISH_CONTENT_STATUS_TOOL_ID, PUBLISH_CONTENT_PLAN_PULL_TOOL_ID, PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID, PUBLISH_CONTENT_CONNECT_TOOL_ID } from "./agent-tools.js";
 import { entityKey, type PublishContentReport } from "./plan-rows.js";
@@ -52,7 +53,7 @@ export function acceptedPullReport({ report }: { report: PublishContentReport },
 
 /** Stable counts for plan, dialog and apply. Conflicts are returned separately for selection.
  * @complexity O(e) time and space for e report rows, including the temporary filtered arrays. */
-export function pullCounts({ report }: { report: PublishContentReport }, _optional = {}): { create: number; update: number; unchanged: number; blocked: number } {
+export function pullCounts({ report }: { report: PublishContentReportDto }, _optional = {}): { create: number; update: number; unchanged: number; blocked: number } {
   return {
     create: report.rows.filter(row => row.outcome === "created").length,
     update: report.rows.filter(row => row.outcome === "applied" || row.outcome === "forced").length,
@@ -61,7 +62,7 @@ export function pullCounts({ report }: { report: PublishContentReport }, _option
   };
 }
 /** Display label, falling back to the stable entity key when the imported entity has no title. */
-export function pullTitle({ row }: { row: PublishContentReport["rows"][number] }, _optional = {}): string {
+export function pullTitle({ row }: { row: PublishContentOutcomeRowDto }, _optional = {}): string {
   return row.entityLabel ?? entityKey({ entityType: row.entityType, entityId: row.entityId });
 }
 /** Requires the staged bundle identifier; rejects malformed input with a model-readable error. */

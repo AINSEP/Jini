@@ -1,3 +1,4 @@
+import { siteLabelFor } from "../../../publish/content/publish-readiness.js";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/verified-origin";
 import type { PublishContentPeerView, PublishDestinationView } from "@jini-ai/core/contracts/site/cms-publish-content";
@@ -63,16 +64,6 @@ async function guardedDestination<T>(
     return await run();
   } catch (err) {
     return rejectPublishError({ err, mappings: destinationErrorMappings({ classes: deps.destinationErrors }) });
-  }
-}
-
-/** The site host, as a label a person recognises. The address is the identity; this is the name.
- *  @complexity O(n) in the URL length. */
-function siteLabelFor({ baseUrl }: { baseUrl: string }, _options: Record<string, never> = {}): string {
-  try {
-    return new URL(baseUrl).host;
-  } catch {
-    return baseUrl;
   }
 }
 

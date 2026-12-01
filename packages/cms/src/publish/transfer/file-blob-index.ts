@@ -44,9 +44,6 @@ export interface FileBlobIndexPort {
   /** The entry for `sha256`, or `undefined` when it was never recorded or has since been evicted.
    *  Bumps recency on a hit (this file's own header, "why reads count too"). */
   get(required: { sha256: string }, optional?: Record<string, never>): FileBlobIndexEntry | undefined;
-  /** Current entry count — exposed for tests and diagnostics, never used to drive eviction from
-   *  outside this module (eviction is this module's own invariant to hold, not a caller's). */
-  readonly size: number;
 }
 
 /** §3's own cap: "LRU of 20k entries". Exported so a caller (or a test that wants to pin eviction
@@ -90,7 +87,8 @@ export function createFileBlobIndex({ maxEntries = FILE_BLOB_INDEX_MAX_ENTRIES }
   return {
     set({ sha256, entry }) {
       touch({ sha256, entry });
-      while (entries.size > maxEntries) {
+      // A set adds at most one key, and every previous set already enforced the cap.
+      if (entries.size > maxEntries) {
         const oldest = entries.keys().next().value!; // size > maxEntries >= 1.
         entries.delete(oldest);
       }
@@ -100,9 +98,6 @@ export function createFileBlobIndex({ maxEntries = FILE_BLOB_INDEX_MAX_ENTRIES }
       if (found === undefined) return undefined;
       touch({ sha256, entry: found });
       return found;
-    },
-    get size() {
-      return entries.size;
     },
   };
 }

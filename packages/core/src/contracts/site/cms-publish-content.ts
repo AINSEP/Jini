@@ -18,8 +18,7 @@ export type PublishContentOutcomeKindDto =
   | 'blocked'
   | 'forced';
 
-/** Wire twin of `planner.ts`'s `RetireTarget` — this module imports no planner code (this file's
- *  header), so the shape is repeated here rather than shared by import. */
+/** Shared retire target for publish handlers and wire reports; Core has no planner dependency. */
 export interface PublishContentRetireTargetDto {
   readonly entityType: string;
   readonly entityId: string;
@@ -27,9 +26,8 @@ export interface PublishContentRetireTargetDto {
   readonly hash: string;
 }
 
-/** Wire twin of `type-registry.ts`'s `ReferenceHolder` — this module imports no planner or
- *  type-registry code (this file's header), so the shape is repeated here rather than shared by
- *  import. `plan-publish-repoint-menus-2026-09-24.md` §2.2/R6. */
+/** Shared reference holder for publish handlers and wire reports.
+ * `plan-publish-repoint-menus-2026-09-24.md` §2.2/R6. */
 export interface PublishContentReferenceHolderDto {
   readonly entityType: string;
   readonly entityId: string;

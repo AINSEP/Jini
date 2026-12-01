@@ -8,21 +8,8 @@
  * own dictionary. Pure data, no runtime dependency (see `index.ts`).
  */
 
-export interface PublishSection {
-  /** Stable id a list page names its button by, e.g. `<PublishSectionButton section="forms" />`. */
-  readonly section: string;
-  /** Everything this section's button sends — the dialog's `scope.entityTypes`, verbatim. */
-  readonly entityTypes: readonly string[];
-  /** Button label and the section-scoped dialog's title. */
-  readonly labelKey: string;
-  /** The section-scoped dialog's description line. */
-  readonly descriptionKey: string;
-  /** Friendly name per entity type, shown in the dialog's type column. */
-  readonly typeLabelKeys: Readonly<Record<string, string>>;
-  /** The same names, plural — the dialog's counted lines ("Forms (7) can't publish yet…"). Same keys
-   *  as `typeLabelKeys`, enforced by `section()`'s signature. */
-  readonly typePluralLabelKeys: Readonly<Record<string, string>>;
-}
+import type { PublishSection } from "@jini-ai/core/contracts/site/ui-sections";
+export type { PublishSection } from "@jini-ai/core/contracts/site/ui-sections";
 
 /** @complexity O(sections). */
 export function publishSectionById({ id, sections }: { id: string; sections: readonly PublishSection[] }, _optional = {}): PublishSection | undefined {
@@ -46,18 +33,21 @@ export function publishSectionForEntityTypes({ entityTypes, sections }: { entity
 /** The friendly type name for the dialog's type column, or the raw `entityType` for a type no
  *  section names yet (degraded, never blank). @complexity O(sections). */
 export function publishEntityTypeLabel({ entityType, sections }: { entityType: string; sections: readonly PublishSection[] }, _optional = {}): string {
-  for (const candidate of sections) {
-    const label: string | undefined = (candidate.typeLabelKeys as Readonly<Record<string, string>>)[entityType];
-    if (label !== undefined) return label;
-  }
-  return entityType;
+  return sectionTypeLabel({ entityType, sections, labelKey: "typeLabelKeys" });
 }
 
 /** The plural friendly name for a counted line, or the raw `entityType` for a type no section names
  *  yet (degraded, never blank). @complexity O(sections). */
 export function publishEntityTypePluralLabel({ entityType, sections }: { entityType: string; sections: readonly PublishSection[] }, _optional = {}): string {
+  return sectionTypeLabel({ entityType, sections, labelKey: "typePluralLabelKeys" });
+}
+
+/** Shared first-match lookup; missing labels keep the raw type name. */
+function sectionTypeLabel({ entityType, sections, labelKey }: {
+  entityType: string; sections: readonly PublishSection[]; labelKey: "typeLabelKeys" | "typePluralLabelKeys";
+}, _optional = {}): string {
   for (const candidate of sections) {
-    const label: string | undefined = (candidate.typePluralLabelKeys as Readonly<Record<string, string>>)[entityType];
+    const label = candidate[labelKey][entityType];
     if (label !== undefined) return label;
   }
   return entityType;

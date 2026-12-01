@@ -242,7 +242,7 @@ export const bundleCreateRoute = defineJsonRoute<{ body: unknown; host: string |
     const { bundleId, expiresAt } = await stageBundle({
       input: {
         workspaceId: deps.workspaceId, sourcePrincipalId: principalId, artifactFormatVersion: validated.artifactFormatVersion,
-        hashVersion: validated.hashVersion, ...(validated.sourceLabel === undefined ? {} : { sourceLabel: validated.sourceLabel }), entities: validated.entities, blobManifest: validated.blobManifest,
+        hashVersion: validated.hashVersion, entities: validated.entities, blobManifest: validated.blobManifest,
       },
       deps: { repo: deps.bundleRepo, clock: deps.clock, idGen: deps.idGen },
     });

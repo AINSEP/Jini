@@ -136,7 +136,7 @@ export interface RepoPublishTypeConfig<Row, Ports, P> {
   >;
 }
 
-/** For a `write` that calls a domain service which runs its own `executeCommand` (no `undo`): the
+/** For every repo-backed write, whether the gateway runs here or inside a domain service: the
  *  gateway deps that service needs, or a loud error naming the missing ones. The apply bag
  *  (`apply-loop.ts`'s `PublishContentApplyDeps`) always carries them. */
 export function gatewayDeps<P>({ deps, entityType }: { deps: PublishContentDeps<P>; entityType: string }, _optional = {}) {
@@ -361,13 +361,12 @@ async function applyRepoWithUndo<Row, Ports, P>(
   _optional = {}
 ): Promise<{ changeSetId: string }> {
   const { env, input } = run;
-  const { changeSets, authorize, outbox } = env.deps;
-  if (!changeSets || !authorize || !outbox) throw unwiredApply({ entityType: env.entityType, what: "PublishContentDeps.changeSets/authorize/outbox" });
+  const deps = gatewayDeps({ deps: env.deps, entityType: env.entityType });
 
   const { entity, expectedVersion } = input;
   let prior: Row | null = null;
   const { result, changeSetId } = await executeCommand<RepoWriteResult>({
-    deps: { clock: env.deps.clock, idGen: env.deps.idGen, changeSets, outbox, authorize },
+    deps,
     command: {
       workspaceId: env.workspaceId,
       // The run's trusted actor (P10-H2); a handler driven outside an apply run has none and is

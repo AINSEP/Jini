@@ -1,3 +1,4 @@
+import { entityKey } from "./plan-rows.js";
 import { computeBlobStorageKey } from "../../media/blob-key.js";
 import type { RoutingContentRecord } from "../../routing/ports.js";
 import type { RouteResolveContext, RouteUrl } from "../../routing/types.js";
@@ -119,7 +120,7 @@ function publicUrlsOf<P>(
   return Object.fromEntries(bundle.entities.flatMap(entity => {
     if (entity.entityType !== "post" && entity.entityType !== "page") return [];
     const url = host.entryPublicPath({ post: entity.state as unknown as RoutingContentRecord, ctx: { workspaceId: deps.workspaceId, originOverride: peer.credential.baseUrl } });
-    return url ? [[`${entity.entityType}:${entity.id}`, url.canonicalUrl]] : [];
+    return url ? [[entityKey({ entityType: entity.entityType, entityId: entity.id }), url.canonicalUrl]] : [];
   }));
 }
 

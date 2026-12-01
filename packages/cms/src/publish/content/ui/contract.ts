@@ -7,12 +7,10 @@
  * only one report DTO declaration.
  */
 import type {
-  PublishContentOutcomeKindDto,
   PublishContentOutcomeRowDto,
   PublishContentReportDto,
 } from "@jini-ai/core/contracts/site/cms-publish-content";
 
-export type PublishContentOutcomeKind = PublishContentOutcomeKindDto;
 export type PublishContentOutcomeRow = PublishContentOutcomeRowDto;
 export type PublishContentReport = PublishContentReportDto;
 

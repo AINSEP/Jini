@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import { entityKey, packedEntityLabel } from "./plan-rows.js";
 import type { SkippedPackEntity } from "./type-registry.js";
 import type { PackedEntity } from "../transfer/index.js";
@@ -36,7 +37,7 @@ import type { PackedEntity } from "../transfer/index.js";
 type PeerPlanEnvelope = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return isNonArrayRecord({ value });
 }
 
 /**
