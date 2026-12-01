@@ -350,6 +350,67 @@ it("reselecting the active tab does not emit a replacement config", () => {
   expect(changes).not.toHaveBeenCalled();
 });
 
+it('shows a library failure while preserving the authored media and its editing controls', async () => {
+  const initial = { mode: 'media', layout: 'single', items: [{ slug: 'sweet-pea', alt: 'Author text' }] };
+  const { changes } = renderEditor(initial, async () => { throw new Error('library offline'); });
+  expect(await screen.findByRole('alert')).toHaveTextContent('failed to load media');
+  expect(screen.getByRole('textbox', { name: 'Media slug 1' })).toHaveValue('sweet-pea');
+  expect(screen.getByRole('textbox', { name: 'Alt text 1' })).toHaveValue('Author text');
+  expect(screen.getByRole('button', { name: 'Choose from library' })).toBeEnabled();
+  expect(savedConfig()).toEqual(initial);
+  expect(changes).not.toHaveBeenCalled();
+});
+
+it('associates invalid and duplicate diagnostics with their slug rows, including a numeric-leading slug', () => {
+  renderEditor({ mode: 'media', layout: 'single', items: [{ slug: '9-cover' }, { slug: 'bad/slug' }, { slug: '9-cover' }] }, () => new Promise(() => {}));
+  const first = screen.getByRole('textbox', { name: 'Media slug 1' });
+  expect(first).not.toHaveClass('is-end-first');
+  expect(first).not.toHaveAttribute('aria-invalid');
+  const invalid = screen.getByRole('textbox', { name: 'Media slug 2' });
+  expect(invalid).toHaveAttribute('aria-invalid', 'true');
+  expect(within(invalid.closest('li')!).getByText("Slugs can't contain spaces or slashes.")).toBeVisible();
+  const duplicate = screen.getByRole('textbox', { name: 'Media slug 3' });
+  expect(duplicate).toHaveAttribute('aria-invalid', 'true');
+  expect(within(duplicate.closest('li')!).getByText('Already in this list.')).toBeVisible();
+});
+
+it('moving a row down saves the new order and keeps each row\'s authored text with its slug', () => {
+  renderEditor({ mode: 'media', layout: 'single', items: [
+    { slug: 'sweet-pea', alt: 'Flower text' }, { slug: 'wind-chime', caption: 'Chime text' }, { slug: 'ink-animation' },
+  ] }, () => new Promise(() => {}));
+  act(() => screen.getByRole('button', { name: 'Move down 1' }).click());
+  expect(savedConfig()).toEqual({ mode: 'media', layout: 'single', items: [
+    { slug: 'wind-chime', caption: 'Chime text' }, { slug: 'sweet-pea', alt: 'Flower text' }, { slug: 'ink-animation' },
+  ] });
+  expect(screen.getByRole('textbox', { name: 'Media slug 1' })).toHaveValue('wind-chime');
+  expect(screen.getByRole('textbox', { name: 'Caption 1' })).toHaveValue('Chime text');
+  expect(screen.getByRole('textbox', { name: 'Alt text 2' })).toHaveValue('Flower text');
+  expect(screen.getByRole('button', { name: 'Move down 3' })).toBeDisabled();
+});
+
+it('renders the controller\'s item-limit refusal without saving a fifty-first item', () => {
+  let controller!: ReturnType<typeof useMediaContentEditor>;
+  const changes = vi.fn();
+  const items = Array.from({ length: 50 }, (_, index) => ({ slug: `asset-${index}` }));
+  const config = { mode: 'media', layout: 'grid', items };
+  const Editor = bindMediaContentEditor({ kit, hooks: { ...hooks,
+    useMediaPickerItems: () => ({ items: null, error: null }),
+    useEditor: input => { controller = useMediaContentEditor(input); return controller; },
+  }, deps: { acceptedMediaItems, acceptsMedia, locale: 'en',
+    port: { listMedia: async () => ({ media: [] }), mediaOriginalUrl: () => '/unused' },
+    resolveTabBarTabIndex: ({ activeId, tab }) => activeId === tab.id ? 0 : -1,
+  } });
+  render(<Editor widgetType="media" config={config} onChange={changes} />);
+  // The public controller also guards callers that add programmatically, bypassing disabled UI.
+  act(() => controller.setSlugDraft({ value: 'extra' }));
+  act(() => controller.addSlug());
+  expect(screen.getByRole('alert')).toHaveTextContent('Up to 50 items.');
+  expect(screen.getByLabelText('Add by slug')).toHaveValue('extra');
+  expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled();
+  expect(savedConfig()).toEqual(config);
+  expect(changes).not.toHaveBeenCalled();
+});
+
 
 it("the host tab keyboard callback switches the visible tab without saving empty HTML", () => {
   const changes = vi.fn();

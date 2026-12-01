@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { test, vi } from "vitest";
+import { getEventListeners } from "node:events";
+import { onTestFinished, test, vi } from "vitest";
 import type { CaptureBudgetLimits } from "../capture-budget.js";
 import { PageWorkTimeout, type RenderBrowserPool } from "../playwright-browser.js";
 
@@ -8,6 +9,7 @@ import { createPlaywrightPageCapture, type CaptureHttpClient as HttpClientPort, 
 import { MAX_REDIRECT_HOPS, type RouteLike } from "../playwright-browser.js";
 import type { PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";
 import { captureDeps, EgressRefusedError, PageCaptureError, VIEWPORT_PRESETS } from "./page-capture-test-deps.js";
+import { FakeCaptureClock } from "../testing/fake-clock.js";
 
 /**
  * @file The Playwright adapter against a structural fake browser (no Chromium, no module mocks).
@@ -408,6 +410,48 @@ test("a caller's already-aborted signal prevents launch and an active abort prev
   });
   assert.ok(active.events.includes("context-close"));
   assert.deepEqual(active.screenshots, []);
+});
+
+test.each(['success', 'context failure', 'navigation failure'] as const)('a shared capture releases its lease and caller listener after %s', async outcome => {
+  const fake = fakeBrowser(outcome === 'navigation failure' ? { gotoError: new Error('renderer unavailable') } : {});
+  const launched = await fake.launcher.launch({ headless: true, chromiumSandbox: true, args: [] });
+  const clock = new FakeCaptureClock();
+  const caller = new AbortController();
+  let released = 0;
+  const pool: RenderBrowserPool = {
+    acquire: async (required, options) => {
+      assert.deepEqual(required, {});
+      assert.equal(options?.signal?.aborted, false);
+      return { browser: {
+        newContext: async options => {
+          if (outcome === 'context failure') throw new Error('context unavailable');
+          return launched.newContext(options as unknown as CaptureContextOptions);
+        },
+        close: () => launched.close(),
+      }, release: () => { released++; } };
+    },
+    close: () => launched.close(),
+  };
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient: client('ok') }), { browserPool: pool, clock });
+  onTestFinished(() => capture.close());
+  const work = capture.capture(request({ settleMs: 0 }), { signal: caller.signal });
+  assert.equal(getEventListeners(caller.signal, 'abort').length, 1);
+  if (outcome === 'success') {
+    const result = await work;
+    assert.equal(result.png.toString(), 'png');
+    assert.equal(result.status, 200);
+    assert.equal(result.finalUrl, 'https://example.com/');
+  } else {
+    await assert.rejects(work, { constructor: PageCaptureError, kind: 'failed', message: 'navigation failed' });
+  }
+  assert.equal(released, 1);
+  assert.equal(getEventListeners(caller.signal, 'abort').length, 0);
+  assert.equal(fake.events.filter(event => event === 'context-close').length, outcome === 'context failure' ? 0 : 1);
+  assert.equal(fake.events.filter(event => event === 'browser-close').length, 0);
+  assert.equal(fake.screenshots.length, outcome === 'success' ? 1 : 0);
+  await clock.advance(20_000);
+  assert.equal(clock.pendingTimers(), 0);
+  assert.equal(released, 1);
 });
 
 test("a shared browser without screenshot support reports a safe failure and releases its lease", async t => {

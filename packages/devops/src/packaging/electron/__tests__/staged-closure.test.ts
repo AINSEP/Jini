@@ -253,3 +253,76 @@ test('refuses a package symlink escaping the stage before reading its code', () 
   }), { message: 'staged package escapes root: /stage/node_modules/@jini-ai/core' });
   assert.deepEqual(fs.calls, []);
 });
+
+test('a scoped optional peer subpath uses its two-segment package name for the owning opt-in', () => {
+  const fs = memoryFs({ files: {
+    '/stage/package.json': JSON.stringify({ name: '@jini-ai/runtime', peerDependencies: { '@vendor/receiver': '*' },
+      peerDependenciesMeta: { '@vendor/receiver': { optional: true } },
+      jini: { optionalPeers: { '@vendor/receiver': 'opt-in: Forms — Install @vendor/receiver to receive forms.' } } }),
+    '/stage/main.js': 'import "@vendor/receiver/feature";',
+  } });
+  assert.deepEqual(auditStagedClosure({ root: '/stage', scan: ['/stage/main.js'], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw new Error('receiver is not installed'); } },
+  }), { checked: 1, problems: [], optIns: [
+    'main.js:1 -> @vendor/receiver/feature (opt-in: Forms — Install @vendor/receiver to receive forms.)',
+  ] });
+});
+
+test('accepts the stage root itself as a scan directory and ignores non-runtime files', () => {
+  const fs = memoryFs({ files: {
+    '/stage/main.js': 'export const ready = true;', '/stage/README.md': 'documentation',
+    '/stage/api.d.ts': 'export type Value = string;', '/stage/main.spec.js': 'import "test-only";',
+  } });
+  assert.deepEqual(auditStagedClosure({ root: '/stage', scan: ['/stage'], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw new Error('no runtime imports'); } },
+  }), { checked: 1, problems: [], optIns: [] });
+  assert.deepEqual(fs.calls, [{ op: 'read', path: '/stage/main.js' }]);
+});
+
+test('refuses an escaping scanned file before reading or resolving it', () => {
+  const fs = memoryFs({ files: { '/stage/main.js': 'import "secret";' } }, { realpaths: { '/stage/main.js': '/stage-other/main.js' } });
+  assert.throws(() => auditStagedClosure({ root: '/stage', scan: ['/stage/main.js'], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve() { throw new Error('must not resolve escaped code'); } },
+  }), { name: 'Error', message: 'staged scan escapes root: /stage/main.js' });
+  assert.deepEqual(fs.calls, []);
+});
+
+test('refuses an import-only reader before accessing the stage', () => {
+  const fs = memoryFs({ files: {} });
+  assert.throws(() => auditStagedClosure({ root: '/stage', scan: ['/stage/main.js'], fs,
+    imports: { imports: () => [] },
+    resolver: { resolve() { throw new Error('must not resolve without a reference reader'); } },
+  }), { name: 'Error', message: 'staged closure requires an AST runtime-reference reader' });
+  assert.deepEqual(fs.calls, []);
+});
+
+test('follows resolved Jini dist imports but leaves third-party implementations and data opaque', () => {
+  const fs = memoryFs({ files: {
+    '/stage/main.js': 'import "@jini-ai/core";\nimport "vendor";\nimport "./payload.json";',
+    '/stage/node_modules/@jini-ai/core/dist/index.js': 'import "missing-core-runtime";',
+    '/stage/node_modules/vendor/main.js': 'import "missing-vendor-optional";',
+    '/stage/payload.json': '{"note":"data is not code"}',
+  } });
+  const targets = new Map([
+    ['@jini-ai/core', '/stage/node_modules/@jini-ai/core/dist/index.js'],
+    ['vendor', '/stage/node_modules/vendor/main.js'], ['./payload.json', '/stage/payload.json'],
+  ]);
+  // Without automatic package roots, only following the host's import can audit the Jini target.
+  const result = auditStagedClosure({ root: '/stage', scan: ['/stage/main.js'], packageRoots: [], fs,
+    imports: createTypeScriptImportReader({ compiler: ts }),
+    resolver: { resolve({ specifier }) {
+      const target = targets.get(specifier);
+      if (target === undefined) throw new Error(`missing ${specifier}`);
+      return target;
+    } },
+  });
+  assert.deepEqual(result, { checked: 2, optIns: [], problems: [
+    'node_modules/@jini-ai/core/dist/index.js:1 -> missing-core-runtime: missing missing-core-runtime',
+  ] });
+  assert.deepEqual(fs.calls, [
+    { op: 'read', path: '/stage/main.js' }, { op: 'read', path: '/stage/node_modules/@jini-ai/core/dist/index.js' },
+  ]);
+});

@@ -721,6 +721,34 @@ test("credential promotion keeps the old selection on failure and honors the rec
   expect(updateCredential.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ id: "other-key", input: { isDefault: true } }]));
 });
 
+test('credential promotion blocks publishing until the chosen token and its reconciliation have settled', async () => {
+  const other = { ...connection, id: 'other-key', label: 'Second key', isDefault: false };
+  let promote!: (value: AdminPublishCredentialSummary) => void;
+  let reconcile!: (value: Awaited<ReturnType<CredentialBinding['deps']['port']['listCredentials']>>) => void;
+  const updateCredential = vi.fn<CredentialBinding['deps']['port']['updateCredential']>(() => new Promise(resolve => { promote = resolve; }));
+  const listCredentials = vi.fn<CredentialBinding['deps']['port']['listCredentials']>(() => new Promise(resolve => { reconcile = resolve; }));
+  const useCredentials = credentialBinding({ updateCredential, listCredentials, createCredential: vi.fn(), deleteCredential: vi.fn(), verifyCredential: vi.fn() }, [connection, other]);
+  const { result } = renderHook(() => useCredentials({ targets: [docsTarget] }));
+  expect(result.current.credentialChangePending).toBe(false);
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.selectCredential({ providerId: 'docs', credentialId: 'other-key' }); });
+  expect(result.current.credentialChangePending).toBe(true);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')).toMatchObject({ selectingCredentialId: 'other-key', saved: connection });
+  await act(() => result.current.selectCredential({ providerId: 'docs', credentialId: 'other-key' }));
+  expect(updateCredential).toHaveBeenCalledExactlyOnceWith({ id: 'other-key', input: { isDefault: true } });
+  expect(listCredentials).not.toHaveBeenCalled();
+
+  await act(async () => { promote({ ...other, isDefault: true }); });
+  expect(listCredentials).toHaveBeenCalledExactlyOnceWith();
+  expect(result.current.credentialChangePending).toBe(true);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')?.saved?.id).toBe('other-key');
+  const refreshed = [{ ...connection, isDefault: false }, { ...other, isDefault: true }];
+  await act(async () => { reconcile({ credentials: refreshed, executionMode: 'hosted-api-only' }); await pending; });
+  expect(result.current.credentialChangePending).toBe(false);
+  expect(result.current.rows?.find(row => row.providerId === 'docs')).toMatchObject({ selectingCredentialId: null, selectError: null });
+  expect(result.current.credentialsForProvider('docs')).toEqual(refreshed);
+});
+
 test("credential verification failure retains the stored label and a later unreachable verdict clears the request error", async () => {
   const unreachable = { status: "unreachable" as const, message: "HTTP timeout", checkedAt: "2026-10-02T10:00:00Z" };
   const verifyCredential = vi.fn<CredentialBinding["deps"]["port"]["verifyCredential"]>()

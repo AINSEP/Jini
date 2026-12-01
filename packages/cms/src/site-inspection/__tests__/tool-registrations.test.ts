@@ -97,6 +97,20 @@ it("null sections use the profile default instead of suppressing collection", as
   expect(Object.keys((found as { sections: object }).sections)).toEqual(["pages", "theme", "plugins", "settings", "contentTypes"]);
 });
 
+it.each([undefined, null])('omitted inspection input %j collects each tool\'s default sections', async input => {
+  const f = fixture();
+  const profile = await f.run('site_get_profile', input);
+  expect(Object.keys((profile as { sections: object }).sections)).toEqual(['pages', 'theme', 'plugins', 'settings', 'contentTypes']);
+  expect(profile).toMatchObject({ sections: {
+    pages: { status: 'ok', data: { total: 2, items: [{ id: 'about' }, { id: 'home' }] } },
+    settings: { status: 'forbidden', reason: 'fixture grant' },
+  } });
+
+  const capabilities = await f.run('site_describe_capabilities', input);
+  expect(Object.keys((capabilities as { sections: object }).sections)).toEqual(['tools', 'adminScreens', 'contentTypes']);
+  expect(capabilities).toMatchObject({ sections: { adminScreens: { status: 'ok', data: { total: 1, screens: [{ id: 'posts', label: 'Posts', path: '/posts' }] } } } });
+});
+
 it("a guarded live fetch carries the authorized path, options, and injected policy", async () => {
   const f = fixture();
   const live = { listKnownOrigins: async () => ["https://upstream.example.test"], httpClient: { send: vi.fn() } };

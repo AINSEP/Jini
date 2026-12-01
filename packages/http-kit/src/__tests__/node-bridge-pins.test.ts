@@ -1,6 +1,6 @@
-import { createServer, request as httpRequest, type Server as HttpServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { createServer, IncomingMessage, request as httpRequest, ServerResponse, type Server as HttpServer } from 'node:http';
+import { Socket, type AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import { jsonResponse } from '@jini-ai/core/contracts/server';
 import { createNodeDispatcher, sendWebResponse } from '../node-bridge.js';
@@ -32,6 +32,39 @@ async function bodySeen(request: Request): Promise<string> {
 function bodyEchoRoute(dispatcher: ReturnType<typeof createNodeDispatcher>) {
   dispatcher.server.route({ method: 'POST', path: '/body', handler: async ({ request }) => jsonResponse({ status: 200, body: { seen: await bodySeen(request) } }) });
 }
+
+it('defaults a host-provided request with missing URL and method to a bodyless GET at the root', async () => {
+  const dispatcher = createNodeDispatcher();
+  dispatcher.server.route({ method: 'GET', path: '/', handler: ({ request }) => jsonResponse({ status: 200, body: {
+    method: request.method, path: new URL(request.url).pathname, hasBody: request.body !== null,
+  } }) });
+  const base = await listen(createServer((incoming, out) => {
+    incoming.url = undefined;
+    incoming.method = undefined;
+    void dispatcher.handle({ incoming, out });
+  }));
+  const response = await fetch(`${base}/host-replaced-target`);
+  expect([response.status, await response.json()]).toEqual([200, { method: 'GET', path: '/', hasBody: false }]);
+});
+
+it.each(['*', 'https://remote.example.test/owned'])('refuses the non-path request target %s without dispatching a route', async target => {
+  const dispatcher = createNodeDispatcher();
+  const handler = vi.fn(() => new Response('must not dispatch'));
+  dispatcher.server.route({ method: 'GET', path: '/owned', handler });
+  const base = await listen(createServer((incoming, out) => { void dispatcher.handle({ incoming, out }); }));
+  const answer = await new Promise<{ status: number | undefined; type: string | undefined; text: string }>((resolve, reject) => {
+    const req = httpRequest(base, { method: 'GET', path: target }, res => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk: Buffer) => chunks.push(chunk));
+      res.once('end', () => resolve({ status: res.statusCode, type: res.headers['content-type'], text: Buffer.concat(chunks).toString() }));
+      res.once('error', reject);
+    });
+    req.once('error', reject);
+    req.end();
+  });
+  expect(answer).toEqual({ status: 400, type: 'text/plain; charset=utf-8', text: 'The request address is not valid. Check the URL and the Host header.' });
+  expect(handler).not.toHaveBeenCalled();
+});
 
 describe('body provenance', () => {
   it.each(['text', 'buffer', 'uint8array', 'null'] as const)('preserves a consumed %s body through its parsed representation', async kind => {
@@ -136,6 +169,49 @@ describe('HEAD and OPTIONS', () => {
 });
 
 describe('sendWebResponse', () => {
+  it.each([
+    { name: 'no prior fields', existing: undefined, value: 'Origin', expected: 'Origin' },
+    { name: 'case-insensitive duplicates', existing: 'Accept-Encoding, ORIGIN', value: 'origin, X-Tenant, x-tenant', expected: 'Accept-Encoding, ORIGIN, X-Tenant' },
+    { name: 'an array from middleware', existing: ['Origin', 'Accept-Language'], value: 'Accept-Encoding', expected: 'Origin, Accept-Language, Accept-Encoding' },
+    { name: 'a new wildcard', existing: 'Origin', value: '*', expected: '*' },
+    { name: 'an existing wildcard', existing: '*', value: 'Accept-Encoding', expected: '*' },
+  ])('merges Vary with $name', async ({ existing, value, expected }) => {
+    const base = await listen(createServer((_incoming, out) => {
+      if (existing !== undefined) out.setHeader('Vary', existing);
+      void sendWebResponse({ response: new Response('varied answer', { status: 202, headers: { vary: value } }), res: out });
+    }));
+    const response = await fetch(`${base}/`);
+    expect([response.status, response.headers.get('vary'), await response.text()]).toEqual([202, expected, 'varied answer']);
+  });
+
+  it('cancels the producer when a backpressured write destroys the response before a drain listener can be registered', async () => {
+    const socket = new Socket();
+    const out = new ServerResponse(new IncomingMessage(socket));
+    let cancelled = 0;
+    const body = new ReadableStream<Uint8Array>({ start: controller => {
+      controller.enqueue(Buffer.from('first'));
+      controller.enqueue(Buffer.from('must not write'));
+    }, cancel: () => { cancelled++; } });
+    const chunks: string[] = [];
+    const write = vi.spyOn(out, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      chunks.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString());
+      out.destroy();
+      return false;
+    });
+    try {
+      await sendWebResponse({ response: new Response(body), res: out });
+      expect(chunks).toEqual(['first']);
+      expect(cancelled).toBe(1);
+      expect(body.locked).toBe(false);
+      expect(out.destroyed).toBe(true);
+      expect(['drain', 'close', 'error'].map(event => out.listenerCount(event))).toEqual([0, 0, 0]);
+    } finally {
+      write.mockRestore();
+      out.destroy();
+      socket.destroy();
+    }
+  });
+
   it('a disconnect releases a streaming producer whose cancel callback rejects', async () => {
     let finish!: () => void;
     let fail!: (error: unknown) => void;
