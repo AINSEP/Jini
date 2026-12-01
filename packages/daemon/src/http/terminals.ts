@@ -56,7 +56,7 @@ import type { DaemonRouteHost } from './route-host.js';
 import { gated, gatedJsonRoute, withHostReporter, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
-import { readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot } from './resource-request.js';
+import { parseIdParam, readOptionalNonEmptyString, readOptionalNumber, resolveResourceRoot } from './resource-request.js';
 
 /** Diagnostic detail for an internal-error response the public API deliberately does not disclose (SEC-005, matching `runs.ts`/`db-ops.ts`): a spawn failure (e.g. a missing/uncompiled native addon) can embed executable paths or host detail. */
 export interface TerminalsInternalErrorContext {
@@ -168,11 +168,6 @@ export const terminalListRoute = defineJsonRoute<{ resourceRef?: string }, Termi
     ok({ value: { terminals: deps.manager.list({ principal: deps.principal }, { filter: input.resourceRef === undefined ? {} : { resourceRef: input.resourceRef } }) } })
 });
 
-function parseTerminalId(input: RouteInputContext): Result<string> {
-  const id = input.params.id;
-  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
-}
-
 export interface TerminalActionResponse {
   readonly ok: boolean;
   readonly terminal?: TerminalSessionInfo;
@@ -193,10 +188,11 @@ export function actionResultToApiResult({ result, notFoundMessage }: { readonly 
 }
 
 function parseStdinInput(input: RouteInputContext): Result<{ id: string; data: string }> {
-  const parsedId = parseTerminalId(input);
+  const parsedId = parseIdParam(input);
   if (!parsedId.ok) return parsedId;
-  if (!isNonArrayRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const data = (input.body as Record<string, unknown>).data;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const data = bodyRecord.value.data;
   if (typeof data !== 'string') {
     return err({ error: validationError({ message: 'data (string) is required' }, { issues: [{ path: 'data', message: 'required string' }] }) });
   }
@@ -212,11 +208,12 @@ export const terminalStdinRoute = defineJsonRoute<{ id: string; data: string }, 
 }, { requireSameOrigin: true });
 
 function parseResizeInput(input: RouteInputContext): Result<{ id: string; cols: number; rows: number }> {
-  const parsedId = parseTerminalId(input);
+  const parsedId = parseIdParam(input);
   if (!parsedId.ok) return parsedId;
-  if (!isNonArrayRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const cols = Number((input.body as Record<string, unknown>).cols);
-  const rows = Number((input.body as Record<string, unknown>).rows);
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const cols = Number(bodyRecord.value.cols);
+  const rows = Number(bodyRecord.value.rows);
   if (!Number.isFinite(cols) || !Number.isFinite(rows)) {
     return err({ error: validationError({ message: 'cols and rows (numbers) are required' }) });
   }
@@ -236,10 +233,10 @@ function handleKill(id: string, deps: TerminalsHttpDeps): Promise<Result<Termina
 }
 
 /** `POST /api/terminals/:id/kill` — sends `SIGTERM` to the session's pty. */
-export const terminalKillRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'post', path: '/api/terminals/:id/kill', parse: parseTerminalId, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
+export const terminalKillRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'post', path: '/api/terminals/:id/kill', parse: parseIdParam, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
 
 /** `DELETE /api/terminals/:id` — alias for `kill`, matching OD's dual `POST .../kill` / `DELETE` routes. */
-export const terminalDeleteRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'delete', path: '/api/terminals/:id', parse: parseTerminalId, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
+export const terminalDeleteRoute = defineJsonRoute<string, TerminalActionResponse, TerminalsHttpDeps>({ method: 'delete', path: '/api/terminals/:id', parse: parseIdParam, handle: ({ input: id, deps }) => handleKill(id, deps) }, { requireSameOrigin: true });
 
 /** The wire shape the stream carries for a terminal — the underlying `@jini-ai/platform` event's `id`/`event`/`data` triple, reshaped to `SseEvent`'s `opaqueCursor`/`kind` naming. */
 interface TerminalWireEvent extends SseEvent {

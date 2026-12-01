@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module frontend-sessions
  *
@@ -39,7 +40,6 @@ import { gated, gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 export const FRONTEND_SESSION_STREAM_ROUTE_PATH = '/api/frontend-sessions/stream';
 export const FRONTEND_SESSION_RESPONSE_ROUTE_PATH = '/api/frontend-sessions/:sessionId/responses';
-export const FRONTEND_SESSION_BEGIN_ROUTE_PATH = '/api/frontend-sessions/:sessionId/begin';
 
 /** First event on the stream, telling the surface the id it must answer under. */
 export interface FrontendSessionAttachedEvent {
@@ -147,22 +147,19 @@ export function parseCapabilityQuery({ searchParams }: { readonly searchParams: 
   return capabilities.every(value => value.trim().length > 0) ? capabilities : null;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function parseFrontendSessionResponse(input: RouteInputContext): Result<FrontendSessionResponseRequest> {
   const sessionId = input.params['sessionId'];
   if (typeof sessionId !== 'string' || sessionId.length === 0) {
     return err({ error: validationError({ message: 'sessionId must be a non-empty string' }, { issues: [{ path: 'sessionId', message: 'required non-empty string' }] }) });
   }
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
 
-  const invocationId = input.body['invocationId'];
+  const invocationId = bodyRecord.value['invocationId'];
   if (typeof invocationId !== 'string' || invocationId.trim().length === 0) {
     return err({ error: validationError({ message: 'invocationId must be a non-empty string' }, { issues: [{ path: 'invocationId', message: 'required non-empty string' }] }) });
   }
-  return parseResponseOutcome({ sessionId, invocationId, body: input.body });
+  return parseResponseOutcome({ sessionId, invocationId, body: bodyRecord.value });
 }
 
 /** Progress is scoped to a pending invocation; only fixed, value-free decisions enter the audit. */
@@ -217,19 +214,19 @@ export const frontendSessionResponseRoute = defineJsonRoute<
 }, { requireSameOrigin: true });
 
 /** A claim on one delivered invocation. Bounded: three identifiers, nothing else. */
-export interface FrontendSessionBeginRequest {
+interface FrontendSessionBeginRequest {
   readonly sessionId: string;
   readonly runId: string;
   readonly invocationId: string;
 }
 
 /** `{ begun: false }` on any refusal; it never echoes invocation data. */
-export interface FrontendSessionBeginBody {
+interface FrontendSessionBeginBody {
   readonly begun: boolean;
 }
 
 /** Session authorization plus the registry's existing claim operations, and nothing else. */
-export interface FrontendSessionBeginDeps {
+interface FrontendSessionBeginDeps {
   readonly registry: Pick<FrontendSessionRegistry, 'ownsSession' | 'sessionFor' | 'begin'>;
   readonly resolveOwner: NonNullable<FrontendSessionsHttpDeps['resolveOwner']>;
 }
@@ -247,8 +244,10 @@ function boundedId(value: unknown): value is string {
 
 function parseFrontendSessionBegin(input: RouteInputContext): Result<FrontendSessionBeginRequest> {
   const sessionId = input.params['sessionId'];
-  const runId = isRecord(input.body) ? input.body['runId'] : undefined;
-  const invocationId = isRecord(input.body) ? input.body['invocationId'] : undefined;
+  const bodyRecord = { value: input.body };
+  const body = isNonArrayRecord(bodyRecord) ? bodyRecord.value : undefined;
+  const runId = body?.['runId'];
+  const invocationId = body?.['invocationId'];
   if (!boundedId(sessionId) || !boundedId(runId) || !boundedId(invocationId)) {
     return err({ error: validationError({ message: 'sessionId, runId and invocationId must be short non-empty strings' }) });
   }
@@ -283,15 +282,17 @@ function claimInvocation({ input, deps, auth }: { readonly input: FrontendSessio
  * binding, once. Always `200` once authenticated; `{begun:false}` is an ordinary refusal.
  * Mounted only behind the owner gate (see `frontendSessionRoutes`).
  */
-export const frontendSessionBeginRoute = defineJsonRoute<
-  FrontendSessionBeginRequest,
-  FrontendSessionBeginBody,
-  FrontendSessionBeginDeps,
-  FrontendSessionBeginAuth
->({
-  method: 'post', path: FRONTEND_SESSION_BEGIN_ROUTE_PATH, parse: parseFrontendSessionBegin,
-  handle: ({ input, deps, context }) => ok({ value: { begun: claimInvocation({ input, deps, auth: context }) } }),
-}, { requireSameOrigin: true, maxBodyBytes: 1_024, ports: { authenticate: ({ request, locals, deps }) => authenticateBegin({ request, locals, deps }) } });
+function createFrontendSessionBeginRoute({ path }: { readonly path: string }) {
+  return defineJsonRoute<
+    FrontendSessionBeginRequest,
+    FrontendSessionBeginBody,
+    FrontendSessionBeginDeps,
+    FrontendSessionBeginAuth
+  >({
+    method: 'post', path, parse: parseFrontendSessionBegin,
+    handle: ({ input, deps, context }) => ok({ value: { begun: claimInvocation({ input, deps, auth: context }) } }),
+  }, { requireSameOrigin: true, maxBodyBytes: 1_024, ports: { authenticate: ({ request, locals, deps }) => authenticateBegin({ request, locals, deps }) } });
+}
 
 /** Plain-text refusal with the status's own words, the shape `res.sendStatus` gave (no `ETag`: DM-ETAG). */
 function plainStatus({ status, text }: { readonly status: number; readonly text: string }): Response {
@@ -426,7 +427,7 @@ function frontendResponseRoute({ deps, host, prefix }: { readonly deps: Frontend
 
 /** `POST <prefix>/:sessionId/begin`, behind the owner gate and the spec's own origin check. */
 function frontendBeginRoute({ deps, host, prefix, resolveOwner }: { readonly deps: FrontendSessionsHttpDeps; readonly host: DaemonRouteHost; readonly prefix: string; readonly resolveOwner: NonNullable<FrontendSessionsHttpDeps['resolveOwner']> }): DaemonRoute {
-  const route = gatedJsonRoute({ spec: { ...frontendSessionBeginRoute, path: `${prefix}/:sessionId/begin` }, deps: { registry: deps.registry, resolveOwner }, host });
+  const route = gatedJsonRoute({ spec: createFrontendSessionBeginRoute({ path: `${prefix}/:sessionId/begin` }), deps: { registry: deps.registry, resolveOwner }, host });
   return gated({ route, gates: [{ name: 'frontend-session-owner', middleware: sessionOwnerGate({ deps, host, resolveOwner }) }, { name: 'same-origin' }] });
 }
 

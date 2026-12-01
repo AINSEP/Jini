@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module research
  *
@@ -139,7 +140,6 @@ export interface ResearchInternalErrorContext {
 export interface ResearchProviderCredentials {
   readonly apiKey?: string;
   readonly baseUrl?: string;
-  readonly model?: string;
 }
 
 /** Research transport contract: the route owns validation/HTTP errors; adapters own vendor I/O. */
@@ -175,10 +175,6 @@ async function defaultResolveCredentials({ env }: { env: Readonly<Record<string,
   return apiKey ? { apiKey } : {};
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
@@ -195,8 +191,7 @@ export interface ResearchSearchRequest {
  */
 function validateRequestedProvider(rawProviders: unknown, providerId: string): Result<null> {
   if (!Array.isArray(rawProviders)) return ok({ value: null });
-  const filtered = rawProviders.filter((p): p is string => typeof p === 'string' && p.length > 0);
-  const requested = filtered[0];
+  const requested = rawProviders.find((p): p is string => typeof p === 'string' && p.length > 0);
   if (requested !== undefined && requested !== providerId) {
     return err({ error: validationError({ message: `provider "${requested}" is not supported — only "${providerId}" is available` }) });
   }
@@ -204,15 +199,16 @@ function validateRequestedProvider(rawProviders: unknown, providerId: string): R
 }
 
 function parseResearchSearch(input: RouteInputContext, providerId: string): Result<ResearchSearchRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const rawQuery = nonEmptyString(input.body.query);
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const rawQuery = nonEmptyString(bodyRecord.value.query);
   if (!rawQuery) return err({ error: validationError({ message: 'query must be a non-empty string' }, { issues: [{ path: 'query', message: 'required non-empty string' }] }) });
   const query = rawQuery.trim().slice(0, MAX_QUERY_LENGTH);
-  const maxSources = input.body.maxSources;
+  const maxSources = bodyRecord.value.maxSources;
   if (maxSources !== undefined && (typeof maxSources !== 'number' || !Number.isFinite(maxSources) || maxSources <= 0)) {
     return err({ error: validationError({ message: 'maxSources must be a positive number when provided' }) });
   }
-  const providerCheck = validateRequestedProvider(input.body.providers, providerId);
+  const providerCheck = validateRequestedProvider(bodyRecord.value.providers, providerId);
   if (!providerCheck.ok) return providerCheck;
   return ok({ value: { query, ...(maxSources !== undefined ? { maxSources: maxSources as number } : {}) } });
 }

@@ -79,9 +79,6 @@ const RESPONSE_MATRIX: readonly (readonly [route: string, sameOrigin: string, fo
   ['POST /api/connectors/realtime/:channel/publish', '400 BAD_REQUEST', '403 FORBIDDEN'],
   // research
   ['POST /api/research/search', '400 BAD_REQUEST', '403 FORBIDDEN'],
-  // remote-run-events
-  ['POST /api/runs/:runId/tool-use', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED'],
-  ['POST /api/runs/:runId/tool-result', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED'],
   // memory
   ['GET /api/memory', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
   ['GET /api/memory/tree', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
@@ -98,14 +95,6 @@ const RESPONSE_MATRIX: readonly (readonly [route: string, sameOrigin: string, fo
   ['GET /api/memory/:id', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
   ['PUT /api/memory/:id', '400 BAD_REQUEST', '403 FORBIDDEN'],
   ['DELETE /api/memory/:id', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
-  // routines
-  ['GET /api/routines', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
-  ['POST /api/routines', '400 BAD_REQUEST', '403 FORBIDDEN'],
-  ['GET /api/routines/:id', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
-  ['PATCH /api/routines/:id', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
-  ['DELETE /api/routines/:id', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
-  ['POST /api/routines/:id/run', '500 INTERNAL_ERROR', '403 FORBIDDEN'],
-  ['GET /api/routines/:id/runs', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
   // media
   ['POST /api/media/generate', '400 BAD_REQUEST', '403 FORBIDDEN'],
   ['GET /api/media/tasks/:id', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
@@ -196,7 +185,6 @@ describe('precedence', () => {
     ['GET /api/memory/config', '/api/memory/:id'],
     ['GET /api/runs', '/api/runs'],
     ['GET /api/runs/x1', '/api/runs/:runId'],
-    ['GET /api/routines/x1/runs', '/api/routines/:id/runs'],
     // The connectors group reports through its own sink shape: the operation name says which route ran.
     ['GET /api/connectors/storage', 'connectors/storage.list'],
     ['GET /api/connectors/storage/x1', 'connectors/storage.get'],

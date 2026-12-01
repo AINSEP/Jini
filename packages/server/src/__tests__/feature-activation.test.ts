@@ -294,13 +294,8 @@ describe('shipped profiles', () => {
     expect(Object.isFrozen(JINI_PROFILES['local-daemon-v1'].grants)).toBe(true);
   });
 
-  it('neither profile grants run:inject — remote event injection is opt-in everywhere', () => {
-    expect(JINI_PROFILES['agent-core-v1'].grants).not.toContain('run:inject');
-    expect(JINI_PROFILES['local-daemon-v1'].grants).not.toContain('run:inject');
-  });
-
   it('local-daemon-v1 does not grant the never-wired families\' capabilities', () => {
-    for (const capability of ['memory:store', 'routines:schedule', 'media:generate', 'ui:session'] as const) {
+    for (const capability of ['memory:store', 'media:generate', 'ui:session'] as const) {
       expect(JINI_PROFILES['local-daemon-v1'].grants).not.toContain(capability);
     }
   });
@@ -325,7 +320,6 @@ describe('capability overrides', () => {
     expect(plan.grantedCapabilities).toContain('net:egress');
   });
 });
-
 
 describe('L039a activation ordering and result pins', () => {
   it('preserves all selection reasons, denied order, and undefined overrides together', () => {

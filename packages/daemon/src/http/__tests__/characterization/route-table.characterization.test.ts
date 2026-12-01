@@ -96,10 +96,7 @@ const ROUTE_TABLE: Readonly<Record<string, readonly string[]>> = {
   'research': [
     'POST /api/research/search [same-origin]',
   ],
-  'remote-run-events': [
-    'POST /api/runs/:runId/tool-use [remote-bridge-token]',
-    'POST /api/runs/:runId/tool-result [remote-bridge-token]',
-  ],
+
   'memory': [
     'GET /api/memory []',
     'GET /api/memory/tree []',
@@ -118,15 +115,7 @@ const ROUTE_TABLE: Readonly<Record<string, readonly string[]>> = {
     'PUT /api/memory/:id [same-origin]',
     'DELETE /api/memory/:id [same-origin]',
   ],
-  'routines': [
-    'GET /api/routines []',
-    'POST /api/routines [same-origin]',
-    'GET /api/routines/:id []',
-    'PATCH /api/routines/:id [same-origin]',
-    'DELETE /api/routines/:id [same-origin]',
-    'POST /api/routines/:id/run [same-origin]',
-    'GET /api/routines/:id/runs []',
-  ],
+
   'media': [
     'POST /api/media/generate [same-origin]',
     'GET /api/media/tasks/:id []',

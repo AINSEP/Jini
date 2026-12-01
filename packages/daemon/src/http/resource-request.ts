@@ -9,7 +9,7 @@
  */
 import { withoutUndefined } from '@jini-ai/core/records';
 import { createApiError } from '@jini-ai/protocol';
-import { err, ok, validationError, type Result } from '@jini-ai/core/contracts/server';
+import { err, ok, validationError, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
 import { resolveWorkspaceRoot, WorkspaceRootDeniedError, type WorkspaceRootResolver } from './workspace-root.js';
 
 /** Reads an optional body field that, when present, must be a non-empty string; refuses with `<field> must be a non-empty string when provided`. */
@@ -47,4 +47,10 @@ export async function resolveResourceRoot(
     }
     throw error;
   }
+}
+
+/** The raw id path value; whitespace is accepted to preserve the route contract. */
+export function parseIdParam({ params }: RouteInputContext, _optional: Record<string, never> = {}): Result<string> {
+  const id = params.id;
+  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
 }

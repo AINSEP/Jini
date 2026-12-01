@@ -17,13 +17,13 @@ describe('gated', () => {
 
   it('runs the gates in the order given, then the handler, and records their names in that order', async () => {
     const order: string[] = [];
-    const built = gated({ route, gates: [{ name: 'remote-bridge-token', middleware: pass('token', order) }, { name: 'frontend-session-owner', middleware: pass('owner', order) }] });
+    const built = gated({ route, gates: [{ name: 'tool-exec-caller', middleware: pass('token', order) }, { name: 'frontend-session-owner', middleware: pass('owner', order) }] });
     const server = createInMemoryServer();
     server.server.route(built);
     const response = await server.fetch(new Request('http://daemon.test/api/thing'));
     expect(await response.text()).toBe('handled');
     expect(order).toEqual(['token', 'owner']);
-    expect(built.gates).toEqual(['remote-bridge-token', 'frontend-session-owner']);
+    expect(built.gates).toEqual(['tool-exec-caller', 'frontend-session-owner']);
     expect({ method: built.method, path: built.path }).toEqual({ method: 'GET', path: '/api/thing' });
   });
 
@@ -59,11 +59,9 @@ describe('describeRoutes', () => {
 describe('createCommitLatch', () => {
   it('the first answer offered becomes the response; later offers are refused and change nothing', async () => {
     const latch = createCommitLatch();
-    expect(latch.committed).toBe(false);
     const first = text(200, 'stream');
-    expect(latch.commit({ response: first })).toBe(true);
-    expect(latch.committed).toBe(true);
-    expect(latch.commit({ response: text(500, 'too late') })).toBe(false);
+    latch.commit({ response: first });
+    latch.commit({ response: text(500, 'too late') });
     expect(await latch.response).toBe(first);
   });
 

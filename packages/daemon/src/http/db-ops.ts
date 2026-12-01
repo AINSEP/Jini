@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module db-ops
  *
@@ -122,10 +123,6 @@ export interface DaemonDbToolRegistrations {
   readonly vacuum: ToolRegistration;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Builds the three `{descriptor, handler, policy}` triples a host registers
  * against `@jini-ai/core`'s `ToolRegistry` so the DB operations become
@@ -168,7 +165,8 @@ export function createDaemonDbToolRegistrations(requiredArgs: CreateDaemonDbTool
       },
       policy,
       handler: async (ctx) => {
-        const input = isRecord(ctx.input) ? ctx.input : {};
+        const inputRecord = { value: ctx.input };
+        const input = isNonArrayRecord(inputRecord) ? inputRecord.value : {};
         return operations.verify({ quick: input.quick === true });
       },
     },

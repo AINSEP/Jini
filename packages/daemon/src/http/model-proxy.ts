@@ -88,9 +88,6 @@ import { createSseStream, jsonResponse, readJsonBody, sameOriginRefusal, statusF
 import type { DaemonRouteHost } from './route-host.js';
 import { gated, type DaemonRoute } from './route-table.js';
 import { SSE_CHARSET_HEADERS } from './sse-wire.js';
-/** The union of every recognized provider's `run{Provider}ToolTurn` event type — what the `/api/proxy/:provider/stream` catch-all's registry (and, transitively, every fixed-path route) can emit — now typed at the injected port boundary (`ProviderTurnEventRecord`): the proxy only reads the discriminant; the vendor wire shape stays with the host-bound runner. */
-type AnyProxyTurnEvent = ProviderTurnEventRecord;
-
 /** Host-owned tool execution for one provider route: takes that provider's tool call, returns its tool result (vendor wire shapes stay with the host). */
 export type ProxyToolExecutor = (call: unknown) => Promise<unknown>;
 
@@ -144,11 +141,11 @@ export interface ModelProxyHttpDeps {
 }
 
 interface ModelProxyStreamEvent extends SseEvent {
-  readonly data: AnyProxyTurnEvent;
+  readonly data: ProviderTurnEventRecord;
 }
 
 /** Wraps a raw turn-runner event for the SSE stream: `kind` drives both the wire `event:` field and the stream's `isEndEvent` auto-close, `data` preserves the exact event shape agent-runtime produced. */
-function toStreamEvent(seq: number, event: AnyProxyTurnEvent): ModelProxyStreamEvent {
+function toStreamEvent(seq: number, event: ProviderTurnEventRecord): ModelProxyStreamEvent {
   return { opaqueCursor: String(seq), kind: event.type, data: event };
 }
 
@@ -186,12 +183,12 @@ function reportProxyError(
  * Every other event passes through unchanged.
  */
 function clientSafeEvent(
-  { event, host, provider }: { readonly event: AnyProxyTurnEvent; readonly host: DaemonRouteHost; readonly provider: ProxyProvider },
+  { event, host, provider }: { readonly event: ProviderTurnEventRecord; readonly host: DaemonRouteHost; readonly provider: ProxyProvider },
   _optional: Record<string, never> = {},
-): AnyProxyTurnEvent {
+): ProviderTurnEventRecord {
   if (event.type !== 'error') return event;
   const code = String(reportProxyError({ host, provider, error: event }).requestId);
-  return { type: 'error', message: PROXY_STREAM_STOPPED_MESSAGE, code } as AnyProxyTurnEvent;
+  return { type: 'error', message: PROXY_STREAM_STOPPED_MESSAGE, code } as ProviderTurnEventRecord;
 }
 
 /**
@@ -212,12 +209,12 @@ function openProxyStream(
     isEndEvent: ({ event }) => event.kind === 'end',
   });
   // An async closure so a runner that throws before returning a promise is reported like one that rejects.
-  void (async () => entry.run(parsed, (event) => stream.send({ event: toStreamEvent(nextSeq(), clientSafeEvent({ event: event as AnyProxyTurnEvent, host, provider })) })))()
+  void (async () => entry.run(parsed, (event) => stream.send({ event: toStreamEvent(nextSeq(), clientSafeEvent({ event: event as ProviderTurnEventRecord, host, provider })) })))()
     .catch((error: unknown) => {
       const correlationId = String(reportProxyError({ host, provider, error }).requestId);
       // `send` is a documented no-op once the stream is closed, so these two are safe to send unconditionally.
-      stream.send({ event: toStreamEvent(nextSeq(), { type: 'error', message: PROXY_STREAM_STOPPED_MESSAGE, code: correlationId } as AnyProxyTurnEvent) });
-      stream.send({ event: toStreamEvent(nextSeq(), { type: 'end', reason: 'error' } as AnyProxyTurnEvent) });
+      stream.send({ event: toStreamEvent(nextSeq(), { type: 'error', message: PROXY_STREAM_STOPPED_MESSAGE, code: correlationId } as ProviderTurnEventRecord) });
+      stream.send({ event: toStreamEvent(nextSeq(), { type: 'end', reason: 'error' } as ProviderTurnEventRecord) });
     });
   return stream.response;
 }
@@ -231,13 +228,11 @@ interface ProxyAnswerInput {
 
 /**
  * The request handler body, shared by every fixed-path route and the `:provider` catch-all: same-origin
- * guard, body read, request parsing, then the stream. A throw before the stream exists (nothing has been
+ * admission is already complete; body read, request parsing, then the stream. A throw before the stream exists (nothing has been
  * sent) answers the redacted JSON 500; provider-specific pieces (`provider`, `entry`) are injected.
  */
 async function answerProxyStream({ request, host, provider, entry }: ProxyAnswerInput): Promise<Response> {
   try {
-    const refused = sameOriginRefusal({ request, origin: host.context });
-    if (refused) return refused;
     const body = await readJsonBody({ request }, { maxBytes: host.jsonBodyMaxBytes });
     if (!body.ok) return failure({ status: statusForError({ error: body.error }), error: body.error });
     const parsed = entry.parse(body.value);
@@ -246,6 +241,19 @@ async function answerProxyStream({ request, host, provider, entry }: ProxyAnswer
   } catch (error) {
     return internalErrorResponse({ incident: reportProxyError({ host, provider, error }) });
   }
+}
+
+/** Fixed routes admit before parsing and retain the same redacted pre-stream failure path. */
+async function answerFixedProxyStream(required: ProxyAnswerInput): Promise<Response> {
+  const { request, host, provider } = required;
+  let refused: ReturnType<typeof sameOriginRefusal>;
+  try {
+    refused = sameOriginRefusal({ request, origin: host.context });
+  } catch (error) {
+    return internalErrorResponse({ incident: reportProxyError({ host, provider, error }) });
+  }
+  // Keep body/stream reporting in its original catch; a throwing reporter must reach the host.
+  return refused ?? answerProxyStream(required);
 }
 
 /**
@@ -338,8 +346,8 @@ export function modelProxyRoutes({ deps, host }: { readonly deps: ModelProxyHttp
   // Each fixed route is a thin wrapper over `answerProxyStream` with `provider` fixed, not read from the path.
   // Fixed-route order is no longer load-bearing (a literal segment is matched before `:provider`), but the list stays the one source of the five names.
   // (Now the injected registrations' ids rather than a hard-coded five.)
-  const fixed = [...registry.keys()].map((provider): DaemonRoute => gated({
-    route: { method: 'POST', path: `/api/proxy/${provider}/stream`, handler: ({ request }) => answerProxyStream({ request, host, provider, entry: registry.get(provider)! }) },
+  const fixed = [...registry.entries()].map(([provider, entry]): DaemonRoute => gated({
+    route: { method: 'POST', path: `/api/proxy/${provider}/stream`, handler: ({ request }) => answerFixedProxyStream({ request, host, provider, entry }) },
     gates: [{ name: 'same-origin' }],
   }));
   return [...fixed, genericProxyStreamRoute({ host, registry })];

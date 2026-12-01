@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /** Tavily default adapter. Request limits, timeout and secret-redaction policy remain here. */
 import { redactSecrets } from '@jini-ai/core';
 import type { ResearchProvider, ResearchProviderCredentials, ResearchSearchRequest, ResearchSource } from './research.js';
@@ -14,7 +15,6 @@ interface TavilyRawResult {
   readonly title?: unknown;
   readonly url?: unknown;
   readonly content?: unknown;
-  readonly score?: unknown;
   readonly published_date?: unknown;
 }
 
@@ -102,7 +102,7 @@ function toTavilyFailure(error: unknown, { apiKey, timedOut }: { apiKey: string;
   if (!timedOut && error instanceof TavilyHttpError) {
     return error;
   }
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorMessageOf({ error });
   return new Error(
     redactSecrets({
       input: timedOut

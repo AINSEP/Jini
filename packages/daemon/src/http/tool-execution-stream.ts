@@ -24,7 +24,7 @@ export type RunWithToolContext = <T>(required: { readonly context: unknown; read
  * Never rejects: a throw from the executor is the terminal `throw` line.
  */
 export async function writeToolExecution(
-  { stream, call, executor }: { readonly stream: LineStream; readonly call: ToolExecutionWireRequest; readonly executor: Pick<ToolExecutor, 'execute'> },
+  { stream, call, executor }: { readonly stream: LineStream; readonly call: Omit<ToolExecutionWireRequest, 'executionId'>; readonly executor: Pick<ToolExecutor, 'execute'> },
   { runWithContext }: { readonly runWithContext?: RunWithToolContext } = {},
 ): Promise<void> {
   let settled = false;
