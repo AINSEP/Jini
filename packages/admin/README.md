@@ -17,9 +17,8 @@ not in your bundle.
 |---|---|---|
 | `@jini-ai/admin/core` | contracts, panel registry, route matching, transport, ports | nothing |
 | `@jini-ai/admin/browser` | `window`-bound navigation, link interception | a DOM |
-| `@jini-ai/admin/react` | Primitives, hooks, shell and entity screens | React and React DOM (optional peers) |
+| `@jini-ai/admin/react` | Primitives, hooks, shell screens | React and React DOM (optional peers) |
 | `@jini-ai/admin/react/shell` | Session gate, panel rendering and persistent assistant slot | React and injected session/navigation |
-| `@jini-ai/admin/react/entities` | Schema-driven index, list, detail and create/edit screens | React and injected registry/translation/navigation |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving History API adapter for the shell | Injected browser window/document/location |
 
 `/core` is the layer a panel author codes against: no React, no DOM, no I/O. That boundary is

@@ -97,7 +97,6 @@ export interface ConfirmDialogProps {
 
 /** Hooks ConfirmDialog calls; defaults to the real ones, a test hands in fakes. */
 export const defaultConfirmDialogHooks = { useConfirmDialogCancelLabel, useConfirmController };
-export type ConfirmDialogHooks = typeof defaultConfirmDialogHooks;
 
 /**
  * UI-kit's confirmation planner owns the sub-handle segments appended to the caller's base:
@@ -112,7 +111,7 @@ export type ConfirmDialogHooks = typeof defaultConfirmDialogHooks;
  *
  * The cancel label's consequence is a guarantee of the contract (cancelling never calls
  * `onConfirm`), rather than something read off `tone`, so it needs no tone input at all.
- * Agent attributes retain the shape used by `RowMenu`'s local `rowMenuAgentProps`; injecting
+ * Agent attributes retain the shape used by `RowMenu`'s shared handle builder; injecting
  * admin's attribute port into the shared owner preserves that shape and handle validation
  * without keeping a second local implementation. No base handle means no agent attributes.
  */
@@ -131,7 +130,7 @@ export function ConfirmDialog({
   agentHandle: baseHandle,
   agentMayConfirm = true,
   hooks = defaultConfirmDialogHooks, ...props
-}: ConfirmDialogProps & { hooks?: ConfirmDialogHooks | undefined }, _optional: Record<string, never> = {}) {
+}: ConfirmDialogProps & { hooks?: typeof defaultConfirmDialogHooks | undefined }, _optional: Record<string, never> = {}) {
   const tone = resolveTone({}, props);
   const cancelLabel = hooks.useConfirmDialogCancelLabel({}, { explicit: props.cancelLabel });
   const controller = hooks.useConfirmController({

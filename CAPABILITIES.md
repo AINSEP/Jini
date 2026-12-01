@@ -32,7 +32,6 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Theme and color scheme | `@jini-ai/ui/theme` | `applyAdminTheme`, `resolveColorScheme` |
 | Admin modules and required ports | `@jini-ai/admin/core/module` | `defineAdminModule`, `createAdmin` |
 | Admin shell and navigation | `@jini-ai/admin/react/shell` | `AdminShell` |
-| Schema-driven entity screens | `@jini-ai/admin/react/entities` | `createEntityPanel` |
 | Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
 | Inbound SSE decoding | `@jini-ai/agent-runtime/providers/sse-decode` | `decodeSseStream`, `decodeSseFrames` |
 | Outbound SSE / HTTP route packs | `@jini-ai/http-kit` | mountPackHttp; shared SSE helpers |
@@ -288,9 +287,8 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin` | Framework-free admin panel/route/transport contracts; same owner as core. | `AdminPanel`, `resolvePanels`, `buildNav` | universal | none yet |
 | `@jini-ai/admin/core` | Panel registry, navigation, route matching, permission display rules and HTTP transport. | `AdminPanel`, `resolvePanels`, `buildNav`, `createHttpTransport` | universal | Tovu: admin |
 | `@jini-ai/admin/browser` | Browser navigation, internal-link interception and shell History API wiring. | `installInternalLinkInterceptor`, `navigate`, `readRoutePath` | browser | none yet |
-| `@jini-ai/admin/react` | Admin React hooks, primitives and screens; shared controls use ui-kit. | `AdminShell`, `Sidebar`, `ConfirmButton` | browser | Tovu: admin; Jini: user-management |
+| `@jini-ai/admin/react` | Admin React hooks, primitives and screens; shared controls use ui-kit. | `AdminShell`, `Sidebar`, `ConfirmDialog` | browser | Tovu: admin; Jini: user-management |
 | `@jini-ai/admin/react/shell` | Session-gated admin shell with derived panels, navigation and assistant slot. | `AdminShell`, `useAdminShellSession` | browser | none yet |
-| `@jini-ai/admin/react/entities` | Schema-driven entity list/detail/create/edit panels with injected registries. | `EntityList`, `EntityEdit`, `createEntityPanel` | browser | none yet |
 | `@jini-ai/admin/browser/shell-navigation` | Query-preserving browser navigation for the admin shell. | `createAdminShellNavigation` | browser | Tovu: admin |
 | `@jini-ai/admin/core/module` | Declare composable modules, required ports, routes and controller ownership. | `adminPort`, `defineAdminModule`, `createAdmin` | universal | Tovu: admin; Jini: user-management |
 | `@jini-ai/admin/react/bind-react` | Bind module pages/tab views to a React renderer. | `bindReact` | browser | Tovu: admin |

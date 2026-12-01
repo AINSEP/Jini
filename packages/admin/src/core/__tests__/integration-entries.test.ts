@@ -6,7 +6,6 @@ const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'))
 
 it.each([
   ['./react/shell', 'react/shell/index', 'browser'],
-  ['./react/entities', 'react/entities/index', 'browser'],
   ['./browser/shell-navigation', 'browser/shell-navigation', 'browser'],
 ])('publishes %s with declarations, ESM and matching runtime metadata', (subpath, target, runtime) => {
   expect(manifest.exports[subpath]).toEqual({

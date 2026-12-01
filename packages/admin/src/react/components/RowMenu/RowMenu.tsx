@@ -1,7 +1,6 @@
 import type { CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { agentHandle, buildAgentListHandles } from '@jini-ai/core/agent-handles';
-import type { AgentElementRole } from '@jini-ai/core/agent-handles';
+import { agentHandleProps, buildAgentListHandles } from '@jini-ai/core/agent-handles';
 import { resolveTone, toneClassName, type ConfirmTone } from '../../types.js';
 import { useRowMenu } from './RowMenu.hooks.js';
 
@@ -71,7 +70,7 @@ export interface RowMenuProps {
   items: RowMenuItem[];
   /** Full accessible name for the trigger, e.g. `Actions for "My Post"` — the row's own title
    *  doesn't disambiguate a bare "⋯" for a screen-reader user navigating control-by-control rather
-   *  than row-by-row, same reasoning as `ConfirmButton.ariaLabel`. */
+   *  than row-by-row. */
   triggerLabel: string;
   /** Injectable seam for the menu's open/close, positioning, and keyboard/focus state. Defaults to
    *  the real {@link useRowMenu}; a test can pass a fake here to exercise `RowMenu`'s rendering
@@ -83,21 +82,6 @@ export interface RowMenuProps {
   /** Host-owned popup container, outside the row's clipping scroller. Use a container within
    *  the page driver's root when its agent must reach menu items. Defaults to `document.body`. */
   portalContainer?: Element | DocumentFragment;
-}
-
-/**
- * Builds the `data-agent-*` attribute props for one of this row's sub-elements, or nothing at all
- * when the row published no base handle — same shape as `source-config-list/agent-handles.ts`'s
- * `sourceConfigAgentProps`, kept local and unexported here since only this one component needs it.
- *
- * @param handle - This sub-element's already-resolved handle, or `undefined` when the caller
- *   published no `agentHandle` for the row at all.
- * @param options - Role and stable label for this sub-element.
- * @returns Spreadable attribute props, or `{}` when `handle` is `undefined`.
- * @complexity O(1).
- */
-function rowMenuAgentProps(handle: string | undefined, options: { role: AgentElementRole; label: string }) {
-  return handle === undefined ? {} : agentHandle({ handle }, options);
 }
 
 type RowMenuPosition = ReturnType<typeof useRowMenu>['position'];
@@ -154,7 +138,7 @@ export function RowMenu({
         aria-expanded={open}
         onClick={onTriggerClick}
         onKeyDown={onTriggerKeyDown}
-        {...rowMenuAgentProps(baseHandle, { role: 'button', label: props.triggerLabel })}
+        {...agentHandleProps({}, { base: baseHandle, role: 'button', label: props.triggerLabel })}
       >
         {/* Three vertical dots — the conventional overflow/"kebab" affordance. Filled circles, not
             stroked outlines, unlike this package's other icons (`Sidebar.tsx`'s stroke-based rail-
@@ -192,7 +176,7 @@ export function RowMenu({
                     tabIndex={-1}
                     className={['row-menu-item', toneClass].filter(Boolean).join(' ')}
                     onClick={() => selectItem({ onSelect: item.onSelect })}
-                    {...rowMenuAgentProps(itemHandles?.[index], { role: 'button', label: item.label })}
+                    {...agentHandleProps({}, { base: itemHandles?.[index], role: 'button', label: item.label })}
                   >
                     {item.label}
                   </button>

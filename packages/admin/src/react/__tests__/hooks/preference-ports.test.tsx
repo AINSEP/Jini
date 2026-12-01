@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { useNavSections } from '../../hooks/use-nav-sections.js';
+import { DEFAULT_NAV_SECTIONS_STORAGE_KEY, useNavSections } from '../../hooks/use-nav-sections.js';
 import { useSidebarRail } from '../../hooks/use-sidebar-rail.js';
 
 it('uses supplied persistence and events for rail state, including an absent preference', () => {
@@ -39,12 +39,12 @@ it('persists sections through object methods without reading ambient storage', (
     setItem: vi.fn((_key: string, next: string) => { value = next; }),
   };
   const events = { addEventListener: vi.fn(), removeEventListener: vi.fn() };
-  const { result, unmount } = renderHook(() => useNavSections({ storage, events }, { storageKey: 'fixture-sections' }));
+  const { result, unmount } = renderHook(() => useNavSections({ storage, events }, {}));
   expect(result.current.isOpen({ groupLabel: 'Records' })).toBe(false);
   expect(result.current.isOpen({ groupLabel: 'Invalid' })).toBe(true);
   act(() => result.current.toggle({ groupLabel: 'Records' }));
   expect(result.current.isOpen({ groupLabel: 'Records' })).toBe(true);
-  expect(storage.setItem).toHaveBeenCalledWith('fixture-sections', '{"Records":true}');
+  expect(storage.setItem).toHaveBeenCalledWith(DEFAULT_NAV_SECTIONS_STORAGE_KEY, '{"Records":true}');
   unmount();
   expect(events.removeEventListener).toHaveBeenCalledWith('storage', events.addEventListener.mock.calls[0]?.[1]);
 });
