@@ -27,13 +27,6 @@ export interface MediaTrashRouteDeps extends MediaAssetLookups {
   removeMedia: MediaRemoveFn;
 }
 
-/** Maps a refused marker flip to its refusal. @complexity O(1). */
-function rejectRemoveFailure({ mediaId, reason }: { mediaId: string; reason: string }, _optional: Record<string, never> = {}): never {
-  // `not-found` can only mean the row went away between the read above and the flip.
-  if (reason === "not-found") rejectMediaNotFound({ mediaId });
-  return rejectRoute({ status: 409, error: `media '${mediaId}' changed while it was being trashed` });
-}
-
 /**
  * POST soft-delete (trash) a media asset — first rung of the ADR-027 §5 deletion ladder. Gated by
  * `media.delete` (SPEC-021 REQ-39/OQ-01, ADR-027 §7).
@@ -57,7 +50,11 @@ export const mediaTrashRoute = defineJsonRoute<{ mediaId: string }, AdminMediaEn
       workspaceId: deps.workspaceId, id: mediaId, display: { title: existing.title, subtitle: existing.slug },
       at: deps.clock.nowIso(), expectedVersion: existing.version, actor: { principalId },
     });
-    if (!removed.ok) rejectRemoveFailure({ mediaId, reason: removed.reason });
+    if (!removed.ok) {
+      // `not-found` means the row went away between the read and the flip.
+      if (removed.reason === "not-found") rejectMediaNotFound({ mediaId });
+      rejectRoute({ status: 409, error: `media '${mediaId}' changed while it was being trashed` });
+    }
     // Re-read rather than reconstruct: the marker flip happened in SQL, so this is the one shape
     // guaranteed to match what every other media route returns.
     const media = await deps.mediaRepo.findById({ workspaceId: deps.workspaceId, id: mediaId });
