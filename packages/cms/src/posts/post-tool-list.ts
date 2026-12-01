@@ -10,7 +10,7 @@ import type { PostToolDeps } from "./post-tool-deps.js";
 /**
  * Clamps `content_post_list`'s optional `limit` into `[1, MAX_POST_LIST_LIMIT]`, flooring
  * fractions, defaulting to `DEFAULT_POST_LIST_LIMIT` when omitted — mirrors `search.ts`'s own
- * `clampLimit` for `content_post_search` (clamp rather than reject: an out-of-range `limit` is not
+ * `searchAdminPosts` for `content_post_search` (clamp rather than reject: an out-of-range `limit` is not
  * a shape problem worth a round trip to fix).
  *
  * @complexity O(1).

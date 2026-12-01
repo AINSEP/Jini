@@ -267,7 +267,8 @@ export async function searchAdminPosts(
   if (input.limit !== undefined && !Number.isFinite(input.limit)) {
     throw new PostValidationError("limit must be a finite number");
   }
-  const limit = clampLimit({ limit: input.limit ?? DEFAULT_POST_SEARCH_LIMIT });
+  // Floor fractions and clamp rather than refuse a request for more results than the hard cap.
+  const limit = Math.min(Math.max(Math.floor(input.limit ?? DEFAULT_POST_SEARCH_LIMIT), 1), MAX_POST_SEARCH_LIMIT);
 
   const hits = await deps.search.search({
     workspaceId: input.workspaceId,
@@ -278,10 +279,4 @@ export async function searchAdminPosts(
   });
 
   return { hits };
-}
-
-/** Clamps into `[1, MAX_POST_SEARCH_LIMIT]`, flooring fractions — see {@link MAX_POST_SEARCH_LIMIT}
- * for why an out-of-range request is clamped rather than rejected. */
-function clampLimit({ limit }: { limit: number }, _optional: Record<string, never> = {}): number {
-  return Math.min(Math.max(Math.floor(limit), 1), MAX_POST_SEARCH_LIMIT);
 }
