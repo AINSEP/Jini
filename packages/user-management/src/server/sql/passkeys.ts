@@ -1,5 +1,5 @@
 import type { Kysely } from "kysely";
-import type { IdentityTransactionPort } from "../../core/ports.js";
+import type { IdentityTransactionPort } from "@jini-ai/core/contracts/site/user-management";
 import type { PasskeyStore } from "../mfa/passkey-ports.js";
 import type { SqlIdentityKernel } from "./kernel.js";
 

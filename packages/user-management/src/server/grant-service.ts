@@ -1,9 +1,10 @@
+import { principalKindMayExercisePermission } from "../core/principal-kind-policy.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { inIdentityTransaction } from "./identity-transaction.js";
 import type { UUID } from "@jini-ai/core/primitives";
 import { authorize, resolveEffectivePermissions, type AuthorizeDeps } from "./authorize.js";
 import type { AuthServiceDeps } from "./auth-service.js";
-import type { IdentityRepos } from "../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import {
   GrantExceedsIssuerError,
   IdentityConflictError,
@@ -11,6 +12,8 @@ import {
   IdentityNotFoundError,
   IdentityValidationError,
   OwnerRequiredError,
+} from "../core/errors.js";
+import {
   type PolicyPermissionRecord,
   type PolicyRecord,
   type PrincipalPolicyRecord,
@@ -18,7 +21,7 @@ import {
   type PrincipalRoleRecord,
   type RoleRecord,
   type UserRecord,
-} from "../core/types.js";
+} from "@jini-ai/core/contracts/site/user-management";
 import { normalizeUsername } from "./username.js";
 import { validatePasswordPolicy } from "./password-policy.js";
 
@@ -70,7 +73,7 @@ export async function principalHoldsOwnerWildcard(required: {
   deps: AuthServiceDeps;
   workspaceId: UUID;
   principalId: UUID;
-}): Promise<boolean> {
+}, _optional: Record<string, never> = {}): Promise<boolean> {
   const { deps, workspaceId, principalId } = required;
   const effectiveRows = await resolveEffectivePermissions({
     deps: authorizeDepsFrom(deps.repos),
@@ -529,4 +532,30 @@ export async function attachPolicy(required: {
       return { attachment };
     },
   });
+}
+
+/**
+ * Count `active` principals in `workspaceId` that hold the owner wildcard `*` ( own
+ * definition of "owner-`*` principal"). O(n) in the workspace's principal count, n bounded by the
+ * same operator-managed-roster assumption `identity/INFO.md` documents.
+ * See docs/decisions/DR-002-grant-authority-and-admin-safety.md.
+ */
+export async function countActiveOwnerWildcardPrincipals(required: {
+  deps: AuthServiceDeps;
+  workspaceId: UUID;
+}): Promise<number> {
+  const { deps, workspaceId } = required;
+  const principals = await deps.repos.principals.list({ workspaceId });
+  // A kind barred from operator permissions (a site `member`) can never act as an owner, so it is
+  // not counted even if a `*` row reaches it — and members never cost a grant read here.
+  const activePrincipals = principals.filter(
+    (principal) =>
+      principal.status === "active" && principalKindMayExercisePermission({ kind: principal.kind })
+  );
+  const flags = await Promise.all(
+    activePrincipals.map((principal) =>
+      principalHoldsOwnerWildcard({ deps, workspaceId, principalId: principal.id })
+    )
+  );
+  return flags.filter(Boolean).length;
 }

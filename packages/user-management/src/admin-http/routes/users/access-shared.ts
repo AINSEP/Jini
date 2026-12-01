@@ -1,11 +1,20 @@
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute, RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
-import { parseExpectedVersion, RecordVersionConflictError, versionConflictBody } from "@jini-ai/core/optimistic-concurrency";
+import {
+  parseExpectedVersion,
+  RecordVersionConflictError,
+  versionConflictBody,
+} from "@jini-ai/core/optimistic-concurrency";
 
 import {
-  GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError,
-  OwnerRequiredError, PermissionUnknownError,
-} from "../../../core/types.js";
+  GrantExceedsIssuerError,
+  IdentityConflictError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
+  PermissionUnknownError,
+} from "../../../core/errors.js";
 import type { AuthServiceDeps } from "../../../server/auth-service.js";
 
 /**

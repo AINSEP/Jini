@@ -3,7 +3,7 @@ import type { OwnerMfaDeps } from './mfa/ports.js';
 import type { AuthServiceDeps } from './auth-service.js';
 import { resetUserPassword } from './admin-crud-service.js';
 import { inIdentityTransaction } from './identity-transaction.js';
-import { IdentityValidationError, OwnerRequiredError } from '../core/types.js';
+import { IdentityValidationError, OwnerRequiredError } from '../core/errors.js';
 
 type OwnerScope = { workspaceId: string; principalId: string };
 

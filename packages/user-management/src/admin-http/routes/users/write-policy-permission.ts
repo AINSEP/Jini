@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { PolicyPermissionRecord } from "../../../core/types.js";
+import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { writePolicyPermission } from "../../../server/admin-crud-service.js";
 import {
   ACCESS_FORBIDDEN, ACCESS_GRANT_EXCEEDS_ISSUER, ACCESS_NOT_FOUND, ACCESS_VALIDATION, accessActorId, accessBody, accessPathParam,

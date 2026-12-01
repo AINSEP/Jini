@@ -20,11 +20,26 @@ import {
   type ToolHandler,
   type ToolRegistration,
 } from "@jini-ai/core";
-import { parseIdentityToolInput } from "./agent-tool-input.js";
+import { identityToolInputMessage, parseIdentityToolInput } from "./agent-tool-input.js";
 import { identityAgentToolCatalog, type IdentityAgentToolDefinition } from "./agent-tools.js";
 import type { AuthServiceDeps } from "./auth-service.js";
-import { assertCallerHasAnyPermission, assignRole, attachPolicy, createPolicy, createRole, createUser } from "./grant-service.js";
-import { deletePolicy, deleteRole, disablePrincipal, enablePrincipal, updatePolicy, updateRole, updateUser } from "./admin-crud-service.js";
+import {
+  assertCallerHasAnyPermission,
+  assignRole,
+  attachPolicy,
+  createPolicy,
+  createRole,
+  createUser,
+} from "./grant-service.js";
+import {
+  deletePolicy,
+  deleteRole,
+  disablePrincipal,
+  enablePrincipal,
+  updatePolicy,
+  updateRole,
+  updateUser,
+} from "./admin-crud-service.js";
 import type {
   IdentityRepos,
   PasswordHasherPort,
@@ -214,8 +229,7 @@ export function identityInput({ toolId, input }: { toolId: string; input: unknow
   const entry = requireIdentityCatalogEntry({ toolId });
   const parsed = parseIdentityToolInput({ schema: entry.inputSchema, input });
   if (!parsed.ok) {
-    const recovery = "Fix the input and retry — this will not resolve on retry without an input change.";
-    throw new Error(`${parsed.error.message}. ${recovery} Schema for '${toolId}': ${JSON.stringify(entry.inputSchema)}`);
+    throw new Error(identityToolInputMessage({ message: parsed.error.message, toolId, schema: entry.inputSchema }));
   }
   const { value, integers } = parsed;
   return {

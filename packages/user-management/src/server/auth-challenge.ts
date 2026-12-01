@@ -1,6 +1,6 @@
 /** Pure email-challenge primitives. Hosts own persistence, delivery and atomic consumption. */
-import type { PasswordHasherPort } from "../core/ports.js";
-import type { SessionTokenPort } from "../core/runtime-ports.js";
+import type { PasswordHasherPort } from "@jini-ai/core/contracts/site/user-management";
+import type { SessionTokenPort } from "@jini-ai/core/contracts/site/user-management-server";
 
 /** Persisted metadata only; raw link tokens and codes must never enter this record. */
 export interface AuthChallengeRecord {

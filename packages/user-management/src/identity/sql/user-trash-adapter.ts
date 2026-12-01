@@ -43,124 +43,116 @@ export interface UserTrashAdapterDeps {
   idGen: { next(): string };
   clock: { nowIso(): string };
 }
-type UserTrashContext = UserTrashAdapterDeps;
 
-function userTrashHide({ policy, store, idGen, clock }: UserTrashContext): Pick<TrashAdapter, "hide"> {
-  return {
-    /**
-     * Disables the principal, revokes every session and records `identity.user.trashed`.
-     *
-     * No idempotency branch for an already-disabled principal: re-trashing one just re-disables it
-     * (a no-op write) and reports its current `status` as `priorMarker` again — the "already in the
-     * Trash" short-circuit belongs to the caller (`trashUser`, delete-user plan v2 Slice 2), which
-     * checks the Trash index before ever reaching this adapter.
-     */
-    async hide(required, optional = {}): Promise<TrashMarkerResult> {
-      const { workspaceId, entityId } = required;
-      return store.underPrincipalLock({ workspaceId, principalId: entityId, run: async () => {
-        const before = await store.readPrincipal({ workspaceId, principalId: entityId });
-        if (!before) return { ok: false, reason: "not-found" };
-        await policy.assertAccountAction?.({ workspaceId, principalId: entityId, action: "trash" },
-          { callerPrincipalId: optional.actor?.principalId });
+// Indexing the adapter method preserves contextual types for required and optional arguments.
+function userTrashHide({ policy, store, idGen, clock }: UserTrashAdapterDeps): TrashAdapter["hide"] {
+  /**
+   * Disables the principal, revokes every session and records `identity.user.trashed`.
+   *
+   * No idempotency branch for an already-disabled principal: re-trashing one just re-disables it
+   * (a no-op write) and reports its current `status` as `priorMarker` again — the "already in the
+   * Trash" short-circuit belongs to the caller (`trashUser`, delete-user plan v2 Slice 2), which
+   * checks the Trash index before ever reaching this adapter.
+   */
+  return async (required, optional = {}): Promise<TrashMarkerResult> => {
+    const { workspaceId, entityId } = required;
+    return store.underPrincipalLock({ workspaceId, principalId: entityId, run: async () => {
+      const before = await store.readPrincipal({ workspaceId, principalId: entityId });
+      if (!before) return { ok: false, reason: "not-found" };
+      await policy.assertAccountAction?.({ workspaceId, principalId: entityId, action: "trash" },
+        { callerPrincipalId: optional.actor?.principalId });
 
-        const disabled = await store.compareAndSetStatus({ workspaceId, principalId: entityId, expected: before.status, next: "disabled", disabledAt: required.at });
-        if (Number(disabled) === 0) return { ok: false, reason: "version-changed" };
-        const revoked = await store.revokeSessions({ workspaceId, principalId: entityId });
+      const disabled = await store.compareAndSetStatus({ workspaceId, principalId: entityId, expected: before.status, next: "disabled", disabledAt: required.at });
+      if (Number(disabled) === 0) return { ok: false, reason: "version-changed" };
+      const revoked = await store.revokeSessions({ workspaceId, principalId: entityId });
 
-        const username = await store.readDisplayUsername({ workspaceId, principalId: entityId, fallback: before.displayName });
-        await store.appendEvent({ event: {
+      const username = await store.readDisplayUsername({ workspaceId, principalId: entityId, fallback: before.displayName });
+      await store.appendEvent({ event: {
+        id: idGen.next(),
+        name: "identity.user.trashed",
+        occurredAt: clock.nowIso(),
+        aggregateId: entityId,
+        workspaceId,
+        ...(optional.actor ? { actorId: optional.actor.principalId } : {}),
+        payload: { principalId: entityId, username, priorStatus: before.status, sessionsRevoked: Number(revoked) },
+      } });
+
+      return { ok: true, version: null, priorMarker: before.status };
+    } });
+  };
+}
+
+function userTrashUnhide({ store, idGen, clock }: UserTrashAdapterDeps): TrashAdapter["unhide"] {
+  /**
+   * Restores the principal to `priorMarker` (decision 4: `priorMarker ?? "disabled"`) and records
+   * `identity.user.restored`. Sessions are never re-created — a restore never revives an old
+   * cookie (decision 2).
+   */
+  return async (required, optional = {}): Promise<TrashMarkerResult> => {
+    const { workspaceId, entityId } = required;
+    return store.underPrincipalLock({ workspaceId, principalId: entityId, run: async () => {
+      const before = await store.readPrincipal({ workspaceId, principalId: entityId });
+      if (!before) return { ok: false, reason: "not-found" };
+
+      const restoredStatus = optional.priorMarker ?? "disabled";
+      const restored = await store.compareAndSetStatus({ workspaceId, principalId: entityId, expected: before.status, next: restoredStatus,
+        ...(restoredStatus === "active" ? { disabledAt: null } : {}) });
+      if (Number(restored) === 0) return { ok: false, reason: "version-changed" };
+
+      const username = await store.readDisplayUsername({ workspaceId, principalId: entityId, fallback: before.displayName });
+      await store.appendEvent({ event: {
+        id: idGen.next(),
+        name: "identity.user.restored",
+        occurredAt: clock.nowIso(),
+        aggregateId: entityId,
+        workspaceId,
+        ...(optional.actor ? { actorId: optional.actor.principalId } : {}),
+        payload: { principalId: entityId, username, restoredStatus },
+      } });
+
+      return { ok: true, version: null };
+    } });
+  };
+}
+
+function userTrashPurge({ policy, store, purge, idGen, clock }: UserTrashAdapterDeps): TrashAdapter["purge"] {
+  /**
+   * Hard-deletes the principal's identity rows via {@link UserPurgePort.purgeUser} (decision 4) —
+   * never a live principal (an `active` status means it was never trashed, or was re-enabled out
+   * from under an index row someone forgot to clear; either way it is not this adapter's call to
+   * remove it). Reachable from both `purgeSelected` (an operator, `optional.actor` set — `reason:
+   * "manual"`) and the retention sweeper (`optional.actor` absent — `reason: "retention"`,
+   * `actorId` left off the event, decision 6).
+   */
+  return async (required, optional = {}): Promise<TrashPurgeOutcome> => {
+    const { workspaceId, entityId } = required;
+    return store.underPrincipalLock({ workspaceId, principalId: entityId, run: async () => {
+      const before = await store.readPrincipal({ workspaceId, principalId: entityId });
+      if (!before) return "already-gone";
+      await policy.assertAccountAction?.({ workspaceId, principalId: entityId, action: "purge" },
+        { callerPrincipalId: optional.actor?.principalId });
+      if (before.status === "active") return "version-changed";
+
+      const username = await store.readDisplayUsername({ workspaceId, principalId: entityId, fallback: before.displayName });
+      const reason: UserPurgeReason = optional.actor ? "manual" : "retention";
+
+      await purge.purgeUser({
+        workspaceId,
+        principalId: entityId,
+        reason,
+        buildEvent: ({ removed }: { removed: PurgeCounts }, { reason: builtReason } = {}): DomainEvent => ({
           id: idGen.next(),
-          name: "identity.user.trashed",
+          name: "identity.user.deleted",
           occurredAt: clock.nowIso(),
           aggregateId: entityId,
           workspaceId,
           ...(optional.actor ? { actorId: optional.actor.principalId } : {}),
-          payload: { principalId: entityId, username, priorStatus: before.status, sessionsRevoked: Number(revoked) },
-        } });
+          payload: { principalId: entityId, username, removed, reason: builtReason },
+        }),
+      });
 
-        return { ok: true, version: null, priorMarker: before.status };
-      } });
-    },
-
-  };
-}
-
-function userTrashUnhide({ policy, store, idGen, clock }: UserTrashContext): Pick<TrashAdapter, "unhide"> {
-  return {
-    /**
-     * Restores the principal to `priorMarker` (decision 4: `priorMarker ?? "disabled"`) and records
-     * `identity.user.restored`. Sessions are never re-created — a restore never revives an old
-     * cookie (decision 2).
-     */
-    async unhide(required, optional = {}): Promise<TrashMarkerResult> {
-      const { workspaceId, entityId } = required;
-      return store.underPrincipalLock({ workspaceId, principalId: entityId, run: async () => {
-        const before = await store.readPrincipal({ workspaceId, principalId: entityId });
-        if (!before) return { ok: false, reason: "not-found" };
-
-        const restoredStatus = optional.priorMarker ?? "disabled";
-        const restored = await store.compareAndSetStatus({ workspaceId, principalId: entityId, expected: before.status, next: restoredStatus,
-          ...(restoredStatus === "active" ? { disabledAt: null } : {}) });
-        if (Number(restored) === 0) return { ok: false, reason: "version-changed" };
-
-        const username = await store.readDisplayUsername({ workspaceId, principalId: entityId, fallback: before.displayName });
-        await store.appendEvent({ event: {
-          id: idGen.next(),
-          name: "identity.user.restored",
-          occurredAt: clock.nowIso(),
-          aggregateId: entityId,
-          workspaceId,
-          ...(optional.actor ? { actorId: optional.actor.principalId } : {}),
-          payload: { principalId: entityId, username, restoredStatus },
-        } });
-
-        return { ok: true, version: null };
-      } });
-    },
-
-  };
-}
-
-function userTrashPurge({ policy, store, purge, idGen, clock }: UserTrashContext): Pick<TrashAdapter, "purge"> {
-  return {
-    /**
-     * Hard-deletes the principal's identity rows via {@link UserPurgePort.purgeUser} (decision 4) —
-     * never a live principal (an `active` status means it was never trashed, or was re-enabled out
-     * from under an index row someone forgot to clear; either way it is not this adapter's call to
-     * remove it). Reachable from both `purgeSelected` (an operator, `optional.actor` set — `reason:
-     * "manual"`) and the retention sweeper (`optional.actor` absent — `reason: "retention"`,
-     * `actorId` left off the event, decision 6).
-     */
-    async purge(required, optional = {}): Promise<TrashPurgeOutcome> {
-      const { workspaceId, entityId } = required;
-      return store.underPrincipalLock({ workspaceId, principalId: entityId, run: async () => {
-        const before = await store.readPrincipal({ workspaceId, principalId: entityId });
-        if (!before) return "already-gone";
-        await policy.assertAccountAction?.({ workspaceId, principalId: entityId, action: "purge" },
-          { callerPrincipalId: optional.actor?.principalId });
-        if (before.status === "active") return "version-changed";
-
-        const username = await store.readDisplayUsername({ workspaceId, principalId: entityId, fallback: before.displayName });
-        const reason: UserPurgeReason = optional.actor ? "manual" : "retention";
-
-        await purge.purgeUser({
-          workspaceId,
-          principalId: entityId,
-          reason,
-          buildEvent: ({ removed }: { removed: PurgeCounts }, { reason: builtReason } = {}): DomainEvent => ({
-            id: idGen.next(),
-            name: "identity.user.deleted",
-            occurredAt: clock.nowIso(),
-            aggregateId: entityId,
-            workspaceId,
-            ...(optional.actor ? { actorId: optional.actor.principalId } : {}),
-            payload: { principalId: entityId, username, removed, reason: builtReason },
-          }),
-        });
-
-        return "purged";
-      } });
-    },
+      return "purged";
+    } });
   };
 }
 
@@ -173,8 +165,8 @@ function userTrashPurge({ policy, store, purge, idGen, clock }: UserTrashContext
 export function createUserTrashAdapter(required: UserTrashAdapterDeps, _optional: Empty = {}): TrashAdapter {
   return {
     entityType: required.policy.entityType,
-    ...userTrashHide(required),
-    ...userTrashUnhide(required),
-    ...userTrashPurge(required),
+    hide: userTrashHide(required),
+    unhide: userTrashUnhide(required),
+    purge: userTrashPurge(required),
   };
 }

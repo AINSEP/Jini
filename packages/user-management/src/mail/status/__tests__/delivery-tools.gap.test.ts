@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { buildMailDeliveryRegistrations, contributeMailDeliveryTools, mailDeliveryDerivedRisk, type CaptureClearPlan,
+import { buildMailDeliveryRegistrations, mailDeliveryDerivedRisk, type CaptureClearPlan,
   type MailDeliveryToolCollaborators, type MailDeliveryToolDeps } from "../delivery-tool-registrations.js";
 import { MAIL_PERMISSION_IDS, MAIL_STATUS_PERMISSION } from "../permissions.js";
 
@@ -137,13 +137,4 @@ describe("approval-gated delivery tools", () => {
     expect((e.cards[0] as { title: string; details: unknown[] })).toMatchObject({ title: "Delete 0 captured test emails?", details: [{ label: "Test emails", value: "0" }, { label: "Newest", value: "-" }] });
     expect(h.calls).toEqual([["planCaptureClear", h.deps], ["planCaptureClear", h.deps]]);
   });
-});
-
-it("contributes the seven delivery tools under their own domain with the derived risk", () => {
-  const h = harness();
-  const contributor = contributeMailDeliveryTools(h.collaborators);
-  expect(contributor.domain).toBe("system-mail-delivery");
-  expect(contributor.risk).toBe(mailDeliveryDerivedRisk);
-  expect(contributor.build(h.deps, surfaces).map(r => r.descriptor.id).sort()).toEqual([...mailDeliveryDerivedRisk.keys()].sort());
-  expect(mailDeliveryDerivedRisk.size).toBe(7);
 });

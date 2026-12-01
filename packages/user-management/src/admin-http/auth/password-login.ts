@@ -1,6 +1,13 @@
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
-import { AuthInvalidCredentialsError } from '../../core/types.js';
-import { bodyRecord, refuse, requireAuthRequest, type AuthPrincipal, type AuthSessionOptions, type SignInAuth } from './auth-request.js';
+import { AuthInvalidCredentialsError } from '../../core/errors.js';
+import {
+  bodyRecord,
+  refuse,
+  requireAuthRequest,
+  type AuthPrincipal,
+  type AuthSessionOptions,
+  type SignInAuth,
+} from './auth-request.js';
 
 export type PasswordLoginOutcome =
   | { readonly mfaRequired: true; readonly [field: string]: unknown }

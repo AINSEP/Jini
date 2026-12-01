@@ -1,8 +1,13 @@
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { Clock, IdGenerator, UUID } from "@jini-ai/core/primitives";
-import type { IdentityRepos, PasswordHasherPort, PrincipalRepoPort } from "../core/ports.js";
+import type {
+  IdentityRepos,
+  PasswordHasherPort,
+  PrincipalRepoPort,
+} from "@jini-ai/core/contracts/site/user-management";
 import { normalizeUsername } from "./username.js";
-import { IdentityNotFoundError, IdentityValidationError, type PrincipalRecord, type UserRecord } from "../core/types.js";
+import { IdentityNotFoundError, IdentityValidationError } from "../core/errors.js";
+import { type PrincipalRecord, type UserRecord } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file First-boot identity seed (state.spec `SEED_FIRST_BOOT`).

@@ -3,7 +3,7 @@
 // Keep built-ins reachable through this explicit initialization. Relying on an unreferenced module's
 // registration side effects would let a production bundler remove the catalog while Node still
 // worked, leaving catalog validation empty only in the bundled deployment.
-import { IdentityValidationError } from './types.js';
+import { IdentityValidationError } from './errors.js';
 import { BUILTIN_PERMISSIONS } from './builtin-permissions.js';
 
 /** One entry in the registered permission catalog. */

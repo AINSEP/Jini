@@ -12,7 +12,7 @@ const permissions = [...listPermissions({}).map((descriptor) => descriptor.id), 
 test("a member is barred from every catalog permission and the owner wildcard", () => {
   expect(permissions.length).toBeGreaterThan(10);
   for (const permission of permissions) {
-    expect(principalKindMayExercisePermission({ kind: "member", permission }), permission).toBe(false);
+    expect(principalKindMayExercisePermission({ kind: "member" }), permission).toBe(false);
   }
 });
 
@@ -20,7 +20,7 @@ test("operator kinds are not barred by kind", () => {
   const operatorKinds: PrincipalKind[] = ["user", "agent", "api_key", "system"];
   for (const kind of operatorKinds) {
     for (const permission of permissions) {
-      expect(principalKindMayExercisePermission({ kind, permission }), `${kind} ${permission}`).toBe(true);
+      expect(principalKindMayExercisePermission({ kind }), `${kind} ${permission}`).toBe(true);
     }
   }
 });

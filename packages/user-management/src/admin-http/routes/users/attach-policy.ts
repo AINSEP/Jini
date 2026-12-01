@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import type { PrincipalPolicyRecord } from "../../../core/types.js";
+import type { PrincipalPolicyRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { attachPolicy } from "../../../server/grant-service.js";
 import {
   principalIdParam, rejectUserError, USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED, USER_VALIDATION,

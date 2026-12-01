@@ -8,7 +8,6 @@ export interface PermissionMigration {
 }
 
 export const BUILTIN_PERMISSIONS: readonly PermissionDescriptor[] = [
-...[
   { id: "content.read", owner: "core", description: "Read content entries." },
   { id: "content.write", owner: "core", description: "Create and edit content entries." },
   { id: "content.publish", owner: "core", description: "Publish/unpublish content entries." },
@@ -102,7 +101,6 @@ export const BUILTIN_PERMISSIONS: readonly PermissionDescriptor[] = [
     owner: "settings",
     description: "List setting definitions grouped by namespace.",
   },
-] as const,
 {
   id: "navigation.manage",
   owner: "navigation",

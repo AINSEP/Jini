@@ -24,8 +24,8 @@ import {
   InMemorySessionRepo,
   InMemoryUserRepo,
 } from "../repo.memory.js";
-import { AuthInvalidCredentialsError } from "../../core/types.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import { AuthInvalidCredentialsError } from "../../core/errors.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 
 /**
  * @file Login / logout / session validation.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { BUILTIN_PERMISSION_MIGRATIONS } from "../../core/builtin-permissions.js";
-import type { PolicyPermissionRecord } from "../../core/types.js";
+import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
 import {
   createPermissionMigrationRegistry,
   migrateDeprecatedPermissionGrants,

@@ -5,7 +5,7 @@ import {
   InMemoryIdentityRows, InMemoryPolicyPermissionRepo, InMemoryPolicyRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo,
   InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo, InMemoryRoleRepo, InMemorySessionRepo, InMemoryUserRepo,
 } from "../repo.memory.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 
 function memoryRepos(): Omit<IdentityRepos, "transactions"> {
   return {

@@ -1,7 +1,7 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import type { UserRecord } from "../../core/types.js";
+import type { UserRecord } from "@jini-ai/core/contracts/site/user-management";
 import { InMemoryUserRepo } from "../repo.memory.js";
 
 const STORED: UserRecord = { principalId: "p1", workspaceId: "w1", username: "alice", passwordHash: "hash-new", lastLoginAt: "2026-11-25T10:00:00.000Z", version: 3 };

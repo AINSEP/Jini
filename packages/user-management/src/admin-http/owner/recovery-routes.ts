@@ -8,9 +8,14 @@
  * header name is a REQUIRED host literal; the service functions and the recovery composition are injected.
  */
 import type { JsonRouteAuthorize, RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
-import { IdentityValidationError, OwnerRequiredError } from '../../core/types.js';
+import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 // Type-only: the `./server` service is node code, so the host injects it.
-import type { issueRecoveryCodes, recoverOwner, resetOwnerPassword, OwnerRecoveryDeps } from '../../server/recovery-codes.js';
+import type {
+  issueRecoveryCodes,
+  recoverOwner,
+  resetOwnerPassword,
+  OwnerRecoveryDeps,
+} from '../../server/recovery-codes.js';
 
 /** The owner recovery service operations (`@jini-ai/user-management/server`), injected by the host. */
 export interface OwnerRecoveryServices {

@@ -2,11 +2,17 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import type { IdentityRepos } from "../../../core/ports.js";
-import type { PrincipalRecord } from "../../../core/types.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
+import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { AuthServiceDeps } from "../../../server/auth-service.js";
 import type { AdminUserResponse } from "../../http/users.js";
-import { adminUserWithGrants, userActorId, type IdentityServicesFn, type IsInTrashFn, type UserRoutePrincipal } from "./shared.js";
+import {
+  adminUserWithGrants,
+  userActorId,
+  type IdentityServicesFn,
+  type IsInTrashFn,
+  type UserRoutePrincipal,
+} from "./shared.js";
 
 /** The host's per-account protection flags the users screen shows (owner / protected admin account). */
 export interface UserAccountProtection { isOwner: boolean; isProtectedAccount: boolean }

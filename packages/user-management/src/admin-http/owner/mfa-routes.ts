@@ -7,7 +7,7 @@
  * port; the service functions and the MFA composition are injected (they are node code).
  */
 import type { JsonRouteAuthorize, RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
-import { IdentityValidationError, OwnerRequiredError } from '../../core/types.js';
+import { IdentityValidationError, OwnerRequiredError } from '../../core/errors.js';
 import type { MfaStore, MfaScope, OwnerMfaDeps } from '../../server/mfa/ports.js';
 // Type-only: the `./server` service is node code, so the host injects it.
 import type { beginOwnerEnrollment, confirmOwnerEnrollment, removeOwnerFactor } from '../../server/mfa/service.js';

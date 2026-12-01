@@ -8,7 +8,7 @@ import {
   InMemoryPolicyPermissionRepo, InMemoryPolicyRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo,
   InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo, InMemoryRoleRepo, InMemorySessionRepo, InMemoryUserRepo,
 } from "../repo.memory.js";
-import type { IdentityRepos } from "../../core/ports.js";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import { NodeSessionTokens } from "../session-tokens.js";
 import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transactions.js";
 

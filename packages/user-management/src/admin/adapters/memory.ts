@@ -1,9 +1,24 @@
 import { PeopleApiError, RolesApiError } from '../ports.js';
 import { encodeListCursor, pageFromArray } from '@jini-ai/core/list-page';
-import type { RolesApiPort, RolesCallOptions, UsersApiPort, UsersSafetyPort, MembersApiPort, AuthApiPort } from '../ports.js';
-import type { RoleRecord, PolicyRecord, PolicyPermissionRecord, AdminOperator, AdminMember, AdminAccount, CallerInfo, UserAction } from '../models.js';
+import type {
+  RolesApiPort,
+  RolesCallOptions,
+  UsersApiPort,
+  UsersSafetyPort,
+  MembersApiPort,
+  AuthApiPort,
+} from '../ports.js';
+import type {
+  RoleRecord,
+  PolicyRecord,
+  PolicyPermissionRecord,
+  AdminOperator,
+  AdminMember,
+  AdminAccount,
+  CallerInfo,
+  UserAction,
+} from '../models.js';
 import { BUILTIN_PERMISSIONS } from '../../core/builtin-permissions.js';
-import { canManageRoles } from '../rules.js';
 import { hasAdminGrant, userActionAllowed } from '../people.rules.js';
 /** Seed records that belong to this fake's workspace; every other workspace is invisible. */
 function inWorkspace<T extends { workspaceId: string }>(records: readonly T[] | undefined, workspaceId: string): T[] {
@@ -67,7 +82,7 @@ function createRolesCtx({ workspaceId, options }: {
             } while (roles.has(next) || policies.has(next) || permissions.has(next)); return next;
         },
         write(o) {
-            check(o); if (!canManageRoles({ permissions: grants })) {
+            check(o); if (!hasAdminGrant({ permissions: grants, permission: 'role.manage' })) {
                 failRoles({ code: 'FORBIDDEN', message: 'Missing role.manage.' });
             }
         },

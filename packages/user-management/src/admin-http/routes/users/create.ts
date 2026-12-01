@@ -1,7 +1,7 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import { IdentityConflictError } from "../../../core/types.js";
+import { IdentityConflictError } from "../../../core/errors.js";
 import type { createUser } from "../../../server/grant-service.js";
 import type { normalizeUsername } from "../../../server/username.js";
 import { toAdminUserResponse, type AdminUserResponse } from "../../http/users.js";
