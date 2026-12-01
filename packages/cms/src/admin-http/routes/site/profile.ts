@@ -91,20 +91,6 @@ function splitRequestedSectionNames({ raw }: { raw: unknown }, _optional = {}): 
 }
 
 /**
- * Rejects any name outside the closed section vocabulary rather than dropping it: a caller that
- * asked for `secrets` and got a response with no `secrets` key could not tell "no such section"
- * from "that section was empty".
- *
- * @complexity O(S) in the requested-section count.
- */
-function assertKnownSectionNames({ names, sectionNames }: { names: string[]; sectionNames: readonly string[] }, _optional = {}): void {
-  const known = new Set<string>(sectionNames);
-  for (const name of names) {
-    if (!known.has(name)) refuseQuery(`unknown section '${name}' — valid sections are: ${sectionNames.join(", ")}`);
-  }
-}
-
-/**
  * Parses `?sections=pages,theme` into the closed section vocabulary.
  *
  * The framework parses a repeated `?sections=a&sections=b` into an array, so both spellings are
@@ -119,7 +105,11 @@ export function parseSections({ raw, sectionNames }: { raw: unknown; sectionName
   if (raw === undefined) return undefined;
   const names = splitRequestedSectionNames({ raw });
   if (names.length === 0) return undefined;
-  assertKnownSectionNames({ names, sectionNames });
+  // Refuse unknown names; silently dropping them would look like an empty section.
+  const known = new Set(sectionNames);
+  for (const name of names) {
+    if (!known.has(name)) refuseQuery(`unknown section '${name}' — valid sections are: ${sectionNames.join(", ")}`);
+  }
   return names;
 }
 
@@ -145,12 +135,6 @@ export function parsePageLimit({ raw, maxPageItems }: { raw: unknown; maxPageIte
   return parsed;
 }
 
-/** The authenticated principal's id, which every section is authorized as. @complexity O(1). */
-function siteProfileActorId({ context }: { context: SiteProfileRoutePrincipal | undefined }, _optional: Record<string, never> = {}): string {
-  if (!context) throw new Error("site profile admin route has no authenticated principal");
-  return context.id;
-}
-
 /**
  * Builds the site profile for the authenticated principal, scoped by the validated query.
  *
@@ -164,7 +148,8 @@ export const siteProfileRoute = defineJsonRoute<SiteProfileQueryInput, object, S
   path: "/api/admin/v1/workspaces/:workspaceId/site/profile",
   parse: (raw) => ok({ value: { sections: raw.query.sections, pageLimit: raw.query.pageLimit } }),
   handle: async ({ input, deps, context }) => {
-    const principalId = siteProfileActorId({ context });
+    if (!context) throw new Error("site profile admin route has no authenticated principal");
+    const principalId = context.id;
     const sections = parseSections({ raw: input.sections, sectionNames: deps.sectionNames });
     const pageLimit = parsePageLimit({ raw: input.pageLimit, maxPageItems: deps.maxPageItems });
     // No blanket authorize() — see this file's header. Every section is authorized inside the
