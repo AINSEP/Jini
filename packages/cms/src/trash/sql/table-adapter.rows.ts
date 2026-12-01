@@ -18,11 +18,6 @@ export function isMarkerValueLive({ marker, value }: { marker: TrashMarkerSpec; 
   return marker.kind === "timestamp" ? value === null : value !== marker.trashed;
 }
 
-/** A row count off a write result: Kysely reports `bigint` on some drivers. @complexity O(1). */
-export function affected({ value }: { value: bigint | number }, _optional = {}): number {
-  return Number(value);
-}
-
 /** All table operations skip version comparison only for an unversioned entry or a null expectation. */
 export function hasVersionChanged(required: { entry: TrashEntry; row: MarkerRow; expectedVersion: number | null }, _options: Record<string, never> = {}): boolean {
   return Boolean(required.entry.versionColumn && required.expectedVersion !== null && required.row.version !== required.expectedVersion);
@@ -87,5 +82,5 @@ export async function writeMarker({ ctx, workspaceId, entityId, markerValue, at,
       })
       .executeTakeFirst()
   );
-  return affected({ value: result.numUpdatedRows }) > 0;
+  return Number(result.numUpdatedRows) > 0;
 }

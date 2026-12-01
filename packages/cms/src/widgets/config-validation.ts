@@ -68,7 +68,7 @@ function walkObjectProperties(
       }
       continue;
     }
-    walk(fieldValue, propSchema, `${path}.${key}`, errors);
+    walk({ value: fieldValue, schema: propSchema, path: `${path}.${key}`, errors });
   }
 }
 
@@ -81,11 +81,6 @@ function walkObject(value: unknown, schema: WidgetConfigJsonSchema, path: string
   }
   validateRequiredKeys(record.value, schema, path, errors);
   walkObjectProperties(record.value, schema, path, errors);
-}
-
-/** schema.type === "string": type check only, no length/pattern constraint in this subset. */
-function walkString(value: unknown, path: string, errors: WidgetConfigFieldError[]): void {
-  if (typeof value !== "string") errors.push({ field: path, reason: "expected a string" });
 }
 
 /** schema.type === "integer": type check plus optional `minimum`/`maximum` bounds. */
@@ -113,19 +108,19 @@ function walkArray(value: unknown, schema: WidgetConfigJsonSchema, path: string,
   }
   if (schema.items) {
     value.forEach((item, index) => {
-      walk(item, schema.items as WidgetConfigJsonSchema, `${path}[${index}]`, errors);
+      walk({ value: item, schema: schema.items as WidgetConfigJsonSchema, path: `${path}[${index}]`, errors });
     });
   }
 }
 
 /** Dispatches to the per-type walker for `schema.type` (object/string/integer/array); unspecified or boolean types accept anything. */
-function walk(value: unknown, schema: WidgetConfigJsonSchema, path: string, errors: WidgetConfigFieldError[]): void {
+function walk({ value, schema, path, errors }: { value: unknown; schema: WidgetConfigJsonSchema; path: string; errors: WidgetConfigFieldError[] }, _optional: Record<string, never> = {}): void {
   switch (schema.type) {
     case "object":
       walkObject(value, schema, path, errors);
       return;
     case "string":
-      walkString(value, path, errors);
+      if (typeof value !== "string") errors.push({ field: path, reason: "expected a string" });
       return;
     case "integer":
       walkInteger(value, schema, path, errors);
@@ -156,7 +151,7 @@ export function validateWidgetConfig(
   _optional: Record<string, never> = {},
 ): ValidateWidgetConfigResult {
   const errors: WidgetConfigFieldError[] = [];
-  walk(required.config, required.schema as WidgetConfigJsonSchema, "config", errors);
+  walk({ value: required.config, schema: required.schema as WidgetConfigJsonSchema, path: "config", errors });
   // The shared parser owns layout, id and CSS-ratio invariants; the schema narrows widgets to library images.
   if (required.schema["x-gallery-config"] === true) {
     for (const reason of parseGalleryConfig({ config: required.config }, { allowEmpty: true }).errors) errors.push({ field: "config", reason });
@@ -166,31 +161,27 @@ export function validateWidgetConfig(
 
 /** Pushes each declared free-text string under `schema` (recursion into declared `properties` and
  *  `items` only). @complexity O(n) over the config's declared nodes. */
-function collectStrings(value: unknown, schema: WidgetConfigJsonSchema, out: string[]): void {
-  if (schema.type === "string") collectString(value, schema, out);
-  else if (schema.type === "array") collectArrayStrings(value, schema, out);
+function collectStrings({ value, schema, out }: { value: unknown; schema: WidgetConfigJsonSchema; out: string[] }, _optional: Record<string, never> = {}): void {
+  if (schema.type === "string") {
+    if (typeof value === "string" && schema["x-ref-target"] === undefined) out.push(value);
+  } else if (schema.type === "array") collectArrayStrings(value, schema, out);
   else if (schema.type === "object") collectObjectStrings(value, schema, out);
   else {
     // Non-text schema types cannot contribute searchable strings.
   }
 }
 
-/** A declared string counts unless it is a ref field (`x-ref-target` names other content by id). */
-function collectString(value: unknown, schema: WidgetConfigJsonSchema, out: string[]): void {
-  if (typeof value === "string" && schema["x-ref-target"] === undefined) out.push(value);
-}
-
 /** Recurses into each item of an array value, only when the schema declares `items`. */
 function collectArrayStrings(value: unknown, schema: WidgetConfigJsonSchema, out: string[]): void {
   if (!Array.isArray(value) || !schema.items) return;
-  for (const item of value) collectStrings(item, schema.items, out);
+  for (const item of value) collectStrings({ value: item, schema: schema.items, out });
 }
 
 /** Recurses into each declared property of a (non-array) record value. */
 function collectObjectStrings(value: unknown, schema: WidgetConfigJsonSchema, out: string[]): void {
   const record = { value };
   if (!isNonArrayRecord(record)) return;
-  for (const [key, propSchema] of Object.entries(schema.properties ?? {})) collectStrings(record.value[key], propSchema, out);
+  for (const [key, propSchema] of Object.entries(schema.properties ?? {})) collectStrings({ value: record.value[key], schema: propSchema, out });
 }
 
 /**
@@ -203,6 +194,6 @@ function collectObjectStrings(value: unknown, schema: WidgetConfigJsonSchema, ou
  */
 export function collectWidgetConfigStrings(required: { schema: Record<string, unknown>; config: Record<string, unknown> }, _optional: Record<string, never> = {}): string[] {
   const out: string[] = [];
-  collectStrings(required.config, required.schema as WidgetConfigJsonSchema, out);
+  collectStrings({ value: required.config, schema: required.schema as WidgetConfigJsonSchema, out });
   return out;
 }

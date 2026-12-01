@@ -1,28 +1,11 @@
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject, UUID } from "@jini-ai/core/primitives";
+import { visitDocNodes } from "./document-walk.js";
 
 export interface InlineEmbedRef {
   placementId: UUID;
   widgetEntryId: UUID;
   content?: JsonObject;
-}
-
-/** Pre-order visit of every non-array record node in a TipTap-shaped tree, kept off the call stack. */
-function forEachDocNode(root: unknown, visit: (node: Record<string, unknown>) => void): void {
-  const stack: unknown[] = [root];
-  while (stack.length > 0) visitDocNode(stack, stack.pop(), visit);
-}
-
-/** One step of {@link forEachDocNode}: arrays push their items in reverse (pre-order), records are visited then their `content` pushed. */
-function visitDocNode(stack: unknown[], node: unknown, visit: (node: Record<string, unknown>) => void): void {
-  if (Array.isArray(node)) {
-    for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
-    return;
-  }
-  const candidate = { value: node };
-  if (!isNonArrayRecord(candidate)) return;
-  visit(candidate.value);
-  if (Array.isArray(candidate.value.content)) stack.push(candidate.value.content);
 }
 
 /** The inline ref a `widgetEmbed` node carries, or `undefined` for any other node or malformed attrs. */
@@ -38,10 +21,12 @@ export function collectWidgetEmbeds({ root, out }: { root: unknown; out: InlineE
   // and a 5000-deep list overflowed the call stack here (GET /:slug -> 500) before `render.ts`'s own
   // MAX_RENDER_DEPTH placeholder could ever apply. Children are pushed in reverse so the walk stays
   // pre-order, the same visit order the recursive version had.
-  forEachDocNode(root, (node) => {
-    const embed = inlineEmbedRef(node);
+  visitDocNodes({ root, visit: (node) => {
+    const candidate = { value: node };
+    if (!isNonArrayRecord(candidate)) return;
+    const embed = inlineEmbedRef(candidate.value);
     if (embed) out.push(embed);
-  });
+  } });
 }
 
 /** Scans a TipTap-shaped `bodyJson` tree for every ref-based `image`/`media` node's `assetId`
@@ -52,10 +37,9 @@ export function collectWidgetEmbeds({ root, out }: { root: unknown; out: InlineE
  *  `media` node embedded in a post's body rendered as a placeholder through this exact
  *  "post-content" IR path, even with the asset/transform fine, because this collector only ever
  *  recognized `"image"`) to match `routes/site/pages.ts`'s own `collectMediaRefAssetIds`, which was
- *  widened the same day — renamed from `isRefBasedImageNode`/`collectImageAssetIds` accordingly. Same
- *  walk shape as that module's copy, still duplicated rather than imported: that module sits above
- *  this one in the codebase's layering (this file's `resolveMediaTypeEmbeds`'s own doc discloses the
- *  same constraint for `render.ts`). A legacy `image` node (only `attrs.src`, no `assetId`) is never
+ *  widened the same day — renamed from `isRefBasedImageNode`/`collectImageAssetIds` accordingly.
+ *  Both collectors share the document walk; their attrs checks remain separate because this one
+ *  also accepts arrays carrying an assetId property. A legacy `image` node (only `attrs.src`, no `assetId`) is never
  *  added — nothing here needs a sizing/version override for that shape. */
 /** A TipTap `image` or `media` node carrying the `{assetId, transformName}` ref shape (vs. a legacy
  *  `image` node's `attrs.src`-only shape, which `media` has no equivalent of at all — see this file's
@@ -66,7 +50,8 @@ function isRefBasedMediaNode(obj: Record<string, unknown>): obj is Record<string
 
 export function collectMediaRefAssetIds({ root, out }: { root: unknown; out: Set<string> }, _optional: Record<string, never> = {}): void {
   // Iterative for the same reason as {@link collectWidgetEmbeds} (a 5000-deep post overflowed here).
-  forEachDocNode(root, (node) => {
-    if (isRefBasedMediaNode(node) && typeof node.attrs.assetId === "string") out.add(node.attrs.assetId);
-  });
+  visitDocNodes({ root, visit: (node) => {
+    const candidate = { value: node };
+    if (isNonArrayRecord(candidate) && isRefBasedMediaNode(candidate.value) && typeof candidate.value.attrs.assetId === "string") out.add(candidate.value.attrs.assetId);
+  } });
 }

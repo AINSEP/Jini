@@ -1,4 +1,6 @@
 import type { PublicPostRecord as PostRecord } from "../../../../../posts/post.js";
+import { isNonArrayRecord } from "@jini-ai/core/records";
+import { visitDocNodes } from "../../../../../widgets/document-walk.js";
 import type { collectCoverMediaRefs } from "../../../../../media/cover-image.js";
 import type { findMediaByIdOrSlug } from "../../../../../media/media-service.js";
 import type { getLatestTransformDefinition } from "../../../../../media/transform-registry.js";
@@ -42,34 +44,25 @@ export async function resolveMediaTransformVersionsForRender(
   return definition ? new Map([[deps.CORE_PUBLIC_TRANSFORM_NAME, definition.version]]) : new Map();
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Walks a TipTap-shaped `bodyJson` tree collecting every ref-based media node's `assetId` — both
  * the legacy image-only ref shape (ADR-027 §4's `{assetId, transformName}`) and the generic `media`
  * node (2026-09-11, `render.ts`'s `renderDocMedia`'s own doc) share this collection, since both key
  * their sizing/content-type override off the SAME `mediaAssetMetadata` map by `assetId` alone —
- * renamed from `collectImageAssetIds` accordingly. Same walk shape as `resolver-service.ts`'s
- * `collectWidgetEmbeds`, kept as a separate local copy since this module has no dependency on
- * that one. A legacy `image` node (only `attrs.src`/`attrs.title`, no `assetId`) is simply never
+ * renamed from `collectImageAssetIds` accordingly. Uses the widgets' document walk while keeping
+ * this route's stricter non-array attrs check. A legacy `image` node (only `attrs.src`/`attrs.title`, no `assetId`) is simply never
  * added — `render.ts`'s `image` case never reads `src`/`title` at all (see that case's own
  * comment), so there is nothing for a sizing override to key off for that shape anyway. */
 function collectMediaRefAssetIds({ root, out }: { root: unknown; out: Set<string> }, _optional = {}): void {
-  // An explicit stack, not recursion: a stored document's nesting depth is attacker/import-controlled
-  // and a 5000-deep list overflowed the call stack here (GET /:slug -> 500) before `render.ts`'s own
-  // MAX_RENDER_DEPTH placeholder could ever apply. Children are pushed in reverse so the walk stays
-  // pre-order, the same visit order the recursive version had.
-  const stack: unknown[] = [root];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (Array.isArray(node)) {
-      for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
-    }
-    if (!isPlainObject(node)) continue;
-    if ((node.type === "image" || node.type === "media") && isPlainObject(node.attrs) && typeof node.attrs.assetId === "string") out.add(node.attrs.assetId);
-    if (Array.isArray(node.content)) stack.push(node.content);
-  }
+  // The shared walk uses an explicit stack in pre-order: a stored document's nesting depth is
+  // attacker/import-controlled, and a 5000-deep list overflowed the recursive collector before
+  // `render.ts`'s MAX_RENDER_DEPTH placeholder could apply.
+  visitDocNodes({ root, visit: (node) => {
+    const candidate = { value: node };
+    if (!isNonArrayRecord(candidate)) return;
+    if (candidate.value.type !== "image" && candidate.value.type !== "media") return;
+    const attrs = { value: candidate.value.attrs };
+    if (isNonArrayRecord(attrs) && typeof attrs.value.assetId === "string") out.add(attrs.value.assetId);
+  } });
 }
 
 /** One resolved media ref's fetched row, ahead of the batched content-type lookup below — carries

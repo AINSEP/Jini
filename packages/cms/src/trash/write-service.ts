@@ -156,17 +156,13 @@ function buildTrashRow(
  * @complexity O(1) — one marker UPDATE plus one index INSERT, both inside one transaction.
  */
 function createTrashHandlers({ deps, optional, retentionDays }: { deps: TrashServiceDeps; optional: TrashServiceOptional; retentionDays: number }, _options: Record<string, never> = {}): TrashPort["trash"] {
-  /** Resolved on every call — see {@link TrashServiceDeps.adapters}. @complexity O(1). */
-  function requireAdapter(entityType: TrashEntityType): TrashAdapter {
+  return async function trash(required, trashOptional = {}): Promise<TrashMarkerResult> {
+    const entityType = required.entityType;
+    // Resolve on every call so newly registered adapters remain available.
     const adapter = deps.adapters.get(entityType);
     if (!adapter || !deps.entityPolicy({ entityType })) {
       throw new TrashAdapterMissingError({ message: `trash: no adapter is registered for entity type '${entityType}'` });
     }
-    return adapter;
-  }
-
-  return async function trash(required, trashOptional = {}): Promise<TrashMarkerResult> {
-    const adapter = requireAdapter(required.entityType);
     return deps.transaction({
       work: async () => {
         const marker = await adapter.hide({
@@ -239,36 +235,37 @@ function createRestoreHandlers({ deps, optional }: { deps: TrashServiceDeps; opt
   };
 }
 
-function createPurgeItem(deps: TrashServiceDeps, optional: TrashServiceOptional, required: Parameters<TrashPort["purgeSelected"]>[0]) {
-  return function purgeItem(row: TrashItem, adapter: TrashAdapter): Promise<PurgeItemOutcome> {
-        return deps.transaction({
-          work: async (): Promise<PurgeItemOutcome> => {
-            const result = await adapter.purge({
-              workspaceId: row.workspaceId,
-              entityId: row.entityId,
-              expectedVersion: row.entityVersion,
-            }, { actor: required.actor });
+function purgeItem(
+  { deps, hooks, row, adapter, input }: { deps: TrashServiceDeps; hooks: TrashServiceOptional; row: TrashItem; adapter: TrashAdapter; input: Parameters<TrashPort["purgeSelected"]>[0] },
+  _optional: Record<string, never> = {},
+): Promise<PurgeItemOutcome> {
+  return deps.transaction({
+    work: async (): Promise<PurgeItemOutcome> => {
+      const result = await adapter.purge({
+        workspaceId: row.workspaceId,
+        entityId: row.entityId,
+        expectedVersion: row.entityVersion,
+      }, { actor: input.actor });
 
-            // A changed version leaves the index in place: the safe outcome of a restore/edit race
-            // is that the item survives. Live references likewise retain the entity and its index.
-            // Only completed or already-completed removals drop the index.
-            if (result === "purged" || result === "already-gone") {
-              await deps.repo.deleteById({ workspaceId: row.workspaceId, id: row.id });
-            }
+      // A changed version leaves the index in place: the safe outcome of a restore/edit race
+      // is that the item survives. Live references likewise retain the entity and its index.
+      // Only completed or already-completed removals drop the index.
+      if (result === "purged" || result === "already-gone") {
+        await deps.repo.deleteById({ workspaceId: row.workspaceId, id: row.id });
+      }
 
-            // Already-gone is a no-op: nothing changed here, so no notification fires.
-            if (result === "purged") {
-              await notifyChanged(optional, {
-                workspaceId: row.workspaceId,
-                entityType: row.entityType,
-                entityId: row.entityId,
-                change: "purge",
-              });
-            }
-            return result;
-          }
+      // Already-gone is a no-op: nothing changed here, so no notification fires.
+      if (result === "purged") {
+        await notifyChanged(hooks, {
+          workspaceId: row.workspaceId,
+          entityType: row.entityType,
+          entityId: row.entityId,
+          change: "purge",
         });
-      };
+      }
+      return result;
+    }
+  });
 }
 
 /**
@@ -290,8 +287,6 @@ function createPurgeHandlers({ deps, optional }: { deps: TrashServiceDeps; optio
     const byId = new Map(rows.map((row) => [row.id, row]));
     const results: { id: string; outcome: PurgeItemOutcome; }[] = [];
 
-    const purgeItem = createPurgeItem(deps, optional, required);
-
     for (const id of required.ids) {
       const row = byId.get(id);
       if (!row) {
@@ -305,7 +300,7 @@ function createPurgeHandlers({ deps, optional }: { deps: TrashServiceDeps; optio
         } else if (!deps.entityPolicy({ entityType: row.entityType })) {
           results.push({ id, outcome: "forbidden" });
         } else {
-          const outcome = await purgeItem(row, adapter);
+          const outcome = await purgeItem({ deps, hooks: optional, row, adapter, input: required });
           results.push({ id, outcome });
         }
       }

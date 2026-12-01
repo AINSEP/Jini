@@ -8,7 +8,7 @@ import { entryWhere, loose, qualified } from "./entry-sql.js";
 import type { LooseExpressionBuilder } from "./entry-sql.js";
 import { runCascade } from "./table-adapter.cascade.js";
 import { lockRow, type MarkerRow, type TableTrashContext, VERSION_CHANGED } from "./table-adapter.context.js";
-import { affected, hasVersionChanged, isMarkerValueLive, readMarkerRow } from "./table-adapter.rows.js";
+import { hasVersionChanged, isMarkerValueLive, readMarkerRow } from "./table-adapter.rows.js";
 
 /**
  * A domain writer does not take Trash's advisory lock. Claim the exact pre-image with a
@@ -33,7 +33,7 @@ async function claimPreImage({ ctx, workspaceId, entityId, row }: { ctx: TableTr
   const claimed = await ctx.kernel().run((db) =>
     loose(db).updateTable(entry.table).set({ [entry.marker.column]: row.marker }).where(claimWhere).executeTakeFirst()
   );
-  return affected({ value: claimed.numUpdatedRows }) > 0;
+  return Number(claimed.numUpdatedRows) > 0;
 }
 
 /**
@@ -58,7 +58,7 @@ async function deleteClaimed({ ctx, workspaceId, entityId, expectedVersion }: { 
       .where(deleteWhere)
       .executeTakeFirst()
   );
-  if (affected({ value: result.numDeletedRows }) > 0) return "purged";
+  if (Number(result.numDeletedRows) > 0) return "purged";
   return (await readMarkerRow({ ctx, workspaceId, entityId })) ? VERSION_CHANGED : "already-gone";
 }
 
