@@ -16,7 +16,7 @@ import type { ContentTypeRecord } from "./types.js";
  * table lookup — never a raw `Record<string, Handler>` keyed by the unparsed value.
  */
 
-export const CONTENT_TYPE_LIFECYCLE_OP_NAMES = ["deprecate", "reactivate", "tombstone"] as const;
+const CONTENT_TYPE_LIFECYCLE_OP_NAMES = ["deprecate", "reactivate", "tombstone"] as const;
 export type ContentTypeLifecycleOp = (typeof CONTENT_TYPE_LIFECYCLE_OP_NAMES)[number];
 
 /** Narrows an untrusted `op` string to {@link ContentTypeLifecycleOp}, or `null` if it isn't one. */
@@ -35,7 +35,7 @@ export interface LifecycleDispatchDeps {
   indexProvisioner: TeardownIndexProvisionerPort;
 }
 
-export type ContentTypeLifecycleHandler = (
+type ContentTypeLifecycleHandler = (
   required: { deps: LifecycleDispatchDeps; input: LifecycleTransitionInput },
   optional?: Record<string, never>
 ) => Promise<Result<{ contentType: ContentTypeRecord }, Error>>;

@@ -166,7 +166,7 @@ export function buildContentDuplicationRegistrations<TDeps extends ContentDuplic
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "content-duplication",
     catalogModule: "@jini-ai/cms/content-duplication/agent-tools",
-    catalog: CATALOG_BY_ID as ReadonlyMap<string, ContentDuplicationAgentToolDefinition>,
+    catalog: CATALOG_BY_ID,
     // A resource's own copy can run a plugin save hook (post/page -> `createPost`), so a plugin
     // refusal becomes the same fixed `PLUGIN_HOOK_FAILED` message `content_post_create` gives
     // instead of a redacted 500 — see `withPluginHookRefusals`.

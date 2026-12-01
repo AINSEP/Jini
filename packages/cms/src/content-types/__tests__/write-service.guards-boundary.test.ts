@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 import { test } from "vitest";
 
 import { EntityNotLiveError } from "../../core/entity-liveness.js";
@@ -12,10 +13,12 @@ import {
   QueryableFieldCapExceededError,
   ReservedContentTypeKeyError,
   StorageOnlyFieldNotQueryableError,
+  ContentTypeLifecycleError,
   ValidationError,
   VersionConflictError,
 } from "../errors.js";
 import type { ContentTypeFieldDef, ContentTypeFieldKind, ContentTypeRecord } from "../types.js";
+import { contentTypeWriteErrorStatus } from "../write-error-status.js";
 import {
   registerContentType,
   updateContentTypeFields,
@@ -145,6 +148,26 @@ function untypedBlobField(): ContentTypeFieldDef {
 }
 
 const tooManyQueryable = Array.from({ length: 21 }, (_, i) => field(`f${i}`, "text", true));
+
+test.each([
+  [ForbiddenError, "ForbiddenError", 403],
+  [InvalidKeyGrammarError, "InvalidKeyGrammarError", 400],
+  [ReservedContentTypeKeyError, "ReservedContentTypeKeyError", 400],
+  [InvalidFieldNameGrammarError, "InvalidFieldNameGrammarError", 400],
+  [InvalidFieldKindError, "InvalidFieldKindError", 400],
+  [StorageOnlyFieldNotQueryableError, "StorageOnlyFieldNotQueryableError", 400],
+  [QueryableFieldCapExceededError, "QueryableFieldCapExceededError", 400],
+  [VersionConflictError, "VersionConflictError", 409],
+  [ContentTypeNotFoundError, "CONTENT_TYPE_NOT_FOUND", 404],
+  [ContentTypeLifecycleError, "ContentTypeLifecycleError", 409],
+] as const)("keeps the public identity and HTTP status of %s", (ErrorType, name, status) => {
+  const error = new ErrorType({ message: "refused" }, {});
+  assert.equal(error.constructor, ErrorType);
+  assert.equal(error.name, name);
+  assert.equal(error.message, "refused");
+  assert.ok(error instanceof ToolInputError);
+  assert.equal(contentTypeWriteErrorStatus({ error }).status, status);
+});
 
 // --- registerContentType ---
 

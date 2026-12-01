@@ -82,9 +82,9 @@ export function buildQueryableFieldIndexName(params: {
 }
 
 /** A field's `(kind, queryable)` pair at one side of an update call, or `undefined` if absent (new/removed). */
-export type FieldIndexState = { kind: ContentTypeFieldKind; queryable: boolean } | undefined;
+type FieldIndexState = { kind: ContentTypeFieldKind; queryable: boolean } | undefined;
 
-export interface FieldIndexTransition {
+interface FieldIndexTransition {
   action: "none" | "provision" | "teardown" | "reprovision";
   /**
    * Present only for `provision`/`reprovision` — always the field's POST-call kind, and always
@@ -116,17 +116,6 @@ function assertIndexableForProvisioning(kind: ContentTypeFieldKind): IndexableFi
 }
 
 /**
- * Whether one side of a field's transition carries a queryable index; an absent field
- * (newly added on the before side, removed on the after side) never does.
- *
- * @complexity O(1).
- * @overallScore 100
- */
-function isQueryable(state: FieldIndexState): boolean {
-  return state?.queryable ?? false;
-}
-
-/**
  * — resolves a single field's index transition from ONE before/after comparison of
  * its `(kind, queryable)` pair, never from two independent branches that each assume the other
  * property is unchanged (the bug class this closes: a field whose `kind` AND `queryable` both
@@ -140,14 +129,11 @@ export function resolveFieldIndexTransition(params: {
   before: FieldIndexState;
   after: FieldIndexState;
 }): FieldIndexTransition {
-  const beforeQueryable = isQueryable(params.before);
-  if (!isQueryable(params.after)) return { action: beforeQueryable ? "teardown" : "none" };
-  // `after` is queryable, so it is present.
-  const after = params.after!;
-  if (!beforeQueryable) {
+  const { before, after } = params;
+  if (!after?.queryable) return { action: before?.queryable ? "teardown" : "none" };
+  if (!before?.queryable) {
     return { action: "provision", newKind: assertIndexableForProvisioning(after.kind) };
   }
-  // `before` is queryable, so it is present.
-  if (params.before!.kind === after.kind) return { action: "none" };
+  if (before.kind === after.kind) return { action: "none" };
   return { action: "reprovision", newKind: assertIndexableForProvisioning(after.kind) };
 }

@@ -43,6 +43,12 @@ export class SqlCommentRepo implements CommentRepoPort {
     return row ? toRecord(row) : null;
   }
 
+  private selectByStatus({ db, scope }: { db: Kysely<unknown>; scope: { workspaceId: string; status: CommentStatus } }) {
+    return db.withTables<CommentTables>().selectFrom(this.tables.comments)
+      .where("workspace_id", "=", scope.workspaceId)
+      .where("status", "=", scope.status);
+  }
+
   /** Keyset page over `(created_at, id)`, fetching `limit + 1` rows to learn whether more follow.
    *  The cursor carries the last row's `(createdAt, id)` itself (`@jini-ai/core/keyset-cursor`), so
    *  a page resumes after that row even when it has since been moderated out of the queue or purged.
@@ -57,12 +63,7 @@ export class SqlCommentRepo implements CommentRepoPort {
   }, _optional: Record<string, never> = {}): Promise<ModerationQueuePage> {
     const marker = required.cursor ? decodeKeysetCursor({ cursor: required.cursor }) : undefined;
     const rows = await this.kernel.run(async (db) => {
-      let query = db
-        .withTables<CommentTables>()
-        .selectFrom(this.tables.comments)
-        .selectAll()
-        .where("workspace_id", "=", required.workspaceId)
-        .where("status", "=", required.status);
+      let query = this.selectByStatus({ db, scope: required }).selectAll();
       if (required.entryId !== undefined) query = query.where("entry_id", "=", required.entryId);
       if (marker) {
         // `(created_at, id) > (?, ?)` spelled out, so no dialect's row-value support is assumed.
@@ -83,15 +84,11 @@ export class SqlCommentRepo implements CommentRepoPort {
   }
 
   async countByStatus(required: { workspaceId: string; status: CommentStatus }, _optional: Record<string, never> = {}): Promise<number> {
-    const row = await this.kernel.run((db) => {
-      const query = db
-        .withTables<CommentTables>()
-        .selectFrom(this.tables.comments)
+    const row = await this.kernel.run((db) =>
+      this.selectByStatus({ db, scope: required })
         .select((eb) => eb.fn.countAll().as("n"))
-        .where("workspace_id", "=", required.workspaceId)
-        .where("status", "=", required.status);
-      return query.executeTakeFirst();
-    });
+        .executeTakeFirst()
+    );
     // Postgres returns a COUNT as a bigint string. An aggregate with no GROUP BY yields exactly
     // one row even over zero matches, so the row is always present.
     return Number(row!.n);
