@@ -18,7 +18,8 @@ import {
   type ReactNode,
 } from 'react';
 import type { Locale, TranslationDict, TranslationVars } from './types.js';
-import { interpolate, useI18nProvider } from './context.hooks.js';
+import { useI18nProvider } from './context.hooks.js';
+import { translateKey } from './interpolate.js';
 
 /** Locale codes rendered right-to-left when no `rtlLocales` override is given. */
 const DEFAULT_RTL_LOCALES: readonly Locale[] = ['ar', 'fa', 'he', 'ur'];
@@ -104,7 +105,7 @@ const PASSTHROUGH_CONTEXT: I18nContextValue = {
   setLocale: () => {
     /* no-op: no provider to hold state */
   },
-  t: (key, vars) => interpolate({ template: key, vars }),
+  t: translateKey,
 };
 
 /**
