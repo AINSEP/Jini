@@ -1,6 +1,5 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import {
-  getPresentationSettings,
   PresentationSettingsNotFoundError,
   type PresentationSettingsRepoPort,
 } from "../index.js";
@@ -46,11 +45,8 @@ export interface ActiveThemeIdResolutionDeps {
  */
 export async function resolveActiveThemeId(deps: ActiveThemeIdResolutionDeps): Promise<string> {
   try {
-    const { settings } = await getPresentationSettings({
-      deps: { repo: deps.presentationRepo },
-      input: { workspaceId: deps.workspaceId },
-    });
-    return settings.activeThemeId;
+    const settings = await deps.presentationRepo.findByWorkspaceId({ workspaceId: deps.workspaceId });
+    return settings ? settings.activeThemeId : "";
   } catch (err) {
     if (err instanceof PresentationSettingsNotFoundError) return "";
     throw err;

@@ -22,9 +22,8 @@ import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode
  * imported. Importing the real type would add a `features/post -> features/pages` value-import
  * edge on top of the existing `features/pages -> features/post` one (`pages/tool-registrations.ts`
  * already imports `PostRepoPort` as `import type` from this domain), closing a module cycle
- * `check:architecture` would flag. Same Option-B-style injection this file's own `contributePostTools`
- * history already documents for `listPublishedPosts`/`extractGitHubLogin` (see that function's
- * trailing comment): depend on the shape, wire the real implementation only at the composition root.
+ * `check:architecture` would flag. Depend on the shape and wire the real implementation only at
+ * the composition root, keeping the post reader independent of assistant registration values.
  *
  * `server/routes/types.ts`'s `RouteDeps.pagesHtmlStore` already carries a real
  * `PagesHtmlDocumentStoreFactory`, and every `PostToolDeps` this repo actually constructs in

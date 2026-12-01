@@ -1,6 +1,7 @@
 import { escapeHtml } from "@jini-ai/core/text";
 import { isFullHtmlDocument } from "./html.js";
-import type { DocumentAssets } from "./document-assets.js";
+/** Assets contributed while constructing a document, never by rewriting a completed page. */
+export interface DocumentAssets { head: string; body: string }
 
 const BASE_STYLE = `
   *,*::before,*::after { box-sizing: border-box; }

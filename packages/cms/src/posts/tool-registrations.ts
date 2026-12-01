@@ -1,19 +1,19 @@
 import { withoutUndefined } from "@jini-ai/core/records";
 
-import { restorePostForward, deletePost } from "./post-trash.js";
+import { deletePost } from "./post-trash.js";
 import { listAdminPosts } from "@jini-ai/cms/posts/post-read";
 import { normalizeShowPostAuthor, normalizePostAuthor } from "@jini-ai/cms/posts/post-write-fields";
 import { createPost } from "./post-create.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/post';
 import { AGENT_TOOL_PRINCIPAL_KIND, buildDomainRegistrations, optionalBoolean, optionalNumber, optionalString, requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { type JsonObject } from "@jini-ai/core/primitives";
-import { type AgentToolDefinition as PostAgentToolDefinition, type ToolContributor } from "@jini-ai/core";
+import { type AgentToolDefinition as PostAgentToolDefinition } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 
-import { assistantPostAttribution, postCommandDeps, postDerivedRisk } from "./post-tool-policy.js";
+import { assistantPostAttribution, postCommandDeps, postDerivedRisk, restorePostToolWrite } from "./post-tool-policy.js";
 import { isPostShapeRejection, POST_MODEL_FACING_ERRORS } from "@jini-ai/cms/posts/post-tool-errors";
 import { requirePostKind, optionalPostStatus, requireBodyJson, optionalPublishAt, resolveFeaturedImageInput } from "./post-tool-input.js";
 import { toPostToolView, toPostToolViewWithPublicUrl, toPostWriteResultView } from "@jini-ai/cms/posts/post-tool-views";
@@ -138,24 +138,6 @@ export async function createPostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
   } });
 }
 
-async function restorePostToolDelete({ routeDeps, ctx, existing }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0]; existing: PostRecord }) {
-  await restorePostForward({
-    deps: {
-      repo: routeDeps.postRepo,
-      clock: routeDeps.clock,
-      outbox: routeDeps.outbox,
-      forgetRemoved: routeDeps.forgetRemovedPost,
-    },
-    input: {
-      prior: existing,
-      ...assistantPostAttribution({ principalId: ctx.principal.id }),
-      // Same delegatedBy* attribution the forward write above records.
-      delegatedByWorkspaceId: routeDeps.workspaceId,
-      delegatedById: ctx.principal.id,
-    },
-  });
-}
-
 export async function deletePostToolPost({ routeDeps, ctx }: { routeDeps: PostToolDeps; ctx: Parameters<ToolHandler>[0] }) {
   const input = requireInputRecord({ input: ctx.input });
   const id = requireString({ input: input, key: "id" });
@@ -211,7 +193,7 @@ export async function deletePostToolPost({ routeDeps, ctx }: { routeDeps: PostTo
       captureEntityVersion: ({ result }) => result.post.version,
       // Restores the row read above: `existing` is the pre-image, and `rollback` only runs after
       // `execute` trashed it.
-      rollback: async () => restorePostToolDelete({ routeDeps, ctx, existing }),
+      rollback: async () => restorePostToolWrite({ routeDeps, ctx, priorPost: existing }),
     },
   });
 
@@ -256,12 +238,4 @@ export function buildPostRegistrations(routeDeps: PostToolDeps, surfaces: Assist
     handlers: withModelFacingErrors({ handlers: routeDeps.withPluginHookRefusals({ handlers }), rules: POST_MODEL_FACING_ERRORS }),
     derivedRisk: postDerivedRisk,
   });
-}
-
-// The composition root installs this contributor. Assistant site tools receive listPublishedPosts
-// through structural, type-only ports: a feature-to-assistant registration value import would close
-// a cycle against the site's post reader. Keep the published-post predicate with its domain owner;
-// moving it into PostRepoPort would trade a correctness boundary for a dependency-graph shortcut.
-export function contributePostTools(): ToolContributor<PostToolDeps, AssistantSurfaceDeps> {
-  return { domain: "post", build: buildPostRegistrations, risk: postDerivedRisk };
 }

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, expect, it } from "vitest";
-import type { OutboxPort } from "@jini-ai/core/contracts/events";
+import type { MutationActor, OutboxPort } from "@jini-ai/core/contracts/events";
 
 import { ConflictingMutationActorError } from "../../core/mutation-actor.js";
 import { appendPostRevision, assertExpectedVersion, emitPublicTransitionEvent, enqueueContentWrite, postEventActor, persistUpdatedPost } from "../post-write-effects.js";
-import { PostNotFoundError, PostVersionConflictError, SYSTEM_MUTATION_ACTOR, type PostRecord } from "../post.js";
+import { PostNotFoundError, PostVersionConflictError, type PostRecord } from "../post.js";
 
 import { NOW, WORKSPACE, postRepo, postRow, recordingPostOutbox } from "./post-coverage.fixture.js";
 
@@ -36,8 +36,8 @@ describe("post write events and the trusted actor", () => {
   });
 
   it("stamps the named system actor when an autonomous write vouches it", () => {
-    expect(SYSTEM_MUTATION_ACTOR).toEqual({ id: "system", kind: "system" });
-    expect(postEventActor({ actorId: undefined, actor: SYSTEM_MUTATION_ACTOR })).toEqual(SYSTEM_MUTATION_ACTOR);
+    const systemActor: MutationActor = { id: "system", kind: "system" };
+    expect(postEventActor({ actorId: undefined, actor: systemActor })).toEqual({ id: "system", kind: "system" });
   });
 });
 

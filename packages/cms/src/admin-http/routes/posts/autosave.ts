@@ -1,6 +1,7 @@
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
-import type { JsonObject, UUID } from "@jini-ai/core/primitives";
+import type { JsonObject } from "@jini-ai/core/primitives";
+import type { PostAutosaveSnapshot as DomainPostAutosaveSnapshot } from "../../../posts/post.js";
 
 /**
  * @file Standing-draft autosave for Posts AND Pages (2026-09-06 dispatch): the park (PUT), read
@@ -36,26 +37,14 @@ export interface PostAutosaveReadAndClearRouteDeps {
   clearAutosave: (required: { workspaceId: string; id: string }) => Promise<void>;
 }
 
-/** The two body formats a parked snapshot may carry (the host's `posts_body_format_shape` CHECK). */
-export type PostAutosaveBodyFormat = "doc" | "html";
+/** The two body formats accepted by both the domain snapshot and route validation. */
+export type PostAutosaveBodyFormat = DomainPostAutosaveSnapshot["bodyFormat"];
 
-/** A validated autosave body: what the editor sent, before the route stamps who saved it and when. */
-export interface PostAutosaveBody {
-  readonly bodyFormat: PostAutosaveBodyFormat;
-  readonly bodyJson?: JsonObject;
-  readonly bodyHtml?: string;
-  readonly title: string;
-  readonly slug: string;
-  readonly baseVersion: number;
-  readonly author?: string | null;
-  readonly showAuthor?: boolean;
-}
+/** The editor payload before the server adds its two stamps; runtime validation stays here. */
+export type PostAutosaveBody = Omit<DomainPostAutosaveSnapshot, "savedAt" | "savedByPrincipalId">;
 
-/** The snapshot handed to the host's store: the body plus the stamp. */
-export interface PostAutosaveSnapshot extends PostAutosaveBody {
-  readonly savedAt: string;
-  readonly savedByPrincipalId: UUID;
-}
+/** The snapshot handed to the host's store. */
+export type PostAutosaveSnapshot = DomainPostAutosaveSnapshot;
 
 /** The deps the park route reads: the shared lookup, the host's byline normalizer, the clock and the store write. */
 export interface PostAutosavePutRouteDeps extends Pick<PostAutosaveReadAndClearRouteDeps, "workspaceId" | "findPostId" | "isPostNotFound"> {

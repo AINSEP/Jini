@@ -194,13 +194,14 @@ function executePostRetire({ holder, deps, postRepo, outbox, removePost, target,
   target: RetireTarget; input: { principalId: string };
 }) {
           if (!holder) throw new Error("Publish overwrite has no captured post");
+          const today = clockNowIso({ clock: deps.clock }).slice(0, 10).replace(/-/g, "");
           return retirePostForReplacement({
             deps: { repo: postRepo, clock: deps.clock, outbox, remove: removePost },
             input: {
               workspaceId: deps.workspaceId,
               id: target.entityId,
               expectedVersion: holder.version,
-              today: todayStamp({ nowIso: clockNowIso({ clock: deps.clock }) }),
+              today,
               actorId: input.principalId,
             },
           });
@@ -216,13 +217,4 @@ export function postRetireMethods({ deps, kind, packedStateOf, policy }: { deps:
     planRetire: ({ entity }: { entity: PackedEntity }, _optional = {}) => planRetire({ deps, postRepo, stateOf, entity, contentHash: policy.contentHash }),
     retire: (input: Parameters<typeof retire>[0]["input"]) => retire({ deps, entityType, postRepo, stateOf, input, policy }),
   };
-}
-
-/**
- * `yyyymmdd` from an ISO clock reading — {@link retirePostForReplacement}'s own `today` input shape
- * (`post.ts`'s own doc: "supplied by the caller rather than derived from `clockNowIso({ clock: deps.clock })`'s ISO
- * format"). The one place that derivation happens, so `retire()` above stays a pure caller of it.
- */
-function todayStamp({ nowIso }: { nowIso: string }, _optional: Record<string, never> = {}): string {
-  return nowIso.slice(0, 10).replace(/-/g, "");
 }
