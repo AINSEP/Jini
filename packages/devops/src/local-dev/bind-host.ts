@@ -68,10 +68,8 @@ export function resolveBindHost(
   },
   _optional = {},
 ): string | undefined {
-  if (raw === undefined) return fallback;
-
-  const trimmed = raw.trim();
-  if (trimmed === '') return fallback;
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
 
   // Node's own `.listen()` default for "no host restriction" — see this file's header for why this
   // collapses onto the same path as an absent raw value rather than being passed through as a string.

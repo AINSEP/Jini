@@ -1,7 +1,7 @@
 import { createServer, type Server } from "node:net";
 import { afterEach, expect, it as test } from "vitest";
 
-import { AUTO_START_PORT_ATTEMPTS, reserveBootListener } from "../index.js";
+import { reserveBootListener } from "../index.js";
 
 /**
  * @file `reserveBootListener` against REAL loopback sockets: the bound address is what the host's bind-host
@@ -27,7 +27,7 @@ async function heldPort(): Promise<number> {
     const holder = freshServer();
     await new Promise<void>((resolve) => holder.listen({ port: 0, host: "127.0.0.1" }, resolve));
     const { port } = holder.address() as { port: number };
-    if (port + AUTO_START_PORT_ATTEMPTS <= 65535) return port;
+    if (port + 20 <= 65535) return port;
   }
 }
 
@@ -57,6 +57,6 @@ test("autoStartPort moves past a held port to the next free one in its range", a
 
   const bound = await reserveBootListener({ server, port, bindHost: "127.0.0.1" }, { autoStartPort: true });
 
-  expect(bound > port && bound < port + AUTO_START_PORT_ATTEMPTS, `bound ${bound}, held ${port}`).toBe(true);
+  expect(bound > port && bound < port + 20, `bound ${bound}, held ${port}`).toBe(true);
   expect((server.address() as { address: string }).address).toBe("127.0.0.1");
 });

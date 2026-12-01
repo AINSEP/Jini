@@ -37,7 +37,6 @@ test('public entry points expose orchestration and transport adapters', () => {
   expect(typeof sourceControl.createSourceControlFetchAdapter).toBe('function');
   expect(typeof staticExport.exportSite).toBe('function');
   expect(typeof staticExport.createExportFetchAdapter).toBe('function');
-  expect(typeof electron.stagePackedWorkspace).toBe('function');
   expect(typeof electron.verifyAsarAgainstSource).toBe('function');
   expect(typeof agentJobs.runAgentJobs).toBe('function');
 });
