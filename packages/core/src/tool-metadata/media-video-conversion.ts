@@ -1,9 +1,7 @@
 import type { ToolMetadataById } from '@jini-ai/core';
 import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metadata-approval-policy';
 
-/** `media_convert_video`'s declaration; Jini owns the tool, this host owns its search words. Title,
- * button verb, summary and approval repeat what Jini's tool definition declares, so the card the owner
- * sees is unchanged; shared placement rationale is in ./index.ts. */
+/** Shared conversion card text and approval; hosts attach the search vocabulary to registrations. */
 export const toolMetadata = {
   "media_convert_video": {
     title: 'Convert video for web',

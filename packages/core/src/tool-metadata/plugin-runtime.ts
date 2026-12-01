@@ -1,22 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** Plugin source (draft working copy) tools: static declarations, independent of host vocabulary. */
-const PLUGIN_SOURCE_METADATA = {
-  plugin_source_create: { search: { keywords: 'plugin source code create scaffold site local server content filter fields types' }, approval: { class: 'edit', confirmation: 'direct' } },
-  plugin_source_open: { search: { keywords: 'plugin source open draft edit installed working copy' }, approval: { class: 'edit', confirmation: 'direct' } },
-  plugin_source_list: { search: { keywords: 'plugin source draft list files code' }, approval: { class: 'read', confirmation: 'direct' } },
-  plugin_source_read: { search: { keywords: 'plugin source draft read file code' }, approval: { class: 'read', confirmation: 'direct' } },
-  plugin_source_write: { search: { keywords: 'plugin source draft write file code create overwrite' }, approval: { class: 'edit', confirmation: 'direct' } },
-  plugin_source_edit: { search: { keywords: 'plugin source draft edit file code exact replace string' }, approval: { class: 'edit', confirmation: 'direct' } },
-  plugin_source_delete: {
-    title: 'Permanently delete this plugin file',
-    summary: 'This permanently removes the selected file from the plugin source.',
-    search: { keywords: 'plugin source draft delete file permanently remove' }, approval: { class: 'delete', confirmation: 'plan' } },
-  plugin_source_seal: { search: { keywords: 'plugin source seal validate integrity install version patch reload code' }, approval: { class: 'edit', confirmation: 'direct' } },
-  plugin_source_rollback: { search: { keywords: 'plugin source rollback previous version restore code' }, approval: { class: 'edit', confirmation: 'direct' } },
-} as const satisfies ToolMetadataById<ToolApprovalPolicy>;
-
 /** Install/list/enable/uninstall tools after the host-worded install entry; static declarations. */
 const PLUGIN_LIFECYCLE_METADATA = {
   "plugins_list": {
@@ -79,7 +63,19 @@ const PLUGIN_LIFECYCLE_METADATA = {
  * (`pluginKeyword`) and the package never names one. */
 export function createPluginRuntimeToolMetadata({ pluginKeyword }: { pluginKeyword: string }, _optional: Record<string, never> = {}) {
   return {
-    ...PLUGIN_SOURCE_METADATA,
+    // Draft source tools precede install and lifecycle tools in the shared catalog.
+    plugin_source_create: { search: { keywords: 'plugin source code create scaffold site local server content filter fields types' }, approval: { class: 'edit', confirmation: 'direct' } },
+    plugin_source_open: { search: { keywords: 'plugin source open draft edit installed working copy' }, approval: { class: 'edit', confirmation: 'direct' } },
+    plugin_source_list: { search: { keywords: 'plugin source draft list files code' }, approval: { class: 'read', confirmation: 'direct' } },
+    plugin_source_read: { search: { keywords: 'plugin source draft read file code' }, approval: { class: 'read', confirmation: 'direct' } },
+    plugin_source_write: { search: { keywords: 'plugin source draft write file code create overwrite' }, approval: { class: 'edit', confirmation: 'direct' } },
+    plugin_source_edit: { search: { keywords: 'plugin source draft edit file code exact replace string' }, approval: { class: 'edit', confirmation: 'direct' } },
+    plugin_source_delete: {
+      title: 'Permanently delete this plugin file',
+      summary: 'This permanently removes the selected file from the plugin source.',
+      search: { keywords: 'plugin source draft delete file permanently remove' }, approval: { class: 'delete', confirmation: 'plan' } },
+    plugin_source_seal: { search: { keywords: 'plugin source seal validate integrity install version patch reload code' }, approval: { class: 'edit', confirmation: 'direct' } },
+    plugin_source_rollback: { search: { keywords: 'plugin source rollback previous version restore code' }, approval: { class: 'edit', confirmation: 'direct' } },
     "plugins_install": {
       search: {
         keywords: `plugin plugins install add new upload folder zip attachment local package upgrade replace version site plugin ${pluginKeyword} extension addon add-on`,

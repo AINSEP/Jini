@@ -17,8 +17,6 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
-  // Deliberately UNWIRED (never agent-callable — see file headers); entries added for consistency,
-    // same reasoning as backup_execute_restore above.
   "database_execute_migrate_forward": {
     title: 'Apply database changes',
     summary: 'This applies the planned database changes and may permanently change stored data.',
