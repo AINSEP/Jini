@@ -2,9 +2,9 @@ import { existsSync, mkdtempSync, mkdirSync, realpathSync, writeFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RuntimeContext } from '@jini-ai/core/contracts/agents';
 import { assertClaudeFilesystemSupport, claudeFilesystemRuntimePaths, createClaudeFilesystemSupportProbe, claudeFilesystemSettings, validateFilesystemLaunch } from '../../claude-filesystem-policy.js';
 import { claudeAgentDef } from '../claude/index.js';
-import { buildClaudeMcpConfigArgs } from '../shared.js';
 
 // Owner decision 2026-10-23 / FS-REVIEW phase 1. Real filesystem canaries, no mocked containment.
 const fixtures: string[] = [];
@@ -264,10 +264,14 @@ describe('claude runtime temp exceptions stay narrow', () => {
 
 describe('personal configuration disclosure contract', () => {
   it('honors personal MCP ON while OFF and unspecified site grants stay strict', () => {
-    for (const runtimeContext of [{}, { mcpJsonPath: '/site/.mcp.jini.json' }]) {
+    const { site } = fixture();
+    const contexts: RuntimeContext[] = [{ cwd: site }, { cwd: site, mcpJsonPath: join(site, '.mcp.jini.json') }];
+    for (const runtimeContext of contexts) {
       for (const userMcp of [true, false, undefined]) {
-        const args = buildClaudeMcpConfigArgs({ runtimeContext }, { filesystemRoot: '/site', cliParity: true,
-          permissionMode: 'bypass', nativeToolAccess: true, nativeCapabilities: userMcp === undefined ? {} : { userMcp } });
+        const args = claudeAgentDef.buildArgs({ prompt: 'hello', imagePaths: [] }, { runtimeContext, options: {
+          filesystemRoot: site, cliParity: true, permissionMode: 'bypass', nativeToolAccess: true,
+          nativeCapabilities: userMcp === undefined ? {} : { userMcp },
+        } });
         expect(args.includes('--strict-mcp-config')).toBe(userMcp !== true);
         expect(args.join(' ')).not.toContain('OUTSIDE_CANARY');
       }

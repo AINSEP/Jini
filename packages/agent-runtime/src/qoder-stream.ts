@@ -9,7 +9,7 @@
 
 import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import { Buffer } from 'node:buffer';
-import { stringifyContent, optionalString } from './json-event-stream-shared.js';
+import { stringifyContent } from './json-event-stream-shared.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -79,9 +79,9 @@ function initStatusEvent(obj: JsonRecord): QoderEvent {
   return {
     type: 'status',
     label: 'initializing',
-    model: optionalString({ value: obj.model }),
-    sessionId: optionalString({ value: obj.session_id }),
-    qodercliVersion: optionalString({ value: obj.qodercli_version }),
+    model: typeof obj.model === 'string' ? obj.model : undefined,
+    sessionId: typeof obj.session_id === 'string' ? obj.session_id : undefined,
+    qodercliVersion: typeof obj.qodercli_version === 'string' ? obj.qodercli_version : undefined,
   };
 }
 

@@ -692,11 +692,13 @@ describe('unit: openAiRequestUrl', () => {
 
 describe('unit: openAiHeaders', () => {
   it('sends a Bearer authorization header from apiKey', () => {
-    expect((({ apiKey, extraHeaders }: OpenAiTurnOptions) => openAiHeaders({ apiKey }, { extraHeaders }))(minimalOpenAiOptions())).toEqual({ 'content-type': 'application/json', authorization: 'Bearer sk-test' });
+    const options = minimalOpenAiOptions();
+    expect(openAiHeaders({ apiKey: options.apiKey }, options)).toEqual({ 'content-type': 'application/json', authorization: 'Bearer sk-test' });
   });
 
   it('merges extraHeaders in, and lets them override a default header of the same name', () => {
-    const headers = (({ apiKey, extraHeaders }: OpenAiTurnOptions) => openAiHeaders({ apiKey }, { extraHeaders }))(minimalOpenAiOptions({ extraHeaders: { authorization: 'Bearer overridden', 'X-Title': 'my-app' } }));
+    const options = minimalOpenAiOptions({ extraHeaders: { authorization: 'Bearer overridden', 'X-Title': 'my-app' } });
+    const headers = openAiHeaders({ apiKey: options.apiKey }, options);
     expect(headers.authorization).toBe('Bearer overridden');
     expect(headers['X-Title']).toBe('my-app');
   });

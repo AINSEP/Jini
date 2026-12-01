@@ -258,7 +258,7 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
     };
   }
 
-  const deadline = createProviderDeadline({ timeoutMs: PROVIDER_MODELS_TIMEOUT_MS }, { signal: input.signal });
+  const deadline = createProviderDeadline({ timeoutMs: PROVIDER_MODELS_TIMEOUT_MS }, input);
 
   // Keep the catch result staging for the instrumentation reason documented above.
   let result: ProviderModelsResponse;

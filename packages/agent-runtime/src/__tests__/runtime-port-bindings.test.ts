@@ -275,9 +275,12 @@ describe('sessions bound to the runtime', () => {
   it('opens an ACP session by sending initialize to the child', () => {
     vi.useFakeTimers();
     const child = new FakeChild();
-    bound().port.sessions.attachAcp({ child: asChild(child), prompt: 'hi', send: () => {} }, { clientName: 'fixture-client' });
+    bound().port.sessions.attachAcp({ child: asChild(child), prompt: 'hi', send: () => {} });
     const first = JSON.parse(child.stdin.writes[0]!);
-    expect(first).toMatchObject({ id: 1, method: 'initialize', params: { clientInfo: { name: 'fixture-client' } } });
+    expect(first).toMatchObject({ id: 1, method: 'initialize', params: {
+      protocolVersion: 1, clientCapabilities: { terminal: false },
+      clientInfo: { name: 'agent-runtime', version: 'runtime-adapter' },
+    } });
   });
 
   it('applies the runtime Pi shutdown grace after agent_end', () => {

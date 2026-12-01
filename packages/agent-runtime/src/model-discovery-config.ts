@@ -57,7 +57,7 @@ function parseJsonModel(file: ConfigFile, raw: string): string | undefined {
   const settings = parseSettingsJson({ raw });
   const model = dotted(settings, file.key || 'model');
   // Cursor's model object subkeys are undocumented: never guess which one is the effective id.
-  return file.key === 'recent' ? parseOpenCodeRecentModel({ model, settings }) : scalar({ value: model });
+  return file.key === 'recent' ? parseOpenCodeRecentModel({ model }) : scalar({ value: model });
 }
 /** Keep the last assignment in each section; tolerate the same partial TOML as CLI settings. */
 function parseTomlModel({ file, raw, profile }: { file: ConfigFile; raw: string; profile?: string | undefined }): string | undefined {

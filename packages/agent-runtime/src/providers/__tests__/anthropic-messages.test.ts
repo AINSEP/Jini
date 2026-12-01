@@ -936,7 +936,7 @@ describe('unit: handleContentBlockStop', () => {
 
   it('closes a text block: no tool_use event, block still removed', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'text', text: 'hi', inputJson: '' });
+    state.blocks.set(0, { type: 'text', inputJson: '' });
     const events: AnthropicTurnEvent[] = [];
     handleContentBlockStop({ state: state, data: { index: 0 }, onEvent: (e) => events.push(e) });
     expect(events).toEqual([]);
@@ -945,7 +945,7 @@ describe('unit: handleContentBlockStop', () => {
 
   it('is a no-op when index is not a number', () => {
     const state = freshAnthropicState();
-    state.blocks.set(0, { type: 'text', text: 'hi', inputJson: '' });
+    state.blocks.set(0, { type: 'text', inputJson: '' });
     handleContentBlockStop({ state: state, data: { index: 'zero' }, onEvent: () => {} });
     expect(state.blocks.has(0)).toBe(true);
   });

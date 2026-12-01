@@ -1,6 +1,6 @@
 /** ACP tag policies for the shared streaming suppressor. */
-import { createTaggedTextSuppressor } from '@jini-ai/core/text';
-import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
+import { createTaggedTextSuppressor } from './tagged-text-suppression.js';
+import type { ArtifactTextSuppressor } from './tagged-text-suppression.js';
 
 const ARTIFACT_OPEN_RE = /<\s*(?:(?:\|\s*)?DSML[\s,]+)?artifact\b[^>]*>/i;
 // The three closing spellings, tried in this order: `</artifact>`, `</|DSML>` (slash first),
