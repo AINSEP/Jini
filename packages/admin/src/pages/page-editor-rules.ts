@@ -1,5 +1,4 @@
 export type PageEditorView = "preview" | "html" | "interactive";
-import type { PageSavePlan as CmsPageSavePlan } from "@jini-ai/cms/react/pages/hooks/page-editor-save";
 import type { StandingDraftAutosaveInput } from "../react/kit.js";
 
 import type { Translate } from "@jini-ai/core/text";
@@ -44,8 +43,21 @@ export interface PageVersionConflictBasis {
  *  {@link pageAcceptsHtmlBody} for exactly when `updatePageHtml` is allowed to fire (`updatePost`
  *  needs a round-tripped `bodyJson` for every Page still in doc format when metadata is written,
  *  including a new Page about to be converted by the subsequent HTML write). */
-// The injected CMS writer owns the request shape; retain this public interface for callers.
-export interface PageSavePlan extends CmsPageSavePlan {}
+export interface PageSavePlan {
+  canSaveHtml: boolean;
+  statusToWrite: "draft" | "published";
+  updatePostPayload: {
+    title: string;
+    slug: string;
+    status: "draft" | "published";
+    templateChoice: string | null;
+    bodyJson?: Record<string, unknown>;
+    /** The optimistic-concurrency basis — the `version` this editor loaded, NOT a writable field.
+     *  The server compares it and answers `409 VERSION_CONFLICT` when a newer save has superseded
+     *  it. See {@link buildPageSavePlan} for why this write, not the HTML one, carries it. */
+    expectedVersion: number;
+  };
+}
 
 /** The subset of a loaded `AdminPost` {@link pageAcceptsHtmlBody} actually reads — kept narrow
  *  rather than importing the full `AdminPost` type, so a test can pass a bare literal. Field types
