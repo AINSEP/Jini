@@ -321,7 +321,7 @@ interface FileInput {
 function fileSummary({ operation, obj, file, t }: { operation: FileOperation; obj: FileInput; file: string; t: ReturnType<typeof useT> }): string {
   // Splitting a string always produces a nonempty array, even for the empty path.
   const baseName = file.split('/').pop()!;
-  if (operation === 'Read') return targetAtOffset({ target: baseName, offset: obj.offset, limit: obj.limit });
+  if (operation === 'Read') return targetAtOffset({ target: baseName, offset: obj.offset, limit: obj.limit }) ?? baseName;
   if (operation === 'Write') {
     const lines = typeof obj.content === 'string' ? obj.content.split('\n').length : null;
     return baseName + (lines !== null ? ` · ${t('{n} lines', { n: lines })}` : '');

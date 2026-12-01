@@ -21,7 +21,7 @@ export interface ExtEventGroup {
   slot: string;
   events: unknown[];
   /** The tool call open when this group's first event arrived — see `ExtEventCall`. */
-  call?: ExtEventCall;
+  call?: ExtEventCall & { readonly id: string };
 }
 
 type CallInfo = { name: string; input: unknown };

@@ -6,7 +6,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ChatMessage } from '@jini-ai/chat';
-import { FILE_SYSTEM_READ_ERROR_MESSAGE } from '@jini-ai/ui';
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
 import { ChatPane } from '../../components/ChatPane.js';
 import { createTypedAnswerPoster } from '../../create-typed-answer-poster.js';
@@ -710,7 +709,7 @@ describe('ChatPane', () => {
       dataTransfer: { types: ['Files'], items: [unreadableItem], files: [] },
     });
 
-    expect(await screen.findByText(FILE_SYSTEM_READ_ERROR_MESSAGE)).toBeInTheDocument();
+    expect(await screen.findByText('Could not read one or more dropped files or folders. Make sure they still exist and try again.')).toBeInTheDocument();
     expect(uploadAttachments).not.toHaveBeenCalled();
   });
 

@@ -107,5 +107,5 @@ export function splitToolResultSurfaces({ output }: { readonly output: unknown }
 
   if (surfaces.length === 0) return { modelOutput: output, surfaces: [] };
 
-  return { modelOutput: { ...output, content: modelBlocks }, surfaces };
+  return { modelOutput: { ...candidate.value, content: modelBlocks }, surfaces };
 }

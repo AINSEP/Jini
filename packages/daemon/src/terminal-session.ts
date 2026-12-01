@@ -53,7 +53,6 @@ import {
   type TerminalService,
   type TerminalSessionState,
   type CreateTerminalOptions,
-  type TerminalSession as PlatformTerminalSession,
   type TerminalSseSink,
 } from '@jini-ai/core/contracts/runtime';
 
@@ -186,7 +185,7 @@ function createTerminalSessionReader(state: ReturnType<typeof createTerminalSess
   function checkOwnership(
     principal: Principal,
     id: string,
-  ): { session: PlatformTerminalSession; meta: SessionMetadata } | null {
+  ): { session: TerminalSessionState; meta: SessionMetadata } | null {
     const session = terminalService.get(id);
     if (!session) {
       metadata.delete(id);

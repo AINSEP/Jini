@@ -85,7 +85,7 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   });
 
   session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
-    send: createPiRpcEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, { cwd: ctx.cwd, ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
+    send: createPiRpcEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, { ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
 }
 
 async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getSession }: {
