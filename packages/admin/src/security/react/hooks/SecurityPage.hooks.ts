@@ -30,7 +30,7 @@ function pageCopy({ t }: { t: SecurityTranslator }, _optional = {}) {
   return { title: t('security'), kicker: t('kicker'), description: t('description'), tabsLabel: t('tabsLabel'), deniedLabel: t('denied'), loadingLabel: t('loading') };
 }
 /** Its chrome hooks are required inputs; the module's view binding supplies them. */
-export interface SecurityPageHooks { readonly useSecurityTranslationHook: typeof useSecurityTranslation; readonly useSecurityOwnerControlsHook: typeof useSecurityOwnerControls }
+interface SecurityPageHooks { readonly useSecurityTranslationHook: typeof useSecurityTranslation; readonly useSecurityOwnerControlsHook: typeof useSecurityOwnerControls }
 export function useSecurityPage(props: TabbedPageProps & { tabIcons?: SecurityTabIcons }, { useSecurityTranslationHook, useSecurityOwnerControlsHook }: SecurityPageHooks) {
   const t = useSecurityTranslationHook({}), ownerControls = useSecurityOwnerControlsHook({});
   const [local, setLocal] = useState('access-tokens');

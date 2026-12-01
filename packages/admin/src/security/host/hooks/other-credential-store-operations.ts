@@ -21,36 +21,22 @@ export function idleStoreState(): StoreState {
   return { items: undefined, loadError: null };
 }
 
-/** Reads one single-`apiKey` store's current value into its (0 or 1) row — `site-assistant`/
- *  `admin-byok` share this exact "isSet, plus a server hint" shape; only the two GET calls' own field
- *  names differ, which the two small readers below normalize before this shared mapper ever runs. @complexity O(1). */
-function singleKeyItems(
-  { store, isSet, valueFact, updatedAt }: {
-    store: OtherCredentialStoreInfo;
-    isSet: boolean;
-    valueFact: string;
-    updatedAt: string | null;
-  },
-  _optional: Record<string, never> = {},
-): RawStoreItem[] {
-  if (!isSet) return [];
-  return [{ itemId: store.id, name: store.label, valueFact, updatedAt }];
-}
-
-async function readSiteAssistant({ port, store, locale, deps }: { port: OtherCredentialsPort; store: OtherCredentialStoreInfo; locale: string; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, _optional: Record<string, never> = {}): Promise<RawStoreItem[]> {
-  const { data } = await port.getSiteAssistantCredential();
-  return singleKeyItems({ store, isSet: data.isSet, valueFact: deps.formatCredentialHint({ hint: data.tokenHint, locale }) || deps.maskedTailFact({ tail: data.masked?.replace(/^••••/, "") ?? "" }), updatedAt: data.updatedAt });
-}
-async function readAdminByok({ port, store, locale, deps }: { port: OtherCredentialsPort; store: OtherCredentialStoreInfo; locale: string; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, _optional: Record<string, never> = {}): Promise<RawStoreItem[]> {
-  const { data } = await port.getAdminByokCredential();
-  return singleKeyItems({ store, isSet: data.isSet, valueFact: deps.formatCredentialHint({ hint: data.tokenHint, locale }) || deps.maskedTailFact({ tail: data.masked?.replace(/^••••/, "") ?? "" }), updatedAt: data.updatedAt });
+/** Both single-key endpoints expose the same masked read model; invoke the selected port method
+ * through its receiver so host implementations that use `this` keep working. */
+async function readSingleKey({ port, getter, store, locale, deps }: {
+  port: OtherCredentialsPort; getter: "getSiteAssistantCredential" | "getAdminByokCredential";
+  store: OtherCredentialStoreInfo; locale: string; deps: Parameters<typeof useOtherCredentials>[0]["deps"];
+}, _optional: Record<string, never> = {}): Promise<RawStoreItem[]> {
+  const { data } = await port[getter]();
+  const valueFact = deps.formatCredentialHint({ hint: data.tokenHint, locale }) || deps.maskedTailFact({ tail: data.masked?.replace(/^••••/, "") ?? "" });
+  return data.isSet ? [{ itemId: store.id, name: store.label, valueFact, updatedAt: data.updatedAt }] : [];
 }
 /** Every configured media-provider key — one row per provider whose `apiKeyConfigured` is true, not
  *  one row for the whole store (the owner's own mock names a SPECIFIC provider, "Cloudinary (media)",
  *  as its own row — see `rules.ts`'s `OtherCredentialStoreInfo.label` doc for the placeholder-vs-item
  *  heading split this produces). @complexity O(p) in this workspace's own (small) configured-provider
  *  count. */
-async function readMediaProviders({ port, deps }: { port: OtherCredentialsPort; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, { locale = 'en' }: { locale?: string } = {}): Promise<RawStoreItem[]> {
+async function readMediaProviders({ port, deps, locale }: { port: OtherCredentialsPort; deps: Parameters<typeof useOtherCredentials>[0]["deps"]; locale: string }, _optional: Record<string, never> = {}): Promise<RawStoreItem[]> {
   // A catalog that cannot be read only costs the human labels (rows fall back to raw ids); it must
   // never hide a stored credential, so its failure is not the store's failure.
   const [map, catalogBody]: [AdminMediaProviderMap, { providers?: unknown } | null | undefined] = await Promise.all([
@@ -68,7 +54,7 @@ async function readMediaProviders({ port, deps }: { port: OtherCredentialsPort; 
 }
 /** Every configured external MCP server — @complexity O(s) in this workspace's own (small) server
  *  count. */
-async function readExternalMcpServers({ port, t, deps }: { port: OtherCredentialsPort; t: Translate; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, { locale = 'en' }: { locale?: string } = {}): Promise<RawStoreItem[]> {
+async function readExternalMcpServers({ port, t, deps, locale }: { port: OtherCredentialsPort; t: Translate; deps: Parameters<typeof useOtherCredentials>[0]["deps"]; locale: string }, _optional: Record<string, never> = {}): Promise<RawStoreItem[]> {
   const { servers } = await port.listExternalMcpServers();
   return servers.filter(server => !server.builtIn).map((server) => ({
     itemId: server.serverId,
@@ -84,15 +70,11 @@ async function readExternalMcpServers({ port, t, deps }: { port: OtherCredential
 type StoreReader = (required: { port: OtherCredentialsPort; store: OtherCredentialStoreInfo; t: Translate; locale: string; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, optional?: Record<string, never>) => Promise<RawStoreItem[]>;
 
 const STORE_READERS: Record<OtherCredentialStoreInfo["id"], StoreReader> = {
-  "site-assistant": ({ port, store, locale, deps }, _optional = {}) => readSiteAssistant({ port, store, locale, deps }),
-  "admin-byok": ({ port, store, locale, deps }, _optional = {}) => readAdminByok({ port, store, locale, deps }),
-  "media-provider": ({ port, locale, deps }, _optional = {}) => readMediaProviders({ port, deps }, { locale }),
-  "external-mcp": ({ port, t, locale, deps }, _optional = {}) => readExternalMcpServers({ port, t, deps }, { locale }),
+  "site-assistant": ({ port, store, locale, deps }, _optional = {}) => readSingleKey({ port, getter: "getSiteAssistantCredential", store, locale, deps }),
+  "admin-byok": ({ port, store, locale, deps }, _optional = {}) => readSingleKey({ port, getter: "getAdminByokCredential", store, locale, deps }),
+  "media-provider": ({ port, locale, deps }, _optional = {}) => readMediaProviders({ port, deps, locale }),
+  "external-mcp": ({ port, t, locale, deps }, _optional = {}) => readExternalMcpServers({ port, t, deps, locale }),
 };
-
-function readStore({ port, store, t, deps }: { port: OtherCredentialsPort; store: OtherCredentialStoreInfo; t: Translate; deps: Parameters<typeof useOtherCredentials>[0]["deps"] }, { locale = 'en' }: { locale?: string } = {}): Promise<RawStoreItem[]> {
-  return STORE_READERS[store.id]({ port, store, t, locale, deps });
-}
 
 /** Translates a rejected Tier-2 write into the same save-error string Tier 1 uses — no
  *  duplicate-label case here (nothing on this tier is named), so this is the plain
@@ -101,6 +83,15 @@ export function otherCredentialSaveErrorMessage({ err, t, locale, deps }: { err:
   return deps.accessTokenSaveErrorMessage({ locale, error: deps.translateCredentialMessage({ message: deps.describeApiError({ e: err, fallback: t("unknown error") }), locale }) });
 }
 
+type RefetchArgs = {
+  deps: Parameters<typeof useOtherCredentials>[0]["deps"];
+  port: OtherCredentialsPort;
+  store: OtherCredentialStoreInfo;
+  setStoreStates: (updater: (prev: Record<string, StoreState>) => Record<string, StoreState>) => void;
+  t: Translate;
+  locale: string;
+};
+
 /** Re-reads one store after a successful write — Tier 2 has the same "a write can change more than
  *  the one field the form touched" reasoning `use-access-tokens.hooks.ts`'s own `removeToken`/
  *  `makeDefault` document for Tier 1, and every write here is already a full round trip (there is no
@@ -108,30 +99,16 @@ export function otherCredentialSaveErrorMessage({ err, t, locale, deps }: { err:
  *  window saved since this page loaded, which only the server's answer shows).
  *  @complexity O(1) plus whichever reader's own complexity. */
 export async function refetchOne(
-  { port, store, setStoreStates, t, locale, deps }: {
-    deps: Parameters<typeof useOtherCredentials>[0]["deps"];
-    port: OtherCredentialsPort;
-    store: OtherCredentialStoreInfo;
-    setStoreStates: (updater: (prev: Record<string, StoreState>) => Record<string, StoreState>) => void;
-    t: Translate;
-    locale: string;
-  },
+  { port, store, setStoreStates, t, locale, deps }: RefetchArgs,
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  const items = await readStore({ port, store, t, deps }, { locale });
+  const items = await STORE_READERS[store.id]({ port, store, t, locale, deps });
   setStoreStates((prev) => ({ ...prev, [store.id]: { items, loadError: null } }));
 }
 
 /** {@link refetchOne}, recording a failed read as that store's load error instead of rejecting. */
 export async function refetchOneOrRecordFailure(
-  { port, store, setStoreStates, t, locale, deps }: {
-    deps: Parameters<typeof useOtherCredentials>[0]["deps"];
-    port: OtherCredentialsPort;
-    store: OtherCredentialStoreInfo;
-    setStoreStates: (updater: (prev: Record<string, StoreState>) => Record<string, StoreState>) => void;
-    t: Translate;
-    locale: string;
-  },
+  { port, store, setStoreStates, t, locale, deps }: RefetchArgs,
   _optional: Record<string, never> = {},
 ): Promise<void> {
   try {

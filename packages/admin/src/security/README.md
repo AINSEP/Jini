@@ -10,12 +10,13 @@ What the host injects, and where:
 - **Ports** (`createAdmin({ ports })`): `securityApi` (required), `otherCredentials?`, `rootKey?`.
   `RootKeyPort.reveal?` is optional and human-only: omit it and no Reveal control renders.
   `createHttpRootKey(..., { reveal: true })` adds `POST <path>/reveal` (W15).
-  `CredentialStorePort.snapshot?` adds store-level facts (publish `executionMode`); `verify?` (publish
-  only) re-checks a saved credential. `SecurityApiPort.providers({ kind? })` serves each catalog from
+  `CredentialStorePort.snapshot?` adds store-level facts (publish `executionMode`).
+  `SecurityApiPort.providers({ kind? })` serves each catalog from
   its own endpoint; the controller reads the two kinds independently (SEC-9).
 - **Shared publish client** (SEC-8): Deployment and Security share `PublishCredentialsPort`
   (`createHttpPublishCredentials` / `createMemoryPublishCredentials`). Its wire types live in
   `@jini-ai/core/contracts/site/api-security-api-types`; hosts import them from there.
+  Manual rechecks use this client’s `verifyPublishCredential`; Security retains verification from writes.
 - **Module options** (`security({ ui }, { … })`):
   - `t?` and the live `t` on `feature.react.Provider`: the translator (a locale change never remounts).
   - `rootKeyTab?: { generate?, defaultEnvVarName?, previewRequired? }`: merged into the root-key tab's

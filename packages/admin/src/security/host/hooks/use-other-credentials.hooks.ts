@@ -7,32 +7,8 @@ import type { OtherCredentialsPort } from "./other-credentials-port.hooks.js";
 import * as operations from "./other-credential-store-operations.js";
 import type { RawStoreItem, StoreState } from "./other-credential-store-operations.js";
 
-/**
- * @file The Security page's Tier-2 controller — reads all four single-row/per-item credential stores
- * (`rules.ts`'s `OTHER_CREDENTIAL_STORES`) and exposes Replace/Remove for the three that support it
- * (`store.supportsReplace` — see that constant's own doc for why `external-mcp` doesn't). Sibling to `use-access-tokens.hooks.ts` (Tier 1), not a merge with it: the two tiers read
- * from completely different endpoints with completely different wire shapes, and `AccessTokensTab.tsx`
- * is the one place that renders both controllers' `groups` as one visual list — see that file's
- * header for the 2026-08-16 owner ruling this split answers to.
- *
- * ## One `Promise.allSettled` fan-out, not six `useFetchQuery` mounts
- *
- * Every other hook in this app that reads more than one endpoint (`useAccessTokens` itself, two
- * stores) repeats `useFetchQuery` + a one-time `seededRef` per endpoint. Six stores would mean six
- * near-identical copies of that same eight-line shape for no behavioral difference — none of these
- * reads depend on each other, so there is nothing sequencing would buy. This hook fires all six GETs
- * together in one effect and settles them into one `StoreState` map instead; a single store's own
- * failure is captured on ITS OWN entry (`error`) rather than failing every store's read, which one
- * shared `useFetchQuery` call could not have done without inventing its own multi-key error shape.
- *
- * ## `query`/`category` are OWNED by `useAccessTokens`, not this hook
- *
- * The search box and category filter are one control each across both tiers (`AccessTokensTab.tsx`'s
- * own single list) — duplicating that state here would let Tier 1 and Tier 2 drift out of sync the
- * moment a caller forgot to keep two `query` values equal. This hook takes `filter` as a parameter
- * instead of owning `useState` for either value, the same "controlled from outside" shape a plain
- * `<input value onChange>` uses.
- */
+/** Each store keeps its own inventory and failure; refreshes share the serialized write lane.
+ * Search and category are controlled by the host's combined credential list. */
 
 export interface OtherCredentialStoreInfo {
   readonly id: "site-assistant" | "admin-byok" | "media-provider" | "external-mcp";
@@ -72,10 +48,10 @@ export interface OtherCredentialsController {
    *  that fixed order — `undefined` until every store's first read has settled (success OR failure). */
   groups: readonly OtherCredentialGroupState[] | undefined;
   loadError: string | null;
-  /** Configured items across all six stores, regardless of query or category — pairs with
+  /** Configured items across all stores, regardless of query or category — pairs with
    *  `AccessTokensController.totalCount` so `AccessTokensTab.tsx` can report one combined count. */
   totalCount: number;
-  /** Configured items across all six stores that match the active search query, regardless of
+  /** Configured items across all stores that match the active search query, regardless of
    *  category — pairs with `AccessTokensController.matchCount` the same way. */
   matchCount: number;
 
@@ -130,25 +106,7 @@ export function useOtherCredentials({ port, t, locale, filter, hooks, deps }: {
   }, [reloadStores]);
   hooks.useContentRefreshSubscription({ resource: deps.resource, onRefresh: reloadStores });
 
-  const allSettled = deps.stores.every((store) => storeStates[store.id]?.items !== undefined);
-  const firstLoadError = deps.stores.map((store) => storeStates[store.id]?.loadError).find((error) => error) ?? null;
-
-  const groups: readonly OtherCredentialGroupState[] | undefined = allSettled
-    ? deps.stores.filter((store) => accessTokenCategoryMatches({ rowCategory: store.category, activeCategory: filter.category })).map((store) => {
-        // `allSettled` above already proved every store's `items` is defined.
-        const items = storeStates[store.id]?.items;
-        if (!items) throw new Error(`credential store ${store.id} has no loaded items`);
-        return buildGroup({ store, items, drafts, query: filter.query, deps });
-      })
-    : undefined;
-
-  const totalCount = deps.stores.reduce((sum, store) => sum + (storeStates[store.id]?.items?.length ?? 0), 0);
-  const matchCount = deps.stores.reduce((sum, store) => {
-    const items = storeStates[store.id]?.items ?? [];
-    return sum + items.filter((item) => deps.otherCredentialMatchesQuery({ store, itemName: item.name, query: filter.query })).length;
-  }, 0);
-
-  return { groups, loadError: firstLoadError, totalCount, matchCount,
+  return { ...otherInventoryView({ stores: deps.stores, storeStates, drafts, filter, deps }),
     setDraftToken: input => setDraftToken({ ...input, setDrafts, locale, deps }),
     replace: row => writes.run({ task: () => replaceNow({ row, drafts, setDrafts, port, setStoreStates, t, locale, deps }) }),
     remove: row => writes.run({ task: () => removeNow({ row, setDrafts, port, setStoreStates, t, locale, deps }) }), t };
@@ -196,23 +154,38 @@ export function useOtherCredentials({ port, t, locale, filter, hooks, deps }: {
     }
   }
 
-/** Builds one store's group — filters its raw items by the active search query, same
- *  `otherCredentialMatchesQuery` contract `AccessTokensTab.tsx`'s own visibility check applies to the
- *  (possibly still-empty) result. Pulled out of {@link useOtherCredentials} purely for the complexity
- *  gate. @complexity O(n) in this store's own (small) item count. */
+/** Counts include settled stores during the first load; groups wait for every store.
+ * Filter once per store across all categories so category selection never changes the count. */
+function otherInventoryView({ stores, storeStates, drafts, filter, deps }: {
+  stores: readonly OtherCredentialStoreInfo[]; storeStates: Record<string, StoreState>;
+  drafts: Parameters<typeof buildGroup>[0]["drafts"];
+  filter: Parameters<typeof useOtherCredentials>[0]["filter"]; deps: Parameters<typeof useOtherCredentials>[0]["deps"];
+}, _optional = {}) {
+  const inventories = stores.map(store => {
+    const items = storeStates[store.id]?.items;
+    return { store, items, matched: items?.filter(item => deps.otherCredentialMatchesQuery({ store, itemName: item.name, query: filter.query })) };
+  });
+  const allSettled = inventories.every(({ items }) => items !== undefined);
+  const groups = allSettled ? inventories.filter(({ store }) => accessTokenCategoryMatches({ rowCategory: store.category, activeCategory: filter.category })).map(({ store, matched: items }) => {
+    // Settled stores always have an array, including a failed or empty inventory.
+    if (!items) throw new Error(`credential store ${store.id} has no loaded items`);
+    return buildGroup({ store, items, drafts });
+  }) : undefined;
+  return { groups, loadError: stores.map(store => storeStates[store.id]?.loadError).find(error => error) ?? null,
+    totalCount: inventories.reduce((sum, { items }) => sum + (items?.length ?? 0), 0),
+    matchCount: inventories.reduce((sum, { matched }) => sum + (matched?.length ?? 0), 0) };
+}
+
+/** Present the already matched rows without changing empty-store placeholders. */
 function buildGroup(
-  { store, items, drafts, query, deps }: {
-    deps: Parameters<typeof useOtherCredentials>[0]["deps"];
+  { store, items, drafts }: {
     store: OtherCredentialStoreInfo;
     items: readonly RawStoreItem[];
     drafts: Record<string, { token: string; saving: boolean; error: string | null }>;
-    query: string;
   },
   _optional: Record<string, never> = {},
 ): OtherCredentialGroupState {
-  const rows = items
-    .filter((item) => deps.otherCredentialMatchesQuery({ store, itemName: item.name, query }))
-    .map((item): OtherCredentialRowState => {
+  const rows = items.map((item): OtherCredentialRowState => {
       const key = `${store.id}:${item.itemId}`;
       const draft = drafts[key];
       return {

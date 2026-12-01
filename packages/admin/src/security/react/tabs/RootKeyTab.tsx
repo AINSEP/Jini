@@ -40,4 +40,3 @@ export function RootKeyTab({ useRootKeyTabHook, ...props }: TabViewProps & { use
     {vm.confirming && <ConfirmDialog open title="Start fresh" body={<StartFreshBody vm={vm} />} consequence="Saved credentials will be removed. Update affected webhook receivers with new signing secrets." confirmLabel="Start fresh" onConfirm={vm.confirmFresh} onCancel={vm.cancelFresh} pending={vm.saving} agentMayConfirm={false} tone="danger" />}
   </section>;
 }
-export default RootKeyTab;
