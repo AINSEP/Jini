@@ -1,3 +1,4 @@
+import type { ChatPaneReadiness } from './readiness.js';
 import type { useQueuedMessages } from './hooks/useQueuedMessages.hooks.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { useAgentHandle } from '@jini-ai/ui';
@@ -263,6 +264,8 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /** Opt-in agent-control surface: WebMCP tool registration plus, when `bridgeAccess` is supplied, the daemon-relayed transports. */
   agentControl?: ChatPaneAgentControlOptions;
   onActivityChange?: (activity: ChatPaneActivity) => void;
+  onReadinessChange?: (readiness: ChatPaneReadiness) => void;
+  resolveRetryContext?: import('../../hooks/useConversation.js').UseConversationOptions['resolveRetryContext'];
   /** Fires with the full message list whenever it changes — the read side of an otherwise write-only pane, for a host that needs to inspect or test what the conversation actually contains. */
   onMessagesChange?: (messages: ChatMessage[]) => void;
   /** Host-only request surfaces enter the current transcript through its existing sandbox renderer. */

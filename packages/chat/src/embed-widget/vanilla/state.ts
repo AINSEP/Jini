@@ -1,7 +1,7 @@
 
 import type { ChatMessage } from '../../core/messages.js';
 import { assistantContentFromEvents } from '../../core/assistant-content.js';
-import type { ChatTransport } from '../../core/transport.js';
+import type { ChatTransport, TurnTerminalEvent } from '../../core/transport.js';
 import type { BrowserSessionStore } from '../browser/session-store.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -41,30 +41,42 @@ function createReplyHandlers({ reply, abort, isCurrent, clearActive, getState, s
     setState({ state });
     updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: 'failed' });
   };
-  const done = (final: AgentEvent[]) => {
+  const done = (final: AgentEvent[], { terminal }: { terminal?: TurnTerminalEvent } = {}) => {
     if (!current()) return;
     settled = true;
     clearActive();
     events = final;
-    setState({ state: { ...getState(), busy: false } });
-    const completedStatus = abort.signal.aborted ? 'canceled' : 'succeeded';
+    setState({ state: { ...getState(), busy: false,
+      ...(terminal && terminal.status !== 'failed' ? { error: null } : {}) } });
+    const completedStatus = terminal?.status ?? (abort.signal.aborted ? 'canceled' : 'succeeded');
     updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events],
-      runStatus: failed ? 'failed' : completedStatus }, { persist: true });
+      runStatus: terminal?.status ?? (failed ? 'failed' : completedStatus) }, { persist: true });
   };
-  const handlers: Parameters<ChatTransport['startRun']>[1] = {
-    onEvent(event) {
-      if (!current()) return;
-      events = [...events, event];
-      updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: failed ? 'failed' : 'running' });
-    },
-    onError: fail,
-    onDone: done,
+  const onEvent = (event: AgentEvent) => {
+    if (!current()) return;
+    events = [...events, event];
+    updateReply({ ...reply, content: assistantContentFromEvents({ events }), events: [...events], runStatus: failed ? 'failed' : 'running' });
   };
+  const handlers = terminalReplyHandlers({ current, onEvent, fail, done });
   return {
     handlers,
     transportFailed(error: unknown) {
       fail(error instanceof Error ? error : new Error(String(error)));
       done(events);
+    },
+  };
+}
+
+function terminalReplyHandlers({ current, onEvent, fail, done }: {
+  current: () => boolean; onEvent: (event: AgentEvent) => void; fail: (error: Error) => void;
+  done: (events: AgentEvent[], options?: { terminal?: TurnTerminalEvent }) => void;
+}, _options = {}): Parameters<ChatTransport['startRun']>[1] {
+  return {
+    onEvent, onError: fail, onDone: events => done(events),
+    onTerminal: event => {
+      if (!current()) return;
+      if (event.status === 'failed') fail(event.error ?? new Error('Turn failed'));
+      done(event.events, { terminal: event });
     },
   };
 }

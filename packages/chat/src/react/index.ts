@@ -21,6 +21,7 @@ export type {
   RunContext,
   RunHandlers,
   StartRunInput,
+  TurnTerminalEvent,
   UserTextRedaction,
 } from '../core/index.js';
 export {
@@ -113,6 +114,7 @@ export {
   defaultChatPaneSelection,
   orderChatPaneAgents,
   resolveChatPaneSelection,
+  resolveChatPaneReadiness,
   useChatPane,
   useChatPaneAgentControl,
   useChatPaneRuntimeInventory,
@@ -134,6 +136,8 @@ export type {
   ChatPaneAttachmentUploadOptions,
   ChatPaneComposerHandle,
   ChatPaneProps,
+  ChatPaneReadiness,
+  ChatPaneReadinessReason,
   ChatPaneRunContext,
   ChatPaneRunContextInput,
   ChatPaneRuntimeAccess,

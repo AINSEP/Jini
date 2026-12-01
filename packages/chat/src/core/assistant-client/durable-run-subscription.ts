@@ -64,9 +64,15 @@ function stopFollowing(ctx: FollowCtx) {
 
 function finish(ctx: FollowCtx, message: ChatMessage) {
   const { handlers } = ctx.env;
-  stopFollowing(ctx);
-  handlers.onCheckpoint?.(message);
-  if (message.runStatus === "failed" && !handlers.onCheckpoint) handlers.onError(new Error("The assistant could not finish this answer. Saved work is above."));
+  const status = message.runStatus;
+  // The durable row proves logical completion. Notify before any stream/process cleanup.
+  try {
+    handlers.onCheckpoint?.(message);
+    if (status === 'succeeded' || status === 'failed' || status === 'canceled') {
+      handlers.onTerminal?.({ status, runId: message.runId ?? ctx.s.runId, events: message.events ?? [] });
+    }
+  } finally { stopFollowing(ctx); }
+  if (status === 'failed' && !handlers.onCheckpoint) handlers.onError(new Error('The assistant could not finish this answer. Saved work is above.'));
   handlers.onDone(message.events ?? []);
 }
 

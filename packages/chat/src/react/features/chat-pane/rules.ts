@@ -1,3 +1,4 @@
+import { resolveChatPaneReadiness, type ReadinessAgent } from './readiness.js';
 import { modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
 import { configuredPickerModel, pickerModelOptions, isConcretePickerModel } from './model-options.js';
 import type { ChatMessage } from '@jini-ai/chat';
@@ -85,6 +86,8 @@ export function resolveChatPaneSelection({ agents, requested }: { agents: readon
 export type ChatPaneSendBlocker =
   | 'no-agent-selected'
   | 'agent-unavailable'
+  | 'model-resolving'
+  | 'effort-unresolved'
   | 'model-unresolved'
   | 'streaming'
   | 'uploads-pending'
@@ -93,8 +96,9 @@ export type ChatPaneSendBlocker =
   | 'working-directory-error';
 
 export interface ChatPaneSendability {
-  readonly selectedAgent: Pick<ChatPaneAgent, 'available' | 'modelCatalog' | 'supportsConcreteModelSelection'> | undefined;
+  readonly selectedAgent: ReadinessAgent | undefined;
   readonly model?: string;
+  readonly reasoning?: string;
   readonly isStreaming: boolean;
   readonly activeUploadCount: number;
   readonly workingDirectoryPending: boolean;
@@ -165,26 +169,13 @@ export function findChatPaneSendBlocker(state: ChatPaneSendability): ChatPaneSen
   return findAgentSendBlocker(state) ?? findReadinessSendBlocker(state);
 }
 
-/**
- * Whether a catalog-backed (or concrete-selection-refusing) agent lacks a concrete model to run.
- * An agent that refuses concrete selection can never resolve one, whatever `model` says.
- */
-function isModelUnresolved({ agent, model }: {
-  agent: NonNullable<ChatPaneSendability['selectedAgent']>;
-  model: string | undefined;
-}): boolean {
-  const refusesConcrete = agent.supportsConcreteModelSelection === false;
-  if (!agent.modelCatalog && !refusesConcrete) return false;
-  return refusesConcrete || !model || !isConcretePickerModel({ id: model });
-}
-
-/** The agent/model half of {@link findChatPaneSendBlocker}: a configured API mode stands in for a missing CLI. */
-function findAgentSendBlocker(state: ChatPaneSendability): ChatPaneSendBlocker | null {
-  const agent = state.selectedAgent;
-  if (agent === undefined) return state.apiModeConfigured ? null : 'no-agent-selected';
-  if (agent.available === false) return 'agent-unavailable';
-  if (!state.apiModeConfigured && isModelUnresolved({ agent, model: state.model })) return 'model-unresolved';
-  return null;
+/** The same model/effort readiness gates composer sends, queue flushes and Send now. */
+function findAgentSendBlocker(state: ChatPaneSendability, _options = {}): ChatPaneSendBlocker | null {
+  return resolveChatPaneReadiness({ agent: state.selectedAgent,
+    selection: { agentId: '', ...(state.model ? { model: state.model } : {}),
+      ...(state.reasoning ? { reasoning: state.reasoning } : {}) },
+    ...(state.apiModeConfigured === undefined ? {} : { apiModeConfigured: state.apiModeConfigured }),
+  }).reason;
 }
 
 /** The run/upload/working-directory half of {@link findChatPaneSendBlocker}, in priority order. */
@@ -201,6 +192,8 @@ const SEND_BLOCKER_MESSAGES: Record<ChatPaneSendBlocker, string> = {
   'no-agent-selected': 'Choose an agent to send.',
   'agent-unavailable': "The selected agent isn't available.",
   'model-unresolved': 'Choose a model to send.',
+  'model-resolving': 'Waiting for the active model catalog.',
+  'effort-unresolved': 'Choose a reasoning effort to send.',
   streaming: 'A reply is still running. Stop it first.',
   'uploads-pending': 'Attachment still uploading.',
   'working-directory-pending': 'Still checking the working directory.',

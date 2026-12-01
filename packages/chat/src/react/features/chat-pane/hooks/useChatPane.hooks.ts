@@ -1,3 +1,4 @@
+import { resolveChatPaneReadiness, type ChatPaneReadiness } from '../readiness.js';
 import { useQueuedMessages } from './useQueuedMessages.hooks.js';
 import { acceptedInputEvent, acceptedInputUserEvent, projectAcceptedInputEvents, type AcceptedChatInput } from '../../../../core/accepted-input.js';
 import type { SurfaceEmission } from '@jini-ai/core';
@@ -50,7 +51,7 @@ import {
   type UseChatPaneWorkingDirectoryResult,
 } from './useChatPaneWorkingDirectory.hooks.js';
 
-export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report'> {
+export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseConversationOptions, 'report' | 'resolveRetryContext'> {
   useQueuedMessagesHook?: typeof useQueuedMessages;
   transport: ChatTransport;
   agents: readonly ChatPaneAgent[];
@@ -73,6 +74,7 @@ export interface UseChatPaneOptions extends UserTextRedactionOptions, Pick<UseCo
     options?: ChatPaneAttachmentUploadOptions,
   ) => Promise<ChatAttachment[]>;
   onActivityChange?: (activity: ChatPaneActivity) => void;
+  onReadinessChange?: (readiness: ChatPaneReadiness) => void;
   onMessagesChange?: (messages: ChatMessage[]) => void;
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
   workingDirectory?: string | null;
@@ -111,6 +113,7 @@ export interface UseChatPaneResult extends UseChatPaneWorkingDirectoryResult {
    */
   agents: readonly ChatPaneAgent[];
   activity: ChatPaneActivity;
+  readiness: ChatPaneReadiness;
   canSend: boolean;
   /**
    * Why a send would be refused, or `null` when the pane is ready. `canSend` additionally requires
@@ -466,8 +469,14 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     reasoning: resolvedSelection.reasoning,
   } }), [resolvedSelection.agentId, resolvedSelection.model, resolvedSelection.reasoning]);
   const selectedAgent = options.agents.find((agent) => agent.id === selection.agentId);
+  const resolvedReadiness = resolveChatPaneReadiness({ agent: selectedAgent, selection,
+    ...(options.apiModeConfigured === undefined ? {} : { apiModeConfigured: options.apiModeConfigured }),
+  });
+  const readiness = useMemo(() => resolvedReadiness, [resolvedReadiness.status, resolvedReadiness.reason, selection]);
+  useEffect(() => { options.onReadinessChange?.(readiness); }, [readiness, options.onReadinessChange]);
   const conversation = useConversationHook(definedProps({ source: {
     transport: options.transport, report: options.report,
+    resolveRetryContext: options.resolveRetryContext, turnReady: readiness.status === 'ready',
     redactUserText: options.redactUserText,
     onSecretRedacted: guard.notifyRedaction,
     initialMessages: options.initialMessages,
@@ -569,6 +578,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
   const sendBlocker = resolvePaneSendBlocker({
     model: selection.model,
+    reasoning: selection.reasoning,
     selectedAgent,
     isStreaming: conversation.isStreaming,
     activeUploadCount,
@@ -1156,6 +1166,7 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
     selectedAgent,
     agents: options.agents,
     activity,
+    readiness,
     canSend: canSend && !queueActions.isReserved(),
     sendBlocker,
     isUploadingAttachments: activeUploadCount > 0,
@@ -1186,11 +1197,12 @@ export function useChatPane(options: UseChatPaneOptions, { useConversationHook =
 
 /** What blocks Send right now; optional sendability keys stay absent rather than `undefined`. */
 function resolvePaneSendBlocker(
-  { model, ...state }: Omit<ChatPaneSendability, 'model' | 'apiModeConfigured'> & { readonly model: string | undefined },
+  { model, reasoning, ...state }: Omit<ChatPaneSendability, 'model' | 'reasoning' | 'apiModeConfigured'> & { readonly model: string | undefined; readonly reasoning: string | undefined },
   { apiModeConfigured }: { readonly apiModeConfigured?: boolean | undefined } = {},
 ): ChatPaneSendBlocker | null {
   return findChatPaneSendBlocker({
     ...(model ? { model } : {}),
+    ...(reasoning ? { reasoning } : {}),
     ...state,
     // `exactOptionalPropertyTypes` rejects `apiModeConfigured: undefined` outright, so this stays a
     // ternary rather than routing through `definedProps` — that helper would also make

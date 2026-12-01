@@ -88,3 +88,21 @@ describe('vanilla visitor state', () => {
     expect(f.writes.at(-1)).toBe('save');
   });
 });
+
+it.each(['succeeded', 'failed', 'canceled'] as const)('releases the vanilla composer on terminal %s without onDone', async status => {
+  const f = fixture();
+  await f.controller.send({ text: 'hello' });
+  const prior = f.callbacks();
+  prior.onError(new Error('attempt disconnected'));
+  prior.onTerminal!({ status, events: [{ kind: 'text', text: 'Saved answer' }] });
+  expect(f.controller.getState({}).busy).toBe(false);
+  expect(f.controller.getState({}).error).toBe(status === 'failed' ? 'The message could not be sent to the agent; send it again.' : null);
+  expect(f.controller.getState({}).messages.at(-1)).toMatchObject({ content: 'Saved answer', runStatus: status });
+  expect(f.persisted).toHaveLength(1);
+  prior.onEvent({ kind: 'text', text: 'late' });
+  prior.onError(new Error('disposal failed'));
+  prior.onDone([]);
+  expect(f.controller.getState({}).messages.at(-1)!.content).toBe('Saved answer');
+  expect(f.persisted).toHaveLength(1);
+  expect(await f.controller.send({ text: 'next' })).toBe(true);
+});

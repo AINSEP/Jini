@@ -350,3 +350,29 @@ or bind `DockCleanupHeader`'s optional `creationActions` prop in their existing 
 The latter retains the shared cleanup controls. The admin dock's existing chat i18n adapter
 translates all four labels in its 21 supported non-English locales. Button styling reuses
 `jini-conv-new`; the ownership marker exposes `jini-conv-item-kind` for host styling.
+
+## Turn readiness and completion
+
+`useChatPane` exposes `readiness: { status, reason, selection }`; `ChatPane` and the hook
+accept `onReadinessChange`. The selection contains the normalized model and reasoning effort.
+Readiness becomes `resolving` during `discoveryPending` or when catalog/default-resolution
+launch fingerprints disagree, and returns to `ready` when the active selection resolves.
+The existing send blocker also gates queue flushes and Send now; transcript Retry uses the same
+readiness gate. Legacy inventories without model metadata retain native runtime defaults.
+Configured API mode retains its existing host-owned configuration check.
+
+A transport can call `handlers.onTerminal?.({ runId, status, events, error? })` as soon as the
+logical turn's outcome is saved, **before awaiting CLI disposal**. Status is `succeeded`, `failed`
+or `canceled`; events are the full saved log. Include the accepted `runId` when `startRun` is
+still pending, so acceptance can release the sending lock too. The receipt releases React and
+vanilla composers and fences late callbacks. A pending Send now can proceed on this authoritative
+receipt while its stop request finishes cleanup. Legacy `onDone` remains supported.
+The durable subscription emits the receipt from the saved terminal row before closing its stream.
+Process cleanup and its deadline remain the host's responsibility.
+
+Retries keep the original `userMessageId` and attachments, with a fresh `attemptId` for each
+explicit Retry. The conversation keeps the original opaque run context in memory. Hosts restoring
+a transcript after reload can inject `resolveRetryContext({ userMessageId }, {})` into the pane or
+conversation hook to resolve currently authorized attachment grants. This port replaces cached
+context, including an undefined result after revocation. Context is never added to persisted
+message rows; the host continues to enforce grant scope and expiry at admission.

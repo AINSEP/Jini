@@ -31,6 +31,17 @@ export interface DuplicateRunSettlement {
   readonly attemptId?: string;
 }
 
+/** A saved turn outcome. Hosts emit this before awaiting CLI/process disposal.
+ * The handler closure correlates it to the existing attempt; no new request identity is minted.
+ * When startRun is still pending, runId also proves acceptance and releases the sending lock.
+ */
+export interface TurnTerminalEvent {
+  readonly status: Extract<ChatRunStatus, 'succeeded' | 'failed' | 'canceled'>;
+  readonly events: AgentEvent[];
+  readonly runId?: string;
+  readonly error?: Error;
+}
+
 /**
  * Per-run event handlers a `ChatTransport` invokes as a run streams.
  * Mirrors `DaemonStreamHandlers` (`onAgentEvent`/`onToolInputDelta`) plus the
@@ -38,6 +49,10 @@ export interface DuplicateRunSettlement {
  * via `extends`.
  */
 export interface RunHandlers {
+  /** Logical turn completion, independent of stream closure or process cleanup. First outcome wins.
+   * Persist the outcome before emitting; cleanup failures must not replace the saved outcome.
+   * Older consumers can still receive onDone afterward. */
+  onTerminal?: (event: TurnTerminalEvent) => void;
   /** Terminal no-op for repeated delivery of one attempt; use instead of onDone/onError.
    * A transport still resolves startRun's compatibility result; consumers ignore that runId.
    */

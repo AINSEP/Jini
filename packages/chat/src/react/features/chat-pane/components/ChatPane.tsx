@@ -172,6 +172,8 @@ function buildChatPaneArguments({ p, runtimeView, apiModeConfigured }: {
     validateAttachments: p.validateAttachments,
     uploadAttachments: p.uploadAttachments,
     onActivityChange: p.onActivityChange,
+    onReadinessChange: p.onReadinessChange,
+    resolveRetryContext: p.resolveRetryContext,
     onMessagesChange: p.onMessagesChange,
     subscribeToSurfaces: p.subscribeToSurfaces,
     redactUserText: p.redactUserText,
