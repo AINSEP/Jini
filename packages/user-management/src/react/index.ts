@@ -1,7 +1,5 @@
 export type * from './models.js';
 export type * from './ports.js';
-export { Login } from './auth/Login.js';
-export type { LoginProps } from './auth/Login.js';
 export { useLogin } from './auth/hooks/use-login.hooks.js';
 export type { LoginController, LoginHookProps, LoginOptions } from './auth/hooks/use-login.hooks.js';
 export { Users } from './users/Users.js';
@@ -42,4 +40,5 @@ export type { OwnerRecoveryPorts, OwnerRecoveryCopy, DescribeRecoveryFailure, Re
 export { RecoveryCodesCard } from './auth/RecoveryCodesCard.js';
 export type { RecoveryCodesCardProps, RecoveryFailureNotice } from './auth/RecoveryCodesCard.js';
 export { useOwnerRecoveryKit, createOwnerRecoveryKitDownload, useDesktopOwnerReset, saveTextFileViaDom } from './auth/RecoveryCodesCard.hooks.js';
-export type { OwnerRecoveryStatus, OwnerRecoveryPort, OwnerRecoveryFailureFormatter, OwnerRecoveryHookArgs, OwnerRecoveryKitHook, DesktopOwnerResetHook } from './auth/RecoveryCodesCard.hooks.js';
+export type { OwnerRecoveryFailureFormatter, OwnerRecoveryHookArgs, OwnerRecoveryKitHook, DesktopOwnerResetHook } from './auth/RecoveryCodesCard.hooks.js';
+export type { OwnerRecoveryStatus, OwnerRecoveryPort } from './auth/owner-recovery-api.js';

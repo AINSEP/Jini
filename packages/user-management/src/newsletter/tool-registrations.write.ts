@@ -36,7 +36,7 @@ import { toCampaignToolView, toListToolView, toSubscriptionToolView } from "./to
  * duplicating `toWriteServiceDeps`: importing from the HTTP admin layer would invert this codebase's
  * ports/adapters direction. Each `to*Deps` mapper below carries the identical rationale.
  */
-export function toCampaignWriteServiceDeps(deps: NewsletterToolDeps): CampaignWriteServiceDeps {
+function toCampaignWriteServiceDeps(deps: NewsletterToolDeps): CampaignWriteServiceDeps {
   return {
     campaignRepo: deps.newsletterCampaignRepo,
     listRepo: deps.newsletterListRepo,
@@ -46,13 +46,13 @@ export function toCampaignWriteServiceDeps(deps: NewsletterToolDeps): CampaignWr
 }
 
 /** Assembles `lists.ts`'s deps bundle — the local twin of `toCampaignWriteServiceDeps` above. */
-export function toListsDeps(deps: NewsletterToolDeps): ListsDeps {
+function toListsDeps(deps: NewsletterToolDeps): ListsDeps {
   return { listRepo: deps.newsletterListRepo, clock: deps.clock, ids: deps.idGen };
 }
 
 /** Assembles `subscriptions.ts`'s `unsubscribeSubscription` deps bundle — the local twin of
  * `toCampaignWriteServiceDeps` above. */
-export function toUnsubscribeSubscriptionDeps(deps: NewsletterToolDeps): UnsubscribeSubscriptionDeps {
+function toUnsubscribeSubscriptionDeps(deps: NewsletterToolDeps): UnsubscribeSubscriptionDeps {
   return {
     subscriptionRepo: deps.newsletterSubscriptionRepo,
     consentCapability: deps.membersConsentCapability,

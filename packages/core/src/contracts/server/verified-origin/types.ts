@@ -48,3 +48,14 @@ export function createVerifiedOrigin(input: VerifiedOrigin, _options: Record<str
   }
   return { ...input };
 }
+
+/** Format stored origin evidence for canonical links, preserving the site's base path.
+ * Trust validation belongs to the registry; this formatter never accepts an inbound URL.
+ * @complexity O(host and base-path bytes), with no I/O.
+ */
+export function formatVerifiedOrigin({ origin }: { origin: VerifiedOrigin }, _optional: Record<string, never> = {}): string {
+  const matchesSchemePort = (origin.scheme === "https" && origin.port === 443) || (origin.scheme === "http" && origin.port === 80);
+  const isDefaultPort = origin.port === undefined || matchesSchemePort;
+  const authority = isDefaultPort ? origin.host : `${origin.host}:${origin.port}`;
+  return `${origin.scheme}://${authority}${origin.basePath ?? ""}`;
+}

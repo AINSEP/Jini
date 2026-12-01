@@ -1,9 +1,10 @@
+import type { OwnerRecoveryPort } from '../owner-recovery-api.js';
 import { fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatUserFacingError, type UserFacingError } from '@jini-ai/core';
 import { renderWithUmKit } from '../../__tests__/fake-um-kit.js';
 import { RecoveryCodesCard, type RecoveryCodesCardProps } from '../RecoveryCodesCard.js';
-import { createOwnerRecoveryKitDownload, useDesktopOwnerReset, useOwnerRecoveryKit, type OwnerRecoveryFailureFormatter, type OwnerRecoveryHookArgs, type OwnerRecoveryKitHook, type OwnerRecoveryPort } from '../RecoveryCodesCard.hooks.js';
+import { createOwnerRecoveryKitDownload, useDesktopOwnerReset, useOwnerRecoveryKit, type OwnerRecoveryFailureFormatter, type OwnerRecoveryHookArgs, type OwnerRecoveryKitHook } from '../RecoveryCodesCard.hooks.js';
 import { useOwnerPasswordReset, useRecoveryKit } from '../OwnerRecovery.hooks.js';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });

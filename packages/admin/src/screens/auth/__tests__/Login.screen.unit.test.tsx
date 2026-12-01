@@ -2,6 +2,10 @@
 import userEvent from "@testing-library/user-event";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { SecretInput as NativeSecretInput } from "@jini-ai/ui-kit/react";
+import { SecretInput } from "../../../shell/components/SecretInput/SecretInput.js";
+import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-kit.js";
+import { fakeAdminKit } from "../../../react/testing-kit.js";
 import { formatUserFacingError } from "@jini-ai/core";
 
 import { Login, type LoginProps } from "../Login.js";
@@ -85,4 +89,22 @@ it("routes authenticator input and cancel without showing password, locking cont
   view.rerender(<Login {...props({}, { mfa, busy: true })} />);
   expect(screen.getByRole("button", { name: "Signing in…" })).toBeDisabled();
   expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+});
+
+it("keeps the password's accessible name separate from its translated reveal toggle", async () => {
+  const user = userEvent.setup();
+  const kit = fakeAdminKit({ components: { SecretInput: NativeSecretInput } });
+  renderWithAdminKit(<Login {...props({ SecretInput }, { password: "pw" })} />, { kit });
+  const input = screen.getByLabelText("Password", { selector: "input" });
+  expect(input).toHaveAccessibleName("Password");
+  expect(input.closest("label")).toBeNull();
+  expect(input.id).toBe(document.querySelector("label[for]")?.getAttribute("for"));
+  expect(input).toHaveAttribute("autocomplete", "current-password");
+  const toggle = screen.getByRole("button", { name: "Show Password" });
+  expect(toggle).toHaveAttribute("type", "button");
+  await user.click(toggle);
+  expect(input).toHaveAttribute("type", "text");
+  expect(screen.getByRole("button", { name: "Hide Password" })).not.toHaveAttribute("aria-pressed");
+  await user.click(screen.getByRole("button", { name: "Hide Password" }));
+  expect(input).toHaveAttribute("type", "password");
 });

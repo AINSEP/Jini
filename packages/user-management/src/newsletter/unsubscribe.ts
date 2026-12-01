@@ -15,7 +15,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import type { UUID } from "@jini-ai/core/primitives";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
-import type { OriginRegistryPort, VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
+import { formatVerifiedOrigin, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { NewsletterUnsubscribeTokenInvalidError } from "./errors.js";
 import type { MembersConsentCapability, NewsletterSubscriptionRepoPort } from "./ports.js";
 import type { SubscriptionRow } from "./types.js";
@@ -42,14 +42,6 @@ export interface UnsubscribeDeps {
 const derivationInfo = (claims: UnsubscribeTokenClaims): string =>
   `${claims.subscriberId}:${claims.listId}:${claims.consentRevisionId}:${claims.campaignId ?? ""}`;
 
-/** Compose an absolute origin URL from a `VerifiedOrigin` — mirrors `redirects/phase-handler.ts`'s local `composeOriginUrl`. */
-function composeOriginUrl(origin: VerifiedOrigin): string {
-  const matchesSchemePort = (origin.scheme === "https" && origin.port === 443) || (origin.scheme === "http" && origin.port === 80);
-  const isDefaultPort = origin.port === undefined || matchesSchemePort;
-  const authority = isDefaultPort ? origin.host : `${origin.host}:${origin.port}`;
-  return `${origin.scheme}://${authority}${origin.basePath ?? ""}`;
-}
-
 async function signature(keyring: KeyringPort, claims: UnsubscribeTokenClaims): Promise<string> {
   const secret = await keyring.derive({
     workspaceId: claims.workspaceId,
@@ -68,7 +60,7 @@ export async function buildUnsubscribeLink(required: {
   const sig = await signature(deps.keyring, claims);
   const token = `${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${sig}`;
   const origin = await deps.originRegistry.canonicalOrigin({ workspaceId: claims.workspaceId });
-  return `${composeOriginUrl(origin)}/newsletter/unsubscribe?token=${token}`;
+  return `${formatVerifiedOrigin({ origin })}/newsletter/unsubscribe?token=${token}`;
 }
 
 /** Decodes the claims half of a token whose two-part shape `processUnsubscribe` already checked. */
