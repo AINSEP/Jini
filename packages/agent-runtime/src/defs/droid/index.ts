@@ -14,7 +14,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * variant was reported to fail with stdio MCP servers. The documented text mode is the stable one.
  * No `externalMcpInjection` for the same reason.
  */
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const droidAgentDef = {
@@ -25,18 +25,12 @@ export const droidAgentDef = {
     bin: 'droid',
     versionArgs: ['--version'],
     fallbackModels: [DEFAULT_MODEL_OPTION],
-    buildArgs: ({}, { options = {} } = {}) => {
-      const args = ['exec', '--output-format', 'text'];
-      // See `RuntimeBuildOptions.permissionMode`'s doc: bypass is the default (unchanged
-      // behavior); a restricted run keeps `droid exec`'s own read-only default.
-      if (options.permissionMode !== 'restricted') {
-        args.push('--skip-permissions-unsafe');
-      }
-      if (options.model && options.model !== 'default') {
-        args.push('--model', options.model);
-      }
-      return args;
-    },
+    // Restricted runs retain the CLI's permission checks; bypass remains the default.
+    buildArgs: ({}, { options = {} } = {}) => [
+      'exec', '--output-format', 'text',
+      ...(options.permissionMode !== 'restricted' ? ['--skip-permissions-unsafe'] : []),
+      ...nonDefaultFlag({ flag: '--model', value: options.model }),
+    ],
     promptViaStdin: true,
     streamFormat: 'plain',
 } satisfies RuntimeAgentDef;
