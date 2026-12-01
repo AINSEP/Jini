@@ -201,3 +201,33 @@ it('keeps an unchanged referencing row visible and leaves unrelated retire targe
   });
   expect(report.rows.find(row => row.entityId === 'menu')?.outcome).toBe('unchanged');
 });
+
+it.each(['none', 'rewritten'] as const)('omits repointing metadata when all live references are %s', async mode => {
+  const f = fixture();
+  const retires = { entityType: 'page', entityId: 'old-about', entityLabel: 'Old about', hash: 'old-hash' };
+  f.precheck.mockImplementation(async ({ entity }) => entity.id === 'about' ? 'Address is held.' : null);
+  f.planRetire.mockResolvedValue(retires);
+  const referencesTo = vi.fn<NonNullable<PublishContentHandler['referencesTo']>>(async () => mode === 'none' ? [] : [
+    { entityType: 'menu', entityId: 'main', entityLabel: 'Main menu', referencedId: 'old-about' },
+  ]);
+  f.registry.register({ contributor: { entityType: 'menu', dependsOn: ['page'],
+    build: () => ({ ...f.page, entityType: 'menu', dependsOn: ['page'], referencesTo }) } });
+  const report = await f.run([pack('about'), pack('main', 'menu')]);
+  expect(report.rows).toEqual([
+    { entityType: 'page', entityId: 'about', entityLabel: 'Title about', outcome: 'blocked', writes: false,
+      reason: 'Address is held.', canOverwrite: true, retires },
+    { entityType: 'menu', entityId: 'main', entityLabel: 'Title main', outcome: 'created', writes: true,
+      reason: null, canOverwrite: false, retires: null },
+  ]);
+  expect(referencesTo).toHaveBeenCalledExactlyOnceWith({ ids: ['old-about'] });
+  expect(f.apply).not.toHaveBeenCalled();
+});
+
+it('keeps registered but absent entity types in the apply order without inventing rows', async () => {
+  const f = fixture();
+  expect(await f.run([])).toEqual({ refused: false, refusalReason: null, applyOrder: ['page'], rows: [] });
+  expect(f.getBaseline).not.toHaveBeenCalled();
+  expect(f.inspect).not.toHaveBeenCalled();
+  expect(f.precheck).not.toHaveBeenCalled();
+  expect(f.apply).not.toHaveBeenCalled();
+});

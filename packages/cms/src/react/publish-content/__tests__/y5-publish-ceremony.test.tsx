@@ -587,6 +587,28 @@ test("replacing the discovery port ignores an earlier target-list rejection", as
   expect(replacing.port.getDestination).not.toHaveBeenCalled();
 });
 
+test.each([
+  { label: 'empty list', stalePeers: [] },
+  { label: 'obsolete target', stalePeers: [{ ...peer, id: 'obsolete', label: 'Obsolete' }] },
+])('replacing the discovery port ignores an earlier successful $label', async ({ stalePeers }) => {
+  const original = ceremony();
+  const replacing = ceremony([{ ...peer, id: 'staging', label: 'Staging' }]);
+  const read = deferred<Awaited<ReturnType<PublishContentPort['listPeers']>>>();
+  original.port.listPeers.mockReturnValueOnce(read.promise);
+  const { result, rerender } = renderHook(({ port }: { port: PublishContentPort }) =>
+    original.useConfirm({ onCancel: () => {}, t: identity, port }), { initialProps: { port: original.port } });
+  expect(original.port.listPeers).toHaveBeenCalledExactlyOnceWith();
+  rerender({ port: replacing.port });
+  await waitFor(() => expect(result.current.selectedPeerId).toBe('staging'));
+  await act(async () => read.resolve({ peers: stalePeers }));
+  expect(result.current.peers).toEqual([{ ...peer, id: 'staging', label: 'Staging' }]);
+  expect(result.current.selectedPeerId).toBe('staging');
+  expect(result.current.errorMessage).toBeNull();
+  expect(result.current.connectOffer).toBeNull();
+  expect(original.port.getDestination).not.toHaveBeenCalled();
+  expect(replacing.port.getDestination).not.toHaveBeenCalled();
+});
+
 test("unticking the last overwrite suppresses a late error for the now-superseded tick", async () => {
   const { port, plan, useConfirm } = ceremony();
   const blocked = { ...report.rows[0]!, outcome: "blocked" as const, writes: false, canOverwrite: true };

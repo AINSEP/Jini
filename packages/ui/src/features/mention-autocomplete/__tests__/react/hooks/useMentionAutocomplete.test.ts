@@ -39,6 +39,52 @@ function setup(overrides: Partial<UseMentionAutocompleteParams<MentionItem>> = {
 }
 
 describe('useMentionAutocomplete', () => {
+  it('restores focus and the insertion cursor on the next animation frame after a pick', () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length; });
+    const { result, onValueChange, unmount } = setup({ value: '@al' });
+    const textarea = attachTextarea('@al', 3);
+    const other = document.createElement('button');
+    document.body.append(other);
+    try {
+      result.current.textareaRef.current = textarea;
+      act(() => result.current.onTextareaClick());
+      other.focus();
+      act(() => result.current.pickItem(ITEMS[0]!));
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith('@Alpha ');
+      expect(document.activeElement).toBe(other);
+      // Apply the controlled value before the browser's next animation frame.
+      textarea.value = '@Alpha ';
+      expect(frames).toHaveLength(1);
+      act(() => frames[0]!(0));
+      expect(document.activeElement).toBe(textarea);
+      expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([7, 7]);
+      expect(result.current.selectedItems).toEqual([ITEMS[0]]);
+    } finally {
+      unmount(); textarea.remove(); other.remove(); raf.mockRestore();
+    }
+  });
+
+  it('keeps focus unchanged when a pick has no attached textarea', () => {
+    const frames: FrameRequestCallback[] = [];
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(callback => { frames.push(callback); return frames.length; });
+    const { result, onValueChange, unmount } = setup({ value: '@al' });
+    const other = document.createElement('button');
+    document.body.append(other);
+    try {
+      other.focus();
+      act(() => result.current.pickItem(ITEMS[0]!));
+      expect(frames).toHaveLength(1);
+      act(() => frames[0]!(0));
+      expect(document.activeElement).toBe(other);
+      expect(onValueChange).toHaveBeenCalledExactlyOnceWith('@al\n@Alpha ');
+      expect(result.current.selectedItems).toEqual([ITEMS[0]]);
+      expect(result.current.isOpen).toBe(false);
+    } finally {
+      unmount(); other.remove(); raf.mockRestore();
+    }
+  });
+
   it('starts with no active mention and every category visible', () => {
     const { result } = setup();
     expect(result.current.mention).toBeNull();
