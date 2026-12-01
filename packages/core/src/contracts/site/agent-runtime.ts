@@ -1,15 +1,61 @@
 /**
  * @file The shared registry-facing view of a probed coding-agent CLI.
- * Detection and function stripping stay in Agent Runtime. Diagnostic vocabulary comes from the
- * Core execution contract; this registry view deliberately keeps its mutable diagnostic arrays.
+ * Detection and function stripping stay in Agent Runtime. This module owns the diagnostic
+ * vocabulary shared with Core execution and keeps mutable registry diagnostic arrays.
  */
 import type { DefaultModelResolution, ModelCatalogSnapshot, RuntimeAgentDef, RuntimeModelOption, RuntimeModelSource } from "../agents/index.js";
 
-export type AgentFixIntent = import("../execution.js").AgentFixIntent;
+/**
+ * A typed "what should the UI do to fix this" intent attached to an
+ * {@link AgentDiagnostic}. The UI renders a button per intent and owns the
+ * concrete handler (open a URL, re-run detection, write an env override,
+ * launch an OAuth terminal flow). Keeping the intent typed — rather than a
+ * pre-baked button label + URL — lets multiple surfaces (a settings card,
+ * an unavailable-agents grid, a CLI healthcheck) render the same fix
+ * affordances from one source of truth instead of each re-deriving copy
+ * and wiring.
+ *
+ * Vendored (minimal, unmodified shape) from OD's
+ * `packages/contracts/src/api/registry.ts#AgentFixIntent` — see
+ * `archived provenance ledger`. `@jini-ai/agent-runtime` does not depend on OD's
+ * contracts workspace package.
+ */
+export type AgentFixIntent =
+  /** Open the agent's configuration / auth docs (`AgentInfo.docsUrl`). */
+  | { kind: 'openDocs' }
+  /** Open the agent's install / download page (`AgentInfo.installUrl`). */
+  | { kind: 'openInstall' }
+  /** Re-run agent detection (a Settings "Rescan" affordance). */
+  | { kind: 'rescan' }
+  /**
+   * Prompt the user to point the host application at an explicit binary by
+   * writing `envKey` (e.g. `CURSOR_AGENT_BIN`) into a configured-env store.
+   * Used when the CLI is installed somewhere PATH detection can't reach.
+   */
+  | { kind: 'setEnv'; envKey: string }
+  /** Clear a previously-set binary override so detection falls back to PATH. */
+  | { kind: 'clearEnv'; envKey: string }
+  /**
+   * Launch the agent's interactive sign-in in a system terminal (used by
+   * adapters whose OAuth flow cannot complete in a headless/print mode).
+   */
+  | { kind: 'launchOAuth'; agentId: string };
 
-export type AgentDiagnosticReason = import("../execution.js").AgentDiagnosticReason;
+export type AgentDiagnosticReason =
+  /** The binary (and any fallback names) was not found on PATH. */
+  | 'not-on-path'
+  /** A file matched but is not executable (missing +x / wrong PATHEXT). */
+  | 'not-executable'
+  /** A wrapper/shim was found but its target is gone (exit 126/127). */
+  | 'shim-broken'
+  /** A user-set `*_BIN` override points at a missing/invalid file. */
+  | 'configured-bin-invalid'
+  /** Installed and invocable, but the CLI is not authenticated. */
+  | 'auth-missing'
+  /** Installed, but auth status could not be verified. */
+  | 'auth-unknown';
 
-export type AgentDiagnosticSeverity = import("../execution.js").AgentDiagnosticSeverity;
+export type AgentDiagnosticSeverity = 'error' | 'warning' | 'info';
 
 /**
  * Why a CLI agent is unavailable or only partially usable, in a shape a UI

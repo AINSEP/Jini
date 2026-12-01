@@ -35,10 +35,11 @@ describe('shipping skill preparation and protected writes', () => {
     expect(await readdir(root)).toEqual([]);
   }));
 
-  it('requires a provider for url input even when the legacy HTTP transport exists', () => fixture(async ({ root, deps }) => {
+  it('rejects a retired URL field before using the legacy transport or uploaded files', () => fixture(async ({ root, deps }) => {
     const fetch = vi.fn(async () => Response.json({}));
     deps.fetch = fetch;
-    await expect(install({ deps, input: { ...ctx, url } as SkillInstallInput })).rejects.toThrow('A skill source provider is required for URL installation.');
+    const input = { ...ctx, files: upload(), url };
+    await expect(install({ deps, input })).rejects.toThrow('A skill source provider is required for URL installation.');
     expect(fetch).not.toHaveBeenCalled();
     expect(await readdir(root)).toEqual([]);
   }));

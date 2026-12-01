@@ -1,9 +1,10 @@
+import { LoginHostFixture as Login } from './login-host.fixture.js';
 import '@testing-library/jest-dom/vitest';
 import { act, render, renderHook, screen, waitFor, within } from './fetch-query-support.js';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { FetchQueryProvider } from '@jini-ai/ui/fetch-query';
-import { Login, Users, Members, useMembers, useUsers, describeIdentityError } from '../index.js';
+import { useLogin, Users, Members, useMembers, useUsers, describeIdentityError } from '../index.js';
 import { createFakeLoginPort, createFakeUsersPort, createFakeMembersPort } from '../testing.js';
 import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 const translate = (key: string) => key;
@@ -20,7 +21,7 @@ test('login has caller branding, no preset operator name, and submits only throu
   const port = createFakeLoginPort({}, { user: { id: 'alice', username: 'alice' } });
   const login = vi.spyOn(port, 'login');
   const onLogin = vi.fn();
-  render(<Login port={port} translate={translate} productName="Example product" onLogin={onLogin} />);
+  render(<Login useLoginHook={useLogin} port={port} translate={translate} productName="Example product" onLogin={onLogin} />);
   expect(screen.getByRole('heading', { name: 'Example product' })).toBeInTheDocument();
   expect(screen.getByLabelText('Username')).toHaveValue('');
   await user.type(screen.getByLabelText('Username'), 'alice');

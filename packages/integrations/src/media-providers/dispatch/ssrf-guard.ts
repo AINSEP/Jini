@@ -4,7 +4,7 @@
 import { isLoopbackApiHost, isBlockedExternalApiHostname, FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
 import { defaultMediaOutboundMessages, fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from './outbound.js';
-import type { MediaOutboundOptions } from './outbound.js';
+import type { MediaOutboundOptions, MediaWireRequestInit } from './outbound.js';
 
 type BaseUrlValidationResult = { readonly ok: true; readonly parsed: URL } | { readonly ok: false; readonly error: string; readonly forbidden: boolean };
 
@@ -29,7 +29,7 @@ function validateBaseUrlSync(baseUrl: string): BaseUrlValidationResult {
 }
 
 /** Fetch an asset through the host's guarded client; preserve early URL errors when no client exists. */
-export async function assertAndFetchExternalAsset({ url }: { url: string }, { init = {}, ...outbound }: MediaOutboundOptions & { init?: RequestInit | undefined } = {}): Promise<Response> {
+export async function assertAndFetchExternalAsset({ url }: { url: string }, { init = {}, ...outbound }: MediaOutboundOptions & { init?: MediaWireRequestInit | undefined } = {}): Promise<Response> {
   // Preserve the early URL diagnostic. DNS vetting belongs to the client that pins the socket,
   // not an independent lookup followed by a fetch that resolves the hostname a second time.
   if (outbound.httpClient === undefined) {

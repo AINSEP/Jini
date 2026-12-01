@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, vi } from 'vitest';
 import { createEmailTemplatesAgentToolCatalog } from '../email-template-agent-tools.js';
-import { buildEmailTemplatesRegistrations, contributeEmailTemplatesTools } from '../email-template-tool-registrations.js';
+import { buildEmailTemplatesRegistrations } from '../email-template-tool-registrations.js';
 import type { EmailTemplateRecord, EmailTemplateStore } from '../email-template-operations.js';
 import type { ToolExecutionContext } from '@jini-ai/core';
 
@@ -43,11 +43,10 @@ test('registered tools create, edit, list, get and preview the same saved templa
   const requirePermission = vi.fn(async ({ name }: { ctx: ToolExecutionContext; name: string }) => {
     if (name !== 'content.read' && name !== 'site.html.edit') throw new Denied('Unexpected permission');
   });
-  const contributor = contributeEmailTemplatesTools();
-  const tools = contributor.build({ workspaceId: 'ws', editHtmlPermission: 'site.html.edit',
+  const tools = buildEmailTemplatesRegistrations({ workspaceId: 'ws', editHtmlPermission: 'site.html.edit',
     catalog: createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: 'site.html.edit' } }),
     requirePermission, emailTemplateStore: () => store, ForbiddenError: Denied,
-  }, undefined);
+  });
   const invoke = async (id: string, input: object, permission: string) => {
     const tool = tools.find(entry => entry.descriptor.id === id);
     if (!tool) throw new Error(`Missing tool ${id}`);

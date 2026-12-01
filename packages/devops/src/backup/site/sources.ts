@@ -1,6 +1,5 @@
-import type { ReviewedFile, ReviewedFileSystem } from "@jini-ai/platform/fs";
 import { createHash } from "node:crypto";
-import type { BigIntStats, Dirent } from "node:fs";
+import type { BigIntStats, Dirent, Stats } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";

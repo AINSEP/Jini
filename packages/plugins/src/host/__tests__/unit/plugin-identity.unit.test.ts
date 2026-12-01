@@ -1,3 +1,4 @@
+import { readPluginIdentity } from "@jini-ai/core/plugin-directory";
 import { PLUGIN_MANIFEST_FILENAME } from '../../plugin-format.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, mkdir, rm, readFile, symlink, writeFile } from 'node:fs/promises';
@@ -22,7 +23,9 @@ describe('site publisher identity shares the portable plugin contract', () => {
     const host = { ...manifestHost, identityNamespace: 'vendor' };
     const candidate = (id: string): PluginManifest => ({ ...manifest(id), extensions: { vendor: { id: 'vendor/shared' }, tovu: { id: 'invalid' } } });
     const input = { manifest: candidate('first'), folderName: 'first', builtInIds: [] };
-    expect(validateManifest({ ...host, ...input })).toEqual({ errors: [], warnings: [] });
+    expect(validateManifest({ ...host, ...input })).toEqual({ errors: [] });
+    expect(readPluginIdentity({ manifest: { ...input.manifest }, name: 'first', namespace: host.identityNamespace,
+      legacyNamespace: host.legacyIdentityNamespace }).warnings).toEqual([]);
     expect(validateManifest({ ...manifestHost, ...input }).errors).toEqual([{ code: 'PLUGIN_IDENTITY_INVALID', file: null, message: 'Plugin id must have the form publisher/name (lowercase letters, digits, dots and hyphens).' }]);
     const records = await discoverPlugins({ ...host, builtIns: [{ manifest: candidate('first') }, { manifest: candidate('second') }], tierPolicy: { siteErrors: () => [], checkInstall: () => {}, allowLoad: () => true, execution: 'in-process' } });
     expect(records.map(record => record.status)).toEqual(['valid', 'invalid']);
@@ -31,10 +34,15 @@ describe('site publisher identity shares the portable plugin contract', () => {
   });
 
   it('validates metadata without changing storage id or permission capabilities', () => {
-    expect(validateManifest({ ...manifestHost, manifest: manifest('bridge', 'jini/github'), folderName: 'bridge', builtInIds: [] })).toEqual({ errors: [], warnings: [] });
+    expect(validateManifest({ ...manifestHost, manifest: manifest('bridge', 'jini/github'), folderName: 'bridge', builtInIds: [] })).toEqual({ errors: [] });
+    expect(readPluginIdentity({ manifest: { ...manifest('bridge', 'jini/github') }, name: 'bridge',
+      namespace: manifestHost.identityNamespace, legacyNamespace: manifestHost.legacyIdentityNamespace }).warnings).toEqual([]);
     const legacy = validateManifest({ ...manifestHost, manifest: manifest('bridge'), folderName: 'bridge', builtInIds: [] });
     expect(legacy.errors).toEqual([]);
-    expect(legacy.warnings).toEqual(["Plugin 'bridge' has no publisher-qualified id; using 'unknown/bridge'."]);
+    const identity = readPluginIdentity({ manifest: { ...manifest('bridge') }, name: 'bridge',
+      namespace: manifestHost.identityNamespace, legacyNamespace: manifestHost.legacyIdentityNamespace });
+    expect(identity.id).toBe('unknown/bridge');
+    expect(identity.warnings).toEqual(["Plugin 'bridge' has no publisher-qualified id; using 'unknown/bridge'."]);
     const invalid = validateManifest({ ...manifestHost, manifest: manifest('bridge', 'github'), folderName: 'bridge', builtInIds: [] });
     expect(invalid.errors).toEqual([{ code: 'PLUGIN_IDENTITY_INVALID', file: null, message: 'Plugin id must have the form publisher/name (lowercase letters, digits, dots and hyphens).' }]);
   });

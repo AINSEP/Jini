@@ -1,4 +1,8 @@
+import type { MediaRenderContext } from '@jini-ai/core/contracts/site/media-provider-contribution';
 import type { HttpClientPort, HttpRequest, RequestRedirect } from '@jini-ai/core/primitives';
+
+// Fetch options plus the opaque legacy value refused before I/O; no ambient Undici type is needed.
+export type MediaWireRequestInit = Omit<RequestInit, 'dispatcher'> & MediaRenderContext['requestInit'];
 
 /** The wire options media outbound hands the injected guarded fetch. */
 export interface MediaGuardedFetchOptions {
@@ -42,7 +46,7 @@ export const defaultMediaOutboundMessages = {
  */
 export async function fetchMediaOutbound(
   { url, timeoutMs, httpClient, guardedFetch }: { url: string; timeoutMs: number; httpClient: HttpClientPort; guardedFetch: MediaGuardedFetch },
-  { init = {} }: { init?: RequestInit } = {},
+  { init = {} }: { init?: MediaWireRequestInit } = {},
 ): Promise<Response> {
   // Every wire refusal happens before any I/O starts.
   const { method, body } = validateMediaWireRequest({ init });
@@ -61,7 +65,7 @@ export async function fetchMediaOutbound(
  * @throws TypeError carrying the matching diagnostic.
  */
 function validateMediaWireRequest(
-  { init }: { init: RequestInit },
+  { init }: { init: MediaWireRequestInit },
 ): { method: HttpRequest['method']; body: string | URLSearchParams | null | undefined } {
   if (init.dispatcher !== undefined) throw new TypeError(defaultMediaOutboundMessages.dispatcherRefused);
   const method = (init.method ?? 'GET').toUpperCase();
