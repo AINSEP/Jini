@@ -71,25 +71,20 @@ interface MemberRowProps {
   rowState: RowActionState;
   isExpanded: boolean;
   detail: AdminMember | undefined;
-  detailError: string | null;
-  detailLoadingId: string | null;
-  onToggleDetail: (member: AdminMember) => Promise<void>;
-  onResendSignInLink: (member: AdminMember) => Promise<void>;
-  setConfirmingDisable: (member: AdminMember) => void;
+  controller: Pick<MembersController, 'detailError' | 'detailLoadingId' | 'onToggleDetail' |
+    'onResendSignInLink' | 'setConfirmingDisable' | 't' | 'translate'>;
   /** This row's own distinct handle base — computed once, across every rendered row, by `Members`
    *  (via `buildAgentListHandles`); see `Users.tsx`'s `UserRowProps.agentBase` for why a
    *  per-instance uniqueness search does not work here. */
   agentBase: string;
-  t: Translate;
-  translate: Translate;
   renderServerLabel?: MembersProps["renderServerLabel"];
 }
 
 /** One member's row plus its optional expanded detail row — extracted from `Members`'s
  *  `.map()` body verbatim, same convention `Users.tsx`'s `UserRow`/`Roles.tsx`'s `PolicyRow` use.
  *  `key` lives on the `<MemberRow>` element at the call site. */
-function MemberRow({ member, rowState, isExpanded, detail, detailError, detailLoadingId,
-  onToggleDetail, onResendSignInLink, setConfirmingDisable, agentBase, t, translate, renderServerLabel }: MemberRowProps) {
+function MemberRow({ member, rowState, isExpanded, detail, controller, agentBase, renderServerLabel }: MemberRowProps) {
+  const { detailError, detailLoadingId, onToggleDetail, onResendSignInLink, setConfirmingDisable, t, translate } = controller;
   return (
     <>
       <tr>
@@ -160,7 +155,7 @@ interface MembersRosterProps {
 }
 
 function renderMembersTable({ controller, members, memberMenuBases, renderServerLabel }: MembersRosterProps) {
-  const { stateFor, expandedId, detailById, detailError, detailLoadingId, onToggleDetail, onResendSignInLink, setConfirmingDisable, t, translate } = controller;
+  const { stateFor, expandedId, detailById, t } = controller;
   return (
       <div className="table-scroll">
       <table className="list-table">
@@ -181,14 +176,8 @@ function renderMembersTable({ controller, members, memberMenuBases, renderServer
               rowState={stateFor({ id: member.id })}
               isExpanded={expandedId === member.id}
               detail={detailById[member.id]}
-              detailError={detailError}
-              detailLoadingId={detailLoadingId}
-              onToggleDetail={onToggleDetail}
-              onResendSignInLink={onResendSignInLink}
-              setConfirmingDisable={setConfirmingDisable}
+              controller={controller}
               agentBase={memberMenuBases[index]!}
-              t={t}
-              translate={translate}
               renderServerLabel={renderServerLabel}
             />
           ))}

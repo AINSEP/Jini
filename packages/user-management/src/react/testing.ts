@@ -343,18 +343,17 @@ export function createFakeRolesPort(_required: Record<string, never>, options: F
     return found;
   }
 
-  const { listRoles, ...roleWrites } = fakeRoleOperations(roles, options, requireRole);
-  const { listPolicies, ...policyWrites } = fakePolicyOperations(policies, options, requirePolicy);
-  const permissionOperations = fakePermissionOperations(policyPermissions, options, requirePolicy);
+  const roleOperations = fakeRoleOperations(roles, options, requireRole);
+  const policyOperations = fakePolicyOperations(policies, options, requirePolicy);
   return {
     roles,
     policies,
     policyPermissions,
-    listRoles,
-    listPolicies,
-    ...roleWrites,
-    ...policyWrites,
-    ...permissionOperations,
+    listRoles: roleOperations.listRoles,
+    listPolicies: policyOperations.listPolicies,
+    ...roleOperations,
+    ...policyOperations,
+    ...fakePermissionOperations(policyPermissions, options, requirePolicy),
   };
 }
 

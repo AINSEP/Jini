@@ -159,11 +159,6 @@ export interface EmailProps<T extends EmailTypes> {
   readonly navigate: EmailNavigate;
 }
 
-/** The tab whose id is `next`, or undefined for an id this screen does not know. Pure. */
-function knownTabId({ next }: { next: string }, _options = {}): EmailTabId | undefined {
-  return TAB_IDS.find((id) => id === next);
-}
-
 /** The active tab's body. Only that tab's hook mounts. */
 function ActiveTab<T extends EmailTypes>(props: { activeId: EmailTabId; partProps: PartProps<T>; controller: EmailStatusControl<T['status']>; rules: EmailRules<T['status'], T['provider'], T['choice']> }) {
   const { activeId, partProps, controller } = props;
@@ -200,7 +195,7 @@ export function Email<T extends EmailTypes>(props: EmailProps<T>): ReactElement 
     onPart: (next) => props.navigate({ tabId: activeId, part: next }),
   };
   const onTab = (next: string) => {
-    const tabId = knownTabId({ next });
+    const tabId = TAB_IDS.find((id) => id === next);
     if (tabId !== undefined) props.navigate({ tabId, part: null });
   };
   return (
