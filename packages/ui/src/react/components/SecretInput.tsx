@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
 import { SecretInput as KitSecretInput, useSecretReveal } from '../kit.js';
+import type { KitSecretInputProps } from '../kit.js';
 import { secretControlAttrs } from '@jini-ai/core/agent-handles';
 import type { CSSProperties, InputHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { useT } from '../../features/i18n/index.js';
@@ -22,19 +23,8 @@ import { Icon } from './Icon.js';
  * can pin the toggle to the top corner instead of the vertical middle.
  */
 /** The props both secret fields share: how the eye toggle is named and whether it starts shown. */
-interface SecretToggleProps {
-  /** The field's visible label, translated; names the toggle ("Show API key"). */
-  readonly label: string;
-  /** The toggle's full names, for a host with its own translator (chat, user-management). Default:
-   *  `t('Show')`/`t('Hide')` + `label`, from this package's `I18nProvider`. Same contract as
-   *  ui-kit `TextField`'s `secretToggleLabels`. */
-  readonly toggleLabels?: { readonly show: string; readonly hide: string };
-  /** Extra ordinary attributes for the toggle button; agent addressing is always excluded. */
-  readonly toggleAttrs?: Readonly<Record<string, string | boolean | undefined>>;
-  /** Controlled mode: the host owns the shown/hidden state. */
-  readonly revealed?: boolean;
-  readonly onRevealedChange?: (revealed: boolean) => void;
-}
+type SecretToggleProps = Pick<KitSecretInputProps,
+  'label' | 'toggleLabels' | 'toggleAttrs' | 'revealed' | 'onRevealedChange'>;
 
 export type SecretInputProps = SecretToggleProps & Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>;
 

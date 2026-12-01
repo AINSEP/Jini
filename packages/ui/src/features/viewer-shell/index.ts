@@ -1,5 +1,3 @@
-export * from './rules.js';
-
 export { createBrowserViewerClipboard } from './dependencies.js';
 export { useCopyToClipboard, useWiredCopyToClipboard } from './react/hooks/useCopyToClipboard.js';
 export { CodeWithLines } from './react/components/CodeWithLines.js';
