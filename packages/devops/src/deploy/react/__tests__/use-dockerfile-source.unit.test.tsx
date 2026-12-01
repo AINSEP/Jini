@@ -79,3 +79,74 @@ it("load and save failures describe the correct operation and a failed reload re
   expect(getDockerfileSource).toHaveBeenCalledExactlyOnceWith();
   expect(setDockerfileSource.mock.calls).toEqual(Array.from({ length: 2 }, () => [{ contents: "FROM local", ifMatch: '"initial"' }]));
 });
+
+it('preserves a newer draft when the successful save returns older server contents', async () => {
+  vi.useFakeTimers();
+  const { input, setDockerfileSource } = fixture();
+  let finish!: (value: typeof initial) => void;
+  setDockerfileSource.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const { result } = renderHook(() => useDockerfileSource(input));
+  act(() => result.current.setDraft('FROM sent'));
+  let saving!: Promise<void>;
+  act(() => { saving = result.current.save(); });
+  act(() => result.current.setDraft('FROM newer'));
+  await act(async () => { finish({ exists: true, contents: 'FROM sent', etag: '"saved"' }); await saving; });
+  expect(result.current.snapshot).toEqual({ exists: true, contents: 'FROM sent', etag: '"saved"' });
+  expect(result.current.draft).toBe('FROM newer');
+  expect(result.current.isDirty).toBe(true);
+  expect(result.current.saved).toBe(true);
+  expect(setDockerfileSource.mock.calls).toEqual([[{ contents: 'FROM sent', ifMatch: '"initial"' }]]);
+});
+
+it('adopts an empty server file after save and expires the saved confirmation at 1500ms', async () => {
+  vi.useFakeTimers();
+  const { input, setDockerfileSource } = fixture();
+  setDockerfileSource.mockResolvedValueOnce({ exists: false, contents: null, etag: '"removed"' });
+  const { result } = renderHook(() => useDockerfileSource(input));
+  act(() => result.current.setDraft(''));
+  await act(() => result.current.save());
+  expect(result.current.draft).toBe('');
+  expect(result.current.snapshot).toEqual({ exists: false, contents: null, etag: '"removed"' });
+  expect(result.current.saved).toBe(true);
+  act(() => vi.advanceTimersByTime(1499));
+  expect(result.current.saved).toBe(true);
+  act(() => vi.advanceTimersByTime(1));
+  expect(result.current.saved).toBe(false);
+  expect(setDockerfileSource.mock.calls).toEqual([[{ contents: '', ifMatch: '"initial"' }]]);
+});
+
+it('does not save before the first Dockerfile snapshot supplies an ETag', async () => {
+  const { input, setDockerfileSource } = fixture({
+    useFetchQueryHook: () => ({ data: undefined, error: null, status: 'loading', isFetching: true, refetch: () => {} }),
+  });
+  const { result } = renderHook(() => useDockerfileSource(input));
+  act(() => result.current.setDraft('FROM local'));
+  await act(() => result.current.save());
+  expect(setDockerfileSource).not.toHaveBeenCalled();
+  expect(result.current.snapshot).toBeUndefined();
+  expect(result.current.draft).toBe('FROM local');
+  expect(result.current.saved).toBe(false);
+});
+
+it('ignores a second save while the first is pending and releases the guard for a later save', async () => {
+  vi.useFakeTimers();
+  const { input, setDockerfileSource } = fixture();
+  let finish!: (value: typeof initial) => void;
+  setDockerfileSource.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const { result } = renderHook(() => useDockerfileSource(input));
+  act(() => result.current.setDraft('FROM first'));
+  let first!: Promise<void>;
+  act(() => { first = result.current.save(); });
+  await act(() => result.current.save());
+  expect(setDockerfileSource.mock.calls).toEqual([[{ contents: 'FROM first', ifMatch: '"initial"' }]]);
+  await act(async () => { finish({ exists: true, contents: 'FROM first', etag: '"first"' }); await first; });
+  act(() => result.current.setDraft('FROM second'));
+  setDockerfileSource.mockResolvedValueOnce({ exists: true, contents: 'FROM second', etag: '"second"' });
+  await act(() => result.current.save());
+  expect(setDockerfileSource.mock.calls).toEqual([
+    [{ contents: 'FROM first', ifMatch: '"initial"' }], [{ contents: 'FROM second', ifMatch: '"first"' }],
+  ]);
+  expect(result.current.snapshot).toEqual({ exists: true, contents: 'FROM second', etag: '"second"' });
+  expect(result.current.draft).toBe('FROM second');
+  expect(result.current.isDirty).toBe(false);
+});
