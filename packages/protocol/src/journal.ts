@@ -18,7 +18,7 @@
  */
 
 /** Where a journaled byte came from and which OS-level stream carried it. */
-export type JournalProvenance =
+type JournalProvenance =
   | { readonly source: 'host'; readonly channel: 'stdin' }
   | { readonly source: 'agent'; readonly channel: 'stdout' | 'stderr' };
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { buildFormSurface, renderFormDocument, type FormSurfaceSpec } from '../../surfaces/form.js';
-import { MCP_UI_PREFERRED_FRAME_SIZE_META_KEY } from '@jini-ai/protocol/mcp-ui';
 import { SURFACE_NOT_PENDING_ERROR_CODE } from '../../surfaces/document.js';
 import { mountSurface } from './mount-surface.js';
 
@@ -670,7 +669,7 @@ describe('buildFormSurface', () => {
 
   it('carries a preferred frame size when one is asked for', () => {
     const resource = buildFormSurface({ ...SPEC, uri: 'ui://example-host/schedule/p1', preferredFrameSize: ['500px', '600px'] });
-    expect(resource.resource._meta).toEqual({ [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['500px', '600px'] });
+    expect(resource.resource._meta).toEqual({ 'mcpui.dev/ui-preferred-frame-size': ['500px', '600px'] });
   });
 });
 

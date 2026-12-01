@@ -67,8 +67,6 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
   'analytics-posthog': { contract: 'product_analytics', id: 'posthog', validate: port => typeof (port as { capture?: unknown })?.capture === 'function',
     input: () => ({ apiKey: 'phc_unused', host: 'https://posthog.invalid' }),
     factoryOptions: { describeTelemetryFailure }, standaloneOptions: '{ describeTelemetryFailure: () => ({}) }' },
-  'fixture-provider': { contract: 'fixture', id: 'fixture', validate: port => typeof (port as { read?: unknown })?.read === 'function', input: namespace => ({ value: namespace }),
-    probe: port => (port as { read(required: Record<string, never>): unknown }).read({}) },
   'formspree': { contract: 'form_collection', id: 'formspree', validate: port => typeof (port as { plan?: unknown })?.plan === 'function', input: () => ({}) },
   'google-forms': { contract: 'form_collection', id: 'google_forms', validate: port => typeof (port as { plan?: unknown })?.plan === 'function', input: () => ({}) },
   // xAI ships two contributions: its routes and the one Grok `media` factory (the former `xai-grok-imagine` artifact folded in; see xai/__tests__/media-plugin.test.ts).
@@ -83,7 +81,6 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
   'observability-sentry': { contract: 'observability', id: 'sentry', validate: port => observabilityProviderContract.validate({ provider: port }) === undefined,
     input: () => ({ dsn: 'https://public@sentry.invalid/1' }), context: observabilityProviderContract.context, standaloneOptions: STANDALONE_OBSERVABILITY_OPTIONS, factoryOptions: { scope: hostScope() } },
   'charts-recharts': { browser: { id: 'plugin.recharts', kinds: ['bar', 'line', 'pie'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
-  'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
 };
 const SERVER_IDS = Object.keys(SPECS).filter(id => !isBrowserSpec(SPECS[id]!));
 const BROWSER_IDS = Object.keys(SPECS).filter(id => isBrowserSpec(SPECS[id]!));
@@ -428,23 +425,6 @@ it('charts-recharts: the built client bundle mounts and draws a bar chart with w
     application.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await vi.waitFor(() => expect(element.querySelector('.jini-chart-tooltip-value')?.textContent).toBe('0'));
     expect(element.querySelector('[role="tooltip"]')?.textContent).toContain('Published');
-    destroy();
-    expect(element.children).toHaveLength(0);
-  } finally { dom.close(); }
-}, 60_000);
-
-// The built bytes, not the source: ECharts' modular core bundled into one module draws SVG (never canvas)
-// with the aria description, and a later update replaces the drawn series.
-it('charts-echarts: the built client bundle mounts and draws a stacked bar chart as SVG', async () => {
-  const { artifact } = artifacts.get('charts-echarts')!;
-  const dom = await openBuiltChart({ javascript: path.join(artifact, 'client/provider.js') });
-  try {
-    const spec = { kind: 'stacked-bar', data: [{ month: 'Jan', revenue: 3, cost: 1 }, { month: 'Feb', revenue: 2, cost: 2 }], categoryKey: 'month', series: [{ key: 'revenue' }, { key: 'cost' }] };
-    const { element, destroy } = await dom.draw({ spec });
-    expect(element.querySelector('figure')?.getAttribute('data-chart-provider')).toBe('plugin.echarts');
-    expect(element.querySelector('svg')).not.toBeNull();
-    expect(element.querySelector('canvas')).toBeNull();
-    expect(element.querySelector('.jini-chart-surface')?.getAttribute('aria-label')).toContain('revenue');
     destroy();
     expect(element.children).toHaveLength(0);
   } finally { dom.close(); }

@@ -1,6 +1,7 @@
+import { POSTHOG_BROWSER_VERSION } from '../analytics-posthog/consent.js';
 import { expect, it } from 'vitest';
 import { runInNewContext } from 'node:vm';
-import { postHogBrowserContribution, POSTHOG_BROWSER_VERSION } from '../analytics-posthog/browser.js';
+import { postHogBrowserContribution } from '../analytics-posthog/browser.js';
 
 function fixture({ replay = false, surface = 'site', returningId = 'opaque-returning-visitor', path = '/account' }: { replay?: boolean; surface?: 'site' | 'admin'; returningId?: string; path?: string } = {}) {
   const configs: Record<string, any>[] = [], retired: Record<string, any>[] = [], identified: string[] = [];

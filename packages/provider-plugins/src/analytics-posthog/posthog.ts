@@ -26,8 +26,8 @@ import type {
 } from "@jini-ai/core/contracts/observability";
 import { createProviderTelemetryReporter, type DescribeTelemetryFailure, type ProviderTelemetryOptions } from "../telemetry-reporter.js";
 
-export interface PostHogConfigEnabled {
-  enabled: true; apiKey: string; host: string;
+interface PostHogConfigEnabled {
+  apiKey: string; host: string;
   includePromptsAndResponses?: boolean;
   /** Host attribution on every event: properties that the event cannot override, and `$groups`. */
   attribution?: { readonly attributes: Readonly<Record<string, string>>; readonly groups: Readonly<Record<string, string>> };

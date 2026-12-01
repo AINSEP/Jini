@@ -5,7 +5,7 @@
  * provider plugin only applies them in its vendor's terms (OTel resource attributes, PostHog event
  * properties + `$groups`, Langfuse trace metadata + tags). Factory input key: `attribution`.
  */
-export interface ProviderAttribution {
+interface ProviderAttribution {
   readonly attributes: Readonly<Record<string, string>>;
   readonly groups: Readonly<Record<string, string>>;
   readonly tags: readonly string[];

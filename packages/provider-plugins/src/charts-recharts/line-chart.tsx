@@ -1,20 +1,11 @@
 import { useId } from 'react';
 import { Area, CartesianGrid, ComposedChart, Line, Tooltip, XAxis, YAxis } from 'recharts';
 import { CHART_ACTIVE_DOT, CHART_AXIS_PROPS, CHART_GRID_STROKE, CHART_PRIMARY_COLOR } from './chart-tokens.js';
-import { chartTickFormatter, createChartConfig, wholeNumberTicks } from './chart-config.js';
+import { chartTickFormatter, createChartConfig, wholeNumberTicks, type CartesianChartProps } from './chart-config.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
-export interface LineChartProps {
-  readonly data: readonly Record<string, unknown>[];
-  readonly categoryKey: string;
-  readonly valueKey: string;
-  readonly color?: string;
-  readonly label?: string;
-  readonly title?: string;
-  readonly description?: string;
-}
 
-export function LineChart({ data, categoryKey, valueKey, color = CHART_PRIMARY_COLOR, label = valueKey, title = `${valueKey} by ${categoryKey}`, description = `Line chart with ${data.length} points. Use arrow keys to explore values.` }: LineChartProps) {
+export function LineChart({ data, categoryKey, valueKey, color = CHART_PRIMARY_COLOR, label = valueKey, title = `${valueKey} by ${categoryKey}`, description = `Line chart with ${data.length} points. Use arrow keys to explore values.` }: CartesianChartProps) {
   const gradientId = `jini-chart-area-${useId().replace(/:/g, '')}`;
   const config = createChartConfig({ series: [{ key: valueKey, label }] }, { color });
   return (

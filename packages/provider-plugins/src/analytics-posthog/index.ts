@@ -18,7 +18,7 @@ const nonEmpty = (value: unknown, name: string): string => {
  * @returns `{ port, dispose }`. @throws PostHogProviderConfigError at initialize when it is absent; TypeError on a missing or nonpublishable key or unsafe host.
  */
 export function createPostHogProvider(required: Readonly<Record<string, unknown>>, optional: Readonly<Record<string, unknown>> = {}) {
-  const config = { enabled: true as const, apiKey: nonEmpty(required.apiKey, 'apiKey'), host: nonEmpty(required.host, 'host'), attribution: attributionOf({ value: required.attribution }), includePromptsAndResponses: required.includePromptsAndResponses === 'true' };
+  const config = { apiKey: nonEmpty(required.apiKey, 'apiKey'), host: nonEmpty(required.host, 'host'), attribution: attributionOf({ value: required.attribution }), includePromptsAndResponses: required.includePromptsAndResponses === 'true' };
   validatePostHogBrowserConfig(config);
   const { port, dispose } = createPostHogProductAnalyticsAdapter({ config, describeTelemetryFailure: readPostHogTelemetry({ describeTelemetryFailure: optional.describeTelemetryFailure }) }, optional as PostHogAdapterOptions);
   const sessionReplay = required.sessionReplay === 'true';

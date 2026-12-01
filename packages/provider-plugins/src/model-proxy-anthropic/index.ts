@@ -6,7 +6,7 @@ import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/p
 import { SYSTEM_CHECK, TOOLS_CHECK, extendParsed, isString, parseCommon, pickDefined, requiredFieldError, toolsOption, type OptionalFieldCheck, type ParsedProxyCommon } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import { err, type Result } from '@jini-ai/core/contracts/server';
 
-export interface ParsedAnthropicProxyRequest extends ParsedProxyCommon {
+interface ParsedAnthropicProxyRequest extends ParsedProxyCommon {
   readonly apiVersion?: string;
   readonly system?: string;
   readonly tools?: unknown[];
@@ -23,7 +23,7 @@ function isPositiveFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
 }
 
-export function parseAnthropicProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedAnthropicProxyRequest> {
+function parseAnthropicProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedAnthropicProxyRequest> {
   const common = parseCommon({ body });
   if (!common.ok) return common;
   const record = body as Record<string, unknown>;

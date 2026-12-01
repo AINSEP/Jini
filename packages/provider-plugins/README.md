@@ -1,21 +1,17 @@
 # @jini-ai/provider-plugins
 
-The source workspace and published distribution of every Jini provider runtime. `@jini-ai/provider-plugins/charts-recharts/*`
-and `@jini-ai/provider-plugins/charts-echarts/*` reach `plugins/<id>/<version>/` (resolve
+The source workspace and published distribution of every Jini provider runtime. `@jini-ai/provider-plugins/charts-recharts/*` reaches `plugins/<id>/<version>/` (resolve
 `@jini-ai/provider-plugins/package.json` for the version); each folder installs on its own. All other providers use the same subpath layout (see `docs/plugin-packages-migration.md`). There are no
-callable adapter exports: hosts install and load the artifacts. Vendor SDKs (Recharts, React, ECharts
-and its zrender/tslib) are bundled into each artifact at build time and stay development dependencies,
+callable adapter exports: hosts install and load the artifacts. Vendor SDKs (Recharts and React) are bundled into each artifact at build time and stay development dependencies,
 never dependencies or peers of a core `@jini-ai/*` package.
 
 | plugin id | provider (`contract` / `id`) | factory `required` input | factory `optional` input |
 |---|---|---|---|
-| `fixture-provider` | `fixture` / `fixture` | `{ value }` | — (conformance fixture) |
 | `observability-opentelemetry` | `observability` / `opentelemetry` | `{ serviceName, tracerName, endpoint?, tracesEndpoint?, username?, token?, headers? }` — any OTLP/HTTP endpoint; `token` (+ `username`) becomes `Authorization: Bearer` (or `Basic`), extra `headers` ride as given | `{ exportEnabled?, spanProcessors?, metricReaders? }` |
 | `ai-trace-langfuse` | `ai_trace` / `langfuse` | `{ publicKey, secretKey, baseUrl?, environment?, release? }` | `{ client? }` (tests) |
 | `analytics-posthog` | `product_analytics` / `posthog` | `{ apiKey, host }` | `{ fetch?, flushAt? }` (tests) |
 | `observability-sentry` | `observability` / `sentry` | `{ dsn, environment?, tracesSampleRate? }` (rate default 0) | `{ exportEnabled?, client?, transport? }` (host-owned client is never closed) |
 | `charts-recharts` | browser `chart` / `plugin.recharts` (bar, line, pie) | — browser-only; the server entry registers nothing | — |
-| `charts-echarts` | browser `chart` / `plugin.echarts` (bar, line, area, pie, donut, scatter, stacked-bar) | — browser-only; the server entry registers nothing | — |
 
 Observability factories deny outbound delivery unless the host passes `exportEnabled: true` in
 factory options, independently of saved configuration and user consent. Hosts use diagnostics'

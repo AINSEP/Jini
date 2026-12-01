@@ -448,7 +448,7 @@ async function main(): Promise<void> {
           // server hosting `McpUiLab.tsx` — because the MCP Apps spec requires the View to be a
           // different origin from the Host, and that's what makes
           // `sandbox="allow-scripts allow-same-origin"` safe to use on the embedding iframe
-          // (`MCP_UI_SANDBOX_NOTE`). Deliberately NOT added to `vite.config.ts`'s `/api` proxy —
+          // Deliberately NOT added to `vite.config.ts`'s `/api` proxy —
           // proxying it would put it on the Vite origin instead, defeating the whole point.
           app.get(MCPUI_LAB_VIEW_ROUTE, (_request, response) => {
             // Read fresh per-request (not cached at startup) so rebuilding the View during a

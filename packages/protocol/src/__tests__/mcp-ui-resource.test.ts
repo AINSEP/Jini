@@ -3,10 +3,6 @@ import {
   MCP_UI_ACTION_PLAN_META_KEY,
   MCP_UI_EXPIRES_AT_META_KEY,
   MCP_UI_MIME_TYPE,
-  MCP_UI_METADATA_PREFIX,
-  MCP_UI_PREFERRED_FRAME_SIZE_META_KEY,
-  MCP_UI_RESOURCE_URI_META_KEY,
-  UI_RESOURCE_MIME_TYPES,
   buildUIToolResult,
   createUIResource,
   parseUIResource,
@@ -34,7 +30,7 @@ describe('createUIResource', () => {
       htmlString: '',
       preferredFrameSize: ['420px', '440px'],
     });
-    expect(resource.resource._meta).toEqual({ [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['420px', '440px'] });
+    expect(resource.resource._meta).toEqual({ 'mcpui.dev/ui-preferred-frame-size': ['420px', '440px'] });
   });
 
   it('merges extra meta after the frame-size hint so a caller can override it', () => {
@@ -42,21 +38,17 @@ describe('createUIResource', () => {
       uri: 'ui://x/1',
       htmlString: '',
       preferredFrameSize: ['1px', '2px'],
-      meta: { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['9px', '9px'], custom: true },
+      meta: { 'mcpui.dev/ui-preferred-frame-size': ['9px', '9px'], custom: true },
     });
     expect(resource.resource._meta).toEqual({
-      [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['9px', '9px'],
+      'mcpui.dev/ui-preferred-frame-size': ['9px', '9px'],
       custom: true,
     });
   });
 
-  it('exports the spec key for the template-registration flow it does not itself use', () => {
-    expect(MCP_UI_RESOURCE_URI_META_KEY).toBe('ui/resourceUri');
-    expect(UI_RESOURCE_MIME_TYPES).toContain(MCP_UI_MIME_TYPE);
-  });
 
   it('writes actionPlan under a Jini-owned key, not the @mcp-ui/server spec prefix preferredFrameSize uses', () => {
-    expect(MCP_UI_ACTION_PLAN_META_KEY.startsWith(MCP_UI_METADATA_PREFIX)).toBe(false);
+    expect(MCP_UI_ACTION_PLAN_META_KEY.startsWith('mcpui.dev/ui-')).toBe(false);
     const resource = createUIResource({
       uri: 'ui://x/1',
       htmlString: '',
@@ -75,7 +67,7 @@ describe('createUIResource', () => {
       actionPlan: { title: 'T', actions: [] },
     });
     expect(resource.resource._meta).toEqual({
-      [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['100%', '360px'],
+      'mcpui.dev/ui-preferred-frame-size': ['100%', '360px'],
       [MCP_UI_ACTION_PLAN_META_KEY]: { title: 'T', actions: [] },
     });
   });
@@ -83,7 +75,7 @@ describe('createUIResource', () => {
 
 describe('createUIResource expiresAtMs', () => {
   it('writes the answer deadline under a Jini-owned key, as epoch milliseconds', () => {
-    expect(MCP_UI_EXPIRES_AT_META_KEY.startsWith(MCP_UI_METADATA_PREFIX)).toBe(false);
+    expect(MCP_UI_EXPIRES_AT_META_KEY.startsWith('mcpui.dev/ui-')).toBe(false);
     const resource = createUIResource({ uri: 'ui://x/1', htmlString: '', expiresAtMs: 1_700_000_300_000 });
     expect(resource.resource._meta).toEqual({ [MCP_UI_EXPIRES_AT_META_KEY]: 1_700_000_300_000 });
   });
@@ -117,7 +109,7 @@ describe('parseUIResource', () => {
   });
 
   it('accepts every MIME type in the published union, not only the one this package emits', () => {
-    for (const mimeType of UI_RESOURCE_MIME_TYPES) {
+    for (const mimeType of ['text/html', 'text/html;profile=mcp-app', 'text/html+skybridge']) {
       expect(parseUIResource({ value: { ...valid, resource: { ...valid.resource, mimeType } } })).not.toBeUndefined();
     }
   });
@@ -152,7 +144,7 @@ describe('readPreferredFrameSize', () => {
   }
 
   it('reads a well-formed pair', () => {
-    expect(readPreferredFrameSize({ resource: withMeta({ [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['420px', '440px'] }) })).toEqual([
+    expect(readPreferredFrameSize({ resource: withMeta({ 'mcpui.dev/ui-preferred-frame-size': ['420px', '440px'] }) })).toEqual([
       '420px',
       '440px',
     ]);
@@ -161,10 +153,10 @@ describe('readPreferredFrameSize', () => {
   it.each([
     ['no _meta at all', undefined],
     ['no size key', { other: 1 }],
-    ['a non-array value', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: '420px' }],
-    ['a wrong-length array', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['420px'] }],
-    ['a non-string width', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: [420, '440px'] }],
-    ['a non-string height', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['420px', 440] }],
+    ['a non-array value', { 'mcpui.dev/ui-preferred-frame-size': '420px' }],
+    ['a wrong-length array', { 'mcpui.dev/ui-preferred-frame-size': ['420px'] }],
+    ['a non-string width', { 'mcpui.dev/ui-preferred-frame-size': [420, '440px'] }],
+    ['a non-string height', { 'mcpui.dev/ui-preferred-frame-size': ['420px', 440] }],
   ])('returns undefined for %s, so the host sizes the frame itself', (_label, meta) => {
     expect(readPreferredFrameSize({ resource: withMeta(meta as Record<string, unknown> | undefined) })).toBeUndefined();
   });

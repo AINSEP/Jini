@@ -926,7 +926,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 
 | Name | Category | Kind | Where |
 |---|---|---|---|
-| `RegistryDatabasePort` | port | type | `packages/registry/src/ports.ts:4` |
 
 ## @jini-ai/sandbox
 

@@ -44,12 +44,6 @@ export interface RunEvent<Name extends string, Payload> {
   durability: 'durable' | 'ephemeral';
 }
 
-export type RunEventName<Event> = Event extends RunEvent<infer Name, unknown> ? Name : never;
-
-export type RunEventPayload<Event, Name extends string> = Event extends RunEvent<Name, infer Payload>
-  ? Payload
-  : never;
-
 export interface RunStartPayload {
   runId: string;
   /** Opaque caller-owned grouping reference. Persisted so a lifecycle can rebuild its run index after a host restart. */
@@ -143,36 +137,9 @@ export type RunAgentPayload =
     }
   | { type: 'raw'; line: string }
   /**
-   * Announces a named sub-stage of a multi-step agent run beginning/ending — generic scaffolding
-   * for any driver that structures its work into stages (a build pipeline, a multi-pass review,
-   * a plan/execute/verify loop), not tied to any one product's own pipeline concept. Added for
-   * `@jini-ai/agui`'s generalization of OD's `pipeline_stage_started`/`pipeline_stage_completed`
-   * events — see `070311a07^:packages/agentic/source-map.md` for the full reasoning and two-consumer
-   * justification. Flows through the existing `RunLifecycle.emit('agent', ...)` channel exactly
-   * like `tool_use`/`tool_result` already do; no driver in this codebase produces these yet.
-   */
-  | { type: 'stage_start'; stageId: string; label?: string; iteration?: number }
-  | { type: 'stage_end'; stageId: string; iteration?: number }
-  /**
-   * A human-in-the-loop request/response pair: the agent asks a structured question (with an
-   * opaque, caller-defined `payload`) and gets an arbitrary `value` back. Generic scaffolding for
-   * "the agent needs the user to answer something mid-run" — not a UI component/data-binding
-   * protocol (see the real, much larger A2UI spec at a2ui.org for that different, out-of-scope
-   * problem). Added for `@jini-ai/agui`'s generalization of OD's `genui_surface_request`/
-   * `genui_surface_response`/`genui_surface_timeout` events — see `070311a07^:packages/agentic/source-map.md`.
-   * A timeout is represented as a `surface_response` with `respondedBy: 'auto'`, mirroring OD's
-   * own collapsing of its two response-shaped event kinds into one. No driver in this codebase
-   * produces these yet.
-   */
-  | { type: 'surface_request'; surfaceId: string; surfaceKind: 'form' | 'choice' | 'confirmation' | 'oauth-prompt'; payload: unknown }
-  | { type: 'surface_response'; surfaceId: string; value: unknown; respondedBy: 'user' | 'agent' | 'auto' | 'cache' }
-  /**
    * Carries one real A2UI (a2ui.org v1.0) agent→renderer envelope message verbatim — `createSurface`
    * / `updateComponents` / `updateDataModel` / `deleteSurface` / `callFunction` / `actionResponse`,
-   * unlike `surface_request`/`surface_response` above (which are a narrower, unrelated "ask a
-   * structured question, get a value back" primitive with no component tree or data binding — see
-   * that variant's own doc, written before A2UI was implemented in this codebase, for the
-   * distinction). `message` is typed `unknown` rather than importing `@jini-ai/agentic`'s own message
+   * `message` is typed `unknown` rather than importing `@jini-ai/agentic`'s own message
    * union deliberately: `@jini-ai/protocol` sits below every other package in the dependency graph and
    * must not depend sideways on a feature package for this one variant's shape — the real,
    * structural validation happens where the type IS known, in `@jini-ai/agentic/a2ui`'s own

@@ -54,19 +54,6 @@ export interface GenUiEncoder {
 /** The fields every produced event carries (see `GenUiEncodeContext`). */
 type BaseFields = { runId: string; ts: number; seq?: number };
 
-type StagePayload = Extract<RunAgentPayload, { type: 'stage_start' | 'stage_end' }>;
-
-/** `stage_start` / `stage_end` share one shape; `iteration` is omitted entirely (not set to `undefined`) when absent. */
-function encodeStage(payload: StagePayload, base: BaseFields): GenUiEvent {
-  return {
-    ...base,
-    kind: 'run.lifecycle',
-    status: payload.type === 'stage_start' ? 'pipeline_stage_started' : 'pipeline_stage_completed',
-    stageId: payload.stageId,
-    ...(payload.iteration !== undefined ? { iteration: payload.iteration } : {}),
-  };
-}
-
 /** Resolves a `tool_result` against (and removes) its correlated `tool_use`. */
 function encodeToolResult(pendingToolCalls: Map<string, PendingToolCall>, payload: Extract<RunAgentPayload, { type: 'tool_result' }>, base: BaseFields): GenUiEvent {
   const pending = pendingToolCalls.get(payload.toolUseId);
@@ -102,20 +89,6 @@ function createAgentPayloadEncoder(pendingToolCalls: Map<string, PendingToolCall
 
       case 'tool_result':
         return encodeToolResult(pendingToolCalls, payload, base);
-
-      // Generalization (see archived provenance ledger): pipeline_stage_started/completed generalized into a
-      // named-stage boundary any multi-step driver can emit, flowing through the same 'agent'
-      // channel as tool_use/tool_result.
-      case 'stage_start':
-      case 'stage_end':
-        return encodeStage(payload, base);
-
-      // Generalization (see archived provenance ledger): genui_surface_request/response generalized into a
-      // generic human-in-the-loop ask/answer pair.
-      case 'surface_request':
-        return { ...base, kind: 'ui.surface_requested', surfaceId: payload.surfaceId, surfaceKind: payload.surfaceKind, payload: payload.payload };
-      case 'surface_response':
-        return { ...base, kind: 'ui.surface_responded', surfaceId: payload.surfaceId, value: payload.value, respondedBy: payload.respondedBy };
 
       // 'status' / 'thinking_start' / 'thinking_delta' / 'tool_input_delta' / 'usage' / 'raw':
       // no gen-ui equivalent — silently dropped, matching the original adapter's default behavior.

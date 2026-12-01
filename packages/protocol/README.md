@@ -1,6 +1,6 @@
 # `@jini-ai/protocol`
 
-The Jini wire contract: run, event, journal, registry, and error types shared by every other
+The Jini wire contract: run, event, journal, JSON, and error types shared by every other
 package in the engine. Everything here is a plain TypeScript type/interface or a small `zod`
 schema — there is no runtime behavior beyond a handful of pure helper functions
 (`createApiError`, `isTerminalRunState`). It depends on `zod` and the dependency-free `@jini-ai/core` kernel for shared JSON types,
@@ -18,7 +18,7 @@ No peer dependencies. `zod` and `@jini-ai/core` are regular dependencies, instal
 
 ## What you get
 
-- **Run lifecycle** — `RunState`/`RUN_STATES`, `TERMINAL_RUN_STATES`/`isTerminalRunState`,
+- **Run lifecycle** — `RunState`/`isTerminalRunState`,
   `RunStatus`, and `RunCancelRequest` for an explicit cancellation contract.
 - **Run events** — `RunEvent<Name, Payload>` (the transport-neutral envelope, not tied to SSE),
   `RunProtocolEvent`, and the concrete lifecycle/agent payloads (`RunStartPayload`,
@@ -35,15 +35,7 @@ No peer dependencies. `zod` and `@jini-ai/core` are regular dependencies, instal
   `AgentFixIntent` — what a coding agent, its model list, and its unavailability diagnostics look
   like on the wire, shared between `@jini-ai/agent-runtime` and any UI that renders a model
   picker or an agent-health card.
-- **Registry schemas** — `zod` schemas + inferred types for a package registry's manifest,
-  entries, versions, trust/signature metadata, and publish/search/doctor/yank request-response
-  shapes (`RegistryEntrySchema`, `RegistryManifestSchema`, `ResolvedRegistryEntrySchema`,
-  `RegistryBackend`/`RegistryBackendFactory`, etc.).
-- **Journal** — `JournalEntry`/`JournalProvenance` for provenance-tagged records.
-- **Run-context encoding** — `RunContextPayload`, `encodeRunContextRef`/`decodeRunContextRef`: a
-  shared, optional `{prompt, history}` encoding for `RunCreateRequest.contextRef`, so a host
-  driving a chat-shaped agent doesn't have to invent its own encoding (`contextRef` itself stays
-  an opaque string as far as the kernel is concerned — using this helper is never required).
+- **Journal** — `JournalEntry` for provenance-tagged records.
 - **Common shapes** — `BoundedJsonConstraints`, `OkResponse`, `IdResponse`,
   `EntityResponse`/`EntityListResponse`, `Nullable`.
 

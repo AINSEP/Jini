@@ -31,7 +31,7 @@
  * access to the host page — its cookies, its storage, its DOM.
  *
  * The MCP Apps spec's own example does include `allow-same-origin`, and that is correct *there*,
- * for the reason `MCP_UI_SANDBOX_NOTE` spells out: spec Views are served from a separate origin
+ * because spec Views are served from a separate origin
  * behind a sandbox proxy, so the flag grants access only to that isolated origin. `srcdoc` has no
  * separate origin to be isolated to. Copying the spec's line here would be the single worst bug
  * this package could ship, which is why it is a constant with this comment attached.

@@ -24,7 +24,6 @@ import {
   MCP_UI_ACTION_PLAN_META_KEY,
   MCP_UI_EXPIRES_AT_META_KEY,
   MCP_UI_MIME_TYPE,
-  MCP_UI_PREFERRED_FRAME_SIZE_META_KEY,
 } from '@jini-ai/protocol/mcp-ui';
 import { fakeClock } from '../../hooks/__tests__/fake-surface-expiry-clock.js';
 import { clearExtEventRenderers, extEventSlot, getExtEventRenderer } from '../../ext-event-renderer-registry.js';
@@ -294,8 +293,8 @@ describe('McpUiSurfaceCard', () => {
       <McpUiSurfaceCard
         {...BASE_PROPS}
         events={[
-          resourceEvent('ui://a/1', '<p>a</p>', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['400px', '480px'] }),
-          resourceEvent('ui://b/2', '<p>b</p>', { [MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]: ['auto', 'auto'] }),
+          resourceEvent('ui://a/1', '<p>a</p>', { 'mcpui.dev/ui-preferred-frame-size': ['400px', '480px'] }),
+          resourceEvent('ui://b/2', '<p>b</p>', { 'mcpui.dev/ui-preferred-frame-size': ['auto', 'auto'] }),
           resourceEvent('ui://c/3', '<p>c</p>'),
         ]}
       />, { surfaces: hostChatSurfaces() }

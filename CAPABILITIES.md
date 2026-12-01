@@ -489,7 +489,6 @@ registry · [README](packages/registry/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/registry` | Resolve versioned registry content via static/GitHub/SQL backends; verify signatures. | `StaticRegistryBackend`, `GithubRegistryBackend`, `DatabaseRegistryBackend`, `verifyRegistrySignature` | node | none yet |
 | `@jini-ai/registry/tool-catalog` | Shared descriptor/search query contracts for the tool catalog. | `ToolCatalogEntry`, `ToolCatalogQuery`, `ToolCatalogSearchHit` | universal | Jini: sqlite |
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
 | `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createLiveToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |

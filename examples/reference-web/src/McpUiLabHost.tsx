@@ -297,7 +297,7 @@ export function useMcpUiLabHost(options: UseMcpUiLabHostOptions): UseMcpUiLabHos
   return { state, log, size, iframeRef, iframeSrc, requestTeardown, teardownAcknowledged };
 }
 
-/** The daemon's real HTTP origin — a genuinely different port than the Vite dev server serving this page, which is what makes `allow-same-origin` below safe (see `MCP_UI_SANDBOX_NOTE`). Injected by `vite.config.ts`'s `define`. */
+/** The daemon's real HTTP origin — a genuinely different port than the Vite dev server serving this page, which is what makes `allow-same-origin` below safe. Injected by `vite.config.ts`'s `define`. */
 export const MCPUI_LAB_VIEW_ORIGIN: string = __JINI_DAEMON_ORIGIN__;
 export const MCPUI_LAB_VIEW_PATH = '/mcpui-lab/view';
 
@@ -339,7 +339,7 @@ export function McpUiLabHostFrame({ mode, sessionKey, title, useMcpUiLabHostHook
         src={host.iframeSrc}
         title={title}
         className="mcpui-lab-iframe"
-        // MCP_UI_SANDBOX_NOTE: allow-same-origin is safe ONLY because the View above is served
+        // allow-same-origin is safe ONLY because the View above is served
         // from the daemon's own distinct origin (a different port) — never the Host's own origin.
         sandbox="allow-scripts allow-same-origin"
       />
