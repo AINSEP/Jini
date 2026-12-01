@@ -33,8 +33,7 @@ export interface AssignTermsRequired {
  * errors) so `unassignTerms` inherits the exact same content-join guarantees rather than a
  * re-derived copy that could drift.
  *
- * `post`/`page` keep today's behavior exactly: `isPostOrPage` short-circuits before
- * `contentTypeTaxonomyPolicy` is ever consulted. A non-post/page `contentType` is
+ * `post`/`page` allow every taxonomy without consulting `contentTypeTaxonomyPolicy`. A collection is
  * resolvable only when a policy is wired AND that policy doesn't return `null` (not applicable) —
  * an unknown `contentType` (no policy, or a policy returning `null`) stays unresolvable, so it
  * still fails at `validateContentJoin`'s allow-list check (`TaxonomyNotApplicableError`), not a
@@ -48,8 +47,8 @@ async function validateAssignmentTarget(required: {
   termIds: string[];
 }): Promise<void> {
   const { deps, contentType, contentId, termIds } = required;
-  const { isPostOrPage, policy } = await resolveTaxonomyPolicy({ deps, contentType });
-  const content = await resolveAssignmentContent({ deps, contentType, contentId, isResolvable: isPostOrPage || policy !== null });
+  const policy = await resolveTaxonomyPolicy({ deps, contentType });
+  const content = policy === null ? null : await resolveAssignmentContent({ deps, contentType, contentId });
 
   for (const termId of termIds) {
     const term = await deps.terms.findById({ id: termId });
@@ -58,7 +57,7 @@ async function validateAssignmentTarget(required: {
     }
     validateContentJoin({
       taxonomyId: term.taxonomyId,
-      isOnAllowList: isTaxonomyAllowedForTarget({ isPostOrPage, policy, taxonomyId: term.taxonomyId }),
+      isOnAllowList: policy === "all" || (policy instanceof Set && policy.has(term.taxonomyId)),
       callerWorkspaceId: deps.workspaceId,
       // `SqliteTermRepo`/`SqliteEntryTermRepo` are workspace-BOUND at construction (single
       // workspace per content.db) — a term/content row that resolves via those adapters at all
@@ -73,42 +72,26 @@ async function validateAssignmentTarget(required: {
 
 /** `post`/`page` short-circuit before `contentTypeTaxonomyPolicy` is ever consulted; any other
  * `contentType` gets the wired policy's answer, or `null` (not applicable) when none is wired. */
-async function resolveTaxonomyPolicy(required: {
+async function resolveTaxonomyPolicy({ deps, contentType }: {
   deps: WriteServiceDeps;
   contentType: string;
-}): Promise<{ isPostOrPage: boolean; policy: "all" | ReadonlySet<string> | null }> {
-  const { deps, contentType } = required;
-  const isPostOrPage = isContentTypeOnAllowList({ contentType: contentType });
-  if (isPostOrPage || !deps.contentTypeTaxonomyPolicy) return { isPostOrPage, policy: null };
-  return { isPostOrPage, policy: await deps.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType }) };
+}, _optional = {}): Promise<"all" | ReadonlySet<string> | null> {
+  if (isContentTypeOnAllowList({ contentType })) return "all";
+  if (!deps.contentTypeTaxonomyPolicy) return null;
+  return deps.contentTypeTaxonomyPolicy.taxonomiesFor({ contentType });
 }
 
-/** Resolves the assignment target once per call. An unresolvable `contentType` is never looked up
- * (`null`) so it fails later at the allow-list check, not here; a resolvable one must exist. */
-async function resolveAssignmentContent(required: {
+/** An eligible content target must exist before its requested terms can be checked. */
+async function resolveAssignmentContent({ deps, contentType, contentId }: {
   deps: WriteServiceDeps;
   contentType: string;
   contentId: string;
-  isResolvable: boolean;
-}): Promise<{ workspaceId: string; kind: string } | null> {
-  const { deps, contentType, contentId, isResolvable } = required;
-  if (!isResolvable) return null;
+}, _optional = {}): Promise<{ workspaceId: string; kind: string }> {
   const content = await deps.contentLookup.resolve({ contentType, contentId });
   if (!content) {
     throw new ContentRecordNotFoundError({ message: `content '${contentType}:${contentId}' was not found` });
   }
   return content;
-}
-
-/** Whether a term's taxonomy is applicable to the target: always for `post`/`page`, else per the
- * policy (`"all"`, or membership in its Set). */
-function isTaxonomyAllowedForTarget(required: {
-  isPostOrPage: boolean;
-  policy: "all" | ReadonlySet<string> | null;
-  taxonomyId: string;
-}): boolean {
-  const { isPostOrPage, policy, taxonomyId } = required;
-  return isPostOrPage || policy === "all" || (policy instanceof Set && policy.has(taxonomyId));
 }
 
 /** Attribution and authorization precede every target read in both assignment directions. */

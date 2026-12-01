@@ -7,6 +7,7 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { TermListPort } from "./list.js";
 
 import type { WriteServiceDeps } from "./write-contracts.js";
+import { recordTaxonomyRemoval } from "./taxonomy-trash-follow-ups.js";
 import { TaxonomyRecordNotFoundError, TermRecordNotFoundError, authorizeTaxonomyManage } from "./write-validation.js";
 
 /**
@@ -146,25 +147,11 @@ export async function deleteTerm(
 
       await deps.terms.delete({ id: termId });
 
-      const now = kernelNowIso({ clock: deps.clock });
-      await deps.revisions.insert({
-        taxonomyId: current.taxonomyId,
-        op: "delete",
+      await recordTaxonomyRemoval({
+        deps, actorId: principalId, actor, at: kernelNowIso({ clock: deps.clock }),
+        removal: { name: "taxonomy.term_deleted", termId, taxonomyId: current.taxonomyId },
         previousState: { termId, name: current.name ?? null },
-        actorId: principalId,
-        recordedAt: now,
-      });
-      await deps.stampWatermark({});
-      await deps.outbox.enqueue({
-        event: {
-          name: "taxonomy.term_deleted",
-          termId,
-          taxonomyId: current.taxonomyId,
-          actorId: principalId,
-          ...(actor ? { actor } : {}),
-          occurredAt: now,
-        }
-      });
+      }, { stampWatermark: (input) => deps.stampWatermark(input) });
 
       return { deletedTermId: termId };
     }
@@ -237,24 +224,11 @@ export async function deleteTaxonomy(
 
       const now = kernelNowIso({ clock: deps.clock });
       const deletedTermIds = memberTerms.map((term) => term.id);
-      await deps.revisions.insert({
-        taxonomyId,
-        op: "delete",
+      await recordTaxonomyRemoval({
+        deps, actorId: principalId, actor, at: now,
+        removal: { name: "taxonomy.deleted", taxonomyId, deletedTermIds },
         previousState: { deletedTermIds },
-        actorId: principalId,
-        recordedAt: now,
-      });
-      await deps.stampWatermark({});
-      await deps.outbox.enqueue({
-        event: {
-          name: "taxonomy.deleted",
-          taxonomyId,
-          deletedTermIds,
-          actorId: principalId,
-          ...(actor ? { actor } : {}),
-          occurredAt: now,
-        }
-      });
+      }, { stampWatermark: (input) => deps.stampWatermark(input) });
 
       return { deletedTaxonomyId: taxonomyId, deletedTermIds };
     }

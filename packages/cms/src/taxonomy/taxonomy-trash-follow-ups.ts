@@ -1,4 +1,5 @@
-import type { TaxonomyRevisionRow } from "./write-contracts.js";
+import type { MutationActor } from "@jini-ai/core/contracts/events";
+import type { TaxonomyRevisionRow, WriteServiceDeps } from "./write-contracts.js";
 
 // The trash domain owns the shared adapter/hooks; these follow-ups remain structural.
 /**
@@ -53,6 +54,24 @@ export interface TaxonomyRevisionWritePort {
  *  follow-up threw at runtime. A property is checked contravariantly, so a shape drift fails tsc. */
 export interface TaxonomyEventOutboxPort {
   enqueue: (required: { event: Record<string, unknown> }) => Promise<void>;
+}
+
+type TaxonomyRemoval =
+  | { name: "taxonomy.term_deleted"; termId: string; taxonomyId: string }
+  | { name: "taxonomy.deleted"; taxonomyId: string; deletedTermIds: string[] };
+
+/** Both deletion paths record the same audit pair. Only direct deletes own the watermark. */
+export async function recordTaxonomyRemoval({ deps, removal, previousState, actorId, actor, at }: {
+  deps: { revisions: TaxonomyRevisionWritePort; outbox: TaxonomyEventOutboxPort };
+  removal: TaxonomyRemoval;
+  previousState: Record<string, unknown>;
+  actorId: string;
+  actor?: MutationActor | undefined;
+  at: string;
+}, { stampWatermark }: { stampWatermark?: WriteServiceDeps["stampWatermark"] } = {}): Promise<void> {
+  await deps.revisions.insert({ taxonomyId: removal.taxonomyId, op: "delete", previousState, actorId, recordedAt: at });
+  if (stampWatermark) await stampWatermark({});
+  await deps.outbox.enqueue({ event: { ...removal, actorId, ...(actor ? { actor } : {}), occurredAt: at } });
 }
 
 /** `SqliteTermRepo.findForPurgeAudit`'s exact shape (`repo.sqlite.ts`) — trash-blind, since a
@@ -112,22 +131,10 @@ export function createTermPurgeFollowUp(deps: {
       // rule), which means `beforePurge` just found the row a moment earlier inside the same
       // transaction — `prior` is null only if that invariant is ever broken elsewhere.
       if (!prior) return;
-      const now = deps.clock.nowIso();
-      await deps.revisions.insert({
-        taxonomyId: prior.taxonomyId,
-        op: "delete",
+      await recordTaxonomyRemoval({
+        deps, actorId: prior.actorId, at: deps.clock.nowIso(),
+        removal: { name: "taxonomy.term_deleted", termId: entityId, taxonomyId: prior.taxonomyId },
         previousState: { termId: entityId, name: prior.name },
-        actorId: prior.actorId,
-        recordedAt: now,
-      });
-      await deps.outbox.enqueue({
-        event: {
-          name: "taxonomy.term_deleted",
-          termId: entityId,
-          taxonomyId: prior.taxonomyId,
-          actorId: prior.actorId,
-          occurredAt: now,
-        },
       });
     },
   };
@@ -156,22 +163,10 @@ export function createTaxonomyPurgeFollowUp(deps: {
     },
     async afterPurge({ entityId, priorState }): Promise<void> {
       const prior = priorState as TaxonomyPurgePriorState;
-      const now = deps.clock.nowIso();
-      await deps.revisions.insert({
-        taxonomyId: entityId,
-        op: "delete",
+      await recordTaxonomyRemoval({
+        deps, actorId: prior.actorId, at: deps.clock.nowIso(),
+        removal: { name: "taxonomy.deleted", taxonomyId: entityId, deletedTermIds: prior.deletedTermIds },
         previousState: { deletedTermIds: prior.deletedTermIds },
-        actorId: prior.actorId,
-        recordedAt: now,
-      });
-      await deps.outbox.enqueue({
-        event: {
-          name: "taxonomy.deleted",
-          taxonomyId: entityId,
-          deletedTermIds: prior.deletedTermIds,
-          actorId: prior.actorId,
-          occurredAt: now,
-        },
       });
     },
   };
