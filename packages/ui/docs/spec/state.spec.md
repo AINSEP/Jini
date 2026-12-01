@@ -73,16 +73,6 @@ Default ready deadline is 4000ms. DEFAULT_TEARDOWN_TIMEOUT_MS is exported compat
 
 Evidence: `src/react/mcp-ui/{useMcpUiHost.ts,McpUiHost.tsx}` and tests.
 
-## Iframe keep-alive pool
-
-Provider owns entries keyed by caller string and a set of active keys. Attach creates or reuses the iframe, records last-use time and appends to active host. Release marks inactive and moves the iframe into a hidden parking container that remains mounted in the provider DOM. Park/unpark preserve the node identity; the pool does not promise that arbitrary iframe scripts cannot notice reparenting.
-
-Default maxMounted is 5. Limit enforcement on release chooses least-recently-used parked entries; active entries are never evicted by LRU. More than five active entries may therefore exist. Explicit evict can remove active entries; predicate eviction defaults parked-only unless includeActive. Unknown release/evict is harmless. Provider cleanup removes all entries.
-
-Without provider, each hook gets a fallback pool: release destroys instead of parking, no LRU cap is enforced, and matching eviction includes active entries. The generic fallback attach method can hold multiple keys despite comments describing a single-entry pool. No state survives provider lifetime.
-
-Evidence: `src/features/iframe-pool/{types.ts,rules.ts,react/components/IframeKeepAliveProvider.tsx,react/hooks/useIframeKeepAlivePool.ts}`.
-
 ## Registries and A2UI
 
 Interactive and artifact registries retain their input arrays; list returns them as readonly. Register creates a new registry after removing matching id and appending replacement. There is no dispose, persistence, subscription or automatic mutation of an existing registry.

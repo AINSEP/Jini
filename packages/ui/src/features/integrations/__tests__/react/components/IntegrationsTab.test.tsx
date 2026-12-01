@@ -38,7 +38,6 @@ describe('IntegrationsTab', () => {
       info: {
         command: 'node',
         args: [],
-        daemonUrl: '',
         platform: 'darwin',
         cliExists: false,
         nodeExists: true,
@@ -55,7 +54,6 @@ describe('IntegrationsTab', () => {
       info: {
         command: 'node',
         args: [],
-        daemonUrl: '',
         platform: 'darwin',
         cliExists: true,
         nodeExists: false,
@@ -81,6 +79,7 @@ describe('IntegrationsTab', () => {
     // isn't in the host-supplied `clients` list — `client` falls back to
     // `clients[0]` (Codex here), gating the Codex-only install toggle on.
     expect(await screen.findByRole('button', { name: 'One-click install' })).toBeInTheDocument();
+    expect(screen.getByText('TOML config')).toBeInTheDocument();
   });
 
   it('generates the snippet for the client it actually SHOWS, not the excluded stored id', async () => {
@@ -102,7 +101,6 @@ describe('IntegrationsTab', () => {
       info: {
         command: 'node',
         args: [],
-        daemonUrl: '',
         platform: 'darwin',
         cliExists: false,
         nodeExists: true,
@@ -158,15 +156,6 @@ describe('IntegrationsTab', () => {
       </I18nProvider>,
     );
     expect(await screen.findByRole('button', { name: 'Copier' })).toBeInTheDocument();
-  });
-
-  it('renders the host-supplied capabilities title and lines instead of the defaults', async () => {
-    const port = createFakeMcpIntegrationsPort();
-    render(<IntegrationsTab serverName="acme-mcp" port={port} capabilitiesTitle="Acme can" capabilities={['Ship rockets', 'Land rockets']} />);
-    await waitFor(() => expect(screen.getByText(/acme-mcp/)).toBeInTheDocument());
-    expect(screen.getByText('Acme can')).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Ship rockets', 'Land rockets']);
-    expect(screen.queryByText('What this server can do')).not.toBeInTheDocument();
   });
 
   it('renders the default capabilities title and lines when the host supplies none', async () => {
@@ -235,6 +224,7 @@ describe('IntegrationsTab', () => {
     const useFakeInstallInfo = vi.fn(() => ({ info: null, error: 'daemon down', loading: false }));
     render(
       <IntegrationsTab
+        serverName="acme-mcp"
         hooks={{ ...defaultIntegrationsTabHooks, useT: () => (key) => `«${key}»`, useMcpInstallInfo: useFakeInstallInfo }}
       />,
     );

@@ -21,7 +21,6 @@ import type { McpClientId, McpInstallInfo } from '../../../features/integrations
 const info: McpInstallInfo = {
   command: 'node',
   args: ['/abs/path/cli.js', 'mcp'],
-  daemonUrl: 'http://localhost:4000',
   platform: 'darwin',
   cliExists: true,
   nodeExists: true,
@@ -143,13 +142,6 @@ describe('snippetForClient', () => {
     const winInfo: McpInstallInfo = { ...info, platform: 'win32' };
     const codex = snippetForClient({ clientId: 'codex', serverName: 'my-server', info: winInfo });
     expect(codex.instructionVars.path).toBe('%USERPROFILE%\\.codex\\config.toml');
-  });
-
-  it('includes the method label matching methodLabelForClient for every client', () => {
-    const clients: McpClientId[] = ['claude', 'codex', 'cursor', 'vscode', 'antigravity', 'zed', 'windsurf'];
-    for (const clientId of clients) {
-      expect(snippetForClient({ clientId, serverName: 'my-server', info }).method).toBe(methodLabelForClient({ clientId }));
-    }
   });
 
   it('throws on an unknown client id', () => {

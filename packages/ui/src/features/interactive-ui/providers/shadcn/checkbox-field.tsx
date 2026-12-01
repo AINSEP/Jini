@@ -5,7 +5,7 @@ import { Checkbox } from './checkbox.js';
 import { Label } from './label.js';
 
 /** Host-wired `onCheckedChange`, not part of the agent-facing wire schema — see checkbox-field.manifest.ts. */
-export interface CheckboxFieldProps extends AgentControlProps {
+interface CheckboxFieldProps extends AgentControlProps {
   readonly label?: string;
   readonly checked?: boolean;
   readonly disabled?: boolean;

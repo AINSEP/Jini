@@ -57,7 +57,6 @@ Components use `Component(props: ComponentProps): ReactNode` or React's `forward
 | assets | Asset grid/tree components and hooks receive asset DTOs and their data/live-update/clipboard/download ports. File-transfer helpers handle browser drag/clipboard input. No package-owned filesystem. |
 | viewing/versioning | Viewer shell/body/action/comment/split-pane components receive file data and controlled actions. Version manager receives `VersionManagerDependencies` with version data and clipboard ports. HTML viewer receives document/preview inputs and bridge callbacks. |
 | selection/workflows | List-detail panel, recurring schedule picker, mention autocomplete, resource board/row list, command palette, tab launcher, revision review, progress card, browser chrome, file dropzone and folder drop each use their exported props/controller types. Catalogs, search, revisions, schedule execution and navigation remain caller data/ports. |
-| iframe pooling | `IframeKeepAliveProvider({children, maxMounted?})`, `PooledIframe(props: PooledIframeProps)` and `useIframeKeepAlivePool(): IframeKeepAlivePoolValue`. Pool methods are legacy positional `attach(key, host, create)`, `release(key)`, `evict(key)`, `evictMatching(predicate, options?)`. |
 | observability | Legacy `installWebObservability(options = {}): () => void`; individual boot/long-task/resource/visibility/white-screen installers, `trackIframeLoad`. Supply `SafetyEventReporter`; absent reporter is a no-op. |
 | utilities | UUIDs, URL/endpoint policy, notifications/audio, timezone, ZIP, SSE, clipboard, appearance, DOM subscriptions, auto-open-file, localized URLs, markdown scroll sync, polygon selection, wheel tab scrolling, color math, design-markdown parsing and named filesystem errors. Browser-side adapters use the browser capabilities stated by their source types. |
 
@@ -73,7 +72,7 @@ import '@jini-ai/ui/tabbed-dialog.css';
 
 ## Framework-free `/core`
 
-`src/core.ts` explicitly exports the non-React halves of about, appearance, connectors, execution, folder-path-drop, integrations, language, media-providers, memory, notifications, privacy, project-locations, skills and source-config-list, plus tab-selection rules, UUID generation, endpoint policy, icon names and sound catalogs. The root may expose additional helpers from these domains; importing `/core` does not imply importing the root.
+`src/core.ts` explicitly exports the non-React halves of about, appearance, connectors, execution, folder-path-drop, language, media-providers, memory, notifications, privacy, project-locations, skills and source-config-list, plus tab-selection rules, UUID generation, endpoint policy, icon names and sound catalogs. The root may expose additional helpers from these domains; importing `/core` does not imply importing the root.
 
 | Contract | Current signature / result |
 |---|---|
@@ -405,7 +404,7 @@ These names are also reachable through the current export map. Parameter declara
 | `AudioViewerBody({ src, label }: AudioViewerBodyProps)` | [AudioViewerBody.tsx](../../src/features/viewer-shell/react/components/AudioViewerBody.tsx) |
 | `BrowserViewportControls({ viewport, onViewport, disabled, presets = BROWSER_VIEWPORT_PRESETS, }: BrowserViewportControlsProps)` | [BrowserViewportControls.tsx](../../src/features/browser-chrome/react/components/BrowserViewportControls.tsx) |
 | `ByokProviderForm({ config, onConfigChange, preset, presets = DEFAULT_PROVIDER_PRESETS, modelDiscovery, connectionTest, onTestConnection, onBaseUrlCommit, canTestConnection = true, apiKeyFooter, formFooter, apiKeyStoredExternally = false, apiKeyPlaceholder, agentHandle, }: ByokProviderFormProps)` | [ByokProviderForm.tsx](../../src/features/execution/react/components/ByokProviderForm.tsx) |
-| `ClientPicker({ clients, selectedClientId, onSelect, methodLabel, methodLabels, agentHandle }: ClientPickerProps)` | [ClientPicker.tsx](../../src/features/integrations/react/components/ClientPicker.tsx) |
+| `ClientPicker({ clients, selectedClientId, onSelect, methodLabels, agentHandle }: ClientPickerProps)` | [ClientPicker.tsx](../../src/features/integrations/react/components/ClientPicker.tsx) |
 | `CodeWithLines({ text }: CodeWithLinesProps)` | [CodeWithLines.tsx](../../src/features/viewer-shell/react/components/CodeWithLines.tsx) |
 | `CodexInstallToggleButton({ port, agentHandle }: CodexInstallToggleButtonProps)` | [CodexInstallToggleButton.tsx](../../src/features/integrations/react/components/CodexInstallToggleButton.tsx) |
 | `ComingSoonNotice({ kicker, label, description, note, agentHandle }: ComingSoonNoticeProps)` | [ComingSoonNotice.tsx](../../src/features/admin-widgets/components/ComingSoonNotice.tsx) |
@@ -433,8 +432,8 @@ These names are also reachable through the current export map. Parameter declara
 | `ImagePreviewModal({ open, src, alt, onClose, useModal = useImagePreviewModal, agentHandle: handle, closeLabel = "Close preview", }: ImagePreviewModalProps)` | [ImagePreviewModal.tsx](../../src/features/admin-widgets/components/ImagePreviewModal.tsx) |
 | `ImageViewerBody({ src, alt }: ImageViewerBodyProps)` | [ImageViewerBody.tsx](../../src/features/viewer-shell/react/components/ImageViewerBody.tsx) |
 | `InfoTip({ label, useTip = useInfoTip, agentHandle: handle }: InfoTipProps)` | [InfoTip.tsx](../../src/features/admin-widgets/components/InfoTip.tsx) |
-| `InstructionsTab({ value, onChange, title, description, placeholder, rows = 5, maxLength = 5000, agentHandle, }: InstructionsTabProps)` | [InstructionsTab.tsx](../../src/features/instructions/react/components/InstructionsTab.tsx) |
-| `IntegrationsTab({ serverName = DEFAULT_MCP_SERVER_NAME, clients = MCP_CLIENTS, initialClientId = DEFAULT_MCP_CLIENT_ID, port, capabilitiesTitle, capabilities, agentHandle, }: IntegrationsTabProps)` | [IntegrationsTab.tsx](../../src/features/integrations/react/components/IntegrationsTab.tsx) |
+| `InstructionsTab({ value, onChange, description, agentHandle, }: InstructionsTabProps)` | [InstructionsTab.tsx](../../src/features/instructions/react/components/InstructionsTab.tsx) |
+| `IntegrationsTab({ serverName, clients = MCP_CLIENTS, port, agentHandle, }: IntegrationsTabProps)` | [IntegrationsTab.tsx](../../src/features/integrations/react/components/IntegrationsTab.tsx) |
 | `JsonPanel({ value, emptyLabel }: JsonPanelProps)` | [JsonPanel.tsx](../../src/features/viewer-shell/react/components/JsonPanel.tsx) |
 | `LanguageTab({ locales, selectedLocale, onSelectLocale, ariaLabel, agentHandle }: LanguageTabProps)` | [LanguageTab.tsx](../../src/features/language/react/components/LanguageTab.tsx) |
 | `ListDetailPanel({ items, selectedId, onSelect, renderItem, renderDetail, getItemAriaLabel, header, emptyListContent, emptyDetailContent, loading = false, loadingSidebarContent, loadingDetailContent, className, sidebarClassName, listClassName, detailClassName, itemClassName, 'data-testid': testId = 'list-detail-panel', }: ListDetailPanelProps<TItem>)` | [ListDetailPanel.tsx](../../src/features/list-detail-panel/react/components/ListDetailPanel.tsx) |
@@ -492,7 +491,7 @@ These names are also reachable through the current export map. Parameter declara
 | `SkillDraftForm({ heading, subheading, draft, onDraftChange, error, saving, isEdit, isBuiltInOverride = false, onCancel, onSubmit, labels, agentHandle, }: SkillDraftFormProps)` | [SkillDraftForm.tsx](../../src/features/skills/react/components/SkillDraftForm.tsx) |
 | `SkillRow({ skill, locale, enabled, expanded, editing, body, bodyLoading, files, filesLoading, confirmDelete, confirmBuiltInEdit, draft, draftError, draftSaving, onDraftChange, onToggleExpanded, onToggleEnabled, onStartEdit, onConfirmBuiltInEdit, onCancelBuiltInEdit, onArmDelete, onCancelDelete, onCommitDelete, onCancelEdit, onSubmitEdit, labels, agentHandle, }: SkillRowProps)` | [SkillRow.tsx](../../src/features/skills/react/components/SkillRow.tsx) |
 | `SkillsTab({ port, disabledSkillIds, onToggleEnabled, locale = 'en', labels, agentHandle }: SkillsTabProps)` | [SkillsTab.tsx](../../src/features/skills/react/components/SkillsTab.tsx) |
-| `SnippetBlock({ snippet, language, placeholder, copyAriaLabel, copyLabel, copiedLabel }: SnippetBlockProps)` | [SnippetBlock.tsx](../../src/features/integrations/react/components/SnippetBlock.tsx) |
+| `SnippetBlock({ snippet, language, placeholder }: SnippetBlockProps)` | [SnippetBlock.tsx](../../src/features/integrations/react/components/SnippetBlock.tsx) |
 | `SourceConfigAddForm({ fieldSpecs, trustOptions, values, trust, validation, submitAttempted, submitting, submitError, addLabel, onFieldChange, onTrustChange, onSubmit, canTest = false, testing = false, testResult, onTest, agentHandle, onCancel, cancelLabel, }: SourceConfigAddFormProps)` | [SourceConfigAddForm.tsx](../../src/features/source-config-list/react/components/SourceConfigAddForm.tsx) |
 | `SourceConfigField({ spec, value, error, disabled = false, idPrefix = 'source-config-field', agentHandle, onChange }: SourceConfigFieldProps)` | [SourceConfigField.tsx](../../src/features/source-config-list/react/components/SourceConfigField.tsx) |
 | `SourceConfigItemCard({ source, fieldSpecs, trustOptions, capabilities, removing, refreshing, settingTrust, testing, updating, testResult, onRefresh, onRemove, onTrustChange, onTest, onUpdate, agentHandle, }: SourceConfigItemCardProps<TSource>)` | [SourceConfigItemCard.tsx](../../src/features/source-config-list/react/components/SourceConfigItemCard.tsx) |
@@ -1003,8 +1002,6 @@ These names are also reachable through the current export map. Parameter declara
 | `scrollTopForRatio({ element, ratio }: { element: { scrollHeight: number; clientHeight: number }; ratio: number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/viewer-shell/rules.ts) |
 | `selectAllIds({ items }: { items: readonly TAsset[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `selectAutoOpenProducedArtifact({ producedFiles }: { producedFiles: ReadonlyArray<CandidateFile> }, options: SelectAutoOpenOptions = {})` | [auto-open-file.ts](../../src/utils/auto-open-file.ts) |
-| `selectLruEvictions({ entries, activeKeys, maxMounted }: { entries: readonly IframeKeepAlivePoolEntry<TKey>[]; activeKeys: ReadonlySet<TKey>; maxMounted: number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/iframe-pool/rules.ts) |
-| `selectMatchingEvictions({ entries, activeKeys, predicate, includeActive }: { entries: readonly IframeKeepAlivePoolEntry<TKey>[]; activeKeys: ReadonlySet<TKey>; predicate: (entry: IframeKeepAlivePoolEntry<TKey>) => boolean; includeActive: boolean }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/iframe-pool/rules.ts) |
 | `selectedAgentModel({ config, agent }: { config: LocalCliConfig; agent: DetectedAgent }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `selectedAgentReasoning({ config, agent }: { config: LocalCliConfig; agent: DetectedAgent }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `serializeHistoryPayload({ history }: { history: BrowserHistoryEntry[] }, { limit = HISTORY_LIMIT }: { limit?: number \| undefined } = {})` | [rules.ts](../../src/features/browser-chrome/rules.ts) |
@@ -1163,11 +1160,9 @@ These names are also reachable through the current export map. Parameter declara
 | `useWiredAssetGridLiveUpdates(params: UseWiredAssetGridLiveUpdatesParams<TAsset>,)` | [useAssetGridLiveUpdates.ts](../../src/features/asset-grid/react/hooks/useAssetGridLiveUpdates.ts) |
 | `useWiredBrowserBridgeRegistration(scopeKey: string \| undefined, handle: BrowserTabHandle \| null)` | [useBrowserBridgeRegistration.ts](../../src/features/browser-chrome/react/hooks/useBrowserBridgeRegistration.ts) |
 | `useWiredBrowserHistory(scopeKey: string, options?: UseBrowserHistoryOptions)` | [useBrowserHistory.ts](../../src/features/browser-chrome/react/hooks/useBrowserHistory.ts) |
-| `useWiredCodexInstallToggle()` | [useCodexInstallToggle.ts](../../src/features/integrations/react/hooks/useCodexInstallToggle.ts) |
 | `useWiredCommandPalette(options: UseCommandPaletteOptions)` | [useCommandPalette.ts](../../src/features/command-palette/react/hooks/useCommandPalette.ts) |
 | `useWiredConnectorsBrowser(params: UseWiredConnectorsBrowserParams)` | [useWiredConnectorsBrowser.ts](../../src/features/connectors/hooks/useWiredConnectorsBrowser.ts) |
 | `useWiredCopyToClipboard(resetMs?: number)` | [useCopyToClipboard.ts](../../src/features/viewer-shell/react/hooks/useCopyToClipboard.ts) |
-| `useWiredMcpInstallInfo()` | [useMcpInstallInfo.ts](../../src/features/integrations/react/hooks/useMcpInstallInfo.ts) |
 | `useWiredMemoryConfig()` | [useMemoryConfig.hooks.ts](../../src/features/memory/react/hooks/useMemoryConfig.hooks.ts) |
 | `useWiredMemoryConnectors(coord: MemoryConnectorsCoordination)` | [useMemoryConnectors.hooks.ts](../../src/features/memory/react/hooks/useMemoryConnectors.hooks.ts) |
 | `useWiredMemoryEntries(coord: MemoryEntriesCoordination)` | [useMemoryEntries.hooks.ts](../../src/features/memory/react/hooks/useMemoryEntries.hooks.ts) |
@@ -1318,8 +1313,6 @@ These names are also reachable through the current export map. Parameter declara
 | `DEFAULT_FAILURE_SOUND_ID`, `DEFAULT_SUCCESS_SOUND_ID`, `FAILURE_SOUNDS`, `SUCCESS_SOUNDS` | const; [notifications-catalog.ts](../../src/features/notifications/notifications-catalog.ts) |
 | `DEFAULT_INITIALIZED_TIMEOUT_MS`, `DEFAULT_TEARDOWN_TIMEOUT_MS` | const; [useMcpUiHost.ts](../../src/react/mcp-ui/useMcpUiHost.ts) |
 | `DEFAULT_LOCATION_ID` | const; [rules.ts](../../src/features/project-locations/rules.ts) |
-| `DEFAULT_MAX_MOUNTED_IFRAMES` | const; [constants.ts](../../src/features/iframe-pool/constants.ts) |
-| `DEFAULT_MCP_CLIENT_ID`, `DEFAULT_MCP_SERVER_NAME`, `MCP_CLIENTS` | const; [constants.ts](../../src/features/integrations/constants.ts) |
 | `DEFAULT_MEDIA_PROVIDER_CATALOG` | const; [constants.ts](../../src/features/media-providers/constants.ts) |
 | `DEFAULT_NOTIFICATIONS_PREFERENCES` | const; [constants.ts](../../src/features/notifications/constants.ts) |
 | `DEFAULT_PREVIEW_CANVAS_PADDING`, `PREVIEW_LOAD_FALLBACK_MS`, `PROMPT_COPY_FEEDBACK_RESET_MS`, `SEARCH_VISIBLE_THRESHOLD` | const; [constants.ts](../../src/features/version-manager/constants.ts) |
@@ -1373,8 +1366,6 @@ These names are also reachable through the current export map. Parameter declara
 | `HtmlRenderer` | const; [html.ts](../../src/renderers/renderers/html.ts) |
 | `I18nProviderProps` | type; [context.tsx](../../src/features/i18n/context.tsx) |
 | `IconName` | type; [icon-name.ts](../../src/icon-name.ts) |
-| `IframeKeepAliveContext` | const; [pool-context.ts](../../src/features/iframe-pool/react/pool-context.ts) |
-| `IframeKeepAlivePoolConfig`, `IframeKeepAlivePoolEntry`, `IframeKeepAlivePoolEvictOptions` | type; [types.ts](../../src/features/iframe-pool/types.ts) |
 | `ImagePreviewModalProps` | type; [ImagePreviewModal.tsx](../../src/features/admin-widgets/components/ImagePreviewModal.tsx) |
 | `ImageViewerBodyProps` | type; [ImageViewerBody.tsx](../../src/features/viewer-shell/react/components/ImageViewerBody.tsx) |
 | `ImportChoiceProps` | interface; [ImportChoice.tsx](../../src/react/components/ImportChoice.tsx) |

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './card.js';
 
-export interface ContentCardProps {
+interface ContentCardProps {
   readonly title?: string;
   readonly description?: string;
   readonly content?: string;

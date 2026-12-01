@@ -135,39 +135,6 @@ export {
   formatDroppedFolderPaths,
 } from './features/folder-path-drop/rules.js';
 
-// --- integrations ---
-export type {
-  CodexInstallStatus,
-  McpClientDescriptor,
-  McpClientId,
-  McpClientSnippet,
-  McpInstallInfo,
-  McpInstallPlatform,
-  McpSnippetLanguage,
-  McpStdioServerConfig,
-} from './features/integrations/types.js';
-export { DEFAULT_MCP_CLIENT_ID, DEFAULT_MCP_SERVER_NAME, MCP_CLIENTS } from './features/integrations/constants.js';
-export {
-  buildClaudeCliSnippet,
-  buildCodexEnvToml,
-  buildCodexTomlSnippet,
-  buildCursorDeeplink,
-  buildMcpStdioServerConfig,
-  buildSharedMcpJson,
-  buildVsCodeSnippet,
-  buildZedSnippet,
-  commandPaletteShortcut,
-  homeConfigPath,
-  isMcpInstallPrerequisiteMissing,
-  methodLabelForClient,
-  settingsShortcut,
-  snippetForClient,
-  utf8Btoa,
-} from './features/integrations/rules.js';
-export type { McpIntegrationsPort } from './features/integrations/ports.js';
-export { createFakeMcpIntegrationsPort } from './features/integrations/dependencies.js';
-export type { FakeMcpIntegrationsPortOptions } from './features/integrations/dependencies.js';
-
 // --- language ---
 export type { LocaleOption } from './features/language/types.js';
 export { resolveSystemLocale } from './features/i18n/locale.js';

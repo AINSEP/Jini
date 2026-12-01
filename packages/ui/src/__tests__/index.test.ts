@@ -12,9 +12,9 @@ import * as settingsDialog from '../features/settings/dialog/index.js';
 import * as settingsAppearance from '../features/appearance/index.js';
 import * as settingsNotifications from '../features/notifications/index.js';
 import * as settingsLanguage from '../features/language/index.js';
-import * as settingsInstructions from '../features/instructions/index.js';
+import { InstructionsTab } from '../features/instructions/react/components/InstructionsTab.js';
 import * as settingsPrivacy from '../features/privacy/index.js';
-import * as settingsIntegrations from '../features/integrations/index.js';
+import { IntegrationsTab } from '../features/integrations/react/components/IntegrationsTab.js';
 import * as settingsExecution from '../features/execution/index.js';
 import * as settingsSkills from '../features/skills/index.js';
 import * as settingsProjectLocations from '../features/project-locations/index.js';
@@ -45,9 +45,9 @@ const featureModules: Record<string, object> = {
   'features/appearance': settingsAppearance,
   'features/notifications': settingsNotifications,
   'features/language': settingsLanguage,
-  'features/instructions': settingsInstructions,
+  'features/instructions': { InstructionsTab },
   'features/privacy': settingsPrivacy,
-  'features/integrations': settingsIntegrations,
+  'features/integrations': { IntegrationsTab },
   'features/execution': settingsExecution,
   'features/skills': settingsSkills,
   'features/project-locations': settingsProjectLocations,

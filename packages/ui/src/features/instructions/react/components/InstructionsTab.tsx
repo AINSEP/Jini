@@ -12,11 +12,7 @@ export interface InstructionsTabProps {
    * field never stores a distinguishable "empty string" state.
    */
   onChange: (value: string | undefined) => void;
-  title?: string;
-  description?: string;
-  placeholder?: string;
-  rows?: number;
-  maxLength?: number;
+  description: string;
   /** This tab's own agent handle — see other tabs' `agentHandle` doc for the split. */
   agentHandle?: string;
   useTHook?: typeof useT;
@@ -31,19 +27,12 @@ export interface InstructionsTabProps {
 export function InstructionsTab({
   value,
   onChange,
-  title,
   description,
-  placeholder,
-  rows = 5,
-  maxLength = 5000,
   agentHandle,
   useTHook = useT,
 }: InstructionsTabProps) {
   const t = useTHook();
-  const resolvedTitle = title ?? t('Custom instructions');
-  const resolvedDescription =
-    description ?? t('Extra instructions applied to every conversation, in addition to any per-project instructions.');
-  const resolvedPlaceholder = placeholder ?? t('e.g. Always respond concisely and avoid unnecessary caveats.');
+  const resolvedTitle = t('Custom instructions');
 
   return (
     <section className="jini-settings-section jini-settings-section-card jini-instructions-section">
@@ -51,14 +40,14 @@ export function InstructionsTab({
         <div className="jini-block-head">
           <div>
             <h4>{resolvedTitle}</h4>
-            <p className="jini-hint">{resolvedDescription}</p>
+            <p className="jini-hint">{description}</p>
           </div>
         </div>
         <textarea
           className="jini-custom-instructions-input jini-instructions-input"
-          rows={rows}
-          maxLength={maxLength}
-          placeholder={resolvedPlaceholder}
+          rows={5}
+          maxLength={5000}
+          placeholder={t('e.g. Always respond concisely and avoid unnecessary caveats.')}
           aria-label={resolvedTitle}
           value={value}
           onChange={(event) => onChange(event.target.value || undefined)}
