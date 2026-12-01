@@ -106,6 +106,45 @@ describe("Pages — injected host seams", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Theme Pages" }));
     expect(screen.getByText("theme-tab:7")).toBeInTheDocument();
   });
+
+  it.each([
+    { error: null, text: "Loading pages…" },
+    { error: "Pages could not be loaded", text: "Pages could not be loaded" },
+  ])("renders the pre-list notice with error=$error", ({ error, text }) => {
+    renderPages(() => ({ ...controller(), pages: null, error }));
+    expect(screen.getByText(text)).toBeVisible();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New Page" })).toBeNull();
+  });
+
+  it("shows a creation in progress and keeps the loaded rows visible alongside a later failure", async () => {
+    const user = userEvent.setup();
+    const state = { ...controller(), createPage: vi.fn(async () => {}), creating: true, error: "A later refresh failed" };
+    renderPages(() => state);
+    expect(screen.getByText("A later refresh failed")).toBeVisible();
+    expect(screen.getByRole("link", { name: "About" })).toBeVisible();
+    const create = screen.getByRole("button", { name: "Creating…" });
+    expect(create).toBeDisabled();
+    await user.click(create);
+    expect(state.createPage.mock.calls).toEqual([]);
+  });
+
+  it("shows the empty-state guidance for a loaded empty list", () => {
+    renderPages(() => ({ ...controller(), pages: [] }));
+    expect(screen.getByText("No pages yet.")).toBeVisible();
+    expect(screen.getByText("Create your first page to get started.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "New Page" })).toBeEnabled();
+  });
+
+  it("opens the selected row's editor through the host path when Edit is selected", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/admin/pages");
+    renderPages();
+    await user.click(screen.getByRole("button", { name: 'Actions for "About"' }));
+    await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+    expect(window.location.pathname).toBe("/admin/pages/host-pg1");
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
 });
 
 it("names the exact page in its trash confirmation and clears selection on cancel", async () => {

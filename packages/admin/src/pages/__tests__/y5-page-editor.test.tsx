@@ -23,6 +23,8 @@ import { slugRedirectPath } from "../../shell/lib/slug-redirect-path.js";
 import { editorTemplateOptions } from "../../shell/lib/editor-template-options.rules.js";
 import { expect, test, vi } from "vitest";
 import { createPageRouteRules } from "../page-route-rules.js";
+import { resolveTabBarTabIndex, useTabBarKeyboard } from "@jini-ai/ui/tab-strip";
+import { PageEditorHeader, PageEditorActions, PageEditorToolbarEnd } from "../PageEditorChrome.js";
 
 afterEach(cleanup);
 
@@ -112,7 +114,7 @@ test("metadata conflict prevents the body write and partial HTML failure preserv
   expect(events).toEqual(["metadata", "body"]);
 });
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { act, fireEvent, renderHook, waitFor } from "@testing-library/react";
 import { bindPageEditorHooks, type PageEditorDependencies, type PageEditorController } from "../hooks/use-page-editor.hooks.js";
 import { bindPageEditor, type PageEditorProps } from "../PageEditor.js";
@@ -172,6 +174,50 @@ function editorBinding({ page = editorPage }: { page?: AdminPost } = {}) {
   } satisfies Omit<PageEditorDependencies, "locale" | "hooks">;
   const binding = bindPageEditorHooks({ hooks, deps });
   return { ...binding, port, deps, hooks, scheduleAutosave, refresh: () => refresh(), external: (next: AdminPost) => { saved = next; } };
+}
+
+/** The host slots are inert except for the controls whose callbacks the editor owns. */
+function editorViewFixture({ binding }: { binding: ReturnType<typeof editorBinding> }): Omit<PageEditorProps, "slug"> {
+  return {
+    hooks: {
+      usePageEditorHook: binding.useWiredPageEditor, useTabBarKeyboardHook: useTabBarKeyboard,
+      useThemePreviewFrameHook: required => ({ ...required, revision: 0 }),
+      usePreviewEmbedIds: () => [], useWiredTermPicker: vi.fn(), useTermListReveal: vi.fn(),
+    },
+    kit: {
+      Icon: () => null, InteractiveHtmlEditor: () => null,
+      ConfirmDialog: ({ open, title, body, confirmLabel, pending, onConfirm, onCancel }) => open ? (
+        <div role="dialog" aria-label={title}>{body}
+          <button disabled={pending} onClick={onCancel}>Cancel</button>
+          <button disabled={pending} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      ) : null,
+      DevicePreviewFrame: ({ children }) => <div>{children}</div>, DevicePreviewToggle: () => null,
+      ViewTemplateButton: ({ disabled, onClick }) => <button disabled={disabled} onClick={onClick}>Inspect template</button>,
+      WiredThemePreviewReloadButton: () => <button>Reload preview</button>,
+      TermPicker: () => null, SuggestInput: () => null, TemplateSourceModal: () => null,
+      PageExternalChangeBanner: ({ onLoadLatest, onKeepEdits }) => <div role="region" aria-label="Outside change">
+        <button onClick={onLoadLatest}>Load outside change</button><button onClick={onKeepEdits}>Keep my edits</button>
+      </div>,
+    },
+    deps: {
+      siteUrl: ({ path }) => `https://site.test${path}`, pagePublicPath: ({ slug }) => `/${slug}`,
+      pagePickerValue: ({ templateChoice }) => templateChoice ?? THEME_DEFAULT_SENTINEL,
+      resolveTabBarTabIndex, standingDraftRecoveryMessage: () => "Recover the previous draft",
+      pageExternalChangeBindings: { agentHandle, copy: { messageKey: "outside", regionAgentLabel: "outside", loadLatestAgentLabel: "load", keepEditsAgentLabel: "keep" } },
+      pickerValueToChoice, THEME_DEFAULT_SENTINEL, pageAutosaveStaleBasisMessage, pageVersionConflictMessage,
+      devicePreviewWidths: DEVICE_PREVIEW_WIDTHS, isProtectedEmbedElement, pagePreviewYoutubeIds,
+      previewIframeSandbox: PAGE_PREVIEW_IFRAME_SANDBOX, pageEditorSurface,
+      videoLink: ({ id }) => `https://www.youtube.com/watch?v=${id}`, isDevMode: false,
+    },
+  };
+}
+
+function pendingResult<T>(_required: Record<string, never>) {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
 }
 
 test("controller keeps authored documents untouched and validates metadata before writing pending HTML", async () => {
@@ -694,4 +740,303 @@ test("a first Save after an unreported canvas edit persists it even when the nex
     id: "page-id", html: "<p>Last editor keystroke</p>", expectedVersion: 4,
   });
   expect(result.current.dirty).toBe(false);
+});
+
+test("header edits normalize pasted title lines, block Enter and keep the live link on the saved slug", async () => {
+  const user = userEvent.setup();
+  const view = editorViewFixture({ binding: editorBinding() });
+  const onBackLinkClick = vi.fn(async (event: { preventDefault: () => void }) => event.preventDefault());
+  function HeaderHarness(_required: Record<string, never>) {
+    const [title, setTitle] = useState("Saved title");
+    const [slug, setSlug] = useState("saved-slug");
+    return <PageEditorHeader kit={view.kit} deps={view.deps} title={title} setTitle={setTitle}
+      slug={slug} setSlug={setSlug} livePath="/saved-slug" onBackLinkClick={onBackLinkClick} t={key => key} />;
+  }
+  render(<HeaderHarness />);
+  const title = screen.getByRole("textbox", { name: "Page title" });
+  await user.clear(title);
+  await user.paste("First\r\nSecond\nThird");
+  expect(title).toHaveValue("First Second Third");
+  await user.keyboard("{Enter}!");
+  expect(title).toHaveValue("First Second Third!");
+  const slug = screen.getByRole("textbox", { name: "URL slug" });
+  await user.clear(slug);
+  await user.type(slug, "unsaved-slug");
+  expect(slug).toHaveValue("unsaved-slug");
+  expect(screen.getByRole("link", { name: "view ↗" })).toHaveAttribute("href", "https://site.test/saved-slug");
+  await user.click(screen.getByRole("link", { name: "Back: Pages" }));
+  expect(onBackLinkClick).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ defaultPrevented: true, type: "click" }));
+});
+
+test("editor tabs accept clicks and arrow keys, Publish writes the draft and trash cancellation keeps the page", async () => {
+  const user = userEvent.setup();
+  const binding = editorBinding();
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  await screen.findByRole("textbox", { name: "Page title" });
+  await user.click(screen.getByRole("tab", { name: "HTML" }));
+  expect(screen.getByRole("textbox", { name: "Page HTML" })).toBeVisible();
+  await user.keyboard("{ArrowRight}");
+  expect(screen.getByRole("tab", { name: "Interactive" })).toHaveAttribute("aria-selected", "true");
+  await user.click(screen.getByRole("button", { name: "Publish" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("published"));
+  expect(vi.mocked(binding.port.updatePost).mock.calls).toEqual([[{
+    target: { id: "page-id" }, patch: { title: "Page", slug: "page", status: "published", templateChoice: null, expectedVersion: 3 },
+  }]]);
+  expect(binding.port.updatePageHtml).toHaveBeenCalledExactlyOnceWith({ id: "page-id", html: "<p>saved</p>", expectedVersion: 4 });
+  expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "draft");
+  expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "Delete" }));
+  expect(screen.getByRole("dialog", { name: "Move to trash?" })).toHaveTextContent('Move "Page" to trash?');
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Move to trash?" })).toBeNull();
+  expect((await binding.port.getPage({ routeSlug: "page" })).post.status).toBe("published");
+});
+
+test("editor shows its load failure without page controls", async () => {
+  const binding = editorBinding();
+  vi.mocked(binding.port.getPage).mockRejectedValueOnce(new Error("load refused"));
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  expect(screen.getByText("Loading editor…")).toBeVisible();
+  expect(await screen.findByText("failed to load page")).toBeVisible();
+  expect(screen.queryByRole("tablist", { name: "Editor view" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+});
+
+test("published action feedback retains errors and success messages beside a dirty Save", async () => {
+  const user = userEvent.setup();
+  const onSave = vi.fn();
+  render(<PageEditorActions dirty message="Saved revision 7" error="Preview refresh failed" status="published"
+    setStatus={vi.fn()} saving={false} onPublish={vi.fn()} onSave={onSave} onDeleteClick={vi.fn()} t={key => key} />);
+  expect(screen.getByText("Saved revision 7")).toHaveClass("save-ok");
+  expect(screen.getByText("Preview refresh failed")).toHaveClass("save-error");
+  expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Save •" }));
+  expect(onSave).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "click" }));
+});
+
+test("pending saves disable both Save and Publish", async () => {
+  const user = userEvent.setup();
+  const onPublish = vi.fn(), onSave = vi.fn();
+  render(<PageEditorActions dirty={false} message={null} error={null} status="draft" setStatus={vi.fn()}
+    saving onPublish={onPublish} onSave={onSave} onDeleteClick={vi.fn()} t={key => key} />);
+  const publish = screen.getByRole("button", { name: "Publish" });
+  const save = screen.getByRole("button", { name: "Saving…" });
+  expect(publish).toBeDisabled();
+  expect(save).toBeDisabled();
+  await user.click(publish);
+  await user.click(save);
+  expect(onPublish.mock.calls).toEqual([]);
+  expect(onSave.mock.calls).toEqual([]);
+});
+
+test.each(["doc", undefined] as const)("omits the HTML-only template picker for bodyFormat=%s", bodyFormat => {
+  const view = editorViewFixture({ binding: editorBinding() });
+  render(<PageEditorToolbarEnd kit={view.kit} deps={view.deps} view="preview" bodyFormat={bodyFormat}
+    availableTemplates={["page.html"]} templateChoice="page.html" setTemplateChoice={vi.fn()} onViewTemplateClick={vi.fn()} t={key => key} />);
+  expect(screen.queryByRole("combobox", { name: "Template" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Inspect template" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
+});
+
+test("an HTML page with no theme templates disables template inspection and selection", () => {
+  const view = editorViewFixture({ binding: editorBinding() });
+  render(<PageEditorToolbarEnd kit={view.kit} deps={view.deps} view="preview" bodyFormat="html"
+    availableTemplates={[]} templateChoice={null} setTemplateChoice={vi.fn()} onViewTemplateClick={vi.fn()} t={key => key} />);
+  expect(screen.getByRole("combobox", { name: "Template" })).toBeDisabled();
+  expect(screen.getByRole("option", { name: "No templates for this theme" })).toHaveValue("");
+  expect(screen.getByRole("button", { name: "Inspect template" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Reload preview" })).toBeVisible();
+});
+
+test("conflict notices suppress the autosave warning and Replace retries the rejected publish with the fresh basis", async () => {
+  const user = userEvent.setup();
+  const binding = editorBinding();
+  const autosave = binding.hooks.useStandingDraftAutosave({ port: binding.port, entryId: editorPage.id, enabled: true });
+  binding.hooks.useStandingDraftAutosave = () => ({ ...autosave, staleBasis: {
+    baseVersion: 3, draft: { bodyFormat: "html", bodyHtml: "<p>saved</p>", title: "Page", slug: "page", baseVersion: 3 },
+  } });
+  const conflict = new Error("version moved");
+  binding.deps.readVersionConflict = ({ error, attemptedStatus }) => error === conflict
+    ? { expectedVersion: 3, currentVersion: 8, attemptedStatus } : null;
+  vi.mocked(binding.port.updatePost).mockRejectedValueOnce(conflict);
+  const view = editorViewFixture({ binding });
+  view.deps.pageAutosaveStaleBasisMessage = () => "Autosave paused on revision 3";
+  const Editor = bindPageEditor(view);
+  render(<Editor slug="page" />);
+  await screen.findByRole("textbox", { name: "Page title" });
+  expect(screen.getByText("Autosave paused on revision 3")).toBeVisible();
+  await user.type(screen.getByRole("textbox", { name: "Page title" }), "!");
+  await user.click(screen.getByRole("button", { name: "Publish" }));
+  await screen.findByRole("button", { name: "Replace their version" });
+  expect(screen.queryByText("Autosave paused on revision 3")).toBeNull();
+  binding.external({ ...editorPage, version: 8, title: "Outside title" });
+  await user.click(screen.getByRole("button", { name: "Replace their version" }));
+  await waitFor(() => expect(screen.getByRole("combobox", { name: "Status" })).toHaveValue("published"));
+  expect(vi.mocked(binding.port.updatePost).mock.lastCall).toEqual([{
+    target: { id: "page-id" }, patch: { title: "Page!", slug: "page", status: "published", templateChoice: null, expectedVersion: 8 },
+  }]);
+  expect(screen.getByRole("textbox", { name: "Page title" })).toHaveValue("Page!");
+  expect(screen.queryByRole("button", { name: "Replace their version" })).toBeNull();
+});
+
+test("the external-change Load control replaces a dirty working copy only after it is selected", async () => {
+  const user = userEvent.setup();
+  const binding = editorBinding();
+  const Editor = bindPageEditor(editorViewFixture({ binding }));
+  render(<Editor slug="page" />);
+  const title = await screen.findByRole("textbox", { name: "Page title" });
+  await user.type(title, " local");
+  binding.external({ ...editorPage, version: 9, title: "Outside title", bodyHtml: "<p>outside body</p>" });
+  await act(async () => binding.refresh());
+  await screen.findByRole("region", { name: "Outside change" });
+  expect(title).toHaveValue("Page local");
+  await user.click(screen.getByRole("button", { name: "Load outside change" }));
+  await waitFor(() => expect(title).toHaveValue("Outside title"));
+  expect(screen.queryByRole("region", { name: "Outside change" })).toBeNull();
+  await user.click(screen.getByRole("tab", { name: "HTML" }));
+  expect(screen.getByRole("textbox", { name: "Page HTML" })).toHaveValue("<p>outside body</p>");
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+});
+
+test("document pages pass their original structured body to the preview embed reader", async () => {
+  const page = { ...editorPage, bodyFormat: "doc" as const, bodyHtml: null,
+    bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Original document" }] }] } };
+  const view = editorViewFixture({ binding: editorBinding({ page }) });
+  const readEmbeds = vi.fn<PageEditorProps["deps"]["pagePreviewYoutubeIds"]>(() => ["doc-video"]);
+  view.deps.pagePreviewYoutubeIds = readEmbeds;
+  const Editor = bindPageEditor(view);
+  render(<Editor slug="page" />);
+  const link = await screen.findByRole("link", { name: "Watch on YouTube" });
+  expect(readEmbeds).toHaveBeenCalledWith({ html: "", bodyJson: page.bodyJson });
+  expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=doc-video");
+});
+
+test("dev pane diagnostics report surface changes once and do not repeat for source keystrokes", async () => {
+  const user = userEvent.setup();
+  const binding = editorBinding();
+  binding.hooks.useThemeCanvasStyling = () => ({ status: "pending" });
+  const view = editorViewFixture({ binding });
+  view.deps.isDevMode = true;
+  const debug = vi.spyOn(console, "debug").mockImplementation(() => {});
+  const now = vi.spyOn(performance, "now").mockReturnValue(12.6);
+  try {
+    const Editor = bindPageEditor(view);
+    render(<Editor slug="page" />);
+    await screen.findByRole("tab", { name: "HTML" });
+    expect(debug.mock.calls).toEqual([["[page-editor] interactive", { phase: "surface:preview", ms: 13 }]]);
+    await user.click(screen.getByRole("tab", { name: "HTML" }));
+    expect(debug.mock.lastCall).toEqual(["[page-editor] interactive", { phase: "surface:html", ms: 13 }]);
+    await user.type(screen.getByRole("textbox", { name: "Page HTML" }), "x");
+    expect(screen.getByRole("textbox", { name: "Page HTML" })).toHaveValue("<p>saved</p>x");
+    expect(debug).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole("tab", { name: "Interactive" }));
+    expect(screen.getByText("Loading the theme's styles…")).toBeVisible();
+    expect(debug.mock.calls).toEqual([
+      ["[page-editor] interactive", { phase: "surface:preview", ms: 13 }],
+      ["[page-editor] interactive", { phase: "surface:html", ms: 13 }],
+      ["[page-editor] interactive", { phase: "surface:interactive-pending", ms: 13 }],
+    ]);
+  } finally {
+    debug.mockRestore();
+    now.mockRestore();
+  }
+});
+
+test("Save, overwrite and Delete stay inert until the initial page has loaded", async () => {
+  const binding = editorBinding();
+  const read = pendingResult<{ post: AdminPost }>({});
+  vi.mocked(binding.port.getPage).mockReturnValueOnce(read.promise);
+  const deletePage = vi.fn(binding.port.deletePage);
+  binding.port.deletePage = deletePage;
+  const mounted = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  expect(mounted.result.current.page).toBeNull();
+  await act(async () => {
+    await mounted.result.current.save();
+    await mounted.result.current.saveOverwritingConflict();
+    await mounted.result.current.remove();
+  });
+  expect(binding.port.getPage).toHaveBeenCalledExactlyOnceWith({ routeSlug: "page" });
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  expect(deletePage.mock.calls).toEqual([]);
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+  expect(mounted.result.current).toMatchObject({ saving: false, deleting: false, error: null });
+  mounted.unmount();
+  await act(async () => { read.resolve({ post: editorPage }); await read.promise; });
+});
+
+test.each(["save", "saveOverwritingConflict"] as const)("%s refuses a source-integrity flush failure before writing", async action => {
+  const binding = editorBinding();
+  const failure = new Error("Cannot serialize source");
+  binding.hooks.useWiredInteractiveEditorFlush = ({ setHtml }) => useInteractiveEditorFlush({
+    setHtml, isEditorSourceError: ({ error }) => error === failure,
+    normalizeEmbedMarkerQuoting: ({ html }) => html, logger: { warn: () => {} },
+  });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  binding.external({ ...editorPage, version: 8 });
+  result.current.interactiveEditorRef.current = { flush: async () => { throw failure; } };
+  await act(async () => { await result.current[action](); });
+  expect(result.current).toMatchObject({ html: "<p>saved</p>", saving: false, error: "Can't edit this source visually. Use HTML." });
+  expect(binding.port.updatePost).not.toHaveBeenCalled();
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  expect(binding.deps.navigate.mock.calls).toEqual([]);
+});
+
+test("a successful slug rename replaces the editor URL with the saved slug", async () => {
+  const binding = editorBinding();
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(editorPage));
+  act(() => result.current.setSlug("renamed-page"));
+  await act(async () => { await result.current.save(); });
+  expect(binding.deps.navigate.mock.calls).toEqual([["/pages/renamed-page", { replace: true }]]);
+  expect((await binding.port.getPage({ routeSlug: "renamed-page" })).post).toMatchObject({ id: "page-id", slug: "renamed-page", version: 5 });
+  expect(result.current).toMatchObject({ slug: "renamed-page", dirty: false, saving: false });
+});
+
+test.each([
+  { outcome: "success", newerFirst: false }, { outcome: "failure", newerFirst: false },
+  { outcome: "success", newerFirst: true }, { outcome: "failure", newerFirst: true },
+])("a stale $outcome cannot repaint or unlock a newer save (newerFirst=$newerFirst)", async ({ outcome, newerFirst }) => {
+  const page = { ...editorPage, bodyFormat: "doc" as const, bodyHtml: null, bodyJson: { type: "doc", content: [{ type: "paragraph" }] } };
+  const binding = editorBinding({ page });
+  const older = pendingResult<{ post: AdminPost }>({}), newer = pendingResult<{ post: AdminPost }>({});
+  vi.mocked(binding.port.updatePost).mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+  const autosave = binding.hooks.useStandingDraftAutosave({ port: binding.port, entryId: page.id, enabled: true });
+  const clearStandingDraft = vi.fn(async () => ({ discarded: true }));
+  const preserveFailedSave = vi.fn();
+  binding.hooks.useStandingDraftAutosave = () => ({ ...autosave, clearStandingDraft, preserveFailedSave });
+  const { result } = renderHook(() => binding.useWiredPageEditor({ routeSlug: "page" }));
+  await waitFor(() => expect(result.current.page).toEqual(page));
+  act(() => result.current.setTitle("First title"));
+  let first!: Promise<void>, second!: Promise<void>;
+  act(() => { first = result.current.save(); });
+  await waitFor(() => expect(binding.port.updatePost).toHaveBeenCalledTimes(1));
+  act(() => result.current.setTitle("Latest title"));
+  act(() => { second = result.current.save("published"); });
+  await waitFor(() => expect(binding.port.updatePost).toHaveBeenCalledTimes(2));
+  const latest = { ...page, title: "Latest title", version: 5, status: "published" as const };
+  if (newerFirst) await act(async () => { newer.resolve({ post: latest }); await second; });
+  await act(async () => {
+    if (outcome === "success") older.resolve({ post: { ...page, title: "First title", version: 4 } });
+    else older.reject(new Error("Old request failed"));
+    await first;
+  });
+  expect(result.current.page).toEqual(newerFirst ? latest : page);
+  expect(result.current.saving).toBe(!newerFirst);
+  expect(result.current.error).toBeNull();
+  expect(preserveFailedSave.mock.calls).toEqual([]);
+  expect(clearStandingDraft).toHaveBeenCalledTimes(newerFirst ? 1 : 0);
+  if (!newerFirst) await act(async () => { newer.resolve({ post: latest }); await second; });
+  expect(result.current).toMatchObject({ page: latest, title: "Latest title", status: "published", saving: false, error: null,
+    message: "Saved title, slug, and status. This page's body uses the document editor and can't be edited here yet." });
+  expect(clearStandingDraft.mock.calls).toEqual([[]]);
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+  expect(vi.mocked(binding.port.updatePost).mock.calls.map(([args]) => args)).toEqual([
+    { target: { id: "page-id" }, patch: { title: "First title", slug: "page", status: "draft", templateChoice: null, expectedVersion: 3, bodyJson: page.bodyJson } },
+    { target: { id: "page-id" }, patch: { title: "Latest title", slug: "page", status: "published", templateChoice: null, expectedVersion: 3, bodyJson: page.bodyJson } },
+  ]);
 });

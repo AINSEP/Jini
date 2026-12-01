@@ -166,6 +166,24 @@ describe('createCommentQueueController.loadMore', () => {
 });
 
 describe('createCommentQueueController page one and status', () => {
+  it('updates grants without republishing rows when the translator is unchanged', async () => {
+    const t: CommentsTranslator = key => `x:${key}`;
+    const { controller, api } = seeded({ permissions: [] }, { t });
+    const notify = vi.fn();
+    const unsubscribe = controller.subscribe(notify);
+    const before = controller.getSnapshot();
+    await controller.onModerate({ comment: C1, action: 'approve' });
+    expect(api.moderateComment).not.toHaveBeenCalled();
+
+    controller.configure({ permissions: ALL, t });
+    expect(controller.getSnapshot()).toBe(before);
+    expect(notify.mock.calls).toEqual([]);
+    await controller.onModerate({ comment: C1, action: 'approve' });
+    expect(api.moderateComment).toHaveBeenCalledExactlyOnceWith({ commentId: 'c1', action: 'approve', expectedVersion: 1 });
+    unsubscribe();
+    controller.dispose();
+  });
+
   it('ignores a page one settlement for another status', () => {
     const { controller } = seeded();
     controller.settleFirstPage({ page: { items: [C3], nextCursor: null }, error: null, status: 'spam' });

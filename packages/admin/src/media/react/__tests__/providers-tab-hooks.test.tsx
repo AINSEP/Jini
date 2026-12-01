@@ -1,4 +1,5 @@
-import { act, renderHook, waitFor } from '../../../__tests__/fetch-query-support.js';
+import { act, renderHook, waitFor, testAdminKit } from '../../../__tests__/fetch-query-support.js';
+import { AdminKitProvider } from '../../../react/kit.js';
 import type { ChangeEvent, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useProvidersTab } from '../hooks/ProvidersTab.hooks.js';
@@ -281,4 +282,28 @@ it('reveals only the selected provider credential and does not change or save th
   expect(row(view, 'a')).toMatchObject({ credentialType: 'password', credential: 'test-a' });
   expect(row(view, 'b')).toMatchObject({ credentialType: 'text', credential: 'test-b' });
   expect(port.saveCredential.mock.calls).toEqual([]);
+});
+
+it('gives the host editor a policy that preserves literal provider ids and copies configuration maps', async () => {
+  const useHostEditor = vi.fn(testAdminKit.mediaProviders.useMediaProvidersTab);
+  const kit = { ...testAdminKit, mediaProviders: { ...testAdminKit.mediaProviders, useMediaProvidersTab: useHostEditor } };
+  const port = service([{ id: 'Vendor.Custom/v2', label: 'Custom', configured: true, apiKeyTail: '7890' }]);
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <AdminKitProvider kit={kit}>
+      <MediaPortsContext.Provider value={{ embedPolicy: realEmbedPolicy, mediaApi: {} as MediaApiPort, mediaProviders: port }}>
+        {children}
+      </MediaPortsContext.Provider>
+    </AdminKitProvider>
+  );
+  const view = renderHook(() => useProvidersTab(), { wrapper });
+  await loaded(view);
+  const { catalogPolicy } = useHostEditor.mock.calls[0]![0];
+  expect(catalogPolicy.canonicalMediaProviderId({ id: 'Vendor.Custom/v2' })).toBe('Vendor.Custom/v2');
+  const original = { 'Vendor.Custom/v2': { model: 'model-one' }, 'Other/ID': { baseUrl: 'https://other.test' } };
+  const normalized = catalogPolicy.normalizeMediaProviderMap({ providers: original });
+  expect(normalized).toEqual({ 'Vendor.Custom/v2': { model: 'model-one' }, 'Other/ID': { baseUrl: 'https://other.test' } });
+  expect(normalized).not.toBe(original);
+  delete normalized['Other/ID'];
+  expect(original['Other/ID']).toEqual({ baseUrl: 'https://other.test' });
+  expect(row(view, 'Vendor.Custom/v2').statusLabel).toBe('Saved (••••7890)');
 });
