@@ -49,6 +49,24 @@ it('a silent segment emits the configured no-reply error', () => {
     { type: 'RUN_ERROR', message: 'No visible answer.', code: 'NO_REPLY' }]);
 });
 
+it('starts once and ignores all writes after a terminal without requiring an error code', () => {
+  const { segment, events } = fixture();
+  segment.start({});
+  segment.start({});
+  segment.toolCall({ toolCallId: 'early', toolCallName: 'lookup', args: '{"id":7}' });
+  segment.finish({ outcome: { kind: 'error', message: 'Provider unavailable.' } });
+  segment.start({});
+  segment.custom({ name: 'late', value: 1 });
+  segment.toolCall({ toolCallId: 'late', toolCallName: 'write', args: '{}' });
+  expect(events()).toEqual([
+    { type: 'RUN_STARTED', threadId: 'thread', runId: 'run' },
+    { type: 'TOOL_CALL_START', toolCallId: 'early', toolCallName: 'lookup' },
+    { type: 'TOOL_CALL_ARGS', toolCallId: 'early', delta: '{"id":7}' },
+    { type: 'TOOL_CALL_END', toolCallId: 'early' },
+    { type: 'RUN_ERROR', message: 'Provider unavailable.' },
+  ]);
+});
+
 it('closes text before a public failure, interrupt or interrupted settle', () => {
   const error = fixture();
   error.segment.text({ delta: 'partial' });

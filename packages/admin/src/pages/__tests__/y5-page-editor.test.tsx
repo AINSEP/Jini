@@ -206,6 +206,21 @@ function editorScreen({ binding }: { binding: ReturnType<typeof editorBinding> }
   };
 }
 
+test("a save error on a loaded page keeps the editor and its working HTML visible", async () => {
+  const binding = editorBinding();
+  vi.mocked(binding.port.updatePost).mockRejectedValueOnce(new Error("Metadata write refused"));
+  const Editor = bindPageEditor(editorScreen({ binding }));
+  const user = userEvent.setup();
+  render(<Editor slug="page" />);
+  await user.click(await screen.findByRole("tab", { name: "HTML" }));
+  fireEvent.change(screen.getByLabelText("Page HTML"), { target: { value: "<p>keep my draft</p>" } });
+  await user.click(screen.getByRole("button", { name: "Save •" }));
+  expect(await screen.findByText("Metadata write refused")).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Page title" })).toHaveValue("Page");
+  expect(screen.getByLabelText("Page HTML")).toHaveValue("<p>keep my draft</p>");
+  expect(binding.port.updatePageHtml).not.toHaveBeenCalled();
+});
+
 test("editor header normalizes pasted title lines, blocks Enter and edits the slug without changing the live link", async () => {
   const binding = editorBinding();
   const screenProps = editorScreen({ binding });

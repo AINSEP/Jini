@@ -7,7 +7,48 @@ import { getStaticPublishCapabilities } from "../../publish-tool-capabilities.js
 import { InMemoryPublishCredentialVerificationCache } from "../verify.js";
 import { InMemoryPublishHistoryStore } from "../publish-history.js";
 import { credentialTarget, storeFixture } from "../../publish-credentials/__tests__/store-fixture.js";
-import { createPublishCredential } from "../../publish-credentials/store.js";
+import { createPublishCredential, healAccountLabel } from "../../publish-credentials/store.js";
+
+test("capabilities preserve field help and prefer persisted account identity over the verification cache", async () => {
+  const base = credentialTarget("host", "vendor");
+  const host = { ...base, descriptor: { ...base.descriptor, configFields: [
+    { name: "repo", label: "Repository", required: true, help: "Choose a repository" },
+    { name: "region", label: "Region", required: false },
+  ] } };
+  const { deps: store, repo, registry } = storeFixture([host]);
+  const saved = await createPublishCredential(store, { workspaceId: "ws", label: "Team", connection: { providerId: "host", token: "test-token-1234" } });
+  let basis = { id: saved.id, revision: (await repo.vault.find({ workspaceId: "ws", id: saved.id }))!.revision };
+  const cache = new InMemoryPublishCredentialVerificationCache();
+  const source: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis }), resolve: async () => assert.fail("capabilities must not resolve credentials") };
+  const deps = { workspaceId: "ws", publishExecutionMode: "hosted-api-only", authorize: async () => ({ allowed: true }), requireToolPermission: async () => {},
+    loadDeployTargets: async () => registry, vendorCredentialSetRepo: repo, credentialStorePorts: store, publishCredentialVerificationCache: cache,
+  } as unknown as StaticPublishToolDeps;
+  const ctx: ToolExecutionContext = { executionId: "read", principal: { id: "operator" }, run: { id: "run" }, input: {}, signal: new AbortController().signal };
+  const historyStore = new InMemoryPublishHistoryStore({ peerKind: "peer", resolvePublishHistoryListLimit: ({ requested }) => requested ?? 20 });
+  const read = () => getStaticPublishCapabilities({ deps, credentialSource: source, historyStore, ctx });
+  const unverified = (await read()).providers[0];
+  assert.ok(unverified && "accountLabel" in unverified);
+  assert.equal(unverified.accountLabel, null);
+  assert.equal(unverified.guidance, "This host credential is saved but has not been verified against host yet — verify it in the Static Site tab before relying on it.");
+  assert.deepEqual(unverified.configFields, [
+    { name: "repo", label: "Repository", required: true, help: "Choose a repository" },
+    { name: "region", label: "Region", required: false },
+  ]);
+  cache.set({ workspaceId: "ws", target: "host", basis }, { status: "valid", message: "accepted", checkedAt: "2026-11-30T00:00:00Z", accountLabel: "cached-account" });
+  const verified = (await read()).providers[0];
+  assert.ok(verified && "accountLabel" in verified);
+  assert.equal(verified.accountLabel, "cached-account");
+  assert.equal(verified.ready, true);
+  assert.equal("guidance" in verified, false);
+  const healed = await healAccountLabel(store, { workspaceId: "ws", id: saved.id, accountLabel: "persisted-account", expectedBasis: basis });
+  assert.notEqual(healed, null);
+  basis = healed!;
+  cache.set({ workspaceId: "ws", target: "host", basis }, { status: "valid", message: "accepted", checkedAt: "2026-11-30T00:00:01Z", accountLabel: "other-cache-account" });
+  const persisted = (await read()).providers[0];
+  assert.ok(persisted && "accountLabel" in persisted);
+  assert.equal(persisted.accountLabel, "persisted-account");
+  assert.equal(persisted.verifiedAt, "2026-11-30T00:00:01Z");
+});
 
 test("B226: changing the default publishing key does not inherit the previous key's valid check", async () => {
   const cache = new InMemoryPublishCredentialVerificationCache();

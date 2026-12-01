@@ -275,6 +275,26 @@ it("one answer wins across double click and Stop", async () => {
   expect(handlers.onError).not.toHaveBeenCalled();
 });
 
+it("the cancel signal stops a resume waiting for its first frame without reporting an unsent answer", async () => {
+  const { client, handlers, observers, input, aborts, inputs } = composed();
+  const cancel = new AbortController();
+  const started = client.startAgUiRun({ input: { ...input, cancelSignal: cancel.signal }, handlers });
+  observers[0]!.next({ type: "RUN_STARTED", threadId: "thread", runId: "ag-1" });
+  await started;
+  observers[0]!.next(wireInterrupt("ag-1"));
+  const answered = client.approvals.answer({ exchangeId: "exchange", allow: true });
+  expect(inputs[1]).toMatchObject({ runId: "ag-2", parentRunId: "ag-1",
+    resume: [{ interruptId: "pause", status: "resolved", payload: "allow" }] });
+  cancel.abort();
+  expect(aborts[0]).not.toHaveBeenCalled();
+  expect(aborts[1]).toHaveBeenCalledExactlyOnceWith();
+  observers[1]!.error(new DOMException("Fetch aborted", "AbortError"));
+  expect(await answered).toBe(false);
+  expect(client.approvals.answersExchange({ exchangeId: "exchange" })).toBe(false);
+  expect(handlers.onDone).toHaveBeenCalledExactlyOnceWith([]);
+  expect(handlers.onError).not.toHaveBeenCalled();
+});
+
 it("failed or superseded turns cannot retain an answer right", async () => {
   const { client, handlers, observers, input } = composed();
   const first = client.startAgUiRun({ input, handlers });

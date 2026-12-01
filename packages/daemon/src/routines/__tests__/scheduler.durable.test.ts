@@ -59,6 +59,121 @@ function fixture({ agentPauseGate }: { agentPauseGate?: RoutineAgentPauseGate } 
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
+it.each([undefined, ''])('requires a non-empty holder ID for durable scheduling (%s)', holderId => {
+  const f = fixture();
+  expect(() => new RoutineService({ persistence: f.persistence }, holderId === undefined ? {} : { holderId })).toThrow('Durable routines require holderId');
+  expect(f.persistence.acquireLease).not.toHaveBeenCalled();
+  expect(f.runs).toEqual([]);
+});
+
+it('durable rescheduleAll refreshes stored slots and unschedule cancels their dispatch', async () => {
+  const f = fixture();
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    f.routine.nextRunAt = boot + 1000;
+    f.service.rescheduleAll({});
+    expect(f.service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot + 1000);
+    f.service.unschedule({ routineId: 'r' });
+    expect(f.service.nextRunAt({ routineId: 'r' })).toBeNull();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.handler).not.toHaveBeenCalled();
+    expect(f.runs).toEqual([]);
+  } finally { f.service.stop({}); }
+});
+
+it('refuses a pending manual handle when quiesce revokes its lease generation', async () => {
+  const f = fixture();
+  let release!: (handle: RoutineRunHandlerStart) => void;
+  f.handler.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    const pending = f.service.runNow({ routineId: 'r' });
+    f.service.quiesce();
+    release(f.handle);
+    await expect(pending).rejects.toMatchObject({ apiError: {
+      code: 'SERVICE_UNAVAILABLE', message: 'Routine lease lost', details: { reason: 'ROUTINES_UNAVAILABLE' },
+    } });
+    expect(f.discardUnstarted).toHaveBeenCalledExactlyOnceWith();
+    expect(f.prepare).not.toHaveBeenCalled();
+    expect(f.start).not.toHaveBeenCalled();
+    expect(f.runs).toEqual([]);
+  } finally { f.service.stop({}); }
+});
+
+it.each(['prepare', 'start'] as const)('a synchronous durable %s failure finalizes identities and releases the active slot', async phase => {
+  const f = fixture();
+  f.handle.assistantMessageId = 'message-7';
+  f[phase].mockImplementationOnce(() => { throw new Error(`${phase} refused`); });
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    await expect(f.service.runNow({ routineId: 'r' })).rejects.toThrow(`${phase} refused`);
+    expect(f.runs).toHaveLength(1);
+    expect(f.runs[0]).toMatchObject({ id: 'routine-run-1', status: 'failed', error: `${phase} refused`,
+      completedAt: boot, summary: null, errorCode: null, assistantMessageId: 'message-7' });
+    expect(await f.service.drainActive()).toEqual({ drained: true, pendingRunIds: [] });
+    await f.service.runNow({ routineId: 'r' });
+    expect(f.runs.map(({ id, status }) => ({ id, status }))).toEqual([
+      { id: 'routine-run-1', status: 'failed' }, { id: 'routine-run-2', status: 'running' },
+    ]);
+  } finally { f.service.stop({}); }
+});
+
+it('claims the current scheduled slot with no successor if its schedule becomes uncomputable during handle creation', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot;
+  f.handler.mockImplementationOnce(async () => {
+    f.routine.schedule = { kind: 'daily', time: 'invalid', timezone: 'UTC' };
+    return f.handle;
+  });
+  f.service.start();
+  try {
+    await f.service.whenReady();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.persistence.claimDueSlot).toHaveBeenCalledExactlyOnceWith({
+      routineId: 'r', expectedNextRunAt: boot, nextRunAt: null, run: expect.objectContaining({ id: 'routine-run-1' }), holderId: 'a', now: boot,
+    }, {});
+    expect(f.routine.nextRunAt).toBeNull();
+    expect(f.start).toHaveBeenCalledExactlyOnceWith();
+    expect(f.service.nextRunAt({ routineId: 'r' })).toBeNull();
+  } finally { f.service.stop({}); }
+});
+
+it('the default logger serializes lease diagnostics and leaves the service passive after renewal failure', async () => {
+  const f = fixture();
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const service = new RoutineService({ persistence: f.persistence }, { holderId: 'default-host', now: Date.now, newId: () => 'default-run' });
+  service.start();
+  try {
+    await service.whenReady();
+    vi.mocked(f.persistence.acquireLease).mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(service.leaseState()).toBe('passive');
+    expect(logged).toHaveBeenCalledExactlyOnceWith('ROUTINES_LEASE_LOST', '{"holderId":"default-host"}');
+    expect(f.runs).toEqual([]);
+    expect(service.nextRunAt({ routineId: 'r' })).toBeNull();
+  } finally { service.stop({}); }
+});
+
+it('the default logger formats a failed scheduled run without advancing an unclaimed slot', async () => {
+  const f = fixture();
+  f.routine.nextRunAt = boot;
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const service = new RoutineService({ persistence: f.persistence }, { holderId: 'default-host', now: Date.now, newId: () => 'default-run' });
+  service.setRunHandler({ handler: async () => { throw new Error('private diagnostic'); } });
+  service.start();
+  try {
+    await service.whenReady();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(logged).toHaveBeenCalledExactlyOnceWith('ROUTINE_RUN_FAILED', 'Error');
+    expect(f.runs).toEqual([]);
+    expect(f.routine.nextRunAt).toBe(boot);
+    expect(service.nextRunAt({ routineId: 'r' })?.getTime()).toBe(boot);
+  } finally { service.stop({}); }
+});
+
 it('an idle durable drain completes immediately without arming a poll timer', async () => {
   const f = fixture();
   f.service.start();
