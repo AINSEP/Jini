@@ -1,4 +1,6 @@
-import type { MediaGridView, MediaGridPageRequest } from "@jini-ai/cms/react/media/hooks/use-grid-pages.hooks";
+import type { MediaGridOrder, MediaGridTab } from "@jini-ai/core/contracts/site/cms-admin-media";
+type MediaGridView = { tab: MediaGridTab; orderBy: MediaGridOrder };
+type MediaGridPageRequest = { limit: number; cursor?: string; itemId?: string };
 import type { MediaMetadataPatch } from "../rules.js";
 import { BASE, WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { querySuffix } from "@jini-ai/core/admin-runtime";

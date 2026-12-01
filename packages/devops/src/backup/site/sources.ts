@@ -2,8 +2,25 @@ import { createHash } from "node:crypto";
 import type { BigIntStats, Dirent, Stats } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
-import type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";
-export type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";
+export interface ReviewedFile {
+  readonly root: string;
+  readonly absPath: string;
+  readonly bytes: number;
+  readonly mtimeMs: number;
+  readonly identity: string | null;
+  readonly nlink: number;
+}
+export interface ReviewedFileHandle {
+  stat(): Promise<Pick<Stats, "isFile" | "size" | "mtimeMs">>;
+  stat(options: { bigint: true }): Promise<Pick<BigIntStats, "dev" | "ino">>;
+  readFile(): Promise<Buffer>;
+  close(): Promise<void>;
+}
+export interface ReviewedFileSystem {
+  open(file: string, flags: number): Promise<ReviewedFileHandle>;
+  lstat(file: string): Promise<Pick<BigIntStats, "dev" | "ino" | "nlink" | "isSymbolicLink" | "isDirectory">>;
+  realpath(file: string): Promise<string>;
+}
 import type { OwnedTempRootScope } from "./owned-temp-root.js";
 
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";

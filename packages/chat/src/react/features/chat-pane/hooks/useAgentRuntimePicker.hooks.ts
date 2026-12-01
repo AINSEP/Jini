@@ -1,4 +1,10 @@
-import { resolveRovingIndex } from '@jini-ai/ui/core';
+export function resolveRovingIndex({ key, currentIndex, count }: { key: string; currentIndex: number; count: number }): number | null {
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  if (key === 'ArrowDown') return (currentIndex + 1 + count) % count;
+  if (key === 'ArrowUp') return (currentIndex - 1 + count) % count;
+  return null;
+}
 import { pickerModelLabel } from '../model-options.js';
 /**
  * All of `AgentRuntimePicker`'s behavior, so the component itself is only markup.

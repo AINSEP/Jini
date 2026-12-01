@@ -26,7 +26,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import {
-  generateOAuthState,
+  createPkcePair, deriveCodeChallenge as deriveOAuthCodeChallenge, buildOAuthAuthorizationUrl, generateOAuthState,
   exchangeOAuthAuthorizationCode, refreshAccessToken as refreshOAuthAccessToken,
   createPendingAuthorizationStore, createOAuthUrlGuard, type PendingAuthorizationCache,
   type OAuthTokenSet, type OAuthClient,
@@ -139,3 +139,32 @@ export class PendingAuthCache {
   /** Stops the background sweeper; its timer ownership belongs to the host scheduler. */
   stop(): void { this.cache.stop({}); }
 }
+
+// Provider composition uses this existing OAuth adapter boundary.
+export interface AuthorizationServerMetadata {
+  issuer: string;
+  authorization_endpoint: string;
+  token_endpoint: string;
+}
+
+export interface AuthorizeUrlInput {
+  authServer: AuthorizationServerMetadata;
+  clientId: string;
+  redirectUri: string;
+  state: string;
+  codeChallenge: string;
+  scope?: string;
+  resource?: string;
+}
+
+export function buildAuthorizeUrl(requiredArgs: Pick<AuthorizeUrlInput, "authServer" | "clientId" | "redirectUri" | "state" | "codeChallenge">, optionalArgs: Omit<AuthorizeUrlInput, "authServer" | "clientId" | "redirectUri" | "state" | "codeChallenge"> = {}): string {
+  return buildOAuthAuthorizationUrl({
+    authorizationEndpoint: requiredArgs.authServer.authorization_endpoint,
+    clientId: requiredArgs.clientId, redirectUri: requiredArgs.redirectUri,
+    state: requiredArgs.state, codeChallenge: requiredArgs.codeChallenge,
+  }, optionalArgs);
+}
+
+export function generateCodeVerifier(): string { return createPkcePair({ randomBytesFn: entropy }, { verifierBytes: 64 }).codeVerifier; }
+
+export function deriveCodeChallenge({ verifier }: { verifier: string }, _optional: Record<string, never> = {}): string { return deriveOAuthCodeChallenge({ codeVerifier: verifier }); }

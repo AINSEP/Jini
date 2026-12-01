@@ -17,10 +17,10 @@ beforeAll(() => { audit = auditSubpathIsolation({ repoRoot }); }, 120_000);
 
 describe('platform OS helper import isolation', () => {
   // Local scanner/Windows hardening refactors reuse Core; pin their exact closures too.
-  const primitives = ['creator-kind', 'errors', 'http', 'ids', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
+  const primitives = ['byte-limit', 'creator-kind', 'errors', 'http', 'ids', 'image-signatures', 'index', 'json', 'lazy-proxy', 'logger', 'node-shape',
     'paths', 'result', 'sse', 'tasks', 'time', 'trim-chars'].map(name => `packages/core/src/primitives/${name}.ts`);
   // 5f12a2970 moved command planning down into Core's runtime contracts; command.ts loads that barrel.
-  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'reader', 'terminal']
+  const runtimeContracts = ['command', 'environment', 'file-lock', 'fs', 'http', 'platform', 'process', 'terminal']
     .map(name => `packages/core/src/contracts/runtime/${name}.ts`).concat('packages/core/src/contracts/runtime.ts');
   // 9a2bcb954 made the primitives logger describe errors via model-facing-tool-errors, which labels ToolInputError.
   const errorLabels = ['model-facing-tool-errors', 'records', 'tool-input-envelope', 'tool-input-errors',
@@ -96,7 +96,7 @@ describe('verified shared leaves retain their existing owners', () => {
       && finding.subpath === subpath && (finding.kind === 'a' || finding.kind === 'resolution'))).toEqual([]);
   });
 
-  it('only the web entry reaches HTML-to-Markdown peers, parse5 only its declared HTML entries; the root retains lazy Undici access', () => {
+  it('only the web entry reaches HTML-to-Markdown peers, parse5 only its declared HTML entries; the root keeps Undici out of its closure', () => {
     const htmlPeers = ['parse5', 'hast-util-from-parse5', 'hast-util-to-mdast', 'mdast-util-to-markdown', 'mdast-util-gfm-table'].sort();
     // af2389793 added pure HTML email-template renders on parse5 (named in the peer's optionalPeers note);
     // their tool registrations and the web_fetch registrations run those parsers, so they reach it too.
@@ -107,7 +107,7 @@ describe('verified shared leaves retain their existing owners', () => {
       const expected = closure.subpath === './web' ? htmlPeers : parse5Entries.includes(closure.subpath) ? ['parse5'] : [];
       expect(closure.dependencies.filter(name => htmlPeers.includes(name)).sort(), closure.subpath).toEqual(expected);
     }
-    expect(platform.find(closure => closure.subpath === '.')?.dependencies).toContain('undici');
+    expect(platform.find(closure => closure.subpath === '.')?.dependencies).not.toContain('undici');
   });
 
   it('clears platform and infra subset dependency findings without weakening the guard', () => {

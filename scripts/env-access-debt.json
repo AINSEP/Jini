@@ -66,13 +66,6 @@
     },
     {
       "rule": "HW9-env-access",
-      "file": "packages/agent-runtime/src/models.ts",
-      "line": 119,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW9-env-access",
       "file": "packages/agent-runtime/src/skills/web-clone/scripts/lib/playwright-loader.mjs",
       "line": 18,
       "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
@@ -82,13 +75,6 @@
       "rule": "HW9-env-access",
       "file": "packages/cms/src/media/video-frames.ffmpeg.ts",
       "line": 31,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW9-env-access",
-      "file": "packages/daemon/src/close-status.ts",
-      "line": 81,
       "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
       "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
     },
@@ -227,27 +213,6 @@
     },
     {
       "rule": "HW9-env-access",
-      "file": "packages/platform/src/shell.ts",
-      "line": 72,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "d4db71eecc1adeeae61a48d9a283751048b92e46fa4a99d7aea7228d02cbd523"
-    },
-    {
-      "rule": "HW9-env-access",
-      "file": "packages/platform/src/shell.ts",
-      "line": 97,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "665d998270647c7ad8e0914d20424f5393bb87111100034ba3279dc73899d171"
-    },
-    {
-      "rule": "HW9-env-access",
-      "file": "packages/platform/src/shell.ts",
-      "line": 99,
-      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW9-env-access",
       "file": "packages/platform/src/terminal.ts",
       "line": 110,
       "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
@@ -292,6 +257,13 @@
       "rule": "HW9-env-access",
       "file": "packages/server/src/kernel-base.ts",
       "line": 121,
+      "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
+      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
+    },
+    {
+      "rule": "HW9-env-access",
+      "file": "packages/server/src/storage/backend-config.ts",
+      "line": 103,
       "reason": "Only a declared process entry may touch process.env or import.meta.env; take the value or an environment map from the host.",
       "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
     },

@@ -1,4 +1,4 @@
-import { closeLightboxDialog, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
+import { closeLightboxDialog, openLightboxDialog } from './dialog-lifecycle.js';
 /**
  * @module Markdown
  *

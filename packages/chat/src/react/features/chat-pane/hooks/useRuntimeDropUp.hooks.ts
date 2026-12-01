@@ -20,7 +20,7 @@ import {
   type RefObject,
 } from 'react';
 
-import { resolveRovingIndex } from '@jini-ai/ui/core';
+import { resolveRovingIndex } from './useAgentRuntimePicker.hooks.js';
 
 const MENU_ITEMS = '[role="menuitemradio"]';
 

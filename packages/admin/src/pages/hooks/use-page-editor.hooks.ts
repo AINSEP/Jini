@@ -11,7 +11,7 @@ import type { RequestEditHtml } from "./use-editor-html-jump.hooks.js";
 import type { SaveConflict as PageSaveConflict } from "@jini-ai/core/optimistic-concurrency";
 import type { useExternalEntryRefresh } from "../../shell/hooks/use-external-entry-refresh.hooks.js";
 import type { EmbedMarkerReaders } from "../lib/embed-placeholder.js";
-import type { PageEditorView } from "@jini-ai/cms/react/pages/page-editor-rules";
+import type { PageEditorView } from "../page-editor-rules.js";
 import type { PageSavePlan } from "../page-editor-rules.js";
 
 /**

@@ -96,7 +96,8 @@
    "parseOAuthTokenVaultMeta": "function:6a459061a3",
    "resolveByoClient": "function:b1e044fa94",
    "runApiConnectionConnect": "function:12606f0f38",
-   "startApiConnectionSignIn": "function:45ddb2c7cf"
+   "startApiConnectionSignIn": "function:45ddb2c7cf",
+   "waitForHostedSignIn": "function:8594374a85"
   }
  },
  "./api-connections/bundled-client-namespace": {

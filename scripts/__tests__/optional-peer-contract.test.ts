@@ -75,7 +75,7 @@ it('required integration peers keep their approved adapter boundary, never the n
 it.each([
   ['db', 'better-sqlite3'], ['db', 'pg'], ['db', '@electric-sql/pglite'], ['server', 'node-pty'],
   ['capability-providers', 'ws'], ['user-management', 'argon2'], ['cms', 'sharp'],
-  ['cms', 'jsdom'], ['ui', '@excalidraw/excalidraw'], ['ui', 'grapesjs'],
+  ['cms', 'jsdom'], ['ui', 'grapesjs'],
   ['ui', 'shiki'], ['sandbox', '@e2b/code-interpreter'],
   // Host frameworks used only by opt-in subpaths or types must not be auto-installed by npm/pnpm.
   ['cms', 'express'], ['commerce', 'express'], ['commerce', 'react'],
@@ -206,7 +206,8 @@ it.each([['ui', 'react'], ['ui', 'react-dom'], ['server', 'express'],
 
 // The Express credential middleware moved to http-kit, so the daemon no longer declares express as a
 // runtime peer or dependency (it stays a dev dependency for its own tests), and ui no longer loads lexical.
-it.each([['daemon', 'express'], ['ui', 'lexical']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
+it.each([['daemon', 'express'], ['ui', 'lexical'], ['ui', '@excalidraw/excalidraw'],
+  ['integrations', '@cfworker/json-schema'], ['capability-providers', 'better-sqlite3']])('%s no longer declares %s as a runtime peer or dependency', async (directory, dependency) => {
   const { readFileSync } = await import('node:fs');
   const manifest = JSON.parse(readFileSync(new URL(`../../packages/${directory}/package.json`, import.meta.url), 'utf8'));
   expect(manifest.peerDependencies?.[dependency]).toBeUndefined();

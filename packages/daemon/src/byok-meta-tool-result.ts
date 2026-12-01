@@ -4,7 +4,6 @@
  * `execute_delegated_tool` input normalizer, tool-output rendering (JSON string vs. image content
  * blocks), and the `ToolExecutor` status-to-message map. No I/O and no registry access here.
  */
-import type { ProviderToolResult } from '@jini-ai/agent-runtime/providers/tool-turn';
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { isNonArrayRecord } from "@jini-ai/core/records";
 // Meta-tool argument bags are model output: a model can emit anything, including `null` or a bare
@@ -15,7 +14,10 @@ import type { ToolExecutor } from "./tool-executor-types.js";
 /** What one meta-tool call resolves to — deliberately the exact `{content, isError?}` shape
  *  `@jini-ai/agent-runtime/providers/tool-turn`'s `ProviderToolExecutor` contract returns, so the route hands this straight
  *  back to the provider adapter with no second mapping layer of its own. */
-export type ByokMetaToolResult = ProviderToolResult;
+export interface ByokMetaToolResult {
+  readonly content: string | readonly ToolResultContentBlock[];
+  readonly isError?: boolean;
+}
 
 /** A model-readable refusal: `content` is the message, flagged `isError` so the provider shows it as a failed call. */
 export function err({ content }: { content: string }, _optional = {}): ByokMetaToolResult {

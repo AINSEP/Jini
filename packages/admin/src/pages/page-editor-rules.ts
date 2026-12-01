@@ -1,4 +1,4 @@
-import type { PageEditorView } from "@jini-ai/cms/react/pages/page-editor-rules";
+export type PageEditorView = "preview" | "html" | "interactive";
 import type { StandingDraftAutosaveInput } from "../react/kit.js";
 
 import type { Translate } from "@jini-ai/core/text";

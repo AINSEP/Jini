@@ -1,7 +1,7 @@
 import type { ComponentType, KeyboardEventHandler, ComponentProps } from "react";
 import type { Translate } from "@jini-ai/core/text";
 import type { PageEditorController } from "./hooks/use-page-editor.hooks.js";
-import type { PageEditorView } from "@jini-ai/cms/react/pages/page-editor-rules";
+import type { PageEditorView } from "./page-editor-rules.js";
 import type { PreviewEmbeds } from "./PageEditorPreview.js";
 import type { TermPickerProps } from "../screens/taxonomy/TermPicker.js";
 import type { IconProps, HtmlEditorProps, CanvasStyling } from "../react/kit.js";
