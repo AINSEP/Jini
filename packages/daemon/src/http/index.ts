@@ -21,26 +21,16 @@ export type {
   CatalogueEntry,
   HostEditor,
   HostEditorsResponse,
-  HostToolLaunchPlan,
   HostToolProbeEnv,
   LaunchHostToolResult,
   Platform,
   RealPlatform,
 } from './host-tools.js';
 export {
-  applicableForPlatform,
   CATALOGUE,
-  currentPlatform,
-  defaultProbeEnv,
-  hostEditorsRoute,
   launchHostTool,
   listAvailableEditors,
-  pathDirs,
-  probeCommandOnPath,
-  probeMacBundle,
   hostToolsRoutes,
-  resolveEntry,
-  resolveHostToolLaunchPlan,
 } from './host-tools.js';
 export type {
   DaemonShutdownResponse,
@@ -71,8 +61,6 @@ export {
   runStartRoute,
   runStatusRoute,
 } from './runs.js';
-export { JINI_ROUTE_MANIFEST, manifestRoutesForFamilies, routeFamilyManifest } from './route-manifest.js';
-export type { RouteRegistration } from './route-manifest.js';
 export type { DaemonRouteHost } from './route-host.js';
 export type { AgentListResponse, AgentModelSummary, AgentsHttpDeps, AgentSummary } from './agents.js';
 export { agentListRoute, agentRescanRoute, agentRoutes } from './agents.js';
@@ -102,26 +90,10 @@ export type {
   MemoryVerifyLog,
 } from './memory.js';
 export {
-  memoryClearExtractionsRoute,
-  memoryClearVerificationsRoute,
-  memoryCreateEntryRoute,
-  memoryDeleteEntryRoute,
-  memoryListExtractionsRoute,
-  memoryListVerificationsRoute,
-  memoryOverviewRoute,
-  memoryReadEntryRoute,
-  memoryRemoveExtractionRoute,
-  memoryRemoveVerificationRoute,
-  memoryTreeRoute,
-  memoryUpdateEntryRoute,
-  memoryUpdateTreeNodeRoute,
-  memoryWriteConfigRoute,
-  memoryWriteIndexRoute,
   memoryRoutes,
 } from './memory.js';
 export type {
   RoutineDeleteResponse,
-  RoutineHttpDeps,
   RoutineListResponse,
   RoutineResponse,
   RoutineRunNowResponse,
@@ -129,16 +101,12 @@ export type {
   RoutineScheduler,
 } from './routines.js';
 export {
-  routineRoutes,
   createRoutineListRoute, createRoutineCreateRoute, createRoutineGetRoute, createRoutineUpdateRoute,
   createRoutineDeleteRoute, createRoutineRunNowRoute, createRoutineRunsRoute,
-  routineCreateRoute,
-  routineDeleteRoute,
   routineGetRoute,
   routineListRoute,
   routineRunNowRoute,
   routineRunsListRoute,
-  routineUpdateRoute,
 } from './routines.js';
 export type {
   CreateDaemonDbToolRegistrationsOptions,
@@ -202,19 +170,6 @@ export {
 export type { FamilySelector, ToolFamilyDescription, ToolFamilyPort } from '../core/tool-family.js';
 export { createPrefixToolFamilyPort } from '../core/tool-family.js';
 export type {
-  RemoteRunEventHttpDeps,
-  RemoteRunEventResponse,
-  RemoteToolBridgeTokenConfig,
-  RemoteToolResultRequest,
-  RemoteToolUseRequest,
-} from './remote-run-events.js';
-export {
-  remoteRunEventRoutes,
-  remoteToolBridgeTokenGate,
-  remoteToolResultRoute,
-  remoteToolUseRoute,
-} from './remote-run-events.js';
-export type {
   FrontendSessionAttachedEvent,
   FrontendSessionErrorEvent,
   FrontendSessionInvocationEvent,
@@ -227,9 +182,7 @@ export type {
 export {
   FRONTEND_SESSION_RESPONSE_ROUTE_PATH,
   FRONTEND_SESSION_STREAM_ROUTE_PATH,
-  frontendSessionResponseRoute,
   frontendSessionRoutes,
-  parseCapabilityQuery,
 } from './frontend-sessions.js';
 export { createFrontendControl } from './frontend-control.js';
 export type { LostFrontendBindingMessages, LostFrontendBindings } from './lost-frontend-binding.js';
@@ -368,7 +321,7 @@ export { createRemoteAttachmentLookup } from '../remote-attachment-lookup.js';
 
 export { createTavilyResearchProvider } from './research-tavily.adapter.js';
 export { createFrontendGuestScope } from './frontend-guest-scope.js';
-export type { FrontendHookInput } from './frontend-hook-input.js';
+export type { FrontendHookInput } from '@jini-ai/core/contracts/site/daemon-http';
 export { restoreSurface } from './surface-restoration.js';
 export type { SurfaceHttpResult } from './surface-restoration.js';
 export { frontendRequestRoutes } from './frontend-request-route.js';
@@ -376,7 +329,7 @@ export type { FrontendRequestRoutesRequired } from './frontend-request-route.js'
 export { deliverSurfaceCallback, isSurfaceCallbackPermitted, type SurfaceCallbackInput } from './surface-callback.js';
 export {
   executeSurfaceRedemption, isTypedSurfaceAnswer, parseSurfaceCallbackRequest, surfaceCallbackExchangeId, surfaceCallbackRefusalBody,
-  surfaceNotPendingBody, surfaceRedemptionReply, SURFACE_TYPED_ANSWER_REFUSAL, SurfaceReplyRefusal, readSurfacePrincipalId, surfaceReplyOnError, surfaceReplyResponse, unauthenticatedReply, type SurfaceCallbackReply, type SurfaceCallbackRequest,
+  surfaceNotPendingBody, surfaceRedemptionReply, SURFACE_TYPED_ANSWER_REFUSAL, readSurfacePrincipalId, surfaceReplyResponse, unauthenticatedReply, type SurfaceCallbackReply, type SurfaceCallbackRequest,
 } from './surface-callback-request.js';
 export { a2uiActionsRoutes, a2uiNotPendingBody, answerA2uiAction, deliverA2uiAction, readA2uiAction, type A2uiActionsRouteDeps, type ReadA2uiActionResult } from './a2ui-actions.js';
 export { answerSurfaceCallback, surfaceCallbackRoutes, type SurfaceCallbackHttpRequest, type SurfaceCallbackRouteDeps } from './surface-callback-route.js';

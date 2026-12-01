@@ -13,9 +13,7 @@ These hand-authored OpenAPI 3.0.3 fragments document Jini's own Express route pa
 | `tool-catalog.yaml` | `GET /api/tools/search`, `GET /api/tools/:id` — read-only tool discovery, not routed through `ToolExecutor`. |
 | `media.yaml` | `POST /api/media/generate` (async), `GET`/`DELETE /api/media/tasks/:id`, `GET /api/media/tasks` — request-now-poll-later. |
 | `research.yaml` | `POST /api/research/search` — Tavily wrapper. |
-| `routines.yaml` | Routine CRUD, `POST /:id/run`, `GET /:id/runs` — 7 routes. |
 | `xai.yaml` | 5 OAuth+PKCE routes plus `POST /api/xai/search`. |
-| `remote-run-events.yaml` | `POST /api/runs/:runId/tool-use` / `/tool-result` — behind a dedicated fail-closed bridge-token gate, separate from the general API token. |
 | `frontend-sessions.yaml` | `GET /api/frontend-sessions/stream` (SSE, raw primitive) + `POST /api/frontend-sessions/{sessionId}/responses`. |
 | `memory.yaml` | 15 routes — tree/index/config CRUD plus `GET /api/memory/events` (SSE, shared channel). |
 | `terminals.yaml` | 7 routes — terminal lifecycle plus `GET /api/terminals/{id}/stream` (SSE, the only group with reconnect replay). |
@@ -36,8 +34,6 @@ These hand-authored OpenAPI 3.0.3 fragments document Jini's own Express route pa
 - `connectors.ts` is mounted zero-config in `packages/server/src/builtin-features.ts`, which means all 14 routes are live on the wire on a stock daemon and every one answers `503 NOT_CONFIGURED` until a host supplies real `auth`/`storage`/`db`/`realtime` providers at its own composition root — there is no separate "connectors disabled" state.
 - `db-ops.ts` and `tool-catalog.ts` both require same-origin on every route, including their `GET`s — unlike most read-only routes elsewhere in this API. `media.ts` goes the other way: its two `GET`s are open while `POST`/`DELETE` are gated. Same-origin posture is decided per route pack, not by HTTP method alone; don't assume a pattern from one group carries to another.
 - `delegated-tools.ts` returns `200 {result}` for all 6 `ToolExecutionResult` business outcomes (including `denied`/`failed`/`timed-out`), while `db-ops.ts` maps the equivalent outcomes to `403`/`500`. A caller that infers success from HTTP status alone will be wrong against `delegated-tools`.
-- `routines.ts` returns `400` (not `404`) for "target project not found" on create/update, inverting the missing-resource convention `tool-catalog.yaml` documents elsewhere in this API.
-- `remote-run-events.ts` sits behind its own dedicated `remoteToolBridgeTokenGate` gate (`JINI_REMOTE_TOOL_BRIDGE_TOKEN`) that fails closed if unset — the only route pack found so far where "unset env var" means "deny everything" rather than "gate is open."
 - `xai.ts`'s OAuth loopback listener is a process-wide singleton: two concurrent `oauth/start` calls can race, and the second's success silently invalidates the first's already-returned `authorizeUrl`.
 - `model-proxy.ts` carries the caller-supplied provider `apiKey` in the JSON POST body, not an `Authorization` header — worth confirming the loopback/same-origin assumption holds before this pack is ever reused over a non-loopback transport.
 - The 4 streaming groups do not share one SSE frame shape: `frontend-sessions.ts` uses a raw `createSseResponse` primitive (bare `data:` payload, no `event:`/`id:`, no replay); `memory.ts` and `terminals.ts` use the shared `createSseChannel`, which JSON-stringifies the whole wrapped frame (`{opaqueCursor, kind, data}`) into `data:` and duplicates `opaqueCursor`/`kind` into `id:`/`event:`. Only `terminals.ts` supports Last-Event-ID/`afterCursor` reconnect replay.

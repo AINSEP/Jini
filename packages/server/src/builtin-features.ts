@@ -25,7 +25,6 @@ import type { BaseUrlGuardPort, ProviderToolTurnPort } from '@jini-ai/core/contr
 import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/proxy-provider';
 import {
   createDefaultRunStartHandler,
-  createRemoteToolEventRecorder,
   isAgentExecutorSupported,
   createTerminalSessionManager,
   createTerminalToolRegistrations,
@@ -40,7 +39,7 @@ import {
   searchToolCatalog,
 } from '@jini-ai/registry/tool-catalog/sqlite';
 import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite'; import type { SqliteDb } from '@jini-ai/core/contracts/storage';
-import { connectorsRoutes, routineRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, delegatedToolRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, remoteRunEventRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RemoteToolBridgeTokenConfig, type RoutineHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
+import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, delegatedToolRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 import type { Express } from 'express';
 
 import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
@@ -91,7 +90,6 @@ export interface BuiltInFeatureOptions {
   readonly delegatedToolCalls?: {
     readonly resolvePrincipal?: (request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>;
   };
-  readonly remoteRunEvents?: { readonly tokenConfig?: RemoteToolBridgeTokenConfig };
   /** Required to activate `modelProxy`: provider tool-turn implementations are host-bound, never preset defaults. */
   readonly modelProxy?: {
     readonly toolTurns: ProviderToolTurnPort;
@@ -117,7 +115,6 @@ export interface BuiltInFeatureOptions {
   };
   /** Required to activate `memory` — this package has no note store of its own to default to. */
   readonly memory?: MemoryHttpDeps;
-  readonly routines?: RoutineHttpDeps;
   readonly media?: Omit<MediaHttpDeps, 'reportInternalError'>;
   readonly frontendSessions?: FrontendSessionsHttpDeps;
 }
@@ -552,31 +549,6 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     },
   });
 
-  const remoteRunEventsFeature = defineJiniFeature({
-    id: 'remoteRunEvents',
-    // Never granted by any shipped profile: writing agent events into a run this process does not
-    // own is strictly more authority than executing a tool through the policy-gated delegated route.
-    provides: ['run:inject'],
-    requires: ['runs'],
-    compose: (context) => ({
-      pack: definePack({
-        name: 'jini.remoteRunEvents',
-        deps: [],
-        services: () => ({ context }),
-      }, {
-        http: ({ app, services }) =>
-          mountRoutes({ app, routes: remoteRunEventRoutes({ deps: {
-              lifecycle: services.context.kernel.lifecycle,
-              recorder: createRemoteToolEventRecorder({ lifecycle: services.context.kernel.lifecycle }),
-              ...(options.remoteRunEvents?.tokenConfig === undefined
-                ? {}
-                : { tokenConfig: options.remoteRunEvents.tokenConfig }),
-              env: services.context.env,
-            }, host: services.context.routeHost }) }),
-      }),
-    }),
-  });
-
   const memoryFeature = defineJiniFeature({
     id: 'memory',
     provides: ['memory:store'],
@@ -589,23 +561,6 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
           services: () => ({ context }),
         }, {
           http: ({ app, services }) => mountRoutes({ app, routes: memoryRoutes({ deps, host: services.context.routeHost }) }),
-        }),
-      };
-    },
-  });
-
-  const routinesFeature = defineJiniFeature({
-    id: 'routines',
-    provides: ['routines:schedule'],
-    compose: (context) => {
-      const deps = requireOptions(options.routines, 'routines', 'featureOptions.routines');
-      return {
-        pack: definePack({
-          name: 'jini.routines',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: routineRoutes({ deps, host: services.context.routeHost }) }),
         }),
       };
     },
@@ -684,9 +639,7 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     delegatedToolCallsFeature,
     connectorsFeature,
     researchFeature,
-    remoteRunEventsFeature,
     memoryFeature,
-    routinesFeature,
     mediaFeature,
     frontendSessionsFeature,
     daemonStatusFeature,

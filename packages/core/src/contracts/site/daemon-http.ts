@@ -1,11 +1,10 @@
 /**
  * @file The daemon HTTP pack's pending-attachment summary and frontend-hook input, as types only.
  *
- * An additive copy of the declarations in `@jini-ai/daemon/http` (`attachment-types.ts`,
- * `attachment-records.ts`, `frontend-hook-input.ts`); that package keeps its identical
- * declarations and exports until the paired cutover. `AttachmentClaim` and `AttachmentStore` are owned
- * here (moved from `@jini-ai/daemon/http`), so a domain package can type a run-attachment lookup
- * without depending on the daemon.
+ * Pending-attachment declarations mirror the daemon's `attachment-types.ts` and
+ * `attachment-records.ts` until their paired cutover. `FrontendHookInput`, `AttachmentClaim` and
+ * `AttachmentStore` are owned here, so domain packages can type their host hooks and attachment
+ * lookups without depending on the daemon. The daemon re-exports the frontend-hook type.
  */
 
 /**

@@ -52,10 +52,8 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
 - **Agent executor** — `createAgentExecutor`, `AgentExecutorError` — wires
   `@jini-ai/agent-runtime`'s registry/launch/stream-parsers into a real `node:child_process` spawn
   that drives `RunLifecycle.emit()`/`finish()`.
-- **Delegated & remote tool bridges** — `createDelegatedToolBridge` (an agent's own protocol
-  asking Jini to run a registered tool on its behalf, through `ToolExecutor`) and
-  `createRemoteToolEventRecorder` (lets a tool that executed in a different process still record
-  its `tool_use`/`tool_result` events into a run's log).
+- **Delegated tool bridge** — `createDelegatedToolBridge` lets an agent's protocol ask Jini to run
+  a registered tool on its behalf, through `ToolExecutor`.
 - **Frontend capability routing** — `createFrontendSessionRegistry` (addresses a run's attached
   browser surface) and `createFrontendCapabilityRegistrations` (projects a frontend capability
   manifest into `ToolRegistry` registrations — the only door into it).

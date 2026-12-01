@@ -1,3 +1,4 @@
+import { isNonArrayRecord, withoutUndefined } from '@jini-ai/core/records';
 /**
  * @module host-tools
  *
@@ -25,7 +26,7 @@ import { defineJsonRoute, validationError, err, ok, type Result, type RouteInput
 import type { DaemonRouteHost } from './route-host.js';
 import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 import { denyAllWorkspaceRoots, type WorkspaceRootResolver } from './workspace-root.js';
-import { isRecord, readOptionalNonEmptyString, resolveResourceRoot, withoutUndefined } from './resource-request.js';
+import { readOptionalNonEmptyString, resolveResourceRoot } from './resource-request.js';
 
 export type RealPlatform = 'darwin' | 'win32' | 'linux';
 export type Platform = RealPlatform | 'unknown';
@@ -39,9 +40,7 @@ export interface CatalogueEntry {
   readonly commandArgs?: ({ workingDir }: { workingDir: string }) => string[];
   /** macOS-only fallback: when the CLI shim is missing, look for an app bundle by name and launch it via `open -a "<name>"`. */
   readonly macOpenBundle?: string | readonly string[];
-  readonly macOpenArgs?: ({ bundleName, workingDir }: { bundleName: string; workingDir: string }) => string[];
   readonly platforms?: readonly RealPlatform[];
-  readonly excludedPlatforms?: readonly RealPlatform[];
 }
 
 const MAC_OPEN_COMMAND = '/usr/bin/open';
@@ -68,22 +67,12 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
 
 /** Maps Node's `process.platform` to this module's tri-state `Platform`; anything else (aix, freebsd, sunos, ...) is `'unknown'`. */
 export function currentPlatform(_required: Record<string, never>, { nodePlatform = process.platform }: { readonly nodePlatform?: NodeJS.Platform | undefined } = {}): Platform {
-  switch (nodePlatform) {
-    case 'darwin':
-      return 'darwin';
-    case 'win32':
-      return 'win32';
-    case 'linux':
-      return 'linux';
-    default:
-      return 'unknown';
-  }
+  return nodePlatform === 'darwin' || nodePlatform === 'win32' || nodePlatform === 'linux' ? nodePlatform : 'unknown';
 }
 
 export function applicableForPlatform({ entry, platform }: { readonly entry: CatalogueEntry; readonly platform: Platform }, _optional: Record<string, never> = {}): boolean {
   if (platform === 'unknown') return false;
   if (entry.platforms && !entry.platforms.includes(platform)) return false;
-  if (entry.excludedPlatforms && entry.excludedPlatforms.includes(platform)) return false;
   return true;
 }
 
@@ -199,7 +188,7 @@ async function resolveViaCommand({ entry, probeEnv }: { readonly entry: Catalogu
   const resolved = await probeCommandOnPath({ command: entry.command, probeEnv });
   if (!resolved) return null;
   const commandArgs = entry.commandArgs ?? (({ workingDir }: { workingDir: string }) => [workingDir]);
-  return { available: true, resolvedPath: resolved, launch: { command: resolved, argsForDir: ({ workingDir }) => commandArgs({ workingDir }) } };
+  return { available: true, resolvedPath: resolved, launch: { command: resolved, argsForDir: commandArgs } };
 }
 
 /**
@@ -212,39 +201,16 @@ async function resolveViaMacBundle({ entry, probeEnv }: { readonly entry: Catalo
   if (!entry.macOpenBundle) return null;
   const bundle = await probeMacBundle({ name: entry.macOpenBundle, probeEnv });
   if (!bundle) return null;
-  const macOpenArgs = entry.macOpenArgs ?? (({ bundleName, workingDir }: { bundleName: string; workingDir: string }) => ['-a', bundleName, workingDir]);
   return {
     available: true,
     resolvedPath: bundle.path,
-    launch: { command: await resolveMacOpenCommand(probeEnv), argsForDir: ({ workingDir }) => macOpenArgs({ bundleName: bundle.name, workingDir }) },
+    launch: { command: await resolveMacOpenCommand(probeEnv), argsForDir: ({ workingDir }) => ['-a', bundle.name, workingDir] },
   };
 }
 
 /** Resolves how to launch `entry`: its CLI shim first, then (darwin only) its app bundle, else unavailable. */
 export async function resolveEntry({ entry }: { readonly entry: CatalogueEntry }, { probeEnv = defaultProbeEnv({}) }: { readonly probeEnv?: HostToolProbeEnv | undefined } = {}): Promise<ResolvedEntry> {
   return (await resolveViaCommand({ entry, probeEnv })) ?? (await resolveViaMacBundle({ entry, probeEnv })) ?? { available: false };
-}
-
-export interface HostToolLaunchPlan {
-  readonly available: boolean;
-  readonly resolvedPath?: string;
-  readonly command?: string;
-  readonly args?: string[];
-}
-
-/** Resolves the concrete `{command, args}` a caller would spawn to open `workingDir` in `editorId`, or `available: false` if that tool isn't installed/known. */
-export async function resolveHostToolLaunchPlan({ editorId, workingDir }: { readonly editorId: string; readonly workingDir: string }, { probeEnv = defaultProbeEnv({}) }: { readonly probeEnv?: HostToolProbeEnv | undefined } = {}
-): Promise<HostToolLaunchPlan> {
-  const entry = CATALOGUE.find((c) => c.id === editorId);
-  if (!entry) return { available: false };
-  const probe = await resolveEntry({ entry }, { probeEnv });
-  if (!probe.available) return { available: false };
-  return {
-    available: true,
-    resolvedPath: probe.resolvedPath,
-    command: probe.launch.command,
-    args: probe.launch.argsForDir({ workingDir }),
-  };
 }
 
 export type LaunchHostToolResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
@@ -350,14 +316,15 @@ function parseOpenResourceInEditor(input: RouteInputContext): Result<OpenResourc
   if (typeof resourceRef !== 'string' || resourceRef.length === 0) {
     return err({ error: validationError({ message: 'resourceRef must be a non-empty path parameter' }) });
   }
-  if (!isRecord({ value: input.body })) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const editorId = (input.body as Record<string, unknown>).editorId;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const editorId = bodyRecord.value.editorId;
   if (typeof editorId !== 'string' || editorId.length === 0) {
     return err({ error: validationError({ message: 'editorId is required' }, { issues: [{ path: 'editorId', message: 'required non-empty string' }] }) });
   }
-  const detail = readOptionalNonEmptyString({ body: input.body as Record<string, unknown>, field: 'detail' });
+  const detail = readOptionalNonEmptyString({ body: bodyRecord.value, field: 'detail' });
   if (!detail.ok) return detail;
-  return ok({ value: { resourceRef, editorId, ...withoutUndefined({ detail: detail.value }) } });
+  return ok({ value: { resourceRef, editorId, ...withoutUndefined({ source: { detail: detail.value } }) } });
 }
 
 /** Looks `editorId` up in {@link CATALOGUE} and checks it applies to `platform`; both refusals are `BAD_REQUEST`. */

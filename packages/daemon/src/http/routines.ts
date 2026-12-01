@@ -1,4 +1,19 @@
 /**
+ * Host-configurable routine CRUD and run-history route builders.
+ * Hosts supply trusted creator identity, localized errors, scheduling, storage and route paths.
+ * Four read/run specs provide the common handler bodies; create/update/delete use the host-bound
+ * builders so creator identity, expected revisions and delete-before-unschedule ordering survive.
+ *
+ * Run history is a separate persistence port from scheduler writes. A host bridges them when it
+ * wants run-now's latest-run response to include the just-started run; otherwise `run` can be null.
+ *
+ * Ported from OD's routine routes; see the original extraction proposal at
+ * ADS-memory/reports/proposals/PROP-http-route-packs-automation-routines-2026-07-21.md.
+ */
+import { parseIdParam } from './resource-request.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
+import { errorMessageOf } from '@jini-ai/core/primitives';
+/**
  * @module routines
  *
  * Routine CRUD + run-history HTTP routes: `GET/POST /api/routines`, `GET/PATCH/DELETE
@@ -43,15 +58,6 @@
  * - `automation-proposals.ts` / `automation-ingestions.ts` — untouched, per the proposal's Finding
  *   1 explicit scoping and this task's brief.
  *
- * **Design note — why `target.mode === 'reuse'` project-existence checking is optional, injected
- * DI, not a hard dependency**: OD's original unconditionally called `getProject(db, projectId)`
- * to validate a reuse target. This module has no project concept of its own (matching
- * `active-context.ts`'s `resolveResource` precedent for the same category of coupling), so
- * `RoutineHttpDeps.projectExists` is an optional injected predicate: a host that has a project
- * store supplies it and reuse targets are validated against it exactly like OD did; a host with
- * no such concept (or that wants to defer the check) can omit it, and reuse targets are accepted
- * without existence-checking rather than forcing every consumer to fabricate one.
- *
  * **Design note — why `POST /api/routines/:id/run`'s `run` field can be `null` even on success**:
  * `RoutineStore` deliberately does not record runs (see `routine-store.ts`'s module doc: run
  * *writing* stays the scheduler's own separately-injected `RoutinePersistence` concern, matching
@@ -80,8 +86,6 @@ import {
 import { ToolInputError } from '@jini-ai/core';
 import { createApiError, type ApiError } from '@jini-ai/protocol';
 import { ClientFacingError, defineJsonRoute, validationError, err, ok, type Result, type RouteInputContext } from '@jini-ai/core/contracts/server';
-import type { DaemonRouteHost } from './route-host.js';
-import { gatedJsonRoute, type DaemonRoute } from './route-table.js';
 
 /** The 404 message for an unknown routine id. */
 const ROUTINE_NOT_FOUND_MESSAGE = 'routine not found';
@@ -89,35 +93,9 @@ const ROUTINE_NOT_FOUND_MESSAGE = 'routine not found';
 /** The scheduler surface these routes need — a structural subset of `RoutineService`, matching OD's own `RoutineRoutesService` narrowing (`Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'runNow' | 'unschedule'>`). Wiring a real `RoutineService` in satisfies this with zero adapter code. */
 export type RoutineScheduler = Pick<RoutineService, 'nextRunAt' | 'rescheduleOne' | 'runNow' | 'unschedule'>;
 
-export interface RoutineHttpDeps {
-  readonly store: RoutineStore;
-  readonly scheduler: RoutineScheduler;
-  /** Validates a `target: {mode: 'reuse', projectId}`'s `projectId` before create/update accept it. Omit to skip existence-checking entirely — see this module's doc comment. */
-  readonly projectExists?: ({ projectId }: { projectId: string }) => boolean | Promise<boolean>;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Overlays the scheduler's live `nextRunAt` onto a routine fetched from the store — `RoutineStore` itself has no scheduler knowledge (see `routine-store.ts`'s module doc), matching OD's own `routineFromDb` two-step (fetch, then overlay `routineService.nextRunAt`). */
 function attachNextRunAt(routine: Routine, scheduler: Pick<RoutineScheduler, 'nextRunAt'>): Routine {
   return { ...routine, nextRunAt: scheduler.nextRunAt({ routineId: routine.id })?.getTime() ?? routine.nextRunAt };
-}
-
-async function checkTargetProjectExists(target: RoutineProjectTarget, deps: RoutineHttpDeps): Promise<ApiError | null> {
-  if (target.mode !== 'reuse' || !deps.projectExists) return null;
-  const exists = await deps.projectExists({ projectId: target.projectId });
-  return exists ? null : createApiError({ code: 'NOT_FOUND', message: `target project ${target.projectId} not found` });
-}
-
-function parseRoutineId(input: RouteInputContext): Result<string> {
-  const id = input.params.id;
-  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
 }
 
 function parseNonEmptyString(value: unknown, field: string): Result<string> {
@@ -142,7 +120,7 @@ function parseSchedule(value: unknown): Result<RoutineSchedule> {
   try {
     validateSchedule({ schedule: value as RoutineSchedule });
   } catch (error) {
-    return err({ error: validationError({ message: errorMessage(error) }) });
+    return err({ error: validationError({ message: errorMessageOf({ error }) }) });
   }
   return ok({ value: value as RoutineSchedule });
 }
@@ -151,7 +129,7 @@ function parseTarget(value: unknown): Result<RoutineProjectTarget> {
   try {
     validateTarget({ target: value as RoutineProjectTarget });
   } catch (error) {
-    return err({ error: validationError({ message: errorMessage(error) }) });
+    return err({ error: validationError({ message: errorMessageOf({ error }) }) });
   }
   return ok({ value: value as RoutineProjectTarget });
 }
@@ -176,10 +154,11 @@ const CONTEXT_FIELDS = ['skillIds', 'pluginIds', 'mcpServerIds', 'connectorIds']
 /** Mirrors OD's `normalizeRoutineContext`: an explicitly-empty array for a field is dropped entirely (not kept as `[]`) so a routine's stored context only ever carries fields that actually scope something. */
 function parseContextSelection(value: unknown): Result<RoutineContextSelection> {
   if (value === undefined || value === null) return ok({ value: {} });
-  if (!isRecord(value)) return err({ error: validationError({ message: 'context must be an object' }) });
+  const contextRecord = { value };
+  if (!isNonArrayRecord(contextRecord)) return err({ error: validationError({ message: 'context must be an object' }) });
   const context: RoutineContextSelection = {};
   for (const field of CONTEXT_FIELDS) {
-    const raw = value[field];
+    const raw = contextRecord.value[field];
     if (raw === undefined) continue;
     const cleaned = cleanStringList(raw, `context.${field}`);
     if (!cleaned.ok) return cleaned;
@@ -211,29 +190,21 @@ const ROUTINE_FIELD_PARSERS: ReadonlyArray<readonly [keyof RoutineCreateInput, (
 ];
 
 /**
- * Parses every routine field in table order, omitting any that parse to `undefined`. With
- * `onlyProvided` (update), a field absent from the body is skipped before parsing, so required
- * fields are not demanded and an absent `context` is not defaulted to `{}`.
+ * Parses supplied routine fields in table order, omitting values that parse to `undefined`.
+ * Create checks missing required fields afterward; update keeps absent fields out of its patch.
  */
-function parseRoutineFields({ body }: { body: Record<string, unknown> }, { onlyProvided = false }: { onlyProvided?: boolean } = {}): Result<Record<string, unknown>> {
+function parseRoutineFields({ body }: { body: Record<string, unknown> }): Result<Record<string, unknown>> {
   // `RoutineCreateInput`/`RoutineUpdateInput`'s fields are `readonly` (an immutable port-input
   // contract) — built here as a mutable local shape field-by-field, then handed back as that
   // readonly type, which is a safe widening (mutable -> readonly), not the reverse.
   const fields: Record<string, unknown> = {};
   for (const [key, parse] of ROUTINE_FIELD_PARSERS) {
-    if (onlyProvided && body[key] === undefined) continue;
+    if (body[key] === undefined) continue;
     const parsed = parse(body);
     if (!parsed.ok) return parsed;
     if (parsed.value !== undefined) fields[key] = parsed.value;
   }
   return ok({ value: fields });
-}
-
-function parseRoutineCreate(input: RouteInputContext): Result<RoutineCreateInput> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const fields = parseRoutineFields({ body: input.body });
-  if (!fields.ok) return fields;
-  return ok({ value: fields.value as unknown as RoutineCreateInput });
 }
 
 interface RoutineUpdateRequest {
@@ -242,12 +213,13 @@ interface RoutineUpdateRequest {
 }
 
 function parseRoutineUpdate(input: RouteInputContext): Result<RoutineUpdateRequest> {
-  const idResult = parseRoutineId(input);
+  const idResult = parseIdParam(input);
   if (!idResult.ok) return idResult;
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
   // A provided `skillId`/`agentId` parses to a string or `null` (never `undefined`), so an explicit
   // `null` reaches the patch and clears the field.
-  const patch = parseRoutineFields({ body: input.body }, { onlyProvided: true });
+  const patch = parseRoutineFields({ body: bodyRecord.value });
   if (!patch.ok) return patch;
   return ok({ value: { id: idResult.value, patch: patch.value as RoutineUpdateInput } });
 }
@@ -259,7 +231,7 @@ interface RoutineRunsQuery {
 }
 
 function parseRoutineRunsQuery(input: RouteInputContext): Result<RoutineRunsQuery> {
-  const idResult = parseRoutineId(input);
+  const idResult = parseIdParam(input);
   if (!idResult.ok) return idResult;
   const raw = input.query.limit;
   const rawValue = Array.isArray(raw) ? raw[0] : raw;
@@ -294,22 +266,12 @@ export interface RoutineResponse {
   readonly routine: Routine;
 }
 
-export const routineCreateRoute = defineJsonRoute<RoutineCreateInput, RoutineResponse, RoutineHttpDeps>({
-  method: 'post', path: '/api/routines', parse: parseRoutineCreate, handle: async ({ input, deps }) => {
-    const targetError = await checkTargetProjectExists(input.target, deps);
-    if (targetError) return err({ error: targetError });
-    const routine = await deps.store.create(input);
-    deps.scheduler.rescheduleOne({ routineId: routine.id });
-    return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
-  }
-}, { requireSameOrigin: true, successStatus: 201 });
-
 // ---------------------------------------------------------------------------
 // GET/PATCH/DELETE /api/routines/:id
 // ---------------------------------------------------------------------------
 
 export const routineGetRoute = defineJsonRoute<string, RoutineResponse, { store: Pick<RoutineStore, 'get'>; scheduler: Pick<RoutineScheduler, 'nextRunAt'> }>({
-  method: 'get', path: '/api/routines/:id', parse: parseRoutineId, handle: async ({ input: id, deps }) => {
+  method: 'get', path: '/api/routines/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     const routine = await deps.store.get({ id });
     return routine === null
       ? err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) })
@@ -317,30 +279,9 @@ export const routineGetRoute = defineJsonRoute<string, RoutineResponse, { store:
   }
 });
 
-export const routineUpdateRoute = defineJsonRoute<RoutineUpdateRequest, RoutineResponse, RoutineHttpDeps>({
-  method: 'patch', path: '/api/routines/:id', parse: parseRoutineUpdate, handle: async ({ input: { id, patch }, deps }) => {
-    if (patch.target !== undefined) {
-      const targetError = await checkTargetProjectExists(patch.target, deps);
-      if (targetError) return err({ error: targetError });
-    }
-    const routine = await deps.store.update({ id, patch });
-    if (routine === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
-    deps.scheduler.rescheduleOne({ routineId: id });
-    return ok({ value: { routine: attachNextRunAt(routine, deps.scheduler) } });
-  }
-}, { requireSameOrigin: true });
-
 export interface RoutineDeleteResponse {
   readonly ok: true;
 }
-
-export const routineDeleteRoute = defineJsonRoute<string, RoutineDeleteResponse, { store: Pick<RoutineStore, 'delete'>; scheduler: Pick<RoutineScheduler, 'unschedule'> }>({
-  method: 'delete', path: '/api/routines/:id', parse: parseRoutineId, handle: async ({ input: id, deps }) => {
-    deps.scheduler.unschedule({ routineId: id });
-    const removed = await deps.store.delete({ id });
-    return removed ? ok({ value: { ok: true } }) : err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
-  }
-}, { requireSameOrigin: true });
 
 // ---------------------------------------------------------------------------
 // POST /api/routines/:id/run
@@ -355,7 +296,7 @@ export interface RoutineRunNowResponse {
 }
 
 export const routineRunNowRoute = defineJsonRoute<string, RoutineRunNowResponse, { store: Pick<RoutineStore, 'get' | 'getLatestRun'>; scheduler: Pick<RoutineScheduler, 'runNow' | 'nextRunAt'> }>({
-  method: 'post', path: '/api/routines/:id/run', parse: parseRoutineId, handle: async ({ input: id, deps }) => {
+  method: 'post', path: '/api/routines/:id/run', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     const existing = await deps.store.get({ id });
     if (existing === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
     const started = await deps.scheduler.runNow({ routineId: id });
@@ -399,19 +340,6 @@ export const routineRunsListRoute = defineJsonRoute<RoutineRunsQuery, RoutineRun
     }
   }
 });
-
-/** Every routine route as data; the four writes sit behind the same-origin gate their specs declare. */
-export function routineRoutes({ deps, host }: { readonly deps: RoutineHttpDeps; readonly host: DaemonRouteHost }, _optional: Record<string, never> = {}): DaemonRoute[] {
-  return [
-    gatedJsonRoute({ spec: routineListRoute, deps, host }),
-    gatedJsonRoute({ spec: routineCreateRoute, deps, host }),
-    gatedJsonRoute({ spec: routineGetRoute, deps, host }),
-    gatedJsonRoute({ spec: routineUpdateRoute, deps, host }),
-    gatedJsonRoute({ spec: routineDeleteRoute, deps, host }),
-    gatedJsonRoute({ spec: routineRunNowRoute, deps, host }),
-    gatedJsonRoute({ spec: routineRunsListRoute, deps, host }),
-  ];
-}
 
 type RouteCopy = Readonly<Record<string, string>>;
 type RouteFailure = Result<never>;
@@ -479,12 +407,19 @@ function invalidSchedule(error: ApiError) {
 }
 
 function parseCreateBody(raw: RouteInputContext): Result<RoutineCreateBody> {
-  if (!isRecord(raw.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const fields = parseRoutineFields({ body: raw.body }, { onlyProvided: true });
+  const bodyRecord = { value: raw.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const fields = parseRoutineFields({ body: bodyRecord.value });
   if (!fields.ok) return invalidSchedule(fields.error);
-  for (const key of ['name', 'prompt']) { const parsed = parseNonEmptyString(raw.body[key], key); if (!parsed.ok) return parsed; }
-  const schedule = parseSchedule(raw.body.schedule);
-  if (!schedule.ok) return invalidSchedule(schedule.error);
+  for (const key of ['name', 'prompt']) {
+    if (bodyRecord.value[key] !== undefined) continue;
+    const parsed = parseNonEmptyString(undefined, key);
+    if (!parsed.ok) return parsed;
+  }
+  if (bodyRecord.value.schedule === undefined) {
+    const schedule = parseSchedule(undefined);
+    if (!schedule.ok) return invalidSchedule(schedule.error);
+  }
   return ok({ value: fields.value as RoutineCreateBody });
 }
 
@@ -535,7 +470,7 @@ export function createRoutineUpdateRoute({ path, copy }: RoutePathCopy, _optiona
 }
 
 function parseDeleteQuery(raw: RouteInputContext): Result<{ id: string; expectedRevision?: number }> {
-  const id = parseRoutineId(raw); if (!id.ok) return id;
+  const id = parseIdParam(raw); if (!id.ok) return id;
   const value = raw.query.revision;
   if (value === undefined) return ok({ value: { id: id.value } });
   const revision = Number(value);

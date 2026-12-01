@@ -18,6 +18,8 @@ export interface LineStream {
 
 const LINE_STREAM_HEADERS = { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' } as const;
 const KEEPALIVE_LINE = { type: 'keepalive' } as const;
+/** Human confirmation may outlive a proxy's idle timeout. */
+export const HUMAN_WAIT_KEEPALIVE_MS = 15_000;
 
 /**
  * @param required.signal - Aborts when the caller goes away (a request's `signal`, or one the host derives from its connection).

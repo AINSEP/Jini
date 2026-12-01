@@ -1,3 +1,5 @@
+import { parseIdParam } from './resource-request.js';
+import { isNonArrayRecord } from '@jini-ai/core/records';
 /**
  * @module media
  *
@@ -177,10 +179,6 @@ function reportInternalError(
   return deps.reportInternalError<Omit<MediaInternalErrorContext, 'correlationId'>>({ report: { source, taskId, ownerRef, error }, logSource: source, message: MEDIA_FAILURE_MESSAGES[source] });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function requireNonEmptyString(body: Record<string, unknown>, key: string): string | undefined {
   const value = body[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -208,10 +206,11 @@ function parseOptionalBoolean(body: Record<string, unknown>, key: string): Resul
 }
 
 function parseImageReference(value: unknown, field: string): Result<MediaImageReference> {
-  if (!isRecord(value) || typeof value.dataUrl !== 'string' || value.dataUrl.trim().length === 0) {
+  const imageRecord = { value };
+  if (!isNonArrayRecord(imageRecord) || typeof imageRecord.value.dataUrl !== 'string' || imageRecord.value.dataUrl.trim().length === 0) {
     return err({ error: validationError({ message: `${field} must be an object with a non-empty dataUrl string` }) });
   }
-  return ok({ value: { dataUrl: value.dataUrl } });
+  return ok({ value: { dataUrl: imageRecord.value.dataUrl } });
 }
 
 function parseOptionalImageRef(body: Record<string, unknown>): Result<MediaImageReference | undefined> {
@@ -282,8 +281,9 @@ function requiredStringError(key: string): Result<never> {
 }
 
 function parseMediaGenerate(input: RouteInputContext): Result<MediaGenerateRequest> {
-  if (!isRecord(input.body)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
-  const body = input.body;
+  const bodyRecord = { value: input.body };
+  if (!isNonArrayRecord(bodyRecord)) return err({ error: validationError({ message: 'body must be a JSON object' }) });
+  const body = bodyRecord.value;
 
   const ownerRef = requireNonEmptyString(body, 'ownerRef');
   if (ownerRef === undefined) return requiredStringError('ownerRef');
@@ -297,11 +297,6 @@ function parseMediaGenerate(input: RouteInputContext): Result<MediaGenerateReque
   const options = parseOptionalFields(body);
   if (!options.ok) return options;
   return ok({ value: { ownerRef, request: { surface: surface as MediaSurface, model, ...options.value } } });
-}
-
-function parseTaskId(input: RouteInputContext): Result<string> {
-  const id = input.params.id;
-  return typeof id === 'string' && id.length > 0 ? ok({ value: id }) : err({ error: validationError({ message: 'id must be a non-empty path parameter' }) });
 }
 
 interface MediaTaskListQuery {
@@ -424,7 +419,7 @@ export interface MediaTaskResponse {
 }
 
 export const mediaTaskGetRoute = defineJsonRoute<string, MediaTaskResponse, MediaHttpDeps>({
-  method: 'get', path: '/api/media/tasks/:id', parse: parseTaskId, handle: async ({ input: id, deps }) => {
+  method: 'get', path: '/api/media/tasks/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     try {
       const task = await deps.taskStore.get({ id });
       return task === null ? err({ error: createApiError({ code: 'NOT_FOUND', message: 'media task not found' }) }) : ok({ value: { task } });
@@ -439,7 +434,7 @@ export interface MediaTaskDeleteResponse {
 }
 
 export const mediaTaskDeleteRoute = defineJsonRoute<string, MediaTaskDeleteResponse, MediaHttpDeps>({
-  method: 'delete', path: '/api/media/tasks/:id', parse: parseTaskId, handle: async ({ input: id, deps }) => {
+  method: 'delete', path: '/api/media/tasks/:id', parse: parseIdParam, handle: async ({ input: id, deps }) => {
     let ownerRef: string | null = null;
     try {
       const existing = await deps.taskStore.get({ id });

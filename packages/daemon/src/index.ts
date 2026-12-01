@@ -99,7 +99,6 @@ export { type ConfirmationDecision, type ToolAuthorizationRequest, type ToolConf
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
 export { createToolExecutor } from './tool-executor.js';
 export * from './delegated-tool-bridge.js';
-export * from './remote-tool-bridge.js';
 export * from './remote-tool-executor.js';
 export * from './routing-tool-executor.js';
 export * from './frontend-session-registry.js';

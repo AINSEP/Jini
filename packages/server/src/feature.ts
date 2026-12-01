@@ -36,10 +36,6 @@ export type AnyPack = Pack<any, any, string>;
 export type CapabilityId =
   /** Create, observe, cancel and stream runs. The contract every consumer of this kernel needs. */
   | 'run:transport'
-  /** Write agent events into a run this process does not own. Strictly more authority than
-   * `tool:delegated` (which at least routes through `ToolExecutor`'s policy) — never granted by
-   * any shipped profile. */
-  | 'run:inject'
   /** Enumerate and re-probe the agent CLIs installed on this machine. */
   | 'agent:discovery'
   /** The agent-facing door onto the shared `ToolRegistry`. */
@@ -58,8 +54,6 @@ export type CapabilityId =
   | 'daemon:control'
   /** Read/write the durable memory note store. */
   | 'memory:store'
-  /** Create and run scheduled routines. */
-  | 'routines:schedule'
   /** Generate media through a dispatch engine. */
   | 'media:generate'
   /** Bridge to an attached frontend surface's own capabilities. */
@@ -76,7 +70,6 @@ export type CapabilityId =
  */
 const CAPABILITY_ID_SET: Readonly<Record<CapabilityId, true>> = Object.freeze({
   'run:transport': true,
-  'run:inject': true,
   'agent:discovery': true,
   'tool:delegated': true,
   'tool:catalog': true,
@@ -86,7 +79,6 @@ const CAPABILITY_ID_SET: Readonly<Record<CapabilityId, true>> = Object.freeze({
   'net:egress': true,
   'daemon:control': true,
   'memory:store': true,
-  'routines:schedule': true,
   'media:generate': true,
   'ui:session': true,
 });
@@ -219,8 +211,8 @@ export const JINI_PROFILES: Readonly<Record<JiniProfileId, JiniProfile>> = Objec
   }),
   /**
    * `createLocalNodeDaemon`'s historical surface, frozen as a compatibility profile: exactly the
-   * capabilities the standalone daemon has always mounted. `run:inject`, `memory:store`,
-   * `routines:schedule`, `media:generate` and `ui:session` are **absent by design** — those route
+   * capabilities the standalone daemon has always mounted. `memory:store`,
+   * `media:generate` and `ui:session` are **absent by design** — those route
    * families were never wired by that preset, and granting them here would silently expand a
    * shipped daemon's surface.
    */

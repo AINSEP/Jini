@@ -37,7 +37,7 @@ export function messageRelayRoutes({ agentExecutor, runScopedCallers }: MessageR
       method: 'POST', path: MESSAGE_RELAY_CLAIM_PATH,
       handler: async ({ request, params }) => {
         const token = bearerTokenFromHeader({ header: request.headers.get('authorization') ?? undefined });
-        const caller = resolveRelayCaller({ token, runScopedCallers });
+        const caller = token ? runScopedCallers?.resolveCaller({ token }) : undefined;
         if (runScopedCallers && !caller) return refusal({ status: 401, code: 'UNAUTHENTICATED', message: 'a live run credential is required' });
         const runId = caller?.runId ?? params.runId;
         if (!runId || runId !== params.runId) return refusal({ status: 404, code: 'NOT_FOUND', message: 'run was not found' });
@@ -49,10 +49,6 @@ export function messageRelayRoutes({ agentExecutor, runScopedCallers }: MessageR
     },
     gates: [],
   })];
-}
-
-function resolveRelayCaller({ token, runScopedCallers }: { token: string | null; runScopedCallers: RunScopedCallerResolver | undefined }) {
-  return token ? runScopedCallers?.resolveCaller({ token }) : undefined;
 }
 
 /** Strict receipt-channel validation; no caller-selected run or principal is accepted. */
