@@ -1,5 +1,5 @@
 import { nodeMediaGuardedFetch } from '@jini-ai/integrations/media-providers/node';
-import { dispatchVendorRequest } from '../../../../../integrations/src/media-providers/dispatch/vendor-adapter.js';
+import { dispatchVendorRequest } from '@jini-ai/integrations/media-providers';
 import { realWire, testHttpClient } from './fixtures.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createXaiMediaContribution } from '../index.js';
@@ -39,8 +39,10 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
+    imageRefs: [],
     requestInit: {} as RenderContext['requestInit'],
     speechFormat: 'mp3',
+    onProgress: undefined,
     ...overrides,
   };
 }

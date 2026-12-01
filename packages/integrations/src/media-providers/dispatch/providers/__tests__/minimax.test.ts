@@ -1,8 +1,6 @@
-import { dispatchVendorRequest } from '../../vendor-adapter.js';
-import { createBuiltinVendorAdapterRegistry } from '../../vendor-registry.js';
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../../node.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
+import { renderMinimaxTTS } from '../minimax.js';
 import type { RenderContext } from '../../types.js';
 
 afterEach(() => {
@@ -25,8 +23,10 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
+    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
+    onProgress: undefined,
     ...overrides,
   };
 }
@@ -37,7 +37,7 @@ function okResponse(data: unknown): Response {
 
 describe('renderMinimaxTTS', () => {
     it('throws a clear error when no API key is configured', async () => {
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no MiniMax credential/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no MiniMax credential/);
     });
     it('posts to the default base URL with the mapped model id, default voice, and no language_boost when language is blank', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -52,7 +52,7 @@ describe('renderMinimaxTTS', () => {
             return okResponse({ data: { audio: Buffer.from('audio-bytes').toString('hex') }, extra_info: { audio_length: 500 } });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } });
+        const result = await renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } });
         expect(result.bytes.toString('utf8')).toBe('audio-bytes');
         // extra_info.audio_length is in centiseconds: Math.round(500/100)/10 == 0.5s.
         expect(result.providerNote).toBe('minimax/speech-02-turbo · male-qn-qingse · 0.5s · 11 bytes');
@@ -65,7 +65,7 @@ describe('renderMinimaxTTS', () => {
             return okResponse({ data: { audio: Buffer.from('x').toString('hex') } });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx({ language: 'en' }), credentials: { apiKey: 'mm-test' } });
+        await renderMinimaxTTS({ ctx: baseCtx({ language: 'en' }), credentials: { apiKey: 'mm-test' } });
     });
     it('falls back to the catalog id when the model is not in the legacy rename map and no alias is set', async () => {
         const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -73,7 +73,7 @@ describe('renderMinimaxTTS', () => {
             return okResponse({ data: { audio: Buffer.from('x').toString('hex') } });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx({ model: 'some-custom-model', wireModel: 'some-custom-model' }), credentials: { apiKey: 'mm-test' } });
+        await renderMinimaxTTS({ ctx: baseCtx({ model: 'some-custom-model', wireModel: 'some-custom-model' }), credentials: { apiKey: 'mm-test' } });
     });
     it('prefers an explicit caller alias (wireModel != model) over the legacy rename map', async () => {
         const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -81,7 +81,7 @@ describe('renderMinimaxTTS', () => {
             return okResponse({ data: { audio: Buffer.from('x').toString('hex') } });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx({ model: 'minimax-tts', wireModel: 'my-deployment-alias' }), credentials: { apiKey: 'mm-test' } });
+        await renderMinimaxTTS({ ctx: baseCtx({ model: 'minimax-tts', wireModel: 'my-deployment-alias' }), credentials: { apiKey: 'mm-test' } });
     });
     it('defaults the prompt to "This is a test." when blank/whitespace-only', async () => {
         const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
@@ -89,7 +89,7 @@ describe('renderMinimaxTTS', () => {
             return okResponse({ data: { audio: Buffer.from('x').toString('hex') } });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx({ prompt: '   ' }), credentials: { apiKey: 'mm-test' } });
+        await renderMinimaxTTS({ ctx: baseCtx({ prompt: '   ' }), credentials: { apiKey: 'mm-test' } });
     });
     it('honors a caller-supplied voice id and a baseUrl with its trailing slash stripped', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -98,40 +98,40 @@ describe('renderMinimaxTTS', () => {
             return okResponse({ data: { audio: Buffer.from('x').toString('hex') } });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx({ voice: 'female-shaonv' }), credentials: { apiKey: 'mm-test', baseUrl: 'https://custom.minimax.example.com/' } });
+        await renderMinimaxTTS({ ctx: baseCtx({ voice: 'female-shaonv' }), credentials: { apiKey: 'mm-test', baseUrl: 'https://custom.minimax.example.com/' } });
     });
     it('throws a truncated, tagged error on a non-OK response', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('rate limited', { status: 429 })));
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/^minimax tts 429: rate limited$/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/^minimax tts 429: rate limited$/);
     });
     it('throws a clear error on a non-JSON response body', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 200 })));
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/minimax tts non-JSON/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/minimax tts non-JSON/);
     });
     it('throws an api-error when base_resp.status_code is non-zero, using status_msg when present', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => okResponse({ base_resp: { status_code: 1004, status_msg: 'invalid api key' } })));
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/minimax tts api error 1004: invalid api key/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/minimax tts api error 1004: invalid api key/);
     });
     it('falls back to "unknown" when base_resp.status_code is non-zero but status_msg is absent', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => okResponse({ base_resp: { status_code: 1002 } })));
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/minimax tts api error 1002: unknown/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/minimax tts api error 1002: unknown/);
     });
     it('does not throw the api-error path when base_resp.status_code is 0', async () => {
         const fetchMock = vi.fn(async () => okResponse({ base_resp: { status_code: 0, status_msg: 'success' }, data: { audio: Buffer.from('x').toString('hex') } }));
         vi.stubGlobal('fetch', fetchMock);
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).resolves.toBeDefined();
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).resolves.toBeDefined();
     });
     it('throws when data.audio is missing', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => okResponse({ data: {} })));
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/response missing data\.audio/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/response missing data\.audio/);
     });
     it('throws when the hex payload decodes to zero bytes', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => okResponse({ data: { audio: 'zz' } })));
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/decoded zero bytes/);
+        await expect(renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } })).rejects.toThrow(/decoded zero bytes/);
     });
     it('reports "?" seconds when extra_info.audio_length is absent', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => okResponse({ data: { audio: Buffer.from('x').toString('hex') } })));
-        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'minimax', routeKey: 'audio:speech' })!, ctx: baseCtx(), credentials: { apiKey: 'mm-test' } });
+        const result = await renderMinimaxTTS({ ctx: baseCtx(), credentials: { apiKey: 'mm-test' } });
         expect(result.providerNote).toContain('· ?s ·');
     });
 });

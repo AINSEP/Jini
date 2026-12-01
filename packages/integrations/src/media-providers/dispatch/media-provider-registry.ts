@@ -14,13 +14,18 @@ import {
   createProviderRegistry, type ProviderDefinition, type ProviderRegistry, type RegisteredProvider,
 } from '@jini-ai/core/provider-registry';
 import { AUDIO_MODELS_BY_KIND, IMAGE_MODELS, MEDIA_PROVIDERS, VIDEO_MODELS, canonicalMediaProviderId } from '../providers.js';
-import type { AudioKind } from '../types.js';
+import type { AudioKind, MediaSurface } from '../types.js';
 import type { MediaModel, MediaProvider } from '@jini-ai/core/contracts/site/media-providers-catalog';
 import { registerBuiltinVendorAdapters } from './builtin-vendors.js';
 import type { MediaModelCatalog, VendorAdapter, VendorAdapterLookup } from './types.js';
 
-export type { MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
-import type { MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
+/** A catalogued model plus the surface (and audio kind) it is offered on. */
+export interface MediaProviderModel extends MediaModel {
+  readonly surface: MediaSurface;
+  readonly audioKind?: AudioKind;
+  /** Sort key within a surface; built-ins carry their catalogue index. Unset sorts after, in registration order. */
+  readonly order?: number;
+}
 
 /** Everything one vendor brings, registered as one unit. */
 export interface MediaProviderContribution {
@@ -37,7 +42,7 @@ export interface MediaProviderRegistry extends VendorAdapterLookup, MediaModelCa
   listProviders(_required?: Record<string, never>): readonly MediaProvider[];
 }
 
-export const MEDIA_PROVIDER_CONTRACT = "media";
+export const MEDIA_PROVIDER_CONTRACT = 'media';
 
 /** The registry key for a public media provider id (aliases resolved, `-` -> `_`). @complexity O(n) in id length. */
 export function mediaProviderRegistryId({ id }: { id: string }, { aliases = {} }: { aliases?: Readonly<Record<string, string>> } = {}): string {
@@ -95,6 +100,12 @@ function collisionFault(contribution: MediaProviderContribution, registered: rea
   return clash === undefined ? undefined : `model '${clash.id}' is already offered by another provider`;
 }
 
+function byOrder(left: { model: MediaProviderModel; index: number }, right: { model: MediaProviderModel; index: number }): number {
+  const a = left.model.order ?? Number.MAX_SAFE_INTEGER;
+  const b = right.model.order ?? Number.MAX_SAFE_INTEGER;
+  return a === b ? left.index - right.index : a - b;
+}
+
 /** Strips the registry-only fields so callers see the same `MediaModel` shape as the static catalogue. */
 function asMediaModel(model: MediaProviderModel): MediaModel {
   // Registry-only placement fields are not part of the public model shape.
@@ -117,14 +128,16 @@ export function createMediaProviderRegistry(
   _required: Record<string, never> = {},
   { contributions = builtinMediaProviderContributions(), aliases = {} }: { contributions?: readonly MediaProviderContribution[]; aliases?: Readonly<Record<string, string>> } = {},
 ): MediaProviderRegistry {
-  const providers: ProviderRegistry<MediaProviderContribution> = createProviderRegistry<MediaProviderContribution>({ contract: MEDIA_PROVIDER_CONTRACT }, {
-    // No seed is passed: validation starts after initialization, from register/contribute below.
-    validate: ({ provider }) => ownFault(provider) ?? collisionFault(provider, providers.list()),
+  let current: ProviderRegistry<MediaProviderContribution> | undefined;
+  const providers = createProviderRegistry<MediaProviderContribution>({ contract: MEDIA_PROVIDER_CONTRACT }, {
+    // `current` is assigned before any registration below; validate only runs from register/contribute.
+    validate: ({ provider }) => ownFault(provider) ?? collisionFault(provider, current!.list()),
   });
+  current = providers;
   for (const contribution of contributions) providers.register({ definition: mediaProviderDefinition({ contribution }) });
 
   const entryFor = (id: string) => providers.get({ id: mediaProviderRegistryId({ id }, { aliases }) })?.provider;
-  const allModels = () => providers.list().flatMap(entry => entry.provider.models).sort((left, right) => (left.order ?? Number.MAX_SAFE_INTEGER) - (right.order ?? Number.MAX_SAFE_INTEGER));
+  const allModels = () => providers.list().flatMap(entry => entry.provider.models).map((model, index) => ({ model, index })).sort(byOrder).map(({ model }) => model);
 
   return {
     providers,
@@ -154,13 +167,29 @@ function builtinModels(): MediaProviderModel[] {
 }
 
 /**
+ * One catalogued provider as a contribution: its catalogue row, its catalogued models (with their
+ * catalogue order, so list order is the same whoever registers them) and the adapters the caller brings.
+ * Why: a vendor plugin ships only its adapters; the catalogue rows are generic reference data that stay here.
+ * @throws {Error} When `providerId` is not a catalogued provider.
+ * @complexity O(p + m) providers and models.
+ */
+export function catalogMediaProviderContribution(
+  { providerId, adapters }: { providerId: string; adapters: Readonly<Record<string, VendorAdapter<never>>> },
+  _optional: Record<string, never> = {},
+): MediaProviderContribution {
+  const provider = MEDIA_PROVIDERS.find(entry => entry.id === providerId);
+  if (provider === undefined) throw new Error(`media provider '${providerId}' is not in the catalogue`);
+  return { provider, models: builtinModels().filter(model => model.provider === providerId), adapters };
+}
+
+/**
  * Today's built-in vendors as the default contribution set: one unit per `MEDIA_PROVIDERS` entry, its
- * catalogued models, and the centrally registered adapters. An `integrated` row that
+ * catalogued models, and the adapters its `registerVendorAdapters` registers. An `integrated` row that
  * has catalogued models but registers no built-in adapter is served by a vendor plugin the host
- * contributes, so it is not built in; a row with no models
+ * contributes (see `catalogMediaProviderContribution`), so it is not built in; a row with no models
  * (search or stub providers) has nothing to serve and stays.
  * @returns Fresh contributions; adapters are the shared module-level adapter objects.
- * @complexity O(p × m + a) over the small built-in provider/model catalog and adapters.
+ * @complexity O(p + m + a) providers, models and adapters.
  */
 export function builtinMediaProviderContributions(_required: Record<string, never> = {}): MediaProviderContribution[] {
   const adapters = new Map<string, Record<string, VendorAdapter<never>>>();
@@ -173,9 +202,8 @@ export function builtinMediaProviderContributions(_required: Record<string, neve
       },
     },
   });
-  const models = builtinModels();
-  const modeled = new Set(models.map(model => model.provider));
+  const modeled = new Set(builtinModels().map(model => model.provider));
   return MEDIA_PROVIDERS
     .filter(provider => !provider.integrated || adapters.has(provider.id) || !modeled.has(provider.id))
-    .map(provider => ({ provider, models: models.filter(model => model.provider === provider.id), adapters: adapters.get(provider.id) ?? {} }));
+    .map(provider => catalogMediaProviderContribution({ providerId: provider.id, adapters: adapters.get(provider.id) ?? {} }));
 }

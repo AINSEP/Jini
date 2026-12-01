@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createVendorAdapterRegistry, mediaVendorRegistry } from '../vendor-registry.js';
-import type { VendorAdapter } from '../types.js';
+import type { VendorAdapter } from '../vendor-adapter.js';
 
 function fakeAdapter(): VendorAdapter {
   return {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { partitionArgs } from '../../__tests__/partition-args.js';
+import { partitionArgs } from '../../../args.js';
 import { canonicalMediaProviderId, normalizeMediaProviderMap, PROVIDER_CREDENTIAL_ENV_VARS, VENDOR_API_BASE_URLS, MEDIA_PROVIDER_ID_ALIASES } from '../../providers.js';
 import { resolveProviderCredentialsFromEnv } from '../credentials.js';
 import { createMediaDispatchEngine } from '../engine.js';

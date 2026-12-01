@@ -29,7 +29,7 @@
  * `parseResponse` is a function, not a further declarative shape.
  */
 import { truncate } from './openai-compatible.js';
-import type { VendorResponseParser } from './types.js';
+import type { VendorResponseParser } from './vendor-adapter.js';
 
 type Resolvable<T, Args extends object> = T | ((required: Args) => T);
 
@@ -41,7 +41,7 @@ export interface RawBytesParserOptions<Meta> {
   /** Used in the `${tag} ${status}: ${truncated body}` message thrown on a non-OK response. A function receives the request's `meta` (e.g. so a dynamically-computed azure/non-azure tag survives the port — see `providers/openai.ts`). */
   readonly errorTag: Resolvable<string, { meta: Meta }>;
   /** Thrown verbatim when the response body decodes to zero bytes. */
-  readonly zeroBytesMessage: string;
+  readonly zeroBytesMessage: Resolvable<string, { meta: Meta }>;
   /** Builds the successful `RenderResult.providerNote`. */
   readonly note: (required: { bytes: Buffer; meta: Meta }) => string;
   /** The successful `RenderResult.suggestedExt`. */
@@ -65,7 +65,7 @@ export function createRawBytesParser<Meta = undefined>(options: RawBytesParserOp
     }
     const bytes = Buffer.from(await resp.arrayBuffer());
     if (bytes.length === 0) {
-      throw new Error(options.zeroBytesMessage);
+      throw new Error(resolve(options.zeroBytesMessage, { meta: request.meta }));
     }
     return {
       bytes,

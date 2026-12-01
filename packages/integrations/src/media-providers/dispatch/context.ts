@@ -1,4 +1,14 @@
-/** Builds the per-generation context consumed by registered adapters. */
+/**
+ * Builds the per-generation `RenderContext` threaded into every `render*`
+ * provider function. Pulled out of `engine.ts`'s dispatch flow into its own
+ * pure function specifically so it can be unit-tested directly — several of
+ * its fields (`promptInfluence`, `imageRefs`) aren't consumed by any vendor
+ * ported so far in this pass, so the only way to prove their computation is
+ * correct without a real renderer to observe them through is to test this
+ * function's return value directly, rather than leave them untested or
+ * drop them from the type surface. See `archived provenance ledger` for why both fields
+ * are kept despite having no current consumer.
+ */
 import type { AudioKind, MediaSurface } from '../types.js';
 import { resolveSpeechFormat } from './openai-compatible.js';
 import type { MediaGenerationRequest, RenderContext } from './types.js';
@@ -12,6 +22,11 @@ function defaultAspectFor(surface: MediaSurface): string | undefined {
 /** Never forward a non-finite number (NaN/Infinity) to a provider. */
 function finiteOrUndefined(value: number | undefined): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/** An explicit `imageRefs` wins; otherwise derive a one-element list from `imageRef`. */
+function resolveImageRefs(request: MediaGenerationRequest): RenderContext['imageRefs'] {
+  return request.imageRefs ?? (request.imageRef ? [request.imageRef] : []);
 }
 
 /**
@@ -36,7 +51,9 @@ export function buildRenderContext({ request, resolvedAudioKind, length, duratio
     loop: request.loop === true,
     promptInfluence: finiteOrUndefined(request.promptInfluence),
     imageRef: request.imageRef ?? null,
+    imageRefs: resolveImageRefs(request),
     requestInit: request.requestInit || {},
     speechFormat: resolveSpeechFormat({ requested: request.speechFormat }),
+    onProgress: request.onProgress,
   };
 }

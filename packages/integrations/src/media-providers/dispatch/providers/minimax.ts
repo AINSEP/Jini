@@ -37,9 +37,10 @@
 import { jsonPostInit } from '../openai-compatible.js';
 import type { HexEnvelopeAudioMeta } from '../response-parsers.js';
 import { createHexEnvelopeAudioParser } from '../response-parsers.js';
-import type { ProviderCredentials, RenderContext } from '../types.js';
-import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../types.js';
+import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
+import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 const MINIMAX_DEFAULT_BASE_URL = 'https://api.minimaxi.chat/v1';
 const MINIMAX_DEFAULT_VOICE_ID = 'male-qn-qingse';
@@ -50,7 +51,7 @@ const MINIMAX_TTS_MODEL_MAP: Record<string, string> = {
 
 const NO_CREDENTIAL_MESSAGE = 'no MiniMax credential — configure an API key or set MINIMAX_API_KEY.';
 
-export const minimaxTTSAdapter: VendorAdapter<HexEnvelopeAudioMeta> = {
+const minimaxTTSAdapter: VendorAdapter<HexEnvelopeAudioMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<HexEnvelopeAudioMeta> {
@@ -92,3 +93,15 @@ export const minimaxTTSAdapter: VendorAdapter<HexEnvelopeAudioMeta> = {
 
   parseResponse: createHexEnvelopeAudioParser<HexEnvelopeAudioMeta>({ errorTag: 'minimax tts', providerId: 'minimax' }),
 };
+
+export async function renderMinimaxTTS({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
+  return dispatchVendorRequest({ adapter: minimaxTTSAdapter, ctx: ctx, credentials: credentials });
+}
+
+/** Explicit composition: importing a renderer never changes another module's registry. */
+export function registerVendorAdapters(
+  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
+  _optional: Record<string, never> = {},
+): void {
+  registry.register({ providerId: 'minimax', routeKey: 'audio:speech', adapter: minimaxTTSAdapter });
+}

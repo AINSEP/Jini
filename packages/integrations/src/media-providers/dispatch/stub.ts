@@ -1,11 +1,12 @@
+import type { RequiredArgs, OptionalArgs } from '../../args.js';
 /**
  * Deterministic placeholder-bytes renderer used when
  * `MediaDispatchEngineOptions.allowStubFallback` is `true` and no real
- * renderer is wired up for a (provider, surface) pair — a PNG,
+ * renderer is wired up for a (provider, surface) pair — a labelled SVG/PNG,
  * silent WAV/MP3, or a minimal MP4 container, so a pipeline can be
  * exercised end-to-end before every vendor integration lands. Ported
  * near-verbatim from Open Design's `apps/daemon/src/media/index.ts`
- * `renderStub`/`silentWav` — see
+ * `renderStub`/`svgPlaceholder`/`aspectToBox`/`silentWav` — see
  * `archived provenance ledger`.
  */
 import { truncate } from './openai-compatible.js';
@@ -52,6 +53,32 @@ export async function renderStub({ ctx, providerId, integrated }: { ctx: RenderC
     providerNote: `${note} · kind=${ctx.audioKind} · voice=${ctx.voice || '-'} · duration=${ctx.duration ?? '?'}s`,
     suggestedExt: '.mp3',
   };
+}
+
+/** Renders a labelled placeholder SVG for the image surface (an explicit opt-in alternative to the PNG placeholder). */
+export function svgPlaceholder(required: RequiredArgs<RenderContext>, optional: OptionalArgs<RenderContext> = {}): string {
+    const ctx = { ...required, ...optional };
+  const [w, h] = aspectToBox(ctx.aspect, 800);
+  const safe = (s: unknown): string =>
+    String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">`,
+    `<rect width="${w}" height="${h}" fill="#0f1424"/>`,
+    `<text x="50%" y="50%" fill="#7da4ff" font-family="ui-sans-serif" font-size="20" text-anchor="middle">${safe(ctx.model)} — ${safe(ctx.prompt).slice(0, 60)}</text>`,
+    '</svg>',
+  ].join('');
+}
+
+function aspectToBox(aspect: string | undefined, base: number): [number, number] {
+  const [a, b] = String(aspect || '1:1')
+    .split(':')
+    .map(Number);
+  if (!a || !b) return [base, base];
+  if (a >= b) return [base, Math.round((base * b) / a)];
+  return [Math.round((base * a) / b), base];
 }
 
 function silentWav(seconds: number): Buffer {

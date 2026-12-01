@@ -24,9 +24,10 @@
  */
 import { jsonPostInit } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
-import type { ProviderCredentials, RenderContext } from '../types.js';
-import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../types.js';
+import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
+import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 const FISHAUDIO_DEFAULT_BASE_URL = 'https://api.fish.audio';
 
@@ -40,7 +41,7 @@ interface FishAudioTTSMeta {
   readonly wireModel: string;
 }
 
-export const fishAudioTTSAdapter: VendorAdapter<FishAudioTTSMeta> = {
+const fishAudioTTSAdapter: VendorAdapter<FishAudioTTSMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<FishAudioTTSMeta> {
@@ -82,3 +83,15 @@ export const fishAudioTTSAdapter: VendorAdapter<FishAudioTTSMeta> = {
     suggestedExt: '.mp3',
   }),
 };
+
+export async function renderFishAudioTTS({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
+  return dispatchVendorRequest({ adapter: fishAudioTTSAdapter, ctx: ctx, credentials: credentials });
+}
+
+/** Explicit composition: importing a renderer never changes another module's registry. */
+export function registerVendorAdapters(
+  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
+  _optional: Record<string, never> = {},
+): void {
+  registry.register({ providerId: 'fishaudio', routeKey: 'audio:speech', adapter: fishAudioTTSAdapter });
+}

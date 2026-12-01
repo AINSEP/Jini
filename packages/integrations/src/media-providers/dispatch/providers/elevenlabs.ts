@@ -37,11 +37,12 @@
  * `fishaudio.ts`/`openai.ts`'s speech renderer return, so both now share
  * `response-parsers.ts`'s `createRawBytesParser`.
  */
-import { jsonPostInit } from '../openai-compatible.js';
+import { withRequestInit } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
-import type { ProviderCredentials, RenderContext } from '../types.js';
-import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../types.js';
+import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
+import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 const ELEVENLABS_DEFAULT_BASE_URL = 'https://api.elevenlabs.io';
 const ELEVENLABS_DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
@@ -91,7 +92,7 @@ interface ElevenLabsTTSMeta {
   readonly voiceId: string;
 }
 
-export const elevenLabsTTSAdapter: VendorAdapter<ElevenLabsTTSMeta> = {
+const elevenLabsTTSAdapter: VendorAdapter<ElevenLabsTTSMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<ElevenLabsTTSMeta> {
@@ -114,7 +115,14 @@ export const elevenLabsTTSAdapter: VendorAdapter<ElevenLabsTTSMeta> = {
 
     return {
       url: `${baseUrl}/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`,
-      init: jsonPostInit({ ctx, body }, { headers: { 'xi-api-key': apiKey } }),
+      init: withRequestInit(ctx, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': apiKey,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
       meta: { wireModel, voiceId },
     };
   },
@@ -127,13 +135,17 @@ export const elevenLabsTTSAdapter: VendorAdapter<ElevenLabsTTSMeta> = {
   }),
 };
 
+export async function renderElevenLabsTTS({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
+  return dispatchVendorRequest({ adapter: elevenLabsTTSAdapter, ctx: ctx, credentials: credentials });
+}
+
 interface ElevenLabsSfxMeta {
   readonly wireModel: string;
   readonly durationSeconds: number;
   readonly loop: boolean;
 }
 
-export const elevenLabsSfxAdapter: VendorAdapter<ElevenLabsSfxMeta> = {
+const elevenLabsSfxAdapter: VendorAdapter<ElevenLabsSfxMeta> = {
   requireCredential: requireApiKey({ message: NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<ElevenLabsSfxMeta> {
@@ -154,7 +166,14 @@ export const elevenLabsSfxAdapter: VendorAdapter<ElevenLabsSfxMeta> = {
 
     return {
       url: `${baseUrl}/v1/sound-generation?output_format=mp3_44100_128`,
-      init: jsonPostInit({ ctx, body }, { headers: { 'xi-api-key': apiKey } }),
+      init: withRequestInit(ctx, {
+        method: 'POST',
+        headers: {
+          'xi-api-key': apiKey,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      }),
       meta: { wireModel, durationSeconds, loop: ctx.loop },
     };
   },
@@ -166,3 +185,16 @@ export const elevenLabsSfxAdapter: VendorAdapter<ElevenLabsSfxMeta> = {
     suggestedExt: '.mp3',
   }),
 };
+
+export async function renderElevenLabsSfx({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
+  return dispatchVendorRequest({ adapter: elevenLabsSfxAdapter, ctx: ctx, credentials: credentials });
+}
+
+/** Explicit composition: importing a renderer never changes another module's registry. */
+export function registerVendorAdapters(
+  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
+  _optional: Record<string, never> = {},
+): void {
+  registry.register({ providerId: 'elevenlabs', routeKey: 'audio:speech', adapter: elevenLabsTTSAdapter });
+  registry.register({ providerId: 'elevenlabs', routeKey: 'audio:sfx', adapter: elevenLabsSfxAdapter });
+}

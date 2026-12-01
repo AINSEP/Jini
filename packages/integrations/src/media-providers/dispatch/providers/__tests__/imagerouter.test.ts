@@ -1,8 +1,6 @@
-import { dispatchVendorRequest } from '../../vendor-adapter.js';
-import { createBuiltinVendorAdapterRegistry } from '../../vendor-registry.js';
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../../node.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { imageRouterSizeFor } from '../imagerouter.js';
+import { imageRouterSizeFor, renderImageRouterImage, renderImageRouterVideo } from '../imagerouter.js';
 import type { RenderContext } from '../../types.js';
 
 afterEach(() => {
@@ -25,8 +23,10 @@ function baseCtx(overrides: Partial<RenderContext> = {}): RenderContext {
     loop: false,
     promptInfluence: undefined,
     imageRef: null,
+    imageRefs: [],
     requestInit: {},
     speechFormat: 'mp3',
+    onProgress: undefined,
     ...overrides,
   };
 }
@@ -66,7 +66,7 @@ describe('imageRouterSizeFor', () => {
 
 describe('renderImageRouterImage', () => {
     it('throws a clear error when no API key is configured', async () => {
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'imagerouter', routeKey: 'image' })!, ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no ImageRouter API key/);
+        await expect(renderImageRouterImage({ ctx: baseCtx(), credentials: {} })).rejects.toThrow(/no ImageRouter API key/);
     });
     it('posts to the default base URL and decodes a b64_json response', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -77,7 +77,7 @@ describe('renderImageRouterImage', () => {
             return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('img').toString('base64') }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'imagerouter', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ir-key' } });
+        const result = await renderImageRouterImage({ ctx: baseCtx(), credentials: { apiKey: 'ir-key' } });
         expect(result.bytes.toString('utf8')).toBe('img');
         expect(result.providerNote).toContain('imagerouter/openai/gpt-image-2');
     });
@@ -89,13 +89,13 @@ describe('renderImageRouterImage', () => {
             return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('img').toString('base64') }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'imagerouter', routeKey: 'image' })!, ctx: baseCtx(), credentials: { apiKey: 'ir-key', baseUrl: 'https://custom.example.com', model: 'override-model' } });
+        await renderImageRouterImage({ ctx: baseCtx(), credentials: { apiKey: 'ir-key', baseUrl: 'https://custom.example.com', model: 'override-model' } });
     });
 });
 
 describe('renderImageRouterVideo', () => {
     it('throws a clear error when no API key is configured', async () => {
-        await expect(dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'imagerouter', routeKey: 'video' })!, ctx: baseCtx({ surface: 'video' }), credentials: {} })).rejects.toThrow(/no ImageRouter API key/);
+        await expect(renderImageRouterVideo({ ctx: baseCtx({ surface: 'video' }), credentials: {} })).rejects.toThrow(/no ImageRouter API key/);
     });
     it('posts to the videos endpoint with an explicit seconds value', async () => {
         const fetchMock = vi.fn(async (url: string, init: RequestInit) => {
@@ -105,7 +105,7 @@ describe('renderImageRouterVideo', () => {
             return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('vid').toString('base64') }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'imagerouter', routeKey: 'video' })!, ctx: baseCtx({ surface: 'video', length: 5 }), credentials: { apiKey: 'ir-key' } });
+        const result = await renderImageRouterVideo({ ctx: baseCtx({ surface: 'video', length: 5 }), credentials: { apiKey: 'ir-key' } });
         expect(result.suggestedExt).toBe('.mp4');
         expect(result.providerNote).toContain('5s');
     });
@@ -116,7 +116,7 @@ describe('renderImageRouterVideo', () => {
             return new Response(JSON.stringify({ data: [{ b64_json: Buffer.from('vid').toString('base64') }] }), { status: 200 });
         });
         vi.stubGlobal('fetch', fetchMock);
-        const result = await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'imagerouter', routeKey: 'video' })!, ctx: baseCtx({ surface: 'video' }), credentials: { apiKey: 'ir-key' } });
+        const result = await renderImageRouterVideo({ ctx: baseCtx({ surface: 'video' }), credentials: { apiKey: 'ir-key' } });
         expect(result.providerNote).toContain('auto');
     });
 });

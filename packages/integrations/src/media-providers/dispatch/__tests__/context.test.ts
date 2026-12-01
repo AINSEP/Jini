@@ -55,18 +55,33 @@ describe('buildRenderContext', () => {
             expect(buildRenderContext({ request: baseRequest({ promptInfluence: Number.POSITIVE_INFINITY }), resolvedAudioKind: undefined, length: undefined, duration: undefined }).promptInfluence).toBeUndefined();
         });
     });
-    describe('imageRef', () => {
+    describe('imageRef / imageRefs', () => {
         it('imageRef defaults to null when omitted, and passes through when supplied', () => {
             expect(buildRenderContext({ request: baseRequest(), resolvedAudioKind: undefined, length: undefined, duration: undefined }).imageRef).toBeNull();
             const ref = { dataUrl: 'data:image/png;base64,AAA=' };
             expect(buildRenderContext({ request: baseRequest({ imageRef: ref }), resolvedAudioKind: undefined, length: undefined, duration: undefined }).imageRef).toEqual(ref);
         });
+        it('imageRefs defaults to [] when neither imageRef nor imageRefs is supplied', () => {
+            expect(buildRenderContext({ request: baseRequest(), resolvedAudioKind: undefined, length: undefined, duration: undefined }).imageRefs).toEqual([]);
+        });
+        it('imageRefs derives a single-element array from imageRef when imageRefs is omitted', () => {
+            const ref = { dataUrl: 'data:image/png;base64,AAA=' };
+            expect(buildRenderContext({ request: baseRequest({ imageRef: ref }), resolvedAudioKind: undefined, length: undefined, duration: undefined }).imageRefs).toEqual([ref]);
+        });
+        it('an explicit imageRefs array wins over deriving one from imageRef', () => {
+            const primary = { dataUrl: 'data:image/png;base64,PRIMARY=' };
+            const explicit = [{ dataUrl: 'data:image/png;base64,A=' }, { dataUrl: 'data:image/png;base64,B=' }];
+            const ctx = buildRenderContext({ request: baseRequest({ imageRef: primary, imageRefs: explicit }), resolvedAudioKind: undefined, length: undefined, duration: undefined });
+            expect(ctx.imageRefs).toBe(explicit);
+        });
     });
     describe('pass-through and fallback edges', () => {
         const none = { resolvedAudioKind: undefined, length: undefined, duration: undefined };
-        it('copies surface, model and audioKind through unchanged', () => {
-            const ctx = buildRenderContext({ request: baseRequest({ surface: 'audio', model: 'm' }), resolvedAudioKind: 'speech', length: undefined, duration: 12 });
+        it('copies surface, model, audioKind and onProgress through unchanged', () => {
+            const onProgress = (): void => undefined;
+            const ctx = buildRenderContext({ request: baseRequest({ surface: 'audio', model: 'm', onProgress }), resolvedAudioKind: 'speech', length: undefined, duration: 12 });
             expect(ctx).toMatchObject({ surface: 'audio', model: 'm', audioKind: 'speech', duration: 12 });
+            expect(ctx.onProgress).toBe(onProgress);
         });
         it('defaults requestInit to an empty object and passes a supplied one through by identity', () => {
             expect(buildRenderContext({ request: baseRequest(), ...none }).requestInit).toEqual({});

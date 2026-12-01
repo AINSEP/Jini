@@ -29,6 +29,7 @@
 import { FETCH_TIMEOUT_MS } from '@jini-ai/core/net';
 import { fetchMediaOutbound, requireMediaGuardedFetch, requireMediaHttpClient } from './outbound.js';
 import type { ProviderCredentials, RenderContext, RenderResult, VendorAdapter, VendorCredentialGuard } from './types.js';
+export type { VendorRequest, VendorRequestBuilder, VendorResponseParser, VendorCredentialGuard, VendorAdapter } from './types.js';
 
 /**
  * The generic dispatch core: `requireCredential` -> `buildRequest` -> one

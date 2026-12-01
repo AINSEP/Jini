@@ -55,8 +55,9 @@ import {
 } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
 import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
-import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../types.js';
+import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 // Image generation can legitimately take minutes (gpt-image-2 4K renders
 // especially). The guarded client owns the socket and deadline budgets,
@@ -124,7 +125,7 @@ interface OpenAIImageMeta {
   readonly wireModel: string;
 }
 
-export const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
+const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
   requireCredential: requireApiKey({ message: OPENAI_IMAGE_NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<OpenAIImageMeta> {
@@ -203,6 +204,10 @@ export const openAIImageAdapter: VendorAdapter<OpenAIImageMeta> = {
   },
 };
 
+export async function renderOpenAIImage({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
+  return dispatchVendorRequest({ adapter: openAIImageAdapter, ctx, credentials });
+}
+
 interface OpenAISpeechMeta {
   readonly tag: OpenAITag;
   readonly wireModel: string;
@@ -211,7 +216,7 @@ interface OpenAISpeechMeta {
   readonly instructions: string;
 }
 
-export const openAISpeechAdapter: VendorAdapter<OpenAISpeechMeta> = {
+const openAISpeechAdapter: VendorAdapter<OpenAISpeechMeta> = {
   requireCredential: requireApiKey({ message: OPENAI_SPEECH_NO_CREDENTIAL_MESSAGE }),
 
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<OpenAISpeechMeta> {
@@ -257,3 +262,16 @@ export const openAISpeechAdapter: VendorAdapter<OpenAISpeechMeta> = {
     suggestedExt: ({ meta }) => (meta.format === 'opus' ? '.ogg' : `.${meta.format}`),
   }),
 };
+
+export async function renderOpenAISpeech({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): Promise<RenderResult> {
+  return dispatchVendorRequest({ adapter: openAISpeechAdapter, ctx, credentials });
+}
+
+/** Explicit composition: importing a renderer never changes another module's registry. */
+export function registerVendorAdapters(
+  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
+  _optional: Record<string, never> = {},
+): void {
+  registry.register({ providerId: 'openai', routeKey: 'image', adapter: openAIImageAdapter });
+  registry.register({ providerId: 'openai', routeKey: 'audio:speech', adapter: openAISpeechAdapter });
+}

@@ -5,10 +5,15 @@ import { createHttpClient } from '@jini-ai/platform/http/guarded';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import { buildRenderContext } from '../context.js';
 import { createMediaDispatchEngine } from '../engine.js';
+import { createInMemoryAsyncOperationStore } from '../async-operation-store.js';
+import { startOperation, pollDueOperations } from '../operation-runtime.js';
 import { bytesFromOpenAICompatibleData } from '../openai-compatible.js';
 import { fetchMediaOutbound } from '../outbound.js';
-import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
+import { assertAndFetchExternalAsset, validateBaseUrlResolved } from '../ssrf-guard.js';
+import { renderOpenAIImage } from '../providers/openai.js';
+import { renderOpenRouterImage } from '../providers/openrouter.js';
 import { dispatchVendorRequest } from '../vendor-adapter.js';
+import type { PollingVendorAdapter } from '../polling-adapter.js';
 import type { RenderContext } from '../types.js';
 import { testNodeGuardedHttpPorts, testPinnedRequests } from './outbound-fixtures.js';
 
@@ -26,12 +31,22 @@ function context(httpClient: HttpClientPort = createNodeMediaHttpClient({})): Re
     guardedFetch: nodeMediaGuardedFetch, ...(httpClient === undefined ? {} : { httpClient }) };
 }
 
+const adapter: PollingVendorAdapter = {
+  expectedLatencyClass: 'fast',
+  buildSubmitRequest: () => ({ url: 'https://vendor.example/submit', init: { method: 'POST' }, meta: undefined }),
+  parseSubmitResponse: async ({ resp }) => ({ kind: 'complete', result: {
+    bytes: Buffer.from(await resp.arrayBuffer()), providerNote: 'complete' } }),
+  buildPollRequest: () => ({ url: 'https://vendor.example/poll', init: {}, meta: undefined }),
+  parsePollResponse: async ({ resp }) => ({ kind: 'complete', result: {
+    bytes: Buffer.from(await resp.arrayBuffer()), providerNote: 'complete' } }),
+};
+
 type Path = { name: string; invoke(url: string, ctx: RenderContext): Promise<Buffer>; generationCalls: number };
 const paths: Path[] = [
   { name: 'OpenAI asset', generationCalls: 1, invoke: async (_url, ctx) =>
-    (await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'openai', routeKey: 'image' })!, ctx, credentials: { apiKey: 'test' } })).bytes },
+    (await renderOpenAIImage({ ctx, credentials: { apiKey: 'test' } })).bytes },
   { name: 'OpenRouter asset', generationCalls: 1, invoke: async (_url, ctx) =>
-    (await dispatchVendorRequest({ adapter: createBuiltinVendorAdapterRegistry().get({ providerId: 'openrouter', routeKey: 'image' })!, ctx, credentials: { apiKey: 'test' } })).bytes },
+    (await renderOpenRouterImage({ ctx, credentials: { apiKey: 'test' } })).bytes },
   { name: 'shared OpenAI-compatible asset', generationCalls: 0, invoke: (url, ctx) =>
     bytesFromOpenAICompatibleData({ data: { data: [{ url }] }, providerTag: 'fixture' }, ctx) },
   { name: 'vendor request', generationCalls: 0, invoke: async (url, ctx) =>
@@ -39,6 +54,15 @@ const paths: Path[] = [
       buildRequest: () => ({ url, init: { method: 'POST' }, meta: undefined }),
       parseResponse: async ({ resp }) => ({ bytes: Buffer.from(await resp.arrayBuffer()), providerNote: 'fixture' }),
     } })).bytes },
+  { name: 'operation runtime signed submit', generationCalls: 0, invoke: async (url, ctx) => {
+    const store = createInMemoryAsyncOperationStore();
+    const outcome = await startOperation({ store, signer: ({ request }) => ({ url, init: request.init }),
+      adapter, ctx, providerId: 'fixture', routeKey: 'image', ownerRef: 'fixture' },
+      { graceMs: 1000, guardedFetch: nodeMediaGuardedFetch, ...(ctx.httpClient === undefined ? {} : { httpClient: ctx.httpClient }) });
+    if (outcome.done) return outcome.result.bytes;
+    const row = await store.get({ id: outcome.operationId });
+    throw new Error(row?.error?.message ?? 'operation did not complete');
+  } },
   { name: 'existing strict asset helper', generationCalls: 0, invoke: async (url, ctx) =>
     Buffer.from(await (await assertAndFetchExternalAsset({ url }, ctx)).arrayBuffer()) },
 ];
@@ -122,16 +146,13 @@ describe('DNS, development and timeout policy', () => {
     await expect(fetchMediaOutbound({ url: 'https://cdn.example/a', timeoutMs: 1000, httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch }, { init: { signal: abort.signal } })).rejects.toThrow('caller stopped');
     expect(testPinnedRequests).toHaveLength(1);
   });
-  // Exercise the client that resolves and pins the actual connection, including failing DNS.
+  // REGRESSION: fails if validateBaseUrlResolved skips loopback answers or returns ok:true on lookup failure.
   it('fails closed on loopback, mixed answers, empty answers and DNS errors', async () => {
-    const raw = wire('https://cdn.example/a');
-    for (const addresses of [[], ['127.0.0.1'], ['93.184.216.34', '10.0.0.1']]) {
-      const httpClient = createNodeMediaHttpClient({}, { dns: { resolve: async () => addresses } });
-      await expect(assertAndFetchExternalAsset({ url: 'https://cdn.example/a' }, { httpClient, guardedFetch: nodeMediaGuardedFetch })).rejects.toThrow();
+    for (const addresses of [[], [{ address: '127.0.0.1', family: 4 }],
+      [{ address: '93.184.216.34', family: 4 }, { address: '10.0.0.1', family: 4 }]]) {
+      expect((await validateBaseUrlResolved({ baseUrl: 'https://cdn.example/a' }, { lookup: async () => addresses })).ok).toBe(false);
     }
-    const httpClient = createNodeMediaHttpClient({}, { dns: { resolve: async () => { throw new Error('DNS unavailable'); } } });
-    await expect(assertAndFetchExternalAsset({ url: 'https://cdn.example/a' }, { httpClient, guardedFetch: nodeMediaGuardedFetch })).rejects.toThrow('DNS unavailable');
-    expect(raw).not.toHaveBeenCalled();
+    expect((await validateBaseUrlResolved({ baseUrl: 'https://cdn.example/a' }, { lookup: async () => { throw new Error('DNS unavailable'); } })).ok).toBe(false);
   });
   // REGRESSION: fails if assertAndFetchExternalAsset restores its precheck followed by unpinned fetchWithTimeout.
   it('refuses a provider asset DNS name resolving to private or mixed peers', async () => {
@@ -149,9 +170,9 @@ describe('DNS, development and timeout policy', () => {
     const url = 'http://127.0.0.1/asset';
     wire(url);
     await expect(fetchMediaOutbound({ url, timeoutMs: 1000, httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch })).rejects.toThrow(/rejected/);
-    expect((await fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url, timeoutMs: 1000, httpClient: createNodeMediaHttpClient({}, { allowPrivateNetwork: true }) })).status).toBe(200);
+    expect((await fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url, timeoutMs: 1000, httpClient: createNodeMediaHttpClient({}, { allowPrivateNetwork: true }) }, { allowPrivateNetwork: true })).status).toBe(200);
     wire(url, true);
-    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url, timeoutMs: 1000, httpClient: createNodeMediaHttpClient({}, { allowPrivateNetwork: true }) }, { init: { redirect: 'follow' } })).rejects.toThrow(/redirect/);
+    await expect(fetchMediaOutbound({ guardedFetch: nodeMediaGuardedFetch, url, timeoutMs: 1000, httpClient: createNodeMediaHttpClient({}, { allowPrivateNetwork: true }) }, { allowPrivateNetwork: true, init: { redirect: 'follow' } })).rejects.toThrow(/redirect/);
   });
   // REGRESSION: fails if the engine drops its required httpClient when constructing RenderContext.
   it('threads the host guard through engine generation and provider asset parsing', async () => {
@@ -166,5 +187,38 @@ describe('DNS, development and timeout policy', () => {
     expect(result.bytes).toEqual(Buffer.from([0xff, 0x00, 0x80, 0x42]));
     expect(send.mock.calls.map(([{ request }]) => request.totalDeadlineMs)).toEqual([600_000, 120_000]);
     expect(send.mock.calls.every(([, options]) => options?.redirect === 'error')).toBe(true);
+  });
+  // REGRESSION: fails if submitAndParse passes the original ctx instead of withRuntimeOutbound({ ctx: params.ctx, deps }).
+  it('threads the runtime guard into follow-up parser downloads without exposing persistence ports', async () => {
+    wire('https://cdn.example/a');
+    const ports = testNodeGuardedHttpPorts();
+    const send = vi.fn(createHttpClient({ ...ports, userAgent: 'fixture', policy: {
+      allowedSchemes: ['https'], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 0,
+      connectTimeoutMs: 600_000, maxResponseBytes: 1024, maxDecompressedBytes: 1024,
+    } }).send);
+    const outcome = await startOperation({ store: createInMemoryAsyncOperationStore(),
+      signer: ({ request }) => ({ url: request.url, init: request.init }),
+      adapter: { ...adapter, parseSubmitResponse: async ({ ctx }) => {
+        expect(ctx).not.toHaveProperty('store');
+        expect(ctx).not.toHaveProperty('signer');
+        return { kind: 'complete', result: { providerNote: 'asset', bytes:
+          await bytesFromOpenAICompatibleData({ data: { data: [{ url: 'https://cdn.example/a' }] }, providerTag: 'fixture' }, ctx) } };
+      } }, ctx: context(), providerId: 'fixture', routeKey: 'image', ownerRef: 'fixture' },
+      { httpClient: { send }, guardedFetch: nodeMediaGuardedFetch, graceMs: 1000 });
+    expect(outcome.done).toBe(true);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]?.[0].request.url).toBe('https://cdn.example/a');
+  });
+  // REGRESSION: fails if performSigned restores deps.fetchImpl or raw fetchWithTimeout for poll calls.
+  it('guards signed polling requests as well as submits', async () => {
+    const store = createInMemoryAsyncOperationStore();
+    await store.create({ id: 'poll', providerId: 'fixture', routeKey: 'image', ownerRef: 'fixture', maxAttempts: 3, deadlineAt: 10_000 }, { nextPollAt: 0 });
+    await store.update({ id: 'poll', patch: { status: 'polling', state: { jobId: 'job' } } });
+    const raw = wire('http://10.0.0.1/poll');
+    const stats = await pollDueOperations({ store, signer: ({ request }) => ({ url: 'http://10.0.0.1/poll', init: request.init }),
+      adapters: () => adapter, resolveContext: () => context(), leaseOwner: 'worker', leaseMs: 1000 }, { clock: () => 1, httpClient: createNodeMediaHttpClient({}), guardedFetch: nodeMediaGuardedFetch });
+    expect(stats.pending).toBe(1);
+    expect((await store.get({ id: 'poll' }))?.error?.message).toMatch(/rejected/);
+    expect(raw).not.toHaveBeenCalled();
   });
 });

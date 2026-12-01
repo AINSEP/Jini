@@ -26,10 +26,11 @@
  * `parseOpenAICompatibleJson`/`bytesFromOpenAICompatibleData` helpers
  * directly instead, same as it did before this pass.
  */
-import { buildOpenAIImageEditUrl, buildOpenAIImageUrl, bytesFromOpenAICompatibleData, openaiSizeFor, parseOpenAICompatibleJson, sniffImageExt, jsonPostInit } from '../openai-compatible.js';
+import { buildOpenAIImageEditUrl, buildOpenAIImageUrl, bytesFromOpenAICompatibleData, openaiSizeFor, parseOpenAICompatibleJson, sniffImageExt, withRequestInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { dispatchVendorRequest } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../types.js';
+import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapterRegistry } from '../vendor-registry-core.js';
 
 export const CUSTOM_IMAGE_MODEL_ID = 'custom-image';
 
@@ -38,7 +39,7 @@ interface CustomImageMeta {
   readonly size: string;
 }
 
-export const customImageAdapter: VendorAdapter<CustomImageMeta> = {
+const customImageAdapter: VendorAdapter<CustomImageMeta> = {
   buildRequest({ ctx, credentials }: { ctx: RenderContext; credentials: ProviderCredentials }): VendorRequest<CustomImageMeta> {
     const baseUrl = (credentials.baseUrl || '').trim();
     if (!baseUrl) {
@@ -49,6 +50,12 @@ export const customImageAdapter: VendorAdapter<CustomImageMeta> = {
       throw new Error('Custom Image API model required — configure the provider model');
     }
 
+    const headers: Record<string, string> = {
+      'content-type': 'application/json',
+    };
+    if (credentials.apiKey) {
+      headers.authorization = `Bearer ${credentials.apiKey}`;
+    }
     const size = openaiSizeFor({ model: 'gpt-image-1' }, { aspect: ctx.aspect });
     const body: Record<string, unknown> = {
       prompt: ctx.prompt || 'A high-quality reference image.',
@@ -65,7 +72,11 @@ export const customImageAdapter: VendorAdapter<CustomImageMeta> = {
 
     return {
       url,
-      init: jsonPostInit({ ctx, body }, credentials.apiKey ? { apiKey: credentials.apiKey } : {}),
+      init: withRequestInit(ctx, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+      }),
       meta: { wireModel, size },
     };
   },
@@ -92,4 +103,12 @@ export function customImageOverridesOpenAIModel(required: { ctx: RenderContext; 
   const model = credentials?.model?.trim();
   if (!baseUrl || !model) return false;
   return model === ctx.model || model === ctx.wireModel;
+}
+
+/** Explicit composition: importing a renderer never changes another module's registry. */
+export function registerVendorAdapters(
+  { registry }: { registry: Pick<VendorAdapterRegistry, 'register'> },
+  _optional: Record<string, never> = {},
+): void {
+  registry.register({ providerId: 'custom-image', routeKey: 'image', adapter: customImageAdapter });
 }
