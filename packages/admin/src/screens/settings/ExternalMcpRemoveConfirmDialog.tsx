@@ -1,7 +1,6 @@
 import type { ComponentType, RefObject } from "react";
 
 import { type Translate } from "@jini-ai/core/text";
-import type { RemoveConfirmCopy } from "./rules.js";
 import type { AdminKitHooks } from "../../react/kit.js";
 
 import type { useExternalMcpRemoveConfirm, ExternalMcpRemoveConfirmCopyBuilder } from "./hooks/use-external-mcp-remove-confirm.hooks.js";
@@ -65,7 +64,7 @@ export interface ExternalMcpRemoveConfirmDialogProps {
   /** The host's confirmation dialog markup (required): rendered with exactly the props above. */
   ConfirmDialog: ComponentType<ExternalMcpRemoveConfirmFrameProps>;
   /** The host's title/body copy builder (required) — the dialog renders exactly what it returns. */
-  buildCopy: ExternalMcpRemoveConfirmCopyBuilder<RemoveConfirmCopy>;
+  buildCopy: ExternalMcpRemoveConfirmCopyBuilder;
   /** The host's confirmation controller hook (required); tests bind a fake. */
   useExternalMcpRemoveConfirmHook: typeof useExternalMcpRemoveConfirm;
   /** The kit's focus-trap hook (required), handed to the controller. */

@@ -24,15 +24,6 @@ const identityTranslate: Translate = (key) => key;
  * this module, just for a different screen within `settings`.
  */
 
-/** The subset of `SourceConfigItem`'s shape {@link mergeSourceUpdate} actually reads — kept
- *  narrow and local rather than importing `@jini-ai/ui`'s full `SourceConfigItem` type here, so
- *  this module stays free of that package's own type surface. */
-interface PreviousSourceFields {
-  fields?: Record<string, string>;
-  enabled?: boolean;
-  label?: string;
-}
-
 /** Mirrors the shape `use-external-mcp.hooks.ts`'s local `SourceUpdateInput` type describes (a
  *  partial patch: `fields`/`enabled`/`label`, each optional). */
 interface SourceUpdatePatch {
@@ -46,7 +37,7 @@ interface SourceUpdatePatch {
  *  `use-external-mcp.hooks.ts`'s own comment on `lastKnown` for why the merge is needed at all:
  *  the route replaces the whole row, so an unmerged patch would blank out every field it doesn't
  *  mention). */
-export interface MergedSourceUpdate {
+interface MergedSourceUpdate {
   fields: Record<string, string>;
   enabled: boolean;
   label: string | undefined;
@@ -63,18 +54,15 @@ export interface MergedSourceUpdate {
  *
  * @complexity Time/space: O(k) in the patch's own field count — one shallow merge, no iteration.
  */
-export function mergeSourceUpdate({ previous, patch }: { previous: PreviousSourceFields | undefined; patch: SourceUpdatePatch }, _options = {}): MergedSourceUpdate {
+export function mergeSourceUpdate({ previous, patch }: { previous: SourceUpdatePatch | undefined; patch: SourceUpdatePatch }, _options = {}): MergedSourceUpdate {
+  const prior = previous ?? {};
   return {
-    fields: { ...(previous?.fields ?? {}), ...(patch.fields ?? {}) },
-    enabled: mergeEnabled({ previous, patch }),
-    label: patch.label ?? previous?.label,
+    fields: { ...prior.fields, ...patch.fields },
+    enabled: patch.enabled ?? prior.enabled ?? true,
+    label: patch.label ?? prior.label,
   };
 }
 
-/** A patch's `enabled` wins, then the stored one; a source nobody has toggled yet is on. */
-function mergeEnabled({ previous, patch }: { previous: PreviousSourceFields | undefined; patch: SourceUpdatePatch }, _options: Record<string, never> = {}): boolean {
-  return patch.enabled ?? previous?.enabled ?? true;
-}
 
 // ---------------------------------------------------------------------------
 // External MCP: reactive field specs for transport + auth mode
@@ -325,7 +313,7 @@ function buildOAuthFieldSpecs({ isStdio, t }: { isStdio: boolean; t: Translate }
 export const EXTERNAL_MCP_ADD_FORM_HANDLE = "mcp-add";
 
 /** Every configured server's base handle starts here. Distinct from {@link EXTERNAL_MCP_ADD_FORM_HANDLE}. */
-export const EXTERNAL_MCP_CARD_HANDLE_PREFIX = "mcp-server";
+const EXTERNAL_MCP_CARD_HANDLE_PREFIX = "mcp-server";
 
 /**
  * A distinct, stable base handle for each configured server, in list order.
@@ -371,7 +359,7 @@ export function validateExternalMcpOAuthIdentity(values: SourceFieldValues, { t 
 
 /** The subset of `SettingsSlice<T>` these functions actually read, kept generic-free so callers
  *  don't have to reconcile six different `T`s into one array type. */
-export interface SliceLoadState {
+interface SliceLoadState {
   value: unknown;
   loadError: string | null;
 }
@@ -434,9 +422,8 @@ export function resolveByokConfig({ executionConfig, defaultByok }: { executionC
 // back. `ExternalMcpRemoveConfirmDialog` gates that click on this copy; kept here rather than
 // inline in the component, same "pure decision, no React" split as the rest of this file.
 
-/** `ExternalMcpRemoveConfirmDialog`'s two pieces of copy — mirrors `LifecycleConfirmDialog`'s own
- *  `{ title, body }` shape in `features/collections/rules.ts`. */
-export interface RemoveConfirmCopy {
+/** The removal dialog and its pure builder share these two pieces of copy. */
+export interface ExternalMcpRemoveConfirmCopy {
   title: string;
   body: string;
 }
@@ -455,7 +442,7 @@ export interface RemoveConfirmCopy {
 export function buildExternalMcpRemoveConfirmCopy(
   params: { name: string; isOAuth: boolean },
   { t = identityTranslate }: { t?: Translate } = {},
-): RemoveConfirmCopy {
+): ExternalMcpRemoveConfirmCopy {
   return {
     title: t('Remove "{name}"?').replace("{name}", () => params.name),
     body: params.isOAuth

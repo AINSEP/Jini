@@ -62,7 +62,7 @@ describe("useExternalMcpRemoveConfirm (injected copy builder + kit focus-trap se
   it("traps Tab in its dialogRef and cancels on Escape until unmount", () => {
     const { trap, wrapper } = kitWithTrap();
     const onCancel = vi.fn();
-    const { result, unmount } = renderHook(() => useExternalMcpRemoveConfirm({ name: "Atlas", isOAuth: false, onCancel, buildCopy: () => "copy", useFocusTrapHook: useFocusTrap }), { wrapper });
+    const { result, unmount } = renderHook(() => useExternalMcpRemoveConfirm({ name: "Atlas", isOAuth: false, onCancel, buildCopy: () => ({ title: "Remove", body: "Confirm removal" }), useFocusTrapHook: useFocusTrap }), { wrapper });
     expect(trap.mock.calls[0]![0].containerRef).toBe(result.current.dialogRef);
     fireEvent.keyDown(document, { key: "a" });
     fireEvent.keyDown(document, { key: "Escape" });
@@ -74,7 +74,7 @@ describe("useExternalMcpRemoveConfirm (injected copy builder + kit focus-trap se
 
   it("needs the host's AdminKitProvider: without it the trap cannot be resolved", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    function Probe() { useExternalMcpRemoveConfirm({ name: "x", isOAuth: false, onCancel: () => undefined, buildCopy: () => null, useFocusTrapHook: useFocusTrap }); return null; }
+    function Probe() { useExternalMcpRemoveConfirm({ name: "x", isOAuth: false, onCancel: () => undefined, buildCopy: () => ({ title: "Remove", body: "Confirm removal" }), useFocusTrapHook: useFocusTrap }); return null; }
     expect(() => render(<Probe />)).toThrow(/AdminKitProvider/);
     spy.mockRestore();
   });

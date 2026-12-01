@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 
@@ -15,14 +15,6 @@ import { type Translate, interpolate } from '@jini-ai/core/text';
  * in this codebase, so the wording here is not editorial — changing a character silently drops the
  * entry back to English everywhere.
  */
-
-/** The picker's own agent-handle base for one card — `mcp-server-<id>-tools`, derived from the
- *  card's own base so the two never collide and an agent reading `page.find_elements` sees one
- *  obvious namespace per server. Mirrors `@jini-ai/ui`'s `sourceConfigActionHandle` scheme
- *  (`<base>-<action>`) without importing a function that package does not export to hosts. */
-export function toolPickerHandle({ cardHandle }: { cardHandle: string }, _options = {}): string {
-  return `${cardHandle}-tools`;
-}
 
 /**
  * One distinct, stable handle per rendered row, positionally aligned with `rows`.
@@ -48,7 +40,7 @@ export function useToolRowHandles({ base, rows }: { base: string; rows: readonly
  *  used to be the same alarm-red pill, so a plain "Writes" — true of most of a vendor's tools, and
  *  already answered by the row's own "Allow changes" control — shouted as loudly as "Destructive".
  *  `neutral` is a fact, `warning` is something unknown, `danger` is a refusal. */
-export interface ToolRowBadge {
+interface ToolRowBadge {
   label: string;
   tone: "neutral" | "warning" | "danger";
 }
@@ -143,12 +135,9 @@ export function useToolPickerFilter(
   );
   const selectable = visible.filter(({ row }) => !isToolRowLocked(row));
 
-  const selectVisible = useCallback(
-    (enabled: boolean) => {
-      for (const { row } of selectable) if (row.enabled !== enabled) setEnabled(row.remoteName, enabled);
-    },
-    [selectable, setEnabled],
-  );
+  const selectVisible = (enabled: boolean) => {
+    for (const { row } of selectable) if (row.enabled !== enabled) setEnabled(row.remoteName, enabled);
+  };
 
   return {
     query,

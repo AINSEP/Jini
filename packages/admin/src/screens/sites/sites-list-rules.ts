@@ -6,13 +6,12 @@
  */
 import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
 
-/** The fields of a listed site these rules read. */
-export interface SitesListRuleSite { name: string; displayName: string; createdAt: string }
+import type { SitesScreenSite } from "./sites-screen-ports.js";
 
 /** `Sites`'s own per-row agent handles. Folder names are unique under `sites/` (they ARE the
  *  directory entries), so they disambiguate one row's controls from another's — see the host's
  *  Sites screen history for this reasoning. */
-export function resolveSitesRowHandles({ sites }: { sites: readonly Pick<SitesListRuleSite, "name">[] }, _optional: Record<string, never> = {}): string[] {
+export function resolveSitesRowHandles({ sites }: { sites: readonly Pick<SitesScreenSite, "name">[] }, _optional: Record<string, never> = {}): string[] {
   return buildAgentListHandles({ prefix: "sites-row", ids: sites.map((site) => site.name) }
   );
 }
@@ -27,7 +26,7 @@ export function resolveSitesRowHandles({ sites }: { sites: readonly Pick<SitesLi
  *
  * @complexity Time/space: O(1).
  */
-export function resolveSiteSubtitle(site: Pick<SitesListRuleSite, "name" | "displayName">): string | null {
+export function resolveSiteSubtitle(site: Pick<SitesScreenSite, "name" | "displayName">): string | null {
   return site.displayName === site.name ? null : site.displayName;
 }
 
@@ -37,18 +36,15 @@ export function resolveSitesEmpty({ sites }: { sites: readonly unknown[] }, _opt
   return sites.length === 0;
 }
 
-/** Trash rows must opt in to permanent deletion individually; restoration needs no checkbox. */
-export function resolveTrashDeleteDisabled({ id, checked, busyName }: { id: string; checked: Record<string, boolean>; busyName: string | null }, _optional = {}) {
-  return checked[id] !== true || busyName !== null;
-}
-
 /** Trash card controls: the permanent-delete button exists only once its row is selected. */
 export function resolveTrashCardActions({ id, checked, busyName }: { id: string; checked: Record<string, boolean>; busyName: string | null }, _optional = {}) {
-  return { selected: checked[id] === true, restoreDisabled: busyName !== null, deleteDisabled: resolveTrashDeleteDisabled({ id, checked, busyName }) };
+  const selected = checked[id] === true;
+  const busy = busyName !== null;
+  return { selected, restoreDisabled: busy, deleteDisabled: !selected || busy };
 }
 
 /** The Sites page's cards in the shape the shared list view sorts: the folder name is the id, and
  *  `site` carries the rest through. @complexity O(n). */
-export function resolveSiteListItems<TSite extends Pick<SitesListRuleSite, "name" | "createdAt">>({ sites }: { sites: readonly TSite[] }, _optional: Record<string, never> = {}): { id: string; name: string; createdAt: string; site: TSite }[] {
+export function resolveSiteListItems<TSite extends Pick<SitesScreenSite, "name" | "createdAt">>({ sites }: { sites: readonly TSite[] }, _optional: Record<string, never> = {}): { id: string; name: string; createdAt: string; site: TSite }[] {
   return sites.map((site) => ({ id: site.name, name: site.name, createdAt: site.createdAt, site }));
 }

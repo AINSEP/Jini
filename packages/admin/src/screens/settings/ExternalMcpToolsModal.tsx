@@ -31,7 +31,7 @@ import type { Translate } from "@jini-ai/core/text";
  * old tab-away always did.
  */
 
-export interface ExternalMcpToolsModalProps {
+interface ExternalMcpToolsModalProps {
   /** The server's own display name (e.g. `sourceDisplayLabel(source, fieldSpecs)`) — must name the
    *  exact connection whose tools this modal edits, not a generic "this server's tools". */
   name: string;
@@ -39,7 +39,7 @@ export interface ExternalMcpToolsModalProps {
   /** This card's own agent-handle base (e.g. `mcp-server-higgsfield`) — this modal's own Close
    *  control publishes as `<cardHandle>-tools-modal-close`, and `cardHandle` is threaded straight
    *  through to `ExternalMcpToolPicker` below, which derives ITS OWN base as `<cardHandle>-tools`
-   *  (`toolPickerHandle`) — distinct from this modal's own `-tools-modal*` namespace so the two
+   *  (`<cardHandle>-tools`) — distinct from this modal's own `-tools-modal*` namespace so the two
    *  never collide, and distinct from the trigger button's own `<cardHandle>-tools-open` in
    *  `ExternalMcpSettingsPanel.tsx`. */
   cardHandle: string;

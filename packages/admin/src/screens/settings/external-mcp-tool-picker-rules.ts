@@ -118,7 +118,7 @@ export function describeProbeUnreachable({ error, t, errors }: { error: unknown;
 
 /** Where a row came from — an advertised tool the probe returned, or a name only the saved lists
  *  still mention. See this module's header for why the second kind exists at all. */
-export type ToolPickerRowKind = "advertised" | "absent";
+type ToolPickerRowKind = "advertised" | "absent";
 
 /** One row of the picker: what the server said about a tool, joined to what the operator has saved
  *  about it. The two halves are kept as separate fields rather than pre-combined into a single
@@ -167,6 +167,11 @@ export function isToolRowLocked(row: ToolPickerRow, _optional: Record<string, ne
   return row.destructiveDeclared;
 }
 
+/** Copy only server declarations; saved grants remain the caller's decision. */
+function toolDeclarations({ tool }: { tool: AdminRemoteToolSurfaceEntry }) {
+  return { description: tool.description, writeDeclared: tool.writeDeclared, destructiveDeclared: tool.destructiveDeclared, hintsAbsent: tool.hintsAbsent };
+}
+
 /** One advertised tool joined to the two saved name sets. Split out of {@link seedToolPickerRows}
  *  so that function stays a flat map with no branching of its own, per this app's 9/9 complexity
  *  ceiling. `applyDefaults` is the caller's already-made decision, not re-derived per tool. */
@@ -181,12 +186,9 @@ function advertisedRow(
 ): ToolPickerRow {
   return {
     remoteName: tool.remoteName,
-    description: tool.description,
+    ...toolDeclarations({ tool }),
     enabled: applyDefaults ? isRecommendedByDefault(tool) : allowed.has(tool.remoteName),
     mayWrite: applyDefaults ? false : write.has(tool.remoteName),
-    writeDeclared: tool.writeDeclared,
-    destructiveDeclared: tool.destructiveDeclared,
-    hintsAbsent: tool.hintsAbsent,
     kind: "advertised",
   };
 }
@@ -262,10 +264,7 @@ function refreshedRow(
   const newlyLocked = tool.destructiveDeclared && !row.destructiveDeclared;
   return {
     ...row,
-    description: tool.description,
-    writeDeclared: tool.writeDeclared,
-    destructiveDeclared: tool.destructiveDeclared,
-    hintsAbsent: tool.hintsAbsent,
+    ...toolDeclarations({ tool }),
     enabled: newlyLocked ? allowed.has(row.remoteName) : row.enabled,
     mayWrite: newlyLocked ? write.has(row.remoteName) : row.mayWrite,
   };

@@ -39,13 +39,15 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "Este servidor no ofrece ninguna herramienta.",
     "Changes here take effect when the assistant next restarts.": "Los cambios aquí surten efecto la próxima vez que se reinicie el asistente.",
     "Tools": "Herramientas",
-    "Connection": "Conexión",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "Buscar herramientas",
     "Select all": "Seleccionar todo",
     "Select none": "Deseleccionar todo",
     "No tools match your search.": "Ninguna herramienta coincide con tu búsqueda.",
     "Allow changes": "Permitir cambios",
+    "Launcher missing": "Falta el lanzador",
+    "Connect": "Conectar", "Sign in to {name}": "Iniciar sesión en {name}", "Sign-in could not start.": "No se pudo iniciar sesión.", "Enter this code on the sign-in page:": "Introduce este código en la página de inicio de sesión:", "Finish signing in in the new window.": "Termina de iniciar sesión en la nueva ventana.", "Not signed in. Use Connect on this server below.": "Sin sesión iniciada. Usa Conectar en este servidor, abajo.", "Enable {name}": "Activar {name}", "About {name}": "Acerca de {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "Permite que el asistente de este sitio liste tus otros sitios de {productName}, añada un acceso a un sitio y muestre la carpeta de un sitio.",
+    "Use a saved connection on this Mac": "Usar una conexión guardada en este Mac", "Saved connections are available in the desktop owner profile.": "Las conexiones guardadas están disponibles en el perfil del propietario de la aplicación de escritorio.", "Sign in and save on this Mac": "Iniciar sesión y guardar en este Mac", "Saved connection": "Conexión guardada", "Saved MCP connection": "Conexión MCP guardada", "Choose a saved connection": "Elige una conexión guardada", "Use this site's local connection": "Usar la conexión local de este sitio", "Shared connection: {status}.": "Conexión compartida: {status}.", "This shared connection is stopped on this site.": "Esta conexión compartida está detenida en este sitio.", "Stop using here": "Dejar de usar aquí", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "Guardar aquí te permite conceder esta conexión a otros sitios de este Mac. Las conexiones locales existentes permanecen separadas.",
   },
   id: {
     // c7-rev-settings-deploy 2026-09-24: `use-external-mcp.hooks.ts` add/test messages, previously untranslated.
@@ -85,13 +87,15 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "Server ini tidak menawarkan alat apa pun.",
     "Changes here take effect when the assistant next restarts.": "Perubahan di sini akan berlaku saat asisten dimulai ulang berikutnya.",
     "Tools": "Alat",
-    "Connection": "Koneksi",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "Cari alat",
     "Select all": "Pilih semua",
     "Select none": "Batalkan semua",
     "No tools match your search.": "Tidak ada alat yang cocok dengan pencarian Anda.",
     "Allow changes": "Izinkan perubahan",
+    "Launcher missing": "Peluncur tidak ditemukan",
+    "Connect": "Hubungkan", "Sign in to {name}": "Masuk ke {name}", "Sign-in could not start.": "Proses masuk tidak dapat dimulai.", "Enter this code on the sign-in page:": "Masukkan kode ini di halaman masuk:", "Finish signing in in the new window.": "Selesaikan proses masuk di jendela baru.", "Not signed in. Use Connect on this server below.": "Belum masuk. Gunakan Hubungkan pada server ini di bawah.", "Enable {name}": "Aktifkan {name}", "About {name}": "Tentang {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "Memungkinkan asisten situs ini menampilkan situs {productName} Anda yang lain, menambahkan penunjuk situs, dan membuka folder situs.",
+    "Use a saved connection on this Mac": "Gunakan koneksi tersimpan di Mac ini", "Saved connections are available in the desktop owner profile.": "Koneksi tersimpan tersedia di profil pemilik aplikasi desktop.", "Sign in and save on this Mac": "Masuk dan simpan di Mac ini", "Saved connection": "Koneksi tersimpan", "Saved MCP connection": "Koneksi MCP tersimpan", "Choose a saved connection": "Pilih koneksi tersimpan", "Use this site's local connection": "Gunakan koneksi lokal situs ini", "Shared connection: {status}.": "Koneksi bersama: {status}.", "This shared connection is stopped on this site.": "Koneksi bersama ini dihentikan di situs ini.", "Stop using here": "Berhenti menggunakan di sini", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "Menyimpan di sini memungkinkan Anda memberikan koneksi ini ke situs lain di Mac ini. Koneksi lokal yang ada tetap terpisah.",
   },
   de: {
     // c7-rev-settings-deploy 2026-09-24: `use-external-mcp.hooks.ts` add/test messages, previously untranslated.
@@ -131,13 +135,15 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "Dieser Server bietet keine Werkzeuge an.",
     "Changes here take effect when the assistant next restarts.": "Änderungen hier werden wirksam, wenn der Assistent das nächste Mal neu gestartet wird.",
     "Tools": "Werkzeuge",
-    "Connection": "Verbindung",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "Werkzeuge suchen",
     "Select all": "Alle auswählen",
     "Select none": "Keine auswählen",
     "No tools match your search.": "Keine Werkzeuge entsprechen Ihrer Suche.",
     "Allow changes": "Änderungen erlauben",
+    "Launcher missing": "Startdatei fehlt",
+    "Connect": "Verbinden", "Sign in to {name}": "Bei {name} anmelden", "Sign-in could not start.": "Die Anmeldung konnte nicht gestartet werden.", "Enter this code on the sign-in page:": "Gib diesen Code auf der Anmeldeseite ein:", "Finish signing in in the new window.": "Schließe die Anmeldung im neuen Fenster ab.", "Not signed in. Use Connect on this server below.": "Nicht angemeldet. Nutze „Verbinden“ bei diesem Server unten.", "Enable {name}": "{name} aktivieren", "About {name}": "Über {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "Lässt den Assistenten dieser Website deine anderen {productName}-Websites auflisten, einen Website-Verweis hinzufügen und einen Website-Ordner anzeigen.",
+    "Use a saved connection on this Mac": "Gespeicherte Verbindung auf diesem Mac verwenden", "Saved connections are available in the desktop owner profile.": "Gespeicherte Verbindungen sind im Eigentümerprofil der Desktop-App verfügbar.", "Sign in and save on this Mac": "Anmelden und auf diesem Mac speichern", "Saved connection": "Gespeicherte Verbindung", "Saved MCP connection": "Gespeicherte MCP-Verbindung", "Choose a saved connection": "Gespeicherte Verbindung auswählen", "Use this site's local connection": "Lokale Verbindung dieser Website verwenden", "Shared connection: {status}.": "Geteilte Verbindung: {status}.", "This shared connection is stopped on this site.": "Diese geteilte Verbindung ist auf dieser Website angehalten.", "Stop using here": "Hier nicht mehr verwenden", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "Durch Speichern kannst du diese Verbindung anderen Websites auf diesem Mac freigeben. Vorhandene lokale Verbindungen bleiben getrennt.",
   },
   "zh-CN": {
     // c7-rev-settings-deploy 2026-09-24: `use-external-mcp.hooks.ts` add/test messages, previously untranslated.
@@ -177,13 +183,15 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "此服务器未提供任何工具。",
     "Changes here take effect when the assistant next restarts.": "此处的更改将在助手下次重启时生效。",
     "Tools": "工具",
-    "Connection": "连接",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "搜索工具",
     "Select all": "全选",
     "Select none": "全不选",
     "No tools match your search.": "没有与搜索匹配的工具。",
     "Allow changes": "允许更改",
+    "Launcher missing": "启动器缺失",
+    "Connect": "连接", "Sign in to {name}": "登录 {name}", "Sign-in could not start.": "无法开始登录。", "Enter this code on the sign-in page:": "在登录页面输入此代码：", "Finish signing in in the new window.": "请在新窗口中完成登录。", "Not signed in. Use Connect on this server below.": "尚未登录。请使用下方此服务器的“连接”。", "Enable {name}": "启用 {name}", "About {name}": "关于 {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "让此站点的助手列出你的其他 {productName} 站点、添加站点指针并显示站点文件夹。",
+    "Use a saved connection on this Mac": "使用此 Mac 上保存的连接", "Saved connections are available in the desktop owner profile.": "保存的连接可在桌面应用的所有者配置文件中使用。", "Sign in and save on this Mac": "登录并保存到此 Mac", "Saved connection": "已保存的连接", "Saved MCP connection": "已保存的 MCP 连接", "Choose a saved connection": "选择已保存的连接", "Use this site's local connection": "使用此站点的本地连接", "Shared connection: {status}.": "共享连接：{status}。", "This shared connection is stopped on this site.": "此共享连接已在此站点停止。", "Stop using here": "在此停止使用", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "在此保存后，你可以将此连接授权给此 Mac 上的其他站点。现有本地连接保持独立。",
   },
   "zh-TW": {
     // c7-rev-settings-deploy 2026-09-24: `use-external-mcp.hooks.ts` add/test messages, previously untranslated.
@@ -223,13 +231,15 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "此伺服器未提供任何工具。",
     "Changes here take effect when the assistant next restarts.": "此處的變更將在助理下次重新啟動時生效。",
     "Tools": "工具",
-    "Connection": "連線",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "搜尋工具",
     "Select all": "全選",
     "Select none": "全不選",
     "No tools match your search.": "沒有符合搜尋的工具。",
     "Allow changes": "允許變更",
+    "Launcher missing": "啟動器遺失",
+    "Connect": "連線", "Sign in to {name}": "登入 {name}", "Sign-in could not start.": "無法開始登入。", "Enter this code on the sign-in page:": "在登入頁面輸入此代碼：", "Finish signing in in the new window.": "請在新視窗中完成登入。", "Not signed in. Use Connect on this server below.": "尚未登入。請使用下方此伺服器的「連線」。", "Enable {name}": "啟用 {name}", "About {name}": "關於 {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "讓此網站的助理列出你的其他 {productName} 網站、新增網站指標並顯示網站資料夾。",
+    "Use a saved connection on this Mac": "使用此 Mac 上儲存的連線", "Saved connections are available in the desktop owner profile.": "儲存的連線可在桌面應用程式的擁有者設定檔中使用。", "Sign in and save on this Mac": "登入並儲存到此 Mac", "Saved connection": "已儲存的連線", "Saved MCP connection": "已儲存的 MCP 連線", "Choose a saved connection": "選擇已儲存的連線", "Use this site's local connection": "使用此網站的本機連線", "Shared connection: {status}.": "共用連線：{status}。", "This shared connection is stopped on this site.": "此共用連線已在此網站停止。", "Stop using here": "在此停止使用", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "在此儲存後，你可以將此連線授權給此 Mac 上的其他網站。現有本機連線保持獨立。",
   },
   "pt-BR": {
     // c7-rev-settings-deploy 2026-09-24: `use-external-mcp.hooks.ts` add/test messages, previously untranslated.
@@ -269,13 +279,15 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "Este servidor não oferece nenhuma ferramenta.",
     "Changes here take effect when the assistant next restarts.": "As alterações aqui feitas têm efeito na próxima vez que o assistente for reiniciado.",
     "Tools": "Ferramentas",
-    "Connection": "Conexão",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "Buscar ferramentas",
     "Select all": "Selecionar tudo",
     "Select none": "Desmarcar tudo",
     "No tools match your search.": "Nenhuma ferramenta corresponde à sua busca.",
     "Allow changes": "Permitir alterações",
+    "Launcher missing": "Inicializador ausente",
+    "Connect": "Conectar", "Sign in to {name}": "Entrar em {name}", "Sign-in could not start.": "Não foi possível iniciar o login.", "Enter this code on the sign-in page:": "Digite este código na página de login:", "Finish signing in in the new window.": "Conclua o login na nova janela.", "Not signed in. Use Connect on this server below.": "Sem login. Use Conectar neste servidor, abaixo.", "Enable {name}": "Ativar {name}", "About {name}": "Sobre {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "Permite que o assistente deste site liste seus outros sites {productName}, adicione um atalho de site e mostre a pasta de um site.",
+    "Use a saved connection on this Mac": "Usar uma conexão salva neste Mac", "Saved connections are available in the desktop owner profile.": "As conexões salvas estão disponíveis no perfil do proprietário do aplicativo de desktop.", "Sign in and save on this Mac": "Entrar e salvar neste Mac", "Saved connection": "Conexão salva", "Saved MCP connection": "Conexão MCP salva", "Choose a saved connection": "Escolha uma conexão salva", "Use this site's local connection": "Usar a conexão local deste site", "Shared connection: {status}.": "Conexão compartilhada: {status}.", "This shared connection is stopped on this site.": "Esta conexão compartilhada está parada neste site.", "Stop using here": "Parar de usar aqui", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "Salvar aqui permite conceder esta conexão a outros sites neste Mac. As conexões locais existentes permanecem separadas.",
   },
   ru: {
     // c7-rev-settings-deploy 2026-09-24: `use-external-mcp.hooks.ts` add/test messages, previously untranslated.
@@ -315,12 +327,14 @@ export const EXTERNAL_MCP_LOCALES_A: Record<string, Record<string, string>> = {
     "This server advertises no tools.": "Этот сервер не предлагает никаких инструментов.",
     "Changes here take effect when the assistant next restarts.": "Изменения здесь вступят в силу при следующем перезапуске ассистента.",
     "Tools": "Инструменты",
-    "Connection": "Подключение",
     // 2026-10-13 Tools dialog redesign: search box, select all/none, and the row's write-grant label.
     "Search tools": "Поиск инструментов",
     "Select all": "Выбрать все",
     "Select none": "Снять все",
     "No tools match your search.": "Нет инструментов, соответствующих запросу.",
     "Allow changes": "Разрешить изменения",
+    "Launcher missing": "Файл запуска отсутствует",
+    "Connect": "Подключить", "Sign in to {name}": "Войти в {name}", "Sign-in could not start.": "Не удалось начать вход.", "Enter this code on the sign-in page:": "Введите этот код на странице входа:", "Finish signing in in the new window.": "Завершите вход в новом окне.", "Not signed in. Use Connect on this server below.": "Вход не выполнен. Нажмите «Подключить» у этого сервера ниже.", "Enable {name}": "Включить {name}", "About {name}": "О {name}", "Lets this site's assistant list your other {productName} sites, add a site pointer, and reveal a site folder.": "Позволяет ассистенту этого сайта показывать другие ваши сайты {productName}, добавлять ссылку на сайт и открывать папку сайта.",
+    "Use a saved connection on this Mac": "Использовать сохранённое подключение на этом Mac", "Saved connections are available in the desktop owner profile.": "Сохранённые подключения доступны в профиле владельца настольного приложения.", "Sign in and save on this Mac": "Войти и сохранить на этом Mac", "Saved connection": "Сохранённое подключение", "Saved MCP connection": "Сохранённое подключение MCP", "Choose a saved connection": "Выберите сохранённое подключение", "Use this site's local connection": "Использовать локальное подключение этого сайта", "Shared connection: {status}.": "Общее подключение: {status}.", "This shared connection is stopped on this site.": "Это общее подключение остановлено на этом сайте.", "Stop using here": "Прекратить использование здесь", "Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.": "Сохранение позволяет предоставить это подключение другим сайтам на этом Mac. Существующие локальные подключения остаются отдельными.",
   },
 };

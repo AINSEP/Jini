@@ -18,8 +18,6 @@ export type SettingsUiView = Pick<SettingsUiProps, "hooks" | "kit" | "deps"> & {
   themeBoundary: ReturnType<SettingsUiProps["hooks"]["useAdminThemeBoundaryHook"]>;
 };
 
-type NotificationsPreferences = NonNullable<SettingsUiView["s"]["notifications"]["value"]>;
-
 /** Shared 16px icon frame, so a tab's glyph can be written as bare path data. */
 function TabIcon({ children }: { children: ReactNode }, _optional = {}) {
   return (
@@ -162,7 +160,7 @@ function privacyTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
 
 function languageTab(props: SettingsUiView, _optional = {}): SettingsDialogTab {
   const { s, t, kit, deps } = props;
-  const { LanguageTab, I18nProvider } = kit;
+  const { LanguageTab } = kit;
   return ({
       id: "language",
       label: t("Language"),

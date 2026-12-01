@@ -472,7 +472,6 @@
       "./screens/settings/settings-i18n": "universal",
       "./screens/settings/settings-interface-i18n": "universal",
       "./screens/settings/settings-memory-i18n": "universal",
-      "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
       "./screens/settings/UserInterfaceSettingsPanel": "browser",
       "./screens/settings/hooks/use-settings-locale-sync.hooks": "browser",
       "./screens/settings/ExternalMcpSharedChoice": "browser",
@@ -3444,11 +3443,6 @@
       "import": "./dist/screens/settings/UserInterfaceSettingsPanel.js",
       "default": "./dist/screens/settings/UserInterfaceSettingsPanel.js"
     },
-    "./screens/settings/UserInterfaceSettingsPanel.hooks": {
-      "types": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts",
-      "import": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js",
-      "default": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js"
-    },
     "./screens/settings/hooks/use-settings-locale-sync.hooks": {
       "types": "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.d.ts",
       "import": "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.js",
@@ -5260,9 +5254,6 @@
       ],
       "screens/settings/settings-memory-i18n": [
         "./dist/screens/settings/settings-memory-i18n.d.ts"
-      ],
-      "screens/settings/UserInterfaceSettingsPanel.hooks": [
-        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"
       ],
       "screens/settings/hooks/use-settings-locale-sync.hooks": [
         "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.d.ts"
