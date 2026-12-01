@@ -5,6 +5,7 @@
  * field limit is checked once here so the flow code can trust the shape. Endpoint safety (scheme,
  * private hosts, DNS) is still enforced at use by the injected OAuth URL guard.
  */
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { ApiConnectionError } from './errors.js';
 import type { ApiConnectionBoundedField, ApiConnectionDescriptor } from './types.js';
 
@@ -36,10 +37,6 @@ function invalid(detail: string): ApiConnectionError {
   });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function readId(source: Record<string, unknown>, name: string): string {
   const value = source[name];
   if (typeof value !== 'string' || !ID_PATTERN.test(value)) throw invalid(`${name} must be a short id`);
@@ -65,9 +62,10 @@ function readParamName(value: unknown, where: string, acceptsName: FieldRules['a
 
 function readParams(value: unknown, where: string): Readonly<Record<string, string>> {
   if (value === undefined) return Object.freeze({});
-  if (!isRecord(value) || Object.keys(value).length > MAX_PARAMS) throw invalid(where);
+  const holder = { value };
+  if (!isNonArrayRecord(holder) || Object.keys(holder.value).length > MAX_PARAMS) throw invalid(where);
   const params: Record<string, string> = {};
-  for (const [name, raw] of Object.entries(value)) {
+  for (const [name, raw] of Object.entries(holder.value)) {
     if (typeof raw !== 'string' || raw.length > MAX_PARAM_VALUE_LENGTH) throw invalid(`${where} value`);
     params[readParamName(name, where)] = raw;
   }
@@ -78,12 +76,13 @@ function readFields(value: unknown, where: string, rules: FieldRules): readonly 
   if (value === undefined) return Object.freeze([]);
   if (!Array.isArray(value) || value.length > rules.maxFields) throw invalid(where);
   const fields = value.map((entry: unknown) => {
-    if (!isRecord(entry)) throw invalid(where);
-    const { maxLength } = entry;
+    const holder = { value: entry };
+    if (!isNonArrayRecord(holder)) throw invalid(where);
+    const { maxLength } = holder.value;
     if (!Number.isSafeInteger(maxLength) || (maxLength as number) < 1 || (maxLength as number) > rules.maxLength) {
       throw invalid(`${where} maxLength`);
     }
-    return Object.freeze({ name: readParamName(entry.name, where, rules.acceptsName), maxLength: maxLength as number });
+    return Object.freeze({ name: readParamName(holder.value.name, where, rules.acceptsName), maxLength: maxLength as number });
   });
   if (new Set(fields.map(field => field.name)).size !== fields.length) throw invalid(`${where} repeats a name`);
   return Object.freeze(fields);
@@ -96,10 +95,11 @@ export function parseApiConnectionDescriptor(requiredArgs: {
    * declaration accepted here never fails only on desktop. */
   readonly callbackFieldRules: ApiConnectionCallbackFieldRules;
 }): ApiConnectionDescriptor {
-  const source = requiredArgs.value;
-  if (!isRecord(source)) throw invalid('expected an object');
-  const params = source.authorizationParams === undefined ? {} : source.authorizationParams;
-  if (!isRecord(params)) throw invalid('authorizationParams');
+  const holder = { value: requiredArgs.value };
+  if (!isNonArrayRecord(holder)) throw invalid('expected an object');
+  const source = holder.value;
+  const params = { value: source.authorizationParams === undefined ? {} : source.authorizationParams };
+  if (!isNonArrayRecord(params)) throw invalid('authorizationParams');
   return Object.freeze({
     pluginId: readId(source, 'pluginId'),
     connectionId: readId(source, 'connectionId'),
@@ -107,8 +107,8 @@ export function parseApiConnectionDescriptor(requiredArgs: {
     authorizationEndpoint: readUrl(source.authorizationEndpoint, 'authorizationEndpoint'),
     tokenEndpoint: readUrl(source.tokenEndpoint, 'tokenEndpoint'),
     authorizationParams: Object.freeze({
-      public: readParams(params.public, 'authorizationParams.public'),
-      confidential: readParams(params.confidential, 'authorizationParams.confidential'),
+      public: readParams(params.value.public, 'authorizationParams.public'),
+      confidential: readParams(params.value.confidential, 'authorizationParams.confidential'),
     }),
     forceConsentParams: readParams(source.forceConsentParams, 'forceConsentParams'),
     startParams: readFields(source.startParams, 'startParams', START_PARAM_RULES),

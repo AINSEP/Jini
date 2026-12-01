@@ -8,7 +8,7 @@ import { createConnectionBudgets } from './budgets.js';
 import { resolveByoClient, type ByoClient } from './byo-client.js';
 import type { ApiConnectionSharedConnections, ApiConnectionRuntimeHostDeps, ApiConnectionRuntimeHostOptions, ApiConnectionHostMessages, ApiConnectionSignInAttempt, ApiConnectionRuntime, ApiConnectionHostRecordStore, DeclaredApiConnection } from './host-ports.js';
 import type { ApiConnectionClientConfig } from './declarations.js';
-import type { ApiConnectionClientKind } from './deps.js';
+import type { ApiConnectionClientKind, ApiConnectionServiceDeps } from './deps.js';
 import type { OAuthClient } from "@jini-ai/core/contracts/oauth";
 import type { ApiConnectionRecord } from "./types.js";
 
@@ -225,21 +225,30 @@ function hooksFor<State>({ required }: HostCtx<State>, connection: DeclaredApiCo
   return connection.module.createHooks({ http: createConnectionHookHttp({ http: required.pluginHttp, connection }) });
 }
 
+/** Bind hooks before opening the selected owner's token store, preserving service setup order. */
+function buildService<State>({ ctx, connection, issuing, redirectUri, storage }: {
+  ctx: HostCtx<State>; connection: DeclaredApiConnection;
+  issuing: Pick<ApiConnectionServiceDeps, 'descriptor' | 'client' | 'clientKind'>;
+  redirectUri: string | undefined; storage: () => Pick<ApiConnectionServiceDeps, 'records' | 'tokens'>;
+}): ApiConnectionService {
+  const { required } = ctx;
+  return createApiConnectionService({
+    descriptor: issuing.descriptor, client: issuing.client, clientKind: issuing.clientKind,
+    appOptions: { ...required.appIdentity, redirectUris: redirectUri ? [redirectUri] : [] },
+    hooks: hooksFor(ctx, connection), ...storage(),
+    fetchFn: required.oauthHttp.fetchFn, guard: required.oauthHttp.guard, clock: required.clock, oauth: required.oauth,
+    randomBytesFn: ({ byteLength }) => randomBytes(byteLength), sleep: ({ ms }) => new Promise(resolve => { setTimeout(resolve, ms); }),
+  });
+}
+
 /** One connection's service. Desktop passes the loopback redirect URI its attempt listens on. @complexity O(1). */
 function serviceFor<State>(ctx: HostCtx<State>, input: { readonly connection: DeclaredApiConnection; readonly redirectUri?: string }): ApiConnectionService {
   const { required } = ctx;
   const { connection } = input;
   const { client, clientKind } = clientFor(ctx, connection);
   const redirectUri = input.redirectUri ?? (required.runtime === "hosted" ? hostedCallbackUrl(ctx, { connection }) : undefined);
-  return createApiConnectionService({
-    descriptor: connection.descriptor, client, clientKind,
-    appOptions: { ...required.appIdentity, redirectUris: redirectUri ? [redirectUri] : [] },
-    hooks: hooksFor(ctx, connection),
-    records: required.apiConnectionStorage.records, tokens: tokensFor(ctx, { connection, clientId: client.clientId }),
-    fetchFn: required.oauthHttp.fetchFn, guard: required.oauthHttp.guard, clock: required.clock, oauth: required.oauth,
-    randomBytesFn: ({ byteLength }) => randomBytes(byteLength),
-    sleep: ({ ms }) => new Promise((resolve) => { setTimeout(resolve, ms); }),
-  });
+  return buildService({ ctx, connection, issuing: { descriptor: connection.descriptor, client, clientKind }, redirectUri,
+    storage: () => ({ records: required.apiConnectionStorage.records, tokens: tokensFor(ctx, { connection, clientId: client.clientId }) }) });
 }
 
 /** The connection `connectionRef` names, only when THIS plugin declares it in THIS workspace. @complexity O(p + c). */
@@ -336,13 +345,8 @@ function createSharedOAuth<State>(ctx: HostCtx<State>): ApiConnectionSharedConne
   const shared = optional.shared;
   return required.createSharedConnections({
     workspaceId: required.workspaceId, listConnections: (input) => listConnections(ctx, input), requestedScopes: (input) => requestedScopes(ctx, input),
-    createService: ({ connection, context, redirectUri }) => createApiConnectionService({
-      descriptor: context.descriptor, client: context.client, clientKind: context.clientKind,
-      appOptions: { ...required.appIdentity, redirectUris: redirectUri ? [redirectUri] : [] },
-      hooks: hooksFor(ctx, connection), records: shared.records, tokens: shared.tokensFor({ context }),
-      fetchFn: required.oauthHttp.fetchFn, guard: required.oauthHttp.guard, clock: required.clock, oauth: required.oauth,
-      randomBytesFn: ({ byteLength }) => randomBytes(byteLength), sleep: ({ ms }) => new Promise(resolve => { setTimeout(resolve, ms); }),
-    }),
+    createService: ({ connection, context, redirectUri }) => buildService({ ctx, connection, issuing: context, redirectUri,
+      storage: () => ({ records: shared.records, tokens: shared.tokensFor({ context }) }) }),
   });
 }
 

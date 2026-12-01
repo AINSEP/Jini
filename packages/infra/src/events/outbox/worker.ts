@@ -1,19 +1,11 @@
 import { nowIso } from '@jini-ai/core/primitives';
 import { describeErrorForLog } from '@jini-ai/core';
-import { observed } from '@jini-ai/core/errors/idioms';
 import type { EventEnvelope, OutboxClaim, OutboxRecord, OutboxRetryPolicy, OutboxWorkerArgs, OutboxWorkerOptions, Scheduler } from './ports.js';
 import { computeOutboxBackoffMs, MAX_OUTBOX_ATTEMPTS, resolvePolicy } from './policy.js';
 import type { ResolvedPolicy } from './policy.js';
-import type { Completion, DispatchResult, Empty, Fence, FencedClaim, FencedOutboxPort } from './ports.js';
 
 type RetryRow<Event extends EventEnvelope> = Pick<OutboxRecord<Event>, 'id' | 'event' | 'attempts'>;
 type WorkerServices<Event extends EventEnvelope> = Pick<OutboxWorkerArgs<Event>, 'clock' | 'scheduler' | 'random' | 'logger'>;
-type FencedWorkerArgs<Event extends EventEnvelope> = WorkerServices<Event> & {
-  scope: string; outbox: FencedOutboxPort<Event>;
-  authorize(input: { claim: FencedClaim<Event> }, options?: Empty): Promise<boolean>;
-  dispatch(input: { claim: FencedClaim<Event> }, options?: Empty): Promise<DispatchResult>;
-};
-
 type PublishOutcome = { ok: true } | { ok: false; error: unknown };
 const TIMED_OUT = Symbol('delivery timed out');
 
@@ -293,7 +285,6 @@ async function deliver<Event extends EventEnvelope>(required: {
  * adapter claim tokens accompany every outcome and fence stale late writes. An unfenced adapter
  * retains the historical late-write race; even fenced delivery is at least once and effects need
  * host idempotency. No storage schema or connection is created by this orchestration.
- * Per-subscriber idempotency keys come from `subscribeOutbox` (subscription.ts).
  *
  * The complete envelope and its identity pass through unchanged; only name is read by the worker.
  * The host retains payload and workspace metadata. There are no global timers, console calls,
@@ -305,134 +296,5 @@ export async function processOutbox<Event extends EventEnvelope>(
   const policy = resolvePolicy({ options: optional });
   const rows = await required.outbox.claimPending({ batchSize: policy.batchSize, nowIso: nowIso({ clock: required.clock }), claimLeaseMs: policy.claimLeaseMs });
   for (const row of rows) await deliver({ args: required, row, policy });
-  return rows.length;
-}
-
-/** Build a fresh transition fence from host time, never the earlier batch-claim instant. */
-function currentFence<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>;
-}): Fence {
-  return { id: input.row.id, scope: input.args.scope, claimToken: input.row.claimToken,
-    nowIso: nowIso({ clock: input.args.clock }) };
-}
-
-/** Reject expired, malformed or cross-scope receipts before an irreversible effect. */
-function isLiveClaim<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>;
-}): boolean {
-  return input.row.scope === input.args.scope && input.row.claimToken.length > 0
-    && input.args.clock.nowMs() < Date.parse(input.row.leaseExpiresAt);
-}
-
-/**
- * Classify untrusted host transport results conservatively. A malformed result (including a
- * throwing getter) cannot establish absence of effects; the captured promise maps throws below.
- */
-function dispatchKind(input: { result: unknown }): DispatchResult['kind'] {
-  if (typeof input.result !== 'object' || input.result === null) return 'uncertain';
-  const kind: unknown = Reflect.get(input.result, 'kind');
-  switch (kind) {
-    case 'delivered': case 'permanent-failure': case 'confirmed-no-effect': return kind;
-    default: return 'uncertain';
-  }
-}
-
-/** Reuse worker retry policy only after the host confirms the attempt had no effect. */
-function fencedCompletion<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; retry: OutboxRetryPolicy;
-  kind: DispatchResult['kind'];
-}): Completion {
-  switch (input.kind) {
-    case 'delivered': return { status: 'delivered' };
-    case 'permanent-failure': return { status: 'failed' };
-    case 'uncertain': return { status: 'uncertain' };
-    case 'confirmed-no-effect': {
-      const plan = failurePlan({ ...input, error: { kind: input.kind } });
-      if (plan.nextStatus === 'failed') return { status: 'failed' };
-      return { status: 'pending', nextAttemptAt: addMs(nowIso({ clock: input.args.clock }), plan.delayMs) };
-    }
-    default: return input.kind satisfies never;
-  }
-}
-
-/**
- * Bound a pre-dispatch gate by the delivery timeout so a hung host call cannot hold the batch (or a
- * pump's stop()) forever. Nothing has been sent yet, so a timeout records no completion; the lease
- * expires and recovery decides. A late result is ignored and a late rejection stays handled.
- */
-async function boundedGate<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; policy: ResolvedPolicy; start: () => Promise<boolean>;
-}): Promise<boolean | typeof TIMED_OUT> {
-  const gate = Promise.resolve().then(input.start);
-  observed({ promise: gate });
-  return settleWithin({ publishing: gate, scheduler: input.args.scheduler, timeoutMs: input.policy.deliveryTimeoutMs });
-}
-
-/**
- * Authorization and the durable begin marker precede dispatch. A failed/unavailable fence never
- * reaches transport. Recheck expiry AFTER awaiting storage: begin may have used up the lease.
- */
-async function dispatchFenced<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; policy: ResolvedPolicy;
-  retry: OutboxRetryPolicy;
-}): Promise<Completion | undefined> {
-  const { args, row, policy, retry } = input;
-  if (!isLiveClaim(input)) return undefined;
-  if (row.attempts > retry.maxAttempts) return { status: 'failed' };
-  const authorized = await boundedGate({ ...input, start: () => args.authorize({ claim: row }, {}) });
-  if (authorized === TIMED_OUT) return undefined;
-  if (authorized !== true) return { status: 'denied' };
-  if (await boundedGate({ ...input, start: () => args.outbox.beginDispatch(currentFence(input), {}) }) !== true) return undefined;
-  if (!isLiveClaim(input)) return undefined;
-  // Capture both synchronous and asynchronous failures; a late result is observed but never
-  // writes over uncertainty or releases a row for an automatic retry.
-  const publishing = (async () => dispatchKind({ result: await args.dispatch({ claim: row }, {}) }))()
-    .catch(() => 'uncertain' as const);
-  const outcome = await settleWithin({ publishing, scheduler: args.scheduler, timeoutMs: policy.deliveryTimeoutMs });
-  const kind = outcome === TIMED_OUT ? 'uncertain' : outcome;
-  return fencedCompletion({ ...input, kind });
-}
-
-/**
- * Keep storage acknowledgements outside outcome/retry classification: complete may have committed
- * before throwing. Leave its durable state fenced for recovery/reconciliation rather than retrying.
- */
-async function deliverFenced<Event extends EventEnvelope>(input: {
-  args: FencedWorkerArgs<Event>; row: FencedClaim<Event>; policy: ResolvedPolicy;
-}): Promise<void> {
-  try {
-    const retry = retryPolicyFor(input);
-    const completion = await dispatchFenced({ ...input, retry });
-    if (completion === undefined) return;
-    const accepted = await input.args.outbox.complete({ ...currentFence(input), completion }, {});
-    if (!accepted) report({ args: input.args, message: '[fenced-outbox] completion fence rejected; host reconciliation required', error: completion });
-  } catch (error) {
-    report({ args: input.args, message: '[fenced-outbox] attempt unresolved; durable fence retained for host recovery', error });
-  }
-}
-
-/**
- * Recover expired leases (never-dispatched leased rows to pending, dispatching rows to uncertain),
- * then process a bounded batch of due pending rows.
- * Only explicit confirmed-no-effect results use the existing retry policy. Throws, invalid results
- * and timeouts cannot release an attempt; late results never overwrite uncertainty. A storage
- * acknowledgement failure leaves the durable dispatch marker for host reconciliation, since it
- * may have committed before throwing. Hosts supply atomic storage; no tables or sessions open here.
- *
- * @param input Host ports, scope, authorization gate and effect dispatcher.
- * @param options Existing outbox bounds and per-event retry policy, with unchanged defaults.
- * @returns Number of claimed rows, including denied or unresolved attempts.
- * @throws RangeError for invalid bounds; recovery/claim storage failures propagate before dispatch.
- * @example await processFencedOutbox({ scope, outbox, authorize, dispatch, clock, scheduler, random, logger });
- * @complexity O(batchSize) sequential gate/transport/storage calls, with bounded transport waits.
- */
-export async function processFencedOutbox<Event extends EventEnvelope>(
-  input: FencedWorkerArgs<Event>, options: OutboxWorkerOptions = {},
-): Promise<number> {
-  const policy = resolvePolicy({ options });
-  await input.outbox.recoverExpired({ scope: input.scope, nowIso: nowIso({ clock: input.clock }), limit: policy.batchSize }, {});
-  const rows = await input.outbox.claimReady({ scope: input.scope, batchSize: policy.batchSize,
-    nowIso: nowIso({ clock: input.clock }), claimLeaseMs: policy.claimLeaseMs }, {});
-  for (const row of rows) await deliverFenced({ args: input, row, policy });
   return rows.length;
 }

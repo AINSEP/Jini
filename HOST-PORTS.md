@@ -763,8 +763,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 |---|---|---|---|
 | `RestorePointNamingPort` | port | interface | `packages/infra/src/db/core/index.ts:4` |
 | `OutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:17` |
-| `FencedOutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:99` |
-| `FencedEnqueuePort` | port | interface | `packages/infra/src/events/outbox/ports.ts:123` |
 
 ## @jini-ai/integrations
 

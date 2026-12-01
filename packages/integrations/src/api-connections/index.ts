@@ -44,7 +44,7 @@ export {
 } from './declarations.js';
 export {
   ConnectionBudgetExceededError, createConnectionBudgets, HOST_BUDGET_MAXIMUM, parseConnectionBudgets,
-  type ConnectionBudget, type ConnectionBudgetLimiter, type ConnectionBudgetLimiterProfile, type ConnectionBudgets,
+  type ConnectionBudget, type ConnectionBudgetLimiter, type ConnectionBudgetLimiterProfile,
   type ConnectionBudgetScope, type ConnectionBudgetTarget, type CreateConnectionBudgetLimiter,
 } from './budgets.js';
 export type {
@@ -62,4 +62,4 @@ export type {
   ApiConnectionSignInLink, ApiConnectionConnectMessages,
 } from './host-ports.js';
 export { createApiConnectionHost, type ApiConnectionHost } from './host.js';
-export { startApiConnectionSignIn, runApiConnectionConnect, type ApiConnectionConnectDeps, type ApiConnectionConnectStatus, type ApiConnectionSignInStart } from './connect.js';
+export { startApiConnectionSignIn, runApiConnectionConnect, type ApiConnectionConnectDeps, type ApiConnectionSignInStart } from './connect.js';
