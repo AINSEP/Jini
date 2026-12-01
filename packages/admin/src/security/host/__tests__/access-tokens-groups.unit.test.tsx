@@ -64,23 +64,23 @@ describe("AccessTokensTab copy-keys entry", () => {
 });
 
 describe("bindAccessTokensTab", () => {
-  it("renders with the bound hooks by default and lets a mount replace each one", () => {
+  it("uses bound controllers, permits mount overrides and leaves locale to the dialog bindings", () => {
     const boundController = fakeController({ groups: [providerGroup(providerInfo({ label: "Bound host" }))] });
     const mountController = fakeController({ groups: [providerGroup(providerInfo({ label: "Mount host" }))] });
-    const { hooks, kit, deps } = tabBindings({ hooks: { useAccessTokensHook: () => boundController } });
+    const useAdminLocaleHook = vi.fn(() => "de");
+    const { hooks, kit, deps } = tabBindings({ hooks: { useAccessTokensHook: () => boundController, useAdminLocaleHook } });
     const { useOtherCredentialsHook: _unbound, ...boundHooks } = hooks;
     const Bound = bindAccessTokensTab({ kit, deps, hooks: boundHooks });
     const { unmount } = render(<Bound useOtherCredentialsHook={() => fakeOtherController()} />);
     expect(screen.getByText("Bound host")).toBeInTheDocument();
     unmount();
     const useCopyKeysHook = vi.fn(() => fakeCopyKeys());
-    const useAdminLocaleHook = vi.fn(() => "de");
     render(<Bound useOtherCredentialsHook={() => fakeOtherController()} useAccessTokensHook={() => mountController}
-      useCopyKeysHook={useCopyKeysHook} useAdminLocaleHook={useAdminLocaleHook} showCopyKeysEntry />);
+      useCopyKeysHook={useCopyKeysHook} showCopyKeysEntry />);
     expect(screen.getByText("Mount host")).toBeInTheDocument();
     expect(screen.queryByText("Bound host")).toBeNull();
     expect(useCopyKeysHook).toHaveBeenCalledWith({ t: mountController.t });
-    expect(useAdminLocaleHook).toHaveBeenCalled();
+    expect(useAdminLocaleHook).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Use a saved key" })).toBeInTheDocument();
   });
 });

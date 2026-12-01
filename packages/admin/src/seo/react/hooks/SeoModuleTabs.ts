@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactElement } from 'react';
 import type { TabViewProps } from '@jini-ai/core/contracts/admin-module';
 import { SeoDefaultsTab } from '../tabs/SeoDefaultsTab.js';
 import { SeoSitemapTab } from '../tabs/SeoSitemapTab.js';
@@ -17,4 +17,4 @@ function useSettingsTab({ Panel }: { Panel: ComponentType<{ controller: SeoTabCo
 }
 export function SeoDefaultsModuleTab(_required: TabViewProps, _optional: Record<string, never> = {}) { return useSettingsTab({ Panel: SeoDefaultsTab }); }
 export function SeoSitemapModuleTab(_required: TabViewProps, _optional: Record<string, never> = {}) { return useSettingsTab({ Panel: SeoSitemapTab }); }
-export function SeoEntriesModuleTab(_required: TabViewProps, _optional: Record<string, never> = {}) { return createElement(SeoEntrySection, { locale: 'en' }); }
+export function SeoEntriesModuleTab(_required: TabViewProps, _optional: Record<string, never> = {}): ReactElement { return createElement(SeoEntrySection, { locale: 'en' }); }

@@ -5,9 +5,9 @@
  * function properties) on purpose, so the host binds its own narrower DTO types to these structural
  * shapes without a cast.
  */
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
-import type { SiteCardTone, SiteListToolbarCopy } from "@jini-ai/ui/site-card";
+import type { SiteCardTone, SiteListToolbar } from "@jini-ai/ui/site-card";
 import type { Translate } from "@jini-ai/core/text";
 import type { RowMenuItem } from "../../react/components/RowMenu/RowMenu.js";
 
@@ -88,7 +88,7 @@ export interface SitesCardKit<TList> {
   }>;
   SiteCardPin: ComponentType<{ pinned: boolean; label: string; onToggle: () => void }>;
   SiteCardStatus: ComponentType<{ label: ReactNode; tone?: SiteCardTone; title?: string | undefined }>;
-  SiteListToolbar: ComponentType<{ list: TList; copy: SiteListToolbarCopy }>;
+  SiteListToolbar: ComponentType<{ list: TList; copy: ComponentProps<typeof SiteListToolbar>["copy"] }>;
 }
 
 /** The host's list-view hook (sort, filter, pins, hidden). */
