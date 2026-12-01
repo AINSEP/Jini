@@ -1,21 +1,6 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, absolutePaths, nonDefaultFlag } from '../shared.js';
-import type {
-  RuntimeAgentDef,
-  RuntimeBuildOptions,
-  RuntimeContext,
-} from '@jini-ai/core/contracts/agents';
-
-/** Approval, workspace and model argv, in that order. */
-function qoderRunArgs({ options, runtimeContext }: { options: RuntimeBuildOptions; runtimeContext: RuntimeContext }): string[] {
-  const args: string[] = [];
-  // See `RuntimeBuildOptions.permissionMode`'s doc: bypass is the default (unchanged
-  // behavior) unless a caller explicitly opts into a restricted run.
-  if (options.permissionMode !== 'restricted') args.push('--yolo');
-  if (runtimeContext.cwd) args.push('-w', runtimeContext.cwd);
-  args.push(...nonDefaultFlag({ flag: '--model', value: options.model }));
-  return args;
-}
+import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const qoderAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
@@ -45,7 +30,10 @@ export const qoderAgentDef = {
       '-p',
       '--output-format',
       'stream-json',
-      ...qoderRunArgs({ options, runtimeContext }),
+      // Bypass remains the default; restricted runs must never receive --yolo.
+      ...(options.permissionMode !== 'restricted' ? ['--yolo'] : []),
+      ...(runtimeContext.cwd ? ['-w', runtimeContext.cwd] : []),
+      ...nonDefaultFlag({ flag: '--model', value: options.model }),
       ...absolutePaths({ paths: extraAllowedDirs }).flatMap((d) => ['--add-dir', d]),
       ...absolutePaths({ paths: imagePaths }).flatMap((p) => ['--attachment', p]),
     ],
