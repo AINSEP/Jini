@@ -140,3 +140,9 @@ export function deriveDuplicateName(required: { sourceName: string }, options: C
  * untranslatable "Copy of Copy of" titles. The post/page, form and media ports lack findByTitle,
  * so callers deliberately use one list scan for isTaken at the current small workspace scale;
  * revisit that lookup choice if those collections grow into thousands. */
+
+/** The injected search after the host binds its suffix and exhaustion policy. */
+export type DuplicateNameSearch = (
+  required: Parameters<typeof deriveDuplicateName>[0],
+  options: Pick<Parameters<typeof deriveDuplicateName>[1], "isTaken">,
+) => ReturnType<typeof deriveDuplicateName>;

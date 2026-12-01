@@ -1,3 +1,4 @@
+import { escapeListingAttribute, decodeListingAttribute } from "./html.js";
 import { trimCharsEnd } from "@jini-ai/core/text";
 import { LISTING_AFTER_MAX, type ListingSource } from './batch.js';
 import { isRefusedPage } from './paths.js';
@@ -127,10 +128,6 @@ function collectPageRows<T>(
   return count;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
 /**
  * The default paging nav for a listing page: a plain `<nav aria-label>` with `rel="prev"`/`rel="next"`
  * links and a "Page N of M" status, unstyled so it inherits the theme's own link/nav styles; `''`
@@ -142,11 +139,11 @@ export function renderListingPageNav(
 ): string {
   if (page.totalPages <= 1) return '';
   const parts = [
-    page.prevHref === undefined ? '' : `<a class="jini-pagination-prev" rel="prev" href="${escapeHtml(page.prevHref)}">${escapeHtml(newerLabel)}</a>`,
+    page.prevHref === undefined ? '' : `<a class="jini-pagination-prev" rel="prev" href="${escapeListingAttribute({ value: page.prevHref })}">${escapeListingAttribute({ value: newerLabel })}</a>`,
     `<span class="jini-pagination-status">Page ${page.page} of ${page.totalPages}</span>`,
-    page.nextHref === undefined ? '' : `<a class="jini-pagination-next" rel="next" href="${escapeHtml(page.nextHref)}">${escapeHtml(olderLabel)}</a>`,
+    page.nextHref === undefined ? '' : `<a class="jini-pagination-next" rel="next" href="${escapeListingAttribute({ value: page.nextHref })}">${escapeListingAttribute({ value: olderLabel })}</a>`,
   ].filter(Boolean);
-  return `<nav class="jini-pagination" aria-label="${escapeHtml(label)}">${parts.join(' ')}</nav>`;
+  return `<nav class="jini-pagination" aria-label="${escapeListingAttribute({ value: label })}">${parts.join(' ')}</nav>`;
 }
 
 const PAGINATION_NAV = /<nav class="jini-pagination"[^<>]*>([\s\S]*?)<\/nav>/g;
@@ -157,7 +154,7 @@ const PAGE_LINK = /<a\b[^<>]*\brel="(?:prev|next)"[^<>]*\bhref="([^"]*)"/g;
 export function extractListingPageHrefs({ html }: { html: string }, _optional: Record<string, never> = {}): readonly string[] {
   const hrefs: string[] = [];
   for (const [, inner = ''] of html.matchAll(PAGINATION_NAV)) {
-    for (const [, href = ''] of inner.matchAll(PAGE_LINK)) hrefs.push(href.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+    for (const [, href = ''] of inner.matchAll(PAGE_LINK)) hrefs.push(decodeListingAttribute({ value: href }));
   }
   return hrefs;
 }

@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition } from "@jini-ai/core";
 
 import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from "./custom-root-permission.js";
 
@@ -25,10 +25,6 @@ import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from "./custom-root-permission
  * A server-side tool filter consumes this catalog to decide which tool names a session may see;
  * `authorize()` enforces the permissions at call time. This module performs no I/O and no enforcement.
  */
-
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "deletes-durable-state" | "mints-token";
-
-export type AgentToolDefinition = SharedAgentToolDefinition;
 
 /**
  * Reused, not invented: `content.read` already gates the other read-only, cross-domain tools with no

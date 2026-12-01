@@ -7,7 +7,7 @@ import { FormDefinitionNotFoundError, FormRateLimitExceededError, FormSubmission
 import { renderHtmlForm, escapeFormHtml } from "../html-render.js";
 import { FORM_ATTEMPT_FIELD } from "../submission-attempts.js";
 import type { FieldDescriptor, FormSubmissionRedirectResult, FormTransportFailure } from "../types.js";
-import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy } from "../validation-messages.js";
+import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy } from "../transport-failure-copy.js";
 import type { FormDefinitionRepoPort } from "../ports.js";
 import type { SubmitFormInput } from "../submit-service.js";
 

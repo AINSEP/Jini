@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import type { ImageCodecPort } from "../image-codec.js";
-import { withChatPreview } from "../chat-preview.js";
-import { withChatPreview as withSiteChatPreview } from "../site/chat-preview.js";
+import { withChatPreview } from "../site/chat-preview.js";
 
 test("preview skips unsanitized SVG and non-images, and preserves successful writes on codec failure", async () => {
   let encodeCalls = 0;
@@ -55,19 +54,19 @@ test("site chat envelope links raster previews without making a missing codec or
     encodeTiles: async () => { throw new Error("unexpected encodeTiles"); },
   };
   const routeDeps = { imageCodec };
-  assert.deepEqual(await withSiteChatPreview({ ...request, routeDeps }), { content: [
+  assert.deepEqual(await withChatPreview({ ...request, routeDeps }), { content: [
     { type: "text", text: '{"media":{"title":"Garden","publicUrl":"/m/garden/original"}}' },
     { type: "image", mimeType: "image/webp", data: "AQID", title: "Garden", href: "/m/garden/original" },
   ] });
   assert.deepEqual(calls, [{ source: bytes, autoOrient: true, format: "webp", quality: 70,
     resize: { width: 320, height: 320, fit: "inside", withoutEnlargement: true } }]);
-  assert.equal(await withSiteChatPreview({ ...request, routeDeps: {} }), request.result);
+  assert.equal(await withChatPreview({ ...request, routeDeps: {} }), request.result);
   for (const contentType of ["image/svg+xml", "video/mp4"]) {
-    assert.equal(await withSiteChatPreview({ ...request, routeDeps, contentType }), request.result);
+    assert.equal(await withChatPreview({ ...request, routeDeps, contentType }), request.result);
   }
   assert.equal(calls.length, 1);
   broken = true;
-  assert.equal(await withSiteChatPreview({ ...request, routeDeps }), request.result);
+  assert.equal(await withChatPreview({ ...request, routeDeps }), request.result);
   assert.equal(calls.length, 2);
 });
 
@@ -84,7 +83,7 @@ test("the media envelope links a published preview, and the site envelope omits 
     { type: "image", mimeType: "image/webp", data: "Bwg=", title: "Pond", href: "/m/pond/original" },
   ] });
   const unpublished = { media: { title: "Draft", publicUrl: null } };
-  assert.deepEqual(await withSiteChatPreview({ routeDeps: { imageCodec }, bytes, contentType: "image/jpeg", result: unpublished }), { content: [
+  assert.deepEqual(await withChatPreview({ routeDeps: { imageCodec }, bytes, contentType: "image/jpeg", result: unpublished }), { content: [
     { type: "text", text: '{"media":{"title":"Draft","publicUrl":null}}' },
     { type: "image", mimeType: "image/webp", data: "Bwg=", title: "Draft" },
   ] });

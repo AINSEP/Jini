@@ -87,23 +87,23 @@ function renderFieldRow(field: EntryListFieldValue): string {
 }
 
 /** The title element shared by cards and list items: linked only when `href` is non-null (D1). */
-function renderTitle({ item, tag }: { item: EntryListItem; tag: "h3" }, _optional = {}): string {
+function renderTitle({ item }: { item: EntryListItem }, _optional = {}): string {
   const title = escapeHtml({ text: item.title });
   const inner = item.href === null ? title : `<a href="${escapeHtml({ text: toAllowedHref({ rawHref: item.href }) })}">${title}</a>`;
-  return `<${tag} class="entry-card__title">${inner}</${tag}>`;
+  return `<h3 class="entry-card__title">${inner}</h3>`;
 }
 
 /** One card: title (optionally linked) plus a `<dl>` of its fields, omitted entirely when there are
  * none — matching the empty-`fields` case producing no empty `<dl></dl>`. */
 function renderCard(item: EntryListItem): string {
   const fields = item.fields.length === 0 ? "" : `<dl class="entry-card__fields">${item.fields.map(renderFieldRow).join("")}</dl>`;
-  return `<article class="entry-card">${renderTitle({ item, tag: "h3" })}${fields}</article>`;
+  return `<article class="entry-card">${renderTitle({ item })}${fields}</article>`;
 }
 
 /** One list item: same title/fields content as a card, without the `<article>`/card wrapper. */
 function renderListItem(item: EntryListItem): string {
   const fields = item.fields.length === 0 ? "" : `<dl class="entry-card__fields">${item.fields.map(renderFieldRow).join("")}</dl>`;
-  return `<li class="entry-list__item">${renderTitle({ item, tag: "h3" })}${fields}</li>`;
+  return `<li class="entry-list__item">${renderTitle({ item })}${fields}</li>`;
 }
 
 /** An item's displayed field values that are not empty, formatted the way the visible list shows them. */
@@ -154,13 +154,13 @@ function resolvePlaceholderRawValue({ key, item }: { key: string; item: EntryLis
   return "";
 }
 
-const PLACEHOLDER_PATTERN = /\{\{([a-zA-Z0-9_.]+)\}\}/g;
+const PLACEHOLDER_SOURCE = String.raw`\{\{([a-zA-Z0-9_.]+)\}\}`;
+const PLACEHOLDER_PATTERN = new RegExp(PLACEHOLDER_SOURCE, "g");
 
 /** One pass over a template: an opening tag (quote-aware, so a `>` inside a quoted attribute value
  * does not end it) or a text-context placeholder. Matching both in ONE `replace` pass means a
  * substituted value is never rescanned, so a value that itself contains `{{...}}` is never re-expanded. */
 const QUOTED_VALUE_SOURCE = `"[^"]*"|'[^']*'`;
-const PLACEHOLDER_SOURCE = String.raw`\{\{([a-zA-Z0-9_.]+)\}\}`;
 const TEMPLATE_TAG_OR_PLACEHOLDER = new RegExp(`<[a-zA-Z][^>"']*(?:(?:${QUOTED_VALUE_SOURCE})[^>"']*)*>|${PLACEHOLDER_SOURCE}`, "g");
 
 /** Inside one opening tag: a `name=value` attribute (double-, single- or un-quoted value) or a
@@ -175,7 +175,7 @@ const TAG_ATTRIBUTE_OR_PLACEHOLDER = new RegExp(
 const URL_ATTRIBUTE_NAMES: ReadonlySet<string> = new Set(["href", "src", "action", "formaction", "poster", "cite", "background", "data", "xlink:href"]);
 
 /** Non-global twin of {@link PLACEHOLDER_PATTERN} for a stateless "does this contain one" test. */
-const HAS_PLACEHOLDER = /\{\{[a-zA-Z0-9_.]+\}\}/;
+const HAS_PLACEHOLDER = new RegExp(PLACEHOLDER_SOURCE);
 
 type PlaceholderEscape = (raw: string) => string;
 

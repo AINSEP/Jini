@@ -59,9 +59,7 @@ interface DuplicateMediaInput {
  * The host's content-duplication naming policy (numeric-suffix default copy titles), injected so the
  * copy's default title follows the same rule as the host's other `content_duplicate` resources.
  */
-export type DeriveDuplicateName = (required: { sourceName: string }, options: {
-  isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean>;
-}) => Promise<string>;
+export type DeriveDuplicateName = import("../../content-duplication/derive-available-name.js").DuplicateNameSearch;
 
 /** Required args for {@link contributeMediaDuplicateHandlers}. */
 export interface ContributeMediaDuplicateHandlersArgs extends DuplicateCaps {
