@@ -127,7 +127,7 @@ async function resolveOneContentEmbed({ ref, deps, context, resolved }: {
  * though, not what actually renders: `resolved` below is keyed by `ref.id`, one IR per id, so if the
  * same id is embedded twice with different `header` options the two `resolved.set` calls race and
  * one silently overwrites the other here — the `fc1a506a` bug (2026-09-05). `render.ts`'s
- * `renderHtmlPageBody`/`withOccurrenceHeader` is what actually makes this safe: it discards this
+ * `renderHtmlPageBody`/`withPostPresentation` is what actually makes this safe: it discards this
  * staged `header` and re-applies the CURRENT occurrence's own `ref.header` at substitution time,
  * where the real per-occurrence ref is available. See the `resolved` map's own comment immediately
  * below before adding another per-occurrence option here — the same collision reopens unless it
@@ -148,7 +148,7 @@ export async function resolveContentTypeEmbeds(
   // `resolved.set` calls below race and whichever ref wins decides that prop for every occurrence,
   // silently dropping the others' — the exact bug `fc1a506a` (2026-09-05) fixed for `header`.
   // Occurrence-specific options must be re-applied at SUBSTITUTION time instead, where the real
-  // per-occurrence `ref` is available (`render.ts`'s `renderHtmlPageBody`/`withOccurrenceHeader` is
+  // per-occurrence `ref` is available (`render.ts`'s `renderHtmlPageBody`/`withPostPresentation` is
   // `header`'s own fix); staging one here is fine only as long as every consumer of this Map applies
   // that same override for its own option.
   const resolved = new Map<string, WidgetRenderIR>();

@@ -100,39 +100,20 @@ function plainText(status: number, body: string): ThemePreviewResponse {
   return { status, headers: [], type: PLAIN_TEXT, body };
 }
 
-/**
- * The lookup + tier check the two STATIC-tier routes need before they can render anything:
- * find the theme, 404 if it doesn't exist, 422 if it isn't `static` tier. Returns the theme on
- * success, or the refusal to write.
- */
-function resolveStaticTheme<Theme extends PreviewableTheme>(
-  required: { findTheme: FindPreviewTheme<Theme>; themeId: string }
-): { theme: Theme } | { refusal: ThemePreviewResponse } {
-  const { themeId } = required;
-  const theme = required.findTheme({ themeId });
-  if (!theme) return { refusal: plainText(404, `theme '${themeId}' was not found`) };
-  if (theme.manifest.tier !== "static") {
-    return { refusal: plainText(422, `theme '${themeId}' is a '${theme.manifest.tier}' theme; only static themes preview this way`) };
-  }
-  return { theme };
-}
-
-/** Rendered static HTML, never cached and sandboxed apart from the site's own origin. */
-function staticHtml(html: string): ThemePreviewResponse {
-  // Never cached: the Explore screen re-requests this immediately after every save, and a cached
-  // response would show the operator their pre-save markup and read as "the save did not work".
-  return { status: 200, headers: [["Cache-Control", "no-store"], ["Content-Security-Policy", PREVIEW_SANDBOX]], type: "text/html", body: html };
-}
-
 /** Share the refusal and sandbox policy while keeping page and partial lookups distinct. */
 function staticResourcePreview<Theme extends PreviewableTheme>({ themeId, resourceId, kind, findTheme, render }: {
   themeId: string; resourceId: string; kind: "page" | "partial"; findTheme: FindPreviewTheme<Theme>;
   render: (required: { theme: Theme }) => string | null;
-}): ThemePreviewResponse {
-  const resolved = resolveStaticTheme({ findTheme, themeId });
-  if ("refusal" in resolved) return resolved.refusal;
-  const html = render({ theme: resolved.theme });
-  return html === null ? plainText(404, `${kind} '${resourceId}' was not found in theme '${themeId}'`) : staticHtml(html);
+}, _optional = {}): ThemePreviewResponse {
+  const theme = findTheme({ themeId });
+  if (!theme) return plainText(404, `theme '${themeId}' was not found`);
+  if (theme.manifest.tier !== "static") {
+    return plainText(422, `theme '${themeId}' is a '${theme.manifest.tier}' theme; only static themes preview this way`);
+  }
+  const html = render({ theme });
+  if (html === null) return plainText(404, `${kind} '${resourceId}' was not found in theme '${themeId}'`);
+  // Never cache: Explore re-requests this immediately after every save.
+  return { status: 200, headers: [["Cache-Control", "no-store"], ["Content-Security-Policy", PREVIEW_SANDBOX]], type: "text/html", body: html };
 }
 
 /** `GET /theme-explore/:themeId/:pageId` — a static theme's page, or the 404/422 refusal. Ungated. */
