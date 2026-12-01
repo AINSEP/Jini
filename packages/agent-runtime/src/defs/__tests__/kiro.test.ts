@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
+import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { kiroAgentDef } from '../kiro/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+
+describe('kiroAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
+    const seen: Array<{ bin: string; args: string[] }> = [];
+    const stub: AcpModelProbe = {
+      detectModels: async (required, optional = {}) => {
+        const request = { ...optional, ...required };
+        seen.push({ bin: request.bin, args: request.args });
+        return [{ id: 'x', label: 'x' }];
+      },
+    };
+    const models = await probeAcpCatalogModels({ def: kiroAgentDef, resolvedBin: 'kiro-cli', env: {}, probe: stub });
+    expect(models).toEqual([{ id: 'x', label: 'x' }]);
+    expect(seen).toEqual([{ bin: 'kiro-cli', args: ['acp'] }]);
+  });
+});
 
 describe('kiroAgentDef.buildArgs', () => {
   it('always returns the ACP argv, ignoring any input params', () => {
@@ -26,5 +44,20 @@ describe('kiroAgentDef.discoverModels', () => {
     const catalog = await kiroAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
     expect(catalog.freshness).toBe('offline-fallback');
     expect(catalog.models).toEqual([]);
+  });
+});
+
+describe('kiroAgentDef.discoverModels with an explicitly injected probe', () => {
+  it('uses the host-owned ACP probe', async () => {
+    const seen: string[][] = [];
+    const injected: AcpModelProbe = {
+      detectModels: async (required) => {
+        seen.push(required.args);
+        return [{ id: 'injected', label: 'injected' }];
+      },
+    };
+    const models = await probeAcpCatalogModels({ def: kiroAgentDef, resolvedBin: '/bin/agent', env: {}, probe: injected });
+    expect(models).toEqual([{ id: 'injected', label: 'injected' }]);
+    expect(seen).toEqual([['acp']]);
   });
 });

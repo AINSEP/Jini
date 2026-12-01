@@ -4,7 +4,6 @@ import { createBoundedLineStream } from './core/bounded-line-stream.js';
 import { handleAntigravityEvent } from './defs/antigravity/event-stream.js';
 import { createCodexStreamState, handleCodexEvent } from './defs/codex/event-stream.js';
 import { createOpenCodeStreamState, emitOpenCodeModelReceipt, handleOpenCodeEvent } from './defs/opencode/event-stream.js';
-import { handleKimiEvent } from './defs/kimi/event-stream.js';
 import { createCursorStreamState, handleCursorEvent } from './defs/cursor-agent/event-stream.js';
 import { getRecord } from './json-event-stream-shared.js';
 import type { ParserState, StreamEventHandler } from './json-event-stream-shared.js';
@@ -26,7 +25,6 @@ function emitModelReceipts(value: unknown, onEvent: StreamEventHandler): void {
 const PARSERS_BY_KIND: ReadonlyMap<string, (required: { obj: unknown; onEvent: StreamEventHandler; state: ParserState }) => boolean> = new Map([
   ['antigravity', ({ obj: frame, onEvent: emit, state }) => handleAntigravityEvent({ frame, emit, state: state.antigravity })],
   ['opencode', handleOpenCodeEvent],
-  ['kimi', handleKimiEvent],
   ['cursor-agent', handleCursorEvent],
   ['codex', handleCodexEvent],
 ]);

@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const mimoAgentDef = {
@@ -11,11 +11,7 @@ export const mimoAgentDef = {
   versionArgs: ['--version'],
   fallbackModels: [DEFAULT_MODEL_OPTION],
   buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) => {
-    const args = ['run', '--format', 'json'];
-    if (options.model && options.model !== 'default') {
-      args.push('--model', options.model);
-    }
-    return args;
+    return ['run', '--format', 'json', ...nonDefaultFlag({ flag: '--model', value: options.model })];
   },
   promptViaStdin: true,
   streamFormat: 'json-event-stream',

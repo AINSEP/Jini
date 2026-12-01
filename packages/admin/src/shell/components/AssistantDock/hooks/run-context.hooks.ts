@@ -38,8 +38,7 @@ function includeIfNonEmptyArray<K extends string, V>({ key, value }: { key: K; v
  *
  * `model` is forwarded opaque and unfiltered — including the `'default'` sentinel
  * (`DEFAULT_MODEL_OPTION.id`, `@jini-ai/agent-runtime`) that `ChatPane`'s own selection resolution
- * falls back to when nothing else is picked. Every agent def's `buildArgs` (and
- * `resolveModelForAgent`) already treats `'default'`/absent identically as "omit `--model`, defer
+ * falls back to when nothing else is picked. Every agent def's `buildArgs` already treats `'default'`/absent identically as "omit `--model`, defer
  * to the CLI's own config" — that is the one place this decision is made; duplicating the check
  * here would only be a second copy of it to keep in sync.
  *

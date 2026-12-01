@@ -7,7 +7,7 @@ import { codexModelConfig } from './defs/codex/model-discovery.js';
 import { claudeModelConfig } from './defs/claude/model-discovery.js';
 import { antigravityModelConfig } from './defs/antigravity/model-discovery.js';
 import { opencodeModelConfig, parseOpenCodeRecentModel } from './defs/opencode/model-discovery.js';
-import { piModelConfig, parsePiDefaultModel } from './defs/pi/model-discovery.js';
+import { piModelConfig } from './defs/pi/model-discovery.js';
 import { aiderModelConfig } from './defs/aider/model-discovery.js';
 import { grokBuildModelConfig } from './defs/grok-build/model-discovery.js';
 import { codebuddyModelConfig } from './defs/codebuddy/model-discovery.js';
@@ -56,7 +56,6 @@ function dotted(value: unknown, key: string): unknown {
 }
 const JSON_MODEL_PARSERS: ReadonlyMap<string, (required: { model: unknown; settings: Record<string, unknown> | null }) => string | undefined> = new Map([
   ['recent', parseOpenCodeRecentModel],
-  ['defaultModel', parsePiDefaultModel],
 ]);
 function parseJsonModel(file: ConfigFile, raw: string): string | undefined {
   const settings = parseSettingsJson({ raw });

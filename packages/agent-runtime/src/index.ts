@@ -1,7 +1,7 @@
 /**
  * @module @jini-ai/agent-runtime
  * Public runtime catalog, detection, launch and stream parsers plus ACP/pi-rpc transports.
- * Host-specific prompt, sandbox/environment, telemetry, account-failure and profile behavior
+ * Host-specific prompt, sandbox/environment, telemetry, account-failure behavior
  * enters through the ports documented at each owner, never through a product dependency.
  * Skills/craft are content, not runtime compilation inputs: skill bundles can contain standalone
  * templates with their own TypeScript dependencies.
@@ -39,7 +39,6 @@ export * from './model-catalog-cache.js';
 
 // Registry + defs.
 export * from './registry.js';
-export { opencodeAcpAgentDef } from './defs/opencode-acp/index.js';
 // `model-registry.ts`: the provider/model/agent-picker vocabulary
 // (`AgentDefinition`, `CredentialStatus`, `ModelProvider`,
 // `ModelCatalogOption`, `AgentModelChoice`) + pure helpers a chat/model
@@ -62,7 +61,6 @@ export { createJsonEventStreamHandler } from './json-event-stream.js';
 export { createQoderStreamHandler, type QoderEvent } from './qoder-stream.js';
 
 // Host-injected seams; each owner documents its contract.
-export * from './amr-profile-resolver.js';
 export * from './pi-models.js';
 export * from './prompt-augmenter.js';
 export * from './runtime-def-binding.js';

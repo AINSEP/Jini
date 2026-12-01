@@ -86,7 +86,6 @@ const INSTRUCTIONS_DOCUMENT_BY_STRATEGY: ReadonlyMap<string, InstructionsDocumen
  * shared delivery strategy (also declared by the Mimo definition, which does not take it) is not enough to select it. */
 const HTTP_MCP_ENV_BY_ID: ReadonlyMap<string, typeof withOpenCodeHttpMcp> = new Map([
   ['opencode', withOpenCodeHttpMcp],
-  ['opencode-acp', withOpenCodeHttpMcp],
 ]);
 
 /** Claude's folder-limit policy applies to every definition whose probe reports support; its temp and degrade steps are Claude's own. */

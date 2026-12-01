@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
+import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { kimiAgentDef } from '../kimi/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+
+describe('kimiAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
+    const seen: Array<{ bin: string; args: string[] }> = [];
+    const stub: AcpModelProbe = {
+      detectModels: async (required, optional = {}) => {
+        const request = { ...optional, ...required };
+        seen.push({ bin: request.bin, args: request.args });
+        return [{ id: 'kimi-k2-turbo-preview', label: 'kimi-k2-turbo-preview' }];
+      },
+    };
+    const models = await probeAcpCatalogModels({ def: kimiAgentDef, resolvedBin: 'kimi', env: {}, probe: stub });
+    expect(models).toEqual([{ id: 'kimi-k2-turbo-preview', label: 'kimi-k2-turbo-preview' }]);
+    expect(seen).toEqual([{ bin: 'kimi', args: ['acp'] }]);
+  });
+});
 
 describe('kimiAgentDef.buildArgs', () => {
   it('always returns the ACP argv, ignoring any input params', () => {

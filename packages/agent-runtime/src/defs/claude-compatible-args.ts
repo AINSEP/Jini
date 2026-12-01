@@ -40,8 +40,3 @@ export function sessionArgs({ runtimeContext }: { runtimeContext: RuntimeContext
 export function permissionModeArgs({ options }: { options: RuntimeBuildOptions }, _optional: Record<string, never> = {}): string[] {
   return options.permissionMode !== 'restricted' ? ['--permission-mode', 'bypassPermissions'] : [];
 }
-
-/** `<flag> <value>` unless the value is empty or the CLI-owned `default` sentinel. */
-export function nonDefaultFlag({ flag, value }: { flag: string; value: string | null | undefined }, _optional: Record<string, never> = {}): string[] {
-  return value && value !== 'default' ? [flag, value] : [];
-}

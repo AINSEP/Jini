@@ -8,7 +8,7 @@ import { gooseAgentDef } from '../goose/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
 describe('gooseAgentDef.discoverModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {

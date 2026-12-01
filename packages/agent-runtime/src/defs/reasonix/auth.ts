@@ -1,10 +1,4 @@
-import { DEFAULT_HOST_NAME } from '../../auth-common.js';
-
-export function reasonixAuthGuidance({  }: {  }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string {
-  return `DeepSeek Reasonix is installed but is not authenticated. Add your API key in \`~/.reasonix/config.json\` under \`apiKey\`, or expose DEEPSEEK_API_KEY to ${hostName}'s daemon process, then retry. If ${hostName} is launched outside an interactive shell, shell rc files such as ~/.zshrc may not be loaded.`;
-}
-
-export function isReasonixAuthFailureText({ text }: { text: string }): boolean {
+function isReasonixAuthFailureText({ text }: { text: string }): boolean {
   const value = String(text || '');
   if (!value.trim()) return false;
   return (
@@ -18,5 +12,5 @@ export function isReasonixAuthFailureText({ text }: { text: string }): boolean {
 
 export const reasonixAuthProfile = {
   isFailure: isReasonixAuthFailureText,
-  guidance: ({ hostName }: { hostName: string }) => reasonixAuthGuidance({}, { hostName }),
+  guidance: ({ hostName }: { hostName: string }) => `DeepSeek Reasonix is installed but is not authenticated. Add your API key in \`~/.reasonix/config.json\` under \`apiKey\`, or expose DEEPSEEK_API_KEY to ${hostName}'s daemon process, then retry. If ${hostName} is launched outside an interactive shell, shell rc files such as ~/.zshrc may not be loaded.`,
 };

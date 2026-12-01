@@ -52,7 +52,7 @@ describe('devinAgentDef.buildArgs', () => {
 });
 
 describe('devinAgentDef.discoverModels', () => {
-  it('delegates to detectAcpModels with the same fixed ACP argv and a 15s timeout', async () => {
+  it('uses the active catalog adapter with the same fixed ACP argv and a 15s timeout', async () => {
     const seen: Array<{ bin: string; args: string[]; timeoutMs?: number | undefined }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {

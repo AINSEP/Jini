@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const qwenAgentDef = {
@@ -26,9 +26,7 @@ export const qwenAgentDef = {
       if (options.permissionMode !== 'restricted') {
         args.push('--yolo');
       }
-      if (options.model && options.model !== 'default') {
-        args.push('--model', options.model);
-      }
+      args.push(...nonDefaultFlag({ flag: '--model', value: options.model }));
 
       return args;
     },
