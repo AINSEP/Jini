@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FetchQueryProvider } from "@jini-ai/ui/panel-kit";
+import { FetchQueryProvider } from "@jini-ai/ui/fetch-query";
 import { realUmKit } from "../../__tests__/fetch-query-support.js";
 import { UserManagementKitProvider } from "../../kit.js";
 import type { AdminIdentityUser, AdminPolicyPermission } from "../../models.js";

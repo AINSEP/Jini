@@ -217,36 +217,12 @@ export type { TestStatus } from './features/notifications/rules.js';
 export { testStatusLabel } from './features/notifications/rules.js';
 
 // --- privacy ---
-export type { PrivacyConsentState, TelemetryPreferences } from './features/privacy/types.js';
+export type { PrivacyConsentState } from './features/privacy/types.js';
 export {
-  generateInstallationId,
   hasMadeConsentDecision,
-  isSharingEnabled,
-  nextStateForDeclineAll,
   nextStateForDeleteMyData,
-  nextStateForShareAll,
   nextStateForTelemetryPatch,
 } from './features/privacy/rules.js';
-
-// --- project-locations ---
-export type {
-  ProjectLocation,
-  ProjectLocationDraft,
-  ProjectLocationsActionResult,
-  StoredProjectLocation,
-} from './features/project-locations/types.js';
-export {
-  DEFAULT_LOCATION_ID,
-  externalLocations,
-  isDuplicatePath,
-  locationLabel,
-  resolveDefaultLocationId,
-  saveableDrafts,
-  toStoredLocations,
-} from './features/project-locations/rules.js';
-export type { ProjectLocationsPort } from './features/project-locations/ports.js';
-export { createFakeProjectLocationsPort } from './features/project-locations/dependencies.js';
-export type { FakeProjectLocationsPortOptions } from './features/project-locations/dependencies.js';
 
 // --- skills ---
 export type {

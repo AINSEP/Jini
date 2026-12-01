@@ -73,7 +73,7 @@ import '@jini-ai/ui/tabbed-dialog.css';
 
 ## Framework-free `/core`
 
-`src/core.ts` explicitly exports the non-React halves of about, appearance, connectors, execution, folder-path-drop, integrations, language, media-providers, memory, notifications, privacy, project-locations, skills and source-config-list, plus tab-selection rules, UUID generation, endpoint policy, icon names and sound catalogs. The root may expose additional helpers from these domains; importing `/core` does not imply importing the root.
+`src/core.ts` explicitly exports the non-React halves of about, appearance, connectors, execution, folder-path-drop, integrations, language, media-providers, memory, notifications, privacy, skills and source-config-list, plus tab-selection rules, UUID generation, endpoint policy, icon names and sound catalogs. The root may expose additional helpers from these domains; importing `/core` does not imply importing the root.
 
 | Contract | Current signature / result |
 |---|---|
@@ -462,21 +462,9 @@ These names are also reachable through the current export map. Parameter declara
 | `PresentMenu({ disabled, onPresentInline, onPresentFullscreen, onPresentInNewTab }: PresentMenuProps)` | [PresentMenu.tsx](../../src/features/html-viewer/react/components/PresentMenu.tsx) |
 | `PreviewModalShell({ title, subtitle, views, initialViewId, onView, onClose, sidebar, designWidth = 1280, primaryAction, headerExtras, hideSidebarToggle = false, onFullscreenClick, onSidebarToggleClick, srcDocOptions, icons: iconOverrides, className, }: PreviewModalShellProps)` | [PreviewModalShell.tsx](../../src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx) |
 | `PrivacyTab({ state, onChange, labels, now = Date.now, agentHandle }: PrivacyTabProps)` | [PrivacyTab.tsx](../../src/features/privacy/react/components/PrivacyTab.tsx) |
-| `ProgressCard({ data, maxSteps = 6, maxSecondaryItems = 5 }: ProgressCardProps)` | [ProgressCard.tsx](../../src/features/progress-card/components/ProgressCard.tsx) |
-| `ProjectLocationsTab({ port, defaultLocationId, onDefaultLocationIdChange, labels }: ProjectLocationsTabProps)` | [ProjectLocationsTab.tsx](../../src/features/project-locations/react/components/ProjectLocationsTab.tsx) |
 | `ProviderChipGroup({ label, presets, selectedPresetId, configuredPresetIds, onSelect, configuredLabel, unsetLabel, agentHandle, }: ProviderChipGroupProps)` | [ProviderChipGroup.tsx](../../src/features/execution/react/components/ProviderChipGroup.tsx) |
 | `ProviderTabBar({ tabs, selectedId, onSelect, ariaLabel, agentHandle }: ProviderTabBarProps)` | [ProviderTabBar.tsx](../../src/features/connectors/components/ProviderTabBar.tsx) |
 | `RecurringSchedulePicker({ value, onChange, kinds = DEFAULT_SCHEDULE_KINDS, weekdays = DEFAULT_WEEKDAYS, timezones, disabled = false, useRecurringSchedulePicker: useRecurringSchedulePickerHook = useRecurringSchedulePicker, }: RecurringSchedulePickerProps)` | [RecurringSchedulePicker.tsx](../../src/features/schedule-picker/react/components/RecurringSchedulePicker.tsx) |
-| `ResourceBoard({ dependencies, statusOptions, toneMap, defaultStatus, normalizeStatus, sortOptions = [], initialSort, storageScopeKey, defaultViewMode, enableBulkDelete = true, onOpenItem, onCreate, createLabel, onRenameRequest, onCustomItemAction, refreshToken, renderBody, useWiredResourceBoard: useWiredResourceBoardHook = useWiredResourceBoard, }: ResourceBoardProps<TItem, TBody>)` | [ResourceBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceBoard.tsx) |
-| `ResourceBoardToolbar({ sortOptions, activeSort, onSortChange, sortAriaLabel, query, onQueryChange, searchPlaceholder, viewMode, onViewModeChange, viewToggleAriaLabel, gridViewLabel, kanbanViewLabel, enableBulkDelete, selectMode, selectedCount, bulkDeleteBusy, onEnterSelectMode, onExitSelectMode, onBulkDelete, selectModeLabel, selectedCountLabel, deleteSelectedLabel, cancelSelectLabel, createLabel, onCreate, }: ResourceBoardToolbarProps)` | [ResourceBoardToolbar.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardToolbar.tsx) |
-| `ResourceBoardView({ loading, error, errorLabel, actionError, actionErrorLabel, hasAnyItems, items, kanbanColumns, sortOptions, activeSort, onSortChange, sortAriaLabel, query, onQueryChange, searchPlaceholder, viewMode, onViewModeChange, viewToggleAriaLabel, gridViewLabel, kanbanViewLabel, enableBulkDelete, selectMode, selected, bulkDeleteBusy, onEnterSelectMode, onExitSelectMode, onBulkDelete, selectModeLabel, selectedCountLabel, deleteSelectedLabel, cancelSelectLabel, createLabel, onCreate, openMenuId, menuContainerRef, onToggleMenu, onItemAction, isItemBusy, onOpenItem, onToggleSelected, onKanbanDelete, statusLabel, toneMap, menuActionLabel, moreLabel, deleteLabel, deleteAriaLabel, emptyColumnLabel, emptyStateTitle, emptyStateNoMatch, renderBody, }: ResourceBoardViewProps<TBody>)` | [ResourceBoardView.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardView.tsx) |
-| `ResourceCard({ item, selectMode, selected, menuOpen, busy, statusLabel, toneMap, menuActionLabel, moreLabel, menuContainerRef, renderBody, onOpen, onToggleSelected, onToggleMenu, onAction, }: ResourceCardProps<TBody>)` | [ResourceCard.tsx](../../src/features/resource-dashboard/react/components/ResourceCard.tsx) |
-| `ResourceKanbanBoard({ columns, emptyColumnLabel, deleteLabel, deleteAriaLabel, isBusy, onOpen, onDelete, }: ResourceKanbanBoardProps<TBody>)` | [ResourceKanbanBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceKanbanBoard.tsx) |
-| `ResourceMetrics({ metrics, ariaLabel }: ResourceMetricsProps)` | [ResourceMetrics.tsx](../../src/features/resource-dashboard/react/components/ResourceMetrics.tsx) |
-| `ResourceRowList({ dependencies, title, eyebrow, lede, metrics = [], statusOptions, toneMap, onRowAction, onHistoryItemAction, onCreate, createLabel, refreshToken, }: ResourceRowListProps<TRow>)` | [ResourceRowList.tsx](../../src/features/resource-dashboard/react/components/ResourceRowList.tsx) |
-| `ResourceRowListItem({ row, busy, statusLabel, toneMap, canExpandHistory, expanded, showHistoryLabel, hideHistoryLabel, historyItems, historyLoading, historyTitleLabel, historyLoadingLabel, historyEmptyLabel, onToggleExpand, onAction, onHistoryItemAction, }: ResourceRowListItemProps)` | [ResourceRowListItem.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListItem.tsx) |
-| `ResourceRowListView({ eyebrow, title, lede, metrics, metricsAriaLabel, createLabel, onCreate, loading, error, errorLabel, actionError, actionErrorLabel, sectionLabel, loadingLabel, emptyTitle, emptyBody, rows, isRowBusy, statusLabel, toneMap, canExpandHistory, expandedRowId, historyLoadingRowId, historyByRowId, showHistoryLabel, hideHistoryLabel, historyTitleLabel, historyLoadingLabel, historyEmptyLabel, onToggleExpand, onRowAction, onHistoryItemAction, }: ResourceRowListViewProps)` | [ResourceRowListView.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListView.tsx) |
-| `ResourceRunHistoryList({ items, loading, titleLabel, loadingLabel, emptyLabel, statusLabel, toneMap, onAction, }: ResourceRunHistoryListProps)` | [ResourceRunHistoryList.tsx](../../src/features/resource-dashboard/react/components/ResourceRunHistoryList.tsx) |
 | `RevisionDiffCard({ revision, saving = false, onAccept, onReject }: RevisionDiffCardProps<TMeta>)` | [RevisionDiffCard.tsx](../../src/features/revision-review/react/components/RevisionDiffCard.tsx) |
 | `RevisionHistoryList({ revisions }: RevisionHistoryListProps<TMeta>)` | [RevisionHistoryList.tsx](../../src/features/revision-review/react/components/RevisionHistoryList.tsx) |
 | `ScheduleFields({ state, timezones, onMinuteChange, onTimeChange, onTimezoneChange }: ScheduleFieldsProps)` | [ScheduleFields.tsx](../../src/features/schedule-picker/react/components/ScheduleFields.tsx) |
@@ -498,7 +486,6 @@ These names are also reachable through the current export map. Parameter declara
 | `SourceConfigItemCard({ source, fieldSpecs, trustOptions, capabilities, removing, refreshing, settingTrust, testing, updating, testResult, onRefresh, onRemove, onTrustChange, onTest, onUpdate, agentHandle, }: SourceConfigItemCardProps<TSource>)` | [SourceConfigItemCard.tsx](../../src/features/source-config-list/react/components/SourceConfigItemCard.tsx) |
 | `SourceConfigListView({ title, subtitle, emptyMessage, fieldSpecs, trustOptions, sources, loading, loadError, capabilities, pendingKeys, testResults, addForm, onRefresh, onRemove, onTrustChange, onTest, onUpdate, agentHandle, }: SourceConfigListViewProps<TSource>)` | [SourceConfigListView.tsx](../../src/features/source-config-list/react/components/SourceConfigListView.tsx) |
 | `SourceConfigTestControl({ running, result, disabled = false, agentHandle, onTest }: SourceConfigTestControlProps)` | [SourceConfigTestControl.tsx](../../src/features/source-config-list/react/components/SourceConfigTestControl.tsx) |
-| `StatusPill({ status, label, toneMap }: StatusPillProps)` | [StatusPill.tsx](../../src/features/resource-dashboard/react/components/StatusPill.tsx) |
 | `SvgSourcePane({ mode, previewSrc, previewAlt, source, loading, loadingLabel, error, errorLabel }: SvgSourcePaneProps)` | [SvgSourcePane.tsx](../../src/features/viewer-shell/react/components/SvgSourcePane.tsx) |
 | `TabLauncherActionRow({ action, onSelect, renderIcon }: TabLauncherActionRowProps<TActionCtx>)` | [TabLauncherActionRow.tsx](../../src/features/tab-launcher-menu/react/components/TabLauncherActionRow.tsx) |
 | `TabLauncherMenu({ searchPlaceholder, renderIcon, renderSearchIcon, useTabLauncherMenu: useTabLauncherMenuHook = useTabLauncherMenu, ...options }: TabLauncherMenuProps<TActionCtx>)` | [TabLauncherMenu.tsx](../../src/features/tab-launcher-menu/react/components/TabLauncherMenu.tsx) |
@@ -567,11 +554,9 @@ These names are also reachable through the current export map. Parameter declara
 | `canGoPrev({ state }: { state: DeckSlideState \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/html-viewer/rules.ts) |
 | `captureFolderPathDrop({ event, port, composer }: CaptureFolderPathDropInput)` | [rules.ts](../../src/features/folder-path-drop/rules.ts) |
 | `cardIdsInBand({ rects, band }: { rects: readonly CardRect[]; band: Band }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
-| `chatActivityToProgressCard({ message, id, active }: { message: ChatActivityLike \| null } & ChatActivityToProgressCardOptions, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `clamp01({ value }: { value: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `clampAnchoredPosition({ anchorRect, viewportWidth }: { anchorRect: TabLauncherAnchorRect; viewportWidth: number }, { menuWidth = MENU_WIDTH, margin = VIEWPORT_MARGIN, offset = ANCHOR_OFFSET }: { menuWidth?: number \| undefined; margin?: number \| undefined; offset?: number \| undefined } = {},)` | [rules.ts](../../src/features/tab-launcher-menu/rules.ts) |
 | `clampMinute({ value }: { value: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
-| `clampProgressPercent({ value }: { value: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
 | `clampSelection({ current, count }: { current: number; count: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/tab-launcher-menu/rules.ts) |
 | `clampSketchContextPopover({ popover, viewportRoot }: { popover: HTMLElement; viewportRoot: HTMLElement }, _optional: Record<string, never> = {})` | [dom.ts](../../src/features/sketch-editor/dom.ts) |
 | `clampSlideIndex({ index, count }: { index: number; count: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/html-viewer/rules.ts) |
@@ -622,10 +607,6 @@ These names are also reachable through the current export map. Parameter declara
 | `createFakeConnectorsDependencies(options: FakeConnectorsPortOptions = {},)` | [dependencies.ts](../../src/features/connectors/dependencies.ts) |
 | `createFakeConnectorsPort(options: FakeConnectorsPortOptions = {})` | [dependencies.ts](../../src/features/connectors/dependencies.ts) |
 | `createFakeMemoryConnectorsPort(options: FakeMemoryConnectorsPortOptions = {})` | [dependencies.ts](../../src/features/memory/dependencies.ts) |
-| `createFakeResourceBoardDependencies(options: FakeResourceBoardPortOptions<TItem> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
-| `createFakeResourceBoardPort(options: FakeResourceBoardPortOptions<TItem> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
-| `createFakeResourceRowListDependencies(options: FakeResourceRowListPortOptions<TRow> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
-| `createFakeResourceRowListPort(options: FakeResourceRowListPortOptions<TRow> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
 | `createFakeSketchEditorDependencies(overrides: Partial<SketchEditorEnginePort> = {})` | [dependencies-fake.tsx](../../src/features/sketch-editor/react/dependencies-fake.tsx) |
 | `createFakeSketchEditorEngine(overrides: Partial<SketchEditorEnginePort> = {})` | [dependencies-fake.tsx](../../src/features/sketch-editor/react/dependencies-fake.tsx) |
 | `createFakeSourceConfigDependencies(options: FakeSourceConfigPortOptions<TSource>,)` | [dependencies.ts](../../src/features/source-config-list/dependencies.ts) |
@@ -637,7 +618,6 @@ These names are also reachable through the current export map. Parameter declara
 | `createJsonRpcRequest({ id, method }: { id: number \| string; method: string }, { params }: { params?: Record<string, unknown> \| undefined } = {})` | [mcp-ui-apps.ts](../../../agentic/src/core/mcp-ui-apps.ts) |
 | `createJsonRpcResult({ id, result }: { id: number \| string; result: unknown }, _optional: Record<string, never> = {})` | [mcp-ui-apps.ts](../../../agentic/src/core/mcp-ui-apps.ts) |
 | `createLocalStorageRecents(options: { namespace?: string; limit?: number } = {},)` | [dependencies.ts](../../src/features/command-palette/dependencies.ts) |
-| `createLocalStorageViewModeStorage()` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
 | `createNoopBrowserBridgeRegistration()` | [dependencies.ts](../../src/features/browser-chrome/dependencies.ts) |
 | `createPageActionRequest({ id, capabilityId, input }: { id: number \| string; capabilityId: string; input: Record<string, unknown> }, _optional: Record<string, never> = {})` | [mcp-ui-apps.ts](../../../agentic/src/core/mcp-ui-apps.ts) |
 | `credentialsForPreset({ config, preset }: { config: ByokConfig; preset: ProviderPreset \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
@@ -647,17 +627,13 @@ These names are also reachable through the current export map. Parameter declara
 | `dayKeyFromTimestamp({ timestampMs }: { timestampMs: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `decideAutoOpenAfterWrite({ filePath, nextFiles }: { filePath: string; nextFiles: ReadonlyArray<CandidateFile> }, options: AutoOpenOptions = {})` | [auto-open-file.ts](../../src/utils/auto-open-file.ts) |
 | `decomposeSchedule({ schedule }: { schedule: ScheduleValue }, { weekdays = DEFAULT_WEEKDAYS }: { weekdays?: WeekdayOption[] \| undefined } = {},)` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
-| `dedupeToolUsesById({ events }: { events: AgentEventLike[] \| undefined }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `defaultCategoryLabel({ category }: { category: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `defaultDetectSystemLocale(supportedLocales: readonly Locale[])` | [locale.ts](../../src/features/i18n/locale.ts) |
 | `defaultExcalidrawLangCode(locale: string, overrides: Record<string, string> = DEFAULT_EXCALIDRAW_LANG_CODES,)` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `defaultMatchesKindFilter({ asset, filterValue, getKind }: { asset: TAsset; filterValue: string; getKind: (asset: TAsset) => string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
-| `defaultProgressCardDetail(status: ProgressStatus)` | [rules.ts](../../src/features/progress-card/rules.ts) |
-| `defaultProgressCardTitle({ status }: { status: ProgressStatus }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
 | `defaultScheduleEditorState({ timezone }: { timezone: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
 | `deriveAboutUpdateControl({ model, appVersionInfo }: { model: UpdaterModel; appVersionInfo: AppVersionInfo \| null }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/about/rules.ts) |
 | `deriveContentStatus({ view }: { view: PreviewModalContentViewLike \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/renderers/preview-modal-shell/rules.ts) |
-| `deriveFileOpsFromAgentEvents({ events }: { events: AgentEventLike[] \| undefined }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `deriveMarkKind(input: { hasTarget: boolean; hasVisualMark: boolean; })` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `deriveTreeChildren({ files, folders, currentDir }: { files: readonly TFile[]; folders: readonly AssetTreeFolderItem[]; currentDir: string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `describeConnectorReadIssue(result: ConnectorMemorySuggestionResponse)` | [formatters.ts](../../src/features/memory/formatters.ts) |
@@ -668,7 +644,6 @@ These names are also reachable through the current export map. Parameter declara
 | `designMdHeadingMatches({ title, module }: { title: string; module: DesignMdModule }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
 | `designMdHeadings({ body, startOffset }: { body: string; startOffset: number }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
 | `designMdModuleSlice({ body, module }: { body: string; module: DesignMdModule }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
-| `designSystemGenerationJobToProgressCard(job: DesignSystemGenerationJobLike)` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `detectInitialLocale(options: DetectInitialLocaleOptions)` | [locale.ts](../../src/features/i18n/locale.ts) |
 | `detectLocalTimezone()` | [timezone.ts](../../src/utils/timezone.ts) |
 | `diffAddedLines({ baseText, proposedText }: { baseText: string; proposedText: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/revision-review/rules.ts) |
@@ -688,7 +663,6 @@ These names are also reachable through the current export map. Parameter declara
 | `exportedImageFileName({ fileName }: { fileName: string }, { sourceExtension }: { sourceExtension?: string \| undefined } = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `exportedImageResultFileName({ result, fallback }: { result: SketchExportImageResult; fallback: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `extensionForMimeType({ mimeType })` | [file-transfer.ts](../../src/utils/file-transfer.ts) |
-| `externalLocations(locations: readonly ProjectLocation[])` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `extractMarkdownBlockLines({ markdown }: { markdown: string }, _optional: Record<string, never> = {})` | [markdown-scroll-sync.ts](../../src/utils/markdown-scroll-sync.ts) |
 | `extractionCardMeta({ record, now, t }: { record: MemoryExtractionRecord; now: number; t: Translate }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `extractionCardTitle({ record, t }: { record: MemoryExtractionRecord; t: Translate }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
@@ -710,7 +684,6 @@ These names are also reachable through the current export map. Parameter declara
 | `filesFromDataTransfer(dataTransfer: DataTransfer)` | [file-transfer.ts](../../src/utils/file-transfer.ts) |
 | `filesFromFileSystemEntry(entry: FileSystemEntry)` | [file-transfer.ts](../../src/utils/file-transfer.ts) |
 | `filterAgentModelOptions({ options, query, selectedValue }: { options: readonly AgentModelOption[]; query: string; selectedValue: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
-| `filterBoardItemsByQuery({ items, query }: { items: readonly TItem[]; query: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `filterByKind({ items, filterValue, matches }: { items: readonly TAsset[]; filterValue: string; matches: (asset: TAsset, filterValue: string) => boolean }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `filterFiles({ files, query, kindFilter }: { files: readonly TabLauncherResultItem[]; query: string; kindFilter: string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/tab-launcher-menu/rules.ts) |
 | `filterMentionItems({ items, query }: { items: T[]; query: string }, { getSearchText = (item) => item.label, maxResults = DEFAULT_MAX_RESULTS_PER_CATEGORY }: { getSearchText?: ((item: T) => string) \| undefined; maxResults?: number \| undefined } = {},)` | [rules.ts](../../src/features/mention-autocomplete/rules.ts) |
@@ -741,7 +714,6 @@ These names are also reachable through the current export map. Parameter declara
 | `formatTime12h({ time }: { time: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
 | `formatToolsBadge({ count }: { count: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `formatVersionDateTime({ value, locale }: { value: number \| undefined; locale: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/version-manager/rules.ts) |
-| `generateInstallationId()` | [rules.ts](../../src/features/privacy/rules.ts) |
 | `getConnectorDisplayToolCount(connector: Connector)` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `getConnectorSearchScore({ connector, query }: { connector: Connector; query: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `getDisplayableConnectorAccountLabel(connector: Connector)` | [rules.ts](../../src/features/connectors/rules.ts) |
@@ -750,7 +722,6 @@ These names are also reachable through the current export map. Parameter declara
 | `groupByDay({ items, getDayKey }: { items: readonly TAsset[]; getDayKey: (asset: TAsset) => string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `groupFilesByKind({ files, sectionOrder, getKind, getModifiedAt }: { files: readonly TFile[]; sectionOrder: readonly string[]; getKind: (file: TFile) => string; getModifiedAt: (file: TFile) => number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `groupItemsByCategory({ items, categories }: { items: T[]; categories: MentionCategory[] }, { activeFilter = ALL_CATEGORY_FILTER, maxItemsPerCategory = DEFAULT_MAX_RESULTS_PER_CATEGORY }: { activeFilter?: MentionCategoryFilter \| undefined; maxItemsPerCategory?: number \| undefined } = {},)` | [rules.ts](../../src/features/mention-autocomplete/rules.ts) |
-| `groupItemsByStatus({ items, statusOrder }: { items: readonly TItem[]; statusOrder: readonly string[] }, options: { defaultStatus?: string; normalizeStatus?: (status: string) => string; } = {},)` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `groupPresets({ presets }: { presets: readonly ProviderPreset[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `handleSketchPortalCommandEnter({ event, insertLabelPattern }: { event: KeyboardEvent; insertLabelPattern: RegExp }, _optional: Record<string, never> = {})` | [dom.ts](../../src/features/sketch-editor/dom.ts) |
 | `hasAnyCategory({ skills }: { skills: readonly SkillSummary[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
@@ -802,7 +773,6 @@ These names are also reachable through the current export map. Parameter declara
 | `isCustomSelectGroup(item: CustomSelectItem)` | [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `isDeletableSkill(skill: SkillSummary)` | [rules.ts](../../src/features/skills/rules.ts) |
 | `isDoubleActivation({ lastTimestampMs, nowMs }: { lastTimestampMs: number \| undefined; nowMs: number }, { windowMs = DOUBLE_ACTIVATION_WINDOW_MS }: { windowMs?: number \| undefined } = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
-| `isDuplicatePath({ candidatePath, locations }: { candidatePath: string; locations: readonly ProjectLocation[] }, { exceptId }: { exceptId?: string \| undefined } = {},)` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `isEntryEmpty({ entry }: { entry: MediaProviderCredentials \| null \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/media-providers/rules.ts) |
 | `isEntryPresent({ entry }: { entry: MediaProviderCredentials \| null \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/media-providers/rules.ts) |
 | `isExcalidrawUnableToEmbedToast({ message }: { message: string }, { additionalPhrases = [] }: { additionalPhrases?: readonly string[] \| undefined } = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
@@ -825,8 +795,6 @@ These names are also reachable through the current export map. Parameter declara
 | `isProviderBaseUrlInvalid({ entry }: { entry: MediaProviderCredentials \| null \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/media-providers/rules.ts) |
 | `isProviderConfigured({ config, preset }: { config: ByokConfig; preset: ProviderPreset \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `isRestoreDisabled(input: RestoreDisabledInput<TVersion>,)` | [rules.ts](../../src/features/version-manager/rules.ts) |
-| `isSharingEnabled(telemetry: TelemetryPreferences)` | [rules.ts](../../src/features/privacy/rules.ts) |
-| `isTodoWriteToolName({ name }: { name: string }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `isTooltipTarget(el: Element \| null)` | [TooltipLayer.tsx](../../src/react/components/TooltipLayer.tsx) |
 | `isTrustedConnectorCallbackOrigin({ origin, currentOrigin }: { origin: string; currentOrigin: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `isTypingTarget({ el }: { el: Element \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
@@ -838,14 +806,11 @@ These names are also reachable through the current export map. Parameter declara
 | `languageMenuPillClassName(compact: boolean)` | [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
 | `languageMenuPopoverClassName(placement: 'up' \| 'down', compact: boolean, align: 'start' \| 'end',)` | [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
 | `lassoSelectionHitsRect(input: LassoHitTestInput)` | [polygon-selection.ts](../../src/utils/polygon-selection.ts) |
-| `latestStatusDetailFromAgentEvents({ events }: { events: AgentEventLike[] }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
-| `latestTodosFromAgentEvents({ events }: { events: AgentEventLike[] \| undefined }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `lineIntersectsLine({ a1, a2, b1, b2 }: { a1: Point; a2: Point; b1: Point; b2: Point }, _optional: Record<string, never> = {})` | [polygon-selection.ts](../../src/utils/polygon-selection.ts) |
 | `listSupportedTimezones()` | [timezone.ts](../../src/utils/timezone.ts) |
 | `localDayKey({ date }: { date: Date }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `localizedSkillDescription({ skill, locale }: { skill: SkillSummary; locale: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
 | `localizedSkillName({ skill, locale }: { skill: SkillSummary; locale: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
-| `locationLabel({ locationPath }: { locationPath: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `luminance({ hex }: { hex: string })` | [color-math.ts](../../src/utils/color-math.ts) |
 | `mapScrollPosition({ value, source, target }: { value: number; source: number[]; target: number[] }, _optional: Record<string, never> = {})` | [markdown-scroll-sync.ts](../../src/utils/markdown-scroll-sync.ts) |
 | `maskFieldValue({ kind, value }: { kind: SourceFieldSpec['kind']; value: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
@@ -882,10 +847,6 @@ These names are also reachable through the current export map. Parameter declara
 | `nextExistingAncestorDir({ files, folders, currentDir }: { files: readonly TFile[]; folders: readonly AssetTreeFolderItem[]; currentDir: string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `nextPaletteSelection(selected: PaletteId \| null, id: PaletteId,)` | [PaletteTweaks.tsx](../../src/react/components/PaletteTweaks.tsx) |
 | `nextSelected({ current, count, direction }: { current: number; count: number; direction: 1 \| -1 }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/tab-launcher-menu/rules.ts) |
-| `nextStateForDeclineAll({ state, now }: { state: PrivacyConsentState; now: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/privacy/rules.ts) |
-| `nextStateForDeleteMyData({ state, now }: { state: PrivacyConsentState; now: number }, { newInstallationId = generateInstallationId }: { newInstallationId?: (() => string) \| undefined } = {},)` | [rules.ts](../../src/features/privacy/rules.ts) |
-| `nextStateForShareAll({ state, now }: { state: PrivacyConsentState; now: number }, { newInstallationId = generateInstallationId }: { newInstallationId?: (() => string) \| undefined } = {},)` | [rules.ts](../../src/features/privacy/rules.ts) |
-| `nextStateForTelemetryPatch({ state, patch, now }: { state: PrivacyConsentState; patch: Partial<TelemetryPreferences>; now: number }, { newInstallationId = generateInstallationId }: { newInstallationId?: (() => string) \| undefined } = {},)` | [rules.ts](../../src/features/privacy/rules.ts) |
 | `normalizeBrowserAddress({ rawAddress }: { rawAddress: string }, options: NormalizeBrowserAddressOptions = {})` | [rules.ts](../../src/features/browser-chrome/rules.ts) |
 | `normalizeDesignMdModuleDraft({ module, draft }: { module: DesignMdModule; draft: string }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
 | `normalizeHex({ value }: { value: string \| undefined })` | [color-math.ts](../../src/utils/color-math.ts) |
@@ -907,7 +868,6 @@ These names are also reachable through the current export map. Parameter declara
 | `parseProviderError({ raw }: { raw: string }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `parseRecentIds({ raw }: { raw: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/command-palette/rules.ts) |
 | `parseSseFrame({ frame }: { frame: string })` | [sse.ts](../../src/utils/sse.ts) |
-| `parseTodoWriteInput({ input }: { input: unknown }, _optional: Record<string, never> = {})` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `parseTriggers({ raw }: { raw: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
 | `pathIntersectsRect(points: readonly Point[], rect: Rect)` | [polygon-selection.ts](../../src/utils/polygon-selection.ts) |
 | `pendingActionKey({ id, kind }: { id: string; kind: SourceActionKind }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
@@ -921,16 +881,10 @@ These names are also reachable through the current export map. Parameter declara
 | `previewScaleShellStyle({ preset, previewScale }: { preset: ViewportPreset; previewScale: number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/version-manager/rules.ts) |
 | `previewSuccess({ id }: { id: SoundId }, _optional: Record<string, never> = {})` | [notifications.ts](../../src/utils/notifications.ts) |
 | `previewViewportStyle({ preset, effectiveScale, previewScale }: { preset: ViewportPreset; effectiveScale: number; previewScale: number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/version-manager/rules.ts) |
-| `progressBarAriaValueNow({ progress }: { progress: number \| 'indeterminate' }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
-| `progressBarWidthPercent({ progress }: { progress: number \| 'indeterminate' }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
-| `progressCardItemIcon({ status }: { status: ProgressStatus }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
-| `progressCardStatusIcon({ status }: { status: ProgressStatus }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/progress-card/rules.ts) |
-| `progressCardStatusLabel(status: ProgressStatus)` | [rules.ts](../../src/features/progress-card/rules.ts) |
 | `providerDisplayName({ provider }: { provider: MemoryExtractionRecord['provider'] \| undefined }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `pruneConnectorAuthorizationPending({ pending, nowMs }: { pending: ConnectorAuthorizationPendingState; nowMs: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `pruneMissingPaths({ prev, livePaths }: { prev: Set<string>; livePaths: Iterable<string> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `pruneMissingSelection({ prev, items }: { prev: Set<string>; items: readonly TAsset[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
-| `pruneSelectedIds({ selected, validIds }: { selected: ReadonlySet<string>; validIds: ReadonlySet<string> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `pushRecentId({ previous, id, limit }: { previous: readonly string[]; id: string; limit: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/command-palette/rules.ts) |
 | `rangeSelection({ prev, items, anchorIndex, targetIndex }: { prev: ReadonlySet<string>; items: readonly TAsset[]; anchorIndex: number; targetIndex: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `rankItems({ items, query, recentIds }: { items: readonly CommandPaletteItem[]; query: string; recentIds: readonly string[] }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/command-palette/rules.ts) |
@@ -958,7 +912,6 @@ These names are also reachable through the current export map. Parameter declara
 | `requestNotificationPermission()` | [notifications.ts](../../src/utils/notifications.ts) |
 | `resolveActiveLocaleLabel(locales: LocaleOption[], locale: string)` | [LanguageMenu.tsx](../../src/react/components/LanguageMenu.tsx) |
 | `resolveCheckboxClickAction(modifiers: { shiftKey: boolean })` | [rules.ts](../../src/features/asset-grid/rules.ts) |
-| `resolveDefaultLocationId({ configuredId, locations }: { configuredId: string \| null \| undefined; locations: readonly ProjectLocation[] }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `resolveDefaultSketchToolColor({ theme, prefersDark }: { theme: string \| null; prefersDark: boolean }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `resolveExportLabels(labels?: ExportLabels)` | [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
 | `resolveFacetLabel({ value, labelsByValue }: { value: string; labelsByValue: ReadonlyMap<string, string> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
@@ -989,7 +942,6 @@ These names are also reachable through the current export map. Parameter declara
 | `sameUrl({ left, right }: { left: string; right: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/browser-chrome/rules.ts) |
 | `sanitizeExcalidrawAppState({ value }: { value: Record<string, unknown> \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `saveWidth(storageKey: string, width: number, min: number, max: number)` | [useResizableSplitPane.ts](../../src/react/hooks/useResizableSplitPane.ts) |
-| `saveableDrafts(drafts: readonly ProjectLocationDraft[])` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `sceneContentSignature({ elements, appState, files }: { elements: readonly unknown[]; appState: Record<string, unknown>; files: Record<string, unknown> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `sceneFromExcalidraw({ elements, appState, files }: { elements: readonly unknown[]; appState: Record<string, unknown>; files: Record<string, unknown> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `scheduleEditorStateFromValue({ value, base }: { value: ScheduleValue; base: ScheduleEditorState }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
@@ -1030,7 +982,6 @@ These names are also reachable through the current export map. Parameter declara
 | `smoothScrollToTop(container: HTMLElement)` | [smooth-scroll-to-top.ts](../../src/utils/smooth-scroll-to-top.ts) |
 | `snapshotCardRects({ container }: { container: HTMLElement \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `snippetForClient({ clientId, serverName, info }: { clientId: McpClientId; serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
-| `sortBoardItems({ items, sortOptionValue }: { items: readonly TItem[]; sortOptionValue: string \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `sortConnectorsForDisplay({ connectors }: { connectors: Connector[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `sortConnectorsForSearch({ connectors, query }: { connectors: Connector[]; query: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `sortDetectedAgents({ agents }: { agents: readonly T[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
@@ -1044,7 +995,6 @@ These names are also reachable through the current export map. Parameter declara
 | `sourceDisplayLabel({ source, fieldSpecs }: { source: SourceConfigItem; fieldSpecs: readonly SourceFieldSpec[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
 | `splitReasoningModelId({ modelId, levelIds }: { modelId: string; levelIds: readonly string[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `statusLabel({ status }: { status: ConnectorStatus }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
-| `statusToneFor({ status, toneMap }: { status: string; toneMap: ResourceStatusToneMap \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `subscribeOutsideClickOrEscape({ container, onClose }: { container: { current: HTMLElement \| null } \| undefined; onClose: () => void }, options: { escapeCapture?: boolean } = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
 | `subscribeVisibleFocusOrVisibilityChange({ onVisible }: { onVisible: () => void }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
 | `subscribeWindowEvent({ eventName, onEvent }: { eventName: string; onEvent: (event: Event) => void }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
@@ -1052,7 +1002,6 @@ These names are also reachable through the current export map. Parameter declara
 | `testStatusLabel({ result, labels }: { result: TestStatus; labels: { testSentLabel: string; testFailedLabel: string } }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/notifications/rules.ts) |
 | `textFontSizePx({ frameHeight }: { frameHeight: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `toHexByte({ value }: { value: number })` | [color-math.ts](../../src/utils/color-math.ts) |
-| `toStoredLocations(locations: readonly ProjectLocation[])` | [rules.ts](../../src/features/project-locations/rules.ts) |
 | `toastAriaLive(role: ToastRole)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
 | `toastClassName(options: { tone: ToastTone; placement: ToastPlacement; className?: string \| undefined; leaving: boolean; })` | [Toast.tsx](../../src/react/components/Toast.tsx) |
 | `toastEffectiveTtl(code: string \| null \| undefined, ttlMs: number,)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
@@ -1060,7 +1009,6 @@ These names are also reachable through the current export map. Parameter declara
 | `toastShouldAutoDismiss(hasDismiss: boolean, effectiveTtl: number,)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
 | `toastToneIcon(tone: ToastTone)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
 | `toggleInSet({ prev, path }: { prev: ReadonlySet<string>; path: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
-| `toggleSelectedId({ selected, id }: { selected: ReadonlySet<string>; id: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `toggleSelection({ prev, id }: { prev: ReadonlySet<string>; id: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `toolsBadgeTranslation({ count }: { count: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `tooltipPlacement(target: HTMLElement)` | [TooltipLayer.tsx](../../src/react/components/TooltipLayer.tsx) |
@@ -1136,12 +1084,9 @@ These names are also reachable through the current export map. Parameter declara
 | `usePresentMode(dependencies: HtmlViewerDependencies)` | [usePresentMode.ts](../../src/features/html-viewer/react/hooks/usePresentMode.ts) |
 | `usePreviewCanvasSize()` | [usePreviewCanvasSize.ts](../../src/features/version-manager/react/hooks/usePreviewCanvasSize.ts) |
 | `usePreviewModalShell(options: UsePreviewModalShellOptions<V>,)` | [usePreviewModalShell.ts](../../src/renderers/preview-modal-shell/react/hooks/usePreviewModalShell.ts) |
-| `useProjectLocationsTab({ port, defaultLocationId, onDefaultLocationIdChange, }: UseProjectLocationsTabOptions)` | [useProjectLocationsTab.ts](../../src/features/project-locations/react/hooks/useProjectLocationsTab.ts) |
 | `useRecentFlyout(panelOpen: boolean)` | [WorkingDirPicker.tsx](../../src/react/components/WorkingDirPicker.tsx) |
 | `useRecurringSchedulePicker({ value, onChange, timezones, }: UseRecurringSchedulePickerParams)` | [useRecurringSchedulePicker.ts](../../src/features/schedule-picker/react/hooks/useRecurringSchedulePicker.ts) |
 | `useResolvedLogoSrc(opts: { stage: LogoStage; brandId?: string \| undefined; resolveBrandLogoUrl?: ((brandId: string) => string) \| undefined; logoSrc?: string \| null \| undefined; host?: string \| undefined; faviconSize: number; resolveFaviconUrl: (host: string, size: number) => string; })` | [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
-| `useResourceBoard(params: UseResourceBoardParams<TItem>)` | [useResourceBoard.ts](../../src/features/resource-dashboard/react/hooks/useResourceBoard.ts) |
-| `useResourceRowList(params: UseResourceRowListParams<TRow>,)` | [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
 | `useRubberBandDrag({ containerRef, selectedIds, setSelectedIds, }: UseRubberBandDragParams)` | [useRubberBandDrag.ts](../../src/features/asset-grid/react/hooks/useRubberBandDrag.ts) |
 | `useSandboxBridge(options: UseSandboxBridgeOptions)` | [sandbox-bridge.ts](../../src/renderers/sandbox-bridge.ts) |
 | `useSettingsDialogShell({ tabs, initialActiveTabId, activeTabId: controlledActiveTabId, onActiveTabIdChange, onClose, defaultSidebarCollapsed = false, defaultFullscreen = false, }: UseTabbedDialogParams<T>)` | [useTabbedDialog.ts](../../src/features/tabbed-dialog/react/hooks/useTabbedDialog.ts) |
@@ -1173,8 +1118,6 @@ These names are also reachable through the current export map. Parameter declara
 | `useWiredMemoryEntries(coord: MemoryEntriesCoordination)` | [useMemoryEntries.hooks.ts](../../src/features/memory/react/hooks/useMemoryEntries.hooks.ts) |
 | `useWiredMemoryExtractions()` | [useMemoryExtractions.hooks.ts](../../src/features/memory/react/hooks/useMemoryExtractions.hooks.ts) |
 | `useWiredPresentMode()` | [usePresentMode.ts](../../src/features/html-viewer/react/hooks/usePresentMode.ts) |
-| `useWiredResourceBoard(params: UseWiredResourceBoardParams<TItem>,)` | [useResourceBoard.ts](../../src/features/resource-dashboard/react/hooks/useResourceBoard.ts) |
-| `useWiredResourceRowList(params: UseWiredResourceRowListParams<TRow>,)` | [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
 | `useWiredSketchSaveWorkflow(params: Omit<UseSketchSaveWorkflowParams, 'engine'>,)` | [useSketchSaveWorkflow.ts](../../src/features/sketch-editor/react/hooks/useSketchSaveWorkflow.ts) |
 | `useWiredSourceConfigAddForm(params: UseWiredSourceConfigAddFormParams<TSource>,)` | [useSourceConfigAddForm.ts](../../src/features/source-config-list/react/hooks/useSourceConfigAddForm.ts) |
 | `useWiredSourceConfigList(params: UseWiredSourceConfigListParams<TSource>,)` | [useSourceConfigList.ts](../../src/features/source-config-list/react/hooks/useSourceConfigList.ts) |
@@ -1214,7 +1157,6 @@ These names are also reachable through the current export map. Parameter declara
 | `AgentAuthStatus`, `AgentCliEnvFieldSpec`, `AgentDiagnostic`, `AgentDiagnosticReason`, `AgentDiagnosticSeverity`, `AgentExecutableRepair`, `AgentExecutableSource`, `AgentFixIntent`, `AgentModelOption`, `AgentModelSource`, `AgentScanState`, `AgentSupportsCustomModel`, `AgentTestState`, `ApiKeyWarning`, `ApiProtocol`, `ByokConfig`, `ByokProviderCredentials`, `ByokRequiredField`, `ConnectionTestState`, `ExecutionConfig`, `ExecutionMode`, `LocalCliConfig`, `ModelDiscoveryState`, `ProviderPreset`, `ProviderPresetKind`, `ReasoningModelGroup` | type; moved to `@jini-ai/core/contracts/execution` (`DetectedAgent` is now `ExecutionCardAgent`); no longer exported from `@jini-ai/ui` |
 | `AgentCliEnvFieldsProps` | type; [AgentCliEnvFields.tsx](../../src/features/execution/react/components/AgentCliEnvFields.tsx) |
 | `AgentDiagnosticRowHandlers`, `AgentDiagnosticRowProps` | type; [AgentDiagnosticRow.tsx](../../src/features/execution/react/components/AgentDiagnosticRow.tsx) |
-| `AgentEventLike`, `AgentOtherEventLike`, `AgentStatusEventLike`, `AgentToolResultEventLike`, `AgentToolUseEventLike`, `ChatActivityLike`, `ChatActivityToProgressCardOptions`, `DesignSystemGenerationJobLike`, `DesignSystemGenerationJobStatusLike`, `DesignSystemGenerationJobStepLike`, `FileOpEntryLike`, `FileOpKindLike`, `FileOpStatusLike`, `TodoItemLike`, `TodoStatusLike` | type; [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `AgentMetaLabels` | type; [rules.ts](../../src/features/execution/rules.ts) |
 | `AnnotationAction`, `AnnotationSubmitDetail`, `AnnotationSubmitResult`, `CaptureFrameRect`, `CaptureTarget`, `DockPlacement`, `DrawDockLayout`, `DrawDockSide`, `DrawToolbarElement`, `MarkTool`, `NormalizedRect`, `Point`, `PreviewSnapshot`, `Rect`, `Stroke`, `TextMark` | type; [types.ts](../../src/renderers/annotation-canvas/types.ts) |
 | `AnnotationCanvasController`, `MarkToolOptionController`, `SubmitOptionController`, `TextMarkController`, `UseAnnotationCanvasOptions` | type; [useAnnotationCanvas.ts](../../src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts) |
@@ -1311,13 +1253,11 @@ These names are also reachable through the current export map. Parameter declara
 | `CustomSelectItem` | type; [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `DECK_NAVIGATE_MESSAGE_TYPE`, `DECK_STATE_MESSAGE_TYPE`, `DEFAULT_ZOOM`, `DEFAULT_ZOOM_LEVELS` | const; [constants.ts](../../src/features/html-viewer/constants.ts) |
 | `DEFAULT_ANNOTATION_CANVAS_ICONS` | const; [icons.tsx](../../src/renderers/annotation-canvas/react/components/icons.tsx) |
-| `DEFAULT_BOARD_VIEW_MODE`, `DEFAULT_STATUS_TONE`, `UNMATCHED_STATUS_BUCKET` | const; [constants.ts](../../src/features/resource-dashboard/constants.ts) |
 | `DEFAULT_CONFIRMATION_TTL_MS` | const; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `DEFAULT_CONTEXT_MENU_ACTION_ORDER`, `DEFAULT_CONTEXT_MENU_RECOGNIZED_ACTIONS`, `DEFAULT_EXCALIDRAW_LANG_CODES`, `DEFAULT_MERMAID_INSERT_LABEL_PATTERN`, `DEFAULT_SKETCH_DARK_TOOL_COLOR`, `DEFAULT_SKETCH_LIGHT_TOOL_COLOR`, `DEFAULT_SKETCH_TOOLTIP_TARGETS`, `EXPORTED_IMAGE_MIME_TYPE`, `SAVED_VISIBLE_MS`, `SKETCH_CONTEXT_MENU_MARGIN`, `SKETCH_TEXT_OVERRIDE_ATTRS` | const; [constants.ts](../../src/features/sketch-editor/constants.ts) |
 | `DEFAULT_EXPORT_LABELS`, `STATUS_CLEAR_MS` | const; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
 | `DEFAULT_FAILURE_SOUND_ID`, `DEFAULT_SUCCESS_SOUND_ID`, `FAILURE_SOUNDS`, `SUCCESS_SOUNDS` | const; [notifications-catalog.ts](../../src/features/notifications/notifications-catalog.ts) |
 | `DEFAULT_INITIALIZED_TIMEOUT_MS`, `DEFAULT_TEARDOWN_TIMEOUT_MS` | const; [useMcpUiHost.ts](../../src/react/mcp-ui/useMcpUiHost.ts) |
-| `DEFAULT_LOCATION_ID` | const; [rules.ts](../../src/features/project-locations/rules.ts) |
 | `DEFAULT_MAX_MOUNTED_IFRAMES` | const; [constants.ts](../../src/features/iframe-pool/constants.ts) |
 | `DEFAULT_MCP_CLIENT_ID`, `DEFAULT_MCP_SERVER_NAME`, `MCP_CLIENTS` | const; [constants.ts](../../src/features/integrations/constants.ts) |
 | `DEFAULT_MEDIA_PROVIDER_CATALOG` | const; [constants.ts](../../src/features/media-providers/constants.ts) |
@@ -1357,8 +1297,6 @@ These names are also reachable through the current export map. Parameter declara
 | `FakeMcpIntegrationsPortOptions` | type; [dependencies.ts](../../src/features/integrations/dependencies.ts) |
 | `FakeMediaProvidersPortOptions` | type; [dependencies.ts](../../src/features/media-providers/dependencies.ts) |
 | `FakeMemoryConnectorsPortOptions` | type; [dependencies.ts](../../src/features/memory/dependencies.ts) |
-| `FakeProjectLocationsPortOptions` | type; [dependencies.ts](../../src/features/project-locations/dependencies.ts) |
-| `FakeResourceBoardPortOptions`, `FakeResourceRowListPortOptions` | type; [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
 | `FakeSkillsPortOptions` | type; [dependencies.ts](../../src/features/skills/dependencies.ts) |
 | `FakeSourceConfigPortOptions` | interface; [dependencies.ts](../../src/features/source-config-list/dependencies.ts) |
 | `FileDropzoneKind`, `FileDropzonePreviewState` | type; [types.ts](../../src/features/file-dropzone/types.ts) |
@@ -1459,10 +1397,6 @@ These names are also reachable through the current export map. Parameter declara
 | `PreviewModalShellProps`, `PreviewModalSidebar`, `PreviewModalView` | type; [PreviewModalShell.tsx](../../src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx) |
 | `PrivacyConsentState`, `TelemetryPreferences` | type; [types.ts](../../src/features/privacy/types.ts) |
 | `PrivacyTabLabels`, `PrivacyTabProps` | type; [PrivacyTab.tsx](../../src/features/privacy/react/components/PrivacyTab.tsx) |
-| `ProgressCardData`, `ProgressCardItem`, `ProgressStatus` | type; [types.ts](../../src/features/progress-card/types.ts) |
-| `ProgressCardProps` | type; [ProgressCard.tsx](../../src/features/progress-card/components/ProgressCard.tsx) |
-| `ProjectLocationDraft`, `ProjectLocationsActionResult`, `StoredProjectLocation` | type; [types.ts](../../src/features/project-locations/types.ts) |
-| `ProjectLocationsTabLabels`, `ProjectLocationsTabProps` | type; [ProjectLocationsTab.tsx](../../src/features/project-locations/react/components/ProjectLocationsTab.tsx) |
 | `ProviderChipGroupProps` | type; [ProviderChipGroup.tsx](../../src/features/execution/react/components/ProviderChipGroup.tsx) |
 | `ProviderTabBarProps` | type; [ProviderTabBar.tsx](../../src/features/connectors/components/ProviderTabBar.tsx) |
 | `REMIXICON_STYLESHEET_MARKER` | const; [RemixIcon.tsx](../../src/react/components/RemixIcon.tsx) |
@@ -1470,21 +1404,7 @@ These names are also reachable through the current export map. Parameter declara
 | `RecurringSchedulePickerProps` | type; [RecurringSchedulePicker.tsx](../../src/features/schedule-picker/react/components/RecurringSchedulePicker.tsx) |
 | `ResizableSplitPaneController`, `UseResizableSplitPaneOptions` | interface; [useResizableSplitPane.ts](../../src/react/hooks/useResizableSplitPane.ts) |
 | `ResolvedWorkingDirLabels`, `WorkingDirLabels`, `WorkingDirPlacement` | type; [WorkingDirPicker.tsx](../../src/react/components/WorkingDirPicker.tsx) |
-| `ResourceBoardController`, `UseResourceBoardParams`, `UseWiredResourceBoardParams` | type; [useResourceBoard.ts](../../src/features/resource-dashboard/react/hooks/useResourceBoard.ts) |
-| `ResourceBoardDependencies`, `ResourceBoardPort`, `ResourceRowListDependencies`, `ResourceRowListPort`, `ResourceViewModeStoragePort` | type; [ports.ts](../../src/features/resource-dashboard/ports.ts) |
-| `ResourceBoardItem`, `ResourceBoardViewMode`, `ResourceMenuActionSpec`, `ResourceMetric`, `ResourceRowAction`, `ResourceRowItem`, `ResourceRunHistoryItem`, `ResourceSortOption`, `ResourceStatusOption`, `ResourceStatusTone`, `ResourceStatusToneMap` | type; [types.ts](../../src/features/resource-dashboard/types.ts) |
-| `ResourceBoardProps` | type; [ResourceBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceBoard.tsx) |
-| `ResourceBoardToolbarProps` | type; [ResourceBoardToolbar.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardToolbar.tsx) |
-| `ResourceBoardViewProps` | type; [ResourceBoardView.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardView.tsx) |
-| `ResourceCardProps` | type; [ResourceCard.tsx](../../src/features/resource-dashboard/react/components/ResourceCard.tsx) |
 | `ResourceErrorObserverOptions` | type; [resource-error.ts](../../src/features/observability/resource-error.ts) |
-| `ResourceKanbanBoardProps`, `ResourceKanbanColumn` | type; [ResourceKanbanBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceKanbanBoard.tsx) |
-| `ResourceMetricsProps` | type; [ResourceMetrics.tsx](../../src/features/resource-dashboard/react/components/ResourceMetrics.tsx) |
-| `ResourceRowListController`, `UseResourceRowListParams`, `UseWiredResourceRowListParams` | type; [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
-| `ResourceRowListItemProps` | type; [ResourceRowListItem.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListItem.tsx) |
-| `ResourceRowListProps` | type; [ResourceRowList.tsx](../../src/features/resource-dashboard/react/components/ResourceRowList.tsx) |
-| `ResourceRowListViewProps` | type; [ResourceRowListView.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListView.tsx) |
-| `ResourceRunHistoryListProps` | type; [ResourceRunHistoryList.tsx](../../src/features/resource-dashboard/react/components/ResourceRunHistoryList.tsx) |
 | `RestoreDisabledInput` | interface; [rules.ts](../../src/features/version-manager/rules.ts) |
 | `RevisionDiffCardProps` | type; [RevisionDiffCard.tsx](../../src/features/revision-review/react/components/RevisionDiffCard.tsx) |
 | `RevisionHistoryListProps` | type; [RevisionHistoryList.tsx](../../src/features/revision-review/react/components/RevisionHistoryList.tsx) |
@@ -1538,7 +1458,6 @@ These names are also reachable through the current export map. Parameter declara
 | `SourceConfigTestControlProps` | type; [SourceConfigTestControl.tsx](../../src/features/source-config-list/react/components/SourceConfigTestControl.tsx) |
 | `SrcDocBridgeContext` | type; [index.ts](../../src/renderers/srcdoc/index.ts) |
 | `StatCardProps` | interface; [StatCard.tsx](../../src/react/components/StatCard.tsx) |
-| `StatusPillProps` | type; [StatusPill.tsx](../../src/features/resource-dashboard/react/components/StatusPill.tsx) |
 | `SurfaceStatusText` | interface; [document.ts](../../src/features/mcp-ui/surfaces/document.ts) |
 | `SvgRenderer` | const; [svg.ts](../../src/renderers/renderers/svg.ts) |
 | `SvgSourcePaneProps`, `SvgViewerMode` | type; [SvgSourcePane.tsx](../../src/features/viewer-shell/react/components/SvgSourcePane.tsx) |
@@ -1590,7 +1509,6 @@ These names are also reachable through the current export map. Parameter declara
 | `UseMarkdownScrollSyncOptions`, `UseMarkdownScrollSyncResult` | type; [useMarkdownScrollSync.ts](../../src/features/viewer-shell/react/hooks/useMarkdownScrollSync.ts) |
 | `UseMentionAutocompleteParams`, `UseMentionAutocompleteResult` | type; [useMentionAutocomplete.ts](../../src/features/mention-autocomplete/react/hooks/useMentionAutocomplete.ts) |
 | `UseModalWindowDragGuardOptions` | interface; [useModalWindowDragGuard.ts](../../src/browser/useModalWindowDragGuard.ts) |
-| `UseProjectLocationsTabOptions`, `UseProjectLocationsTabResult` | type; [useProjectLocationsTab.ts](../../src/features/project-locations/react/hooks/useProjectLocationsTab.ts) |
 | `UseRecurringSchedulePickerParams`, `UseRecurringSchedulePickerResult` | type; [useRecurringSchedulePicker.ts](../../src/features/schedule-picker/react/hooks/useRecurringSchedulePicker.ts) |
 | `UseRubberBandDragParams`, `UseRubberBandDragResult` | type; [useRubberBandDrag.ts](../../src/features/asset-grid/react/hooks/useRubberBandDrag.ts) |
 | `UseSilentUpdatesToggleOptions`, `UseSilentUpdatesToggleResult` | type; [useSilentUpdatesToggle.ts](../../src/features/about/react/hooks/useSilentUpdatesToggle.ts) |
