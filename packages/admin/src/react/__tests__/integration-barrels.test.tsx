@@ -1,14 +1,10 @@
 import { expect, it } from 'vitest';
 import * as react from '../index.js';
 import * as entities from '../entities/index.js';
-import * as shell from '../shell/index.js';
 import * as browser from '../../browser/index.js';
 import { createAdminShellNavigation } from '../../browser/shell-navigation.js';
 
-it('exposes the shell and entity APIs through the existing React entry', () => {
-  expect(react.AdminShell).toBe(shell.AdminShell);
-  expect(react.resolveAdminShellModel).toBe(shell.resolveAdminShellModel);
-  expect(react.useAdminShellSession).toBe(shell.useAdminShellSession);
+it('exposes the entity APIs through the existing React entry', () => {
   for (const name of ['EntityIndex', 'EntityList', 'EntityDetail', 'EntityEdit', 'createEntityPanel', 'createEntityRoutes', 'invalidDraftFields'] as const) {
     expect(react[name]).toBe(entities[name]);
   }

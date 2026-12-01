@@ -3,7 +3,7 @@ export { EntityList } from './EntityList.js';
 export { EntityDetail } from './EntityDetail.js';
 export { EntityEdit } from './EntityEdit.js';
 export { createEntityPanel, createEntityRoutes } from './contribution.js';
-export type { EntityRouteDependencies } from './contribution.js';
+export type { AdminShellPanel, AdminShellRenderArgs, EntityRouteDependencies } from './contribution.js';
 export type {
   EntityRegistryPort, EntityTranslate, EntityRoutesPort, EntityRouteTarget,
   EntityScreenDependencies, EntityListProps, EntityDetailProps, EntityEditProps,

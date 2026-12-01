@@ -1,8 +1,10 @@
-import { buildNav, resolveAgentPageId, resolvePanels, type AdminNavGroup } from '../../core/manifest/rules.js';
+// Test-only composition of the surviving manifest, permission and route rules.
+import { buildNav, resolveAgentPageId, resolvePanels, type AdminNavGroup } from '../../../core/manifest/rules.js';
 import { isPanelAccessible } from '@jini-ai/core/admin-runtime';
-import { matchRoute } from '../../core/routing/rules.js';
-import type { AdminRoute } from '../../core/routing/types.js';
-import type { AdminShellPanel, AdminShellSession } from './types.js';
+import { matchRoute } from '../../../core/routing/rules.js';
+import type { AdminRoute } from '../../../core/routing/types.js';
+import type { AdminShellPanel } from '../../entities/contribution.js';
+import type { AdminShellSession } from '../../../core/ports/shell.js';
 
 export interface AdminShellModel {
   /** The panels this operator can use (visible set): what the nav is built from. */

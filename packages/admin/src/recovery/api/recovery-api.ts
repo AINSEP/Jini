@@ -10,26 +10,20 @@ export interface RecoveryApiDeps {
 /** The admin API calls of the recovery feature, bound to the host's injected collaborators.
  *  @example const recoveryApi = createRecoveryApi({ request }); */
 export function createRecoveryApi({ request }: RecoveryApiDeps, _optional: Record<string, never> = {}) {
+  function post<T>({ path, body }: { path: string; body: object }): Promise<T> {
+    return request<T>({ path }, { init: { method: "POST", body: JSON.stringify(body) } });
+  }
   return {
     // Recovery (ADR-045) — restore-points list (shared with Database), disclosure, deep-link, status,
     // and the restore ceremony itself (SPEC-019 C-301/C-302/C-303).
     listRecoveryRestorePoints: () => request<{ items: AdminRestorePoint[] }>({ path: "/recovery/restore-points" }),
     computeRecoveryDisclosure: ({ restorePointId }: { restorePointId: string }, _optional: Record<string, never> = {}) =>
-      request<AdminDisclosureResult>({ path: "/recovery/disclosure" }, { init: {
-        method: "POST",
-        body: JSON.stringify({ restorePointId }),
-      } }),
+      post<AdminDisclosureResult>({ path: "/recovery/disclosure", body: { restorePointId } }),
     resolveRecoveryDeepLink: (envelope: DatabaseContextEnvelope) =>
-      request<AdminRecoveryDeepLinkResult>({ path: "/recovery/deep-link" }, { init: {
-        method: "POST",
-        body: JSON.stringify({ envelope }),
-      } }),
+      post<AdminRecoveryDeepLinkResult>({ path: "/recovery/deep-link", body: { envelope } }),
     getRecoveryStatus: () => request<AdminRecoveryStatus>({ path: "/recovery/status" }),
     planRestore: ({ restorePointId }: { restorePointId: string }, _optional: Record<string, never> = {}) =>
-      request<GatedPlanResult>({ path: "/recovery/restore/plan" }, { init: {
-        method: "POST",
-        body: JSON.stringify({ restorePointId }),
-      } }),
+      post<GatedPlanResult>({ path: "/recovery/restore/plan", body: { restorePointId } }),
     confirmRestore: (
       {
         planId,
@@ -38,17 +32,11 @@ export function createRecoveryApi({ request }: RecoveryApiDeps, _optional: Recor
       }: { planId: string; planHash: string; disclosureAcknowledged: boolean },
       _options: Record<string, never> = {}
     ) =>
-      request<GatedConfirmResult>({ path: "/recovery/restore/confirm" }, { init: {
-        method: "POST",
-        body: JSON.stringify({ planId, planHash, disclosureAcknowledged }),
-      } }),
+      post<GatedConfirmResult>({ path: "/recovery/restore/confirm", body: { planId, planHash, disclosureAcknowledged } }),
     executeRestore: (
       { confirmationToken, restorePointId }: { confirmationToken: string; restorePointId: string },
       _options: Record<string, never> = {}
     ) =>
-      request<RestoreExecuteResult>({ path: "/recovery/restore/execute" }, { init: {
-        method: "POST",
-        body: JSON.stringify({ confirmationToken, restorePointId }),
-      } }),
+      post<RestoreExecuteResult>({ path: "/recovery/restore/execute", body: { confirmationToken, restorePointId } }),
   };
 }

@@ -1,11 +1,23 @@
 import { trimCharsEnd } from '@jini-ai/core/text';
 import type { AdminNavEntry } from '../../core/manifest/types.js';
-import type { AdminShellPanel } from '../shell/types.js';
+import type { ReactNode } from 'react';
+import type { AdminPanel } from '../../core/manifest/types.js';
+import type { AdminRoute } from '../../core/routing/types.js';
+import type { AdminShellContext, AdminShellSession } from '../../core/ports/shell.js';
 import type { EntityRegistryPort, EntityRoutesPort, EntityRouteTarget, EntityTranslate } from './types.js';
 import { EntityIndex } from './EntityIndex.js';
 import { EntityList } from './EntityList.js';
 import { EntityDetail } from './EntityDetail.js';
 import { EntityEdit } from './EntityEdit.js';
+
+export interface AdminShellRenderArgs {
+  readonly context: AdminShellContext;
+  readonly session: AdminShellSession;
+  readonly route: AdminRoute;
+}
+
+/** A manifest contribution whose renderer receives the host context, session and route. */
+export type AdminShellPanel = AdminPanel<(args: AdminShellRenderArgs) => ReactNode>;
 
 export interface EntityRouteDependencies {
   readonly adminBase: string;

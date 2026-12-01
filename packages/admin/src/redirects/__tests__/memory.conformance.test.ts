@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryRedirectsApi } from '../adapters/memory.js';
-import { runRedirectsApiConformance } from '../conformance/redirects-api.conformance.js';
+import { runRedirectsApiConformance } from './redirects-api.conformance.js';
 describe('redirects memory adapter', () => {
   it('passes the core API conformance including partial-batch rejection', async () => {
     const checks = await runRedirectsApiConformance({ api: createMemoryRedirectsApi({}, {}) }, {});

@@ -26,6 +26,7 @@ import type { CreateExecutionPortOptions, CursorPages, ExecutionCredentialContro
   UseExecutionCredentialInput, SecretInputProps, SeeMoreProps, SearchableModelSelectProps, PackageFileTreeController, PackageFileTreeInput, FileDropzoneProps } from './kit-ui-types.js';
 import type { ExecutionPort, ProviderPreset } from '@jini-ai/core/contracts/execution';
 import type { QueryKey } from '@jini-ai/core/fetch';
+import type { ConfirmTone } from './types.js';
 
 /* ---------- shared shapes (local; structurally equal to the host kit's) ---------- */
 /** Opaque host metadata; implementations spread it onto the documented focus target. */
@@ -67,11 +68,10 @@ export interface DialogProps extends Base {
   readonly open: boolean; readonly title: string; readonly children?: ReactNode; readonly onClose: Action;
   readonly pending?: boolean; readonly closeLabel?: string; readonly ref?: Ref<HTMLDialogElement>;
 }
-export type KitConfirmTone = 'default' | 'warning' | 'danger';
 /** The host kit's confirm dialog. Admin's own ConfirmDialog (components/ConfirmDialog) is separate. */
 export interface KitConfirmDialogProps extends Base {
   readonly open: boolean; readonly title: string; readonly confirmLabel: string; readonly cancelLabel?: string;
-  readonly tone?: KitConfirmTone; readonly pending?: boolean; readonly consequence?: string; readonly agentMayConfirm?: boolean;
+  readonly tone?: ConfirmTone; readonly pending?: boolean; readonly consequence?: string; readonly agentMayConfirm?: boolean;
   readonly body?: ReactNode; readonly errorLabel?: string;
   readonly onConfirm: (required: Record<string, never>, optional?: Record<string, never>) => void | Promise<void>;
   readonly onCancel: Action;
@@ -421,14 +421,8 @@ export interface VisibilitySource {
 /* ---------- restated shapes (A-K2-0c) ---------- */
 /** A settings slice's save status (the UI library's panel-kit shape). */
 export type SaveState = KitSaveState;
-/** The settings dialog's theme choice. */
-export type SettingsThemeChoice = 'system' | 'light' | 'dark';
 /** The host's notifications preferences (same shape as {@link KitNotificationsPreferences}). */
 export type NotificationsPreferences = KitNotificationsPreferences;
-/** The editor's target for a protected block (same shape as {@link HtmlEditorTarget}). */
-export type EditorHtmlTarget = HtmlEditorTarget;
-/** The editor's "open the HTML source for this block" callback. */
-export type RequestEditHtml = (target: EditorHtmlTarget, options: object) => void | Promise<void>;
 /** How a conversation title was produced; decides whether it is shown as saved or re-derived. */
 export type KitConversationTitleSource = 'fallback' | 'generated' | 'manual';
 export interface AdminKitValues extends AdminSurfaceProtocolKit {
@@ -484,7 +478,7 @@ export interface AdminKitValues extends AdminSurfaceProtocolKit {
   readonly createBrowserViewerClipboard: () => KitClipboardPort;
   /** The folder paths of the dropped files, through the host's path port. */
   readonly folderPathsFromDataTransfer: (required: { dataTransfer: DataTransfer; port: FolderPathDropPort }, optional?: Record<string, never>) => string[];
-  readonly findEditorBlockOpening: (required: { html: string; target: EditorHtmlTarget }, optional?: object) => { start: number; end: number; openingTag: string } | undefined;
+  readonly findEditorBlockOpening: (required: { html: string; target: HtmlEditorTarget }, optional?: object) => { start: number; end: number; openingTag: string } | undefined;
   readonly isEditorSourceError: (required: { error: unknown }, optional?: object) => boolean;
   readonly resolveAccentColor: (required: { value: unknown }) => string;
   readonly normalizeAccentColor: (required: { value: unknown }) => string | null;
@@ -500,8 +494,8 @@ export interface AdminKitValues extends AdminSurfaceProtocolKit {
 export type { ApiProtocol, ByokConfig, ByokProviderCredentials, ExecutionCardAgent, ExecutionConfig, ExecutionMode, ExecutionPort, LocalCliConfig, ProviderPreset } from '@jini-ai/core/contracts/execution';
 export type { DetectedAgent } from '@jini-ai/core/contracts/site/agent-runtime';
 export type { FetchQueryEnvironmentPort, QueryKey } from '@jini-ai/core/fetch';
-export type { AddSourceInput, AddSourceResult, CreateExecutionPortOptions, CursorPage, CursorPages, ExecutionCredentialController, ExecutionCredentialEffects,
-  ExecutionCredentialPatch, ExecutionCredentialPort, ExecutionCredentialSaveState, ExecutionCredentialView, ExecutionProbeFlags, ExecutionProbeTransport, FolderPathDropPort,
+export type { AddSourceInput, AddSourceResult, CreateExecutionPortOptions, CursorPages, ExecutionCredentialController, ExecutionCredentialEffects,
+  ExecutionCredentialPatch, ExecutionCredentialPort, ExecutionCredentialView, ExecutionProbeFlags, ExecutionProbeTransport, FolderPathDropPort,
   HtmlPreviewPort, HtmlPreviewState, MemoryConfigFlagKey, MemoryEntrySummary, MemoryExtractionPhase, MemoryExtractionProvider, MemoryExtractionRecord,
   MemoryExtractionSkipReason, MemoryType, PrivacyConsentState, SecretInputProps, SearchableModelSelectProps, SeeMoreProps, FileDropzoneProps, SettingsRefreshScope, SettingsSlice, SettingsSliceOptions, SettingsSliceRefreshPort,
   SourceConfigDependencies, SourceConfigItem, SourceConfigPort, SourceConnectionStatus, SourceFieldKind, SourceFieldOption, SourceFieldSpec, SourceFieldValues,
@@ -529,7 +523,7 @@ export interface StandingDraftAutosaveOptions {
 export type { A2uiSurfaceCardProps, AgentEvent, ChatAttachment, ChatMessage, ChatPaneAgent, ChatPaneAgentOption, ChatPaneAgentSelection, ChatPaneRuntimeAccess, ChatPaneComposerHandle, ChatPaneWorkingDirectoryAccess, ChatRole, ChatRunStatus, ChatTransport, ExtEventCall, ExtEventRenderProps, FabPositionInput, FabPositionResult, FeedbackChange, I18nAdapter, KitA2uiActionDeliveryOutcome, KitA2uiActionPosterInput, KitChatAttachment, KitChatTranslator, KitDeliverMidRunMessage, KitDeliverTypedAnswer, KitMidRunMessageDelivery, KitPosterRequestOptions, KitRedactUserText, KitSecretRedactionSignal, KitTypedAnswerDelivery, KitUserTextRedactionOptions, ReattachRunOptions, RunHandlers, SecretRedactionSignal, StartRunInput, ToolResultMediaBlock } from './kit-chat-types.js';
 export type { AgentInventoryEntry, AgentInventorySnapshot, AgentInventorySnapshotArgs, AssistantChatsClient, AssistantChatsClientPorts, AssistantChatsPort, AssistantConversation,
   AttemptResult, ChatAttachmentValidatorInput, ChatAttachmentValidatorOptions, ComposerDiscoveryArgument, ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome,
-  ComposerDiscoverySelection, CreateA2uiActionPosterOptions, DeliverTypedAnswer, DurableRunBinding, DurableSubscriptionPorts, ExtEventRenderer, ExtEventRendererOptions,
+  ComposerDiscoverySelection, DeliverTypedAnswer, DurableRunBinding, DurableSubscriptionPorts, ExtEventRenderer, ExtEventRendererOptions,
   ExtEventRendererRegistry, ExtEventSlotKey, LastConversationStorage, LastConversationStore, SaveFailureInput, SaveOutcome, UseAssistantChats, UserTextRedactionOptions } from './kit-chat-types.js';
 export type { FrontendSessionBridge, KitByokRuntimeSummary, KitChatPaneAgentBridgeAccess, KitChatPaneAgentControlOptions, KitChatPaneAgentToolAction, KitChatPaneAttachmentUploadOptions,
   KitChatPaneComposerSlots, KitChatPaneProps, KitChatPaneRunContext, KitChatPermissionsPort, KitChatSettingsDialogProps, KitChatSettingsSection, KitChatSettingsSegmentedProps,
@@ -537,9 +531,8 @@ export type { FrontendSessionBridge, KitByokRuntimeSummary, KitChatPaneAgentBrid
   KitMcpUiSurfaceCardProps, KitMcpUiToolCall, KitSurfaceExpiryClock, KitToolCallDisplay, KitUploadAttachments } from './kit-chat-component-types.js';
 import type { KitA2uiSurfaceCardProps, KitChatPaneProps, KitChatSettingsDialogProps, KitChatSettingsSegmentedProps, KitConversationListProps, KitDaemonAttachmentUploaderOptions,
   KitJiniChatProviderProps, KitMcpUiSurfaceCardProps, KitUploadAttachments } from './kit-chat-component-types.js';
-import type { AgentEvent, ChatAttachment, ChatMessage, ChatPaneAgent, ChatPaneAgentOption, ChatPaneAgentSelection, ChatPaneRuntimeAccess, ChatPaneComposerHandle, ChatRole, ChatRunStatus, ChatTransport, ExtEventCall, ExtEventRenderProps, FabPositionInput, FabPositionResult, FeedbackChange, I18nAdapter, KitA2uiActionDeliveryOutcome, KitA2uiActionPosterInput, KitChatAttachment, KitChatTranslator, KitDeliverMidRunMessage, KitDeliverTypedAnswer, KitMidRunMessageDelivery, KitPosterRequestOptions, KitRedactUserText, KitSecretRedactionSignal, KitTypedAnswerDelivery, KitUserTextRedactionOptions, ReattachRunOptions, RunHandlers, SecretRedactionSignal, StartRunInput, ToolResultMediaBlock } from './kit-chat-types.js';
-import type { AgentInventoryEntry, AgentInventorySnapshot, AgentInventorySnapshotArgs, AssistantChatsClient, AssistantChatsClientPorts, ChatAttachmentValidatorInput,
-  ChatAttachmentValidatorOptions, ExtEventRendererRegistry, LastConversationStorage, LastConversationStore } from './kit-chat-types.js';
+import type { ChatAttachment, ChatMessage, ChatPaneAgent, ChatPaneAgentSelection, ChatRunStatus, FabPositionInput, FabPositionResult, KitA2uiActionDeliveryOutcome, KitA2uiActionPosterInput, KitChatTranslator, KitDeliverMidRunMessage, KitDeliverTypedAnswer, KitPosterRequestOptions, KitUserTextRedactionOptions } from './kit-chat-types.js';
+import type { AgentInventoryEntry, AgentInventorySnapshot, AgentInventorySnapshotArgs, AssistantChatsClient, AssistantChatsClientPorts, ChatAttachmentValidatorInput, ChatAttachmentValidatorOptions, ExtEventRendererRegistry, LastConversationStorage, LastConversationStore } from './kit-chat-types.js';
 
 export interface AdminKitChat {
   /** The chat translator hook. Screens receive it as an injected hook prop (`useChatT`), never a direct import. */
@@ -660,7 +653,6 @@ export const CodeWrapToggle = slot('CodeWrapToggle');
 export const PreviewModalShell = slot('PreviewModalShell');
 export const SecretInput = slot('SecretInput');
 export const SeeMore = slot('SeeMore');
-export const SearchableModelSelect = slot('SearchableModelSelect');
 export const FileDropzone = slot('FileDropzone');
 
 export const useAgentHandle: AdminKitHooks['useAgentHandle'] = (r, o) => useAdminKit().hooks.useAgentHandle(r, o);
@@ -685,31 +677,15 @@ export function useCodeWrap(_required: Record<string, never> = {}, _optional: Re
 }
 export const useAgentPluginFileTree: AdminKitHooks['useAgentPluginFileTree'] = (r, o) => useAdminKit().hooks.useAgentPluginFileTree(r, o);
 export const useInfoTip: AdminKitHooks['useInfoTip'] = (r, o) => useAdminKit().hooks.useInfoTip(r, o);
-export const usePanelPosition: AdminKitHooks['usePanelPosition'] = (r, o) => useAdminKit().hooks.usePanelPosition(r, o);
-export const useSelectDropdown: AdminKitHooks['useSelectDropdown'] = (r, o) => useAdminKit().hooks.useSelectDropdown(r, o);
-export const useTabbedDialog: AdminKitHooks['useTabbedDialog'] = (r, o) => useAdminKit().hooks.useTabbedDialog(r, o);
-export const useCopyToClipboard: AdminKitHooks['useCopyToClipboard'] = (clipboard, resetMs) => useAdminKit().hooks.useCopyToClipboard(clipboard, resetMs);
-export const useExecutionCredential: AdminKitHooks['useExecutionCredential'] = (r, o) => useAdminKit().hooks.useExecutionCredential(r, o);
-export const useSettingsSlice: AdminKitHooks['useSettingsSlice'] = (options) => useAdminKit().hooks.useSettingsSlice(options);
-export const useStandingDraftAutosave: AdminKitHooks['useStandingDraftAutosave'] = (deps, options) => useAdminKit().hooks.useStandingDraftAutosave(deps, options);
-export const useWiredCopyToClipboard: AdminKitHooks['useWiredCopyToClipboard'] = (resetMs) => useAdminKit().hooks.useWiredCopyToClipboard(resetMs);
-export const useCursorPages: AdminKitHooks['useCursorPages'] = (r, o) => useAdminKit().hooks.useCursorPages(r, o);
-export const useI18n: AdminKitHooks['useI18n'] = () => useAdminKit().hooks.useI18n();
-export const useDebouncedHtmlPreview: AdminKitHooks['useDebouncedHtmlPreview'] = (r, o) => useAdminKit().hooks.useDebouncedHtmlPreview(r, o);
 
 /** The host's CHAT translator (the chat library's locale context), distinct from the UI `useT` above. */
 export function useChatT(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): KitChatTranslator {
   return useAdminKit().chat.useT();
 }
-/** The chat poster factories, read once per render; the caller passes both argument objects through untouched. */
-export function useAdminKitChatPosters(_required: Record<string, never> = {}, _optional: Record<string, never> = {})
-  : Pick<AdminKitChat, 'createMidRunMessagePoster' | 'createTypedAnswerPoster' | 'createA2uiActionPoster'> {
-  return useAdminKit().chat;
-}
 
 export const useFabPosition: AdminKitChat['useFabPosition'] = (r, o) => useAdminKit().chat.useFabPosition(r, o);
 /** Builds a same-name facade of one chat component: it renders the kit's implementation, and the kit hook is an injectable prop like `slot`'s. */
-type ChatComponentName = 'ChatPane' | 'ChatSettingsDialog' | 'JiniChatProvider' | 'ConversationList' | 'ChatSettingsSegmented' | 'McpUiSurfaceCard' | 'A2uiSurfaceCard';
+type ChatComponentName = 'ConversationList' | 'ChatSettingsSegmented' | 'McpUiSurfaceCard';
 function chatSlot<K extends ChatComponentName>(name: K): ComponentType<ComponentProps<AdminKitChat[K]> & { useAdminKitHook?: typeof useAdminKit }> {
   return function AdminKitChatSlot({ useAdminKitHook = useAdminKit, ...props }) {
     const Impl = useAdminKitHook().chat[name] as unknown as ComponentType<Record<string, unknown>>;
@@ -717,24 +693,15 @@ function chatSlot<K extends ChatComponentName>(name: K): ComponentType<Component
   };
 }
 /* Same-name facades of the chat components: each renders the kit's real implementation, so moved admin code imports them from here, never from the chat library. */
-export const ChatPane = chatSlot('ChatPane');
-export const ChatSettingsDialog = chatSlot('ChatSettingsDialog');
-export const JiniChatProvider = chatSlot('JiniChatProvider');
 export const ConversationList = chatSlot('ConversationList');
 export const ChatSettingsSegmented = chatSlot('ChatSettingsSegmented');
 export const McpUiSurfaceCard = chatSlot('McpUiSurfaceCard');
-export const A2uiSurfaceCard = chatSlot('A2uiSurfaceCard');
-/** The attachment uploader factory, read once per render: the injected function, never copied. */
-export function useAdminKitChatRunValues(_required: Record<string, never> = {}, _optional: Record<string, never> = {})
-  : Pick<AdminKitChat, 'createDaemonAttachmentUploader'> {
-  return useAdminKit().chat;
-}
 /** The chat library's plain values (selection resolver and notice copy), read once per render: the injected object, never copied. */
 export function useAdminKitChatValues(_required: Record<string, never> = {}, _optional: Record<string, never> = {})
   : Pick<AdminKitChat, 'resolveChatPaneSelection' | 'SECRET_REDACTED_NOTICE' | 'CREDENTIAL_CARD_GUIDANCE' | 'conversationTitleForDisplay' | 'deriveConversationTitle'
     | 'mcpUiSurfaceSlotKey' | 'midRunUserMessageSlotKey' | 'MCP_UI_EXT_EVENT_NAME' | 'MID_RUN_USER_MESSAGE_EXT_EVENT_NAME'
     | 'isTerminalRunStatus' | 'createExtEventRendererRegistry' | 'createLastConversationStore' | 'createAssistantChatsClient' | 'createAgentInventorySnapshot'
-    | 'createConditionalHistoryRead' | 'createChatAttachmentValidator'> {
+    | 'createConditionalHistoryRead' | 'createChatAttachmentValidator' | 'createDaemonAttachmentUploader'> {
   return useAdminKit().chat;
 }
 

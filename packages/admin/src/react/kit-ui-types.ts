@@ -8,6 +8,7 @@
 import type { InputHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import type { ExecutionCardAgent, ExecutionPort } from '@jini-ai/core/contracts/execution';
 import type { ByokConfig } from '@jini-ai/core/contracts/execution';
+import type { AdminExecutionCredentialPatch } from '@jini-ai/core/contracts/site/api-ai-assistant-api-types';
 
 /* ---------- settings slices ---------- */
 export type SettingsRefreshScope = readonly string[] | null;
@@ -30,9 +31,7 @@ export interface SettingsSlice<T> {
 
 /* ---------- execution credential and http adapter ---------- */
 export interface ExecutionCredentialView { isSet: boolean; masked: string | null; baseUrl: string | null }
-export interface ExecutionCredentialPatch {
-  apiKey?: string; protocol?: string; providerId?: string | null; baseUrl?: string; model?: string; maxTokens?: number;
-}
+export type ExecutionCredentialPatch = AdminExecutionCredentialPatch;
 export interface ExecutionCredentialPort<TStored extends ExecutionCredentialView> {
   loadAdminExecutionCredential(required: Record<string, never>, optional?: Record<string, never>): Promise<TStored>;
   saveAdminExecutionCredential(required: { patch: ExecutionCredentialPatch }, optional?: Record<string, never>): Promise<TStored>;
@@ -49,11 +48,10 @@ export interface ExecutionCredentialEffects<TStored extends ExecutionCredentialV
   storedKeyBlocksProbe(required: { apiKey: string; stored: TStored | null; baseUrl: string }, optional?: Record<string, never>): boolean;
   credentialHint(required: { stored: TStored | null; storedKeyIsForOtherEndpoint: boolean }, optional?: { locale?: string | undefined }): string | undefined;
 }
-export type ExecutionCredentialSaveState = KitSaveState;
 export interface UseExecutionCredentialInput { locale?: string | undefined; byok: ByokConfig; onByokChange: (next: ByokConfig) => void }
 export interface ExecutionCredentialController<TStored extends ExecutionCredentialView> {
   stored: TStored | null; apiKeyStoredExternally: boolean; apiKeyPlaceholder: string | undefined; storedKeyIsForOtherEndpoint: boolean;
-  canDiscoverModels: boolean; saveState: ExecutionCredentialSaveState; settingsSaveState: ExecutionCredentialSaveState; canSaveKey: boolean;
+  canDiscoverModels: boolean; saveState: KitSaveState; settingsSaveState: KitSaveState; canSaveKey: boolean;
   saveKey: () => Promise<void>; saveSettings: () => Promise<void>; legacyKey: string | null; migrateLegacyKey: () => Promise<void>;
   dismissLegacyPrompt: () => void;
 }
@@ -110,7 +108,6 @@ export interface MemoryExtractionRecord {
 export interface FolderPathDropPort { getPathForFile(file: File): string }
 export type HtmlPreviewPort = (input: { source: string }, options: { signal: AbortSignal }) => Promise<string>;
 export interface HtmlPreviewState { document: string; loading: boolean; error: string | null }
-export interface CursorPage<Item> { items: Item[]; nextCursor: string | null }
 export interface CursorPages<Filters, Item> {
   rows: Item[] | null; nextCursor: string | null; failure: { error: unknown } | null; appliedFilters: Filters;
   applyFilters: (filters: Filters) => void; loadingMore: boolean; loadMore: () => Promise<void>;

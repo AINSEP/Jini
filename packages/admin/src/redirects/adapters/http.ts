@@ -13,8 +13,8 @@ export function createHttpRedirectsApi(
 ): AdminRedirectsPort {
   const base = basePath.replace(/\/$/, '');
   const path = (id: string) => `${base}/${encodeURIComponent(id)}`;
-  async function record(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', target: string, body?: unknown): Promise<AdminRedirect> {
-    const response = await transport.request<{ data: AdminRedirect }>({ path: target, method, ...(body === undefined ? {} : { body }) });
+  async function record<T = AdminRedirect>({ method, target, body }: { method: 'GET' | 'POST' | 'PATCH' | 'DELETE'; target: string; body?: unknown }): Promise<T> {
+    const response = await transport.request<{ data: T }>({ path: target, method, ...(body === undefined ? {} : { body }) });
     return response.data;
   }
   return {
@@ -24,14 +24,14 @@ export function createHttpRedirectsApi(
         if (filter[key] !== undefined) query.set(key, filter[key]);
       }
       const suffix = query.size ? `?${query.toString()}` : '';
-      return (await transport.request<{ data: readonly AdminRedirect[] }>({ path: `${base}${suffix}`, method: 'GET' })).data;
+      return record<readonly AdminRedirect[]>({ method: 'GET', target: `${base}${suffix}` });
     },
-    getRedirect: ({ id }) => record('GET', path(id)),
-    createRedirect: (input, options = {}) => record('POST', base, { ...input, ...options }),
-    updateRedirect: ({ id }, patch = {}) => record('PATCH', path(id), patch),
-    tombstoneRedirect: ({ id }) => record('DELETE', path(id)),
+    getRedirect: ({ id }) => record({ method: 'GET', target: path(id) }),
+    createRedirect: (input, options = {}) => record({ method: 'POST', target: base, body: { ...input, ...options } }),
+    updateRedirect: ({ id }, patch = {}) => record({ method: 'PATCH', target: path(id), body: patch }),
+    tombstoneRedirect: ({ id }) => record({ method: 'DELETE', target: path(id) }),
     async getRedirectHitStats({ id }) {
-      return (await transport.request<{ data: AdminRedirectHitStats }>({ path: `${path(id)}/hits`, method: 'GET' })).data;
+      return record<AdminRedirectHitStats>({ method: 'GET', target: `${path(id)}/hits` });
     },
     importRedirects: ({ rules }) => transport.request<AdminRedirectImportResult>({ path: `${base}/import`, method: 'POST', body: { rules } }),
   };

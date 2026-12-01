@@ -211,6 +211,5 @@ export interface DurableSubscriptionPorts {
   readonly stream: (required: { runId: string; cursor: string; frame: (kind: string, data: string, cursor: string) => void; dropped: (reason?: string) => void }, optional: {}) => () => void;
   readonly schedule: (required: { work: () => void; delayMs: number }, optional: {}) => () => void;
 }
-export interface CreateA2uiActionPosterOptions { readonly path?: string; readonly timeoutMs?: number; readonly headers?: Readonly<Record<string, string>> }
 export type DeliverTypedAnswer = KitDeliverTypedAnswer;
 export type UserTextRedactionOptions = KitUserTextRedactionOptions;

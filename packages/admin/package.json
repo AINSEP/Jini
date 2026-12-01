@@ -26,7 +26,6 @@
       "./core": "universal",
       "./browser": "browser",
       "./react": "browser",
-      "./react/shell": "browser",
       "./react/entities": "browser",
       "./browser/shell-navigation": "browser",
       "./core/module": "universal",
@@ -86,7 +85,6 @@
       "./redirects/react": "browser",
       "./redirects/adapters/http": "universal",
       "./redirects/adapters/memory": "universal",
-      "./redirects/conformance": "universal",
       "./seo": "universal",
       "./seo/react": "browser",
       "./seo/adapters/http": "universal",
@@ -793,7 +791,6 @@
       "./shell/components/AssistantDock/hooks/composer-discovery.hooks": "browser",
       "./security/react/live/Security": "browser",
       "./shell/lib/execution-settings-ledger": "universal",
-      "./react/settings/SettingsPageLayout": "browser",
       "./shell/components/AssistantDock/DockCleanupHeader": "browser",
       "./screens/menus/hooks/use-route-guarded-menu-editor.hooks": "browser",
       "./screens/routines/Routines": "browser",
@@ -1234,11 +1231,6 @@
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
     },
-    "./react/shell": {
-      "types": "./dist/react/shell/index.d.ts",
-      "import": "./dist/react/shell/index.js",
-      "default": "./dist/react/shell/index.js"
-    },
     "./react/entities": {
       "types": "./dist/react/entities/index.d.ts",
       "import": "./dist/react/entities/index.js",
@@ -1529,11 +1521,6 @@
       "types": "./dist/redirects/adapters/memory.d.ts",
       "import": "./dist/redirects/adapters/memory.js",
       "default": "./dist/redirects/adapters/memory.js"
-    },
-    "./redirects/conformance": {
-      "types": "./dist/redirects/conformance/redirects-api.conformance.d.ts",
-      "import": "./dist/redirects/conformance/redirects-api.conformance.js",
-      "default": "./dist/redirects/conformance/redirects-api.conformance.js"
     },
     "./seo": {
       "types": "./dist/seo/index.d.ts",
@@ -5001,11 +4988,6 @@
       "import": "./dist/shell/lib/execution-settings-ledger.js",
       "default": "./dist/shell/lib/execution-settings-ledger.js"
     },
-    "./react/settings/SettingsPageLayout": {
-      "types": "./dist/react/settings/SettingsPageLayout.d.ts",
-      "import": "./dist/react/settings/SettingsPageLayout.js",
-      "default": "./dist/react/settings/SettingsPageLayout.js"
-    },
     "./shell/components/AssistantDock/DockCleanupHeader": {
       "types": "./dist/shell/components/AssistantDock/DockCleanupHeader.d.ts",
       "import": "./dist/shell/components/AssistantDock/DockCleanupHeader.js",
@@ -5733,9 +5715,6 @@
       ],
       "shell/lib/execution-settings-ledger": [
         "./dist/shell/lib/execution-settings-ledger.d.ts"
-      ],
-      "react/settings/SettingsPageLayout": [
-        "./dist/react/settings/SettingsPageLayout.d.ts"
       ],
       "shell/components/AssistantDock/DockCleanupHeader": [
         "./dist/shell/components/AssistantDock/DockCleanupHeader.d.ts"

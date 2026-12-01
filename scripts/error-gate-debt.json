@@ -110,11 +110,6 @@
     "value": 1
   },
   {
-    "file": "packages/admin/src/redirects/conformance/redirects-api.conformance.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/admin/src/redirects/controllers/import-redirects.controller.ts",
     "rule": "catch-reads-error",
     "value": 1

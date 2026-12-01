@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { buildAgentPageMap, buildNav, panelHref } from '../manifest/rules.js';
-import { resolveAdminShellModel } from '../../react/shell/model.js';
+import { resolveAdminShellModel } from '../../react/shell/__tests__/panel-model-fixture.js';
 
 const panels = [
   { id: 'home', description: 'Manage home.', render: () => null, nav: { label: 'Home' }, agentReachable: true },

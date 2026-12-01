@@ -1,13 +1,11 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { createRef, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminKitProvider, SearchableModelSelect, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitChatPosters, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
+import { AdminKitProvider, useAdminKit, SeeMore, Button, Icon, InfoTip, TabBar, type AdminKitChat, type InfoTipProps, type KitIconName, useAdminKitValues, useAdminThemeKit, useChatT, useDirtyGuard, useFetchQuery, useMediaProviderRules, useT } from '../kit.js';
 import {
   CodeWithLines, CodeWrapToggle, FileDropzone, I18nProvider, PreviewModalShell, RemixIcon, SettingsDialogShell, Toast,
-  useAdminKitChatValues, useAgentPluginFileTree, useCodeWrap, useCopyToClipboard, useFabPosition, useInfoTip, usePanelPosition, useSelectDropdown, useSerialWrites, useTabBarKeyboard,
-  useTabbedDialog, useCursorPages, useDebouncedHtmlPreview, useExecutionCredential, useI18n, useSettingsSlice, useStandingDraftAutosave, useWiredCopyToClipboard,
-  A2uiSurfaceCard, ChatPane, ChatSettingsDialog, ChatSettingsSegmented, ConversationList, JiniChatProvider, McpUiSurfaceCard, useAdminKitChatRunValues,
-  type AdminKit, type AdminKitHooks, type AdminKitValues, type ChatPaneAgent, type FabPositionInput,
+  useAdminKitChatValues, useAgentPluginFileTree, useCodeWrap, useFabPosition, useInfoTip, useSerialWrites, useTabBarKeyboard,
+  ChatSettingsSegmented, ConversationList, McpUiSurfaceCard, type AdminKit, type AdminKitHooks, type AdminKitValues, type ChatPaneAgent, type FabPositionInput,
 } from '../kit.js';
 import { fakeAdminKit, fixtureQuery } from '../testing-kit.js';
 import { renderWithAdminKit } from './render-with-admin-kit.js';
@@ -142,7 +140,7 @@ describe('admin kit: chat translator and run posters (A-K2-0b)', () => {
       createA2uiActionPoster: vi.fn(() => a2ui),
     };
     const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={fakeAdminKit({ chat })}>{children}</AdminKitProvider>;
-    const posters = renderHook(() => useAdminKitChatPosters(), { wrapper }).result.current;
+    const posters = renderHook(() => useAdminKit().chat, { wrapper }).result.current;
     const onSecretRedacted = () => {};
     const reportFailure = () => {};
     const typedRequired = { baseUrl: '', fetch: globalThis.fetch, toolName: 'ask-choice' };
@@ -230,7 +228,7 @@ describe('admin kit: B5 additions (A-K2-0a remainder + A-K2-0.J)', () => {
     const dropdownArgs = { value: 'b', onChange: () => {}, options: [{ value: 'b', label: 'B', group: 'Pages' }] };
     const read = renderHook(() => ({
       tabBar: useTabBarKeyboard(tabBarArgs, {}), serial: useSerialWrites(), codeWrap: useCodeWrap({}, {}),
-      fileTree: useAgentPluginFileTree(fileTreeArgs, { locale: 'de' }), infoTip: useInfoTip({}, { placement: 'bottom' }), panel: usePanelPosition(panelArgs, {}), dropdown: useSelectDropdown(dropdownArgs, { disabled: true }),
+      fileTree: useAgentPluginFileTree(fileTreeArgs, { locale: 'de' }), infoTip: useInfoTip({}, { placement: 'bottom' }), panel: useAdminKit().hooks.usePanelPosition(panelArgs, {}), dropdown: useAdminKit().hooks.useSelectDropdown(dropdownArgs, { disabled: true }),
     }), { wrapper: wrap(kit) }).result.current;
     expect(read.tabBar).toBe(sentinels.useTabBarKeyboard);
     expect(read.serial).toBe(sentinels.useSerialWrites);
@@ -246,7 +244,7 @@ describe('admin kit: B5 additions (A-K2-0a remainder + A-K2-0.J)', () => {
     expect(useSelectDropdownImpl).toHaveBeenCalledWith(dropdownArgs, { disabled: true });
   });
 
-  it('the tabbed-dialog and copy facades return the injected controller and pass every argument through', () => {
+  it('the injected tabbed-dialog and copy hooks return the injected controller and pass every argument through', () => {
     const tabbed = { activeTabId: 'a', setActiveTabId: () => {} };
     const copier = { copied: false, copy: async () => true };
     const useTabbedDialogImpl = vi.fn(() => tabbed);
@@ -254,7 +252,7 @@ describe('admin kit: B5 additions (A-K2-0a remainder + A-K2-0.J)', () => {
     const kit = fakeAdminKit({ hooks: { useTabbedDialog: useTabbedDialogImpl, useCopyToClipboard: useCopyToClipboardImpl } });
     const tabArgs = { tabs: [{ id: 'a', label: 'A', panel: null }], initialActiveTabId: 'a' };
     const clipboard = { copyText: async () => true };
-    const read = renderHook(() => ({ tabbed: useTabbedDialog(tabArgs, {}), copier: useCopyToClipboard(clipboard, 25) }), { wrapper: wrap(kit) }).result.current;
+    const read = renderHook(() => ({ tabbed: useAdminKit().hooks.useTabbedDialog(tabArgs, {}), copier: useAdminKit().hooks.useCopyToClipboard(clipboard, 25) }), { wrapper: wrap(kit) }).result.current;
     expect(read.tabbed).toBe(tabbed);
     expect(read.copier).toBe(copier);
     expect(useTabbedDialogImpl).toHaveBeenCalledWith(tabArgs, {});
@@ -352,33 +350,33 @@ describe('admin kit: settings-slice values, visible interval and chat title/slot
 describe('admin kit: execution, settings-slice and editor hooks and values (A-K2-0 batch 3)', () => {
   const wrap = (kit: AdminKit) => ({ children }: { children: ReactNode }) => <AdminKitProvider kit={kit}>{children}</AdminKitProvider>;
 
-  it('each new hook facade forwards its arguments to the injected hook and returns its result unchanged', () => {
+  it('each injected hook receives its arguments and returns its result unchanged', () => {
     const useSettingsSliceSpy = vi.fn(() => ({ value: 7, loadError: null, saveState: { status: 'idle' as const }, onChange: () => {}, refresh: async () => {} }));
     const useWiredCopySpy = vi.fn(() => ({ copied: true, copy: async () => true }));
     const useI18nSpy = vi.fn(() => ({ locale: 'fr', setLocale: () => {}, t: (key: string) => key }));
     const kit = fakeAdminKit({ hooks: { useSettingsSlice: useSettingsSliceSpy as unknown as AdminKitHooks['useSettingsSlice'], useWiredCopyToClipboard: useWiredCopySpy, useI18n: useI18nSpy } });
     const options = { load: async () => 1, save: async () => [], defaultValue: 1, refreshPort: { publish: () => {}, subscribe: () => () => {} } };
-    expect(renderHook(() => useSettingsSlice(options), { wrapper: wrap(kit) }).result.current.value).toBe(7);
+    expect(renderHook(() => useAdminKit().hooks.useSettingsSlice(options), { wrapper: wrap(kit) }).result.current.value).toBe(7);
     expect(useSettingsSliceSpy).toHaveBeenCalledWith(options);
-    expect(renderHook(() => useWiredCopyToClipboard(250), { wrapper: wrap(kit) }).result.current.copied).toBe(true);
+    expect(renderHook(() => useAdminKit().hooks.useWiredCopyToClipboard(250), { wrapper: wrap(kit) }).result.current.copied).toBe(true);
     expect(useWiredCopySpy).toHaveBeenCalledWith(250);
-    expect(renderHook(() => useI18n(), { wrapper: wrap(kit) }).result.current.locale).toBe('fr');
+    expect(renderHook(() => useAdminKit().hooks.useI18n(), { wrapper: wrap(kit) }).result.current.locale).toBe('fr');
   });
 
   it('the fake kit hooks behave like a quiet host: slice holds its default, preview echoes the source, i18n is English', () => {
     const wrapper = wrap(fakeAdminKit());
-    const slice = renderHook(() => useSettingsSlice({ load: async () => 'a', save: async () => [], defaultValue: 'a', refreshPort: { publish: () => {}, subscribe: () => () => {} } }), { wrapper });
+    const slice = renderHook(() => useAdminKit().hooks.useSettingsSlice({ load: async () => 'a', save: async () => [], defaultValue: 'a', refreshPort: { publish: () => {}, subscribe: () => () => {} } }), { wrapper });
     expect(slice.result.current.value).toBe('a');
-    expect(renderHook(() => useDebouncedHtmlPreview({ source: '<p>x</p>', render: async () => '' }), { wrapper }).result.current).toEqual({ document: '<p>x</p>', loading: false, error: null });
-    expect(renderHook(() => useI18n(), { wrapper }).result.current.locale).toBe('en');
-    const draft = renderHook(() => useStandingDraftAutosave({ port: {} as never, backup: {} as never, entryId: null, enabled: false }), { wrapper }).result.current;
+    expect(renderHook(() => useAdminKit().hooks.useDebouncedHtmlPreview({ source: '<p>x</p>', render: async () => '' }), { wrapper }).result.current).toEqual({ document: '<p>x</p>', loading: false, error: null });
+    expect(renderHook(() => useAdminKit().hooks.useI18n(), { wrapper }).result.current.locale).toBe('en');
+    const draft = renderHook(() => useAdminKit().hooks.useStandingDraftAutosave({ port: {} as never, backup: {} as never, entryId: null, enabled: false }), { wrapper }).result.current;
     expect(draft.recoverableDraft).toBeNull();
-    expect(renderHook(() => useExecutionCredential({ byok: {} as never, onByokChange: () => {}, port: {} as never, effects: {} as never }), { wrapper }).result.current.canSaveKey).toBe(false);
+    expect(renderHook(() => useAdminKit().hooks.useExecutionCredential({ byok: {} as never, onByokChange: () => {}, port: {} as never, effects: {} as never }), { wrapper }).result.current.canSaveKey).toBe(false);
   });
 
   it('the fake cursor pages load the first page for the initial filters and refetch when the filters change', async () => {
     const fetchPage = vi.fn(async ({ filters }: { filters: string }) => ({ items: [filters], nextCursor: null }));
-    const view = renderHook(() => useCursorPages({ key: ({ filters }) => ['k', filters], fetchPage, initialFilters: 'a' }), { wrapper: wrap(fakeAdminKit()) });
+    const view = renderHook(() => useAdminKit().hooks.useCursorPages({ key: ({ filters }) => ['k', filters], fetchPage, initialFilters: 'a' }), { wrapper: wrap(fakeAdminKit()) });
     await waitFor(() => expect(view.result.current.rows).toEqual(['a']));
     act(() => view.result.current.applyFilters('b'));
     await waitFor(() => expect(view.result.current.rows).toEqual(['b']));
@@ -483,7 +481,7 @@ describe('admin kit: plugin admin-surface values and provider-setting rule', () 
 
 describe('admin kit: chat components and run values (x8)', () => {
   const noop = () => {};
-  it('renders each same-name facade through the injected implementation, passing props intact', () => {
+  it('renders the surviving facades and injected chat components with props intact', () => {
     const seen: unknown[] = [];
     const chat: Partial<AdminKitChat> = {
       ChatPane: (props) => { seen.push(props); return <div data-testid="inj-pane">{props.title}</div>; },
@@ -496,6 +494,8 @@ describe('admin kit: chat components and run values (x8)', () => {
     };
     const transport = { startRun: async () => ({ runId: 'r' }), reattachRun: async () => {}, fetchRunStatus: async () => null, stopRun: async () => {} };
     const cardProps = { name: 'card', events: [], runStreaming: false, runSucceeded: false, runId: undefined };
+    const kit = fakeAdminKit({ chat });
+    const { ChatPane, ChatSettingsDialog, JiniChatProvider, A2uiSurfaceCard } = kit.chat;
     renderWithAdminKit(<JiniChatProvider transport={transport}>
       <ChatPane transport={transport} title="Assistant" />
       <ChatSettingsDialog open onClose={noop} displaySections={[]} permissions={{ enabled: true, canEdit: true, capabilities: [], onChange: noop }} />
@@ -503,7 +503,7 @@ describe('admin kit: chat components and run values (x8)', () => {
       <ChatSettingsSegmented name="tools" items={[]} />
       <McpUiSurfaceCard {...cardProps} sandboxProxyUrl={new URL('https://proxy.test/')} />
       <A2uiSurfaceCard {...cardProps} clock={{ nowMs: () => 0 }} />
-    </JiniChatProvider>, { kit: fakeAdminKit({ chat }) });
+    </JiniChatProvider>, { kit });
     expect(screen.getByTestId('inj-pane').textContent).toBe('Assistant');
     expect(screen.getByTestId('inj-dialog').textContent).toBe('true');
     expect(screen.getByTestId('inj-list').textContent).toBe('1:Chats');
@@ -516,7 +516,7 @@ describe('admin kit: chat components and run values (x8)', () => {
     const upload = async () => [];
     const chat: Partial<AdminKitChat> = { createDaemonAttachmentUploader: vi.fn(() => upload) };
     const wrapper = ({ children }: { children: ReactNode }) => <AdminKitProvider kit={fakeAdminKit({ chat })}>{children}</AdminKitProvider>;
-    const values = renderHook(() => useAdminKitChatRunValues(), { wrapper }).result.current;
+    const values = renderHook(() => useAdminKitChatValues(), { wrapper }).result.current;
     const required = { baseUrl: '', fetch: globalThis.fetch };
     expect(values.createDaemonAttachmentUploader(required, { concurrency: 1 })).toBe(upload);
     expect(chat.createDaemonAttachmentUploader).toHaveBeenCalledWith(required, { concurrency: 1 });
@@ -531,6 +531,7 @@ describe('admin kit: settings slots (SeeMore, SearchableModelSelect)', () => {
       SearchableModelSelect: (props) => { seen.Model = props; return <span data-testid="model-select">{props.value}</span>; },
     } });
     const onChange = () => {};
+    const { SearchableModelSelect } = kit.components;
     renderWithAdminKit(<><SeeMore lines={1} moreLabel="More">body</SeeMore>
       <SearchableModelSelect models={[{ id: 'm1', label: 'M1' }]} value="m1" onChange={onChange} ariaLabel="Model" searchPlaceholder="Search" /></>, { kit });
     expect(screen.getByTestId('see-more').textContent).toBe('body');

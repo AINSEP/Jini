@@ -1,6 +1,5 @@
-import { useCallback as useQueryFetchCallback } from "react";
 import { useFetchQuery, useFetchMutation, useCachedLoader, useInvalidate } from "../../react/kit.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { AdminRecoveryStatus, AdminRestorePoint } from "../../core/index.js";
 import { RECOVERY_RESOURCE, parseDeepLinkEnvelope } from "../rules.js";
@@ -9,6 +8,8 @@ import { t } from "../recovery-i18n.js";
 import type { RecoveryPort } from "./recovery-port.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
+
+const RECOVERY_OVERVIEW_KEY = ["recovery", "overview"] as const;
 /**
  * @file Everything the Recovery SCREEN (the restore-points list + status/banner) does, so
  * `Recovery.tsx`'s exported `Recovery` component is only markup.
@@ -99,7 +100,7 @@ export function useRecovery(deps: RecoveryDependencies, _optional: Record<string
   const { port, host } = deps;
   const locale = host.useLocale();
   const boundT = (key: string): string => t({ locale: locale, key: key });
-  const queryFetch = useQueryFetchCallback(async () => {
+  const queryFetch = useCallback(async () => {
     try {
       const [status, result] = await Promise.all([port.getRecoveryStatus(), port.listRecoveryRestorePoints()]);
       return { status, points: result.items };
@@ -107,9 +108,8 @@ export function useRecovery(deps: RecoveryDependencies, _optional: Record<string
   }, [port, host, locale]);
   // Mount reads and tool-progress refreshes can overlap. The shared query cache owns read
   // settlement order so an earlier status/list response cannot overwrite a newer refresh.
-  const key = useMemo(() => ["recovery", "overview"] as const, []);
-  const query = useFetchQuery({ key, fetch: queryFetch }, { staleTime: 0 });
-  const loader = useCachedLoader({ key, fetch: queryFetch }, { staleTime: 0 });
+  const query = useFetchQuery({ key: RECOVERY_OVERVIEW_KEY, fetch: queryFetch }, { staleTime: 0 });
+  const loader = useCachedLoader({ key: RECOVERY_OVERVIEW_KEY, fetch: queryFetch }, { staleTime: 0 });
   const status = query.data?.status ?? null;
   const points = query.data?.points ?? null;
   const [actionError, setError] = useState<string | null>(null);
