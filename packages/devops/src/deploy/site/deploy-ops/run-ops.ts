@@ -41,13 +41,12 @@ export function bindDeployOpsRuntime({ runtime, deps, makeCredentialedRequest }:
       const {signal}=optional;
       const httpClient = deps.deployOpsHttpClient;
       if (httpClient === undefined) throw new Error('Deployment operations have no HTTP client');
-      const requestDeps:CredentialedRequestDeps={repo:deps.customCredentialSetRepo,sealer:deps.siteAssistantSecretSealer,httpClient,clock:deps.clock,...(deps.customCredentialsAudit?{audit:deps.customCredentialsAudit}:{}),loadAuthSchemes:deps.loadAuthSchemes};
       let transportTruncated = false;
       // Preserve the text clipping flag the credential API does not expose in its returned shape.
-      const boundedDeps: CredentialedRequestDeps = { ...requestDeps, httpClient: { send: async (request: HttpRequest, _optional = {}) => {
+      const boundedDeps: CredentialedRequestDeps = { repo:deps.customCredentialSetRepo,sealer:deps.siteAssistantSecretSealer,clock:deps.clock,...(deps.customCredentialsAudit?{audit:deps.customCredentialsAudit}:{}),loadAuthSchemes:deps.loadAuthSchemes, httpClient: { send: async (request: HttpRequest, _optional = {}) => {
         // Auth scheme loading can yield after the earlier abort check. Recheck at the I/O boundary.
         if (signal?.aborted) throw aborted();
-        const result = await requestDeps.httpClient.send({ ...request, ...(signal ? { signal } : {}), maxResponseBytes: required.maxResponseBytes });
+        const result = await httpClient.send({ ...request, ...(signal ? { signal } : {}), maxResponseBytes: required.maxResponseBytes });
         transportTruncated = result.bodyTruncated === true;
         return result;
       } } };

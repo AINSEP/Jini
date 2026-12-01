@@ -168,15 +168,13 @@ function observeExportRun({ task, routeDeps, startedAtIso, outputDir, optional, 
  * @complexity O(1).
  */
 export function createExportRunner({ describeError }: { describeError: DescribeExportError }, _optional: Record<string, never> = {}): ExportRunner {
-  /** The idle snapshot this runner reports before its first run. */
-  const IDLE_RUN: ExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
   /** The instance's mutable slot — every operation below reads and writes this one value. */
-  let currentRun: ExportRunSnapshot = IDLE_RUN;
+  let currentRun: ExportRunSnapshot = { status: "idle", startedAtIso: null, finishedAtIso: null, outputDir: null };
 
   /**
    * The current/most recent export run's status, exactly as the HTTP status-poll route reports it.
    *
-   * @returns `IDLE_RUN` if no run has ever started on this runner.
+   * @returns The idle snapshot if no run has ever started on this runner.
    * @complexity O(1).
    */
   function getExportRunSnapshot(): ExportRunSnapshot {
