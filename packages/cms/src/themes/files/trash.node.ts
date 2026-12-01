@@ -1,18 +1,13 @@
+import type { DirectoryTrashLocation } from "../../trash/adapters/directory.node.js";
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import type { TrashAdapter, TrashMarkerResult } from "../../trash/ports.js";
 import { ENGINE_SUBFOLDERS, THEME_CATALOG_DIR } from "../layout.js";
 
-export interface ThemeTrashLocation {
-  liveParent: string;
-  liveNames: readonly string[];
-  parkedDir: string;
-}
-
 export interface ThemeTrashPorts {
   readonly findTheme: (required: { themeId: string }) => { dir: string; tier: string } | undefined;
   readonly locationError: (required: { themeId: string; reason: "invalid-segment" | "outside-themes-directory" }) => Error;
-  readonly createDirectoryAdapter: (required: { locate: (required: { workspaceId: string; entityId: string }) => ThemeTrashLocation }) => TrashAdapter;
+  readonly createDirectoryAdapter: (required: { locate: (required: { workspaceId: string; entityId: string }) => DirectoryTrashLocation }) => TrashAdapter;
   readonly refresh: (required: {}) => void | Promise<void>;
 }
 
@@ -58,7 +53,7 @@ function assertThemeIdSegment({ themeId, ports }: { themeId: string; ports: Them
  *   not directly under `themesDir` or one of its {@link ENGINE_SUBFOLDERS} (e.g. a package stock theme).
  * @complexity O(t) in the discovered theme count, plus at most five `existsSync` probes.
  */
-export function locateThemeFolder(required: { themesDir: string; themeId: string; ports: ThemeTrashPorts }, _optional = {}): ThemeTrashLocation {
+export function locateThemeFolder(required: { themesDir: string; themeId: string; ports: ThemeTrashPorts }, _optional = {}): DirectoryTrashLocation {
   const { ports, themeId } = required;
   assertThemeIdSegment({ themeId, ports });
   const root = resolve(required.themesDir);
@@ -96,12 +91,12 @@ function tierDirs({ dir }: { dir: string }, _optional = {}): string[] {
  * @throws {ThemeTrashLocationError} When the id is not one path segment.
  * @complexity O(k) in the catalog's tier folders, plus that many `existsSync` probes.
  */
-function locateThemeOriginal(required: { themesDir: string; themeId: string; ports: ThemeTrashPorts }, _optional = {}): ThemeTrashLocation {
+function locateThemeOriginal(required: { themesDir: string; themeId: string; ports: ThemeTrashPorts }, _optional = {}): DirectoryTrashLocation {
   const { ports, themeId } = required;
   assertThemeIdSegment({ themeId, ports });
   const liveRoot = join(resolve(required.themesDir), THEME_CATALOG_DIR);
   const parkedRoot = join(themeTrashRoot({ themesDir: required.themesDir }), THEME_CATALOG_DIR);
-  const at = ({ tier }: { tier: string }, _optional = {}): ThemeTrashLocation => {
+  const at = ({ tier }: { tier: string }, _optional = {}): DirectoryTrashLocation => {
     const liveParent = join(liveRoot, tier);
     return { liveParent, liveNames: existsSync(join(liveParent, themeId)) ? [themeId] : [], parkedDir: join(parkedRoot, tier, themeId) };
   };

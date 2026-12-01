@@ -18,21 +18,18 @@ import { createMemberTrashAdapter as createAdapter } from "@jini-ai/cms/trash/si
 export function createMemberTrashAdapter({ adapter, db, tables }: { adapter: TrashAdapter; db: TrashDb; tables: { members: string; sessions: string; tokens: string } }, _optional: Record<string, never> = {}): TrashAdapter {
   return createAdapter({ adapter, transaction: ({ run }) => db.transaction(run),
     advanceCredentialFence: input => revokeMemberCredentials({ db, input, tables }),
-    revokeSessions: async input => {
-      await db.run(query => loose(query).updateTable(tables.sessions)
-        .set({ revoked_at: input.at })
-        .where("workspace_id", "=", input.workspaceId)
-        .where("member_id", "=", input.entityId)
-        .where("revoked_at", "is", null).execute());
-    },
-    consumeSignInLinks: async input => {
-      await db.run(query => loose(query).updateTable(tables.tokens)
-        .set({ consumed_at: input.at })
-        .where("workspace_id", "=", input.workspaceId)
-        .where("member_id", "=", input.entityId)
-        .where("consumed_at", "is", null).execute());
-    },
+    revokeSessions: input => markCredentials({ db, input, table: tables.sessions, marker: "revoked_at" }),
+    consumeSignInLinks: input => markCredentials({ db, input, table: tables.tokens, marker: "consumed_at" }),
   });
+}
+
+/** Fixed table and marker identifiers come from composition, never request input. */
+async function markCredentials({ db, input, table, marker }: {
+  db: TrashDb; input: Parameters<TrashAdapter["hide"]>[0]; table: string; marker: "revoked_at" | "consumed_at";
+}): Promise<void> {
+  await db.run(query => loose(query).updateTable(table).set({ [marker]: input.at })
+    .where("workspace_id", "=", input.workspaceId).where("member_id", "=", input.entityId)
+    .where(marker, "is", null).execute());
 }
 
 async function revokeMemberCredentials({ db, input, tables }: {

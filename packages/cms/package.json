@@ -38,7 +38,6 @@
       "./admin-http/routes/assistant/stored-credential-probe": "universal",
       "./admin-http/routes/media/stored-media-response": "universal",
       "./admin-http/http/presentation": "universal",
-      "./themes/token-aliases": "universal",
       "./themes/theme-slots": "universal",
       "./publish/transfer": "universal",
       "./publish/transfer/blob-staging": "node",
@@ -1580,11 +1579,6 @@
       "types": "./dist/admin-http/http/presentation.d.ts",
       "import": "./dist/admin-http/http/presentation.js",
       "default": "./dist/admin-http/http/presentation.js"
-    },
-    "./themes/token-aliases": {
-      "types": "./dist/themes/token-aliases.d.ts",
-      "import": "./dist/themes/token-aliases.js",
-      "default": "./dist/themes/token-aliases.js"
     },
     "./publish/transfer": {
       "types": "./dist/publish/transfer/index.d.ts",

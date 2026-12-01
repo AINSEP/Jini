@@ -1,5 +1,4 @@
 import type { MutationActor } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateHierarchyAssignment, wouldCreateCycle } from "./validation-chain.js";
 import type { Taxonomy, Term, TaxonomyRepoPort, TermRepoPort, WriteServiceDeps } from "./write-contracts.js";
@@ -76,10 +75,7 @@ export async function importTaxonomy(
   _optional: Record<string, never> = {}
 ): Promise<Taxonomy> {
   const { deps, principalId, id, name, hierarchical, expectedVersion } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   const existing = await deps.taxonomies.findByIdFull({ id: id });
   assertImportVersion({ entity: "taxonomy", id, expectedVersion, existing });
@@ -177,10 +173,7 @@ export async function importTerm(
 ): Promise<Term> {
   const { deps, principalId, id, taxonomyId, name, expectedVersion } = required;
   const { parentId } = optional;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   const taxonomy = await requireTaxonomy({ taxonomies: deps.taxonomies, taxonomyId });
 
@@ -221,7 +214,6 @@ async function validateImportedTermParent(required: {
     candidateParentId,
     resolvedParent,
     wouldCreateCycle: ({ candidateParentId }) => wouldCreateCycle({ termId, candidateParentId, tree: { getParentId: ({ termId }) => ancestors.get(termId) ?? null } }),
-    termId,
   });
 }
 

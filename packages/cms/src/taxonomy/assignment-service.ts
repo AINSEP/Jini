@@ -1,5 +1,4 @@
 import type { MutationActor } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateContentJoin } from "./validation-chain.js";
 import type { EntryTermRepoPort, WriteServiceDeps } from "./write-contracts.js";
@@ -115,8 +114,7 @@ function isTaxonomyAllowedForTarget(required: {
 /** Attribution and authorization precede every target read in both assignment directions. */
 async function validateAssignment(required: AssignTermsRequired): Promise<MutationActor | undefined> {
   const { deps, principalId, contentType, contentId, termIds } = required;
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
   await validateAssignmentTarget({ deps, contentType, contentId, termIds });
   return actor;
 }
