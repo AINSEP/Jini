@@ -8,16 +8,14 @@ export interface ConnectorLogoProps {
   connectorName: string;
   /** Host-resolved logo URL. Falls back to an initials tile when absent or on load failure. */
   logoUrl?: string | undefined;
-  size?: 'sm' | 'lg';
 }
 
 /**
  * Connector brand mark. Tries the host-resolved logo URL and gracefully
  * degrades to a colored initials tile if it's absent or fails to load.
- * Decorative by default — the surrounding caption (card title / drawer
- * heading) is the accessible label.
+ * Decorative by default — the surrounding caption is the accessible label.
  */
-export function ConnectorLogo({ connectorId, connectorName, logoUrl, size = 'sm' }: ConnectorLogoProps) {
+export function ConnectorLogo({ connectorId, connectorName, logoUrl }: ConnectorLogoProps) {
   const imageRef = useRef<HTMLImageElement | null>(null);
   const [state, setState] = useState<'pending' | 'loaded' | 'error'>(logoUrl ? 'pending' : 'error');
 
@@ -39,7 +37,7 @@ export function ConnectorLogo({ connectorId, connectorName, logoUrl, size = 'sm'
 
   return (
     <span
-      className={`jini-ui-connector-logo size-${size} state-${state}${showImage ? '' : ' is-fallback'}`}
+      className={`jini-ui-connector-logo size-sm state-${state}${showImage ? '' : ' is-fallback'}`}
       data-palette={palette}
       aria-hidden="true"
     >

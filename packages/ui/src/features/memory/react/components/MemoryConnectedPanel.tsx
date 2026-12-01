@@ -160,7 +160,7 @@ function MemoryConnectorRow({
         onChange={() => toggleConnectorSelection(connector.id)}
       />
       <span className={`memory-connector-brand${selected ? ' is-selected' : ''}`}>
-        <ConnectorLogo connectorId={connector.id} connectorName={connector.name} logoUrl={connector.logoUrl} size="sm" />
+        <ConnectorLogo connectorId={connector.id} connectorName={connector.name} logoUrl={connector.logoUrl} />
         <span className="jini-memory-connector-selected-mark" aria-hidden="true">
           {selected ? <Icon name="check" size={13} /> : null}
         </span>

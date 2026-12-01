@@ -6,7 +6,7 @@ import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { chartSpecSchema } from './contract.js';
 import { type ChartKind } from '@jini-ai/core/contracts/charts';
 import { chartCapability, chartProvidersByKind, createChartProviderRegistry, type ChartProviderRegistry } from './registry.js';
-import { chartSpecPropsSchema, chartWireManifests } from './wire.js';
+import { chartSpecPropsSchema, chartWireManifests, LEGACY_CHART_KINDS } from './wire.js';
 
 /** What a catalog needs to know about an admitted provider: no code, no URLs. */
 export interface ChartCatalogProvider {
@@ -18,7 +18,6 @@ export interface ChartCatalogProvider {
 export const CHART_SPEC_COMPONENT_ID = 'chart.spec';
 /** Provider id the catalog reports when no admitted provider draws a kind. */
 export const CHART_TABLE_PROVIDER = 'core.table';
-const LEGACY_KINDS: readonly ChartKind[] = ['bar', 'line', 'pie'];
 
 /** Catalog entries carry no provider code; only the browser's provider registry can load it. */
 function rejectCatalogLoad(): Promise<never> {
@@ -81,7 +80,7 @@ export function chartCatalogManifests(
 ): readonly InteractiveComponentManifest[] {
   const registry = catalogProviderRegistry({ providers });
   const admitted = registry.list();
-  const kinds = [...new Set([...LEGACY_KINDS, ...admitted.flatMap(({ kinds }) => kinds)])];
+  const kinds = [...new Set([...LEGACY_CHART_KINDS, ...admitted.flatMap(({ kinds }) => kinds)])];
   const manifests: InteractiveComponentManifest[] = [];
   for (const kind of kinds) {
     const capability = chartCapability({ kind });

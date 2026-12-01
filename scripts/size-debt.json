@@ -252,13 +252,6 @@
     "value": 560
   },
   {
-    "file": "packages/ui/src/features/connectors/components/ConnectorDetailDrawer.tsx",
-    "function": "ConnectorDetailDrawer",
-    "line": 400,
-    "rule": "max-lines-per-function",
-    "value": 97
-  },
-  {
     "file": "packages/ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
     "function": "useInteractiveHtmlEditor.useEffect callback",
     "line": 288,

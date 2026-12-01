@@ -13,7 +13,7 @@ export { shadcnTextInputManifest, shadcnTextInputPropsSchema } from './providers
 export { shadcnSelectManifest, shadcnSelectPropsSchema } from './providers/shadcn/select-field.manifest.js';
 export { shadcnCardManifest, shadcnCardPropsSchema } from './providers/shadcn/content-card.manifest.js';
 export { rechartsBarChartManifest, rechartsBarChartPropsSchema } from '../charts/wire.js';
-export { rechartsLineChartManifest, rechartsLineChartPropsSchema } from '../charts/wire.js';
+export { rechartsLineChartManifest } from '../charts/wire.js';
 export { rechartsPieChartManifest, rechartsPieChartPropsSchema } from '../charts/wire.js';
 
 import type { InteractiveComponentManifest } from './types.js';

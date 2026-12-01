@@ -27,7 +27,7 @@ export {
 } from './providers/shadcn/index.js';
 export {
   rechartsBarChartManifest, rechartsBarChartPropsSchema,
-  rechartsLineChartManifest, rechartsLineChartPropsSchema,
+  rechartsLineChartManifest,
   rechartsPieChartManifest, rechartsPieChartPropsSchema,
 } from '../charts/wire.js';
 

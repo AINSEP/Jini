@@ -81,9 +81,4 @@ describe('ConnectorLogo', () => {
     );
     expect(withId.querySelector('.jini-ui-connector-logo')?.getAttribute('data-palette')).not.toBeNull();
   });
-
-  it('renders the lg size variant', () => {
-    const { container } = render(<ConnectorLogo connectorId="slack" connectorName="Slack" size="lg" />);
-    expect(container.querySelector('.jini-ui-connector-logo')?.className).toContain('size-lg');
-  });
 });
