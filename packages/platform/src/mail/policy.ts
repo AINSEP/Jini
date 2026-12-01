@@ -9,7 +9,7 @@
 import { createHash } from "node:crypto";
 import type { MailCapturePort, MailDeliveryLane, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailLaneLimiter } from "./rate-limit.js";
-import type { EmailAddress, MailerSendOptions, MailerSendResult, OutboundEmail } from "./types.js";
+import type { EmailAddress, MailerSendOptions, MailerSendResult, OutboundEmail } from "@jini-ai/core/contracts/mail";
 
 /**
  * The one throttling code of the mail contract: the local token bucket's refusal and a provider's own

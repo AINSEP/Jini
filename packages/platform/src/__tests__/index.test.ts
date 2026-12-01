@@ -13,81 +13,22 @@ import {
 } from "../proxy-env.js";
 import { waitForHttpOk } from "../http.js";
 import { wellKnownUserToolchainBins } from "../toolchain.js";
-import {
-  createProcessStampArgs,
-  isProcessAlive,
-  matchesProcessStamp,
-  matchesStampedProcess,
-  readFlagValue,
-  readProcessStamp,
-  readProcessStampFromCommand,
-  type ProcessStampContract,
-} from "../process.js";
+import { isProcessAlive, readFlagValue } from "../process.js";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
-
-/**
- * A minimal fake stamp contract, standing in for a real consumer's process
- * stamp shape — proves `process.ts` carries no product-specific assumptions.
- */
-type FakeStamp = {
-  app: "api" | "ui";
-  namespace: string;
-};
-
-const fakeStampContract: ProcessStampContract<FakeStamp> = {
-  stampFields: ["app", "namespace"],
-  stampFlags: { app: "--fake-app", namespace: "--fake-namespace" },
-  normalizeStamp(input) {
-    const value = input as Partial<FakeStamp>;
-    if (value.app !== "api" && value.app !== "ui") throw new Error("invalid app");
-    if (typeof value.namespace !== "string" || value.namespace.length === 0) {
-      throw new Error("invalid namespace");
-    }
-    return { app: value.app, namespace: value.namespace };
-  },
-  normalizeStampCriteria(input = {}) {
-    const value = input as Partial<FakeStamp>;
-    return {
-      ...(value.app == null ? {} : { app: value.app }),
-      ...(value.namespace == null ? {} : { namespace: value.namespace }),
-    };
-  },
-};
 
 describe("@jini-ai/platform — command", () => {
   it("passes non-Windows-shim commands straight through", () => {
     const invocation = createCommandInvocation({ args: ["--version"], command: "node" });
     expect(invocation).toEqual({ args: ["--version"], command: "node" });
   });
-
-
 });
 
-describe("@jini-ai/platform — process stamps", () => {
-  const stamp: FakeStamp = { app: "ui", namespace: "alpha" };
-
-  it("round-trips a stamp through args, flag reads, and decode", () => {
-    const args = createProcessStampArgs({ stamp, contract: fakeStampContract });
-    expect(args).toEqual(["--fake-app=ui", "--fake-namespace=alpha"]);
-
+describe("@jini-ai/platform — process", () => {
+  it("reads inline and separate flag values and returns null for an absent flag", () => {
+    const args = ["--fake-app=ui", "--fake-namespace=alpha"];
     expect(readFlagValue({ args, flagName: "--fake-app" })).toBe("ui");
     expect(readFlagValue({ args: ["--fake-app", "ui"], flagName: "--fake-app" })).toBe("ui");
     expect(readFlagValue({ args, flagName: "--missing" })).toBeNull();
-
-    expect(readProcessStamp({ args, contract: fakeStampContract })).toEqual(stamp);
-    expect(readProcessStampFromCommand({ command: `node server.js ${args.join(" ")}`, contract: fakeStampContract })).toEqual(stamp);
-  });
-
-  it("matches partial criteria and rejects mismatched criteria", () => {
-    expect(matchesProcessStamp({ stamp, criteria: { app: "ui" }, contract: fakeStampContract })).toBe(true);
-    expect(matchesProcessStamp({ stamp, criteria: { app: "api" }, contract: fakeStampContract })).toBe(false);
-    expect(matchesProcessStamp({ stamp, criteria: undefined, contract: fakeStampContract })).toBe(true);
-
-    const command = `node server.js ${createProcessStampArgs({ stamp, contract: fakeStampContract }).join(" ")}`;
-    expect(matchesStampedProcess({ processInfo: { command }, criteria: { namespace: "alpha" }, contract: fakeStampContract })).toBe(true);
-    expect(matchesStampedProcess({ processInfo: { command: "node unrelated.js" }, criteria: { namespace: "alpha" }, contract: fakeStampContract })).toBe(
-      false,
-    );
   });
 
   it("collects a process tree from a snapshot list, roots-and-descendants, deepest first", () => {

@@ -12,7 +12,7 @@ import type { MailerPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from "./provider.js";
 import { SmtpMailerAdapter } from "./smtp.js";
 import { type SmtpTransport } from "@jini-ai/core/contracts/mail";
-import type { OutboundEmail } from './types.js';
+import type { OutboundEmail } from '@jini-ai/core/contracts/mail';
 
 /**
  * SMTP endpoint packed into a credential `baseUrl` (`https://host:port`); 443/465 = implicit TLS.

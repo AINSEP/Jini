@@ -9,7 +9,7 @@ import { selectWorkspaceDirectory } from '../workspace-directory.js';
 import { createMailPolicyWrapper } from '../../mail/delivery-wrapper.js';
 import { fixture, SEND, ACCEPTED, deferred } from '../../mail/__tests__/resolver-fixtures.js';
 import { createConsoleMailProvider } from '../../mail/builtin-providers.js';
-import type { OutboundEmail } from '../../mail/types.js';
+import type { OutboundEmail } from '@jini-ai/core/contracts/mail';
 
 it.each([false, true])('keeps corrupt bytes when quarantine failure=%s and reports once safely', refused => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'log-safety-l-'));

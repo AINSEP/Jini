@@ -1,4 +1,6 @@
-import type { EmailAddress } from "./types.js";
+import type { ConfiguredMailSender, MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
+export type { ConfiguredMailSender, MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
+import type { EmailAddress } from "@jini-ai/core/contracts/mail";
 
 /**
  * @file The one place a system email's `From` is decided. Each caller passes its own `*.local`
@@ -15,7 +17,7 @@ import type { EmailAddress } from "./types.js";
 /** Drivers that never hand a message to a real provider, so a `.local` From cannot be rejected.
  *  `console` prints to stdout; `memory` is the in-process fake. Every other driver is treated as
  *  delivering: an unknown driver fails closed. */
-export const NON_DELIVERING_MAIL_DRIVERS: ReadonlySet<string> = new Set(["console", "memory"]);
+const NON_DELIVERING_MAIL_DRIVERS: ReadonlySet<string> = new Set(["console", "memory"]);
 
 /** Thrown when a delivering mailer is active but the site has no sender address configured. */
 export class SenderIdentityNotConfiguredError extends Error {
@@ -27,22 +29,6 @@ export class SenderIdentityNotConfiguredError extends Error {
       `cannot send: real mail providers reject the placeholder no-reply@*.local sender. Configure a sender address the provider accepts.`);
     this.name = "SenderIdentityNotConfiguredError";
   }
-}
-
-/** The site's saved sender, either part possibly absent. */
-export interface ConfiguredMailSender {
-  email?: string;
-  name?: string;
-}
-
-/** Resolves the `From` for one system email. */
-export interface MailSenderIdentityPort {
-  /**
-   * @param required.fallback The caller's placeholder sender; its `name` also fills in a missing
-   *   configured display name.
-   * @throws SenderIdentityNotConfiguredError See this file's header.
-   */
-  resolve(required: { workspaceId: string; fallback: EmailAddress }, optional?: Record<string, never>): Promise<EmailAddress>;
 }
 
 export interface CreateMailSenderIdentityResolverOptional {

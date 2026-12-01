@@ -1,8 +1,8 @@
-export type * from "./types.js";
+export type * from "@jini-ai/core/contracts/mail";
 export { wrapMailerWithPurposeGate, isPurposeGateOpen } from "./purpose-scoped-mailer.js";
 export type { WrapMailerWithPurposeGateOptions, PurposeGateRequired } from "./purpose-scoped-mailer.js";
 export { isMailDeliveryAvailable } from "./delivery-availability.js";
-export { createMailSenderIdentityResolver, NON_DELIVERING_MAIL_DRIVERS, SenderIdentityNotConfiguredError } from "./sender-identity.js";
+export { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "./sender-identity.js";
 export type { ConfiguredMailSender, CreateMailSenderIdentityResolverOptional, MailSenderIdentityPort } from "./sender-identity.js";
 export { createMailProviderRegistry, validateMailProvider, computeMailStatus } from "./provider.js";
 export type * from "./provider.js";

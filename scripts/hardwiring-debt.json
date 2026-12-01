@@ -199,27 +199,6 @@
     },
     {
       "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 116,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 197,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "92b7b421992ef490f3b75898ec0e511f1a5c02422819d89719b20362b023ee4f"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/platform/src/resource-paths.ts",
-      "line": 197,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "42b2ada5446160d1b82ef9aa9bbfc3fa10ddffc2b4a62b2ce4cb1ccad056026c"
-    },
-    {
-      "rule": "HW1-env-default",
       "file": "packages/platform/src/shell.ts",
       "line": 71,
       "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",

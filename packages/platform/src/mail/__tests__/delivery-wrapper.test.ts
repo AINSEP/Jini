@@ -3,7 +3,7 @@ import { test, vi } from "vitest";
 import { createMailPolicyWrapper, type MailPolicyWrapperDeps, type MailPolicyWrapperOptions } from "../delivery-wrapper.js";
 import type { MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from "../provider.js";
-import type { MailerSendOptions, MailerSendResult, MailTestApproval, MailTestModeSetting, OutboundEmail } from "../types.js";
+import type { MailerSendOptions, MailerSendResult, MailTestApproval, MailTestModeSetting, OutboundEmail } from "@jini-ai/core/contracts/mail";
 
 const MESSAGE: OutboundEmail = { workspaceId: "ws-1", to: { email: "Reader@Example.com" }, from: { email: "news@example.com" }, subject: "hi", text: "hi" };
 const DELIVERY = { idempotencyKey: "k1", workspaceId: "ws-1", sourceContext: { module: "fixture" } };

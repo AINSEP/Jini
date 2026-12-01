@@ -28,8 +28,8 @@ import type { MailActivityRepo } from "@jini-ai/core/contracts/site/platform-mai
 import type { MailPurposeGateProbe } from "./purpose-gate-probe.js";
 import type { MailLaunchGatePrecondition, MailLaunchGateResult } from "@jini-ai/core/contracts/site/platform-mail";
 
-export type MailUseState = "ready" | "blocked" | "disabled" | "not_configured" | "unknown";
-export type MailUseId = "sign_in" | "newsletter_confirmation" | "form_notifications" | "newsletter";
+type MailUseState = "ready" | "blocked" | "disabled" | "not_configured" | "unknown";
+type MailUseId = "sign_in" | "newsletter_confirmation" | "form_notifications" | "newsletter";
 
 export interface MailUseRow {
   use: MailUseId;
@@ -59,7 +59,7 @@ export interface MailUseLaunchGateDeps {
   mailer: MailerPort;
 }
 
-export interface MailUseReadinessReport {
+interface MailUseReadinessReport {
   checkedAt: string;
   uses: MailUseRow[];
 }
@@ -82,24 +82,23 @@ export interface MailUseReadinessDeps {
 
 type Finding = { state: Exclude<MailUseState, "ready" | "unknown">; reason: string };
 type Check = { findings: Finding[]; sender: string | null; formsConfigured?: number };
-type UseSpec = Pick<MailUseRow, "use" | "label" | "sendLane" | "mailLane" | "owner"> & { activityUse: MailActivityUse };
+type UseSpec = Pick<MailUseRow, "label" | "sendLane" | "mailLane" | "owner"> & { activityUse: MailActivityUse };
 
 const RANK: readonly MailUseState[] = ["blocked", "not_configured", "disabled"];
 const SENDER_FALLBACK = { email: "no-reply@site.local" };
 
 const SPECS: Record<MailUseId, UseSpec> = {
-  sign_in: { use: "sign_in", label: "Sign-in links", sendLane: "interactive", mailLane: "transactional", owner: "members", activityUse: "sign_in" },
-  newsletter_confirmation: { use: "newsletter_confirmation", label: "Subscription confirmations", sendLane: "interactive", mailLane: "transactional", owner: "newsletter", activityUse: "newsletter_confirmation" },
-  form_notifications: { use: "form_notifications", label: "Form notifications", sendLane: "notification", mailLane: "transactional", owner: "forms", activityUse: "form_notification" },
-  newsletter: { use: "newsletter", label: "Newsletter", sendLane: "notification", mailLane: "bulk", owner: "newsletter", activityUse: "newsletter" },
+  sign_in: { label: "Sign-in links", sendLane: "interactive", mailLane: "transactional", owner: "members", activityUse: "sign_in" },
+  newsletter_confirmation: { label: "Subscription confirmations", sendLane: "interactive", mailLane: "transactional", owner: "newsletter", activityUse: "newsletter_confirmation" },
+  form_notifications: { label: "Form notifications", sendLane: "notification", mailLane: "transactional", owner: "forms", activityUse: "form_notification" },
+  newsletter: { label: "Newsletter", sendLane: "notification", mailLane: "bulk", owner: "newsletter", activityUse: "newsletter" },
 };
 
 /** Newsletter's own precondition codes; a switched-off sending setting is Disabled, not Blocked. */
-const LAUNCH_GATE_STATE: Record<MailLaunchGatePrecondition, Finding["state"]> = {
+const LAUNCH_GATE_STATE: Record<Exclude<MailLaunchGatePrecondition, "mailer_adapter_not_production">, Finding["state"]> = {
   sending_enabled_false: "disabled",
   consent_capability_unbound: "blocked",
   origin_not_verified: "blocked",
-  mailer_adapter_not_production: "not_configured",
 };
 
 async function senderFinding(deps: MailUseReadinessDeps, _options: Record<string, never> = {}): Promise<{ sender: string | null; findings: Finding[] }> {
@@ -132,13 +131,16 @@ async function launchGateFindings({ deps, isTestSend }: { deps: MailUseReadiness
   return result.unmetPreconditions.filter((code) => code !== "mailer_adapter_not_production").map((code) => ({ state: LAUNCH_GATE_STATE[code], reason: code }));
 }
 
+/** Run the Newsletter owner gate before shared checks so failures keep their precedence. */
+async function newsletterCheck({ deps, spec, isTestSend }: { deps: MailUseReadinessDeps; spec: UseSpec; isTestSend: boolean }): Promise<Check> {
+  const own = await launchGateFindings({ deps, isTestSend });
+  const shared = await sharedFindings(deps, spec);
+  return { ...shared, findings: [...own, ...shared.findings] };
+}
+
 const CHECKS: Record<MailUseId, (required: { deps: MailUseReadinessDeps }) => Promise<Check>> = {
   sign_in: ({ deps }) => sharedFindings(deps, SPECS.sign_in),
-  newsletter_confirmation: async ({ deps }) => {
-    const own = await launchGateFindings({ deps, isTestSend: true });
-    const shared = await sharedFindings(deps, SPECS.newsletter_confirmation);
-    return { ...shared, findings: [...own, ...shared.findings] };
-  },
+  newsletter_confirmation: ({ deps }) => newsletterCheck({ deps, spec: SPECS.newsletter_confirmation, isTestSend: true }),
   form_notifications: async ({ deps }) => {
     if (!deps.formDefinitionRepo) throw new Error("forms_unavailable");
     const forms = await deps.formDefinitionRepo.list({ workspaceId: deps.workspaceId });
@@ -146,11 +148,7 @@ const CHECKS: Record<MailUseId, (required: { deps: MailUseReadinessDeps }) => Pr
     if (formsConfigured === 0) return { findings: [{ state: "not_configured", reason: "no_form_notifications" }], sender: null, formsConfigured };
     return { ...(await sharedFindings(deps, SPECS.form_notifications)), formsConfigured };
   },
-  newsletter: async ({ deps }) => {
-    const own = await launchGateFindings({ deps, isTestSend: false });
-    const shared = await sharedFindings(deps, SPECS.newsletter);
-    return { ...shared, findings: [...own, ...shared.findings] };
-  },
+  newsletter: ({ deps }) => newsletterCheck({ deps, spec: SPECS.newsletter, isTestSend: false }),
 };
 
 function stateOf({ findings }: { findings: Finding[] }, _options: Record<string, never> = {}): MailUseState {

@@ -2005,16 +2005,6 @@
     "value": 1
   },
   {
-    "file": "packages/platform/src/resource-paths.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/platform/src/sandbox-env.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/platform/src/secrets/credential-sets/vault-archive.ts",
     "rule": "catch-reads-error",
     "value": 1

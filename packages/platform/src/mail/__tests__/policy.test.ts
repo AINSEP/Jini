@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { createMailDeliveryPolicy, hasOneClickUnsubscribe, isMailRateLimited, laneForPurpose, MAIL_RATE_LIMITED, mailPayloadHash } from "../policy.js";
 import type { MailCapturePort, MailDeliveryLane, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
-import type { MailerSendOptions, MailerSendResult, OutboundEmail } from "../types.js";
+import type { MailerSendOptions, MailerSendResult, OutboundEmail } from "@jini-ai/core/contracts/mail";
 
 const MESSAGE: OutboundEmail = { workspaceId: "ws-1", to: { email: " Reader@Example.com " }, from: { email: "news@example.com" }, subject: "Hi", text: "body" };
 const OPTIONS: MailerSendOptions = { idempotencyKey: "k1", workspaceId: "ws-1", sourceContext: { module: "test" } };

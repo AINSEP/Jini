@@ -19,7 +19,7 @@ import {
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import type { MailAdapterCredential, MailAdapterModule } from "@jini-ai/core/contracts/mail";
 import type { MailDeliveryLane } from "@jini-ai/core/contracts/mail";
-import type { MailerFeedbackEvent } from "./types.js";
+import type { MailerFeedbackEvent } from "@jini-ai/core/contracts/mail";
 
 /** Shape check run by the registry for core and plugin registrations. @complexity O(k) keys. */
 export function validateMailProvider({ provider }: { provider: MailProviderModule }): string | undefined {

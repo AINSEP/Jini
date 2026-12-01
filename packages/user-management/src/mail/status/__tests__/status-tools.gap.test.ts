@@ -13,7 +13,7 @@ const mailer: PositionalMailer = {
 };
 type Plan = Awaited<ReturnType<MailStatusToolDeps["planMailTestSend"]>>;
 type Result = Awaited<ReturnType<MailStatusToolDeps["runMailTestSend"]>>;
-const basePlan: Plan = { to: "me@site.example", chosen: false, driver: "smtp", approval: { from: { email: "site@site.example" }, providerId: "pm", driver: "smtp", mode: "off", effectiveRecipient: "me@site.example" } };
+const basePlan: Plan = { to: "me@site.example", driver: "smtp", approval: { from: { email: "site@site.example" }, providerId: "pm", driver: "smtp", mode: "off", effectiveRecipient: "me@site.example" } };
 const common = { to: "me@site.example", from: "site@site.example", driver: "smtp", at: "now" };
 
 /** Grants are scripted per check (true = allowed); every check and every port call is recorded. */

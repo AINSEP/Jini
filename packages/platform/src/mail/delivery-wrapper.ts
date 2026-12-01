@@ -8,7 +8,7 @@ import { createConsoleLogger } from '@jini-ai/core/primitives';
 import type { MailCapturePort, MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailProviderModule } from "./provider.js";
 import { createMailLaneLimiter, type MailLaneLimiter } from "./rate-limit.js";
-import type { MailerSendOptions, MailerSendResult, MailTestModeSetting, OutboundEmail } from "./types.js";
+import type { MailerSendOptions, MailerSendResult, MailTestModeSetting, OutboundEmail } from "@jini-ai/core/contracts/mail";
 
 export interface MailPolicyWrapperDeps {
   ledger: MailSendLedgerPort;

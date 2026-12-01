@@ -38,11 +38,6 @@ function conditions({ workspaceId }: { workspaceId: string }, optional: MailSupp
 export function createMailSuppressionAdminRepo<DB>({ db }: MailRepoDeps<DB>, optional: { nowIso?: () => string; newId?: () => string } = {}): MailSuppressionAdminRepo {
   const nowIso = optional.nowIso ?? (() => new Date().toISOString());
   const newId = optional.newId ?? randomUUID;
-  const find: MailSuppressionAdminRepo["find"] = async ({ workspaceId, address, scope }) => {
-    const [row] = await db.query<Row>(sql`SELECT normalized_address, scope, reason, created_at, revision FROM mail_suppression
-      WHERE workspace_id = ${workspaceId} AND normalized_address = ${normalize({ address })} AND scope = ${scope}`);
-    return row ? toEntry(row) : null;
-  };
   return {
     async list(required, filter = {}) {
       const rows = await db.query<Row>(sql`SELECT normalized_address, scope, reason, created_at, revision FROM mail_suppression
@@ -50,7 +45,11 @@ export function createMailSuppressionAdminRepo<DB>({ db }: MailRepoDeps<DB>, opt
         ORDER BY created_at DESC, revision DESC LIMIT ${required.limit}`);
       return rows.map(toEntry);
     },
-    find,
+    async find({ workspaceId, address, scope }) {
+      const [row] = await db.query<Row>(sql`SELECT normalized_address, scope, reason, created_at, revision FROM mail_suppression
+        WHERE workspace_id = ${workspaceId} AND normalized_address = ${normalize({ address })} AND scope = ${scope}`);
+      return row ? toEntry(row) : null;
+    },
     remove: (required) => db.transaction(async () => {
       await db.lockKey(`mail-suppression:${required.workspaceId}:${normalize({ address: required.address })}:${required.scope}`);
       // DELETE claims the reviewed incarnation. A replacement cannot inherit an old approval;
