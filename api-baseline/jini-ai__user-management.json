@@ -639,7 +639,6 @@
  "./members/agent-tools": {
   "types": "./dist/members/agent-tools.d.ts",
   "symbols": {
-   "AgentToolActorClassRule": "type:ef6ae62ddc",
    "AgentToolDefinition": "type:b4d7d744be",
    "AgentToolSideEffect": "type:ecb5925043",
    "membersAgentToolCatalog": "variable:b400415f53"
@@ -831,7 +830,6 @@
    "MemberContext": "interface:9738f626c5",
    "MemberExternalIdentityRecord": "interface:e0162bca04",
    "MemberNotFoundError": "class:dcec25ef45",
-   "MemberPrincipalKind": "type:292a175cdf",
    "MemberReauthenticationRequiredError": "class:8ded12c042",
    "MemberRecord": "interface:39a7c79592",
    "MemberSessionRecord": "interface:ab7ea001db",
@@ -855,7 +853,6 @@
  "./newsletter/agent-tools": {
   "types": "./dist/newsletter/agent-tools.d.ts",
   "symbols": {
-   "AgentToolActorClassRule": "type:ef6ae62ddc",
    "AgentToolDefinition": "type:b4d7d744be",
    "AgentToolSideEffect": "type:98290b6384",
    "newsletterAgentToolCatalog": "variable:cd87ee5624"

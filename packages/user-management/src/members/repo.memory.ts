@@ -13,11 +13,12 @@
  * follow-up build. Repos enforce persistence invariants; the write service and
  * resolver own member lifecycle and authentication decisions.
  */
+import { requireConsumableChallenge } from "./repo-challenge.js";
 import { pageFromArray, type ListPage } from "@jini-ai/core/list-page";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { afterSettled } from "@jini-ai/core/errors/idioms";
 import { matchesRecordFields, upsertRecord } from "@jini-ai/core/records";
-import { MagicLinkTokenRejectedError, MemberAuthError, MemberConflictError } from "./types.js";
+import { MemberAuthError, MemberConflictError } from "./types.js";
 import type {
   ConsentPurpose,
   MagicLinkTokenRecord,
@@ -81,15 +82,13 @@ export class InMemoryMemberExternalIdentityRepo implements MemberExternalIdentit
 
   /** Stable subject lookup includes markers; no caller-owned object can mutate storage. */
   async findBySubject(required: { workspaceId: string; issuer: string; subject: string }, _options: Record<string, never> = {}): Promise<MemberExternalIdentityRecord | null> {
-    const row = this.rows.find(entry => entry.workspaceId === required.workspaceId
-      && entry.issuer === required.issuer && entry.subject === required.subject);
+    const row = this.rows.find(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, issuer: required.issuer, subject: required.subject } }));
     return row ? { ...row } : null;
   }
 
   /** Return the member/provider reservation, including its unlink marker. */
   async findByMemberAndProvider(required: { workspaceId: string; memberId: string; providerId: string }, _options: Record<string, never> = {}): Promise<MemberExternalIdentityRecord | null> {
-    const row = this.rows.find(entry => entry.workspaceId === required.workspaceId
-      && entry.memberId === required.memberId && entry.providerId === required.providerId);
+    const row = this.rows.find(record => matchesRecordFields({ record, fields: { workspaceId: required.workspaceId, memberId: required.memberId, providerId: required.providerId } }));
     return row ? { ...row } : null;
   }
 
@@ -158,10 +157,12 @@ export class InMemoryMemberRepo implements MemberRepoPort {
   }
 
   async findById(required: { workspaceId: string; id: string }): Promise<MemberRecord | null> {
-    return (
-      this.rows.find((row) => row.workspaceId === required.workspaceId && row.id === required.id && row.status !== "trash") ??
-      null
-    );
+    return this.findMember(required);
+  }
+
+  /** Keep credential lookup/write synchronous so no await can admit a lifecycle change. */
+  private findMember(required: { workspaceId: string; id: string }): MemberRecord | null {
+    return this.rows.find(row => row.workspaceId === required.workspaceId && row.id === required.id && row.status !== "trash") ?? null;
   }
 
   async findByEmail(required: {
@@ -178,13 +179,13 @@ export class InMemoryMemberRepo implements MemberRepoPort {
 
   /** Match the durable credential-only lookup; missing/passwordless/Trash returns null. */
   async findPasswordHash(required: { workspaceId: string; memberId: string }, _options: Record<string, never> = {}): Promise<string | null> {
-    const member = this.rows.find(row => row.workspaceId === required.workspaceId && row.id === required.memberId && row.status !== "trash");
+    const member = this.findMember({ workspaceId: required.workspaceId, id: required.memberId });
     return member ? this.passwordHashes.get(member.id) ?? null : null;
   }
 
   /** Only the credential map changes, so saving a profile cannot erase or reveal a password hash. */
   async setPasswordHash(required: { workspaceId: string; memberId: string; passwordHash: string }, _options: Record<string, never> = {}): Promise<void> {
-    const member = this.rows.find(row => row.workspaceId === required.workspaceId && row.id === required.memberId && row.status !== "trash");
+    const member = this.findMember({ workspaceId: required.workspaceId, id: required.memberId });
     if (!member) throw new MemberAuthError("member was not found or is in Trash");
     this.passwordHashes.set(member.id, required.passwordHash);
   }
@@ -434,17 +435,7 @@ export class InMemoryMagicLinkTokenRepo implements MagicLinkTokenRepoPort {
     const index = this.rows.findIndex(
       (row) => row.workspaceId === required.workspaceId && row.id === required.id
     );
-    const row = this.rows[index];
-    if (row === undefined) {
-      throw new MagicLinkTokenRejectedError({ id: required.id, reason: "not_found" });
-    }
-    if (row.expiresAt <= required.consumedAt) {
-      throw new MagicLinkTokenRejectedError({ id: required.id, reason: "expired" });
-    }
-    if (row.consumedAt) {
-      throw new MagicLinkTokenRejectedError({ id: required.id, reason: "already_consumed" });
-    }
-
+    const row = requireConsumableChallenge({ challenge: this.rows[index], id: required.id, nowIso: required.consumedAt });
     this.rows[index] = { ...row, consumedAt: required.consumedAt };
   }
 }
