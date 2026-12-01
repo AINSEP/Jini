@@ -1685,31 +1685,6 @@
     "value": 1
   },
   {
-    "file": "packages/integrations/src/saved-requests/execute.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 2
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/projection.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/projection.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/validation.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/integrations/src/saved-requests/validation.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "packages/mcp/src/agent-install/install.ts",
     "rule": "catch-reads-error",
     "value": 1

@@ -10,12 +10,7 @@ export function abortGuardedCredentialRepo<T extends { readonly vault?: VaultRep
   // Since secrets_vault (9b20083b6) create/update write through repo.vault, both write surfaces
   // must refuse cancellation after asynchronous sealing. Preserve each domain's own repo ABI.
   const vault = store.vault && new Proxy(store.vault, { get(target, key) {
-    const value = Reflect.get(target, key);
-    if (typeof value !== 'function') return value;
-    return (...args: unknown[]) => {
-      if (key === 'put' || key === 'applyBatch') signal.throwIfAborted();
-      return value.apply(target, args);
-    };
+    return guardedMember({ target, key, signal, writes: ['put', 'applyBatch'] });
   } });
   // A store's project half (`custom-credentials/types.ts`'s `repo.project`) writes too: guarded alike.
   const project = (store as { readonly project?: { readonly repo: { readonly vault?: VaultRepoPort }; readonly createRepo?: { readonly vault?: VaultRepoPort }; readonly replaceRepo?: { readonly vault?: VaultRepoPort } } }).project;
@@ -26,12 +21,16 @@ export function abortGuardedCredentialRepo<T extends { readonly vault?: VaultRep
   return new Proxy(store, { get(target, key) {
     if (key === 'vault') return vault;
     if (key === 'project') return guardedProject;
-    const value = Reflect.get(target, key);
-    if (typeof value !== 'function') return value;
-    return (...args: unknown[]) => {
-      if (key === 'insert' || key === 'update') signal.throwIfAborted();
-      return value.apply(target, args);
-    };
+    return guardedMember({ target, key, signal, writes: ['insert', 'update'] });
   } });
 }
 
+/** Bind methods to their original receiver; check cancellation when a guarded write is invoked. */
+function guardedMember({ target, key, signal, writes }: { target: object; key: PropertyKey; signal: AbortSignal; writes: readonly PropertyKey[] }) {
+  const value = Reflect.get(target, key);
+  if (typeof value !== 'function') return value;
+  return (...args: unknown[]) => {
+    if (writes.includes(key)) signal.throwIfAborted();
+    return value.apply(target, args);
+  };
+}

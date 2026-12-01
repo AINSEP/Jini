@@ -1,6 +1,6 @@
 import type { HttpClientPort, HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
-import { CredentialedRequestValidationError } from "../contracts/credentialed-request-errors.js";
-import type { ResolvedCredential } from "../credentialed-http/ports.js";
+import { CredentialedRequestValidationError } from "../../contracts/credentialed-request-errors.js";
+import type { ResolvedCredential } from "../../credentialed-http/ports.js";
 import { prepareSavedRequestDefinition } from "./definition.js";
 import { projectSavedRequestResponse } from "./projection.js";
 import type { SavedRequestDefinition, SavedRequestDeps, SavedRequestResult } from "./types.js";

@@ -7,29 +7,9 @@ const MANAGE_INTEGRATIONS_PERMISSION = "admin.integrations.manage";
  * @file The Integrations (webhooks) domain's agent-tool catalog, instantiating the
  * naming/callability convention (the same shape every other domain catalog uses).
  *
- * Purpose:
- * A static, in-process catalog describing every agent-callable tool this domain exposes. Every
- * entry maps 1:1 onto a real admin HTTP route already exposed to a human operator
- * (the host's admin HTTP routes) — this catalog never names an operation
- * the admin UI does not already perform.
- *
- * the host's admin HTTP routes expose exactly 5 routes: list, create, pause
- * (both directions), delete (soft), and deliveries (a per-subscription delivery log read). All 5 are
- * wired here — plain webhook-subscription CRUD/read over already-durable rows, no credential
- * material anywhere in the response shape (`WebhookSubscriptionRecord` — `types.ts` — has no secret
- * field at all, so there is nothing to redact).
- *
- * Deliberately absent from this catalog entirely (not merely unwired — there is no operation to
- * even name a tool against, the same framing `identity/agent-tools.ts` uses for role revocation):
- *
- *   Owner 2026-10-09 authorizes the update tool; the historical exclusion below is superseded
- *   for subscription edits only. Signing-secret exclusions remain binding.
- *   - Subscription UPDATE. `subscriptions.ts` exports `updateSubscription` (rewrites label/
- *     targetUrl/topics), but NO admin route calls it — the host's integrations routes have no
- *     update/PATCH/PUT handler at all. Wiring a tool for it would hand an agent a capability
- *     the human admin UI itself does not expose today, which is exactly what every catalog in this
- *     codebase says it never does. If an update route ships later, its tool belongs in the same
- *     pass that ships it, mirrored 1:1 like every other entry here.
+ * Six tools cover list, create, update, pause/resume, soft delete and delivery reads.
+ * Owner 2026-10-09 authorized subscription edits. Records expose signing generations,
+ * never signing secrets. Signing-secret operations stay excluded:
  *   - Signing-secret rotation/generation/reveal. `signing.ts`/`signing.keyring.ts`/`keyring.env.ts`/
  *     `keyring.memory.ts` derive a subscription's HMAC signing secret via
  *     `KeyringPort.deriveSigningSecret` (HKDF over the install site key) at delivery time — the
@@ -56,23 +36,12 @@ const MANAGE_INTEGRATIONS_PERMISSION = "admin.integrations.manage";
  */
 
 /**
- * This domain's copy of the shared union (see the core kit's own `AgentToolSideEffect` for
- * why `deletes-durable-state` is a distinct member and not a flavor of `mutates-durable-state`, and
- * why each domain must widen its own narrower copy to opt in rather than inheriting it for free).
- * Widened to add `deletes-durable-state` for `webhooks_delete_subscription`: once a subscription
- * is disabled there is no un-disable/reactivate path anywhere in this domain, so — same standard as
- * `content_post_delete` (the post catalog) — there is no agent-reachable undo, even
- * though the row itself is never physically deleted.
- */
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "deletes-durable-state" | "mints-token";
-
-/**
  * JSON Schema for this tool's `input`, published via `ToolDescriptor.inputSchema`
  * (the core kit's `buildDomainRegistrations`, which refuses to wire any
  * tool lacking one). Every entry in this catalog is wired, so this is required, not optional —
  * mirrors the user-management catalog's identical reasoning.
  */
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect; inputSchema: Readonly<Record<string, unknown>> };
+export type AgentToolDefinition = SharedAgentToolDefinition & { inputSchema: Readonly<Record<string, unknown>> };
 
 const SUBSCRIPTION_ID_PROPERTY = {
   type: "string",
@@ -199,9 +168,7 @@ const DELETE_SUBSCRIPTION_TOOL: AgentToolDefinition = {
 };
 
 /**
- * The Integrations domain's fixed agent-tool catalog. See this file's header for the two whole
- * classes of operation deliberately absent (subscription update; signing-secret rotation/
- * generation/reveal).
+ * The six webhook tools; signing-secret rotation, generation and reveal remain excluded.
  *
  * @complexity O(1) — a fixed, statically-defined list.
  * @overallScore 100

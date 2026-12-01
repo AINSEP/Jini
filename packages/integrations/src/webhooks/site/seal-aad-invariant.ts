@@ -40,13 +40,6 @@ export function findSealCallsInSource(
   return violations;
 }
 
-function buildSealViolation(
-  { reason, displayPath, line, text }: { reason: SealViolation["reason"]; displayPath: string; line: number; text: string },
-  _optional: Record<string, never> = {}
-): SealViolation {
-  return { file: displayPath, line, text, reason };
-}
-
 /** Finds the `aad` property among a `.seal()` call's object-literal properties. Returns
  *  `"unresolved"` when a spread makes it impossible to statically know whether `aad` is
  *  included (fail-closed — see file header), or `null` when no `aad` property is present. */
@@ -89,15 +82,16 @@ function checkSealCallArguments(
 
   if (isExempt({ displayPath, text })) return null;
 
+  const location = { file: displayPath, line, text };
   const first = call.arguments[0];
   if (call.arguments.length !== 1 || first === undefined || !ast.isObjectLiteralExpression(first)) {
-    return buildSealViolation({ reason: "unresolved-argument-shape", displayPath, line, text });
+    return { ...location, reason: "unresolved-argument-shape" };
   }
 
   const aadProp = findAadProperty({ properties: first.properties, ast });
-  if (aadProp === "unresolved") return buildSealViolation({ reason: "unresolved-argument-shape", displayPath, line, text });
-  if (aadProp === null) return buildSealViolation({ reason: "missing-aad", displayPath, line, text });
-  if (isLiterallyUndefined({ prop: aadProp, ast })) return buildSealViolation({ reason: "aad-literally-undefined", displayPath, line, text });
+  if (aadProp === "unresolved") return { ...location, reason: "unresolved-argument-shape" };
+  if (aadProp === null) return { ...location, reason: "missing-aad" };
+  if (isLiterallyUndefined({ prop: aadProp, ast })) return { ...location, reason: "aad-literally-undefined" };
 
   return null; // `aad` present with a real value, or shorthand `{ aad }` — compliant.
 }

@@ -811,8 +811,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `registerVendorAdapters` | registry | function | `packages/integrations/src/media-providers/dispatch/providers/openrouter.ts:166` |
 | `registerVendorAdapters` | registry | function | `packages/integrations/src/media-providers/dispatch/providers/senseaudio.ts:228` |
 | `registerVendorAdapters` | registry | function | `packages/integrations/src/media-providers/dispatch/providers/volcengine.ts:97` |
-| `SavedRequestCredentialResolverPort` | port | interface | `packages/integrations/src/saved-requests/types.ts:31` |
-| `SavedRequestDeps` | deps | interface | `packages/integrations/src/saved-requests/types.ts:38` |
 | `EnqueueDeliveryDeps` | deps | interface | `packages/integrations/src/webhooks/delivery.ts:57` |
 | `ProcessDueDeliveriesDeps` | deps | interface | `packages/integrations/src/webhooks/delivery.ts:164` |
 | `KeyringPort` | port | interface | `packages/integrations/src/webhooks/ports.ts:19` |

@@ -1,6 +1,13 @@
-# Saved requests
+# Saved requests — T4 recovery archive
 
-`@jini-ai/integrations/saved-requests` interprets data supplied by a trusted host. It is
+Retired from the published package in w2-124 because neither host binds this interpreter.
+The implementation and assertions remain here for T4 recovery; this directory is excluded
+from published files by the existing `!dist/**/__tests__/**` rule. No runtime entry is exposed.
+
+The historical usage and host responsibilities follow; restore and review the contract
+before wiring a future host.
+
+This archived interpreter interprets data supplied by a trusted host. It is
 not registered as a model-callable HTTP tool. The model supplies only the input object to
 one already-selected definition. No scripts, expressions, path/header/host interpolation,
 credential selection, redirects, retries or tool chaining are supported.
@@ -9,7 +16,7 @@ credential selection, redirects, retries or tool chaining are supported.
 import {
   parseSavedRequestDefinition, executeSavedRequest,
   type SavedRequestDeps,
-} from '@jini-ai/integrations/saved-requests';
+} from './index.js';
 import { makeCredentialedRequest } from '@jini-ai/integrations/credentialed-http';
 
 const definition = parseSavedRequestDefinition({ value: {

@@ -1,5 +1,5 @@
-import type { CredentialedRequestAuditPort, makeCredentialedRequest } from "../credentialed-http/credentialed-request.js";
-import type { CredentialSchemeRegistryPort, ResolvedCredential } from "../credentialed-http/ports.js";
+import type { CredentialedRequestAuditPort, makeCredentialedRequest } from "../../credentialed-http/credentialed-request.js";
+import type { CredentialSchemeRegistryPort, ResolvedCredential } from "../../credentialed-http/ports.js";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import type {
   DnsResolver,

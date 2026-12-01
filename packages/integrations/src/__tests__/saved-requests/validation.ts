@@ -1,4 +1,4 @@
-import { IntegrationError } from "../argument-error.js";
+import { IntegrationError } from "../../argument-error.js";
 
 export type SavedRequestErrorCode = "invalid_definition" | "invalid_input" | "credential_changed" | "execution_failed" | "invalid_response";
 
