@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  AG_UI_TOOL_CALL_EVENTS,
-  PAGE_CAPABILITIES,
-  createAgUiToolResult,
-  toAgUiTool,
-  toAgUiTools,
-} from '../index.js';
+import { PAGE_CAPABILITIES } from '../index.js';
+import { AG_UI_TOOL_CALL_EVENTS, createAgUiToolResult, toAgUiTool, toAgUiTools } from '../ag-ui.js';
 
 // PAGE_CAPABILITIES alone already has multiple entries, which is all "projects a whole manifest
 // in order" below needs — this package ships no product-specific manifest of its own to combine

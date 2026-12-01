@@ -1,4 +1,4 @@
-import type { PagePublication, PublishedPageElement } from '../page-publication.js';
+import type { PagePublication, PublishedPageElement } from '@jini-ai/core/contracts/site/agentic-core';
 import { findFieldReadRefusal } from '../guards.js';
 import type { FieldDescriptor } from '@jini-ai/core/agent-handles';
 

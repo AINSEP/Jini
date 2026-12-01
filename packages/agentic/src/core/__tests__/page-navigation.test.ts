@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolvePageNavigation, validatePageLink, type AgentNavigationScreen } from '../page-navigation.js';
+import type { AgentNavigationScreen } from '@jini-ai/core/contracts/site/agentic';
+import { resolvePageNavigation, validatePageLink } from '../page-navigation.js';
 
 const plugins: AgentNavigationScreen = {
   id: 'plugins', label: 'Agent Plugins', description: 'Manage agent plugins.', path: '/addons/agent-plugins',

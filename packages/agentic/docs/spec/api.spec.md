@@ -80,26 +80,20 @@ const result = await executePageCapability({
 | `agentHandleProps` | `({}, { base?, action?, role?, label?, page? } = {}) → AgentHandleProps \| {}` |
 | `buildAgentListHandles` | `({ prefix, ids }, {} = {}) → string[]` |
 | `findFieldReadRefusal` / `findFieldFillRefusal` | `({ field }, {} = {}) → FieldReadRefusal \| null` / `FieldRefusal \| null` |
-| `describeFieldReadRefusal` / `describeFieldRefusal` | `({ refusal }, {} = {}) → string` |
 | `normalizeAgentLabel` | `({ raw }, { maxLength = 200 } = {}) → { text, truncated }` |
 
-Markup constants are `AGENT_ELEMENT_ATTRIBUTE`, `AGENT_ROLE_ATTRIBUTE`, `AGENT_LABEL_ATTRIBUTE`, `AGENT_PAGE_ATTRIBUTE`, `AGENT_PRIVATE_ATTRIBUTE` for `data-agent-element`, `data-agent-role`, `data-agent-label`, `data-agent-page`, `data-agent-private`. `AGENT_ELEMENT_ROLES` enumerates roles. `MAX_AGENT_LABEL_LENGTH` is 200. `DEFAULT_HIGHLIGHT_MS`, `MAX_HIGHLIGHT_MS`, `MAX_STATEFUL_ELEMENTS` are 3000, 15000 and 50 respectively.
+Markup constants are `AGENT_ELEMENT_ATTRIBUTE`, `AGENT_ROLE_ATTRIBUTE`, `AGENT_LABEL_ATTRIBUTE`, `AGENT_PAGE_ATTRIBUTE`, `AGENT_PRIVATE_ATTRIBUTE` for `data-agent-element`, `data-agent-role`, `data-agent-label`, `data-agent-page`, `data-agent-private`. `AGENT_ELEMENT_ROLES` enumerates roles. Internal text/highlight/state caps remain 200, 3000 ms, 15000 ms and 50 elements respectively.
 
-`WebMcpConfirmationRequiredError` and `InvalidWebMcpToolNameError` are also root/core exports; their constructors and caller handling are in `errors.spec.md`.
+WebMCP refusal errors remain internal implementation details; their behavior is described in `errors.spec.md`.
 
-## WebMCP and AG-UI projections
+## WebMCP projection
 
 | Function | Signature / return |
 | --- | --- |
-| `isValidWebMcpToolName` | `({ name }, {} = {}) → boolean` |
 | `toWebMcpTool` | `({ capability, execute }, { requestUserInteraction?, title?, annotations?, signal?, exposedTo? } = {}) → WebMcpToolRegistration` |
 | `toWebMcpTools` | `({ capabilities, execute }, sameOptions = {}) → readonly WebMcpToolRegistration[]` |
-| `toAgUiTool` / `toAgUiTools` | `({ capability }, {} = {}) → AgUiTool` / `({ capabilities }, {} = {}) → readonly AgUiTool[]` |
-| `createAgUiToolResult` | `({ messageId, toolCallId, outcome }, {} = {}) → AgUiToolResultMessage` |
 
 WebMCP `execute` is the supplied `({ id, args }) => Promise<unknown>`. Confirmation is the supplied `requestUserInteraction({ capability, args }): Promise<boolean>`. Registration exposes native-shaped `execute(args)` plus name, description, schema, optional title, annotations and registration options. Annotations have optional `readOnlyHint`, `untrustedContentHint`. `signal`/`exposedTo` are passed through for a host to honor.
-
-AG-UI tools use `{ name, description, parameters }`. Result messages use `{ id, role: 'tool', content, toolCallId }`; outcome is `{ ok: true, output } | { ok: false, error }`. `AG_UI_TOOL_CALL_EVENTS` supplies `TOOL_CALL_START`, `TOOL_CALL_ARGS`, `TOOL_CALL_END`. These projections open no transport.
 
 ```ts
 import { PAGE_CAPABILITIES, executePageCapability, toWebMcpTools }
@@ -110,12 +104,6 @@ const tools = toWebMcpTools({
 }, { requestUserInteraction: interaction => askUser(interaction) });
 // The consumer registers tools with its model-context implementation.
 ```
-
-## Custom GenUI encoder
-
-`createGenUiEncoder({ clock }, {} = {}) → GenUiEncoder` requires `clock.nowMs(): number`. Its `encode({ event, runId }, { seq?, now? } = {}) → GenUiEvent | null` consumes `RunProtocolEvent` from the agent runtime; the optional `now` override is a function returning milliseconds. Events contain a timestamp/run id and optional sequence, with kinds `agent.message`, `tool_call`, `state_update`, `ui.surface_requested`, `ui.surface_responded`, `run.lifecycle`. Exported types are `GenUiEncodeContext`, `GenUiEncoder`, `GenUiEventBase`, `GenUiEventKind`, `GenUiEvent` and the six corresponding event interfaces.
-
-This custom protocol is separate from the genuine AG-UI tool projection. The current encoder has no input branch producing `state_update` despite that exported event type.
 
 ## JSON-RPC and MCP UI vocabulary
 
@@ -229,22 +217,24 @@ The YAML adapter must use failsafe parsing and reject duplicate keys. The archiv
 
 `MAX_SKILL_BYTES`, `MAX_SKILL_FILES`, `MAX_SKILL_FILE_BYTES` are 8 MiB, 256 and 1 MiB. Skill markdown has a separate 128 KiB limit. Both installer subpaths depend on Node buffers; the main installer barrel also exports the Node filesystem adapter.
 
-`SkillInputError` and the `SkillYamlPort` alias for `YamlReaderPort` are also exported; the error constructor is documented in `errors.spec.md`.
+`SkillInputError` is also exported; the error constructor is documented in `errors.spec.md`.
 
 ## Skill ports and installer
 
-`SkillFilesystemPort` (also `FilesystemPort`) supports `mkdir({ path })`, `mkdtemp({ prefix })`, `writeFile({ path, bytes, mode, exclusive: true })`, `readFile({ path, maxBytes })`, `lstat({ path })`, `rename({ from, to })`, `remove({ path }, { recursive?, force? }?)`, all asynchronous. Stat returns `{ kind, size }`.
+`SkillFilesystemPort` supports `mkdir({ path })`, `mkdtemp({ prefix })`, `writeFile({ path, bytes, mode, exclusive: true })`, `readFile({ path, maxBytes })`, `lstat({ path })`, `rename({ from, to })`, `remove({ path }, { recursive?, force? }?)`, all asynchronous. Stat returns `{ kind, size }`.
 
 `SkillLayoutPort.resolve({ workspaceId })` returns `{ workspaceRoot, stagingRoot, stateFileName }`. `ToolSourceLoaderPort.load({ workspaceId }, { includeDisabled? }?)` returns descriptors `{ id, skillName, description, directory }[]`.
 
-`createSkillInstaller({ layout, filesystem, archiveReader, yamlReader, fetch, ids, toolId, toolSourceLoader }, { onChanged? } = {}) → SkillInstaller`. `ids.next({})` supplies staging/state ids; `toolId({ name })` supplies stable tool identity. `onChanged({ workspaceId, toolId })` may be asynchronous.
+`createSkillInstaller({ layout, filesystem, ids, toolSourceLoader }, {} = {}) → SkillInstaller`. `ids.next({})` supplies staging/state ids; `toolId({ name })` on the preparation ports supplies stable tool identity.
 
 | Installer method | Result |
 | --- | --- |
-| `installSkill({ workspaceId, ...source })`, source exactly one of `{ githubUrl }`, `{ files }`, `{ archiveBase64 }` | `Promise<ManagedSkill>` |
+| `commitSkillInstall({ workspaceId, prepared })` | `Promise<ManagedSkill>` |
 | `listManagedSkills({ workspaceId })` | `Promise<ManagedSkill[]>` |
 | `setSkillEnabled({ workspaceId, toolId, enabled })` | `Promise<void>` |
 | `uninstallSkill({ workspaceId, toolId })` | `Promise<void>` |
+
+Standalone `prepareSkillInstall({ input, deps })` accepts exactly one of `githubUrl`, `files`, or `archiveBase64`, validates without writes, and returns the prepared bytes for commit.
 
 Managed skills contain `toolId`, `name`, `description`, `enabled`, `source: 'uploaded' | { githubUrl, commit }`.
 
@@ -267,13 +257,11 @@ const skills = await installer.listManagedSkills({ workspaceId: 'example' });
 `SkillRegistration<Descriptor, Context>` contains a descriptor with `id`, `policy.authorize({ context })`, and `handler({ context })`. `SkillRegistryPort` has `list({})`, `has({ id })`, `register({ tool })`. Consumers supply the real registry and inactive-tool error factory.
 
 - `createLiveSkillRegistration({ registry, inactiveError }, {} = {}) → ({ tools }) => boolean`; `inactiveError({ id }): Error`. The boolean reflects descriptor-set changes, not every handler change.
-- `createSkillRefresher({ load, replace }, {} = {}) → { refreshInstalledSkills({}): Promise<boolean> }`; `load({})` returns tools asynchronously and `replace({ tools })` returns a change flag.
 - `createSkillRefreshMiddleware({ registry }, { onChanged? } = {}) → ({ next }) => Promise<void>`; optional registry `refreshInstalledSkills({})` is awaited. `next({}, { error? }?)` receives refresh errors. `onChanged({})` is synchronous.
 
 The package supplies no HTTP routing, tool-source parser, YAML parser, archive decoder, external registry or authorization policy implementation.
 
-`defaultAgenticMessages` (root / `./core`) supplies the neutral navigation description. Hosts
-replace copy through the existing `CapabilityDef.description` before projecting model tools;
+The navigation descriptor contains its neutral description. Hosts replace copy through the existing `CapabilityDef.description` before projecting model tools;
 IDs, schemas and capability policy remain intact. Both UI interpreters accept core `Clock`.
 
 ## Supplementary public contracts
@@ -295,19 +283,16 @@ These names are also reachable through the current export map. Parameter declara
 | `ComponentSpec`, `FunctionSpec` | interface; [catalog.ts](../../src/core/a2ui/catalog.ts) |
 | `DomPageDriverOptions`, `DomPageDriverPage`, `DomPageDriverRequired` | type; [dom-page-driver.ts](../../src/core/dom/dom-page-driver.ts) |
 | `FindElementsFilter` | type; [page-driver.ts](../../src/core/page-driver.ts) |
-| `FindElementsResult`, `PageActivitySnapshot`, `PageElementResult` | type; [page-executor.ts](../../src/core/page-executor.ts) |
+| `FindElementsResult` | type; [page-executor.ts](../../src/core/page-executor.ts) |
 | `FunctionCall` | interface; [common-types.ts](../../src/core/a2ui/common-types.ts) |
-| `GenUiAgentMessageEvent`, `GenUiRunLifecycleEvent`, `GenUiStateUpdateEvent`, `GenUiSurfaceRequestedEvent`, `GenUiSurfaceRespondedEvent`, `GenUiToolCallEvent` | type; [index.ts](../../src/core/gen-ui/index.ts) |
 | `GitHubSkillSource` | interface; [github.ts](../../src/skills/install/github.ts) |
 | `ItemScope`, `ResolveContext`, `ResolveFailure`, `ResolveOk` | interface; [resolve.ts](../../src/core/a2ui/resolve.ts) |
-| `NormalizedLabel` | type; [guards.ts](../../src/core/guards.ts) |
 | `ParseSuccess` | interface; [agent-to-renderer.ts](../../src/core/a2ui/agent-to-renderer.ts) |
 | `PointerGetResult` | interface; [json-pointer.ts](../../src/core/a2ui/json-pointer.ts) |
 | `RenderNodeStatus` | type; [tree.ts](../../src/core/a2ui/tree.ts) |
 | `RendererParseFailure`, `RendererParseSuccess` | interface; [renderer-to-agent.ts](../../src/core/a2ui/renderer-to-agent.ts) |
-| `RequestUserInteraction`, `ToWebMcpToolOptions`, `WebMcpRegisterToolOptions`, `WebMcpToolAnnotations`, `WebMcpUserInteraction` | type; [webmcp.ts](../../src/core/webmcp.ts) |
+| `RequestUserInteraction`, `WebMcpRegisterToolOptions`, `WebMcpUserInteraction` | type; [webmcp.ts](../../src/core/webmcp.ts) |
 | `ResolveFailureReason`, `ResolveSide` | type; [resolve.ts](../../src/core/a2ui/resolve.ts) |
-| `SkillInstallInput` | type; [install-service.ts](../../src/skills/install/install-service.ts) |
 | `SkillState` | interface; [state.ts](../../src/skills/install/state.ts) |
 | `SkillsRefreshRegistry` | interface; [live-registration.ts](../../src/skills/install/live-registration.ts) |
 

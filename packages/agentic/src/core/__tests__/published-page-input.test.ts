@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
 import { PAGE_CAPABILITIES } from '../page-capabilities.js';
-import { pageActionPublishedForTarget, publishedPageActionNeedsConfirmation, type PagePublication } from '../page-publication.js';
+import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
+import { pageActionPublishedForTarget, publishedPageActionNeedsConfirmation } from '../page-publication.js';
 import { acceptsPublishedPageInput, summarizePageTargets } from '../published-page-input.js';
 
 /** @file Pure manifest gates an untrusted-caller page executor applies before anything runs:

@@ -20,7 +20,7 @@ spec_mode: reverse_spec
 | Host inactive error | Calling a live tool whose current slot is inactive | Refresh/reselect tools; the consumer defines the error class/code |
 | Subscriber exception | A synchronous interpreter listener throws | Repair/isolate listener; do not assume rollback |
 
-The two WebMCP classes expose capability identity and confirmation reason where applicable, but no numeric/string code enum. `SkillInputError` does not assign a distinct `name` or `code`. Archive parsing wraps non-input failures with an input error; other filesystem/loader failures can propagate unchanged. Post-mutation `onChanged` errors require state reconciliation before retry.
+The two WebMCP classes expose capability identity and confirmation reason where applicable, but no numeric/string code enum. `SkillInputError` does not assign a distinct `name` or `code`. Archive parsing wraps non-input failures with an input error; other filesystem/loader failures can propagate unchanged. Site lifecycle reporting follows persistence, so a host reporting failure requires state reconciliation before retry.
 
 Capability lookup returns `undefined`, input checking returns a message or `null`, field guards return refusal or `null`, and unsupported GenUI events return `null`. These are expected value results.
 

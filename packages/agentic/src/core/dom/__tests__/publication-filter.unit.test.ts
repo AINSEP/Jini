@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { PublishedPageElement } from '../../page-publication.js';
+import type { PublishedPageElement } from '@jini-ai/core/contracts/site/agentic-core';
 import { createPublicationFilter, publicElement, publishedText } from '../publication-filter.js';
 
 /** @file Direct contract of the publication filter: which published element/action pairs it allows. */

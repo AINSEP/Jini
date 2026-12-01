@@ -34,12 +34,8 @@ function installer({ root, legacyStateFileNames }: { root: string; legacyStateFi
     filesystem,
     layout: { resolve: () => ({ workspaceRoot: root, stagingRoot: path.join(root, 'staging'), stateFileName: SKILL_STATE_FILE_NAME, legacyStateFileNames }) },
     ids: { next: () => `id-${++sequence}` },
-    toolId: ({ name }) => `skill_${name.replace(/-/g, '_')}`,
     toolSourceLoader: { load: async () => [{ id: 'skill_incident_response', skillName: 'incident-response', description: 'Respond to outages.', directory: 'incident-response' }] },
-    archiveReader: { open: async () => { throw new Error('unexpected archive'); } },
-    yamlReader: { read: () => { throw new Error('unexpected YAML'); } },
-    fetch: async () => { throw new Error('unexpected fetch'); },
-  }, { onChanged: () => {} });
+  });
 }
 
 test('the engine owns a neutral state file name with no host identity', () => {

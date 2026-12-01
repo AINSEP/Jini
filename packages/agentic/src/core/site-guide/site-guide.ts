@@ -1,10 +1,6 @@
-import type { GuideCaller, GuideContribution, GuideFact, GuideResult, GuideTopic, GuideTopicView, SiteGuide, SiteGuidePorts } from './types.js';
-
-const MINIMAL_TOPICS: readonly GuideTopic[] = [{
-  id: 'site', title: 'How this site works', summary: 'Learn the available building blocks before planning or building.',
-  explanation: 'Read the live facts, then consult the host topics and their tools. Missing or forbidden facts are unknown, not disabled capabilities.',
-  permissions: [], pointers: [], workflows: [],
-}];
+import { isGuideTopicId } from './topic-schema.js';
+import type { GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
+import type { GuideCaller, GuideContribution, GuideFact, GuideResult, GuideTopicView, SiteGuide, SiteGuidePorts } from './types.js';
 
 export class SiteGuideInputError extends Error {
   constructor({ message }: { readonly message: string }, _options: Record<string, never> = {}) { super(message); this.name = 'SiteGuideInputError'; }
@@ -25,21 +21,19 @@ async function boundedRead<T>(read: () => Promise<T>, timeoutMs: number): Promis
 /** Compose by topic id. Core cards keep their owner; plugins add distinct, permission-gated topics.
  * @complexity O(t) in bounded built-in and contributed topic counts, O(t) lookup space.
  */
-function combineTopics(builtIns: readonly GuideTopic[], contributions: readonly GuideContribution[]) {
+function combineTopics({ builtIns, contributions }: { builtIns: readonly GuideTopic[]; contributions: readonly GuideContribution[] }) {
   const topics = new Map(builtIns.map(topic => [topic.id, { topic, source: 'core' }]));
-  const byId = new Map<string, { topic: GuideTopic; pluginId: string }[]>();
+  const byId = new Map<string, { topic: GuideTopic; pluginId: string } | null>();
   for (const contribution of contributions) {
     for (const topic of contribution.topics) {
-      const candidates = byId.get(topic.id) ?? [];
-      candidates.push({ topic, pluginId: contribution.pluginId });
-      byId.set(topic.id, candidates);
+      // Keep the first position, but never revive an ID after any repeated contribution.
+      byId.set(topic.id, byId.has(topic.id) ? null : { topic, pluginId: contribution.pluginId });
     }
   }
   let conflicts = false;
-  for (const [id, candidates] of byId) {
+  for (const [id, candidate] of byId) {
     // A contribution cannot replace a host's prose, pointers, workflows or security gates.
-    if (topics.has(id) || candidates.length !== 1) { conflicts = true; continue; }
-    const candidate = candidates[0]!;
+    if (topics.has(id) || candidate === null) { conflicts = true; continue; }
     topics.set(id, { topic: candidate.topic, source: candidate.pluginId });
   }
   return { topics: [...topics.values()], conflicts };
@@ -56,12 +50,12 @@ function combineTopics(builtIns: readonly GuideTopic[], contributions: readonly 
 export function createSiteGuide(ports: SiteGuidePorts, options: { readonly readTimeoutMs?: number } = {}): SiteGuide {
   const timeoutMs = options.readTimeoutMs ?? 5_000;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new SiteGuideInputError({ message: 'readTimeoutMs must be a positive finite number' });
-  const builtIns = ports.builtInTopics ?? MINIMAL_TOPICS;
+  const builtIns = ports.builtInTopics;
   if (builtIns.length > 256 || new Set(builtIns.map(topic => topic.id)).size !== builtIns.length) throw new SiteGuideInputError({ message: 'Built-in topics must have unique ids and contain at most 256 cards' });
   return { async run(input, _options = {}): Promise<GuideResult> {
     assertGuideInput(input);
     const loaded = await loadContributions({ ports, caller: input.caller, timeoutMs });
-    const combined = combineTopics(builtIns, loaded.contributions);
+    const combined = combineTopics({ builtIns, contributions: loaded.contributions });
     const enrichment = combined.conflicts ? 'partial' : loaded.enrichment;
     const gate = createPermissionGate({ ports, caller: input.caller, timeoutMs });
     const views = await buildViews({ topics: combined.topics, input, permitted: gate.permitted });
@@ -79,7 +73,7 @@ type Permitted = (permissions: readonly string[]) => Promise<boolean>;
 function assertGuideInput(input: GuideInput): void {
   if (input.operation !== 'overview' && input.operation !== 'explain') throw new SiteGuideInputError({ message: 'operation must be overview or explain' });
   if (input.operation === 'overview' && input.topic !== undefined) throw new SiteGuideInputError({ message: 'topic is only accepted with operation explain' });
-  if (input.operation === 'explain' && (typeof input.topic !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(input.topic))) {
+  if (input.operation === 'explain' && !isGuideTopicId({ value: input.topic })) {
     throw new SiteGuideInputError({ message: 'explain requires a topic id from overview' });
   }
 }
@@ -140,9 +134,10 @@ async function withoutForbidden<T extends { readonly permissions: readonly strin
 
 /** One bulk facts read for the visible topics; failure marks each of them unavailable. */
 async function readFacts({ ports, caller, topicIds, timeoutMs }: { ports: SiteGuidePorts; caller: GuideCaller; topicIds: readonly string[]; timeoutMs: number }): Promise<Readonly<Record<string, GuideFact>>> {
+  const unavailable = { status: 'unavailable' } as const;
   try {
     const read = await boundedRead(() => ports.facts.read({ caller, topics: topicIds }), timeoutMs);
     // A facts adapter returning an unrelated section cannot disclose it through this tool.
-    return Object.fromEntries(topicIds.map(id => [id, read[id] ?? { status: 'unavailable' }]));
-  } catch { return Object.fromEntries(topicIds.map(id => [id, { status: 'unavailable' }])); }
+    return Object.fromEntries(topicIds.map(id => [id, read[id] ?? { ...unavailable }]));
+  } catch { return Object.fromEntries(topicIds.map(id => [id, { ...unavailable }])); }
 }
