@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { firstPresentSiteKey, inspectSiteKeyMaterial, readSiteMetaId, revealSiteKeyMaterial } from "../material.js";
+import { firstPresentSiteKey, inspectSiteKeyMaterial, readSiteMetaJson, readSiteMetaId, revealSiteKeyMaterial } from "../material.js";
 
 it("an invalid first-present key stops source inspection before a later valid key", () => {
   const readSiteKeySourceMaterial = vi.fn(({ source }: { source: { kind: string } }) => ({ raw: source.kind === "env" ? "invalid" : "aa".repeat(32), envVarName: "HOST_KEY" }));
@@ -47,4 +47,23 @@ it.each([
   const readSiteMetaJson = vi.fn(() => meta);
   expect(readSiteMetaId({ siteDir: '/site', readSiteMetaJson, idField: 'id', fallbackIdField: 'keyId' })).toBe(id);
   expect(readSiteMetaJson).toHaveBeenCalledExactlyOnceWith({ siteDir: '/site' });
+});
+
+it.each(['null', '[]', '"text"', '0', 'true', '{broken'])('rejects non-object metadata %s', raw => {
+  const readFileSync = vi.fn((_path: string, _encoding: "utf8") => raw);
+  expect(readSiteMetaJson({ filePath: '/site/meta.json', readFileSync })).toBeUndefined();
+  expect(readFileSync.mock.calls).toEqual([['/site/meta.json', 'utf8']]);
+});
+
+it('reports no writable path rather than the legacy file path when metadata cannot name a site key', () => {
+  expect(revealSiteKeyMaterial({ sources: [], env: () => ({}), siteKeyFilePathFrom: () => undefined,
+    readSiteKeySourceMaterial: () => { throw new Error('No source should be read'); },
+  })).toEqual({ active: false, source: 'none', keyFilePath: '' });
+});
+
+it('status and reveal use an empty target path when only legacy sources exist', () => {
+  const options = { sources: [{ kind: 'legacy-shared-file', path: '/old.hex' }], env: () => ({}),
+    siteKeyFilePathFrom: () => undefined, readSiteKeySourceMaterial: () => ({ raw: 'aa'.repeat(32) }) };
+  expect(inspectSiteKeyMaterial(options)).toEqual({ active: true, source: 'file', keyFilePath: '', fingerprint: 'e0e77a507412' });
+  expect(revealSiteKeyMaterial(options)).toEqual({ active: true, source: 'file', keyFilePath: '', fingerprint: 'e0e77a507412', hex: 'aa'.repeat(32) });
 });
