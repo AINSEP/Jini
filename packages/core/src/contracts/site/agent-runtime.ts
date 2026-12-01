@@ -114,16 +114,14 @@ export type DetectedAgent = Omit<
   // the registry payload stays unchanged.
   | 'inactivityTimeoutMs'
   | 'authProbe'
-  // All three of the spawn-orchestration fields are stripped for the same
+  // Both spawn-orchestration fields are stripped for the same
   // reason `inactivityTimeoutMs` is: they instruct whoever *spawns* the CLI
   // and mean nothing to a registry consumer picking an agent from a list.
-  // `stdoutPolicy` and `runtimeLock` additionally carry closures, which a
+  // `stdoutPolicy` additionally carries closures, which a
   // JSON response would silently flatten into a misleading half-object
-  // (`{"buffering":"until-close"}` with the sanitizer gone, `{}` for the
-  // lock) rather than omit — see `detection.ts#stripFns`.
+  // (`{"buffering":"until-close"}` with the sanitizer gone) rather than omit — see `detection.ts#stripFns`.
   | 'needsAgentLogFile'
   | 'stdoutPolicy'
-  | 'runtimeLock'
 > & {
   models: RuntimeModelOption[];
   modelsSource: RuntimeModelSource;

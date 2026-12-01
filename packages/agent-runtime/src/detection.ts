@@ -392,11 +392,9 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
   // `inactivityTimeoutMs` is a spawn-time hint for a chat-run watchdog and
   // is not part of a public AgentInfo contract — strip it here so the
   // runtime registry stays the only consumer. `needsAgentLogFile` /
-  // `stdoutPolicy` / `runtimeLock` are stripped for the same reason: they
-  // instruct whoever spawns the CLI, not whoever lists agents. The latter two
-  // matter extra because they carry closures — `JSON.stringify` would drop
-  // the functions but keep their enclosing objects, publishing a misleading
-  // `{"buffering":"until-close"}` / `{}` instead of omitting them.
+  // `stdoutPolicy` are stripped for the same reason: they instruct whoever
+  // spawns the CLI, not whoever lists agents. The stdout policy can carry a
+  // closure: JSON.stringify would drop it but keep its enclosing object.
   return omitKeys({ source: def, keys: [
     'discoverModels',
     'resolveDefaultModel',
@@ -416,7 +414,6 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
     'authProbe',
     'needsAgentLogFile',
     'stdoutPolicy',
-    'runtimeLock',
   ] });
 }
 

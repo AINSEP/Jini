@@ -50,7 +50,7 @@
  * `agy` reads on its own startup, so two concurrent runs race on it.
  *
  * Both are now met through **declarative `RuntimeAgentDef` fields this driver
- * reads generically** — `needsAgentLogFile`, `stdoutPolicy`, `runtimeLock` —
+ * reads generically** — `needsAgentLogFile`, `stdoutPolicy` —
  * not a `def.id === 'antigravity'` branch. That mirrors how all 14 of the
  * def's other optional behavior flags (`promptViaFile`, `authProbe`,
  * `capturesSessionIdFromStream`, …) already work, and it is a deliberate
@@ -166,6 +166,3 @@ export { bridgePreflightEntry } from './mcp-bridge-preflight-entry.js';
 export { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
 export { runAcpDispatch } from './acp-events.js';
 export { runPiRpcDispatch } from './pi-rpc-events.js';
-export {
-  armHandoffWatcher,
-} from './handoff.js';

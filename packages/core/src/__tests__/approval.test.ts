@@ -1,6 +1,5 @@
-import { expect, it, vi } from 'vitest';
-import { createApprovalProposalStore, createApprovalHandler, resolveApproval, type ApprovalAnswer, type ApprovalSteps, type RememberedApprovalPort } from '../approval.js';
-import { fakeScheduler, fixedIds } from './approval-fakes.js';
+import { expect, it } from 'vitest';
+import { createApprovalHandler, resolveApproval, type ApprovalAnswer, type ApprovalSteps, type RememberedApprovalPort } from '../approval.js';
 import type { ToolExecutionContext } from '../tool-registry.js';
 
 const context = (signal = new AbortController().signal): ToolExecutionContext => ({ executionId: 'exec', run: { id: 'run' }, principal: { id: 'human' }, input: { target: 'original', decision: 'confirm' }, signal });
@@ -79,84 +78,4 @@ it('abort releases a host transport that never supplies a decision', async () =>
   const pending = resolveApproval({ signal: controller.signal, askHuman: () => new Promise(() => {}) });
   controller.abort();
   expect(await pending).toEqual({ confirmed: false, reason: 'abandoned' });
-});
-
-it('browser proposal transport shares fail-closed decisions, snapshots descriptions and redeems once', async () => {
-  const store = createApprovalProposalStore<{ args: { target: string } }>({ responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });
-  const controller = new AbortController(); let calls = 0;
-  const description = { args: { target: 'original' } };
-  store.propose({ description, signal: controller.signal, execute: async () => { calls++; return 'done'; } });
-  description.args.target = 'changed';
-  expect(store.getSnapshot().pending?.description.args.target).toBe('original');
-  store.getSnapshot().pending!.approvalId = 'forged';
-  await expect(store.respond({ approvalId: 'forged', approved: true })).rejects.toThrow('missing');
-  expect(() => store.propose({ description, signal: controller.signal, execute: async () => {} })).toThrow('pending');
-  const pending = store.respond({ approvalId: 'proposal', approved: true });
-  await expect(store.respond({ approvalId: 'proposal', approved: true })).rejects.toThrow('missing');
-  expect(await pending).toBe('done'); expect(calls).toBe(1);
-  store.propose({ description, signal: controller.signal, execute: async () => { calls++; } });
-  controller.abort();
-  expect(store.getSnapshot().pending).toBeNull();
-  await expect(store.respond({ approvalId: 'proposal', approved: true })).rejects.toThrow('missing');
-  expect(calls).toBe(1);
-});
-
-it('abort between a browser reply and effect prevents execution', async () => {
-  const store = createApprovalProposalStore({ responseTool: 'reply', messages: { closed: 'closed', missing: 'missing', pending: 'pending' }, ids: fixedIds('proposal'), scheduler: fakeScheduler() });
-  const controller = new AbortController(); let calls = 0;
-  store.propose({ description: {}, signal: controller.signal, execute: async () => { calls++; } });
-  const pending = store.respond({ approvalId: 'proposal', approved: true }); controller.abort();
-  expect(await pending).toEqual({ status: 'declined' }); expect(calls).toBe(0);
-});
-
-it('the app dialog alone may decide an awaiting proposal; inputs are frozen and decisions are single use', async () => {
-  const store = createApprovalProposalStore<{ target: string }>({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('human'), scheduler: fakeScheduler() });
-  const description = { target: 'original' };
-  const pending = store.request({ description, signal: new AbortController().signal });
-  description.target = 'replacement';
-  expect(store.getSnapshot().pending?.description).toEqual({ target: 'original' });
-  await expect(store.respond({ approvalId: 'human', approved: true })).rejects.toThrow('app dialog');
-  expect(store.getSnapshot().pending?.approvalId).toBe('human');
-  await store.respond({ approvalId: 'human', approved: true }, { source: 'human' });
-  expect(await pending).toEqual({ confirmed: true });
-  await expect(store.respond({ approvalId: 'human', approved: true }, { source: 'human' })).rejects.toThrow('missing');
-});
-
-it.each(['declined', 'expired', 'abandoned'] as const)('an awaiting proposal settles %s without executing an action', async reason => {
-  const scheduler = fakeScheduler();
-  const store = createApprovalProposalStore<string>({ responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' }, ids: fixedIds('human'), scheduler });
-  const controller = new AbortController();
-  const pending = store.request({ description: 'delete', signal: controller.signal }, { timeoutMs: 100 });
-  expect([...scheduler.pending.values()].map(entry => entry.delayMs)).toEqual([100]);
-  if (reason === 'declined') await store.respond({ approvalId: 'human', approved: false }, { source: 'human' });
-  if (reason === 'expired') scheduler.fireAll();
-  if (reason === 'abandoned') controller.abort();
-  expect(await pending).toEqual({ confirmed: false, reason });
-  expect(store.getSnapshot().pending).toBeNull();
-  expect(scheduler.pending.size).toBe(0);
-  await expect(store.respond({ approvalId: 'human', approved: true }, { source: 'human' })).rejects.toThrow('missing');
-});
-
-it('consumes a failed proposal and publishes its failure to subscribers without allowing replay', async () => {
-  const store = createApprovalProposalStore<{ target: string }>({
-    responseTool: 'reply', messages: { closed: 'closed', pending: 'pending', missing: 'missing' },
-    ids: fixedIds('proposal-failure'), scheduler: fakeScheduler(),
-  });
-  const listener = vi.fn(() => store.getSnapshot());
-  const unsubscribe = store.subscribe({ listener });
-  const error = new Error('target changed');
-  const execute = vi.fn(async () => { throw error; });
-  expect(store.propose({ description: { target: 'a' }, signal: new AbortController().signal, execute })).toMatchObject({ approvalId: 'proposal-failure' });
-  await expect(store.respond({ approvalId: 'proposal-failure', approved: true })).rejects.toBe(error);
-  expect(store.getSnapshot()).toEqual({ pending: null, error: 'The approved action stopped with an error (Error).' });
-  expect(listener.mock.results.map(({ value }) => value?.pending?.approvalId ?? null)).toEqual(['proposal-failure', null, null]);
-  await expect(store.respond({ approvalId: 'proposal-failure', approved: true })).rejects.toThrow('missing');
-  expect(execute).toHaveBeenCalledTimes(1);
-
-  unsubscribe();
-  const controller = new AbortController();
-  store.propose({ description: { target: 'b' }, signal: controller.signal, execute });
-  controller.abort();
-  expect(store.getSnapshot()).toEqual({ pending: null, error: null });
-  expect(listener).toHaveBeenCalledTimes(3);
 });

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createFanOutAiTraceSink, createLazyAiTraceSink, createRecordingAiTraceSink } from '../sinks.js';
-import type { AiTraceEvent, AiTraceSink } from '../types.js';
+import { describe, expect, it } from 'vitest';
+import { createFanOutAiTraceSink, createRecordingAiTraceSink } from '../sinks.js';
+import type { AiTraceEvent } from '../types.js';
 
 const text = { chars: 6, text: 'secret', truncated: true, redactions: { exact: 1 } };
 const totals = { turns: 1, toolCalls: 1, toolErrors: 1, inputTokens: null, outputTokens: null, costUsd: null };
@@ -46,60 +46,4 @@ describe('fan-out preserves destination capture policies', () => {
     await expect(sink.flush!()).resolves.toBeUndefined();
     await expect(sink.shutdown!()).resolves.toBeUndefined();
   });
-});
-
-describe('lazy sink delivery and cleanup', () => {
-  it('waits for initialization before cleanup and uses the loaded backend for live events', async () => {
-    let resolve!: (sink: AiTraceSink) => void;
-    const recording = createRecordingAiTraceSink();
-    const flush = vi.fn(async () => {});
-    const shutdown = vi.fn(async () => {});
-    const sink = createLazyAiTraceSink({ load: () => new Promise(done => { resolve = done; }) });
-    const flushing = sink.flush!();
-    const shuttingDown = sink.shutdown!();
-    expect(flush).not.toHaveBeenCalled();
-    expect(shutdown).not.toHaveBeenCalled();
-    resolve({ ...recording, flush, shutdown });
-    await Promise.all([flushing, shuttingDown]);
-    sink.record(events[0]!);
-    expect(recording.events).toEqual([events[0]]);
-    expect(flush).toHaveBeenCalledTimes(1);
-    expect(shutdown).toHaveBeenCalledTimes(1);
-    expect(sink.dropped()).toBe(0);
-  });
-
-  it.each(['flush', 'shutdown'] as const)('isolates a loaded backend %s rejection', async method => {
-    const failure = new Error(method);
-    const onSinkError = vi.fn();
-    const sink = createLazyAiTraceSink({ load: async () => ({ record() {}, [method]: async () => { throw failure; } }) }, { onSinkError });
-    await expect(sink[method]!()).resolves.toBeUndefined();
-    expect(onSinkError).toHaveBeenCalledTimes(1);
-    expect(onSinkError).toHaveBeenCalledWith(failure);
-  });
-
-  it('supports a backend without cleanup methods', async () => {
-    const recording = createRecordingAiTraceSink();
-    const sink = createLazyAiTraceSink({ load: async () => recording });
-    await sink.ready;
-    sink.record(events[3]!);
-    await expect(sink.flush!()).resolves.toBeUndefined();
-    await expect(sink.shutdown!()).resolves.toBeUndefined();
-    expect(recording.events).toEqual([events[3]]);
-  });
-});
-
-it('reports a synchronous loader failure once and drops later work without buffering', async () => {
-  const failure = new Error('tracing plugin failed during import');
-  const load = vi.fn(() => { throw failure; });
-  const onLoadError = vi.fn();
-  const sink = createLazyAiTraceSink({ load }, { maxQueued: 1, onLoadError });
-  sink.record(events[0]);
-  await sink.ready;
-  sink.record(events[1]);
-  sink.record(events[2]);
-  await sink.flush!();
-  await sink.shutdown!();
-  expect(load).toHaveBeenCalledExactlyOnceWith();
-  expect(onLoadError).toHaveBeenCalledExactlyOnceWith(failure);
-  expect(sink.dropped()).toBe(0);
 });

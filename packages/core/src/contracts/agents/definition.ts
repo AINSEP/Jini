@@ -12,7 +12,7 @@
  * as found — see `archived provenance ledger` for the full provenance table.
  */
 import type { AgentModelDiscoveryPort, RuntimeEnv, RuntimeModelOption, RuntimeReasoningOption } from './model-catalog.js';
-import type { NativeCapabilities } from './native-tool-policy.js';
+import type { NativeToolPolicyInput } from './native-tool-policy.js';
 
 export type RuntimeModelSource = 'live' | 'fallback';
 
@@ -53,7 +53,7 @@ export type RuntimeReasoningInModelId = {
   levels: readonly RuntimeReasoningOption[];
 };
 
-export type RuntimeBuildOptions = {
+export type RuntimeBuildOptions = NativeToolPolicyInput & {
   /** Executor-created per-run CLAUDE_CODE_TMPDIR; its /claude-<uid> child must fit 44 bytes. Absent grants no runtime scratch. */
   filesystemRuntimeTempBase?: string;
   /** Host folder boundary, independent of native grants; unsupported providers disclose the exception. */
@@ -66,28 +66,10 @@ export type RuntimeBuildOptions = {
   filesystemRuntimeReadPaths?: readonly string[];
   /** Host-validated owner-picked folders outside filesystemRoot: natively readable, never writable. */
   filesystemReadOnlyDirs?: readonly string[];
-  /** Host-verified per-run overrides; false dimensions must be enforced or launch refused. */
-  nativeCapabilities?: Partial<NativeCapabilities>;
-  /** Explicit host grant for shell/direct edits. false must be enforced or launch refused.
-   * Does not lift environment, MCP, path, approval or sandbox security controls. */
-  nativeToolAccess?: boolean;
-  /** Explicit trusted-host grant for hand-run CLI configuration and capabilities. */
-  cliParity?: boolean;
   /** Host-scoped capability flags; absent retains the published compatibility cache. */
   capabilities?: RuntimeCapabilityMap;
   model?: string | null;
   reasoning?: string | null;
-  // Every def that has one auto-approves its CLI's own permission prompts by default
-  // (`bypassPermissions` / `--yolo` / `--dangerously-skip-permissions`, depending on the CLI) —
-  // there is no TTY on a spawned subprocess to answer an interactive prompt, so a caller that
-  // never sets this gets exactly today's behavior unchanged. Pass `'restricted'` to opt a run
-  // OUT of that auto-approval; the def then omits its bypass flag, which typically means the
-  // underlying CLI denies/blocks actions that would otherwise need approval rather than prompting
-  // (still non-interactive-safe — just conservative instead of permissive). Not every def reads
-  // this: Codex already has its own distinct sandbox model (`workspace-write` by default,
-  // escalating to full access only via explicit env/platform conditions) and is unaffected either
-  // way; see `defs/codex/index.ts`'s `codexNeedsDangerFullAccessSandbox`.
-  permissionMode?: 'bypass' | 'restricted';
   // Text appended to the spawned CLI's own default system prompt (never replacing it), computed
   // by the caller's `PromptAugmenter.systemOverlay()` (see `prompt-augmenter.ts`) if one is
   // configured. Delivery is centralized, not per-def: `@jini-ai/daemon`'s
@@ -252,89 +234,6 @@ export type RuntimeStdoutPolicy =
        */
       readonly sanitize?: (requiredArgs: { fullText: string }) => string;
     };
-
-/**
- * Context for {@link RuntimeLock.acquire}, so a def can decide whether the
- * side effect its lock guards will happen for *this* spawn at all — and skip
- * serializing when it will not.
- */
-export type RuntimeLockAcquireContext = {
-  /**
-   * The model id the caller is about to pass to `buildArgs` as
-   * `RuntimeBuildOptions.model`; `undefined` when the caller selected none.
-   */
-  readonly model: string | undefined;
-};
-
-/**
- * Context for {@link RuntimeLockHold.waitForHandoff} — everything a def needs
- * to observe the spawned process confirming it consumed the guarded side
- * effect, without the caller handing over a `ChildProcess` (which would couple
- * `RuntimeAgentDef` to `node:child_process`'s process model for a concern that
- * is really just "did the child read the file yet").
- */
-export type RuntimeLockHandoffContext = {
-  /**
-   * The temp path the caller staged into `RuntimeContext.agentLogFilePath`
-   * for this spawn — `undefined` when the def did not declare
-   * `needsAgentLogFile`, or the caller could not stage one.
-   */
-  readonly logFilePath: string | undefined;
-  /** The same value {@link RuntimeLockAcquireContext.model} carried. */
-  readonly model: string | undefined;
-  /**
-   * Aborts once the spawned process has exited. A def that polls for its
-   * handoff signal should pass this straight into its poller so the poll
-   * stops promptly instead of running out its own timeout against a log file
-   * that will never grow again.
-   */
-  readonly processExited: AbortSignal;
-};
-
-/** A held {@link RuntimeLock}. See that type's doc for the release contract. */
-export type RuntimeLockHold = {
-  /**
-   * Releases the lock. **Must be idempotent** — the caller invokes it on
-   * whichever of `waitForHandoff` settling or process exit happens first, and
-   * makes no attempt to suppress the second.
-   */
-  readonly release: () => void;
-  /**
-   * Resolves once the spawned process has demonstrably consumed the guarded
-   * side effect, at which point the caller releases. Rejecting is treated
-   * exactly like resolving (the caller releases either way — a lock held
-   * forever because a watcher threw is worse than an early release).
-   *
-   * Omit it to hold the lock for the child's entire lifetime: the caller then
-   * releases only on process exit.
-   */
-  readonly waitForHandoff?: (context: RuntimeLockHandoffContext) => Promise<void>;
-};
-
-/**
- * A def-declared mutex around a *process-global* side effect its `buildArgs`
- * performs — the case that exists today being an adapter with no `--model`
- * flag, whose model choice must instead be written into a single shared
- * settings file that the spawned CLI reads on its own startup. Two concurrent
- * runs of such an adapter race: run A writes model A, A spawns, B writes
- * model B, and *then* A's CLI reads the file — so A silently executes on B's
- * model.
- *
- * The caller's contract, in order:
- *   1. `acquire(...)` before `buildArgs` runs (which is what performs the
- *      side effect), awaiting the returned hold.
- *   2. spawn.
- *   3. `hold.waitForHandoff?.(...)` — and `hold.release()` on whichever of
- *      that settling or process exit comes first.
- *
- * Releasing on process exit is not a fallback, it is load-bearing: a
- * `waitForHandoff` that gives up polling means "I stopped watching", never
- * "the child definitely didn't read the file". Only exit proves the child can
- * no longer read it.
- */
-export type RuntimeLock = {
-  readonly acquire: (context: RuntimeLockAcquireContext) => Promise<RuntimeLockHold>;
-};
 
 // Static host definitions predate native model discovery; both ports remain opt-in.
 export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
@@ -704,11 +603,6 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   // byte buffering. Structured errors can also contain sign-in URLs, so child stdout honors
   // this before parsing. ACP/pi-rpc still own their transport framing.
   stdoutPolicy?: RuntimeStdoutPolicy;
-  // A mutex the caller must hold across this adapter's `buildArgs` →
-  // spawn → CLI-reads-the-side-effect window — see {@link RuntimeLock} for
-  // the full contract and the concrete race it exists to close. Left unset
-  // by every adapter whose `buildArgs` is pure.
-  runtimeLock?: RuntimeLock;
 };
 
 export interface AcpModelProbeRequest {

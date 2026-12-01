@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasPermission } from '../permissions.js';
+import { hasPermission } from '@jini-ai/core/admin-runtime';
 
 import { retryWhileUnreachable } from '../retry-unreachable.js';
 

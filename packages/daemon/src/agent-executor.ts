@@ -74,7 +74,6 @@ export {
   spawnAgentChildProcess,
   isStdinDrivenFormat,
   confirmChildSpawned,
-  armHandoffWatcher,
   runAcpDispatch,
   runPiRpcDispatch,
   createAgentExecutor,

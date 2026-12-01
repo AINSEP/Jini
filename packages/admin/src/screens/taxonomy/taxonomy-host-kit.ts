@@ -6,15 +6,12 @@
  * every hook.
  */
 
+import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import type { useFetchMutation, useFetchQuery, useInvalidate } from "../../react/kit.js";
 import type { useTaxonomyHtmlEmbed } from "./hooks/use-taxonomy-html-embed.hooks.js";
 
 /** The fields the taxonomy rules read off a failed admin request. */
-export interface TaxonomyApiErrorLike extends Error {
-  readonly status: number;
-  readonly code?: string | undefined;
-  readonly body?: Record<string, unknown> | undefined;
-}
+export type TaxonomyApiErrorLike = AdminHttpError;
 
 /** The host's request-error knowledge the pure taxonomy rules need. */
 export interface TaxonomyErrorKit {

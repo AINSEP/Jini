@@ -71,16 +71,10 @@ import {
 import { JINI_MCP_SERVER_KEY, defaultRemoveMcpJsonFile } from './mcp-json-file.js';
 import { prepareRunHomeIfNeeded } from './run-home.js';
 import { prepareStagedConfigDirIfNeeded, withStagedConfigDir, type StagedConfigDir } from './staged-config-dir.js';
-import {
-  acquireRuntimeLockIfConfigured,
-  armHandoffWatcher,
-} from './handoff.js';
-
 
 type NoOptions = Record<string, never>;
 type StagedPromptFile = Awaited<ReturnType<typeof stagePromptFile>>;
 type StagedLogFile = Awaited<ReturnType<typeof stageLogFile>>;
-type RuntimeLockHold = Awaited<ReturnType<typeof acquireRuntimeLockIfConfigured>>;
 type RunOverlay = ReturnType<typeof resolveRunOverlay>;
 type RunRuntimeContext = ReturnType<typeof withHttpMcpJsonPath>;
 type PreparedOverlayFile = Awaited<ReturnType<typeof prepareSystemPromptOverlayFileIfNeeded>>;
@@ -133,21 +127,12 @@ export interface LaunchResources {
   preparedSystemPromptOverlayFile: PreparedOverlayFile;
 }
 
-export interface LaunchLock {
-  readonly hold: RuntimeLockHold;
-  readonly selectedModel: string | undefined;
-  readonly processExited: AbortSignal;
-  readonly releaseRuntimeLock: () => void;
-  readonly releaseStagedResources: () => Promise<void>;
-}
-
 export interface PreparedLaunch {
   readonly admitted: AdmittedLaunch;
   readonly resources: LaunchResources;
   readonly cleanupStagedFiles: () => Promise<void>;
   readonly mcpBridge: McpBridgeDelivery | null;
   readonly runtimeContext: RunRuntimeContext;
-  readonly lock: LaunchLock;
 }
 
 export interface StagedLaunch {
@@ -173,7 +158,6 @@ interface ExecutorScope {
   readonly bufferedStdoutMaxBytes: ReturnType<typeof resolveMiscExecutorDeps>['bufferedStdoutMaxBytes'];
   readonly claudeConfigDirIsolationEnabled: boolean;
 }
-
 
 
 /**
@@ -1359,29 +1343,6 @@ function createLaunchCleanup({ resources, cleanupFilesystemTemp, removeMcpJsonFi
   };
 }
 
-function createLaunchLock({ hold, selectedModel, cleanupStagedFiles }: { hold: RuntimeLockHold; selectedModel: string | undefined; cleanupStagedFiles: () => Promise<void> }, _optional: NoOptions = {}): LaunchLock {
-
-  // Aborts once the spawned process is gone — or immediately, on a path where no process ever
-  // ran — so a def's own handoff watcher can never outlive the run it was polling for.
-  const processExitedController = new AbortController();
-  /**
-   * Releases the runtime lock and cancels any handoff watcher. Safe to call from any number of
-   * paths: `AbortController.abort()` after the first is a no-op, and `RuntimeLockHold.release`
-   * is idempotent by contract.
-   */
-  const releaseRuntimeLock = (): void => {
-    processExitedController.abort();
-    hold?.release();
-  };
-  /** Both staged-file and lock release, for the pre-spawn/spawn-failure paths that own neither a child nor a close handler. */
-  const releaseStagedResources = async (): Promise<void> => {
-    releaseRuntimeLock();
-    await cleanupStagedFiles();
-  };
-
-  return { hold, selectedModel, processExited: processExitedController.signal, releaseRuntimeLock, releaseStagedResources };
-}
-
 async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; admitted: AdmittedLaunch }, _optional: NoOptions = {}): Promise<PreparedLaunch> {
   const { input, def, overlay: { overlayDelivery } } = admitted;
 
@@ -1417,26 +1378,13 @@ async function prepareLaunchInputs({ scope, admitted }: { scope: ExecutorScope; 
   const baseRuntimeContext = computeRuntimeContext({ preparedPromptFile: resources.preparedPromptFile, preparedLogFile: resources.preparedLogFile, mcpBridge }, sessionRuntimeContext(input, {}));
   const runtimeContext = withHttpMcpJsonPath({ runtimeContext: baseRuntimeContext, preparedHttpMcp: resources.preparedHttpMcp });
 
-  // A `runtimeLock` def's buildArgs mutates process-global state its own CLI reads back at
-  // startup, so the mutex must be held from before buildArgs until the spawned child has
-  // demonstrably consumed it — see `RuntimeLock`'s own doc for the concrete race. Undefined for
-  // 23 of 24 defs, in which case nothing below waits on anything.
-  const selectedModel = input.model;
-  const hold = await acquireRuntimeLockIfConfigured({ def, model: selectedModel });
-  const lock = createLaunchLock({ hold, selectedModel, cleanupStagedFiles });
-  return { admitted, resources, cleanupStagedFiles, mcpBridge, runtimeContext, lock };
+  return { admitted, resources, cleanupStagedFiles, mcpBridge, runtimeContext };
 }
 
 async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorScope; prepared: PreparedLaunch }, _optional: NoOptions = {}) {
-  const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, lock: { releaseStagedResources } } = prepared;
+  const { admitted: { input, def, imageDelivery, spawnEnv, overlay: { systemPromptOverlay, overlayDelivery } }, resources, mcpBridge, runtimeContext, cleanupStagedFiles: releaseStagedResources } = prepared;
 
-  // Guarded, like every other step between staging and spawn: a `runtimeLock` def's `buildArgs` is
-  // guarded precisely *because* it performs real filesystem writes (antigravity writes its model
-  // choice into a shared settings file), so EACCES on a read-only home, ENOSPC, or a malformed
-  // existing settings file all reach here as a throw. Unguarded, that escaped `run()` as a bare
-  // `Error` — breaking this driver's "never a bare throw, always an `AgentExecutorError`" contract
-  // — and left the run `'running'` forever while still holding the process-global mutex and both
-  // staged files, so no later run of that def could ever acquire the lock either.
+  // Argument construction may throw; preserve staged-file cleanup and the typed launch failure.
   const { args: baseArgs, envOverrides: systemPromptEnvOverrides } = await buildRunArgs({ input: { runId: input.runId, def, imageDelivery, imagePaths: input.imagePaths, runInput: input, systemPromptOverlay, overlayDelivery, runtimeContext }, deps: { releaseStagedResources, failBeforeSpawn: scope.failBeforeSpawn, subagentStart: scope.agentRuntime.strategies.for({ def }).subagentStart } });
 
   // Mechanism 1 of 5's one effect — stage this run's own MCP config file (run-scoped, see
@@ -1492,7 +1440,7 @@ async function stageLaunchConfiguration({ scope, prepared }: { scope: ExecutorSc
 }
 
 async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: { scope: ExecutorScope; prepared: PreparedLaunch; baseArgs: string[]; childEnv: NodeJS.ProcessEnv }, _optional: NoOptions = {}): Promise<StagedLaunch> {
-  const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, lock: { releaseStagedResources } } = prepared;
+  const { admitted: { input, def, launch, overlay: { overlayDelivery, composePrompt } }, cleanupStagedFiles: releaseStagedResources } = prepared;
 
   // Argv prompt variants are fitted here, after the single `buildArgs` call and its staging: only
   // the verified last argument of that one argv is swapped, using pure budget predicates, because
@@ -1518,8 +1466,8 @@ async function prepareLaunchInvocation({ scope, prepared, baseArgs, childEnv }: 
 
 async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: StagedLaunch }, _optional: NoOptions = {}): Promise<void> {
   const { prepared, childEnv, invocation } = staged;
-  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge, lock } = prepared;
-  const { releaseRuntimeLock, releaseStagedResources, selectedModel } = lock;
+  const { admitted: { input, def, streamFormat, modelCatalog, imageDelivery, overlay: { overlayDelivery } }, resources, cleanupStagedFiles, mcpBridge } = prepared;
+  const releaseStagedResources = cleanupStagedFiles;
 
   // Kept a synchronous call (no `await`) on purpose — see `spawnAgentChildProcess`'s own doc for
   // the microtask-timing race this avoids. The error branch's own cleanup/failBeforeSpawn calls are
@@ -1534,14 +1482,6 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   }
   const child = spawnResult.child;
 
-  // Registered before the spawn-confirmation await below, for the same reason
-  // `wireChildLifecycle` is: a child that exits immediately must not slip past the listener.
-  // `'exit'` rather than `'close'` on purpose — a `runtimeLock` guards state the *process* reads,
-  // so the process being gone is the release condition, not its stdio pipes draining (which a
-  // grandchild inheriting them can delay arbitrarily). A spawn that never produced a process at
-  // all emits no `'exit'`, and is covered instead by `releaseStagedResources` on the reject path.
-  child.once('exit', releaseRuntimeLock);
-
   const stdinHandle = wireRunInput({ scope, input, def, streamFormat, child, modelCatalog, cleanupStagedFiles, writtenMcpJsonPath: resources.writtenMcpJsonPath, mcpBridge, httpMcp: resources.preparedHttpMcp !== null }, {});
   const runId = input.runId;
 
@@ -1552,14 +1492,6 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
     scope.liveRunRelays.delete(runId);
     throw error;
   }
-
-  // Now — and only now — is there a live process that could consume the locked side effect, so
-  // this is where a def's handoff watcher starts. Deliberately not awaited: the whole point is to
-  // release the lock as soon as the child confirms the handoff, in parallel with this run
-  // continuing. Rejection releases too — a lock stuck open because a watcher threw is strictly
-  // worse than releasing early (see `RuntimeLockHold.waitForHandoff`'s own doc).
-  armHandoffWatcher({ runtimeLockHold: lock.hold, handoffInput: { logFilePath: resources.preparedLogFile?.path, model: selectedModel, processExited: lock.processExited }, release: releaseRuntimeLock }
-  );
 
   await dispatchPrompt({ scope, streamFormat, input, def, child, modelCatalog, cleanupStagedFiles, releaseStagedResources, mcpBridge, overlayDelivery, imageDelivery, stdinHandle }, {});
 }

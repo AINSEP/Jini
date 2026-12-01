@@ -138,13 +138,6 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
   // `needsAgentLogFile`/`stdoutPolicy`, and `stdoutPolicy` carries a closure —
   // `JSON.stringify` would drop the function but keep its wrapper, publishing
   // a misleading `{"buffering":"until-close"}`.
-  //
-  // `runtimeLock` is asserted stripped too even though no registered def
-  // currently declares one (antigravity's own model-selection lock was
-  // retired once `agy` gained a real `--model` flag — see `defs/
-  // antigravity.ts`'s own doc): this is `stripFns`' general contract for the
-  // field, not evidence a real closure was exercised here, and it keeps this
-  // test from silently losing coverage if a future def declares one again.
   it("strips antigravity's spawn-orchestration fields out of the registry projection", async () => {
     const results = await detectAgents({  }, { configuredEnvByAgent: scopedEnv(path.join(dir, 'nonexistent-cursor-agent')) });
     const antigravity = results.find((a) => a.id === 'antigravity')!;
@@ -152,7 +145,6 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
     expect(antigravity).toBeDefined();
     expect((antigravity as unknown as { needsAgentLogFile?: unknown }).needsAgentLogFile).toBeUndefined();
     expect((antigravity as unknown as { stdoutPolicy?: unknown }).stdoutPolicy).toBeUndefined();
-    expect((antigravity as unknown as { runtimeLock?: unknown }).runtimeLock).toBeUndefined();
     // …while the declarative metadata a picker actually needs survives.
     expect(antigravity.streamFormat).toBe('json-event-stream');
     expect(antigravity.supportsCustomModel).toBe(false);

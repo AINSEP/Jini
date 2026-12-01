@@ -28,11 +28,7 @@ import {
   type AgentLaunchResolution,
   type PromptAugmenter,
   type RuntimeAgentDef,
-  type RuntimeBuildOptions,
   type RuntimeCapabilityMap,
-  type RuntimeLock,
-  type RuntimeLockAcquireContext,
-  type RuntimeLockHandoffContext,
 } from '@jini-ai/core/contracts/agents';
 import { createToolRegistry, type Principal, type RunRef } from '@jini-ai/core';
 import type { JournalEntry } from '@jini-ai/protocol';
@@ -757,7 +753,7 @@ describe('AgentExecutor — pre-spawn failure paths never bare-throw', () => {
   // Inverted deliberately. This test used to assert that antigravity was
   // rejected *by id* even though it satisfied every other guard. Antigravity's
   // two real needs are now met by declarative def fields (`needsAgentLogFile`/
-  // `stdoutPolicy`/`runtimeLock`) the driver reads generically, so the id
+  // `stdoutPolicy`) the driver reads generically, so the id
   // branch is gone. What must stay true — and is what this now pins — is that
   // no guard keys off an agent id at all: the id `'antigravity'` must not by
   // itself change the answer either way.
@@ -3342,255 +3338,10 @@ describe('AgentExecutor — needsAgentLogFile staging (antigravity)', () => {
   });
 });
 
-// `antigravity`'s own `runtimeLock` (the settings.json-write mutex this generic mechanism was
-// built for) is gone — retired along with the settings.json write once `agy` gained a real
-// `--model` flag (see `defs/antigravity.ts`'s own doc). The mechanism itself stays: it is a
-// generic, still-supported `RuntimeAgentDef` extension point (Phase 7 acquire / Phase 14 handoff
-// watcher in this file), so these tests keep exercising it against synthetic `RuntimeLock`
-// fixtures rather than the now-deleted concrete implementation.
-describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs mutex hook)', () => {
-  /** A `RuntimeLock` whose acquire/handoff/release are fully caller-controlled. */
-  function createRecordingLock(options: { waitForHandoff?: boolean } = {}) {
-    const events: string[] = [];
-    let releaseHandoff: (() => void) | undefined;
-    let rejectHandoff: ((err: unknown) => void) | undefined;
-    const seen: {
-      acquire?: RuntimeLockAcquireContext;
-      handoff?: { logFilePath: string | undefined; model: string | undefined };
-    } = {};
-    const lock: RuntimeLock = {
-      acquire: async (context) => {
-        events.push('acquire');
-        seen.acquire = context;
-        return {
-          release: () => events.push('release'),
-          ...(options.waitForHandoff === false
-            ? {}
-            : {
-                waitForHandoff: (handoffContext: RuntimeLockHandoffContext) => {
-                  events.push('waitForHandoff');
-                  seen.handoff = { logFilePath: handoffContext.logFilePath, model: handoffContext.model };
-                  return new Promise<void>((resolve, reject) => {
-                    releaseHandoff = () => resolve();
-                    rejectHandoff = reject;
-                  });
-                },
-              }),
-        };
-      },
-    };
-    return {
-      lock,
-      events,
-      seen,
-      settleHandoff: () => releaseHandoff?.(),
-      failHandoff: (err: unknown) => rejectHandoff?.(err),
-    };
-  }
-
-  /**
-   * A `RuntimeLock` backed by a REAL promise chain — each `acquire` awaits the previous hold's
-   * `release` — standing in for a concrete implementation like the now-deleted
-   * `antigravityModelLock` (whose settings.json-write mutex used exactly this shape). Declares no
-   * `waitForHandoff`, so release is governed by the executor's own generic "hold until child exit"
-   * default (already proven by the `'holds until child exit when the def declares a lock with no
-   * waitForHandoff at all'` test above) — this fixture exists to prove genuine cross-run
-   * serialization via a real chain, not to re-prove that default.
-   */
-  function createChainedLock(): RuntimeLock {
-    let chain: Promise<void> = Promise.resolve();
-    return {
-      acquire: async () => {
-        const previous = chain;
-        let release!: () => void;
-        chain = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        await previous;
-        return { release };
-      },
-    };
-  }
-
-  function createLockedDef(lock: RuntimeLock, overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
-    return createFakeDef({
-      id: 'fake-antigravity',
-      streamFormat: 'plain',
-      promptViaStdin: true,
-      needsAgentLogFile: true,
-      runtimeLock: lock,
-      buildArgs: () => ['-p', '-'],
-      ...overrides,
-    });
-  }
-
-  it('acquires before buildArgs runs, passing the selected model, and hands the staged log path to waitForHandoff after spawn', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager('/fake/tmp/agy.log');
-    const buildArgsAt: string[] = [];
-    const def = createLockedDef(recording.lock, {
-      buildArgs: ({ prompt: _p, imagePaths: _i }, { extraAllowedDirs: _e, options: _o, runtimeContext: ctx } = {}) => {
-        buildArgsAt.push(recording.events.join(','));
-        return ['--log-file', ctx!.agentLogFilePath!, '-p', '-'];
-      },
-    });
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'Gemini 3.1 Pro (High)' });
-
-    // Ordering: acquire strictly precedes buildArgs (which is what performs the
-    // process-global settings.json write).
-    expect(buildArgsAt).toEqual(['acquire']);
-    expect(recording.seen.acquire).toEqual({ model: 'Gemini 3.1 Pro (High)' });
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff']);
-    expect(recording.seen.handoff).toMatchObject({ logFilePath: '/fake/tmp/agy.log', model: 'Gemini 3.1 Pro (High)' });
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases as soon as waitForHandoff resolves, without waiting for the child to exit', async () => {
-    const recording = createRecordingLock();
+describe('AgentExecutor — argument construction failure cleanup', () => {
+  it('fails the run before spawn, releasing staged files, when buildArgs itself throws', async () => {
     const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    expect(recording.events).not.toContain('release');
-
-    recording.settleHandoff();
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff', 'release']);
-
-    // The child is still alive; its later exit must not break anything.
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases on child exit when waitForHandoff never settles (a cold-starting CLI that never logs its signal)', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    expect(recording.events).not.toContain('release');
-
-    child.emit('exit', 0, null);
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff', 'release']);
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases even when waitForHandoff rejects — a lock stuck open is worse than an early release', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    recording.failHandoff(new Error('log watcher blew up'));
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'waitForHandoff', 'release']);
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releasing twice is harmless (handoff settles, then the child exits)', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    recording.settleHandoff();
-    await flushAsync();
-    child.emit('exit', 0, null);
-    await flushAsync();
-    // Both release paths fired; the driver makes no attempt to suppress the
-    // second, per RuntimeLockHold.release's idempotence contract.
-    expect(recording.events.filter((e) => e === 'release')).toHaveLength(2);
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('holds until child exit when the def declares a lock with no waitForHandoff at all', async () => {
-    const recording = createRecordingLock({ waitForHandoff: false });
-    const def = createLockedDef(recording.lock, { needsAgentLogFile: false, buildArgs: () => ['-p', '-'] });
-    const { lifecycle, executor, child } = createHarness({ def });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' });
-    expect(recording.events).toEqual(['acquire']);
-
-    child.emit('exit', 0, null);
-    await flushAsync();
-    expect(recording.events).toEqual(['acquire', 'release']);
-
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  // The executor pins the resolved concrete default before buildArgs, so the lock sees that id.
-  it('passes the pinned concrete default to acquire when the caller selected no model', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' });
-    expect(recording.seen.acquire).toEqual({ model: 'fixture-model' });
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('releases the lock on every pre-spawn failure path, where no child exists to signal exit', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock);
-    const { lifecycle, executor } = createHarness({
-      def,
-      spawnThrows: new Error('EACCES'),
-      prepareAgentLogFile: stager.prepareAgentLogFile,
-    });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    await expect(
-      executor.run({ runId: run.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' }),
-    ).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-
-    // Released, and waitForHandoff was never started (no live process could
-    // have consumed the guarded write).
-    expect(recording.events).toEqual(['acquire', 'release']);
-    expect(stager.cleanup).toHaveBeenCalledTimes(1);
-  });
-
-  // `buildArgs` is exactly the step a `runtimeLock` exists to guard *because* it performs real
-  // filesystem writes (antigravity writes its model choice into a shared settings file). So it can
-  // throw for entirely ordinary reasons — EACCES on a read-only home, ENOSPC, a malformed existing
-  // settings file — and it runs after the lock is held and after both staged files exist. Every
-  // other failure between staging and spawn is already funnelled through `failBeforeSpawn`; this one
-  // must be too, or a permission problem silently converts into a stranded `'running'` run holding a
-  // process-global mutex that no later run can ever acquire.
-  it('fails the run before spawn, releasing the lock and staged files, when buildArgs itself throws', async () => {
-    const recording = createRecordingLock();
-    const stager = createFakeLogFileStager();
-    const def = createLockedDef(recording.lock, {
+    const def = createFakeDef({ id: 'fake-antigravity', needsAgentLogFile: true,
       buildArgs: () => {
         throw new Error('EACCES: permission denied, open \'/home/agent/.antigravity/settings.json\'');
       },
@@ -3606,15 +3357,12 @@ describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs
     });
 
     expect(spawnCalls).toHaveLength(0);
-    expect(recording.events).toEqual(['acquire', 'release']);
     expect(stager.cleanup).toHaveBeenCalledTimes(1);
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
     const events = await collectEvents(lifecycle, run.id);
     expect(events.find((e) => e.kind === 'end')?.payload).toMatchObject({ status: 'failed', resumable: false });
   });
 
-  // The same hazard on the plainest possible def: no lock, no log file, no prompt file — proving the
-  // guard is on `buildArgs` itself rather than a side effect of the lock/staging bookkeeping.
   it('reports a throwing buildArgs as AgentExecutorError even for a def with nothing staged', async () => {
     const def = createFakeDef({
       buildArgs: () => {
@@ -3632,97 +3380,6 @@ describe('AgentExecutor — runtimeLock (a def-declared process-global buildArgs
     expect(failure).toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
     expect(spawnCalls).toHaveLength(0);
     expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
-  });
-
-  it('leaves a real chained lock acquirable by a later run after a buildArgs failure', async () => {
-    // The consequence test for the one above, against a REAL mutex (not the recording fake): a
-    // wedged hold is only observable as the NEXT run hanging, which is the actual production
-    // symptom a def-declared lock exists to avoid (every later run on that lock dead for the
-    // daemon's lifetime).
-    const lock = createChainedLock();
-    const stager = createFakeLogFileStager();
-    let shouldThrow = true;
-    const def = createLockedDef(lock, {
-      buildArgs: () => {
-        if (shouldThrow) throw new Error('EROFS: read-only file system');
-        return ['-p', '-'];
-      },
-    });
-    const { lifecycle, executor, child } = createHarness({ def, prepareAgentLogFile: stager.prepareAgentLogFile });
-
-    const { run: runA } = await lifecycle.start({ contextRef: 'ctx-a' });
-    await expect(
-      executor.run({ runId: runA.id, agentId: 'fake-antigravity', prompt: 'x', cwd: '/work' }, { model: 'M' }),
-    ).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-
-    shouldThrow = false;
-    const { run: runB } = await lifecycle.start({ contextRef: 'ctx-b' });
-    let bSettled = false;
-    const runBPromise = executor
-      .run({ runId: runB.id, agentId: 'fake-antigravity', prompt: 'y', cwd: '/work' }, { model: 'M' })
-      .then(() => {
-        bSettled = true;
-      });
-    await flushAsync();
-
-    // Without the fix, run A's hold is still outstanding and run B's acquire
-    // never resolves, so this stays false forever.
-    expect(bSettled).toBe(true);
-    await runBPromise;
-
-    child.emit('exit', 0, null);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: runB.id });
-  });
-
-  it('proves two overlapping runs of a real chained lock genuinely serialize', async () => {
-    // Uses a real promise-chain lock (not the recording fake), driven through two concurrent
-    // executor runs sharing one lock instance — the actual race a def-declared lock exists to
-    // close, reproduced generically now that antigravity no longer needs one of its own.
-    const lock = createChainedLock();
-    const buildOrder: string[] = [];
-    const makeDef = (id: string): RuntimeAgentDef =>
-      createFakeDef({
-        id,
-        streamFormat: 'plain',
-        promptViaStdin: true,
-        needsAgentLogFile: true,
-        runtimeLock: lock,
-        buildArgs: () => {
-          buildOrder.push(id);
-          return ['-p', '-'];
-        },
-      });
-
-    const defA = makeDef('run-a');
-    const defB = makeDef('run-b');
-    const stagerA = createFakeLogFileStager();
-    const stagerB = createFakeLogFileStager();
-    const harnessA = createHarness({ def: defA, prepareAgentLogFile: stagerA.prepareAgentLogFile });
-    const harnessB = createHarness({ def: defB, prepareAgentLogFile: stagerB.prepareAgentLogFile });
-    const { run: runA } = await harnessA.lifecycle.start({ contextRef: 'ctx-a' });
-    const { run: runB } = await harnessB.lifecycle.start({ contextRef: 'ctx-b' });
-
-    const promiseA = harnessA.executor.run({ runId: runA.id, agentId: 'run-a', prompt: 'x', cwd: '/work' }, { model: 'model-a' });
-    const promiseB = harnessB.executor.run({ runId: runB.id, agentId: 'run-b', prompt: 'x', cwd: '/work' }, { model: 'model-b' });
-
-    await promiseA;
-    // A holds the lock (no waitForHandoff declared, so the executor's generic default holds it
-    // until child exit), so B's buildArgs must not have run yet.
-    await flushAsync();
-    expect(buildOrder).toEqual(['run-a']);
-
-    // A's process exits, releasing.
-    harnessA.child.emit('exit', 0, null);
-    harnessA.child.emit('close', 0, null);
-    await harnessA.lifecycle.waitForTerminal({ runId: runA.id });
-
-    await promiseB;
-    expect(buildOrder).toEqual(['run-a', 'run-b']);
-
-    harnessB.child.emit('exit', 0, null);
-    harnessB.child.emit('close', 0, null);
-    await harnessB.lifecycle.waitForTerminal({ runId: runB.id });
   });
 });
 
@@ -3922,9 +3579,7 @@ describe('AgentExecutor — plain-format argv prompt-budget guard (aider/deepsee
     });
 
     it('a refused selection callback releases staging and never spawns', async () => {
-      const lockEvents: string[] = [];
-      const runtimeLock: RuntimeLock = { acquire: async () => { lockEvents.push('acquire'); return { release: () => lockEvents.push('release') }; } };
-      const def = createArgvBoundDef({ argvPromptPosition: 'last', runtimeLock });
+      const def = createArgvBoundDef({ argvPromptPosition: 'last' });
       const { lifecycle, executor, spawnCalls } = createHarness({ def });
       const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
       const onSelected = vi.fn(async () => { throw new Error('secret-token-123 commit refused'); });
@@ -3935,7 +3590,6 @@ describe('AgentExecutor — plain-format argv prompt-budget guard (aider/deepsee
       expect((failure as AgentExecutorError).message).not.toContain('secret-token-123');
       expect(onSelected).toHaveBeenCalledWith({ runId: run.id, id: 'full' });
       expect(spawnCalls).toHaveLength(0);
-      expect(lockEvents).toEqual(['acquire', 'release']);
       expect((await lifecycle.get({ runId: run.id }))?.state).toBe('failed');
     });
 
@@ -6564,7 +6218,6 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
     expect(def.needsAgentLogFile).toBe(true);
     expect(def.stdoutPolicy?.buffering).toBe('line');
     expect(def.stdoutPolicy?.buffering === 'line' && typeof def.stdoutPolicy.sanitize).toBe('function');
-    expect(def.runtimeLock).toBeUndefined();
     expect(isAgentExecutorSupported({ def: def })).toBe(true);
   });
 
@@ -6577,11 +6230,11 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
     expect(AGENT_DEFS).toHaveLength(28);
   });
 
-  // The three new fields must stay opt-in: exactly one def declares them, and
+  // The two spawn-orchestration fields must stay opt-in: exactly one def declares them, and
   // the other defs keep their pre-existing behavior by declaring none.
-  it('leaves the other defs — including the 6 other plain-format ones — declaring none of the three new fields', () => {
+  it('leaves the other defs — including the 6 other plain-format ones — declaring none of the two spawn-orchestration fields', () => {
     const withNewFields = AGENT_DEFS.filter(
-      (def) => def.needsAgentLogFile !== undefined || def.stdoutPolicy !== undefined || def.runtimeLock !== undefined,
+      (def) => def.needsAgentLogFile !== undefined || def.stdoutPolicy !== undefined,
     ).map((def) => def.id);
     expect(withNewFields).toEqual(['antigravity']);
 
@@ -6592,7 +6245,6 @@ describe('isAgentExecutorSupported / assessAgentExecutorCompatibility', () => {
       // byte-for-byte as before this feature existed.
       expect(def.stdoutPolicy).toBeUndefined();
       expect(def.needsAgentLogFile).toBeUndefined();
-      expect(def.runtimeLock).toBeUndefined();
     }
   });
 
@@ -7030,7 +6682,6 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     }
   });
 });
-
 
 describe('AgentExecutor — a run whose jini MCP bridge did not connect fails loudly (MCP_BRIDGE_UNAVAILABLE)', () => {
   // The 2026-10-01 desktop incident: the bridge never answered, Claude Code's init frame said

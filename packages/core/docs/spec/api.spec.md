@@ -54,7 +54,7 @@ await disposePacks({ packs: [pack] as const, daemon });
 | `redactSecrets` | `({ input: string }, options: SecretRedactionOptions = {}): string` |
 | `redactSecretsWithCounts` | `({ input: string }, options: SecretRedactionOptions = {}): { redacted: string; counts: Record<string, number> }` |
 | `isTruthyEnvFlag` | `({ value: unknown }): boolean` |
-| `isApiAuthDisabled`, `isApiTokenMiddlewareEnabled` | `({ config: ApiTokenAuthEnvConfig, env }): boolean` |
+| `isApiTokenMiddlewareEnabled` | `({ config: ApiTokenAuthEnvConfig, env }): boolean` |
 | `apiTokenFromEnv` | `({ config: ApiTokenAuthEnvConfig, env }): string` |
 
 `ToolRegistryToken` is the singleton token `jini.toolRegistry`, version 1. `Principal` is `{ id: string, roles?: readonly string[] }`; `RunRef` is `{ id: string }`. `ToolDescriptor` carries `id`, optional `description`, `inputSchema`, `requiresConfirmation`, `timeoutMs`, `maxOutputBytes`, and `readOnly`. Metadata does not execute or validate anything in this package.

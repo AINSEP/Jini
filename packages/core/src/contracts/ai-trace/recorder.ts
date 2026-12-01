@@ -19,7 +19,9 @@ import { captureText, stringifyForCapture, type CaptureTextOptions } from './cap
 import { classifyToolError } from './classify.js';
 import { addNullable, normalizeAiUsage } from './usage.js';
 import { reportError } from './sinks.js';
-import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiTraceEvent, AiTraceSink } from './types.js';
+import type { AiContentCapture, AiCostSource, AiRunOutcome, AiTokenUsage, AiTraceEvent, AiTraceSink, AiTraceTotals } from './types.js';
+
+type Totals = { -readonly [K in keyof AiTraceTotals]: AiTraceTotals[K] };
 
 type AgentEvent = Record<string, unknown>;
 
@@ -50,15 +52,6 @@ interface PendingTool {
   readonly turnId: string;
 }
 
-interface Totals {
-  turns: number;
-  toolCalls: number;
-  toolErrors: number;
-  inputTokens: number | null;
-  outputTokens: number | null;
-  costUsd: number | null;
-}
-
 export interface AiTraceRecorderOptions {
   readonly provider?: string | null;
   readonly model?: string | null;
@@ -69,8 +62,6 @@ export interface AiTraceRecorderOptions {
   readonly exactSecrets?: CaptureTextOptions['exactSecrets'];
   readonly maxCapturedChars?: number;
   readonly now?: () => number;
-  /** Optional host price table; only consulted when the provider reported no cost. */
-  readonly priceUsage?: (args: { model: string | null; usage: AiTokenUsage }) => number | null;
   /** A failing backend must never fail the run; the host decides whether to log it. */
   readonly onSinkError?: (error: unknown) => void;
 }
@@ -156,18 +147,6 @@ function ensureTurn(c: RecorderCtx): OpenTurn {
   return c.turn;
 }
 
-function resolveCost(c: RecorderCtx, { usage, reported }: { usage: AiTokenUsage | null; reported: unknown }): { costUsd: number | null; costSource: AiCostSource | null } {
-  const provided = num(reported);
-  if (provided !== null) return { costUsd: provided, costSource: 'provider' };
-  let estimated: number | null = null;
-  try {
-    estimated = usage && c.options.priceUsage ? num(c.options.priceUsage({ model: c.model, usage })) : null;
-  } catch (error) {
-    reportError({ error, onError: c.options.onSinkError });
-  }
-  return estimated === null ? { costUsd: null, costSource: null } : { costUsd: estimated, costSource: 'estimated' };
-}
-
 function addToTotals({ c, usage, costUsd }: {
   c: RecorderCtx;
   usage: AiTokenUsage | null;
@@ -211,7 +190,8 @@ function closeTurn(c: RecorderCtx): void {
   const open = c.turn;
   const endedAt = c.now();
   const usage = open.usage;
-  const { costUsd, costSource } = resolveCost(c, { usage, reported: open.reportedCost });
+  const costUsd = num(open.reportedCost);
+  const costSource: AiCostSource | null = costUsd === null ? null : 'provider';
   const errorContent = capture({ c, text: open.error });
   record(c, { kind: 'model_turn', traceId: c.traceId, turnId: open.id, toolCallCount: open.toolCallCount, index: open.index, startedAt: open.startedAt, endedAt, model: c.model, input: open.index === 0 ? capture({ c, text: c.runInput }) : null, output: captureStreamed({ c, text: open.output, chars: open.outputChars }), reasoning: captureStreamed({ c, text: open.reasoning, chars: open.reasoningChars }), usage, costUsd, costSource, ttftMs: ttftOf(open), stopReason: open.stopReason, error: open.error === null ? null : errorContent?.text ?? 'model_error', errorContent, errorCode: safeCode(c, { code: open.errorCode }) });
   addToTotals({ c, usage, costUsd });

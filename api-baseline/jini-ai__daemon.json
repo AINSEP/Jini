@@ -202,7 +202,6 @@
    "Weekday": "type:8d620176c2",
    "admittedToolSources": "function:2988ba1b28",
    "applyAgentTranslationSideEffects": "function:6cfa749825",
-   "armHandoffWatcher": "function:89eec4686e",
    "armSlowRunWatchdogIfConfigured": "function:0a06ea95b8",
    "armWatchdogIfConfigured": "function:1139559854",
    "assessAgentExecutorCompatibility": "function:0adb4a9423",

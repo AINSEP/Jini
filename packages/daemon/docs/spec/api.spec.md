@@ -182,7 +182,6 @@ The root wildcard exposes the following functions. These are composition/testing
 | `spawnAgentChildProcess({ input, deps }: { readonly input: { readonly cwd: string; readonly childEnv: NodeJS.ProcessEnv; readonly invocation: ReturnType<typeof createCommandInvocation>; }; readonly deps: { readonly spawn: typeof nodeSpawn } })` | SpawnAgentChildProcessResult; spawn seam |
 | `isStdinDrivenFormat(args: { readonly streamFormat: SupportedStreamFormat })` | type guard ChildDrivenStreamFormat |
 | `confirmChildSpawned({ input, deps }: { readonly input: { readonly runId: string; readonly def: RuntimeAgentDef; readonly child: ChildProcess }; readonly deps: { readonly releaseStagedResources: () => Promise<void>; readonly failBeforeSpawn: FailBeforeSpawn } })` | Promise<void>; release/failure seams |
-| `armHandoffWatcher(runtimeLockHold: RuntimeLockHold \| undefined, handoffInput: {logFilePath:string \| undefined; model:string \| undefined; processExited:AbortSignal}, release: () => void)` | void |
 | `runAcpDispatch({ input, deps }: { readonly input: RunAcpDispatchInput; readonly deps: RunAcpDispatchDeps })` / `runPiRpcDispatch({ input, deps }: { readonly input: RunPiRpcDispatchInput; readonly deps: RunPiRpcDispatchDeps })` | Promise<void>; corresponding attachment/lifecycle/staged-resource ports |
 
 `MCP_BRIDGE_UNAVAILABLE` is the exported protocol-error marker. Type exports describe executor options/run input, runtime compatibility, MCP delivery, dispatch/translation, staged resources and injected collaborators; they do not acquire resources by themselves.

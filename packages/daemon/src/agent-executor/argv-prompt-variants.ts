@@ -7,7 +7,7 @@
  * binary, and the real argument vector, so the sizing has to happen here, against those.
  *
  * Why the argv is reused rather than rebuilt per candidate: `buildArgs` (and the staging around it)
- * can perform real effects — a `runtimeLock` def's builder writes process-global state its CLI reads
+ * can perform real effects — a builder may write state its CLI reads
  * back, and policy/staging phases run exactly once per run. Sizing must never repeat adapter effects,
  * so each candidate replaces only the verified last argument of the single built argv, and every
  * probe is a pure budget predicate. The effectful Windows guard still runs once, afterwards, on the

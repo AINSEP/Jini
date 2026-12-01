@@ -1,10 +1,9 @@
 import { EventEmitter } from 'node:events';
-import type { ChildProcess } from 'node:child_process';
 import type { RuntimePlatform } from '@jini-ai/core/contracts/runtime';
 import type { SpawnFunction } from '@jini-ai/node-adapters/process';
 import { runtimeFixture, type RuntimeFixtureScript, agentRuntimeFixture } from './runtime-fixture.js';
 import { vi } from 'vitest';
-import type { AgentLaunchResolution, RuntimeAgentDef, RuntimeLock } from '@jini-ai/core/contracts/agents';
+import type { AgentLaunchResolution, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../../index.js';
@@ -13,7 +12,7 @@ import { fixtureLaunchModel, fixtureModelDiscovery } from './model-discovery-fix
 /**
  * @file Shared rig of the R8a characterization suites: one place that builds an executor around
  * caller-owned process fakes, so a change to how the executor receives them is made here once.
- * `events` records lock and staged-file effects in order.
+ * `events` records staged-file effects in order.
  */
 
 export interface FakeChild extends EventEmitter {
@@ -65,7 +64,7 @@ export interface Rig {
   readonly start: () => Promise<string>;
 }
 
-/** An executor wired to caller-owned process fakes; `events` records lock and staged-file effects in order. */
+/** An executor wired to caller-owned process fakes; `events` records staged-file effects in order. */
 export function createRig(input: {
   readonly def: RuntimeAgentDef;
   readonly spawn: SpawnPort;
@@ -79,10 +78,7 @@ export function createRig(input: {
   const events: string[] = [];
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const onCleanupFailure = vi.fn();
-  const lock: RuntimeLock = {
-    acquire: async () => { events.push('acquire'); return { release: () => { events.push('release'); } }; },
-  };
-  const def = { ...input.def, runtimeLock: lock, needsAgentLogFile: true } satisfies RuntimeAgentDef;
+  const def = { ...input.def, needsAgentLogFile: true } satisfies RuntimeAgentDef;
   const executor = createAgentExecutor({
     lifecycle, hostEnv: input.hostEnv ?? { PATH: '/bin' },
     runtime: runtimeFixture({

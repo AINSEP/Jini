@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createAiTraceRecorder, createRecordingAiTraceSink, createLazyAiTraceSink, noopAiTraceSink, captureText, classifyToolError, normalizeAiUsage, type AiTraceEvent, type AiTraceSink } from '../index.js';
+import { createAiTraceRecorder, createRecordingAiTraceSink, normalizeAiUsage, type AiTraceEvent, type AiTraceSink } from '../index.js';
+import { captureText } from '../capture.js';
+import { classifyToolError } from '../classify.js';
 import { SCENARIO_EVENTS, steppingClock } from './scenario.js';
 
 function runScenario(sink: AiTraceSink, capture: 'off' | 'metadata' | 'full' = 'metadata'): void {
@@ -9,7 +11,7 @@ function runScenario(sink: AiTraceSink, capture: 'off' | 'metadata' | 'full' = '
   recorder.finish({ outcome: 'succeeded' });
 }
 
-describe('swap proof: noop and recording sinks see the same trace (the Langfuse mapping test lives with its provider plugin)', () => {
+describe('recording sink captures the trace (the Langfuse mapping test lives with its provider plugin)', () => {
   it('records run → turn → 2 tool calls (one input_validation failure) → outcome', () => {
     const sink = createRecordingAiTraceSink();
     runScenario(sink);
@@ -23,9 +25,6 @@ describe('swap proof: noop and recording sinks see the same trace (the Langfuse 
     expect(finished).toMatchObject({ outcome: 'succeeded', error: null, totals: { turns: 1, toolCalls: 2, toolErrors: 1, inputTokens: 1800, outputTokens: 75, costUsd: 0.0123 } });
   });
 
-  it('noop sink accepts the whole scenario', () => {
-    expect(() => runScenario(noopAiTraceSink)).not.toThrow();
-  });
 });
 
 describe('capture modes and redaction', () => {
@@ -99,14 +98,14 @@ describe('failure handling', () => {
     expect(sink.events.at(-1)!.kind).toBe('run_finished');
   });
 
-  it('estimated cost is labelled estimated and only used when the provider reported none', () => {
+  it('keeps missing cost null and labels reported provider cost', () => {
     const sink = createRecordingAiTraceSink();
-    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { model: 'm', priceUsage: ({ usage }) => (usage.inputTokens ?? 0) * 1e-6 });
+    const recorder = createAiTraceRecorder({ sink, runId: 'r', agentId: 'a' }, { model: 'm' });
     recorder.observe({ type: 'usage', usage: { prompt_tokens: 1000, completion_tokens: 5 } });
     recorder.observe({ type: 'usage', usage: { input_tokens: 1 }, costUsd: 0.5 });
     recorder.finish({ outcome: 'succeeded' });
     const turns = sink.events.filter((e) => e.kind === 'model_turn');
-    expect(turns.map((t) => [t.costUsd, t.costSource])).toEqual([[0.001, 'estimated'], [0.5, 'provider']]);
+    expect(turns.map((t) => [t.costUsd, t.costSource])).toEqual([[null, null], [0.5, 'provider']]);
   });
 });
 
@@ -139,30 +138,5 @@ describe('normalizeAiUsage', () => {
   it('returns null for absent or counter-less usage', () => {
     expect(normalizeAiUsage({ usage: null })).toBeNull();
     expect(normalizeAiUsage({ usage: { sessionDurationMs: 900 } })).toBeNull();
-  });
-});
-
-describe('createLazyAiTraceSink', () => {
-  it('queues while the backend loads, then replays in order', async () => {
-    const recording = createRecordingAiTraceSink();
-    let resolve!: (sink: AiTraceSink) => void;
-    const lazy = createLazyAiTraceSink({ load: () => new Promise((r) => { resolve = r; }) });
-    runScenario(lazy);
-    expect(recording.events).toHaveLength(0);
-    resolve(recording);
-    await lazy.ready;
-    expect(recording.events.map((e) => e.kind)).toEqual(['run_started', 'tool_call', 'tool_call', 'model_turn', 'run_finished']);
-  });
-
-  it('bounds the queue and degrades to noop when the SDK fails to load', async () => {
-    const onLoadError = vi.fn();
-    let reject!: (error: unknown) => void;
-    const lazy = createLazyAiTraceSink({ load: () => new Promise((_r, j) => { reject = j; }) }, { maxQueued: 2, onLoadError });
-    runScenario(lazy);
-    expect(lazy.dropped()).toBe(3);
-    reject(new Error("Cannot find package 'langfuse'"));
-    await lazy.ready;
-    expect(onLoadError).toHaveBeenCalledTimes(1);
-    expect(() => runScenario(lazy)).not.toThrow();
   });
 });

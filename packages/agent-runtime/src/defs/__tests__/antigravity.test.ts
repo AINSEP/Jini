@@ -54,11 +54,10 @@ describe('antigravityAgentDef shape', () => {
   // `runtimeLock` here any more — `--model` (see the `buildArgs` tests
   // below) replaced the settings.json-write-then-poll-the-log mechanism the
   // lock used to serialize.
-  it('opts into a staged log file and line-sanitized live stdout, and declares no runtimeLock', () => {
+  it('opts into a staged log file and line-sanitized live stdout', () => {
     expect(antigravityAgentDef.needsAgentLogFile).toBe(true);
     expect(antigravityAgentDef.stdoutPolicy.buffering).toBe('line');
     expect(antigravityAgentDef.stdoutPolicy.sanitize).toBe(sanitizeAntigravityWireLine);
-    expect('runtimeLock' in antigravityAgentDef).toBe(false);
   });
 });
 

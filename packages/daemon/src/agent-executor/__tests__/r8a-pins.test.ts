@@ -11,8 +11,8 @@ import * as childInput from '../child-input.js';
 /**
  * @file R8a pins written before step 5 edits the launcher (the cases step 0 left open):
  * - R4a: a refusal before anything is acquired fails the run with its code and reason on the run's
- *   stream and touches nothing (no spawn, no lock, no staged file);
- * - R7: two executors with overlapping runs keep their own process, lock and cleanup bookkeeping;
+ *   stream and touches nothing (no spawn, no staged file);
+ * - R7: two executors with overlapping runs keep their own process and cleanup bookkeeping;
  * - R8: the exact argv and the exact env values a pinned host env produces at spawn.
  * - Step 4: the antigravity permission grant locks, backs up and writes through the host's `runtime`.
  * R12 (one recorder per run, one outcome per success / failure / cancel) is already pinned by
@@ -21,14 +21,12 @@ import * as childInput from '../child-input.js';
 
 interface SpawnCall { readonly command: string; readonly args: readonly string[]; readonly options: Record<string, unknown> }
 
-it('a synchronous spawn failure releases an acquired lock and each staged home once', async () => {
+it('a synchronous spawn failure cleans each staged home once', async () => {
   const order: string[] = [];
-  const release = vi.fn(() => { order.push('release-lock'); });
   const cleanupHome = vi.fn(async () => { order.push('cleanup-home'); });
   const cleanupConfig = vi.fn(async () => { order.push('cleanup-config'); });
   const dispatch = vi.spyOn(childInput, 'writePromptToStdin');
-  const def = createDef({ externalMcpInjection: 'codex-toml', mcpHttp: true,
-    runtimeLock: { acquire: async () => ({ release }) } });
+  const def = createDef({ externalMcpInjection: 'codex-toml', mcpHttp: true });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
     resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
@@ -52,10 +50,9 @@ it('a synchronous spawn failure releases an acquired lock and each staged home o
   } });
   const { run } = await lifecycle.start({ contextRef: 'g06' });
   await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: '/work' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-  expect(release).toHaveBeenCalledTimes(1);
   expect(cleanupHome).toHaveBeenCalledTimes(1);
   expect(cleanupConfig).toHaveBeenCalledTimes(1);
-  expect(order).toEqual(['stage-home', 'stage-config', 'release-lock', 'cleanup-home', 'cleanup-config']);
+  expect(order).toEqual(['stage-home', 'stage-config', 'cleanup-home', 'cleanup-config']);
   expect(dispatch).not.toHaveBeenCalled();
   dispatch.mockRestore();
 });
@@ -70,14 +67,13 @@ it('an immediate child exit cannot beat lifecycle registration', async () => {
   await rig.executor.run({ runId, agentId: 'r8a-agent', prompt: 'hi', cwd: '/work' });
   await flush();
   expect(await rig.executor.sendUserMessage({ runId, text: 'late' })).toBe('not-running');
-  expect(rig.events.filter((event) => event === 'release')).toEqual(['release']);
+  expect(rig.events).toEqual(['cleanup']);
 });
 
-it('prepare-phase failure before the lock uses cleanupStagedFiles only', async () => {
-  const acquire = vi.fn(async () => ({ release: vi.fn() }));
+it('prepare-phase failure releases its HTTP resource before spawning', async () => {
   const close = vi.fn(async () => {});
   const spawn = vi.fn();
-  const def = createDef({ externalMcpInjection: 'claude-mcp-json', mcpHttp: true, runtimeLock: { acquire } });
+  const def = createDef({ externalMcpInjection: 'claude-mcp-json', mcpHttp: true });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const agentRuntime = agentRuntimeFixture({ getAgentDef: () => def, resolveModelForLaunch: fixtureLaunchModel,
     resolveAgentLaunch: launchAt('/fake/bin'), applyAgentLaunchEnv: ({ env }) => env });
@@ -93,7 +89,6 @@ it('prepare-phase failure before the lock uses cleanupStagedFiles only', async (
   } });
   const { run } = await lifecycle.start({ contextRef: 'g06' });
   await expect(executor.run({ runId: run.id, agentId: def.id, prompt: 'hi', cwd: '/work' })).rejects.toMatchObject({ code: 'AGENT_SPAWN_FAILED' });
-  expect(acquire).not.toHaveBeenCalled();
   expect(close).toHaveBeenCalledTimes(1);
   expect(spawn).not.toHaveBeenCalled();
 });
@@ -110,7 +105,7 @@ function recordingSpawn(children: ReadonlyArray<ReturnType<typeof createFakeChil
 }
 
 describe('R4a: a refusal before anything is acquired', () => {
-  it('fails the run with the policy code and reason on its stream, and spawns, locks and stages nothing', async () => {
+  it('fails the run with the policy code and reason on its stream, and spawns and stages nothing', async () => {
     const { spawn, calls } = recordingSpawn([]);
     const rig = createRig({ def: createDef(), spawn });
     const runId = await rig.start();
@@ -126,7 +121,7 @@ describe('R4a: a refusal before anything is acquired', () => {
 });
 
 describe('R7: two executors with overlapping runs', () => {
-  it('cancelling one run stops only its own tree and leaves the other run, lock and files untouched', async () => {
+  it('cancelling one run stops only its own tree and leaves the other run and files untouched', async () => {
     const childA = createFakeChild(8100);
     const childB = createFakeChild(8200);
     const stopA = vi.fn(async (_input: { pids: ReadonlyArray<number | null | undefined> }) => stopResult);
@@ -143,17 +138,17 @@ describe('R7: two executors with overlapping runs', () => {
     expect(stopA).toHaveBeenCalledTimes(1);
     expect(stopB).not.toHaveBeenCalled();
     expect(childB.kill).not.toHaveBeenCalled();
-    expect(rigB.events).toEqual(['acquire']);
+    expect(rigB.events).toEqual([]);
     childA.emit('exit', null, 'SIGTERM');
     childA.emit('close', null, 'SIGTERM');
     await rigA.lifecycle.waitForTerminal({ runId: runA });
-    expect(rigA.events).toEqual(['acquire', 'release', 'cleanup']);
-    expect(rigB.events).toEqual(['acquire']);
+    expect(rigA.events).toEqual(['cleanup']);
+    expect(rigB.events).toEqual([]);
     childB.emit('exit', 0, null);
     childB.emit('close', 0, null);
     await rigB.lifecycle.waitForTerminal({ runId: runB });
     await flush();
-    expect(rigB.events).toEqual(['acquire', 'release', 'cleanup']);
+    expect(rigB.events).toEqual(['cleanup']);
   });
 });
 

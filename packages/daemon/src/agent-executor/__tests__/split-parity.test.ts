@@ -1,11 +1,9 @@
 import { boundEnvContent, boundInstructionsDocument, boundMcpDelivery } from './runtime-fixture.js';
 import { ChildProcess, type SpawnOptions } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import type { RuntimeLockHandoffContext, RuntimeLockHold } from '@jini-ai/core/contracts/agents';
 import * as executor from '../../index.js';
 import * as compatibilityEntry from '../../agent-executor.js';
 import * as splitEntry from '../index.js';
-import { armHandoffWatcher } from '../handoff.js';
 
 describe('agent executor split parity', () => {
   it('preserves every published runtime export and shares function and error-class identity across entries', () => {
@@ -21,7 +19,7 @@ describe('agent executor split parity', () => {
       'computeRuntimeContext', 'buildAgentBuildArgsOptions', 'resolveSystemPromptOverlayDelivery',
       'buildRunArgs', 'writeMcpJsonIfNeeded', 'prepareSystemPromptOverlayFileIfNeeded',
       'prepareRunHomeIfNeeded', 'guardWindowsCommandLineBudget',
-      'spawnAgentChildProcess', 'isStdinDrivenFormat', 'confirmChildSpawned', 'armHandoffWatcher',
+      'spawnAgentChildProcess', 'isStdinDrivenFormat', 'confirmChildSpawned',
       'runAcpDispatch', 'runPiRpcDispatch', 'createAgentExecutor', 'bridgePreflightEntry',
     ] as const;
     expect(Object.keys(compatibilityEntry).sort()).toEqual([...publishedNames].sort());
@@ -93,37 +91,6 @@ describe('agent executor split parity', () => {
     const failure = new Error('early spawn error');
     child.emit('error', failure);
     expect(onError).toHaveBeenCalledWith(failure);
-  });
-
-  // PARITY
-  it.each(['resolve', 'reject'])('releases only after a handoff watcher settles: %s', async (outcome) => {
-    let resolveHandoff!: () => void;
-    let rejectHandoff!: (error: Error) => void;
-    const handoff = new Promise<void>((resolve, reject) => {
-      resolveHandoff = resolve;
-      rejectHandoff = reject;
-    });
-    const waitForHandoff = vi.fn((_context: RuntimeLockHandoffContext) => handoff);
-    const release = vi.fn();
-    const hold: RuntimeLockHold = { release, waitForHandoff };
-    const handoffInput = { logFilePath: '/scratch/agent.log', model: undefined, processExited: new AbortController().signal };
-    expect(armHandoffWatcher({ runtimeLockHold: hold, handoffInput, release })).toBeUndefined();
-    expect(waitForHandoff).toHaveBeenCalledTimes(1);
-    expect(waitForHandoff).toHaveBeenCalledWith(handoffInput);
-    expect(release).not.toHaveBeenCalled();
-    if (outcome === 'resolve') resolveHandoff();
-    else rejectHandoff(new Error('watcher unavailable'));
-    await handoff.catch(() => undefined);
-    expect(release).toHaveBeenCalledTimes(1);
-  });
-
-  // PARITY
-  it('does not release a lock with no handoff watcher before process exit', () => {
-    const release = vi.fn();
-    const handoffInput = { logFilePath: undefined, model: undefined, processExited: new AbortController().signal };
-    armHandoffWatcher({ runtimeLockHold: undefined, handoffInput, release });
-    armHandoffWatcher({ runtimeLockHold: { release }, handoffInput, release });
-    expect(release).not.toHaveBeenCalled();
   });
 
 });
