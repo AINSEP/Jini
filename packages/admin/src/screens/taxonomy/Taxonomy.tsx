@@ -75,12 +75,8 @@ function NewTaxonomyForm(props: NewTaxonomyFormProps): JSX.Element {
   );
 }
 
-interface TaxonomyPageHeaderProps {
-  formOpen: boolean;
-  setFormOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
-  publishButton: ReactNode;
-  t: Translate;
-}
+type TaxonomyPageHeaderProps = Pick<TaxonomyController, "formOpen" | "setFormOpen" | "t">
+  & Pick<TaxonomyProps, "publishButton">;
 
 /** The page title plus the "New taxonomy"/"Cancel" toggle button — extracted from `Taxonomy`
  *  verbatim, same reason `Users.tsx`'s `UsersPageHeader` split off its own `formOpen` ternaries:
@@ -147,13 +143,10 @@ function TrashDialog({ target, bodyKey, handle, pending, onConfirm, onCancel, t 
   );
 }
 
-interface TaxonomyNoticesProps {
-  copyFeedback: string | null;
-  error: string | null;
+type TaxonomyNoticesProps = Pick<TaxonomyController, "copyFeedback" | "error" | "t"> & {
   /** No taxonomy exists yet — show the shared empty card. */
   empty: boolean;
-  t: Translate;
-}
+};
 
 /** The copy-feedback status line, the error banner and the empty card, in that order — extracted
  *  from `Taxonomy` verbatim (it was 11/10 cyclomatic with them inline). */

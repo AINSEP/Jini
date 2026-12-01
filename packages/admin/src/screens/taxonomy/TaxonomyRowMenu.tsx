@@ -2,7 +2,7 @@ import { createPortal } from "react-dom";
 import type { CSSProperties, JSX } from "react";
 import { resolveTone, type ConfirmTone } from "../../react/types.js";
 import type { RowMenuProps } from "../../react/components/RowMenu/RowMenu.js";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandleProps, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import type { useTaxonomyRowMenu } from "./TaxonomyRowMenu.hooks.js";
 
 type MenuState = ReturnType<typeof useTaxonomyRowMenu>;
@@ -38,7 +38,7 @@ export function TaxonomyRowMenu({ items, triggerLabel, agentHandle: baseHandle, 
       disabled={portalContainer === null || items.length === 0}
       onClick={menu.onTriggerClick}
       onKeyDown={menu.onTriggerKeyDown}
-      {...buttonHandleProps({ handle: baseHandle, label: triggerLabel })}
+      {...agentHandleProps({}, { base: baseHandle, role: "button", label: triggerLabel })}
     >
       <svg viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
         <circle cx="9" cy="4.5" r="1.5" />
@@ -50,15 +50,6 @@ export function TaxonomyRowMenu({ items, triggerLabel, agentHandle: baseHandle, 
       <TaxonomyRowMenuPopup menu={menu} items={items} triggerLabel={triggerLabel} itemHandles={itemHandles} />, portalContainer,
     ) : null}
   </>;
-}
-
-/**
- * The agent-handle attributes for one of this menu's buttons, or none when it publishes no handle.
- * @param required - The button's handle (absent when the menu has no base handle) and its label.
- * @returns Spreadable `data-agent-*` props, or an empty object.
- */
-function buttonHandleProps({ handle, label }: { handle: string | undefined; label: string }) {
-  return handle === undefined ? {} : agentHandle({ handle }, { role: "button", label });
 }
 
 /**
@@ -115,7 +106,7 @@ function TaxonomyRowMenuPopup({ menu, items, triggerLabel, itemHandles }: Taxono
       tabIndex={-1}
       className={itemClassName({ tone: resolveTone({}, item) })}
       onClick={() => menu.selectItem({ onSelect: item.onSelect })}
-      {...buttonHandleProps({ handle: itemHandles?.[index], label: item.label })}
+      {...agentHandleProps({}, { base: itemHandles?.[index], role: "button", label: item.label })}
     >{item.label}</button>)}
   </div>;
 }

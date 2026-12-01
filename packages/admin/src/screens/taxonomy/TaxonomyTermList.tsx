@@ -1,8 +1,9 @@
-import type { AdminTaxonomy, AdminTaxonomyWithTerms, AdminTerm } from "./api/taxonomy-api.types.js";
+import type { AdminTaxonomyWithTerms, AdminTerm } from "./api/taxonomy-api.types.js";
 import type { JSX, KeyboardEvent } from "react";
 import { TaxonomyRowMenu } from "./TaxonomyRowMenu.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
-import { termDepth, type DeleteBlockedState } from "./rules.js";
+import { termDepth } from "./rules.js";
+import type { TaxonomyController } from "./hooks/use-taxonomy.hooks.js";
 import type { NewTermFormController } from "./hooks/use-new-term-form.hooks.js";
 import type { TaxonomyScreenHooks, TaxonomyScreenParts, Translate } from "./taxonomy-screen-parts.js";
 
@@ -123,13 +124,8 @@ function NewTermFormFields({ taxonomy, base, t, form }: {
 }
 
 /** The five `useTaxonomy` fields the list needs to offer the delete actions and show a blocked reason. */
-interface TaxonomyDeleteState {
-  copyHtmlEmbed: (required: { taxonomy: AdminTaxonomy }) => Promise<void>;
-  requestDeleteTerm: (term: AdminTerm | null) => void;
-  deleteTermBlocked: { termId: string; state: DeleteBlockedState } | null;
-  requestDeleteTaxonomy: (taxonomy: AdminTaxonomy | null) => void;
-  deleteTaxonomyBlocked: { taxonomyId: string; state: DeleteBlockedState } | null;
-}
+type TaxonomyDeleteState = Pick<TaxonomyController,
+  "copyHtmlEmbed" | "requestDeleteTerm" | "deleteTermBlocked" | "requestDeleteTaxonomy" | "deleteTaxonomyBlocked">;
 
 /** What one taxonomy group and its term rows read from the list. */
 interface TaxonomyListContext {

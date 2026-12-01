@@ -1,13 +1,8 @@
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 import { useId, type ComponentType, type JSX, type KeyboardEvent } from "react";
 import type { AdminTaxonomyWithTerms } from "./api/taxonomy-api.types.js";
 import type { TermPickerController, TermPickerTarget } from "./hooks/use-term-picker.hooks.js";
 import type { useTermListReveal } from "./hooks/use-term-list-reveal.hooks.js";
-
-/** Keep the add-term guard shared by the row's loading, pending and blank-name states. */
-function termCreationDisabled({ loading, picker, id }: { loading: boolean; picker: TermPickerController; id: string }): boolean {
-  return loading || picker.creating(id) || !picker.newTermName(id).trim();
-}
 
 /** The term picker's state hook: the host binds `useTermPicker` to its live port, locale and kit. */
 type UseTermPickerHook = (target: TermPickerTarget) => TermPickerController;
@@ -106,9 +101,7 @@ function buildTermPickerHandles({ taxonomies }: { taxonomies: readonly AdminTaxo
   // so one flat handle list across all taxonomies is correct.
   // Keyed by id, not render position: a row shows only some of its terms ("See more"), and a
   // term's handle must not change with what else is on screen.
-  const termIds = taxonomies.flatMap(({ terms }) => terms.map((term) => term.id));
-  const termHandles = buildAgentListHandles({ prefix: "term-picker-term", ids: termIds });
-  const termHandleById = new Map(termIds.map((termId, index) => [termId, termHandles[index]!]));
+  const termHandleById = buildAgentListHandleMap({ prefix: "term-picker-term", ids: taxonomies.flatMap(({ terms }) => terms.map((term) => term.id)) });
   const taxonomyIds = taxonomies.map(({ taxonomy }) => taxonomy.id);
   // A constant prefix preserves collision allocation; every control only changes that prefix.
   const taxonomySuffixes = buildAgentListHandles({ prefix: "term-picker", ids: taxonomyIds })
@@ -209,7 +202,7 @@ function TermPickerAddInput({ taxonomy, picker, suffix, SuggestInput }: TermPick
         type="button"
         className="jini-btn-secondary"
         onClick={() => void picker.addTerm(id)}
-        disabled={termCreationDisabled({ loading, picker, id })}
+        disabled={loading || picker.creating(id) || !picker.newTermName(id).trim()}
         {...agentHandle({ handle: `term-picker-add-term-${suffix}` }, {
           role: "button",
           label: `Tick the typed "${taxonomy.name}" term, creating it if it does not exist yet`,
