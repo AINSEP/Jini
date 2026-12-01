@@ -4,37 +4,10 @@
  * slash ranking. A host owns EFFECT and inventory (its bundled catalog, its route resolver, its live
  * sources) and passes those sources in; this module never learns a host taxonomy.
  *
- * `ComposerDiscoveryItem`/`ComposerDiscoveryGroup` below restate, structurally and field for field,
- * the shapes `@jini-ai/chat/react` (`react/slots.ts`) owns: the admin package may import only
- * `@jini-ai/core`/`@jini-ai/protocol`, so it cannot name chat's types, and a host passes the
- * projected groups straight to chat's composer — the two must stay assignable both ways.
  */
 
-/** Structural restatement of `@jini-ai/chat/react`'s `ComposerDiscoveryArgument`. */
-export interface ComposerDiscoveryArgument {
-  placeholder: string;
-  required?: boolean;
-}
-
-/** Structural restatement of `@jini-ai/chat/react`'s `ComposerDiscoveryItem`. */
-export interface ComposerDiscoveryItem {
-  id: string;
-  label: string;
-  description?: string;
-  kind?: string;
-  keywords?: readonly string[];
-  insertText?: string;
-  command?: string;
-  argument?: ComposerDiscoveryArgument;
-  needsConfirmation?: boolean;
-}
-
-/** Structural restatement of `@jini-ai/chat/react`'s `ComposerDiscoveryGroup`. */
-export interface ComposerDiscoveryGroup {
-  id: string;
-  label: string;
-  items: readonly ComposerDiscoveryItem[];
-}
+// Type-only reuse keeps this universal projector independent of the kit runtime.
+import type { ComposerDiscoveryItem, ComposerDiscoveryGroup } from "../../react/kit-chat-types.js";
 
 /**
  * The host execution shapes a composer capability may resolve to. Never inspected by
@@ -62,19 +35,6 @@ export type ComposerHostBinding =
     };
 
 /**
- * A previewable capability's content, carried through the projection ahead of any UI that renders
- * it. Added reconciling the Agent Plugins adapter's candidate descriptor shape
- * (`src/features/agent-plugins/capability-projection.ts`'s `AgentPluginCapabilityPreview`) — a
- * Skill's real markdown is genuinely previewable data today, even though `AssistantDock` has no
- * preview surface yet to show it in (debate 3's "previewable but structurally inert" applies to
- * execution, not to whether the data exists to preview).
- */
-export interface ComposerCapabilityPreview {
-  readonly kind: "markdown";
-  readonly content: string;
-}
-
-/**
  * One capability the composer can discover, paired with how to resolve a selection of it into an
  * effect. `resolve` is omitted for an item with no execution beyond its own `insertText`/`label`
  * macro, an existing client-local route (e.g. `/mcp`), or a source-level decision that the item is
@@ -92,14 +52,6 @@ export interface ComposerCapability {
   readonly groupLabel: string;
   readonly item: ComposerDiscoveryItem;
   readonly resolve?: (required: { argument: string | null | undefined }, optional?: Record<string, never>) => ComposerHostBinding;
-  /** See {@link ComposerCapabilityPreview}. Absent for a capability with nothing to preview. */
-  readonly preview?: ComposerCapabilityPreview;
-  /**
-   * A source-specific cache/invalidation key — e.g. an installed package's content digest. Unused
-   * by `projectComposerCapabilities` and set by no source today; carried through so a future source
-   * doesn't need a second contract change to add one.
-   */
-  readonly revision?: string;
   /**
    * When set, selecting this capability pins a removable chip to the composer instead of doing
    * anything to the draft — added 2026-08-21 so the "UI/UX Design (Agent Plugin)" row actually
@@ -197,16 +149,14 @@ function registerPluginRef({ byPluginRefId, capability }: {
 /** The capability's group, creating and ordering it on first sight — same behavior as the
  *  inlined `let group = ...; if (!group) {...}` this replaces, extracted for the same
  *  complexity-budget reason as {@link registerItemId}/{@link registerPluginRef}. */
-function getOrCreateGroup({ itemsByGroup, groupOrder, capability }: {
+function getOrCreateGroup({ itemsByGroup, capability }: {
   itemsByGroup: Map<string, { label: string; items: ComposerDiscoveryItem[] }>,
-  groupOrder: string[],
   capability: ComposerCapability,
 }, _optional = {}): { label: string; items: ComposerDiscoveryItem[] } {
   let group = itemsByGroup.get(capability.groupId);
   if (!group) {
     group = { label: capability.groupLabel, items: [] };
     itemsByGroup.set(capability.groupId, group);
-    groupOrder.push(capability.groupId);
   }
   return group;
 }
@@ -223,7 +173,6 @@ export async function projectComposerCapabilities(
   const bySource = await Promise.all(sources.map((source) => source.list()));
   const capabilities = labelComposerCapabilities(bySource.flat());
 
-  const groupOrder: string[] = [];
   const itemsByGroup = new Map<string, { label: string; items: ComposerDiscoveryItem[] }>();
   const byItemId = new Map<string, ComposerCapability>();
   const byPluginRefId = new Map<string, ComposerCapability>();
@@ -231,16 +180,13 @@ export async function projectComposerCapabilities(
   for (const capability of capabilities) {
     registerItemId({ byItemId, capability });
     registerPluginRef({ byPluginRefId, capability });
-    const group = getOrCreateGroup({ itemsByGroup, groupOrder, capability });
+    const group = getOrCreateGroup({ itemsByGroup, capability });
     group.items.push(capability.item);
   }
 
   return {
-    groups: groupOrder.map((id) => {
-      const group = itemsByGroup.get(id);
-      if (!group) throw new Error(`composer capability group ${id} is missing`);
-      return { id, label: group.label, items: group.items };
-    }),
+    // Map insertion order is the order of first sight; groups are never deleted.
+    groups: Array.from(itemsByGroup, ([id, group]) => ({ id, label: group.label, items: group.items })),
     byItemId,
     byPluginRefId,
   };

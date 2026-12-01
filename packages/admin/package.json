@@ -268,7 +268,6 @@
       "./screens/collections/hooks/collections-port.hooks": "universal",
       "./screens/collections/hooks/edit-fields-dialog-port.hooks": "universal",
       "./screens/collections/hooks/new-content-type-dialog-port.hooks": "universal",
-      "./screens/plugins/add-plugin-tab-soon": "universal",
       "./screens/plugins/composer-capabilities": "universal",
       "./screens/plugins/agent-plugins-visuals": "browser",
       "./screens/plugins/plugins-visuals": "browser",
@@ -2431,11 +2430,6 @@
       "types": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.d.ts",
       "import": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.js",
       "default": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.js"
-    },
-    "./screens/plugins/add-plugin-tab-soon": {
-      "types": "./dist/screens/plugins/add-plugin-tab-soon.d.ts",
-      "import": "./dist/screens/plugins/add-plugin-tab-soon.js",
-      "default": "./dist/screens/plugins/add-plugin-tab-soon.js"
     },
     "./screens/plugins/composer-capabilities": {
       "types": "./dist/screens/plugins/composer-capabilities.d.ts",

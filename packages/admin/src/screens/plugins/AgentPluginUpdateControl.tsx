@@ -8,7 +8,7 @@ import { AddAgentPluginPanel } from "./AddAgentPluginPanel.js";
 import type { AgentPluginUpdateState } from "./hooks/use-agent-plugin-update.hooks.js";
 
 import { type Translate } from '@jini-ai/core/text';
-export interface AgentPluginUpdateControlProps {
+interface AgentPluginUpdateControlProps {
   /** The row's update state and upload controller, composed by the wired list
    *  (`AgentPluginUpdateSlot`, from `useAgentPluginUpdate`). */
   readonly update: AgentPluginUpdateState;

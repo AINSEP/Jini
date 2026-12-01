@@ -6,7 +6,7 @@ import type { PluginRules } from "./rules.js";
 import { type Translate } from '@jini-ai/core/text';
 /** @file Confirmation gate before a site plugin moves to the 60-day Trash. */
 
-export interface PluginRemoveConfirmDialogProps {
+interface PluginRemoveConfirmDialogProps {
   /** The plugin's own display name (`plugin.name`) — must name the exact plugin being removed, not
    *  a generic "this plugin". */
   name: string;

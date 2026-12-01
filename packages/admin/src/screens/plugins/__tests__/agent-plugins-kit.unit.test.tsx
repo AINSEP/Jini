@@ -91,6 +91,8 @@ it("uses the injected add panel in the add tab", () => {
     onRequestToggleEnabled: vi.fn(), onRequestRemove: vi.fn(),
   });
   expect(renderWithAdminKit(<>{tabs.find((tab) => tab.id === "add")!.panel}</>).getByText("host add")).toBeTruthy();
+  expect(tabs.find((tab) => tab.id === "add")!.navHint).toBeUndefined();
+  expect(tabs.find((tab) => tab.id === "marketplace")!.navHint).toBe("Soon");
 });
 
 it("uses the injected disable dialog and clears confirmation before toggling", () => {

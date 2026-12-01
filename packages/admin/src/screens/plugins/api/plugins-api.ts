@@ -1,17 +1,14 @@
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import type { AdminPluginDto, AdminPluginFilesEnvelope } from "@jini-ai/core/contracts/site/cms-plugins";
 import type { AdminPluginProviderSettings } from "./plugins-api.types.js";
 
 /** A list row as a server that predates `conflicts` sends it; the client boundary fills the field in. */
 type PluginRowOnTheWire = Omit<AdminPluginDto, "conflicts"> & { conflicts?: AdminPluginDto["conflicts"] };
 
-/** The host's authenticated admin request — it owns the base URL, authentication, retries, error
- *  decoding and failure publishing, so this client only names paths, methods and bodies. */
-export type PluginsRequestFn = <T>(required: { path: string }, optional?: { init?: RequestInit }) => Promise<T>;
-
 /** What the host injects into {@link createPluginsApi}. */
-export interface PluginsApiDeps {
+interface PluginsApiDeps {
   /** The host's authenticated admin request. */
-  request: PluginsRequestFn;
+  request: AdminRequestFn;
   /** The workspace every plugins path is scoped under (`/workspaces/<id>/plugins`). */
   workspaceId: string;
 }

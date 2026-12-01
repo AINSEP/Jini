@@ -1,7 +1,7 @@
 /**
  * @file The chat library's shapes the admin kit restates (see `kit.tsx`'s file doc): messages, run
  * transport, chat-pane agents and the run posters' delivery types. Split out of `kit.tsx` only for
- * size; `./react/kit` re-states them as part of its own public types, nothing else imports this file.
+ * size; `./react/kit` exposes them as public types; the composer projector also reuses its discovery shapes.
  */
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 /** The chat library's translator (its own locale context). Never the UI translator in `hooks.useT`. */

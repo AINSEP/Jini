@@ -51,7 +51,6 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "Спостережуваність",
     "What OpenTelemetry is, and whether it's on right now.": "Що таке OpenTelemetry і чи він зараз увімкнений.",
     "Where a monitoring connection will live.": "Де буде розташовано підключення моніторингу.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "Чи ввімкнено OpenTelemetry і де буде розташовано підключення до постачальника моніторингу.",
   },
   tr: {
     "Export disabled in this runtime": "Bu ortamda dışa aktarma devre dışı",
@@ -103,7 +102,6 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "Gözlemlenebilirlik",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry'nin ne olduğu ve şu anda açık olup olmadığı.",
     "Where a monitoring connection will live.": "izleme bağlantısının bulunacağı yer.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "OpenTelemetry'nin açık olup olmadığı ve izleme sağlayıcısı bağlantısının bulunacağı yer.",
   },
   th: {
     "Export disabled in this runtime": "ปิดการส่งออกในสภาพแวดล้อมนี้",
@@ -155,7 +153,6 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "การสังเกตการณ์",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry คืออะไร และขณะนี้เปิดอยู่หรือไม่",
     "Where a monitoring connection will live.": "ตำแหน่งที่จะมีการเชื่อมต่อ การตรวจสอบ",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "OpenTelemetry เปิดอยู่หรือไม่ และตำแหน่งที่จะมีการเชื่อมต่อผู้ให้บริการตรวจสอบ",
   },
   it: {
     "Export disabled in this runtime": "Esportazione disabilitata in questo ambiente",
@@ -207,7 +204,6 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "Osservabilità",
     "What OpenTelemetry is, and whether it's on right now.": "Cos'è OpenTelemetry e se è attivo in questo momento.",
     "Where a monitoring connection will live.": "Dove si troverà una connessione monitoraggio.",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "Se OpenTelemetry è attivo e dove si troverà una connessione di un provider di monitoraggio.",
   },
   hi: {
     "Export disabled in this runtime": "इस परिवेश में निर्यात अक्षम है",
@@ -259,7 +255,6 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "अवलोकनीयता",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry क्या है और क्या यह अभी चालू है।",
     "Where a monitoring connection will live.": "निगरानी कनेक्शन कहाँ होगा।",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "क्या OpenTelemetry चालू है और निगरानी प्रदाता कनेक्शन कहाँ होगा।",
   },
   ur: {
     "Export disabled in this runtime": "اس ماحول میں برآمد غیر فعال ہے",
@@ -311,7 +306,6 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "مشاہدہ پذیری",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry کیا ہے اور آیا یہ اس وقت آن ہے۔",
     "Where a monitoring connection will live.": "نگرانی کنکشن کہاں ہوگا۔",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "آیا OpenTelemetry آن ہے اور نگرانی فراہم کنندہ کا کنکشن کہاں ہوگا۔",
   },
   bn: {
     "Export disabled in this runtime": "এই পরিবেশে রপ্তানি নিষ্ক্রিয় করা আছে",
@@ -363,6 +357,5 @@ export const OBSERVABILITY_LOCALES_C: Record<string, Record<string, string>> = {
     Observability: "পর্যবেক্ষণযোগ্যতা",
     "What OpenTelemetry is, and whether it's on right now.": "OpenTelemetry কী এবং এটি এখন চালু আছে কি না।",
     "Where a monitoring connection will live.": "পর্যবেক্ষণ সংযোগ কোথায় থাকবে।",
-    "Whether OpenTelemetry is on, and where a monitoring provider connection will live.": "OpenTelemetry চালু আছে কি না এবং পর্যবেক্ষণ প্রদানকারীর সংযোগ কোথায় থাকবে।",
   },
 };

@@ -70,7 +70,7 @@ export type AgentPluginRowStateControl =
   | { readonly kind: "toggle"; readonly onToggleEnabled: () => void }
   | { readonly kind: "remove-or-enable"; readonly onRemove: () => void; readonly onEnable: () => void };
 
-export interface AgentPluginRowProps {
+interface AgentPluginRowProps {
   /** Test seam for the host-bound rule functions (the rows read them from `PluginRulesProvider`). */
   readonly usePluginRulesHook?: typeof usePluginRules;
   readonly plugin: AgentPluginListRow;

@@ -36,7 +36,7 @@ import { type Translate } from '@jini-ai/core/text';
  * re-invented.
  */
 
-export interface AgentPluginDisableConfirmDialogProps {
+interface AgentPluginDisableConfirmDialogProps {
   /** The plugin's own human-readable display name (`agentPluginDisplayName(plugin)`) —
    *  must name the exact plugin being disabled, not a generic "this plugin". */
   name: string;

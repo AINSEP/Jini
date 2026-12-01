@@ -17,7 +17,7 @@ import type { PluginInstallController } from "./hooks/use-plugin-install.hooks.j
  */
 /** `productName` is the host product the server-path hint names (the computer running it). */
 export function AddPluginPanel({ controller: c, productName }: { controller: PluginInstallController; productName: string }) {
-  const { t } = c;
+  const { t, previewDisplay } = c;
   return (
     <InstallTabCard titleId="plugins-add-title" title={t("Add a plugin")} lede={t("It stays off in every workspace until you turn it on.")}>
       <InstallTabOption heading={t("Upload a .zip or a folder")}>
@@ -63,7 +63,7 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
           <input type="checkbox" checked={c.replace} disabled={c.busy} onChange={c.onReplaceChange} {...agentHandle({ handle: "plugins-install-replace" }, { role: "field", label: t("Replace existing version") })} />
           {t("Replace existing version")}
         </label>
-        {c.previewDisplay ? <PluginInstallPreviewDetails controller={c} /> : null}
+        {previewDisplay ? <PluginInstallPreviewDetails display={previewDisplay} t={t} /> : null}
         {c.error ? <p className="jini-install-tab-alert" role="alert">{c.error}</p> : null}
         {c.installedMessage ? <p className="jini-install-tab-success" role="status">{c.installedMessage}</p> : null}
         <div className="jini-install-tab-actions">
@@ -82,10 +82,7 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
 }
 
 /** The trust review shown after Preview: what the package is, what it may do, and any clashes. */
-function PluginInstallPreviewDetails({ controller: c }: { controller: PluginInstallController }) {
-  const { t } = c;
-  const d = c.previewDisplay;
-  if (!d) throw new Error("plugin install review has no preview");
+function PluginInstallPreviewDetails({ display: d, t }: { display: NonNullable<PluginInstallController["previewDisplay"]>; t: PluginInstallController["t"] }) {
   return (
     <div className="jini-install-tab-review" aria-live="polite">
       <h3 className="jini-install-tab-option-heading">{d.title}</h3>

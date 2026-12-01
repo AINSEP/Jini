@@ -10,9 +10,9 @@ import { type Translate } from "@jini-ai/core/text";
  * host page offers the sign-in links the server issued for this mount (the frame cannot open popups).
  */
 
-export interface AgentPluginSurfaceFrameProps {
+interface AgentPluginSurfaceFrameProps {
   /** The host-bound frame controller (it supplies the host's theme sources). */
-  readonly useAdminSurfaceFrame: (required: Parameters<typeof UseAdminSurfaceFrame>[0] extends infer R ? Omit<R, "themeSources"> : never, optional?: Record<string, never>) => ReturnType<typeof UseAdminSurfaceFrame>;
+  readonly useAdminSurfaceFrame: (required: Omit<Parameters<typeof UseAdminSurfaceFrame>[0], "themeSources">, optional?: Record<string, never>) => ReturnType<typeof UseAdminSurfaceFrame>;
   readonly pluginId: string;
   readonly surface: AgentPluginSurfaceSummary;
   readonly port: AgentPluginSurfacesPort;
