@@ -89,23 +89,76 @@ export interface FetchWithTimeoutOptions {
   fetch?: typeof fetch;
 }
 
-type StreamTextReadOptions = TextReadOptions & { signal: AbortSignal };
+type TextReadDetails = { text: string; byteLength: number; truncated: boolean };
+type DetailedTextReadInput = {
+  response: Response;
+  maxResponseBytes: number;
+  result: "details";
+  onLimit?: "reject" | "truncate";
+  strictUtf8?: boolean;
+  signal?: AbortSignal;
+};
+type StreamTextReadOptions = TextReadOptions & {
+  onLimit?: "reject" | "truncate";
+  signal?: AbortSignal;
+};
 
-/** A body may ignore its signal, so observe cleanup failures without awaiting cancellation. */
-async function consumeResponseText(
+/**
+ * Consumes a response as UTF-8, checking bytes before decoding/retaining each chunk.
+ * Details mode reports retained source bytes and truncates only on observed overflow;
+ * reaching the cap still requires EOF to establish completeness. Defaults reject overflow
+ * and replace malformed UTF-8. A supplied signal interrupts even a stalled read.
+ * @throws {RangeError} An invalid cap.
+ * @throws {ResponseLimitExceededError} Observed bytes exceed the cap (also a RangeError).
+ * @throws {TypeError} Invalid UTF-8 when strict decoding is enabled.
+ * Read failures and abort reasons propagate; acquired readers are cancelled on failure
+ * and always released. Details mode observes cancellation failures without awaiting cleanup.
+ * @complexity O(n) time and retained text for n bytes, bounded by the optional cap.
+ * The upstream stream controls the allocation of individual incoming chunks.
+ * @example readFetchResponseText({ response, maxResponseBytes: 1024, result: "details", onLimit: "truncate" })
+ */
+export function readFetchResponseText(input: {
+  response: Response;
+  maxResponseBytes: number;
+  result: "details";
+  onLimit?: "reject" | "truncate";
+  strictUtf8?: boolean;
+  signal?: AbortSignal;
+}): Promise<{ text: string; byteLength: number; truncated: boolean }>;
+export function readFetchResponseText(
   { response }: { response: Response },
-  options: StreamTextReadOptions,
-): Promise<string> {
-  options.signal.throwIfAborted();
-  if (response.body === null) return "";
+  options?: TextReadOptions,
+): Promise<string>;
+export async function readFetchResponseText(
+  input: { response: Response } | DetailedTextReadInput,
+  { maxResponseBytes, strictUtf8 = false }: TextReadOptions = {},
+): Promise<string | TextReadDetails> {
+  const details = "result" in input && input.result === "details";
+  const options = details ? input : { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8 };
+  validateTextReadOptions({ maxResponseBytes: options.maxResponseBytes, requireCap: details });
+  if (!details && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
+  const result = await consumeResponseText({ response: input.response, awaitCancel: !details }, options);
+  return details ? result : result.text;
+}
+
+/** Owns reader cleanup for every caller; legacy failure cleanup keeps its awaited behavior.
+ * Signal-driven callers skip that wait: a body that ignores its signal may never settle cancel. */
+async function consumeResponseText(
+  { response, awaitCancel }: { response: Response; awaitCancel: boolean },
+  options: StreamTextReadOptions = {},
+): Promise<TextReadDetails> {
+  options.signal?.throwIfAborted();
+  if (response.body === null) return { text: "", byteLength: 0, truncated: false };
   const reader = response.body.getReader();
   let failed = true;
   try {
     const result = await decodeResponseStream({ reader }, options);
+    if (result.truncated) void cancelResponseReader({ reader });
     failed = false;
     return result;
   } catch (error) {
-    void cancelResponseReader({ reader, reason: error });
+    const cancellation = cancelResponseReader({ reader, reason: error });
+    if (awaitCancel) await cancellation;
     throw error;
   } finally {
     try { reader.releaseLock(); } catch (error) { if (!failed) throw error; }
@@ -122,38 +175,44 @@ function cancelResponseReader(
 
 /** Reject invalid caps before consumption, including for empty responses. */
 function validateTextReadOptions(
-  { maxResponseBytes }: { maxResponseBytes: number | undefined },
+  { maxResponseBytes, requireCap = false }: { maxResponseBytes: number | undefined; requireCap?: boolean },
 ): void {
-  if (maxResponseBytes === undefined) return;
+  if (maxResponseBytes === undefined && !requireCap) return;
   if (typeof maxResponseBytes !== "number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 0) {
     throw new RangeError("maxResponseBytes must be a nonnegative safe integer");
   }
 }
 
 /** Byte counting precedes decoding; final flush detects truncated UTF-8 in strict mode.
- * Rejects overflow before retaining or decoding the incoming chunk. */
+ * Retains only the allowed prefix, independently of upstream chunk size or headers. */
 async function decodeResponseStream(
   { reader }: { reader: ReadableStreamDefaultReader<Uint8Array> },
-  { maxResponseBytes = Infinity, strictUtf8 = false, signal }: StreamTextReadOptions,
-): Promise<string> {
+  { maxResponseBytes = Infinity, strictUtf8 = false, onLimit = "reject", signal }: StreamTextReadOptions = {},
+): Promise<TextReadDetails> {
   const decoder = new TextDecoder("utf-8", { fatal: strictUtf8 });
   let total = 0;
   let text = "";
   for (;;) {
     const { done, value } = await readResponseChunk({ reader, signal });
     if (done) break;
-    if (value.byteLength > maxResponseBytes - total) throw new ResponseLimitExceededError({ limitBytes: maxResponseBytes });
+    const remaining = maxResponseBytes - total;
+    if (value.byteLength > remaining) {
+      if (onLimit === "reject") throw new ResponseLimitExceededError({ limitBytes: maxResponseBytes });
+      text += decoder.decode(value.subarray(0, remaining), { stream: true });
+      return { text: text + decoder.decode(), byteLength: maxResponseBytes, truncated: true };
+    }
     total += value.byteLength;
     text += decoder.decode(value, { stream: true });
   }
-  return text + decoder.decode();
+  return { text: text + decoder.decode(), byteLength: total, truncated: false };
 }
 
 /** Race one read against cancellation, removing the listener on every outcome.
  * Per-read listeners avoid accumulating pending race handlers over a long response. */
 async function readResponseChunk(
-  { reader, signal }: { reader: ReadableStreamDefaultReader<Uint8Array>; signal: AbortSignal },
+  { reader, signal }: { reader: ReadableStreamDefaultReader<Uint8Array>; signal: AbortSignal | undefined },
 ): ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> {
+  if (!signal) return reader.read();
   signal.throwIfAborted();
   // The executor initializes rejection synchronously; native abort cannot interleave before registration.
   let rejectAbort!: (reason: unknown) => void;
@@ -196,9 +255,7 @@ export async function fetchWithTimeout(
  * Fetches and consumes text inside one timeout scope. The returned response keeps its metadata
  * and has a consumed body. No retries; other fetch/read errors propagate unchanged.
  * @throws {FetchTimeoutError} The timeout ends fetch or body consumption before caller abort.
- * @throws {RangeError} Invalid byte cap.
- * @throws {ResponseLimitExceededError} Observed bytes exceed the optional cap.
- * @throws {TypeError} Malformed UTF-8 when strict decoding is enabled.
+ * @throws {RangeError | TypeError} See {@link readFetchResponseText} for opt-in guards.
  * @complexity O(n) time and text storage for n response bytes, optionally capped.
  */
 export async function fetchTextWithTimeout(
@@ -214,8 +271,8 @@ export async function fetchTextWithTimeout(
       validateTextReadOptions({ maxResponseBytes });
       // Always stream under the scope's signal: an injected fetch's body may ignore that signal,
       // and only racing each read lets the timeout end consumption.
-      const text = await consumeResponseText({ response }, { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal });
-      return { response, text };
+      const read = await consumeResponseText({ response, awaitCancel: false }, { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal });
+      return { response, text: read.text };
     },
   }, optional);
 }

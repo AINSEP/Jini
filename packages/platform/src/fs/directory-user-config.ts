@@ -62,7 +62,7 @@ export function createDirectoryUserConfig(
   const distinct = (values: readonly string[]) => [...new Set(values.map(expand))];
   const legacyHomes = distinct(legacyHomePaths);
   const syncProvider = (sitesHome: string) => detectDirectorySync({ dir: sitesHome, homeDir, documents: directories.documents }, { ...directoryOptions, env, canonicalPath });
-  const context = { homeDir, defaultFolder, envName, policy, fileAt, canonicalPath, exists, isDirectory, removeFile,
+  const context = { envName, policy, fileAt, canonicalPath, exists, isDirectory, removeFile,
     env, report, directories, paths, defaultHome, localHome, filePath, file, expand, distinct, legacyHomes, syncProvider };
   const stored = createUserConfigStore(context);
   const read = createUserConfigReader(context, stored);
@@ -71,7 +71,7 @@ export function createDirectoryUserConfig(
   return { read, update, updateRoots, databasePath, filePath, ...directories, ...createUserConfigViews(context, { stored, read }) };
 }
 
-type UserConfigContext = Omit<Parameters<typeof createDirectoryUserConfig>[0], "removeFile"> & {
+type UserConfigContext = Omit<Parameters<typeof createDirectoryUserConfig>[0], "homeDir" | "defaultFolder" | "removeFile"> & {
   removeFile: Parameters<typeof createDirectoryUserConfig>[0]["removeFile"];
   env: NodeJS.ProcessEnv; report: (message: string) => void;
   directories: ReturnType<typeof resolveUserDataDirectories>; paths: typeof path;

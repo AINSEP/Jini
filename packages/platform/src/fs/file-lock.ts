@@ -45,20 +45,26 @@ function isAbsentOrContended(error: unknown): boolean {
 }
 function rethrowUnlessMissing(error: unknown): void { if (errorCodeOf({ error }) !== "ENOENT") throw error; }
 function validPid(pid: unknown): pid is number { return typeof pid === "number" && Number.isSafeInteger(pid) && pid > 0; }
-function isHolderRecord(value: unknown): value is Omit<FileLockHolder, "bootId"> & { bootId?: unknown } {
-  if (typeof value !== "object" || value === null) return false;
-  const row = value as Record<string, unknown>;
-  return validPid(row.pid) && typeof row.hostname === "string" && typeof row.token === "string" && typeof row.acquiredAt === "string";
-}
-function parseHolder(raw: string): FileLockHolder | undefined {
+function parseRecord(raw: string): Record<string, unknown> | undefined {
   try {
     const value: unknown = JSON.parse(raw);
-    if (!isHolderRecord(value)) return undefined;
-    return { pid: value.pid, hostname: value.hostname, token: value.token, acquiredAt: value.acquiredAt, ...(typeof value.bootId === "string" ? { bootId: value.bootId } : {}) };
+    return typeof value === "object" && value !== null ? value as Record<string, unknown> : undefined;
   } catch { return undefined; }
 }
-interface LockSnapshot { raw: string; holder: FileLockHolder | undefined; mtimeMs: number; ino: number; dev: number; }
+function holderFromRecord(record: Record<string, unknown> | undefined): FileLockHolder | undefined {
+  if (!record) return undefined;
+  const { pid, hostname, token, acquiredAt, bootId } = record;
+  if (!validPid(pid) || typeof hostname !== "string" || typeof token !== "string" || typeof acquiredAt !== "string") return undefined;
+  return { pid, hostname, token, acquiredAt, ...(typeof bootId === "string" ? { bootId } : {}) };
+}
+interface LockSnapshot extends FileIdentity {
+  raw: string; record: Record<string, unknown> | undefined; holder: FileLockHolder | undefined; mtimeMs: number;
+}
 interface FileIdentity { ino: number; dev: number; }
+function lockSnapshot({ raw, info }: { raw: string; info: FileIdentity & { mtimeMs: number } }, _optional = {}): LockSnapshot {
+  const record = parseRecord(raw);
+  return { raw, record, holder: holderFromRecord(record), mtimeMs: info.mtimeMs, ino: info.ino, dev: info.dev };
+}
 /** One pure stale decision serves both I/O adapters. Invalid/foreign pids have unknown liveness,
  * never false liveness; otherwise kill(0/negative, 0) would address a process group.
  * @returns Whether a dead or aged unknown owner may be reclaimed on the unchanged identity.
@@ -125,18 +131,14 @@ function legacyOwnerAlive(snapshot: LockSnapshot, s: Settings): boolean | undefi
 /** Incomplete JSON may still prove a local owner's death. Display/release metadata is not
  * required for a PID probe; absent/invalid PIDs and foreign hosts remain unknown, never dead.
  * This prevents an incomplete dead holder from wedging Infinity-staleness stores forever.
- * @complexity O(n) parsing for n lock bytes, one local process probe.
+ * @complexity O(1) after snapshot parsing, one local process probe.
  */
-function incompleteOwnerAlive({ raw, s }: { raw: string; s: Settings }, _options = {}): boolean | undefined {
-  let value: unknown;
-  try { value = JSON.parse(raw); } catch { return undefined; }
-  if (typeof value !== "object" || value === null) return undefined;
-  const row = value as Record<string, unknown>;
-  if (!validPid(row.pid) || row.hostname !== s.hostname) return undefined;
-  return s.processPort.isAlive({ pid: row.pid });
+function incompleteOwnerAlive({ record, s }: { record: LockSnapshot["record"]; s: Settings }, _options = {}): boolean | undefined {
+  if (!validPid(record?.pid) || record.hostname !== s.hostname) return undefined;
+  return s.processPort.isAlive({ pid: record.pid });
 }
 function ownerAlive(snapshot: LockSnapshot, s: Settings): boolean | undefined {
-  return snapshot.holder ? holderAlive(snapshot.holder, s) : legacyOwnerAlive(snapshot, s) ?? incompleteOwnerAlive({ raw: snapshot.raw, s });
+  return snapshot.holder ? holderAlive(snapshot.holder, s) : legacyOwnerAlive(snapshot, s) ?? incompleteOwnerAlive({ record: snapshot.record, s });
 }
 function sameFile(a: FileIdentity, b: FileIdentity): boolean { return a.ino === b.ino && a.dev === b.dev; }
 function sameStat(a: FileIdentity & { mtimeMs: number }, b: FileIdentity & { mtimeMs: number }): boolean { return sameFile(a, b) && a.mtimeMs === b.mtimeMs; }
@@ -168,7 +170,7 @@ function inspectSync(lockPath: string, filesystem: FileLockSyncFilesystem): Lock
   try { descriptor = filesystem.openSync(lockPath, "r"); } catch (error) { return fallbackIf({ error, matches: isAbsentOrContended, fallback: undefined }); }
   try {
     const info = filesystem.fstatSync(descriptor), raw = filesystem.readFileSync(descriptor, "utf8");
-    return { raw, holder: parseHolder(raw), mtimeMs: info.mtimeMs, ino: info.ino, dev: info.dev };
+    return lockSnapshot({ raw, info });
   } finally { filesystem.closeSync(descriptor); }
 }
 async function inspectAsync(lockPath: string, filesystem: FileLockAsyncFilesystem): Promise<LockSnapshot | undefined> {
@@ -176,7 +178,7 @@ async function inspectAsync(lockPath: string, filesystem: FileLockAsyncFilesyste
   try { handle = await filesystem.open(lockPath, "r"); } catch (error) { return fallbackIf({ error, matches: isAbsentOrContended, fallback: undefined }); }
   try {
     const info = await handle.stat(), raw = await handle.readFile("utf8");
-    return { raw, holder: parseHolder(raw), mtimeMs: info.mtimeMs, ino: info.ino, dev: info.dev };
+    return lockSnapshot({ raw, info });
   } finally { await handle.close(); }
 }
 function writeOwnershipSync({ raw, filesystem, options }: LockContext<FileLockSyncFilesystem>, descriptor: number): void {

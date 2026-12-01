@@ -21,20 +21,14 @@ export interface UserDirectoryOptions {
  */
 export function resolveUserDataDirectories(
   { homeDir, appName }: { homeDir: string; appName: string },
-  options: UserDirectoryOptions = {},
+  { platform = process.platform, env = process.env, appDataDir, readText = (file) => readOptionalText({ file }), windowsDocuments = readWindowsDocuments }: UserDirectoryOptions = {},
 ): { appData: string; documents: string } {
-  const { platform, env, appDataDir, readText, windowsDocuments } = withNativeDefaults(options);
   const paths = platform === "win32" ? path.win32 : path.posix;
   assertProfileDirectory({ appDataDir, paths });
   const context = { homeDir, appName, env, appDataDir, paths };
   if (platform === "win32") return windowsDirectories(context, { windowsDocuments });
   if (platform === "darwin") return { appData: appDataDir ?? paths.join(homeDir, "Library", "Application Support", appName), documents: paths.join(homeDir, "Documents") };
   return xdgDirectories(context, { readText });
-}
-function withNativeDefaults(
-  { platform = process.platform, env = process.env, appDataDir, readText = (file) => readOptionalText({ file }), windowsDocuments = readWindowsDocuments }: UserDirectoryOptions,
-) {
-  return { platform, env, appDataDir, readText, windowsDocuments };
 }
 function assertProfileDirectory({ appDataDir, paths }: { appDataDir: string | undefined; paths: path.PlatformPath }): void {
   // A blank or whitespace-only value is never absolute, so one check refuses both.
