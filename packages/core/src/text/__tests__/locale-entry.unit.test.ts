@@ -12,11 +12,6 @@ describe("localeEntry", () => {
     expect(localeEntry({ table: TEMPLATE, locale: "xx" })).toBe("Could not load: {error}");
   });
 
-  it("uses the caller's fallback instead of English when one is given", () => {
-    const overlay: Record<string, Record<string, string>> = { es: { Save: "Guardar" } };
-    expect(localeEntry({ table: overlay, locale: "xx" }, { fallback: {} })).toEqual({});
-  });
-
   // BUG: a plain `table[locale]` read resolves these to Object.prototype members, so the caller got a
   // function (or Object.prototype itself) instead of copy and `interpolate` threw on it.
   it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])(

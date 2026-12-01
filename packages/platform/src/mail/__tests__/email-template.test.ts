@@ -1,10 +1,10 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
   emailHtmlToText,
   emailTemplateSkeleton,
-  escapeHtml,
   fillPlaceholders,
   formatFieldDeclarations,
   parseFieldDeclarations,
@@ -27,12 +27,8 @@ test("placeholdersIn lists each field once, in first-use order, tolerating inner
   assert.deepEqual(placeholdersIn({ text: "{{ b }} {{a}} {{b}} {{ not valid }} {{x.y-z}}" }), ["b", "a", "x.y-z"]);
 });
 
-test("escapeHtml escapes text and quoted-attribute metacharacters", () => {
-  assert.equal(escapeHtml({ value: `<a href="x">'&'</a>` }), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
-});
-
 test("fillPlaceholders escapes given values, renders unknown fields empty and reports them once", () => {
-  const filled = fillPlaceholders({ text: "{{a}}|{{b}}|{{b}}", values: { a: "<x>" }, escape: escapeHtml });
+  const filled = fillPlaceholders({ text: "{{a}}|{{b}}|{{b}}", values: { a: "<x>" }, escape: ({ value }) => escapeHtml({ text: value }) });
   assert.deepEqual(filled, { text: "&lt;x&gt;||", missingFields: ["b"] });
 });
 

@@ -11,7 +11,7 @@
 import type { LocaleDictionary } from './dictionary-translator.js';
 
 /** The merged result: a fresh, caller-owned locale → (English source string → translated string) table. */
-export type MergedLocaleDictionary = Record<string, Record<string, string>>;
+type MergedLocaleDictionary = Record<string, Record<string, string>>;
 
 /**
  * Returns a new dictionary with one entry per locale of `base` (overlay-only locales are ignored,

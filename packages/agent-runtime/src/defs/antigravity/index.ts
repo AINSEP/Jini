@@ -1,5 +1,4 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { redactOAuthUrls } from '@jini-ai/core/text';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type {
   RuntimeAgentDef,
@@ -90,7 +89,7 @@ const OAUTH_URL_PLACEHOLDER = '[redacted sign-in URL]';
  * @overallScore 100/100
  */
 export function redactAntigravityAuthUrls({ fullText }: { fullText: string }, _optional: Record<string, never> = {}): string {
-  return redactOAuthUrls({ text: fullText, pattern: OAUTH_URL_PATTERN, replacement: OAUTH_URL_PLACEHOLDER });
+  return fullText.replace(OAUTH_URL_PATTERN, () => OAUTH_URL_PLACEHOLDER);
 }
 
 /** Redact JSON string values before parsing/delivery, preserving escaped quotes and line framing.

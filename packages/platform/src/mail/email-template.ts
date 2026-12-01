@@ -1,3 +1,4 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import { parse, serialize, type DefaultTreeAdapterMap } from "parse5";
 import { htmlToText, stripActiveHtml } from "../web/html-document.js";
 
@@ -61,11 +62,6 @@ export function placeholdersIn({ text }: { text: string }, _optional: Record<str
   // PLACEHOLDER requires this capture; narrow it explicitly because indexed reads may be undefined.
   const names = [...text.matchAll(PLACEHOLDER)].map((match) => match[1]).filter((name): name is string => name !== undefined);
   return [...new Set(names)];
-}
-
-/** Escapes a value for HTML text AND quoted-attribute context. */
-export function escapeHtml({ value }: { value: string }, _optional: Record<string, never> = {}): string {
-  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 /**
@@ -248,7 +244,7 @@ export interface RenderedEmail {
 function renderWith({ html, values }: { html: string; values: EmailFieldValues }, _options: Record<string, never> = {}): RenderedEmail {
   const declarations = readTemplateDeclarations({ html });
   const subject = renderSubject({ subject: declarations.subject, values: values });
-  const body = fillPlaceholders({ text: html, values, escape: escapeHtml });
+  const body = fillPlaceholders({ text: html, values, escape: ({ value }) => escapeHtml({ text: value }) });
   return { subject: subject.text, html: body.text, missingFields: [...new Set([...subject.missingFields, ...body.missingFields])] };
 }
 
@@ -293,7 +289,7 @@ export function emailTemplateSkeleton(
   { subject, fields }: { subject: string; fields: readonly EmailTemplateField[] },
   _optional: Record<string, never> = {},
 ): string {
-  const meta = fields.length > 0 ? `\n<meta name="${EMAIL_FIELDS_META_NAME}" content="${escapeHtml({ value: formatFieldDeclarations({ fields }) })}">` : "";
+  const meta = fields.length > 0 ? `\n<meta name="${EMAIL_FIELDS_META_NAME}" content="${escapeHtml({ text: formatFieldDeclarations({ fields }) })}">` : "";
   // Guard the first field itself so an empty list keeps its plain greeting.
   const firstField = fields[0];
   const greeting = firstField === undefined ? "Hello," : `Hello {{${firstField.name}}},`;
@@ -302,7 +298,7 @@ export function emailTemplateSkeleton(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">${meta}
-<title>${escapeHtml({ value: subject })}</title>
+<title>${escapeHtml({ text: subject })}</title>
 </head>
 <body style="margin:0;padding:0;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;">

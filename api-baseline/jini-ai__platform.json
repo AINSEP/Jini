@@ -590,7 +590,6 @@
    "SendableEmail": "interface:20a652aa60",
    "emailHtmlToText": "function:f508ae460b",
    "emailTemplateSkeleton": "function:1881c32632",
-   "escapeHtml": "function:4fd59c9348",
    "fillPlaceholders": "function:9c9821870b",
    "formatFieldDeclarations": "function:76ad5e032f",
    "parseFieldDeclarations": "function:2f29627f86",

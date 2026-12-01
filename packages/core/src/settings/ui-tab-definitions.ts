@@ -89,20 +89,20 @@ const INSTRUCTIONS_DEFINITIONS: readonly KeyedSpec<InstructionsKey>[] = [
  * still inherits a workspace-level default rather than falling all the way
  * back to the registered one.
  */
-const NOTIFICATIONS_SCOPES = SCOPE_BIT.user | SCOPE_BIT.workspace;
+const PER_OPERATOR_SCOPES = SCOPE_BIT.user | SCOPE_BIT.workspace;
 
 const NOTIFICATIONS_DEFINITIONS: readonly KeyedSpec<NotificationsKey>[] = [
-  { key: "soundEnabled", schema: { type: "boolean" }, defaultValue: false, scopes: NOTIFICATIONS_SCOPES },
+  { key: "soundEnabled", schema: { type: "boolean" }, defaultValue: false, scopes: PER_OPERATOR_SCOPES },
   // Free-form strings rather than an enum: sound ids are plain strings upstream and the catalog is
   // owned by a host's UI library. Pinning an enum here would make a package-side catalog addition
   // fail validation on an already-registered definition, which is a worse failure than accepting an
   // id the catalog no longer lists (the tab falls back to its own default for an unknown id).
-  { key: "successSoundId", schema: { type: "string" }, defaultValue: "ding", scopes: NOTIFICATIONS_SCOPES },
-  { key: "failureSoundId", schema: { type: "string" }, defaultValue: "buzz", scopes: NOTIFICATIONS_SCOPES },
+  { key: "successSoundId", schema: { type: "string" }, defaultValue: "ding", scopes: PER_OPERATOR_SCOPES },
+  { key: "failureSoundId", schema: { type: "string" }, defaultValue: "buzz", scopes: PER_OPERATOR_SCOPES },
   // Desktop notifications also need the BROWSER's Notification permission,
   // which is per-browser and not ours to store. This flag is only the
   // operator's intent; the tab reconciles it against the live permission.
-  { key: "desktopEnabled", schema: { type: "boolean" }, defaultValue: false, scopes: NOTIFICATIONS_SCOPES },
+  { key: "desktopEnabled", schema: { type: "boolean" }, defaultValue: false, scopes: PER_OPERATOR_SCOPES },
 ];
 
 const PRIVACY_DEFINITIONS: readonly KeyedSpec<PrivacyKey>[] = [
@@ -121,8 +121,6 @@ const PRIVACY_DEFINITIONS: readonly KeyedSpec<PrivacyKey>[] = [
  * properties of the workspace. The `workspace` bit stays in the mask so an
  * operator with no user-scoped row still inherits a workspace default.
  */
-const PER_OPERATOR_SCOPES = SCOPE_BIT.user | SCOPE_BIT.workspace;
-
 const APPEARANCE_DEFINITIONS: readonly KeyedSpec<AppearanceKey>[] = [
   // Defaults to LIGHT rather than "system" here — a host whose surrounding admin UI is
   // light-only would put a dark panel inside a light app for every operator on a dark-mode

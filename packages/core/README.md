@@ -301,7 +301,6 @@ and its mapping type. The mounted routes and resumable event feed live in CMS ad
 `@jini-ai/cms/settings` remains a compatibility entry for the neutral core settings owner.
 The former core and CMS `./settings/express` entries have been removed.
 
-`@jini-ai/core/text` also exports `redactOAuthUrls({ text, pattern, replacement })`: replaces every match of a provider-owned pattern and leaves all other bytes intact (a non-global pattern replaces only its first match). The caller owns the pattern and the replacement.
 
 ## Wiring
 

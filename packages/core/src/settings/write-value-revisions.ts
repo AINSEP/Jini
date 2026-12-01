@@ -78,19 +78,14 @@ async function assertExpectedRevision(
 
 type ValueWriteInput = Pick<SetValueRequired["input"], "scope" | "workspaceId" | "principalId" | "callerPrincipalId" | "authWorkspaceId">;
 
-/** The permission a caller needs for this target, derived from scope and who is being written for. */
-export function derivePermissionFor({ input }: { input: ValueWriteInput }): string {
-  return deriveRequiredPermission({
-    scope: input.scope,
-    targetPrincipalId: input.principalId,
-    callerPrincipalId: input.callerPrincipalId,
-  });
-}
-
 /** Authorize the caller in the ambient workspace; the target workspace must match it. Refusal throws. */
 export async function authorizeValueWrite(
-  { deps, input, permission }: { deps: SettingsWriteServiceDeps; input: ValueWriteInput; permission: string },
+  { deps, input }: { deps: SettingsWriteServiceDeps; input: ValueWriteInput },
+  { permission: override }: { permission?: string | undefined } = {},
 ): Promise<void> {
+  const permission = override ?? deriveRequiredPermission({
+    scope: input.scope, targetPrincipalId: input.principalId, callerPrincipalId: input.callerPrincipalId,
+  });
   const authWorkspaceId = input.authWorkspaceId ?? input.workspaceId ?? input.callerPrincipalId;
   assertTargetWorkspaceMatchesAuth({ ...input, authWorkspaceId });
   const authResult = await deps.authorize({
@@ -110,7 +105,7 @@ export async function authorizeValueWrite(
 export async function writeValueRevision(
   { deps, input, definition, optional, change }: {
     deps: SettingsWriteServiceDeps;
-    input: ValueWriteInput & { namespace: string; key: string };
+    input: ValueWriteInput;
     definition: Awaited<ReturnType<typeof resolveScopedDefinitionOrThrow>>;
     optional: SettingsValueWriteOptions;
     change: { op: "set" | "clear"; afterJson: JsonValue | null; valueJson: JsonValue | null; state: "set" | "cleared" };

@@ -27,7 +27,7 @@ export function withToolMetadata(
 }
 
 /** Immutable domain declarations projected for discovery and human callback gates. */
-export interface ToolMetadataProjections<A extends ToolApprovalMetadata = ToolApprovalMetadata> {
+interface ToolMetadataProjections<A extends ToolApprovalMetadata = ToolApprovalMetadata> {
   readonly byId: ToolMetadataById<A>;
   readonly keywords: Readonly<Record<string, string>>;
   readonly queries: Readonly<Record<string, readonly string[]>>;

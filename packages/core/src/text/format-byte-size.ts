@@ -5,7 +5,7 @@
  */
 
 /** Optional presentation: the locale of the decimal separator, and the megabyte unit label. */
-export interface FormatByteSizeOptions {
+interface FormatByteSizeOptions {
   /** BCP 47 locale for the decimal separator. Defaults to `en-US`. */
   locale?: string | undefined;
   /** Unit label for the megabyte band (a host that prefers `MiB` passes it). Defaults to `MB`. */
