@@ -225,8 +225,8 @@ export function createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "
   const enforceTerminalCap = createTerminalCapEnforcer({ terminalRunOrder, maxTerminalRuns, evictTerminalRun });
   const trackTerminalRun = createTerminalRunTracker({ terminalRunOrder, terminalRetentionMs, evictTerminalRun, enforceTerminalCap });
   const untrackTerminalRun = createTerminalRunUntracker({ removeFromTerminalOrder });
-  const handleInactivityTimeout = createInactivityTimeoutHandler({ input, getLifecycle: () => lifecycle });
-  const handleSlowRunNotice = createSlowRunNoticeHandler({ input, getLifecycle: () => lifecycle });
+  const handleInactivityTimeout = createInactivityTimeoutHandler({ reportInternalError, getLifecycle: () => lifecycle });
+  const handleSlowRunNotice = createSlowRunNoticeHandler({ reportInternalError, getLifecycle: () => lifecycle });
   const rehydrateOne = createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun });
   const lifecycle: RunLifecycle = {
     rehydrate: createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle: () => lifecycle }),

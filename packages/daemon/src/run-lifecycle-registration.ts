@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import type { RunStartPayload } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
@@ -14,10 +15,6 @@ import {
 import type { createInactivityTimeoutHandler, createSlowRunNoticeHandler, createTerminalRunTracker } from './run-lifecycle-timers.js';
 import { armSlowRunWatchdogIfConfigured, armWatchdogIfConfigured } from './run-lifecycle-timers.js';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /**
  * Reads the two run-level fields the kernel persists on a run's `'start'` entry. Both are absent
  * on a log whose start entry carried a non-record payload (or no start entry at all).
@@ -26,7 +23,8 @@ function readStartMetadata(startEntry: EventLogEntry | undefined): {
   contextRef: string | undefined;
   idempotencyKey: string | undefined;
 } {
-  const startData = startEntry && isRecord(startEntry.data) ? startEntry.data : null;
+  const candidate = { value: startEntry?.data };
+  const startData = isNonArrayRecord(candidate) ? candidate.value : null;
   return {
     contextRef: typeof startData?.contextRef === 'string' ? startData.contextRef : undefined,
     idempotencyKey: typeof startData?.idempotencyKey === 'string' ? startData.idempotencyKey : undefined,
@@ -69,22 +67,10 @@ function rehydratedRunRecord(
   const { contextRef, idempotencyKey } = readStartMetadata(startEntry);
   return {
     record: {
-      contextRef,
-      idempotencyKey,
+      ...buildNewRunRecord({ startInput: { contextRef, idempotencyKey }, runId, now: firstEntry.recordedAt }),
       status: rehydratedStatus(runId, { startEntry, endEntry, firstEntry, lastEntry, terminal }),
       resumable: terminal?.resumable ?? false,
-      cancelRequested: false,
-      lastCancelRequest: undefined,
-      cancelListeners: new Set(),
-      subscribers: new Set(),
-      terminalWaiters: [],
       terminalEndEntry: endEntry,
-      watchdog: undefined,
-      slowRunWatchdog: undefined,
-      slowRunSuspensions: 0,
-      startPromise: undefined,
-      finishPromise: undefined,
-      retentionTimer: undefined,
     },
     idempotencyKey,
     // Terminal exactly when the log holds an 'end' entry (`terminal` is derived from it), so the
@@ -94,11 +80,12 @@ function rehydratedRunRecord(
 }
 
 function terminalStateFromEndEntry(entry: EventLogEntry): { state: TerminalRunOutcome; resumable: boolean } {
-  if (!isRecord(entry.data)) return { state: 'failed', resumable: false };
-  const status = entry.data.status;
+  const candidate = { value: entry.data };
+  if (!isNonArrayRecord(candidate)) return { state: 'failed', resumable: false };
+  const status = candidate.value.status;
   const unsuccessful: TerminalRunOutcome = status === 'canceled' ? 'cancelled' : 'failed';
   const state: TerminalRunOutcome = status === 'succeeded' ? 'succeeded' : unsuccessful;
-  return { state, resumable: entry.data.resumable === true };
+  return { state, resumable: candidate.value.resumable === true };
 }
 
 /** The durable `'start'` entry's payload — pure field mapping, split out of `start()` so its two optional-field spreads don't count toward that method's own complexity. */
@@ -118,17 +105,14 @@ export function buildStartPayload({ runId, startInput }: { readonly runId: strin
  * function purely so `start()` itself reads as "build the record, register it" rather than an
  * 11-field literal inline.
  */
-function buildNewRunRecord(
-  startInput: Pick<StartRunInput, 'contextRef' | 'idempotencyKey'>,
-  runId: string,
-  now: number,
-): RunRecord {
+function buildNewRunRecord({ startInput, runId, now }: {
+  startInput: { contextRef: string | undefined; idempotencyKey?: string | undefined }; runId: string; now: number;
+}): RunRecord {
   return {
     contextRef: startInput.contextRef,
     idempotencyKey: startInput.idempotencyKey,
     status: { id: runId, state: 'running', startedAt: now, updatedAt: now, endedAt: undefined },
     resumable: false,
-    cancelRequested: false,
     lastCancelRequest: undefined,
     cancelListeners: new Set(),
     subscribers: new Set(),
@@ -188,66 +172,62 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
 
 export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle }: { eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
   let hydration: Promise<void> | null = null;
-  return {
-    async rehydrate(_args: Record<string, never>): Promise<void> {
-      if (hydration) return hydration;
-      hydration = (async () => {
-        const rehydratedNonTerminalRunIds: string[] = [];
-        for (const runId of await eventLog.listRunIds({  })) {
-          if (await rehydrateOne(runId) === 'non-terminal') {
-            rehydratedNonTerminalRunIds.push(runId);
-          }
+  return async function rehydrate(_args: Record<string, never>): Promise<void> {
+    if (hydration) return hydration;
+    hydration = (async () => {
+      const rehydratedNonTerminalRunIds: string[] = [];
+      for (const runId of await eventLog.listRunIds({  })) {
+        if (await rehydrateOne(runId) === 'non-terminal') {
+          rehydratedNonTerminalRunIds.push(runId);
         }
+      }
 
-        // A process restart cannot retain an in-memory child process or cancellation listener.
-        // Persist an honest terminal outcome instead of advertising an orphaned run as still live.
-        for (const runId of rehydratedNonTerminalRunIds) {
-          await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: true });
-        }
-      })();
-      return hydration;
-    },
-  }.rehydrate;
+      // A process restart cannot retain an in-memory child process or cancellation listener.
+      // Persist an honest terminal outcome instead of advertising an orphaned run as still live.
+      for (const runId of rehydratedNonTerminalRunIds) {
+        await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: true });
+      }
+    })();
+    return hydration;
+  };
 }
 
 export function createRunStartMethod({ idempotencyIndex, requireRun, runs, appendStartOrRollback, handleInactivityTimeout, slowRunThresholdMs, handleSlowRunNotice }: { idempotencyIndex: Map<string, string>; requireRun: ReturnType<typeof createRunLookup>; runs: Map<string, RunRecord>; appendStartOrRollback: ReturnType<typeof createRunStartAppender>; handleInactivityTimeout: ReturnType<typeof createInactivityTimeoutHandler>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["start"] {
-  return {
-    async start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs"> = {}): Promise<StartRunResult> {
-  const startInput: StartRunInput = { ...requiredArgs, ...optionalArgs };
-      // Synchronous on purpose: `resolveIdempotentReplayRunId` does no I/O, and the common case
-      // (no idempotencyKey, or a fresh one) must reach `runs.set()` below in the same synchronous
-      // turn as this call — not after even one microtask tick — so a caller that races `finish()`
-      // in immediately after `start()` (before ever awaiting it) still finds the record `finish()`
-      // needs. Wrapping this check in its own `await`ed async function previously broke exactly
-      // that: an `async function` always defers its continuation by a microtask even when its body
-      // never itself awaits, which shifted `runs.set()` behind the racing `finish()` call.
-      const existingRunId = resolveIdempotentReplayRunId({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey });
-      // Preserve the legacy fallback: an empty replay ID starts a fresh, usable run.
-      if (existingRunId) {
-        const existing = requireRun(existingRunId);
-        await existing.startPromise;
-        return { run: toPublicStatus(existing), started: false };
-      }
+  return async function start(requiredArgs: Pick<StartRunInput, "contextRef">, optionalArgs: Pick<StartRunInput, "agentId" | "idempotencyKey" | "runId" | "inactivityTimeoutMs"> = {}): Promise<StartRunResult> {
+    const startInput: StartRunInput = { ...requiredArgs, ...optionalArgs };
+    // Synchronous on purpose: `resolveIdempotentReplayRunId` does no I/O, and the common case
+    // (no idempotencyKey, or a fresh one) must reach `runs.set()` below in the same synchronous
+    // turn as this call — not after even one microtask tick — so a caller that races `finish()`
+    // in immediately after `start()` (before ever awaiting it) still finds the record `finish()`
+    // needs. Wrapping this check in its own `await`ed async function previously broke exactly
+    // that: an `async function` always defers its continuation by a microtask even when its body
+    // never itself awaits, which shifted `runs.set()` behind the racing `finish()` call.
+    const existingRunId = resolveIdempotentReplayRunId({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey });
+    // Preserve the legacy fallback: an empty replay ID starts a fresh, usable run.
+    if (existingRunId) {
+      const existing = requireRun(existingRunId);
+      await existing.startPromise;
+      return { run: toPublicStatus(existing), started: false };
+    }
 
-      const runId = startInput.runId ?? randomUUID();
-      if (runs.has(runId)) {
-        throw new Error(`RunLifecycle: run "${runId}" already exists`);
-      }
+    const runId = startInput.runId ?? randomUUID();
+    if (runs.has(runId)) {
+      throw new Error(`RunLifecycle: run "${runId}" already exists`);
+    }
 
-      const record = buildNewRunRecord(startInput, runId, Date.now());
-      runs.set(runId, record);
-      registerIdempotencyKeyIfPresent({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
+    const record = buildNewRunRecord({ startInput, runId, now: Date.now() });
+    runs.set(runId, record);
+    registerIdempotencyKeyIfPresent({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
 
-      await appendStartOrRollback(runId, record, startInput);
+    await appendStartOrRollback(runId, record, startInput);
 
-      armWatchdogIfConfigured({ record: record, timeoutMs: startInput.inactivityTimeoutMs, onTimeout: () => {
-        void handleInactivityTimeout(runId);
-      } });
-      armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
-        void handleSlowRunNotice(runId);
-      } });
+    armWatchdogIfConfigured({ record: record, timeoutMs: startInput.inactivityTimeoutMs, onTimeout: () => {
+      void handleInactivityTimeout(runId);
+    } });
+    armSlowRunWatchdogIfConfigured({ record: record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
+      void handleSlowRunNotice(runId);
+    } });
 
-      return { run: toPublicStatus(record), started: true };
-    },
-  }.start;
+    return { run: toPublicStatus(record), started: true };
+  };
 }

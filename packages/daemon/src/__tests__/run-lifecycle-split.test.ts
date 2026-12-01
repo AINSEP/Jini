@@ -1,3 +1,7 @@
+import * as registry from '../run-lifecycle-registry.js';
+import * as registration from '../run-lifecycle-registration.js';
+import * as events from '../run-lifecycle-events.js';
+import * as timers from '../run-lifecycle-timers.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as daemon from '../index.js';
 import { createInMemoryEventLog } from '../event-log.js';
@@ -180,23 +184,23 @@ describe('RunLifecycle — split characterization', () => {
     expect(await lifecycle.get({ runId: run.id })).toMatchObject({ state: 'running' });
   });
 
-  it('keeps the three defaults and ten helper functions available from the package entry', () => {
+  it('keeps retention public and verifies the internal lifecycle defaults and helpers', () => {
     expect([
       daemon.DEFAULT_TERMINAL_RETENTION_MS,
-      daemon.DEFAULT_MAX_TERMINAL_RUNS,
-      daemon.DEFAULT_SLOW_RUN_THRESHOLD_MS,
+      registry.DEFAULT_MAX_TERMINAL_RUNS,
+      registry.DEFAULT_SLOW_RUN_THRESHOLD_MS,
     ]).toEqual([86_400_000, 1000, 45_000]);
     for (const helper of [
-      daemon.resolveIdempotentReplayRunId,
-      daemon.registerIdempotencyKeyIfPresent,
-      daemon.clearIdempotencyIndexEntryIfMatching,
-      daemon.buildStartPayload,
-      daemon.deliverReplayedEvents,
-      daemon.deliverUndeliveredEvents,
-      daemon.finishStreamSubscription,
-      daemon.computeRetentionDelayMs,
-      daemon.armWatchdogIfConfigured,
-      daemon.armSlowRunWatchdogIfConfigured,
+      registry.resolveIdempotentReplayRunId,
+      registry.registerIdempotencyKeyIfPresent,
+      registry.clearIdempotencyIndexEntryIfMatching,
+      registration.buildStartPayload,
+      events.deliverReplayedEvents,
+      events.deliverUndeliveredEvents,
+      events.finishStreamSubscription,
+      timers.computeRetentionDelayMs,
+      timers.armWatchdogIfConfigured,
+      timers.armSlowRunWatchdogIfConfigured,
     ]) expect(helper).toBeTypeOf('function');
   });
 });

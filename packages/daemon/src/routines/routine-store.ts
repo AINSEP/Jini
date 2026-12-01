@@ -70,7 +70,7 @@ export interface RoutineStore {
   /** Returns whether a routine with `id` existed (and was removed). */
   delete(args: { readonly id: string }, optional?: { expectedRevision?: number }): Promise<boolean>;
   /** Returns up to `limit` runs for `routineId`, newest first, with a `nextCursor` when older runs exist. Returns an empty last page for an unknown routine rather than throwing — mirrors `list()`'s empty-collection convention. A malformed `cursor` throws `ToolInputError`. */
-  listRuns(required: { readonly routineId: string; readonly limit?: number }, optional?: { readonly cursor?: string | null; readonly limit?: number }): Promise<ListPage<RoutineRun>>;
+  listRuns(required: { readonly routineId: string }, optional?: { readonly cursor?: string | null; readonly limit?: number }): Promise<ListPage<RoutineRun>>;
   setEnabled(required: { id: string; enabled: boolean }, optional?: { expectedRevision?: number }): Promise<Routine | null>;
   setApproval(required: { runId: string; state: NonNullable<RoutineRun['approvalState']> },
     optional?: { ref?: string; expectedRef?: string; since?: number }): Promise<void>;
@@ -208,8 +208,8 @@ function runsForRoutine({ runs, routineId }: { readonly runs: readonly RoutineRu
 
 function createInMemoryRunReaders({ runs }: { runs: RoutineRun[] }): Pick<InMemoryRoutineStore, 'listRuns' | 'getLatestRun'> {
   return {
-    async listRuns({ routineId, limit = 20 }: { readonly routineId: string; readonly limit?: number }, optional: { readonly cursor?: string | null; readonly limit?: number } = {}): Promise<ListPage<RoutineRun>> {
-      return pageFromArray({ rows: runsForRoutine({ runs, routineId }), limit: optional.limit ?? limit, cursor: optional.cursor ?? null, positionOf: (run) => [-run.startedAt, run.id], shape: ['number', 'string'] });
+    async listRuns({ routineId }: { readonly routineId: string }, optional: { readonly cursor?: string | null; readonly limit?: number } = {}): Promise<ListPage<RoutineRun>> {
+      return pageFromArray({ rows: runsForRoutine({ runs, routineId }), limit: optional.limit ?? 20, cursor: optional.cursor ?? null, positionOf: (run) => [-run.startedAt, run.id], shape: ['number', 'string'] });
     },
 
     async getLatestRun({ routineId }: { readonly routineId: string }): Promise<RoutineRun | null> {

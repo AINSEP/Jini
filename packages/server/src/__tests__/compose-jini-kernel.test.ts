@@ -684,7 +684,6 @@ describe('the built-in catalog', () => {
     expect(features.find((f) => f.id === 'terminal')!.requires).toBeUndefined();
     expect(features.find((f) => f.id === 'delegatedToolCalls')!.requires).toEqual(['runs']);
   });
-
 });
 
 /** Every durable fixture uses the external host's installed SQLite driver. */

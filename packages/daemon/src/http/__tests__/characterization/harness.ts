@@ -49,7 +49,7 @@ import { toolExecutionRoutes, type AuthorizeToolRun } from '../../tool-execution
 /** The text every stand-in dependency throws. A response that contains it has leaked an internal error. */
 export const INTERNAL_FAILURE_MARKER = 'characterization-internal-failure-do-not-leak';
 
-/** The shared secret the harness configures for both bearer gates (tool execution, remote tool bridge). */
+/** The shared secret the harness configures for the tool-execution bearer gate. */
 export const HARNESS_BEARER_TOKEN = 'characterization-bearer-token';
 
 /** Where the scoped (host-authenticated) frontend-session variant is mounted, beside the default one. */
@@ -112,7 +112,7 @@ function asUnscopedCatalogHost(deps: never): never {
 }
 
 /** Token env for the two bearer gates; never the real process env. */
-const gateEnv = { JINI_TOOL_EXEC_TOKEN: HARNESS_BEARER_TOKEN, JINI_REMOTE_TOOL_BRIDGE_TOKEN: HARNESS_BEARER_TOKEN };
+const gateEnv = { JINI_TOOL_EXEC_TOKEN: HARNESS_BEARER_TOKEN };
 
 /**
  * Every route file, in the order a host mounts them: health ahead of the body parser, the two

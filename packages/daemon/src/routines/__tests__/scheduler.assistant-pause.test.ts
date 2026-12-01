@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createInMemoryRoutineStore, RoutineService, RoutinePausedError } from '../index.js';
-import type { Routine, RoutinePersistence, RoutineRun, RoutineAgentPauseGate } from '../index.js';
+import { createInMemoryRoutineStore } from '../routine-store.js';
+import { RoutineService } from '../scheduler.js';
+import { RoutinePausedError } from '../routine-errors.js';
+import type { Routine, RoutinePersistence, RoutineRun, RoutineAgentPauseGate } from '../types.js';
 
 const boot = Date.UTC(2026, 10, 24, 12);
 const draft = { name: 'Brief', prompt: 'Brief', schedule: { kind: 'hourly', minute: 0 } as const,

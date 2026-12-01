@@ -8,6 +8,7 @@ import type { ChildProcess } from 'node:child_process';
 import { createAgentRuntimeBindings } from '../runtime-port-bindings.js';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
+import { userToolchainBinDirs } from '../executables.js';
 import { getAgentDef } from '../registry.js';
 import { discoveryContext, offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 
@@ -157,11 +158,11 @@ describe('forwarders bound to the one runtime', () => {
   });
 
   it('scopes toolchain dirs to the host agent home, and lets a call override the env', () => {
-    const { port } = bound({ AGENT_RUNTIME_HOME: '/host-home' });
-    const hostDirs = port.launch.toolchainBinDirs({});
+    const { port, state } = bound({ AGENT_RUNTIME_HOME: '/host-home' });
+    const hostDirs = userToolchainBinDirs({}, { state, env: { AGENT_RUNTIME_HOME: '/host-home' } });
     expect(hostDirs.length).toBeGreaterThan(0);
     expect(hostDirs.every(dir => dir.startsWith('/host-home/'))).toBe(true);
-    const callDirs = port.launch.toolchainBinDirs({}, { env: { AGENT_RUNTIME_HOME: '/call-home' } });
+    const callDirs = userToolchainBinDirs({}, { state, env: { AGENT_RUNTIME_HOME: '/call-home' } });
     expect(callDirs.every(dir => dir.startsWith('/call-home/'))).toBe(true);
     // applyEnv appends the host-scoped toolchain dirs when the caller names none.
     const path = port.launch.applyEnv({ env: { PATH: '/usr/bin' }, launch: { childPathPrepend: [] } }, { nodeBinDir: '/node/bin' }).PATH;
@@ -232,7 +233,7 @@ describe('forwarders bound to the one runtime', () => {
     script(dir, 'claude', '2.0.0 (Claude Code)');
     utimesSync(launchPath, pinned, pinned);
     expect(await port.filesystem.assertSupport({ agentId: 'claude', launchPath, env })).toBe(true);
-    expect(await port.filesystem.createSupportProbe()({ agentId: 'claude', launchPath, env })).toBe(false);
+    expect(await bound().port.filesystem.assertSupport({ agentId: 'claude', launchPath, env })).toBe(false);
   });
 
   it('selects strategies from what a definition declares', () => {

@@ -42,11 +42,7 @@ Terminal ownership compares principal IDs and hides foreign sessions as not-foun
 
 Routine scheduling supports DST repeated times and a post-gap fallback. Scheduled slots are claimed before starting work; persistence false means another scheduler won. A failed slot claim is retried for that slot. Timers are bounded to 1000–2000000000 ms. Stop clears scheduling timers without canceling active work. CRUD does not automatically validate schedules/targets or cascade in-memory run history on routine deletion.
 
-runResultFromStatus recognizes 'succeeded' and 'canceled'; all other strings, including 'cancelled', map to failed. Normalize lifecycle outcome spelling before analytics projection.
-
 Safe retry defaults to one retry, requires explicit retryable transient failure, excludes cancellation/hard quota, and suppresses retries once visible/tool/artifact effects occur. Backoff uses half-to-full jitter, exponential factor 2 and an 8-second cap. Diagnostic tails keep at most 20 nonempty lines/4096 bytes; default redaction is identity, so hosts must provide secret redaction.
-
-Migration shall require configured proof/payload, avoid overwriting existing destination payload and reject symlinks in copied payload. It stages/promotes before marker writing and attempts rollback on failure. It does not delete the legacy source or choose application directories.
 
 ## Deliberate limits and source mismatches
 

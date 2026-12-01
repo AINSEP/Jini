@@ -20,6 +20,7 @@
  * faithful port, not a redesign, per the proposal's own warning against "casually reinventing"
  * the race-safe scheduled-slot claim below.
  */
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { ClientFacingError } from '@jini-ai/core/contracts/server';
 import { describeErrorForLog, redactSecrets } from '@jini-ai/core';
 import { randomUUID } from 'node:crypto';
@@ -56,14 +57,10 @@ function isScheduledRunPersistenceError(error: unknown): error is ScheduledRunPe
   return error instanceof ScheduledRunPersistenceError;
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 interface RoutineServiceOptions {
   now?: () => number; monotonicNow?: () => number; newId?: () => string; timers?: SchedulerPort; holderId?: string;
   graceMs?: number; maxArmMs?: number; leaseTtlMs?: number;
-  policy?: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
+  policy?: { catchUpOnAssistantEnable?: boolean };
   log?: (code: string, detail: unknown) => void;
   onInterrupted?: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
@@ -71,7 +68,7 @@ interface RoutineServiceOptions {
 interface ResolvedServiceOptions {
   now: () => number; monotonicNow: () => number; newId: () => string; timers: SchedulerPort; holderId: string | undefined;
   graceMs: number; maxArmMs: number; leaseTtlMs: number;
-  policy: { activeSlotVisibility?: 'diagnostic-only'; catchUpOnAssistantEnable?: boolean };
+  policy: { catchUpOnAssistantEnable?: boolean };
   log: (code: string, detail: unknown) => void;
   onInterrupted: (required: { runs: RoutineRun[] }, optional: Record<string, never>) => Promise<void>;
 }
@@ -141,8 +138,7 @@ export class RoutineService {
     if (!holderId) throw new Error('Durable routines require holderId');
     return new DurableScheduler({ persistence,
       now, monotonicNow, timers, holderId, graceMs, maxArmMs, leaseTtlMs, log, onInterrupted,
-      policy: { activeSlotVisibility: policy.activeSlotVisibility ?? 'diagnostic-only',
-        catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
+      policy: { catchUpOnAssistantEnable: policy.catchUpOnAssistantEnable ?? false },
       fireSlot: (id, options) => this.start_(id, 'scheduled', options),
       pendingRunIds: () => [...this.active.values()],
     });
@@ -389,7 +385,7 @@ export class RoutineService {
       status: 'failed',
       completedAt: this.now(),
       summary: null,
-      error: errorMessage(error),
+      error: errorMessageOf({ error }),
       errorCode: null,
       projectId: run.projectId,
       conversationId: run.conversationId,
@@ -417,7 +413,7 @@ export class RoutineService {
           status: 'failed',
           completedAt: this.now(),
           summary: null,
-          error: errorMessage(error),
+          error: errorMessageOf({ error }),
           errorCode: null,
         } });
       })
@@ -436,7 +432,7 @@ export class RoutineService {
         status: 'failed',
         completedAt: this.now(),
         summary: null,
-        error: errorMessage(error),
+        error: errorMessageOf({ error }),
         errorCode: null,
       } });
       if (this.active.get(attempt.routine.id) === attempt.runId) this.active.delete(attempt.routine.id);
@@ -449,7 +445,7 @@ export class RoutineService {
     const handler = this.runHandler;
     if (!handler) throw new Error('Routine run handler is not configured');
     // Admission precedes even handle creation, which may itself perform external work.
-    if (routine.createdByKind === 'agent') await this.admitRoutine({ routine });
+    if (routine.createdByKind === 'agent') await this.admitRoutine({});
     const handlerStart = await handler({ routine, trigger, startedAt, runId,
       ...(this.durable ? { catchUp: options.catchUp ?? false, slotAt: options.scheduledSlotAt ?? null } : {}),
     });
@@ -472,8 +468,7 @@ export class RoutineService {
   }
 
   /** Missing/unavailable gates fail closed for agent provenance; no native diagnostic escapes. */
-  private async admitRoutine({ routine }: { routine: Routine }, _optional = {}): Promise<void> {
-    if (routine.createdByKind !== 'agent') return;
+  private async admitRoutine(_required: Record<string, never>, _optional = {}): Promise<void> {
     try {
       if (await this.agentPauseGate?.agentWorkAllowed({}, {})) return;
     } catch { /* A gate outage must not release held work. */ }

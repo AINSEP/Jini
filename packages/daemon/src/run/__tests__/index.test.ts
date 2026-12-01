@@ -7,8 +7,6 @@ import * as run from '../index.js';
 describe('run barrel', () => {
   it('re-exports every run-orchestration value', () => {
     const expected = [
-      'runResultFromStatus',
-      'deriveRunErrorCode',
       'DEFAULT_SAFE_RUN_RETRY_MAX_ATTEMPTS',
       'SAFE_RUN_RETRY_STRATEGY',
       'RATE_LIMIT_RETRY_BASE_DELAY_MS',

@@ -46,7 +46,6 @@ describe('same-origin gate on hand-mounted routes', () => {
     [`GET ${SCOPED_FRONTEND_PREFIX}/stream`, '500 INTERNAL_ERROR'],
     // Bearer-gated routes are not browser routes: the token decides, the origin is not looked at.
     ['POST /internal/tool-executions', '401 UNAUTHORIZED'],
-    ['POST /api/runs/:runId/tool-use', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED'],
     ['POST /internal/attachment-lookup', '400 BAD_REQUEST'],
     ['POST /api/frontend-requests', '400 error-string'],
   ])('%s has no same-origin gate: a foreign origin gets %s, the same as a local caller', async (route, expected) => {
@@ -59,8 +58,6 @@ describe('bearer gates', () => {
   it.each([
     ['POST /internal/tool-executions', '401 UNAUTHORIZED', '400 BAD_REQUEST'],
     ['GET /internal/tool-catalog', '401 UNAUTHORIZED', '400 BAD_REQUEST'],
-    ['POST /api/runs/:runId/tool-use', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED', '400 BAD_REQUEST'],
-    ['POST /api/runs/:runId/tool-result', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED', '400 BAD_REQUEST'],
   ])('%s: no token and a wrong token of the right length get %s; the right token reaches input validation (%s)', async (route, refused, admitted) => {
     expect((await probe({ harness, route })).summary).toBe(refused);
     expect((await probe({ harness, route }, { headers: wrongBearer })).summary).toBe(refused);

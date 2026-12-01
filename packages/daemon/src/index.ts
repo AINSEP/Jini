@@ -5,8 +5,7 @@
  * ToolExecutor and the AgentExecutor runtime driver. Feature storage is injected;
  * ArtifactStore belongs to @jini-ai/artifacts. Routines own scheduling and their
  * CRUD/run-history port. Terminal sessions own PTY lifecycle, session access and
- * kill/write/resize locking. Startup data migration belongs here because it must
- * precede service startup, rather than run inside the pure core interfaces.
+ * kill/write/resize locking.
  *
  * Run contracts:
  * - cancel records intent; drivers finish after the real outcome is known.
@@ -83,17 +82,7 @@ export * from './close-status.js';
 export * from './idle-monitor.js';
 export * from './run-lifecycle.js';
 export { createDaemonRunServices, type DaemonRunServices } from './run-services.js';
-export {
-  DEFAULT_TERMINAL_RETENTION_MS,
-  DEFAULT_MAX_TERMINAL_RUNS,
-  DEFAULT_SLOW_RUN_THRESHOLD_MS,
-  resolveIdempotentReplayRunId,
-  registerIdempotencyKeyIfPresent,
-  clearIdempotencyIndexEntryIfMatching,
-} from './run-lifecycle-registry.js';
-export { buildStartPayload } from './run-lifecycle-registration.js';
-export { deliverReplayedEvents, deliverUndeliveredEvents, finishStreamSubscription } from './run-lifecycle-events.js';
-export { computeRetentionDelayMs, armWatchdogIfConfigured, armSlowRunWatchdogIfConfigured } from './run-lifecycle-timers.js';
+export { DEFAULT_TERMINAL_RETENTION_MS } from './run-lifecycle-registry.js';
 export * from './ai-trace-lifecycle.js';
 export { type ConfirmationDecision, type ToolConfirmationRequest, type ExecutionDelegate, type ToolExecutionPhase, type ToolExecutionAuditEvent, type ToolExecutionAuditRecord, type ToolExecutionStatus, type ToolExecutionErrorKind, type ToolExecutionResult, type ToolExecutor, type PrepareToolGuidance, type CreateToolExecutorOptions } from './tool-executor-types.js';
 export { DEFAULT_MAX_AUDIT_RECORDS } from './tool-executor-audit.js';
@@ -107,10 +96,13 @@ export * from './page-approval-context.js';
 export * from './agent-executor/index.js';
 export * from './terminal-session.js';
 export * from './tokens.js';
-export * from './legacy-data-migration.js';
 export * from './run/index.js';
 export * from './continuation/index.js';
-export * from './routines/index.js';
+export * from './routines/types.js';
+export * from './routines/schedule.js';
+export * from './routines/scheduler.js';
+export * from './routines/routine-errors.js';
+export * from './routines/routine-store.js';
 
 export * from './attachment-content.js';
 

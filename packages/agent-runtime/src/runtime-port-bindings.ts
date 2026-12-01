@@ -51,7 +51,6 @@ function bindLaunch({ runtime }: { runtime: NativeAgentRuntime }, _optional: Rec
     // The toolchain dirs come from this runtime's state and host env, never from the process defaults.
     applyEnv: (required: { env: RuntimeEnv; launch: Pick<AgentLaunchResolution, 'childPathPrepend'> }, optional: { nodeBinDir?: string; appendPathDirs?: string[] } = {}) =>
       applyAgentLaunchEnv(required, { appendPathDirs: userToolchainBinDirs({}, { state, env: hostEnv }), ...optional }),
-    toolchainBinDirs: (_required: Record<string, never>, optional: { env?: RuntimeEnv } = {}) => userToolchainBinDirs({}, { env: hostEnv, ...optional, state }),
     hostEnvNames: (): readonly string[] => [...Object.values(state.executable.envNames), ...RUNTIME_STRATEGY_HOST_ENV_NAMES],
     planRun: (required: { def: PlanningDef; policy: NativeToolPolicyInput; host?: RunPlanHost }) => planRun(required),
     resolveNativeToolPolicy: (required: { def: { name?: string; fullCliAccessOnly?: boolean }; policy: NativeToolPolicyInput }) => resolveNativeToolPolicy(required),
@@ -70,10 +69,6 @@ function bindFilesystem(_required: Record<string, never> = {}, _optional: Record
     validateLaunch: (required: Parameters<typeof validateFilesystemLaunch>[0]) => validateFilesystemLaunch(required),
     validateReadOnlyExtraDirs: (required: { filesystemRoot: string; dirs: readonly string[] }, optional: { homeDir?: string } = {}) => validateReadOnlyExtraDirs(required, optional),
     assertSupport: (required: LaunchProbe) => assertFilesystemSupport(required),
-    createSupportProbe: () => {
-      const probe = createClaudeFilesystemSupportProbe({});
-      return (required: LaunchProbe) => probe(required);
-    },
     runtimePaths: (required: { launchPath: string }) => claudeFilesystemRuntimePaths(required),
     settings: (required: { options: RuntimeBuildOptions }, optional: { platform?: NodeJS.Platform; homeDir?: string; tempDir?: string; uid?: number; realpath?: (path: string) => string } = {}) =>
       claudeFilesystemSettings(required, optional),
