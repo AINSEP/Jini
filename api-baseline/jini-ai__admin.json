@@ -5260,8 +5260,7 @@
  "./screens/taxonomy/taxonomy-host-kit": {
   "types": "./dist/screens/taxonomy/taxonomy-host-kit.d.ts",
   "symbols": {
-   "TaxonomyApiErrorLike": "interface:813e6ea924",
-   "TaxonomyErrorKit": "interface:5ab393ea03",
+   "TaxonomyErrorKit": "interface:a704614ba6",
    "TaxonomyFailureReporter": "interface:8bcd825725",
    "TaxonomyHostKit": "interface:78aa8b0cd3",
    "TaxonomyLocalFailure": "interface:6b9527dffa"
@@ -5270,7 +5269,7 @@
  "./screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary": {
   "types": "./dist/screens/taxonomy/taxonomy-i18n/create-taxonomy-dictionary.d.ts",
   "symbols": {
-   "createTaxonomyDictionary": "function:6ee3c3cc87"
+   "createTaxonomyDictionary": "function:981d59b69a"
   }
  },
  "./screens/taxonomy/taxonomy-i18n/taxonomy-detail-i18n": {
@@ -5450,7 +5449,7 @@
   "types": "./dist/screens/webmcp/webmcp-i18n.d.ts",
   "symbols": {
    "WEBMCP_DICT": "variable:c174a5429d",
-   "WEBMCP_KEYS": "variable:2b289380b2"
+   "WEBMCP_KEYS": "variable:f657b3e8cc"
   }
  },
  "./screens/widgets": {

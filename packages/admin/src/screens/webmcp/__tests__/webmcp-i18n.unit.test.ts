@@ -10,12 +10,11 @@ const t = createDictionaryTranslator({ featureDictionary: WEBMCP_DICT }, { commo
 const LOCALES = ["en", "es", "id", "de", "zh-CN", "zh-TW", "pt-BR", "ru", "fa", "ar", "ja", "ko", "pl", "hu", "fr", "uk", "tr", "th", "it", "hi", "ur", "bn"];
 
 describe("browser-agent (WebMCP) settings dictionary", () => {
-  it("supplies every key and the Confirm label in every locale, and nothing else", () => {
-    // Mutation: drop a locale row, or the `Confirm:` spread, and this goes red.
+  it("supplies the three live settings keys in every locale, and nothing else", () => {
     expect(Object.keys(WEBMCP_DICT).sort()).toEqual([...LOCALES].sort());
     for (const locale of LOCALES) {
-      expect(Object.keys(WEBMCP_DICT[locale] ?? {}).sort(), locale).toEqual([...WEBMCP_KEYS, "Confirm"].sort());
-      for (const key of [...WEBMCP_KEYS, "Confirm"]) expect(WEBMCP_DICT[locale]?.[key], `${locale}: ${key}`).toBeTruthy();
+      expect(Object.keys(WEBMCP_DICT[locale] ?? {}).sort(), locale).toEqual([...WEBMCP_KEYS].sort());
+      for (const key of WEBMCP_KEYS) expect(WEBMCP_DICT[locale]?.[key], `${locale}: ${key}`).toBeTruthy();
     }
   });
 
@@ -23,11 +22,12 @@ describe("browser-agent (WebMCP) settings dictionary", () => {
     // Mutation: shift the index in the key/value zip (values[index + 1]) and the Spanish label goes wrong.
     expect(t({ locale: "en", key: WEBMCP_KEYS[0] })).toBe("Browser-agent access (WebMCP)");
     expect(t({ locale: "es", key: "Browser-agent access (WebMCP)" })).toBe("Acceso del agente del navegador (WebMCP)");
-    expect(t({ locale: "es", key: "Allow the browser agent to perform this admin action?" })).toBe(
-      "¿Permitir que el agente del navegador realice esta acción de administración?",
+    expect(t({ locale: "es", key: "Enabled by default. This choice applies to the admin in this browser on this site." })).toBe(
+      "Activado por defecto. Esta opción se aplica al administrador de este sitio en este navegador.",
     );
-    expect(t({ locale: "de", key: "Confirm" })).toBe("Bestätigen");
-    expect(t({ locale: "ja", key: "Confirm" })).toBe("確認");
+    expect(t({ locale: "es", key: "Compatible browsers can operate tagged admin controls. Destructive and publish actions require approval." })).toBe(
+      "Los navegadores compatibles pueden operar los controles de administración etiquetados. Las acciones destructivas y de publicación requieren aprobación.",
+    );
   });
 
   it("leaves unknown keys to the host's common fallback and then the readable source key", () => {

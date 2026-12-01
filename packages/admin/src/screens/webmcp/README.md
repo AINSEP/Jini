@@ -1,7 +1,7 @@
 # webmcp (admin screens)
 
 Admin-side pieces of the browser-agent (WebMCP) feature: the settings copy (the opt-out toggle's
-label and hints, the approval prompt and its Confirm label, in every admin locale), the origin-local
+label and hints in every admin locale), the origin-local
 opt-out preference (`browser-agent-settings.hooks.ts`) and the human-only toggle panel
 (`BrowserAgentSettingsPanel.tsx`). The page-tool registration still lives in the host: it depends on
 `@jini-ai/agentic`, which this package may not import.
@@ -27,7 +27,7 @@ assistant dock and app hooks read the same port (the page-tool registration's `i
 
 **Provides**
 - `WEBMCP_KEYS` — the English source keys, in dictionary row order.
-- `WEBMCP_DICT: LocaleDictionary` — every key plus `Confirm`, per locale.
+- `WEBMCP_DICT: LocaleDictionary` — the three settings keys, per locale.
 
 **Host wiring example**
 

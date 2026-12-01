@@ -244,38 +244,24 @@ export function useTrash(deps: TrashDependencies): TrashController {
     return (items ?? []).filter((item) => selected.has(item.id));
   }
 
-  async function onRestoreSelected() {
+  async function runSelectionAction({ action }: { action: "restore" | "purge" }) {
     const chosen = selectedItems();
     if (chosen.length === 0 || busy) return;
     setBusy(true);
     setActionError(null);
     try {
-      const report = await port.restoreTrashItems({
-        items: chosen.map((item) => ({ entityType: item.entityType, entityId: item.entityId })),
-      });
-      setNotice(describeRestoreReport({ translate: translate, report }));
+      // Resolve visible selection at invocation; purge still names Trash rows, restore names entities.
+      const result = action === "restore"
+        ? describeRestoreReport({ translate, report: await port.restoreTrashItems({
+          items: chosen.map((item) => ({ entityType: item.entityType, entityId: item.entityId })),
+        }) })
+        : describePurgeReport({ translate, report: await port.purgeTrashItems({ ids: chosen.map((item) => item.id) }) });
+      setNotice(result);
       setSelected(new Set<string>());
+      if (action === "purge") setPurgeConfirmOpen(false);
       reloadAfterAction();
     } catch (e) {
-      setActionError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to restore" }) }));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onPurgeConfirmed() {
-    const chosen = selectedItems();
-    if (chosen.length === 0 || busy) return;
-    setBusy(true);
-    setActionError(null);
-    try {
-      const report = await port.purgeTrashItems({ ids: chosen.map((item) => item.id) });
-      setNotice(describePurgeReport({ translate: translate, report }));
-      setSelected(new Set<string>());
-      setPurgeConfirmOpen(false);
-      reloadAfterAction();
-    } catch (e) {
-      setActionError(describeApiError({ e, fallback: t({ locale: locale, key: "failed to delete permanently" }) }));
+      setActionError(describeApiError({ e, fallback: t({ locale, key: action === "restore" ? "failed to restore" : "failed to delete permanently" }) }));
     } finally {
       setBusy(false);
     }
@@ -295,10 +281,10 @@ export function useTrash(deps: TrashDependencies): TrashController {
     toggleAll: () =>
       setSelected((current) => selectionAfterSelectAll({ items: items ?? [], allSelected: allVisibleSelected({ items: items ?? [], selected: current }) })),
     allSelected: allVisibleSelected({ items: items ?? [], selected }),
-    onRestoreSelected,
+    onRestoreSelected: () => runSelectionAction({ action: "restore" }),
     purgeConfirmOpen,
     setPurgeConfirmOpen,
-    onPurgeConfirmed,
+    onPurgeConfirmed: () => runSelectionAction({ action: "purge" }),
     refresh,
     refreshing: firstPage.isFetching,
     actorUsernames,

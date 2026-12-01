@@ -1,5 +1,5 @@
 import type { ComponentType, FormEvent, ReactNode } from "react";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import { formatTimestamp, resolveActiveTabId } from "@jini-ai/core/text";
 import type { AdminLedgerRow } from "../../core/index.js";
 import { DataTable } from "../../react/components/DataTable.js";
@@ -245,9 +245,7 @@ function TimelineBody(props: { locale: string; rows: AdminLedgerRow[]; nextCurso
       </div>
     );
   }
-  const restorePointHandles = buildAgentListHandles({ prefix: "database-timeline-restore-point", ids: props.rows.map((row) => row.id) }
-  );
-  const restorePointHandleById = new Map(props.rows.map((row, index) => [row.id, restorePointHandles[index]]));
+  const restorePointHandleById = buildAgentListHandleMap({ prefix: "database-timeline-restore-point", ids: props.rows.map((row) => row.id) });
 
   return (
     <>
