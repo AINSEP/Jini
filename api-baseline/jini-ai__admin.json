@@ -963,6 +963,7 @@
    "PAGE_PREVIEW_IFRAME_SANDBOX": "variable:e09b09f22f",
    "PageAutosaveStaleBasis": "interface:fddeee8936",
    "PageEditorRecord": "interface:401e6b3ad1",
+   "PageEditorView": "type:f316048fdd",
    "PageSavePlan": "interface:ce2a382eaa",
    "PageVersionConflictBasis": "interface:11e8d602b0",
    "SavablePage": "interface:e5fca49108",
@@ -2642,7 +2643,8 @@
   "symbols": {
    "Dashboard": "function:f9e3ec2dfc",
    "DashboardLinks": "interface:f02eb84592",
-   "DashboardProps": "interface:766b4680ef"
+   "DashboardProps": "interface:766b4680ef",
+   "PersistedDisclosure": "interface:98bbc366a1"
   }
  },
  "./screens/dashboard/dashboard-i18n": {

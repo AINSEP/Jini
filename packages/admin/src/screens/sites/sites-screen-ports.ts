@@ -5,9 +5,12 @@
  * function properties) on purpose, so the host binds its own narrower DTO types to these structural
  * shapes without a cast.
  */
-import type { ComponentProps, ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
-import type { SiteCardTone, SiteListToolbar } from "@jini-ai/ui/site-card";
+export type SitesCardTone = "neutral" | "running" | "busy" | "warning" | "danger";
+export interface SitesListToolbarCopy {
+  views: string; pinnedRecent: string; all: string; hidden: string; sortBy: string; recent: string; oldest: string; name: string;
+}
 import type { Translate } from "@jini-ai/core/text";
 import type { RowMenuItem } from "../../react/components/RowMenu/RowMenu.js";
 
@@ -87,8 +90,8 @@ export interface SitesCardKit<TList> {
     onPreviewError?: () => void; menu?: ReactNode; details?: ReactNode; status?: ReactNode; notes?: ReactNode; actions?: ReactNode;
   }>;
   SiteCardPin: ComponentType<{ pinned: boolean; label: string; onToggle: () => void }>;
-  SiteCardStatus: ComponentType<{ label: ReactNode; tone?: SiteCardTone; title?: string | undefined }>;
-  SiteListToolbar: ComponentType<{ list: TList; copy: ComponentProps<typeof SiteListToolbar>["copy"] }>;
+  SiteCardStatus: ComponentType<{ label: ReactNode; tone?: SitesCardTone; title?: string | undefined }>;
+  SiteListToolbar: ComponentType<{ list: TList; copy: SitesListToolbarCopy }>;
 }
 
 /** The host's list-view hook (sort, filter, pins, hidden). */

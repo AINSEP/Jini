@@ -1,6 +1,9 @@
 /** Local lifecycle writes and confirmation live in the controller, never in card markup. */
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { IntervalTimers } from "@jini-ai/ui/visible-interval";
+export interface LocalSitesIntervalTimers {
+  setInterval(required: { callback: () => void; ms: number }, optional?: Record<string, never>): unknown;
+  clearInterval(required: { handle: unknown }, optional?: Record<string, never>): void;
+}
 import type { QueryKey } from "@jini-ai/core/fetch";
 import type { AdminLocalSiteAction, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
 import { interpolate, type Translate } from "@jini-ai/core/text";
@@ -24,7 +27,7 @@ export interface LocalSitesDeps {
   /** The host's shared API-error fallback describer. */
   describeApiError(required: { e: unknown; fallback: string }, optional?: Record<string, never>): string;
   /** Calls `tick` every `periodMs` while the document is visible; returns the stop function. */
-  startVisibleInterval(required: { tick: () => void; periodMs: number }, optional?: { doc?: VisibilitySource | undefined; timers?: IntervalTimers | undefined }): () => void;
+  startVisibleInterval(required: { tick: () => void; periodMs: number }, optional?: { doc?: VisibilitySource | undefined; timers?: LocalSitesIntervalTimers | undefined }): () => void;
 }
 
 /** Whether an action asks the operator first (Trash, permanent delete, Switch now). */
@@ -79,7 +82,7 @@ export function useLocalSites(
     confirm?: (required: { message: string; action: ConfirmableLocalSiteAction }, optional?: Record<string, never>) => boolean | Promise<boolean>;
     /** Visibility and timer ports keep lifecycle polling testable without replacing modules. */
     visibility?: VisibilitySource;
-    timers?: IntervalTimers;
+    timers?: LocalSitesIntervalTimers;
   } = {},
 ) {
   const invalidate = useInvalidate();
@@ -130,7 +133,7 @@ function localSiteCapabilities(snapshot: AdminSitesSnapshot | undefined) {
 
 function useLocalSitePolling({ starting, switchTarget, activeSiteName, refresh, visibility, timers, setSwitchTarget, startVisibleInterval }: {
   starting: boolean; switchTarget: { name: string; deadline: number } | null; activeSiteName: string | undefined;
-  refresh: () => void; visibility: VisibilitySource; timers: IntervalTimers | undefined;
+  refresh: () => void; visibility: VisibilitySource; timers: LocalSitesIntervalTimers | undefined;
   setSwitchTarget: (target: { name: string; deadline: number } | null) => void;
   startVisibleInterval: LocalSitesDeps["startVisibleInterval"];
 }) {

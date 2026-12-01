@@ -8,6 +8,7 @@ const jini = fileURLToPath(new URL('../', import.meta.url));
 
 export default defineConfig({
   resolve: { alias: [
+    { find: '@jini-ai/db/secrets-vault', replacement: `${jini}db/dist/secrets-vault/repo.sql.js` },
     { find: /^@jini-ai\/db\/(.*)$/, replacement: `${jini}db/dist/$1/index.js` },
     { find: /^@jini-ai\/daemon\/store\/(.*)$/, replacement: `${jini}daemon/src/store/$1.ts` },
     { find: '@jini-ai/chat/store/sqlite', replacement: `${jini}chat/dist/store/sqlite/index.js` },

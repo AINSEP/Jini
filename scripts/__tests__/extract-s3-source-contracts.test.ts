@@ -59,8 +59,9 @@ it('F5 checker collects every import through one live collection branch', () => 
 it('F5 UI optional-peer strings preserve the original em-dash formatting exactly', () => {
   expect(Object.keys(JSON.parse(originalUi).jini.optionalPeers)).toHaveLength(18);
   // The lexical-rich-text-editor subpath and its three optional peers were deleted on purpose (0bf610e759);
-  // every surviving entry must still match the original bytes, em-dashes included.
-  const deleted = ['"@lexical/react"', '"@lexical/utils"', '"lexical"'];
+  // w2-156 also retired sketch-editor and its Excalidraw peer.
+  // Every surviving entry must still match the original bytes, em-dashes included.
+  const deleted = ['"@lexical/react"', '"@lexical/utils"', '"lexical"', '"@excalidraw/excalidraw"'];
   const surviving = optionalPeers(originalUi)!.split('\n').filter(line => !deleted.some(name => line.trimStart().startsWith(name + ':'))).join('\n');
   expect(optionalPeers(read('packages/ui/package.json'))).toBe(surviving);
 });

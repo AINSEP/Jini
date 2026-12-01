@@ -1,4 +1,9 @@
-import type { PersistedDisclosure } from "@jini-ai/ui";
+export interface PersistedDisclosure {
+  open: boolean;
+  toggle: () => void;
+  /** DOM id for the collapsible body, so the header button can point `aria-controls` at it. */
+  panelId: string;
+}
 import type { DashboardActivityRow } from "./dashboard-view.types.js";
 
 import { agentHandle } from "@jini-ai/core/agent-handles";

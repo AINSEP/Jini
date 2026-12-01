@@ -1,5 +1,3 @@
-import { randomBytes } from 'node:crypto';
-import { createPkcePair, buildOAuthAuthorizationUrl } from '@jini-ai/oauth';
 /**
  * @module providers/oauth-provider
  *
@@ -20,7 +18,7 @@ import { createPkcePair, buildOAuthAuthorizationUrl } from '@jini-ai/oauth';
  * (the concrete xAI preset now lives in `packages/provider-plugins/src/xai/preset.ts` (internal to its routes)).
  */
 import {
-  exchangeCodeForToken,
+  buildAuthorizeUrl, generateCodeVerifier, deriveCodeChallenge, exchangeCodeForToken,
   generateState,
   refreshAccessToken,
   type OAuthTokenResponse,
@@ -59,10 +57,11 @@ export interface BeginOAuthPkceResult {
  */
 export function beginOAuthPkce(input: BeginOAuthPkceInput, _optional: Record<string, never> = {}): BeginOAuthPkceResult {
   const { config, pending, redirectUri } = input;
-  const { codeVerifier, codeChallenge } = createPkcePair({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }, { verifierBytes: 64 });
+  const codeVerifier = generateCodeVerifier();
+  const codeChallenge = deriveCodeChallenge({ verifier: codeVerifier });
   const state = generateState();
 
-  const authorizeUrl = buildOAuthAuthorizationUrl({ authorizationEndpoint: config.authorizationEndpoint, clientId: config.clientId, redirectUri, state, codeChallenge }, { scope: config.scope });
+  const authorizeUrl = buildAuthorizeUrl({ authServer: { issuer: config.issuer, authorization_endpoint: config.authorizationEndpoint, token_endpoint: config.tokenEndpoint }, clientId: config.clientId, redirectUri, state, codeChallenge }, { scope: config.scope });
 
   const pendingState: PendingAuthState = {
     serverId: config.providerId,

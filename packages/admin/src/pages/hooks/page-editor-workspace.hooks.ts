@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type { HeadlessThemeTier as ThemeTier } from "@jini-ai/core/contracts/headless/contracts";
 import type { AdminPost } from "../../posts/api/posts-api.types.js";
 import type { SaveConflict as PageSaveConflict } from "@jini-ai/core/optimistic-concurrency";
-import type { PageEditorView } from "@jini-ai/cms/react/pages/page-editor-rules";
+import type { PageEditorView } from "../page-editor-rules.js";
 import type { PageEditorDependencies } from "./use-page-editor.hooks.js";
 import type { usePageEditorLoad } from "./page-editor-load.hooks.js";
 import { applyLoadedPage } from "./page-editor-load.hooks.js";

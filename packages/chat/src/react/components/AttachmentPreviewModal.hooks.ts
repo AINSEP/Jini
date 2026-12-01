@@ -1,4 +1,4 @@
-import { closeLightboxDialog, openLightboxDialog } from '@jini-ai/ui/admin-widgets';
+import { closeLightboxDialog, openLightboxDialog } from './dialog-lifecycle.js';
 /**
  * @file `AttachmentPreviewModal`'s open/close, focus-management, and content-derivation state,
  * split out of the component per this package's own hooks-file convention (mirrors

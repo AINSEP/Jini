@@ -1,4 +1,4 @@
-import type { SiteCardTone } from "@jini-ai/ui/site-card";
+import type { SitesCardTone as SiteCardTone } from "./sites-screen-ports.js";
 import { interpolate, type Translate } from '@jini-ai/core/text';
 import { Icon } from "../../react/kit.js";
 import { RowMenu } from "../../react/components/RowMenu/RowMenu.js";
