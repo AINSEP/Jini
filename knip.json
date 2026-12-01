@@ -83,7 +83,6 @@
         "src/seo/react/index.ts",
         "src/seo/adapters/http.ts",
         "src/seo/adapters/memory.ts",
-        "src/seo/conformance/seo-api.conformance.ts",
         "src/widgets/index.ts",
         "src/widgets/react/index.ts",
         "src/widgets/adapters/http.ts",

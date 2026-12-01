@@ -40,8 +40,7 @@ describe("useEntryPicker — injected port", () => {
 
     const { result } = renderHook(() => useEntryPicker(port, "en"));
 
-    await waitFor(() => expect(result.current.entries).not.toBeNull());
-    expect(result.current.entries).toEqual([post, page]);
+    await waitFor(() => expect(result.current.options).not.toBeNull());
     // Picker rows: Pages lead, Posts follow, each labelled by its group.
     expect(result.current.options).toEqual([
       { value: "page-1", label: "A page", group: "Pages" },
@@ -58,6 +57,6 @@ describe("useEntryPicker — injected port", () => {
     const { result } = renderHook(() => useEntryPicker(port, "en"));
 
     await waitFor(() => expect(result.current.error).toBe("posts table locked"));
-    expect(result.current.entries).toBeNull();
+    expect(result.current.options).toBeNull();
   });
 });

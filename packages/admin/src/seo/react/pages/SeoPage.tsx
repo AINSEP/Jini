@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useSeoTabs } from "../hooks/SeoPage.hooks.js";
-import type { SeoTabController, SeoTabId } from "../hooks/SeoPage.hooks.js";
+import type { SeoTabController } from "../hooks/SeoPage.hooks.js";
+import type { SeoTabId } from "../../rules.js";
 import type { SeoCopy } from "../components/SeoEntryFields.js";
 
 

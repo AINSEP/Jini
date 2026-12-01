@@ -1,4 +1,4 @@
-import type { AdminSeoPort } from '../ports.js';
+import type { AdminSeoPort } from '../../ports.js';
 /** Destructive framework-free checklist; use an isolated seed containing the requested entry. */
 export async function runSeoApiConformance(
   { api }: { api: AdminSeoPort }, { entryId = 'conformance-entry' }: { entryId?: string } = {},

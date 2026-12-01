@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { InfoTip } from "../../../react/kit.js";
 
-export interface SeoSectionProps {
+interface SeoSectionProps {
   title: string;
   /** Optional ⓘ explanation beside the title (explanations are tips, never loose paragraphs). */
   tip?: string;

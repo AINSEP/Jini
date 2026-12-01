@@ -91,7 +91,6 @@
       "./seo/react": "browser",
       "./seo/adapters/http": "universal",
       "./seo/adapters/memory": "universal",
-      "./seo/conformance": "universal",
       "./widgets": "universal",
       "./widgets/react": "browser",
       "./widgets/adapters/http": "universal",
@@ -1541,11 +1540,6 @@
       "types": "./dist/seo/adapters/memory.d.ts",
       "import": "./dist/seo/adapters/memory.js",
       "default": "./dist/seo/adapters/memory.js"
-    },
-    "./seo/conformance": {
-      "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
-      "import": "./dist/seo/conformance/seo-api.conformance.js",
-      "default": "./dist/seo/conformance/seo-api.conformance.js"
     },
     "./widgets": {
       "types": "./dist/widgets/index.d.ts",

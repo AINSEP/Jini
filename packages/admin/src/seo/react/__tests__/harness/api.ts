@@ -1,8 +1,16 @@
+import type { SeoMediaSelection } from '../../../models.js';
 import { createMemorySeoApi } from '../../../adapters/memory.js';
 import type { AdminSeoPort } from '../../../ports.js';
 import type { MemorySeoOptions } from '../../../adapters/memory.js';
-import type { SeoSettings, SeoSettingsPatch, SeoEntryMeta, SeoEntryAnalysis, SeoEntryOverridesPatch, AdminPost, AdminMedia } from '../../../models.js';
-export type { SeoSettings, SeoSettingsPatch, SeoEntryMeta, SeoEntryAnalysis, SeoEntryOverridesPatch, AdminPost, AdminMedia } from '../../../models.js';
+import type { SeoSettings, SeoSettingsPatch, SeoEntryMeta, SeoEntryAnalysis, SeoEntryOverridesPatch, AdminPost } from '../../../models.js';
+export type { SeoSettings, SeoSettingsPatch, SeoEntryMeta, SeoEntryAnalysis, SeoEntryOverridesPatch, AdminPost } from '../../../models.js';
+/** Full host row fixtures exercise extra metadata without widening the SEO picker contract. */
+export interface AdminMedia extends SeoMediaSelection {
+  readonly workspaceId?: string; readonly caption?: string; readonly credit?: string;
+  readonly sha256?: string; readonly status?: string; readonly createdAt?: string; readonly updatedAt?: string;
+  readonly version?: number; readonly width?: number | null; readonly height?: number | null;
+  readonly cssClass?: string | null; readonly htmlAttributes?: string | null;
+}
 /** Test-only call-shape adapter: assertions and spies retain the source hook ABI. */
 export interface SeoPort {
   getSeoSettings(): Promise<{ data: SeoSettings }>;

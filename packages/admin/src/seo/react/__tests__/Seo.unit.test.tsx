@@ -8,7 +8,7 @@ import type { EntryPickerController } from "../hooks/use-entry-picker.hooks.js";
 import type { SeoEntryPanelController } from "../hooks/use-seo-entry-panel.hooks.js";
 import type { SeoEntrySectionController } from "../hooks/use-seo-entry-section.hooks.js";
 import type { SitemapModalController } from "../hooks/use-sitemap-modal.hooks.js";
-import { api, type AdminMedia, type AdminPost, type SeoEntryAnalysis, type SeoEntryMeta, type SeoSettings, type SeoSettingsPatch } from "./harness/api.js";
+import { api, type AdminMedia, type SeoEntryAnalysis, type SeoEntryMeta, type SeoSettings, type SeoSettingsPatch } from "./harness/api.js";
 
 /**
  * @file `Seo` — the SEO settings screen (SPEC-008 §2.4/§2.5/§2.6, SPEC-037 REQ-06/07/08). Only
@@ -90,18 +90,6 @@ const ANALYSIS: SeoEntryAnalysis = {
   resolved: RESOLVED,
 };
 
-const POST: AdminPost = {
-  id: "p1",
-  workspaceId: "w1",
-  kind: "post",
-  title: "My Post",
-  slug: "my-post",
-  bodyJson: {},
-  status: "published",
-  updatedAt: "2026-08-01T00:00:00.000Z",
-  version: 1,
-};
-
 function seoController(overrides: Partial<SeoController> = {}): SeoController {
   // `defaultOgImage` mirrors what `useSeo`'s own resync effect would derive from `settings` —
   // computed from `overrides.settings` when the test supplies one, so a test overriding `settings`
@@ -153,7 +141,7 @@ function mediaItem(overrides: Partial<AdminMedia> = {}): AdminMedia {
 }
 
 function entryPickerController(overrides: Partial<EntryPickerController> = {}): EntryPickerController {
-  return { entries: [POST], options: [{ value: "p1", label: "My Post", group: "Posts" }], error: null, ...overrides };
+  return { options: [{ value: "p1", label: "My Post", group: "Posts" }], error: null, ...overrides };
 }
 
 function seoEntryPanelController(overrides: Partial<SeoEntryPanelController> = {}): SeoEntryPanelController {
@@ -191,7 +179,6 @@ function sitemapModalController(overrides: Partial<SitemapModalController> = {})
     setFilter: vi.fn(),
     view: "table",
     setView: vi.fn(),
-    refetch: vi.fn(),
     ...overrides,
   };
 }
@@ -535,14 +522,14 @@ describe("SeoEntrySection / EntryPicker", () => {
     expect(screen.queryByText("Entry")).not.toBeInTheDocument();
   });
 
-  it("EntryPicker: shows a loading notice while entries is null", () => {
-    entryPickerRef.current = entryPickerController({ entries: null });
+  it("EntryPicker: shows a loading notice while options is null", () => {
+    entryPickerRef.current = entryPickerController({ options: null });
     renderSeo({}, ENTRIES_TAB);
     expect(screen.getByText("Loading entries…")).toBeInTheDocument();
   });
 
   it("EntryPicker: shows its own error instead of the select", () => {
-    entryPickerRef.current = entryPickerController({ entries: null, error: "failed to load entries" });
+    entryPickerRef.current = entryPickerController({ options: null, error: "failed to load entries" });
     renderSeo({}, ENTRIES_TAB);
     expect(screen.getByText("failed to load entries")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
@@ -564,9 +551,9 @@ describe("SeoEntrySection / EntryPicker", () => {
     expect(screen.getByText("draft")).toHaveClass("select-option-badge");
   });
 
-  it("EntryPicker: loaded entries without picker rows open to the empty-list copy", async () => {
+  it("EntryPicker: a successful empty options list opens to the empty-list copy", async () => {
     const user = userEvent.setup();
-    entryPickerRef.current = entryPickerController({ options: null });
+    entryPickerRef.current = entryPickerController({ options: [] });
     renderSeo({}, ENTRIES_TAB);
     await user.click(screen.getByRole("combobox", { name: "Entry" }));
     expect(screen.queryByRole("option")).not.toBeInTheDocument();

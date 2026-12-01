@@ -5,7 +5,8 @@ import { FetchQueryProvider } from '@jini-ai/ui/fetch-query';
 import { AdminConfigError } from '@jini-ai/core/admin-runtime';
 import { createMemorySeoApi } from '../../adapters/memory.js';
 import type { AdminSeoPort } from '../../ports.js';
-import { sitemapStateLabel, useSeoPorts } from '../index.js';
+import { sitemapStateLabel } from '../index.js';
+import { useSeoPorts } from '../hooks/SeoPorts.hooks.js';
 import { useSeo } from '../hooks/use-seo.hooks.js';
 import { useSeoEntryPanel } from '../hooks/use-seo-entry-panel.hooks.js';
 import { useEntryPicker } from '../hooks/use-entry-picker.hooks.js';
@@ -94,7 +95,7 @@ describe('useEntryPicker', () => {
     // A host describer that shows the fallback makes the fallback copy itself observable.
     const { result } = renderHook(() => useEntryPicker({ api }, { describeError: ({ fallback }) => fallback }), { wrapper });
     await waitFor(() => expect(result.current.error).toBe('failed to load entries'));
-    expect(result.current.entries).toBeNull();
+    expect(result.current.options).toBeNull();
   });
 
   it('shows the failure message itself with the default describer', async () => {
