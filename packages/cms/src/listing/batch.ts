@@ -26,15 +26,15 @@ export interface ListingBatch<T> {
 }
 
 /**
- * A listing's batch size from its config: `config[limitKey]` floored and clamped into
+ * A listing's batch size from its config: `config.limit` floored and clamped into
  * `[1, LISTING_BATCH_MAX]`, else `fallback` when the key is absent or not a positive finite number.
  * @complexity O(1).
  */
 export function parseListingBatchSize(
   { config }: { config: Readonly<Record<string, unknown>> },
-  { limitKey = 'limit', fallback = LISTING_BATCH_DEFAULT }: { limitKey?: string; fallback?: number } = {},
+  { fallback = LISTING_BATCH_DEFAULT }: { fallback?: number } = {},
 ): number {
-  const raw = config[limitKey];
+  const raw = config.limit;
   if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return fallback;
   return Math.max(1, Math.min(Math.floor(raw), LISTING_BATCH_MAX));
 }
@@ -81,9 +81,4 @@ function takeVisibleRows<T>(
     next += 1;
   }
   return { next, full: false };
-}
-
-/** An in-memory {@link ListingSource} over an already-ordered array. @complexity O(limit). */
-export function arrayListingSource<T>({ rows }: { rows: readonly T[] }, _optional: Record<string, never> = {}): ListingSource<T> {
-  return async ({ offset, limit }) => rows.slice(offset, offset + limit);
 }

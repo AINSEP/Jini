@@ -1,5 +1,6 @@
 /** The form field vocabulary and control semantics. Validation and rendering both read this registry. */
 import type { FieldDescriptor, FormFileInput, FormFileStoragePort } from "./types.js";
+import type { FieldType as CoreFieldType } from "@jini-ai/core/contracts/site/cms-forms";
 import type { FormAnswer, FormFileReference } from "@jini-ai/core/contracts/forms";
 import { portableFieldValidators, isSafeFieldPattern } from "./portable-validation.js";
 export { isSafeFieldPattern } from "./portable-validation.js";
@@ -48,7 +49,7 @@ export const FIELD_TYPE_REGISTRY = {
   toggle: { control: "input", htmlType: "checkbox", validate: booleanValue },
   file: { control: "input", htmlType: "file", validate: fileValue },
   hidden: { control: "input", htmlType: "hidden", validate: textValue, textual: true },
-} as const satisfies Record<string, FieldKind>;
+} as const satisfies Record<CoreFieldType, FieldKind>;
 
 /** Browsers compile the `pattern` attribute with the `v` flag, which rejects some `u`-valid classes
  * (an unescaped `-` as in `[a-z-]`, or `(`, `)`, `{`, `}`, `/`, `|` inside `[...]`). The browser

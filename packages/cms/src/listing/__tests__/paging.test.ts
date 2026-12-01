@@ -1,5 +1,6 @@
+import { arrayListingSource } from "./fixtures.js";
 import { describe, expect, it } from 'vitest';
-import { LISTING_AFTER_MAX, arrayListingSource } from '../batch.js';
+import { LISTING_AFTER_MAX } from '../batch.js';
 import {
   LISTING_PAGE_MAX,
   computeListingPage,

@@ -108,8 +108,8 @@ export function prepareFileWrites({ folder, files, resolveFsFilePath }: { folder
   const decoded = (files as unknown[]).map(decodeEntry);
   const seen = new Set(decoded.map(({ path }) => path.toLowerCase()));
   if (seen.size !== decoded.length) refuse({ message: "a path is listed more than once" });
-  if (decoded.some(({ bytes }) => bytes.length > FS_WRITE_LIMITS.maxFileBytes)) refuse({ message: "each file may be at most 2 MiB" });
-  if (decoded.reduce((sum, { bytes }) => sum + bytes.length, 0) > FS_WRITE_LIMITS.maxTotalBytes) refuse({ message: "one call may write at most 10 MiB; split the change" });
+  if (decoded.some(({ bytes }) => bytes.length > FS_WRITE_LIMITS.maxFileBytes)) refuse({ message: `each file may be at most ${FS_WRITE_LIMITS.maxFileBytes / (1024 * 1024)} MiB` });
+  if (decoded.reduce((sum, { bytes }) => sum + bytes.length, 0) > FS_WRITE_LIMITS.maxTotalBytes) refuse({ message: `one call may write at most ${FS_WRITE_LIMITS.maxTotalBytes / (1024 * 1024)} MiB; split the change` });
   return decoded.map(({ path, bytes }) => ({ path, bytes, overwrite: inspectWriteTarget({ folder, path, resolveFsFilePath }).overwrite }));
 }
 

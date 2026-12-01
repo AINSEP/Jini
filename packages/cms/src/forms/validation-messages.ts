@@ -1,5 +1,3 @@
-export { DEFAULT_FORM_TRANSPORT_FAILURE_COPY, type FormTransportFailureCopy } from "./transport-failure-copy.js";
-
 /** [required, select, too long, invalid, "this field", too long with the field's {max} characters]. */
 export type FormValidationCopy = readonly [string, string, string, string, string, string];
 

@@ -2,7 +2,7 @@ import type {} from "@jini-ai/core";
 import { escapeHtml } from "@jini-ai/core/text";
 import type { FormHtmlHooks } from "./html-render.js";
 import type { FormSubmissionRedirectResult, FormTransportFailure } from "./types.js";
-import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY } from "./validation-messages.js";
+import { DEFAULT_FORM_TRANSPORT_FAILURE_COPY } from "./transport-failure-copy.js";
 
 // Renderers pre-build stable hidden slots without request state. The host splices the outcome
 // after the full document exists, so native POST/redirect feedback works with JavaScript disabled.

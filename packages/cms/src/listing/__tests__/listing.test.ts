@@ -1,7 +1,7 @@
+import { arrayListingSource } from "./fixtures.js";
 import { describe, expect, it } from 'vitest';
 import {
   LISTING_BATCH_MAX,
-  arrayListingSource,
   assignListingKeys,
   extractListingBatch,
   extractListingCardTemplate,
@@ -59,7 +59,6 @@ describe('parseListingBatchSize', () => {
     expect(parseListingBatchSize({ config: { limit: 60 } })).toBe(LISTING_BATCH_MAX);
     expect(parseListingBatchSize({ config: { limit: 4.7 } })).toBe(4);
     for (const limit of [0, -1, '12', Number.NaN, Number.POSITIVE_INFINITY]) expect(parseListingBatchSize({ config: { limit } }, { fallback: 6 })).toBe(6);
-    expect(parseListingBatchSize({ config: { max: 3 } }, { limitKey: 'max' })).toBe(3);
   });
 });
 
