@@ -12,7 +12,6 @@ export default defineConfig({
     { find: /^@jini-ai\/agent-runtime$/, replacement: `${jini}agent-runtime/src/index.ts` },
     { find: /^@jini-ai\/db\/(.*)$/, replacement: `${jini}db/dist/$1/index.js` },
     { find: /^@jini-ai\/daemon\/store\/(.*)$/, replacement: `${jini}daemon/src/store/$1.ts` },
-    { find: '@jini-ai/chat/store/legacy/sqlite', replacement: `${jini}chat/src/store/legacy/sqlite/index.ts` },
     { find: '@jini-ai/chat/store/sqlite', replacement: `${jini}chat/dist/store/sqlite/index.js` },
     // The bridge → durable-run repeat-guard regression must run chat's current source, not a stale dist.
     { find: '@jini-ai/chat/server/durable-runs', replacement: `${jini}chat/src/server/durable-runs/entry.ts` },

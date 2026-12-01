@@ -67,19 +67,16 @@ Error input is `{code:string,message:string}`. StructuredErrorOptions carries da
 
 ```ts
 new CommandRegistry(required: {} = {});
-registry.add(required: {name:string;handler:CommandHandler}, optional: AddCommandOptions = {}): this;
-registry.has(required: {name:string}): boolean;
-registry.usageFor(required: {name:string}): string | undefined;
-registry.names(required: {} = {}): string[];
-registry.dispatch(required: {argv:readonly string[]}, optional: CommandDispatchOptions = {}): Promise<CommandDispatchResult>;
+registry.add(required: {name:string;handler:CommandHandler}): this;
+registry.dispatch(required: {argv:readonly string[]}): Promise<CommandDispatchResult>;
 ```
 
-CommandHandler is `({args:readonly string[]})=>void|Promise<void>`. AddCommandOptions is `{usage?,override?}`; CommandDispatchOptions is `{valueFlags?:ReadonlySet<string>}`. Result is handled, empty, or not-found with name. `CommandRegistryToken` identifies the registry in core DI as `jini.cli.commandRegistry`; the host installs the registry value in its own service composition.
+CommandHandler is `({args:readonly string[]})=>void|Promise<void>`. Result is handled, empty, or not-found with name. `CommandRegistryToken` identifies the registry in core DI as `jini.cli.commandRegistry`; the host installs the registry value in its own service composition.
 
 | Public functions | Required object | Optional object | Return |
 |---|---|---|---|
 | `runStartCommand`, `runListCommand`, `runGetCommand`, `runCancelCommand`, `runWatchCommand` | `{args,resolveBaseUrl}` | `Omit<RunCommandDeps,'resolveBaseUrl'> = {}` | `Promise<void>` |
-| `daemonStatusCommand`, `daemonStopCommand` | `{args,resolveBaseUrl}` | `Omit<DaemonCommandDeps,'resolveBaseUrl'> = {}` | `Promise<void>` |
+| `daemonStatusCommand`, `daemonStopCommand` | `{args,resolveBaseUrl}` | `Omit<DaemonCallDeps,'resolveBaseUrl'> = {}` | `Promise<void>` |
 | `versionCommand` | `{args,resolveBaseUrl}` | `Omit<VersionCommandDeps,'resolveBaseUrl'> = {}` | `Promise<void>` |
 | `registerRunCommands`, `registerDaemonCommands`, `registerVersionCommand` | `{registry,resolveBaseUrl}` | Matching dependency type minus resolveBaseUrl, default `{}` | `void` |
 | `watchRunEvents` | `{baseUrl:string,runId:string,args:readonly string[]}` | `Omit<RunCommandDeps,'resolveBaseUrl'> = {}` | `Promise<void>` |

@@ -149,8 +149,8 @@ and can cost O(N); new consumers should page.
 
 Message upserts keep the original parent, position, role, agent identity and creation time.
 They only persist existing ai_* columns; `resumable` and `lastRunEventId` remain absent.
-Malformed optional JSON leaves text readable and the damaged value absent. No search
-implementation is shipped: the optional capability is absent on every SQL adapter.
+Malformed optional JSON leaves text readable and the damaged value absent. History search
+is supplied by the bounded history reader.
 
 Appends join transactions on the exact injected kernel and acquire the conversation lock
 before position allocation. A host ledger must share that kernel and take its run lock
@@ -160,22 +160,13 @@ Separate privileged `createSqliteChatMaintenance` / PGlite / Postgres factories 
 most 500 expired conversations per call (limits 1..500). The host schema supplies cascades;
 SQLite borrowers must have foreign keys enabled. Stores never expose cross-owner maintenance.
 
-SQLite also retains positional `createChatHistoryStore(db, scope, now?)` and
-`createChatHistoryMaintenance(db)` wrappers over db's memoized borrowed kernel. The explicit
-`ensureChatHistoryTables(db)` helper uses the unchanged DDL and is never called by a factory.
-The temporary sqlite-chat entry delegates here; its richer local legacy model stays separate.
+SQLite retains `createChatHistoryStore({ db, scope, clock })` over db's memoized borrowed
+kernel for downstream compatibility. Maintenance callers supply that kernel directly to
+`createSqliteChatMaintenance({ kernel })`. Fixtures execute the shared `CHAT_HISTORY_DDL` themselves.
 
 Postgres contract tests require `JINI_CHAT_TEST_POSTGRES_URL` naming a disposable
 `jini_chat_test_*` database and fail if it is unavailable; use `pnpm run test:postgres`.
 PGlite socket tests bind a local socket and must run on a host permitting that operation.
-
-## Legacy local-project SQLite API
-
-`@jini-ai/chat/store/legacy` exports the old `ChatSessionMode` vocabulary. `./store/legacy/sqlite`
-exports the unchanged synchronous conversation/message CRUD and `LEGACY_CHAT_DDL`, receiving a
-borrowed structural `SqliteDb`. This is the local single-user `conversations`/`messages` model,
-separate from the owner-scoped `ai_chats`/`ai_chat_messages` ChatStore. Server storage composes its
-schema with projects and rich daemon sessions. No chat constructor opens a driver or migrates a host DB.
 
 ## Design decisions
 
@@ -270,12 +261,12 @@ from core.
 
 ### Chat principals (`@jini-ai/chat/store/runtime`)
 
-`ChatPrincipal` (`AdminChatPrincipal | GuestChatPrincipal`), `ChatStoreFactory`, `hashSessionKey`,
-`chatExpiryFor` and `GUEST_CHAT_TTL_MS` describe whose history a store holds. The host binds a
+`ChatPrincipal` (`AdminChatPrincipal | GuestChatPrincipal`), `ChatStoreFactory` and `hashSessionKey`
+describe whose history a store holds. The host binds a
 principal to `createChatHistoryStore`'s scope (`scopeId` = `workspaceId`, `ownerKind` = `kind`,
 `ownerId` = `userId` or `hashSessionKey({ sessionKey })`), wraps it with `createRunGuardedChatStore`
-and its own run-id policy and ledger, and hands routes only the resulting `ChatStoreFactory`. Guest
-conversations get `chatExpiryFor({ principal })` as their expiry; admin conversations never expire.
+and its own run-id policy and ledger, and hands routes only the resulting `ChatStoreFactory`.
+The host supplies conversation expiry policy; the persisted expiry sweep remains independent.
 
 ### Chat maintenance and lazy run ledger (`@jini-ai/chat/store/runtime`)
 

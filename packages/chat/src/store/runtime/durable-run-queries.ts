@@ -2,7 +2,7 @@ import { sql, type Insertable, type Selectable, type Updateable } from "kysely";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ChatMessage } from "../../core/index.js";
 import type { RunIdPolicy, DurableRunHead } from "../../core/durable-runs/ports.js";
-import { sqliteReadVersion } from "../sql/read-version.js";
+import { messageReadVersion } from "../sql/read-version.js";
 import { toMessage, validatedEventsJson } from "../sql/store.js";
 import { createChatHistoryStore } from "./chat-history-store.js";
 import { appendedEventsJson } from "./events-json.js";
@@ -80,9 +80,7 @@ export async function pollProjection(
   // SQLite has no per-row version: combine this connection's writes with the external-commit
   // generation. Unrelated writes may invalidate the cursor, but equal-length rewrites cannot
   // hide. PostgreSQL supplies the row's own MVCC version. Neither reads the event column.
-  const version = kernel.dialect === 'sqlite'
-    ? sqliteReadVersion({ kernel })
-    : sql<string>`cast(ai_chat_messages.xmin as text)`;
+  const version = messageReadVersion({ kernel });
   const changed = sql<boolean>`${version} <> ${cursor ?? ''}`;
   // Run writers persist compact JSON arrays on both engines. SQLite also tolerates malformed
   // legacy rows through its native validator; PG14 has no safe try-cast (do not parse in JS).
@@ -156,7 +154,12 @@ export async function deleteSession({ kernel, run, sessionId }: { kernel: RunKer
 export async function writeToolEvent({ kernel, run, event }: { kernel: RunKernel; run: DurableRunHead; event: AgentEvent }): Promise<void> {
   await kernel.run((db) => db.updateTable("ai_chat_messages").set({ events_json: appendedEventsJson({ event }) })
     .where("id", "=", run.messageId).where("run_id", "=", run.runId).where("run_status", "in", ["queued", "running"]).execute());
-  await kernel.run((db) => db.updateTable("assistant_run_attempts")
-    .set({ recovery_count: 0, recovery_deadline: null, recovery_elapsed_ms: 0, last_progress_at: Date.now() })
-    .where("message_id", "=", run.messageId).execute());
+  await resetRecoveryProgress({ kernel, messageId: run.messageId, now: () => Date.now() });
+}
+
+/** Progress earns a fresh recovery budget; callers own the decision, clock and transaction. */
+export async function resetRecoveryProgress({ kernel, messageId, now }: { kernel: RunKernel; messageId: string; now: () => number }): Promise<void> {
+  await kernel.run(db => db.updateTable("assistant_run_attempts")
+    .set({ recovery_count: 0, recovery_deadline: null, recovery_elapsed_ms: 0, last_progress_at: now() })
+    .where("message_id", "=", messageId).execute());
 }

@@ -207,15 +207,12 @@
     },
     "packages/chat": {
       "entry": [
-        "src/testing/index.ts",
         "src/core/index.ts",
         "src/react/index.ts",
         "src/store/index.ts",
         "src/store/sqlite/index.ts",
         "src/store/pglite/index.ts",
         "src/store/postgres/index.ts",
-        "src/store/legacy/index.ts",
-        "src/store/legacy/sqlite/index.ts",
         "src/core/run-events/entry.ts",
         "src/core/ag-ui/event-projection.ts",
         "src/core/ag-ui/event-reduction.ts",
@@ -707,7 +704,6 @@
       "entry": [
         "src/index.ts",
         "src/storage/index.ts",
-        "src/storage/legacy/sqlite.ts",
         "src/store/projects/sqlite.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"

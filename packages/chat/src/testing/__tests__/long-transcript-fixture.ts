@@ -1,4 +1,4 @@
-import type { ChatMessage } from '../core/index.js';
+import type { ChatMessage } from '../../core/index.js';
 
 /** `turns` user/assistant pairs; each reply carries `toolRowsPerTurn` finished Bash calls with output. */
 export function createLongTranscriptFixture(

@@ -1,3 +1,4 @@
+import type { ChatMessage } from "../messages.js";
 
 import type { AcceptedRunRequest, DurableRun } from "./ports.js";
 import type { AgentPluginUsage } from "../agent-plugin-chat-state.js";
@@ -106,4 +107,18 @@ export function continuationRequest(
       attachmentIds: [],
     }),
   };
+}
+
+/** Latest matching event, with an ES2022-compatible reverse scan.
+ * @complexity O(e) time for e saved events, O(1) space, no effects. */
+export function lastIndexWhere({ events, match }: { events: readonly AgentEvent[]; match: (event: AgentEvent) => boolean }): number {
+  for (let index = events.length - 1; index >= 0; index--) if (match(events[index]!)) return index;
+  return -1;
+}
+
+/** Copy saved work; legacy content without a text event must survive recovery. */
+export function savedWork({ message }: { message: Pick<ChatMessage, 'events' | 'content'> }): AgentEvent[] {
+  const saved = [...(message.events ?? [])];
+  if (!saved.some(event => event.kind === 'text') && message.content) saved.unshift({ kind: 'text', text: message.content });
+  return saved;
 }

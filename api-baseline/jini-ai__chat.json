@@ -30,13 +30,9 @@
    "ChatPageOptions": "interface:ba469b5c2d",
    "ChatRole": "type:cefe121aaa",
    "ChatRunStatus": "type:5321f2f526",
-   "ChatSearchCapability": "interface:35c4c974ab",
-   "ChatSearchHit": "interface:0514cfebae",
-   "ChatSearchInput": "interface:25d0735de1",
    "ChatStore": "interface:b68cdad96c",
    "ChatStoreError": "class:2e4b1ca87f",
    "ChatStoreErrorCode": "type:6a8dad9cae",
-   "ChatStoreFactory": "type:66b5112444",
    "ChatTitleSource": "type:fc63ee4c42",
    "ChatTransport": "interface:8e581d934f",
    "ChatUsageSummary": "type:ee71da0022",
@@ -248,13 +244,9 @@
    "ChatPageOptions": "interface:ba469b5c2d",
    "ChatRole": "type:cefe121aaa",
    "ChatRunStatus": "type:5321f2f526",
-   "ChatSearchCapability": "interface:35c4c974ab",
-   "ChatSearchHit": "interface:0514cfebae",
-   "ChatSearchInput": "interface:25d0735de1",
    "ChatStore": "interface:b68cdad96c",
    "ChatStoreError": "class:2e4b1ca87f",
    "ChatStoreErrorCode": "type:6a8dad9cae",
-   "ChatStoreFactory": "type:66b5112444",
    "ChatTitleSource": "type:fc63ee4c42",
    "ChatTransport": "interface:8e581d934f",
    "ChatUsageSummary": "type:ee71da0022",
@@ -988,59 +980,16 @@
    "ChatPage": "interface:caa821ddc9",
    "ChatPageCursor": "type:5f8c33ea23",
    "ChatPageOptions": "interface:ba469b5c2d",
-   "ChatSearchCapability": "interface:35c4c974ab",
-   "ChatSearchHit": "interface:0514cfebae",
-   "ChatSearchInput": "interface:25d0735de1",
    "ChatStore": "interface:b68cdad96c",
    "ChatStoreError": "class:2e4b1ca87f",
    "ChatStoreErrorCode": "type:6a8dad9cae",
-   "ChatStoreFactory": "type:66b5112444",
    "ChatTitleSource": "type:fc63ee4c42",
    "CreateChatConversationInput": "interface:73f1564479"
-  }
- },
- "./store/attempt-base-retention": {
-  "types": "./dist/store/runtime/attempt-base-retention.d.ts",
-  "symbols": {
-   "ATTEMPT_BASE_READERS": "variable:6bda4db947",
-   "AttemptBaseReaderProof": "interface:e96b1e1e9b",
-   "AttemptBaseTrimPolicy": "interface:e6c9274c39",
-   "createAttemptBaseTrimPolicy": "function:49be2709cb"
-  }
- },
- "./store/legacy": {
-  "types": "./dist/store/legacy/index.d.ts",
-  "symbols": {
-   "ChatSessionMode": "type:685af89e13"
-  }
- },
- "./store/legacy/sqlite": {
-  "types": "./dist/store/legacy/sqlite/index.d.ts",
-  "symbols": {
-   "ChatSessionMode": "type:685af89e13",
-   "LEGACY_CHAT_DDL": "variable:5fc037f7c7",
-   "MessageConversationMismatchError": "class:9635d08e92",
-   "appendMessageAgentEvent": "function:eabb6a2201",
-   "appendMessageStatusEvent": "function:5a9b72f1c9",
-   "deleteConversation": "function:f98ebc1874",
-   "deleteMessage": "function:a5c7ab9dd9",
-   "getConversation": "function:1b4148f612",
-   "getMessageTelemetryFinalizationState": "function:e2f7807197",
-   "insertConversation": "function:80556cc19c",
-   "listConversations": "function:27173572e2",
-   "listMessages": "function:73505716ac",
-   "normalizeConversationSessionMode": "function:80bfe0d96b",
-   "updateConversation": "function:c8a6466605",
-   "upsertMessage": "function:d3aedec547"
   }
  },
  "./store/pglite": {
   "types": "./dist/store/pglite/index.d.ts",
   "symbols": {
-   "AiChatMessagesTable": "type:e58253a98e",
-   "AiChatsTable": "type:4f960467f9",
-   "ChatDatabase": "type:791155507e",
-   "createChatBulkDeletion": "function:fc32516916",
    "createPgliteChatMaintenance": "function:9235daa49b",
    "createPgliteChatStore": "function:f744a6091f"
   }
@@ -1048,10 +997,6 @@
  "./store/postgres": {
   "types": "./dist/store/postgres/index.d.ts",
   "symbols": {
-   "AiChatMessagesTable": "type:e58253a98e",
-   "AiChatsTable": "type:4f960467f9",
-   "ChatDatabase": "type:791155507e",
-   "createChatBulkDeletion": "function:fc32516916",
    "createPostgresChatMaintenance": "function:e00725a0a5",
    "createPostgresChatStore": "function:6114f86e34"
   }
@@ -1070,7 +1015,6 @@
    "ChatStoreFactory": "type:886870cc44",
    "CheckpointOptions": "interface:7d35c2c9e0",
    "CheckpointState": "interface:6b154d16cf",
-   "GUEST_CHAT_TTL_MS": "variable:29c2fda260",
    "GuestChatPrincipal": "interface:6fefca6c54",
    "HISTORY_MESSAGE_CHAR_CAP": "variable:7c52dee107",
    "HISTORY_TOTAL_CHAR_CAP": "variable:55cb2ada30",
@@ -1085,7 +1029,6 @@
    "assistantHistoryToolCatalog": "variable:f4818c2859",
    "attemptCanExecute": "function:b2944cb0c5",
    "buildAssistantHistoryRegistrations": "function:89a20f41b5",
-   "chatExpiryFor": "function:8e5fea24e1",
    "createChatHistoryStore": "function:c9abb30793",
    "createChatMaintenanceForKernel": "function:898b02ad9f",
    "createChatRunLedger": "function:54f36b1843",
@@ -1107,17 +1050,9 @@
    "CHAT_HISTORY_DDL": "variable:acab43bd05",
    "ChatDatabase": "type:791155507e",
    "createChatBulkDeletion": "function:fc32516916",
-   "createChatHistoryMaintenance": "function:6576460941",
    "createChatHistoryStore": "function:76d6bf27f9",
    "createSqliteChatMaintenance": "function:3a94ebb583",
-   "createSqliteChatStore": "function:0546813a7c",
-   "ensureChatHistoryTables": "function:1de0b9bf6b"
-  }
- },
- "./testing": {
-  "types": "./dist/testing/index.d.ts",
-  "symbols": {
-   "createLongTranscriptFixture": "function:6f4b58c85b"
+   "createSqliteChatStore": "function:0546813a7c"
   }
  },
  "./transports/ag-ui": {

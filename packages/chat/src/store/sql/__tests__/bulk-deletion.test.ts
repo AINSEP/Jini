@@ -11,14 +11,14 @@ async function setup() {
   let now = 1;
   const store = createSqlChatStore({ kernel: f.kernel, scope, clock: { nowMs: () => now } });
   const open = new Set<string>();
-  const bulk = createChatBulkDeletion({ kernel: f.kernel, scope, now: () => now, openConversations: async () => open }, {});
+  const bulk = createChatBulkDeletion({ kernel: f.kernel, scope, now: () => now, openConversations: async () => open });
   await store.create({ id: 'old', title: 'Old' });
   return { store, bulk, open, setNow: (value: number) => { now = value; } };
 }
 it('pinned after preview is kept', async () => {
   const { store, bulk } = await setup();
   const preview = await bulk.preview({ before: 10 }, {});
-  await store.setPinned({ id: 'old', pinned: true }, {});
+  await store.updateConversation({ id: 'old', pinned: true }, {});
   expect(await bulk.apply({ ids: preview.ids, before: 10 }, {})).toMatchObject({ deleted: [], kept: [{ id: 'old', reason: 'pinned' }] });
   expect(await store.get({ id: 'old' })).not.toBeNull();
 });
@@ -63,7 +63,7 @@ it('batches ≤ 500', async () => {
 it("pinning keeps the chat's place", async () => {
   const { store, setNow } = await setup();
   setNow(2); await store.create({ id: 'new' });
-  setNow(100); await store.setPinned({ id: 'old', pinned: true }, {});
+  setNow(100); await store.updateConversation({ id: 'old', pinned: true }, {});
   expect((await store.list()).map(({ id, updatedAt }) => ({ id, updatedAt }))).toEqual([{ id: 'new', updatedAt: 2 }, { id: 'old', updatedAt: 1 }]);
   await store.updateConversation({ id: 'old', title: 'Manual', pinned: false }, {});
   await store.updateConversation({ id: 'old', title: 'Generated', pinned: true }, { source: 'generated' });

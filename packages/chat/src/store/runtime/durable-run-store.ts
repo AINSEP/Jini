@@ -1,3 +1,5 @@
+import { chatSlotLockKey } from "../sql/store-rows.js";
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import { acceptedInputEvent, acceptedInputUserEvent } from "../../core/accepted-input.js";
 import { redactUserMessage, redactUserText } from "../../core/user-text-redaction.js";
 import type { RunIdPolicy } from "../../core/durable-runs/ports.js";
@@ -9,7 +11,7 @@ import {
   type Metadata, type ReadOptions, type RunKernel, type RunMatch, type RunRow,
 } from "./durable-run-queries.js";
 import { chatKernelTables } from "../sql/boundary.js";
-import { hasUnknownToolCall, CONTINUATION_DIVIDER } from "../../core/durable-runs/continuation.js";
+import { hasUnknownToolCall, CONTINUATION_DIVIDER, lastIndexWhere, savedWork } from "../../core/durable-runs/continuation.js";
 import { RECOVERY_WINDOW_MS } from "../../core/durable-runs/policies.js";
 import type { DurableRun, DurableRunHead, DurableRunStore } from "../../core/durable-runs/ports.js";
 import type { RunRef } from "../../core/durable-runs/ledger-contracts.js";
@@ -140,37 +142,21 @@ export function attemptCanExecute({ run }: { run: DurableRunHead | null }, _opti
 }
 
 export function savedRunEvents({ json }: { json: string | null }, _optional = {}): AgentEvent[] {
-  try { const value: unknown = JSON.parse(json ?? "[]"); return Array.isArray(value) ? value as AgentEvent[] : []; }
-  catch { return []; }
-}
-
-/** Index of the latest matching event, or -1. */
-function lastIndexOf(
-  { events, matches }: { events: readonly AgentEvent[]; matches: (event: AgentEvent) => boolean }, _optional = {},
-): number {
-  // Scan backward to keep the latest match without requiring ES2023 array methods.
-  for (let index = events.length - 1; index >= 0; index--) if (matches(events[index]!)) return index;
-  return -1;
-}
-
-/** Saved projection, with legacy content restored as text when no text event carries it. */
-function savedProjection({ current }: { current: DurableRunHead }, _optional = {}): AgentEvent[] {
-  const saved = [...(current.message.events ?? [])];
-  if (!saved.some((event) => event.kind === "text") && current.message.content) saved.unshift({ kind: "text", text: current.message.content });
-  return saved;
+  const value: unknown = parseJsonOrUndef({ s: json });
+  return Array.isArray(value) ? value as AgentEvent[] : [];
 }
 
 function continuationEvents(
   { current, incoming }: { current: DurableRunHead; incoming: readonly AgentEvent[] }, _optional = {},
 ): readonly AgentEvent[] {
-  const separator = lastIndexOf({ events: incoming, matches: (event) => event.kind === "text" && event.text === CONTINUATION_DIVIDER });
-  const saved = savedProjection({ current });
+  const separator = lastIndexWhere({ events: incoming, match: (event) => event.kind === "text" && event.text === CONTINUATION_DIVIDER });
+  const saved = savedWork({ message: current.message });
   // A trailing checkpoint/tool barrier may land after the recovery probe but before its CAS.
   // Build the continuation segment from the projection inside the transaction, never that probe.
   if (separator >= 0) return [...saved, ...incoming.slice(separator)];
   // Empty startup retries have a recovery marker but no divider. Rebase their saved work under
   // the same lock too: a checkpoint may have arrived since the recovery probe.
-  const marker = lastIndexOf({ events: incoming, matches: (event) => event.kind === "status" && event.code === "run_recovering" });
+  const marker = lastIndexWhere({ events: incoming, match: (event) => event.kind === "status" && event.code === "run_recovering" });
   if (marker >= 0) {
     const event = incoming[marker]!;
     const notice = event.kind === 'status' && event.label === '' ? 'silent' : 'visible';
@@ -340,7 +326,7 @@ async function lockOwnedConversation(
   { deps, required }: { deps: Deps; required: RunRef & { principalId: string; workspaceId: string } }, _options = {},
 ): Promise<ChatStore | null> {
   const { kernel, isDaemonRunId } = deps;
-  await kernel.lockKey(`chat-slot:${required.conversationId}`);
+  await kernel.lockKey(chatSlotLockKey({ conversationId: required.conversationId }));
   await kernel.lockKey(runLockKey(required));
   const history = createChatHistoryStore({ kernel, isDaemonRunId, scope: { scopeId: required.workspaceId, ownerKind: "user", ownerId: required.principalId } }, {});
   return await history.get({ id: required.conversationId }) ? history : null;

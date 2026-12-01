@@ -2275,11 +2275,6 @@
     "value": 1
   },
   {
-    "file": "packages/server/src/storage/legacy/sqlite.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/sidecar/src/json-file.ts",
     "rule": "catch-reads-error",
     "value": 1

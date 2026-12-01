@@ -2,18 +2,15 @@
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
-   "AddCommandOptions": "interface:ea077697cf",
    "BodyFlags": "interface:1e62c90c88",
    "CliManifest": "interface:1635b2fba6",
    "CoercedCliValue": "type:b0dc1a41db",
-   "CommandDispatchOptions": "interface:65668e2db2",
    "CommandDispatchResult": "type:febc2c0786",
    "CommandHandler": "type:d5151b96d0",
    "CommandRegistry": "class:4760a0aa06",
    "CommandRegistryToken": "variable:a9ee4127f2",
    "DEFAULT_CLI_EXIT_CODES": "variable:66d379656a",
    "DEFAULT_MAX_READ_BYTES": "variable:a6194aadd8",
-   "DaemonCommandDeps": "interface:2249c51f5f",
    "ExitCodeTable": "type:9a4010a31c",
    "ExitWithStructuredErrorInput": "interface:e9954db9c0",
    "FlagValue": "type:01715808d6",

@@ -19,3 +19,8 @@ export function sqliteReadVersion({ kernel }: { kernel: object },
   // Connection-wide counters invalidate every row on any chat.db write; concurrent chats can erase the cache savings.
   return sql<string>`${epoch} || ':' || cast(total_changes() as text) || ':' || cast((select data_version from pragma_data_version) as text)`;
 }
+
+/** Version of the unaliased ai_chat_messages row; never reads content or events. */
+export function messageReadVersion({ kernel }: { kernel: object & { dialect: 'sqlite' | 'postgres' } }): RawBuilder<string> {
+  return kernel.dialect === 'sqlite' ? sqliteReadVersion({ kernel }) : sql<string>`cast(ai_chat_messages.xmin as text)`;
+}
