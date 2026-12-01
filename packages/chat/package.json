@@ -55,7 +55,10 @@
       "./store/legacy": "universal",
       "./store/legacy/sqlite": "node",
       "./react/conversation-chat-pane": "browser",
-      "./react/chat-pane": "browser"
+      "./react/chat-pane": "browser",
+      "./server/run-finalizer": "universal",
+      "./transports/fetch-sse": "universal",
+      "./store/attempt-base-retention": "node"
     },
     "neutralEntries": [
       "src/store/contracts"
@@ -72,20 +75,20 @@
       }
     },
     "optionalPeers": {
-      "better-sqlite3": "opt-in: sqlite storage — SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
-      "@electric-sql/pglite": "opt-in: embedded postgresql storage — Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
-      "pg": "opt-in: postgresql storage — PostgreSQL storage could not load pg. Install pg to enable this feature, or check its installed version and native binaries.",
-      "@ag-ui/core": "opt-in: ag ui protocol adapter; import @jini-ai/chat/core/ag-ui — AG UI protocol adapter could not load @ag-ui/core. Install @ag-ui/core to enable this feature, or check its installed version and native binaries.",
-      "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/chat/react — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-checkbox": "opt-in: interactive ui controls; import @jini-ai/chat/react — Interactive UI controls could not load @radix-ui/react-checkbox. Install @radix-ui/react-checkbox to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-label": "opt-in: interactive ui controls; import @jini-ai/chat/react — Interactive UI controls could not load @radix-ui/react-label. Install @radix-ui/react-label to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-radio-group": "opt-in: interactive ui controls; import @jini-ai/chat/react — Interactive UI controls could not load @radix-ui/react-radio-group. Install @radix-ui/react-radio-group to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-select": "opt-in: interactive ui controls; import @jini-ai/chat/react — Interactive UI controls could not load @radix-ui/react-select. Install @radix-ui/react-select to enable this feature, or check its installed version and native binaries.",
-      "@radix-ui/react-slot": "opt-in: interactive ui controls — Interactive UI controls could not load @radix-ui/react-slot. Install @radix-ui/react-slot to enable this feature, or check its installed version and native binaries.",
-      "@jini-ai/agent-runtime": "opt-in: agent execution adapters; import @jini-ai/chat/react — Agent execution adapters could not load @jini-ai/agent-runtime. Install @jini-ai/agent-runtime to enable this feature, or check its installed version and native binaries.",
-      "@jini-ai/ui": "opt-in: ui integrations; import @jini-ai/chat/react — UI integrations could not load @jini-ai/ui. Install @jini-ai/ui to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react chat ui; import @jini-ai/chat/react — React chat UI could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react chat ui; import @jini-ai/chat/react — React chat UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
+      "better-sqlite3": "opt-in: sqlite storage \u2014 SQLite storage could not load better-sqlite3. Install better-sqlite3 to enable this feature, or check its installed version and native binaries.",
+      "@electric-sql/pglite": "opt-in: embedded postgresql storage \u2014 Embedded PostgreSQL storage could not load @electric-sql/pglite. Install @electric-sql/pglite to enable this feature, or check its installed version and native binaries.",
+      "pg": "opt-in: postgresql storage \u2014 PostgreSQL storage could not load pg. Install pg to enable this feature, or check its installed version and native binaries.",
+      "@ag-ui/core": "opt-in: ag ui protocol adapter; import @jini-ai/chat/core/ag-ui \u2014 AG UI protocol adapter could not load @ag-ui/core. Install @ag-ui/core to enable this feature, or check its installed version and native binaries.",
+      "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/chat/react \u2014 MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-checkbox": "opt-in: interactive ui controls; import @jini-ai/chat/react \u2014 Interactive UI controls could not load @radix-ui/react-checkbox. Install @radix-ui/react-checkbox to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-label": "opt-in: interactive ui controls; import @jini-ai/chat/react \u2014 Interactive UI controls could not load @radix-ui/react-label. Install @radix-ui/react-label to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-radio-group": "opt-in: interactive ui controls; import @jini-ai/chat/react \u2014 Interactive UI controls could not load @radix-ui/react-radio-group. Install @radix-ui/react-radio-group to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-select": "opt-in: interactive ui controls; import @jini-ai/chat/react \u2014 Interactive UI controls could not load @radix-ui/react-select. Install @radix-ui/react-select to enable this feature, or check its installed version and native binaries.",
+      "@radix-ui/react-slot": "opt-in: interactive ui controls \u2014 Interactive UI controls could not load @radix-ui/react-slot. Install @radix-ui/react-slot to enable this feature, or check its installed version and native binaries.",
+      "@jini-ai/agent-runtime": "opt-in: agent execution adapters; import @jini-ai/chat/react \u2014 Agent execution adapters could not load @jini-ai/agent-runtime. Install @jini-ai/agent-runtime to enable this feature, or check its installed version and native binaries.",
+      "@jini-ai/ui": "opt-in: ui integrations; import @jini-ai/chat/react \u2014 UI integrations could not load @jini-ai/ui. Install @jini-ai/ui to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react chat ui; import @jini-ai/chat/react \u2014 React chat UI could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react chat ui; import @jini-ai/chat/react \u2014 React chat UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -293,6 +296,21 @@
       "types": "./dist/react/chat-pane.d.ts",
       "import": "./dist/react/chat-pane.js",
       "default": "./dist/react/chat-pane.js"
+    },
+    "./server/run-finalizer": {
+      "types": "./dist/server/run-finalizer/entry.d.ts",
+      "import": "./dist/server/run-finalizer/entry.js",
+      "default": "./dist/server/run-finalizer/entry.js"
+    },
+    "./transports/fetch-sse": {
+      "types": "./dist/embed-widget/transports/fetch-sse.d.ts",
+      "import": "./dist/embed-widget/transports/fetch-sse.js",
+      "default": "./dist/embed-widget/transports/fetch-sse.js"
+    },
+    "./store/attempt-base-retention": {
+      "types": "./dist/store/runtime/attempt-base-retention.d.ts",
+      "import": "./dist/store/runtime/attempt-base-retention.js",
+      "default": "./dist/store/runtime/attempt-base-retention.js"
     }
   },
   "files": [
@@ -422,7 +440,8 @@
         "./dist/core/ag-ui/run-input.d.ts"
       ],
       "react/embed": [
-        "./dist/embed-widget/react/header.d.ts"
+        "./dist/embed-widget/react/header.d.ts",
+        "./dist/embed-widget/react/embed.d.ts"
       ],
       "transports/ag-ui": [
         "./dist/core/assistant-client/ag-ui-transport.d.ts"
@@ -480,6 +499,15 @@
       ],
       "react/chat-pane": [
         "./dist/react/chat-pane.d.ts"
+      ],
+      "server/run-finalizer": [
+        "./dist/server/run-finalizer/entry.d.ts"
+      ],
+      "transports/fetch-sse": [
+        "./dist/embed-widget/transports/fetch-sse.d.ts"
+      ],
+      "store/attempt-base-retention": [
+        "./dist/store/runtime/attempt-base-retention.d.ts"
       ]
     }
   },

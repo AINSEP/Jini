@@ -60,6 +60,9 @@ export interface ContentTypesToolDeps {
   reservedContentTypeKeys?: ReadonlySet<string>;
 }
 
+/** Descriptors for the 2 cleanup tools this pass does not wire — see file header. */
+const UNWIRED_CONTENT_TYPES_TOOL_IDS: ReadonlySet<string> = new Set(["collections_plan_cleanup", "collections_execute_cleanup"]);
+
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
  * calls — deliberately a second, independent source rather than a read of the catalog's own

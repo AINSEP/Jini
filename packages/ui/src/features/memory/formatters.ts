@@ -1,3 +1,7 @@
+import type { ConnectorMemoryAttempt } from './types.js';
+export function connectorAttemptName(attempt: ConnectorMemoryAttempt): string {
+  return attempt.connectorName || connectorAppLabel({ connectorId: attempt.connectorId }) || attempt.connectorId;
+}
 // Pure presentation helpers for the memory slice: provider/error labelling,
 // extraction-record descriptions, and time/size formatting. All functions are
 // side-effect-free (some take the i18n `t` so callers stay localized) and are
@@ -373,4 +377,25 @@ export function memoryFlashLabels({ t }: { t: Translate }, _optional: Record<str
     indexSaved: t('Index saved'),
     pathCopied: t('Path copied'),
   };
+}
+
+export function connectorAttemptDetail(attempt: ConnectorMemoryAttempt): string {
+  const parts = [attempt.toolTitle || attempt.toolName, attempt.status === 'failed' ? attempt.error : null, attempt.summary]
+    .map((part) => part?.trim())
+    .filter((part): part is string => Boolean(part));
+  return parts.join(' · ');
+}
+
+export function connectorAttemptTitle(attempt: ConnectorMemoryAttempt): string {
+  const connectorName = connectorAttemptName(attempt);
+  if (attempt.status === 'succeeded') return `Read ${connectorName}`;
+  if (attempt.status === 'failed') return `Could not read ${connectorName}`;
+  return `Skipped ${connectorName}`;
+}
+
+export function formatConnectorContextBytes({ bytes }: { bytes: number }, _optional: Record<string, never> = {}): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return 'No data';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

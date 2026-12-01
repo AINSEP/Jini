@@ -1,4 +1,24 @@
 /**
+ * `common_types.json#/$defs/IndexSystemFunction` — "Returns the 0-based index of the current item
+ * when rendering a dynamic list from a template. This function MUST ONLY be available when
+ * evaluating template items within a list context." `call` is the literal `@index`; catalogs
+ * "MUST NOT define functions prefixed with `@`" per the catalog spec's system-namespace rule, so
+ * this is the one function name every catalog implicitly carries.
+ */
+export const IndexSystemFunctionSchema = z
+  .object({
+    call: z.literal('@index'),
+    args: z.object({ offset: DynamicNumberSchema.optional() }).strict().optional(),
+  })
+  .strict();
+/** `common_types.json#/$defs/ComponentCommon` — every component carries at least `id`. */
+export const ComponentCommonSchema = z.object({
+  id: ComponentIdSchema,
+  accessibility: AccessibilityAttributesSchema.optional(),
+});
+/** `common_types.json#/$defs/Checkable`. */
+export const CheckableSchema = z.object({ checks: z.array(CheckRuleSchema).optional() });
+/**
  * @module common-types
  *
  * A2UI ("Agent-to-UI") v1.0 common wire types — Zod schemas mirroring
@@ -143,3 +163,43 @@ export const ActionSchema = z.union([
 ]);
 export type Action = z.infer<typeof ActionSchema>;
 export type LocalFunctionAction = Extract<Action, { functionCall: FunctionCall }>;
+
+export function isAgentEventAction(required: { action: Action }, _optional: Record<string, never> = {}): required is { action: AgentEventAction } {
+  const { action } = required;
+  return 'event' in action;
+}
+
+export function isLocalFunctionAction(required: { action: Action }, _optional: Record<string, never> = {}): required is { action: LocalFunctionAction } {
+  const { action } = required;
+  return 'functionCall' in action;
+}
+
+export type AccessibilityAttributes = z.infer<typeof AccessibilityAttributesSchema>;
+
+export type AgentEventAction = Extract<Action, { event: AgentActionEvent }>;
+
+export type CallId = z.infer<typeof CallIdSchema>;
+
+export type CheckRule = z.infer<typeof CheckRuleSchema>;
+
+export type Checkable = z.infer<typeof CheckableSchema>;
+
+export type Child = z.infer<typeof ChildSchema>;
+
+export type ChildList = z.infer<typeof ChildListSchema>;
+
+export type ChildListTemplate = Extract<ChildList, { componentId: string }>;
+
+export type ComponentCommon = z.infer<typeof ComponentCommonSchema>;
+
+export type ComponentId = z.infer<typeof ComponentIdSchema>;
+
+export type DynamicBoolean = z.infer<typeof DynamicBooleanSchema>;
+
+export type DynamicNumber = z.infer<typeof DynamicNumberSchema>;
+
+export type DynamicString = z.infer<typeof DynamicStringSchema>;
+
+export type DynamicStringList = z.infer<typeof DynamicStringListSchema>;
+
+export type IndexSystemFunction = z.infer<typeof IndexSystemFunctionSchema>;

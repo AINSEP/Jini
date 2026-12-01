@@ -15,11 +15,15 @@
     "entries": {
       ".": "universal",
       "./html": "universal",
-      "./html/node": "node"
+      "./html/node": "node",
+      "./core": "universal",
+      "./react": "browser",
+      "./session": "universal",
+      "./node": "node"
     },
     "optionalPeers": {
-      "parse5": "opt-in: html parsing; import @jini-ai/vibecoding/html/node — HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
-      "react": "opt-in: react vibecoding ui; import @jini-ai/vibecoding/react — React vibecoding UI could not load react. Install react to enable this feature, or check its installed version."
+      "parse5": "opt-in: html parsing; import @jini-ai/vibecoding/html/node \u2014 HTML parsing could not load parse5. Install parse5 to enable this feature, or check its installed version and native binaries.",
+      "react": "opt-in: react vibecoding ui; import @jini-ai/vibecoding/react \u2014 React vibecoding UI could not load react. Install react to enable this feature, or check its installed version."
     }
   },
   "type": "module",
@@ -41,6 +45,26 @@
       "types": "./dist/html/node/index.d.ts",
       "import": "./dist/html/node/index.js",
       "default": "./dist/html/node/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js",
+      "default": "./dist/core/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "import": "./dist/react/index.js",
+      "default": "./dist/react/index.js"
+    },
+    "./session": {
+      "types": "./dist/session.d.ts",
+      "import": "./dist/session.js",
+      "default": "./dist/session.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js",
+      "default": "./dist/node/index.js"
     }
   },
   "files": [

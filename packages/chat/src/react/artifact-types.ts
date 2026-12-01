@@ -8,3 +8,54 @@ export interface ArtifactFile {
   url?: string;
   manifest?: ArtifactManifest;
 }
+
+export interface ArtifactRenderContext {
+  file: ArtifactFile;
+  hints?: Record<string, unknown>;
+}
+
+export interface ArtifactRenderer {
+  id: string;
+  supportsStreaming: boolean;
+  renderPartial?: (content: string) => string;
+  canRender: (ctx: ArtifactRenderContext) => boolean;
+}
+
+export interface ArtifactRenderMatch {
+  renderer: ArtifactRenderer;
+  file: ArtifactFile;
+}
+
+/**
+ * A minimal ordered registry of `ArtifactRenderer`s: newest-registered,
+ * first-matched (later registrations override earlier matches by registering
+ * before resolution, mirroring the tool-renderer registry's "last writer
+ * wins on the same id" convention is intentionally NOT used here — artifact
+ * renderers are matched by predicate, not by name, so ordering is the
+ * override mechanism instead).
+ */
+export class RendererRegistry {
+  private readonly renderers: ArtifactRenderer[] = [];
+
+  /** Registers `renderer`, returning an unregister handle. */
+  register(renderer: ArtifactRenderer): () => void {
+    this.renderers.unshift(renderer);
+    return () => {
+      const idx = this.renderers.indexOf(renderer);
+      if (idx !== -1) this.renderers.splice(idx, 1);
+    };
+  }
+
+  /** The newest registered renderer whose `canRender` accepts `ctx`, or `null`. */
+  resolve(ctx: ArtifactRenderContext): ArtifactRenderMatch | null {
+    for (const renderer of this.renderers) {
+      if (renderer.canRender(ctx)) return { renderer, file: ctx.file };
+    }
+    return null;
+  }
+
+  /** Visible mainly for tests. */
+  list(): readonly ArtifactRenderer[] {
+    return this.renderers;
+  }
+}

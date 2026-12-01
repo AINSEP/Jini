@@ -172,3 +172,17 @@ export interface RedirectResolutionReport {
 export interface RedirectResolverWithRefusals extends RedirectResolver {
   resolveWithRefusals(request: RedirectRequest, optional?: Record<string, never>): Promise<RedirectResolutionReport>;
 }
+
+// Structural host routing contracts: no dependency on a product routing registry.
+export interface RouteResolveContext {
+  readonly workspaceId: UUID;
+  readonly siteId?: string;
+  readonly locale?: string;
+  readonly originKey?: string;
+  /**
+   * TODO: compose canonicalUrl from OriginRegistryPort.canonicalOrigin(ctx)
+   * once src/origin exists. Until then, a caller that knows the verified origin
+   * may pass it here; absent, canonicalUrl falls back to the relative path.
+   */
+  readonly originOverride?: string;
+}

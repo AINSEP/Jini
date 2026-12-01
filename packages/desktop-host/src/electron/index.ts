@@ -9,6 +9,7 @@
 export * from './electron-surfaces.js';
 export * from './electron-single-instance.js';
 export * from './electron-window-lifecycle.js';
+export * from './electron-protocol.js';
 export * from './electron-render-service.js';
 export { createElectronUrlCapturePool, type ElectronUrlCapturePoolPort } from './electron-url-capture.js';
 export * from './electron-process-memory.js';

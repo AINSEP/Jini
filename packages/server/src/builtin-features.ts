@@ -1,3 +1,5 @@
+import { createRemoteToolEventRecorder } from '@jini-ai/daemon';
+import { routineRoutes, remoteRunEventRoutes, type RoutineHttpDeps, type RemoteToolBridgeTokenConfig } from '@jini-ai/daemon/http';
 /**
  * @module builtin-features
  *
@@ -69,6 +71,8 @@ export function resolveDelegatedToolPrincipal({ request, resolvePrincipal }: {
 
 /** Per-feature configuration, closed over when the catalog is built. */
 export interface BuiltInFeatureOptions {
+  readonly remoteRunEvents?: { readonly tokenConfig?: RemoteToolBridgeTokenConfig };
+  readonly routines?: RoutineHttpDeps;
   readonly health?: {
     readonly getVersion?: () => string | Promise<string>;
     /** Folded into readiness as a `notShuttingDown` check. @default always false */
@@ -600,6 +604,31 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     },
   });
 
+  const remoteRunEventsFeature = defineJiniFeature({
+    id: 'remoteRunEvents',
+    provides: ['run:inject'],
+    requires: ['runs'],
+    compose: (context) => ({
+      pack: httpRoutePack({ name: 'jini.remoteRunEvents', context,
+        routes: (context) => remoteRunEventRoutes({ deps: {
+          lifecycle: context.kernel.lifecycle,
+          recorder: createRemoteToolEventRecorder({ lifecycle: context.kernel.lifecycle }),
+          ...(options.remoteRunEvents?.tokenConfig === undefined ? {} : { tokenConfig: options.remoteRunEvents.tokenConfig }),
+          env: context.env,
+        }, host: context.routeHost }),
+      }),
+    }),
+  });
+  const routinesFeature = defineJiniFeature({
+    id: 'routines', provides: ['routines:schedule'],
+    compose: (context) => {
+      const deps = requireOptions(options.routines, 'routines', 'featureOptions.routines');
+      return { pack: httpRoutePack({ name: 'jini.routines', context,
+        routes: (context) => routineRoutes({ deps, host: context.routeHost }),
+      }) };
+    },
+  });
+
   return [
     healthFeature,
     runsFeature,
@@ -613,7 +642,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     delegatedToolCallsFeature,
     connectorsFeature,
     researchFeature,
+    remoteRunEventsFeature,
     memoryFeature,
+    routinesFeature,
     mediaFeature,
     frontendSessionsFeature,
     daemonStatusFeature,

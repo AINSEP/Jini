@@ -175,6 +175,28 @@ export type {
   SurfaceExpiryClock,
 } from './hooks/useSurfaceExpiry.js';
 export {
+  usePinnedTodos,
+} from './hooks/usePinnedTodos.js';
+export type {
+  UsePinnedTodosResult,
+} from './hooks/usePinnedTodos.js';
+export {
+  parseSubmittedAnswers,
+  useQuestionForms,
+} from './hooks/useQuestionForms.js';
+export type {
+  ParsedQuestionForm,
+  QuestionFormAnswers,
+  UseQuestionFormsResult,
+} from './hooks/useQuestionForms.js';
+export {
+  useArtifactStream,
+} from './hooks/useArtifactStream.js';
+export type {
+  ArtifactStreamItem,
+  UseArtifactStreamResult,
+} from './hooks/useArtifactStream.js';
+export {
   CHAT_FAB_DRAG_THRESHOLD_PX,
   CHAT_FAB_EDGE_MARGIN_PX,
   clampChatFabToViewport,
@@ -361,3 +383,6 @@ export type { ChatPagePort } from '../core/page-port.js';
 
 export type { ConversationListHooks } from './components/ConversationList.js';
 export { ChatCleanupDialog } from './components/ChatCleanupDialog.js';
+
+export { QuestionsPanel } from './components/QuestionsPanel.js';
+export { NextStepActions } from './components/NextStepActions.js';

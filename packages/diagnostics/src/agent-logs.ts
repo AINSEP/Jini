@@ -1,0 +1,151 @@
+import type { DiagnosticsFilesystemPort } from "./ports.js";
+import { join } from "node:path";
+
+import type { LogSource } from "./sources.js";
+import { readDirectorySafe, statSafe } from "./discovery-filesystem.js";
+import { claudeLogDirectories } from "./agent-logs/claude/index.js";
+import { codexLogDirectories } from "./agent-logs/codex/index.js";
+import { openCodeLogDirectories } from "./agent-logs/opencode/index.js";
+import { amrLogDirectories } from "./agent-logs/amr/index.js";
+
+const DEFAULT_RUN_EVENT_TAIL_BYTES = 2 * 1024 * 1024;
+const DEFAULT_MAX_RUN_EVENT_LOGS = 20;
+
+// CLI session logs can be large (e.g. Codex's `codex-tui.log` grows into the
+// hundreds of MB because it logs every TUI frame), so keep a generous-but-
+// bounded tail that still captures the final error frame.
+const DEFAULT_AGENT_LOG_TAIL_BYTES = 2 * 1024 * 1024;
+const DEFAULT_MAX_FILES_PER_AGENT = 3;
+
+const SAFE_DIR_ENTRY = /^[A-Za-z0-9._-]+$/u;
+
+/**
+ * Collect the most-recent per-run event logs (`<runsDir>/<runId>/events.jsonl`).
+ *
+ * These are a host daemon's capture of each agent CLI's own stdout/stderr/stream
+ * for a run — the single richest, agent-agnostic diagnostic signal for "the
+ * run failed / produced nothing". Shared so both an HTTP export and a desktop
+ * IPC export bundle the same data.
+ */
+export async function buildRunEventLogSources(
+  { runsDir, filesystem }: { runsDir: string | null | undefined; filesystem: DiagnosticsFilesystemPort },
+  options: { maxRuns?: number; tailBytes?: number } = {},
+): Promise<LogSource[]> {
+  if (!runsDir) return [];
+  const maxRuns = options.maxRuns ?? DEFAULT_MAX_RUN_EVENT_LOGS;
+  const tailBytes = options.tailBytes ?? DEFAULT_RUN_EVENT_TAIL_BYTES;
+
+  const entries = await readDirectorySafe({ path: runsDir, filesystem });
+
+  const candidates: Array<{ runId: string; absolutePath: string; mtimeMs: number }> = [];
+  for (const entry of entries.filter((each) => each.isDirectory && SAFE_DIR_ENTRY.test(each.name))) {
+    const absolutePath = join(runsDir, entry.name, "events.jsonl");
+    const info = await statSafe({ path: absolutePath, filesystem });
+    if (info?.isFile) candidates.push({ runId: entry.name, absolutePath, mtimeMs: info.mtimeMs });
+  }
+
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return candidates.slice(0, maxRuns).map(({ runId, absolutePath }) => ({
+    name: `runs/${runId}/events.jsonl`,
+    absolutePath,
+    kind: "text",
+    tailBytes,
+  }));
+}
+
+async function latestLogFilesIn(
+  dir: string,
+  max: number,
+  filesystem: DiagnosticsFilesystemPort,
+): Promise<Array<{ name: string; absolutePath: string }>> {
+  const names = await readDirectorySafe({ path: dir, filesystem });
+  const candidates: Array<{ name: string; absolutePath: string; mtimeMs: number }> = [];
+  for (const { name } of names.filter((each) => each.name.endsWith(".log") && SAFE_DIR_ENTRY.test(each.name))) {
+    const absolutePath = join(dir, name);
+    const info = await statSafe({ path: absolutePath, filesystem });
+    if (info?.isFile) candidates.push({ name, absolutePath, mtimeMs: info.mtimeMs });
+  }
+  candidates.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return candidates.slice(0, max).map(({ name, absolutePath }) => ({ name, absolutePath }));
+}
+
+export interface AgentCliLogOptions {
+  /** Host application data dir; fallback location of an AMR-style OpenCode home. */
+  dataDir?: string | null;
+  /**
+   * Effective AMR-style OpenCode home (the resolved `OPENCODE_TEST_HOME`).
+   * Callers should pass the value a real run would use so this honors a
+   * user override; when omitted this falls back to the default
+   * `<dataDir>/amr/opencode-home`.
+   */
+  amrOpenCodeHome?: string | null;
+  /**
+   * Effective Claude config home (`CLAUDE_CONFIG_DIR`). Honors a user
+   * override; falls back to `~/.claude`.
+   */
+  claudeConfigDir?: string | null;
+  /**
+   * Effective Codex home (`CODEX_HOME`). Honors a user override; falls
+   * back to `~/.codex`.
+   */
+  codexHome?: string | null;
+  /** XDG_DATA_HOME, if set, used for OpenCode's data dir resolution. */
+  xdgDataHome?: string | null;
+  /** Max log files to include per agent (most-recent first). */
+  maxFilesPerAgent?: number;
+  /** Max bytes to read from each log file's tail. */
+  tailBytes?: number;
+}
+
+// Effective CLI homes honor the user's app-config overrides
+// (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`), falling back to the defaults — the
+// same fix as the AMR-style runtime's `OPENCODE_TEST_HOME` so relocated
+// homes are not missed.
+// Per-agent log directories. `*.log` only; secret files (auth.json,
+// config.json) live outside these dirs and are never swept.
+const AGENT_LOG_DIRECTORIES = [claudeLogDirectories, codexLogDirectories, openCodeLogDirectories, amrLogDirectories];
+
+function agentLogDirectories(
+  { home }: { home: string },
+  options: AgentCliLogOptions = {},
+): Array<{ agent: string; dir: string }> {
+  return AGENT_LOG_DIRECTORIES.flatMap((directories) => directories({ home }, options));
+}
+
+/**
+ * Collect the native on-disk logs of the coding-agent CLIs a host application
+ * drives: Claude Code, Codex, OpenCode, and an AMR-style OpenCode runtime.
+ * These complement the per-run `events.jsonl` capture with the CLI's own
+ * internal diagnostics (provider errors, retries, auth state) that never
+ * reach the daemon's stream.
+ *
+ * Deliberately excluded: secret-bearing files. This only sweeps known *log*
+ * directories (`*.log` files) — never `~/.amr/config.json`, `~/.codex/auth.json`,
+ * or session transcripts — and the collected text still passes through the
+ * bundle's redaction pass.
+ */
+export async function buildAgentCliLogSources(
+  { homeDir, filesystem }: { homeDir: string; filesystem: DiagnosticsFilesystemPort },
+  options: AgentCliLogOptions = {},
+): Promise<LogSource[]> {
+  const home = homeDir?.trim();
+  if (!home) return [];
+  const maxFiles = options.maxFilesPerAgent ?? DEFAULT_MAX_FILES_PER_AGENT;
+  const tailBytes = options.tailBytes ?? DEFAULT_AGENT_LOG_TAIL_BYTES;
+
+  const agentDirs = agentLogDirectories({ home }, options);
+
+  const sources: LogSource[] = [];
+  for (const { agent, dir } of agentDirs) {
+    const files = await latestLogFilesIn(dir, maxFiles, filesystem);
+    for (const file of files) {
+      sources.push({
+        name: `agent-cli-logs/${agent}/${file.name}`,
+        absolutePath: file.absolutePath,
+        kind: "text",
+        tailBytes,
+      });
+    }
+  }
+  return sources;
+}

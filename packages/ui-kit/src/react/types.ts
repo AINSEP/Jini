@@ -1,3 +1,4 @@
+import type { ToastMessage, ToastService } from '../toast.js';
 import type { Logger } from '@jini-ai/core/primitives';
 import type { ComponentType, ReactNode, Ref, RefObject, HTMLAttributes } from 'react';
 import type { KitAttrs, AgentAttrsPort } from '../attrs.js';
@@ -53,14 +54,16 @@ export interface TabItem { readonly id: string; readonly label: string; readonly
 export interface TabsProps extends BaseProps { readonly label: string; readonly value: string; readonly items: readonly TabItem[]; readonly onValueChange: ValuePort<string> }
 export interface MenuItem { readonly id: string; readonly label: string; readonly disabled?: boolean; readonly onPress: ActionPort; readonly attrs?: KitAttrs }
 export interface MenuProps extends BaseProps { readonly label: string; readonly items: readonly MenuItem[]; readonly disabled?: boolean }
-export interface NoticeProps extends BaseProps { readonly children: ReactNode; readonly tone?: 'info' | 'success' | 'warning' | 'danger' }
+export interface ToastProps extends BaseProps { readonly message: string; readonly tone?: NonNullable<ToastMessage['tone']>; readonly onDismiss?: ActionPort; readonly dismissLabel?: string }
+export interface TooltipProps extends BaseProps { readonly content: ReactNode; readonly children: ReactNode; readonly label?: string }
+export interface NoticeProps extends BaseProps { readonly children: ReactNode; readonly tone?: NonNullable<ToastMessage['tone']> }
 export interface SpinnerProps extends BaseProps { readonly label?: string }
 export interface BadgeProps extends BaseProps { readonly children: ReactNode; readonly tone?: 'info' | 'success' | 'warning' | 'danger' }
 export interface ReactKitProps {
   Button: ButtonProps; IconButton: IconButtonProps; TextField: TextFieldProps; TextArea: TextAreaProps;
   Select: SelectProps; Switch: SwitchProps; Dialog: DialogProps;
   ConfirmDialog: ConfirmViewProps; Tabs: TabsProps; Menu: MenuProps;
-  Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
+  Toast: ToastProps; Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
 }
 export type ReactKit = { readonly [K in ImplementedComponentName]: ComponentType<ReactKitProps[K]> };
 export type GuardMode = 'fallback' | 'warn' | 'off';
@@ -74,10 +77,10 @@ export interface KitProviderProps {
   readonly report?: Pick<Logger, 'warn' | 'error'> | undefined;
   readonly kit?: ResolvedKit; readonly children: ReactNode; readonly agent?: AgentAttrsPort;
   readonly overlayContainer?: HTMLElement | null; readonly needs?: readonly KitNeeds[];
-  readonly cancelLabel?: string; readonly guard?: GuardMode;
+  readonly toast?: ToastService; readonly cancelLabel?: string; readonly guard?: GuardMode;
 }
 export interface KitContextValue {
   readonly report?: Pick<Logger, 'warn' | 'error'> | undefined;
   readonly kit: ResolvedKit; readonly agent: AgentAttrsPort | undefined; readonly overlayContainer: HTMLElement | null;
-  readonly cancelLabel: string; readonly guard: GuardMode;
+  readonly toast: ToastService | undefined; readonly cancelLabel: string; readonly guard: GuardMode;
 }

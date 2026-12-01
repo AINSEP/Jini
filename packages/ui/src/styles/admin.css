@@ -287,6 +287,9 @@
 
 .jini-ui-select-search { box-sizing: border-box; padding: .5rem .7rem; background: var(--jini-bg-elevated); color: var(--jini-text); border: 1px solid var(--jini-border); border-radius: var(--jini-radius-sm); font: inherit; }
 .jini-ui-tab-bar-item:focus-visible { outline: 2px solid var(--jini-accent); outline-offset: 2px; }
+.jini-coming-soon-notice-kicker { color: var(--jini-text-muted); font-size: .75rem; }
+.jini-coming-soon-notice h1 { margin: 0 0 .4rem; }
+.jini-coming-soon-notice p { color: var(--jini-text-muted); }
 
 .jini-admin-layout { background: var(--jini-bg); color: var(--jini-text); font-family: var(--jini-font-body); }
 .jini-admin-layout :is(h1, h2, h3) { font-family: var(--jini-font-heading); }

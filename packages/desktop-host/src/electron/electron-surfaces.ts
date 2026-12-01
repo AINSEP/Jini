@@ -75,6 +75,25 @@ export interface ElectronBrowserWindowOptions {
 
 export type ElectronBrowserWindowFactory = (requiredArgs: Record<string, never>, optionalArgs?: ElectronBrowserWindowOptions) => ElectronBrowserWindowLike;
 
+export interface ElectronProtocolPrivileges {
+  standard?: boolean;
+  secure?: boolean;
+  corsEnabled?: boolean;
+  supportFetchAPI?: boolean;
+  stream?: boolean;
+}
+
+export interface ElectronProtocolLike {
+  registerSchemesAsPrivileged({ schemes }: { schemes: Array<{ scheme: string; privileges: ElectronProtocolPrivileges }> }): void;
+  handle({ scheme, handler }: { scheme: string; handler: (args: { request: Request }) => Promise<Response> }): void;
+}
+
+export interface ElectronShellLike {
+  /** Resolves to the empty string on success, an error message otherwise — matches Electron's real `shell.openPath` contract. */
+  openPath({ path }: { path: string }): Promise<string>;
+  openExternal({ url }: { url: string }): Promise<void>;
+}
+
 export interface ElectronOpenDialogOptions {
   readonly properties?: readonly string[];
   readonly defaultPath?: string;

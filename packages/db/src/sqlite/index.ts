@@ -1,5 +1,8 @@
 /** SQLite connection policy and restore operations; inject the consumer's opener. */
-export { openSqliteConnection } from "./open.js";
+export { createCheckedSqliteClient, type CheckedSqliteClient, type IntegerSource, type IntegerStatement } from "./checked-client.js";
+export { SqliteClientError } from "./checked-state.js";
+export { withSqliteTransaction, type TransactionSession, type Work } from "./transaction.js";
+export { openSqliteConnection, DEFAULT_PRAGMAS } from "./open.js";
 export { SqliteDbOpsAdapter, type SqliteDbOpsAdapterDeps } from "./db-ops.js";
 export { DatabaseDiskSpaceError, selectDatabaseCopiesToPrune, type DatabaseCopy } from "./backup-policy.js";
 

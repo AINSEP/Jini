@@ -855,7 +855,13 @@
       "./react/publish-content/hooks/use-publish-content-confirm.hooks": "browser",
       "./core/days-remaining": "universal",
       "./publish/content/peer-transport-error": "universal",
-      "./publish/trust/handshake-error": "universal"
+      "./publish/trust/handshake-error": "universal",
+      "./themes/token-aliases": "universal",
+      "./forms/email-sender": "universal",
+      "./redirects/express": "node",
+      "./redirects/spa": "universal",
+      "./redirects/host-config": "universal",
+      "./seo/dom": "browser"
     },
     "isolation": {
       "domains": {
@@ -1406,14 +1412,14 @@
       }
     },
     "optionalPeers": {
-      "react": "opt-in: react cms ui; import @jini-ai/cms/react/media — React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media — React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
-      "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node — Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
-      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/forms/sql — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
-      "dompurify": "opt-in: svg sanitization; import @jini-ai/cms/media — SVG sanitization could not load dompurify. Install dompurify to enable this feature, or check its installed version and native binaries.",
-      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media — Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
-      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express — Express route adapters could not load express. Install express to enable this feature, or check its installed version.",
-      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/cms/media/site-transform/image-ops — JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries."
+      "react": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react. Install react to enable this feature, or check its installed version.",
+      "react-dom": "opt-in: react cms ui; import @jini-ai/cms/react/media \u2014 React CMS UI could not load react-dom. Install react-dom to enable this feature, or check its installed version.",
+      "sharp": "opt-in: image transformations; import @jini-ai/cms/media/node \u2014 Image transformations could not load sharp. Install sharp to enable this feature, or check its installed version and native binaries.",
+      "kysely": "opt-in: sql storage adapters; import @jini-ai/cms/forms/sql \u2014 SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
+      "dompurify": "opt-in: svg sanitization; import @jini-ai/cms/media \u2014 SVG sanitization could not load dompurify. Install dompurify to enable this feature, or check its installed version and native binaries.",
+      "jsdom": "opt-in: server-side html and svg processing; import @jini-ai/cms/media \u2014 Server-side HTML and SVG processing could not load jsdom. Install jsdom to enable this feature, or check its installed version and native binaries.",
+      "express": "opt-in: express route adapters; import @jini-ai/cms/forms/express \u2014 Express route adapters could not load express. Install express to enable this feature, or check its installed version.",
+      "@cfworker/json-schema": "opt-in: json schema validation; import @jini-ai/cms/media/site-transform/image-ops \u2014 JSON Schema validation could not load @cfworker/json-schema. Install @cfworker/json-schema to enable this feature, or check its installed version and native binaries."
     }
   },
   "type": "module",
@@ -5635,6 +5641,36 @@
       "types": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.d.ts",
       "import": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js",
       "default": "./dist/react/publish-content/hooks/use-publish-content-confirm.hooks.js"
+    },
+    "./themes/token-aliases": {
+      "types": "./dist/themes/token-aliases.d.ts",
+      "import": "./dist/themes/token-aliases.js",
+      "default": "./dist/themes/token-aliases.js"
+    },
+    "./forms/email-sender": {
+      "types": "./dist/forms/email-sender.d.ts",
+      "import": "./dist/forms/email-sender.js",
+      "default": "./dist/forms/email-sender.js"
+    },
+    "./redirects/express": {
+      "types": "./dist/redirects/express/index.d.ts",
+      "import": "./dist/redirects/express/index.js",
+      "default": "./dist/redirects/express/index.js"
+    },
+    "./redirects/spa": {
+      "types": "./dist/redirects/spa/index.d.ts",
+      "import": "./dist/redirects/spa/index.js",
+      "default": "./dist/redirects/spa/index.js"
+    },
+    "./redirects/host-config": {
+      "types": "./dist/redirects/host-config/index.d.ts",
+      "import": "./dist/redirects/host-config/index.js",
+      "default": "./dist/redirects/host-config/index.js"
+    },
+    "./seo/dom": {
+      "types": "./dist/seo/dom/index.d.ts",
+      "import": "./dist/seo/dom/index.js",
+      "default": "./dist/seo/dom/index.js"
     }
   },
   "files": [

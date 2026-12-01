@@ -1,3 +1,8 @@
+import { StrictMode } from 'react';
+import { act } from '@testing-library/react';
+import { KitProvider, ToastRegion } from '../KitProvider.js';
+import { useToast } from '../Kit.hooks.js';
+import type { ToastService } from '../../toast.js';
 import { createElement as h } from 'react';
 import { render, fireEvent, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeAll, it, expect, vi } from 'vitest';
@@ -60,4 +65,14 @@ it('kit resolution rejects invalid runtime components and reports override prove
   const kit = createKit({ components: { Notice: () => null, Badge: () => null } }, { id: 'house' });
   expect(describeKit({ kit }).coverage.filter(row => row.source === 'override').map(row => row.component)).toEqual(['Notice', 'Badge']);
   expect(describeKit({ kit }).fallbacks).toContain('ConfirmDialog');
+});
+
+it('an owned toast service survives StrictMode effect replay and disposes on actual unmount', async () => {
+  let service: ToastService | undefined;
+  function Probe() { service = useToast({}); return h(ToastRegion); }
+  const view = render(h(StrictMode, null, h(KitProvider, { children: h(Probe) })));
+  await act(async () => { await Promise.resolve(); service!.push({ message: 'Saved', durationMs: 0 }); });
+  expect(screen.getByRole('status').textContent).toBe('Saved×');
+  view.unmount(); await Promise.resolve();
+  expect(() => service!.push({ message: 'Unmounted' })).toThrow('disposed');
 });

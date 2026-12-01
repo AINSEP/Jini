@@ -194,3 +194,16 @@ export class ContentTypeLifecycleError extends ToolInputError {
     this.name = "ContentTypeLifecycleError";
   }
 }
+
+/** `planCleanup` eligibility-gate rejection; `reason` is one of a closed, ordered set. See docs/decisions/DR-001-safe-schema-and-index-transitions.md. */
+export class CleanupNotEligibleError extends Error {
+  readonly reason: string;
+
+  constructor(requiredArgs: { reason: string }, optionalArgs: { message?: string } = {}) {
+    const { reason } = requiredArgs;
+    const { message } = optionalArgs;
+    super(message ?? `cleanup is not eligible: ${reason}`);
+    this.name = "CleanupNotEligibleError";
+    this.reason = reason;
+  }
+}

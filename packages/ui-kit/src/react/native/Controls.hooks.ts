@@ -1,3 +1,5 @@
+import { childControlAttrs } from '../agent-attrs.hooks.js';
+import type { ToastProps } from '../types.js';
 import { createElement, useId, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { secretControlAttrs } from '@jini-ai/core/agent-handles';
@@ -84,6 +86,14 @@ export function useNativeCheckbox(required: SwitchProps, optional: { role?: 'swi
     props: { ...attrs, id: required.attrs?.id ?? generated, ref: required.ref, className: `jini-checkbox ${required.className ?? ''}`.trim(),
       type: 'checkbox', role: optional.role, checked: required.checked, disabled: required.disabled,
       onChange: (event: ChangeEvent<HTMLInputElement>) => { if (!required.disabled) required.onCheckedChange({ checked: event.currentTarget.checked }); } } };
+}
+export function useNativeToast(required: ToastProps, _optional: Record<string, never> = {}) {
+  const attrs = useControlAttrs(required, { part: 'toast' });
+  return { props: { 'data-jini-part': 'kit.toast', ...required.attrs, className: `jini-toast ${required.className ?? ''}`.trim(),
+    role: required.tone === 'danger' ? 'alert' : 'status', tabIndex: -1, 'data-jini-variant': required.tone ?? 'info' },
+    message: required.message, dismiss: required.onDismiss ? createElement('button', { type: 'button', className: 'jini-btn jini-btn-ghost jini-toast-dismiss', 'data-jini-part': 'kit.toast-dismiss',
+      ...childControlAttrs({ parent: required, attrs, action: 'dismiss' }, { label: required.dismissLabel ?? 'Dismiss notification' }),
+      'aria-label': required.dismissLabel ?? 'Dismiss notification', onClick: () => required.onDismiss?.({}) }, '×') : null };
 }
 export function useNativeNotice(required: NoticeProps, _optional: Record<string, never> = {}) {
   return { children: required.children, props: { 'data-jini-part': 'kit.notice', ...required.attrs, className: `jini-notice jini-notice-${required.tone === 'danger' ? 'error' : required.tone ?? 'info'} ${required.className ?? ''}`.trim(), tabIndex: -1,

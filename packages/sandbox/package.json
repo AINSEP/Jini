@@ -13,12 +13,17 @@
     "kind": "execution-adapter",
     "entries": {
       "./node-worker": "node",
-      "./node-worker/per-call-runner": "node"
+      "./node-worker/per-call-runner": "node",
+      "./core": "universal",
+      "./e2b": "node"
     },
     "runtime": "node",
     "optionalPeers": {
-      "@e2b/code-interpreter": "opt-in: legacy E2B SDK declaration retained for dependency compatibility — The retired E2B adapter could not load @e2b/code-interpreter; no current sandbox entry uses this SDK."
-    }
+      "@e2b/code-interpreter": "opt-in: legacy E2B SDK declaration retained for dependency compatibility \u2014 The retired E2B adapter could not load @e2b/code-interpreter; no current sandbox entry uses this SDK."
+    },
+    "neutralEntries": [
+      "src/core"
+    ]
   },
   "type": "module",
   "sideEffects": false,
@@ -42,6 +47,26 @@
         "types": "./dist/cjs/node-worker/per-call-runner.d.ts",
         "default": "./dist/cjs/node-worker/per-call-runner.js"
       }
+    },
+    "./core": {
+      "import": {
+        "types": "./dist/core/index.d.ts",
+        "default": "./dist/core/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/core/index.d.ts",
+        "default": "./dist/cjs/core/index.js"
+      }
+    },
+    "./e2b": {
+      "import": {
+        "types": "./dist/e2b/index.d.ts",
+        "default": "./dist/e2b/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/e2b/index.d.ts",
+        "default": "./dist/cjs/e2b/index.js"
+      }
     }
   },
   "typesVersions": {
@@ -51,6 +76,12 @@
       ],
       "node-worker/per-call-runner": [
         "./dist/node-worker/per-call-runner.d.ts"
+      ],
+      "core": [
+        "./dist/core/index.d.ts"
+      ],
+      "e2b": [
+        "./dist/e2b/index.d.ts"
       ]
     }
   },

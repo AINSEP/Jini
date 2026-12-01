@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import type { MemoryEntrySummary, MemoryExtractionRecord } from "../../react/kit.js";
 import type { ReactNode, RefObject } from "react";
 import type { SettingsDialogTab, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
 import type { SettingsUiProps } from "./SettingsUi.js";
@@ -26,6 +28,10 @@ function TabIcon({ children }: { children: ReactNode }, _optional = {}) {
     </svg>
   );
 }
+
+
+const EMPTY_MEMORY_ENTRIES: MemoryEntrySummary[] = [];
+const EMPTY_MEMORY_EXTRACTIONS: MemoryExtractionRecord[] = [];
 
 
 const MEMORY_HOOK_FLAGS: Record<MemoryConfigFlagKey, boolean> = {
@@ -255,6 +261,28 @@ function settingsMemoryPanel(props: SettingsUiView, _optional = {}) {
           </div>
         </div>
       );
+}
+
+function settingsMemoryRecords(props: SettingsUiView, _optional = {}): ComponentProps<SettingsUiView["kit"]["MemorySettingsPanel"]>["savedMemory"] {
+  const { deps } = props;
+  return {
+                entries: EMPTY_MEMORY_ENTRIES,
+                filtered: EMPTY_MEMORY_ENTRIES,
+                visibleExtractions: EMPTY_MEMORY_EXTRACTIONS,
+                filter: "all",
+                onFilterChange: READ_ONLY_MEMORY_ACTION,
+                unifiedMemoryCount: 0,
+                onClearExtractions: READ_ONLY_MEMORY_ACTION,
+                onRefreshExtractions: READ_ONLY_MEMORY_ACTION,
+                isRefreshing: false,
+                previewId: null,
+                previewBody: null,
+                nowClock: deps.now(),
+                onOpenPreview: READ_ONLY_MEMORY_ACTION,
+                onStartEdit: READ_ONLY_MEMORY_ACTION,
+                onDeleteEntry: READ_ONLY_MEMORY_ACTION,
+                onDeleteExtraction: READ_ONLY_MEMORY_ACTION,
+  };
 }
 
       // SPEC-044's OQ-04, resolved 2026-09-10 (owner call): folded in from a standalone top-level

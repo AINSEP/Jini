@@ -139,3 +139,9 @@ export function parseRendererToAgentMessage({ raw }: { raw: unknown }, _optional
   }
   return { ok: true, message: result.data };
 }
+
+export type ErrorPayload = z.infer<typeof ErrorPayloadSchema>;
+
+export type GenericError = z.infer<typeof GenericErrorSchema>;
+
+export type ValidationFailedError = z.infer<typeof ValidationFailedErrorSchema>;

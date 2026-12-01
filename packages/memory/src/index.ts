@@ -10,6 +10,9 @@
 export type { EntryFrontmatter } from './entry-frontmatter.js';
 export { parseEntryFrontmatter, renderEntryFrontmatter } from './entry-frontmatter.js';
 
+export type { ParsedRuleBody } from './rule-body.js';
+export { parseRuleBody } from './rule-body.js';
+
 export type {
   NoteChangeEvent,
   NoteChangeKind,
@@ -40,3 +43,25 @@ export type {
   VerifyStatus,
 } from './verify.js';
 export { createVerifyLog, enforceVerify } from './verify.js';
+
+export type { LlmProviderConfig, LlmProviderId, LlmProviderOptions } from './llm-provider.js';
+export {
+  AZURE_DEFAULT_API_VERSION,
+  DEFAULT_TIMEOUT_MS,
+  appendVersionedApiPath,
+  callLlmProvider,
+  callLlmProviderForJson,
+  describeFetchError,
+  parseStrictJson,
+} from './llm-provider.js';
+
+export type {
+  ExtractedFact,
+  ExtractFactsInput,
+  ExtractFactsLogOptions,
+  ExtractFactsOptions,
+  ExtractFactsPromptConfig,
+  ExtractFactsResult,
+  NoteDraft,
+} from './extract-facts.js';
+export { DEFAULT_MAX_FACTS, DEFAULT_SYSTEM_PROMPT, extractFacts, factToNoteDraft } from './extract-facts.js';

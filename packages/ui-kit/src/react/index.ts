@@ -7,3 +7,7 @@ export { useConfirmController } from './confirm/ConfirmDialog.hooks.js';
 export type * from './types.js';
 export { SecretInput, type SecretInputProps } from './SecretInput.js';
 export { useSecretReveal, type SecretRevealRequired, type SecretRevealOptional } from './secret-reveal.hooks.js';
+
+export { useToast } from './Kit.hooks.js';
+export { ToastRegion } from './KitProvider.js';
+export { Toast } from './facade.js';

@@ -33,6 +33,9 @@ import type { JiniKernelBase } from './kernel-base.js';
 const CAPABILITY_ID_SET = Object.freeze({
   /** Create, observe, cancel and stream runs. The contract every consumer of this kernel needs. */
   'run:transport': true,
+  /** Append externally executed tool events; never enabled by shipped profiles. */
+  'run:inject': true,
+  'routines:schedule': true,
   /** Enumerate and re-probe the agent CLIs installed on this machine. */
   'agent:discovery': true,
   /** The agent-facing door onto the shared `ToolRegistry`. */

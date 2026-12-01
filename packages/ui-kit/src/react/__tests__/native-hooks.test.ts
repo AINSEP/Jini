@@ -1,3 +1,4 @@
+import { useNativeToast } from '../native/Controls.hooks.js';
 import { createElement as h, createRef } from 'react';
 import { render, renderHook, fireEvent, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -228,3 +229,8 @@ describe('native menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });
+
+it('a danger toast is an alert; every other tone is a polite status', () => {
+    expect(renderHook(() => useNativeToast({ message: 'Failed', tone: 'danger' })).result.current.props).toMatchObject({ role: 'alert', 'data-jini-variant': 'danger' });
+    expect(renderHook(() => useNativeToast({ message: 'Saved' })).result.current.props).toMatchObject({ role: 'status', 'data-jini-variant': 'info' });
+  });

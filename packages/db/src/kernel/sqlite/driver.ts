@@ -1,3 +1,4 @@
+import { checkedClients, checkedStates, rawKernelClients } from "../../sqlite/checked-state.js";
 import path from "node:path";
 import { assertDatabaseCopySpace } from "../../sqlite/backup-policy.js";
 
@@ -60,6 +61,19 @@ export function sqliteClientOf({ source }: { source: SqliteConnectionSource }, _
   return "$client" in source ? source.$client : source;
 }
 
+/** Rolls back a failed transaction; a checked kernel reports a failing rollback with the original error. */
+function rollbackAfterFailure({ client, error, checked }: { client: { inTransaction: boolean; exec(sql: string): unknown }; error: unknown; checked: boolean }): void {
+  if (!checked) {
+    if (client.inTransaction) client.exec("ROLLBACK");
+    return;
+  }
+  try {
+    if (client.inTransaction) client.exec("ROLLBACK");
+  } catch (cleanup) {
+    throw new AggregateError([error, cleanup], "SQLite transaction and rollback failed");
+  }
+}
+
 const bindable = (value: unknown) => (typeof value === "boolean" ? Number(value) : value);
 
 /** better-sqlite3 as Kysely's `SqliteDatabase`, with booleans bound as integers. */
@@ -81,6 +95,9 @@ function bindingShim(client: SqliteClient): SqliteDatabase {
 
 export function sqliteKernel<DB>({ source }: { source: SqliteConnectionSource }, _optional: Record<string, never> = {}): SqliteKernel<DB> {
   const client = sqliteClientOf({ source });
+  const checked = checkedClients.has(client);
+  if (checkedStates.has(client) && !checked) throw new Error("cannot mix raw and checked SQLite kernel ownership");
+  if (!checked) rawKernelClients.add(client);
   const known = kernels.get(client);
   if (known !== undefined) return known as SqliteKernel<DB>;
   const base = new Kysely<DB>({ dialect: new SqliteDialect({ database: bindingShim(client) }) });

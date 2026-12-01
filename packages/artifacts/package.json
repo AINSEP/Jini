@@ -13,7 +13,8 @@
     "kind": "artifact-store",
     "runtime": "universal",
     "entries": {
-      ".": "universal"
+      ".": "universal",
+      "./node": "node"
     }
   },
   "type": "module",
@@ -25,6 +26,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js",
+      "default": "./dist/node/index.js"
     }
   },
   "files": [

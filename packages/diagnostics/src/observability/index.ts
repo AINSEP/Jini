@@ -11,6 +11,7 @@ export {
   type GlobalErrorTarget,
 } from './error-events.js';
 export * from './fanout.js';
+export * from './hooks.js';
 export * from './instrumentation.js';
 export * from './delivery.js';
 export { observabilityProviderContract } from './provider-contract.js';

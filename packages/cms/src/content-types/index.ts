@@ -135,3 +135,12 @@ export {
 /**
  * There is no SQLite adapter export here, deliberately — same reason as `../entries/index.js`.
  */
+
+export type {
+  CleanupEligibilityCheckRepoPort,
+  PlanCleanupGatewayPort,
+  PlanCleanupRequired,
+  ExecuteCleanupGatewayPort,
+  CleanupRemovalRepoPort,
+  ExecuteCleanupRequired,
+} from "./cleanup.js";

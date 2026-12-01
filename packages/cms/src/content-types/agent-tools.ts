@@ -119,6 +119,19 @@ export const contentTypesAgentToolCatalog: AgentToolDefinition[] = [
     inputSchema: NO_INPUT_SCHEMA,
   },
   {
+    name: "collections_plan_cleanup",
+    description: "Recomputes and returns the destructive-removal eligibility plan for a tombstoned content type. Read-only; performs no removal.",
+    sideEffects: "none",
+    authorization: { permission: "admin.collections.read" },
+  },
+  {
+    name: "collections_execute_cleanup",
+    description: "Executes the destructive, atomic removal of a tombstoned content type and all of its scoped rows, using a previously redeemed token.",
+    sideEffects: MUTATES_DURABLE_STATE,
+    authorization: { permission: ADMIN_COLLECTIONS_MANAGE },
+    actorClassRule: "confirmer-must-equal-own-delegatedBy",
+  },
+  {
     name: "collections_content_type_define",
     description: "Registers a new operator-defined content type in the registry.",
     sideEffects: MUTATES_DURABLE_STATE,

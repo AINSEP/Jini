@@ -75,12 +75,14 @@ export interface SourceConfigItem {
   id: string; label?: string; trust?: string; enabled?: boolean; fields: SourceFieldValues; statusMessage?: string;
 }
 export interface SourceUpdateInput { label?: string; enabled?: boolean; fields?: SourceFieldValues }
-export interface AddSourceInput { fields: SourceFieldValues }
+export interface AddSourceInput { fields: SourceFieldValues; trust?: string }
 export interface AddSourceResult<TSource extends SourceConfigItem = SourceConfigItem> { ok: boolean; source?: TSource; message?: string }
 export interface SourceConfigPort<TSource extends SourceConfigItem = SourceConfigItem> {
   fetchSources(): Promise<TSource[]>;
   addSource(input: AddSourceInput): Promise<AddSourceResult<TSource>>;
   removeSource(id: string): Promise<boolean>;
+  refreshSource?(id: string): Promise<TSource | null>;
+  setTrust?(id: string, trust: string): Promise<TSource | null>;
   updateSource?(id: string, patch: SourceUpdateInput): Promise<TSource | null>;
   testSource?(id: string | undefined): Promise<SourceTestResult>;
 }
@@ -169,7 +171,11 @@ export interface PackageFileTreeInput {
 export interface FileDropzoneProps {
   label?: string | undefined; prompt?: string | undefined; helper?: string | undefined; accept?: string | undefined;
   directory?: boolean | undefined; enablePaste?: boolean | undefined;
+  files?: File[] | undefined; onRemove?: ((file: File) => void) | undefined;
+  names?: string[] | undefined; onRemoveName?: ((name: string) => void) | undefined;
   /** Resolved files ready to stage: always the fully directory-expanded flat list, whatever the origin (drag, click, paste). */
   onFiles: (files: File[]) => void;
   onZoneClick?: (() => void) | undefined; onError?: ((message: string | null) => void) | undefined;
+  onProcessingStart?: (() => () => void) | undefined; onBrowseFolder?: (() => void) | undefined;
+  secondaryAction?: { label: string; onClick: () => void } | undefined;
 }

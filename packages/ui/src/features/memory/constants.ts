@@ -90,3 +90,7 @@ export function connectorAppLabel({ connectorId }: { connectorId: string }, _opt
  * sole source of truth.
  */
 export const DEFAULT_CONNECTOR_PROVIDER = 'connector-catalog';
+
+export const CONNECTOR_CALLBACK_MESSAGE_TYPE = 'jini:connector-connected';
+
+export const MEMORY_CONNECTOR_PENDING_AUTH_STORAGE_KEY = 'jini:memory:pending-connector-auth';

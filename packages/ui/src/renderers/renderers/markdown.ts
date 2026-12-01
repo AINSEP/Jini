@@ -1,3 +1,4 @@
+import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
 /**
  * Markdown → sanitized HTML for artifact rendering. Verbatim port of
  * `apps/web/src/artifacts/markdown.ts` in the origin project — no
@@ -117,3 +118,15 @@ function escapeHtmlAttribute(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
+
+export const MarkdownRenderer: ArtifactRenderer = {
+  id: 'markdown',
+  supportsStreaming: true,
+  renderPartial: (markdown) => renderMarkdownToSafeHtml({ markdown }),
+  canRender: ({ file }) => {
+    const manifest = resolveArtifactManifest({ file: file });
+    if (!manifest) return false;
+    if (manifest.renderer === 'markdown' || manifest.kind === 'markdown-document') return true;
+    return file.kind === 'text' && /\.md$/i.test(file.name);
+  },
+};

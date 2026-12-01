@@ -1,3 +1,4 @@
+import type { Empty } from './ports.js';
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
 import type { EventEnvelope, OutboxWorkerArgs, OutboxWorkerOptions, ScheduledTask, Scheduler } from './ports.js';
 import { DEFAULT_OUTBOX_DRAIN_INTERVAL_MS, resolvePolicy } from './policy.js';
@@ -6,11 +7,26 @@ import { processOutbox } from './worker.js';
 import type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 export type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 
-/** Schedule after settlement and reject stale callbacks after cancellation. */
+/** An inert, independently owned serial loop. Stopping is terminal, even before the first start. */
+export interface SerialPump {
+  /** Idempotent while running; schedules the first callback after the configured interval. */
+  start(input: Empty, options?: Empty): void;
+  /**
+   * Cancel queued work and await the entire active callback, including its rejection. Idempotent.
+   * A callback may call stop but must not await it: stop awaits that same callback and would hang.
+   */
+  stop(input: Empty, options?: Empty): Promise<void>;
+}
+
+/**
+ * One lifecycle owner for both scheduling contracts. Delay selection belongs to the caller:
+ * legacy drains accelerate full batches; the independent pump always waits its fixed interval.
+ */
 function createSchedulingLoop<Result>(input: {
   scheduler: Scheduler; firstDelayMs: number; callback: () => Promise<Result>;
   nextDelayMs: (result: Result | undefined) => number; onError: (error: unknown) => void;
-}): OutboxDrainer {
+}): SerialPump {
+  let started = false;
   let stopped = false;
   let generation = 0;
   let timer: ScheduledTask | undefined;
@@ -41,11 +57,37 @@ function createSchedulingLoop<Result>(input: {
   };
   schedule(input.firstDelayMs);
   return {
-    async stop() {
+    start(_input: Empty, _options: Empty = {}) {
+      if (started || stopped) return;
+      started = true;
+      schedule(input.firstDelayMs);
+    },
+    async stop(_input: Empty, _options: Empty = {}) {
       if (!stopped) { stopped = true; timer?.cancel(); }
       await inFlight;
     },
   };
+}
+
+/**
+ * Construct an inert pump with no outbox dependency. First and subsequent callbacks wait the full
+ * interval; results never accelerate scheduling. stop is terminal and awaits the entire callback.
+ *
+ * @param input Deferred scheduler, positive integer interval and asynchronous callback.
+ * @param options Optional isolated error reporter; a throwing reporter cannot end the loop.
+ * @returns Independent lifecycle with idempotent start/stop methods.
+ * @throws RangeError if intervalMs is not a positive safe integer, before any work is scheduled.
+ * @example const pump = createSerialPump({ scheduler, intervalMs: 1000, callback: async () => drain() }); pump.start({});
+ * @complexity O(1) state and one queued task per instance, beyond the host callback.
+ */
+export function createSerialPump(
+  input: { scheduler: Scheduler; intervalMs: number; callback(input: Empty, options?: Empty): Promise<unknown> },
+  options: { onError?(input: { error: unknown }, options?: Empty): void } = {},
+): SerialPump {
+  if (!Number.isSafeInteger(input.intervalMs) || input.intervalMs < 1) throw new RangeError('serial pump intervalMs must be a positive integer');
+  return createSchedulingLoop({ scheduler: input.scheduler, firstDelayMs: input.intervalMs,
+    callback: () => input.callback({}, {}), nextDelayMs: () => input.intervalMs,
+    onError: error => options.onError?.({ error }, {}) });
 }
 
 /** Schedule only after each drain settles. stop waits for the current bounded drain, not late handlers.

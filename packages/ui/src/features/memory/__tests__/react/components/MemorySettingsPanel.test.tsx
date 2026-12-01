@@ -60,11 +60,20 @@ describe('MemorySettingsPanel', () => {
     expect(onToggleEnabled).toHaveBeenCalledWith(true);
   });
 
-  it('keeps the reference add and advanced controls disabled', () => {
-    render(<MemorySettingsPanel {...props()} />);
+  it('disables add and advanced without handlers, and calls them when supplied', async () => {
+    const { unmount } = render(<MemorySettingsPanel {...props()} />);
     expect(screen.getByRole('button', { name: 'Add memory' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Advanced' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'Enable memory' }).closest('label')).toHaveAttribute('title', 'On');
+    unmount();
+
+    const onAdd = vi.fn();
+    const onOpenAdvanced = vi.fn();
+    render(<MemorySettingsPanel {...props({ onAdd, onOpenAdvanced })} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add memory' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(onAdd).toHaveBeenCalledTimes(1);
+    expect(onOpenAdvanced).toHaveBeenCalledTimes(1);
   });
 
   it('derives every control and body handle from the one panel handle', () => {
@@ -97,10 +106,13 @@ describe('MemorySettingsPanel', () => {
   });
 });
 
-it('the empty memory section retains its layout', async () => {
+it('the expanded memory section retains its layout', async () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../../../settings/dialog/styles/settings-dialog.css'), 'utf8');
   const onToggleEnabled = vi.fn();
-  const { container } = render(<MemorySettingsPanel {...props({ onToggleEnabled })} />);
+  const { container } = render(<MemorySettingsPanel {...props({ onToggleEnabled, savedMemory: {
+    ...props().savedMemory, previewId: 'e1', previewBody: 'Full saved text',
+  } })} />);
+  expect(screen.getByText('Full saved text')).toBeInTheDocument();
   for (const token of ['jini-ui-memory-settings-panel', 'jini-ui-library-content', 'jini-ui-settings-section-card', 'jini-ui-toggle-switch', 'jini-ui-toggle-slider']) {
     expect(container.querySelector(`.${token}`)).not.toBeNull();
     expect(css).toContain(`.${token}`);

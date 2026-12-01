@@ -1,3 +1,5 @@
+import { MarkdownRenderer } from '../markdown.js';
+import type { ArtifactFile } from '../../types.js';
 import { describe, expect, it } from 'vitest';
 import { renderMarkdownToSafeHtml } from '../markdown.js';
 
@@ -56,5 +58,36 @@ describe('renderMarkdownToSafeHtml', () => {
     // must still render (using the un-decoded string) instead of crashing.
     expect(html).toContain('<a href=');
     expect(html).toContain('bad link');
+  });
+});
+
+describe('MarkdownRenderer', () => {
+  function file(overrides: Partial<ArtifactFile> = {}): ArtifactFile {
+    return { name: 'notes.md', kind: 'text', content: '# hi', ...overrides };
+  }
+
+  it('supports streaming and exposes renderPartial', () => {
+    expect(MarkdownRenderer.supportsStreaming).toBe(true);
+    expect(MarkdownRenderer.renderPartial?.('# hi')).toContain('<h1>hi</h1>');
+  });
+
+  it('no longer matches a .md file with no manifest (inference removed)', () => {
+    expect(MarkdownRenderer.canRender({ file: file() })).toBe(false);
+  });
+
+  it('matches an explicit markdown-document manifest', () => {
+    const manifest = {
+      version: 1 as const,
+      kind: 'markdown-document' as const,
+      title: 't',
+      entry: 'a',
+      renderer: 'markdown' as const,
+      exports: [],
+    };
+    expect(MarkdownRenderer.canRender({ file: file({ manifest, name: 'a' }) })).toBe(true);
+  });
+
+  it('refuses a non-markdown text file', () => {
+    expect(MarkdownRenderer.canRender({ file: file({ name: 'notes.txt' }) })).toBe(false);
   });
 });

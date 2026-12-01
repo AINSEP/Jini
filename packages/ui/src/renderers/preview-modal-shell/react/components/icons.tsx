@@ -1,13 +1,14 @@
 /**
  * Small, generic inline-SVG icon set for the preview-modal shell's chrome
- * (close button and stage fullscreen toggle). Not a port of
+ * (close button, split-button caret, stage fullscreen toggle). Not a port of
  * the origin's `Icon` component (a product-specific named icon set, out of
- * scope for this package). A host can override every icon via
+ * scope for this package — same call already made for `AnnotationCanvas`'s
+ * `icons.tsx`). A host can override every icon via
  * `PreviewModalShellProps.icons`.
  */
 import type { ReactElement, SVGProps } from 'react';
 
-export type PreviewModalIconName = 'close' | 'fullscreen' | 'fullscreen-exit';
+export type PreviewModalIconName = 'close' | 'chevron-down' | 'fullscreen' | 'fullscreen-exit';
 
 function Svg(props: SVGProps<SVGSVGElement>) {
   return (
@@ -31,6 +32,11 @@ export const DEFAULT_PREVIEW_MODAL_ICONS: Record<PreviewModalIconName, () => Rea
     <Svg>
       <path d="M18 6 6 18" />
       <path d="M6 6l12 12" />
+    </Svg>
+  ),
+  'chevron-down': () => (
+    <Svg>
+      <path d="m6 9 6 6 6-6" />
     </Svg>
   ),
   fullscreen: () => (

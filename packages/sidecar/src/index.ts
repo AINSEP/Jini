@@ -21,3 +21,8 @@ export {
 export * from "./supervision/respawn-policy.js";
 export * from "./supervision/supervisor.js";
 export { startOwnParentWatchdog, type ParentWatchdogEvent, type ParentWatchdogPorts } from "./supervision/parent-watchdog.js";
+
+export * from './bootstrap.js';
+export * from './ipc-path.js';
+export * from './json-ipc.js';
+export * from './paths.js';
