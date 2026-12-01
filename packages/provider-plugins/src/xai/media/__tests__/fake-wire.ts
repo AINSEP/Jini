@@ -1,5 +1,5 @@
 /** A fake of the host's generic wire helpers: enough behaviour to drive the vendor adapters, no network. */
-import type { MediaRenderContext, MediaVendorAdapter, MediaWirePort } from '@jini-ai/core/contracts/site/media-provider-contribution';
+import type { MediaRenderContext, MediaVendorAdapter, MediaVendorRequest, MediaWirePort } from '@jini-ai/core/contracts/site/media-provider-contribution';
 
 const ASPECTS = new Set(['1:1', '16:9', '9:16', '4:3', '3:4']);
 
@@ -36,7 +36,7 @@ export function renderContext(overrides: Partial<MediaRenderContext> = {}): Medi
 
 /** The same credential -> build -> one fetch -> parse round trip the host's dispatch runs, over a fake fetch. */
 export async function runAdapter(
-  { adapter, ctx, credentials, respond }: { adapter: MediaVendorAdapter<never>; ctx: MediaRenderContext; credentials: { apiKey?: string; baseUrl?: string }; respond: (request: { url: string; init: RequestInit }) => Response },
+  { adapter, ctx, credentials, respond }: { adapter: MediaVendorAdapter<never>; ctx: MediaRenderContext; credentials: { apiKey?: string; baseUrl?: string }; respond: (request: Pick<MediaVendorRequest, 'url' | 'init'>) => Response },
 ) {
   adapter.requireCredential?.({ credentials });
   const request = adapter.buildRequest({ ctx, credentials });

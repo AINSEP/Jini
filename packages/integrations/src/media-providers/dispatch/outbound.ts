@@ -1,8 +1,7 @@
-import type { MediaRenderContext } from '@jini-ai/core/contracts/site/media-provider-contribution';
+import type { MediaWireRequestInit } from '@jini-ai/core/contracts/site/media-provider-contribution';
 import type { HttpClientPort, HttpRequest, RequestRedirect } from '@jini-ai/core/primitives';
 
-// Fetch options plus the opaque legacy value refused before I/O; no ambient Undici type is needed.
-export type MediaWireRequestInit = Omit<RequestInit, 'dispatcher'> & MediaRenderContext['requestInit'];
+export type { MediaWireRequestInit } from '@jini-ai/core/contracts/site/media-provider-contribution';
 
 /** The wire options media outbound hands the injected guarded fetch. */
 export interface MediaGuardedFetchOptions {

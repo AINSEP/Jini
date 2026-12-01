@@ -22,6 +22,9 @@ export interface MediaRenderContext {
   readonly requestInit: { readonly dispatcher?: unknown };
 }
 
+/** Fetch-shaped options carrying a legacy dispatcher only so guarded dispatch can refuse it before I/O. */
+export type MediaWireRequestInit = Omit<RequestInit, 'dispatcher'> & MediaRenderContext['requestInit'];
+
 /** Credentials a host resolved for one provider; never read from the environment by an adapter. */
 export interface MediaProviderCredentials {
   readonly apiKey?: string;
@@ -31,7 +34,7 @@ export interface MediaProviderCredentials {
 /** One vendor HTTP request plus values `parseResponse` needs again. */
 export interface MediaVendorRequest<Meta = undefined> {
   readonly url: string;
-  readonly init: RequestInit;
+  readonly init: MediaWireRequestInit;
   readonly meta: Meta;
 }
 
@@ -67,7 +70,7 @@ export interface MediaWirePort {
   imageAspectFor(required: { aspect: string | undefined }): string;
   /** `<baseUrl>/images/generations` for an OpenAI-images-compatible endpoint. */
   imageGenerationUrl(required: { baseUrl: string }): string;
-  jsonPostInit(required: { ctx: Pick<MediaRenderContext, 'requestInit'>; body: unknown }, optional?: { apiKey?: string }): RequestInit;
+  jsonPostInit(required: { ctx: Pick<MediaRenderContext, 'requestInit'>; body: unknown }, optional?: { apiKey?: string }): MediaWireRequestInit;
   parseJson(required: { resp: Response; providerTag: string }): Promise<unknown>;
   /** Bytes of the first `{ data: [{ b64_json | url }] }` entry; a URL is fetched through the host's guarded client. */
   imageBytesFromData(required: { data: unknown; providerTag: string; ctx: MediaRenderContext }): Promise<Buffer>;
