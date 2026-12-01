@@ -66,7 +66,8 @@ function mintId({ state, prefix }: { state: AgUiTranslationState; prefix: string
   return state.ids.next({ prefix, ordinal: state.nextId });
 }
 
-function closeOpenMessages(state: AgUiTranslationState): AgUiEvent[] {
+/** Close open text/reasoning before the host emits RUN_FINISHED or RUN_ERROR. */
+export function closeAgUiRun({ state }: { state: AgUiTranslationState }): AgUiEvent[] {
   const events: AgUiEvent[] = [];
   if (state.openTextMessageId) {
     events.push({ type: EventType.TEXT_MESSAGE_END, messageId: state.openTextMessageId });
@@ -83,7 +84,7 @@ function closeOpenMessages(state: AgUiTranslationState): AgUiEvent[] {
 
 function handleTextAgentEvent(event: Extract<AgentEvent, { kind: "text" }>, state: AgUiTranslationState): AgUiEvent[] {
   const events: AgUiEvent[] = [];
-  if (state.openReasoningMessageId) events.push(...closeOpenMessages(state));
+  if (state.openReasoningMessageId) events.push(...closeAgUiRun({ state }));
   if (!state.openTextMessageId) {
     state.openTextMessageId = mintId({ state, prefix: "msg" });
     events.push({ type: EventType.TEXT_MESSAGE_START, messageId: state.openTextMessageId, role: "assistant" });
@@ -94,7 +95,7 @@ function handleTextAgentEvent(event: Extract<AgentEvent, { kind: "text" }>, stat
 
 function handleThinkingAgentEvent(event: Extract<AgentEvent, { kind: "thinking" }>, state: AgUiTranslationState): AgUiEvent[] {
   const events: AgUiEvent[] = [];
-  if (state.openTextMessageId) events.push(...closeOpenMessages(state));
+  if (state.openTextMessageId) events.push(...closeAgUiRun({ state }));
   if (!state.openReasoningMessageId) {
     state.openReasoningMessageId = mintId({ state, prefix: "reasoning" });
     events.push({ type: EventType.REASONING_START, messageId: state.openReasoningMessageId });
@@ -106,7 +107,7 @@ function handleThinkingAgentEvent(event: Extract<AgentEvent, { kind: "thinking" 
 
 function handleToolUseAgentEvent(event: Extract<AgentEvent, { kind: "tool_use" }>, state: AgUiTranslationState): AgUiEvent[] {
   const events: AgUiEvent[] = [];
-  if (state.openTextMessageId || state.openReasoningMessageId) events.push(...closeOpenMessages(state));
+  if (state.openTextMessageId || state.openReasoningMessageId) events.push(...closeAgUiRun({ state }));
   events.push({
     type: EventType.TOOL_CALL_START, toolCallId: event.id, toolCallName: event.name,
     // Which bridge call this row stands for: the transcript matches a repeated call by it, so
@@ -171,11 +172,6 @@ export function translateAgentEventToAgUi({ event, state }: { event: AgentEvent;
       throw new Error(`translateAgentEventToAgUi: unhandled AgentEvent.kind ${JSON.stringify(neverEvent)}`);
     }
   }
-}
-
-/** Close open text/reasoning before the host emits RUN_FINISHED or RUN_ERROR. */
-export function closeAgUiRun({ state }: { state: AgUiTranslationState }): AgUiEvent[] {
-  return closeOpenMessages(state);
 }
 
 interface AgUiFrameContext {

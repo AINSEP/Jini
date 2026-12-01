@@ -22,15 +22,6 @@ export interface AgUiToAgentTranslationState {
   readonly toolOptions?: ToolDecodeOptions;
 }
 
-/** Read one of the projection's extra fields off a validated event. AG-UI 1.0's generated event
- *  types are closed, but its validators stay passthrough (as 0.x's were), so these fields still
- *  arrive on the wire; they read as `unknown`, exactly as 0.x's passthrough index signature typed
- *  them, and the payload reducer narrows them.
- *  @complexity O(1). */
-function readExtraField({ event, key }: { event: object; key: string }, _optional: Record<string, never> = {}): unknown {
-  return (event as Record<string, unknown>)[key];
-}
-
 /** One call between its `TOOL_CALL_START` and `TOOL_CALL_END`. `toolOrigin` and `bridgeCall` are
  *  the start event's extra fields as received, not yet checked. */
 interface AgUiOpenToolCall {
@@ -61,8 +52,10 @@ function beginToolCall({ event, state }: {
     state.toolCalls.delete(toolCallId);
     return;
   }
+  // AG-UI validators retain extra fields; the shared payload reducer still validates them.
+  const extra = event as typeof event & Record<string, unknown>;
   state.toolCalls.set(toolCallId, { name: toolCallName, argsJson: "",
-    toolOrigin: readExtraField({ event, key: "toolOrigin" }), bridgeCall: readExtraField({ event, key: "bridgeCall" }) });
+    toolOrigin: extra.toolOrigin, bridgeCall: extra.bridgeCall });
 }
 
 /** The `TOOL_CALL_ARGS` case of {@link translateAgUiEventToAgentEvent} — accumulates one delta onto
@@ -147,11 +140,13 @@ export function translateAgUiEventToAgentEvent({ event, state }: { event: AgUiEv
       return finalizeToolCallAgentEvent({ toolCallId: event.toolCallId, call, strict: state.toolOptions !== undefined });
     }
 
-    case EventType.TOOL_CALL_RESULT:
+    case EventType.TOOL_CALL_RESULT: {
       // AG-UI's `ToolCallResultEvent` has no standard `isError`, `media` or `outcome` field. The
       // projection writes them as extra fields; a server that sends none (an older one, or another
       // AG-UI server) reads as a plain successful result, as before.
-      return reduced({ payload: { type: "tool_result", toolUseId: event.toolCallId, content: event.content, isError: readExtraField({ event, key: "isError" }), media: readExtraField({ event, key: "media" }), outcome: readExtraField({ event, key: "outcome" }) } });
+      const extra = event as typeof event & Record<string, unknown>;
+      return reduced({ payload: { type: "tool_result", toolUseId: event.toolCallId, content: event.content, isError: extra.isError, media: extra.media, outcome: extra.outcome } });
+    }
 
     case EventType.RAW:
       return [{ kind: "raw", line: asString({ value: event.event }) }];

@@ -189,10 +189,6 @@ export interface AgUiApprovalCard {
   expiresAtMs?: number;
 }
 
-function cardMeta(value: unknown): CardMeta | undefined {
-  return record(record(record(value)?.resource)?._meta);
-}
-
 function approvalFromMeta(meta: CardMeta, fallbackMessage: string): AgUiApprovalCard | undefined {
   const exchange = record(meta[SURFACE_EXCHANGE_META]);
   const plan = record(meta[MCP_UI_ACTION_PLAN_META_KEY]);
@@ -210,6 +206,6 @@ export function readAgUiApprovalCard(
   _optional: Empty = {},
 ): AgUiApprovalCard | undefined {
   if (event.type !== EventType.CUSTOM || event.name !== `${extensionPrefix}mcp-ui`) return undefined;
-  const meta = cardMeta(event.value);
+  const meta = record(record(record(event.value)?.resource)?._meta);
   return meta ? approvalFromMeta(meta, fallbackMessage) : undefined;
 }
