@@ -1,7 +1,7 @@
 /** S256 PKCE generation and validation (RFC 7636). Entropy is supplied by the application. */
 import { createHash } from 'node:crypto';
 import { OAuthError } from "./errors.js";
-import type { OAuthRandomBytes } from "./ports.js";
+import type { OAuthRandomBytes } from '@jini-ai/core/contracts/oauth';
 const VERIFIER_BYTES = 32;
 const MIN_VERIFIER_LENGTH = 43;
 const MAX_VERIFIER_LENGTH = 128;

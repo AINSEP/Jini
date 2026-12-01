@@ -36,8 +36,7 @@
  * **Also exported as its own subpath, `@jini-ai/platform/fetch-with-timeout`, deliberately.** This
  * module has zero imports of its own — no `node:*` builtin, no `undici` — unlike the package's root
  * barrel (`index.ts`), which re-exports sibling modules (`process.ts`, `fs.ts`, `terminal.ts`,
- * `asset-cache.ts`, …) that import `node:child_process`, `node:fs`, etc.; the asset-cache
- * dispatcher constructs its required `undici` dependency only when its synchronous factory is called.
+ * `asset-cache.ts`, …) that import `node:child_process`, `node:fs`, etc.
  * Importing from the root barrel in browser-bundled code is silently fine in a *production* build
  * through Vite/Rollup — tree-shaking (this package sets `sideEffects: false`) proves the Node-only
  * re-exports are unused and drops them before the `node:*` imports are ever resolved — but it is

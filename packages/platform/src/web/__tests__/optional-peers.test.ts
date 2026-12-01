@@ -11,7 +11,7 @@ import { expect, test } from 'vitest';
 
 const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
-test('root and default dispatcher use installed dependencies; web entry needs opt-in peers', () => {
+test('root imports with required dependencies; web entry needs opt-in peers', () => {
   const fixture = mkdtempSync(join(tmpdir(), 'jini-platform-nohtml-'));
   const installed = join(fixture, 'node_modules/@jini-ai/platform');
   try {
@@ -28,35 +28,20 @@ test('root and default dispatcher use installed dependencies; web entry needs op
     symlinkSync(dirname(require.resolve('undici/package.json')), join(fixture, 'node_modules/undici'), 'dir');
     const result = execFileSync(process.execPath, ['--input-type=module', '-e', `
       const root = await import('@jini-ai/platform');
-      const leaf = await import('@jini-ai/platform/asset-cache');
       const { FetchTimeoutError } = await import('@jini-ai/platform/fetch-with-timeout');
       const timeout = new FetchTimeoutError('https://example.com', 10);
-      let hostCloses = 0;
-      const dispatcher = { close: async () => { hostCloses++; } };
-      const cache = root.createAssetCache({ cacheDir: 'unused' }, { dispatcher });
-      await cache.close();
+      const host = root.assertSafePublicUrl('https://example.com/image.png').hostname;
       let missing;
       try { await import('@jini-ai/platform/web'); }
       catch (error) { missing = { code: error.code, peer: error.message.includes("Cannot find package 'parse5'") }; }
       process.stdout.write(JSON.stringify({ message: timeout.message, missing,
-        sameFactory: root.createAssetCacheDispatcher === leaf.createAssetCacheDispatcher, hostCloses }));
+        host }));
     // pnpm's vitest bin sets NODE_PATH to the hoisted store, which CJS require (unlike ESM import) honours.
     `], { cwd: fixture, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_PATH: '' } });
     expect(JSON.parse(result)).toEqual({
       message: 'fetch timed out after 10ms: https://example.com',
       missing: { code: 'ERR_MODULE_NOT_FOUND', peer: true },
-      sameFactory: true,
-      hostCloses: 0,
+      host: 'example.com',
     });
-    // The default dispatcher uses the same required dependency installed for the root above.
-    const installedResult = execFileSync(process.execPath, ['--input-type=module', '-e', `
-      import { createAssetCacheDispatcher } from '@jini-ai/platform/asset-cache';
-      import { Agent } from 'undici';
-      const dispatcher = createAssetCacheDispatcher({});
-      const synchronous = dispatcher instanceof Agent;
-      await dispatcher.close();
-      process.stdout.write(JSON.stringify({ synchronous, closed: dispatcher.closed }));
-    `], { cwd: fixture, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-    expect(JSON.parse(installedResult)).toEqual({ synchronous: true, closed: true });
   } finally { rmSync(fixture, { recursive: true, force: true }); }
 });

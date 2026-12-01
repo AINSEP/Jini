@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { calculatePKCECodeChallenge } from 'openid-client';
 import { test } from "vitest";
-import { createPendingAuthorizationStore } from "../src/testing/index.js";
+import { createPendingAuthorizationStore } from "../src/pending-authorizations.js";
 import { assertValidCodeVerifier, createPkcePair, deriveCodeChallenge } from "../src/index.js";
 import { assertOAuthRejects, assertOAuthThrows, createTestClock } from "./helpers.js";
 /**

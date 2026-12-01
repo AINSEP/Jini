@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createCommandInvocation, createPackageManagerInvocation } from '../command.js';
+import { createCommandInvocation } from '../command.js';
 
 function withPlatform<T>(platform: NodeJS.Platform, run: () => T): T {
   const previous = process.platform;
@@ -131,86 +131,5 @@ describe('@jini-ai/platform — command — createCommandInvocation', () => {
       const invocation = createCommandInvocation({ command: 'node' });
       expect(invocation).toEqual({ args: [], command: 'node' });
     });
-  });
-});
-
-describe('@jini-ai/platform — command — createPackageManagerInvocation', () => {
-  it('routes a Node-loadable npm_execpath through process.execPath, case-insensitively', () => {
-    const invocation = createPackageManagerInvocation({ args: ['install'] }, { env: { npm_execpath: '/usr/lib/pnpm/bin/pnpm.CJS' } });
-    expect(invocation).toEqual({ args: ['/usr/lib/pnpm/bin/pnpm.CJS', 'install'], command: process.execPath });
-  });
-
-  it('routes an .mjs npm_execpath through process.execPath', () => {
-    const invocation = createPackageManagerInvocation({ args: [] }, { env: { npm_execpath: '/usr/lib/pnpm/bin/pnpm.mjs' } });
-    expect(invocation.command).toBe(process.execPath);
-    expect(invocation.args).toEqual(['/usr/lib/pnpm/bin/pnpm.mjs']);
-  });
-
-  it('passes a non-Node-loadable npm_execpath straight through via createCommandInvocation', () => {
-    withPlatform('darwin', () => {
-      const invocation = createPackageManagerInvocation({ args: ['run', 'build'] }, { env: { npm_execpath: '/usr/local/bin/pnpm' } });
-      expect(invocation).toEqual({ args: ['run', 'build'], command: '/usr/local/bin/pnpm' });
-    });
-  });
-
-  it('rewraps a non-Node-loadable npm_execpath as a cmd.exe shim on Windows', () => {
-    withPlatform('win32', () => {
-      const invocation = createPackageManagerInvocation({ args: ['install'] }, { env: {
-        npm_execpath: 'C:\\pnpm\\pnpm.cmd',
-        ComSpec: 'cmd.exe',
-      } });
-      expect(invocation.windowsVerbatimArguments).toBe(true);
-      expect(invocation.args[3]).toBe('"C:\\pnpm\\pnpm.cmd install"');
-    });
-  });
-
-  it('passes a non-Node-loadable, non-shim npm_execpath straight through on Windows', () => {
-    withPlatform('win32', () => {
-      const invocation = createPackageManagerInvocation({ args: ['install'] }, { env: { npm_execpath: 'C:\\pnpm\\pnpm.exe' } });
-      expect(invocation).toEqual({ args: ['install'], command: 'C:\\pnpm\\pnpm.exe' });
-    });
-  });
-
-  it('falls back to "corepack pnpm …" on POSIX when npm_execpath is unset', () => {
-    withPlatform('darwin', () => {
-      const invocation = createPackageManagerInvocation({ args: ['install', '--frozen-lockfile'] }, { env: {} });
-      expect(invocation).toEqual({ args: ['pnpm', 'install', '--frozen-lockfile'], command: 'corepack' });
-    });
-  });
-
-  it('falls back to a corepack cmd.exe shim on Windows when npm_execpath is unset', () => {
-    withPlatform('win32', () => {
-      const invocation = createPackageManagerInvocation({ args: ['install'] }, { env: { ComSpec: 'cmd.exe' } });
-      expect(invocation.command).toBe('cmd.exe');
-      expect(invocation.windowsVerbatimArguments).toBe(true);
-      expect(invocation.args[3]).toBe('"corepack pnpm install"');
-    });
-  });
-
-  it('falls back to process.env.ComSpec for the corepack shim when env has none', () => {
-    withPlatform('win32', () => {
-      const previousComSpec = process.env.ComSpec;
-      process.env.ComSpec = 'C:\\real\\cmd.exe';
-      try {
-        expect(createPackageManagerInvocation({ args: ['install'] }, { env: {} }).command).toBe('C:\\real\\cmd.exe');
-      } finally {
-        if (previousComSpec === undefined) delete process.env.ComSpec;
-        else process.env.ComSpec = previousComSpec;
-      }
-    });
-  });
-
-  it('defaults env to process.env when omitted', () => {
-    const previousExecPath = process.env.npm_execpath;
-    delete process.env.npm_execpath;
-    try {
-      withPlatform('darwin', () => {
-        const invocation = createPackageManagerInvocation({ args: ['install'] });
-        expect(invocation).toEqual({ args: ['pnpm', 'install'], command: 'corepack' });
-      });
-    } finally {
-      if (previousExecPath === undefined) delete process.env.npm_execpath;
-      else process.env.npm_execpath = previousExecPath;
-    }
   });
 });

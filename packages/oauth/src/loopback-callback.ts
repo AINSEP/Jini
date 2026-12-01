@@ -23,7 +23,7 @@ export interface LoopbackAuthorizationResult {
 }
 
 /** Status for a request that is not the callback. Such requests never consume the single slot. */
-export type LoopbackRoute = { readonly kind: 'callback'; readonly query: URLSearchParams } | { readonly kind: 'ignore'; readonly status: 400 | 404 | 405 };
+type LoopbackRoute = { readonly kind: 'callback'; readonly query: URLSearchParams } | { readonly kind: 'ignore'; readonly status: 400 | 404 | 405 };
 
 export interface LoopbackRequestFacts {
     readonly method: string | undefined;

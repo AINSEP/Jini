@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // not `fsp.stat(x)`), so a property-mutation spy on an imported namespace
 // object never reaches those call sites either — verified empirically this
 // session. `vi.mock` is the mechanism that actually works here: it replaces
-// the module for every importer (including `../fs.js`/`../download.js`)
+// the module for every importer (including `../fs.js`)
 // before any of them load, so a per-test `.mockImplementationOnce` on the
 // wrapped `vi.fn()` reaches the real call site deterministically, without any
 // OS permission enforcement.
@@ -28,7 +28,6 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 import {
   atomicCopyFile,
   createCommandInvocation,
-  createPackageManagerInvocation,
   createProcessStampArgs,
   isProcessAlive,
   matchesProcessStamp,
@@ -106,11 +105,7 @@ describe("@jini-ai/platform — command", () => {
     expect(invocation).toEqual({ args: ["--version"], command: "node" });
   });
 
-  it("builds a package-manager invocation from npm_execpath when present", () => {
-    const invocation = createPackageManagerInvocation({ args: ["install"] }, { env: { npm_execpath: "/usr/lib/pnpm/bin/pnpm.cjs" } });
-    expect(invocation.args).toEqual(["/usr/lib/pnpm/bin/pnpm.cjs", "install"]);
-    expect(invocation.command).toBe(process.execPath);
-  });
+
 });
 
 describe("@jini-ai/platform — process stamps", () => {

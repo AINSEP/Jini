@@ -216,7 +216,7 @@ abstraction · [README](packages/platform/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/platform` | Process supervision, PTYs, downloads, blobs, signing, readiness and asset-cache primitives. | `spawnBackgroundProcess`, `createTerminalService`, `LocalBlobStorage`, `S3BlobStorage` | node | Jini: agent-runtime, capability-providers, daemon, devops, sidecar |
+| `@jini-ai/platform` | Process supervision, PTYs, readiness and public URL/DNS guards. | `spawnBackgroundProcess`, `createTerminalService`, `assertSafePublicUrl`, `createValidatingLookup` | node | Jini: agent-runtime, capability-providers, daemon, devops, sidecar |
 | `@jini-ai/platform/fetch-with-timeout` | Fetch with bounded deadlines and a recognizable timeout error. | `fetchWithTimeout` | node | Jini: agent-runtime, integrations, registry |
 | `@jini-ai/platform/secrets` | Seal secrets with AES-GCM and explicit keyrings, storage and key-rotation policy. | `AesGcmSecretSealer`, `EnvOrFileKeyring`, `FixedSiteKeyKeyring` | node | Tovu: website |
 | `@jini-ai/platform/secrets/credential-sets` | Secrets vault service, vault records and workspace-bound vault AAD; vendor credential contracts. | `SecretsVaultService`, `buildVaultAad`, `VendorCredentialSetRepoPort` | node | Tovu: website |
@@ -403,7 +403,7 @@ provider-adapters · [README](packages/capability-providers/README.md)
 | `@jini-ai/capability-providers/unsafe-reference` | Non-production stubs; auth stores plaintext and payment stubs always succeed. | `createInMemoryAuthProvider`, `createInMemoryStorageProvider`, `createInMemoryPaymentsProvider` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/adapters/ws` | WebSocket realtime pub/sub over injected server/socket interfaces. | `createWebSocketRealtimeProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/adapters/sqlite` | Document-record provider over a borrowed SQLite handle. | `SqliteDbProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/blob-storage` | Namespace-scoped provider over platform Local/S3 BlobStorage. | `BlobStorageProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| `@jini-ai/capability-providers/adapters/blob-storage` | Namespace-scoped provider over an injected core BlobStorage contract. | `BlobStorageProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/adapters/jwt-auth` | HS256 sessions and scrypt passwords; users remain in process memory. | `JwtAuthProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/capability-providers/adapters/stripe` | Stripe REST charges/refunds with explicit credentials and fetch ports. | `StripePaymentsProvider`, `StripePaymentsProviderError` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
@@ -577,7 +577,6 @@ protocol-client · [README](packages/oauth/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/oauth` | OAuth discovery/registration, code+PKCE/device grants, refresh and token/cache orchestration. | `createPkcePair`, `beginAuthorizationCode`, `refreshAccessToken`, `discoverAuthorizationServer` | node | Tovu: website; Jini: agent-runtime |
-| `@jini-ai/oauth/testing` | In-memory pending-state, registration and token stores. | `createPendingAuthorizationStore`, `createMemoryClientRegistrationCache`, `createMemoryTokenStore` | node | none yet |
 | `@jini-ai/oauth/discovery-policy` | Enforce exact issuer/origin binding on advertised OAuth endpoints. | `createIssuerBoundDiscoveryPolicy` | node | none yet |
 | `@jini-ai/oauth/dns-pinned-transport` | Validate resolved/literal IPs and pin guarded OAuth connections through host dispatcher ports. | `createDnsPinnedOAuthTransport` | node | none yet |
 

@@ -8,7 +8,7 @@ import type { OAuthOptionalArgs, OAuthRequiredArgs } from '@jini-ai/core/contrac
 import { MAX_OAUTH_RESPONSE_BYTES } from './bounded-json.js';
 import { OAuthError } from './errors.js';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-import type { OAuthHttpPorts, OAuthTokenSet, OidcIdTokenClaims, OidcSigningAlgorithm, OidcTrustConfiguration } from './ports.js';
+import type { OAuthHttpPorts, OAuthTokenSet, OidcIdTokenClaims, OidcSigningAlgorithm, OidcTrustConfiguration } from '@jini-ai/core/contracts/oauth';
 import { DEFAULT_TOKEN_REQUEST_TIMEOUT_MS } from './token-endpoint.js';
 
 export interface ValidateOidcIdTokenInput extends OidcTrustConfiguration {

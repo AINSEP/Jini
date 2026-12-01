@@ -10,7 +10,7 @@ import { customFetch, initiateDeviceAuthorization, ResponseBodyError } from 'ope
 import { applyResourceIndicators } from "./resource.js";
 import { assertSafeUserFacingUrl } from "./endpoint-safety.js";
 import { adaptOAuthResponse, mapProviderErrorCode, OAuthError } from "./errors.js";
-import type { OAuthTokenSet, OAuthHttpPorts } from "./ports.js";
+import type { OAuthTokenSet, OAuthHttpPorts } from '@jini-ai/core/contracts/oauth';
 import { createOAuthClientConfiguration, DEFAULT_TOKEN_REQUEST_TIMEOUT_MS, requestOAuthToken, type TokenRequestDeps } from "./token-endpoint.js";
 import { createOAuthCustomFetch } from './guarded-transport.js';
 const DEFAULT_POLL_INTERVAL_SECONDS = 5;

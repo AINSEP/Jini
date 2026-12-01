@@ -1,13 +1,12 @@
 /**
  * `@jini-ai/capability-providers/adapters/blob-storage` — the one real,
  * production-quality `StorageProvider` adapter this package ships, delegating
- * to an injected `@jini-ai/platform` `BlobStorage` instance (`LocalBlobStorage`
- * or `S3BlobStorage`).
+ * to an injected `BlobStorage` from `@jini-ai/core/contracts/blob`.
  *
  * Lives at this separate entry point (not the package's main
  * `@jini-ai/capability-providers` barrel) so importing the port
- * interface/types/DI tokens never pulls `@jini-ai/platform` — and its `undici`
- * dependency — into a consumer that only wanted the `StorageProvider`
+ * interface/types/DI tokens never pulls a concrete storage backend
+ * into a consumer that only wanted the `StorageProvider`
  * interface to implement itself. Import from here only when you actually want
  * this concrete adapter.
  *
@@ -33,7 +32,7 @@ export interface BlobStorageProviderOptions {
 
 /**
  * `StorageProvider` adapter that delegates to an injected `BlobStorage` instance
- * (`@jini-ai/platform`'s real, tested port — `LocalBlobStorage` or `S3BlobStorage`). A thin
+ * from `@jini-ai/core/contracts/blob`. A thin
  * method-shape mapping, not a reimplementation: every operation is one `BlobStorage` call plus
  * field renaming (`path`→`key`, `mtimeMs`→`updatedAt`).
  *
@@ -41,7 +40,7 @@ export interface BlobStorageProviderOptions {
  * `contentType` field, so `StoragePutOptions.contentType` cannot be durably stored — `put()`
  * echoes it straight back in the `StorageObjectMeta` it returns (matching the option the caller
  * just passed), but a later `get`-equivalent lookup (`list()`) can never recover it, since
- * nothing under `../platform` persists it. `StorageObjectMeta.contentType` is optional
+ * the core metadata contract does not represent it. `StorageObjectMeta.contentType` is optional
  * specifically so an adapter is free to omit it when the backing store can't carry it — this is
  * a deliberate, documented adapter-level gap, not a `StorageProvider` interface change.
  */

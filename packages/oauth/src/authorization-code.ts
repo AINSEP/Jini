@@ -15,7 +15,7 @@ import { applyResourceIndicators } from "./resource.js";
 import { OAuthError } from "./errors.js";
 import { invalidState, type PendingAuthorizationStore } from './pending-authorizations.js';
 import { assertValidCodeVerifier, createPkcePair } from "./pkce.js";
-import type { OAuthClient, OAuthProviderDescriptor, OAuthTokenSet, OAuthResource } from "./ports.js";
+import type { OAuthClient, OAuthProviderDescriptor, OAuthTokenSet, OAuthResource } from '@jini-ai/core/contracts/oauth';
 import { createOAuthClientConfiguration, requestOAuthToken, type TokenRequestDeps } from "./token-endpoint.js";
 import { MAX_AUTHORIZATION_STATE_LENGTH } from './sealed-state.js';
 /** Bound on an authorization code; the loopback receiver applies the same one at the edge. */

@@ -27,7 +27,7 @@ export type { OAuthProviderRegistry } from '@jini-ai/core/contracts/oauth';
 import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 /** Provider descriptor validation and independent registries. No provider is registered as a module side effect. */
 import { OAuthError } from "./errors.js";
-import type { OAuthGrantKind, OAuthProviderDescriptor, OAuthUrlGuard } from "./ports.js";
+import type { OAuthGrantKind, OAuthProviderDescriptor, OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 const PROVIDER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export function assertValidOAuthProvider({ descriptor, guard }: {
     readonly descriptor: OAuthProviderDescriptor;

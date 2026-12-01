@@ -1,7 +1,7 @@
 import type { OAuthRequiredArgs, OAuthOptionalArgs } from '@jini-ai/core/contracts/oauth';
 import { trimCharsEnd } from '@jini-ai/core/primitives';
 import { OAuthError } from './errors.js';
-import type { OAuthUrlGuard } from './ports.js';
+import type { OAuthUrlGuard } from '@jini-ai/core/contracts/oauth';
 /** Application policy must check outbound destinations; a paired fetch port must enforce DNS at connection time. */
 export interface OAuthUrlGuardOptions {
     readonly assertAllowed: (requiredArgs: {

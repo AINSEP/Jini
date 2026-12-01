@@ -1,5 +1,5 @@
 import { OAuthError } from './errors.js';
-import type { OAuthResource } from './ports.js';
+import type { OAuthResource } from '@jini-ai/core/contracts/oauth';
 /** RFC 8707 requires absolute, fragment-free resource URIs and allows repeated resource fields. */
 // The resource indicator narrows the token to the protected server the client actually intends to
 // call. Preserve it through authorization, code exchange and refresh; providers may require it.

@@ -11,9 +11,9 @@ import {
 import { assertOAuthAppOptions } from "./options.js";
 import { MAX_OAUTH_RESPONSE_BYTES, readOptionalString } from "./bounded-json.js";
 import { adaptOAuthResponse, OAuthError } from "./errors.js";
-import type { OAuthClientAuthMethod, RegisteredOAuthClient } from "./ports.js";
+import type { OAuthClientAuthMethod, RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
 import { createOAuthCustomFetch } from './guarded-transport.js';
-export type { RegisteredOAuthClient } from "./ports.js";
+export type { RegisteredOAuthClient } from '@jini-ai/core/contracts/oauth';
 const DEFAULT_REGISTRATION_TIMEOUT_MS = 15000;
 const SUPPORTED_AUTH_METHODS: readonly OAuthClientAuthMethod[] = ["none", "client_secret_post", "client_secret_basic"];
 function readOptionalNumber(value: unknown): number | null {
@@ -102,19 +102,14 @@ function registrationMetadata({ input }: { input: DynamicClientRegistrationDeps 
 function registrationError({ error, status }: { error: unknown; status: number | undefined },
     optionalArgs: Pick<DynamicClientRegistrationInput, 'messages'> = {}): OAuthError {
     if (error instanceof OAuthError) return error;
-    if (error instanceof ResponseBodyError) {
-        const recognized = OAUTH_PROTOCOL_ERROR_CODES.has(error.error);
+    const isBodyError = error instanceof ResponseBodyError;
+    if (isBodyError || (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM)) {
+        const recognized = isBodyError && OAUTH_PROTOCOL_ERROR_CODES.has(error.error);
         return new OAuthError({
             code: 'OAUTH_PROVIDER_REJECTED',
-            message: recognized ? `the authorization server refused the client registration (HTTP ${status}, ${error.error})`
-                : `the authorization server refused the client registration (HTTP ${status})`,
+            message: `the authorization server refused the client registration (HTTP ${status}${recognized ? `, ${error.error}` : ''})`,
             operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction,
-        }, { providerErrorCode: recognized ? error.error : 'invalid_provider_error' });
-    }
-    if (error instanceof OperationProcessingError && error.code === RESPONSE_IS_NOT_CONFORM) {
-        return new OAuthError({ code: 'OAUTH_PROVIDER_REJECTED',
-            message: `the authorization server refused the client registration (HTTP ${status})`,
-            operatorAction: (optionalArgs.messages ?? defaultOAuthMessages).registrationRejectedAction });
+        }, isBodyError ? { providerErrorCode: recognized ? error.error : 'invalid_provider_error' } : {});
     }
     return malformedRegistrationError({ error });
 }
