@@ -15,13 +15,7 @@
 import { getDaemonJson } from '../daemon-client.js';
 import { isNonArrayRecord, type ToolDescriptor } from '@jini-ai/core';
 import { toolCallText } from '@jini-ai/core/tool-call-text';
-import { daemonCallOptions, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
-
-const READ_ANNOTATIONS = {
-  readOnlyHint: true,
-  idempotentHint: true,
-  openWorldHint: false,
-} as const;
+import { daemonCallOptions, READ_ONLY_ANNOTATIONS, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';
 
 /** Project the daemon descriptor after the handler has checked its shape and identity.
  * Unknown risk remains unclassified and therefore cannot claim a read-only annotation.
@@ -111,7 +105,7 @@ export const searchToolsTool: McpToolDef = {
   },
   // Models also use this conventional search argument; normalize only the declared alias.
   argumentNormalization: { aliases: { max_results: 'limit' }, clamp: true },
-  annotations: { ...READ_ANNOTATIONS, title: 'Search the tool catalog' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Search the tool catalog' },
   handler: async ({ args, ctx }) => {
     const query = requireString({ value: args.query, name: 'query' });
     const params = new URLSearchParams({ q: query });
@@ -158,7 +152,7 @@ export const describeToolTool: McpToolDef = {
     additionalProperties: false,
   },
   argumentNormalization: { aliases: { toolId: 'id', name: 'id' } },
-  annotations: { ...READ_ANNOTATIONS, title: 'Describe a tool' },
+  annotations: { ...READ_ONLY_ANNOTATIONS, title: 'Describe a tool' },
   handler: async ({ args, ctx }) => {
     const id = requireString({ value: args.id, name: 'id' });
     const data = await getDaemonJson({ baseUrl: ctx.baseUrl, route: `/api/tools/${encodeURIComponent(id)}` }, daemonCallOptions({ ctx }));
