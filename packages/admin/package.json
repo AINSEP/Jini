@@ -231,8 +231,6 @@
       "./shell/components/AssistantDock/agent-failure": "browser",
       "./shell/components/AdminFailureNotice/AdminFailureNotice": "browser",
       "./shell/components/AssistantDock/agent-failure-hints": "browser",
-      "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
-      "./shell/components/MailStatusBanner/mail-status-banner.css": "browser",
       "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": "browser",
       "./shell/components/ConfirmActionDialog": "browser",
       "./shell/components/DevicePreview/DevicePreviewFrame": "browser",
@@ -249,7 +247,6 @@
       "./shell/components/CodeView/preview-modal-icons": "browser",
       "./shell/components/InstallTabCard/use-folder-upload.hooks": "browser",
       "./shell/components/InstallTabCard/install-tab-card.css": "browser",
-      "./shell/components/Select/Select.hooks": "browser",
       "./shell/lib/tab-event-source": "browser",
       "./shell/hooks/use-external-entry-refresh.hooks": "browser",
       "./posts/Posts.hooks": "universal",
@@ -997,7 +994,6 @@
         "./shell/components/AssistantDock/agent-failure": "browser",
         "./shell/components/AdminFailureNotice/AdminFailureNotice": "browser",
         "./shell/components/AssistantDock/agent-failure-hints": "browser",
-        "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
         "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": "browser",
         "./shell/components/ConfirmActionDialog": "browser",
         "./shell/components/DevicePreview/DevicePreviewFrame": "browser",
@@ -1013,7 +1009,6 @@
         "./shell/components/AssistantDock/hooks/use-routed-a2ui-surface-card.hooks": "browser",
         "./shell/components/CodeView/preview-modal-icons": "browser",
         "./shell/components/InstallTabCard/use-folder-upload.hooks": "browser",
-        "./shell/components/Select/Select.hooks": "browser",
         "./shell/lib/tab-event-source": "browser",
         "./shell/hooks/use-external-entry-refresh.hooks": "browser",
         "./shell/lib/live-tiptap-editor": "universal",
@@ -2255,12 +2250,6 @@
       "import": "./dist/shell/components/AssistantDock/agent-failure-hints.js",
       "default": "./dist/shell/components/AssistantDock/agent-failure-hints.js"
     },
-    "./shell/components/MailStatusBanner/MailStatusBanner": {
-      "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
-      "import": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js",
-      "default": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js"
-    },
-    "./shell/components/MailStatusBanner/mail-status-banner.css": "./src/shell/components/MailStatusBanner/mail-status-banner.css",
     "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": {
       "types": "./dist/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks.js",
@@ -2337,11 +2326,6 @@
       "default": "./dist/shell/components/InstallTabCard/use-folder-upload.hooks.js"
     },
     "./shell/components/InstallTabCard/install-tab-card.css": "./src/shell/components/InstallTabCard/install-tab-card.css",
-    "./shell/components/Select/Select.hooks": {
-      "types": "./dist/shell/components/Select/Select.hooks.d.ts",
-      "import": "./dist/shell/components/Select/Select.hooks.js",
-      "default": "./dist/shell/components/Select/Select.hooks.js"
-    },
     "./shell/lib/tab-event-source": {
       "types": "./dist/shell/lib/tab-event-source.d.ts",
       "import": "./dist/shell/lib/tab-event-source.js",

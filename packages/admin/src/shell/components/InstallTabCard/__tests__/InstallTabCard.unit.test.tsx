@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { useZipDrop } from "../use-zip-drop.hooks.js";
 import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InstallTabAdvanced, InstallTabCard, InstallTabFieldRow, InstallTabOption, ZipDropZone } from "../InstallTabCard.js";
+import { InstallTabCard, InstallTabFieldRow, InstallTabOption, ZipDropZone } from "../InstallTabCard.js";
 
 /**
  * @file The install card's field row as a form: Enter or the button submits through the host's
@@ -54,10 +54,13 @@ describe("InstallTabFieldRow", () => {
 
 describe("InstallTabCard", () => {
   it("titles its section and renders the lede and content", () => {
-    render(<InstallTabCard titleId="t1" title="Add a skill" lede="From GitHub or a ZIP.">body</InstallTabCard>);
+    render(<InstallTabCard titleId="t1" title="Add a skill" lede="From GitHub or a ZIP.">
+      <InstallTabOption hint="Only use a path on this server.">body</InstallTabOption>
+    </InstallTabCard>);
     expect(screen.getByRole("heading", { name: "Add a skill" })).toHaveAttribute("id", "t1");
     expect(screen.getByText("From GitHub or a ZIP.")).toBeInTheDocument();
     expect(screen.getByText("body")).toBeInTheDocument();
+    expect(screen.getByText("Only use a path on this server.").textContent).toBe("Only use a path on this server.");
   });
 });
 
@@ -85,26 +88,6 @@ it("a drag changes the dropzone outline without changing its accessible name", (
   expect(css).not.toMatch(/\.is-(soon|dragging)\b/);
   fireEvent.dragLeave(zone);
   expect(zone).not.toHaveClass("jini-install-tab-is-dragging");
-});
-
-it("opens the advanced disclosure and exposes its server-path control", async () => {
-  const user = userEvent.setup();
-  render(<InstallTabCard titleId="plugin-title" title="Add a plugin">
-    <InstallTabOption hint="Only use a path on this server.">
-      <InstallTabAdvanced summary="Advanced" hint="Choose an existing directory on the server." summaryProps={{ "data-agent-element": "advanced-install" }}>
-        <InstallTabFieldRow inputId="path" label="Directory" />
-      </InstallTabAdvanced>
-    </InstallTabOption>
-  </InstallTabCard>);
-  const disclosure = screen.getByText("Advanced");
-  const details = disclosure.closest("details");
-  expect(details?.open).toBe(false);
-  expect(disclosure.getAttribute("data-agent-element")).toBe("advanced-install");
-  await user.click(disclosure);
-  expect(details?.open).toBe(true);
-  expect(screen.getByRole("textbox", { name: "Directory" }).id).toBe("path");
-  expect(screen.getByText("Choose an existing directory on the server.").textContent).toBe("Choose an existing directory on the server.");
-  expect(screen.getByText("Only use a path on this server.").textContent).toBe("Only use a path on this server.");
 });
 
 it("offers a distinct multi-file folder picker and disables both choose actions while busy", async () => {

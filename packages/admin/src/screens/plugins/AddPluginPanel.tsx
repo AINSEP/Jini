@@ -1,6 +1,6 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
-import { InstallTabAdvanced, InstallTabCard, InstallTabFieldRow, InstallTabOption, ZipDropZone } from "../../shell/components/InstallTabCard/InstallTabCard.js";
+import { InstallTabCard, InstallTabFieldRow, InstallTabOption, ZipDropZone } from "../../shell/components/InstallTabCard/InstallTabCard.js";
 import { UploadIcon } from "./agent-plugins-visuals.js";
 import type { PluginInstallController } from "./hooks/use-plugin-install.hooks.js";
 
@@ -45,7 +45,9 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
             chooseProps: agentHandle({ handle: "plugins-install-folder-upload" }, { role: "button", label: "Choose a plugin folder to upload" }),
           }}
         />
-        <InstallTabAdvanced summaryProps={agentHandle({ handle: "plugins-install-advanced" }, { role: "button", label: t("Advanced: install from a path on this server") })} summary={t("Advanced: install from a path on this server")} hint={t(`The full path of a plugin folder on the computer running ${productName}.`)}>
+        <details className="jini-install-tab-advanced">
+          <summary {...agentHandle({ handle: "plugins-install-advanced" }, { role: "button", label: t("Advanced: install from a path on this server") })}>{t("Advanced: install from a path on this server")}</summary>
+          <p className="field-hint">{t(`The full path of a plugin folder on the computer running ${productName}.`)}</p>
           <InstallTabFieldRow
             inputId="plugins-install-folder"
             label={t("Folder on this server")}
@@ -56,7 +58,7 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
             onSubmit={c.onSubmitFolder}
             inputProps={agentHandle({ handle: "plugins-install-folder" }, { role: "field", label: t("Folder on this server") })}
           />
-        </InstallTabAdvanced>
+        </details>
       </InstallTabOption>
       <InstallTabOption>
         <label className="jini-install-tab-check">
