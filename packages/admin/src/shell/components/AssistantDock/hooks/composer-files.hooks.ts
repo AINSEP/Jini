@@ -5,6 +5,7 @@ import { useAdminKitChatValues, type ChatPaneAgent, type ChatPaneWorkingDirector
 import type { ChatAttachment, ChatAttachmentValidatorInput } from "../../../../react/kit-chat-types.js";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import type { orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { withoutUndefined } from "@jini-ai/core/records";
 
 import { createBrowserWorkingDirectoryAccess } from "../../../lib/browser-working-directory-access.js";
 import { useFolderDrop, type UseFolderDrop, type UseFolderDropDeps, type UseFolderDropInput } from "../../../../screens/fs-files/use-folder-drop.hooks.js";
@@ -41,11 +42,7 @@ export function useAttachmentUploader(
 ): KitUploadAttachments {
   const { createDaemonAttachmentUploader } = useAdminKitChatValues();
   return useMemo(
-    () => createDaemonAttachmentUploader({ baseUrl: "", fetch }, {
-      ...(maxAttachmentBytes === undefined ? {} : { maxAttachmentBytes }),
-      ...(maxAttachmentBytesFor === undefined ? {} : { maxAttachmentBytesFor }),
-      ...(maxBatchBytes === undefined ? {} : { maxBatchBytes }),
-    }),
+    () => createDaemonAttachmentUploader({ baseUrl: "", fetch }, withoutUndefined({ source: { maxAttachmentBytes, maxAttachmentBytesFor, maxBatchBytes } })),
     [createDaemonAttachmentUploader, fetch, maxAttachmentBytes, maxAttachmentBytesFor, maxBatchBytes],
   );
 }

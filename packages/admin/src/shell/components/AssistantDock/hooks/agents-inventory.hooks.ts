@@ -136,7 +136,7 @@ function rememberAgentsDeadline(
   const pending = agents.some(agent => agent.discoveryPending);
   const lifetime = pending ? (AGENTS_PENDING_DELAYS_MS[pendingStep] ?? AGENTS_RETRY_TIME_MS) : AGENTS_STALE_TIME_MS;
   const expiresAt = pending ? now + lifetime : agents.reduce((deadline, agent) => {
-    if (!agent.modelCatalog || agent.discoveryPending) return deadline;
+    if (!agent.modelCatalog) return deadline;
     const catalogExpiry = Date.parse(agent.modelCatalog.expiresAt);
     const failureDeadline = agent.modelCatalog.freshness === "fresh" ? deadline : now + AGENTS_RETRY_TIME_MS;
     const catalogDeadline = catalogExpiry <= now ? now + AGENTS_RETRY_TIME_MS : catalogExpiry;

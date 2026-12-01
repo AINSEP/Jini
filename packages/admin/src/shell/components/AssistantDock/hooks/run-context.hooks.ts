@@ -1,33 +1,19 @@
 import { adminFrontendTabId } from "../../../lib/admin-frontend-session.js";
 import type { SelectedComposerSkill } from "../../../../screens/plugins/selected-skills.js";
 import { useMemo } from "react";
+import { withoutUndefined } from "@jini-ai/core/records";
 import type { FrontendSessionBridge } from "../../../../react/kit.js";
 
 import { readAgentScreenContext, type AgentScreenContext } from "../../../lib/agent-screen-context.js";
 
-/** `value === undefined ? {} : { [key]: value }` as a named helper — same complexity-budget
- *  rationale as `use-external-mcp.hooks.ts`'s `includeIfDefined`: moves this branch out of
- *  {@link resolveRunContext}'s own scope without changing what it sends on the wire. */
-function includeIfDefined<K extends string, V>({ key, value }: { key: K; value: V | undefined }, _options: Record<string, never> = {}): { [P in K]?: V } {
-  return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
+/** Empty selections mean no override; `conversationId` is also null between chats. */
+function nonEmptyString({ value }: { value: string | null | undefined }, _options: Record<string, never> = {}): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
-/** `typeof value === "string" && value.length > 0 ? { [key]: value } : {}` as a named helper —
- *  same rationale as {@link includeIfDefined}: each of {@link resolveRunContext}'s "send only when
- *  a real value is present" string fields was its own two-branch (`&&` + ternary) contributor to
- *  that function's own complexity. Same value, same "absent means default" behavior.
- *
- *  `null` is accepted alongside `undefined` and treated identically — `conversationId` is
- *  `chats.activeId`, which is `null` (not `undefined`) between chats. The `typeof` guard already
- *  excluded it; only the parameter type had not said so. */
-function includeIfNonEmptyString<K extends string>({ key, value }: { key: K; value: string | null | undefined }, _options: Record<string, never> = {}): { [P in K]?: string } {
-  return (typeof value === "string" && value.length > 0 ? { [key]: value } : {}) as { [P in K]?: string };
-}
-
-/** Same rationale as {@link includeIfNonEmptyString}, for `pluginRefIds` — a non-empty readonly
- *  array rather than a non-empty string. */
-function includeIfNonEmptyArray<K extends string, V>({ key, value }: { key: K; value: readonly V[] | undefined }, _options: Record<string, never> = {}): { [P in K]?: readonly V[] } {
-  return (value && value.length > 0 ? { [key]: value } : {}) as { [P in K]?: readonly V[] };
+/** Empty pins and skills mean no guidance, so their keys stay absent. */
+function nonEmptyArray<V>({ value }: { value: readonly V[] | undefined }, _options: Record<string, never> = {}): readonly V[] | undefined {
+  return value && value.length > 0 ? value : undefined;
 }
 
 /**
@@ -76,22 +62,22 @@ export function resolveRunContext(
   conversationId?: string;
   pageContext?: AgentScreenContext;
 } {
-  return {
-    ...includeIfDefined({ key: "frontendBindToken", value: bindToken }),
-    ...includeIfNonEmptyString({ key: "model", value: model }),
+  return withoutUndefined({ source: {
+    frontendBindToken: bindToken,
+    model: nonEmptyString({ value: model }),
     // The Execution tab's persisted "Reasoning effort" pick, carried on exactly the same terms as
     // `model` — including the empty-string omission, since `""` is the ledger's own "no explicit
     // effort" and sending it would mean the same thing as sending nothing while looking like a
     // real selection on the wire.
-    ...includeIfNonEmptyString({ key: "reasoning", value: reasoning }),
+    reasoning: nonEmptyString({ value: reasoning }),
     // Omitted entirely when empty, same "absent means none" convention as the two fields above —
     // a run with no pinned plugin carries no key for it, matching `attachmentIds`'s own posture in
     // `assistant-transport.ts`'s `buildLocalCliContextRef`.
-    ...includeIfNonEmptyArray({ key: "pluginRefIds", value: pluginRefIds }),
-    ...includeIfNonEmptyArray({ key: "selectedSkills", value: selectedSkills }),
-    ...includeIfNonEmptyString({ key: "conversationId", value: conversationId }),
-    ...includeIfDefined({ key: "pageContext", value: pageContext }),
-  };
+    pluginRefIds: nonEmptyArray({ value: pluginRefIds }),
+    selectedSkills: nonEmptyArray({ value: selectedSkills }),
+    conversationId: nonEmptyString({ value: conversationId }),
+    pageContext,
+  } });
 }
 
 /**
@@ -142,16 +128,7 @@ export function useRunContext(
     conversationId?: string | null | undefined;
     readScreenContext?: () => AgentScreenContext | undefined;
   },
-): () => {
-  frontendTabId: string;
-  frontendBindToken?: string;
-  model?: string;
-  reasoning?: string;
-  pluginRefIds?: readonly string[];
-    selectedSkills?: readonly SelectedComposerSkill[];
-  conversationId?: string;
-  pageContext?: AgentScreenContext;
-} {
+): () => ReturnType<typeof resolveRunContext> & { frontendTabId: string } {
   return useMemo(
     () => () =>
       ({ ...resolveRunContext({

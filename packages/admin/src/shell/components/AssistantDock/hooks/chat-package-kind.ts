@@ -72,16 +72,6 @@ function hasSkillMarker({ names, legacyManifestNames }: { names: Set<string>; le
   return names.has("SKILL.md");
 }
 
-async function isSkillArchive({ file, legacyManifestNames }: { file: File; legacyManifestNames: LegacyManifestNames }): Promise<boolean> {
-  const tailStart = Math.max(0, file.size - END_RECORD_SEARCH_BYTES);
-  const tail = new Uint8Array(await file.slice(tailStart).arrayBuffer());
-  const directory = readCentralDirectory({ tail, tailStart });
-  if (!directory) return false;
-  const bytes = new Uint8Array(await file.slice(directory.offset, directory.offset + directory.size).arrayBuffer());
-  const names = readPackageMarkers({ bytes, count: directory.count, legacyManifestNames });
-  return names !== null && hasSkillMarker({ names, legacyManifestNames });
-}
-
 /** ZIP names are a routing hint, never install validation. Read only the bounded central directory:
  * deflated payloads need no decompression, and malformed/ZIP64 archives remain ordinary attachments.
  * The ZIP name inspection lives here, beside the routing it serves, rather than in a separate archive helper.
@@ -92,7 +82,15 @@ async function isSkillPackage(
 ): Promise<boolean> {
   if (file.name === "SKILL.md") return true;
   if (!file.name.toLowerCase().endsWith(".zip")) return false;
-  return orFallback({ work: () => isSkillArchive({ file, legacyManifestNames }), fallback: false, step: "Identify chat archive" });
+  return orFallback({ work: async () => {
+    const tailStart = Math.max(0, file.size - END_RECORD_SEARCH_BYTES);
+    const tail = new Uint8Array(await file.slice(tailStart).arrayBuffer());
+    const directory = readCentralDirectory({ tail, tailStart });
+    if (!directory) return false;
+    const bytes = new Uint8Array(await file.slice(directory.offset, directory.offset + directory.size).arrayBuffer());
+    const names = readPackageMarkers({ bytes, count: directory.count, legacyManifestNames });
+    return names !== null && hasSkillMarker({ names, legacyManifestNames });
+  }, fallback: false, step: "Identify chat archive" });
 }
 
 /** Jini annotates expanded browser folders with relativePath. Keep a skill's companion files

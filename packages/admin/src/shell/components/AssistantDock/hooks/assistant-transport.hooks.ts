@@ -177,13 +177,13 @@ export function useLocalCliDaemonPrewarm(
  * @complexity O(1), one timer and one abort listener, both released when the wait ends.
  */
 async function pageBindToken(
-  { bridge, signal }: { bridge?: FrontendSessionBridge | null | undefined; signal?: AbortSignal | undefined },
+  { bridge, signal }: { bridge?: FrontendSessionBridge | null | undefined; signal: AbortSignal },
   { prepareBinding, onDaemonStartingChange }: {
     prepareBinding: typeof prepareAssistantPageBinding;
     onDaemonStartingChange: (input: { starting: boolean }, options?: Record<string, never>) => void;
   },
 ): Promise<void> {
-  signal?.throwIfAborted();
+  signal.throwIfAborted();
   let activationPending = true;
   const timer = setTimeout(() => onDaemonStartingChange({ starting: true }), 500);
   // Stop and activation settlement may both arrive; a late completion must not clear a new send.
@@ -193,19 +193,19 @@ async function pageBindToken(
     clearTimeout(timer);
     onDaemonStartingChange({ starting: false });
   };
-  signal?.addEventListener("abort", finishActivation, { once: true });
+  signal.addEventListener("abort", finishActivation, { once: true });
   try {
     await prepareBinding({ bridge, signal }, { onActivationSettled: finishActivation });
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
   }
   catch (error) {
-    if (signal?.aborted) throw signal.reason;
+    if (signal.aborted) throw signal.reason;
     if (!bridge) return;
     throw error;
   }
   finally {
     finishActivation();
-    signal?.removeEventListener("abort", finishActivation);
+    signal.removeEventListener("abort", finishActivation);
   }
 }
 

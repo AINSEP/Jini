@@ -110,9 +110,28 @@ export function chatPaneChromeProps({ dock, kit, hooks, deps, chatCleanup }: Par
   } satisfies PaneProps;
 }
 
+// No `attachmentAccept` on purpose: the upload path is kind-agnostic end to end, so a
+// type filter here has no security or correctness payoff, only friction. `attachments.ts`
+// (`@jini-ai/http-kit`) sniffs `detectAttachmentKind` from the leading bytes and stores
+// `'image' | 'file'` — it never rejects on MIME or extension. And an `accept` filter never
+// applies to drag-and-drop in any browser, so a picker restriction here would only ever
+// block the cooperative "+" button while the drop zone stayed wide open; it was previously
+// `"image/*"` and that is exactly what happened — a `.md` drag-drop already worked while
+// the same file was greyed out in the OS dialog. `extraAllowedDirs` gives the agent
+// filesystem read access to every claimed attachment regardless of kind, so there's no
+// pipeline-side restriction downstream to match either. `agent-daemon-server.ts` used to
+// drop non-image attachments from `imagePaths` before handing them to the agent, which
+// would have made a widened picker here pointless; that filter is gone (see
+// `resolveAttachmentRunFields`' own comment and
+// `__tests__/agent-daemon-server.attachment-kind-filter.unit.test.ts`), so every claimed
+// attachment is now named to the agent regardless of kind. What remains is cosmetic: the
+// `imagePaths` option name and Jini's `image-prompt-delivery.ts` prompt copy still say
+// "image" for what may be any file — a recorded Jini-side follow-up, not a gap a picker
+// filter could fix anyway.
 /** The composer's attachments, slots, accessory, voice handle and display preferences. */
 export function chatPaneComposerProps({ dock, kit, hooks, deps }: Parameters<typeof DockChatPane>[0], _optional = {}) {
-  const { uploadAttachments, validateAttachments } = dock;
+  const { uploadAttachments, validateAttachments, voiceInput, chatDisplay, agentPlugins } = dock;
+  const { chatPaneDisplayProps } = deps;
   return {
         uploadAttachments: uploadAttachments,
         // Restores a persisted draft's ATTACHMENTS, not just its text. `@jini-ai/chat` caches the
@@ -122,7 +141,23 @@ export function chatPaneComposerProps({ dock, kit, hooks, deps }: Parameters<typ
         validateAttachments: validateAttachments,
         composerSlots: chatPaneComposerSlots({ dock, kit, hooks, deps }),
         leadingAccessory: chatPaneLeadingAccessory({ dock, kit, hooks, deps }),
-        ...chatPaneComposerDisplayProps({ dock, kit, hooks, deps }),
+        // Populated by `ChatPane` itself on mount; `PushToTalkMicButton`'s transcript is written
+        // through it. Append-only by contract, so a transcript can never clobber a half-written
+        // message — see `use-composer-voice-input.hooks.ts`.
+        composerHandle: voiceInput.composerHandle,
+        // No working-directory control renders in the web admin: a browser directory picker can
+        // only ever yield a folder NAME (browsers withhold the real path from a picked
+        // `FileSystemDirectoryHandle`), never a path the daemon's real `cwd`
+        // (`agent-daemon-server.ts`'s `the host agent cwd env var ?? process.cwd()`) could use — so
+        // a picker here would only ever re-label the chat, not move the agent. The real feature
+        // belongs to the desktop host (the Electron app), which has an actual filesystem.
+        workingDirectoryControlPlacement: "none",
+        // Spread, not attributes: a chat build without these props ignores them (see `chatPaneDisplayProps`).
+        ...chatPaneDisplayProps({ preferences: chatDisplay.preferences }),
+        agentPluginsMode: agentPlugins.mode,
+        // Starter suggestions are parked. The prompts last offered were: "Summarise what content
+        // types this site defines.", "List the agent-callable tools and the permission each one
+        // needs." and "Which admin sections exist, and what does each one manage?"
   } satisfies PaneProps;
 }
 
@@ -180,46 +215,4 @@ function chatPaneLeadingAccessory({ dock, kit, deps }: Parameters<typeof DockCha
             folderWindowNoteKey={deps.folderWindowNoteKey}
             pluginChips={selectedPluginChips} onRemovePlugin={removePluginRef} skills={selectedSkills} skillOnlySend={skillOnlySend} />
 ;
-}
-
-function chatPaneComposerDisplayProps({ dock, deps }: Parameters<typeof DockChatPane>[0], _optional = {}) {
-  const { chatPaneDisplayProps } = deps;
-  const { voiceInput, chatDisplay, agentPlugins } = dock;
-  return {
-        // Populated by `ChatPane` itself on mount; `PushToTalkMicButton`'s transcript is written
-        // through it. Append-only by contract, so a transcript can never clobber a half-written
-        // message — see `use-composer-voice-input.hooks.ts`.
-        composerHandle: voiceInput.composerHandle,
-        // No `attachmentAccept` on purpose: the upload path is kind-agnostic end to end, so a
-        // type filter here has no security or correctness payoff, only friction. `attachments.ts`
-        // (`@jini-ai/http-kit`) sniffs `detectAttachmentKind` from the leading bytes and stores
-        // `'image' | 'file'` — it never rejects on MIME or extension. And an `accept` filter never
-        // applies to drag-and-drop in any browser, so a picker restriction here would only ever
-        // block the cooperative "+" button while the drop zone stayed wide open; it was previously
-        // `"image/*"` and that is exactly what happened — a `.md` drag-drop already worked while
-        // the same file was greyed out in the OS dialog. `extraAllowedDirs` gives the agent
-        // filesystem read access to every claimed attachment regardless of kind, so there's no
-        // pipeline-side restriction downstream to match either. `agent-daemon-server.ts` used to
-        // drop non-image attachments from `imagePaths` before handing them to the agent, which
-        // would have made a widened picker here pointless; that filter is gone (see
-        // `resolveAttachmentRunFields`' own comment and
-        // `__tests__/agent-daemon-server.attachment-kind-filter.unit.test.ts`), so every claimed
-        // attachment is now named to the agent regardless of kind. What remains is cosmetic: the
-        // `imagePaths` option name and Jini's `image-prompt-delivery.ts` prompt copy still say
-        // "image" for what may be any file — a recorded Jini-side follow-up, not a gap a picker
-        // filter could fix anyway.
-        // No working-directory control renders in the web admin: a browser directory picker can
-        // only ever yield a folder NAME (browsers withhold the real path from a picked
-        // `FileSystemDirectoryHandle`), never a path the daemon's real `cwd`
-        // (`agent-daemon-server.ts`'s `the host agent cwd env var ?? process.cwd()`) could use — so
-        // a picker here would only ever re-label the chat, not move the agent. The real feature
-        // belongs to the desktop host (the Electron app), which has an actual filesystem.
-        workingDirectoryControlPlacement: "none",
-        // Spread, not attributes: a chat build without these props ignores them (see `chatPaneDisplayProps`).
-        ...chatPaneDisplayProps({ preferences: chatDisplay.preferences }),
-        agentPluginsMode: agentPlugins.mode,
-        // Starter suggestions are parked. The prompts last offered were: "Summarise what content
-        // types this site defines.", "List the agent-callable tools and the permission each one
-        // needs." and "Which admin sections exist, and what does each one manage?"
-  } satisfies PaneProps;
 }
