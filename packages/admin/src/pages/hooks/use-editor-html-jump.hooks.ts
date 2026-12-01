@@ -67,10 +67,14 @@ export function useEditorHtmlJump(
     // The HTML tab soft-wraps long lines, so a newline count lands far above the tag on real pages;
     // the measured wrapped position wins, and the line estimate only stands in without layout.
     const measured = measureCaretTop({ node, index: jump.start });
-    const line = node.value.slice(0, jump.start).split("\n").length - 1;
-    const metrics = node.ownerDocument.defaultView?.getComputedStyle(node);
-    const lineHeight = Number.parseFloat(metrics?.lineHeight ?? "") || 20;
-    node.scrollTop = Math.max(0, (measured ?? line * lineHeight) - node.clientHeight / 3);
+    let top = measured;
+    if (top === null) {
+      const line = node.value.slice(0, jump.start).split("\n").length - 1;
+      const metrics = node.ownerDocument.defaultView?.getComputedStyle(node);
+      const lineHeight = Number.parseFloat(metrics?.lineHeight ?? "") || 20;
+      top = line * lineHeight;
+    }
+    node.scrollTop = Math.max(0, top - node.clientHeight / 3);
     scrollTop.current = node.scrollTop;
   }, [scrollTop, measureCaretTop]);
 

@@ -15,7 +15,7 @@ design and are injected.
 | `pages/lib/prettify-html` | `prettifyHtml` — whitespace-only, render-invisible HTML formatter for the editor's HTML tab. |
 | `pages/lib/embed-placeholder` | `isProtectedEmbedElement`, `createEmbedPlaceholderDescriber`, `EmbedMarkerReaders`, `EmbedMarkerTarget` — the editor canvas's embed-marker protection and card labels. |
 | `pages/Pages` | `Pages` (generic over the host row), `pagesListNotice`, `PagesProps`, `PagesListSorting`, `PagesListPaths`, `PagesThemeTabController` — the list screen, markup only. |
-| `pages/hooks/use-pages.hooks` | `usePages`, `usePageRowMenuHandleMap`, `PagesController`, `PagesDependencies` — every piece of list state. |
+| `pages/hooks/use-pages.hooks` | `usePages`, `PagesController`, `PagesDependencies` — every piece of list state. |
 | `pages/hooks/pages-port.hooks` | `PagesPort`, `PageListRow`, `PageListPatch`, `PagesEventsPort` — what the list needs from the host. |
 | `pages/pages-list-rules` | `pageRowMenuItems`, `buildPageRowMenuHandleMap`, `PageRowMenuHandlers` — list-only row-menu logic. |
 | `pages/pages-i18n` | `PAGES_DICT`, `t` — the Pages list screen dictionary (all locales), falling back to `ADMIN_COMMON_I18N`. |

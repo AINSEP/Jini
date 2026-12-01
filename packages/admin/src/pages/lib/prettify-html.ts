@@ -257,7 +257,6 @@ export function prettifyHtml({ html }: { html: string }, _options = {}): string 
 
   const tokens = tokenizeHtml({ html });
   const stack: string[] = [];
-  let depth = 0;
   let out = "";
 
   for (const [idx, token] of tokens.entries()) {
@@ -266,18 +265,16 @@ export function prettifyHtml({ html }: { html: string }, _options = {}): string 
     // stack pops (and depth drops) before this token's own indent is computed below.
     if (isClosingBlockTag(token) && stack[stack.length - 1] === token.name) {
       stack.pop();
-      depth = Math.max(0, depth - 1);
     }
 
     if (isZeroGapBlockBoundary({ prev: tokens[idx - 1], token })) {
-      out += "\n" + INDENT.repeat(depth);
+      out += "\n" + INDENT.repeat(stack.length);
     }
 
     out += token.text;
 
     if (isOpeningBlockTag(token)) {
       stack.push(token.name);
-      depth++;
     }
   }
 
