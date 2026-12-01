@@ -187,9 +187,6 @@ host · [README](packages/server/README.md)
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
 | `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` | node | none yet |
-| `@jini-ai/server/storage` | Resolve backend configuration; does not select or open a driver. | `resolveSqliteBackendConfig` | node | none yet |
-| `@jini-ai/server/storage/legacy/sqlite` | Explicit legacy app.sqlite acquisition and unchanged concern schema bootstrap. | `migrate`, `openDatabase`, `closeDatabase` | node | none yet |
-| `@jini-ai/server/store/projects/sqlite` | Legacy project CRUD and run/awaiting-input projections on a borrowed handle. | `listProjects`, `listLatestProjectRunStatuses`, `listLatestConversationRunStatuses` | node | none yet |
 
 ## platform · `@jini-ai/desktop-host`
 
@@ -240,7 +237,7 @@ process-bridge · [README](packages/sidecar/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/sidecar` | Resolve runtime/IPC paths, allocate ports, exchange NDJSON and discover live daemons. | `createJsonIpcServer`, `requestJsonIpc`, `bootstrapSidecarRuntime`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
+| `@jini-ai/sidecar` | Resolve runtime/IPC paths, allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
 | `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` | node | Tovu: website |

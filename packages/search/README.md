@@ -6,13 +6,13 @@ showing a hit, agent tools, and a conformance kit that every provider must pass 
 
 The engine holds no product wiring. A host supplies its document sources, its index bookkeeping
 table, its per-site target pointer and its access check as ports (`src/ports.ts`), and binds the
-results through the composition tokens.
+results through injected search ports.
 
 ## Entry points
 
 | Import | Runtime | What it gives you |
 |---|---|---|
-| `@jini-ai/search` | universal | The contract (`SearchProvider`, documents, keys, revisions, tombstones), host ports, the `SearchService`/`SearchIndexer` APIs, `createSearchProviderRegistry`, `validateSearchProvider`, and the tokens `SearchProviderRegistryToken`, `SearchServiceToken`, `SearchIndexerToken`, `SearchDocumentSourceToken` (many). |
+| `@jini-ai/search` | universal | The contract (`SearchProvider`, documents, keys, revisions, tombstones), host ports, the `SearchService`/`SearchIndexer` APIs, `createSearchProviderRegistry`, `validateSearchProvider`. |
 | `@jini-ai/search/tools` | universal | Agent tools over a `SearchService`. |
 | `@jini-ai/search/contribution` | node | `defineSearchProviderContribution({ filename, define })` for plugin-contributed providers: search owns the manifest parser, the restricted-content refusal and the manifest-id check; the host passes `define` (`spec => defineProviderContribution(spec, recovery)` from `@jini-ai/agent-plugins/lifecycle`), and offers the loaded result to that package's `contributeProviders`. |
 | `@jini-ai/search/site/index-state-store` | node | `createSqlSearchIndexStore({ kernel, now, tables })` returns `{ indexState, targets }`: SQL `SearchIndexStatePort` and `SearchTargetPort` over four host-created tables (state, watermarks, targets, retired) whose names the host injects. One Kysely body for SQLite, PGlite and Postgres; `kysely` is an optional, type-only peer. |

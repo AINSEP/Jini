@@ -2315,19 +2315,9 @@
     "value": 1
   },
   {
-    "file": "packages/server/src/storage/legacy/sqlite.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/sidecar/src/json-file.ts",
     "rule": "catch-reads-error",
     "value": 1
-  },
-  {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "no-generic-failure-text",
-    "value": 3
   },
   {
     "file": "packages/sidecar/src/port.ts",

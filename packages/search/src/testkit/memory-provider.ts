@@ -188,12 +188,9 @@ function outcomeOf({ state, index, entry, pending }: {
   const base = { key: entry.key, revision: entry.revision };
   const refusal = isRevision(entry.revision) ? restrictedRefusal(state, entry) : 'revision must be a non-negative safe integer';
   if (refusal !== undefined) return { ...base, status: 'rejected', message: refusal };
+  if (!state.opts.asyncIndexing) return { ...base, status: storeEntry(index, entry) ? 'applied' : 'stale' };
   const current = index.get(encodeSearchKey({ key: entry.key }));
   if (current !== undefined && current.revision >= entry.revision) return { ...base, status: 'stale' };
-  if (!state.opts.asyncIndexing) {
-    storeEntry(index, entry);
-    return { ...base, status: 'applied' };
-  }
   pending.push(entry);
   return { ...base, status: 'pending' };
 }

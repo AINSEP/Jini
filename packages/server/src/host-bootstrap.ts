@@ -60,30 +60,24 @@ export async function closeHttpServer(server: Server, options: CloseHttpServerOp
 
   await new Promise<void>((resolveClose, rejectClose) => {
     let resolved = false;
-    const resolveOnce = () => {
+    const complete = (error?: Error | null) => {
       if (resolved) return;
       resolved = true;
       clearTimeout(idleTimer);
       clearTimeout(hardTimer);
-      resolveClose();
-    };
-    const rejectOnce = (error: Error) => {
-      if (resolved) return;
-      resolved = true;
-      clearTimeout(idleTimer);
-      clearTimeout(hardTimer);
-      rejectClose(error);
+      if (error == null) resolveClose();
+      else rejectClose(error);
     };
     const idleTimer = setTimeout(() => {
       server.closeIdleConnections?.();
     }, Math.min(idleCloseMs, closeTimeoutMs));
     const hardTimer = setTimeout(() => {
       server.closeAllConnections?.();
-      resolveOnce();
+      complete();
     }, closeTimeoutMs);
     idleTimer.unref?.();
     hardTimer.unref?.();
-    server.close((error) => (error == null ? resolveOnce() : rejectOnce(error)));
+    server.close(complete);
   }).finally(() => {
     server.closeIdleConnections?.();
   });
@@ -140,25 +134,21 @@ function runShutdown(
   }, timeoutMs);
   timer.unref?.();
 
-  void stop()
-    .catch((error: unknown) => {
-      logger.error(`[@jini-ai/server] graceful shutdown failed after ${signal}`, describeErrorForLog({ err: error }));
-      // Re-thrown so the `.finally` below still distinguishes success from failure via rejection
-      // state rather than a second flag.
-      throw error;
-    })
-    .then(
-      () => {
-        if (timedOut) return;
-        timers.clearTimeout(timer);
-        onExit(0);
-      },
-      () => {
-        if (timedOut) return;
-        timers.clearTimeout(timer);
-        onExit(1);
-      },
-    );
+  const finish = ({ code }: { code: number }, _optional: Record<string, never> = {}) => {
+    if (timedOut) return;
+    timers.clearTimeout(timer);
+    onExit(code);
+  };
+  void stop().then(
+    () => finish({ code: 0 }),
+    (error: unknown) => {
+      // Failures are still reported even when the hard deadline already forced exit.
+      try {
+        logger.error(`[@jini-ai/server] graceful shutdown failed after ${signal}`, describeErrorForLog({ err: error }));
+      } catch { /* The former rejection handler still exited when the injected logger threw. */ }
+      finish({ code: 1 });
+    },
+  );
 }
 
 /**

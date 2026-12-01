@@ -3,8 +3,7 @@
  *
  * Public data types for the generic sidecar runtime: the stamp shape and
  * contract descriptor a host supplies, the request/option records for namespace
- * and runtime-path resolution, the launch-env and bootstrap inputs, the resolved
- * runtime context, port allocation shapes, and the JSON-IPC handler/handle types.
+ * and runtime-path resolution, the resolved runtime context and port allocation shapes.
  * Pure type declarations with no runtime code and no dependency on sibling files.
  */
 
@@ -99,19 +98,6 @@ export type SidecarRuntimeContext<TStamp extends SidecarStampShape = SidecarStam
   source: TStamp["source"];
 };
 
-/** Inputs for composing the env a child sidecar is launched with. */
-export type SidecarLaunchEnvRequest<TStamp extends SidecarStampShape = SidecarStampShape> = {
-  base: string;
-  contract: SidecarContractDescriptor<TStamp>;
-  stamp: TStamp;
-};
-
-/** Inputs for bootstrapping a sidecar runtime from a stamp + env. */
-export type BootstrapSidecarRuntimeOptions<TStamp extends SidecarStampShape = SidecarStampShape> = {
-  app: TStamp["app"] | string;
-  contract: SidecarContractDescriptor<TStamp>;
-};
-
 /** Result of allocating a port: the chosen port and how it was chosen. */
 export type PortAllocation = {
   port: number;
@@ -126,14 +112,6 @@ export type PortRequest = {
   reserved?: Set<number>;
 };
 
-/** Handler invoked with each decoded JSON-IPC message, returning the reply. */
-export type JsonIpcHandler = (requiredArgs: { message: any }) => unknown | Promise<unknown>;
-
-/** Handle to a running JSON-IPC server. */
-export type JsonIpcServerHandle = {
-  close(): Promise<void>;
-};
-
 export type BaseResolutionOptionsOptionalArgs = {
   base?: string | null;
   env?: NodeJS.ProcessEnv;
@@ -142,13 +120,4 @@ export type BaseResolutionOptionsOptionalArgs = {
 
 export type AppIpcPathRequestOptionalArgs = {
   env?: NodeJS.ProcessEnv;
-};
-
-export type SidecarLaunchEnvRequestOptionalArgs = {
-  extraEnv?: NodeJS.ProcessEnv;
-};
-
-export type BootstrapSidecarRuntimeOptionsOptionalArgs = {
-  base?: string | null;
-  projectRoot?: string;
 };

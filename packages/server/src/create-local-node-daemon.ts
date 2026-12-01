@@ -32,7 +32,6 @@ import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
  * 2026-07-19 through 2026-07-22; it was removed since nothing ever consumed `transport: 'fastify'`
  * in practice — see `archived provenance ledger`'s dated entry and the `future/fastify-transport` branch.
  */
-import { createRequire } from 'node:module';
 import type { Server } from 'node:http';
 
 import express, { type Express } from 'express';
@@ -53,13 +52,6 @@ import type { TerminalFeatureOptions } from './terminal-service.js';
 import type { CapabilityId, JiniProfileId } from './feature.js';
 import { closeHttpServer, normalizeDaemonBindHost } from './host-bootstrap.js'; import { PRESET_JSON_PARSER_LIMIT_BYTES, presetRouteHost } from './route-host.js';
 
-const require = createRequire(import.meta.url);
-/** This package's own `package.json` version, echoed back by `GET /api/daemon/status`. */
-const packageVersion = (require('../package.json') as { readonly version: string }).version;
-
-const DEFAULT_HOST = '127.0.0.1';
-const DEFAULT_TOKEN_ENV_VAR = 'JINI_API_TOKEN';
-const DEFAULT_DISABLE_ENV_VAR = 'JINI_DISABLE_API_AUTH';
 const DEFAULT_BIND_HOST_ENV_VAR = 'JINI_BIND_HOST';
 
 // Re-exported from their new home so this module's long-standing public surface is unchanged.
@@ -214,8 +206,7 @@ export interface CreateLocalNodeDaemonConfig<
   /**
    * Resolves the `Principal` one `POST /api/delegated-tool-calls` request executes as.
    *
-   * @default the anonymous, role-less delegated principal — inertness comes from deny-by-default
-   * tool policies, not from the identity.
+   * Missing host resolution refuses the delegated call.
    */
   resolveDelegatedPrincipal?: (request: DelegatedToolExecuteRequest) => Principal | Promise<Principal>;
   /**
@@ -287,26 +278,21 @@ function localSecurity(
     : {
         mode: 'jini-local',
         host,
-        apiToken: {
-          tokenEnvVar: config.apiToken?.tokenEnvVar ?? DEFAULT_TOKEN_ENV_VAR,
-          disableEnvVar: config.apiToken?.disableEnvVar ?? DEFAULT_DISABLE_ENV_VAR,
-        },
+        ...(config.apiToken === undefined ? {} : { apiToken: config.apiToken }),
       };
 }
 
 function localFeatureOptions(
-  { config, host, resolvedPortRef, isShuttingDown, requestShutdown }: {
+  { config, host, isShuttingDown, requestShutdown }: {
     config: LocalPresetConfig;
     host: string;
-    resolvedPortRef: { current: number };
-   
     isShuttingDown: () => boolean;
     requestShutdown: () => void;
   },
   _optional: Record<string, never> = {},
 ): BuiltInFeatureOptions {
   return {
-    health: { getVersion: () => packageVersion, isShuttingDown },
+    health: { isShuttingDown },
     runs: {
       ...(config.onRunStarted === undefined ? {} : { onRunStarted: config.onRunStarted }),
       ...(config.resolveRunInput === undefined ? {} : { resolveRunInput: config.resolveRunInput }),
@@ -325,10 +311,7 @@ function localFeatureOptions(
     modelProxy: { toolTurns: config.toolTurns, providers: config.proxyProviders },
     research: { baseUrlGuard: config.baseUrlGuard },
     daemonStatus: {
-      getVersion: () => packageVersion,
       host,
-      getPort: () => resolvedPortRef.current,
-      dataDir: config.dataDir,
       isShuttingDown,
       requestShutdown,
     },
@@ -384,7 +367,7 @@ function composeLocalDaemonKernel(config: LocalPresetConfig, context: {
     security: localSecurity({ config, host }),
     env,
     ...(config.agentExecutor ? { agentExecutor: config.agentExecutor } : {}),
-    featureOptions: localFeatureOptions({ config, host, resolvedPortRef,
+    featureOptions: localFeatureOptions({ config, host,
       isShuttingDown,
       requestShutdown,
     }),
@@ -415,7 +398,7 @@ function listenLocalNodeDaemon(app: Express, { requestedPort, host }: { requeste
     });
 }
 
-function startLocalDaemonListener({ kernel, host, registryPath, writer, resolvedPortRef, stop, activeFeatures, onListening }: {
+async function startLocalDaemonListener({ kernel, host, registryPath, writer, resolvedPortRef, stop, activeFeatures, onListening, listen }: {
   kernel: Awaited<ReturnType<typeof composeJiniKernel>>;
   host: string;
   registryPath: string | null;
@@ -424,54 +407,36 @@ function startLocalDaemonListener({ kernel, host, registryPath, writer, resolved
   stop: () => Promise<void>;
   activeFeatures: readonly string[];
   onListening: (server: Server) => void;
-}, listen: () => Promise<Server>): Promise<LocalNodeDaemon> {
-  return new Promise<LocalNodeDaemon>((resolve, reject) => {
-    const failToBind = (error: unknown) => {
-      // Best-effort: a failed boot must not leave any resource this call already opened dangling.
-      void kernel.close().then(() => reject(error), () => reject(error));
-    };
-
-    listen()
-      .then((listeningServer) => {
-        const server = listeningServer;
-        onListening(server);
-        // Widen the between-request idle window so kept-alive sockets survive gaps between bursts
-        // (e.g. an SSE stream's idle periods); `headersTimeout` must exceed `keepAliveTimeout`.
-        server.keepAliveTimeout = 120_000;
-        server.headersTimeout = 125_000;
-
-        const boundPort = resolveBoundPort({ address: server.address() });
-        if (!boundPort) {
-          failToBind(
-            new Error(`@jini-ai/server: daemon failed to resolve listening port (address=${JSON.stringify(server.address())})`),
-          );
-          return;
-        }
-        resolvedPortRef.current = boundPort;
-        const reportedUrl = `http://${resolveReportHost({ bindHost: host })}:${boundPort}`;
-
-        // Writing the discovery record is async; this promise must not resolve — handing the URL
-        // back to the caller — until the record a same-machine CLI would read is in place.
-        void (async () => {
-          if (registryPath !== null) {
-            try {
-              await writeDaemonRegistryRecord({ registryPath, writer, record: {
-                url: reportedUrl,
-                host: resolveReportHost({ bindHost: host }),
-                port: boundPort,
-                pid: process.pid,
-                startedAt: new Date().toISOString(),
-              } });
-            } catch {
-              // Best-effort — a daemon that is otherwise fully up must not fail to boot just
-              // because its discovery record couldn't be written.
-            }
-          }
-          resolve({ url: reportedUrl, server, stop, activeFeatures });
-        })();
-      })
-      .catch((error) => failToBind(error));
-  });
+  listen: () => Promise<Server>;
+}): Promise<LocalNodeDaemon> {
+  try {
+    const server = await listen();
+    onListening(server);
+    // Keep-alive gaps may span SSE bursts; headersTimeout must exceed keepAliveTimeout.
+    server.keepAliveTimeout = 120_000;
+    server.headersTimeout = 125_000;
+    const boundPort = resolveBoundPort({ address: server.address() });
+    if (!boundPort) {
+      throw new Error(`@jini-ai/server: daemon failed to resolve listening port (address=${JSON.stringify(server.address())})`);
+    }
+    resolvedPortRef.current = boundPort;
+    const reportedHost = resolveReportHost({ bindHost: host });
+    const reportedUrl = `http://${reportedHost}:${boundPort}`;
+    // Publish the handle only after discovery I/O; discovery failure remains best-effort.
+    if (registryPath !== null) {
+      try {
+        await writeDaemonRegistryRecord({ registryPath, writer, record: {
+          url: reportedUrl, host: reportedHost, port: boundPort,
+          pid: process.pid, startedAt: new Date().toISOString(),
+        } });
+      } catch { /* A discovery failure must not fail a listening daemon. */ }
+    }
+    return { url: reportedUrl, server, stop, activeFeatures };
+  } catch (error) {
+    // A failed boot releases acquired resources and preserves its original failure.
+    try { await kernel.close(); } catch { /* Keep the startup error. */ }
+    throw error;
+  }
 }
 
 /**
@@ -518,7 +483,7 @@ export async function createLocalNodeDaemon(
   config: CreateLocalNodeDaemonConfig<readonly AnyPack[], string>,
   _optional: Record<string, never> = {},
 ): Promise<LocalNodeDaemon> {
-  const host = normalizeDaemonBindHost({ input: config.host ?? DEFAULT_HOST });
+  const host = normalizeDaemonBindHost({ input: config.host });
   // Origin checks must retain this daemon's bind host without mutating the caller or process env.
   const env = { ...(config.env ?? process.env), [DEFAULT_BIND_HOST_ENV_VAR]: host };
   const requestedPort = config.port ?? 0;
@@ -589,5 +554,6 @@ export async function createLocalNodeDaemon(
   return await startLocalDaemonListener({
     kernel, host, registryPath, writer: config.osPorts.writer, resolvedPortRef, stop, activeFeatures,
     onListening: (listeningServer) => { server = listeningServer; },
-  }, () => listenLocalNodeDaemon(app, { requestedPort, host }));
+    listen: () => listenLocalNodeDaemon(app, { requestedPort, host }),
+  });
 }

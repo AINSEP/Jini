@@ -1809,7 +1809,6 @@ describe('createLocalNodeDaemon', () => {
 /** Every durable fixture uses the external host's installed SQLite driver. */
 function openSqlite(file: string, settings: Database.Options = {}) { return new Database(file, settings); }
 
-
 describe('L039a preset option forwarding pins', () => {
   it.each([false, true])('keeps default and host-supplied composition options distinct (%s)', async (supplied) => {
     const composeSpy = vi.spyOn(KernelCompositionModule, 'composeJiniKernel');
@@ -1856,9 +1855,7 @@ describe('L039a preset option forwarding pins', () => {
         expect(forwarded).not.toHaveProperty('agentExecutor');
         expect(forwarded.featureOptions).not.toHaveProperty('agents');
         expect(forwarded.featureOptions).not.toHaveProperty('delegatedToolCalls');
-        expect(forwarded.security).toEqual({ mode: 'jini-local', host: '127.0.0.1', apiToken: {
-          tokenEnvVar: 'JINI_API_TOKEN', disableEnvVar: 'JINI_DISABLE_API_AUTH',
-        } });
+        expect(forwarded.security).toEqual({ mode: 'jini-local', host: '127.0.0.1' });
       }
     } finally { composeSpy.mockRestore(); }
   });

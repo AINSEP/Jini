@@ -63,10 +63,6 @@ describe("resolveDaemonRegistryPath", () => {
     expect(resolveDaemonRegistryPath({ dataDir: "/tmp/some-data-dir" })).toBe(join("/tmp/some-data-dir", "daemon.json"));
   });
 
-  it("honors a custom file name", () => {
-    expect(resolveDaemonRegistryPath({ dataDir: "/tmp/some-data-dir" }, { fileName: "custom.json" })).toBe(join("/tmp/some-data-dir", "custom.json"));
-  });
-
   it("throws on a non-string/empty dataDir", () => {
     expect(() => resolveDaemonRegistryPath({ dataDir: "" })).toThrow(/dataDir must be a non-empty string/);
     expect(() => resolveDaemonRegistryPath({ dataDir: "   " })).toThrow(/dataDir must be a non-empty string/);

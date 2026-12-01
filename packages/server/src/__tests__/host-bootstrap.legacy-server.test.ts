@@ -34,7 +34,7 @@ describe('closeHttpServer on a server lacking the connection-closing methods', (
 
 describe('capability vocabulary', () => {
   it('pins the full id list and the core-only ceiling', () => {
-    expect([...CAPABILITY_IDS]).toEqual(['run:transport', 'run:inject', 'agent:discovery', 'tool:delegated', 'tool:catalog', 'host:read', 'host:exec', 'db:admin', 'net:egress', 'daemon:control', 'memory:store', 'routines:schedule', 'media:generate', 'ui:session']);
+    expect([...CAPABILITY_IDS]).toEqual(['run:transport', 'agent:discovery', 'tool:delegated', 'tool:catalog', 'host:read', 'host:exec', 'db:admin', 'net:egress', 'daemon:control']);
     expect([...CORE_CAPABILITIES]).toEqual(['run:transport', 'agent:discovery', 'tool:delegated']);
     expect(Object.isFrozen(CAPABILITY_IDS)).toBe(true);
     expect(Object.isFrozen(CORE_CAPABILITIES)).toBe(true);
@@ -42,7 +42,7 @@ describe('capability vocabulary', () => {
   it.each(['toString', '__proto__', 'constructor', 'hasOwnProperty', 'host:EXEC', 'host:exec ', ' host:exec', 'host', ''])('isCapabilityId refuses %j', (value) => {
     expect(isCapabilityId({ value })).toBe(false);
   });
-  it.each(['host:exec', 'ui:session'])('isCapabilityId accepts %j', (value) => {
+  it.each(['host:exec', 'daemon:control'])('isCapabilityId accepts %j', (value) => {
     expect(isCapabilityId({ value })).toBe(true);
   });
 });
