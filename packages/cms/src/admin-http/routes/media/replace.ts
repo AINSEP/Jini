@@ -82,17 +82,6 @@ async function findReplaceableMedia({ deps, id }: { deps: MediaReplaceRouteDeps;
   return media;
 }
 
-/** Verify, switch, describe; a moved version is the 409 conflict. @complexity O(n) in the payload length. */
-async function replaceFromBody(
-  { deps, media, body, principalId }: { deps: MediaReplaceRouteDeps; media: MediaRecord; body: unknown; principalId: string },
-  _optional: Record<string, never> = {},
-): Promise<AdminMediaEnvelope> {
-  const upload = parseReplacement({ body, caps: { maxUploadBytes: deps.maxUploadBytes, maxVideoUploadBytes: deps.maxVideoUploadBytes }, maxJsonUploadBytes: deps.maxJsonUploadBytes });
-  const saved = await deps.replaceFile({ media, ...upload, principalId });
-  if (!saved) rejectRoute({ status: 409, error: "media changed while replacing its file", code: "MEDIA_REPLACE_CONFLICT" });
-  return deps.describeStored({ media: saved, contentType: upload.contentType, byteLength: upload.bytes.byteLength });
-}
-
 /** Same JSON upload protocol and per-entity permission as the host's media metadata route.
  * Source replacement is explicit; PATCH metadata still cannot change a source hash. */
 export const mediaReplaceRoute = defineJsonRoute<{ mediaId: string; body: unknown }, AdminMediaEnvelope, MediaReplaceRouteDeps, MediaRoutePrincipal>({
@@ -104,7 +93,10 @@ export const mediaReplaceRoute = defineJsonRoute<{ mediaId: string; body: unknow
     const principalId = mediaActorId({ context });
     const media = await findReplaceableMedia({ deps, id: input.mediaId });
     try {
-      return ok({ value: await replaceFromBody({ deps, media, body: input.body, principalId }) });
+      const upload = parseReplacement({ body: input.body, caps: { maxUploadBytes: deps.maxUploadBytes, maxVideoUploadBytes: deps.maxVideoUploadBytes }, maxJsonUploadBytes: deps.maxJsonUploadBytes });
+      const saved = await deps.replaceFile({ media, ...upload, principalId });
+      if (!saved) rejectRoute({ status: 409, error: "media changed while replacing its file", code: "MEDIA_REPLACE_CONFLICT" });
+      return ok({ value: await deps.describeStored({ media: saved, contentType: upload.contentType, byteLength: upload.bytes.byteLength }) });
     } catch (err) {
       return rejectMediaError({ err, mappings: [MEDIA_UPLOAD_SIZE, MEDIA_VALIDATION], outwardErrorMessage: deps.outwardErrorMessage });
     }

@@ -22,13 +22,6 @@ export interface MediaListRouteDeps {
   resolveByteSizes: MediaListLookup<number | null>;
 }
 
-/** `?kind=` with the hand-written `"media"` default; anything else is a 400 before the principal is read. */
-function parseMediaListKind(raw: RouteInputContext): MediaKind {
-  const kind = raw.query.kind ?? "media";
-  if (kind !== "media" && kind !== "document") return rejectRoute({ status: 400, error: "invalid media kind" });
-  return kind;
-}
-
 /** Documents are private uploads: neither a browser nor a shared cache may keep the list. */
 const DOCUMENT_LIST_HEADERS = { "Cache-Control": "private, no-store" } as const;
 
@@ -45,7 +38,11 @@ export const mediaListRoute: JsonRouteSpec<{ kind: MediaKind }, AdminMediaListEn
 } = {
   method: "get",
   path: "/api/admin/v1/workspaces/:workspaceId/media",
-  parse: (raw) => ok({ value: { kind: parseMediaListKind(raw) } }),
+  parse: (raw) => {
+    const kind = raw.query.kind ?? "media";
+    if (kind !== "media" && kind !== "document") return rejectRoute({ status: 400, error: "invalid media kind" });
+    return ok({ value: { kind } });
+  },
   handle: async ({ input: { kind }, deps, authorize }) => {
     await authorizeMedia({ authorize, permission: "media.read" });
     const media = await deps.listMedia({ workspaceId: deps.workspaceId, kind });

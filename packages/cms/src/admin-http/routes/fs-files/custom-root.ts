@@ -91,11 +91,6 @@ async function authorizeFsCustomRoot(
   await authorize({ permission });
 }
 
-/** The body's `path`, untouched: `undefined` for a missing, null or non-object body. @complexity O(1). */
-function bodyPath({ body }: { body: unknown }, _optional: Record<string, never> = {}): unknown {
-  return typeof body === "object" && body !== null ? (body as { path?: unknown }).path : undefined;
-}
-
 /** `GET` — which folder is set. @complexity O(1) plus the injected read. */
 export const fsCustomRootGetRoute = defineJsonRoute<Record<string, never>, FsCustomRootGetEnvelope, FsCustomRootGetRouteDeps, FsCustomRootPrincipal>({
   method: "get",
@@ -115,7 +110,7 @@ export const fsCustomRootGetRoute = defineJsonRoute<Record<string, never>, FsCus
 export const fsCustomRootPutRoute = defineJsonRoute<{ path: unknown }, FsCustomRootPutEnvelope, FsCustomRootPutRouteDeps, FsCustomRootPrincipal>({
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/fs-files/custom-root",
-  parse: (raw) => ok({ value: { path: bodyPath({ body: raw.body }) } }),
+  parse: ({ body }) => ok({ value: { path: typeof body === "object" && body !== null ? (body as { path?: unknown }).path : undefined } }),
   handle: async ({ input, deps, authorize }) => {
     await authorizeFsCustomRoot({ authorize, permission: deps.managePermission });
     // The body check follows authorization, not `parse`: the hand-written route asked permission
