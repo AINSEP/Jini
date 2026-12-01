@@ -141,54 +141,22 @@ function createPiRpcEventSender({ ctx, state, modelReceipt, enqueueEmit }: {
   };
 }
 
-interface RunPiRpcDispatchInput {
-  readonly runId: string;
-  readonly agentId: string;
-  readonly child: ChildProcess;
-  readonly prompt: string;
-  readonly cwd: string;
-  readonly model: string | undefined;
-  readonly modelCatalog?: ModelCatalogSnapshot;
-  readonly imagePaths: readonly string[];
-  readonly uploadRoot: string | undefined;
-}
+type RunPiRpcDispatchInput = Pick<WirePiRpcLifecycleContext,
+  'runId' | 'agentId' | 'child' | 'prompt' | 'cwd' | 'model' | 'modelCatalog' | 'imagePaths' | 'uploadRoot'
+>;
 
-interface RunPiRpcDispatchDeps extends TerminateChildTreeDeps {
-  readonly lifecycle: RunLifecycle;
-  readonly attachPiRpcSession: AgentRuntimePort['sessions']['attachPiRpc'];
-  readonly identityKind: AgentRuntimePort['models']['identityKind'];
-  readonly onCleanupFailure: (context: AgentCleanupFailureContext) => void;
-  readonly cleanupStagedFiles: () => Promise<void>;
-  readonly journal: RunByteJournal | undefined;
-  readonly classifyFailure: ClassifyFailure | undefined;
+type RunPiRpcDispatchDeps = Pick<WirePiRpcLifecycleContext,
+  keyof TerminateChildTreeDeps | 'lifecycle' | 'attachPiRpcSession' | 'identityKind' |
+  'onCleanupFailure' | 'cleanupStagedFiles' | 'journal' | 'classifyFailure'
+> & {
   readonly releaseStagedResources: () => Promise<void>;
   readonly failBeforeSpawn: FailBeforeSpawn;
-}
+};
 
 /** Phase 15 (pi-rpc branch): same discipline as {@link runAcpDispatch}, for the one `'pi-rpc'` def. */
 export async function runPiRpcDispatch({ input, deps }: { readonly input: RunPiRpcDispatchInput; readonly deps: RunPiRpcDispatchDeps }): Promise<void> {
   try {
-    wirePiRpcLifecycle({
-      runId: input.runId,
-      agentId: input.agentId,
-      child: input.child,
-      lifecycle: deps.lifecycle,
-      prompt: input.prompt,
-      cwd: input.cwd,
-      model: input.model,
-      ...(input.modelCatalog ? { modelCatalog: input.modelCatalog } : {}),
-      imagePaths: input.imagePaths,
-      uploadRoot: input.uploadRoot,
-      attachPiRpcSession: deps.attachPiRpcSession,
-      identityKind: deps.identityKind,
-      listProcessSnapshots: deps.listProcessSnapshots,
-      collectProcessTreePids: deps.collectProcessTreePids,
-      stopProcesses: deps.stopProcesses,
-      onCleanupFailure: deps.onCleanupFailure,
-      cleanupStagedFiles: deps.cleanupStagedFiles,
-      journal: deps.journal,
-      classifyFailure: deps.classifyFailure,
-    });
+    wirePiRpcLifecycle({ ...input, ...deps });
   } catch (err) {
     // Same discipline as the ACP attach-failure path above: await cleanup here rather than
     // fire-and-forget (SEC-007).
