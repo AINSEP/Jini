@@ -13,20 +13,21 @@ export function useAccessTokenQueries({ port, locale, hooks, deps }: AccessToken
   const publishTargetsQuery = useFetchQuery({ key: ["security", "publish-targets"], fetch: () => port.publishTargets.list() });
   // The source-control hosts come from plugins the same way; a failed load names none of them.
   const sourceControlProvidersQuery = useFetchQuery({ key: ["security", "source-control-providers"], fetch: () => port.sourceControlProviders.list() });
-  const providers = useMemo(
-    // Each host's own text (labels, guidance, extra-field labels) in the viewer's locale.
-    () =>
-      accessTokenProviders(
-        { publishTargets: localizePublishTargets({ targets: publishTargetsQuery.data, locale }), copy: ACCESS_TOKEN_PROVIDER_COPY, sourceControlProviderInfo: descriptor => sourceControlProviderInfoFromDescriptor({ descriptor }) },
-        sourceControlProvidersQuery.data === undefined ? {} : { sourceControlProviders: localizeSourceControlProviders({ providers: sourceControlProvidersQuery.data, locale }) }
-      ),
-    [publishTargetsQuery.data, sourceControlProvidersQuery.data, locale]
-  );
-  // The existing catalogs own ids and labels; no parallel provider list lives in this UI.
-  const worksForOptions = useMemo(() => Array.from(new Map([
-    ...(localizePublishTargets({ targets: publishTargetsQuery.data, locale }) ?? []).map(target => [target.id, { value: target.id, label: target.label }] as const),
-    ...(localizeSourceControlProviders({ providers: sourceControlProvidersQuery.data ?? [], locale })).map(provider => [provider.id, { value: provider.id, label: provider.label }] as const),
-  ]).values()), [publishTargetsQuery.data, sourceControlProvidersQuery.data, locale]);
+  const { providers, worksForOptions } = useMemo(() => {
+    const publishTargets = localizePublishTargets({ targets: publishTargetsQuery.data, locale });
+    const sourceControlProviders = localizeSourceControlProviders({ providers: sourceControlProvidersQuery.data ?? [], locale });
+    const providers = accessTokenProviders(
+      { publishTargets, copy: ACCESS_TOKEN_PROVIDER_COPY, sourceControlProviderInfo: descriptor => sourceControlProviderInfoFromDescriptor({ descriptor }) },
+      // An absent catalog keeps the provider builder's fallback; chips still start with an empty list.
+      sourceControlProvidersQuery.data === undefined ? {} : { sourceControlProviders }
+    );
+    // Catalog order and Map replacement keep the last label without moving the first insertion.
+    const worksForOptions = Array.from(new Map([
+      ...(publishTargets ?? []).map(target => [target.id, { value: target.id, label: target.label }] as const),
+      ...sourceControlProviders.map(provider => [provider.id, { value: provider.id, label: provider.label }] as const),
+    ]).values());
+    return { providers, worksForOptions };
+  }, [publishTargetsQuery.data, sourceControlProvidersQuery.data, locale]);
   const publishTargetsSettled = publishTargetsQuery.status !== "loading" && sourceControlProvidersQuery.status !== "loading";
-  return { publishQuery, sourceControlQuery, customQuery, publishTargetsQuery, sourceControlProvidersQuery, providers, worksForOptions, publishTargetsSettled };
+  return { publishQuery, sourceControlQuery, customQuery, providers, worksForOptions, publishTargetsSettled };
 }

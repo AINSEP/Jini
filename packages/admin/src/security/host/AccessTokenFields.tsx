@@ -102,6 +102,7 @@ function ExtraFieldInput({ bindings,
 }) {
   const { fieldHelpText } = bindings.deps;
   const { SecretInput } = bindings.kit;
+  const helpText = fieldHelpText({ field });
 
   return (
     <div className="field">
@@ -118,7 +119,7 @@ function ExtraFieldInput({ bindings,
         onChange={(e) => onChange(e.target.value)}
         {...agentHandle({ handle: id }, { role: "field", label: `This provider's ${field.label}` })}
       />
-      {fieldHelpText({ field }) ? <p className="field-hint">{fieldHelpText({ field })}</p> : null}
+      {helpText ? <p className="field-hint">{helpText}</p> : null}
     </div>
   );
 }

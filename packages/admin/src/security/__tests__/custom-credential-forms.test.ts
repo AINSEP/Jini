@@ -1,8 +1,9 @@
+import { invalidAdditionalHosts, isValidHttpUrl, parseAdditionalHosts } from "../credential-forms.rules.js";
 import { describe, expect, it } from "vitest";
 import type { AccessTokenFormFields } from "../access-token-providers.js";
 import {
   buildAdditionalHostsInput, buildCustomCredentialUpdatePatch, buildCustomProviderConnectionInput, customCredentialNameTaken, customCredentialReadyToSave,
-  customCredentialReplaceReadyToSave, invalidAdditionalHostsEntries, isValidHttpUrl, parseAdditionalHostsInput, type CustomCredentialFormFields,
+  customCredentialReplaceReadyToSave, type CustomCredentialFormFields,
 } from "../custom-credential-forms.js";
 import { buildCustomCredentialRows, type AccessTokenRow, type RawCustomCredentialSummary } from "../access-token-rows.js";
 
@@ -76,32 +77,32 @@ describe("customCredentialReadyToSave", () => {
   });
 });
 
-describe("parseAdditionalHostsInput", () => {
+describe("parseAdditionalHosts", () => {
   it("splits on newlines, trims, and drops blank entries", () => {
-    expect(parseAdditionalHostsInput({ raw: "https://api.example-host.io\n\n  https://machines.example-host.dev  \n" })).toEqual(["https://api.example-host.io", "https://machines.example-host.dev"]);
+    expect(parseAdditionalHosts({ raw: "https://api.example-host.io\n\n  https://machines.example-host.dev  \n" })).toEqual(["https://api.example-host.io", "https://machines.example-host.dev"]);
   });
 
   it("also splits on commas, so a pasted comma-separated list works the same way", () => {
-    expect(parseAdditionalHostsInput({ raw: "https://api.example-host.io, https://machines.example-host.dev" })).toEqual(["https://api.example-host.io", "https://machines.example-host.dev"]);
+    expect(parseAdditionalHosts({ raw: "https://api.example-host.io, https://machines.example-host.dev" })).toEqual(["https://api.example-host.io", "https://machines.example-host.dev"]);
   });
 
   it("returns an empty array for a blank or whitespace-only field", () => {
-    expect(parseAdditionalHostsInput({ raw: "" })).toEqual([]);
-    expect(parseAdditionalHostsInput({ raw: "   \n  " })).toEqual([]);
+    expect(parseAdditionalHosts({ raw: "" })).toEqual([]);
+    expect(parseAdditionalHosts({ raw: "   \n  " })).toEqual([]);
   });
 });
 
-describe("invalidAdditionalHostsEntries", () => {
+describe("invalidAdditionalHosts", () => {
   it("returns an empty array when every entry is a valid http(s) URL", () => {
-    expect(invalidAdditionalHostsEntries({ raw: "https://api.example-host.io\nhttps://machines.example-host.dev" })).toEqual([]);
+    expect(invalidAdditionalHosts({ raw: "https://api.example-host.io\nhttps://machines.example-host.dev" })).toEqual([]);
   });
 
   it("returns exactly the entries that fail isValidHttpUrl, leaving valid ones out", () => {
-    expect(invalidAdditionalHostsEntries({ raw: "https://api.example-host.io\nnot-a-url\nftp://also-bad.example.com" })).toEqual(["not-a-url", "ftp://also-bad.example.com"]);
+    expect(invalidAdditionalHosts({ raw: "https://api.example-host.io\nnot-a-url\nftp://also-bad.example.com" })).toEqual(["not-a-url", "ftp://also-bad.example.com"]);
   });
 
   it("is empty for a blank field — this field is entirely optional", () => {
-    expect(invalidAdditionalHostsEntries({ raw: "" })).toEqual([]);
+    expect(invalidAdditionalHosts({ raw: "" })).toEqual([]);
   });
 });
 

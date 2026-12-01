@@ -7,20 +7,8 @@ import { accessTokensLoadError, firstRejectionReason } from "./access-token-stor
 
 const UNKNOWN_ERROR = "unknown error";
 
-// Set from a background reload (below) — merged into `loadError` so a failed refresh is as
-// visible as a failed initial load, instead of the unhandled rejection this used to produce (LOW
-// audit finding, 2026-09-03: `reloadAllStores` awaited all three stores with no `catch`).
-// Flips true the first time ANY background reload completes (success or failure) — lets
-// `loadError` below stop consulting `publishQuery.error`/`sourceControlQuery.error`/
-// `customQuery.error` once a reload has run at all, since those three are frozen at whatever they
-// were on the INITIAL fetch and nothing ever clears them afterward (2026-09-05 Gemini audit,
-// verified: without this, an initial fetch failure showed a permanent error banner even after a
-// later background reload fixed the problem, because `accessTokensLoadError(...) ?? reloadError`
-// always prefers that stale, never-reset initial error over `reloadError`'s honest "no error"
-// `null` — reordering the `??` would not have helped, since a successful reload also produces
-// `null`, the exact value `??` treats as "keep checking further"; only gating on "has a reload
-// happened at all" tells the difference between "no reload has run yet" and "the last reload
-// succeeded").
+// Reload outcome: undefined until a current-generation reload settles, null on success, or its
+// error message. Once settled it replaces initial query errors, which never reset after seeding.
 // Monotonic per-attempt id (extracted into `useSettlementGeneration` 2026-09-06; see that hook's
 // doc for why `use-static-publish.hooks.ts`'s own `previewGenerationRef` did NOT adopt it): a
 // content-refresh notification can fire again while a previous reload is still in flight
@@ -63,19 +51,13 @@ const UNKNOWN_ERROR = "unknown error";
  */
 // Stable identity — see `use-media.hooks.ts`'s identical `invalidateList` note for why an inline
 // arrow here would resubscribe `useContentRefreshSubscription` on every render for no benefit.
-// Once a reload has completed at least once, `reloadError` alone is authoritative — see
-// `hasReloadedOnce`'s own doc for why the initial-fetch errors below cannot be trusted past that
-// point (they are never reset). Before any reload, this is unchanged from before: the initial
-// load's own three-way priority, falling back to `reloadError` (still its initial `null`).
-
 export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessTokensArgs; queries: ReturnType<typeof useAccessTokenQueries>; stores: ReturnType<typeof useAccessTokenStores> }, _optional = {}) {
   const { port, locale, t, hooks, deps } = args;
   const { useSettlementGeneration, useContentRefreshSubscription } = hooks;
   const { describeApiError, ACCESS_TOKENS_RESOURCE } = deps;
   const { publishQuery, sourceControlQuery, customQuery } = queries;
   const { setPublishCredentials, setSourceControlCredentials, setCustomCredentials } = stores;
-  const [reloadError, setReloadError] = useState<string | null>(null);
-  const [hasReloadedOnce, setHasReloadedOnce] = useState(false);
+  const [reloadError, setReloadError] = useState<string | null | undefined>(undefined);
   const settlement = useSettlementGeneration();
 
   const reloadAllStores = useCallback(async () => {
@@ -88,7 +70,6 @@ export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessT
     setCustomCredentials(previous => settleAccessTokenInventory({ previous, result: customResult }));
     const failureReason = firstRejectionReason(results);
     setReloadError(failureReason === undefined ? null : accessTokensLoadErrorMessage({ locale, error: describeApiError({ e: failureReason, fallback: t(UNKNOWN_ERROR) }) }));
-    setHasReloadedOnce(true);
   }, [port, locale, t]);
 
   const triggerReload = useCallback(() => {
@@ -96,8 +77,8 @@ export function useAccessTokenRefresh({ args, queries, stores }: { args: AccessT
   }, [reloadAllStores]);
   useContentRefreshSubscription({ resource: ACCESS_TOKENS_RESOURCE, onRefresh: triggerReload });
 
-  const loadError = hasReloadedOnce
+  const loadError = reloadError !== undefined
     ? reloadError
-    : (accessTokensLoadError({ deps, publishError: publishQuery.error, sourceControlError: sourceControlQuery.error, customError: customQuery.error, t, locale }) ?? reloadError);
+    : accessTokensLoadError({ deps, publishError: publishQuery.error, sourceControlError: sourceControlQuery.error, customError: customQuery.error, t, locale });
   return { reloadAllStores, loadError };
 }
