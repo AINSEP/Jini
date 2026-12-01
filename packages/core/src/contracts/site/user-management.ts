@@ -2,10 +2,7 @@ import type { UUID } from "../../primitives/ids.js";
 import type { ISODateTime } from "../../primitives/time.js";
 
 /**
- * @file Identity and RBAC record and repository-port contracts. Additive copy of the type
- * declarations in `@jini-ai/user-management` (`core/types.ts`, `core/ports.ts`) with their full
- * structural closure; that package keeps its identical declarations, its error classes, its runtime
- * policy and its exports until the paired cutover.
+ * @file Identity and RBAC record and repository-port contracts.
  *
  * Type-only definitions for the principal-centric identity & authorization model: every actor
  * (human user, AI agent, API key, system) is rooted as a `PrincipalRecord`; humans get RBAC
@@ -170,7 +167,11 @@ export interface UserRepoPort {
   list(required: { workspaceId: UUID }): Promise<UserRecord[]>;
   /** Whole-row save. With `expectedVersion`, refuses (RecordVersionConflictError) unless the stored user is still at that version — the editor's basis. Create/seed passes none. */
   save(record: UserRecord, optional?: { expectedVersion?: number }): Promise<void>;
-  /** Set only `lastLoginAt` on an existing row (no-op when gone), so a concurrent password reset is never reverted by a stale snapshot. */
+  /**
+   * Set only `lastLoginAt` on an existing row (no-op when it is gone). Login paths use this instead
+   * of a whole-row `save`, so a password reset, rename or email change that commits between login's
+   * read and its timestamp write is never reverted by a stale snapshot.
+   */
   recordLogin(required: { workspaceId: UUID; principalId: UUID; lastLoginAt: ISODateTime }): Promise<void>;
 }
 

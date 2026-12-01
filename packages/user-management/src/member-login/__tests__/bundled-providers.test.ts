@@ -2,8 +2,7 @@ import { parseLoginProviders } from "../../server/login-providers.js";
 import { createHash } from "node:crypto";
 import { expect, it, vi } from "vitest";
 import { fingerprint, loadBundledLoginProviders, loadLoginProviders } from "../providers.js";
-import type { LoginProviderPreset } from "../../server/login-types.js";
-
+import type { LoginProviderPreset } from "@jini-ai/core/contracts/site/user-management-server";
 it("loads bundled descriptors before installed admission and fingerprints the descriptor", async () => {
   const order: string[] = [];
   const descriptor = { id: "oidc", label: "OIDC", issuer: "https://issuer.example", authorizationEndpoint: "https://issuer.example/auth", tokenEndpoint: "https://issuer.example/token",

@@ -1,5 +1,5 @@
 import type { Dispatch, FormEvent, SetStateAction } from "react";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { useUsersState } from "./use-users-state.hooks.js";
 
 /** The shape `onAssignRole`/`onAttachPolicy` both repeat: set the shared `grantSaving`/`grantError`

@@ -1,7 +1,7 @@
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import { GrantExceedsIssuerError, IdentityNotFoundError, IdentityValidationError, type PolicyPermissionRecord, type PrincipalRecord } from "../core/index.js";
 import { resolveEffectivePermissions } from "../server/authorize.js";
-import type { AuthServiceDeps } from "../server/auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { assertCallerHasAnyPermission, authorizeDepsFrom } from "../server/grant-service.js";
 
 import { decoyKeyHash, type ApiKeySecret, type MintedApiKey } from "./api-key-secret.js";

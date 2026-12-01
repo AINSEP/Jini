@@ -1,5 +1,4 @@
-import type { PrincipalKind } from "./types.js";
-
+import type { PrincipalKind } from "@jini-ai/core/contracts/site/user-management";
 /**
  * @file Which principal kinds may exercise operator permissions at all.
  *

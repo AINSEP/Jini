@@ -1,4 +1,5 @@
-import type { AdminOperator, CallerInfo, AdminMember, AdminAccount } from './models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
+import type { AdminOperator, CallerInfo, AdminAccount } from './models.js';
 import type { RoleRecord, PolicyRecord, PolicyPermissionRecord } from './models.js';
 export interface RolesCallOptions {
     readonly signal?: AbortSignal;

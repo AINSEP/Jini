@@ -1,7 +1,7 @@
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithUmKit } from "../../__tests__/fake-um-kit.js";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { ChangeUsernameDialog } from "../ChangeUsernameDialog.js";
 import type { useChangeUsername } from "../hooks/use-change-username.hooks.js";
 

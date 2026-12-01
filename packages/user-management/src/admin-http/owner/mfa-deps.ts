@@ -4,8 +4,8 @@
  * the owner sign-in, enrollment, passkey and recovery flows, so every one of them binds the same
  * server-selected owner and the same sealing ports.
  */
-import type { AuthServiceDeps } from '../../server/auth-service.js';
-import type { MfaStore, OwnerMfaDeps, TotpPort } from '../../server/mfa/ports.js';
+import type { AuthServiceDeps, MfaStore } from "@jini-ai/core/contracts/site/user-management-server";
+import type { OwnerMfaDeps, TotpPort } from '../../server/mfa/ports.js';
 // Type-only: the `./server` adapters are node code, so the host injects them (keeps this entry free of them).
 import type { createSealedMfaSecrets } from '../../server/mfa/secret-adapter.js';
 

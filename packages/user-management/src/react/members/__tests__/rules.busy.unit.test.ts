@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyRowState, memberRowMenuItems } from "../rules.js";
-import type { AdminMember } from "../../models.js";
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 const member: AdminMember = { id: "m1", workspaceId: "w", email: "a@example.test", status: "active", createdAt: "2026-01-01", updatedAt: "2026-01-01", version: 1 };
 const translate = (key: string) => key;
 

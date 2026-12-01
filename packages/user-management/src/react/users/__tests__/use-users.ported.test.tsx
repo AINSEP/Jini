@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@jini-ai/ui/panel-kit";
 import { realUmKit } from "../../__tests__/fetch-query-support.js";
 import { UserManagementKitProvider } from "../../kit.js";
-import type { AdminIdentityUser, AdminPolicyPermission } from "../../models.js";
+import type { AdminIdentityUser, AdminPolicyPermission } from "@jini-ai/core/contracts/site/user-management-react";
 import { createFakeUsersPort, createFakeRolesPort } from "../../testing.js";
 import { useUsers } from "../hooks/use-users.hooks.js";
 const translate = (key: string) => key;

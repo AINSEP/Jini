@@ -24,8 +24,7 @@ import {
   InMemoryUserRepo,
 } from "../repo.memory.js";
 import { seedIdentity, type SeedIdentityDeps } from "../seed.js";
-import type { IdentityRepos } from "../../core/ports.js";
-
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 /**
  * @file First-boot identity seed (state.spec `SEED_FIRST_BOOT`).
  *

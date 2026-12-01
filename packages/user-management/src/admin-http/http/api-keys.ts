@@ -1,4 +1,4 @@
-import type { PrincipalRecord } from "../../core/types.js";
+import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { ApiKeyRecord } from "../../identity/api-key-types.js";
 
 /**

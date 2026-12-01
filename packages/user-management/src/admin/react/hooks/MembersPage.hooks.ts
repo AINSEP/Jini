@@ -1,5 +1,6 @@
 import { createElement, createContext, useContext, useMemo } from 'react';
-import type { MembersState, AdminMember } from '../../models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
+import type { MembersState } from '../../models.js';
 import { createMembersController } from '../../controllers/members.controller.js';
 import type { MembersController } from '../../controllers/members.controller.js';
 import { hasAdminGrant } from '../../people.rules.js';

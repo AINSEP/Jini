@@ -1,7 +1,6 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { KeyringPort as VaultKeyringPort } from "@jini-ai/core/contracts/vault";
-import type { KeyringPort } from "../ports.js";
-
+import type { KeyringPort } from "../index.js";
 /**
  * The keyring has one owner: `@jini-ai/core/contracts/vault`. A host's vault keyring must plug into
  * every integrations seam (and back) without an adapter, so the two names must be the same type.

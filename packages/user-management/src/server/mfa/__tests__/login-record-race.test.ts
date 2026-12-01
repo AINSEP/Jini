@@ -4,9 +4,9 @@ import { seedIdentity } from '../../seed.js';
 import { NodeSessionTokens } from '../../session-tokens.js';
 import { createTransactionalInMemoryIdentityRepos } from '../../repo.memory-transactions.js';
 import * as memory from '../../repo.memory.js';
-import type { AuthServiceDeps } from '../../auth-service.js';
+import type { AuthServiceDeps, MfaFactor, MfaPending } from "@jini-ai/core/contracts/site/user-management-server";
 import { recoverOwner } from '../../recovery-codes.js';
-import type { MfaFactor, MfaPending, OwnerMfaDeps } from '../ports.js';
+import type { OwnerMfaDeps } from '../ports.js';
 import { beginOwnerLogin, completeOwnerLogin } from '../service.js';
 
 async function fixture() {

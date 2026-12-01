@@ -22,7 +22,7 @@ import {
 } from "@jini-ai/core";
 import { parseIdentityToolInput } from "./agent-tool-input.js";
 import { identityAgentToolCatalog, type IdentityAgentToolDefinition } from "./agent-tools.js";
-import type { AuthServiceDeps } from "./auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { assertCallerHasAnyPermission, assignRole, attachPolicy, createPolicy, createRole, createUser } from "./grant-service.js";
 import { deletePolicy, deleteRole, disablePrincipal, enablePrincipal, updatePolicy, updateRole, updateUser } from "./admin-crud-service.js";
 import type {

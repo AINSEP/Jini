@@ -1,5 +1,5 @@
 import { useId, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../models.js";
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 import { RowMenu, ConfirmDialog, InfoTip, SecretInput } from "../kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
 

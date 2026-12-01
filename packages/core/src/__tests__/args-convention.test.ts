@@ -19,7 +19,7 @@ describe('required args and optional args are separate objects', () => {
         providers: container.getMany({ token: providers }),
       }),
     }, { tools: () => [] });
-    const daemon = createDaemon({ packs: [pack], bindings: bound }, { transports: [] });
+    const daemon = createDaemon({ packs: [pack], bindings: bound }, {});
     expect(daemon.services.example).toEqual({ value: 'ready', providers: [7] });
     expect(service.version).toBe(2);
     expect(providers.version).toBe(1);

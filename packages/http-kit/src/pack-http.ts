@@ -18,10 +18,8 @@
  * Express instance the caller assembled — write it against Express's own API, or (preferred) build
  * it on `@jini-ai/http-kit`'s own `defineJsonRoute`/`mountJsonRoute`.
  */
-import type { Daemon, Pack } from '@jini-ai/core';
-
-type AnyPack = Pack<any, any, string>;
-
+import type { Daemon } from '@jini-ai/core';
+import type { AnyPack } from '@jini-ai/core/composition';
 /**
  * Calls `pack.http({ app, services })` for every pack in `packs` that declares an `http` registrar,
  * passing the services object `createDaemon` already composed for that pack. Packs with no

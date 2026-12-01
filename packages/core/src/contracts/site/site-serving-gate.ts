@@ -1,6 +1,6 @@
 import type { SiteServeStatus } from './recovery-reconcile-interrupted-migration.js';
 
-export async function siteServingDecision({ path, exactPaths, prefixes, readStatus }: {
+async function siteServingDecision({ path, exactPaths, prefixes, readStatus }: {
   path: string; exactPaths: ReadonlySet<string>; prefixes: readonly string[]; readStatus: () => Promise<SiteServeStatus>;
 }, _optional = {}): Promise<'serve' | 'blocked'> {
   if (exactPaths.has(path)) return 'serve';
@@ -16,10 +16,9 @@ export async function dispatchSiteServingGate(required: Parameters<typeof siteSe
     const decision = await siteServingDecision(required);
     if (decision === 'serve') {
       required.serve();
-      return;
+    } else {
+      required.blocked();
     }
-
-    required.blocked();
   } catch (error) {
     required.failure(error);
   }

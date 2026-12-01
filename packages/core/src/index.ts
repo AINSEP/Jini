@@ -5,13 +5,29 @@ export * from './bindings.js';
 // Named (not `export *`) deliberately: `daemon.ts` also exports `AnyPack`/`RequiredTokenIds`/
 // `MissingTokenIds`, which stay package-internal (see `composition.ts`'s module doc) — a wildcard
 // re-export here would leak them onto this public entry point.
-export type { Daemon, DaemonConfig, DaemonOptions } from './daemon.js';
+export type { Daemon, DaemonConfig } from './daemon.js';
 export { createDaemon } from './daemon.js';
 export type { PackDisposalFailure } from './pack-lifecycle.js';
 export { disposePacks, registerPackTools } from './pack-lifecycle.js';
 export * from './redact.js';
-export { type SecretShapePattern, PEM_PATTERN_NAME, SECRET_SHAPE_PATTERNS, createPrivateKeyLineRedactor, AGENT_FAILURE_SECRET_SHAPE_RE, CREDENTIAL_FILE_DENY_SEGMENTS, LOCAL_OWNER_PROXY_MARKER_PREFIXES, LOCAL_OWNER_PROXY_MARKER_HEADERS } from './secret-shapes.js';
-export { type SecretRedactionPattern, GENERATED_MARKER_RE, type SecretRedactionOptions, LABELED_SECRET_RE, OPAQUE_TOKEN_RE, NON_SECRET_TOKEN_RE } from './redaction-patterns.js';
+export {
+  type SecretShapePattern,
+  PEM_PATTERN_NAME,
+  SECRET_SHAPE_PATTERNS,
+  createPrivateKeyLineRedactor,
+  AGENT_FAILURE_SECRET_SHAPE_RE,
+  CREDENTIAL_FILE_DENY_SEGMENTS,
+  LOCAL_OWNER_PROXY_MARKER_PREFIXES,
+  LOCAL_OWNER_PROXY_MARKER_HEADERS,
+} from './secret-shapes.js';
+export {
+  type SecretRedactionPattern,
+  GENERATED_MARKER_RE,
+  type SecretRedactionOptions,
+  LABELED_SECRET_RE,
+  OPAQUE_TOKEN_RE,
+  NON_SECRET_TOKEN_RE,
+} from './redaction-patterns.js';
 export { formatErrorForLog } from './format-error-for-log.js';
 export * from './user-facing-error.js';
 export { onTeardown, runTeardownSteps, type TeardownHost, type TeardownStep } from './teardown.js';
@@ -38,7 +54,14 @@ export type {
   ToolRegistration,
   ToolRegistry,
 } from './tool-registry.js';
-export { createToolRegistrationScope, toolRegistryRevision, createToolRegistry, isReadOnlyTool, toolDiscoveryMetadata, ToolInputError } from './tool-registry.js';
+export {
+  createToolRegistrationScope,
+  toolRegistryRevision,
+  createToolRegistry,
+  isReadOnlyTool,
+  toolDiscoveryMetadata,
+  ToolInputError,
+} from './tool-registry.js';
 export * from './tool-tokens.js';
 export * from './tool-exposure.js';
 
@@ -79,7 +102,31 @@ export {
 export { evaluateFeatureFlag, type FeatureFlagDecision } from './feature-flags.js';
 export { normalizeToolInput, withNormalizationNotes, ToolInputNormalizationError, type NormalizedToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 export { decodeToolInputObject, unwrapToolInputEnvelope } from './tool-input-envelope.js';
-export { dispatchByIdPresence, renameInputSelector, renameInputSelectors, renameSchemaSelector, rewriteSchemaDescriptions, unionInputSchema, valueAtPath, type ReadCardSchema } from './tool-read-cards.js';
-export { applyBatchInputs, withoutBatchGuidance, batchOutcomeFor, batchDescriptorFor, batchItemRequiredFields, batchEligibilityFor, defaultBatchableTools, withBatchInput, DEFAULT_MAX_BATCH_ITEMS, type BatchableTool, type BatchEligibility, type BatchOptOut, type BatchResult, type BatchItemResult } from './batch-tool-inputs.js';
+export {
+  dispatchByIdPresence,
+  renameInputSelector,
+  renameInputSelectors,
+  renameSchemaSelector,
+  rewriteSchemaDescriptions,
+  unionInputSchema,
+  valueAtPath,
+  type ReadCardSchema,
+} from './tool-read-cards.js';
+export {
+  applyBatchInputs,
+  withoutBatchGuidance,
+  batchOutcomeFor,
+  batchDescriptorFor,
+  batchItemRequiredFields,
+  batchEligibilityFor,
+  defaultBatchableTools,
+  withBatchInput,
+  DEFAULT_MAX_BATCH_ITEMS,
+  type BatchableTool,
+  type BatchEligibility,
+  type BatchOptOut,
+  type BatchResult,
+  type BatchItemResult,
+} from './batch-tool-inputs.js';
 
 export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, ProviderPresetKind } from './provider-catalog.js';

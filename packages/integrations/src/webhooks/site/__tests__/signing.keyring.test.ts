@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { KeyringPort } from "../../../secrets/ports.js";
+import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { createKeyringBackedSigner } from "../signing.keyring.js";
 import { verifySignature } from "../signing.js";
 

@@ -17,9 +17,7 @@ import {
   InMemoryUserRepo,
 } from "../repo.memory.js";
 import { seedIdentity, type SeedIdentityDeps } from "../seed.js";
-import type { IdentityRepos } from "../../core/ports.js";
-import type { PolicyRecord, RoleRecord } from "../../core/types.js";
-
+import type { IdentityRepos, PolicyRecord, RoleRecord } from "@jini-ai/core/contracts/site/user-management";
 /**
  * @file `seedIdentity` must be RESUMABLE, not merely re-entrant.
  *

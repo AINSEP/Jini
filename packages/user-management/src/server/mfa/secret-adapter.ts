@@ -1,5 +1,5 @@
-import type { MfaScope, MfaSecretPort } from './ports.js';
-
+import type { MfaScope } from "@jini-ai/core/contracts/site/user-management-server";
+import type { MfaSecretPort } from './ports.js';
 type Key = { readonly keyId: string };
 /** Reuse a host's authenticated sealer; never derive or store a separate MFA key.
  * @complexity O(1), one key lookup/seal or open per explicit action; bounded secret envelopes.

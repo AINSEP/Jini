@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { SecretInput } from "../kit.js";
-import type { AdminUser } from "../models.js";
+import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { useLogin, type LoginHookProps, type LoginOptions } from "./hooks/use-login.hooks.js";
 
 export interface LoginProps extends LoginHookProps, LoginOptions {

@@ -1,11 +1,15 @@
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import type { IdentityRepos } from "../../../core/ports.js";
+import type { IdentityRepos, PrincipalRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
 import {
-  GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError,
-  type PrincipalRecord, type UserRecord,
+  GrantExceedsIssuerError,
+  IdentityConflictError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
 } from "../../../core/types.js";
-import type { AuthServiceDeps } from "../../../server/auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { toAdminUserResponse, type AdminUserResponse } from "../../http/users.js";
 
 /**

@@ -2,8 +2,17 @@ import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { inIdentityTransaction } from "./identity-transaction.js";
 import type { UUID } from "@jini-ai/core/primitives";
 import { authorize, resolveEffectivePermissions, type AuthorizeDeps } from "./authorize.js";
-import type { AuthServiceDeps } from "./auth-service.js";
-import type { IdentityRepos } from "../core/ports.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import type {
+  IdentityRepos,
+  PolicyPermissionRecord,
+  PolicyRecord,
+  PrincipalPolicyRecord,
+  PrincipalRecord,
+  PrincipalRoleRecord,
+  RoleRecord,
+  UserRecord,
+} from "@jini-ai/core/contracts/site/user-management";
 import {
   GrantExceedsIssuerError,
   IdentityConflictError,
@@ -11,13 +20,6 @@ import {
   IdentityNotFoundError,
   IdentityValidationError,
   OwnerRequiredError,
-  type PolicyPermissionRecord,
-  type PolicyRecord,
-  type PrincipalPolicyRecord,
-  type PrincipalRecord,
-  type PrincipalRoleRecord,
-  type RoleRecord,
-  type UserRecord,
 } from "../core/types.js";
 import { normalizeUsername } from "./username.js";
 import { validatePasswordPolicy } from "./password-policy.js";

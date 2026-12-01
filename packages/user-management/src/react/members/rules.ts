@@ -1,5 +1,4 @@
-import type { AdminMember } from "../models.js";
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { describeIdentityError } from "../errors.js";
 import type { RowMenuItem } from "../kit.js";
 

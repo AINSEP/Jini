@@ -4,11 +4,9 @@
  * types sit in core so a host's plugin runtime can implement the port without depending on cms.
  */
 
-/**
- * Visitor-consent category an export is gated on. Restated here because core cannot import cms's
- * `CONSENT_CATEGORIES` value (contracts/consent-category.ts); keep the two unions identical.
- */
-export type PluginExportConsentCategory = 'necessary' | 'functional' | 'analytics' | 'marketing';
+import type { Category } from "./cookie-consent.js";
+/** Visitor-consent category an export is gated on. */
+export type PluginExportConsentCategory = Category;
 
 /** Host-prepared, admitted export. The host owns enablement, aliases, schema validation,
  * static-export policy, contained file reads, and public host-link readiness. No secrets belong here.

@@ -4,8 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createFakeUsersPort } from "../../testing.js";
 import { Users } from "../Users.js";
 import type { UsersController } from "../hooks/use-users.hooks.js";
-import type { AdminIdentityUser, AdminPolicy, AdminRole } from "../../models.js";
-
+import type { AdminIdentityUser, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 /**
  * Coverage lot L182b: the parts of `Users.tsx` the composition/row pins never reached — the notice
  * banners, the new-user form's field handlers, the header toggle, all three confirm dialogs'

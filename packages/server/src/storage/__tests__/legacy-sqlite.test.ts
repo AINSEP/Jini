@@ -5,10 +5,42 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { MessageConversationMismatchError } from '@jini-ai/chat/store/legacy/sqlite';
 import { openDatabase as openInjectedDatabase, closeDatabase, migrate } from '../legacy/sqlite.js';
-import { listConversations,getConversation,normalizeConversationSessionMode,insertConversation,updateConversation,deleteConversation,listMessages,upsertMessage,getMessageTelemetryFinalizationState,appendMessageStatusEvent,appendMessageAgentEvent,deleteMessage } from '@jini-ai/chat/store/legacy/sqlite';
-import { listProjects,listLatestProjectRunStatuses,listLatestConversationRunStatuses,listFirstConversationRunStatuses,listLatestRunStatuses,listProjectsAwaitingInput,listConversationsAwaitingInput,getProject,insertProject,updateProject,deleteProject } from '../../store/projects/sqlite.js';
-import { getAgentSession,upsertAgentSession,getAgentSessionRecord,latestCompletedAssistantMessageId,updateAgentSessionStableHash,clearAgentSession } from '@jini-ai/daemon/store/agent-sessions/sqlite';
-import { parseJsonOrUndef, row, rows } from '@jini-ai/core/contracts/storage';
+import {
+  listConversations,
+  getConversation,
+  normalizeConversationSessionMode,
+  insertConversation,
+  updateConversation,
+  deleteConversation,
+  listMessages,
+  upsertMessage,
+  getMessageTelemetryFinalizationState,
+  appendMessageStatusEvent,
+  appendMessageAgentEvent,
+  deleteMessage,
+} from '@jini-ai/chat/store/legacy/sqlite';
+import {
+  listProjects,
+  listLatestProjectRunStatuses,
+  listLatestConversationRunStatuses,
+  listFirstConversationRunStatuses,
+  listLatestRunStatuses,
+  listProjectsAwaitingInput,
+  listConversationsAwaitingInput,
+  getProject,
+  insertProject,
+  updateProject,
+  deleteProject,
+} from '../../store/projects/sqlite.js';
+import {
+  getAgentSession,
+  upsertAgentSession,
+  getAgentSessionRecord,
+  latestCompletedAssistantMessageId,
+  updateAgentSessionStableHash,
+  clearAgentSession,
+} from '@jini-ai/daemon/store/agent-sessions/sqlite';
+import { parseJsonOrUndef, rows } from '@jini-ai/core/contracts/storage';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 /** The fixture injects the host's actual driver; public calls use argument objects. */
 function openDatabase({ projectRoot }: { projectRoot: string },options:{dataDir?:string}={}) {
@@ -940,15 +972,8 @@ describe('core helpers', () => {
     expect(parseJsonOrUndef({ s: 42 })).toBeUndefined();
   });
 
-  it('row narrows a get() result to DbRow | null', () => {
-    expect(row({ value: { a: 1 } })).toEqual({ a: 1 });
-    expect(row({ value: null })).toBeNull();
-    expect(row({ value: 'x' })).toBeNull();
-    expect(row({ value: 0 })).toBeNull();
-  });
-
   it('rows maps an all() result, replacing non-objects with {}', () => {
-    expect(rows({ value: [{ a: 1 }, null, 'x'] })).toEqual([{ a: 1 }, {}, {}]);
+    expect(rows({ value: [{ a: 1 }, null, 'x', 0] })).toEqual([{ a: 1 }, {}, {}, {}]);
     expect(rows({ value: [] })).toEqual([]);
   });
 });

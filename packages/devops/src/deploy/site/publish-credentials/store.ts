@@ -1,13 +1,24 @@
-import { PublishCredentialValidationError, validatedWorksFor, updatedWorksFor, validateLabel, optionalBoolean, validateConnection, connectionCredentialSpec, isSecretField, preservedMove, type ValidatedConnection } from './store-validation.js';
+import type { VendorCredentialSetRecord } from "@jini-ai/core/contracts/site/vendor-credentials";
+import type { CredentialProjectHalf } from "@jini-ai/core/contracts/site/credential-project-half";
+import {
+  PublishCredentialValidationError,
+  validatedWorksFor,
+  updatedWorksFor,
+  validateLabel,
+  optionalBoolean,
+  validateConnection,
+  connectionCredentialSpec,
+  isSecretField,
+  preservedMove,
+  type ValidatedConnection,
+} from './store-validation.js';
 import type { PublishCredentialResolveDeps } from './store-resolution.js';
 import { ownerOf } from './store-owner.js';
 import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
 
 import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
-import type { KeyringPort } from "@jini-ai/core/contracts/vault";
-import type { SecretSealerPort } from "@jini-ai/core/contracts/vault";
+import type { KeyringPort, SecretSealerPort, VaultContext, VaultRepoPort, VendorCredentialSetRepoPort as CoreVendorRepo } from "@jini-ai/core/contracts/vault";
 import { VaultError, type VaultSummary } from "@jini-ai/core/contracts/vault";
-import type { VaultContext, VaultRepoPort, VendorCredentialSetRecord as CoreVendorRecord, VendorCredentialSetRepoPort as CoreVendorRepo } from "@jini-ai/core/contracts/vault";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { SecretsVaultService } from "@jini-ai/core/contracts/site/secrets-credential-sets";
 interface ScopedCredentialDeps<D> { readonly deps: D; readonly workspaceId: string; readonly scope: "site" | "project" }
@@ -117,14 +128,13 @@ interface CredentialVaultBinding {
   hint(required: { record: Pick<VaultSummary, "tokenLength" | "last4"> }, optional?: Record<string, never>): CredentialTokenHint | null;
 }
 /** The host's vendor row as this store reads it: the core record plus the safe hint the adapter attaches. */
-export type VendorCredentialSetRecord = CoreVendorRecord & { readonly tokenHint?: CredentialTokenHint | null };
+export type { VendorCredentialSetRecord } from "@jini-ai/core/contracts/site/vendor-credentials";
 /** The host's vendor repo as this store reads it (structurally; the composition root supplies the real one). */
 export interface VendorCredentialSetRepoPort extends CoreVendorRepo {
   readonly vault?: VaultRepoPort;
   /** Absent only on a hand-built fake; every store read or write then refuses as an unconfigured vault. */
   readonly credentialVault?: CredentialVaultBinding;
-  readonly project?: { readonly workspaceId: string; readonly repo: VendorCredentialSetRepoPort; readonly createRepo?: VendorCredentialSetRepoPort;
-    readonly replaceRepo?: VendorCredentialSetRepoPort; readonly sealer: SecretSealerPort; readonly keyring: KeyringPort };
+  readonly project?: CredentialProjectHalf<VendorCredentialSetRepoPort>;
 }
 /** The repo's host-bound vault collaborator; a repo without one refuses exactly as a repo without a vault did. */
 export function bound(deps: { repo: Pick<VendorCredentialSetRepoPort, "credentialVault"> }, _options = {}): CredentialVaultBinding {

@@ -1,7 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { createSessionForPrincipal, login, logout, validateSession, type AuthServiceDeps } from "../auth-service.js";
-import { AuthInvalidCredentialsError, type PrincipalStatus } from "../../core/types.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { createSessionForPrincipal, login, logout, validateSession } from "../auth-service.js";
+import type { PrincipalStatus } from "@jini-ai/core/contracts/site/user-management";
+import { AuthInvalidCredentialsError } from "../../core/types.js";
 import type { UserManagementMessages } from "../messages.js";
 import { buildTraceHarness, WORKSPACE, type TraceHarness } from "./identity-call-trace.fixture.js";
 

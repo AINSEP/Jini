@@ -1,7 +1,7 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import type { AuthServiceDeps } from '../auth-service.js';
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { createSessionForPrincipal, login } from '../auth-service.js';
 import { seedIdentity } from '../seed.js';
 import { NodeSessionTokens } from '../session-tokens.js';

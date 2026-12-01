@@ -1,5 +1,5 @@
 import { Badge, Button, Menu, Notice, Spinner } from '@jini-ai/ui-kit/react';
-import type { AdminMember } from '../../models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { useMemberRow as useMemberRow_ } from '../hooks/MembersPage.hooks.js';
 /** The expanded detail cell: loading wins over an error, and an error over the loaded record. */
 function MemberDetail({ v }: { v: ReturnType<typeof useMemberRow_> }) {

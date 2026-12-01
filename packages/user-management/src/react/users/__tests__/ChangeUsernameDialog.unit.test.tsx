@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { ChangeUsernameDialog } from "../ChangeUsernameDialog.js";
 import type { useChangeUsername } from "../hooks/use-change-username.hooks.js";
-import type { AdminIdentityUser } from "../../models.js";
-
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 const alice: AdminIdentityUser = { principalId: "alice", workspaceId: "w", username: "alice", status: "active", roleIds: [], policyIds: [], createdAt: "2026-10-09" };
 const t = (key: string) => key;
 

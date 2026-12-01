@@ -5,8 +5,7 @@ import { describe, expect, it } from "vitest";
 import { Members } from "../Members.js";
 import { useMembers } from "../hooks/use-members.hooks.js";
 import { createFakeMembersPort } from "../../testing.js";
-import type { AdminMember } from "../../models.js";
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 const translate = (key: string) => key;
 const MEMBER: AdminMember = {
   id: "m1", workspaceId: "w1", email: "alice@example.com", name: "Alice", status: "active",

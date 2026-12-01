@@ -2,7 +2,7 @@ import { afterSettled } from '@jini-ai/core/errors/idioms';
 import type { IdentityRefreshPort } from "../../ports.js";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
-import type { AdminMember } from "../../models.js";
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { describeApiError, emptyRowState, type RowActionState } from "../rules.js";
 import { useCachedLoader, useFetchMutation, useFetchQuery, useInvalidate } from "../../kit.js";
 import type { MembersPort } from "../../ports.js";
