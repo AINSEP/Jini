@@ -5,8 +5,7 @@ import { createFakeUsersPort } from "../../testing.js";
 import { useChangeUsername } from "../hooks/use-change-username.hooks.js";
 import { useUsers } from "../hooks/use-users.hooks.js";
 import { Users } from "../Users.js";
-import type { AdminIdentityUser } from "../../models.js";
-
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 const alice: AdminIdentityUser = { principalId: "alice", workspaceId: "w", username: "alice", email: "kept@example.test",
   status: "active", roleIds: [], policyIds: [], createdAt: "2026-10-09", isOwner: false };
 const owner: AdminIdentityUser = { ...alice, principalId: "owner", username: "owner", isOwner: true };

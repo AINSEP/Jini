@@ -12,10 +12,7 @@ export * from "./password-policy.js";
 export * from "./hasher.js";
 export * from "./username.js";
 export * from "./permission-migrations.js";
-export {
-  identityAgentToolCatalog,
-  type IdentityAgentToolDefinition,
-} from "./agent-tools.js";
+export { identityAgentToolCatalog, type IdentityAgentToolDefinition } from "./agent-tools.js";
 export { parseIdentityToolInput, type IdentityToolInputResult } from "./agent-tool-input.js";
 
 export * from "./session-tokens.js";
@@ -24,7 +21,14 @@ export * from "./auth-challenge.js";
 export { buildIdentityRegistrations, identityDerivedRisk, type IdentityToolDeps } from "./agent-tool-registrations.js";
 
 export { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
-export { resolveOwnerResetTarget, issueRecoveryCodes, recoverOwner, resetOwnerPassword, type RecoveryCodeStore, type OwnerRecoveryDeps } from './recovery-codes.js';
+export {
+  resolveOwnerResetTarget,
+  issueRecoveryCodes,
+  recoverOwner,
+  resetOwnerPassword,
+  type RecoveryCodeStore,
+  type OwnerRecoveryDeps,
+} from './recovery-codes.js';
 export { readHiddenPassword, ownerResetPassword } from './owner-reset-input.js';
 export * from './mfa/ports.js';
 export * from './mfa/service.js';
@@ -36,7 +40,14 @@ export * from './mfa/passkey-service.js';
 export * from './mfa/passkey-adapter.js';
 
 export { parseLoginProviders } from './login-providers.js';
-export {
-  MemberLoginError, type LoginProvider, type LoginProviderPreset, type MemberLoginOutcomeCode, type VerifiedLoginIdentity,
-} from './login-types.js';
+export { MemberLoginError, type MemberLoginOutcomeCode, type VerifiedLoginIdentity } from './login-types.js';
 export { decideMemberLogin, type LinkDecision, type LoginLinkMember } from './link-policy.js';
+export type {
+  LoginProvider,
+  LoginProviderPreset,
+  AuthServiceDeps,
+  MfaScope,
+  MfaFactor,
+  MfaPending,
+  MfaStore,
+} from "@jini-ai/core/contracts/site/user-management-server";

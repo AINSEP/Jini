@@ -8,8 +8,8 @@ import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified
 import type { AuthorizationCallbackParams, AuthorizationStateCodec, OAuthAppOptions, OAuthClient, OAuthFlowOperations, OAuthHttpPorts,
   OAuthProviderDescriptor, OAuthRandomBytes, OAuthTokenSet, OidcIdTokenClaims, OidcSigningAlgorithm } from "@jini-ai/core/contracts/oauth";
 import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
-import { MemberLoginError, type LoginProvider, type VerifiedLoginIdentity } from "../server/login-types.js";
-
+import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
+import { MemberLoginError, type VerifiedLoginIdentity } from "../server/login-types.js";
 /** Structural slice of the sealer-state codec factory this module calls (no core owner); stock value: `@jini-ai/oauth` `createSealerStateCodec`. */
 export type CreateSealerStateCodec = (ports: {
   readonly sealer: Pick<SecretSealerPort, "seal" | "open">; readonly keyring: Pick<KeyringPort, "activeKey">; readonly aad: string;

@@ -11,9 +11,8 @@ import {
   InMemorySessionRepo,
   InMemoryUserRepo,
 } from "../repo.memory.js";
-import type { IdentityRepos, PasswordHasherPort } from "../../core/ports.js";
-import type { SessionTokenPort } from "../../core/runtime-ports.js";
-
+import type { IdentityRepos, PasswordHasherPort } from "@jini-ai/core/contracts/site/user-management";
+import type { SessionTokenPort } from "@jini-ai/core/contracts/site/user-management-server";
 /**
  * @file Call-trace fixture for the auth-service / seed / permission-migrations pin tests.
  *

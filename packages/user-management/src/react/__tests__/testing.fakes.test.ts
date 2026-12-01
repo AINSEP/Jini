@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeMembersPort, createFakeRolesPort, createFakeUsersPort } from '../testing.js';
-import type { AdminMember, AdminPolicy, AdminRole } from '../models.js';
-
+import type { AdminMember, AdminPolicy, AdminRole } from "@jini-ai/core/contracts/site/user-management-react";
 // The fakes ship as a public `./react/testing` entry, so consumers rely on them behaving like the
 // real ports: mutations are visible through the list calls, unknown ids reject, and each
 // configured error rejects only its own operation.

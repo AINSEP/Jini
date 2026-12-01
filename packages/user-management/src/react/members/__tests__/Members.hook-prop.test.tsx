@@ -5,8 +5,7 @@ import { Members } from "../Members.js";
 import { emptyRowState } from "../rules.js";
 import type { MembersController } from "../hooks/use-members.hooks.js";
 import { createFakeMembersPort } from "../../testing.js";
-import type { AdminMember } from "../../models.js";
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 const translate = (key: string) => key;
 const FROM_HOOK: AdminMember = { id: "m-hook", workspaceId: "w1", email: "from-hook@example.com", name: "Hooked", status: "active",
   createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z", version: 1 };

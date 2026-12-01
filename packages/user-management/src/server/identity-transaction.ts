@@ -1,4 +1,4 @@
-import type { IdentityTransactionPort } from '../core/ports.js';
+import type { IdentityTransactionPort } from "@jini-ai/core/contracts/site/user-management";
 import type { UUID } from "@jini-ai/core/primitives";
 import { IdentityTransactionRequiredError } from '../core/types.js';
 

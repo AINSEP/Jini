@@ -1,2 +1,1 @@
-export * from "./types.js";
-export * from "./ports.js";
+export type { SealedSecret, RootKeyHandle, KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";

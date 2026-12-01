@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '../../__tests__/fetch-query-support.js';
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AdminMember } from "../../models.js";
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { createFakeMembersPort } from "../../testing.js";
 import { useMembers } from "../hooks/use-members.hooks.js";
 import type { IdentityRefreshPort } from "../../ports.js";

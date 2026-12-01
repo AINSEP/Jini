@@ -1,7 +1,7 @@
 import type { UUID } from "@jini-ai/core/primitives";
 import { IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError, OwnerRequiredError, principalKindMayExercisePermission } from "../core/index.js";
 import { resolveEffectivePermissions } from "../server/authorize.js";
-import type { AuthServiceDeps } from "../server/auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { authorizeDepsFrom } from "../server/grant-service.js";
 import { UserDeleteUnsupportedError } from "./user-purge-types.js";
 

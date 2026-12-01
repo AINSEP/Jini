@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { interpolate } from "@jini-ai/core/text";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { UsersPort } from "../../ports.js";
 import type { UsersController, UsersOptions } from "./use-users.hooks.js";
 import type { useUsersState } from "./use-users-state.hooks.js";

@@ -1,9 +1,7 @@
 import { Fragment } from "react";
 import { RowMenu, ConfirmDialog } from "../kit.js";
 import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
-import type { AdminMember } from "../models.js";
-
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
 import { memberRowMenuItems, type RowActionState } from "./rules.js";
 import type { MembersController, MembersDependencies, MembersOptions } from "./hooks/use-members.hooks.js";
 import type { ReactNode } from "react";

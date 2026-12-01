@@ -1,7 +1,7 @@
 
 import { useState } from "react";
 
-import type { AdminUser } from "../../models.js";
+import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
 import type { LoginPort } from "../../ports.js";
 
 import { type Translate } from '@jini-ai/core/text';

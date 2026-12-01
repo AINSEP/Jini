@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { AdminIdentityUser } from '../models.js';
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { ConfirmDialog, SecretInput } from '../kit.js';
 import { agentHandle } from '@jini-ai/core/agent-handles';
 import { createResetPasswordConfirmHandler, useResetPasswordFields } from './hooks/use-reset-password-fields.hooks.js';

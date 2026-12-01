@@ -6,8 +6,7 @@ import {
   GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError,
   OwnerRequiredError, PermissionUnknownError,
 } from "../../../core/types.js";
-import type { AuthServiceDeps } from "../../../server/auth-service.js";
-
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 /**
  * @file Shared guards and error mapping for the role/policy admin route specs (the users family's
  * access half: roles, policies and a policy's permission rows).

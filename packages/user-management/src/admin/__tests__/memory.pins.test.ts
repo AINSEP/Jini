@@ -1,8 +1,8 @@
 /** Branch pins for the in-memory fakes in `../adapters/memory.ts`, written before refactoring them. */
 import { describe, expect, it, vi } from 'vitest';
 import { createMemoryAuthApi, createMemoryMembersApi, createMemoryRolesApi, createMemoryUsersApi, createMemoryUsersSafety } from '../adapters/memory.js';
-import type { AdminMember, AdminOperator, PolicyPermissionRecord, PolicyRecord, RoleRecord } from '../models.js';
-
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
+import type { AdminOperator, PolicyPermissionRecord, PolicyRecord, RoleRecord } from '../models.js';
 const role: RoleRecord = { version: 1, id: 'r', workspaceId: 'w', name: 'Writer', isBuiltin: false };
 const builtinRole: RoleRecord = { version: 1, id: 'rb', workspaceId: 'w', name: 'Admin', isBuiltin: true };
 const policy: PolicyRecord = { version: 1, id: 'p', workspaceId: 'w', name: 'Read', isBuiltin: false, isFrozen: false };

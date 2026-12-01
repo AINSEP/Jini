@@ -3,7 +3,7 @@
 // concrete hasher behind the server entry prevents a native binary from becoming a prerequisite
 // for importing identity types or permission vocabulary; PasswordHasherPort is the shared contract.
 export * from "./types.js";
-export * from "./ports.js";
-export * from "./runtime-ports.js";
+export type * from "@jini-ai/core/contracts/site/user-management";
+export type { SessionTokenPort, UsernameChangePort } from "@jini-ai/core/contracts/site/user-management-server";
 export * from "./permissions.js";
 export * from "./principal-kind-policy.js";

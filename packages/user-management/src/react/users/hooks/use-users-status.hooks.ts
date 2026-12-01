@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AdminIdentityUser } from "../../models.js";
+import type { AdminIdentityUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { KEYS } from "../rules.js";
 import type { UsersController } from "./use-users.hooks.js";
 import type { useUsersState } from "./use-users-state.hooks.js";

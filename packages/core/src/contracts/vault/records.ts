@@ -5,11 +5,6 @@ import type { SealedSecret } from '../vault.js';
 /** `custom` remains readable/replaceable until each workspace activates its data migration. */
 export type VaultKind = "site-assistant" | "personal-execution" | "media-provider" | "publish-peer" | "database-destination" | "vendor" | "source-control" | "mcp-env" | "mcp-auth" | "api-connection" | "custom";
 
-export type CredentialType = "vendor" | "custom";
-
-/** Required metadata on every active vendor-kind credential. Subtype is immutable after create. */
-export type CredentialMeta = VaultMeta & { credentialType: CredentialType; worksFor: string[] };
-
 export type VaultJson = null | boolean | number | string | VaultJson[] | { [key: string]: VaultJson };
 
 export type VaultMeta = { [key: string]: VaultJson };

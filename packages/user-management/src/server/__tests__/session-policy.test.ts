@@ -1,6 +1,7 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { expect, test } from "vitest";
-import { createSessionForPrincipal, login, validateSession, type AuthServiceDeps } from "../auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { createSessionForPrincipal, login, validateSession } from "../auth-service.js";
 import { defaultUserManagementMessages } from "../messages.js";
 import { createTransactionalInMemoryIdentityRepos } from "../repo.memory-transactions.js";
 import { InMemoryPrincipalRepo, InMemoryUserRepo, InMemorySessionRepo, InMemoryRoleRepo,

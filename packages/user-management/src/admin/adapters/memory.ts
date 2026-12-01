@@ -1,7 +1,8 @@
 import { PeopleApiError, RolesApiError } from '../ports.js';
 import { encodeListCursor, pageFromArray } from '@jini-ai/core/list-page';
 import type { RolesApiPort, RolesCallOptions, UsersApiPort, UsersSafetyPort, MembersApiPort, AuthApiPort } from '../ports.js';
-import type { RoleRecord, PolicyRecord, PolicyPermissionRecord, AdminOperator, AdminMember, AdminAccount, CallerInfo, UserAction } from '../models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
+import type { RoleRecord, PolicyRecord, PolicyPermissionRecord, AdminOperator, AdminAccount, CallerInfo, UserAction } from '../models.js';
 import { BUILTIN_PERMISSIONS } from '../../core/builtin-permissions.js';
 import { canManageRoles } from '../rules.js';
 import { hasAdminGrant, userActionAllowed } from '../people.rules.js';

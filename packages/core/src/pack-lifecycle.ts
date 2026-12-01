@@ -11,10 +11,8 @@
  * the same reason in reverse: it is the only one of the three that touches an `app`.
  */
 import type { Daemon } from './daemon.js';
-import type { Pack } from './pack.js';
+import type { AnyPack } from './daemon.js';
 import type { ToolRegistration, ToolRegistry } from './tool-registry.js';
-
-type AnyPack = Pack<any, any, string>;
 
 /**
  * Registers `pack.tools({ services })` for every pack in `packs` that declares one, in pack order,

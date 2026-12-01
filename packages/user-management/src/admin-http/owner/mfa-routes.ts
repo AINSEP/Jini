@@ -8,7 +8,8 @@
  */
 import type { JsonRouteAuthorize, RateLimitResult, RawRouteInputContext } from '@jini-ai/core/contracts/server';
 import { IdentityValidationError, OwnerRequiredError } from '../../core/types.js';
-import type { MfaStore, MfaScope, OwnerMfaDeps } from '../../server/mfa/ports.js';
+import type { MfaStore, MfaScope } from "@jini-ai/core/contracts/site/user-management-server";
+import type { OwnerMfaDeps } from '../../server/mfa/ports.js';
 // Type-only: the `./server` service is node code, so the host injects it.
 import type { beginOwnerEnrollment, confirmOwnerEnrollment, removeOwnerFactor } from '../../server/mfa/service.js';
 

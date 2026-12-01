@@ -1,4 +1,5 @@
-import type { AdminOperator, AdminMember, RoleRecord, PolicyRecord } from '../models.js';
+import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
+import type { AdminOperator, RoleRecord, PolicyRecord } from '../models.js';
 import { createMemoryUsersApi, createMemoryUsersSafety, createMemoryMembersApi, createMemoryAuthApi } from '../adapters/memory.js';
 export const owner: AdminOperator = { principalId: 'owner', workspaceId: 'w', username: 'owner', status: 'active', createdAt: '2026-01-01', roleIds: [], policyIds: [] };
 export const alice: AdminOperator = { ...owner, principalId: 'alice', username: 'alice', email: 'alice@example.test' };

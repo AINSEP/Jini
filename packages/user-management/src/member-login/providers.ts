@@ -1,7 +1,5 @@
-import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
+import type { LoginProvider, LoginProviderPreset } from "@jini-ai/core/contracts/site/user-management-server";
 import type { parseLoginProviders } from "../server/login-providers.js";
-import type { LoginProviderPreset } from "../server/login-types.js";
-
 export const LOGIN_PROVIDERS_FILENAME = "jini-login-providers.json";
 
 export function fingerprint({ value, sha256Hex }: { value: LoginProviderPreset; sha256Hex: (required: { text: string }) => string }, _optional: Record<string, never> = {}): string {

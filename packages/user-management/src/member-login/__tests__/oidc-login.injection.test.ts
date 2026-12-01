@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import type { AuthorizationStateCodec, OAuthTokenSet, PendingAuthorization, SealedAuthorizationState } from "@jini-ai/core/contracts/oauth";
 import type { RootKeyHandle } from "@jini-ai/core/contracts/vault";
-import type { LoginProvider } from "../../server/login-types.js";
+import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
 import { beginOidcLogin, completeOidcLogin, memberLoginCallbackUrl, openLoginEmailContinuation, sealLoginEmailContinuation,
   type OidcLoginDeps } from "../oidc-login.js";
 

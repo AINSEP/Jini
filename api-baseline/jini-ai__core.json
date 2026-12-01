@@ -42,7 +42,6 @@
    "DEFAULT_OBJECT_STORE_PROVIDER_ID": "variable:91ba629422",
    "Daemon": "interface:11989b7bda",
    "DaemonConfig": "interface:95d808d4c2",
-   "DaemonOptions": "interface:d9146155ae",
    "DeliverResult": "type:1fb3186fb5",
    "DerivedRiskByToolId": "type:835f04a5cf",
    "DerivedToolContributor": "interface:813c6ae1c9",
@@ -2725,12 +2724,6 @@
    "ToolApprovalPolicy": "interface:ac6a5711ce"
   }
  },
- "./contracts/site/ui-sections": {
-  "types": "./dist/contracts/site/ui-sections.d.ts",
-  "symbols": {
-   "PublishSection": "interface:2d46921b2e"
-  }
- },
  "./contracts/site/user-management": {
   "types": "./dist/contracts/site/user-management.d.ts",
   "symbols": {
@@ -2878,7 +2871,6 @@
    "UnsupportedCapabilityError": "class:9062ea0e74",
    "isUniqueViolation": "function:9c5ffe08c2",
    "parseJsonOrUndef": "function:e4c595f1c2",
-   "row": "function:110b5299f8",
    "rows": "function:26ee0bccea",
    "toBool": "function:7d31541683",
    "toBytes": "function:8f4c6a3a5f"
@@ -2893,8 +2885,6 @@
  "./contracts/vault": {
   "types": "./dist/contracts/vault.d.ts",
   "symbols": {
-   "CredentialMeta": "type:60a831ee65",
-   "CredentialType": "type:f3c81e9ba1",
    "KeyringPort": "interface:6ae59f288f",
    "RootKeyHandle": "interface:15ff237d9b",
    "SealedSecret": "interface:65de776c39",
@@ -2922,7 +2912,6 @@
    "VaultSummary": "type:dddd688b52",
    "VendorCredentialSetRecord": "interface:29df91d082",
    "VendorCredentialSetRepoPort": "interface:6541248e96",
-   "VendorCredentialSetSummary": "interface:a59c53664a",
    "assertVaultReplacement": "function:ca5b429278",
    "isInVaultQueryScope": "function:405f5c37bf",
    "vaultGroupKey": "function:b7fdc813b1"

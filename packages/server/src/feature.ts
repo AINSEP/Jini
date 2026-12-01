@@ -19,14 +19,12 @@
  * The inverse is enforced too: explicitly enabling a feature whose capability is denied is a boot
  * error, never a silent win for either side.
  */
-import type { Pack } from '@jini-ai/core';
+import type { AnyPack } from '@jini-ai/core/composition';
+export type { AnyPack } from '@jini-ai/core/composition';
 import type { RouteHostContext } from '@jini-ai/core/contracts/server';
 import type { DaemonRouteHost } from '@jini-ai/daemon/http';
 
 import type { JiniKernelBase } from './kernel-base.js';
-
-/** Any pack, regardless of its dep/service types — mirrors `@jini-ai/http-kit`'s own local alias. */
-export type AnyPack = Pack<any, any, string>;
 
 /**
  * What mounting a feature grants a caller who can reach it. Deliberately coarse and closed: the

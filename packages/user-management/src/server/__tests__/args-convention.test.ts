@@ -8,7 +8,8 @@ import { InMemoryPrincipalRepo, InMemorySessionRepo } from "../repo.memory.js";
 import * as memory from "../repo.memory.js";
 import { normalizeUsername } from "../username.js";
 import { validatePasswordPolicy } from "../password-policy.js";
-import { createSessionForPrincipal, validateSession, type AuthServiceDeps } from "../auth-service.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { createSessionForPrincipal, validateSession } from "../auth-service.js";
 import { NodeSessionTokens } from "../session-tokens.js";
 
 test("password helpers and domain errors take named arguments", () => {

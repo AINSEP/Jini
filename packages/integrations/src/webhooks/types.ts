@@ -1,8 +1,7 @@
 /** Workspace-scoped subscription/delivery records and serializable wire envelopes. */
 import type { CreatorKind, UUID, ISODateTime, JsonObject } from "@jini-ai/core/primitives";
 
-import type { SealedSecret } from "../secrets/types.js";
-
+import type { SealedSecret } from "@jini-ai/core/contracts/vault";
 /** Topic names share the domain-event catalog ({entity}.{action}); an entity's trailing .*
  * subscribes to all its actions, while all-topic * requires the host's owner authorization. */
 export type WebhookTopic = string;

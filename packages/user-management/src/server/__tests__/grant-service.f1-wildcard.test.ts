@@ -6,10 +6,8 @@
 import { describe, expect, it } from "vitest";
 
 import { assertGrantClamp, principalHoldsOwnerWildcard } from "../grant-service.js";
-import type { AuthServiceDeps } from "../auth-service.js";
-import {
-  InMemoryPolicyPermissionRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo, InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo,
-} from "../repo.memory.js";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+import { InMemoryPolicyPermissionRepo, InMemoryPrincipalPolicyRepo, InMemoryPrincipalRepo, InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo } from "../repo.memory.js";
 import { GrantExceedsIssuerError } from "../../core/types.js";
 
 const W = "w";
