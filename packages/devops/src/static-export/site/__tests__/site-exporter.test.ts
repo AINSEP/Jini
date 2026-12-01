@@ -68,6 +68,22 @@ it("without public origin omits discovery routes and removes their stale output"
   } finally { await rm(outputDir, { recursive: true, force: true }); }
 });
 
+it.each([false, true])("passes explicit clean=%s to the writer alongside the standalone base path", async (clean) => {
+  const outputDir = await mkdtemp(path.join(tmpdir(), "wmz-export-clean-"));
+  const unrelated = path.join(outputDir, "unrelated.txt");
+  try {
+    await writeFile(unrelated, "keep unrelated content");
+    const result = await exportHostSite({ routeDeps: fixture(), outputDir, clean, basePath: "/static-copy" });
+    const [, options] = runner.run.mock.calls.at(-1)! as [ExportSiteArgs, ExportSiteOptions];
+    expect(options).toEqual({ clean, basePath: "/static-copy" });
+    expect(result.basePath).toBe("/static-copy");
+    if (clean) await expect(readFile(unrelated, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    else expect(await readFile(unrelated, "utf8")).toBe("keep unrelated content");
+  } finally {
+    await rm(outputDir, { recursive: true, force: true });
+  }
+});
+
 it("reports the multi-theme export size using the runner's actual report", async () => {
   const outputDir = await mkdtemp(path.join(tmpdir(), "wmz-export-"));
   try {

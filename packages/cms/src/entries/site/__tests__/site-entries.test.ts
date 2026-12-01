@@ -73,6 +73,25 @@ const collection: ContentTypeRecord = {
   workspaceId: "ws-1", key: "books", label: "Books", fields: [author, pages, featured], status: "active", version: 7, tombstonedAt: null,
 };
 
+it.each([{ config: undefined }, { config: null }, { config: false }, { config: 0 }, { config: "not an object" }, { config: [] }])(
+  "uses safe public-list defaults for a non-object config $config", ({ config }) => {
+    expect(parseCollectionListConfig({ contentType: collection, config })).toEqual({
+      ok: true,
+      query: { type: "books", where: [], sort: { by: "published", dir: "desc" }, limit: 6 },
+      display: { columns: 3, layout: "cards", fields: [author, pages, featured] },
+    });
+  },
+);
+
+it("ignores config-like properties on arrays instead of accepting an array as a config object", () => {
+  const config = Object.assign([], { limit: 1, columns: 1, sort: "title", fields: ["pages"] });
+  expect(parseCollectionListConfig({ contentType: collection, config })).toEqual({
+    ok: true,
+    query: { type: "books", where: [], sort: { by: "published", dir: "desc" }, limit: 6 },
+    display: { columns: 3, layout: "cards", fields: [author, pages, featured] },
+  });
+});
+
 it("keeps all authored scalar predicates, sorts on the chosen field, and displays fields in authored order", () => {
   expect(parseCollectionListConfig({ contentType: collection, config: {
     where: { author: "Herbert", featured: false, pages: 0 }, sort: "-pages", fields: ["pages", "author"],

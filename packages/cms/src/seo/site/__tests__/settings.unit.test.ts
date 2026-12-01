@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { test, vi } from "vitest";
 
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import { ensureSettingDefinitions, getEffective, InMemorySettingsRepo, set, type AuthorizeFn } from "@jini-ai/core/settings";
@@ -118,6 +118,36 @@ test("a refused patch writes nothing (all-or-nothing)", async () => {
   );
   assert.deepEqual(recorded.writes, []);
   assert.equal((await getSeoSettings(deps, { workspaceId: WORKSPACE })).sitemapEnabled, true);
+});
+
+test("a non-image default share reference refuses the whole patch before opening a write transaction", async () => {
+  const { deps, recorded } = await makeDeps();
+  const lookups: Array<{ workspaceId: string; ref: string }> = [];
+  const media: SeoSettingsWriteDeps["media"] = { featuredImage: {
+    findMediaByIdOrSlug: async () => { throw new Error("unexpected media read"); },
+    mediaUrlKey: () => { throw new Error("unexpected media URL key lookup"); },
+    mediaPublicPath: () => { throw new Error("unexpected media URL construction"); },
+    resolveFeaturedImageRef: async input => {
+      lookups.push(input);
+      return { ok: false, reason: "not-image", contentType: "application/pdf" };
+    },
+  } };
+  const transaction = vi.spyOn(deps.settingsRepo, "transaction");
+  try {
+    await assert.rejects(setSeoSettings({ ...deps, media }, {
+      workspaceId: WORKSPACE, callerPrincipalId: "editor",
+      patch: { titleTemplate: "%s | Uncommitted", sitemapEnabled: false, defaultOgImage: "report:og" },
+    }), (error: unknown) => error instanceof SeoSettingsValidationError && error.message ===
+      "defaultOgImage: media asset 'report' is application/pdf, not an image. A social share image must be an image.");
+    assert.deepEqual(lookups, [{ workspaceId: WORKSPACE, ref: "report" }]);
+    assert.deepEqual(transaction.mock.calls, []);
+  } finally { transaction.mockRestore(); }
+  assert.deepEqual(recorded.writes, []);
+  assert.deepEqual(recorded.invalidations, []);
+  const settings = await getSeoSettings(deps, { workspaceId: WORKSPACE });
+  assert.equal(settings.titleTemplate, "%s");
+  assert.equal(settings.sitemapEnabled, true);
+  assert.equal(settings.defaultOgImage, undefined);
 });
 
 test("invalid setting wire shapes and over-limit inputs leave the settings ledger untouched", async () => {

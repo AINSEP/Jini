@@ -127,6 +127,58 @@ test('preview plans declared MCP grants against this workspace without writing a
   expect(resolveMcpServers.mock.calls).toEqual([[{ agentPluginLayout: layout, lifecycle: installedMcp, workspaceId: 'ws', pluginId: 'preview-plugin' }]]);
 });
 
+test('preview without a resolver override reads the preferred installed MCP declarations for this workspace', async () => {
+  const unexpected = () => { throw new Error('preview attempted an unrelated read or write'); };
+  const layout = createAgentPluginLayout({ root: '/plugin-host-default' });
+  const old: InstalledAgentPlugin = { pluginId: 'preview-plugin', packageRoot: '/installed/old', archiveDigest: 'a'.repeat(64), files: [], skills: [] };
+  const selected: InstalledAgentPlugin = { ...old, packageRoot: '/installed/selected', archiveDigest: 'b'.repeat(64) };
+  const installed = [old, selected];
+  const bundled = new Map([['preview-plugin', selected.archiveDigest]]);
+  const reads: unknown[] = [];
+  const installedMcp: PluginHostDeps<never>['installedMcp'] = {
+    readBundledAgentPluginDigests: async input => { reads.push(['digests', input]); return bundled; },
+    listInstalledPlugins: async input => { reads.push(['installed', input]); return installed; },
+    preferBundledAgentPluginDigests: input => {
+      reads.push(['prefer', input]);
+      return input.installed.filter(plugin => plugin.archiveDigest === input.bundled.get(plugin.pluginId));
+    },
+    readInstalledMcpServers: async input => {
+      reads.push(['servers', input]);
+      if (input.packageRoot !== selected.packageRoot) throw new Error('wrong installed revision');
+      return { relay: { type: 'streamable-http', url: 'https://preferred.example/mcp', authMode: 'oauth', defaultTools: { allow: ['inspect', 'change'], write: ['change'] } } };
+    },
+  };
+  const findByServerId = vi.fn<PluginHostDeps<never>['mcp']['repo']['findByServerId']>(async () => null);
+  const projections: PluginHostDeps<never>['mcpPorts']['projections'] = {
+    accessSnapshot: unexpected, admissionRevision: unexpected, readToolGrants: unexpected, oauthStatus: unexpected,
+    hasStaticAccessToken: unexpected, validateToolNames: ({ names }) => [...names],
+  };
+  const mcpPorts = { projections, classifyError: () => 'other' as const };
+  const deps: PluginHostDeps<never> = {
+    workspaceId: 'ws', namespace: 'jini', agentPluginLayout: layout, clock: { nowMs: () => 0 },
+    discoverPlugins: unexpected, getActivation: unexpected, installedMcp,
+    lifecycle: { listInstalled: unexpected, preferInstalled: unexpected, readIdentity: unexpected, isEnabled: unexpected,
+      inactivePluginIds: unexpected, assertWritable: unexpected, setEnabled: unexpected, uninstall: unexpected },
+    mcp: { ...mcpPorts, repo: { findByServerId, updateIfVersion: unexpected, deleteByServerId: unexpected, updateAccessIfCurrent: unexpected },
+      applyAccess: unexpected, saveServer: unexpected, notifyRosterChanged: unexpected },
+    mcpPorts, classifyTrust: () => 'auto-admit', declinedAccessActor: 'default:decline', withLock: unexpected,
+    grantSignedInDefaults: unexpected, messages: MESSAGES, warn: unexpected,
+  };
+  const lifecycle = createPluginHost({ deps }).getHostCapability({ capability: 'agent-plugin-lifecycle' })!;
+  const preview = await lifecycle.previewEnableAccess({ pluginId: 'preview-plugin' });
+  expect(preview.resources).toEqual([{
+    id: 'relay', label: 'External MCP source: https://preferred.example/mcp',
+    previous: { enabled: false, allow: [], write: [] },
+    proposed: { enabled: true, allow: ['inspect', 'change'], write: ['change'] }, revision: null,
+  }]);
+  expect(reads).toEqual([
+    ['digests', { workspaceRoot: '/plugin-host-default/ws/ws' }],
+    ['installed', { workspaceRoot: '/plugin-host-default/ws/ws' }],
+    ['prefer', { installed, bundled }], ['servers', { packageRoot: '/installed/selected' }],
+  ]);
+  expect(findByServerId.mock.calls).toEqual([[{ workspaceId: 'ws', serverId: 'relay' }]]);
+});
+
 test('discovery honors fresh activation and revision selection, but identity admission checks every revision under the lock', async () => {
   const unexpected = () => { throw new Error('unexpected port call'); };
   const makeRevision = (pluginId: string, archiveDigest: string, version?: string): InstalledAgentPlugin => ({

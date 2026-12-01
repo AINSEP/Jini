@@ -15,14 +15,15 @@ const deps: FormTransportFailureResultDeps = {
   targetRefusalReason: target => target.startsWith("//") || target.startsWith("/admin") ? "unsafe target" : null,
 };
 
-function respond({ failure, accept, referer, copy }: {
+function respond({ failure, accept, referer, copy, params = { slug: "contact" } }: {
   failure: "malformed" | "too-large"; accept?: string; referer?: string;
   copy?: { malformed: string; "too-large": string };
+  params?: Request["params"];
 }) {
   const sent: { headers: Record<string, string>; status?: number; json?: unknown; redirect?: unknown } = { headers: {} };
   const headers: Record<string, string | undefined> = { host: "site.example", accept, referer };
   const req = {
-    params: { slug: "contact" }, protocol: "https", get: (name: string) => headers[name],
+    params, protocol: "https", get: (name: string) => headers[name],
     // Even a partially decoded body must stay out of the retry URL, cookies and telemetry.
     get body(): never { throw new Error("Transport refusals must not read the body."); },
   } as unknown as Request;
@@ -69,4 +70,12 @@ test("transport API copy can be localized by the host without exposing parser er
   const sent = respond({ failure: "too-large", copy: { malformed: "Rechargez la page.", "too-large": "Réduisez la taille du formulaire, puis réessayez." } });
   assert.deepEqual(sent.json, { code: "FORMS_TRANSPORT_TOO_LARGE", error: "Réduisez la taille du formulaire, puis réessayez." });
   assert.equal(sent.status, 413);
+});
+
+test("a native transport refusal without a route slug encodes an empty form identifier", () => {
+  const sent = respond({ failure: "malformed", params: {}, accept: "text/html", referer: "https://site.example/contact?keep=1&form=old" });
+  assert.deepEqual(sent, {
+    headers: { "Cache-Control": "no-store" },
+    redirect: { status: 303, location: "/contact?keep=1&form=&form_status=malformed" },
+  });
 });
