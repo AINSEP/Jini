@@ -580,6 +580,7 @@
     "persistent-state.js",
     "persistent-state.d.ts",
     "core",
+    "charts-echarts",
     "ffmpeg-transcode",
     "calendly",
     "charts-recharts",
@@ -615,8 +616,7 @@
     "langfuse",
     "stripe",
     "commerce",
-    "!**/__tests__/**",
-    "charts-echarts"
+    "!**/__tests__/**"
   ],
   "publishConfig": {
     "access": "public",

@@ -35,7 +35,6 @@ const CAPABILITY_ID_SET = Object.freeze({
   'run:transport': true,
   /** Append externally executed tool events; never enabled by shipped profiles. */
   'run:inject': true,
-  'routines:schedule': true,
   /** Enumerate and re-probe the agent CLIs installed on this machine. */
   'agent:discovery': true,
   /** The agent-facing door onto the shared `ToolRegistry`. */
@@ -54,6 +53,8 @@ const CAPABILITY_ID_SET = Object.freeze({
   'daemon:control': true,
   /** Read/write the durable memory note store. */
   'memory:store': true,
+  /** Create and run scheduled routines. */
+  'routines:schedule': true,
   /** Generate media through a dispatch engine. */
   'media:generate': true,
   /** Bridge to an attached frontend surface's own capabilities. */
