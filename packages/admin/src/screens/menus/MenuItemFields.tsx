@@ -20,42 +20,6 @@ import type { AdminMenuItem, AdminMenuItemAttrs } from "./api/menus-api.types.js
  * menu-item-advanced rules).
  */
 
-/**
- * `?? ""` as a named function rather than inline. ESLint's cyclomatic-complexity rule counts each
- * `??` as its own branch — six of them across `targetForKind` and {@link MenuItemTargetFields}
- * below (2026-08-06, complexity pass, fourth pass) inflated each function's flat 4-case switch from
- * a base of ~5 to 10, even though cognitive complexity for both is 1: no nesting, four sibling cases,
- * each a single fallback. Naming the fallback removes the count from each switch's own scope without
- * changing what either function produces — every call site still falls back to `""` for exactly the
- * same absent values it did before.
- */
-export function orEmpty({ value }: { value: string | undefined }, _optional = {}): string {
-  return value ?? "";
-}
-
-/** Boolean counterpart to {@link orEmpty}, same rationale — see {@link attrsOrDefaults}. */
-function orFalse(_required: Record<string, never>, { value = false }: { value?: boolean | undefined } = {}): boolean {
-  return value;
-}
-
-/**
- * Same rationale as {@link orEmpty} above: five `attrs?.field ?? default` fallbacks inlined
- * directly in {@link MenuItemAttrsFields}'s JSX pushed its cyclomatic complexity from a base of
- * ~6 (five sibling fields + the disclosure) to 11 — each `?.` and `??` is its own branch. Naming
- * the defaulting removes that count from the component's own scope without changing what any
- * field renders; every caller still sees the same fallback for the same absent value.
- */
-function attrsOrDefaults({ attrs }: { attrs: AdminMenuItemAttrs | undefined }, _optional = {}): { cssClass: string; icon: string; description: string; rel: string; openInNewTab: boolean } {
-  const a = attrs ?? {};
-  return {
-    cssClass: orEmpty({ value: a.cssClass }),
-    icon: orEmpty({ value: a.icon }),
-    description: orEmpty({ value: a.description }),
-    rel: orEmpty({ value: a.rel }),
-    openInNewTab: orFalse({}, { value: a.openInNewTab }),
-  };
-}
-
 export interface MenuItemFieldProps {
   item: AdminMenuItem;
   path: number[];
@@ -64,11 +28,11 @@ export interface MenuItemFieldProps {
 }
 
 /** One visually-labelled text input: the label wraps a `.jini-visually-hidden` name and the input. */
-function HiddenLabelInput({ label, placeholder, value, onValue }: { label: string; placeholder: string; value: string; onValue: (next: string) => void }) {
+function HiddenLabelInput({ label, placeholder, value, onValue }: { label: string; placeholder: string; value: string | undefined; onValue: (next: string) => void }) {
   return (
     <label className="jini-a11y-label-wrap">
       <span className="jini-visually-hidden">{label}</span>
-      <input value={value} placeholder={placeholder} onChange={(e) => onValue(e.target.value)} />
+      <input value={value ?? ""} placeholder={placeholder} onChange={(e) => onValue(e.target.value)} />
     </label>
   );
 }
@@ -81,23 +45,22 @@ type TargetKey = "href" | "route" | "entryId" | "termId" | "taxonomy";
  * branch count beyond the label field and the children map) into a `switch` over the same
  * target-kind union `targetForKind` switches on — same convention, and
  * unlike an if/else-if chain a `switch`'s cases don't nest, which is what keeps this low under
- * cognitive complexity too. Uses {@link orEmpty} for the same reason `targetForKind` does —
- * see that function's doc.
+ * cognitive complexity too. Missing text is defaulted by `HiddenLabelInput`.
  */
 export function MenuItemTargetFields({ item, path, onChange, t }: MenuItemFieldProps) {
   const setTarget = (key: TargetKey, value: string) => onChange(path, (it) => ({ ...it, target: { ...it.target, [key]: value } }));
   switch (item.target.kind) {
     case "url":
-      return <HiddenLabelInput label="URL" placeholder="https://…" value={orEmpty({ value: item.target.href })} onValue={(v) => setTarget("href", v)} />;
+      return <HiddenLabelInput label="URL" placeholder="https://…" value={item.target.href} onValue={(v) => setTarget("href", v)} />;
     case "route":
-      return <HiddenLabelInput label={t("Route name")} placeholder={t("route name")} value={orEmpty({ value: item.target.route })} onValue={(v) => setTarget("route", v)} />;
+      return <HiddenLabelInput label={t("Route name")} placeholder={t("route name")} value={item.target.route} onValue={(v) => setTarget("route", v)} />;
     case "entryRef":
-      return <HiddenLabelInput label={t("Entry ID")} placeholder={t("entry id")} value={orEmpty({ value: item.target.entryId })} onValue={(v) => setTarget("entryId", v)} />;
+      return <HiddenLabelInput label={t("Entry ID")} placeholder={t("entry id")} value={item.target.entryId} onValue={(v) => setTarget("entryId", v)} />;
     case "termRef":
       return (
         <>
-          <HiddenLabelInput label={t("Term ID")} placeholder={t("term id")} value={orEmpty({ value: item.target.termId })} onValue={(v) => setTarget("termId", v)} />
-          <HiddenLabelInput label={t("Taxonomy")} placeholder={t("taxonomy")} value={orEmpty({ value: item.target.taxonomy })} onValue={(v) => setTarget("taxonomy", v)} />
+          <HiddenLabelInput label={t("Term ID")} placeholder={t("term id")} value={item.target.termId} onValue={(v) => setTarget("termId", v)} />
+          <HiddenLabelInput label={t("Taxonomy")} placeholder={t("taxonomy")} value={item.target.taxonomy} onValue={(v) => setTarget("taxonomy", v)} />
         </>
       );
     default:
@@ -118,7 +81,7 @@ type AttrTextKey = "cssClass" | "icon" | "description" | "rel";
  * {@link MenuItemTargetFields} above.
  */
 export function MenuItemAttrsFields({ item, path, onChange, t }: MenuItemFieldProps) {
-  const attrs = attrsOrDefaults({ attrs: item.attrs });
+  const { openInNewTab = false, ...attrs } = item.attrs ?? {};
   const setAttr = (patch: Partial<AdminMenuItemAttrs>) => onChange(path, (it) => ({ ...it, attrs: { ...it.attrs, ...patch } }));
   const textField = (key: AttrTextKey, label: string) => (
     <HiddenLabelInput label={label} placeholder={label} value={attrs[key]} onValue={(v) => setAttr({ [key]: v })} />
@@ -133,7 +96,7 @@ export function MenuItemAttrsFields({ item, path, onChange, t }: MenuItemFieldPr
         {textField("description", t("Description"))}
         {textField("rel", t("Link rel"))}
         <label className="jini-menu-item-advanced-checkbox">
-          <input type="checkbox" checked={attrs.openInNewTab} onChange={(e) => setAttr({ openInNewTab: e.target.checked })} />
+          <input type="checkbox" checked={openInNewTab} onChange={(e) => setAttr({ openInNewTab: e.target.checked })} />
           {t("Open in new tab")}
         </label>
       </div>

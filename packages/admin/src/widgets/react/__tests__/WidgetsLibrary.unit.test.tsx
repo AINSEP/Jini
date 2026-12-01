@@ -188,18 +188,18 @@ it("selecting a create type targets its new-widget route", async () => {
 // tightened ≤9/≤9 pass. Neither branch had a test before this pass — `WidgetsLibrary`'s own suite
 // above never renders it with a fetch/action error or a nonzero skippedCount.
 it("renders neither notice when there is no error and nothing was skipped", () => {
-  const { container } = render(<WidgetsLibraryNotices error={null} skippedCount={0} />);
+  const { container } = render(<WidgetsLibraryNotices error={null} skippedCount={0} skippedIds={[]} t={key => key} />);
   expect(container.querySelector(".notice")).not.toBeInTheDocument();
 });
 
 it("renders the error banner", () => {
-  render(<WidgetsLibraryNotices error="failed to load widgets" skippedCount={0} />);
+  render(<WidgetsLibraryNotices error="failed to load widgets" skippedCount={0} skippedIds={[]} t={key => key} />);
   expect(screen.getByText("failed to load widgets")).toBeInTheDocument();
 });
 
 it("identifies an unreadable widget record rather than implying a row is missing from this list", async () => {
   const user = userEvent.setup();
-  render(<WidgetsLibraryNotices error={null} skippedCount={1} skippedIds={["malformed-1"]} />);
+  render(<WidgetsLibraryNotices error={null} skippedCount={1} skippedIds={["malformed-1"]} t={key => key} />);
   expect(screen.getByText("1 widget record in this workspace could not be read.")).toBeInTheDocument();
   expect(screen.queryByText("1 row could not be displayed.")).not.toBeInTheDocument();
   await user.click(screen.getByText("Show ids"));
@@ -208,7 +208,7 @@ it("identifies an unreadable widget record rather than implying a row is missing
 });
 
 it("uses the plural phrasing for more than one unreadable widget record", () => {
-  render(<WidgetsLibraryNotices error={null} skippedCount={3} />);
+  render(<WidgetsLibraryNotices error={null} skippedCount={3} skippedIds={[]} t={key => key} />);
   expect(screen.getByText("3 widget records in this workspace could not be read.")).toBeInTheDocument();
 });
 

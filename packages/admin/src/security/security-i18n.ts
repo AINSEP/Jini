@@ -15,13 +15,12 @@ const SECURITY_DICT: Record<string, Record<string, string>> = { ...SECURITY_DICT
 /** What `createSecurityDictionary` returns: the translator plus the helpers that name the product. */
 export interface SecurityDictionary {
   t: DictionaryTranslator;
-  copyKeysUpgradeMessage: (args: { site: string; t: (key: string) => string }, _options?: object) => string;
   removeDialogTitle: (args: { locale: string; name: string }, _options?: object) => string;
   removeDialogBody: (args: { locale: string; credentialLabel: string; vendor: string }, _options?: object) => string;
   otherCredentialRemoveDialogBody: (args: { locale: string; store: { id: string; purposeLabel: string } }, _options?: object) => string;
 }
 
-/** The host binds its commonDictionary and product name once. `t` is the bound translator; the four helpers beside it
+/** The host binds its commonDictionary and product name once. `t` is the bound translator; the three helpers beside it
  *  are the copy that names the product inside a template or a lookup key, so they close over `productName`. */
 export function createSecurityDictionary(
   { commonDictionary, productName }: { commonDictionary: LocaleDictionary; productName: string },
@@ -31,16 +30,10 @@ export function createSecurityDictionary(
   const bindName = (text: string): string => text.split("{productName}").join(productName);
   return {
     t: createDictionaryTranslator({ featureDictionary }, { commonDictionary }),
-    copyKeysUpgradeMessage,
     removeDialogTitle,
     removeDialogBody,
     otherCredentialRemoveDialogBody,
   };
-
-  /** One complete template preserves the reviewed upgrade instruction. */
-  function copyKeysUpgradeMessage({ site, t }: { site: string; t: (key: string) => string }, _options = {}): string {
-    return interpolate({ template: t(bindName("Start {site} once in {productName} to upgrade it, then copy.")), vars: { site } });
-  }
 
   function removeDialogTitle({ locale, name }: { locale: string; name: string }, _options = {}): string {
     return interpolate({ template: bindName(localeEntry({ table: REMOVE_DIALOG_TITLE_TEMPLATE, locale })), vars: { name } });
@@ -88,48 +81,33 @@ export function copyKeysResultText({ result, t }: {
 
 /** Load error banner — same `{error}`-interpolated template shape
  *  `publishCredentialsLoadErrorMessage`/`sourceControlCredentialsLoadErrorMessage` use. */
-const ACCESS_TOKENS_LOAD_ERROR_TEMPLATE: Record<string, string> = {
-  en: "Couldn't load saved access tokens: {error}",
-};
-export function accessTokensLoadErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: ACCESS_TOKENS_LOAD_ERROR_TEMPLATE, locale }), vars: { error } });
+export function accessTokensLoadErrorMessage({ error }: { locale: string; error: string }, _options = {}): string {
+  return interpolate({ template: "Couldn't load saved access tokens: {error}", vars: { error } });
 }
 
 /** One row's save-error banner — mirrors `publishCredentialSaveErrorMessage`'s exact shape. */
-const ACCESS_TOKEN_SAVE_ERROR_TEMPLATE: Record<string, string> = {
-  en: "Couldn't save this token: {error}",
-};
-export function accessTokenSaveErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: ACCESS_TOKEN_SAVE_ERROR_TEMPLATE, locale }), vars: { error } });
+export function accessTokenSaveErrorMessage({ error }: { locale: string; error: string }, _options = {}): string {
+  return interpolate({ template: "Couldn't save this token: {error}", vars: { error } });
 }
 
 /** A failed Remove — its own action-specific wording, distinct from
  *  {@link accessTokenSaveErrorMessage}'s "save" copy, so a failed removal never reads as a failed
  *  save (Terra audit MEDIUM finding, 2026-08-19: `removeToken` used to await its API call with no
  *  error handling at all, so a rejected call produced no visible change). */
-const ACCESS_TOKEN_REMOVE_ERROR_TEMPLATE: Record<string, string> = {
-  en: "Couldn't remove this token: {error}",
-};
-export function accessTokenRemoveErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: ACCESS_TOKEN_REMOVE_ERROR_TEMPLATE, locale }), vars: { error } });
+export function accessTokenRemoveErrorMessage({ error }: { locale: string; error: string }, _options = {}): string {
+  return interpolate({ template: "Couldn't remove this token: {error}", vars: { error } });
 }
 
 /** A failed "Make default" — same action-specific reasoning as {@link accessTokenRemoveErrorMessage}. */
-const ACCESS_TOKEN_MAKE_DEFAULT_ERROR_TEMPLATE: Record<string, string> = {
-  en: "Couldn't make this token the default: {error}",
-};
-export function accessTokenMakeDefaultErrorMessage({ locale, error }: { locale: string; error: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: ACCESS_TOKEN_MAKE_DEFAULT_ERROR_TEMPLATE, locale }), vars: { error } });
+export function accessTokenMakeDefaultErrorMessage({ error }: { locale: string; error: string }, _options = {}): string {
+  return interpolate({ template: "Couldn't make this token the default: {error}", vars: { error } });
 }
 
 /** A duplicate-name rejection — this page's own case, since neither origin store's dictionary has a
  *  template naming a PROVIDER + a NAME the way this page's uniqueness check does (`rules.ts`'s
  *  `accessTokenNameTaken`). */
-const ACCESS_TOKEN_DUPLICATE_NAME_TEMPLATE: Record<string, string> = {
-  en: 'A token named "{name}" already exists for {provider}.',
-};
-export function accessTokenDuplicateNameMessage({ locale, name, provider }: { locale: string; name: string; provider: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: ACCESS_TOKEN_DUPLICATE_NAME_TEMPLATE, locale }), vars: { name, provider } });
+export function accessTokenDuplicateNameMessage({ name, provider }: { locale: string; name: string; provider: string }, _options = {}): string {
+  return interpolate({ template: 'A token named "{name}" already exists for {provider}.', vars: { name, provider } });
 }
 
 /** The Remove confirm dialog's three pieces of copy (`rules.ts`'s own "Remove from {productName}, never
@@ -178,11 +156,8 @@ const REMOVE_DIALOG_EXTERNAL_MCP_BODY: Record<string, string> = {
   bn: "এটি সার্ভার এবং এর সংরক্ষিত ক্রেডেনশিয়াল মুছে ফেলবে। এটি পূর্বাবস্থায় ফেরানো যাবে না — আপনাকে এটি আবার সেট আপ করতে হবে, এবং OAuth ব্যবহার করলে আবার সাইন ইন করতে হবে।",
 };
 
-const REMOVE_DIALOG_LAST_ROW_TEMPLATE: Record<string, string> = {
-  en: "This is the only saved {provider} token — after removing it, nothing here will be marked as connected.",
-};
-export function removeDialogLastRowNote({ locale, provider }: { locale: string; provider: string }, _options = {}): string {
-  return interpolate({ template: localeEntry({ table: REMOVE_DIALOG_LAST_ROW_TEMPLATE, locale }), vars: { provider } });
+export function removeDialogLastRowNote({ provider }: { locale: string; provider: string }, _options = {}): string {
+  return interpolate({ template: "This is the only saved {provider} token — after removing it, nothing here will be marked as connected.", vars: { provider } });
 }
 
 /** site key tab's load-error banner — same `{error}`-interpolated shape as

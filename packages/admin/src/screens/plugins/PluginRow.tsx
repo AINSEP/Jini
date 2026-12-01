@@ -39,7 +39,7 @@ import { type Translate } from '@jini-ai/core/text';
  *    the expander's own announced name.
  */
 
-export interface PluginRowProps {
+interface PluginRowProps {
   /** The host's locale hook (the row labels its `source · tier · status` subline for that locale). */
   readonly useAdminLocaleHook: () => string;
   hooks?: { usePluginRowFocus: typeof usePluginRowFocus };

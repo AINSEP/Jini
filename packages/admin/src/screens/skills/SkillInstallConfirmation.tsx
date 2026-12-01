@@ -1,4 +1,4 @@
-import { createSkillInstallConfirmationTranslator } from "./SkillInstallConfirmation.hooks.js";
+import { t as translateForSkillInstallConfirmation } from "./skills-i18n.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { SkillDialogClassNames, SkillFailureHost, SkillInstallConfirmationHooks, SkillInstallView } from "./skills-screen.types.js";
 import { ErrorNotice } from "../../react/kit.js";
@@ -7,7 +7,7 @@ import { skillFailure } from "./skill-failure.js";
 /** `locale` is the caller's admin locale (the dock and the Skills page each resolve one); English when omitted. */
 export function SkillInstallConfirmation({ install, locale = "en", hooks, failureHost, classNames: cx }: { install: SkillInstallView; locale?: string; hooks: SkillInstallConfirmationHooks; failureHost: SkillFailureHost; classNames: SkillDialogClassNames }, _optional = {}) {
   const confirmation = hooks.useSkillInstallConfirmation(install);
-  const tr = createSkillInstallConfirmationTranslator({ locale });
+  const tr = (key: string): string => translateForSkillInstallConfirmation({ locale, key });
   const describeFailure = (message: string) => skillFailure({ ...failureHost, error: install.cause ?? new Error(message), message, t: tr });
   // A read failure has no confirmation dialog. Keep it in a compact, dismissible row;
   // a bare notice inherits the dock's flex: 1 rule and consumes half the transcript.

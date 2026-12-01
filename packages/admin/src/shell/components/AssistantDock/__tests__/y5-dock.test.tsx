@@ -291,7 +291,7 @@ test("in Local CLI mode the runtime switches follow the selected agent in the pi
     deps: { ...input.deps, visibleAssistantRuntimePreferences: visible },
   }));
   expect(visible).toHaveBeenCalledWith({ agent: selected });
-  expect(result.current.runtime.visible).toEqual({ preferSubagents: true, useClaudeInChrome: false, replyLength: true });
+  expect(result.current.runtime.visible).toEqual({ preferSubagents: true, useClaudeInChrome: false });
 });
 
 test("in Local CLI mode, before the placeholder list exists, no agent-specific switch is shown", () => {
@@ -301,7 +301,7 @@ test("in Local CLI mode, before the placeholder list exists, no agent-specific s
     deps: { ...input.deps, visibleAssistantRuntimePreferences: visible },
   }));
   expect(visible).toHaveBeenCalledWith({ agent: undefined });
-  expect(result.current.runtime.visible).toEqual({ preferSubagents: false, useClaudeInChrome: false, replyLength: true });
+  expect(result.current.runtime.visible).toEqual({ preferSubagents: false, useClaudeInChrome: false });
 });
 
 test("agent permissions translate through the dock's chrome translator and open the chat settings dialog", () => {

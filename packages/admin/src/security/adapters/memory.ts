@@ -58,8 +58,6 @@ export function createMemorySecurityApi({ providers = [], rows = [], executionMo
       async list(_r, o = {}) { o.signal?.throwIfAborted(); return Object.freeze(items.filter(r => r.kind === kind)); },
       /** Reads through this port's own `list`, so a replaced `list` (a failing store in a test) also governs the snapshot. */
       async snapshot(_r, o = {}) { return { rows: await this.list({}, o), ...(kind === 'publish' && executionMode ? { executionMode } : {}), ...(kind === 'custom' && projectKeysAvailable !== undefined ? { projectKeysAvailable } : {}) }; },
-      ...(kind === 'publish' ? { async verify({ id }: { id: string }, o: { signal?: AbortSignal } = {}) { o.signal?.throwIfAborted(); if (!items.some(r => r.kind === kind && r.id === id)) throw new Error('Credential not found');
-        return { status: 'valid' as const, message: 'Connection verified', checkedAt: new Date().toISOString() }; } } : {}),
       async create(input, o = {}) { o.signal?.throwIfAborted(); if (!Object.values(input.connection).some(v => v.trim()) || !input.label.trim()) throw new Error('Incomplete credential');
         const providerId = kind === 'custom' ? '' : input.connection.providerId ?? ''; check(input.label, providerId); return insert(project({ id: `credential-${nextSequence()}`, patch: input, providerId, label: input.label })); },
       async update({ id, patch }, o = {}) { o.signal?.throwIfAborted(); const old = items.find(r => r.id === id && r.kind === kind); if (!old) throw new Error('Credential not found');

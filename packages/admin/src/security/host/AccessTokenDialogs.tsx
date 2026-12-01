@@ -3,7 +3,7 @@ import { agentHandle, agentHandleSegment } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
 import { removeDialogLastRowNote } from "../security-i18n.js";
 import type { AccessTokenRowCategoryId, AccessTokenRow } from "../access-token-rows.js";
-import { invalidAdditionalHostsEntries } from "../custom-credential-forms.js";
+import { invalidAdditionalHosts } from "../credential-forms.rules.js";
 import { type AccessTokenProviderInfo } from "../access-token-providers.js";
 import type { AccessTokensController } from "./hooks/use-access-tokens.hooks.js";
 import type { AccessTokensTabBindings } from "./AccessTokensTab.js";
@@ -82,7 +82,7 @@ function RequiredFieldMarker() {
  *  carries a full field set's worth. */
 function AdditionalHostsField({ value, onChange, translate }: { value: string; onChange: (value: string) => void; translate: Translate }) {
 
-  const invalid = invalidAdditionalHostsEntries({ raw: value });
+  const invalid = invalidAdditionalHosts({ raw: value });
   return (
     <div className="field">
       <label className="field-label" htmlFor="security-add-custom-additional-hosts">

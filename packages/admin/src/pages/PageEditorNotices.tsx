@@ -3,7 +3,7 @@ import type { Translate } from "@jini-ai/core/text";
 import type { PageEditorProps } from "./PageEditor.js";
 import type { PageEditorController } from "./hooks/use-page-editor.hooks.js";
 import type { StandingDraftAutosaveSnapshot, StandingDraftStaleBasis } from "../react/kit.js";
-import type { SaveConflict as PageSaveConflict } from "../shell/lib/version-conflict.js";
+import type { SaveConflict as PageSaveConflict } from "@jini-ai/core/optimistic-concurrency";
 
 /**
  * Standing-draft autosave (2026-09-06) — the "restore or discard" recovery banner. Never rendered

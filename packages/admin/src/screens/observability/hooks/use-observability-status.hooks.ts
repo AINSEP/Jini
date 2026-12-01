@@ -16,7 +16,7 @@ import { type Translate } from '@jini-ai/core/text';
  * error describer.
  */
 
-export interface ObservabilityStatusDependencies {
+interface ObservabilityStatusDependencies {
   port: ObservabilityStatusPort;
   locale: string;
   t: Translate;

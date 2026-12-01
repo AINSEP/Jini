@@ -10,7 +10,7 @@ import { AnalyzePanel } from "./AnalyzePanel.js";
 import { SeoEntrySearchFields, SeoEntrySocialFields } from "./SeoEntryFields.js";
 import type { SeoCopy } from "./SeoEntryFields.js";
 
-export interface SeoEntryPanelProps {
+interface SeoEntryPanelProps {
   locale: string;
   entryId: string;
   useSeoEntryPanelHook?: typeof useWiredSeoEntryPanel;
@@ -67,46 +67,44 @@ export function SeoEntryPanel({ locale, entryId, useSeoEntryPanelHook = useWired
 
 /** Sticky heading row: title, the ⓘ explanation and Save (disabled while saving or with nothing touched). */
 function SeoEntryHead({ locale, t, saving, touched, save }: Pick<SeoEntryPanelController, "saving" | "touched" | "save"> & { locale: string; t: SeoCopy }) {
+  /* Heading, explanation and Save share one sticky row (2026-10-15, owner: "the UI for
+      ?tab=entries is horrible" — Save sat lost under eleven fields). The post editor keeps its
+      own action row pinned the same way. */
+  /* The inner bar is what paints: `.jini-seo-entry-head` is the sticky scroll-state container,
+      and a container query can only style its descendants — so the bottom edge that appears
+      only while the row is pinned (owner, 2026-10-15) lives on this child. */
   return (
-    <>
-      {/* Heading, explanation and Save share one sticky row (2026-10-15, owner: "the UI for
-          ?tab=entries is horrible" — Save sat lost under eleven fields). The post editor keeps its
-          own action row pinned the same way. */}
-      {/* The inner bar is what paints: `.jini-seo-entry-head` is the sticky scroll-state container,
-          and a container query can only style its descendants — so the bottom edge that appears
-          only while the row is pinned (owner, 2026-10-15) lives on this child. */}
-      <div className="jini-seo-entry-head">
-        <div className="jini-seo-entry-head-bar">
-          <h3>{t({ locale: locale, key: "Per-entry overrides" })}</h3>
-          {/* Two `t()` calls, not one longer string: the first sentence's English text IS its i18n key
-              and is translated in all 21 locales (`seo-i18n.ts`), so extending it would orphan every
-              one of those translations. The second sentence is a new English-only key that falls
-              through to itself — the disclosed, additive trade `react/hooks/SeoPage.hooks.ts`'s header
-              already makes for the tab labels. It exists because a field's two empty states used to
-              be indistinguishable AND unescapable: emptying a box stored `""` as a real override,
-              which `seo.ts` resolves ahead of the site default, so the operator had no way back.
-              Shown as an ⓘ tip rather than a loose paragraph above the form (owner, 2026-10-15). */}
-          <InfoTip
-            label={`${t({ locale: locale, key: "Fields show the currently-effective value (author override, or site default, or derived from the entry). Only fields you change here are saved as overrides." })} ${t({ locale: locale, key: "Empty a field and save to remove its override — the entry falls back to the site default." })}`}
-          />
-          <span className="jini-seo-entry-head-actions">
-            <button
-              type="button"
-              className="jini-btn"
-              onClick={save}
-              disabled={saving || Object.keys(touched).length === 0}
-              {...agentHandle({ handle: "seo-entry-save-overrides" }, { role: "button", label: "Save this entry's SEO overrides" })}
-            >
-              {saving ? t({ locale: locale, key: "Saving…" }) : t({ locale: locale, key: "Save overrides" })}
-            </button>
-          </span>
-        </div>
+    <div className="jini-seo-entry-head">
+      <div className="jini-seo-entry-head-bar">
+        <h3>{t({ locale: locale, key: "Per-entry overrides" })}</h3>
+        {/* Two `t()` calls, not one longer string: the first sentence's English text IS its i18n key
+            and is translated in all 21 locales (`seo-i18n.ts`), so extending it would orphan every
+            one of those translations. The second sentence is a new English-only key that falls
+            through to itself — the disclosed, additive trade `react/hooks/SeoPage.hooks.ts`'s header
+            already makes for the tab labels. It exists because a field's two empty states used to
+            be indistinguishable AND unescapable: emptying a box stored `""` as a real override,
+            which `seo.ts` resolves ahead of the site default, so the operator had no way back.
+            Shown as an ⓘ tip rather than a loose paragraph above the form (owner, 2026-10-15). */}
+        <InfoTip
+          label={`${t({ locale: locale, key: "Fields show the currently-effective value (author override, or site default, or derived from the entry). Only fields you change here are saved as overrides." })} ${t({ locale: locale, key: "Empty a field and save to remove its override — the entry falls back to the site default." })}`}
+        />
+        <span className="jini-seo-entry-head-actions">
+          <button
+            type="button"
+            className="jini-btn"
+            onClick={save}
+            disabled={saving || Object.keys(touched).length === 0}
+            {...agentHandle({ handle: "seo-entry-save-overrides" }, { role: "button", label: "Save this entry's SEO overrides" })}
+          >
+            {saving ? t({ locale: locale, key: "Saving…" }) : t({ locale: locale, key: "Save overrides" })}
+          </button>
+        </span>
       </div>
-    </>
+    </div>
   );
 }
 
-export interface SeoEntrySectionProps {
+interface SeoEntrySectionProps {
   locale: string;
   useSeoEntrySectionHook?: typeof useSeoEntrySection;
   useSeoCopyHook?: typeof useSeoCopy;

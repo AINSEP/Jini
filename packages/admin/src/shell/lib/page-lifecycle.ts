@@ -35,16 +35,11 @@ export function createPageLifecycle({ target }: { target: PageLifecycleEvents | 
   return { isPageUnloading: () => unloading };
 }
 
-// `globalThis.window` (not a bare `window`) so a non-browser import reads `undefined` instead of
-// throwing a ReferenceError.
-const pageLifecycle = createPageLifecycle({ target: globalThis.window });
-
 /**
  * True between `pagehide` and the next `pageshow` — i.e. while the document is being unloaded or sits
  * in the back/forward cache.
  *
  * @complexity O(1).
  */
-export function isPageUnloading(): boolean {
-  return pageLifecycle.isPageUnloading();
-}
+// `globalThis.window` so non-browser imports read `undefined` instead of throwing a ReferenceError.
+export const { isPageUnloading } = createPageLifecycle({ target: globalThis.window });

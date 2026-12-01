@@ -1,12 +1,9 @@
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import type { AdminMenu, AdminMenuAuthoring, AdminMenuItem } from "./menus-api.types.js";
-
-/** The host's authenticated admin request — it owns the base URL, authentication, retries and
- *  error decoding, so this client only names paths, methods and bodies. */
-export type MenusRequestFn = <T>(required: { path: string }, optional?: { init?: RequestInit }) => Promise<T>;
 
 /** The admin API calls of the menus feature, bound to the host's injected collaborators.
  *  @example const menusApi = createMenusApi({ request, workspaceId }); */
-export function createMenusApi({ request, workspaceId }: { request: MenusRequestFn; workspaceId: string }, _optional: Record<string, never> = {}) {
+export function createMenusApi({ request, workspaceId }: { request: AdminRequestFn; workspaceId: string }, _optional: Record<string, never> = {}) {
   return {
     listMenus: () =>
       request<{ menus: AdminMenu[] }>({ path: `/workspaces/${workspaceId}/menus` }),

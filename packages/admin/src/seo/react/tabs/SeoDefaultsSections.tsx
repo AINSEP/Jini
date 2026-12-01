@@ -1,7 +1,6 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { SeoTabController } from "../hooks/SeoPage.hooks.js";
 import type { useSeoCopy } from "../hooks/SeoPorts.hooks.js";
-import { actionLabel, orEmpty } from "../../rules.js";
 import { MediaRefField } from "../components/MediaRefField.js";
 import { SeoSection } from "../components/SeoSection.js";
 
@@ -32,7 +31,7 @@ export function SeoSearchAppearanceSection({ locale, settings, t }: Pick<SeoTabC
           className="jini-textarea"
           id="seo-default-description"
           name="defaultDescription"
-          defaultValue={orEmpty({ value: settings.defaultDescription })}
+          defaultValue={settings.defaultDescription ?? ""}
           {...agentHandle({ handle: "seo-default-description" }, {
             role: "field",
             label: "Fallback meta description for pages that set none of their own",
@@ -72,7 +71,7 @@ export function SeoSocialPreviewSection({ locale, settings, defaultOgImage, setD
           className="jini-input"
           id="seo-twitter-site"
           name="twitterSite"
-          defaultValue={orEmpty({ value: settings.twitterSite })}
+          defaultValue={settings.twitterSite ?? ""}
           {...agentHandle({ handle: "seo-twitter-site" }, {
             role: "field",
             label: "The site's Twitter @handle, used in Twitter card metadata",
@@ -143,7 +142,7 @@ export function SeoSaveActions({ locale, saving, t }: Pick<SeoTabController, "lo
           label: "Save the site-wide SEO defaults above",
         })}
       >
-        {actionLabel({ pending: saving, pendingLabel: t({ locale: locale, key: "Saving…" }), idleLabel: t({ locale: locale, key: "Save settings" }) })}
+        {t({ locale, key: saving ? "Saving…" : "Save settings" })}
       </button>
     </div>
   );

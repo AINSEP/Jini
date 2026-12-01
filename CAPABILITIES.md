@@ -305,11 +305,6 @@ state · [README](packages/admin/README.md)
 | `@jini-ai/admin/security/adapters/http` | HTTP adapters for tokens, other credentials and root keys. | `createHttpSecurityApi`, `createHttpOtherCredentials`, `createHttpRootKey` | universal | none yet |
 | `@jini-ai/admin/security/adapters/memory` | In-memory security APIs for fixtures and previews. | `createMemorySecurityApi`, `createMemoryOtherCredentials`, `createMemoryRootKey` | universal | none yet |
 | `@jini-ai/admin/security/conformance` | Security API conformance scenarios; explicit validation helper. | `runSecurityApiConformance` | universal | none yet |
-| `@jini-ai/admin/source-control` | Source-control module, provider/credential models and controller. | `sourceControlModule`, `createSourceControlController`, `sourceControlApiToken` | universal | none yet |
-| `@jini-ai/admin/source-control/react` | React repository/source-control settings module. | `sourceControl`, `useSourceControlPorts` | browser | none yet |
-| `@jini-ai/admin/source-control/adapters/http` | Adapt host HTTP transport to source-control operations. | `createHttpSourceControlApi` | universal | none yet |
-| `@jini-ai/admin/source-control/adapters/memory` | In-memory source-control adapter. | `createMemorySourceControlApi` | universal | none yet |
-| `@jini-ai/admin/source-control/conformance` | Source-control API conformance scenarios; explicit validation helper. | `runSourceControlApiConformance` | universal | none yet |
 | `@jini-ai/admin/agent-plugins` | Agent-plugin administration module, state and activation contracts. | `agentPluginsModule`, `createAgentPluginsController`, `AgentPluginsState` | universal | none yet |
 | `@jini-ai/admin/agent-plugins/react` | React plugin list/details/activation views. | `agentPlugins`, `useAgentPluginsPorts` | browser | none yet |
 | `@jini-ai/admin/agent-plugins/adapters/http` | HTTP adapter for plugin administration. | `createHttpAgentPluginsApi` | universal | none yet |

@@ -132,11 +132,6 @@ function isScalar(value: unknown): value is Scalar {
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }
 
-function stringifyScalar(value: Scalar): string {
-  if (typeof value !== "boolean") return String(value);
-  return value ? "true" : "false";
-}
-
 /** The one `[field, value]` pair of a plain, single-key object, or `null` for anything else
  *  (missing, multi-key, an array, …) — split out so {@link readFilterClause} reads as one
  *  straight-line sequence of early returns instead of one compound condition. */
@@ -153,7 +148,7 @@ function readFilterClause(config: Record<string, unknown>): { field: string; val
   if (entry === null) return null;
   const [field, value] = entry;
   if (!isScalar(value)) return null;
-  return { field, value: stringifyScalar(value) };
+  return { field, value: String(value) };
 }
 
 function stringConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): string {
@@ -169,18 +164,6 @@ function numberConfigValue({ config, key }: { config: Record<string, unknown>; k
 function stringArrayConfigValue({ config, key }: { config: Record<string, unknown>; key: string }, _options: Record<string, never> = {}): string[] {
   const value = config[key];
   return Array.isArray(value) ? (value as string[]) : [];
-}
-
-function resolveFilterField({ draft, clause }: { draft: string | null; clause: { field: string } | null }, _options: Record<string, never> = {}): string {
-  if (draft !== null) return draft;
-  return clause !== null ? clause.field : "";
-}
-
-/** The filter value box shows what the operator typed, not the coerced stored value: re-rendering
- *  the coerced value mid-typing ate keystrokes ("t" became `false`, "1." became `1`). */
-function resolveFilterValue({ draft, clause }: { draft: string | null; clause: { value: string } | null }, _options: Record<string, never> = {}): string {
-  if (draft !== null) return draft;
-  return clause !== null ? clause.value : "";
 }
 
 /** Sort values every collection supports; any other sort value is a field name (optionally `-` prefixed). */
@@ -205,7 +188,7 @@ export function useRecentEntriesConfig(
   { config, onChange }: { config: Record<string, unknown>; onChange: (config: Record<string, unknown>) => void },
   _options: Record<string, never> = {},
 ) {
-  const { setFilterFieldDraft, setFilterValueDraft, collection, sort, layout, columns, fields, filterField, filterValue, patch } = useRecentEntriesState({ config, onChange });
+  const { values, setFilterFieldDraft, setFilterValueDraft, patch } = useRecentEntriesState({ config, onChange });
 
   function setCollection({ value }: { value: string }, _options: Record<string, never> = {}): void {
     setFilterFieldDraft(null);
@@ -220,30 +203,16 @@ export function useRecentEntriesConfig(
       if (typeof next.sort === "string" && !BUILT_IN_SORTS.has(next.sort)) delete next.sort;
     } });
   }
-  const { setSort, setLayout, setColumns, toggleField } = createRecentEntriesLayoutActions({ patch });
-  const { setFilterField, setFilterValue } = createRecentEntriesFilterActions({ setFilterFieldDraft, setFilterValueDraft, patch, filterField });
-
-  return {
-    collection,
-    sort,
-    layout,
-    columns,
-    fields,
-    filterField,
-    filterValue,
-    setCollection,
-    setSort,
-    setLayout,
-    setColumns,
-    toggleField,
-    setFilterField,
-    setFilterValue,
-  };
+  const layoutActions = createRecentEntriesLayoutActions({ patch });
+  const filterActions = createRecentEntriesFilterActions({ setFilterFieldDraft, setFilterValueDraft, patch, filterField: values.filterField });
+  return { ...values, setCollection, ...layoutActions, ...filterActions };
 }
+
+type RecentEntriesPatch = (required: { mutate: (next: Record<string, unknown>) => void }, optional?: Record<string, never>) => void;
 
 function createRecentEntriesFilterActions(
   { setFilterFieldDraft, setFilterValueDraft, patch, filterField }:
-    Pick<ReturnType<typeof useRecentEntriesState>, "setFilterFieldDraft" | "setFilterValueDraft" | "patch" | "filterField">
+    Pick<ReturnType<typeof useRecentEntriesState>, "setFilterFieldDraft" | "setFilterValueDraft" | "patch"> & { filterField: string }
 ) {
   function setFilterField({ name }: { name: string }, _options: Record<string, never> = {}): void {
     setFilterFieldDraft(name || null);
@@ -311,20 +280,23 @@ function useRecentEntriesState(
   const [filterValueDraft, setFilterValueDraft] = useState<string | null>(null);
 
   const clause = readFilterClause(config);
-  const collection = stringConfigValue({ config, key: "collection" });
-  const sort = stringConfigValue({ config, key: "sort" });
-  const layout = stringConfigValue({ config, key: "layout" });
-  const columns = numberConfigValue({ config, key: "columns" });
-  const fields = stringArrayConfigValue({ config, key: "fields" });
-  const filterField = resolveFilterField({ draft: filterFieldDraft, clause });
-  const filterValue = resolveFilterValue({ draft: filterValueDraft, clause });
+  const values = {
+    collection: stringConfigValue({ config, key: "collection" }),
+    sort: stringConfigValue({ config, key: "sort" }),
+    layout: stringConfigValue({ config, key: "layout" }),
+    columns: numberConfigValue({ config, key: "columns" }),
+    fields: stringArrayConfigValue({ config, key: "fields" }),
+    filterField: filterFieldDraft ?? clause?.field ?? "",
+    // Keep raw partial input ("t", "1.", even "") instead of its coerced stored value.
+    filterValue: filterValueDraft ?? clause?.value ?? "",
+  };
 
-  function patch({ mutate }: { mutate: (next: Record<string, unknown>) => void }, _options: Record<string, never> = {}): void {
+  const patch: RecentEntriesPatch = ({ mutate }, _options = {}) => {
     const next = { ...config };
     mutate(next);
     onChange(next);
-  }
-  return { setFilterFieldDraft, setFilterValueDraft, collection, sort, layout, columns, fields, filterField, filterValue, patch };
+  };
+  return { values, setFilterFieldDraft, setFilterValueDraft, patch };
 }
 
 /**

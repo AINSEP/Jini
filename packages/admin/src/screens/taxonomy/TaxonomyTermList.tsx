@@ -14,7 +14,7 @@ import type { TaxonomyScreenHooks, TaxonomyScreenParts, Translate } from "./taxo
 /** Code-health pass (2026-10-20): this and the three other local components' props used to carry a
  *  `use…Hook` field that nothing could pass. They now receive their hook through the screen's
  *  required {@link TaxonomyScreenHooks}, which the host binds once at the `<Taxonomy>` call site. */
-export interface NewTermFormProps {
+interface NewTermFormProps {
   taxonomy: AdminTaxonomyWithTerms;
   onCreated: () => void;
   /** This group's own distinct handle base — computed once, across every rendered group, by
@@ -123,7 +123,7 @@ function NewTermFormFields({ taxonomy, base, t, form }: {
 }
 
 /** The five `useTaxonomy` fields the list needs to offer the delete actions and show a blocked reason. */
-export interface TaxonomyDeleteState {
+interface TaxonomyDeleteState {
   copyHtmlEmbed: (required: { taxonomy: AdminTaxonomy }) => Promise<void>;
   requestDeleteTerm: (term: AdminTerm | null) => void;
   deleteTermBlocked: { termId: string; state: DeleteBlockedState } | null;
@@ -132,7 +132,7 @@ export interface TaxonomyDeleteState {
 }
 
 /** What one taxonomy group and its term rows read from the list. */
-export interface TaxonomyListContext {
+interface TaxonomyListContext {
   selectedTermId: string | null;
   setSelectedTermId: (id: string) => void;
   load: () => void;
@@ -142,37 +142,14 @@ export interface TaxonomyListContext {
   parts: TaxonomyScreenParts;
 }
 
-/** Extracted so both branches above (two-column with a detail panel, or full-width alone) render
- *  the exact same list markup — see the `selected ? … : …` comment for why there are two branches
- *  at all. `jini-taxonomy-namespace-group`/`jini-taxonomy-term-list` are additive classes (see the
- *  host stylesheet's own comment on that block) that converge this list's padding and type on the
- *  reference idiom without touching the shared `.settings-*` base rules, kept as originally defined
- *  for the since-deleted `settings-raw/Settings.tsx`.
- *
- * `deleteState` (web-design pass, 2026-08-05): bundles the five `useTaxonomy` fields this list needs
- * to offer "Delete taxonomy"/"Delete term" and show a blocked-delete reason — passed as one object
- * rather than five more positional params now that this function's signature already has four.
- * (Code-health pass, 2026-10-20: the whole argument list is now that one required object, and
- * `Taxonomy` calls this once and places the same result in whichever branch renders.)
- *
- * The `buildAgentListHandles`/`Map` calls below are not `useMemo`d: this is a plain helper, not a
- * component (it is called conditionally from the `selected ? … : …` branch in `Taxonomy`'s render),
- * so it has no hook access to begin with. Each call is O(n) over one operator's own taxonomies/terms
- * (see `buildAgentListHandles`'s own `@complexity` doc) — cheap enough next to the list render it
- * feeds that hoisting the computation up into `Taxonomy` to memoize it was not judged worth the
- * added indirection. */
+/** Build the shared list markup and allocate collision-free handles across every group and term.
+ * This plain render helper has no hook access; handle allocation is linear in the rendered list.
+ */
 export function namespaceList({ taxonomies, ...context }: TaxonomyListContext & { taxonomies: AdminTaxonomyWithTerms[] }): JSX.Element {
-  // Computed once, across every group, so two taxonomies whose names slugify identically still get
-  // distinct handles — see `NewTermForm`'s own `agentBase` doc for why this cannot be derived
-  // independently inside each group's own `NewTermForm` instance.
-  const newTermFormBases = buildAgentListHandles({ prefix: "taxonomy-new-term", ids: taxonomies.map((group) => group.taxonomy.id) });
-  // Same id list as `newTermFormBases` above, so a taxonomy's "Delete taxonomy" menu handle and its
-  // "+ Add term" form handle share the same id-derived slug (e.g. `taxonomy-new-term-tax-a-open` /
-  // `taxonomy-menu-tax-a`) — an agent reading `page.find_elements` can tell they belong to the same
-  // group without cross-referencing anything else. `RowMenu`'s `agentHandle` prop only reached this
-  // package this session; before that, this menu (and the per-term one below) published no handle at
-  // all and its trigger/items were invisible to `page.find_elements` regardless of what this file did.
-  const taxonomyMenuHandles = buildAgentListHandles({ prefix: "taxonomy-menu", ids: taxonomies.map((group) => group.taxonomy.id) });
+  // Allocate across the full list so IDs with identical slugs still receive distinct handles.
+  const taxonomyIds = taxonomies.map((group) => group.taxonomy.id);
+  const newTermFormBases = buildAgentListHandles({ prefix: "taxonomy-new-term", ids: taxonomyIds });
+  const taxonomyMenuHandles = buildAgentListHandles({ prefix: "taxonomy-menu", ids: taxonomyIds });
   // Term ids are globally unique across every taxonomy, not scoped per group — same reasoning
   // `TermPicker` documents for its own flat `term-picker-term` list.
   const termHandles = buildAgentListHandles({ prefix: "taxonomy-term", ids: taxonomies.flatMap((group) => group.terms.map((term) => term.id)) }
@@ -222,11 +199,6 @@ function TaxonomyGroup({ group, menuHandle, newTermFormBase, termHandles, contex
       {group.terms.length === 0 ? (
         <p className="jini-muted-cell">{t("No terms yet.")}</p>
       ) : (
-        /* `<ul>` carries native list semantics on its own — no explicit `role="list"` needed
-           (it was redundant even before the row fix below). Left off entirely now rather than
-           kept: an explicit `list` role formally expects `listitem`-family children, and each
-           row below is now `role="button"` (see that comment), so an explicit `role="list"`
-           here would assert a parent/child relationship that no longer holds. */
         <ul className="jini-settings-row-list jini-taxonomy-term-list">
           {group.terms.map((term, index) => (
             <TaxonomyTermRow key={term.id} group={group} term={term} byId={byId} termHandle={termHandles[index]!} context={context} />
@@ -310,46 +282,19 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
   const isSelected = selectedTermId === term.id;
   return (
     <li
-      // `role="button"` (audit finding, not "listitem"): this row is independently
-      // focusable (`tabIndex={0}`) and Enter/Space-activatable below — the exact
-      // keyboard contract WAI-ARIA defines for a button, not a passive list member.
-      // `aria-selected` used to sit here too, but `aria-selected` is only defined for
-      // `option`/`row`/`gridcell`/`tab`/`treeitem`-family roles — on `listitem` (and
-      // still on `button`) it is simply dropped by the accessible-name/state
-      // computation, so no screen reader or accessibility-tree consumer ever saw this
-      // row's selected state (verified: `getAllByRole("listitem", { selected: true })`
-      // throws `"aria-selected" is not supported on role "listitem"` — the existing
-      // test only ever asserted the raw attribute string, not the computed state).
-      // `aria-current` is the correct fit instead — a global state, valid on `button`,
-      // meaning "the current item in a set" — and needs no matching `listbox`/`option`
-      // composite-widget conversion, which would additionally imply a roving-tabindex
-      // keyboard model this row does not (and, given every row is independently
-      // tabbable today, should not) implement.
+      // Each row supports Enter/Space; aria-current exposes selection without a composite widget.
       role="button"
       className={`jini-settings-row${isSelected ? " is-selected" : ""}`}
       style={depth > 0 ? { marginLeft: `${depth * 1.1}rem` } : undefined}
-      // Explicit now in EVERY case, not only the `parentName` branch: making this
-      // row a real `role="button"` (above) means its name-from-content computation
-      // now matters, and it was garbled — concatenating the term-name span and the
-      // adjacent status span with no separator (verified live: "Selected Termactive"
-      // for a term named "Selected Term" with status "active"). An explicit
-      // `aria-label` is the fix either way, so the `parentName` case no longer needs
-      // to be the only one that sets it.
+      // Exclude the adjacent status text from the row's accessible name.
       aria-label={parentName ? `${term.name}, subcategory of ${parentName}` : term.name}
       onClick={() => setSelectedTermId(term.id)}
       onKeyDown={(e) => selectOnActivationKey({ event: e, select: () => setSelectedTermId(term.id) })}
       tabIndex={0}
       aria-current={isSelected ? "true" : undefined}
     >
-      {/* The handle sits on this `<span>`, not the `<li>` it lives inside: the `<li>`
-          also contains the RowMenu trigger button below as a descendant, and
-          `controlOf`'s wrapper-descent (`element-handles.ts` in `@jini-ai/agentic`)
-          would adopt that unrelated, unpublished button as "the control" for any
-          handle placed on an ancestor that contains it — silently turning
-          `page.click` on this row into "open the row menu" instead of "select this
-          term". A plain `<span>` has no such descendant, so `page.click`'s
-          `.click()` call on it bubbles a real click event up to the `<li>`'s own
-          `onClick`, exactly as a user's click would. */}
+      {/* A label-span handle avoids the agent driver adopting the descendant menu button;
+          clicking the label bubbles to the row's selection action. */}
       <span
         className="jini-settings-row-key"
         {...agentHandle({ handle: termHandle }, {
@@ -360,12 +305,7 @@ function TaxonomyTermRow({ group, term, byId, termHandle, context }: {
         {term.name}
       </span>
       <span className={`jini-status jini-status-${term.status}`}><StatusLabel value={term.status} /></span>
-      {/* Stops the click before it reaches the `<li>`'s own `onClick` above — without
-          this, opening the row menu (or picking an item in it) would ALSO select the
-          row and pop the detail panel open behind the menu, since this trigger sits
-          inside a listitem that is itself a click target. No other screen in this app
-          combines a `RowMenu` with a click-to-select row, so there was no existing
-          precedent to follow here. */}
+      {/* Menu clicks must not also select the row behind the popup. */}
       <span onClick={(e) => e.stopPropagation()}>
         <TaxonomyRowMenu useTaxonomyRowMenuHook={parts.useTaxonomyRowMenuHook}
           portalContainer={menuPortalContainer}

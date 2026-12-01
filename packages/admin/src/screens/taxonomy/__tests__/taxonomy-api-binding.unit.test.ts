@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createTaxonomyApi, type TaxonomyRequestFn } from "../api/taxonomy-api.js";
+import { createTaxonomyApi } from "../api/taxonomy-api.js";
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { createFakeMergeTermSectionPort, createMergeTermSectionPort } from "../hooks/merge-term-section-dependencies.hooks.js";
 import { createFakeNewTaxonomyFormPort, createNewTaxonomyFormPort } from "../hooks/new-taxonomy-form-dependencies.hooks.js";
 import { createFakeNewTermFormPort, createNewTermFormPort } from "../hooks/new-term-form-dependencies.hooks.js";
@@ -11,12 +12,12 @@ import type { AdminTaxonomyWithTerms } from "../api/taxonomy-api.types.js";
 
 /** @file Pins the taxonomy API client and its live ports to the host-injected `request`/`me`. */
 
-function recordingRequest(response: unknown = {}): { request: TaxonomyRequestFn; calls: unknown[][] } {
+function recordingRequest(response: unknown = {}): { request: AdminRequestFn; calls: unknown[][] } {
   const calls: unknown[][] = [];
   const request = (async (...args: unknown[]) => {
     calls.push(args);
     return response;
-  }) as TaxonomyRequestFn;
+  }) as AdminRequestFn;
   return { request, calls };
 }
 

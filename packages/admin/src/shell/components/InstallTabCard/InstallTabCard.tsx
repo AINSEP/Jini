@@ -82,18 +82,6 @@ export function InstallTabFieldRow({
   );
 }
 
-/** A disclosure for a rarely needed way to install (Plugins' server path), closed by default so it
- *  does not compete with the upload. `hint` says what the field is in plain words. */
-export function InstallTabAdvanced({ summary, hint, children, summaryProps }: { summary: string; hint: string; children: ReactNode; summaryProps?: Record<string, unknown> }) {
-  return (
-    <details className="jini-install-tab-advanced">
-      <summary {...summaryProps}>{summary}</summary>
-      <p className="field-hint">{hint}</p>
-      {children}
-    </details>
-  );
-}
-
 /** "Choose a folder" beside "Choose a file": a hidden folder picker (`webkitdirectory`) whose files
  *  the page zips and treats as a chosen `.zip` (`use-folder-upload.hooks.ts`). */
 export interface ZipDropZoneFolder {

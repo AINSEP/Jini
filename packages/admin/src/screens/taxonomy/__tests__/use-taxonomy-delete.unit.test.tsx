@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
 import { act, renderHook, waitFor } from "../../../__tests__/fetch-query-support.js";
 import { describe, expect, it, vi } from "vitest";
 import { useFetchMutation, useFetchQuery, useInvalidate } from "../../../react/kit.js";
@@ -6,7 +7,7 @@ import type { AdminTaxonomyWithTerms, AdminTerm } from "../api/taxonomy-api.type
 import { createFakeTaxonomyPort } from "../hooks/taxonomy-dependencies.hooks.js";
 import { useTaxonomy } from "../hooks/use-taxonomy.hooks.js";
 import { useTaxonomyHtmlEmbed } from "../hooks/use-taxonomy-html-embed.hooks.js";
-import type { TaxonomyApiErrorLike, TaxonomyHostKit } from "../taxonomy-host-kit.js";
+import type { TaxonomyHostKit } from "../taxonomy-host-kit.js";
 
 /**
  * @file The "Delete term" / "Delete taxonomy" confirm flows of `useTaxonomy` over the in-memory
@@ -14,7 +15,7 @@ import type { TaxonomyApiErrorLike, TaxonomyHostKit } from "../taxonomy-host-kit
  * quiet refresh and a hard failure, plus which selection each outcome clears.
  */
 
-class FakeApiError extends Error implements TaxonomyApiErrorLike {
+class FakeApiError extends Error implements AdminHttpError {
   constructor(readonly status: number, readonly code: string, readonly body?: Record<string, unknown>) {
     super(`api ${status} ${code}`);
   }
@@ -33,7 +34,7 @@ function setup(options: { blocked?: string[]; override?: Partial<ReturnType<type
   );
   const port = { ...fake, listTaxonomies: vi.fn(fake.listTaxonomies), trashTerm: vi.fn(fake.trashTerm), trashTaxonomy: vi.fn(fake.trashTaxonomy), ...options.override };
   const kit: TaxonomyHostKit = {
-    isApiError: (e: unknown): e is TaxonomyApiErrorLike => e instanceof FakeApiError,
+    isApiError: (e: unknown): e is AdminHttpError => e instanceof FakeApiError,
     describeApiError: ({ e, fallback }) => `${(e as Error).message}|${fallback}`,
     translate: ({ key }) => `tr(${key})`,
     failures: { getGeneration: () => 0, isClipboardRefusal: () => false, publishLocalFailure: vi.fn() },

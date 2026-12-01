@@ -1,5 +1,5 @@
 import { createElement, type ChangeEvent } from 'react';
-import { buildAgentListHandles } from '@jini-ai/core/agent-handles';
+import { buildAgentListHandleMap } from '@jini-ai/core/agent-handles';
 
 import type { DataTableColumn } from '../../../react/components/DataTable.js';
 import type { AdminComment, CommentModerationAction, CommentStatus } from '../../../core/ports/comments.js';
@@ -70,9 +70,7 @@ export function useQueueTable(props: {
   // Rows page in over "Load more", so handles are derived fresh each render from whichever rows
   // are currently on screen — same per-row-id lookup `Database.tsx`'s `TimelineBody` uses, needed
   // because `DataTable`'s `cell` callback only receives the row, not its index.
-  const rowHandles = buildAgentListHandles({ prefix: "comments-row", ids: props.items.map((comment) => comment.id) }
-  );
-  const handleById = new Map(props.items.map((comment, index) => [comment.id, rowHandles[index]!]));
+  const handleById = buildAgentListHandleMap({ prefix: "comments-row", ids: props.items.map((comment) => comment.id) });
 
   // The browser is the host boundary for viewer-local time: core's formatTimestamp takes the zone explicitly.
   const viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

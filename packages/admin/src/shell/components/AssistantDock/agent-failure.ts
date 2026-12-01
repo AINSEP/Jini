@@ -168,7 +168,7 @@ function wrapFailureHandlers({ handlers }: { handlers: RunHandlers }, { agentId 
       events.push(errorEvent);
       const failure = extractAgentFailure({ events, ...agentIdField({ agentId }) }, {});
       if (failure) handlers.onEvent(failureEvent(failure));
-      handlers.onError(new Error(redactAgentFailure({ text: error.message }, {})));
+      handlers.onError(redactedError({ error }));
     },
     onDone(finalEvents) {
       // The durable final event array is authoritative, not a replay of the collected prefix.

@@ -18,7 +18,7 @@ export interface MenusApiErrorLike extends Error {
 }
 
 /** The slice of the host's admin failure channel the menu editor reports a failed copy through. */
-export interface MenusFailureReporter {
+interface MenusFailureReporter {
   /** The channel's current generation — captured BEFORE an await so a stale report is dropped. */
   getGeneration: () => number;
   /** Whether a clipboard rejection is the browser refusing (permission/focus), not a real failure. */

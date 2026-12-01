@@ -102,17 +102,18 @@ function driftEntries({ entry, copy }: { entry: AdminFederatedAdmissionEntry; co
  * @complexity O(t) in the connection's admitted tool count.
  */
 function liveOnlyEntries(
-  { entry, savedAllowedToolNames, copy }: {
+  { entry, saved, hasSavedField, copy }: {
     entry: AdminFederatedAdmissionEntry;
-    savedAllowedToolNames: string | undefined;
+    saved: readonly string[];
+    hasSavedField: boolean;
     copy: ExternalMcpDriftCopy;
   },
   _options = {},
 ): AdmissionDriftEntry[] {
-  if (savedAllowedToolNames === undefined) return [];
-  const saved = new Set(parseSavedToolNames({ value: savedAllowedToolNames }));
+  if (!hasSavedField) return [];
+  const savedNames = new Set(saved);
   return entry.admitted
-    .filter((tool) => !saved.has(tool.remoteName))
+    .filter((tool) => !savedNames.has(tool.remoteName))
     .map((tool): AdmissionDriftEntry => ({
       connectionId: entry.connectionId,
       remoteName: tool.remoteName,
@@ -150,9 +151,9 @@ export function describeConnectionDrift(
   },
   _options = {},
 ): AdmissionDriftConnection | null {
-  const entries = [...refusalEntries({ entry, copy }), ...driftEntries({ entry, copy }), ...liveOnlyEntries({ entry, savedAllowedToolNames, copy })];
-  const live = new Set(entry.admitted.map((tool) => tool.remoteName));
   const saved = parseSavedToolNames({ value: savedAllowedToolNames });
+  const entries = [...refusalEntries({ entry, copy }), ...driftEntries({ entry, copy }), ...liveOnlyEntries({ entry, saved, hasSavedField: savedAllowedToolNames !== undefined, copy })];
+  const live = new Set(entry.admitted.map((tool) => tool.remoteName));
   const notLoaded = saved.filter((name) => !live.has(name));
 
   if (entries.length === 0 && notLoaded.length === 0) return null;

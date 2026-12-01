@@ -388,6 +388,7 @@
    "agentHandleProps": "function:3901cfaa77",
    "agentHandleSegment": "function:c6f866fb34",
    "agentSubHandle": "function:976733db2f",
+   "buildAgentListHandleMap": "function:ad00f9b8d5",
    "buildAgentListHandles": "function:37cb8eeea0",
    "isValidElementHandle": "function:4c4744759f",
    "resolveHandleSelector": "function:c724ab0670",

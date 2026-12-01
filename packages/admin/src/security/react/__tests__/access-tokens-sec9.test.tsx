@@ -28,13 +28,17 @@ function wrapper(securityApi: ReturnType<typeof createMemorySecurityApi>) {
   return ({ children }: { children: ReactNode }) => <AdminKitProvider kit={testAdminKit}><SecurityPortsContext.Provider value={{ securityApi }}>{children}</SecurityPortsContext.Provider></AdminKitProvider>;
 }
 
+function accessGroups({ vm }: { vm: ReturnType<typeof useAccessTokensTab> }) {
+  return vm.sections.flatMap(section => section.type === 'access' ? [section.group] : []);
+}
+
 describe('useAccessTokensTab merged groups (SEC-9)', () => {
   it('orders saved groups first by category then label, keeps an unlisted provider row visible, and counts in a sentence', async () => {
     const view = renderHook(() => useAccessTokensTab({ params: {}, permissions: PERMS }), { wrapper: wrapper(createMemorySecurityApi({ providers, rows })) });
     await waitFor(() => expect(view.result.current.loading).toBe(false));
-    expect(view.result.current.groups.map(g => [g.provider.label, g.rows.map(r => r.row.id)])).toEqual([
+    expect(accessGroups({ vm: view.result.current }).map(g => [g.provider.label, g.rows.map(r => r.row.id)])).toEqual([
       ['vanished', ['2']], ['Zed hosting', ['1']], ['Metrics', ['3']], ['Git host', []], ['Acme hosting', []]]);
-    expect(view.result.current.groups[0]?.provider.unlisted).toBe(true);
+    expect(accessGroups({ vm: view.result.current })[0]?.provider.unlisted).toBe(true);
     expect(view.result.current.countText).toBe('3 tokens saved');
     expect(view.result.current.hostingEmpty).toBe(false);
   });
@@ -42,7 +46,7 @@ describe('useAccessTokensTab merged groups (SEC-9)', () => {
     const view = renderHook(() => useAccessTokensTab({ params: {}, permissions: PERMS }), { wrapper: wrapper(createMemorySecurityApi({ providers, rows })) });
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     view.result.current.onQuery({ value: 'acme' });
-    await waitFor(() => expect(view.result.current.groups.map(g => g.provider.label)).toEqual(['Acme hosting']));
+    await waitFor(() => expect(accessGroups({ vm: view.result.current }).map(g => g.provider.label)).toEqual(['Acme hosting']));
     expect(view.result.current.countText).toBe('0 of 3 tokens matching “acme”');
   });
   it('shows the empty-hosting hint when no hosting provider is available', async () => {

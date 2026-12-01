@@ -1,6 +1,6 @@
 import { DataTable, type DataTableColumn } from "../../react/components/DataTable.js";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import { InfoTip } from "../../react/kit.js";
 
 import type { AdminTrashItemDto } from "@jini-ai/core/contracts/site/cms-trash";
@@ -190,9 +190,7 @@ function TrashItemsView(props: { controller: TrashController }) {
     );
   }
 
-  const rowHandles = buildAgentListHandles({ prefix: "trash-row", ids: controller.items.map((item) => item.id) }
-  );
-  const handleById = new Map(controller.items.map((item, index) => [item.id, rowHandles[index]]));
+  const handleById = buildAgentListHandleMap({ prefix: "trash-row", ids: controller.items.map((item) => item.id) });
 
   return (
     <>

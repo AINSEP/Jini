@@ -6,9 +6,7 @@ import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
  * @file Pure derivations for the Integrations "Always allow" tab (`AlwaysAllowPanel.tsx`).
  */
 
-export const ALWAYS_ALLOW_KEYS = {
-  list: ["external-mcp-tool-approvals"] as QueryKey,
-};
+export const ALWAYS_ALLOW_LIST_KEY = ["external-mcp-tool-approvals"] as const satisfies QueryKey;
 
 /** One server's card on the tab: its roster label and the tools set to "Always allow" on it. */
 export interface AlwaysAllowGroup {

@@ -9,7 +9,7 @@ it("builds an isolated active-locale dictionary with translated panel and common
   const deBlock = de["de"] ?? {};
   expect(deBlock["No saved memories yet"]).toBe("Noch keine gespeicherten Erinnerungen");
   expect(deBlock["Saved facts, preferences, and project context available to future chats."]).toBe("Gespeicherte Fakten, Vorlieben und Projektkontext, die künftigen Chats zur Verfügung stehen.");
-  expect(deBlock["Refresh"]).toBe("Aktualisieren");
+  expect(deBlock["Memory view"]).toBe("Gedächtnisansicht");
   deBlock["No saved memories yet"] = "overwritten by consumer";
   expect(memoryPanelDictionaries({ locale: "de" })["de"]?.["No saved memories yet"]).toBe("Noch keine gespeicherten Erinnerungen");
 });
@@ -19,5 +19,5 @@ it("keeps the requested namespace and English fallback for an unsupported locale
   const dictionaries = memoryPanelDictionaries({ locale: "unlisted-locale" });
   expect(Object.keys(dictionaries)).toEqual(["unlisted-locale"]);
   expect(dictionaries["unlisted-locale"]?.["No saved memories yet"]).toBe("No saved memories yet");
-  expect(dictionaries["unlisted-locale"]?.["Refresh"]).toBe("Refresh");
+  expect(dictionaries["unlisted-locale"]?.["Memory view"]).toBe("Memory view");
 });

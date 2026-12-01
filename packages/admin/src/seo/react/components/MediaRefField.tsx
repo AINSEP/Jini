@@ -28,7 +28,7 @@ import { interpolate } from '@jini-ai/core/text';
  * a new URL can no longer be typed here, only chosen from the library.
  */
 
-export interface MediaRefFieldProps {
+interface MediaRefFieldProps {
   locale: string;
   /** Base id: the caption is `{id}-label` and names the row's `role="group"`; the hidden input (when
    *  `name` is set) carries the id itself. Was an `<input id>`/`<label htmlFor>` pair until the text
@@ -74,7 +74,7 @@ export function MediaRefField({
   useMediaRefPresentationHook = useMediaRefPresentation,
 }: MediaRefFieldProps) {
   const t = useSeoCopyHook();
-  const { Picker = MediaPickerBridge } = useMediaRefPresentationHook({ value });
+  const { Picker = MediaPickerBridge } = useMediaRefPresentationHook({});
   const { pickerOpen, openPicker, closePicker, handleSelect, clear, previewUrl, file, accept, onPreviewLoad, onPreviewError } = useField({ value, onChange });
   const labelId = `${id}-label`;
 

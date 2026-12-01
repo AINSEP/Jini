@@ -8,9 +8,9 @@ import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { createMemoryWidgetsApi, type MemoryWidgetsSeed } from '../../adapters/memory.js';
 import type { AdminWidgetsPort } from '../../ports.js';
 import type { AdminWidget } from '../../models.js';
-import { widgets, useWidgetsOptions, useWidgetsPorts, type WidgetsModulePageProps } from '../index.js';
-import { staleVersionMessage as instanceStaleMessage } from '../hooks/use-widget-instance-editor.hooks.js';
-import { staleVersionMessage as regionStaleMessage } from '../hooks/use-widget-region-editor.hooks.js';
+import { widgets, useWidgetsOptions, type WidgetsModulePageProps } from '../index.js';
+import { useWidgetsPorts } from '../hooks/WidgetsPorts.hooks.js';
+import { resolveWidgetSaveError, resolveWidgetRegionSaveError } from '../../rules.js';
 import { widgetTypes, defaultConfig } from './fixtures/catalog.js';
 
 afterEach(cleanup);
@@ -133,8 +133,8 @@ describe('widgets React scope', () => {
   });
 
   it('words stale-version conflicts in English by default or through the host translator', () => {
-    expect(instanceStaleMessage()).toBe('This widget changed since you loaded it, refresh and try again.');
-    expect(regionStaleMessage()).toBe('This region changed since you loaded it, refresh and try again.');
-    expect(instanceStaleMessage({ t: key => `fr:${key}` })).toBe('fr:This widget changed since you loaded it, refresh and try again.');
+    expect(resolveWidgetSaveError({ error: new AdminApiError({ message: 'conflict', status: 409 }, { code: 'WIDGETS_VERSION_CONFLICT' }) }).error).toBe('This widget changed since you loaded it, refresh and try again.');
+    expect(resolveWidgetRegionSaveError({ error: new AdminApiError({ message: 'conflict', status: 409 }, { code: 'WIDGETS_AREA_CONFLICT' }) })).toBe('This region changed since you loaded it, refresh and try again.');
+    expect(resolveWidgetSaveError({ error: new AdminApiError({ message: 'conflict', status: 409 }, { code: 'WIDGETS_VERSION_CONFLICT' }) }, { t: key => `fr:${key}` }).error).toBe('fr:This widget changed since you loaded it, refresh and try again.');
   });
 });

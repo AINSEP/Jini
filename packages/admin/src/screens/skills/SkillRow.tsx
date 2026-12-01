@@ -1,7 +1,6 @@
 import { Icon } from "../../react/kit.js";
 import type { SkillRowClassNames, SkillRowView, SkillsScreenComponents } from "./skills-screen.types.js";
-import { SkillChevronIcon } from "./skills-visuals.js";
-import { EyeIcon, TrashIcon } from "../plugins/agent-plugins-visuals.js";
+import { ChevronIcon, EyeIcon, TrashIcon } from "../plugins/agent-plugins-visuals.js";
 
 import { type Translate } from '@jini-ai/core/text';
 /** Same summary, metadata, switch and action zones as AgentPluginRow. */
@@ -21,7 +20,7 @@ export function SkillRow({ row, t = key => key, PlainTextBlocks, classNames }: {
               </span>
             </button>
             <button type="button" className={`${cx.iconButton} jini-skills-row-expander`} aria-label={t("Show or hide details — {name}").replace("{name}", () => skill.name)} aria-expanded={row.expanded} aria-controls={row.detailId} onClick={row.onToggleExpanded}>
-              <SkillChevronIcon />
+              <ChevronIcon />
             </button>
           </div>
           <p className="jini-skills-row-source">

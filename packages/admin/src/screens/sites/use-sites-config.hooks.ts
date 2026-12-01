@@ -4,20 +4,20 @@ import type { SitesUserConfig, SitesUserConfigPatch } from "@jini-ai/core/contra
 import { useInvalidate } from "../../react/kit.js";
 
 /** The host's read and write of the local sites settings (sites home, extra folders, database placement). */
-export interface SitesConfigPort {
+interface SitesConfigPort {
   getSitesConfig(): Promise<SitesUserConfig>;
   setSitesConfig(patch: SitesUserConfigPatch): Promise<SitesUserConfig>;
 }
 
 /** The shape of the host's saving/error action hook (the shared panel kit's `useAsyncAction`). */
-export interface SitesConfigAsyncAction {
+interface SitesConfigAsyncAction {
   saving: boolean;
   error: string | null;
   run: (required: { action: () => Promise<void>; describeError: (e: unknown) => string }) => Promise<void>;
 }
 
 /** Everything `useSitesConfig` needs from the host; all REQUIRED. */
-export interface SitesConfigDeps {
+interface SitesConfigDeps {
   port: SitesConfigPort;
   /** The host's site-list cache key, invalidated after every successful write. */
   listKey: QueryKey;
@@ -28,8 +28,7 @@ const describeFailure = (failure: unknown): string => failure instanceof Error ?
 
 /** Shared local settings effects stay here, including explicit sync-warning remedies. Saving
  * placement affects new DBs; the manual stopped-site mover applies it to existing databases.
- * Extra folders are a row list (add/remove per row, 2026-10-09 settings redesign); `roots`/`setRoots`
- * keep the one-per-line text view of the same list, and blank rows are dropped on save.
+ * Extra folders are edited per row; whitespace and blank rows are dropped on save.
  * @complexity O(n) root strings; one API operation per action.
  */
 export function useSitesConfig({ port, listKey, useAsyncActionHook }: SitesConfigDeps, _optional = {}) {
@@ -61,7 +60,6 @@ export function useSitesConfig({ port, listKey, useAsyncActionHook }: SitesConfi
     ...(!config?.overrides.siteRoots ? { siteRoots: rootList.map((root) => root.trim()).filter(Boolean) } : {}),
   }), [change, config, home, rootList, databases]);
   return { open, show: () => setOpen(true), close: () => setOpen(false), config, home, setHome,
-    roots: rootList.join("\n"), setRoots: ({ text }: { text: string }, _optional = {}) => setRootList(text.split("\n")),
     rootList, addedIndex,
     setRootAt: ({ index, value }: { index: number; value: string }, _optional = {}) => setRootList((list) => list.map((root, at) => at === index ? value : root)),
     addRoot: () => { setAddedIndex(rootList.length); setRootList((list) => [...list, ""]); },

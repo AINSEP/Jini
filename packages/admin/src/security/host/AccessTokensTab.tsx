@@ -107,8 +107,7 @@ export interface AccessTokensTabProps extends AccessTokensTabBindings {
 export function AccessTokensTab({ hooks, kit, deps, ...props }: AccessTokensTabProps, _optional: Record<string, never> = {}) {
   const bindings = { hooks, kit, deps };
   const { showCopyKeysEntry } = deps;
-  const { useAdminLocaleHook, useAccessTokensHook, useOtherCredentialsHook, useCopyKeysHook } = hooks;
-  useAdminLocaleHook();
+  const { useAccessTokensHook, useOtherCredentialsHook, useCopyKeysHook } = hooks;
 
   const controller = useAccessTokensHook();
   // Tier 2 reads `query`/`category` FROM Tier 1's own controller rather than owning either — one
@@ -142,16 +141,14 @@ export function AccessTokensTab({ hooks, kit, deps, ...props }: AccessTokensTabP
 export function bindAccessTokensTab(bindings: Omit<AccessTokensTabBindings, "hooks"> & {
   hooks: Omit<AccessTokensTabBindings["hooks"], "useOtherCredentialsHook">;
 }, _optional: Record<string, never> = {}) {
-  return function BoundAccessTokensTab({ useAdminLocaleHook = bindings.hooks.useAdminLocaleHook,
-    useAccessTokensHook = bindings.hooks.useAccessTokensHook, useOtherCredentialsHook,
+  return function BoundAccessTokensTab({ useAccessTokensHook = bindings.hooks.useAccessTokensHook, useOtherCredentialsHook,
     useCopyKeysHook = bindings.hooks.useCopyKeysHook, ...props }: {
-    useAdminLocaleHook?: AccessTokensTabBindings["hooks"]["useAdminLocaleHook"];
     useAccessTokensHook?: AccessTokensTabBindings["hooks"]["useAccessTokensHook"];
     useOtherCredentialsHook: AccessTokensTabBindings["hooks"]["useOtherCredentialsHook"];
     useCopyKeysHook?: AccessTokensTabBindings["hooks"]["useCopyKeysHook"];
     showCopyKeysEntry?: boolean;
   }, _optional: Record<string, never> = {}) {
     return <AccessTokensTab {...props} kit={bindings.kit} deps={bindings.deps}
-      hooks={{ ...bindings.hooks, useAdminLocaleHook, useAccessTokensHook, useOtherCredentialsHook, useCopyKeysHook }} />;
+      hooks={{ ...bindings.hooks, useAccessTokensHook, useOtherCredentialsHook, useCopyKeysHook }} />;
   };
 }

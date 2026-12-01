@@ -4,7 +4,7 @@ import type { StoragePanel } from "../StoragePanel.js";
 import type { RetentionPassResult, RetentionPolicyKind, RetentionPolicyOutcome, StorageClient, StoragePass, StorageReport } from "../api/storage-api.js";
 
 /** What Jini's `StoragePanel` asks its required `useStorage` hook for. */
-export type StorageView = ReturnType<Parameters<typeof StoragePanel>[0]["useStorage"]>;
+type StorageView = ReturnType<Parameters<typeof StoragePanel>[0]["useStorage"]>;
 /** A domain screen the owner manages a category from; `categories` names the report categories it owns. */
 export interface StorageLink { label: string; href: string; categories?: readonly string[] }
 type Phase = StorageView["phase"];

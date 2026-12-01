@@ -1,6 +1,6 @@
 import type { agentHandle } from "@jini-ai/core/agent-handles";
 
-import { createUserInterfaceSettingsPanelTranslator } from "./UserInterfaceSettingsPanel.hooks.js";
+import { t as translateInterface } from "./settings-interface-i18n.js";
 
 /** What the panel reads and calls: the two switches' values and their toggles. The host's tab hook
  *  maps its own settings slice onto this shape; the panel never sees the slice's contents. */
@@ -36,28 +36,28 @@ export interface UserInterfaceSettingsPanelProps<TSlice> {
  */
 export function UserInterfaceSettingsPanel<TSlice>({ useUserInterfaceTabHook, agentHandle: handleAttrs, ...props }: UserInterfaceSettingsPanelProps<TSlice>) {
   const tab = useUserInterfaceTabHook(props.slice);
-  const t = createUserInterfaceSettingsPanelTranslator({ locale: props.locale });
+  const t = ({ key }: { key: string }) => translateInterface({ locale: props.locale, key });
   return (
     <>
       <InterfaceSwitchRow
         id="settings-interface-hide-fab-label"
-        label={t({ key: "Hide the chat button while the chat is open" })}
+        labelKey="Hide the chat button while the chat is open"
+        t={t}
         hint={t({ key: "On: the chat panel's ✕ closes it. Off: the button stays on screen above the open panel and closes it." })}
         checked={tab.hideChatFabWhileOpen}
         onToggle={tab.toggleHideChatFabWhileOpen}
         handle="settings-interface-hide-chat-fab"
         agentHandle={handleAttrs}
-        agentLabel="Hide the chat button while the chat is open"
       />
       <InterfaceSwitchRow
         id="settings-interface-wrap-tabs-label"
-        label={t({ key: "Wrap tabs instead of scrolling" })}
+        labelKey="Wrap tabs instead of scrolling"
+        t={t}
         hint={t({ key: "On: on narrow screens, tab rows wrap onto more lines so every tab is visible. Off: they stay on one row you swipe sideways." })}
         checked={tab.wrapTabs}
         onToggle={tab.toggleWrapTabs}
         handle="settings-interface-wrap-tabs"
         agentHandle={handleAttrs}
-        agentLabel="Wrap tabs instead of scrolling"
       />
     </>
   );
@@ -65,18 +65,18 @@ export function UserInterfaceSettingsPanel<TSlice>({ useUserInterfaceTabHook, ag
 
 function InterfaceSwitchRow(props: {
   id: string;
-  label: string;
+  labelKey: string;
+  t: (required: { key: string }) => string;
   hint: string;
   checked: boolean;
   onToggle: () => void;
   handle: string;
-  agentLabel: string;
   agentHandle: typeof agentHandle;
 }) {
   return (
     <div className="jini-settings-interface-row">
       <div className="jini-settings-interface-text">
-        <span id={props.id} className="jini-settings-interface-label">{props.label}</span>
+        <span id={props.id} className="jini-settings-interface-label">{props.t({ key: props.labelKey })}</span>
         <p className="jini-settings-interface-hint">{props.hint}</p>
       </div>
       <button
@@ -87,7 +87,7 @@ function InterfaceSwitchRow(props: {
         className="jini-settings-interface-switch"
         onClick={props.onToggle}
         // `checkbox` for the page driver; ARIA stays `switch` (same split as `AgentPluginRow.tsx`).
-        {...props.agentHandle({ handle: props.handle }, { role: "checkbox", label: props.agentLabel })}
+        {...props.agentHandle({ handle: props.handle }, { role: "checkbox", label: props.labelKey })}
       >
         <span className="jini-settings-interface-switch-knob" aria-hidden="true" />
       </button>

@@ -76,8 +76,6 @@ export const seoMessagesEn = {
   "Sitemap regeneration accepted.": "Sitemap regeneration accepted.",
   "failed to regenerate sitemap": "failed to regenerate sitemap",
   "failed to load the sitemap": "failed to load the sitemap",
-  "Could not load the sitemap (HTTP {status}).": "Could not load the sitemap (HTTP {status}).",
-  "Selected image": "Selected image",
   "Using site default: {name}": "Using site default: {name}",
   "Using image from page content: {name}": "Using image from page content: {name}",
 } as const;

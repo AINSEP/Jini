@@ -13,7 +13,7 @@ import type { UseAdminController } from '@jini-ai/core/contracts/admin-module';
 import { SeoPortsContext, SeoOptionsContext, SeoControllerContext } from '../../hooks/SeoPorts.hooks.js';
 import { createMemorySeoApi } from '../../../adapters/memory.js';
 import type { SeoReactOptions, SeoMediaPickerSlotProps } from '../../options.js';
-import type { AdminMedia } from '../../../models.js';
+import type { AdminMedia } from './api.js';
 import { api } from './api.js';
 export * from '@testing-library/react';
 export const Dialog = nativeKit.Dialog;

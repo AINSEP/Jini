@@ -25,7 +25,6 @@ import {
   resolveExternalMcpEffectiveAuthMode,
   resolveExternalMcpEffectiveTransport,
   validateExternalMcpOAuthIdentity,
-  type SliceLoadState,
 } from "../rules.js";
 import type { KitSaveState } from "../../../react/kit-ui-types.js";
 import { firstLoadError } from "../rules.js";
@@ -38,7 +37,7 @@ import type { AdminExternalMcpOAuthInput, AdminExternalMcpServerInput } from "@j
  * component-level tests (including the `InstructionsTab` fallback landmine).
  */
 
-function slice(value: unknown, loadError: string | null = null): SliceLoadState {
+function slice(value: unknown, loadError: string | null = null): Parameters<typeof areAnySlicesLoading>[0]["slices"][number] {
   return { value, loadError };
 }
 

@@ -35,7 +35,7 @@ export function TokenRow({ bindings,
         label: tokenRowHandleLabel({ name: state.name, providerLabel: info.label }),
       })}
     >
-      <TokenRowSummary bindings={bindings} state={state} info={info} controller={controller} showDefaultUi={showDefaultUi} translate={translate} />
+      <TokenRowSummary bindings={bindings} state={state} controller={controller} showDefaultUi={showDefaultUi} translate={translate} />
       {state.row.scope === "project" && !state.row.usedByThisSite ? (
         <div className="access-tokens-row-actions">
           <p className="field-hint">{translate("Use on this site to replace this key.")}</p>
@@ -184,7 +184,7 @@ export function AddTokenForm({ bindings, info, state, controller, t: translate }
   );
 }
 
-function TokenRowSummary({ bindings, state, info, controller, showDefaultUi, translate }: Pick<Parameters<typeof TokenRow>[0], "bindings" | "state" | "info" | "controller"> & { showDefaultUi: boolean; translate: Translate }, _optional: Record<string, never> = {}) {
+function TokenRowSummary({ bindings, state, controller, showDefaultUi, translate }: Pick<Parameters<typeof TokenRow>[0], "bindings" | "state" | "controller"> & { showDefaultUi: boolean; translate: Translate }, _optional: Record<string, never> = {}) {
   const { CredentialHint, ConnectedMarkIcon, DisclosureChevronIcon } = bindings.kit;
   const { viewerTimeZone } = bindings.deps;
   return (

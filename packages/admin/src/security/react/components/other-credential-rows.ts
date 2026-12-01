@@ -6,7 +6,7 @@ import { OTHER_STORE_INFO, otherRemoveBodyKey, otherStorePlaceholders, otherValu
 type OtherController = ReturnType<typeof createOtherCredentialsController>;
 type OtherSnapshot = ReturnType<OtherController['getSnapshot']>;
 /** The tab's filter and grants, plus where a Remove request goes (the tab's shared confirm dialog). */
-export interface OtherRowScope { readonly permissions: readonly string[]; readonly query: string; readonly category: CredentialCategory | 'all'; readonly onRemove: (row: OtherCredentialSummary) => void }
+interface OtherRowScope { readonly permissions: readonly string[]; readonly query: string; readonly category: CredentialCategory | 'all'; readonly onRemove: (row: OtherCredentialSummary) => void }
 /** The live translator (a locale change relabels in place) and the host's per-store deep links. */
 export interface OtherRowHost { readonly t: SecurityTranslator; readonly links: OtherStoreLinks }
 /** Configured rows with their value fact, deep link and per-row pending and error state. Controller

@@ -61,29 +61,32 @@ export function SelectedAgentPluginTray({ chips, onRemove, onSendSkills,
 
   return (
     <div className="jini-attachment-tray">
-      {chips.map((chip) => (
-        <div key={chip.pluginRefId} className="jini-attachment-chip">
-          <span className="jini-attachment-chip-body">
-            <span className="jini-attachment-chip-icon">
-              <Icon name="puzzle" size={15} />
-            </span>
-            <span className="jini-attachment-chip-copy">
-              <span className="jini-attachment-chip-name" title={chip.label}>
-                {chip.label}
+      {chips.map((chip) => {
+        const removeLabel = t("Remove {name}", { name: chip.label });
+        return (
+          <div key={chip.pluginRefId} className="jini-attachment-chip">
+            <span className="jini-attachment-chip-body">
+              <span className="jini-attachment-chip-icon">
+                <Icon name="puzzle" size={15} />
+              </span>
+              <span className="jini-attachment-chip-copy">
+                <span className="jini-attachment-chip-name" title={chip.label}>
+                  {chip.label}
+                </span>
               </span>
             </span>
-          </span>
-          <button
-            type="button"
-            className="jini-attachment-remove"
-            onClick={() => onRemove(chip.pluginRefId)}
-            title={t("Remove {name}", { name: chip.label })}
-            aria-label={t("Remove {name}", { name: chip.label })}
-          >
-            <Icon name="close" size={12} />
-          </button>
-        </div>
-      ))}
+            <button
+              type="button"
+              className="jini-attachment-remove"
+              onClick={() => onRemove(chip.pluginRefId)}
+              title={removeLabel}
+              aria-label={removeLabel}
+            >
+              <Icon name="close" size={12} />
+            </button>
+          </div>
+        );
+      })}
       {onSendSkills && <button type="button" className="jini-attachment-chip" onClick={onSendSkills}>{t("Send selected skills")}</button>}
     </div>
   );

@@ -8,7 +8,7 @@ import type { ThemeCanvasPort } from "./theme-canvas-port.hooks.js";
 import type { DevicePreviewDevice } from "../../shell/components/DevicePreview/DevicePreview.hooks.js";
 import type { CanvasEmbedPlaceholderDescriptor, InteractiveHtmlEditorHandle, CanvasStyling, StandingDraftAutosaveInput, StandingDraftAutosaveSnapshot, StandingDraftStaleBasis, StandingDraftAutosaveController, DirtyGuard, DirtyGuardHostPort, SettlementGeneration } from "../../react/kit.js";
 import type { RequestEditHtml } from "./use-editor-html-jump.hooks.js";
-import type { SaveConflict as PageSaveConflict } from "../../shell/lib/version-conflict.js";
+import type { SaveConflict as PageSaveConflict } from "@jini-ai/core/optimistic-concurrency";
 import type { useExternalEntryRefresh } from "../../shell/hooks/use-external-entry-refresh.hooks.js";
 import type { EmbedMarkerReaders } from "../lib/embed-placeholder.js";
 import type { PageEditorView, PageSavePlan } from "../page-editor-rules.js";

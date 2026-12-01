@@ -1,5 +1,5 @@
 import type { AdminMenuAuthoring, AdminMenuItem, AdminMenuMode } from "./api/menus-api.types.js";
-import type { PageMenuTarget } from "./page-link-rules.js";
+import { escapeHtml } from "@jini-ai/core/text";
 
 /** Same marker shape and attribute escaping as the forms Copy HTML embed control. */
 export function menuHtmlEmbed({ slug }: { slug: string }, _optional = {}): string {
@@ -7,23 +7,15 @@ export function menuHtmlEmbed({ slug }: { slug: string }, _optional = {}): strin
   return `<div data-embed-config='${config}'></div>`;
 }
 
-function escapeHtml({ value }: { value: string }, _optional = {}): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const escaped = ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char];
-    if (escaped === undefined) throw new Error(`menu HTML escape has no replacement for ${char}`);
-    return escaped;
-  });
-}
-
 /** Best href the admin knows without a server round-trip: a URL's own href, a page link's last
  *  known public path, else `#` for the author to fill in (routes and terms resolve server-side). */
 function starterHref(item: AdminMenuItem): string {
-  const target = item.target as PageMenuTarget;
+  const { target } = item;
   return target.href || target.lastKnownHref || "#";
 }
 
 function starterLink(item: AdminMenuItem): string {
-  return `<a href="${escapeHtml({ value: starterHref(item) })}">${escapeHtml({ value: item.label ?? "" })}</a>`;
+  return `<a href="${escapeHtml({ text: starterHref(item) })}">${escapeHtml({ text: item.label ?? "" })}</a>`;
 }
 
 function starterTree({ items, depth }: { items: readonly AdminMenuItem[]; depth: number }, _optional = {}): string[] {

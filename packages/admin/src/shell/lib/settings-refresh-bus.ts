@@ -1,5 +1,5 @@
 import { dropInFlightSettingsReads } from "./settings-effective-reads.js";
-import { reportShellFailure } from "./shell-failure-log.js";
+import { notifyShellListeners, subscribeToShellListeners } from "./shell-listeners.js";
 
 /**
  * @file The seam between "a setting changed somewhere else" and "the mounted settings tabs re-read
@@ -48,10 +48,7 @@ const listeners = new Set<Listener>();
  * @complexity O(1).
  */
 export function subscribeToSettingsRefresh(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeToShellListeners({ listeners, listener });
 }
 
 /**
@@ -67,13 +64,7 @@ export function subscribeToSettingsRefresh(listener: Listener): () => void {
 export function publishSettingsRefresh(namespaces?: readonly string[]): void {
   const scope: SettingsRefreshScope = namespaces && namespaces.length > 0 ? namespaces : null;
   dropInFlightSettingsReads({ namespaces: scope }, {});
-  for (const listener of [...listeners]) {
-    try {
-      listener(scope);
-    } catch (error) {
-      reportShellFailure({ message: "[admin] settings refresh listener failed", error });
-    }
-  }
+  notifyShellListeners({ listeners, args: [scope], message: "[admin] settings refresh listener failed" });
 }
 
 /** Test seam — drops every listener. Not used in production code. */

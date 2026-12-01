@@ -1,4 +1,6 @@
-import { Icon, type KitChatTranslator } from "../../../react/kit.js";
+import type { KitChatTranslator } from "../../../react/kit.js";
+
+import { FolderNoticeFrame } from "./FolderNoticeFrame.js";
 
 /**
  * @file `ui.spec.md` §1: brief, dismissible confirmation that a dropped folder is now the
@@ -30,26 +32,14 @@ export function FolderDropConfirmation({ path, paths, replacedPreviousPath, onDi
   useTHook }: FolderDropConfirmationProps) {
   const t = useTHook();
   return (
-    <div className="jini-folder-drop-notice jini-folder-drop-notice--confirmation" role="status">
-      <span className="jini-folder-drop-notice__icon" aria-hidden="true">
-        <Icon name="folder" size={14} />
-      </span>
-      <span className="jini-folder-drop-notice__label">
-        {paths && paths.length > 1 ? (
+    <FolderNoticeFrame className="jini-folder-drop-notice--confirmation" role="status" icon="folder"
+      dismiss={{ label: t("Dismiss"), onDismiss }} label={
+        paths && paths.length > 1 ? (
           // One sentence key, not two fragments: locales order the folder list and the root differently.
           t("Folders added to the message: {paths}. Active file root: {path}.", { paths: paths.join(", "), path })
         ) : replacedPreviousPath
           ? t("The assistant can now read {path}, replacing the previous folder.", { path })
-          : t("The assistant can now read {path}.", { path })}
-      </span>
-      <button
-        type="button"
-        className="jini-folder-drop-notice__dismiss"
-        onClick={onDismiss}
-        aria-label={t("Dismiss")}
-      >
-        <Icon name="close" size={12} />
-      </button>
-    </div>
+          : t("The assistant can now read {path}.", { path })
+      } />
   );
 }

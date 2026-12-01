@@ -1,4 +1,4 @@
-import { seoMessagesEn } from "../../../seo/index.js";
+import { seoMessagesEn } from "../../../seo/messages.en.js";
 import { describe, expect, it } from "vitest";
 import { t } from "../seo-i18n.js";
 

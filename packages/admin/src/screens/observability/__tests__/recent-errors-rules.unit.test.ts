@@ -3,12 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ServerLogEntry } from "@jini-ai/core/contracts/site/platform-server-logs";
 import {
   type RecentErrorGroup,
-  SUMMARY_MAX_LENGTH,
   formatErrorCopyText,
   groupErrorEntries,
-  normalizeErrorMessage,
   segmentErrorPaths,
-  shortenSourcePath,
   summarizeErrorMessage,
 } from "../recent-errors-rules.js";
 
@@ -93,12 +90,12 @@ describe("summarizeErrorMessage", () => {
 
   it("cuts a very long line to the cap with an ellipsis", () => {
     const summary = summarizeErrorMessage({ message: "x".repeat(500) }).summary;
-    expect(summary).toHaveLength(SUMMARY_MAX_LENGTH);
+    expect(summary).toHaveLength(200);
     expect(summary.endsWith("…")).toBe(true);
   });
 });
 
-describe("shortenSourcePath", () => {
+describe("path shortening through segmentErrorPaths", () => {
   it.each([
     [DAEMON_PATH, "apps/website/src/server/runtime/composition/modules/assistant-daemon-client.ts:230:24"],
     ["file:///Users/la/Programming/Jini/packages/ui/dist/index.js:4:1", "packages/ui/dist/index.js:4:1"],
@@ -106,7 +103,7 @@ describe("shortenSourcePath", () => {
     ["/home/dev/scratch/run.ts:9", "~/scratch/run.ts:9"],
     ["/opt/app/server.js:1:1", "/opt/app/server.js:1:1"],
   ])("%s -> %s", (path, expected) => {
-    expect(shortenSourcePath({ path })).toBe(expected);
+    expect(segmentErrorPaths({ message: path }).map((segment) => segment.text).join("")).toBe(expected);
   });
 });
 
@@ -195,9 +192,10 @@ describe("groupErrorEntries", () => {
   });
 });
 
-describe("normalizeErrorMessage", () => {
+describe("normalization through groupErrorEntries", () => {
   it("drops stack-frame lines (nested cause frames too) and keeps everything else verbatim", () => {
-    expect(normalizeErrorMessage({ message: VIA_PROXY })).toBe(
+    expect(groupAt(groupErrorEntries({ entries: [entry(1, VIA_PROXY)] }), 0).key).toBe(
+      "server\u0000" +
       [
         "[assistant] agent daemon unreachable at http://127.0.0.1:57475 TypeError: fetch failed",
         "  [cause]: Error: connect ECONNREFUSED 127.0.0.1:57475",
@@ -207,17 +205,17 @@ describe("normalizeErrorMessage", () => {
         "}",
       ].join("\n"),
     );
-    expect(normalizeErrorMessage({ message: VIA_AGENT_LIST })).toBe(normalizeErrorMessage({ message: VIA_PROXY }));
+    expect(groupAt(groupErrorEntries({ entries: [entry(1, VIA_AGENT_LIST)] }), 0).key).toBe(groupAt(groupErrorEntries({ entries: [entry(1, VIA_PROXY)] }), 0).key);
   });
 
   it("masks ISO timestamps and labeled request/trace ids, and trims trailing spaces", () => {
-    expect(normalizeErrorMessage({ message: "failed 2026-10-09T01:04:17.785Z \r\n{\"request_id\":\"abc\", traceId=x.y}" })).toBe(
-      "failed <time>\n{\"request_id\":\"<id>\", traceId=<id>}",
+    expect(groupAt(groupErrorEntries({ entries: [entry(1, "failed 2026-10-09T01:04:17.785Z \r\n{\"request_id\":\"abc\", traceId=x.y}")] }), 0).key).toBe(
+      "server\u0000failed <time>\n{\"request_id\":\"<id>\", traceId=<id>}",
     );
   });
 
   it("leaves prose that only mentions a request id, and unlabeled ids, alone", () => {
-    expect(normalizeErrorMessage({ message: "request id was missing for 7f3c" })).toBe("request id was missing for 7f3c");
+    expect(groupAt(groupErrorEntries({ entries: [entry(1, "request id was missing for 7f3c")] }), 0).key).toBe("server\u0000request id was missing for 7f3c");
   });
 });
 

@@ -1,5 +1,4 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import type { Translate } from "@jini-ai/core/text";
 import type { MenuEditorController } from "./hooks/use-menu-editor.hooks.js";
 import { MenuEditorHeader } from "./MenuEditorHeader.js";
 import { ItemRow, type MenuItemRowHooks } from "./MenuItemRow.js";
@@ -24,7 +23,7 @@ import { MenuModeTabs, type MenuTabStrip } from "./MenuModeTabs.js";
  * editor-title and menu-item rules).
  */
 
-export interface MenuEditorProps {
+interface MenuEditorProps {
   menuId: string | null;
   /** The host's wired `useMenuEditor` (port, router, translator and `MenusHostKit` bound) — REQUIRED;
    *  tests pass a double. */
@@ -97,7 +96,7 @@ function MenuItemTree({ editor, rowHooks }: { editor: MenuEditorController; rowH
           onRemove={(path) => removeAt({ path })}
           onAddChild={(path) => addChildAt({ path })}
           onMove={(path, direction) => moveAt({ path, direction })}
-          t={t as Translate}
+          t={t}
           pages={pageChoices}
           hooks={rowHooks}
         />

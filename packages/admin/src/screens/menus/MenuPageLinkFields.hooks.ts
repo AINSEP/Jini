@@ -7,7 +7,7 @@ export function useMenuTargetEditor(
   _optional = {},
 ) {
   const kind = menuTargetEditorKind({ target: item.target, pages });
-  return { kind, isPage: kind === "page", selectType: (event: ChangeEvent<HTMLSelectElement>) => {
+  return { kind, selectType: (event: ChangeEvent<HTMLSelectElement>) => {
     const selected = event.currentTarget.value as MenuTargetEditorKind;
     onChange(path, (previous) => ({ ...previous, target: targetForKind({ kind: selected, prev: previous.target }) }));
   } };

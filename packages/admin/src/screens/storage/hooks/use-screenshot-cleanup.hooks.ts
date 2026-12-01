@@ -3,22 +3,21 @@ import { useCallback, useState } from "react";
 import type { ScreenshotCleanupClient, ScreenshotCleanupPreview, ScreenshotCleanupResult } from "../api/screenshot-cleanup-api.js";
 
 /** `idle → previewing → shown → deleting → done`, or `error` from either request. */
-export type ScreenshotCleanupState =
+type ScreenshotCleanupState =
   | { status: "idle" }
   | { status: "previewing" }
   | { status: "shown"; preview: ScreenshotCleanupPreview }
-  | { status: "deleting"; preview: ScreenshotCleanupPreview }
+  | { status: "deleting" }
   | { status: "done"; result: ScreenshotCleanupResult }
   | { status: "error"; message: string };
 
 /** What the Storage panel's Screenshots row renders and calls. */
-export interface ScreenshotCleanupController {
+interface ScreenshotCleanupController {
   state: ScreenshotCleanupState;
   /** Lists what would be deleted; deletes nothing. */
   preview(required: { before: number }): Promise<void>;
   /** Deletes the shown preview's files that are unchanged; only valid in `shown`. */
   confirm(): Promise<void>;
-  reset(): void;
 }
 
 /**
@@ -40,9 +39,8 @@ export function useScreenshotCleanup(
   const confirm = useCallback(async () => {
     if (state.status !== "shown") return;
     const shown = state.preview;
-    setState({ status: "deleting", preview: shown });
+    setState({ status: "deleting" });
     try { setState({ status: "done", result: await client.apply({ previewToken: shown.previewToken }) }); } catch (error) { fail(error); }
   }, [client, fail, state]);
-  const reset = useCallback(() => setState({ status: "idle" }), []);
-  return { state, preview, confirm, reset };
+  return { state, preview, confirm };
 }

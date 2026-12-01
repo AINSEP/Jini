@@ -1,6 +1,7 @@
+import { isValidHttpUrl } from "../credential-forms.rules.js";
 import { useMemo, type ForwardedRef, type RefObject } from "react";
 import type { AccessTokenRow } from "../access-token-rows.js";
-import { customCredentialReadyToSave, isValidHttpUrl } from "../custom-credential-forms.js";
+import { customCredentialReadyToSave } from "../custom-credential-forms.js";
 import { accessTokenProviderMatchesQuery } from "../access-token-rows.js";
 import { sortAccessTokenGroups, type AccessTokenGroupSortInput, type AccessTokenCategoryInfo } from "../access-token-categories.js";
 import type { AccessTokensController, AccessTokenProviderGroupState } from "./hooks/use-access-tokens.hooks.js";

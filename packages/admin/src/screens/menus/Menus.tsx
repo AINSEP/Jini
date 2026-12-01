@@ -11,7 +11,7 @@ import type { MenusController } from "./hooks/use-menus.hooks.js";
  * that file's header for why. What stays here is presentation only: columns, empty state, and the
  * confirm copy.
  */
-export interface MenusProps {
+interface MenusProps {
   /** The list controller hook — REQUIRED. The host binds its wired `useMenus` (port, translator,
    *  request-error kit); tests pass a double. */
   useMenusHook: () => MenusController;

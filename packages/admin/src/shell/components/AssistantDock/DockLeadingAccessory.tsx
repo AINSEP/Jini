@@ -1,4 +1,6 @@
-import { Icon, useChatT } from "../../../react/kit.js";
+import { useChatT } from "../../../react/kit.js";
+
+import { FolderNoticeFrame } from "./FolderNoticeFrame.js";
 
 import { FolderDropNotice, type FolderDropNoticeProps } from "./FolderDropNotice.js";
 import { SelectedAgentPluginTray, type SelectedAgentPluginTrayProps } from "./SelectedAgentPluginTray.js";
@@ -66,9 +68,6 @@ function FolderWindowNote({ noteKey, useTHook = useChatT }: {
   noteKey: string; useTHook?: typeof useChatT; }) {
   const t = useTHook();
   return (
-    <div className="jini-folder-drop-notice jini-folder-window-note" role="status">
-      <span className="jini-folder-drop-notice__icon" aria-hidden="true"><Icon name="folder" size={14} /></span>
-      <span className="jini-folder-drop-notice__label">{t(noteKey)}</span>
-    </div>
+    <FolderNoticeFrame className="jini-folder-window-note" role="status" icon="folder" label={t(noteKey)} />
   );
 }

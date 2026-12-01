@@ -1,3 +1,4 @@
+import { interpolate } from "@jini-ai/core/text";
 import type { RoutineRow, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
 import type { RoutinesT } from "./Routines.js";
 
@@ -9,10 +10,8 @@ import type { RoutinesT } from "./Routines.js";
 export type RoutineViewRow = Readonly<{
   id: string; name: string; scheduleLabel: string; paused: boolean; agentLabel: string; modelLabel: string | null;
   nextRunLabel: string | null; lastRunLabel: string; outcomeLabel: string | null; outcomeAtLabel: string | null;
-  badges: readonly string[]; conversationId: string | null; revision: number; source: RoutineRow;
+  badges: readonly string[]; conversationId: string | null; source: RoutineRow;
 }>;
-
-const fill = (text: string, values: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
 
 /** Weekday names come from Intl, not a dictionary: the platform already knows every locale's. */
 function weekdayName({ weekday, locale }: { weekday: number; locale: string }): string {
@@ -20,11 +19,11 @@ function weekdayName({ weekday, locale }: { weekday: number; locale: string }): 
 }
 
 function scheduleLabelOf({ schedule, locale, t }: { schedule: RoutineSchedule; locale: string; t: RoutinesT }): string {
-  if (schedule.kind === "hourly") return fill(t({ locale, key: "Every hour, {minute} minutes past the hour" }), { minute: String(schedule.minute) });
+  if (schedule.kind === "hourly") return interpolate({ template: t({ locale, key: "Every hour, {minute} minutes past the hour" }), vars: { minute: String(schedule.minute) } });
   const values = { time: schedule.time, timezone: schedule.timezone };
-  if (schedule.kind === "daily") return fill(t({ locale, key: "Every day at {time} ({timezone})" }), values);
-  if (schedule.kind === "weekdays") return fill(t({ locale, key: "Weekdays at {time} ({timezone})" }), values);
-  return fill(t({ locale, key: "Every week on {weekday} at {time} ({timezone})" }), { ...values, weekday: weekdayName({ weekday: schedule.weekday, locale }) });
+  if (schedule.kind === "daily") return interpolate({ template: t({ locale, key: "Every day at {time} ({timezone})" }), vars: values });
+  if (schedule.kind === "weekdays") return interpolate({ template: t({ locale, key: "Weekdays at {time} ({timezone})" }), vars: values });
+  return interpolate({ template: t({ locale, key: "Every week on {weekday} at {time} ({timezone})" }), vars: { ...values, weekday: weekdayName({ weekday: schedule.weekday, locale }) } });
 }
 
 const STATUS_KEYS = { succeeded: "Succeeded", failed: "Failed", running: "Running", queued: "Running", canceled: "Canceled", interrupted: "Interrupted" } as const;
@@ -52,6 +51,6 @@ export function projectRoutineRow({ row, locale, t }: { row: RoutineRow; locale:
     lastRunLabel: when(run?.startedAt) ?? t({ locale, key: "Never run" }),
     outcomeLabel: run === null ? null : t({ locale, key: STATUS_KEYS[run.status] }),
     outcomeAtLabel: when(run?.completedAt), badges: badgesOf({ row, locale, t }),
-    conversationId: run?.conversationId ? run.conversationId : null, revision: row.revision, source: row,
+    conversationId: run?.conversationId ? run.conversationId : null, source: row,
   };
 }

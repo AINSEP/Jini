@@ -20,7 +20,7 @@ export function createRecentServerErrorsPort(
   };
 }
 
-export interface FakeRecentServerErrorsPortOptions {
+interface FakeRecentServerErrorsPortOptions {
   logs?: ServerLogsResult;
   failWith?: unknown;
   /** What `copyText` resolves; defaults to `true`. */

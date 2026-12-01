@@ -1,6 +1,6 @@
 import { agentHandle } from "@jini-ai/core/agent-handles";
 
-import { InstallTabAdvanced, InstallTabCard, InstallTabFieldRow, InstallTabOption, ZipDropZone } from "../../shell/components/InstallTabCard/InstallTabCard.js";
+import { InstallTabCard, InstallTabFieldRow, InstallTabOption, ZipDropZone } from "../../shell/components/InstallTabCard/InstallTabCard.js";
 import { UploadIcon } from "./agent-plugins-visuals.js";
 import type { PluginInstallController } from "./hooks/use-plugin-install.hooks.js";
 
@@ -17,7 +17,7 @@ import type { PluginInstallController } from "./hooks/use-plugin-install.hooks.j
  */
 /** `productName` is the host product the server-path hint names (the computer running it). */
 export function AddPluginPanel({ controller: c, productName }: { controller: PluginInstallController; productName: string }) {
-  const { t } = c;
+  const { t, previewDisplay } = c;
   return (
     <InstallTabCard titleId="plugins-add-title" title={t("Add a plugin")} lede={t("It stays off in every workspace until you turn it on.")}>
       <InstallTabOption heading={t("Upload a .zip or a folder")}>
@@ -45,7 +45,9 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
             chooseProps: agentHandle({ handle: "plugins-install-folder-upload" }, { role: "button", label: "Choose a plugin folder to upload" }),
           }}
         />
-        <InstallTabAdvanced summaryProps={agentHandle({ handle: "plugins-install-advanced" }, { role: "button", label: t("Advanced: install from a path on this server") })} summary={t("Advanced: install from a path on this server")} hint={t(`The full path of a plugin folder on the computer running ${productName}.`)}>
+        <details className="jini-install-tab-advanced">
+          <summary {...agentHandle({ handle: "plugins-install-advanced" }, { role: "button", label: t("Advanced: install from a path on this server") })}>{t("Advanced: install from a path on this server")}</summary>
+          <p className="field-hint">{t(`The full path of a plugin folder on the computer running ${productName}.`)}</p>
           <InstallTabFieldRow
             inputId="plugins-install-folder"
             label={t("Folder on this server")}
@@ -56,14 +58,14 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
             onSubmit={c.onSubmitFolder}
             inputProps={agentHandle({ handle: "plugins-install-folder" }, { role: "field", label: t("Folder on this server") })}
           />
-        </InstallTabAdvanced>
+        </details>
       </InstallTabOption>
       <InstallTabOption>
         <label className="jini-install-tab-check">
           <input type="checkbox" checked={c.replace} disabled={c.busy} onChange={c.onReplaceChange} {...agentHandle({ handle: "plugins-install-replace" }, { role: "field", label: t("Replace existing version") })} />
           {t("Replace existing version")}
         </label>
-        {c.previewDisplay ? <PluginInstallPreviewDetails controller={c} /> : null}
+        {previewDisplay ? <PluginInstallPreviewDetails display={previewDisplay} t={t} /> : null}
         {c.error ? <p className="jini-install-tab-alert" role="alert">{c.error}</p> : null}
         {c.installedMessage ? <p className="jini-install-tab-success" role="status">{c.installedMessage}</p> : null}
         <div className="jini-install-tab-actions">
@@ -82,10 +84,7 @@ export function AddPluginPanel({ controller: c, productName }: { controller: Plu
 }
 
 /** The trust review shown after Preview: what the package is, what it may do, and any clashes. */
-function PluginInstallPreviewDetails({ controller: c }: { controller: PluginInstallController }) {
-  const { t } = c;
-  const d = c.previewDisplay;
-  if (!d) throw new Error("plugin install review has no preview");
+function PluginInstallPreviewDetails({ display: d, t }: { display: NonNullable<PluginInstallController["previewDisplay"]>; t: PluginInstallController["t"] }) {
   return (
     <div className="jini-install-tab-review" aria-live="polite">
       <h3 className="jini-install-tab-option-heading">{d.title}</h3>

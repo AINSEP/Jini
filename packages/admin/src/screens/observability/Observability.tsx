@@ -174,23 +174,23 @@ function ProvidersPanel({ t, productName }: { t: Translate; productName: string 
 }
 
 /** The host's theme boundary: `data-*` attributes (e.g. `data-theme`) spread onto the screen's wrapper. */
-export type ObservabilityThemeBoundaryHook = (required: Record<string, never>, optional: Record<string, never>) => Readonly<Record<string, string | undefined>>;
+type ObservabilityThemeBoundaryHook = (required: Record<string, never>, optional: Record<string, never>) => Readonly<Record<string, string | undefined>>;
 
 /** The host's tab-to-URL adapter: resolves the deep-linked tab and navigates on change. */
-export type ObservabilityTabHook = (required: { tabs: readonly SettingsDialogTab[]; tabId?: string | null | undefined }) => {
+type ObservabilityTabHook = (required: { tabs: readonly SettingsDialogTab[]; tabId?: string | null | undefined }) => {
   activeTabId?: string | undefined;
   subtitle?: string | undefined;
   onTabChange: (required: { nextTabId: string }) => void;
 };
 
 /** The host's admin-kit values read; this screen needs only the settings-dialog dictionaries. */
-export type ObservabilityKitValuesHook = (required?: Record<string, never>, optional?: Record<string, never>) => Pick<AdminKitValues, "SETTINGS_DIALOG_DICTIONARIES">;
+type ObservabilityKitValuesHook = (required?: Record<string, never>, optional?: Record<string, never>) => Pick<AdminKitValues, "SETTINGS_DIALOG_DICTIONARIES">;
 
 /**
  * The host's page-layout classes, bound by the host so its own page chrome (header spacing, the
  * shell's page-flow modifier) applies. This screen's markup carries only `jini-*` classes itself.
  */
-export interface ObservabilityLayoutClassNames {
+interface ObservabilityLayoutClassNames {
   /** The page wrapper. */
   page: string;
   /** The page header block above the shell. */

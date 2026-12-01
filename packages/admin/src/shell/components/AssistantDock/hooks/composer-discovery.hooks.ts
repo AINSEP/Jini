@@ -162,7 +162,7 @@ export function useComposerCapabilities(
  * });
  */
 export function useComposerDiscoverySelect(
-  { composerCapabilities, callAllowlistedTool, addPluginRef, skillsAvailable, addSkill, readDraft, navigate, resolveRoute, loadSkillDraft }: {
+  { composerCapabilities, callAllowlistedTool, navigate, resolveRoute, loadSkillDraft, ...optional }: {
     navigate: ResolveComposerDiscoveryOutcomeDeps["navigate"];
     resolveRoute: ResolveComposerDiscoveryOutcomeDeps["resolveRoute"];
     loadSkillDraft: ResolveComposerDiscoveryOutcomeDeps["loadSkillDraft"];
@@ -175,6 +175,7 @@ export function useComposerDiscoverySelect(
   },
   _optional: Record<string, never> = {},
 ): (selection: ComposerDiscoverySelection) => Promise<ComposerDiscoveryOutcome | void> {
+  const { addPluginRef, skillsAvailable, addSkill, readDraft } = optional;
   return useCallback(
     (selection: ComposerDiscoverySelection) =>
       resolveComposerDiscoveryOutcome(selection, {
@@ -183,10 +184,7 @@ export function useComposerDiscoverySelect(
         resolveRoute,
         loadSkillDraft,
         callAllowlistedTool,
-        ...(addPluginRef === undefined ? {} : { addPluginRef }),
-        ...(skillsAvailable === undefined ? {} : { skillsAvailable }),
-        ...(addSkill === undefined ? {} : { addSkill }),
-        ...(readDraft === undefined ? {} : { readDraft }),
+        ...optional,
       }),
     [composerCapabilities, callAllowlistedTool, addPluginRef, skillsAvailable, addSkill, readDraft, navigate, resolveRoute, loadSkillDraft],
   );

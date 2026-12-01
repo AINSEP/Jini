@@ -7,7 +7,8 @@ import { AdminKitProvider } from '../../../react/kit.js';
 import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { createAdmin } from '../../../core/module/index.js';
 import { createMemorySecurityApi, createMemoryRootKey } from '../../adapters/memory.js';
-import { security, useSecurityCredentialsHost, type SecurityCredentialsHost } from '../index.js';
+import { security } from '../index.js';
+import { useSecurityCredentialsHost, type SecurityCredentialsHost } from '../hooks/SecurityPorts.hooks.js';
 import type { SecurityRefreshSignal } from '../../ports.js';
 
 // SEC-13/SEC-14: the module hands the host's credential options to both credential controllers

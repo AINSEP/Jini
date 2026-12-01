@@ -1,4 +1,4 @@
-import { reportShellFailure } from "./shell-failure-log.js";
+import { notifyShellListeners, subscribeToShellListeners } from "./shell-listeners.js";
 /**
  * @file The seam between "the assistant drew something via `assistant_render_ui`" and "the
  * Playground page wants it drawn ON THE PAGE instead of inline in the chat transcript" — the
@@ -42,10 +42,7 @@ let targetNode: HTMLDivElement | null = null;
  * @complexity O(1).
  */
 export function subscribeToPlaygroundRenderTarget(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeToShellListeners({ listeners, listener });
 }
 
 /**
@@ -72,13 +69,7 @@ export function getPlaygroundRenderTarget(): HTMLDivElement | null {
 export function setPlaygroundRenderTarget({ node }: { node: HTMLDivElement | null }, _options = {}): void {
   if (node === targetNode) return;
   targetNode = node;
-  for (const listener of [...listeners]) {
-    try {
-      listener();
-    } catch (error) {
-      reportShellFailure({ message: "[admin] playground render-target listener failed", error });
-    }
-  }
+  notifyShellListeners({ listeners, args: [], message: "[admin] playground render-target listener failed" });
 }
 
 /** Test seam — drops every listener and resets the state. Not used in production code. */

@@ -220,14 +220,9 @@ describe("useDevicePreviewDevice", () => {
   });
 
   it("opens at Mobile on a phone viewport", () => {
-    const { result } = renderHook(() => useDevicePreviewDevice(undefined, { isPhone: () => true }));
+    const { result } = renderHook(() => useDevicePreviewDevice({}, { isPhone: () => true }));
     expect(result.current.device).toBe("mobile");
     expect(result.current.width).toBe(DEVICE_PREVIEW_WIDTHS.mobile);
-  });
-
-  it("keeps an explicit initial device even on a phone", () => {
-    const { result } = renderHook(() => useDevicePreviewDevice("tablet", { isPhone: () => true }));
-    expect(result.current.device).toBe("tablet");
   });
 
   it("reads the default from matchMedia's 640px phone query", () => {

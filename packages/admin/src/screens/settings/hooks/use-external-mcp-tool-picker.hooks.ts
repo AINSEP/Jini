@@ -60,8 +60,6 @@ export interface ExternalMcpToolPickerController {
   readonly dirty: boolean;
   setEnabled(remoteName: string, enabled: boolean): void;
   setMayWrite(remoteName: string, mayWrite: boolean): void;
-  /** Throws away the draft and re-seeds from the saved fields. */
-  reset(): void;
   /** Re-runs the probe against the live server. */
   refresh(): void;
   /** The draft as the two roster field values, for the caller's own `updateSource` patch. */
@@ -154,11 +152,6 @@ export function useExternalMcpToolPicker(deps: {
     setRows((current) => refreshToolRowDeclarations({ rows: current, tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
   }, [declarations]);
 
-  const reset = useCallback(() => {
-    const seed = seedRef.current;
-    setRows(seedToolPickerRows({ tools: seed.tools, allowedToolNames: seed.allowedToolNames, writeAllowedToolNames: seed.writeAllowedToolNames }));
-  }, []);
-
   const setEnabled = useCallback((remoteName: string, enabled: boolean) => {
     setRows((current) => setToolRowEnabled({ rows: current, remoteName, enabled }));
   }, []);
@@ -179,7 +172,6 @@ export function useExternalMcpToolPicker(deps: {
     dirty: isToolPickerDirty({ rows, allowedToolNames, writeAllowedToolNames }),
     setEnabled,
     setMayWrite,
-    reset,
     refresh: probe.refetch,
     fieldValues,
   };

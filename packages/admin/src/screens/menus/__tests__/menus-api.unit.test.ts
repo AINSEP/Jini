@@ -1,12 +1,13 @@
+import type { AdminRequestFn } from "../../../contracts/admin-request.js";
 import { describe, expect, it } from "vitest";
 
-import { createMenusApi, type MenusRequestFn } from "../api/menus-api.js";
+import { createMenusApi } from "../api/menus-api.js";
 
 /** @file Pins the menus API client to the host-injected `request` and `workspaceId`. */
 describe("createMenusApi", () => {
   it("scopes every path to the injected workspace and sends the route's method and body", async () => {
     const calls: unknown[][] = [];
-    const request = (async (...args: unknown[]) => { calls.push(args); return {}; }) as MenusRequestFn;
+    const request = (async (...args: unknown[]) => { calls.push(args); return {}; }) as AdminRequestFn;
     const api = createMenusApi({ request, workspaceId: "ws-9" });
     await api.listMenus();
     await api.getMenu({ id: "a/b" });
@@ -22,7 +23,7 @@ describe("createMenusApi", () => {
 it("posts a menu with explicit authoring fields and omits them for an ordinary create", async () => {
   const calls: unknown[][] = [];
   const response = { menu: { id: "menu-42" } };
-  const request: MenusRequestFn = async <T>(...args: Parameters<MenusRequestFn>) => {
+  const request: AdminRequestFn = async <T>(...args: Parameters<AdminRequestFn>) => {
     calls.push(args);
     return response as T;
   };
@@ -43,7 +44,7 @@ it("posts a menu with explicit authoring fields and omits them for an ordinary c
 it("supports a tree-only write without inventing optional metadata or dropping its expected version", async () => {
   const calls: unknown[][] = [];
   const response = { menu: { version: 8 } };
-  const request: MenusRequestFn = async <T>(...args: Parameters<MenusRequestFn>) => {
+  const request: AdminRequestFn = async <T>(...args: Parameters<AdminRequestFn>) => {
     calls.push(args);
     return response as T;
   };

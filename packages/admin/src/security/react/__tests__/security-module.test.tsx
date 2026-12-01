@@ -9,7 +9,8 @@ import { reactModuleUi } from '../../../core/react/module-ui.js';
 import { createAdmin } from '../../../core/module/index.js';
 import { createMemorySecurityApi, createMemoryRootKey } from '../../adapters/memory.js';
 import { englishSecurity } from '../../messages.en.js';
-import { security, type SecurityTranslator } from '../index.js';
+import { security } from '../index.js';
+import type { SecurityTranslator } from '../../messages.en.js';
 
 // SEC-1 (P9-SEC plan v2): the module takes media's `({ ui }, options)` shape, renders the kit
 // `TabBar` with the stable agent handles, takes host icons and a live host translator, and merges

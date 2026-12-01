@@ -18,27 +18,16 @@ const AGENT_PLUGINS_SPEC_URL = "https://agent-plugins.org/specification";
  * `toggleError` is deliberately separate from `error` and uses `role="alert"`, not `role="status"`:
  * a load failure is the state of the screen, while a refused toggle is the outcome of something the
  * operator just did and should interrupt.
- *
- * Split from `agentPlugins` as a THIRD parameter (`visiblePlugins`) since the Downloaded/Installed
- * split (2026-09-09): `agentPlugins` (the controller's raw, unfiltered load) still answers "has the
- * load settled", but "is the list genuinely empty" now depends on the TAB's own scope — Installed
- * can read `agentPlugins.length > 0` while still being empty of ENABLED rows. Collapsing these two
- * questions back into one, as the pre-split version did, would show Installed's "loading" state
- * forever whenever Downloaded had rows but none were enabled.
  */
 function AgentPluginsStatus({
   agentPlugins,
-  visiblePlugins,
   error,
   toggleError,
-  emptyMessage,
   t,
 }: {
   agentPlugins: AgentPluginsController["agentPlugins"];
-  visiblePlugins: readonly AgentPluginListRow[];
   error: AgentPluginsController["error"];
   toggleError: AgentPluginsController["toggleError"];
-  emptyMessage: string;
   t: Translate;
 }) {
   return (
@@ -54,9 +43,9 @@ function AgentPluginsStatus({
           {toggleError}
         </p>
       ) : null}
-      {agentPlugins && visiblePlugins.length === 0 ? (
+      {agentPlugins && agentPlugins.length === 0 ? (
         <p className="agent-plugins-empty-note" role="status">
-          {emptyMessage}
+          {t("No Agent Plugins are installed in this workspace.")}
         </p>
       ) : null}
     </>
@@ -115,38 +104,14 @@ function AgentPluginList({ hooks, deps, kit,
   );
 }
 
-/**
- * The shared shell both list tabs (Downloaded, Installed) render through: the status line(s), the
- * row list when the tab's own scope is non-empty, and the section-wide uninstall footnote plus spec
- * link. The footnote names only bundled packages as not uninstallable (2026-10-06): an uploaded one
- * can be removed through the assistant's `plugins_uninstall`, since this screen has no uninstall
- * route yet. Introduced with the Downloaded/Installed split (2026-09-09) so those two
- * tabs — which differ only in WHICH rows they scope to and their own copy, never in markup — share
- * one implementation instead of two copies that could drift.
- *
- * `visiblePlugins` is the tab's own list — every installed plugin on both tabs since 2026-09-13,
- * when Installed stopped filtering to enabled rows — `null` while the underlying load hasn't settled
- * yet, same convention `AgentPluginsController.agentPlugins` uses.
- */
-function AgentPluginListPanel({ hooks, deps, kit,
-  controller,
-  uninstallNoteId,
-  stateControlFor,
-  sectionLabel,
-  lede,
-  emptyMessage,
-  visiblePlugins,
-  updatePort,
-
-}: {
+/** Both tabs show every installed package; only their copy and activation controls differ. */
+export function AgentPluginListPanel({ hooks, deps, kit, controller, uninstallNoteId, stateControlFor, sectionLabel, lede, updatePort }: {
   controller: AgentPluginsController;
   uninstallNoteId: string;
   stateControlFor: (plugin: AgentPluginListRow) => AgentPluginRowStateControl;
   updatePort: AgentPluginInstallPort;
   sectionLabel: string;
   lede: string;
-  emptyMessage: string;
-  visiblePlugins: AgentPluginListRow[] | null;
 } & Pick<AgentPluginsProps, "hooks" | "deps" | "kit">) {
 
   const { t, agentPlugins, error, toggleError } = controller;
@@ -156,16 +121,14 @@ function AgentPluginListPanel({ hooks, deps, kit,
       <p className="agent-plugins-lede">{lede}</p>
       <AgentPluginsStatus
         agentPlugins={agentPlugins}
-        visiblePlugins={visiblePlugins ?? []}
         error={error}
         toggleError={toggleError}
-        emptyMessage={emptyMessage}
         t={t}
       />
-      {visiblePlugins && visiblePlugins.length > 0 ? (
+      {agentPlugins && agentPlugins.length > 0 ? (
         <AgentPluginList
           {...{ hooks, deps, kit }}
-          agentPlugins={visiblePlugins}
+          agentPlugins={agentPlugins}
           controller={controller}
           uninstallNoteId={uninstallNoteId}
           stateControlFor={stateControlFor}
@@ -174,59 +137,6 @@ function AgentPluginListPanel({ hooks, deps, kit,
       ) : null}
       {AgentPluginFootnotes({ uninstallNoteId, t, deps })}
     </section>
-  );
-}
-
-type AgentPluginListPanelProps = Pick<
-  Parameters<typeof AgentPluginListPanel>[0],
-  "controller" | "uninstallNoteId" | "stateControlFor" | "updatePort" | "hooks" | "deps" | "kit"
->;
-
-/**
- * Downloaded tab: every package on disk for this workspace, unfiltered — the pre-split
- * `InstalledPanel`'s exact content, retitled. There is no cross-site "downloaded" registry (see
- * `agent-plugins/ws/<workspace>/packages/`), so this list is scoped to the current workspace, not
- * global — the copy below says so rather than implying otherwise.
- *
- * Reuses the pre-split lede and empty-state copy VERBATIM rather than rewording them for
- * "downloaded": a downloaded package that is not yet enabled is exactly the "sits inert until you
- * enable it" case those strings already describe. (Correction: an earlier revision of this comment
- * claimed both were already translated into every `translatePlugins` locale — checked and false,
- * neither has ever had a dictionary entry, pre-dating this split. Reusing them verbatim doesn't
- * regress anything either way, but the claim itself was wrong and is not repeated here.)
- */
-export function DownloadedPanel(props: AgentPluginListPanelProps) {
-  return (
-    <AgentPluginListPanel
-      {...props}
-      sectionLabel={props.controller.t("Downloaded Agent Plugins")}
-      lede={props.controller.t(
-        "An installed plugin sits inert until you enable it. Enabling one puts its skills in the assistant's prompt for every run.",
-      )}
-      emptyMessage={props.controller.t("No Agent Plugins are installed in this workspace.")}
-      visiblePlugins={props.controller.agentPlugins}
-    />
-  );
-}
-
-/**
- * Installed tab: every installed plugin, each with its real Enabled switch — off where it's off.
- *
- * Owner decision 2026-09-13: "all agent plugins should be shown even if switched off". Until then
- * this tab listed only `enabled: true` rows, and since every bundled plugin seeds switched off
- * (`seed-bundled.ts`), a newly bundled one like `supabase` was absent from the default tab with no
- * visible way to turn it on. Showing it here changes only the listing: a switched-off plugin's
- * skills, tools, and MCP servers stay out of every assistant run.
- */
-export function InstalledOnlyPanel(props: AgentPluginListPanelProps) {
-  return (
-    <AgentPluginListPanel
-      {...props}
-      sectionLabel={props.controller.t("Installed Agent Plugins")}
-      lede={props.controller.t("Every plugin installed in this workspace. Only switched-on plugins reach the assistant's prompt.")}
-      emptyMessage={props.controller.t("No Agent Plugins are installed in this workspace.")}
-      visiblePlugins={props.controller.agentPlugins}
-    />
   );
 }
 

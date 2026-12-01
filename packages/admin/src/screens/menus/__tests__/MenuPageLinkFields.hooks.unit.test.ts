@@ -29,8 +29,8 @@ describe("useMenuTargetEditor", () => {
   it("reports a hinted page reference as a page and a URL target as a URL", () => {
     const pageItem: AdminMenuItem = { id: "a", label: "About", target: { kind: "entryRef", entryId: "about", entryType: "page" } as AdminMenuItem["target"] };
     const urlItem: AdminMenuItem = { id: "b", label: "Docs", target: { kind: "url", href: "https://docs.example" } };
-    expect(renderHook(() => useMenuTargetEditor({ item: pageItem, path: [0], onChange: () => {} })).result.current).toMatchObject({ kind: "page", isPage: true });
-    expect(renderHook(() => useMenuTargetEditor({ item: urlItem, path: [0], onChange: () => {} })).result.current).toMatchObject({ kind: "url", isPage: false });
+    expect(renderHook(() => useMenuTargetEditor({ item: pageItem, path: [0], onChange: () => {} })).result.current).toMatchObject({ kind: "page" });
+    expect(renderHook(() => useMenuTargetEditor({ item: urlItem, path: [0], onChange: () => {} })).result.current).toMatchObject({ kind: "url" });
   });
 
   it("recognises an unhinted legacy reference as a page only once the catalogue lists it", () => {

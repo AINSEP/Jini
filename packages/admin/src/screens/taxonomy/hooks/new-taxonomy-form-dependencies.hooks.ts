@@ -15,7 +15,7 @@ export function createNewTaxonomyFormPort({ api }: { api: TaxonomyApi }, _option
 }
 
 /** Seed state for {@link createFakeNewTaxonomyFormPort}. */
-export interface FakeNewTaxonomyFormPortOptions {
+interface FakeNewTaxonomyFormPortOptions {
   /** When set, `createTaxonomy` rejects with this message instead of succeeding. */
   createError?: string;
 }

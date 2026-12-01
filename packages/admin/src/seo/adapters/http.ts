@@ -20,6 +20,7 @@ export function createHttpSeoApi(
   { sitemapTransport, imageTransport, siteOrigin }: { sitemapTransport?: SeoSitemapTransportPort; imageTransport?: SeoImageTransportPort; siteOrigin?: string | undefined } = {},
 ): AdminSeoPort {
   const base = basePath.replace(/\/$/, '');
+  const mediaOriginalUrl = ({ id }: { id: string }) => transport.url({ path: `${base}/media/${encodeURIComponent(id)}/original` });
   const entryPath = (entryId: string) => `${base}/seo/entries/${encodeURIComponent(entryId)}`;
   async function data<T>(path: string, method: 'GET' | 'PUT' | 'POST', body?: unknown): Promise<T> {
     const response = await transport.request<{ data: T }>({ path, method, ...(body === undefined ? {} : { body }) });
@@ -43,8 +44,8 @@ export function createHttpSeoApi(
       const response = await transport.request<{ media: readonly AdminSeoMediaSummary[] }>({ path: `${base}/media`, method: 'GET' });
       return response.media.map(({ id, slug, title, width, height, contentType }) => ({ id, title, ...(slug ? { slug } : {}), width: width ?? null, height: height ?? null, contentType: contentType ?? null }));
     },
-    mediaOriginalUrl: ({ id }) => transport.url({ path: `${base}/media/${encodeURIComponent(id)}/original` }),
-    mediaPreviewUrl: ({ value }) => resolveMediaRefPreviewUrl({ value, mediaOriginalUrl: id => transport.url({ path: `${base}/media/${encodeURIComponent(id)}/original` }) }, { siteOrigin }),
+    mediaOriginalUrl,
+    mediaPreviewUrl: ({ value }) => resolveMediaRefPreviewUrl({ value, mediaOriginalUrl: id => mediaOriginalUrl({ id }) }, { siteOrigin }),
     ...(imageTransport ? { async inspectShareImage({ url }: { url: string }, options: { signal?: AbortSignal } = {}) {
       options.signal?.throwIfAborted();
       const response = await imageTransport.head({ url }, options);

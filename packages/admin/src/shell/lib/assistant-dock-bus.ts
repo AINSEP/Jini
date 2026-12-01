@@ -1,4 +1,4 @@
-import { reportShellFailure } from "./shell-failure-log.js";
+import { notifyShellListeners, subscribeToShellListeners } from "./shell-listeners.js";
 /**
  * @file The seam between "some section wants the assistant dock open" and `App.tsx`, which actually
  * owns that boolean.
@@ -44,10 +44,7 @@ const requestListeners = new Set<RequestListener>();
  * @complexity O(1).
  */
 export function subscribeToAssistantDock(listener: Listener): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeToShellListeners({ listeners, listener });
 }
 
 /**
@@ -75,13 +72,7 @@ export function getAssistantDockOpen(): boolean {
 export function publishAssistantDockState({ open }: { open: boolean }, _optional: Record<string, never> = {}): void {
   if (open === dockOpen) return;
   dockOpen = open;
-  for (const listener of [...listeners]) {
-    try {
-      listener();
-    } catch (error) {
-      reportShellFailure({ message: "[admin] assistant dock listener failed", error });
-    }
-  }
+  notifyShellListeners({ listeners, args: [], message: "[admin] assistant dock listener failed" });
 }
 
 /**
@@ -91,10 +82,7 @@ export function publishAssistantDockState({ open }: { open: boolean }, _optional
  * @complexity O(1).
  */
 export function subscribeToAssistantDockRequests({ listener }: { listener: RequestListener }, _optional: Record<string, never> = {}): () => void {
-  requestListeners.add(listener);
-  return () => {
-    requestListeners.delete(listener);
-  };
+  return subscribeToShellListeners({ listeners: requestListeners, listener });
 }
 
 /**
@@ -108,13 +96,7 @@ export function subscribeToAssistantDockRequests({ listener }: { listener: Reque
  * @complexity O(n) in the handler count.
  */
 export function requestAssistantDock({ open }: { open: boolean }, _optional: Record<string, never> = {}): void {
-  for (const listener of [...requestListeners]) {
-    try {
-      listener(open);
-    } catch (error) {
-      reportShellFailure({ message: "[admin] assistant dock request handler failed", error });
-    }
-  }
+  notifyShellListeners({ listeners: requestListeners, args: [open], message: "[admin] assistant dock request handler failed" });
 }
 
 /** Test seam — drops every listener and resets the state. Not used in production code. */

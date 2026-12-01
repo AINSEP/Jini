@@ -24,7 +24,7 @@ import { type Translate } from '@jini-ai/core/text';
 export type AgentPluginDetailsModalController = Pick<PluginPackageFilesController, "files" | "selectedFile" | "selectFile"> &
   Partial<Pick<PluginPackageFilesController, "status" | "listNotice">>;
 
-export interface AgentPluginDetailsModalDependencies {
+interface AgentPluginDetailsModalDependencies {
   readonly pluginId: string;
   readonly port: Pick<AgentPluginsPort, "getAgentPluginFiles">;
   readonly t: Translate;

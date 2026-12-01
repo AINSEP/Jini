@@ -25,9 +25,9 @@ function SharedChoices({ view, disabled, signIn, chooseSaved, stopHere, chooseLo
       <option value="">{t('Choose a saved connection')}</option>
       {view.connections.map(item => <option key={item.credentialId} value={item.credentialId}>{item.label}</option>)}
     </select></label>
-    {view.current && <button type="button" disabled={disabled} onClick={chooseLocal}>{t("Use this site's local connection")}</button>}
-    {view.current && <p>{view.current.granted ? interpolate({ template: t('Shared connection: {status}.'), vars: { status: view.current.status } }) : t('This shared connection is stopped on this site.')}
-      {view.current.granted && <button type="button" disabled={disabled} onClick={stopHere}>{t('Stop using here')}</button>}</p>}
+    {view.current && <><button type="button" disabled={disabled} onClick={chooseLocal}>{t("Use this site's local connection")}</button>
+    <p>{view.current.granted ? interpolate({ template: t('Shared connection: {status}.'), vars: { status: view.current.status } }) : t('This shared connection is stopped on this site.')}
+      {view.current.granted && <button type="button" disabled={disabled} onClick={stopHere}>{t('Stop using here')}</button>}</p></>}
     <p>{t('Saving here lets you grant this connection to other sites on this Mac. Existing local connections stay separate.')}</p>
   </>;
 }

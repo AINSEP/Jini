@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { type Translate } from "@jini-ai/core/text";
 import type { AdminMenu, AdminMenuItem, AdminMenuMode } from "../api/menus-api.types.js";
 import type { MenusHostKit } from "../menus-host-kit.js";
@@ -39,7 +39,7 @@ import type { MenuEditorClipboard } from "./use-menu-editor-writes.hooks.js";
  * its wired binding.
  */
 
-export interface MenuEditorDependencies {
+interface MenuEditorDependencies {
   port: MenusPort;
   navigate: (path: string, options?: { replace?: boolean }) => void;
   t: Translate;
@@ -186,21 +186,6 @@ function useMenuLoadEffect({ menuId, isNew, state, loader, navigate: currentNavi
   }, [menuId, isNew, loader, setCopyFeedback, slugEdited, setLoading, setError]);
 }
 
-/** `activeMenuIdRef` always holds the latest `menuId` this hook was RENDERED with. */
-function useActiveMenuIdRef({ menuId }: { menuId: string | null }, _optional = {}): MutableRefObject<string | null> {
-  // Stale-response guard, save() half (2026-08-12 audit finding): the load effect's `cancelled`
-  // flag above is scoped to a single effect run and flipped by that SAME effect's own cleanup — but
-  // save() isn't an effect, so a route change mid-save never flips it. `activeMenuIdRef` always
-  // holds the latest `menuId` this hook was RENDERED with (updated every render, not just on effect
-  // re-run), so save()'s completion handlers can tell whether the operator has already navigated to
-  // a different menu by the time create/update resolves, and skip committing state that belongs to
-  // a menu no longer on screen. The `isNew` branch's own `navigate()` + early `return` stays
-  // unguarded on purpose: it must always fire to land the operator on the menu they just created.
-  const activeMenuIdRef = useRef(menuId);
-  activeMenuIdRef.current = menuId;
-  return activeMenuIdRef;
-}
-
 const DEFAULT_ITEM_ID_SOURCE = (): MenuItemIdSource => ({ crypto: globalThis.crypto, nowMs: Date.now, random: Math.random });
 
 export function useMenuEditor(
@@ -215,7 +200,9 @@ export function useMenuEditor(
   const pageChoices = useMenuPageChoices({ port, items, useFetchQuery });
   useMenuLoadEffect({ menuId, isNew, state, loader, navigate, kit });
   const { confirmLeave } = useDirtyGuard<MenuFormState>({ current: { title, slug, items, mode, html }, original }, { host: window, translate: t });
-  const activeMenuIdRef = useActiveMenuIdRef({ menuId });
+  // Render-time updates let Save and Copy reject stale feedback after a route change.
+  const activeMenuIdRef = useRef(menuId);
+  activeMenuIdRef.current = menuId;
   const { save, saving } = useMenuSave({ state, menuId, isNew, activeMenuIdRef, port, navigate, t, kit, pageChoices });
   const copyHtmlEmbed = useMenuCopyEmbed({ state, menuId, activeMenuIdRef, clipboard, t, kit });
   const fields = useMenuFieldActions({ state, isNew, kit, pageChoices });

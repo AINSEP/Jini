@@ -26,7 +26,7 @@ import { type Translate } from '@jini-ai/core/text';
 /** How many error lines the tab asks for. */
 export const RECENT_ERRORS_LIMIT = 50;
 
-export interface RecentServerErrorsDependencies {
+interface RecentServerErrorsDependencies {
   port: RecentServerErrorsPort;
   locale: string;
   t: Translate;
@@ -83,7 +83,8 @@ export function useRecentServerErrors({ port, locale, t, describeError }: Recent
   const error = query.error?.message ?? null;
   const refresh = query.refetch;
 
-  const rows = useMemo(() => (logs ? toRows({ entries: logs.entries, locale: locale }) : []), [logs, locale]);
+  // Memoize grouping and path segmentation so unchanged logs do not reformat every stack trace.
+  const rows = useMemo(() => (logs ? groupErrorEntries({ entries: logs.entries }).map((group) => toRow({ group, locale })) : []), [logs, locale]);
   return { rows, logs, loading, error, refresh, clipboard: port, t };
 }
 
@@ -93,12 +94,6 @@ function formatWhen({ at, locale }: { at: string; locale: string }, _optional = 
   } catch {
     return at;
   }
-}
-
-/** Newest first, repeats of the same error grouped. Memoized by the caller: segmenting 50 stack traces
- *  on every render would redo the same regex work for nothing. */
-function toRows({ entries, locale }: { entries: readonly ServerLogEntry[]; locale: string }, _optional = {}): RecentServerErrorRow[] {
-  return groupErrorEntries({ entries }).map((group) => toRow({ group: group, locale: locale }));
 }
 
 function toRow({ group, locale }: { group: RecentErrorGroup; locale: string }, _optional = {}): RecentServerErrorRow {

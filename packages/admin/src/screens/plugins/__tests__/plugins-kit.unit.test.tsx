@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-kit.js";
 import { Plugins, bindPlugins, type PluginsProps } from "../Plugins.js";
 import type { PluginsController } from "../hooks/use-plugins.hooks.js";
-import { DownloadedPluginRows, InstalledPluginRows, PLUGINS_TAB_PANELS } from "../PluginLists.js";
+import { PluginRows, PLUGINS_TAB_PANELS } from "../PluginLists.js";
 import { PluginsOverlays } from "../PluginsOverlays.js";
 import { PluginRulesProvider, usePluginRules } from "../rules-context.js";
 import { PluginRow } from "../PluginRow.js";
@@ -63,12 +63,14 @@ it("uses injected icons in the screen's installed, downloaded and marketplace ta
     ...kit, PluginRow: () => <li>host row</li>,
     InstalledTabIcon: () => <span>host installed</span>, DownloadedTabIcon: () => <span>host downloaded</span>,
     MarketplaceTabIcon: () => <span>host marketplace</span>,
-    TabBar: ({ tabs }) => <>{tabs.map((tab) => <span key={tab.id} data-testid={tab.id}>{tab.icon}</span>)}</>,
+    TabBar: ({ tabs }) => <>{tabs.map((tab) => <span key={tab.id} data-testid={tab.id} data-tag={tab.tag}>{tab.icon}</span>)}</>,
   } });
   const view = renderWithAdminKit(<Bound />);
   expect(view.getByTestId("installed").textContent).toBe("host installed");
   expect(view.getByTestId("downloaded").textContent).toBe("host downloaded");
   expect(view.getByTestId("marketplace").textContent).toBe("host marketplace");
+  expect(view.getByTestId("marketplace")).toHaveAttribute("data-tag", "Soon");
+  expect(view.getByTestId("add")).not.toHaveAttribute("data-tag");
 });
 
 it.each(["installed", "downloaded"] as const)("threads the row kit into the %s panel", (tab) => {
@@ -185,11 +187,11 @@ it("shows tab-specific empty-state guidance and offers directory installation on
   expect(within(screen.getByRole("region", { name: "Marketplace without installer" })).getByText(hint)).toBeVisible();
 });
 
-it.each([["Installed", InstalledPluginRows], ["Downloaded", DownloadedPluginRows]] as const)(
+it.each(["installed", "downloaded"] as const)(
   "reports the missing row identity in the %s list before rendering an unaddressable control",
-  (_name, List) => {
-    const inputs = { ...props, plugins: [plugin], controller, rowHandleById: new Map(), expandedIds: new Set<string>(), onToggleExpanded: vi.fn(), onRequestRemove: vi.fn() };
-    expect(() => renderWithAdminKit(<List {...inputs} />))
+  (tab) => {
+    const inputs = { ...props, plugins: [plugin], controller, rowHandleById: new Map() };
+    expect(() => renderWithAdminKit(<PluginRows {...inputs} tab={tab} />))
       .toThrow("plugin example has no row handle");
   },
 );

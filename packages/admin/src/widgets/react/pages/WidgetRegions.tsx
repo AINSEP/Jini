@@ -25,13 +25,11 @@ export interface WidgetRegionsProps {
   useWidgetsOptionsHook?: typeof useWidgetsOptions | undefined;
 }
 
-export function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetRegions, useWidgetRegionsViewHook = useWidgetRegionsView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionsProps = {}) {
+export default function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetRegions, useWidgetRegionsViewHook = useWidgetRegionsView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionsProps = {}) {
   const { headerActions } = useWidgetsOptionsHook();
   const { regions, error, newRegionKey, setNewRegionKey, binding, bind, t, rowHandleByKey } = useWidgetRegionsViewHook({ useWidgetRegionsHook });
-
   if (error && !regions) return <div className="notice error">{error}</div>;
   if (!regions) return <div className="notice">{t("Loading regions…")}</div>;
-
   return (
     <div className="page">
       <WidgetRegionsHeader t={t} headerActions={headerActions} newRegionKey={newRegionKey} setNewRegionKey={setNewRegionKey} binding={binding} bind={bind} />
@@ -77,5 +75,3 @@ export function WidgetRegions({ useWidgetRegionsHook = useWiredWidgetRegions, us
     </div>
   );
 }
-
-export default WidgetRegions;

@@ -13,7 +13,7 @@ import { interpolate } from '@jini-ai/core/text';
  * No vendor knowledge here: every label, hint, default and option comes from the plugin's manifest.
  */
 
-export interface ProviderSettingFieldProps {
+interface ProviderSettingFieldProps {
   readonly field: AdminPluginProviderSettingField;
   readonly id: string;
   readonly value: string;

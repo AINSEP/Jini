@@ -1,15 +1,10 @@
 import { useSyncExternalStore } from "react";
-import type { UserFacingError } from "@jini-ai/core";
 
-import { ErrorNotice, type ErrorNoticeProps } from "../../../react/kit.js";
+import { ErrorNotice, type ErrorNoticeProps, type FailureChannel } from "../../../react/kit.js";
 
 /** The slice of the host's retained-failure store the notice reads and resets (a `useSyncExternalStore`
  *  source); `@jini-ai/ui/panel-kit`'s `createFailureChannel` satisfies it. */
-export interface AdminFailureNoticeChannel {
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): UserFacingError | null;
-  reset(): void;
-}
+export type AdminFailureNoticeChannel = Pick<FailureChannel, "subscribe" | "getSnapshot" | "reset">;
 
 /** Required: the host's failure channel and the translated Dismiss label (this notice also mounts before
  *  sign-in, so the host resolves the locale). The rest passes through to the kit's `ErrorNotice`. */

@@ -54,11 +54,6 @@
       "./security/host/Security.hooks": "browser",
       "./security/host/hooks/other-credentials-port.hooks": "universal",
       "./security/host/copy-keys-dialog.css": "browser",
-      "./source-control": "universal",
-      "./source-control/react": "browser",
-      "./source-control/adapters/http": "universal",
-      "./source-control/adapters/memory": "universal",
-      "./source-control/conformance": "universal",
       "./agent-plugins": "universal",
       "./agent-plugins/react": "browser",
       "./agent-plugins/adapters/http": "universal",
@@ -82,12 +77,10 @@
       "./seo/react": "browser",
       "./seo/adapters/http": "universal",
       "./seo/adapters/memory": "universal",
-      "./seo/conformance": "universal",
       "./widgets": "universal",
       "./widgets/react": "browser",
       "./widgets/adapters/http": "universal",
       "./widgets/adapters/memory": "universal",
-      "./widgets/conformance": "universal",
       "./shell/components/AssistantDock/agent-failure-scanners": "browser",
       "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": "browser",
       "./shell/components/AssistantDock/hooks/useOverflowDetection.hooks": "browser",
@@ -222,8 +215,6 @@
       "./shell/components/AssistantDock/agent-failure": "browser",
       "./shell/components/AdminFailureNotice/AdminFailureNotice": "browser",
       "./shell/components/AssistantDock/agent-failure-hints": "browser",
-      "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
-      "./shell/components/MailStatusBanner/mail-status-banner.css": "browser",
       "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": "browser",
       "./shell/components/ConfirmActionDialog": "browser",
       "./shell/components/DevicePreview/DevicePreviewFrame": "browser",
@@ -240,7 +231,6 @@
       "./shell/components/CodeView/preview-modal-icons": "browser",
       "./shell/components/InstallTabCard/use-folder-upload.hooks": "browser",
       "./shell/components/InstallTabCard/install-tab-card.css": "browser",
-      "./shell/components/Select/Select.hooks": "browser",
       "./shell/lib/tab-event-source": "browser",
       "./shell/hooks/use-external-entry-refresh.hooks": "browser",
       "./pages/ThemePageDetailsModal.hooks": "browser",
@@ -255,7 +245,6 @@
       "./screens/collections/hooks/use-json-field-control.hooks": "browser",
       "./screens/collections/hooks/edit-fields-dialog-port.hooks": "universal",
       "./screens/collections/hooks/new-content-type-dialog-port.hooks": "universal",
-      "./screens/plugins/add-plugin-tab-soon": "universal",
       "./screens/plugins/composer-capabilities": "universal",
       "./screens/plugins/agent-plugins-visuals": "browser",
       "./screens/plugins/plugins-visuals": "browser",
@@ -284,7 +273,6 @@
       "./screens/skills/Skills": "browser",
       "./screens/skills/skills-i18n": "universal",
       "./screens/skills/skills-screen.types": "universal",
-      "./screens/skills/skills-visuals": "browser",
       "./screens/skills/Skills.hooks": "browser",
       "./screens/skills/use-skill-confirmation.hooks": "browser",
       "./screens/skills/skill-drop": "browser",
@@ -352,7 +340,6 @@
       "./deployment/host/hooks/publish-credentials-port.hooks": "universal",
       "./screens/menus/page-link-rules": "universal",
       "./screens/menus/html-rules": "universal",
-      "./screens/menus/hooks/menus-port.hooks": "universal",
       "./screens/menus/MenuEditor.hooks": "browser",
       "./screens/menus/MenuPageLinkFields.hooks": "browser",
       "./screens/menus/MenuPageLinkFields": "browser",
@@ -390,7 +377,6 @@
       "./shell/components/AssistantDock/SubagentsIndicator": "browser",
       "./shell/components/MediaEditDialog/MediaEditDialog.hooks": "browser",
       "./shell/lib/media-embed-extension.hooks": "browser",
-      "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
       "./shell/hooks/assistant-chats-port.hooks": "browser",
       "./shell/hooks/use-assistant-chats.hooks": "browser",
       "./shell/components/AssistantDock/hooks/conversation-refresh.hooks": "browser",
@@ -459,7 +445,6 @@
       "./screens/settings/settings-i18n": "universal",
       "./screens/settings/settings-interface-i18n": "universal",
       "./screens/settings/settings-memory-i18n": "universal",
-      "./screens/settings/UserInterfaceSettingsPanel.hooks": "universal",
       "./screens/settings/UserInterfaceSettingsPanel": "browser",
       "./screens/settings/hooks/use-settings-locale-sync.hooks": "browser",
       "./screens/settings/ExternalMcpSharedChoice": "browser",
@@ -526,8 +511,6 @@
       "./screens/observability/api/observability-api.types": "universal",
       "./screens/observability/hooks/observability-status-dependencies.hooks": "universal",
       "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "universal",
-      "./screens/observability/hooks/observability-status-port.hooks": "universal",
-      "./screens/observability/hooks/recent-server-errors-port.hooks": "universal",
       "./screens/observability/hooks/use-observability-status.hooks": "browser",
       "./screens/observability/hooks/use-recent-server-errors.hooks": "browser",
       "./screens/observability/hooks/use-queries-tab.hooks": "browser",
@@ -567,11 +550,6 @@
       "./comments/react/comments-i18n/comments-settings-i18n": "universal",
       "./comments/react/comments-i18n/comments-hooks-i18n": "universal",
       "./comments/react/comments-i18n/create-comments-dictionary": "universal",
-      "./widgets/react/widgets-i18n/widgets-regions-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-library-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-editors-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-hooks-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal",
       "./widgets/react/widgets-i18n/create-widgets-dictionary": "universal",
       "./posts/api/posts-api.types": "universal",
       "./posts/api/posts-api": "universal",
@@ -656,11 +634,6 @@
       "./screens/media/hooks/use-media-grid-size.hooks": "browser",
       "./screens/media/hooks/use-media-card-details.hooks": "browser",
       "./screens/menus/menus-i18n/create-menus-dictionary": "universal",
-      "./screens/menus/menus-i18n/menus-editor-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-item-advanced-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-item-fields-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-list-i18n": "universal",
-      "./screens/menus/menus-i18n/menus-page-link-i18n": "universal",
       "./screens/collections/collections-i18n/create-collections-dictionary": "universal",
       "./screens/media/media-i18n/create-media-dictionary": "universal",
       "./screens/media/media-i18n/media-addons-i18n": "universal",
@@ -752,7 +725,6 @@
       "./react/shell/appearance": "browser",
       "./shell/components/AssistantDock/hooks/execution-config-ledger.hooks": "browser",
       "./shell/components/AssistantDock/hooks/execution-config.hooks": "browser",
-      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
       "./shell/components/AssistantDock/hooks/byok-runtime.hooks": "browser",
       "./shell/components/AssistantDock/hooks/local-cli-selection.hooks": "browser",
       "./shell/components/AssistantDock/hooks/composer-discovery.hooks": "browser",
@@ -959,7 +931,6 @@
         "./shell/components/AssistantDock/agent-failure": "browser",
         "./shell/components/AdminFailureNotice/AdminFailureNotice": "browser",
         "./shell/components/AssistantDock/agent-failure-hints": "browser",
-        "./shell/components/MailStatusBanner/MailStatusBanner": "browser",
         "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": "browser",
         "./shell/components/ConfirmActionDialog": "browser",
         "./shell/components/DevicePreview/DevicePreviewFrame": "browser",
@@ -975,7 +946,6 @@
         "./shell/components/AssistantDock/hooks/use-routed-a2ui-surface-card.hooks": "browser",
         "./shell/components/CodeView/preview-modal-icons": "browser",
         "./shell/components/InstallTabCard/use-folder-upload.hooks": "browser",
-        "./shell/components/Select/Select.hooks": "browser",
         "./shell/lib/tab-event-source": "browser",
         "./shell/hooks/use-external-entry-refresh.hooks": "browser",
         "./shell/lib/live-tiptap-editor": "universal",
@@ -992,7 +962,6 @@
         "./shell/components/AssistantDock/SubagentsIndicator": "browser",
         "./shell/components/MediaEditDialog/MediaEditDialog.hooks": "browser",
         "./shell/lib/media-embed-extension.hooks": "browser",
-        "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
         "./shell/hooks/assistant-chats-port.hooks": "browser",
         "./shell/hooks/use-assistant-chats.hooks": "browser",
         "./shell/components/AssistantDock/hooks/conversation-refresh.hooks": "browser",
@@ -1068,9 +1037,7 @@
         "./screens/observability/api/observability-api": "browser",
         "./screens/observability/api/observability-api.types": "browser",
         "./screens/observability/hooks/observability-status-dependencies.hooks": "browser",
-        "./screens/observability/hooks/observability-status-port.hooks": "browser",
         "./screens/observability/hooks/recent-server-errors-dependencies.hooks": "browser",
-        "./screens/observability/hooks/recent-server-errors-port.hooks": "browser",
         "./screens/observability/hooks/use-observability-status.hooks": "browser",
         "./screens/observability/hooks/use-queries-tab.hooks": "browser",
         "./screens/observability/hooks/use-observability-tab.hooks": "browser",
@@ -1332,31 +1299,6 @@
       "default": "./dist/security/host/hooks/other-credentials-port.hooks.js"
     },
     "./security/host/copy-keys-dialog.css": "./src/security/host/copy-keys-dialog.css",
-    "./source-control": {
-      "types": "./dist/source-control/index.d.ts",
-      "import": "./dist/source-control/index.js",
-      "default": "./dist/source-control/index.js"
-    },
-    "./source-control/react": {
-      "types": "./dist/source-control/react/index.d.ts",
-      "import": "./dist/source-control/react/index.js",
-      "default": "./dist/source-control/react/index.js"
-    },
-    "./source-control/adapters/http": {
-      "types": "./dist/source-control/adapters/http.d.ts",
-      "import": "./dist/source-control/adapters/http.js",
-      "default": "./dist/source-control/adapters/http.js"
-    },
-    "./source-control/adapters/memory": {
-      "types": "./dist/source-control/adapters/memory.d.ts",
-      "import": "./dist/source-control/adapters/memory.js",
-      "default": "./dist/source-control/adapters/memory.js"
-    },
-    "./source-control/conformance": {
-      "types": "./dist/source-control/conformance/source-control-api.conformance.d.ts",
-      "import": "./dist/source-control/conformance/source-control-api.conformance.js",
-      "default": "./dist/source-control/conformance/source-control-api.conformance.js"
-    },
     "./agent-plugins": {
       "types": "./dist/agent-plugins/index.d.ts",
       "import": "./dist/agent-plugins/index.js",
@@ -1472,11 +1414,6 @@
       "import": "./dist/seo/adapters/memory.js",
       "default": "./dist/seo/adapters/memory.js"
     },
-    "./seo/conformance": {
-      "types": "./dist/seo/conformance/seo-api.conformance.d.ts",
-      "import": "./dist/seo/conformance/seo-api.conformance.js",
-      "default": "./dist/seo/conformance/seo-api.conformance.js"
-    },
     "./widgets": {
       "types": "./dist/widgets/index.d.ts",
       "import": "./dist/widgets/index.js",
@@ -1496,11 +1433,6 @@
       "types": "./dist/widgets/adapters/memory.d.ts",
       "import": "./dist/widgets/adapters/memory.js",
       "default": "./dist/widgets/adapters/memory.js"
-    },
-    "./widgets/conformance": {
-      "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
-      "import": "./dist/widgets/conformance/widgets-api.conformance.js",
-      "default": "./dist/widgets/conformance/widgets-api.conformance.js"
     },
     "./shell/components/AssistantDock/agent-failure-scanners": {
       "types": "./dist/shell/components/AssistantDock/agent-failure-scanners.d.ts",
@@ -2172,12 +2104,6 @@
       "import": "./dist/shell/components/AssistantDock/agent-failure-hints.js",
       "default": "./dist/shell/components/AssistantDock/agent-failure-hints.js"
     },
-    "./shell/components/MailStatusBanner/MailStatusBanner": {
-      "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
-      "import": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js",
-      "default": "./dist/shell/components/MailStatusBanner/MailStatusBanner.js"
-    },
-    "./shell/components/MailStatusBanner/mail-status-banner.css": "./src/shell/components/MailStatusBanner/mail-status-banner.css",
     "./shell/components/AssistantDock/hooks/selected-agent-plugins.hooks": {
       "types": "./dist/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks.js",
@@ -2254,11 +2180,6 @@
       "default": "./dist/shell/components/InstallTabCard/use-folder-upload.hooks.js"
     },
     "./shell/components/InstallTabCard/install-tab-card.css": "./src/shell/components/InstallTabCard/install-tab-card.css",
-    "./shell/components/Select/Select.hooks": {
-      "types": "./dist/shell/components/Select/Select.hooks.d.ts",
-      "import": "./dist/shell/components/Select/Select.hooks.js",
-      "default": "./dist/shell/components/Select/Select.hooks.js"
-    },
     "./shell/lib/tab-event-source": {
       "types": "./dist/shell/lib/tab-event-source.d.ts",
       "import": "./dist/shell/lib/tab-event-source.js",
@@ -2328,11 +2249,6 @@
       "types": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.d.ts",
       "import": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.js",
       "default": "./dist/screens/collections/hooks/new-content-type-dialog-port.hooks.js"
-    },
-    "./screens/plugins/add-plugin-tab-soon": {
-      "types": "./dist/screens/plugins/add-plugin-tab-soon.d.ts",
-      "import": "./dist/screens/plugins/add-plugin-tab-soon.js",
-      "default": "./dist/screens/plugins/add-plugin-tab-soon.js"
     },
     "./screens/plugins/composer-capabilities": {
       "types": "./dist/screens/plugins/composer-capabilities.d.ts",
@@ -2473,11 +2389,6 @@
       "types": "./dist/screens/skills/skills-screen.types.d.ts",
       "import": "./dist/screens/skills/skills-screen.types.js",
       "default": "./dist/screens/skills/skills-screen.types.js"
-    },
-    "./screens/skills/skills-visuals": {
-      "types": "./dist/screens/skills/skills-visuals.d.ts",
-      "import": "./dist/screens/skills/skills-visuals.js",
-      "default": "./dist/screens/skills/skills-visuals.js"
     },
     "./screens/skills/Skills.hooks": {
       "types": "./dist/screens/skills/Skills.hooks.d.ts",
@@ -2810,11 +2721,6 @@
       "import": "./dist/screens/menus/html-rules.js",
       "default": "./dist/screens/menus/html-rules.js"
     },
-    "./screens/menus/hooks/menus-port.hooks": {
-      "types": "./dist/screens/menus/hooks/menus-port.hooks.d.ts",
-      "import": "./dist/screens/menus/hooks/menus-port.hooks.js",
-      "default": "./dist/screens/menus/hooks/menus-port.hooks.js"
-    },
     "./screens/menus/MenuEditor.hooks": {
       "types": "./dist/screens/menus/MenuEditor.hooks.d.ts",
       "import": "./dist/screens/menus/MenuEditor.hooks.js",
@@ -2995,11 +2901,6 @@
       "types": "./dist/shell/lib/media-embed-extension.hooks.d.ts",
       "import": "./dist/shell/lib/media-embed-extension.hooks.js",
       "default": "./dist/shell/lib/media-embed-extension.hooks.js"
-    },
-    "./shell/components/AssistantDock/hooks/chat-package-kind": {
-      "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
-      "import": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js",
-      "default": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js"
     },
     "./shell/hooks/assistant-chats-port.hooks": {
       "types": "./dist/shell/hooks/assistant-chats-port.hooks.d.ts",
@@ -3352,11 +3253,6 @@
       "import": "./dist/screens/settings/UserInterfaceSettingsPanel.js",
       "default": "./dist/screens/settings/UserInterfaceSettingsPanel.js"
     },
-    "./screens/settings/UserInterfaceSettingsPanel.hooks": {
-      "types": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts",
-      "import": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js",
-      "default": "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.js"
-    },
     "./screens/settings/hooks/use-settings-locale-sync.hooks": {
       "types": "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.d.ts",
       "import": "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.js",
@@ -3660,16 +3556,6 @@
       "import": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.js",
       "default": "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.js"
     },
-    "./screens/observability/hooks/observability-status-port.hooks": {
-      "types": "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts",
-      "import": "./dist/screens/observability/hooks/observability-status-port.hooks.js",
-      "default": "./dist/screens/observability/hooks/observability-status-port.hooks.js"
-    },
-    "./screens/observability/hooks/recent-server-errors-port.hooks": {
-      "types": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts",
-      "import": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.js",
-      "default": "./dist/screens/observability/hooks/recent-server-errors-port.hooks.js"
-    },
     "./screens/observability/hooks/use-observability-status.hooks": {
       "types": "./dist/screens/observability/hooks/use-observability-status.hooks.d.ts",
       "import": "./dist/screens/observability/hooks/use-observability-status.hooks.js",
@@ -3852,31 +3738,6 @@
       "types": "./dist/comments/react/comments-i18n/create-comments-dictionary.d.ts",
       "import": "./dist/comments/react/comments-i18n/create-comments-dictionary.js",
       "default": "./dist/comments/react/comments-i18n/create-comments-dictionary.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-regions-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-library-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-editors-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-preview-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"
     },
     "./widgets/react/widgets-i18n/create-widgets-dictionary": {
       "types": "./dist/widgets/react/widgets-i18n/create-widgets-dictionary.d.ts",
@@ -4293,31 +4154,6 @@
       "types": "./dist/screens/menus/menus-i18n/create-menus-dictionary.d.ts",
       "import": "./dist/screens/menus/menus-i18n/create-menus-dictionary.js",
       "default": "./dist/screens/menus/menus-i18n/create-menus-dictionary.js"
-    },
-    "./screens/menus/menus-i18n/menus-editor-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-editor-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-editor-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-item-advanced-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-item-advanced-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-item-fields-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-item-fields-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-list-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-list-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-list-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-list-i18n.js"
-    },
-    "./screens/menus/menus-i18n/menus-page-link-i18n": {
-      "types": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.d.ts",
-      "import": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js",
-      "default": "./dist/screens/menus/menus-i18n/menus-page-link-i18n.js"
     },
     "./screens/collections/collections-i18n/create-collections-dictionary": {
       "types": "./dist/screens/collections/collections-i18n/create-collections-dictionary.d.ts",
@@ -4758,11 +4594,6 @@
       "import": "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.js",
       "default": "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.js"
     },
-    "./shell/components/AssistantDock/hooks/execution-config-refresh": {
-      "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
-      "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
-      "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
-    },
     "./shell/components/AssistantDock/hooks/byok-runtime.hooks": {
       "types": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.js",
@@ -5089,9 +4920,6 @@
       "screens/settings/settings-memory-i18n": [
         "./dist/screens/settings/settings-memory-i18n.d.ts"
       ],
-      "screens/settings/UserInterfaceSettingsPanel.hooks": [
-        "./dist/screens/settings/UserInterfaceSettingsPanel.hooks.d.ts"
-      ],
       "screens/settings/hooks/use-settings-locale-sync.hooks": [
         "./dist/screens/settings/hooks/use-settings-locale-sync.hooks.d.ts"
       ],
@@ -5154,12 +4982,6 @@
       ],
       "screens/observability/hooks/recent-server-errors-dependencies.hooks": [
         "./dist/screens/observability/hooks/recent-server-errors-dependencies.hooks.d.ts"
-      ],
-      "screens/observability/hooks/observability-status-port.hooks": [
-        "./dist/screens/observability/hooks/observability-status-port.hooks.d.ts"
-      ],
-      "screens/observability/hooks/recent-server-errors-port.hooks": [
-        "./dist/screens/observability/hooks/recent-server-errors-port.hooks.d.ts"
       ],
       "screens/observability/hooks/use-observability-status.hooks": [
         "./dist/screens/observability/hooks/use-observability-status.hooks.d.ts"
@@ -5484,9 +5306,6 @@
       ],
       "shell/components/AssistantDock/hooks/execution-config.hooks": [
         "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.d.ts"
-      ],
-      "shell/components/AssistantDock/hooks/execution-config-refresh": [
-        "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts"
       ],
       "shell/components/AssistantDock/hooks/byok-runtime.hooks": [
         "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts"
