@@ -1,12 +1,9 @@
 import type { CommitOrchestrationArgs, DescriptorExtensionReader, SourceControlProviderDescriptor, SourceControlProviderKit } from './contracts.js';
 import { isNonArrayRecord, parseSchemaV1Document } from '@jini-ai/core/records';
+import { descriptorLabel } from '../core/descriptor-fields.js';
 import { repositoryPathContained } from './repository-path.js';
 
 type ParseResult = { ok: true; descriptors: SourceControlProviderDescriptor[] } | { ok: false; reason: string };
-/** Shared relative-path rule: no backslash, colon or control character; no empty, `.` or `..` segment. */
-function safeRelativePath(value: string): boolean {
-  return repositoryPathContained({ path: value });
-}
 /** True for `https://host[:port]` exactly — what `new URL(x).origin` gives back. @complexity O(1). */
 function httpsOrigin(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -19,7 +16,7 @@ export interface DescriptorPathPolicy {
 }
 function folderPathAllowed(entry: unknown, policy: DescriptorPathPolicy): boolean {
   if (typeof entry !== 'string' || entry.length > 200) return false;
-  return policy.folderPath ? policy.folderPath({ path: entry }) : safeRelativePath(entry);
+  return policy.folderPath ? policy.folderPath({ path: entry }) : repositoryPathContained({ path: entry });
 }
 function pathList(value: unknown, policy: DescriptorPathPolicy = {}): value is string[] {
   return Array.isArray(value) && value.length <= 20 && value.every(entry => folderPathAllowed(entry, policy));
@@ -27,22 +24,19 @@ function pathList(value: unknown, policy: DescriptorPathPolicy = {}): value is s
 function providerId(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 64 && !/\s/.test(value) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 }
-function providerLabel(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= 100;
-}
 function optionalPositiveInteger(value: unknown): boolean {
   return value === undefined || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0);
 }
 function moduleAllowed(value: unknown, policy: DescriptorPathPolicy): boolean {
   // The `.mjs` rule holds even when a trusted policy replaces the relative-path rule.
   if (typeof value !== 'string' || !value.endsWith('.mjs')) return false;
-  return policy.modulePath ? policy.modulePath({ path: value }) : safeRelativePath(value);
+  return policy.modulePath ? policy.modulePath({ path: value }) : repositoryPathContained({ path: value });
 }
 /** Field checks in declaration order; each runs only after every earlier one passed. */
 function descriptorFieldError(entry: Record<string, unknown>, at: string, policy: DescriptorPathPolicy): string | undefined {
   const checks: ReadonlyArray<readonly [() => boolean, string]> = [
     [() => providerId(entry.id), `${at}.id must be a lowercase hyphenated id`],
-    [() => providerLabel(entry.label), `${at}.label must be a non-empty string`],
+    [() => descriptorLabel({ value: entry.label }) !== undefined, `${at}.label must be a non-empty string`],
     [() => httpsOrigin(entry.apiOrigin), `${at}.apiOrigin must be an https origin with no path`],
     [() => optionalPositiveInteger(entry.maxFileBytes), `${at}.maxFileBytes must be a positive integer`],
     [() => entry.reservedPaths === undefined || pathList(entry.reservedPaths, policy), `${at}.reservedPaths must be a list of at most 20 relative folder paths`],

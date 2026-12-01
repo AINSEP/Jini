@@ -1,6 +1,7 @@
 import type { ComponentType, ChangeEvent } from "react";
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import { CredentialSaveAction } from "../../core/CredentialSaveAction.js";
 
 
 import type { AdminSourceControlProviderId } from "./rules.js";
@@ -325,7 +326,7 @@ function SourceControlRowSummary({
         {connected ? <ConnectedMarkIcon Icon={Icon} lineIcon={lineIcon} /> : null}
       </span>
       <span className="source-control-row-summary-text">
-        {connected && saved ? (
+        {saved !== undefined ? (
           <>
             <span translate="no">{label}</span> {translate("connected")} · {translate("token stored, encrypted")} ·{" "}
             {translate("saved")} {formatTimestamp({ iso: saved.updatedAt }, { viewerTimeZone: viewerTimeZone })} <CredentialHint {...(saved.tokenHint === undefined ? {} : { hint: saved.tokenHint })} />
@@ -404,15 +405,12 @@ function SourceControlCredentialFields({
 }) {
   const info = row.info;
   const connected = row.saved !== undefined;
-  const tokenLabel = info.tokenLabel !== undefined ? translate(info.tokenLabel) : translate("Access token");
-
+  const tokenLabel = translate(info.tokenLabel ?? "Access token");
   return (
     <>
       <div className="source-control-credential-fields">
         <div className="field">
-          <label className="field-label" htmlFor={`source-control-credentials-token-${row.providerId}`}>
-            {tokenLabel}
-          </label>
+          <label className="field-label" htmlFor={`source-control-credentials-token-${row.providerId}`}>{tokenLabel}</label>
           <SecretInput
             label={tokenLabel}
             id={`source-control-credentials-token-${row.providerId}`}
@@ -434,47 +432,40 @@ function SourceControlCredentialFields({
           <SourceControlScopeGuidance info={info} providerId={row.providerId} t={translate} Icon={Icon} lineIcon={lineIcon} />
         </div>
 
-        {info.fields.map((field) => {
-          const help = fieldHelpText({ field });
-          return <div className="field" key={field.name}>
-            <label className="field-label" htmlFor={`source-control-credentials-${fieldNameHandleSegment({ fieldName: field.name })}-${row.providerId}`}>
-              {translate(field.label)}
-            </label>
-            <SecretInput
-              label={translate(field.label)}
-              secret={field.secret === true}
-              id={`source-control-credentials-${fieldNameHandleSegment({ fieldName: field.name })}-${row.providerId}`}
-              autoComplete="new-password"
-              value={row.values[field.name] ?? ""}
-              onChange={(e) => controller.setField({ providerId: row.providerId, name: field.name, value: e.target.value })}
-              {...agentHandle({ handle: `source-control-credentials-${fieldNameHandleSegment({ fieldName: field.name })}-${row.providerId}` }, {
-                role: "field",
-                label: `${info.label} ${field.label}`,
-              })}
-            />
-            {help !== undefined ? <p className="field-hint">{translate(help)}</p> : null}
-          </div>;
-        })}
+        <SourceControlAdditionalFields row={row} controller={controller} t={translate} SecretInput={SecretInput} fieldHelpText={fieldHelpText} fieldNameHandleSegment={fieldNameHandleSegment} />
       </div>
 
-      <div className="source-control-action">
-        <button
-          type="button"
-          disabled={!row.readyToSave || row.saving}
-          onClick={() => void controller.save(row.providerId)}
-          {...agentHandle({ handle: `source-control-credentials-save-${row.providerId}` }, {
-            role: "button",
-            label: `Save the ${info.label} access token`,
-          })}
-        >
-          {row.saving ? translate("Saving…") : translate("Save")}
-        </button>
-        {row.error ? (
-          <p className="save-error" role="alert">
-            {row.error}
-          </p>
-        ) : null}
-      </div>
+      <CredentialSaveAction className="source-control-action" ready={row.readyToSave} saving={row.saving}
+        error={row.error} save={() => controller.save(row.providerId)} t={translate}
+        handle={`source-control-credentials-save-${row.providerId}`} label={`Save the ${info.label} access token`} />
     </>
   );
+}
+
+function SourceControlAdditionalFields({ row, controller, t, SecretInput, fieldHelpText, fieldNameHandleSegment }: {
+  row: SourceControlCredentialRowState;
+  controller: SourceControlCredentialsController;
+  t: Translate;
+  SecretInput: ProvidersTabProps["kit"]["SecretInput"];
+} & Pick<ProvidersTabProps, "fieldHelpText" | "fieldNameHandleSegment">, _optional = {}) {
+  return row.info.fields.map(field => {
+    const inputId = `source-control-credentials-${fieldNameHandleSegment({ fieldName: field.name })}-${row.providerId}`;
+    const label = t(field.label);
+    const help = fieldHelpText({ field });
+    return (
+      <div className="field" key={field.name}>
+        <label className="field-label" htmlFor={inputId}>{label}</label>
+        <SecretInput
+          label={label}
+          secret={field.secret === true}
+          id={inputId}
+          autoComplete="new-password"
+          value={row.values[field.name] ?? ""}
+          onChange={event => controller.setField({ providerId: row.providerId, name: field.name, value: event.target.value })}
+          {...agentHandle({ handle: inputId }, { role: "field", label: `${row.info.label} ${field.label}` })}
+        />
+        {help !== undefined ? <p className="field-hint">{t(help)}</p> : null}
+      </div>
+    );
+  });
 }
