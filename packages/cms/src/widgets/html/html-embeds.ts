@@ -185,28 +185,12 @@ function configString(config: Readonly<Record<string, unknown>>, key: string): s
 /** `null` when `rawId` is absent, empty, or beyond {@link MAX_EMBED_ID_LENGTH} — a bound too long to
  * safely carry into a `Map`/`Set` key or an `entry_refs` row (see {@link MAX_EMBED_ID_LENGTH}'s own
  * doc), same sanity check the old `data-widget-embed`/`data-form-embed` convention applied. Also used
- * for `slug` (via {@link normalizeEmbedSlug}) — same resource-cost reasoning applies to a slug string
+ * for `slug` — same resource-cost reasoning applies to a slug string
  * carried into a repo lookup key, even though `id` and `slug` name two independently-validated marker
  * keys, not one value under two spellings. */
 function normalizeEmbedId(rawId: string | null): string | null {
   if (rawId === null || rawId.length === 0 || rawId.length > MAX_EMBED_ID_LENGTH) return null;
   return rawId;
-}
-
-/** `null` when `rawSlug` is absent, empty, or beyond {@link MAX_EMBED_ID_LENGTH} — see
- * {@link normalizeEmbedId}'s own doc for why this shares that bound via one small wrapper rather than
- * a shared rename: `id`/`slug` are independently-validated keys, not one value under two names. */
-function normalizeEmbedSlug(rawSlug: string | null): string | null {
-  return normalizeEmbedId(rawSlug);
-}
-
-/** `true` unless `config[key]` is the JSON boolean literal `false` (2026-09-04, `header`'s own
- * doc on {@link PageHtmlEmbedRef}). Deliberately NOT `configString`'s "wrong type -> unusable"
- * pattern: this is an opt-OUT, so the safe default for anything that isn't a recognized `false` —
- * absent, `true`, or a typo'd non-boolean like `"false"` (a string) — must stay `true`, never
- * silently suppress on a value nobody intended as the opt-out. */
-function configBooleanDefaultTrue(config: Readonly<Record<string, unknown>>, key: string): boolean {
-  return config[key] !== false;
 }
 
 /** Inline galleries/media and plugin exports have no target entity. Key them by occurrence so
@@ -230,10 +214,11 @@ function toEmbedRef({ marker }: { marker: EmbedMarker }, _optional: Record<strin
     ...(marker.type.toLowerCase() === "widget" && marker.config.content !== undefined ? { placementKey: `placement:${marker.occurrence}` } : {}),
     // Inline galleries/media and plugin exports resolve by occurrence, never an authored id.
     id: occurrenceEmbedId({ marker }),
-    slug: normalizeEmbedSlug(configString(marker.config, "slug")),
+    slug: normalizeEmbedId(configString(marker.config, "slug")),
     name: configString(marker.config, "name"),
     variant: configString(marker.config, "variant"),
-    header: configBooleanDefaultTrue(marker.config, "header"),
+    // Only the literal boolean false opts out; absent and malformed values keep the header.
+    header: marker.config.header !== false,
     ...(marker.config.mode === "html" ? { mode: "html" as const } : {}),
     config: marker.config,
   };
