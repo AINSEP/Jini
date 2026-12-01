@@ -216,18 +216,16 @@ function nextScheduledGoLive({ deps, posts, nowIso }: { deps: SeoSitemapDeps; po
 }
 
 function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapDeps; computeSitemapEntries: ReturnType<typeof createSitemapCollector> }) {
-  /** Cached value is the `JSON.stringify`d `SitemapEntry[]` for that workspace. */
-  const sitemapCache = new Map<string, string>();
-  /** Only the most recently started build may publish into a workspace cache. */
-  const sitemapBuilds = new Map<string, symbol>();
   /**
+   * Each serialized snapshot carries its scheduled expiry.
    * Scheduled publishing (2026-10-05): the earliest future `publishAt` seen when a workspace's entry
    * was built. Nothing emits an event when a scheduled post goes live (there is no job — see
    * `contracts/core/scheduled-publish.ts`), so the cached sitemap simply stops being trusted at that
    * instant and the next read rebuilds it.
    */
-  const sitemapExpiry = new Map<string, string>();
-
+  const sitemapCache = new Map<string, { entries: string; expiry: string | undefined }>();
+  /** Only the most recently started build may publish into a workspace cache. */
+  const sitemapBuilds = new Map<string, symbol>();
   /** Builds and (when still the latest build) caches one workspace's sitemap, with its expiry. */
   async function rebuildSitemapCache(workspaceId: UUID): Promise<SitemapEntry[]> {
     const key = cacheKey(workspaceId);
@@ -237,9 +235,7 @@ function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapD
     const entries = await computeSitemapEntries(workspaceId, nowIso);
     const expiry = nextScheduledGoLive({ deps, posts: await deps.postRepo.list({ workspaceId }), nowIso });
     if (sitemapBuilds.get(key) === build) {
-      sitemapCache.set(key, JSON.stringify(entries));
-      if (expiry === undefined) sitemapExpiry.delete(key);
-      else sitemapExpiry.set(key, expiry);
+      sitemapCache.set(key, { entries: JSON.stringify(entries), expiry });
     }
     return entries;
   }
@@ -254,9 +250,9 @@ function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapD
     if (optional.renderBaseUrl) return computeSitemapEntries(input.workspaceId, deps.clock.nowIso(), { ...deps, renderBaseUrl: optional.renderBaseUrl });
     const key = cacheKey(input.workspaceId);
     const cached = sitemapCache.get(key);
-    const expiry = sitemapExpiry.get(key);
+    const expiry = cached?.expiry;
     const expired = expiry !== undefined && deps.clock.nowIso() >= expiry;
-    if (cached !== undefined && !expired) return JSON.parse(cached) as SitemapEntry[];
+    if (cached !== undefined && !expired) return JSON.parse(cached.entries) as SitemapEntry[];
     return rebuildSitemapCache(input.workspaceId);
   }
 
@@ -269,7 +265,6 @@ function createSitemapCache({ deps, computeSitemapEntries }: { deps: SeoSitemapD
   function invalidateSitemapCache(input: { workspaceId: UUID }, _optional: Record<string, never> = {}): void {
     sitemapCache.delete(cacheKey(input.workspaceId));
     sitemapBuilds.delete(cacheKey(input.workspaceId));
-    sitemapExpiry.delete(cacheKey(input.workspaceId));
   }
 
   /** Each subscription set shares one handler; all four event deliveries invalidate locally. */
