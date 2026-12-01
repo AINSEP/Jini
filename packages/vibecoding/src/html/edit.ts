@@ -8,7 +8,7 @@
  * const found = locateRegion({ scan, handle: "hero" });
  * if ("region" in found) replaceRegionInner({ html, region: found.region, fragment: "<h1>Hi</h1>" });
  */
-import type { ParsedRegion, ScannedRegion, HtmlRegionScan, RegionLookupProblem, RegionLookup, RegionMoveProblem, RegionHandleOptions, UntaggedSection } from "@jini-ai/core/contracts/site/html-region-ports";
+import type { ParsedRegion, ScannedRegion, HtmlRegionScan, RegionLookup, RegionMoveProblem, RegionHandleOptions, UntaggedSection } from "@jini-ai/core/contracts/site/html-region-ports";
 import { trimCharsEnd } from "@jini-ai/core/primitives";
 
 /** Replaces each `<...>` tag with a space, exactly as `text.replace(/<[^>]*>/g, " ")` does but in
