@@ -48,6 +48,10 @@ export interface PackAuthorizedEntitiesDeps<P> {
   readonly catalog: { readonly build: PublishContentTypeRegistry<P>["buildCatalog"] };
 }
 
+type PackHandlerEntitiesInput = Pick<PackAuthorizedEntitiesDeps<unknown>, "authorize" | "workspaceId" | "principalId"> & {
+  readonly handlers: readonly PublishContentHandler[];
+};
+
 /**
  * Every entity this principal is allowed to export, across every registered type.
  *
@@ -73,12 +77,7 @@ export async function* packAuthorizedEntities<P>(deps: PackAuthorizedEntitiesDep
  * @throws Error when a handler packs an entity whose `entityType`/`schemaVersion` is not its own.
  * @complexity O(t + e), as {@link packAuthorizedEntities}.
  */
-export async function* packHandlerEntities(input: {
-  readonly handlers: readonly PublishContentHandler[];
-  readonly authorize: PublishContentAuthorize;
-  readonly workspaceId: string;
-  readonly principalId: string;
-}, _optional = {}): AsyncGenerator<PackedEntity> {
+export async function* packHandlerEntities(input: PackHandlerEntitiesInput, _optional = {}): AsyncGenerator<PackedEntity> {
   for (const handler of input.handlers) {
     const typeAuth = await input.authorize({
       principalId: input.principalId,
@@ -135,12 +134,7 @@ export interface PublishContentExportEnvelope {
  * @complexity O(t) `authorize()` calls plus one `listSkipped()` call per authorized handler that has
  * one.
  */
-export async function collectSkippedEntities(input: {
-  readonly handlers: readonly PublishContentHandler[];
-  readonly authorize: PublishContentAuthorize;
-  readonly workspaceId: string;
-  readonly principalId: string;
-}, _optional = {}): Promise<readonly SkippedPackEntity[]> {
+export async function collectSkippedEntities(input: PackHandlerEntitiesInput, _optional = {}): Promise<readonly SkippedPackEntity[]> {
   const skipped: SkippedPackEntity[] = [];
   for (const handler of input.handlers) {
     if (!handler.listSkipped) continue;
@@ -152,6 +146,13 @@ export async function collectSkippedEntities(input: {
     if (typeAuth.allowed) skipped.push(...(await handler.listSkipped()));
   }
   return skipped;
+}
+
+/** First-seen SHA order is part of the publishing envelope; selection must preserve it. */
+export function orderedBundleBlobManifest({ entities }: { entities: readonly PackedEntity[] }, _optional = {}): string[] {
+  const requiredBlobs = new Set<string>();
+  for (const entity of entities) for (const sha of entity.requiredBlobs) requiredBlobs.add(sha);
+  return Array.from(requiredBlobs);
 }
 
 /**
@@ -182,9 +183,7 @@ export function selectBundleEntities(
   _optional = {}
 ): PublishContentExportEnvelope {
   const entities = envelope.entities.filter((entity) => selectedKeys.has(entityKey({ entityType: entity.entityType, entityId: entity.id })));
-  const requiredBlobs = new Set<string>();
-  for (const entity of entities) for (const sha of entity.requiredBlobs) requiredBlobs.add(sha);
-  return { ...envelope, entities, blobManifest: Array.from(requiredBlobs) };
+  return { ...envelope, entities, blobManifest: orderedBundleBlobManifest({ entities }) };
 }
 
 /**
@@ -218,11 +217,9 @@ export function applyPublishScope(
   };
 
   const entities = envelope.entities.filter((entity) => matchesScope({ type: entity.entityType, id: entity.id }));
-  const requiredBlobs = new Set<string>();
-  for (const entity of entities) for (const sha of entity.requiredBlobs) requiredBlobs.add(sha);
   const skipped = envelope.skipped.filter((entry) => matchesScope({ type: entry.entityType, id: entry.id }));
 
-  return { ...envelope, entities, blobManifest: Array.from(requiredBlobs), skipped };
+  return { ...envelope, entities, blobManifest: orderedBundleBlobManifest({ entities }), skipped };
 }
 
 /** What {@link includeReferencedEntities} returns: the widened envelope, plus which in-scope rows
@@ -313,9 +310,7 @@ export function includeReferencedEntities(
   if (added.length === 0) return { envelope, includedFor };
 
   const entities = [...added, ...envelope.entities];
-  const requiredBlobs = new Set<string>();
-  for (const entity of entities) for (const sha of entity.requiredBlobs) requiredBlobs.add(sha);
-  return { envelope: { ...envelope, entities, blobManifest: Array.from(requiredBlobs) }, includedFor };
+  return { envelope: { ...envelope, entities, blobManifest: orderedBundleBlobManifest({ entities }) }, includedFor };
 }
 
 /**

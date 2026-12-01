@@ -106,6 +106,7 @@ it("leaves the baseline and change ledger unchanged when apply refuses the row",
 
 it.each(["unchanged", "blocked", "conflict"] as const)("refreshes only the unchanged baseline, not a %s write", async outcome => {
   const f = rowFixture();
+  f.inspect.mockResolvedValue({ ...f.current, hash: f.entity.contentHash });
   const row = { ...f.row, outcome, writes: false };
   expect(await refreshNonWritingRow({ row, ctx: f.ctx })).toEqual({ row, changeSetId: null, retiredChangeSetId: null });
   expect(await f.baselineRepo.findOne(f.baselineKey)).toEqual(outcome === "unchanged" ? {

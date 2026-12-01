@@ -1,3 +1,5 @@
+import type { PublishContentPeerView } from "@jini-ai/core/contracts/site/cms-publish-content";
+import type { ResolvedDestinationCredential } from "./destination-credential.js";
 import { nowIso, type Clock } from "@jini-ai/core/primitives";
 import { isUniqueViolation } from "@jini-ai/core/contracts/storage";
 import { VaultError, type KeyringPort, type SealedSecret, type SecretSealerPort, type VaultIdentity, type VaultKind, type VaultMeta, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
@@ -91,14 +93,7 @@ export interface PublishContentPeerRecord {
  * error message or report, ever. Enforced by construction: this type has no field capable of
  * carrying one.
  */
-export interface PublishContentPeerSummary {
-  readonly id: string;
-  readonly label: string;
-  readonly baseUrl: string;
-  readonly remoteWorkspaceId: string;
-  readonly masked: string | null;
-  readonly hasCredential: boolean;
-}
+export type PublishContentPeerSummary = PublishContentPeerView;
 
 /** Workspace-scoped persistence for {@link PublishContentPeerRecord} (ADR-007 §1). `insert`/`update`
  *  may reject on the `(workspace_id, label)` UNIQUE index; this module turns that driver error into
@@ -191,22 +186,16 @@ export function toPeerSummary({ record }: { record: PublishContentPeerRecord }, 
   };
 }
 
-/** Trims and rejects a blank required string, with the field's own name in the message.
- *  @complexity O(n). */
-function requireNonEmpty({ value, field }: { value: unknown; field: string }, _optional = {}): string {
-  if (typeof value !== "string" || value.trim() === "") {
-    throw new PublishContentPeerValidationError({ message: `'${field}' is required and must be a non-empty string` });
-  }
-  return value.trim();
-}
-
 /** Longest accepted `label`/`remoteWorkspaceId`/`apiKey` — a bound on what one operator-typed field
  *  can push into a row, so a paste accident cannot write an unbounded value. */
 const MAX_FIELD_LENGTH = 512;
 
 /** @complexity O(1). */
 function requireBoundedField({ value, field }: { value: unknown; field: string }, _optional = {}): string {
-  const trimmed = requireNonEmpty({ value, field });
+  const trimmed = typeof value === "string" ? value.trim() : "";
+  if (trimmed === "") {
+    throw new PublishContentPeerValidationError({ message: `'${field}' is required and must be a non-empty string` });
+  }
   if (trimmed.length > MAX_FIELD_LENGTH) {
     throw new PublishContentPeerValidationError({ message: `'${field}' must be at most ${MAX_FIELD_LENGTH} characters` });
   }
@@ -363,14 +352,7 @@ export async function deletePublishContentPeer(
 
 /** What {@link resolvePeerCredential} hands the transport driver: everything needed to dial the
  *  peer, with the opened key. NEVER serialize this — see this file's header. */
-export interface ResolvedPeerCredential {
-  readonly id: string;
-  readonly label: string;
-  readonly baseUrl: string;
-  readonly remoteWorkspaceId: string;
-  /** The opened API key. In memory only, for the lifetime of one outbound request. */
-  readonly apiKey: string;
-}
+export type ResolvedPeerCredential = ResolvedDestinationCredential;
 
 /**
  * THE ONLY DECRYPTING FUNCTION IN THIS MODULE — see this file's header before adding a caller.

@@ -1,13 +1,15 @@
 import { expect, it, vi } from "vitest";
-import { serveStorefrontProduct, storefrontProductRoute, resolveStorefrontProduct, serveStorefrontProducts, resolveStorefrontProducts } from "../products.js";
+import { serveStorefrontProduct, resolveStorefrontProduct, serveStorefrontProducts, resolveStorefrontProducts } from "../products.js";
 
 it("missing detail performs no theme or checkout work and uses a point lookup", async () => {
   const find = vi.fn(async () => null);
   const renderPage = vi.fn(async () => "page");
   const decorateCheckout = vi.fn(async () => "checkout");
-  const deps = { findProduct: ({ id }: { id: string }) => resolveStorefrontProduct({ id, find }), renderPage, decorateCheckout };
-  expect(await storefrontProductRoute.handle({ raw: { params: { id: "beyond-grid" } }, deps })).toEqual({ kind: "missing" });
-  expect(find).toHaveBeenCalledWith({ idOrSlug: "beyond-grid" }, {});
+  const { ports } = catalogFixture();
+  const missing = vi.fn();
+  await serveStorefrontProduct({ ...ports, id: "beyond-grid", find, renderSite: renderPage, decorateCheckout, missing });
+  expect(missing).toHaveBeenCalledExactlyOnceWith();
+  expect(find).toHaveBeenCalledWith({ idOrSlug: "beyond-grid" }, { readiness: undefined });
   expect(renderPage).not.toHaveBeenCalled();
   expect(decorateCheckout).not.toHaveBeenCalled();
 });
@@ -93,8 +95,11 @@ it('treats an absent detail parameter as an empty lookup rather than the string 
   const findProduct = vi.fn(async () => null);
   const renderPage = vi.fn(async () => 'page');
   const decorateCheckout = vi.fn(async () => 'checkout');
-  expect(await storefrontProductRoute.handle({ raw: { params: {} }, deps: { findProduct, renderPage, decorateCheckout } })).toEqual({ kind: 'missing' });
-  expect(findProduct).toHaveBeenCalledExactlyOnceWith({ id: '' });
+  const { ports } = catalogFixture();
+  const missing = vi.fn();
+  await serveStorefrontProduct({ ...ports, id: undefined as unknown as string, find: findProduct, renderSite: renderPage, decorateCheckout, missing });
+  expect(missing).toHaveBeenCalledExactlyOnceWith();
+  expect(findProduct).toHaveBeenCalledExactlyOnceWith({ idOrSlug: '' }, { readiness: undefined });
   expect(renderPage).not.toHaveBeenCalled();
   expect(decorateCheckout).not.toHaveBeenCalled();
 });

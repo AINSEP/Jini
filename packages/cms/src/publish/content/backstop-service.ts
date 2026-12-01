@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core";
 import type { BackstopAuditPort, BackstopAuditRecord, BackstopMetadata } from "../transfer/index.js";
 import type { BackstopSelection } from "../transfer/index.js";
 import type { PackedEntity } from "../transfer/index.js";
@@ -62,8 +63,9 @@ function precheckBackstopRequest(
   { policy, body, destinationHost }: { policy: BackstopServicePolicy; body: unknown; destinationHost: string },
   _optional = {},
 ): { error: string } | { request: { reason: string; typedHost: string; selection: BackstopSelection } } {
-  if (!isBackstopBody({ body })) return { error: "Choose items to send." };
-  const b = body as Record<string, unknown>;
+  const candidate = { value: body };
+  if (!isNonArrayRecord(candidate)) return { error: "Choose items to send." };
+  const b = candidate.value;
   if (!isBackstopReason({ reason: b.reason })) return { error: "Explain why you need this send in at least 10 characters." };
   if (b.typedHost !== destinationHost) return { error: `Type ${destinationHost} to confirm where this send will go.` };
   const rows = b.rows ?? [];
@@ -157,10 +159,6 @@ function hasBackstopDetails({ metadata }: { metadata: BackstopMetadata | undefin
   if (!metadata || metadata.mode !== "backstop" || !isBackstopReason({ reason: metadata.reason })) return false;
   if (typeof metadata.sourceActor !== "string" || metadata.sourceActor.length === 0 || metadata.sourceActor.length > 512) return false;
   return typeof metadata.destinationHost === "string" && metadata.destinationHost.length <= 512;
-}
-
-function isBackstopBody({ body }: { body: unknown }, _optional = {}): boolean {
-  return !!body && typeof body === "object" && !Array.isArray(body);
 }
 
 // The sole caller checks both arrays before duplicate detection, so neither is optional here.

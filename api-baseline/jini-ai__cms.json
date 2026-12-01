@@ -6297,9 +6297,7 @@
   "types": "./dist/public-http/routes/site/products.d.ts",
   "symbols": {
    "resolveStorefrontProduct": "function:f05ad57f53",
-   "resolveStorefrontProducts": "function:7fb4c55206",
-   "storefrontProductRoute": "variable:452abbe3a9",
-   "storefrontProductsRoute": "variable:77d721a1f3"
+   "resolveStorefrontProducts": "function:7fb4c55206"
   }
  },
  "./public-http/routes/site/robots": {
@@ -6330,7 +6328,6 @@
   "types": "./dist/publish/content/agent-tools.d.ts",
   "symbols": {
    "AgentToolDefinition": "type:874696551d",
-   "AgentToolSideEffect": "type:1baebbfbe6",
    "PUBLISH_BACKSTOP_GAPS_TOOL_ID": "variable:3d1916176f",
    "PUBLISH_CONTENT_CONNECT_TOOL_ID": "variable:c2ae4bc61e",
    "PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID": "variable:94f86c9ce1",
@@ -6505,25 +6502,23 @@
    "ReferencedEntityInclusion": "interface:cf1bf85c13",
    "applyPublishScope": "function:82c6b73cfe",
    "buildExportBundle": "function:227d2e4070",
-   "collectSkippedEntities": "function:584ee7896b",
+   "collectSkippedEntities": "function:fe48adf401",
    "includeReferencedEntities": "function:5af62f1d1b",
+   "orderedBundleBlobManifest": "function:edf74108b3",
    "packAuthorizedEntities": "function:c970c2e13d",
-   "packHandlerEntities": "function:1d62979ad6",
+   "packHandlerEntities": "function:0872598d47",
    "selectBundleEntities": "function:148f5f5b80"
   }
  },
  "./publish/content/file-tree-policy": {
   "types": "./dist/publish/content/file-tree-policy.d.ts",
   "symbols": {
-   "FILE_TREE_KINDS": "variable:c299227069",
    "FILE_TREE_LIMITS": "variable:a32480a51e",
    "FileTreeFileInput": "interface:57d2f404a8",
-   "FileTreeKind": "type:8d75f89f82",
-   "FileTreeKindSpec": "interface:eaf9dafdd8",
+   "FileTreeKind": "type:407486e8bf",
    "MAX_SECRET_SCAN_BYTES": "variable:826de76636",
    "THEME_FILE_TREE_ALLOWED_EXTENSIONS": "variable:d7d4798c96",
    "TextSecretScanner": "type:77a699ee9f",
-   "checkMcpJsonSecretPlaceholders": "function:ddb2338f43",
    "checkTreeFiles": "function:8c6e208a55",
    "checkTreePath": "function:f61f588ec8",
    "credentialBaseName": "function:7d0652c553",
@@ -6537,12 +6532,14 @@
   "types": "./dist/publish/content/gated-hooks.d.ts",
   "symbols": {
    "BuildPublishContentImportHooksInput": "interface:c001827bca",
-   "PublishContentApplyPort": "interface:192b6fd8c4",
+   "PublishContentApplyPort": "interface:ddb4a09e75",
+   "PublishContentApplyResult": "interface:5af8af3466",
    "PublishContentBundleNotFoundError": "class:13b91c7ef0",
    "PublishContentDbOpsPort": "interface:6b607da782",
-   "PublishContentImportResult": "interface:adb4bd3b0c",
+   "PublishContentImportResult": "interface:678247e949",
    "PublishContentRestorePointSavePort": "interface:0867c9895e",
-   "buildPublishContentImportHooks": "function:c9b6c9b300"
+   "buildPublishContentImportHooks": "function:c9b6c9b300",
+   "requireActivePublishContentBundle": "function:6c46942c32"
   }
  },
  "./publish/content/idempotency": {
@@ -6579,10 +6576,10 @@
    "PublishContentPeerReadDeps": "interface:453bfab7ad",
    "PublishContentPeerRecord": "interface:6aad4ff47f",
    "PublishContentPeerRepoPort": "interface:df4699fadd",
-   "PublishContentPeerSummary": "interface:850f4194d6",
+   "PublishContentPeerSummary": "type:dede21a53e",
    "PublishContentPeerVaultBinding": "interface:db507fa23a",
    "PublishContentPeerWriteDeps": "interface:31eab54132",
-   "ResolvedPeerCredential": "interface:a3d19d7543",
+   "ResolvedPeerCredential": "type:727d3899ae",
    "UpdatePeerInput": "interface:76a64b289d",
    "VaultPublishContentPeerRepo": "class:3d17fd9ffd",
    "createPublishContentPeer": "function:8982cb208d",
@@ -6606,7 +6603,6 @@
    "PEER_REQUEST_TIMEOUT_MS": "variable:0043fea9ba",
    "PUBLISH_CONTENT_PULL_MAX_BLOBS": "variable:c2dfcf011c",
    "PeerBlobSink": "interface:17fa5c9732",
-   "PeerBlobSource": "interface:40fcbe66de",
    "PeerCallDeps": "interface:f096214375",
    "PeerEgressRefusal": "interface:30addf35a9",
    "PeerHttpClient": "interface:32e56eec2d",
@@ -6616,7 +6612,7 @@
    "PeerRequest": "interface:7f22315937",
    "PeerTextRedactor": "type:817d0ae5da",
    "PeerTransport": "type:0a7b965a7b",
-   "PeerTransportCredential": "interface:1813afe777",
+   "PeerTransportCredential": "type:774ca00d1f",
    "PeerTransportErrorCode": "type:5d96640e5a",
    "PeerTransportHost": "interface:25a1cbabfc",
    "PublishContentPeerTransportError": "class:4b37c4dd8d",
@@ -6663,9 +6659,9 @@
   "types": "./dist/publish/content/plan-rows.d.ts",
   "symbols": {
    "BaselineRecord": "interface:a70af54f9e",
-   "PublishContentBundle": "interface:2ac0875ed5",
-   "PublishContentOutcomeKind": "type:bc3eb16b14",
-   "PublishContentOutcomeRow": "interface:cb3a17dd5e",
+   "PublishContentBundle": "interface:ab72ebf3ad",
+   "PublishContentOutcomeKind": "type:b5d1809aae",
+   "PublishContentOutcomeRow": "interface:0e5fc16f8c",
    "PublishContentReport": "interface:f49d0ea719",
    "entityDisplayLabel": "function:d4545ae1e1",
    "entityKey": "function:9bcb6a99a1",
