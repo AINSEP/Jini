@@ -19,7 +19,7 @@ function catalogForIds(ids: readonly string[]): ToolCatalogQuery {
 
 function setup(catalogFor: RunToolCatalogFor<string>) {
   const localRegistry = createToolRegistry({});
-  const handler = vi.fn(() => 'allowed');
+  const handler = vi.fn(async () => 'allowed');
   for (const id of ['public', 'private', 'denied']) {
     localRegistry.register({ descriptor: descriptor(id), policy: { authorize: () => id === 'denied' ? 'deny' : 'allow' }, handler });
   }

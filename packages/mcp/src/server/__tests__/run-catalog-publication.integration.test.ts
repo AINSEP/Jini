@@ -11,7 +11,7 @@ import { createToolServerCapture } from './tool-server-capture.fixture.js';
 async function viewsFixture() {
   const localRegistry = createToolRegistry({});
   localRegistry.register({ descriptor: { id: 'private_tool', description: 'Private tool', readOnly: true, inputSchema: { type: 'object' } },
-    policy: { authorize: () => 'allow' }, handler: () => 'ok' });
+    policy: { authorize: () => 'allow' }, handler: async () => 'ok' });
   const localExecutor = createToolExecutor({ registry: localRegistry });
   const views = createRunToolViews({ localRegistry, localExecutor,
     catalogFor: ({ scope, registry }) => ({

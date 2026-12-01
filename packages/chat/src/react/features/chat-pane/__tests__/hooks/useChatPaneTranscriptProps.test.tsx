@@ -15,7 +15,7 @@ function transcriptPane(_required: {}, _options = {}) {
 describe('useChatPaneTranscriptProps queued actions', () => {
   it('binds Send now and remove by input id, retains metadata, and memoizes callbacks across draft updates', () => {
     const pane = transcriptPane({});
-    const projectFileNames = ['readme.md'];
+    const projectFileNames = new Set(['readme.md']);
     const { result, rerender } = renderHook(({ pane }) => useChatPaneTranscriptProps({ pane }, { projectFileNames }),
       { initialProps: { pane } });
     const prompts = result.current.pendingPrompts;

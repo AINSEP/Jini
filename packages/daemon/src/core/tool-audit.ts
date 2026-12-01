@@ -154,7 +154,7 @@ export function appendToolCatalogAttempt(
 }
 /** Structural source port: no database or catalog-provider dependency. */
 export interface ToolCatalogAuditSource<Hit extends { id: string }, Entry> {
-  search(args: { query: string }, options?: { limit?: number }): readonly Hit[];
+  search(args: { query: string }, options?: { limit?: number | undefined }): readonly Hit[];
   describe(args: { id: string }, optional?: Record<string, never>): Entry | null;
 }
 /** Preserve catalog results/ranking while appending under the supplied fixed identity. Hosts
@@ -164,7 +164,7 @@ export function withToolCatalogAudit<Hit extends { id: string }, Entry>(
   options: ToolAuditOptions = {},
 ) {
   return {
-    search({ query }: { query: string }, { limit }: { limit?: number } = {}): readonly Hit[] {
+    search({ query }: { query: string }, { limit }: { limit?: number | undefined } = {}): readonly Hit[] {
       const hits = deps.catalog.search({ query }, limit === undefined ? {} : { limit });
       appendToolCatalogAttempt({ ...deps, event: { ...deps.identity, toolId: deps.searchToolId, detail: searchToolsAuditDetail({ query, limit: limit ?? null, hits }) } }, options);
       return hits;
