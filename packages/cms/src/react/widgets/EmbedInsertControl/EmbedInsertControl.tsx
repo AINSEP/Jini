@@ -133,58 +133,27 @@ function EmbedMenu(props: {
   const { open, onPickMedia, onPickForm, onPickMenu, onPickGallery, onEnterWidgetMode, agentHandle: base, agentHandleAttributes, t } = props;
   if (!open) return null;
 
+  const entries = [
+    { suffix: "media", label: t({ key: "Media" }), agentLabel: "Insert an existing media asset", onClick: onPickMedia },
+    { suffix: "form", label: t({ key: "Form" }), agentLabel: "Insert a contact form", onClick: onPickForm },
+    { suffix: "menu", label: t({ key: "Menu" }), agentLabel: "Insert a menu", onClick: onPickMenu },
+    { suffix: "gallery", label: t({ key: "Gallery" }), agentLabel: "Insert a gallery", onClick: onPickGallery },
+    { suffix: "widget", label: t({ key: "Widget…" }), agentLabel: "Insert any other widget type", onClick: onEnterWidgetMode },
+  ];
   return (
     <span className="embed-insert-menu" role="menu" aria-label={t({ key: "Insert" })}>
-          <button
-            type="button"
-            role="menuitem"
-            className="tb-btn"
-            onClick={onPickMedia}
-            {...handleSpread({ base, agentHandle: agentHandleAttributes, suffix: "media", opts: { role: "button", label: "Insert an existing media asset" } })}
-          >
-            {t({ key: "Media" })}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="tb-btn"
-            onClick={onPickForm}
-            {...handleSpread({ base, agentHandle: agentHandleAttributes, suffix: "form", opts: { role: "button", label: "Insert a contact form" } })}
-          >
-            {t({ key: "Form" })}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="tb-btn"
-            onClick={onPickMenu}
-            {...handleSpread({ base, agentHandle: agentHandleAttributes, suffix: "menu", opts: { role: "button", label: "Insert a menu" } })}
-          >
-            {t({ key: "Menu" })}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="tb-btn"
-            onClick={onPickGallery}
-            {...handleSpread({ base, agentHandle: agentHandleAttributes, suffix: "gallery", opts: { role: "button", label: "Insert a gallery" } })}
-          >
-            {t({ key: "Gallery" })}
-          </button>
-          <button type="button" role="menuitem" className="tb-btn"
-            onClick={onEnterWidgetMode}
-            {...handleSpread({ base, agentHandle: agentHandleAttributes, suffix: "widget", opts: { role: "button", label: "Insert any other widget type" } })}
-          >
-            {t({ key: "Widget…" })}
-          </button>
+      {entries.map(({ suffix, label, agentLabel, onClick }) => (
+        <button key={suffix} type="button" role="menuitem" className="tb-btn" onClick={onClick}
+          {...handleSpread({ base, agentHandle: agentHandleAttributes, suffix, opts: { role: "button", label: agentLabel } })}>
+          {label}
+        </button>
+      ))}
     </span>
   );
 }
 
-/** The Form/Menu "shortcut" flow: the pinned-type `WidgetPickerDialog` plus its own error slot.
- * Identical shape for both `formControl` and `menuControl` (each a separate `useWidgetAddControl`
- * instance pinned to a `widgetType`, per `EmbedInsertControl.hooks.tsx`'s own header) — one
- * component used twice, rather than the same four-ternary pair written out inline twice.
+/** The Form/Gallery/Menu shortcut flow: the pinned picker plus its own error slot.
+ * Each control remains a separate `useWidgetAddControl` instance pinned to a `widgetType`.
  * `agentHandle` here is passed straight through as the opened `WidgetPickerDialog`'s own base. */
 function WidgetShortcutPicker<Type extends string>(props: {
   WidgetPickerDialog: EmbedInsertControlProps<Type>["WidgetPickerDialog"];
@@ -224,8 +193,8 @@ function WidgetShortcutPicker<Type extends string>(props: {
  *
  * Given `agentHandle="post-embed"` this publishes the trigger button directly under `<base>`
  * (single root action, no suffix — the "action omitted, element IS base" case), then forwards the
- * SAME base down to {@link EmbedMenu} for its four menu-item handles, `<base>-media-dialog` to the
- * media picker, and `<base>-form-dialog`/`<base>-menu-dialog` to the two
+ * SAME base down to {@link EmbedMenu} for its five menu-item handles, `<base>-media-dialog` to the
+ * media picker, and `<base>-form-dialog`/`<base>-gallery-dialog`/`<base>-menu-dialog` to the three
  * {@link WidgetShortcutPicker} instances as THEIR dialogs' own base. Omit `agentHandle` and none of
  * this control's own elements, or any dialog it opens, are tagged.
  */
@@ -234,11 +203,10 @@ export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle:
   const triggerRef = useRef<HTMLButtonElement>(null);
   const locale = useAdminLocaleHook();
   const t = createEmbedInsertControlTranslator({ locale, translate });
-  const { open, setOpen, widgetMode, setWidgetMode, mediaPicking, setMediaPicking, formControl, menuControl, galleryControl, insertWidget } =
-    useEmbed({ editor: props.editor });
+  const state = useEmbed({ editor: props.editor });
+  const { open, setOpen, setWidgetMode, setMediaPicking, formControl, menuControl, galleryControl } = state;
 
   if (!props.editor) return null;
-  const editor = props.editor;
 
   return (
     <span className="embed-insert-control">
@@ -259,18 +227,9 @@ export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle:
       </button>
       <EmbedMenu
         open={open}
-        onPickMedia={() => {
-          setMediaPicking(true);
-          setOpen(false);
-        }}
-        onPickForm={() => {
-          formControl.setPickerType({ next: "contact-form" });
-          setOpen(false);
-        }}
-        onPickMenu={() => {
-          menuControl.setPickerType({ next: "menu" });
-          setOpen(false);
-        }}
+        onPickMedia={() => { setMediaPicking(true); setOpen(false); }}
+        onPickForm={() => { formControl.setPickerType({ next: "contact-form" }); setOpen(false); }}
+        onPickMenu={() => { menuControl.setPickerType({ next: "menu" }); setOpen(false); }}
         onPickGallery={() => { galleryControl.setPickerType({ next: "gallery" }); setOpen(false); }}
         onEnterWidgetMode={() => {
           // The menu item unmounts on open; give the native dialog a persistent
@@ -284,37 +243,36 @@ export function EmbedInsertControl<Type extends string>({ useEmbed, agentHandle:
         t={t}
       />
 
-      {widgetMode ? (
-        <WidgetSelectionDialog
-          onResolved={(widgetInstanceId) => { insertWidget({ widgetEntryId: widgetInstanceId }); setWidgetMode(false); }}
-          onCancel={() => setWidgetMode(false)}
-          agentHandle={subHandle({ base, suffix: "widget-control" })}
-        />
-      ) : null}
-
-      <EmbedMediaPicker MediaPickerDialog={MediaPickerDialog} open={mediaPicking} editor={editor} base={base} onClose={() => setMediaPicking(false)} />
-
-      <WidgetShortcutPicker
-        WidgetPickerDialog={WidgetPickerDialog}
-        pickerType={formControl.pickerType}
-        error={formControl.error}
-        onUseExisting={(widgetInstanceId) => formControl.handleUseExisting({ widgetInstanceId })}
-        onCreateNew={(title, config) => formControl.handleCreateNew({ title, config })}
-        onCancel={() => formControl.setPickerType({ next: null })}
-        agentHandle={base ? `${base}-form-dialog` : undefined}
-      />
-      <WidgetShortcutPicker WidgetPickerDialog={WidgetPickerDialog} pickerType={galleryControl.pickerType} error={galleryControl.error} onUseExisting={(widgetInstanceId) => galleryControl.handleUseExisting({ widgetInstanceId })} onCreateNew={(title, config) => galleryControl.handleCreateNew({ title, config })} onCancel={() => galleryControl.setPickerType({ next: null })} agentHandle={subHandle({ base, suffix: "gallery-dialog" })} />
-      <WidgetShortcutPicker
-        WidgetPickerDialog={WidgetPickerDialog}
-        pickerType={menuControl.pickerType}
-        error={menuControl.error}
-        onUseExisting={(widgetInstanceId) => menuControl.handleUseExisting({ widgetInstanceId })}
-        onCreateNew={(title, config) => menuControl.handleCreateNew({ title, config })}
-        onCancel={() => menuControl.setPickerType({ next: null })}
-        agentHandle={base ? `${base}-menu-dialog` : undefined}
-      />
+      <EmbedDialogs state={state} editor={props.editor} base={base} MediaPickerDialog={MediaPickerDialog}
+        WidgetPickerDialog={WidgetPickerDialog} WidgetSelectionDialog={WidgetSelectionDialog} />
     </span>
   );
+}
+
+/** Keep each pinned picker mounted in Form, Gallery, Menu order, including its own error slot. */
+function EmbedDialogs<Type extends string>({ state, editor, base, MediaPickerDialog, WidgetPickerDialog, WidgetSelectionDialog }: {
+  state: EmbedInsertControlState<Type>; editor: EmbedEditor; base: string | undefined;
+} & Pick<EmbedInsertControlProps<Type>, "MediaPickerDialog" | "WidgetPickerDialog" | "WidgetSelectionDialog">) {
+  const { widgetMode, setWidgetMode, mediaPicking, setMediaPicking, formControl, galleryControl, menuControl, insertWidget } = state;
+  const shortcuts = [
+    { suffix: "form-dialog", control: formControl },
+    { suffix: "gallery-dialog", control: galleryControl },
+    { suffix: "menu-dialog", control: menuControl },
+  ];
+  return <>
+    {widgetMode ? (
+      <WidgetSelectionDialog
+        onResolved={(widgetInstanceId) => { insertWidget({ widgetEntryId: widgetInstanceId }); setWidgetMode(false); }}
+        onCancel={() => setWidgetMode(false)} agentHandle={subHandle({ base, suffix: "widget-control" })} />
+    ) : null}
+    <EmbedMediaPicker MediaPickerDialog={MediaPickerDialog} open={mediaPicking} editor={editor} base={base} onClose={() => setMediaPicking(false)} />
+    {shortcuts.map(({ suffix, control }) => (
+      <WidgetShortcutPicker key={suffix} WidgetPickerDialog={WidgetPickerDialog} pickerType={control.pickerType} error={control.error}
+        onUseExisting={(widgetInstanceId) => control.handleUseExisting({ widgetInstanceId })}
+        onCreateNew={(title, config) => control.handleCreateNew({ title, config })}
+        onCancel={() => control.setPickerType({ next: null })} agentHandle={subHandle({ base, suffix })} />
+    ))}
+  </>;
 }
 
 function EmbedMediaPicker({ MediaPickerDialog, open, editor, base, onClose }: {

@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { agentHandle, agentHandleProps } from "@jini-ai/core/agent-handles";
 import type { ContentTypeFieldKind } from "@jini-ai/core/contracts/content-types";
 import type { QueryKey } from "@jini-ai/core/fetch";
@@ -182,15 +182,8 @@ function SocialLinksConfigFields({ useSocialLinksConfigHook, ...props }: {
   );
 }
 
-type FetchedConfigFieldsProps = {
-  config: Record<string, unknown>;
-  onChange: (config: Record<string, unknown>) => void;
-  agentHandle?: string | undefined;
-  t: Translate;
-  useRecentEntriesConfigHook: WidgetConfigFieldsProps["useRecentEntriesConfigHook"];
-  port: WidgetConfigFieldsProps["port"];
-  rules: WidgetConfigFieldsProps["rules"];
-} & FetchedOptionsSeam;
+type ReferenceConfigFieldsProps = Pick<WidgetConfigFieldsProps, "config" | "onChange" | "agentHandle" | "t" | "port" | "useFetchedOptionsHook">;
+type FetchedConfigFieldsProps = ReferenceConfigFieldsProps & Pick<WidgetConfigFieldsProps, "useRecentEntriesConfigHook" | "rules">;
 
 /**
  * `recent-entries` (RECENT_ENTRIES_REGISTRATION), labeled "Collection list" in this UI (R1 renamed
@@ -290,8 +283,24 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
   );
 }
 
-interface FetchedOptionsSeam {
-  useFetchedOptionsHook: WidgetConfigFieldsProps["useFetchedOptionsHook"];
+/** Shared markup only; each reference editor keeps its own fetch, notices and option wording. */
+function WidgetReferenceSelect({ props, field, label, placeholder, handle, children }: {
+  props: Pick<ReferenceConfigFieldsProps, "config" | "onChange" | "agentHandle">;
+  field: "menuRef" | "formDefinitionId";
+  label: string; placeholder: string;
+  handle: { suffix: string; label: string };
+  children: ReactNode;
+}) {
+  const id = `widget-field-${field}`;
+  return <>
+    <label htmlFor={id}>{label}</label>
+    <select id={id} value={textValue({ config: props.config, key: field })}
+      onChange={(event) => props.onChange({ ...props.config, [field]: event.target.value })}
+      {...(props.agentHandle ? agentHandle({ handle: `${props.agentHandle}-${handle.suffix}` }, { role: "field", label: handle.label }) : {})}>
+      <option value="">{placeholder}</option>
+      {children}
+    </select>
+  </>;
 }
 
 /** `menu` (MENU_REGISTRATION: `{ menuRef: string }`) — dropdown over `api.listMenus()`, mirrors
@@ -300,7 +309,7 @@ function MenuConfigFields({
   useFetchedOptionsHook: useOptions,
   t,
   ...props
-}: FetchedConfigFieldsProps) {
+}: ReferenceConfigFieldsProps) {
   const { items: menus, error } = useOptions<MenuOption>(
     { fetchList: () => props.port.listMenus(), key: ["menus", "options"], isAbortError },
     { errorFallback: t("failed to load menus") },
@@ -311,25 +320,14 @@ function MenuConfigFields({
 
   return (
     <div className="widget-config-fields">
-      <label htmlFor="widget-field-menuRef">{t("Menu")}</label>
-      <select
-        id="widget-field-menuRef"
-        value={textValue({ config: props.config, key: "menuRef" })}
-        onChange={(e) => props.onChange({ ...props.config, menuRef: e.target.value })}
-        {...(props.agentHandle
-          ? agentHandle({ handle: `${props.agentHandle}-menu-ref` }, {
-              role: "field",
-              label: "Menu — set with page.select_option, not click",
-            })
-          : {})}
-      >
-        <option value="">{t("Choose a menu…")}</option>
+      <WidgetReferenceSelect props={props} field="menuRef" label={t("Menu")} placeholder={t("Choose a menu…")}
+        handle={{ suffix: "menu-ref", label: "Menu — set with page.select_option, not click" }}>
         {menus.map((menu) => (
           <option key={menu.id} value={menu.id}>
             {menu.title} ({menu.status})
           </option>
         ))}
-      </select>
+      </WidgetReferenceSelect>
     </div>
   );
 }
@@ -341,7 +339,7 @@ function ContactFormConfigFields({
   useFetchedOptionsHook: useOptions,
   t,
   ...props
-}: FetchedConfigFieldsProps) {
+}: ReferenceConfigFieldsProps) {
   const { items: forms, error } = useOptions<FormOption>(
     { fetchList: () => props.port.listForms(), key: ["forms", "options"], isAbortError },
     { errorFallback: t("failed to load forms") },
@@ -352,25 +350,14 @@ function ContactFormConfigFields({
 
   return (
     <div className="widget-config-fields">
-      <label htmlFor="widget-field-formDefinitionId">{t("Form")}</label>
-      <select
-        id="widget-field-formDefinitionId"
-        value={textValue({ config: props.config, key: "formDefinitionId" })}
-        onChange={(e) => props.onChange({ ...props.config, formDefinitionId: e.target.value })}
-        {...(props.agentHandle
-          ? agentHandle({ handle: `${props.agentHandle}-form-definition-id` }, {
-              role: "field",
-              label: "Form — set with page.select_option, not click",
-            })
-          : {})}
-      >
-        <option value="">{t("Choose a form…")}</option>
+      <WidgetReferenceSelect props={props} field="formDefinitionId" label={t("Form")} placeholder={t("Choose a form…")}
+        handle={{ suffix: "form-definition-id", label: "Form — set with page.select_option, not click" }}>
         {forms.map((form) => (
           <option key={form.id} value={form.id}>
             {form.name} — {form.status}
           </option>
         ))}
-      </select>
+      </WidgetReferenceSelect>
       <label htmlFor="widget-field-successMessage">{t("Success message (optional)")}</label>
       <input
         id="widget-field-successMessage"
