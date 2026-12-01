@@ -12,9 +12,14 @@ import {
 import { seedIdentity } from "../../../../server/seed.js";
 import { NodeSessionTokens } from "../../../../server/session-tokens.js";
 import {
-  GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError,
-  OwnerRequiredError, PermissionUnknownError,
-} from "../../../../core/types.js";
+  GrantExceedsIssuerError,
+  IdentityConflictError,
+  IdentityForbiddenError,
+  IdentityNotFoundError,
+  IdentityValidationError,
+  OwnerRequiredError,
+  PermissionUnknownError,
+} from "../../../../core/errors.js";
 
 /** @file Shared fakes for the role/policy route-spec tests: real identity services over in-memory repos, a
  *  recording authorizer (these routes must never call it — the service owns the gate) and the refusal reader. */

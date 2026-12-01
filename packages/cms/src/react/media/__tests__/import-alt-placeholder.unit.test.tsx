@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it } from "vitest";
 import type { ReactNode } from "react";
-import { FetchQueryProvider } from "@jini-ai/ui/panel-kit";
+import { FetchQueryProvider } from "@jini-ai/ui/fetch-query";
 import { useFetchMutation } from "@jini-ai/ui/fetch-query";
 import { Button, Dialog, TextField } from "@jini-ai/ui-kit/react";
 import { RemoteImageImport } from "../RemoteImageImport.js";

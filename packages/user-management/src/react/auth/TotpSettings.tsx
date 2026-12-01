@@ -18,7 +18,7 @@ export function TotpSettings({ port, translate: t, useTotpSettingsHook = useTotp
 
 const isTotpRemovalDisabled = ({ busy, password, code }: { busy: boolean; password: string; code: string }) => busy || !password || !code;
 
-function TotpSettingsForm({ port, enrolled: initialEnrolled, t, useTotpSettingsFormHook = useTotpSettingsForm }: { port: TotpSettingsPort; enrolled: boolean; t: Translate; useTotpSettingsFormHook?: typeof useTotpSettingsForm }) {
+function TotpSettingsForm({ port, enrolled: initialEnrolled, t, useTotpSettingsFormHook }: { port: TotpSettingsPort; enrolled: boolean; t: Translate; useTotpSettingsFormHook: typeof useTotpSettingsForm }) {
   const { enrolled, setup, password, setPassword, code, setCode, busy, error, message, passwordId, clear, enroll, confirm, remove } = useTotpSettingsFormHook({ port, initialEnrolled, t });
   return <section className="card">
     <h3>{t('Authenticator app')}</h3>

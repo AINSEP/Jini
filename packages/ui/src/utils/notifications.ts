@@ -2,14 +2,11 @@
  * Desktop notification + short synthesized sound-cue system for
  * "long-running task finished" style completion signals.
  *
- * Origin: `utils/notifications.ts`. Genericized in two places (see
+ * Origin: `utils/notifications.ts`. Genericized for the shared catalog (see
  * `archived UI provenance ledger`):
  *   - `labelKey: keyof Dict` (OD's fixed translation dictionary type)
  *     widened to a plain `string` — this package's i18n feature has no
  *     fixed `Dict` shape for a sound catalog to key into.
- *   - The hard-coded `'/od-notifications-sw.js'` service-worker URL and
- *     `'od-task-'` notification tag prefix are now caller-supplied
- *     options (defaulting to generic, non-product-branded values).
  */
 
 // The catalog (ids, labels, defaults) now lives in
@@ -101,14 +98,6 @@ export function playSound({ id }: { id: SoundId }, _optional: Record<string, nev
   }
 }
 
-export function previewSuccess({ id }: { id: SoundId }, _optional: Record<string, never> = {}): void {
-  playSound({ id });
-}
-
-export function previewFailure({ id }: { id: SoundId }, _optional: Record<string, never> = {}): void {
-  playSound({ id });
-}
-
 export function notificationPermission(): NotificationPermission | 'unsupported' {
   if (typeof Notification === 'undefined') return 'unsupported';
   return Notification.permission;
@@ -130,20 +119,12 @@ export interface CompletionNotificationOpts {
   status: 'succeeded' | 'failed';
   title: string;
   body: string;
-  onClick?: () => void;
-  /** Service-worker script URL to register for the `showNotification` path.
-   *  Omit to skip the service-worker path entirely and go straight to the
-   *  `Notification` constructor. */
-  serviceWorkerUrl?: string;
-  /** Prefix for the notification `tag` (`${tagPrefix}-${status}`). Defaults
-   *  to `'task'`. */
-  tagPrefix?: string;
 }
 
 export type CompletionNotificationResult = 'shown' | 'unsupported' | 'permission-denied' | 'failed';
 
 function notificationOptionsFor(opts: CompletionNotificationOpts): NotificationOptionsWithBrowserExtensions {
-  const tag = `${opts.tagPrefix ?? 'task'}-${opts.status}`;
+  const tag = `task-${opts.status}`;
   return {
     body: opts.body,
     tag,
@@ -153,22 +134,6 @@ function notificationOptionsFor(opts: CompletionNotificationOpts): NotificationO
       url: typeof window === 'undefined' ? '/' : window.location.href,
     },
   };
-}
-
-async function showViaServiceWorker(
-  opts: CompletionNotificationOpts,
-): Promise<CompletionNotificationResult | null> {
-  if (!opts.serviceWorkerUrl) return null;
-  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return null;
-  try {
-    const registration = await navigator.serviceWorker.register(opts.serviceWorkerUrl);
-    const readyRegistration = await navigator.serviceWorker.ready.catch(() => registration);
-    if (!readyRegistration.showNotification) return null;
-    await readyRegistration.showNotification(opts.title, notificationOptionsFor(opts));
-    return 'shown';
-  } catch {
-    return null;
-  }
 }
 
 // `showViaConstructor`'s only caller (`showCompletionNotification`) already
@@ -193,7 +158,6 @@ function showViaConstructor(opts: CompletionNotificationOpts): CompletionNotific
       } catch {
         /* ignore */
       }
-      opts.onClick?.();
       try {
         note.close();
       } catch {
@@ -208,17 +172,13 @@ function showViaConstructor(opts: CompletionNotificationOpts): CompletionNotific
   }
 }
 
-/**
- * Shows a completion notification, preferring the service-worker path (if
- * `serviceWorkerUrl` is supplied and registration succeeds) and falling
- * back to the direct `Notification` constructor.
- *
- * @overallScore 100
- */
+/** Shows a direct completion notification after the permission check. */
 export async function showCompletionNotification(
   opts: CompletionNotificationOpts,
 ): Promise<CompletionNotificationResult> {
   if (typeof Notification === 'undefined') return 'unsupported';
   if (Notification.permission !== 'granted') return 'permission-denied';
-  return (await showViaServiceWorker(opts)) ?? showViaConstructor(opts);
+  // Preserve the asynchronous turn before constructing a direct notification.
+  await Promise.resolve();
+  return showViaConstructor(opts);
 }

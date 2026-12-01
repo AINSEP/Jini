@@ -3,7 +3,7 @@ import type { IdentityRefreshPort } from "../../ports.js";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
 import type { AdminMember } from "@jini-ai/core/contracts/site/user-management-react";
-import { describeApiError, emptyRowState, type RowActionState } from "../rules.js";
+import { describeMembersError, emptyRowState, type RowActionState } from "../rules.js";
 import { useCachedLoader, useFetchMutation, useFetchQuery, useInvalidate } from "../../kit.js";
 import type { MembersPort } from "../../ports.js";
 
@@ -12,7 +12,7 @@ import { type Translate } from '@jini-ai/core/text';
  * @file Everything the Members screen does, so `Members.tsx` is only markup.
  *
  * Extracted verbatim — same state, same declaration order, same effect bodies, same error strings.
- * `RowActionState`/`emptyRowState`/`describeApiError` moved to `rules.ts` (they were already
+ * `RowActionState`/`emptyRowState`/`describeMembersError` moved to `rules.ts` (they were already
  * module-scope free functions in the original, just private and untested); this hook imports them
  * back for `stateFor` and its own async handlers.
  *
@@ -92,7 +92,7 @@ function detailLoadingIdFor(
 
 function useMemberList(port: MembersPort, translate: Translate, queryScope: string) {
   const scopeRef = useRef(queryScope); scopeRef.current = queryScope;
-  const describeError = (error: unknown, fallback: string) => describeApiError({ error, fallback, translate });
+  const describeError = (error: unknown, fallback: string) => describeMembersError({ error, fallback, translate });
   /** `null` when there is nothing to describe, so each derived error string stays one line. */
   const describeIfError = (error: unknown, fallback: string) => (error ? describeError(error, fallback) : null);
   const listKey = [queryScope, 'members', 'list'] as const;

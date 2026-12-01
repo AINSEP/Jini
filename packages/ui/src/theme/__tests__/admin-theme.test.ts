@@ -1,5 +1,6 @@
+import { validateAdminTheme } from '../../core/theme/validation.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyAdminTheme, defaultAdminTheme, resolveColorScheme, validateAdminTheme } from '../index.js';
+import { applyAdminTheme, defaultAdminTheme, resolveColorScheme } from '../index.js';
 
 afterEach(() => { document.head.querySelectorAll('[data-jini-theme-font]').forEach((link) => link.remove()); });
 

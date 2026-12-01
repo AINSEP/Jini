@@ -3,33 +3,19 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
-import { isValidElementHandle } from '@jini-ai/core/agent-handles';
+import { isValidElementHandle, resolveHandleSelector } from '@jini-ai/core/agent-handles';
 
 /**
- * REF-004 — the `data-agent-element` handle grammar is declared in two packages.
- *
- * `@jini-ai/vibecoding`'s `html/regions.ts` restates this module's grammar rather than importing
- * it, and says so in its own comment: importing would give `/html` a dependency on this package
- * for one regular expression. That trade is deliberate and worth keeping — `@jini-ai/vibecoding`
- * has no `@jini-ai/*` runtime dependencies at all, and spending that on a regex is a bad deal.
- *
- * What is NOT acceptable is the two drifting. Both gate an allowlist: here it stops a caller's
- * handle from breaking out of the attribute selector it is interpolated into; there it stops a
- * model from publishing a new `data-agent-element` and thereby extending its own set of editable
- * regions. If one side widens and the other does not, the two disagree about what is addressable
- * and one of them is wrong.
- *
- * So this reads the other package's source and reconstructs its grammar rather than importing it —
- * no dependency edge, runtime or dev, in either direction. The extraction is deliberately strict:
- * if that file renames or restructures these declarations, this test fails loudly, which is
- * exactly the "must be revisited deliberately" the other module asks for.
+ * The canonical Core grammar protects selectors and is shared with HTML region tooling.
+ * Read its source so changing the pattern or bound still requires revisiting this conformance
+ * test deliberately. The explicit accepted/rejected cases also pin the policy independently.
  */
-const REGIONS_SOURCE_PATH = fileURLToPath(
-  new URL('../../../../vibecoding/src/html/regions.ts', import.meta.url),
+const GRAMMAR_SOURCE_PATH = fileURLToPath(
+  new URL('../../../../core/src/agent-handles/element-handles.ts', import.meta.url),
 );
 
-function extractRegionGrammar(): { test: (handle: string) => boolean } {
-  const source = readFileSync(REGIONS_SOURCE_PATH, 'utf8');
+function extractCanonicalGrammar(): { test: (handle: string) => boolean } {
+  const source = readFileSync(GRAMMAR_SOURCE_PATH, 'utf8');
 
   const patternMatch = /^const HANDLE_PATTERN = \/(.+)\/;$/m.exec(source);
   const lengthMatch = /^const MAX_HANDLE_LENGTH = (\d+);$/m.exec(source);
@@ -38,7 +24,7 @@ function extractRegionGrammar(): { test: (handle: string) => boolean } {
   // disagree, and the two deserve different messages.
   if (!patternMatch || !lengthMatch) {
     throw new Error(
-      `could not extract the handle grammar from ${REGIONS_SOURCE_PATH}. It was restructured or `
+      `could not extract the handle grammar from ${GRAMMAR_SOURCE_PATH}. It was restructured or `
       + 'renamed. Re-read it, confirm the grammar still matches this package\'s, and update the '
       + 'extraction below — do not delete this test.',
     );
@@ -51,8 +37,8 @@ function extractRegionGrammar(): { test: (handle: string) => boolean } {
   };
 }
 
-describe('data-agent-element handle grammar is identical in @jini-ai/agentic and @jini-ai/vibecoding', () => {
-  const region = extractRegionGrammar();
+describe('data-agent-element handles follow the canonical Core grammar', () => {
+  const region = extractCanonicalGrammar();
 
   const CASES: readonly string[] = [
     // Accepted today.
@@ -69,6 +55,21 @@ describe('data-agent-element handle grammar is identical in @jini-ai/agentic and
 
   it.each(CASES)('agrees on %j', (handle) => {
     expect(region.test(handle)).toBe(isValidElementHandle({ handle }));
+    if (isValidElementHandle({ handle })) {
+      expect(resolveHandleSelector({ handle })).toBe(`[data-agent-element="${handle}"]`);
+    } else {
+      expect(() => resolveHandleSelector({ handle })).toThrow(/invalid element handle/);
+    }
+  });
+
+  it('keeps the region handle acceptance and refusal policy', () => {
+    expect(isValidElementHandle({ handle: 'hero' })).toBe(true);
+    expect(isValidElementHandle({ handle: 'hero-section-2' })).toBe(true);
+    expect(isValidElementHandle({ handle: 'Hero' })).toBe(false);
+    expect(isValidElementHandle({ handle: 'hero--x' })).toBe(false);
+    expect(isValidElementHandle({ handle: 'a"]' })).toBe(false);
+    expect(isValidElementHandle({ handle: '' })).toBe(false);
+    expect(isValidElementHandle({ handle: 'a'.repeat(129) })).toBe(false);
   });
 
   it('covers both verdicts, so a grammar that accepted or rejected everything would not pass silently', () => {

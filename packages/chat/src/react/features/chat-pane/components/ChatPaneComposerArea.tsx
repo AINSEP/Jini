@@ -31,7 +31,6 @@ function ChatPaneWorkingDirectoryBlock({
           recentDirs={[...pane.recentDirectories]}
           onPickDirectory={() => void pane.pickWorkingDirectory()}
           onSelectRecent={(directory) => void pane.selectRecentDirectory(directory)}
-          placement="up"
           onClear={pane.clearWorkingDirectory}
           invalid={pane.workingDirectoryInvalid}
           onOpen={() => void pane.openWorkingDirectoryPicker()}

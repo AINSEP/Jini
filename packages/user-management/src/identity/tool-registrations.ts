@@ -1,3 +1,4 @@
+import { identityToolInputMessage } from "../server/agent-tool-input.js";
 import { isDeepStrictEqual } from "node:util";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/identity';
@@ -14,12 +15,20 @@ import { IdentityConflictError, OwnerRequiredError } from "@jini-ai/user-managem
  * parked handler, so it never enters model context or chat. The composition root installs tools;
  * importing this feature must not register them or create an assistant runtime cycle.
  */
-import type { ToolContributor } from "@jini-ai/core";
-import type { buildIdentityRegistrations, identityDerivedRisk, IdentityToolDeps as BaseIdentityToolDeps } from "../server/agent-tool-registrations.js";
+import type {
+  buildIdentityRegistrations,
+  identityDerivedRisk,
+  IdentityToolDeps as BaseIdentityToolDeps,
+} from "../server/agent-tool-registrations.js";
 import type { assertCallerHasAnyPermission, normalizeUsername, parseIdentityToolInput } from "../server/index.js";
 import { ToolInputError, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
-import type { SurfaceCardsPort, SurfaceCardSecretRun as SecretCardRun, SurfaceCardSecretOptions, SurfaceCardSecretDeps } from '@jini-ai/core/contracts/cards';
+import type {
+  SurfaceCardsPort,
+  SurfaceCardSecretRun as SecretCardRun,
+  SurfaceCardSecretOptions,
+  SurfaceCardSecretDeps,
+} from '@jini-ai/core/contracts/cards';
 import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
 import type { ToolExecutionContext, ToolExecutionOptions, HumanConfirmer } from '@jini-ai/core';
 import type { SecretCardForm } from "@jini-ai/core/contracts/cards";
@@ -71,8 +80,7 @@ export const USER_CREATE_DESCRIPTION_SUFFIX =
 function validated({ toolId, schema, input, parseIdentityToolInput }: { toolId: string; schema: unknown; input: unknown; parseIdentityToolInput: IdentityToolDeps["parseIdentityToolInput"] }, _options: Record<string, never> = {}): Readonly<Record<string, string>> {
   const parsed = parseIdentityToolInput({ schema: schema as Record<string, unknown>, input });
   if (!parsed.ok) {
-    throw new ToolInputError({ message: `${parsed.error.message}. Fix the input and retry — this will not resolve on retry without an input change. ` +
-        `Schema for '${toolId}': ${JSON.stringify(schema)}` });
+    throw new ToolInputError({ message: identityToolInputMessage({ message: parsed.error.message, toolId, schema }) });
   }
   return parsed.value;
 }
@@ -305,14 +313,4 @@ export function buildGatedIdentityRegistrations(
   const createUserWithHumanPassword = createHumanPasswordUserHandler({ routeDeps, surfaces, identity });
 
   return withToolMetadata({ registrations: routeDeps.buildIdentityRegistrations({ ...routeDeps, clock, usernameChanges }), metadata: toolMetadata }).map(registration => gateIdentityRegistration(registration, { routeDeps, identity, confirmedDelete, createUserWithHumanPassword }));
-}
-
-/**
- * Contributes Identity's AI tools to the assistant's catalog — called once by
- * `host src/server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not by importing this
- * module. `assistant/tool-registrations.ts` no longer imports `buildIdentityRegistrations`/
- * `identityDerivedRisk` by name; this is the seam that replaced it.
- */
-export function contributeIdentityTools(required: Pick<IdentityToolDeps, 'identityDerivedRisk'>, _optional: Record<string, never> = {}): ToolContributor<IdentityToolDeps, ChatDeleteSurfaceDeps> {
-  return { domain: "identity", build: buildGatedIdentityRegistrations, risk: required.identityDerivedRisk };
 }

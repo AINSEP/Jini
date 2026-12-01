@@ -70,22 +70,19 @@ export type SourceFieldKind = 'text' | 'url' | 'password' | 'select' | 'textarea
 export interface SourceFieldOption { value: string; label: string }
 export interface SourceFieldSpec { key: string; label: string; kind: SourceFieldKind; placeholder?: string; required?: boolean; options?: SourceFieldOption[] }
 export type SourceFieldValues = Record<string, string>;
-export type SourceConnectionStatus = 'idle' | 'testing' | 'connected' | 'error';
 export interface SourceTestResult { ok: boolean; message?: string; latencyMs?: number }
 export interface SourceConfigItem {
-  id: string; label?: string; trust?: string; enabled?: boolean; fields: SourceFieldValues; status?: SourceConnectionStatus; statusMessage?: string;
+  id: string; label?: string; trust?: string; enabled?: boolean; fields: SourceFieldValues; statusMessage?: string;
 }
 export interface SourceUpdateInput { label?: string; enabled?: boolean; fields?: SourceFieldValues }
-export interface AddSourceInput { fields: SourceFieldValues; trust?: string }
+export interface AddSourceInput { fields: SourceFieldValues }
 export interface AddSourceResult<TSource extends SourceConfigItem = SourceConfigItem> { ok: boolean; source?: TSource; message?: string }
 export interface SourceConfigPort<TSource extends SourceConfigItem = SourceConfigItem> {
   fetchSources(): Promise<TSource[]>;
   addSource(input: AddSourceInput): Promise<AddSourceResult<TSource>>;
   removeSource(id: string): Promise<boolean>;
-  refreshSource?(id: string): Promise<TSource | null>;
-  setTrust?(id: string, trust: string): Promise<TSource | null>;
   updateSource?(id: string, patch: SourceUpdateInput): Promise<TSource | null>;
-  testSource?(id: string | undefined, draft?: SourceFieldValues): Promise<SourceTestResult>;
+  testSource?(id: string | undefined): Promise<SourceTestResult>;
 }
 export interface SourceConfigDependencies<TSource extends SourceConfigItem = SourceConfigItem> { port: SourceConfigPort<TSource> }
 

@@ -1,4 +1,4 @@
-import type { UseRecurringSchedulePickerParams, UseRecurringSchedulePickerResult } from "@jini-ai/ui";
+import type { useRecurringSchedulePicker } from "@jini-ai/ui";
 import { useState, type ComponentProps, type ComponentType } from "react";
 import type { DataTable, RowMenu, ConfirmDialog } from "@jini-ai/admin/react";
 import type { RoutineRow, RoutineSchedule } from "@jini-ai/core/contracts/site/routines";
@@ -18,7 +18,7 @@ import { RoutineForm } from "./RoutineForm.js";
 export type RoutinesKit = Readonly<{
   DataTable: typeof DataTable; RowMenu: typeof RowMenu; ConfirmDialog: typeof ConfirmDialog; RecurringSchedulePicker: ComponentType<{ value: RoutineSchedule; onChange: (next: RoutineSchedule) => void; useRecurringSchedulePicker: SchedulePickerHook }>;
 }>;
-export type SchedulePickerHook = (required: UseRecurringSchedulePickerParams) => UseRecurringSchedulePickerResult;
+export type SchedulePickerHook = typeof useRecurringSchedulePicker;
 export type ConversationLinkBuilder = () => Readonly<{ hrefFor: (required: { conversationId: string }) => string }>;
 type Confirming = Readonly<{ kind: "pause" | "delete"; row: RoutineRow }> | null;
 

@@ -1,18 +1,10 @@
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
+import { principalKindMayExercisePermission } from "../core/principal-kind-policy.js";
 import { inIdentityTransaction } from "./identity-transaction.js";
 import type { UUID } from "@jini-ai/core/primitives";
-import { authorize, resolveEffectivePermissions, type AuthorizeDeps } from "./authorize.js";
+import { authorize, resolveEffectivePermissions, rolePermissionRows, hasUnconstrainedWildcard, type AuthorizeDeps } from "./authorize.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
-import type {
-  IdentityRepos,
-  PolicyPermissionRecord,
-  PolicyRecord,
-  PrincipalPolicyRecord,
-  PrincipalRecord,
-  PrincipalRoleRecord,
-  RoleRecord,
-  UserRecord,
-} from "@jini-ai/core/contracts/site/user-management";
+import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
 import {
   GrantExceedsIssuerError,
   IdentityConflictError,
@@ -20,7 +12,16 @@ import {
   IdentityNotFoundError,
   IdentityValidationError,
   OwnerRequiredError,
-} from "../core/types.js";
+} from "../core/errors.js";
+import {
+  type PolicyPermissionRecord,
+  type PolicyRecord,
+  type PrincipalPolicyRecord,
+  type PrincipalRecord,
+  type PrincipalRoleRecord,
+  type RoleRecord,
+  type UserRecord,
+} from "@jini-ai/core/contracts/site/user-management";
 import { normalizeUsername } from "./username.js";
 import { validatePasswordPolicy } from "./password-policy.js";
 
@@ -72,14 +73,14 @@ export async function principalHoldsOwnerWildcard(required: {
   deps: AuthServiceDeps;
   workspaceId: UUID;
   principalId: UUID;
-}): Promise<boolean> {
+}, _optional: Record<string, never> = {}): Promise<boolean> {
   const { deps, workspaceId, principalId } = required;
   const effectiveRows = await resolveEffectivePermissions({
-    deps: authorizeDepsFrom(deps.repos),
+    deps: deps.repos,
     principalId,
     workspaceId,
   });
-  return effectiveRows.some((row) => row.permission === "*" && row.resourceType == null && row.constraintJson == null);
+  return hasUnconstrainedWildcard({ rows: effectiveRows });
 }
 
 /** Owner-account writes reuse the same unconstrained wildcard test as the active-owner floor. */
@@ -119,7 +120,7 @@ export async function assertCallerHasAnyPermission(required: {
   let lastReason = "no_grant";
   for (const permission of permissions) {
     const result = await authorize({
-      deps: authorizeDepsFrom(deps.repos),
+      deps: deps.repos,
       principalId: callerPrincipalId,
       permission,
       context: { workspaceId },
@@ -148,10 +149,7 @@ export function inAuthorizedIdentityTransaction<T>(
  * See docs/decisions/DR-002-grant-authority-and-admin-safety.md.
  */
 function holdsUnconstrained(effectiveRows: readonly PolicyPermissionRecord[], permission: string): boolean {
-  const hasWildcard = effectiveRows.some(
-    (row) => row.permission === "*" && row.resourceType == null && row.constraintJson == null
-  );
-  if (hasWildcard) return true;
+  if (hasUnconstrainedWildcard({ rows: effectiveRows })) return true;
   return effectiveRows.some(
     (row) => row.permission === permission && row.resourceType == null && row.constraintJson == null
   );
@@ -184,7 +182,7 @@ export async function assertGrantClamp(required: {
   if (distinctPermissions.length === 0) return;
 
   const effectiveRows = await resolveEffectivePermissions({
-    deps: authorizeDepsFrom(deps.repos),
+    deps: deps.repos,
     principalId: callerPrincipalId,
     workspaceId,
   });
@@ -198,7 +196,7 @@ export async function assertGrantClamp(required: {
 }
 
 /**
- * `ASSIGN_ROLE`/`ATTACH_POLICY`'s shared human-target-only rule :
+ * `ASSIGN_ROLE`/`ATTACH_POLICY`/`ENABLE_PRINCIPAL` share this human-target-only rule :
  * machine (`api_key`/`system`) principal authority is set solely at
  * issuance, never mutated by a later human-grant transition. Throws
  * `IdentityValidationError` (400 `VALIDATION_ERROR`) for a non-`user` target;
@@ -206,11 +204,11 @@ export async function assertGrantClamp(required: {
  * "does not reach this clamp").
  * See docs/decisions/DR-002-grant-authority-and-admin-safety.md.
  */
-async function findAssignableTargetOrThrow(required: {
+export async function findAssignableTargetOrThrow(required: {
   deps: AuthServiceDeps;
   workspaceId: UUID;
   principalId: UUID;
-  transitionName: "ASSIGN_ROLE" | "ATTACH_POLICY";
+  transitionName: "ASSIGN_ROLE" | "ATTACH_POLICY" | "ENABLE_PRINCIPAL";
 }): Promise<PrincipalRecord> {
   const { deps, workspaceId, principalId, transitionName } = required;
   const target = await deps.repos.principals.findById({ workspaceId, id: principalId });
@@ -431,7 +429,8 @@ export async function assignRole(required: {
         throw new IdentityNotFoundError({ message: `role '${input.roleId}' was not found` });
       }
 
-      const conferredPermissions = await rolePermissionsForAssignment({ deps, input });
+      const roleRows = await rolePermissionRows({ deps: deps.repos, workspaceId: input.workspaceId, roleId: input.roleId });
+      const conferredPermissions = roleRows.map(row => row.permission);
 
       await assertGrantClamp({
         deps,
@@ -450,19 +449,6 @@ export async function assignRole(required: {
       return { assignment };
     },
   });
-}
-
-async function rolePermissionsForAssignment({ deps, input }: Parameters<typeof assignRole>[0]): Promise<string[]> {
-  const rolePolicyLinks = await deps.repos.rolePolicies.listByRoleId({
-    workspaceId: input.workspaceId,
-    roleId: input.roleId,
-  });
-  const policyPermissionGroups = await Promise.all(
-    rolePolicyLinks.map((link) =>
-      deps.repos.policyPermissions.listByPolicyId({ workspaceId: input.workspaceId, policyId: link.policyId })
-    )
-  );
-  return policyPermissionGroups.flat().map((row) => row.permission);
 }
 
 /**
@@ -531,4 +517,30 @@ export async function attachPolicy(required: {
       return { attachment };
     },
   });
+}
+
+/**
+ * Count `active` principals in `workspaceId` that hold the owner wildcard `*` ( own
+ * definition of "owner-`*` principal"). O(n) in the workspace's principal count, n bounded by the
+ * same operator-managed-roster assumption `identity/INFO.md` documents.
+ * See docs/decisions/DR-002-grant-authority-and-admin-safety.md.
+ */
+export async function countActiveOwnerWildcardPrincipals(required: {
+  deps: AuthServiceDeps;
+  workspaceId: UUID;
+}): Promise<number> {
+  const { deps, workspaceId } = required;
+  const principals = await deps.repos.principals.list({ workspaceId });
+  // A kind barred from operator permissions (a site `member`) can never act as an owner, so it is
+  // not counted even if a `*` row reaches it — and members never cost a grant read here.
+  const activePrincipals = principals.filter(
+    (principal) =>
+      principal.status === "active" && principalKindMayExercisePermission({ kind: principal.kind })
+  );
+  const flags = await Promise.all(
+    activePrincipals.map((principal) =>
+      principalHoldsOwnerWildcard({ deps, workspaceId, principalId: principal.id })
+    )
+  );
+  return flags.filter(Boolean).length;
 }

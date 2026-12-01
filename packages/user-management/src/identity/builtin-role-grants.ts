@@ -1,3 +1,4 @@
+import { saveUnscopedPermission } from "../server/unscoped-permission.js";
 import type { IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { PolicyPermissionRepoPort, PolicyRepoPort, RolePolicyRepoPort, RoleRepoPort } from "../core/index.js";
 
@@ -87,11 +88,11 @@ export interface BuiltinRoleGrantRegistry {
  * grants existed depend on which modules a process happened to import, and a standalone script that
  * never imported the registering module reconciled against an empty registry (`11aa47080`).
  *
- * @complexity O(g) where g = `optional.grants`.
+ * @complexity O(1) to create; each explicit registration is O(1).
  */
 export function createBuiltinRoleGrantRegistry(
   _required: Record<string, never> = {},
-  optional: { grants?: readonly BuiltinRoleGrant[] } = {}
+  _optional: Record<string, never> = {}
 ): BuiltinRoleGrantRegistry {
   const byKey = new Map<string, BuiltinRoleGrant>();
   const register = (grant: BuiltinRoleGrant): void => {
@@ -104,7 +105,6 @@ export function createBuiltinRoleGrantRegistry(
     // compare, which is a different change entirely.
     byKey.set(`${grant.role}\u0000${grant.permission}`, grant);
   };
-  for (const grant of optional.grants ?? []) register(grant);
   return { register, list: () => [...byKey.values()] };
 }
 
@@ -147,16 +147,7 @@ async function grantToRoleBindings(
 
     const held = await deps.policyPermissions.listByPolicyId({ workspaceId, policyId: policy.id });
     if (!held.some((row) => row.permission === grant.permission)) {
-      await deps.policyPermissions.save({
-        id: deps.idGen.newId(),
-        workspaceId,
-        policyId: policy.id,
-        permission: grant.permission,
-        // Unscoped, exactly as every seeded built-in grant is — a `resourceType` here would make
-        // the row match only one `entityType` and turn a missing grant into a subtler one.
-        resourceType: null,
-        constraintJson: null,
-      });
+      await saveUnscopedPermission({ policyPermissions: deps.policyPermissions, idGen: deps.idGen, workspaceId, policyId: policy.id, permission: grant.permission });
       granted += 1;
     }
   }
@@ -182,7 +173,6 @@ export async function applyBuiltinRoleGrants(
   deps: ApplyBuiltinRoleGrantsDeps
 ): Promise<ApplyBuiltinRoleGrantsResult> {
   const { grants } = deps;
-  if (grants.length === 0) return { grantedCount: 0 };
 
   const { workspaceId } = deps;
   let grantedCount = 0;

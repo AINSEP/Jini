@@ -10,7 +10,7 @@ import {
  * Trash store, the self/owner/admin rules and the purge. It throws the identity errors the ladder
  * maps, plus the host's self-target and "no Trash wiring" errors (matched by injected predicates).
  */
-export type UserTrashFn = (required: {
+type UserTrashFn = (required: {
   workspaceId: string;
   callerPrincipalId: string;
   principalId: string;

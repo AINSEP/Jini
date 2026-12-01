@@ -12,7 +12,7 @@ import {
   updateUser,
   writePolicyPermission,
 } from "../admin-crud-service.js";
-import { IdentityNotFoundError, IdentityValidationError } from "../../core/types.js";
+import { IdentityNotFoundError, IdentityValidationError } from "../../core/errors.js";
 import type { UsernameChangePort } from "@jini-ai/core/contracts/site/user-management-server";
 import { renameHarness } from "./username-change.fixture.js";
 

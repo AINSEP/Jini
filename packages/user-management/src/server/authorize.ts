@@ -57,6 +57,22 @@ export interface AuthorizeDeps {
   policyPermissions: PolicyPermissionRepoPort;
 }
 
+/** One role's grants in link/row order, retaining duplicates and workspace scoping.
+ * O(p) repository calls for the role's p policy links, matching effective-permission resolution.
+ */
+export async function rolePermissionRows({ deps, workspaceId, roleId }: {
+  deps: Pick<AuthorizeDeps, "rolePolicies" | "policyPermissions">; workspaceId: UUID; roleId: UUID;
+}): Promise<PolicyPermissionRecord[]> {
+  const links = await deps.rolePolicies.listByRoleId({ workspaceId, roleId });
+  const groups = await Promise.all(links.map(link => deps.policyPermissions.listByPolicyId({ workspaceId, policyId: link.policyId })));
+  return groups.flat();
+}
+
+/** The same unconstrained wildcard grants owner authority in evaluation and grant clamping. */
+export function hasUnconstrainedWildcard({ rows }: { rows: readonly PolicyPermissionRecord[] }): boolean {
+  return rows.some(row => row.permission === "*" && row.resourceType == null && row.constraintJson == null);
+}
+
 /**
  * Resolve a principal's effective permission rows: the union of (a) its
  * roles' policies' permissions and (b) policies attached directly via
@@ -77,18 +93,7 @@ export async function resolveEffectivePermissions(required: {
 
   const roleLinks = await deps.principalRoles.listByPrincipalId({ workspaceId, principalId });
   const rolePermissionGroups = await Promise.all(
-    roleLinks.map(async (roleLink) => {
-      const rolePolicyLinks = await deps.rolePolicies.listByRoleId({
-        workspaceId,
-        roleId: roleLink.roleId,
-      });
-      const policyPermissionGroups = await Promise.all(
-        rolePolicyLinks.map((rolePolicyLink) =>
-          deps.policyPermissions.listByPolicyId({ workspaceId, policyId: rolePolicyLink.policyId })
-        )
-      );
-      return policyPermissionGroups.flat();
-    })
+    roleLinks.map(({ roleId }) => rolePermissionRows({ deps, workspaceId, roleId }))
   );
 
   const directLinks = await deps.principalPolicies.listByPrincipalId({ workspaceId, principalId });
@@ -153,7 +158,7 @@ export async function authorize(required: {
     return { allowed: false, reason: "principal_disabled" };
   }
   // Ahead of every grant read: a barred kind is denied even when a `*` row reaches it.
-  if (!principalKindMayExercisePermission({ kind: principal.kind, permission })) {
+  if (!principalKindMayExercisePermission({ kind: principal.kind })) {
     return { allowed: false, reason: "principal_kind_denied" };
   }
 
@@ -163,10 +168,7 @@ export async function authorize(required: {
     workspaceId: context.workspaceId,
   });
 
-  const hasUnconstrainedWildcard = effectiveRows.some(
-    (row) => row.permission === "*" && row.resourceType == null && row.constraintJson == null
-  );
-  if (hasUnconstrainedWildcard) {
+  if (hasUnconstrainedWildcard({ rows: effectiveRows })) {
     return { allowed: true, reason: "owner_wildcard" };
   }
 

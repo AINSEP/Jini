@@ -25,11 +25,6 @@
       "./react": "browser",
       "./react/testing": "browser",
       "./react/kit": "browser",
-      "./admin": "universal",
-      "./admin/react": "browser",
-      "./admin/adapters/http": "universal",
-      "./admin/adapters/memory": "universal",
-      "./admin/conformance": "universal",
       "./mail/status/agent-tools": "universal",
       "./mail/status/delivery-agent-tools": "universal",
       "./mail/status/provider-agent-tools": "universal",
@@ -170,9 +165,9 @@
     "optionalPeers": {
       "kysely": "opt-in: sql storage adapters; import @jini-ai/user-management/identity/repo — SQL storage adapters could not load kysely. Install kysely to enable this feature, or check its installed version and native binaries.",
       "argon2": "opt-in: argon2 password hashing; import @jini-ai/user-management/server — Argon2 password hashing could not load argon2. Install argon2 to enable this feature, or check its installed version and native binaries.",
-      "@jini-ai/ui-kit": "opt-in: ui kit integrations; import @jini-ai/user-management/admin/react — UI kit integrations could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit to enable this feature, or check its installed version and native binaries.",
+      "@jini-ai/ui-kit": "opt-in: host UI kit bindings for @jini-ai/user-management/react/kit — Host UI kit bindings could not load @jini-ai/ui-kit. Install @jini-ai/ui-kit when supplying those bindings, or check its installed version.",
       "react": "opt-in: react user-management ui; import @jini-ai/user-management/react — React user-management UI could not load react. Install react to enable this feature, or check its installed version.",
-      "react-dom": "opt-in: react user-management ui; import @jini-ai/user-management/admin/react — React user-management UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
+      "react-dom": "opt-in: react user-management ui; import @jini-ai/user-management/react — React user-management UI could not load react-dom. Install react-dom to enable this feature, or check its installed version."
     },
     "isolation": {
       "entries": {
@@ -273,31 +268,6 @@
       "types": "./dist/react/kit.d.ts",
       "import": "./dist/react/kit.js",
       "default": "./dist/react/kit.js"
-    },
-    "./admin": {
-      "types": "./dist/admin/index.d.ts",
-      "import": "./dist/admin/index.js",
-      "default": "./dist/admin/index.js"
-    },
-    "./admin/react": {
-      "types": "./dist/admin/react/index.d.ts",
-      "import": "./dist/admin/react/index.js",
-      "default": "./dist/admin/react/index.js"
-    },
-    "./admin/adapters/http": {
-      "types": "./dist/admin/adapters/http.d.ts",
-      "import": "./dist/admin/adapters/http.js",
-      "default": "./dist/admin/adapters/http.js"
-    },
-    "./admin/adapters/memory": {
-      "types": "./dist/admin/adapters/memory.d.ts",
-      "import": "./dist/admin/adapters/memory.js",
-      "default": "./dist/admin/adapters/memory.js"
-    },
-    "./admin/conformance": {
-      "types": "./dist/admin/conformance/index.d.ts",
-      "import": "./dist/admin/conformance/index.js",
-      "default": "./dist/admin/conformance/index.js"
     },
     "./mail/status/agent-tools": {
       "types": "./dist/mail/status/agent-tools.d.ts",

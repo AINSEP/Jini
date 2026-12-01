@@ -949,9 +949,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `createFakeSourceConfigPort` | port | function | `packages/ui/src/features/source-config-list/dependencies.ts:126` |
 | `SourceConfigPort` | port | interface | `packages/ui/src/features/source-config-list/ports.ts:25` |
 | `TabStripHapticsPort` | port | interface | `packages/ui/src/features/tab-strip/ports.ts:12` |
-| `createFakeVersionManagerPort` | port | function | `packages/ui/src/features/version-manager/dependencies.ts:12` |
-| `VersionManagerPort` | port | interface | `packages/ui/src/features/version-manager/ports.ts:9` |
-| `VersionManagerClipboardPort` | port | interface | `packages/ui/src/features/version-manager/ports.ts:55` |
 | `ViewerClipboardPort` | port | interface | `packages/ui/src/features/viewer-shell/ports.ts:17` |
 | `BrandFontManifestPort` | port | interface | `packages/ui/src/react/hooks/useBrandFonts.ts:36` |
 | `DebounceSchedulerPort` | port | interface | `packages/ui/src/react/hooks/useDebouncedValue.ts:7` |
@@ -979,12 +976,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 
 | Name | Category | Kind | Where |
 |---|---|---|---|
-| `RolesApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:6` |
-| `UsersApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:83` |
-| `UsersSafetyPort` | port | interface | `packages/user-management/src/admin/ports.ts:99` |
-| `MembersApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:103` |
-| `MembersRefreshPort` | port | interface | `packages/user-management/src/admin/ports.ts:111` |
-| `AuthApiPort` | port | interface | `packages/user-management/src/admin/ports.ts:114` |
 | `registerPermission` | registry | function | `packages/user-management/src/core/permissions.ts:57` |
 | `PasskeySignInPort` | port | interface | `packages/user-management/src/react/auth/Passkeys.tsx:10` |
 | `PasskeySettingsPort` | port | interface | `packages/user-management/src/react/auth/Passkeys.tsx:14` |
@@ -993,7 +984,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `UsersPort` | port | interface | `packages/user-management/src/react/ports.ts:9` |
 | `RolesPort` | port | interface | `packages/user-management/src/react/ports.ts:33` |
 | `MembersPort` | port | interface | `packages/user-management/src/react/ports.ts:55` |
-| `IdentityAdminPort` | port | interface | `packages/user-management/src/react/ports.ts:64` |
 | `IdentityRefreshPort` | port | interface | `packages/user-management/src/react/ports.ts:67` |
 | `createFakeLoginPort` | port | function | `packages/user-management/src/react/testing.ts:14` |
 | `createFakeUsersPort` | port | function | `packages/user-management/src/react/testing.ts:64` |

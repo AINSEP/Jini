@@ -27,8 +27,6 @@ export const DEFAULT_SITE_LIST_PREFS: SiteListPrefs = { sort: "recent", pinned: 
 /** How many of the newest sites the default view shows besides the pinned ones. */
 export const SITE_LIST_RECENT_COUNT = 6;
 
-const SORTS: readonly SiteListSort[] = ["recent", "oldest", "name"];
-
 function createdTime(item: SiteListItem): number {
   const time = Date.parse(item.createdAt);
   return Number.isNaN(time) ? 0 : time;
@@ -57,7 +55,7 @@ export function parseSiteListPrefs({ stored }: { stored: unknown }, _options = {
   if (typeof stored !== "object" || stored === null) return DEFAULT_SITE_LIST_PREFS;
   const value = stored as Partial<Record<keyof SiteListPrefs, unknown>>;
   return {
-    sort: SORTS.includes(value.sort as SiteListSort) ? (value.sort as SiteListSort) : DEFAULT_SITE_LIST_PREFS.sort,
+    sort: typeof value.sort === "string" && Object.hasOwn(COMPARE, value.sort) ? (value.sort as SiteListSort) : DEFAULT_SITE_LIST_PREFS.sort,
     pinned: stringList(value.pinned),
     hidden: stringList(value.hidden),
   };

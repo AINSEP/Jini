@@ -2,12 +2,6 @@
 import { useEffect } from "react";
 
 import { type Translate } from '@jini-ai/core/text';
-// JSON equality is intentionally limited to small form states built with consistent key order.
-// This avoids a general deep-equality dependency; large documents or arbitrary values need another seam.
-function shallowJsonEqual<T>(a: T, b: T): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
 export type DirtyGuardHostPort = Pick<Window, "addEventListener" | "removeEventListener" | "confirm">;
 
 export interface DirtyGuard {
@@ -22,7 +16,9 @@ export interface DirtyGuard {
 export function useDirtyGuard<T>({ current, original }: { current: T; original: T | null }, { translate = (key) => key, host = window }: { translate?: Translate | undefined; host?: DirtyGuardHostPort | undefined } = {}): DirtyGuard {
   // beforeunload covers close/reload/browser navigation, but does not fire for in-app routing.
   // Callers must wire confirmLeave to their own navigation actions or edits can be lost silently.
-  const isDirty = original !== null && !shallowJsonEqual(current, original);
+  // JSON equality is intentionally limited to small form states built with consistent key order.
+  // This avoids a general deep-equality dependency; large documents or arbitrary values need another seam.
+  const isDirty = original !== null && JSON.stringify(current) !== JSON.stringify(original);
 
   useEffect(() => {
     if (!isDirty) return undefined;

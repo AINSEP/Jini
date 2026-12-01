@@ -1,3 +1,4 @@
+import { resolveRovingIndex } from '@jini-ai/ui/core';
 import { pickerModelLabel } from '../model-options.js';
 /**
  * All of `AgentRuntimePicker`'s behavior, so the component itself is only markup.
@@ -85,17 +86,6 @@ export function runtimePopoverPosition(
 function resolveTabWrapIndex({ shiftKey, currentIndex, count }: { shiftKey: boolean; currentIndex: number; count: number }): number | null {
   if (shiftKey && currentIndex === 0) return count - 1;
   if (!shiftKey && currentIndex === count - 1) return 0;
-  return null;
-}
-
-/** Arrow/Home/End roving-tabindex target, or `null` for any other key. `currentIndex === -1`
- * (nothing in `controls` focused yet) is a legitimate input — the modulo arithmetic below relies
- * on it wrapping the same way a real index would. */
-export function resolveRovingIndex({ key, currentIndex, count }: { key: string; currentIndex: number; count: number }): number | null {
-  if (key === 'Home') return 0;
-  if (key === 'End') return count - 1;
-  if (key === 'ArrowDown') return (currentIndex + 1 + count) % count;
-  if (key === 'ArrowUp') return (currentIndex - 1 + count) % count;
   return null;
 }
 

@@ -1,4 +1,3 @@
-import { composeOriginUrl } from "@jini-ai/core/contracts/server/verified-origin";
 /**
  * @file `confirmation.ts` — ISSUE_CONFIRMATION_TOKEN / CONSUME_CONFIRMATION_TOKEN chokepoint
  * (ADR-PIPE-011 C-014, REQ-11/12/13/32, INV-03).
@@ -11,7 +10,7 @@ import { composeOriginUrl } from "@jini-ai/core/contracts/server/verified-origin
 
 import type { UUID } from "@jini-ai/core/primitives";
 import type { PositionalMailer as MailerPort, OutboundEmail } from "@jini-ai/core/contracts/mail";
-import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
+import { formatVerifiedOrigin, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { NewsletterConfirmTokenInvalidError } from "./errors.js";
 import type {
   MembersConsentCapability,
@@ -93,7 +92,7 @@ export async function issueConfirmationToken(required: {
   await deps.tokenRepo.save(record);
 
   const origin = await deps.originRegistry.canonicalOrigin({ workspaceId: input.workspaceId });
-  const confirmUrl = `${composeOriginUrl({ origin: origin })}/newsletter/confirm?token=${rawToken}`;
+  const confirmUrl = `${formatVerifiedOrigin({ origin: origin })}/newsletter/confirm?token=${rawToken}`;
 
   await deps.mailer.send(
     {
@@ -122,14 +121,13 @@ export async function issueConfirmationToken(required: {
 /** The two consent-capability calls a bound capability gets, in order; the verdict is the caller's to act on. */
 async function requestAndConfirmConsent({ capability, subscription, tokenId, workspaceId }: {
   capability: MembersConsentCapability; subscription: SubscriptionRow; tokenId: string; workspaceId: UUID;
-}): Promise<{ status: string; revisionId: string }> {
+}): ReturnType<MembersConsentCapability["confirm"]> {
   await capability.request({
     workspaceId,
     subscriberId: subscription.subscriberId,
     evidence: { consentTextRef: "newsletter-subscription-confirm-v1", source: subscription.source, confirmTokenId: tokenId },
   });
-  const result = await capability.confirm({ workspaceId, subscriberId: subscription.subscriberId, confirmTokenId: tokenId });
-  return { status: result.status, revisionId: result.consentRevisionId };
+  return capability.confirm({ workspaceId, subscriberId: subscription.subscriberId, confirmTokenId: tokenId });
 }
 
 function requireUnconsumedConfirmationToken({ token }: { token: ConfirmationTokenRecord | null }): ConfirmationTokenRecord {
@@ -180,7 +178,7 @@ export async function consumeConfirmationToken(required: {
   const updated: SubscriptionRow = {
     ...subscription,
     status: "subscribed",
-    consentRevisionIdAtSubscribe: consent?.revisionId ?? null,
+    consentRevisionIdAtSubscribe: consent?.consentRevisionId ?? null,
     subscribedAt: now,
     updatedAt: now,
   };

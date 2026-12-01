@@ -2,8 +2,22 @@ import { requireAuthRequest } from '../auth-request.js';
 import { describe, it, expect, vi } from 'vitest';
 import { RouteRefusalError } from '@jini-ai/core/errors/route-refusal';
 import type { RouteInputContext } from '@jini-ai/core/contracts/server';
-import { AuthInvalidCredentialsError, IdentityValidationError, MFA_PROOF_REFUSED_MESSAGE, MfaProofRefusedError } from '../../../core/types.js';
-import { passwordLoginRoute, mfaLoginRoute, logoutRoute, currentUserRoute, createPasswordStatusRoute, localBootSessionRoute, type PasswordLoginRouteDeps, type MfaLoginRouteDeps } from '../index.js';
+import {
+  AuthInvalidCredentialsError,
+  IdentityValidationError,
+  MFA_PROOF_REFUSED_MESSAGE,
+  MfaProofRefusedError,
+} from '../../../core/errors.js';
+import {
+  passwordLoginRoute,
+  mfaLoginRoute,
+  logoutRoute,
+  currentUserRoute,
+  createPasswordStatusRoute,
+  localBootSessionRoute,
+  type PasswordLoginRouteDeps,
+  type MfaLoginRouteDeps,
+} from '../index.js';
 import { fakeAuthRequest } from './fake-auth-request.js';
 
 const raw = (body: unknown): RouteInputContext => ({ body, query: {}, params: {} });

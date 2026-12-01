@@ -16,8 +16,8 @@ export function createUsersController(
     password, setPassword, createUser, expandedId, pendingRoleId, setPendingRoleId, pendingPolicyId,
     setPendingPolicyId, grantSaving, grantError, editEmail, setEditEmail, toggleSavingId, toggleError,
     notice, confirmingDisable, setConfirmingDisable, resetPasswordFor, setResetPasswordFor, newPassword,
-    setNewPassword, resetPassword, canManageUserTrash, rowCapabilities, ownProfile, canRenameUser,
-    canRenameOwnProfile, openOwnRename, renameUserHandler, changeUsername, translate,
+    setNewPassword, resetPassword, canManageUserTrash, rowCapabilities, ownProfile,
+    renameUserHandler, changeUsername, translate,
   } = state;
   const {
     onCreate, toggleExpanded, onAssignRole, onAttachPolicy, emailSaving, onSaveEmail, requestDisable,
@@ -49,8 +49,8 @@ export function createUsersController(
     setPasswordError: resetPassword.setError,
     openResetPassword, confirmResetPassword,
 
-    canManageUserTrash, rowCapabilities, ownProfile, canRenameUser,
-    canRenameOwnProfile, openOwnRename, renameUserHandler, changeUsername,
+    canManageUserTrash, rowCapabilities, ownProfile,
+    renameUserHandler, changeUsername,
     confirmingDelete, setConfirmingDelete, requestDelete,
     deleteSaving: deleteUserMutation.status === "pending", confirmDelete,
 

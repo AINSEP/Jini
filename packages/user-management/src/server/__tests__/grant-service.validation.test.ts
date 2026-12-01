@@ -12,8 +12,9 @@ import {
   InMemoryPrincipalRoleRepo, InMemoryRolePolicyRepo, InMemoryRoleRepo, InMemorySessionRepo, InMemoryUserRepo,
 } from "../repo.memory.js";
 import { seedIdentity } from "../seed.js";
-import { IdentityValidationError } from "../../core/types.js";
+import { IdentityValidationError } from "../../core/errors.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+
 // Input validation of the grant-writing service. The typed signatures require these fields, but
 // the service is also the boundary for untyped JSON and tool callers, so absent values must be
 // rejected as validation errors rather than crash or write a row.

@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/ui",
   "version": "0.7.4",
-  "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM). The Excalidraw editor lives behind ./sketch-editor; the GrapesJS-backed inline HTML editor lives behind ./html-editor.",
+  "description": "Generic, product-neutral React UI primitives and feature domains. Framework-free types, decision rules, catalogs, and host port contracts live behind ./core (no React, no DOM). The GrapesJS-backed inline HTML editor lives behind ./html-editor.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -17,7 +17,6 @@
       "./core": "universal",
       "./browser": "browser",
       "./visible-interval": "universal",
-      "./sketch-editor": "browser",
       "./html-editor": "browser",
       "./mcp-ui": "browser",
       "./mcp-ui/surfaces": "universal",
@@ -54,7 +53,6 @@
       "./charts/react": "browser",
       "./mcp-ui/credential-card": "universal",
       "./react-kit": "browser",
-      "./react/testing": "browser",
       "./number-stepper": "browser",
       "./app-shell": "browser",
       "./find-bar": "browser"
@@ -72,17 +70,12 @@
         "src/features/interactive-ui/registry.ts",
         "src/features/interactive-ui/table-data.ts",
         "src/features/live-views/live-views.ts",
-        "src/theme/default.ts",
-        "src/theme/stylesheet.ts",
-        "src/theme/validation.ts",
-        "src/theme/types.ts",
         "src/theme/color-scheme.ts",
         "src/browser"
       ]
     },
     "optionalPeers": {
       "@tanstack/react-query": "opt-in: cached react queries; import @jini-ai/ui/fetch-query/tanstack — Cached React queries could not load @tanstack/react-query. Install @tanstack/react-query to enable this feature, or check its installed version and native binaries.",
-      "@excalidraw/excalidraw": "opt-in: sketch editor; import @jini-ai/ui/sketch-editor — Sketch editor could not load @excalidraw/excalidraw. Install @excalidraw/excalidraw to enable this feature, or check its installed version and native binaries.",
       "@mcp-ui/client": "opt-in: mcp ui renderer; import @jini-ai/ui/mcp-ui — MCP UI renderer could not load @mcp-ui/client. Install @mcp-ui/client to enable this feature, or check its installed version and native binaries.",
       "@radix-ui/react-checkbox": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-checkbox. Install @radix-ui/react-checkbox to enable this feature, or check its installed version and native binaries.",
       "@radix-ui/react-label": "opt-in: interactive ui controls; import @jini-ai/ui/interactive-ui — Interactive UI controls could not load @radix-ui/react-label. Install @radix-ui/react-label to enable this feature, or check its installed version and native binaries.",
@@ -129,11 +122,6 @@
       "types": "./dist/browser/index.d.ts",
       "import": "./dist/browser/index.js",
       "default": "./dist/browser/index.js"
-    },
-    "./sketch-editor": {
-      "types": "./dist/features/sketch-editor/index.d.ts",
-      "import": "./dist/features/sketch-editor/index.js",
-      "default": "./dist/features/sketch-editor/index.js"
     },
     "./html-editor": {
       "types": "./dist/features/html-editor/index.d.ts",
@@ -286,11 +274,6 @@
       "types": "./dist/react/kit.d.ts",
       "import": "./dist/react/kit.js",
       "default": "./dist/react/kit.js"
-    },
-    "./react/testing": {
-      "types": "./dist/react/testing.d.ts",
-      "import": "./dist/react/testing.js",
-      "default": "./dist/react/testing.js"
     },
     "./number-stepper": {
       "types": "./dist/features/number-stepper/index.d.ts",

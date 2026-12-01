@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FetchQueryProvider } from "@jini-ai/ui/panel-kit";
+import { FetchQueryProvider } from "@jini-ai/ui/fetch-query";
 import { act, render, renderHook, screen, waitFor } from "../../__tests__/fetch-query-support.js";
 import { realUmKit } from "../../__tests__/fetch-query-support.js";
 import { UserManagementKitProvider } from "../../kit.js";

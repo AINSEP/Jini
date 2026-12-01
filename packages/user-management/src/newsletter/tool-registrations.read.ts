@@ -57,7 +57,7 @@ export function toSubscriptionToolView(subscription: SubscriptionRow) {
 }
 
 /** Model-facing send-log row view — drops `idempotencyKey`/`audienceSnapshotId` (delivery-plumbing internals). */
-export function toSendLogToolView(row: SendRow) {
+function toSendLogToolView(row: SendRow) {
   return {
     id: row.id,
     subscriberId: row.subscriberId,

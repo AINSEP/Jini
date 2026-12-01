@@ -17,7 +17,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Human answer lifecycle / exchange store | `@jini-ai/daemon/surface-exchanges` | `askThenReport`, `createSurfaceExchangeStore` |
 | Application confirm dialog | `@jini-ai/ui-kit/react` | `ConfirmDialog` |
 | Plan / approve / execute a mutation | `@jini-ai/core/gated-mutations` | `plan`, `confirm`, `execute` |
-| Draggable tab strip | `@jini-ai/ui/tab-strip` | `TabBar`, `TabStrip` |
+| Tab bar and scrolling | `@jini-ai/ui/tab-strip` | `TabBar`, `useScrollableTabStrip` |
 | Simple select control | `@jini-ai/ui-kit/react` | `Select` |
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
 | Buttons, inputs and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Switch` |
@@ -50,8 +50,6 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
-| Resource boards | `@jini-ai/ui` | ResourceBoard; retained families below |
-| Versions / revisions | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard; retained families below |
 
 ## engine · `@jini-ai/core`
 
@@ -303,7 +301,6 @@ react-library · [README](packages/ui/README.md)
 |---|---|---|---|---|
 | `@jini-ai/ui` | Reusable React features: boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
 | `@jini-ai/ui/core` | Framework-free feature rules/ports for settings, agents, connectors, media and memory. | `ExecutionPort`, `DetectedAgent`, `resolveInitialActiveTabId` | universal | Tovu: admin |
-| `@jini-ai/ui/sketch-editor` | Excalidraw sketch integration with save/export/theme/DOM orchestration. | `SketchEditor`, `SketchScene` | browser | none yet |
 | `@jini-ai/ui/html-editor` | Interactive HTML canvas/editor integration and injected editor tools. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Tovu: admin; Jini: admin |
 | `@jini-ai/ui/mcp-ui` | Host official MCP-UI iframes with lifecycle, messaging and tool-call coordination. | `McpUiHost`, `useMcpUiHost` | browser | Jini: chat |
 | `@jini-ai/ui/mcp-ui/surfaces` | Build forms and approval cards without React. | `buildFormSurface`, `buildConfirmationSurface`, `buildOutcomeSurface` | universal | Tovu: admin, website |
@@ -319,7 +316,7 @@ react-library · [README](packages/ui/README.md)
 | `@jini-ai/ui/admin-widgets` | Rich select, info tips, expandable content, image previews and coming-soon widgets. | `Select`, `InfoTip`, `SeeMore`, `ImagePreviewModal` | browser | Tovu: admin; Jini: admin, user-management |
 | `@jini-ai/ui/panel-kit` | Focus/dirty/async/serial-write helpers, timestamp formatting and panel infrastructure. | `useFocusTrap`, `useDirtyGuard`, `useSerialWrites`, `formatTimestamp` | browser | Tovu: admin; Jini: commerce, user-management |
 | `@jini-ai/ui/fetch-query` | React provider, cached loaders, mutations and invalidation hooks over core/fetch; deprecated neutral type re-exports. | `FetchQueryProvider`, `useFetchQuery`, `useFetchMutation`, `useCachedLoader` | browser | Tovu: admin |
-| `@jini-ai/ui/tab-strip` | Shared draggable/reorderable/closable tab strip, tabs and drag hooks. | `TabBar`, `TabStrip`, `TabStripItem`, `useTabStripDragReorder` | browser | Tovu: admin |
+| `@jini-ai/ui/tab-strip` | Controlled tab bar, keyboard navigation and horizontal scrolling. | `TabBar`, `useTabBarKeyboard`, `useScrollableTabStrip` | browser | Tovu: admin |
 | `@jini-ai/ui/admin-widgets.css` | Admin widget styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
 | `@jini-ai/ui/theme` | Validate/apply palettes, fonts and density; resolve user/system color scheme. | `AdminTheme`, `validateAdminTheme`, `applyAdminTheme`, `resolveColorScheme` | browser | Jini: admin |
 | `@jini-ai/ui/styles/*` | Shared style assets including variables.css and admin.css; wildcard family. | `variables.css`, `admin.css` | browser | none yet |
@@ -328,9 +325,6 @@ Retained families exported from `@jini-ai/ui` (root); these are features, not ad
 
 | Family / source | What it does | Key exports | Runtime | Used by |
 |---|---|---|---|---|
-| [resource-dashboard](packages/ui/src/features/resource-dashboard/index.ts) | Kanban/grid/row resource lists and run history | `ResourceBoard`, `ResourceRowList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [version-manager](packages/ui/src/features/version-manager/index.ts) | Version selection, preview and guarded restore | `VersionManagerModal`, `VersionRestoreControl` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [revision-review](packages/ui/src/features/revision-review/index.ts) | Proposed-change diff and revision history | `RevisionDiffCard`, `RevisionHistoryList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
 ## ui · `@jini-ai/ui-kit`
 
@@ -471,11 +465,6 @@ user-management · [README](packages/user-management/README.md)
 | `@jini-ai/user-management/server` | Authentication, sessions, authorization, administration, hashing, seeding and tool registrations. | `login`, `validateSession`, `buildIdentityRegistrations`, `Argon2PasswordHasher` | node | Tovu: website |
 | `@jini-ai/user-management/react` | Login/Users/Members screens and hooks with host session/workspace/API ports. | `Login`, `Users`, `Members`, `useUsers` | browser | Tovu: admin |
 | `@jini-ai/user-management/react/testing` | Fake login/users/roles/members ports for fixtures. | `createFakeLoginPort`, `createFakeUsersPort`, `createFakeRolesPort` | browser | none yet |
-| `@jini-ai/user-management/admin` | Composable roles/policies administration module and controller rules. | `rolesModule`, `rolesApiToken`, `createRolesController` | universal | none yet |
-| `@jini-ai/user-management/admin/react` | Lazy roles/users/members/auth module views using ui-kit. | `rolesKitNeeds`, `roles`, `usersKitNeeds` | browser | none yet |
-| `@jini-ai/user-management/admin/adapters/http` | HTTP adapters for roles, users, members and authentication. | `createHttpRolesApi`, `createHttpUsersApi`, `createHttpMembersApi` | universal | none yet |
-| `@jini-ai/user-management/admin/adapters/memory` | In-memory identity admin APIs and safety fixtures. | `createMemoryRolesApi`, `createMemoryUsersSafety`, `createMemoryUsersApi` | universal | none yet |
-| `@jini-ai/user-management/admin/conformance` | Roles/users/members/auth API conformance scenarios. | `runRolesApiConformance`, `runUsersApiConformance`, `runMembersApiConformance` | universal | none yet |
 
 ## capability · `@jini-ai/vibecoding`
 

@@ -1,4 +1,3 @@
-import { composeOriginUrl } from "@jini-ai/core/contracts/server/verified-origin";
 /**
  * @file `unsubscribe.ts` — `processUnsubscribe` (ADR-PIPE-011 C-015, REQ-14/15/30/32, INV-04/INV-09).
  *
@@ -16,7 +15,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import type { UUID } from "@jini-ai/core/primitives";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
-import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
+import { formatVerifiedOrigin, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { NewsletterUnsubscribeTokenInvalidError } from "./errors.js";
 import type { MembersConsentCapability, NewsletterSubscriptionRepoPort } from "./ports.js";
 import type { SubscriptionRow } from "./types.js";
@@ -62,7 +61,7 @@ export async function buildUnsubscribeLink(required: {
   const sig = await signature(deps.keyring, claims);
   const token = `${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${sig}`;
   const origin = await deps.originRegistry.canonicalOrigin({ workspaceId: claims.workspaceId });
-  return `${composeOriginUrl({ origin: origin })}/newsletter/unsubscribe?token=${token}`;
+  return `${formatVerifiedOrigin({ origin: origin })}/newsletter/unsubscribe?token=${token}`;
 }
 
 /** Decodes the claims half of a token whose two-part shape `processUnsubscribe` already checked. */

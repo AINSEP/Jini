@@ -1,4 +1,7 @@
-import type { AuthServiceDeps, MfaScope } from "@jini-ai/core/contracts/site/user-management-server";
+import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
+
+import type { MfaScope, MfaStore } from "@jini-ai/core/contracts/site/user-management-server";
+export type { MfaScope, MfaFactor, MfaPending, MfaStore } from "@jini-ai/core/contracts/site/user-management-server";
 /** A library adapter implements protocol crypto; accepted step enables replay prevention. */
 export interface TotpPort {
   generate(): string;

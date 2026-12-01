@@ -23,10 +23,8 @@ export interface McpUiHostProps extends McpUiHostOptions {
   /** The frame's accessible name — forwarded to `AppRenderer`'s `hostInfo`-independent wrapper `<div>`; the iframe itself has no `title` attribute in `@mcp-ui/client`'s own markup, so this labels the wrapper instead. */
   readonly title: string;
   readonly className?: string;
-  /** Frame height before the View reports its own, and whenever `autoResize` is off. */
+  /** Frame height before the View reports its own. */
   readonly initialHeight?: number;
-  /** Follow the View's reported height. Defaults to `true`. */
-  readonly autoResize?: boolean;
   /** Ceiling for the followed height, so a View reporting an enormous size cannot push the rest of the page off-screen. */
   readonly maxHeight?: number | undefined;
 }
@@ -67,7 +65,6 @@ export function McpUiHost({ hooks = defaultMcpUiHostHooks, ...props }: McpUiHost
         // "replace the document in place" mode; remount via `key` is the supported way to start a
         // new session, per `@mcp-ui/client`'s own docs.
         key={sessionKey}
-        ref={host.rendererRef}
         {...host.rendererProps}
       />}
     </div>

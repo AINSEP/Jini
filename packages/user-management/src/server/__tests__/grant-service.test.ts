@@ -22,7 +22,7 @@ import {
   InMemoryUserRepo,
 } from "../repo.memory.js";
 import { seedIdentity } from "../seed.js";
-import { GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError } from "../../core/types.js";
+import { GrantExceedsIssuerError, IdentityConflictError, IdentityForbiddenError, IdentityNotFoundError, IdentityValidationError } from "../../core/errors.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 /**
  * @file Human grant-writing transitions (state.spec.md §3).
@@ -60,7 +60,8 @@ async function buildSeededDeps(): Promise<{
     principalPolicies: new InMemoryPrincipalPolicyRepo({}),
   } });
   const deps: AuthServiceDeps = { repos, hasher: HASHER, clock: fixedClock, idGen: counterIdGen(), tokens: new NodeSessionTokens({}) };
-  const { ownerPrincipalId, systemPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const { ownerPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const systemPrincipalId = (await repos.principals.list({ workspaceId: WORKSPACE })).find(p => p.kind === "system" && p.id !== "user-local")!.id;
   return { deps, repos, ownerPrincipalId, systemPrincipalId };
 }
 

@@ -9,6 +9,11 @@ export class NodeSessionTokens implements SessionTokenPort {
   }
 
   hashToken({ rawToken }: { rawToken: string }): string {
-    return createHash("sha256").update(rawToken).digest("hex");
+    return hashSessionToken({ rawToken });
   }
+}
+
+/** The stored bearer digest is shared by session issuers and readers. */
+export function hashSessionToken({ rawToken }: { rawToken: string }, _options: Record<string, never> = {}): string {
+  return createHash("sha256").update(rawToken).digest("hex");
 }

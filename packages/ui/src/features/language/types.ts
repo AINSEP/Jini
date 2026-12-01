@@ -6,14 +6,8 @@
  * — a host supplies its own `LocaleOption[]`, same convention
  * `@jini-ai/ui`'s `features/i18n` already established for
  * `I18nProvider`'s `dictionaries` prop.
- *
- * Reuses the `LocaleOption` shape already shipped for `LanguageMenu`
- * (`{ code, label }`) rather than declaring a near-duplicate — the two
- * components pick from the same kind of host-supplied locale list.
  */
-/** One selectable locale. Defined here rather than beside the menu component
- *  that renders it: it is plain data, and both the settings tab and
- *  `@jini-ai/ui`'s `LanguageMenu` need the same shape. */
+/** One host-supplied selectable locale, shared with the settings tab. */
 export interface LocaleOption {
   code: string;
   label: string;

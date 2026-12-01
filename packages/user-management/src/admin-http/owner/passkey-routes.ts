@@ -1,8 +1,14 @@
 import type { ownerPasskeySite } from './passkey-route-deps.js';
 import type { answerOwnerPasskeyFailure, resolveOwnerPasskeyRouteDeps } from './passkey-route-deps.js';
 import { createOwnerPasskeyAdmission } from './passkey-admission.js';
-import { OwnerRequiredError } from '../../core/types.js';
-import type { beginOwnerPasskeyEnrollment, confirmOwnerPasskeyEnrollment, beginOwnerPasskeyLogin, completeOwnerPasskeyLogin, removeOwnerPasskey } from '../../server/mfa/passkey-service.js';
+import { OwnerRequiredError } from '../../core/errors.js';
+import type {
+  beginOwnerPasskeyEnrollment,
+  confirmOwnerPasskeyEnrollment,
+  beginOwnerPasskeyLogin,
+  completeOwnerPasskeyLogin,
+  removeOwnerPasskey,
+} from '../../server/mfa/passkey-service.js';
 import type { OwnerPasskeyDeps } from '../../server/mfa/passkey-ports.js';
 
 type Action = 'enroll' | 'confirm' | 'begin-login' | 'login' | 'remove';
@@ -91,19 +97,6 @@ export async function ownerPasskeyStatusRoute({ admission }: { admission: Pick<A
   } catch (error) { admission.failure(error); }
 }
 
-/** Status reads only public credential identifiers for the signed-in owner, once per settings load. */
-export function registerOwnerPasskeyRoutes(required: {
-  root: string;
-  mount(required: { method: "post" | "get"; path: string; handle: (admission: Admission) => Promise<void> }): void;
-}, _optional: Record<string, never> = {}): void {
-  for (const action of ["enroll", "confirm", "begin-login", "login", "remove"] as const) {
-    required.mount({ method: "post", path: `${required.root}/${action}`, handle: admission => ownerPasskeyActionRoute({ action, admission }) });
-  }
-  required.mount({ method: "get", path: required.root, handle: async admission => {
-    await ownerPasskeyStatusRoute({ admission });
-  } });
-}
-
 export function bindOwnerPasskeyRoutes<Request, Response, Host>(required: {
   resolveOwnerPasskeyRouteDeps: typeof resolveOwnerPasskeyRouteDeps;
   answerOwnerPasskeyFailure: typeof answerOwnerPasskeyFailure;
@@ -131,9 +124,14 @@ export function bindOwnerPasskeyRoutes<Request, Response, Host>(required: {
   services: Admission['services']; copy: Admission['copy']; operation: string;
   incidentOptions: Parameters<typeof answerOwnerPasskeyFailure>[0]['incidentOptions'];
 }, _optional: Record<string, never> = {}) {
-  return (host: Host, _optional: Record<string, never> = {}): void => registerOwnerPasskeyRoutes({ root: required.root,
-    mount: route => required.mount({ host, method: route.method, path: route.path,
-      handle: (req, res) => route.handle(createOwnerPasskeyAdmission({ required, host, req, res })),
-    }),
-  });
+  return (host: Host, _optional: Record<string, never> = {}): void => {
+    for (const action of ['enroll', 'confirm', 'begin-login', 'login', 'remove'] as const) {
+      required.mount({ host, method: 'post', path: `${required.root}/${action}`,
+        handle: (req, res) => ownerPasskeyActionRoute({ action, admission: createOwnerPasskeyAdmission({ required, host, req, res }) }),
+      });
+    }
+    required.mount({ host, method: 'get', path: required.root,
+      handle: (req, res) => ownerPasskeyStatusRoute({ admission: createOwnerPasskeyAdmission({ required, host, req, res }) }),
+    });
+  };
 }

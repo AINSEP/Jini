@@ -15,21 +15,13 @@ export * from "./permission-migrations.js";
 export { identityAgentToolCatalog, type IdentityAgentToolDefinition } from "./agent-tools.js";
 export { parseIdentityToolInput, type IdentityToolInputResult } from "./agent-tool-input.js";
 
-export * from "./session-tokens.js";
+export { NodeSessionTokens } from "./session-tokens.js";
 export * from "./auth-challenge.js";
 
 export { buildIdentityRegistrations, identityDerivedRisk, type IdentityToolDeps } from "./agent-tool-registrations.js";
 
-export { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
-export {
-  resolveOwnerResetTarget,
-  issueRecoveryCodes,
-  recoverOwner,
-  resetOwnerPassword,
-  type RecoveryCodeStore,
-  type OwnerRecoveryDeps,
-} from './recovery-codes.js';
-export { readHiddenPassword, ownerResetPassword } from './owner-reset-input.js';
+export { resolveOwnerResetTarget, issueRecoveryCodes, recoverOwner, resetOwnerPassword, type RecoveryCodeStore, type OwnerRecoveryDeps } from './recovery-codes.js';
+export { ownerResetPassword } from './owner-reset-input.js';
 export * from './mfa/ports.js';
 export * from './mfa/service.js';
 export * from './mfa/totp-adapter.js';

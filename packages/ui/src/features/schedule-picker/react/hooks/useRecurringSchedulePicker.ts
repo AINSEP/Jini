@@ -13,16 +13,11 @@ import type { ScheduleEditorState, ScheduleValue } from '../../types.js';
 export interface UseRecurringSchedulePickerParams {
   value: ScheduleValue;
   onChange: (next: ScheduleValue) => void;
-  /** Timezone list for the timezone `<select>`. Defaults to every timezone
-   *  the runtime knows about (via `listSupportedTimezones()`), deduplicated
-   *  against the runtime's own detected timezone. */
-  timezones?: string[] | undefined;
 }
 
 export interface UseRecurringSchedulePickerResult {
   open: boolean;
   toggleOpen: () => void;
-  close: () => void;
   containerRef: RefObject<HTMLDivElement | null>;
   state: ScheduleEditorState;
   timezones: string[];
@@ -49,7 +44,6 @@ export interface UseRecurringSchedulePickerResult {
 export function useRecurringSchedulePicker({
   value,
   onChange,
-  timezones,
 }: UseRecurringSchedulePickerParams): UseRecurringSchedulePickerResult {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -59,10 +53,9 @@ export function useRecurringSchedulePicker({
   );
 
   const resolvedTimezones = useMemo(() => {
-    if (timezones && timezones.length > 0) return timezones;
     const local = detectLocalTimezone();
     return Array.from(new Set([local, ...listSupportedTimezones()]));
-  }, [timezones]);
+  }, []);
 
   useDismissOnOutsideOrEscape({ onDismiss: () => setOpen(false) }, { enabled: open, containerRef });
 
@@ -79,8 +72,6 @@ export function useRecurringSchedulePicker({
     });
   };
 
-  const close = () => setOpen(false);
-
   const commit = () => {
     onChange(buildScheduleValue(state));
     setOpen(false);
@@ -89,7 +80,6 @@ export function useRecurringSchedulePicker({
   return {
     open,
     toggleOpen,
-    close,
     containerRef,
     state,
     timezones: resolvedTimezones,

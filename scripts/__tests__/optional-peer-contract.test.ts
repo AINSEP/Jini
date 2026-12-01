@@ -116,7 +116,7 @@ it('feature load messages match the owning manifest classifications', async () =
     'cms/src/media/document-ingress.ts', 'cms/src/media/sanitize-svg.ts',
     'server/src/adapters/node-pty.ts',
     'integrations/src/media-providers/sqlite-driver.adapter.ts',
-    'ui/src/renderers/shiki.ts', 'user-management/src/server/hasher.ts',
+    'user-management/src/server/hasher.ts',
   ];
   for (const file of sites) {
     const manifest = JSON.parse(readFileSync(new URL(`../../packages/${file.split('/')[0]}/package.json`, import.meta.url), 'utf8'));

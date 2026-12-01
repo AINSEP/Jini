@@ -2150,16 +2150,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/observability/install.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/observability/long-task.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/ui/src/features/panel-kit/failure-channel.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -2195,42 +2185,12 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/resource-dashboard/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/resource-dashboard/react/components/ResourceRowList.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/resource-dashboard/react/hooks/useResourceBoard.ts",
-    "rule": "catch-reads-error",
-    "value": 4
-  },
-  {
-    "file": "packages/ui/src/features/resource-dashboard/react/hooks/useResourceRowList.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/ui/src/features/sketch-editor/rules.ts",
     "rule": "catch-reads-error",
     "value": 2
   },
   {
     "file": "packages/ui/src/features/source-config-list/react/hooks/useSourceConfigList.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/tab-strip/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/version-manager/rules.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -2260,16 +2220,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/react/hooks/useBrandFonts.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/react/hooks/useResizableSplitPane.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/ui/src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx",
     "rule": "no-generic-failure-text",
     "value": 1
@@ -2278,16 +2228,6 @@
     "file": "packages/ui/src/renderers/preview-modal-shell/react/hooks/usePreviewModalShell.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "packages/ui/src/renderers/srcdoc/bridge.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/renderers/srcdoc/build.ts",
-    "rule": "catch-reads-error",
-    "value": 1
   },
   {
     "file": "packages/ui/src/utils/copy-to-clipboard.ts",
@@ -2311,16 +2251,6 @@
   },
   {
     "file": "packages/ui/src/utils/visual-stability.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/user-management/src/admin/conformance/index.ts",
-    "rule": "catch-reads-error",
-    "value": 6
-  },
-  {
-    "file": "packages/user-management/src/admin/controllers/users.controller.ts",
     "rule": "catch-reads-error",
     "value": 1
   },
@@ -2363,31 +2293,6 @@
     "file": "packages/user-management/src/server/mfa/passkey-service.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "packages/vibecoding/src/core/history.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/node/project.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/node/project.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/react/components/VibecodingWorkbench.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/vibecoding/src/react/use-vibecoding-session.ts",
-    "rule": "catch-reads-error",
-    "value": 1
   },
   {
     "file": "packages/cms/src/media/site/chat-preview.ts",

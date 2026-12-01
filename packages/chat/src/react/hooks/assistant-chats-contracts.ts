@@ -11,7 +11,7 @@ import type { AssistantConversation } from "../../core/assistant-client/messages
  * backoff) could only be exercised by hand-building `Response` objects with the right status codes.
  *
  * Declaring the seam here follows the `useX(dependencies)` / `useWiredX()` pair this workspace
- * already uses throughout `@jini-ai/ui` (see `features/html-viewer/react/hooks/usePresentMode.ts`
+ * already uses throughout `@jini-ai/ui` (see `features/version-manager/dependencies.ts`
  * for the canonical shape, and `foundry/docs/jini-port/skills/fixing-open-design-web.md` for the
  * rules). `ports.ts` declares, the host app's `src/hooks/assistant-chats-dependencies.hooks.ts` binds, and nothing else imports the
  * real provider.

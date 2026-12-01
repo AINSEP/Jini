@@ -2,7 +2,6 @@ import { useT } from '../../../i18n/index.js';
 import { agentDiagnosticTooltip } from '../../rules.js';
 import type { AgentDiagnostic, AgentFixIntent } from '@jini-ai/core/contracts/execution';
 import { Icon } from '../../../../react/components/Icon.js';
-import { unhandledCase } from '../../../../utils/unhandled-case.js';
 import type { IconName } from '../../../../react/components/Icon.js';
 
 /**
@@ -42,10 +41,12 @@ interface ResolvedAction {
  * those three.
  */
 function resolveAction(
-  intent: AgentFixIntent,
-  handlers: AgentDiagnosticRowHandlers,
-  labels: { install: string; docs: string; rescan: string },
-): ResolvedAction | null {
+  { intent, handlers, labels }: {
+    intent: AgentFixIntent;
+    handlers: AgentDiagnosticRowHandlers;
+    labels: { install: string; docs: string; rescan: string };
+  },
+): ResolvedAction | null | undefined {
   switch (intent.kind) {
     case 'openInstall':
       return handlers.onOpenInstall
@@ -64,7 +65,9 @@ function resolveAction(
     case 'launchOAuth':
       return null;
   }
-  return unhandledCase({ _value: intent });
+  // A newer host can send an unknown intent; keep silently omitting its button.
+  intent satisfies never;
+  return undefined;
 }
 
 /**
@@ -88,10 +91,10 @@ export function AgentDiagnosticRow({ diagnostic, handlers = {}, className, useTH
     rescan: t('Rescan'),
   };
   const actions = (diagnostic.fixActions ?? [])
-    .map((intent) => resolveAction(intent, handlers, labels))
+    .map((intent) => resolveAction({ intent, handlers, labels }))
     // `undefined` too: an intent kind this build does not know (a newer host over the wire) falls
-    // through `resolveAction`'s exhaustive switch to `unhandledCase`, which yields `undefined`.
-    .filter((action): action is ResolvedAction => action != null);
+    // through `resolveAction`'s exhaustive switch and yields `undefined`.
+    .filter((action): action is ResolvedAction => action !== null && action !== undefined);
   const tooltip = agentDiagnosticTooltip(diagnostic);
 
   return (

@@ -3,6 +3,7 @@ import type { AgentToolDefinition as KernelAgentToolDefinition } from "@jini-ai/
 const USER_MANAGE = "user.manage";
 const ROLE_MANAGE = "role.manage";
 const MUTATES_DURABLE_STATE = "mutates-durable-state";
+const CLOSED_OBJECT_SCHEMA = { type: "object", additionalProperties: false } as const;
 
 /**
  * @file The identity (users/roles) agent-tool catalog — this domain's instance of the
@@ -126,16 +127,14 @@ const REQUIRED_NAME_SCHEMA = {
 
 /** The input shape of the three read tools — they take no arguments at all. */
 const NO_INPUT_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
+  ...CLOSED_OBJECT_SCHEMA,
   required: [],
   properties: {},
 } as const;
 
 /** `{principalId}` — shared by the two principal-status transitions, which take exactly that. */
 const PRINCIPAL_ONLY_INPUT_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
+  ...CLOSED_OBJECT_SCHEMA,
   required: ["principalId"],
   properties: { principalId: PRINCIPAL_ID_SCHEMA },
 } as const;
@@ -179,8 +178,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["username", "password"],
       properties: {
         username: {
@@ -204,8 +202,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE, orPermission: "member.manage" },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["principalId", "expectedVersion"],
       properties: {
         principalId: PRINCIPAL_ID_SCHEMA,
@@ -220,7 +217,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: USER_MANAGE },
     inputSchema: {
-      type: "object", additionalProperties: false, required: ["principalId", "username", "expectedVersion"],
+      ...CLOSED_OBJECT_SCHEMA, required: ["principalId", "username", "expectedVersion"],
       properties: {
         principalId: PRINCIPAL_ID_SCHEMA, username: {
           type: "string", minLength: 1,
@@ -253,8 +250,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["name"],
       properties: { name: REQUIRED_NAME_SCHEMA },
     },
@@ -266,8 +262,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["principalId", "roleId"],
       properties: { principalId: PRINCIPAL_ID_SCHEMA, roleId: ROLE_ID_SCHEMA },
     },
@@ -279,8 +274,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["roleId", "name", "expectedVersion"],
       properties: { roleId: ROLE_ID_SCHEMA, name: REQUIRED_NAME_SCHEMA, expectedVersion: editorBasisSchema({ readTool: "identity_role_list", noun: "role" }) },
     },
@@ -292,8 +286,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["roleId"],
       properties: { roleId: ROLE_ID_SCHEMA },
     },
@@ -305,8 +298,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["name"],
       properties: {
         name: REQUIRED_NAME_SCHEMA,
@@ -321,8 +313,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["policyId", "expectedVersion"],
       properties: {
         policyId: POLICY_ID_SCHEMA,
@@ -339,8 +330,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["policyId"],
       properties: { policyId: POLICY_ID_SCHEMA },
     },
@@ -353,8 +343,7 @@ export const identityAgentToolCatalog: IdentityAgentToolDefinition[] = [
     sideEffects: MUTATES_DURABLE_STATE,
     authorization: { permission: ROLE_MANAGE },
     inputSchema: {
-      type: "object",
-      additionalProperties: false,
+      ...CLOSED_OBJECT_SCHEMA,
       required: ["principalId", "policyId"],
       properties: { principalId: PRINCIPAL_ID_SCHEMA, policyId: POLICY_ID_SCHEMA },
     },

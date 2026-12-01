@@ -1,8 +1,12 @@
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import { GrantExceedsIssuerError, IdentityNotFoundError, IdentityValidationError, type PolicyPermissionRecord, type PrincipalRecord } from "../core/index.js";
-import { resolveEffectivePermissions } from "../server/authorize.js";
+import {
+  IdentityNotFoundError,
+  IdentityValidationError,
+  type PolicyPermissionRecord,
+  type PrincipalRecord,
+} from "../core/index.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
-import { assertCallerHasAnyPermission, authorizeDepsFrom } from "../server/grant-service.js";
+import { assertCallerHasAnyPermission, assertGrantClamp } from "../server/grant-service.js";
 
 import { decoyKeyHash, type ApiKeySecret, type MintedApiKey } from "./api-key-secret.js";
 import type { ApiKeyRecord, ApiKeyRepoPort, ApiKeySecretHasherPort } from "./api-key-types.js";
@@ -32,11 +36,7 @@ import type { ApiKeyRecord, ApiKeyRepoPort, ApiKeySecretHasherPort } from "./api
  *    policy therefore cannot grow an already-issued key.
  * 2. **A key never out-ranks its issuer** (INV-07). Every permission the snapshot would confer
  *    must be held UNCONSTRAINED by the caller, or issuance is refused with no rows written.
- *    `@jini-ai/user-management` implements this clamp for `ASSIGN_ROLE`/`ATTACH_POLICY` but does not
- *    export it (`grant-service.ts` is not on the package's `exports` map), so `assertGrantClamp`
- *    below is a deliberate re-implementation over the exported `resolveEffectivePermissions`,
- *    matching that function's semantics exactly — including that the owner wildcard `*` counts as
- *    an unconstrained hold of everything.
+ *    The shared `assertGrantClamp` enforces the same rule for API keys, roles and policies.
  */
 
 /** Post-trim bounds shared by `displayName` and `label` (api.spec §1, both `1..255`). */
@@ -52,8 +52,6 @@ export interface ApiKeyServiceDeps extends AuthServiceDeps {
   secretHasher: ApiKeySecretHasherPort;
 }
 
-// Repo-bag assembly and its sharing rationale now live in Jini user-management/server (grant-service.ts).
-
 /** Trim-and-bound one of the two name fields, or throw `IdentityValidationError`. */
 function requireBoundedName({ value, field }: { value: unknown; field: string }, _options = {}): string {
   const trimmed = typeof value === "string" ? value.trim() : "";
@@ -61,45 +59,6 @@ function requireBoundedName({ value, field }: { value: unknown; field: string },
     throw new IdentityValidationError({ message: `'${field}' must be ${NAME_MIN_LENGTH}..${NAME_MAX_LENGTH} characters after trimming` });
   }
   return trimmed;
-}
-
-/** True iff `rows` carries `permission` with BOTH `resourceType` and `constraintJson` null — or the
- *  owner wildcard, which is an unconstrained hold of every permission (INV-07). */
-function holdsUnconstrained({ rows, permission }: { rows: readonly PolicyPermissionRecord[]; permission: string }, _options = {}): boolean {
-  const unconstrained = ({ row, id }: { row: PolicyPermissionRecord; id: string }, _options = {}) =>
-    row.permission === id && row.resourceType == null && row.constraintJson == null;
-  return rows.some((row) => unconstrained({ row, id: "*" })) || rows.some((row) => unconstrained({ row, id: permission }));
-}
-
-/**
- * The INV-07 grant-authority clamp for issuance: refuse unless the caller holds every permission
- * the snapshot would confer, unconstrained. A conditionally-held permission (resource-scoped or
- * constraint-bound) cannot be delegated at all.
- *
- * @throws {GrantExceedsIssuerError} naming every offending permission. No row is written — callers
- *   run this before any save.
- * @complexity O(resolveEffectivePermissions) + O(k), k = distinct conferred permissions.
- * @overallScore 100
- */
-async function assertGrantClamp(required: {
-  deps: ApiKeyServiceDeps;
-  workspaceId: UUID;
-  callerPrincipalId: UUID;
-  conferredPermissions: readonly string[];
-}): Promise<void> {
-  const distinct = [...new Set(required.conferredPermissions)];
-  if (distinct.length === 0) return;
-
-  const effectiveRows = await resolveEffectivePermissions({
-    deps: authorizeDepsFrom(required.deps.repos),
-    principalId: required.callerPrincipalId,
-    workspaceId: required.workspaceId,
-  });
-
-  const offending = distinct.filter((permission) => !holdsUnconstrained({ rows: effectiveRows, permission }));
-  if (offending.length > 0) {
-    throw new GrantExceedsIssuerError({ message: `principal '${required.callerPrincipalId}' cannot grant permission(s) it does not hold unconstrained: ${offending.join(", ")}`, offendingPermissions: offending });
-  }
 }
 
 /** The `apikey.manage` gate every transition here runs FIRST — before reading the body and before
@@ -196,7 +155,7 @@ async function findIssuableTargetOrThrow(required: {
   deps: ApiKeyServiceDeps;
   workspaceId: UUID;
   principalId: UUID;
-}): Promise<PrincipalRecord> {
+}): Promise<void> {
   const { deps, workspaceId, principalId } = required;
 
   const target = await deps.repos.principals.findById({ workspaceId, id: principalId });
@@ -216,8 +175,6 @@ async function findIssuableTargetOrThrow(required: {
   if (roleGrants.length > 0 || policyGrants.length > 0) {
     throw new IdentityValidationError({ message: `principal '${principalId}' already carries grants; ISSUE_API_KEY requires a grantless principal so the key's authority equals exactly the policies attached here` });
   }
-
-  return target;
 }
 
 /** Resolve the source policies' permission rows, refusing a `*`-bearing source (AC-26). */

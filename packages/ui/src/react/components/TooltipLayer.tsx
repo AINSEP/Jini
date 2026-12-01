@@ -75,8 +75,6 @@ export function positionTooltip(
   } else if (placement === 'right') {
     left = rect.right + TOOLTIP_GAP;
     top = rect.top + rect.height / 2 - tip.height / 2;
-  } else {
-    // 'top': the centred-above position computed above already applies.
   }
 
   return {
@@ -156,7 +154,6 @@ function useNativeTitleSuppression() {
       if (!suppressed.target.hasAttribute('title')) {
         suppressed.target.setAttribute('title', suppressed.title);
       }
-      suppressed.target.removeAttribute('data-jini-tooltip-native-title');
     }
     suppressedTitleRef.current = null;
   }, []);
@@ -166,7 +163,6 @@ function useNativeTitleSuppression() {
     restoreNativeTitle();
     const title = target.getAttribute('title');
     if (!title) return;
-    target.setAttribute('data-jini-tooltip-native-title', title);
     target.removeAttribute('title');
     suppressedTitleRef.current = { target, title };
   }, [restoreNativeTitle]);
@@ -310,12 +306,11 @@ function useTooltipEventDelegation({ deps, scheduleUpdatePosition }: {
   const { lastInputRef, touchTapRef, openTargetRef } = deps;
 
   useEffect(() => {
-    const pointer = createPointerHandlers({
+    const handlerDeps = {
       lastInputRef, touchTapRef, openTargetRef, showTooltip, hideTooltip, hideTooltipForActivation, suppressNativeTitle,
-    });
-    const focusKey = createFocusKeyHandlers({
-      lastInputRef, touchTapRef, openTargetRef, showTooltip, hideTooltip, hideTooltipForActivation, suppressNativeTitle,
-    });
+    };
+    const pointer = createPointerHandlers(handlerDeps);
+    const focusKey = createFocusKeyHandlers(handlerDeps);
     const documentListeners: [string, EventListener][] = [
       ['pointerover', pointer.onPointerOver as EventListener],
       ['pointerout', pointer.onTargetExit as EventListener],
@@ -354,7 +349,7 @@ function useTargetMutationGuard({ target, hideTooltip }: {
     });
     observer.observe(target, {
       attributes: true,
-      attributeFilter: ['aria-expanded', 'class', 'data-tooltip', 'disabled'],
+      attributeFilter: ['aria-expanded', 'class', 'data-tooltip'],
     });
     return () => observer.disconnect();
   }, [hideTooltip, target]);

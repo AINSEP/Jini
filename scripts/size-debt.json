@@ -259,39 +259,11 @@
     "value": 81
   },
   {
-    "file": "packages/ui/src/features/skills/react/components/SkillRow.tsx",
-    "function": "SkillRow",
-    "line": 74,
-    "rule": "max-lines-per-function",
-    "value": 89
-  },
-  {
-    "file": "packages/ui/src/features/skills/react/hooks/useSkillsTab.ts",
-    "function": "useSkillsTab",
-    "line": 98,
-    "rule": "max-lines-per-function",
-    "value": 260
-  },
-  {
     "file": "packages/ui/src/react/components/CustomSelect.tsx",
     "function": "CustomSelect",
     "line": 494,
     "rule": "max-lines-per-function",
     "value": 100
-  },
-  {
-    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
-    "function": "useAnnotationCanvas",
-    "line": 179,
-    "rule": "max-lines-per-function",
-    "value": 737
-  },
-  {
-    "file": "packages/ui/src/renderers/annotation-canvas/react/hooks/useAnnotationCanvas.ts",
-    "function": "<file>",
-    "line": 583,
-    "rule": "max-lines",
-    "value": 878
   },
   {
     "file": "packages/user-management/src/react/users/Users.tsx",

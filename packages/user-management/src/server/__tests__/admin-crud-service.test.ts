@@ -46,7 +46,7 @@ import {
   IdentityValidationError,
   OwnerRequiredError,
   PermissionUnknownError,
-} from "../../core/types.js";
+} from "../../core/errors.js";
 
 /**
  * @file Admin CRUD amendment —..32,..17.
@@ -81,7 +81,8 @@ async function buildSeededDeps(): Promise<{
     principalPolicies: new InMemoryPrincipalPolicyRepo({}),
   } });
   const deps: AuthServiceDeps = { repos, hasher: HASHER, clock: fixedClock, idGen: counterIdGen(), tokens: new NodeSessionTokens({}) };
-  const { ownerPrincipalId, systemPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const { ownerPrincipalId } = await seedIdentity({ deps, input: { workspaceId: WORKSPACE, ownerPassword: SEED_OWNER_PASSWORD, ownerUsername: "admin" } });
+  const systemPrincipalId = (await repos.principals.list({ workspaceId: WORKSPACE })).find(p => p.kind === "system" && p.id !== "user-local")!.id;
   return { deps, repos, ownerPrincipalId, systemPrincipalId };
 }
 

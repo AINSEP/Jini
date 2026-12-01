@@ -5,28 +5,9 @@ import { describe, expect, it } from 'vitest';
 import * as SchedulePickerFeature from '../index.js';
 
 describe('schedule-picker index barrel', () => {
-  it('re-exports the constants, rules, hook, and components it advertises', () => {
+  it('re-exports the bound picker and hook', () => {
     const runtimeExports = [
-      'DEFAULT_SCHEDULE_KINDS',
-      'DEFAULT_WEEKDAYS',
-      'DEFAULT_SCHEDULE_TIME',
-      'DEFAULT_SCHEDULE_WEEKDAY',
-      'DEFAULT_SCHEDULE_MINUTE',
-      'clampMinute',
-      'formatTime12h',
-      'decomposeSchedule',
-      'describeScheduleSummary',
-      'defaultScheduleEditorState',
-      'scheduleEditorStateFromValue',
-      'buildScheduleValue',
-      'showsWeekdayGrid',
-      'showsTimeFields',
       'useRecurringSchedulePicker',
-      'ScheduleKindTabs',
-      'WeekdayGrid',
-      'ScheduleFields',
-      'ScheduleSummary',
-      'translatedScheduleSummaryLabel',
       'RecurringSchedulePicker',
     ] as const;
 

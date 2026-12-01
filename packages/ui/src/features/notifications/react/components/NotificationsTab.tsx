@@ -5,11 +5,8 @@ import {
   buildAgentListHandles,
 } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
-import {
-  FAILURE_SOUNDS,
-  SUCCESS_SOUNDS,
-  playSound,
-} from '../../../../utils/notifications.js';
+import { FAILURE_SOUNDS, SUCCESS_SOUNDS } from '../../notifications-catalog.js';
+import { playSound } from '../../../../utils/notifications.js';
 import { useNotificationsTab } from './NotificationsTab.hooks.js';
 import type { NotificationsPreferences } from '../../types.js';
 import type { SoundOption } from '../../notifications-catalog.js';

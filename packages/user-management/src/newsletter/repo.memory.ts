@@ -6,7 +6,7 @@
  * Rule-of-two adapter #1 (`repo.sqlite.ts` is #2).
  */
 import { upsertRecord } from "@jini-ai/core/records";
-import { decodeListCursor, pageFromArray, type ListPage } from "@jini-ai/core/list-page";
+import { pageFromArray, type ListPage } from "@jini-ai/core/list-page";
 import { assertNewsletterSave, type NewsletterSaveOptions } from "./save-guard.js";
 import type {
   AudienceSnapshotRow,
@@ -57,7 +57,6 @@ export class InMemoryNewsletterCampaignRepo implements NewsletterCampaignRepoPor
    */
   async list(required: { workspaceId: string }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<CampaignRecord>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
-    if (optional.cursor != null) decodeListCursor({ cursor: optional.cursor, shape: ['string'] });
     return pageFromArray({ rows: this.campaigns.filter(c => c.workspaceId === required.workspaceId),
       limit, cursor: optional.cursor ?? null, positionOf: campaign => [campaign.id], shape: ['string'] });
   }
@@ -164,7 +163,6 @@ export class InMemoryNewsletterSubscriptionRepo implements NewsletterSubscriptio
     listId: string;
   }, optional: { limit?: number; cursor?: string | null } = {}): Promise<ListPage<SubscriptionRow>> {
     const limit = Math.min(optional.limit ?? DEFAULT_LIST_LIMIT, DEFAULT_LIST_LIMIT);
-    if (optional.cursor != null) decodeListCursor({ cursor: optional.cursor, shape: ['string'] });
     return pageFromArray({ rows: this.rows.filter(r => r.workspaceId === required.workspaceId && r.listId === required.listId).map(row => ({ ...row })),
       limit, cursor: optional.cursor ?? null, positionOf: row => [row.id], shape: ['string'] });
   }
@@ -239,7 +237,6 @@ export class InMemoryNewsletterSendRepo implements NewsletterSendRepoPort {
     const limit = required.limit ?? DEFAULT_LIST_LIMIT;
     let rows = this.rows
       .filter((r) => r.workspaceId === required.workspaceId && r.campaignId === required.campaignId)
-      .slice()
       // Code-unit order, the same order the `afterId` cursor below (and SQL `id >`) pages by.
       .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const afterId = required.afterId;

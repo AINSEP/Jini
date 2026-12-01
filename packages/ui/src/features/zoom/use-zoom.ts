@@ -78,27 +78,25 @@ function zoomStorageKey({ projectId, keyPrefix }: { projectId: string; keyPrefix
 }
 
 /** Which surface a zoom command should run against right now. Mirrors the host's Find target, one
- *  target kind narrower: there is no `'none'` id to carry for `'guest'` here, so the element itself
+ *  target kind narrower: the subscribed command always has a bridge, and the guest element itself
  *  doubles as its own key via the caller's own `projectId`. */
-export type ZoomTarget = { kind: 'guest'; element: ZoomableGuest; projectId: string } | { kind: 'top' } | { kind: 'none' };
+export type ZoomTarget = { kind: 'guest'; element: ZoomableGuest; projectId: string } | { kind: 'top' };
 
 /**
- * Decides {@link ZoomTarget}: the visible tab's guest when one is on screen and its element has
- * actually mounted, otherwise the window's own top-level page — as long as a bridge exists to reach
- * it (never true outside a real desktop window). `'none'` only when neither is available.
+ * Selects a mounted guest or the top page. The caller subscribes only with a bridge,
+ * so every delivered command has a reachable top-page fallback.
  *
  * @complexity O(1) — one `Map.get`.
  */
 export function resolveZoomTarget(input: {
   activeGuestId: string | null;
   guests: ReadonlyMap<string, ZoomableGuest>;
-  bridge: ZoomBridge | undefined;
 }, _options: Record<string, never> = {}): ZoomTarget {
   if (input.activeGuestId !== null) {
     const element = input.guests.get(input.activeGuestId);
     if (element) return { kind: 'guest', element, projectId: input.activeGuestId };
   }
-  return input.bridge ? { kind: 'top' } : { kind: 'none' };
+  return { kind: 'top' };
 }
 
 /** One command's new zoom level. `'reset'` returns to 0 (100%) outright; `'in'`/`'out'` step by
@@ -185,7 +183,7 @@ export function applyStoredZoom({ element, projectId, storage, keyPrefix }: { el
  *
  * @complexity O(1).
  */
-export function applyZoomCommand({ target, bridge, direction, storage, keyPrefix }: { target: ZoomTarget; bridge: ZoomBridge | undefined; direction: ZoomDirection; storage: ZoomStorage; keyPrefix: string }, _options: Record<string, never> = {}): void {
+export function applyZoomCommand({ target, bridge, direction, storage, keyPrefix }: { target: ZoomTarget; bridge: ZoomBridge; direction: ZoomDirection; storage: ZoomStorage; keyPrefix: string }, _options: Record<string, never> = {}): void {
   if (target.kind === 'guest') {
     // A command that arrives before the guest is attached does nothing — see {@link setGuestZoom}.
     // Nothing is persisted in that case either: a remembered level the guest never took would be
@@ -196,9 +194,7 @@ export function applyZoomCommand({ target, bridge, direction, storage, keyPrefix
     if (setGuestZoom({ element: target.element, level })) writeStoredZoom({ storage, projectId: target.projectId, keyPrefix, level });
     return;
   }
-  if (target.kind === 'top' && bridge) {
-    bridge.setZoomLevel({ level: nextZoomLevel({ current: bridge.getZoomLevel(), direction }) });
-  }
+  bridge.setZoomLevel({ level: nextZoomLevel({ current: bridge.getZoomLevel(), direction }) });
 }
 
 export interface UseZoom {
@@ -248,7 +244,7 @@ export function useZoom(
   useEffect(() => {
     if (!bridge) return undefined;
     return bridge.onZoomCommand({ listener: (direction) => {
-      const target = resolveZoomTarget({ activeGuestId, guests, bridge });
+      const target = resolveZoomTarget({ activeGuestId, guests });
       applyZoomCommand({ target, bridge, direction, storage, keyPrefix });
     } });
     // `guests` is a ref (stable identity, never itself a trigger); `activeGuestId` is what actually

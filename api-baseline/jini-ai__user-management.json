@@ -54,13 +54,11 @@
    "AdminMember": "interface:d6ca5e0fcd",
    "AdminOperator": "interface:e628a2f0fe",
    "AuthApiPort": "interface:7fb1b5fac3",
-   "AuthController": "type:df4ab43c9d",
    "AuthState": "interface:874ab9512e",
    "CallerInfo": "interface:06b8289f0f",
    "DestructiveTarget": "type:ad29bde4f9",
    "MemberRowState": "interface:8c02766efe",
    "MembersApiPort": "interface:50e1ea6151",
-   "MembersController": "type:29d61bde62",
    "MembersRefreshPort": "interface:e1c5ab0ca9",
    "MembersState": "interface:ced7867870",
    "PeopleApiError": "class:70e97ee2d9",
@@ -70,24 +68,16 @@
    "RolesApiError": "class:3f35dc3f40",
    "RolesApiPort": "interface:e1620c6067",
    "RolesCallOptions": "interface:618fdff833",
-   "RolesController": "type:57e4ea3c30",
    "RolesDraft": "type:abcd7f01b3",
    "RolesHttpTransport": "interface:d10f02c7a8",
    "RolesState": "interface:991b609b19",
    "UserAction": "type:3f6ed10c7f",
    "UsersApiPort": "interface:58bc3431a1",
-   "UsersController": "type:15d7e9d08a",
    "UsersDraft": "interface:319bfadf7d",
    "UsersSafetyPort": "interface:afb36ad6e1",
    "UsersState": "interface:4fb5870a89",
-   "authApiToken": "variable:ef7b05fbed",
    "authMessagesEn": "variable:3029e41e13",
-   "authModule": "variable:1f21b79287",
    "canManageRoles": "function:b4d39d08ba",
-   "createAuthController": "function:3feb23459a",
-   "createMembersController": "function:5293e75c9d",
-   "createRolesController": "function:26568dc3dc",
-   "createUsersController": "function:be502c61f1",
    "describePeopleError": "function:2d7ddc6ad9",
    "describeRolesError": "function:247b34a458",
    "destructiveCopy": "function:d703a9a838",
@@ -173,10 +163,8 @@
  "./admin-http/owner/mfa-routes": {
   "types": "./dist/admin-http/owner/mfa-routes.d.ts",
   "symbols": {
-   "OwnerMfaRoute": "interface:5e7fa629c9",
-   "OwnerMfaRouteCaller": "interface:448c89c83d",
+   "OwnerMfaRoute": "type:b08ac51955",
    "OwnerMfaRouteDeps": "interface:b9f133d4fe",
-   "OwnerMfaServices": "interface:a9c5c308e4",
    "ownerMfaConfirmRoute": "variable:5c64ee40d2",
    "ownerMfaEnrollRoute": "variable:0bd9c3d8b0",
    "ownerMfaRemoveRoute": "variable:c0d19ec46b",
@@ -186,9 +174,8 @@
  "./admin-http/owner/recovery-routes": {
   "types": "./dist/admin-http/owner/recovery-routes.d.ts",
   "symbols": {
-   "OwnerRecoveryRoute": "interface:e3e56c7193",
+   "OwnerRecoveryRoute": "type:20deae089b",
    "OwnerRecoveryRouteDeps": "interface:2ffe717c9c",
-   "OwnerRecoveryServices": "interface:5ca574d3dc",
    "createOwnerRecoveryRoutes": "function:c052ec006f"
   }
  },
@@ -203,7 +190,6 @@
   "types": "./dist/admin-http/routes/api-keys/issue.d.ts",
   "symbols": {
    "ApiKeyIssueRouteDeps": "interface:bdba0cc8a1",
-   "BoundIssueApiKeyFn": "type:a01714ff33",
    "apiKeyIssueRoute": "variable:bdba24060e"
   }
  },
@@ -240,7 +226,6 @@
  "./admin-http/routes/users/create": {
   "types": "./dist/admin-http/routes/users/create.d.ts",
   "symbols": {
-   "UserCreateInput": "interface:cda222bbc5",
    "UserCreateRouteDeps": "interface:94ccab47f5",
    "userCreateRoute": "variable:b40188b6d2"
   }
@@ -263,7 +248,6 @@
   "types": "./dist/admin-http/routes/users/delete.d.ts",
   "symbols": {
    "UserDeleteRouteDeps": "interface:61d2cd2a1b",
-   "UserTrashFn": "type:bcdbad1a3f",
    "userDeleteRoute": "variable:5c34a9b350"
   }
  },
@@ -298,9 +282,6 @@
  "./admin-http/routes/users/list": {
   "types": "./dist/admin-http/routes/users/list.d.ts",
   "symbols": {
-   "AdminUserListEntry": "type:99cfb8c45e",
-   "UserAccountProtection": "interface:3098e481a2",
-   "UserAccountProtectionFn": "type:b61b055671",
    "UserListRouteDeps": "interface:37e57bfa9d",
    "userListRoute": "variable:9bc404cdfc"
   }
@@ -329,9 +310,7 @@
  "./admin-http/routes/users/remove-policy-permission": {
   "types": "./dist/admin-http/routes/users/remove-policy-permission.d.ts",
   "symbols": {
-   "AssertActiveOwnerFloorFn": "type:0436af66a0",
    "PolicyPermissionRemoveRouteDeps": "interface:38e93426de",
-   "PrincipalHoldsOwnerWildcardFn": "type:a88e3847be",
    "policyPermissionRemoveRoute": "variable:ba1fe023ea"
   }
  },
@@ -345,7 +324,6 @@
  "./admin-http/routes/users/update": {
   "types": "./dist/admin-http/routes/users/update.d.ts",
   "symbols": {
-   "UserUpdateInput": "interface:264237f19f",
    "UserUpdateRouteDeps": "interface:511d753717",
    "userUpdateRoute": "variable:b857a8bcd5"
   }
@@ -369,54 +347,6 @@
   "symbols": {
    "PolicyPermissionWriteRouteDeps": "interface:a446bc4aab",
    "policyPermissionWriteRoute": "variable:92da8790da"
-  }
- },
- "./admin/adapters/http": {
-  "types": "./dist/admin/adapters/http.d.ts",
-  "symbols": {
-   "createHttpAuthApi": "function:31ca9622ff",
-   "createHttpMembersApi": "function:3bf6b339e3",
-   "createHttpRolesApi": "function:552aabbe28",
-   "createHttpUsersApi": "function:d30c6fa819"
-  }
- },
- "./admin/adapters/memory": {
-  "types": "./dist/admin/adapters/memory.d.ts",
-  "symbols": {
-   "MemoryRolesOptions": "interface:9ce4aee466",
-   "MemoryUsersOptions": "interface:327e82b0a5",
-   "createMemoryAuthApi": "function:020181f4fb",
-   "createMemoryMembersApi": "function:22f09dddd7",
-   "createMemoryRolesApi": "function:8ecfaab1be",
-   "createMemoryUsersApi": "function:313344e579",
-   "createMemoryUsersSafety": "function:6c824db239"
-  }
- },
- "./admin/conformance": {
-  "types": "./dist/admin/conformance/index.d.ts",
-  "symbols": {
-   "runAuthApiConformance": "function:3a70a823f5",
-   "runMembersApiConformance": "function:785ba1c5e5",
-   "runRolesApiConformance": "function:a1826276cc",
-   "runUsersApiConformance": "function:c47c3aef4f"
-  }
- },
- "./admin/react": {
-  "types": "./dist/admin/react/index.d.ts",
-  "symbols": {
-   "AuthPageProps": "interface:f200cb95b7",
-   "MembersPageProps": "interface:c51cadd245",
-   "RolesPageProps": "interface:3404c99308",
-   "RolesTabProps": "interface:eb0a8555f8",
-   "UsersPageProps": "interface:604b61c99c",
-   "auth": "function:73b1e73757",
-   "authKitNeeds": "variable:b9bf39bff3",
-   "members": "function:bc39def7b3",
-   "membersKitNeeds": "variable:534b6f912d",
-   "roles": "function:f794ce84be",
-   "rolesKitNeeds": "variable:8a238ec161",
-   "users": "function:d3e7077624",
-   "usersKitNeeds": "variable:8f44899bcc"
   }
  },
  "./identity/api-key-secret": {
@@ -709,7 +639,6 @@
  "./members/agent-tools": {
   "types": "./dist/members/agent-tools.d.ts",
   "symbols": {
-   "AgentToolActorClassRule": "type:ef6ae62ddc",
    "AgentToolDefinition": "type:b4d7d744be",
    "AgentToolSideEffect": "type:ecb5925043",
    "membersAgentToolCatalog": "variable:b400415f53"
@@ -901,7 +830,6 @@
    "MemberContext": "interface:9738f626c5",
    "MemberExternalIdentityRecord": "interface:e0162bca04",
    "MemberNotFoundError": "class:dcec25ef45",
-   "MemberPrincipalKind": "type:292a175cdf",
    "MemberReauthenticationRequiredError": "class:8ded12c042",
    "MemberRecord": "interface:39a7c79592",
    "MemberSessionRecord": "interface:ab7ea001db",
@@ -925,7 +853,6 @@
  "./newsletter/agent-tools": {
   "types": "./dist/newsletter/agent-tools.d.ts",
   "symbols": {
-   "AgentToolActorClassRule": "type:ef6ae62ddc",
    "AgentToolDefinition": "type:b4d7d744be",
    "AgentToolSideEffect": "type:98290b6384",
    "newsletterAgentToolCatalog": "variable:cd87ee5624"
@@ -1030,7 +957,6 @@
   "types": "./dist/newsletter/ports.d.ts",
   "symbols": {
    "CampaignOutcomeCounter": "type:64c8a0ecbc",
-   "MailerPort": "interface:7ada489e87",
    "MembersConsentCapability": "interface:edd175f3d5",
    "NewsletterAudienceSnapshotRepoPort": "interface:bdf28b820d",
    "NewsletterCampaignRepoPort": "interface:2e68ba4e01",
@@ -1153,35 +1079,16 @@
   "types": "./dist/newsletter/types.d.ts",
   "symbols": {
    "AudienceSnapshotRow": "interface:a052d771d3",
-   "BeforeSendHookContext": "interface:4760f6b8b1",
    "CampaignCounters": "interface:401901ccb3",
-   "CampaignFields": "interface:13818a82a1",
    "CampaignRecord": "interface:07acbad202",
    "CampaignRevision": "interface:d5548beef5",
-   "CampaignScheduledEvent": "type:f52218df0e",
-   "CampaignScheduledPayload": "interface:8d178a6714",
    "CampaignStatus": "type:34d8b708db",
    "ConfirmationTokenRecord": "interface:d72d3905f0",
-   "NEWSLETTER_CAMPAIGN_TYPE": "variable:62a7824107",
-   "NEWSLETTER_PERMISSIONS": "variable:95e6151b97",
-   "NewsletterCampaignType": "type:a740372d4b",
-   "NewsletterDataModule": "type:16b26aed1e",
-   "NewsletterEventName": "type:35812f66fd",
-   "NewsletterHookName": "type:21dc55eef1",
    "NewsletterListRow": "interface:beb2995c52",
-   "NewsletterPermission": "type:4bc7ac5f8b",
-   "RecipientFilterContext": "interface:0d453b311b",
-   "SendResultEvent": "type:e89b03cf81",
-   "SendResultPayload": "interface:395c655aab",
    "SendRow": "interface:6e89d9e62e",
-   "SendStartedEvent": "type:76b1bf8894",
-   "SendStartedPayload": "interface:6dc5676f6f",
    "SendStatus": "type:429229c03d",
    "SubscriptionRow": "interface:0adfd9aa3b",
-   "SubscriptionStatus": "type:8378745621",
-   "UnsubscribeTokenClaims": "interface:96cfd0186b",
-   "UnsubscribedEvent": "type:38dd4c145c",
-   "UnsubscribedPayload": "interface:fa1334851b"
+   "SubscriptionStatus": "type:8378745621"
   }
  },
  "./newsletter/unsubscribe": {
@@ -1294,12 +1201,10 @@
    "IdentityRefreshPort": "interface:bcecb58246",
    "LocalizedUsersController": "type:c876a59b06",
    "LocalizedUsersDependencies": "interface:ce9db827d8",
-   "Login": "function:99ebe0b5c1",
    "LoginController": "interface:1fcf24f8c6",
    "LoginHookProps": "interface:29b15160ae",
    "LoginOptions": "interface:565343a3e9",
    "LoginPort": "interface:523c8f6fb4",
-   "LoginProps": "interface:e3f5e5a775",
    "MemberRowMenuHandlers": "interface:a7b6f6545d",
    "Members": "function:cc49adb4f6",
    "MembersController": "interface:b9b31be253",
@@ -1602,7 +1507,6 @@
    "SeedIdentityOptions": "interface:45992849d5",
    "SeedIdentityResult": "interface:dead0b4162",
    "TotpPort": "interface:a09e726ea6",
-   "UserManagementMessages": "interface:be51f62fe0",
    "VerifiedLoginIdentity": "interface:ad8895bfa1",
    "assertCallerHasAnyPermission": "function:0495ef53d9",
    "assertGrantClamp": "function:b2807a4a2d",
@@ -1632,12 +1536,10 @@
    "createUser": "function:8945ac9add",
    "decideChallenge": "function:1d238fade5",
    "decideMemberLogin": "function:a7156ed625",
-   "defaultUserManagementMessages": "variable:f939a1e3f4",
    "deletePolicy": "function:8bec654694",
    "deleteRole": "function:6b78e6d34e",
    "disablePrincipal": "function:944d8c197b",
    "enablePrincipal": "function:db5e0b28c9",
-   "ensurePrincipal": "function:b42c6728d5",
    "getEffectivePermissions": "function:abbdd0014b",
    "hashChallengeCode": "function:15db920df3",
    "identityAgentToolCatalog": "variable:2ad0b21524",
@@ -1654,7 +1556,6 @@
    "parseIdentityToolInput": "function:8a97d7e191",
    "parseLoginProviders": "function:5e1f89a09b",
    "principalHoldsOwnerWildcard": "function:3ab9264579",
-   "readHiddenPassword": "function:ab0df9b814",
    "recoverOwner": "function:606f18b896",
    "removeOwnerFactor": "function:d38a3a85d3",
    "removeOwnerPasskey": "function:429f71ce0a",
@@ -1679,21 +1580,6 @@
  "./server/sql": {
   "types": "./dist/server/sql/index.d.ts",
   "symbols": {
-   "AssignmentSqlRequired": "interface:2a582ae970",
-   "MfaFactorsTable": "interface:3b7771a893",
-   "MfaPendingTable": "interface:a38a573dd2",
-   "MfaTables": "interface:04847ca38c",
-   "PasskeyTables": "interface:a57c720e5c",
-   "PasskeysTable": "interface:f1208c1827",
-   "PrincipalPoliciesTable": "interface:56d52763d7",
-   "PrincipalPolicyTables": "interface:8682c95bdc",
-   "PrincipalRoleTables": "interface:df96b1974f",
-   "PrincipalRolesTable": "interface:a48432c954",
-   "RecoveryCodeTables": "interface:9d405ad99e",
-   "RecoveryCodesTable": "interface:54326721b6",
-   "RolePoliciesTable": "interface:1226e67381",
-   "RolePolicyTables": "interface:b1d0e86249",
-   "SqlIdentityKernel": "type:3169297056",
    "SqlPrincipalPolicyRepo": "class:c32bdab054",
    "SqlPrincipalRoleRepo": "class:071095f623",
    "SqlRolePolicyRepo": "class:7a3c576548",
@@ -1705,7 +1591,6 @@
  "./session-bootstrap": {
   "types": "./dist/session-bootstrap/index.d.ts",
   "symbols": {
-   "SessionBootstrapPorts": "interface:9d67086b93",
    "assertLoopbackHttpUrl": "function:396af6ba6f",
    "ensureSession": "function:e703daf358",
    "readInitialSession": "function:cbde1a9d86"

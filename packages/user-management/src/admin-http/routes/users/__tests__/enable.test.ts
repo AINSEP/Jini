@@ -2,9 +2,18 @@ import { describe, expect, it } from "vitest";
 import { enablePrincipal } from "../../../../server/admin-crud-service.js";
 import { assertCallerHasAnyPermission } from "../../../../server/grant-service.js";
 import { disablePrincipal } from "../../../../server/admin-crud-service.js";
-import { OwnerRequiredError } from "../../../../core/types.js";
+import { OwnerRequiredError } from "../../../../core/errors.js";
 import { userEnableRoute } from "../enable.js";
-import { addUser, raw, refusalOf, seededIdentity, signal, trashIndex, WORKSPACE_ID, HostInTrashError } from "./helpers.js";
+import {
+  addUser,
+  raw,
+  refusalOf,
+  seededIdentity,
+  signal,
+  trashIndex,
+  WORKSPACE_ID,
+  HostInTrashError,
+} from "./helpers.js";
 
 async function enableDeps(guard: () => Promise<void> = async () => {}) {
   const { services, ownerId } = await seededIdentity();

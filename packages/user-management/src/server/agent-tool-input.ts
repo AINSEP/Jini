@@ -231,3 +231,10 @@ function describeType(value: unknown): string {
   if (Array.isArray(value)) return "an array";
   return `a ${typeof value}`;
 }
+
+/** Keep schema rejection guidance identical without sharing parsing or error identities. */
+export function identityToolInputMessage({ message, toolId, schema }: {
+  message: string; toolId: string; schema: unknown;
+}, _optional: Record<string, never> = {}): string {
+  return `${message}. Fix the input and retry — this will not resolve on retry without an input change. Schema for '${toolId}': ${JSON.stringify(schema)}`;
+}

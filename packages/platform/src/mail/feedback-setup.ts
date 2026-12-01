@@ -10,7 +10,7 @@
  * from healthy ingestion (`receiving`), because a webhook nobody has called looks the same as a
  * broken one until the first event arrives.
  */
-import { composeOriginUrl } from "@jini-ai/core/contracts/server/verified-origin";
+import { formatVerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 import type { MailProviderConfiguration } from "@jini-ai/core/contracts/mail";
 import type { MailFeedbackSetupDeps } from "@jini-ai/core/contracts/site/platform-mail";
 export type { MailFeedbackSetupDeps } from "@jini-ai/core/contracts/site/platform-mail";
@@ -19,7 +19,7 @@ import type { MailFeedbackProviderSetup, MailFeedbackSetupReport, MailWebhookSec
 async function siteOrigin(deps: MailFeedbackSetupDeps, _options: Record<string, never> = {}): Promise<string | null> {
   if (!deps.originRegistry) return null;
   try {
-    return composeOriginUrl({ origin: await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId }) });
+    return formatVerifiedOrigin({ origin: await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId }) });
   } catch {
     return null;
   }

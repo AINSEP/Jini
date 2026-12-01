@@ -1,7 +1,6 @@
-import type { MfaScope } from "@jini-ai/core/contracts/site/user-management-server";
-import type { OwnerMfaDeps } from './ports.js';
-import type { PasskeyOptions } from '../../core/types.js';
-export type { PasskeyOptions } from '../../core/types.js';
+import type { MfaScope, OwnerMfaDeps } from './ports.js';
+import type { PasskeyOptions } from '@jini-ai/core/contracts/site/user-management-react';
+export type { PasskeyOptions } from '@jini-ai/core/contracts/site/user-management-react';
 
 export type PasskeyCredential = MfaScope & {
   id: string; publicKey: string; counter: number; rpId: string;
@@ -11,7 +10,6 @@ export interface PasskeyStore {
   list(scope: MfaScope): Promise<PasskeyCredential[]>;
   save(credential: PasskeyCredential): Promise<void>;
   remove(input: MfaScope & { id: string }): Promise<void>;
-  clear(scope: MfaScope): Promise<void>;
 }
 export type PasskeySite = { origin: string; rpId: string; name: string };
 /** Protocol verification belongs to a maintained WebAuthn implementation, never the service. */

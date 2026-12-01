@@ -2,7 +2,7 @@ import type { UUID } from "../../primitives/ids.js";
 import type { ISODateTime } from "../../primitives/time.js";
 
 /**
- * @file Identity and RBAC record and repository-port contracts.
+ * @file Canonical identity and RBAC record and repository-port contracts.
  *
  * Type-only definitions for the principal-centric identity & authorization model: every actor
  * (human user, AI agent, API key, system) is rooted as a `PrincipalRecord`; humans get RBAC
@@ -153,10 +153,6 @@ export interface PrincipalRepoPort {
   findById(required: { workspaceId: UUID; id: UUID }): Promise<PrincipalRecord | null>;
   list(required: { workspaceId: UUID }): Promise<PrincipalRecord[]>;
   save(record: PrincipalRecord): Promise<void>;
-  /** Atomically insert by (workspaceId, id), or return the unchanged existing row.
-   * Durable adapters must enforce uniqueness in storage across connections/processes.
-   * Optional for existing hosts; ensurePrincipal fails closed without this capability. */
-  insertIfAbsent?(required: { record: PrincipalRecord }, optional?: Record<string, never>): Promise<PrincipalRecord>;
 }
 
 export interface UserRepoPort {

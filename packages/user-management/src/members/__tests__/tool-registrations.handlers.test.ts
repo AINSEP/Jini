@@ -10,7 +10,7 @@ import {
   InMemoryMemberSubscriptionRepo,
   InMemoryMemberTierRepo,
 } from "../repo.memory.js";
-import { buildMembersRegistrations, contributeMembersTools, membersDerivedRisk, type MembersToolDeps } from "../tool-registrations.js";
+import { buildMembersRegistrations, type MembersToolDeps } from "../tool-registrations.js";
 import type { MemberRecord } from "../types.js";
 
 const at = "2026-05-01T09:00:00.000Z";
@@ -223,11 +223,5 @@ describe("members_request_magic_link (pre-send checks)", () => {
     await expect(tool(h, "members_request_magic_link").handler(ctxFor({ email: " Person@Example.TEST " })))
       .rejects.toThrow("MEMBERS_RATE_LIMITED: too many sign-in requests for ' Person@Example.TEST ' — retry after 42s");
     expect(h.limiterKeys).toEqual(["person@example.test"]);
-  });
-});
-
-describe("contributeMembersTools", () => {
-  it("contributes the members domain with the same builder and risk map", () => {
-    expect(contributeMembersTools()).toEqual({ domain: "members", build: buildMembersRegistrations, risk: membersDerivedRisk });
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import { nextTabListIndex } from '../../scrollable.js';
 import type { TabBarTab } from "./TabBar.js";
 
 /**
@@ -25,8 +26,8 @@ function isTabBarNavKey(key: string): key is TabBarNavKey {
 }
 
 /** Indices of every non-disabled tab, in `tabs` order — the only positions a key can land on. */
-function enabledTabIndices(tabs: readonly TabBarTab[]): number[] {
-  return tabs.reduce<number[]>((acc, tab, i) => (tab.disabled ? acc : [...acc, i]), []);
+function enabledTabIndices({ tabs }: { tabs: readonly TabBarTab[] }): number[] {
+  return tabs.flatMap((tab, index) => tab.disabled ? [] : [index]);
 }
 
 /**
@@ -43,28 +44,20 @@ function enabledTabIndices(tabs: readonly TabBarTab[]): number[] {
  *   enabled tab. When `activeId` matches no enabled tab (unset, unknown id, or a disabled tab),
  *   ArrowRight/Home resolve to the first enabled tab and ArrowLeft/End resolve to the last —
  *   the same "nothing to move from" case Home/End already answer explicitly.
- * @complexity O(n²) time, O(n) space (the enabled-index reducer copies its accumulator) in `tabs.length`.
+ * @complexity O(n) time and space in `tabs.length`.
  * @example resolveTabBarKeyTarget({ tabs, activeId: "a", key: "ArrowRight" });
  */
 export function resolveTabBarKeyTarget({ tabs, activeId, key }: { tabs: readonly TabBarTab[]; activeId: string; key: string }, _optional: Record<string, never> = {}): number | null {
   if (!isTabBarNavKey(key)) return null;
 
-  const enabled = enabledTabIndices(tabs);
+  const enabled = enabledTabIndices({ tabs });
   if (enabled.length === 0) return null;
 
-  if (key === "Home") return enabled[0]!;
-  if (key === "End") return enabled[enabled.length - 1]!;
-
   const activeIndex = tabs.findIndex((tab) => tab.id === activeId);
-  const activePos = activeIndex === -1 ? -1 : enabled.indexOf(activeIndex);
-
-  if (key === "ArrowRight") {
-    if (activePos === -1) return enabled[0]!;
-    return enabled[(activePos + 1) % enabled.length]!;
-  }
-  // ArrowLeft
-  if (activePos === -1) return enabled[enabled.length - 1]!;
-  return enabled[(activePos - 1 + enabled.length) % enabled.length]!;
+  const activePos = enabled.indexOf(activeIndex);
+  // A missing or disabled selection starts at the appropriate edge.
+  if (activePos === -1) return key === "ArrowLeft" || key === "End" ? enabled.at(-1)! : enabled[0]!;
+  return enabled[nextTabListIndex({ key, index: activePos, count: enabled.length })!]!;
 }
 
 /**
@@ -101,7 +94,7 @@ export interface TabBarKeyboardHandlers {
  * @param input.activeId - The currently active tab's id.
  * @param input.onChange - `TabBarProps.onChange`, called with the target tab's id.
  * @returns `onKeyDown`, for the tablist container's own React event prop.
- * @complexity O(n²) time, O(n) space (the enabled-index reducer copies its accumulator) in `tabs.length` per keydown (bounded by the on-screen tab count).
+ * @complexity O(n) time and space in `tabs.length` per keydown (bounded by the on-screen tab count).
  * @example useTabBarKeyboard({ tabs, activeId, onChange });
  */
 export function useTabBarKeyboard({ tabs, activeId, onChange }: { tabs: readonly TabBarTab[]; activeId: string; onChange: (id: string) => void }, _optional: Record<string, never> = {}): TabBarKeyboardHandlers {

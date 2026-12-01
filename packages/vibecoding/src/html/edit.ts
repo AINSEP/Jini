@@ -1,14 +1,14 @@
 /**
  * Pure region edits over a caller-owned scan. Offsets always index the original string (UTF-16
  * code units); scan each new string once and keep storage, version checks and policy in the host.
- * Unlike the EditTarget allowlist, these helpers permit adding/removing handles. The ambiguity
+ * These helpers permit adding/removing handles. The ambiguity
  * comparison only identifies handles whose duplicate count increases.
  *
  * @example
  * const found = locateRegion({ scan, handle: "hero" });
  * if ("region" in found) replaceRegionInner({ html, region: found.region, fragment: "<h1>Hi</h1>" });
  */
-import type { ParsedRegion, ScannedRegion, HtmlTopLevelElement, HtmlRegionScan, RegionLookupProblem, RegionLookup, RegionMoveProblem, RegionHandleOptions, UntaggedSection } from "@jini-ai/core/contracts/site/html-region-ports";
+import type { ParsedRegion, ScannedRegion, HtmlRegionScan, RegionLookupProblem, RegionLookup, RegionMoveProblem, RegionHandleOptions, UntaggedSection } from "@jini-ai/core/contracts/site/html-region-ports";
 import { trimCharsEnd } from "@jini-ai/core/primitives";
 
 /** Replaces each `<...>` tag with a space, exactly as `text.replace(/<[^>]*>/g, " ")` does but in

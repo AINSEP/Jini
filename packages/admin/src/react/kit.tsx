@@ -192,33 +192,28 @@ export interface SettingsDialogTab<TId extends string = string> {
 export interface SettingsDialogShellProps {
   readonly tabs: readonly SettingsDialogTab[]; readonly initialActiveTabId?: string; readonly activeTabId?: string;
   readonly onActiveTabIdChange?: (tabId: string) => void; readonly onClose?: () => void; readonly presentation?: 'modal' | 'inline';
-  readonly welcome?: boolean; readonly defaultSidebarCollapsed?: boolean; readonly fullscreenEnabled?: boolean; readonly defaultFullscreen?: boolean;
+  readonly fullscreenEnabled?: boolean;
   readonly chromeExtra?: ReactNode; readonly dialogAriaLabelledBy?: string; readonly className?: string;
   /** Chrome labels the shell renders itself; mirrors the UI owner's `TabbedDialogChromeLabels` (all optional). */
   readonly labels?: SettingsDialogChromeLabels | undefined;
 }
-/** Kit mirror of the UI shell's chrome labels (kicker, welcome copy, close/fullscreen/sidebar labels). */
+/** Kit mirror of the UI shell's chrome labels (kicker and close/fullscreen/sidebar labels). */
 export interface SettingsDialogChromeLabels {
-  readonly kicker?: string; readonly welcomeKicker?: string; readonly welcomeTitle?: string; readonly welcomeSubtitle?: string;
+  readonly kicker?: string;
   readonly closeLabel?: string; readonly fullscreenLabel?: string; readonly exitFullscreenLabel?: string;
   readonly collapseSidebarLabel?: string; readonly expandSidebarLabel?: string; readonly sidebarAriaLabel?: string;
 }
 export interface CodeWithLinesProps { readonly text: string; readonly wrap?: boolean }
 export interface CodeWrapToggleProps { readonly wrap: boolean; readonly onToggle: () => void; readonly t: Translate; readonly agentHandleId: string; readonly className?: string }
-export type KitPreviewModalIconName = 'close' | 'chevron-down' | 'fullscreen' | 'fullscreen-exit';
+export type KitPreviewModalIconName = 'close' | 'fullscreen' | 'fullscreen-exit';
 export interface PreviewModalView {
-  id: string; label: string; html?: string | null | undefined; error?: string | null | undefined; custom?: ReactNode;
-}
-export interface PreviewModalSidebar {
-  label: string; content: ReactNode; defaultOpen?: boolean | undefined; onToggle?: ((open: boolean) => void) | undefined;
-  contentKey?: string | number | undefined;
+  id: string; label: string; custom?: ReactNode;
 }
 /** The read-only preview modal around admin's code viewers: views, header extras and icon overrides. */
 export interface PreviewModalShellProps {
   readonly title: string; readonly subtitle?: string | undefined; readonly views: PreviewModalView[]; readonly initialViewId?: string | undefined;
-  readonly onView?: ((viewId: string) => void) | undefined; readonly onClose: () => void; readonly sidebar?: PreviewModalSidebar | undefined;
-  readonly designWidth?: number | undefined; readonly headerExtras?: ReactNode; readonly hideSidebarToggle?: boolean | undefined;
-  readonly onFullscreenClick?: (() => void) | undefined; readonly onSidebarToggleClick?: ((open: boolean) => void) | undefined;
+  readonly onView?: ((viewId: string) => void) | undefined; readonly onClose: () => void;
+  readonly headerExtras?: ReactNode;
   readonly icons?: Partial<Record<KitPreviewModalIconName, () => ReactElement>> | undefined; readonly className?: string | undefined;
 }
 
@@ -442,7 +437,7 @@ export interface AdminKitValues extends AdminSurfaceProtocolKit {
   readonly createStandingDraftLocalBackup: (required: {
     keyPrefix: string; getStorage: (required: Record<string, never>, optional?: Record<string, never>) => Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   }, optional?: Record<string, never>) => StandingDraftLocalBackup;
-  readonly createFailureChannel: (required: Record<string, never>, optional?: { onPublish?: (input: { failure: UserFacingError }) => void }) => FailureChannel;
+  readonly createFailureChannel: (required: Record<string, never>, optional?: Record<string, never>) => FailureChannel;
   /** The requested tab when it is present, else the first tab, else null. */
   readonly resolveInitialActiveTabId: <T extends SettingsDialogTab>(required: { tabs: readonly T[] }, optional?: { initialTabId?: string | null | undefined }) => string | null;
   readonly findActiveTab: <T extends SettingsDialogTab>(required: { tabs: readonly T[]; activeTabId: string | null }, optional?: Record<string, never>) => T | undefined;
@@ -502,7 +497,7 @@ export type { AddSourceInput, AddSourceResult, CreateExecutionPortOptions, Curso
   ExecutionCredentialPatch, ExecutionCredentialPort, ExecutionCredentialView, ExecutionProbeFlags, ExecutionProbeTransport, FolderPathDropPort,
   HtmlPreviewPort, HtmlPreviewState, MemoryConfigFlagKey, MemoryEntrySummary, MemoryExtractionPhase, MemoryExtractionProvider, MemoryExtractionRecord,
   MemoryExtractionSkipReason, MemoryType, PrivacyConsentState, SecretInputProps, SearchableModelSelectProps, SeeMoreProps, FileDropzoneProps, SettingsRefreshScope, SettingsSlice, SettingsSliceOptions, SettingsSliceRefreshPort,
-  SourceConfigDependencies, SourceConfigItem, SourceConfigPort, SourceConnectionStatus, SourceFieldKind, SourceFieldOption, SourceFieldSpec, SourceFieldValues,
+  SourceConfigDependencies, SourceConfigItem, SourceConfigPort, SourceFieldKind, SourceFieldOption, SourceFieldSpec, SourceFieldValues,
   SourceTestResult, SourceUpdateInput, TelemetryPreferences, UseExecutionCredentialInput, PackageFileTreeController, PackageFileTreeInput, PackageFileTreeRowView } from './kit-ui-types.js';
 /** The standing-draft autosave's port, controller and options (the UI library's panel-kit shapes). */
 export interface StandingDraftAutosavePort {

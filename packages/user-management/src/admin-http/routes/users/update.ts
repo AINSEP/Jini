@@ -2,8 +2,8 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { RecordVersionConflictError, VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
 
-import type { UserRecord } from "@jini-ai/core/contracts/site/user-management";
-import { IdentityNotFoundError } from "../../../core/types.js";
+import { IdentityNotFoundError } from "../../../core/errors.js";
+import { type UserRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { updateUser } from "../../../server/admin-crud-service.js";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import type { AdminUserResponse } from "../../http/users.js";
@@ -33,7 +33,7 @@ export interface UserUpdateRouteDeps {
  * flagged here: the host refused it AFTER reading the session and the Trash guard, so the 400 is
  * raised in `handle` to keep a trashed target's 409 (and a missing session's 500) winning.
  */
-export interface UserUpdateInput { principalId: string; email: string | undefined; username: string | undefined; usernameIsInvalid: boolean; expectedVersion?: unknown }
+interface UserUpdateInput { principalId: string; email: string | undefined; username: string | undefined; usernameIsInvalid: boolean; expectedVersion?: unknown }
 
 /** This route's ladder, in the hand-written order; the in-Trash rung is the host's class. @complexity O(1). */
 function userUpdateErrors({ deps }: { deps: UserUpdateRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {

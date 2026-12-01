@@ -5,6 +5,7 @@ export {
   InsecureOriginSourceError,
   OriginNotVerifiedError,
   createVerifiedOrigin,
+  formatVerifiedOrigin,
 } from "./types.js";
 export type {
   VerifiedOriginRequestContext,

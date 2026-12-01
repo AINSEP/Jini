@@ -38,7 +38,7 @@ export interface ProjectKeysPort {
   savedResult(required: { result: unknown }, optional?: Record<string, never>): Promise<unknown>;
 }
 
-function createProjectKeyUse({ siteId, siteName, siteKeys, transaction, bindOAuth, references, attachments, reapply, copy }: Parameters<typeof createProjectKeys>[0], { find, usage, isSiteKey }: { find: (input: { keyId: string }) => Promise<VaultRecord>; usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>>; isSiteKey: (input: { keyId: string }) => boolean }) {
+function createProjectKeyUse({ siteId, siteName, siteKeys, transaction, bindOAuth, references, attachments, reapply, permissionForRow, copy }: Parameters<typeof createProjectKeys>[0], { find, usage, isSiteKey }: { find: (input: { keyId: string }) => Promise<VaultRecord>; usage: (input: { keyId: string }) => Promise<Pick<ProjectKeyRow, 'keyId' | 'usedByThisSite' | 'usedBy'>>; isSiteKey: (input: { keyId: string }) => boolean }) {
   /** Shared attachment lifecycle for a submitted card or an explicit project-key choice.
    * Commit the reference before reapplying a provider; restart/failure status retains the reference.
    */
@@ -52,6 +52,8 @@ function createProjectKeyUse({ siteId, siteName, siteKeys, transaction, bindOAut
     }
     await transaction({ run: async () => {
       const row = await find(input);
+      // Recheck the selected kind inside the transaction, after any earlier approval.
+      permissionForRow({ row });
       if (input.use) {
         if (isSharedOAuthKey({ row })) {
           if (!bindOAuth) throw new ToolInputError({ message: copy.oauthBindingRequired });
@@ -129,7 +131,6 @@ export function createProjectKeys(required: CreateProjectKeysRequired, _optional
   const find = async ({ keyId }: { keyId: string }) => {
     const row = await vault.find({ workspaceId: owner.workspaceId, id: keyId });
     if (!row) throw new ToolInputError({ message: copy.missingProjectKey });
-    permissionForRow({ row });
     return row;
   };
   async function usage({ keyId }: { keyId: string }) {

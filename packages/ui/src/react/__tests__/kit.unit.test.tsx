@@ -2,7 +2,7 @@ import { createRef } from 'react';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SecretInput, UiKitProvider, useOverlayContainer, useSecretReveal } from '../kit.js';
-import { fakeUiKit } from '../testing.js';
+import { fakeUiKit } from './fake-ui-kit.js';
 import { renderWithUiKit } from './render-with-ui-kit.js';
 
 function Probe() {

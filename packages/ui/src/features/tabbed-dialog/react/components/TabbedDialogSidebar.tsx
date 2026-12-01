@@ -4,9 +4,9 @@ import type { TabbedDialogTabMeta } from '../../types.js';
 import type { ResolvedTabbedDialogLabels } from './tabbedDialogView.js';
 
 /** The slice of a tab the sidebar nav renders (no `panel`). */
-export type TabbedDialogNavTab = TabbedDialogTabMeta & { icon?: ReactNode };
+type TabbedDialogNavTab = TabbedDialogTabMeta & { icon?: ReactNode };
 
-export interface TabbedDialogNavItemProps {
+interface TabbedDialogNavItemProps {
   tab: TabbedDialogNavTab;
   active: boolean;
   isModal: boolean;
@@ -14,7 +14,7 @@ export interface TabbedDialogNavItemProps {
 }
 
 /** One sidebar nav button. */
-export function TabbedDialogNavItem({ tab, active, isModal, onSelect }: TabbedDialogNavItemProps) {
+function TabbedDialogNavItem({ tab, active, isModal, onSelect }: TabbedDialogNavItemProps) {
   return (
     <button
       type="button"
@@ -66,7 +66,7 @@ export function TabbedDialogNavItem({ tab, active, isModal, onSelect }: TabbedDi
   );
 }
 
-export interface TabbedDialogSidebarProps {
+interface TabbedDialogSidebarProps {
   tabs: readonly TabbedDialogNavTab[];
   activeTabId: string | null;
   isModal: boolean;

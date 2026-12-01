@@ -26,16 +26,6 @@ export interface ResourceReadingsPorts<TSnapshot extends ResourceReadingsSnapsho
   clearTimer: (input: { id: number }) => void;
 }
 
-/** A visibility change invalidates a pending reading; retry it before the next normal cadence. */
-function pollDelay(
-  { currentVisibility, snapshot, retryDelayMs }: { currentVisibility: boolean; snapshot: ResourceReadingsSnapshot | null; retryDelayMs: number },
-  _options = {},
-) {
-  if (!currentVisibility) return 0;
-  // A failed IPC read has no main-process cadence; retry promptly instead of waiting a minute.
-  return snapshot?.pollIntervalMs ?? retryDelayMs;
-}
-
 /**
  * Read one shared snapshot while the host document is visible. Returns null on IPC failure or
  * stale preload; native errors never enter the UI. Cleanup removes the listener and timer.
@@ -47,7 +37,7 @@ function pollDelay(
  */
 export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
   { panelOpen, ports }: ResourceReadingsRequest & { ports: ResourceReadingsPorts<TSnapshot> },
-  { refreshKey, retryDelayMs = 5_000 }: { refreshKey?: string; retryDelayMs?: number } = {},
+  { refreshKey }: { refreshKey?: string } = {},
 ): TSnapshot | null {
   const [snapshot, setSnapshot] = useState<TSnapshot | null>(null);
   const inFlight = useRef<Promise<TSnapshot | null> | null>(null);
@@ -94,7 +84,8 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
       if (!active || ports.document.hidden) return;
       const currentVisibility = version === visibilityVersion;
       if (currentVisibility) setSnapshot(next);
-      timer = ports.setTimer({ run: () => { void poll(); }, delay: pollDelay({ currentVisibility, snapshot: next, retryDelayMs }) });
+      // Stale visibility retries immediately; a failed read has no sampler cadence.
+      timer = ports.setTimer({ run: () => { void poll(); }, delay: currentVisibility ? (next?.pollIntervalMs ?? 5_000) : 0 });
     }
 
     /** A hidden document owns no timer. Returning to it asks main for a fresh/cached snapshot. */
@@ -110,6 +101,6 @@ export function useResourceReadings<TSnapshot extends ResourceReadingsSnapshot>(
       clearTimer();
       ports.document.removeEventListener("visibilitychange", visibilityChanged);
     };
-  }, [panelOpen, ports, refreshKey, retryDelayMs]);
+  }, [panelOpen, ports, refreshKey]);
   return snapshot;
 }

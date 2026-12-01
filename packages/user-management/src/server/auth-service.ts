@@ -1,11 +1,10 @@
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
 import { inIdentityTransaction } from "./identity-transaction.js";
-import { defaultUserManagementMessages, type UserManagementMessages } from "./messages.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
 import { resolveEffectivePermissions } from "./authorize.js";
-import type { PrincipalRecord, SessionRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
-import { AuthInvalidCredentialsError, IdentityValidationError } from "../core/types.js";
+import type { IdentityRepos, PrincipalRecord, SessionRecord, UserRecord } from "@jini-ai/core/contracts/site/user-management";
+import { AuthInvalidCredentialsError, IdentityValidationError } from "../core/errors.js";
 import { normalizeUsername } from "./username.js";
 
 /**
@@ -54,12 +53,12 @@ function isoPlusMs(nowIso: ISODateTime, ms: number): ISODateTime {
 export async function createSessionForPrincipal(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; principalId: UUID; };
-}, optional: { ip?: string | undefined; userAgent?: string | undefined; sessionTtlMs?: number | undefined; messages?: UserManagementMessages | undefined } = {}): Promise<{ session: SessionRecord; rawToken: string }> {
+}, optional: { ip?: string | undefined; userAgent?: string | undefined; sessionTtlMs?: number | undefined } = {}): Promise<{ session: SessionRecord; rawToken: string }> {
   const { deps } = required;
   const input = { ...required.input, ...optional };
   const nowIso = kernelNowIso({ clock: deps.clock });
   const sessionTtlMs = optional.sessionTtlMs ?? DEFAULT_SESSION_TTL_MS;
-  if (!Number.isFinite(sessionTtlMs) || sessionTtlMs <= 0) throw new RangeError((optional.messages ?? defaultUserManagementMessages).invalidSessionTtl);
+  if (!Number.isFinite(sessionTtlMs) || sessionTtlMs <= 0) throw new RangeError("sessionTtlMs must be positive and finite");
   const rawToken = deps.tokens.newToken({});
   const session: SessionRecord = {
     id: deps.idGen.newId(),
@@ -91,10 +90,9 @@ function isActivePrincipal(principal: PrincipalRecord | null): principal is Prin
 export async function verifyCredentials(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; username: string; password: string };
-  invalidCredentialsMessage: string;
 }, _options: Record<string, never> = {}): Promise<{ userRow: UserRecord; principal: PrincipalRecord }> {
-  const { deps, input, invalidCredentialsMessage } = required;
-  const refuse = (): AuthInvalidCredentialsError => new AuthInvalidCredentialsError({ message: invalidCredentialsMessage });
+  const { deps, input } = required;
+  const refuse = (): AuthInvalidCredentialsError => new AuthInvalidCredentialsError({ message: "invalid username or password" });
   const username = normalizeUsername({ raw: input.username });
   if (!username || !input.password) throw refuse();
 
@@ -126,17 +124,16 @@ export async function verifyCredentials(required: {
 export async function login(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; username: string; password: string; };
-}, optional: { ip?: string; userAgent?: string; sessionTtlMs?: number; messages?: UserManagementMessages } = {}): Promise<{ principal: PrincipalRecord; session: SessionRecord; rawToken: string }> {
+}, optional: { ip?: string; userAgent?: string; sessionTtlMs?: number } = {}): Promise<{ principal: PrincipalRecord; session: SessionRecord; rawToken: string }> {
   const { deps } = required;
   const execute = async () => {
     const input = { ...required.input, ...optional };
-    const invalidCredentialsMessage = (optional.messages ?? defaultUserManagementMessages).invalidCredentials;
-    const { userRow, principal } = await verifyCredentials({ deps, input, invalidCredentialsMessage });
+    const { userRow, principal } = await verifyCredentials({ deps, input });
     if (await deps.mfaStore?.factor({ workspaceId: input.workspaceId, principalId: principal.id })) {
       throw new IdentityValidationError({ message: "This owner requires an authenticator code. Use the two-step sign-in flow to continue." });
     }
 
-    const { session, rawToken } = await createSessionForPrincipal({ deps, input: { workspaceId: input.workspaceId, principalId: principal.id } }, { ip: input.ip, userAgent: input.userAgent, sessionTtlMs: optional.sessionTtlMs, messages: optional.messages });
+    const { session, rawToken } = await createSessionForPrincipal({ deps, input: { workspaceId: input.workspaceId, principalId: principal.id } }, { ip: input.ip, userAgent: input.userAgent, sessionTtlMs: optional.sessionTtlMs });
     // Reuses the session's own `createdAt` rather than a second `kernelNowIso({ clock: clock })` call — both are
     // meant to be the same instant, and reading one avoids two clock reads ever disagreeing.
     // Targeted write, not `save({ ...userRow })`: a stale snapshot would revert a concurrent password reset.
@@ -164,10 +161,9 @@ export async function login(required: {
 export async function validateSession(required: {
   deps: AuthServiceDeps;
   input: { workspaceId: UUID; rawToken: string; };
-}, optional: { nowIso?: ISODateTime } = {}): Promise<{ principal: PrincipalRecord; session: SessionRecord } | null> {
-  const { deps } = required;
-  const input = { ...required.input, ...optional };
-  const nowIso = input.nowIso ?? kernelNowIso({ clock: deps.clock });
+}): Promise<{ principal: PrincipalRecord; session: SessionRecord } | null> {
+  const { deps, input } = required;
+  const nowIso = kernelNowIso({ clock: deps.clock });
 
   const session = await deps.repos.sessions.findByTokenHash({
     workspaceId: input.workspaceId,
@@ -212,13 +208,7 @@ export async function getEffectivePermissions(required: {
   input: { workspaceId: UUID; principalId: UUID };
 }): Promise<string[]> {
   const rows = await resolveEffectivePermissions({
-    deps: {
-      principals: required.deps.principals,
-      principalRoles: required.deps.principalRoles,
-      rolePolicies: required.deps.rolePolicies,
-      principalPolicies: required.deps.principalPolicies,
-      policyPermissions: required.deps.policyPermissions,
-    },
+    deps: required.deps,
     principalId: required.input.principalId,
     workspaceId: required.input.workspaceId,
   });

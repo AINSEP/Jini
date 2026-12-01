@@ -6,9 +6,6 @@ import grapesjs from 'grapesjs';
 import { prepareEditorSource } from '../features/html-editor/editor-blocks.js';
 import { serializeEditorSource } from '../features/html-editor/editor-serialization.js';
 import { useSettingsSlice } from '../features/panel-kit/hooks/use-settings-slice.hooks.js';
-import { useSketchSaveWorkflow } from '../features/sketch-editor/react/hooks/useSketchSaveWorkflow.js';
-import { createFakeSketchEditorEngine } from '../features/sketch-editor/react/dependencies-fake.js';
-import { emptySketchScene } from '../features/sketch-editor/rules.js';
 
 const secret = 'SENTINEL_PRIVATE_N';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -42,15 +39,6 @@ it('keeps the final unmount save queued and reports its rejection once', async (
   expect(error.mock.calls.flat().join(' ')).not.toContain(secret);
 });
 
-it('reports sketch export failures once and retains the error toast', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  const { result } = renderHook(() => useSketchSaveWorkflow({ dirty: false, saving: false, fileName: 'scene.excalidraw', currentScene: () => emptySketchScene({}, { name: 'scene.excalidraw' }), onSave: () => {}, onExportImage: () => true,
-    engine: createFakeSketchEditorEngine({ exportToBlob: () => Promise.reject(new Error(secret)) }), t: key => key, report: createConsoleLogger({ prefix: '' }) }));
-  await act(async () => result.current.handleExportImage());
-  expect(result.current).toMatchObject({ exporting: false, toast: { message: 'Could not export image', tone: 'error' } });
-  expect(warn).toHaveBeenCalledTimes(1);
-  expect(warn.mock.calls.flat().join(' ')).not.toContain(secret);
-});
 
 it('warns once when the default icon stylesheet is missing and releases its marker', async () => {
   vi.resetModules();

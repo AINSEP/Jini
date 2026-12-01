@@ -69,7 +69,7 @@ export function createSettingsTabChange(_required: Record<string, never>, _optio
    * a time, the same reasoning `navigate()`'s own legacy-hash-redirect caller applies.
    *
    * Fires even before any `?tab=` is present (`requestedTabId` is `undefined` then, so the shell
-   * manages the active tab itself) — `useSettingsDialogShell`'s `setActiveTabId` calls
+   * manages the active tab itself) — `useTabbedDialog`'s `setActiveTabId` calls
    * `onActiveTabIdChange` unconditionally, controlled or not. That is what turns the very first tab
    * click into the point the URL starts tracking the panel, with no local "which tab" state needed
    * here to make that happen.

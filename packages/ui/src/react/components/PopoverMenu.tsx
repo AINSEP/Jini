@@ -10,7 +10,7 @@ export interface PopoverMenuProps extends AgentControlProps {
 
 /**
  * Generic popover panel shell: a plain positioned wrapper around a list of
- * `PopoverItem`s (or any other content). No open/closed state of its own —
+ * caller-owned choices. No open/closed state of its own —
  * the caller decides when to render it (see {@link PillButton}).
  *
  * Origin: `PopoverMenu` from the vendored schedule/mention god-component

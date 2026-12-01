@@ -7,9 +7,6 @@ export interface LoginPort {
 }
 
 
-/** Compose once per host/workspace. Screens never choose an HTTP transport. */
-export interface IdentityAdminPort extends LoginPort, UsersPort, RolesPort, MembersPort {}
-
 /** The host owns event topics; subscribe binds only the current members scope. */
 export interface IdentityRefreshPort {
   subscribe(required: { onRefresh: () => void }): () => void;

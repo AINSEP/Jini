@@ -18,9 +18,6 @@ export function resolveTabbedDialogLabels(
     // opinion about what it's a dialog FOR. A host that wants a kicker (as `SettingsDialogShell`
     // does, with `t('Settings')`) supplies one via `labels.kicker`.
     kicker: '',
-    welcomeKicker: t('Welcome'),
-    welcomeTitle: t('Get started'),
-    welcomeSubtitle: t('Set up your preferences before you begin.'),
     closeLabel: t('Close'),
     fullscreenLabel: t('Fullscreen'),
     exitFullscreenLabel: t('Exit fullscreen'),
@@ -28,11 +25,10 @@ export function resolveTabbedDialogLabels(
     expandSidebarLabel: t('Expand sidebar'),
     sidebarAriaLabel: t('Sections'),
   };
-  const resolved = { ...defaults };
   for (const key of Object.keys(defaults) as (keyof ResolvedTabbedDialogLabels)[]) {
-    resolved[key] = labels?.[key] ?? defaults[key];
+    defaults[key] = labels?.[key] ?? defaults[key];
   }
-  return resolved;
+  return defaults;
 }
 
 /**
@@ -61,11 +57,6 @@ export function buildTabbedDialogClassName(
     .join(' ');
 }
 
-/** Keeps a click inside the modal dialog from reaching the backdrop's close handler. */
-function stopPropagation(event: Pick<MouseEvent, 'stopPropagation'>): void {
-  event.stopPropagation();
-}
-
 /**
  * The dialog root's role/modality props. A modal is a `dialog` with
  * `aria-modal` that swallows its own clicks (so only a backdrop click closes
@@ -77,5 +68,5 @@ export function dialogRootRoleProps({ isModal }: { isModal: boolean }): {
   onClick: ((event: Pick<MouseEvent, 'stopPropagation'>) => void) | undefined;
 } {
   if (!isModal) return { role: 'region', 'aria-modal': undefined, onClick: undefined };
-  return { role: 'dialog', 'aria-modal': true, onClick: stopPropagation };
+  return { role: 'dialog', 'aria-modal': true, onClick: (event) => event.stopPropagation() };
 }

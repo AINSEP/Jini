@@ -56,8 +56,7 @@ export function useSettingsSliceSave<T>(state: ReturnType<typeof useSettingsSlic
       // lane as the debounce path, so it diffs against the base that is
       // current when it RUNS, not the one that was current when it was queued.
       // No view remains to show the failure; settings and native errors may contain secrets.
-      const reportFinalFailure = () => { console.error('[settings] Final save failed after unmount.'); };
-      const finalSave = async () => { try { await runSave(); } catch { reportFinalFailure(); } };
+      const finalSave = async () => { try { await runSave(); } catch { console.error('[settings] Final save failed after unmount.'); } };
       void writes.run({ task: finalSave });
     },
     [runSave, writes],
@@ -68,7 +67,7 @@ export function useSettingsSliceSave<T>(state: ReturnType<typeof useSettingsSlic
 
 export function useSettingsSliceChange<T>(state: ReturnType<typeof useSettingsSliceState<T>>, runSave: () => Promise<readonly string[]>) {
   const { setValue, latest, hasUnsavedEdits, timer, saveTicket, setSaveState, writes } = state;
-  const onChange = useCallback((next: T) => {
+  return useCallback((next: T) => {
     setValue(next);
     latest.current = next;
     hasUnsavedEdits.current = true;
@@ -88,6 +87,4 @@ export function useSettingsSliceChange<T>(state: ReturnType<typeof useSettingsSl
       void writes.run({ task: () => commitQueuedSave({ ticket, deps }, {}) });
     }, SAVE_DEBOUNCE_MS);
   }, [runSave, writes]);
-
-  return onChange;
 }

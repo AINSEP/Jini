@@ -46,15 +46,15 @@ describe('useSourceConfigList', () => {
   });
 
   it('derives capabilities from which optional port methods are present', async () => {
-    const fullPort = fakePort({ refreshSource: vi.fn(), setTrust: vi.fn(), testSource: vi.fn(), updateSource: vi.fn() });
+    const fullPort = fakePort({ testSource: vi.fn(), updateSource: vi.fn() });
     const { result: full } = renderHook(() => useSourceConfigList({ port: fullPort }));
     await waitFor(() => expect(full.current.loading).toBe(false));
-    expect(full.current.capabilities).toEqual({ canRefresh: true, canSetTrust: true, canTest: true, canUpdate: true });
+    expect(full.current.capabilities).toEqual({ canTest: true, canUpdate: true });
 
     const minimalPort = fakePort();
     const { result: minimal } = renderHook(() => useSourceConfigList({ port: minimalPort }));
     await waitFor(() => expect(minimal.current.loading).toBe(false));
-    expect(minimal.current.capabilities).toEqual({ canRefresh: false, canSetTrust: false, canTest: false, canUpdate: false });
+    expect(minimal.current.capabilities).toEqual({ canTest: false, canUpdate: false });
   });
 
   it('addSourceToList upserts a source into the in-memory list without a reload', async () => {
@@ -101,71 +101,6 @@ describe('useSourceConfigList', () => {
         await expect(result.current.remove('a')).rejects.toThrow('boom');
       });
       expect(result.current.isPending('a', 'remove')).toBe(false);
-    });
-  });
-
-  describe('refresh', () => {
-    it('is a no-op when the port has no refreshSource', async () => {
-      const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]) });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.refresh('a');
-      });
-      expect(result.current.sources).toEqual([SEED]);
-    });
-
-    it('updates the source with the refreshed value on success', async () => {
-      const refreshed: SourceConfigItem = { ...SEED, statusMessage: 'fresh' };
-      const port = fakePort({
-        fetchSources: vi.fn().mockResolvedValue([SEED]),
-        refreshSource: vi.fn().mockResolvedValue(refreshed),
-      });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.refresh('a');
-      });
-      expect(result.current.sources[0]?.statusMessage).toBe('fresh');
-    });
-
-    it('leaves the list unchanged when the port returns null', async () => {
-      const port = fakePort({
-        fetchSources: vi.fn().mockResolvedValue([SEED]),
-        refreshSource: vi.fn().mockResolvedValue(null),
-      });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.refresh('a');
-      });
-      expect(result.current.sources).toEqual([SEED]);
-    });
-  });
-
-  describe('setTrust', () => {
-    it('is a no-op when the port has no setTrust', async () => {
-      const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]) });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.setTrust('a', 'trusted');
-      });
-      expect(result.current.sources[0]?.trust).toBe('restricted');
-    });
-
-    it('updates the source trust on success', async () => {
-      const updated: SourceConfigItem = { ...SEED, trust: 'official' };
-      const port = fakePort({
-        fetchSources: vi.fn().mockResolvedValue([SEED]),
-        setTrust: vi.fn().mockResolvedValue(updated),
-      });
-      const { result } = renderHook(() => useSourceConfigList({ port }));
-      await waitFor(() => expect(result.current.sources).toEqual([SEED]));
-      await act(async () => {
-        await result.current.setTrust('a', 'official');
-      });
-      expect(result.current.sources[0]?.trust).toBe('official');
     });
   });
 
@@ -241,37 +176,28 @@ describe('useSourceConfigList', () => {
       expect(result.current.testResults).toEqual({});
     });
 
-    it('stores the result keyed by source id, and forwards an optional draft', async () => {
+    it('stores the result keyed by source id, and forwards the saved id', async () => {
       const testSource = vi.fn().mockResolvedValue({ ok: true, message: 'reached', latencyMs: 12 });
       const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), testSource });
       const { result } = renderHook(() => useSourceConfigList({ port }));
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
       await act(async () => {
-        await result.current.test('a', { url: 'https://draft.example' });
+        await result.current.test('a');
       });
-      expect(testSource).toHaveBeenCalledWith('a', { url: 'https://draft.example' });
+      expect(testSource).toHaveBeenCalledWith('a');
       expect(result.current.testResults.a).toEqual({ ok: true, message: 'reached', latencyMs: 12 });
     });
 
-    /**
-     * Regression for the audit finding that "test before save" (testing the
-     * add-form's unsaved draft, which has no item id yet) was unrepresentable:
-     * the port contract already accepted an optional `draft`, but every call
-     * site assumed an already-persisted `id`. `id === undefined` is the real
-     * "no persisted item yet" case (mirrors real OD's `testProviderInline`,
-     * which calls its test endpoint with only the current form field values,
-     * never an id) — result/pending state for it is tracked under the
-     * `DRAFT_TEST_SCOPE` pseudo-id rather than a real source id.
-     */
+    // Undefined IDs retain independent pending/result state for the save-first response.
     it('tests an unsaved draft (no id) and stores the result under the draft scope, not mixed with any real source id', async () => {
       const testSource = vi.fn().mockResolvedValue({ ok: false, message: 'invalid key', latencyMs: 3 });
       const port = fakePort({ fetchSources: vi.fn().mockResolvedValue([SEED]), testSource });
       const { result } = renderHook(() => useSourceConfigList({ port }));
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
       await act(async () => {
-        await result.current.test(undefined, { apiKey: 'sk-draft' });
+        await result.current.test(undefined);
       });
-      expect(testSource).toHaveBeenCalledWith(undefined, { apiKey: 'sk-draft' });
+      expect(testSource).toHaveBeenCalledWith(undefined);
       expect(result.current.testResults['__draft__']).toEqual({ ok: false, message: 'invalid key', latencyMs: 3 });
       expect(result.current.testResults.a).toBeUndefined();
     });
@@ -284,7 +210,7 @@ describe('useSourceConfigList', () => {
       await waitFor(() => expect(result.current.sources).toEqual([SEED]));
       let testPromise!: Promise<void>;
       act(() => {
-        testPromise = result.current.test(undefined, { apiKey: 'sk-draft' });
+        testPromise = result.current.test(undefined);
       });
       expect(result.current.isPending('__draft__', 'test')).toBe(true);
       expect(result.current.isPending('a', 'test')).toBe(false);

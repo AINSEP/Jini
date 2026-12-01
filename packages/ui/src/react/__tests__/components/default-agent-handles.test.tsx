@@ -1,13 +1,11 @@
 import { fireEvent, render, screen } from '../../../__tests__/ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
 import { PillButton } from '../../components/PillButton.js';
-import { PopoverItem } from '../../components/PopoverItem.js';
 import { PopoverMenu } from '../../components/PopoverMenu.js';
 import { CustomSelect } from '../../components/CustomSelect.js';
 
 const wrappers = [
   { name: 'PillButton', control: (handle?: string | false) => <PillButton label="Same label" onClick={vi.fn()} agentHandle={handle} /> },
-  { name: 'PopoverItem', control: (handle?: string | false) => <PopoverItem label="Same label" onClick={vi.fn()} agentHandle={handle} /> },
   { name: 'CustomSelect', control: (handle?: string | false) => <CustomSelect value="a" ariaLabel="Same label" options={[{ value: 'a', label: 'A' }]} onChange={vi.fn()} agentHandle={handle} portal={false} /> },
 ];
 
@@ -26,7 +24,7 @@ describe('shared control agent handles', () => {
   });
 
   it('keeps the popover descriptive while each row has a distinct address', () => {
-    const { container } = render(<PopoverMenu><PopoverItem label="Same label" onClick={vi.fn()} /><PopoverItem label="Same label" onClick={vi.fn()} /></PopoverMenu>);
+    const { container } = render(<PopoverMenu><PillButton label="Same label" onClick={vi.fn()} /><PillButton label="Same label" onClick={vi.fn()} /></PopoverMenu>);
     expect(container.querySelector('.jini-popover')).not.toHaveAttribute('data-agent-element');
     const buttons = screen.getAllByRole('button');
     expect(buttons[0]).toHaveAttribute('data-agent-element');

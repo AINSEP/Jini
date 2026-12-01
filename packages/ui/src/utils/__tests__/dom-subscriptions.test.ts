@@ -10,13 +10,7 @@
 // See `070311a07^:packages/ui/source-map.md`.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  getDocumentBody,
-  getViewportSize,
-  openExternalUrl,
-  scheduleInterval,
-  scheduleTimeout,
   subscribeOutsideClickOrEscape,
-  subscribeVisibleFocusOrVisibilityChange,
   subscribeWindowEvent,
 } from '../dom-subscriptions.js';
 
@@ -43,38 +37,14 @@ function createListenerTarget() {
 
 describe('SSR safety (no window/document)', () => {
   it('every subscription/action is a no-op when window/document are undefined', () => {
-    expect(getViewportSize()).toEqual({ width: 0, height: 0 });
-    expect(getDocumentBody()).toBeNull();
-    expect(() => openExternalUrl({ url: 'https://example.com' })).not.toThrow();
     expect(() => subscribeWindowEvent({ eventName: 'resize', onEvent: () => {} })()).not.toThrow();
-    expect(() => scheduleInterval({ callback: () => {}, ms: 10 })()).not.toThrow();
-    expect(() => scheduleTimeout({ callback: () => {}, ms: 10 })()).not.toThrow();
     expect(() => subscribeOutsideClickOrEscape({ container: { current: null }, onClose: () => {} })()).not.toThrow();
-    expect(() => subscribeVisibleFocusOrVisibilityChange({ onVisible: () => {} })()).not.toThrow();
   });
 });
 
 describe('with window/document stubbed', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it('getViewportSize reads window.innerWidth/innerHeight', () => {
-    vi.stubGlobal('window', { innerWidth: 1280, innerHeight: 720 });
-    expect(getViewportSize()).toEqual({ width: 1280, height: 720 });
-  });
-
-  it('getDocumentBody returns document.body', () => {
-    const body = {};
-    vi.stubGlobal('document', { body });
-    expect(getDocumentBody()).toBe(body);
-  });
-
-  it('openExternalUrl opens the url in a new noopener/noreferrer tab', () => {
-    const open = vi.fn();
-    vi.stubGlobal('window', { open });
-    openExternalUrl({ url: 'https://example.com' });
-    expect(open).toHaveBeenCalledWith('https://example.com', '_blank', 'noopener,noreferrer');
   });
 
   it('subscribeWindowEvent adds then removes the listener on cleanup', () => {
@@ -87,24 +57,6 @@ describe('with window/document stubbed', () => {
     expect(onEvent).toHaveBeenCalledTimes(1);
     unsubscribe();
     expect(target.removeEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
-  });
-
-  it('scheduleInterval/scheduleTimeout delegate to window timers and cleanup clears them', () => {
-    const setInterval = vi.fn(() => 7);
-    const clearInterval = vi.fn();
-    const setTimeout = vi.fn(() => 9);
-    const clearTimeout = vi.fn();
-    vi.stubGlobal('window', { setInterval, clearInterval, setTimeout, clearTimeout });
-
-    const stopInterval = scheduleInterval({ callback: () => {}, ms: 100 });
-    expect(setInterval).toHaveBeenCalledWith(expect.any(Function), 100);
-    stopInterval();
-    expect(clearInterval).toHaveBeenCalledWith(7);
-
-    const stopTimeout = scheduleTimeout({ callback: () => {}, ms: 50 });
-    expect(setTimeout).toHaveBeenCalledWith(expect.any(Function), 50);
-    stopTimeout();
-    expect(clearTimeout).toHaveBeenCalledWith(9);
   });
 
   describe('subscribeOutsideClickOrEscape', () => {
@@ -197,52 +149,6 @@ describe('with window/document stubbed', () => {
       unsubscribe();
       expect(doc.removeEventListener).not.toHaveBeenCalledWith('pointerdown', expect.any(Function));
       expect(doc.removeEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
-    });
-  });
-
-  describe('subscribeVisibleFocusOrVisibilityChange', () => {
-    it('fires onVisible on window focus', () => {
-      const win = createListenerTarget();
-      const doc = createListenerTarget();
-      vi.stubGlobal('window', win);
-      vi.stubGlobal('document', { ...doc, visibilityState: 'visible' });
-      const onVisible = vi.fn();
-      subscribeVisibleFocusOrVisibilityChange({ onVisible });
-
-      win.fire('focus');
-      expect(onVisible).toHaveBeenCalledTimes(1);
-    });
-
-    it('skips visibilitychange while the tab is hidden', () => {
-      const win = createListenerTarget();
-      vi.stubGlobal('window', win);
-      const docState = { visibilityState: 'hidden', ...createListenerTarget() };
-      vi.stubGlobal('document', docState);
-      const onVisible = vi.fn();
-      subscribeVisibleFocusOrVisibilityChange({ onVisible });
-
-      docState.fire('visibilitychange');
-      expect(onVisible).not.toHaveBeenCalled();
-
-      docState.visibilityState = 'visible';
-      docState.fire('visibilitychange');
-      expect(onVisible).toHaveBeenCalledTimes(1);
-    });
-
-    it('cleanup removes both the focus and visibilitychange listeners', () => {
-      const win = createListenerTarget();
-      const doc = createListenerTarget();
-      vi.stubGlobal('window', win);
-      vi.stubGlobal('document', { ...doc, visibilityState: 'visible' });
-      const cleanup = subscribeVisibleFocusOrVisibilityChange({ onVisible: vi.fn() });
-
-      expect(win.has('focus')).toBe(true);
-      expect(doc.has('visibilitychange')).toBe(true);
-
-      cleanup();
-
-      expect(win.removeEventListener).toHaveBeenCalledWith('focus', expect.any(Function));
-      expect(doc.removeEventListener).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
     });
   });
 });

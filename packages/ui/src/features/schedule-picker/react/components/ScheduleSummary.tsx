@@ -30,30 +30,24 @@ export function translatedScheduleSummaryLabel(
 /**
  * Renders a schedule as structured, translated pill segments
  * (`freq · time · tz`, or `Hourly · :05`) for better visual hierarchy than a
- * single concatenated string. Shares `decomposeSchedule` with the plain-string
- * `describeScheduleSummary` (`rules.ts`) so formatting only lives in one place.
+ * single concatenated string. Shares `decomposeSchedule` with the translated
+ * accessible label so formatting only lives in one place.
  */
 export function ScheduleSummary({ schedule, weekdays, useTHook = useT }: ScheduleSummaryProps) {
   const t = useTHook();
   const parts = decomposeSchedule({ schedule }, { weekdays });
 
-  if (parts.kind === 'hourly') {
-    return (
-      <span className="jini-schedule-summary__segments">
-        <span className="jini-schedule-summary__freq">{t('Hourly')}</span>
-        <span className="jini-schedule-summary__sep">·</span>
-        <span className="jini-schedule-summary__time">:{parts.minute}</span>
-      </span>
-    );
-  }
-
   return (
     <span className="jini-schedule-summary__segments">
-      <span className="jini-schedule-summary__freq">{t(parts.freq)}</span>
+      <span className="jini-schedule-summary__freq">{t(parts.kind === 'hourly' ? 'Hourly' : parts.freq)}</span>
       <span className="jini-schedule-summary__sep">·</span>
-      <span className="jini-schedule-summary__time">{parts.time}</span>
-      <span className="jini-schedule-summary__sep">·</span>
-      <span className="jini-schedule-summary__tz">{parts.tz}</span>
+      <span className="jini-schedule-summary__time">{parts.kind === 'hourly' ? `:${parts.minute}` : parts.time}</span>
+      {parts.kind === 'timed' ? (
+        <>
+          <span className="jini-schedule-summary__sep">·</span>
+          <span className="jini-schedule-summary__tz">{parts.tz}</span>
+        </>
+      ) : null}
     </span>
   );
 }

@@ -54,12 +54,13 @@ export function useStandingDraftTimer(state: ReturnType<typeof useStandingDraftS
 export function useStandingDraftQueue(state: ReturnType<typeof useStandingDraftState>) {
   const { writes } = state;
   const enqueue = useCallback(
-    (op: () => Promise<void>): Promise<void> =>
-      writes.run({ task: op }).catch(() => {
+    <T>({ task }: { task: () => Promise<T> }): Promise<T | undefined> =>
+      writes.run({ task }).catch(() => {
         // best-effort background persistence; surfaced to
         // the console rather than the operator, who has nothing actionable to do about one dropped
         // autosave tick, and rather than thrown, which would wedge every later tick on this chain.
         createConsoleLogger({ prefix: '' }).error({ message: "standing-draft autosave: request failed" });
+        return undefined;
       }),
     [writes]
   );

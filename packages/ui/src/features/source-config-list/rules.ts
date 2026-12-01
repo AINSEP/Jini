@@ -3,10 +3,8 @@
  * transport, no DOM — see `archived UI provenance ledger` for full provenance.
  */
 import { isAllowedEndpointUrl } from '../../utils/endpoint-policy.js';
-import { pendingActionKey as pendingActionKey_, isActionPending as isActionPending_, withPendingAction as withPendingAction_, withoutPendingAction as withoutPendingAction_ } from '../../utils/pending-actions.js';
 import { MASK_CHAR, MASKED_VALUE_MIN_MASK_LENGTH, MASKED_VALUE_VISIBLE_SUFFIX_LENGTH } from './constants.js';
 import type {
-  SourceActionKind,
   SourceConfigItem,
   SourceDraftIssue,
   SourceDraftValidation,
@@ -19,14 +17,6 @@ export function emptySourceDraft({ fieldSpecs }: { fieldSpecs: readonly SourceFi
   const draft: SourceFieldValues = {};
   for (const spec of fieldSpecs) draft[spec.key] = '';
   return draft;
-}
-
-/** Same endpoint policy the execution and media-provider tabs apply — a
- *  `url`-kind source field is an operator-supplied endpoint like any other, and
- *  a scheme-only check accepted private address space. See
- *  `utils/endpoint-policy.ts`. */
-function isValidHttpUrl(value: string): boolean {
-  return isAllowedEndpointUrl({ raw: value });
 }
 
 /**
@@ -66,7 +56,8 @@ export function validateSourceDraft(
       issues.push({ field: spec.key, message: '{label} is required.' });
       continue;
     }
-    if (spec.kind === 'url' && trimmed && !isValidHttpUrl(trimmed)) {
+    // Source endpoints use the shared policy, including private-host protection.
+    if (spec.kind === 'url' && trimmed && !isAllowedEndpointUrl({ raw: trimmed })) {
       issues.push({ field: spec.key, message: '{label} must be a valid http:// or https:// URL.' });
     }
   }
@@ -77,29 +68,6 @@ export function issueForField(
   { validation, fieldKey }: { validation: SourceDraftValidation; fieldKey: string }, _optional: Record<string, never> = {}
 ): SourceDraftIssue | undefined {
   return validation.issues.find((issue) => issue.field === fieldKey);
-}
-
-/** Stable per-(id, action) key used to track in-flight per-item actions independently, so one card's Refresh doesn't disable another card's Remove. */
-export function pendingActionKey({ id, kind }: { id: string; kind: SourceActionKind }, _optional: Record<string, never> = {}): string {
-  return pendingActionKey_({ id, kind });
-}
-
-export function isActionPending(
-  { pendingKeys, id, kind }: { pendingKeys: ReadonlySet<string>; id: string; kind: SourceActionKind }, _optional: Record<string, never> = {}
-): boolean {
-  return isActionPending_({ pendingKeys, id, kind });
-}
-
-export function withPendingAction(
-  { pendingKeys, id, kind }: { pendingKeys: ReadonlySet<string>; id: string; kind: SourceActionKind }, _optional: Record<string, never> = {}
-): ReadonlySet<string> {
-  return withPendingAction_({ pendingKeys, id, kind });
-}
-
-export function withoutPendingAction(
-  { pendingKeys, id, kind }: { pendingKeys: ReadonlySet<string>; id: string; kind: SourceActionKind }, _optional: Record<string, never> = {}
-): ReadonlySet<string> {
-  return withoutPendingAction_({ pendingKeys, id, kind });
 }
 
 export function upsertSourceById<TSource extends SourceConfigItem>(

@@ -18,7 +18,7 @@ Consumer contract for the current source, including shared kernel types and requ
 | `@jini-ai/user-management/react` | Browser/React | Screens, hooks, administration DTOs/ports, error formatting |
 | `@jini-ai/user-management/react/testing` | Browser/React | Four in-memory UI port fakes and their option types |
 
-All exports resolve to compiled ESM and declarations under `dist/`. The roles composition, React binding, adapters and conformance have separate public `./admin*` entries; see [PORT.md](../../src/admin/PORT.md). The root does not import Node or React. The server entry requires Node built-ins; the native `argon2` peer is loaded only when `loadArgon2Binding({})` is called. React consumers supply `react`, `react-dom`, `@jini-ai/ui`, `@jini-ai/admin`, and `@jini-ai/agentic` peers.
+All exports resolve to compiled ESM and declarations under `dist/`. The root does not import Node or React. The server entry requires Node built-ins; the native `argon2` peer is loaded only when `loadArgon2Binding({})` is called. React consumers supply `react`, `react-dom`, `@jini-ai/ui`, `@jini-ai/admin`, and `@jini-ai/agentic` peers.
 
 ## Argument convention
 
@@ -248,7 +248,6 @@ Unannotated port input fields in this table are strings. These interface methods
 
 | Export | Current signature / result | Required consumer wiring |
 |---|---|---|
-| `Login` | `(props: LoginProps): JSX.Element` | Login port, translator, brand, callback |
 | `Users` | `(props: UsersProps): JSX.Element` | Users port, translator, query scope/provider |
 | `UserManagePanel` | `(props: UserManagePanelProps): JSX.Element` | Controlled email/grant callbacks |
 | `Members` | `(props: MembersProps): JSX.Element` | Members port, translator, and the host-bound `useMembersHook` (no default hook; bind `useMembers` or your own); optional refresh subscription |
@@ -266,12 +265,11 @@ Unannotated port input fields in this table are strings. These interface methods
 
 ```tsx
 import { FetchQueryProvider } from '@jini-ai/ui/panel-kit';
-import { Login, Users, Members, useMembers } from '@jini-ai/user-management/react';
+import { Users, Members, useMembers } from '@jini-ai/user-management/react';
 import type { IdentityAdminPort } from '@jini-ai/user-management/react';
 function Administration({ port }: { port: IdentityAdminPort }) {
   const translate = (text: string) => text;
   return <FetchQueryProvider>
-    <Login port={port} translate={translate} productName="Example" onLogin={() => {}} />
     <Users port={port} translate={translate} queryScope="host:workspace:actor" />
     <Members port={port} translate={translate} useMembersHook={useMembers} />
   </FetchQueryProvider>;
@@ -334,8 +332,8 @@ const registrations = buildIdentityRegistrations(identityToolDeps); // host moun
 
 `IdentityToolDeps` requires the same transaction and session-token ports used by server authentication services. Generic registration helpers come from the core root, not CMS; only domain identity policy and handlers live here.
 
-Roles screens and controller hooks are now composed through `./admin/react`; the superseded
-standalone roles exports were removed in the 2026-10-03 cleanup. See [PORT.md](../../src/admin/PORT.md).
+Roles screens and controller hooks are provided by `@jini-ai/admin/roles/Roles`.
+The unused composable identity admin implementation was retired in w2-164.
 Role/policy DTOs and fake ports remain available for users and independent port tests.
 
 ## Supplementary public contracts
@@ -348,5 +346,8 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./server`, `./react`, `./react/testing`, `./admin`,
-`./admin/react`, `./admin/adapters/http`, `./admin/adapters/memory`, and `./admin/conformance`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` export map and `jini.entries` enumerate supported import paths,
+including the universal root, Node server, React screens, and separate identity, member, mail,
+and HTTP service entries. The five composable identity admin entries were retired in w2-164.
+Internal source exports do not create additional supported import paths. The contracts above
+describe source, not generated output.

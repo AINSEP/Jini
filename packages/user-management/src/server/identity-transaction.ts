@@ -1,6 +1,6 @@
 import type { IdentityTransactionPort } from "@jini-ai/core/contracts/site/user-management";
 import type { UUID } from "@jini-ai/core/primitives";
-import { IdentityTransactionRequiredError } from '../core/types.js';
+import { IdentityTransactionRequiredError } from '../core/errors.js';
 
 /** Guarded writes never silently downgrade to independent asynchronous repository calls. */
 export function inIdentityTransaction<T>(required: {

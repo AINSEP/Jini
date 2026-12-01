@@ -4,22 +4,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, type useT } from '../../i18n/index.js';
 import type { TranslationDict } from '../../i18n/types.js';
 import { validateSourceDraft } from '../rules.js';
-import type { SourceFieldSpec, SourceTrustOption } from '../types.js';
+import type { SourceFieldSpec } from '../types.js';
 import { SourceConfigAddForm } from '../react/components/SourceConfigAddForm.js';
 import { SourceConfigTestControl } from '../react/components/SourceConfigTestControl.js';
-import { SourceConfigTrustOptions } from '../react/components/SourceConfigTrustOptions.js';
 
 /** A translator that is visibly not the key, so the assertion proves the injected hook ran. */
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
 
-const FR: TranslationDict = { 'Add source': 'Ajouter une source', Test: 'Tester', 'Select…': 'Choisir…', Trusted: 'Fiable' };
+const FR: TranslationDict = { 'Add source': 'Ajouter une source', Test: 'Tester' };
 
 function inFrench(ui: React.ReactNode) {
   return <I18nProvider dictionaries={{ fr: FR }} initialLocale="fr">{ui}</I18nProvider>;
 }
 
 const URL_FIELD: SourceFieldSpec = { key: 'url', label: 'URL', kind: 'url', required: true };
-const TRUST_OPTIONS: SourceTrustOption[] = [{ value: 'trusted', label: 'Trusted' }];
 
 function addFormProps(): ComponentProps<typeof SourceConfigAddForm> {
   const values = { url: '' };
@@ -30,7 +28,6 @@ function addFormProps(): ComponentProps<typeof SourceConfigAddForm> {
     submitAttempted: false,
     submitting: false,
     onFieldChange: vi.fn(),
-    onTrustChange: vi.fn(),
     onSubmit: vi.fn(),
   };
 }
@@ -56,19 +53,5 @@ describe('SourceConfigTestControl translation hook', () => {
   it('renders the translated button label from the real provider, not the key', () => {
     render(inFrench(<SourceConfigTestControl running={false} onTest={vi.fn()} />));
     expect(screen.getByRole('button', { name: 'Tester' })).toBeInTheDocument();
-  });
-});
-
-describe('SourceConfigTrustOptions translation hook', () => {
-  it('renders the translator supplied through useTHook for the placeholder and each option', () => {
-    render(<select><SourceConfigTrustOptions trustOptions={TRUST_OPTIONS} useTHook={useQuotingT} /></select>);
-    expect(screen.getByText('«Select…»')).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: '«Trusted»' })).toBeInTheDocument();
-  });
-
-  it('renders translated options from the real provider, not the keys', () => {
-    render(inFrench(<select><SourceConfigTrustOptions trustOptions={TRUST_OPTIONS} /></select>));
-    expect(screen.getByRole('option', { name: 'Fiable' })).toBeInTheDocument();
-    expect(screen.getByText('Choisir…')).toBeInTheDocument();
   });
 });

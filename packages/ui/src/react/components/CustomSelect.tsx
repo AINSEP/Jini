@@ -12,11 +12,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import type { CSSProperties, KeyboardEvent, MutableRefObject, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useOverlayContainer } from '../kit.js';
-import { useSelectPopover, isSelectEventInside, openSelectOnKey, applySelectNavigationKey, resolveSelectPortalContainer, resolveSelectOriginPage } from './select-popover.js';
+import { useSelectPopover, openSelectOnKey, applySelectNavigationKey, resolveSelectPortalContainer, resolveSelectOriginPage } from './select-popover.js';
 import { Icon } from './Icon.js';
-import { agentHandleProps } from '@jini-ai/core/agent-handles';
+import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import { useAgentHandle, type AgentControlProps } from '../hooks/useAgentHandle.js';
-import { useCustomSelectOptionRenderer } from './CustomSelect.hooks.js';
 
 export interface CustomSelectOption {
   value: string;
@@ -69,12 +68,6 @@ export interface CustomSelectProps extends AgentControlProps {
   useCustomSelect?: typeof useCustomSelect;
 }
 
-/** A single option after grouped items are flattened; `group` records the
- * originating group label (absent for top-level options). */
-export interface CustomSelectFlatOption extends CustomSelectOption {
-  group?: string;
-}
-
 /** Portal-menu geometry, in viewport pixels. */
 export interface CustomSelectMenuPosition {
   top: number;
@@ -99,12 +92,11 @@ export function isCustomSelectGroup(item: CustomSelectItem): item is CustomSelec
   return 'options' in item;
 }
 
-/** Flatten grouped/ungrouped items into a single ordered list, tagging each
- * option that came from a group with its group label. */
-export function flattenCustomSelectOptions(items: CustomSelectItem[]): CustomSelectFlatOption[] {
+/** Flatten grouped/ungrouped items in source order; headings stay on the original groups. */
+export function flattenCustomSelectOptions(items: CustomSelectItem[]): CustomSelectOption[] {
   return items.flatMap((item) =>
     isCustomSelectGroup(item)
-      ? item.options.map((option) => ({ ...option, group: item.label }))
+      ? item.options
       : [item],
   );
 }
@@ -140,7 +132,7 @@ export function computeCustomSelectMenuPosition(
  * user presses Down (`1`) or Up (`-1`), wrapping around the enabled options.
  * Returns `null` when there is nothing enabled to move to. */
 export function nextCustomSelectActiveValue(
-  enabledOptions: CustomSelectFlatOption[],
+  enabledOptions: CustomSelectOption[],
   activeValue: string,
   direction: 1 | -1,
 ): string | null {
@@ -156,8 +148,8 @@ export function nextCustomSelectActiveValue(
 /** Pure: which option should be active when the menu opens — the current value
  * if it maps to an enabled option, else the first enabled option, else none. */
 export function resolveInitialCustomSelectActiveValue(
-  flatOptions: CustomSelectFlatOption[],
-  enabledOptions: CustomSelectFlatOption[],
+  flatOptions: CustomSelectOption[],
+  enabledOptions: CustomSelectOption[],
   value: string,
 ): string {
   const selectedOption = flatOptions.find((option) => option.value === value && !option.disabled);
@@ -169,8 +161,8 @@ export interface CustomSelectActiveReconcileInput {
   value: string;
   wasOpen: boolean;
   activeSourceValue: string;
-  flatOptions: CustomSelectFlatOption[];
-  enabledOptions: CustomSelectFlatOption[];
+  flatOptions: CustomSelectOption[];
+  enabledOptions: CustomSelectOption[];
 }
 
 export interface CustomSelectActiveReconcileResult {
@@ -204,13 +196,6 @@ export function reconcileCustomSelectActiveValue(
   };
 }
 
-/** Pure: is a pointerdown target inside the trigger or the (possibly absent)
- * menu? Used to decide whether an outside click should close the menu. */
-export function isCustomSelectEventInside({ target, button, menu }: { target: Node; button: HTMLElement | null; menu: HTMLElement | null }, _optional = {}
-): boolean {
-  return isSelectEventInside({ target, trigger: button, panel: menu });
-}
-
 export interface UseCustomSelectParams {
   value: string;
   options: CustomSelectItem[];
@@ -235,8 +220,6 @@ export interface UseCustomSelectResult {
   optionIdByValue: Map<string, string>;
   /** `aria-activedescendant` for the trigger, or `undefined` when none. */
   activeOptionId: string | undefined;
-  /** Recompute the portal menu position from the live trigger rect. */
-  updatePosition: () => void;
   /** Commit a value (ignoring missing/disabled), close, and refocus the trigger. */
   choose: (nextValue: string) => void;
   /** Set the active (highlighted) option value. */
@@ -275,7 +258,7 @@ export function useCustomSelect({
   const popover = useSelectPopover({ measurePosition: ({ trigger }) => computeCustomSelectMenuPosition(
     trigger.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight },
   ) }, { portal, onOpenChange });
-  const { open, position, triggerRef: buttonRef, panelRef: menuRef, updatePosition } = popover;
+  const { open, position, triggerRef: buttonRef, panelRef: menuRef } = popover;
 
   const flatOptions = useMemo(() => flattenCustomSelectOptions(options), [options]);
   const selected = flatOptions.find((option) => option.value === value);
@@ -354,7 +337,6 @@ export function useCustomSelect({
     selectedLabel,
     optionIdByValue,
     activeOptionId,
-    updatePosition,
     choose,
     setActiveValue,
     toggleOpen,
@@ -463,8 +445,7 @@ function mountCustomSelectMenu({ menu, portal, position, trigger }: {
 }
 
 /** The listbox rows: groups render a labelled block of option buttons, flat options render directly. */
-function CustomSelectMenuOptions({ options, value, activeValue, optionIdByValue, onChoose, onActive, base, useCustomSelectOptionRendererHook = useCustomSelectOptionRenderer }: {
-  useCustomSelectOptionRendererHook?: typeof useCustomSelectOptionRenderer;
+function CustomSelectMenuOptions({ options, value, activeValue, optionIdByValue, onChoose, onActive, base }: {
   base: string | undefined;
   options: CustomSelectProps['options'];
   value: string;
@@ -473,7 +454,18 @@ function CustomSelectMenuOptions({ options, value, activeValue, optionIdByValue,
   onChoose: (value: string) => void;
   onActive: (value: string) => void;
 }) {
-  const renderOption = useCustomSelectOptionRendererHook({ base, value, activeValue, optionIdByValue, onChoose, onActive, OptionButton: CustomSelectOptionButton });
+  const renderOption = (option: CustomSelectOption) => (
+    <CustomSelectOptionButton
+      key={option.value}
+      option={option}
+      agentHandle={base ? `${base}-option-${agentHandleSegment({ value: option.value })}` : false}
+      selected={option.value === value}
+      active={option.value === activeValue}
+      id={optionIdByValue.get(option.value)}
+      onChoose={onChoose}
+      onActive={onActive}
+    />
+  );
   return (
     <>
       {options.map((item) => (isCustomSelectGroup(item) ? (

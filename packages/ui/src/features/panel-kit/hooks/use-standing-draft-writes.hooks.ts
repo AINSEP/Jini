@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import type { StandingDraftAutosaveOptions, StandingDraftAutosavePort } from "./use-standing-draft-autosave.hooks.js";
+import type { StandingDraftAutosaveOptions } from "./use-standing-draft-autosave.hooks.js";
 import type { StandingDraftAutosaveInput } from "@jini-ai/core/contracts/standing-draft";
 import type { useStandingDraftState, useStandingDraftTimer, useStandingDraftQueue } from "./use-standing-draft-state.hooks.js";
 import type { useStandingDraftStaleBasis, useStandingDraftFailedSave } from "./use-standing-draft-recovery.hooks.js";
@@ -19,7 +19,7 @@ export function useStandingDraftWriter(state: ReturnType<typeof useStandingDraft
   const writeAutosave = useCallback(
     (id: string, draft: StandingDraftAutosaveInput, keepalive: boolean) => {
       const generation = backupGenerationRef.current;
-      return enqueue(async () => {
+      return enqueue({ task: async () => {
         let result: { applied: boolean };
         try {
           result = await port.putAutosave({ id, draft }, { keepalive });
@@ -40,7 +40,7 @@ export function useStandingDraftWriter(state: ReturnType<typeof useStandingDraft
         // mirror is redundant and may go.
         liftStaleGate();
         dropLocalBackup();
-      });
+      } });
     },
     [dropLocalBackup, enqueue, liftStaleGate, markStaleBasis, port, preserveFailedSave]
   );
@@ -169,7 +169,9 @@ export function useStandingDraftDiscard(state: ReturnType<typeof useStandingDraf
     const settleLocally = () => { setRecoverableDraft(null); liftStaleGate(); dropLocalBackup(); };
     if (!keepOnFailure || !entryId) settleLocally();
     if (!entryId) return { discarded: true };
-    const outcome = await discardOnServer({ enqueue, port, entryId });
+    const outcome = await enqueue({ task: async () => ({
+      discarded: (await port.discardAutosave({ id: entryId }, {})).ok,
+    }) }) ?? { discarded: false };
     if (keepOnFailure && outcome.discarded) settleLocally();
     return outcome;
   }, [clearPendingTimer, dropLocalBackup, enqueue, entryId, liftStaleGate, port]);
@@ -188,18 +190,6 @@ export function useStandingDraftDiscard(state: ReturnType<typeof useStandingDraf
   );
 
   return { clearStandingDraft, dismissRecoverable, supersedeBasis };
-}
-
-/** Queues the server discard behind any pending write and says whether the server dropped the draft.
- *  A throw is logged by `enqueue` and leaves `discarded` false; `{ ok: false }` is the server keeping it.
- *  @complexity O(1) plus one queued request. */
-async function discardOnServer(
-  { enqueue, port, entryId }: { enqueue: (op: () => Promise<void>) => Promise<void>; port: StandingDraftAutosavePort; entryId: string },
-  _optional = {},
-): Promise<{ discarded: boolean }> {
-  let discarded = false;
-  await enqueue(async () => { discarded = (await port.discardAutosave({ id: entryId }, {})).ok; });
-  return { discarded };
 }
 
 /** Whether a write built on `baseVersion` belongs to a basis the caller has left (see

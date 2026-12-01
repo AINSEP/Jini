@@ -2,10 +2,8 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import type { createPolicy } from "../../../server/grant-service.js";
 import { toAdminPolicyResponse, type AdminPolicyResponse } from "../../http/users.js";
-import {
-  ACCESS_FORBIDDEN, ACCESS_VALIDATION, accessActorId, accessBody, optionalString, rejectAccessError,
-  type AccessRoutePrincipal, type AccessServiceRouteDeps,
-} from "./access-shared.js";
+import { ACCESS_CREATE_ERRORS, accessBody, optionalString, type AccessServiceRouteDeps } from "./access-shared.js";
+import { userActorId, rejectUserError, type UserRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the workspace, the identity services' deps bag and the service it calls. */
 export interface PolicyCreateRouteDeps extends AccessServiceRouteDeps {
@@ -13,13 +11,11 @@ export interface PolicyCreateRouteDeps extends AccessServiceRouteDeps {
   createPolicy: typeof createPolicy;
 }
 
-const POLICY_CREATE_ERRORS = [ACCESS_FORBIDDEN, ACCESS_VALIDATION] as const;
-
 /**
  * POST policies — `CREATE_POLICY` (state.spec §3). Gated by `role.manage`;
  * always mints `isBuiltin=false` and `isFrozen=false`.
  */
-export const policyCreateRoute = defineJsonRoute<{ name: string; description: string | undefined }, { policy: AdminPolicyResponse }, PolicyCreateRouteDeps, AccessRoutePrincipal>({
+export const policyCreateRoute = defineJsonRoute<{ name: string; description: string | undefined }, { policy: AdminPolicyResponse }, PolicyCreateRouteDeps, UserRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/policies",
   // This route's `name`/`description` POST fields, read off an untyped body in one place.
@@ -28,7 +24,7 @@ export const policyCreateRoute = defineJsonRoute<{ name: string; description: st
     return ok({ value: { name: String(body.name ?? ""), description: optionalString({ value: body.description }) } });
   },
   handle: async ({ input, deps, context }) => {
-    const callerPrincipalId = accessActorId({ context });
+    const callerPrincipalId = userActorId({ context });
     try {
       const { policy } = await deps.createPolicy(
         { deps: deps.identityServiceDeps(), input: { workspaceId: deps.workspaceId, callerPrincipalId, name: input.name } },
@@ -36,7 +32,7 @@ export const policyCreateRoute = defineJsonRoute<{ name: string; description: st
       );
       return ok({ value: { policy: toAdminPolicyResponse(policy) } });
     } catch (err) {
-      return rejectAccessError({ err, mappings: POLICY_CREATE_ERRORS });
+      return rejectUserError({ err, rungs: ACCESS_CREATE_ERRORS });
     }
   },
 }, { successStatus: 201 });

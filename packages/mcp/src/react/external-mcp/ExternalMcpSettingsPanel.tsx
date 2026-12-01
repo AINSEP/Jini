@@ -9,10 +9,10 @@ import { ExternalMcpAddFormSection, ExternalMcpRemoveConfirmSection, ExternalMcp
 export interface ExternalMcpSettingsPanelProps {
   dependencies: { port: {
     fetchSources: () => Promise<SourceConfigItem[]>;
-    addSource: (input: { fields: Record<string, string>; trust?: string }) => Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }>;
+    addSource: (input: { fields: Record<string, string> }) => Promise<{ ok: boolean; source?: SourceConfigItem; message?: string }>;
     removeSource: (id: string) => Promise<boolean>;
     updateSource?: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<SourceConfigItem | null>;
-    testSource?: (id: string | undefined, draft?: Record<string, string>) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
+    testSource?: (id: string | undefined) => Promise<{ ok: boolean; message?: string; latencyMs?: number }>;
   } };
   saveStatusLabel?: string | undefined;
   showTitle?: boolean;
@@ -21,13 +21,12 @@ export interface ExternalMcpSettingsPanelProps {
     useExternalMcpDriftCopyHook: () => Translate;
     useWiredSourceConfigListHook: (required: { dependencies: ExternalMcpSettingsPanelProps["dependencies"] }) => {
       sources: SourceConfigItem[]; loading: boolean; error: string | null;
-      capabilities: { canRefresh: boolean; canSetTrust: boolean; canTest: boolean; canUpdate: boolean };
+      capabilities: { canTest: boolean; canUpdate: boolean };
       testResults: Record<string, { ok: boolean; message?: string; latencyMs?: number }>;
-      isPending: (id: string, kind: "add" | "remove" | "refresh" | "trust" | "test" | "update") => boolean;
+      isPending: (id: string, kind: "remove" | "test" | "update") => boolean;
       reload: () => Promise<void>; addSourceToList: (source: SourceConfigItem) => void;
-      remove: (id: string) => Promise<void>; refresh: (id: string) => Promise<void>;
-      setTrust: (id: string, trust: string) => Promise<void>;
-      test: (id: string | undefined, draft?: Record<string, string>) => Promise<void>;
+      remove: (id: string) => Promise<void>;
+      test: (id: string | undefined) => Promise<void>;
       update: (id: string, patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => Promise<void>;
     };
     useExternalMcpAddFormHook: (required: {
@@ -72,8 +71,8 @@ export interface ExternalMcpSettingsPanelProps {
     SourceConfigItemCard: ComponentType<{
       source: SourceConfigItem; agentHandle: string; fieldSpecs: SourceFieldSpec[];
       capabilities: ReturnType<ExternalMcpSettingsPanelProps["hooks"]["useWiredSourceConfigListHook"]>["capabilities"];
-      removing: boolean; refreshing: boolean; settingTrust: boolean; testing: boolean; updating: boolean;
-      onRefresh: () => void; onRemove: () => void; onTest: () => void;
+      removing: boolean; testing: boolean; updating: boolean;
+      onRemove: () => void; onTest: () => void;
       onUpdate: (patch: { label?: string; enabled?: boolean; fields?: Record<string, string> }) => void;
       testResult?: { ok: boolean; message?: string; latencyMs?: number };
     }>;
@@ -147,7 +146,7 @@ type ToolPickerRow = {
   readonly writeDeclared: boolean; readonly destructiveDeclared: boolean; readonly hintsAbsent: boolean; readonly kind: "advertised" | "absent";
 };
 
-type SourceConfigItem = { id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; status?: "idle" | "testing" | "connected" | "error"; statusMessage?: string };
+type SourceConfigItem = { id: string; label?: string; trust?: string; enabled?: boolean; fields: Record<string, string>; statusMessage?: string };
 type SourceFieldSpec = { key: string; label: string; kind: "text" | "url" | "password" | "select" | "textarea" | "secret-textarea"; placeholder?: string; required?: boolean; options?: { value: string; label: string }[] };
 
 /**
@@ -250,7 +249,7 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
         canTest={list.capabilities.canTest}
         testing={list.isPending(DRAFT_TEST_SCOPE, "test")}
         testResult={list.testResults[DRAFT_TEST_SCOPE]}
-        onTest={() => void list.test(undefined, addForm.values)}
+        onTest={() => void list.test(undefined)}
         // Cancel discards the draft, not just hides it — see `useExternalMcpAddForm`'s `cancelForm`.
         onCancel={cancelForm}
       />

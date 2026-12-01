@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IdentityForbiddenError, IdentityNotFoundError, OwnerRequiredError } from "../../../../core/types.js";
+import { IdentityForbiddenError, IdentityNotFoundError, OwnerRequiredError } from "../../../../core/errors.js";
 import { userDeleteRoute } from "../delete.js";
 import { HostSelfDeleteError, HostUnsupportedError, raw, refusalOf, signal, WORKSPACE_ID } from "./helpers.js";
 

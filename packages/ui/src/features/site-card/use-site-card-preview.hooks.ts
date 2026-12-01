@@ -9,30 +9,11 @@
  */
 import { useCallback, useState } from "react";
 
-/** The one field of a listed site the preview reads. */
-export interface SiteCardPreviewSite {
-  name: string;
-}
-
-/** The one field of the host's listing snapshot the preview reads. */
-export interface SiteCardPreviewSnapshot {
-  /** Capture version per site name; absent from an older server, missing for a never-captured site. */
-  previewVersions?: Record<string, number>;
-}
-
-/** Host-built address of a site's captured preview at one version. */
-export type SiteCardPreviewUrl = (args: { name: string; version: number }) => string;
-
-export interface SiteCardPreviewView {
-  /** The image to show, or `null` for the placeholder (no capture yet, or an older server). */
-  src: string | null;
-}
-
 export interface SiteCardPreviewArgs {
-  site: SiteCardPreviewSite;
-  snapshot: SiteCardPreviewSnapshot;
+  site: { name: string };
+  snapshot: { previewVersions?: Record<string, number> };
   /** Injected by the host: the preview address for a site name and capture version. */
-  urlFor: SiteCardPreviewUrl;
+  urlFor: (args: { name: string; version: number }) => string;
 }
 
 /**
@@ -42,9 +23,9 @@ export interface SiteCardPreviewArgs {
 export function resolveSiteCardPreview(
   { site, snapshot, urlFor }: SiteCardPreviewArgs,
   _optional: Record<string, never> = {},
-): SiteCardPreviewView {
+): string | null {
   const version = snapshot.previewVersions?.[site.name];
-  return { src: version === undefined ? null : urlFor({ name: site.name, version }) };
+  return version === undefined ? null : urlFor({ name: site.name, version });
 }
 
 /**
@@ -56,9 +37,9 @@ export function resolveSiteCardPreview(
 export function useSiteCardPreview(
   required: SiteCardPreviewArgs,
   _optional: Record<string, never> = {},
-): SiteCardPreviewView & { onError: () => void } {
-  const view = resolveSiteCardPreview(required);
+): { src: string | null; onError: () => void } {
+  const src = resolveSiteCardPreview(required);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const onError = useCallback(() => setFailedSrc(view.src), [view.src]);
-  return { src: view.src === failedSrc ? null : view.src, onError };
+  const onError = useCallback(() => setFailedSrc(src), [src]);
+  return { src: src === failedSrc ? null : src, onError };
 }

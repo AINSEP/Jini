@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IdentityValidationError, OwnerRequiredError } from "../../../core/types.js";
+import { IdentityValidationError, OwnerRequiredError } from "../../../core/errors.js";
 import { answerOwnerPasskeyFailure, ownerPasskeySite, resolveOwnerPasskeyRouteDeps } from "../passkey-route-deps.js";
 import { ownerPasskeyActionRoute, ownerPasskeyStatusRoute } from "../passkey-routes.js";
 

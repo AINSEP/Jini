@@ -7,19 +7,18 @@
  */
 import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
-import { resolveArtifactManifest, type ArtifactRenderer } from '../registry.js';
 import { trimTrailingWhere } from '../../utils/trim-chars.js';
 
 export function renderMarkdownToSafeHtml({ markdown }: { markdown: string }, _optional: Record<string, never> = {}): string {
   return postProcessMarkdownHtml(
-    micromark(escapeTableCodePipes(markdown), {
+    micromark(escapeTableCodePipes({ markdown }), {
       extensions: [gfm()],
       htmlExtensions: [gfmHtml()],
     }),
   );
 }
 
-function escapeTableCodePipes(markdown: string): string {
+function escapeTableCodePipes({ markdown }: { markdown: string }): string {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let inFence = false;
   let inTable = false;
@@ -42,12 +41,10 @@ function escapeTableCodePipes(markdown: string): string {
 
       if (!inTable) return line;
 
-      if (!line.includes('|') || isTableDelimiter(line)) {
-        if (!isTableDelimiter(line)) inTable = false;
-        return line;
-      }
-
-      return escapeCodeSpanPipes(line);
+      if (isTableDelimiter(line)) return line;
+      if (line.includes('|')) return escapeCodeSpanPipes(line);
+      inTable = false;
+      return line;
     })
     .join('\n');
 }
@@ -120,15 +117,3 @@ function escapeHtmlAttribute(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
-
-export const MarkdownRenderer: ArtifactRenderer = {
-  id: 'markdown',
-  supportsStreaming: true,
-  renderPartial: (markdown) => renderMarkdownToSafeHtml({ markdown }),
-  canRender: ({ file }) => {
-    const manifest = resolveArtifactManifest({ file: file });
-    if (!manifest) return false;
-    if (manifest.renderer === 'markdown' || manifest.kind === 'markdown-document') return true;
-    return file.kind === 'text' && /\.md$/i.test(file.name);
-  },
-};

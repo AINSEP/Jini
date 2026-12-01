@@ -58,7 +58,7 @@ test("REQ-03: a feature can register an additional permission at startup, idempo
 
 // F1 fix wave (Stryker L1 §4: permissions.ts:38-39 guard + thrown error survived).
 test("F1: registering the owner wildcard `*` is refused with IdentityValidationError, and the catalog is unchanged", async () => {
-  const { IdentityValidationError } = await import("../types.js");
+  const { IdentityValidationError } = await import("../errors.js");
   const before = listPermissions({}).map((p) => p.id);
   assert.throws(
     () => registerPermission({ id: "*", owner: "evil-plugin", description: "everything" }),

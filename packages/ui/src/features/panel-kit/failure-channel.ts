@@ -12,13 +12,13 @@ export interface FailureChannel {
 /**
  * Create a host-owned external store for the final unexpected failure after transport retries.
  * Reset invalidates pending work across identity/site changes, including when no incident is shown.
- * Optional publication effects are injected and isolated: a broken subscriber cannot replace a transport error or prevent a scope reset.
+ * Subscriber failures are isolated so they cannot replace a transport error or prevent a scope reset.
  * @complexity O(s) time/temporary space per publish/reset for s subscribers; O(s + one bounded failure) retained.
  * @overallScore 98 — host formatting owns disclosure and payload bounds; notification has no recovery effects.
  */
 export function createFailureChannel(
   _requiredArgs: Record<string, never>,
-  { onPublish }: { onPublish?: (input: { failure: UserFacingError }) => void } = {},
+  _optional: Record<string, never> = {},
 ): FailureChannel {
   let snapshot: UserFacingError | null = null;
   let generation = 0;
@@ -29,7 +29,6 @@ export function createFailureChannel(
       if (sourceGeneration !== generation) return;
       snapshot = failure;
       notify();
-      if (onPublish) notifySafely(() => onPublish({ failure }));
     },
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     getSnapshot: () => snapshot,

@@ -2,12 +2,9 @@
 //
 // Runs under plain Node (no jsdom) rather than this package's jsdom
 // default, deliberately: several branches in notifications.ts key off
-// `typeof window === 'undefined'` / `typeof navigator === 'undefined'`,
+// `typeof window === 'undefined'`,
 // which only hold with no DOM globals at all — jsdom always defines both.
-// Node's own built-in `navigator` (UA-string only, no `serviceWorker`)
-// conveniently mirrors jsdom's default shape for the branches that need
-// `navigator` present but featureless. Every "window/document present"
-// case builds its own minimal hand-built global via `vi.stubGlobal`
+// Every "window/document present" case builds its own minimal hand-built global via `vi.stubGlobal`
 // instead of switching environments, which avoids a real
 // `@vitest/coverage-v8` limitation this package has already hit once:
 // splitting one source file's tests across a jsdom file and a
@@ -17,15 +14,12 @@
 // 070311a07^:packages/ui/source-map.md).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_FAILURE_SOUND_ID,
-  DEFAULT_SUCCESS_SOUND_ID,
   notificationPermission,
   playSound,
-  previewFailure,
-  previewSuccess,
   requestNotificationPermission,
   showCompletionNotification,
 } from '../notifications.js';
+import { DEFAULT_SUCCESS_SOUND_ID } from '../../features/notifications/notifications-catalog.js';
 
 // notifications.ts caches its AudioContext at module scope (the origin's
 // own singleton reuse pattern). Each of the following cases stubs a
@@ -48,15 +42,13 @@ function fakeGainNode() {
   };
 }
 
-describe('playSound / previewSuccess / previewFailure', () => {
+describe('playSound', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
   it('no-ops without throwing when window is absent (Node default, no DOM at all)', () => {
     expect(() => playSound({ id: DEFAULT_SUCCESS_SOUND_ID })).not.toThrow();
-    expect(() => previewSuccess({ id: DEFAULT_SUCCESS_SOUND_ID })).not.toThrow();
-    expect(() => previewFailure({ id: DEFAULT_FAILURE_SOUND_ID })).not.toThrow();
   });
 
   it('no-ops when window exists but neither AudioContext nor webkitAudioContext is available', async () => {
@@ -171,9 +163,8 @@ describe('playSound / previewSuccess / previewFailure', () => {
     vi.stubGlobal('window', { AudioContext: FakeAudioContext });
     const { playSound: freshPlaySound } = await freshModule();
 
-    // Exercises every SOUND_PLAYERS entry — including the multi-tone
-    // players and pluck's lowpass-filter branch — so every sound-id
-    // closure body runs at least once.
+    // Exercises every SOUND_TONES entry — including the multi-tone
+    // lists and pluck's lowpass-filter branch.
     for (const id of ['ding', 'chime', 'two-tone-up', 'pluck', 'buzz', 'two-tone-down', 'thud']) {
       freshPlaySound({ id });
     }
@@ -280,7 +271,7 @@ describe('showCompletionNotification', () => {
     expect(result).toBe('shown');
   });
 
-  it('honors a custom tagPrefix and uses window.location.href for the notification data url when window is present', async () => {
+  it('uses the stable task tag and window.location.href for the notification data url when window is present', async () => {
     let lastOptions: (NotificationOptions & { data?: { url?: string } }) | undefined;
     class FakeNotification {
       static permission = 'granted';
@@ -301,14 +292,13 @@ describe('showCompletionNotification', () => {
       status: 'failed',
       title: 'Failed',
       body: 'oops',
-      tagPrefix: 'my-app',
     });
 
-    expect(lastOptions?.tag).toBe('my-app-failed');
+    expect(lastOptions?.tag).toBe('task-failed');
     expect(lastOptions?.data?.url).toBe('https://example.test/run/1');
   });
 
-  it('runs the onclick handler: focuses window, invokes onClick, and closes the notification', async () => {
+  it('runs the onclick handler: focuses window and closes the notification', async () => {
     const focus = vi.fn();
     const close = vi.fn();
     let created: InstanceType<ReturnType<typeof fakeNotificationClass>> | undefined;
@@ -327,19 +317,17 @@ describe('showCompletionNotification', () => {
     }
     vi.stubGlobal('Notification', FakeNotification);
     vi.stubGlobal('window', { focus, location: { href: 'https://example.test/run/1' } });
-    const onClick = vi.fn();
 
-    await showCompletionNotification({ status: 'succeeded', title: 'Done', body: 'ok', onClick });
+    await showCompletionNotification({ status: 'succeeded', title: 'Done', body: 'ok' });
 
     expect(created?.onclick).toBeTypeOf('function');
     created?.onclick?.();
 
     expect(focus).toHaveBeenCalled();
-    expect(onClick).toHaveBeenCalled();
     expect(close).toHaveBeenCalled();
   });
 
-  it('runs the onclick handler without throwing when window.focus throws, onClick is omitted, and close() throws', async () => {
+  it('runs the onclick handler without throwing when window.focus and close() throw', async () => {
     let created: { onclick: (() => void) | null; close: () => void } | undefined;
     class FakeNotification {
       static permission = 'granted';
@@ -410,118 +398,5 @@ describe('showCompletionNotification', () => {
     await showCompletionNotification({ status: 'succeeded', title: 'Done', body: 'ok' });
     created?.onerror?.();
     expect(created?.onerror).toBeNull();
-  });
-
-  it('falls back to the constructor when the service worker path is unavailable (default, featureless navigator)', async () => {
-    vi.stubGlobal('Notification', fakeNotificationClass());
-
-    const result = await showCompletionNotification({
-      status: 'succeeded',
-      title: 'Done',
-      body: 'ok',
-      serviceWorkerUrl: '/sw.js',
-    });
-
-    // Node's built-in `navigator` (like jsdom's) has no `serviceWorker`
-    // property, so the SW path returns null and falls through to the
-    // constructor path.
-    expect(result).toBe('shown');
-  });
-
-  it('falls back to the constructor when navigator itself is entirely absent', async () => {
-    vi.stubGlobal('Notification', fakeNotificationClass());
-    vi.stubGlobal('navigator', undefined);
-
-    const result = await showCompletionNotification({
-      status: 'succeeded',
-      title: 'Done',
-      body: 'ok',
-      serviceWorkerUrl: '/sw.js',
-    });
-
-    expect(result).toBe('shown');
-  });
-
-  it('shows via the service worker registration when available', async () => {
-    const showNotification = vi.fn().mockResolvedValue(undefined);
-    const registration = { showNotification };
-    vi.stubGlobal('Notification', fakeNotificationClass());
-    vi.stubGlobal('navigator', {
-      serviceWorker: {
-        register: vi.fn().mockResolvedValue(registration),
-        ready: Promise.resolve(registration),
-      },
-    });
-
-    const result = await showCompletionNotification({
-      status: 'succeeded',
-      title: 'Done',
-      body: 'ok',
-      serviceWorkerUrl: '/sw.js',
-    });
-
-    expect(result).toBe('shown');
-    expect(showNotification).toHaveBeenCalledWith('Done', expect.objectContaining({ tag: 'task-succeeded' }));
-  });
-
-  it('falls back to the constructor when the ready registration has no showNotification', async () => {
-    const registration = {};
-    vi.stubGlobal('Notification', fakeNotificationClass());
-    vi.stubGlobal('navigator', {
-      serviceWorker: {
-        register: vi.fn().mockResolvedValue(registration),
-        ready: Promise.resolve(registration),
-      },
-    });
-
-    const result = await showCompletionNotification({
-      status: 'succeeded',
-      title: 'Done',
-      body: 'ok',
-      serviceWorkerUrl: '/sw.js',
-    });
-
-    expect(result).toBe('shown');
-  });
-
-  it('falls back to the initial registration when navigator.serviceWorker.ready rejects', async () => {
-    const showNotification = vi.fn().mockResolvedValue(undefined);
-    const registration = { showNotification };
-    vi.stubGlobal('Notification', fakeNotificationClass());
-    vi.stubGlobal('navigator', {
-      serviceWorker: {
-        register: vi.fn().mockResolvedValue(registration),
-        ready: Promise.reject(new Error('never ready')),
-      },
-    });
-
-    const result = await showCompletionNotification({
-      status: 'succeeded',
-      title: 'Done',
-      body: 'ok',
-      serviceWorkerUrl: '/sw.js',
-    });
-
-    expect(result).toBe('shown');
-    expect(showNotification).toHaveBeenCalled();
-  });
-
-  it('falls back to the constructor when navigator.serviceWorker.register throws', async () => {
-    vi.stubGlobal('Notification', fakeNotificationClass());
-    vi.stubGlobal('navigator', {
-      serviceWorker: {
-        register: vi.fn().mockRejectedValue(new Error('registration failed')),
-        ready: Promise.resolve({}),
-      },
-    });
-
-    const result = await showCompletionNotification({
-      status: 'succeeded',
-      title: 'Done',
-      body: 'ok',
-      serviceWorkerUrl: '/sw.js',
-    });
-
-    expect(result).toBe('shown');
   });
 });

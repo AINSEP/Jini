@@ -521,41 +521,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/boot-timing.ts",
-      "line": 26,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "b737815f5ca9697f685dfe2b5fe1f7b12a180562f97da5a72e90eaedd9890876"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/install.ts",
-      "line": 33,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/long-task.ts",
-      "line": 23,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "e41f1d834710df8c7bc2befedb7b92339973a92288d8581b3696604c0d04c5f7"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/resource-error.ts",
-      "line": 19,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/features/observability/visibility.ts",
-      "line": 21,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "a51a6c19a1ffc7416827e89adf20749d23ad42452c396cf7e627409f2896922c"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/ui/src/react/components/RemixIcon.stylesheet.ts",
       "line": 38,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
@@ -567,20 +532,6 @@
       "line": 39,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
       "fingerprint": "da0e6487d4b4061217d83eda6cfad73d08393082c7602e80014e8322e635cdcc"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/renderers/shiki.ts",
-      "line": 8,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5f92825aedd6375f6d0c78028845e55a5bee64317c5bbf697ea50cbf33a0c446"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/ui/src/renderers/shiki.ts",
-      "line": 10,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5e1ecee06a7fc06f305ae5c12acfe7a7f67b8ece7af76932ed3afab00c3c6921"
     },
     {
       "rule": "HW3-module-state",

@@ -1,9 +1,8 @@
+import { requireMailToolPermission as permission, readProviderId } from "./tool-helpers.js";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/mail-status';
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { UserRepoPort } from "@jini-ai/core/contracts/site/user-management";
-import type { ToolContributor } from "@jini-ai/core";
 import type { MailDeliveryToolCollaborators } from "./delivery-tool-registrations.js";
 import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
 import { describeErrorForLog, forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
@@ -105,22 +104,10 @@ export const mailStatusDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = n
   ["mail_send_test", "mutates-durable-state"],
 ]);
 
-function permission({ deps, ctx, name }: { deps: MailStatusToolDeps; ctx: ToolExecutionContext; name: string }, _optional = {}): Promise<unknown> {
-  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: name }, { entityType: "mail" });
-}
-
 /** The selection seam, or a refusal when this root has none (hermetic roots, peer sites). */
 function providerControl(deps: MailStatusToolDeps): MailProviderControl {
   if (!deps.mailProviderControl) throw new ToolInputError({ message: "Mail provider selection is unavailable on this server. Nothing was changed." });
   return deps.mailProviderControl;
-}
-
-/** The provider id the model asked for; the card and the write both use this frozen value. */
-function readProviderId({ input }: { input: unknown }, _optional = {}): string {
-  const record = requireInputRecord({ input });
-  const providerId = typeof record.providerId === "string" ? record.providerId.trim() : "";
-  if (!providerId) throw new ToolInputError({ message: "providerId must be an installed provider id from system_get_mail_status." });
-  return providerId;
 }
 
 /** Test mode rewrites or keeps the message: the card says so before the person confirms. */
@@ -133,7 +120,7 @@ function testModeDetails(plan: MailTestSendPlan): { label: string; value: string
     function createSetMailProviderHandler(deps: MailStatusToolDeps, surfaces: AssistantSurfaceDeps): ToolHandler {
   return deps.approvalToolHandler({ surfaces,
       prepare: async ({ ctx }) => {
-        const providerId = readProviderId({ input: ctx.input });
+        const providerId = readProviderId({ input: ctx.input, sourceTool: "system_get_mail_status" });
         await permission({ deps, ctx, name: "settings.workspace.write" });
         const control = providerControl(deps);
         const { label } = await asToolInputError({ run: () => checkMailProvider({ control, providerId }) });
@@ -155,7 +142,6 @@ function testModeDetails(plan: MailTestSendPlan): { label: string; value: string
       },
     }, { flag: "set" });
 }
-
 
 /** Reads delivery configuration after the admin route's permission check, and offers the two
  * approval-gated controls (`mail_set_provider`, `mail_send_test`).
@@ -198,9 +184,4 @@ export function buildMailStatusRegistrations(deps: MailStatusToolDeps, surfaces:
       },
     }, { flag: "sent" }),
   }, rules: [forbiddenRule({ domainPrefix: "MAIL_STATUS", error: ForbiddenError })] }) });
-}
-
-/** Keeps the diagnostic and its controls under a unique contributor domain. */
-export function contributeMailStatusTools(_optional: Record<string, never> = {}): ToolContributor<MailStatusToolDeps, AssistantSurfaceDeps> {
-  return { domain: "system-mail", build: buildMailStatusRegistrations, risk: mailStatusDerivedRisk };
 }

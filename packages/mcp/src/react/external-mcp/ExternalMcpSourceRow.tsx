@@ -36,11 +36,8 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
       fieldSpecs={fieldSpecs}
       capabilities={list.capabilities}
       removing={list.isPending(source.id, "remove")}
-      refreshing={list.isPending(source.id, "refresh")}
-      settingTrust={list.isPending(source.id, "trust")}
       testing={list.isPending(source.id, "test")}
       updating={list.isPending(source.id, "update")}
-      onRefresh={() => void list.refresh(source.id)}
       onRemove={() => onRequestRemove(source.id)}
       onTest={() => void list.test(source.id)}
       onUpdate={(patch) => void list.update(source.id, patch)}
@@ -48,7 +45,6 @@ function ExternalMcpConnectionCard({ hooks, kit, deps, ...props }: {
     />
   );
 }
-
 
 function ExternalMcpBuiltInCard({ source, cardHandle, fieldSpecs, list, tBuiltIn, kit, deps }: {
   source: SourceConfigItem; cardHandle: string; fieldSpecs: SourceFieldSpec[]; list: SourceConfigList; tBuiltIn: Translate;
@@ -178,7 +174,6 @@ function ExternalMcpSourceRow({ hooks, kit, deps, ...props }: {
     </div>
   );
 }
-
 
 function ExternalMcpSourceActions({ cardHandle, rowLabel, enabledToolCount, showConnect, signIn, tDrift, setToolsOpen }: {
   cardHandle: string; rowLabel: string; enabledToolCount: number; showConnect: boolean;

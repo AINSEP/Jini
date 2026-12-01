@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IdentityValidationError, OwnerRequiredError } from '../../../core/types.js';
+import { IdentityValidationError, OwnerRequiredError } from '../../../core/errors.js';
 import type { OwnerRecoveryDeps } from '../../../server/recovery-codes.js';
 import { createOwnerRecoveryRoutes, type OwnerRecoveryRoute, type OwnerRecoveryRouteDeps } from '../recovery-routes.js';
 

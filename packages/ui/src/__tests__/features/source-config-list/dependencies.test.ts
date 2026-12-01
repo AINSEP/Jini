@@ -2,11 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { createFakeSourceConfigDependencies, createFakeSourceConfigPort } from '../../../features/source-config-list/dependencies.js';
 import type { SourceConfigItem } from '../../../features/source-config-list/types.js';
 
-function createSource(input: { fields: Record<string, string>; trust?: string }): SourceConfigItem {
+function createSource(input: { fields: Record<string, string> }): SourceConfigItem {
   const id = `id-${input.fields.url ?? input.fields.apiKey ?? 'x'}`;
-  return input.trust !== undefined
-    ? { id, fields: input.fields, trust: input.trust }
-    : { id, fields: input.fields };
+  return { id, fields: input.fields };
 }
 
 describe('createFakeSourceConfigPort', () => {
@@ -29,12 +27,6 @@ describe('createFakeSourceConfigPort', () => {
     expect(result.ok).toBe(true);
     expect(result.source?.fields.url).toBe('https://new.example');
     expect(await port.fetchSources()).toHaveLength(1);
-  });
-
-  it('addSource persists the trust value from the input', async () => {
-    const port = createFakeSourceConfigPort({ createSource });
-    const result = await port.addSource({ fields: { url: 'https://new.example' }, trust: 'trusted' });
-    expect(result.source?.trust).toBe('trusted');
   });
 
   it('removeSource removes an existing id and returns true', async () => {
@@ -69,11 +61,9 @@ describe('createFakeSourceConfigPort', () => {
     }
   });
 
-  describe('optional refresh/trust/test/update capabilities', () => {
+  describe('optional test/update capabilities', () => {
     it('are wired by default', () => {
       const port = createFakeSourceConfigPort({ createSource });
-      expect(port.refreshSource).toBeInstanceOf(Function);
-      expect(port.setTrust).toBeInstanceOf(Function);
       expect(port.testSource).toBeInstanceOf(Function);
       expect(port.updateSource).toBeInstanceOf(Function);
     });
@@ -81,52 +71,11 @@ describe('createFakeSourceConfigPort', () => {
     it('are omitted entirely when disabled, matching a source shape with no such concept', () => {
       const port = createFakeSourceConfigPort({
         createSource,
-        supportsRefresh: false,
-        supportsTrust: false,
         supportsTest: false,
         supportsUpdate: false,
       });
-      expect(port.refreshSource).toBeUndefined();
-      expect(port.setTrust).toBeUndefined();
       expect(port.testSource).toBeUndefined();
       expect(port.updateSource).toBeUndefined();
-    });
-
-    it('refreshSource defaults to returning the stored source unchanged', async () => {
-      const seed: SourceConfigItem = { id: 'a', fields: { url: 'https://a.example' } };
-      const port = createFakeSourceConfigPort({ sources: [seed], createSource });
-      const refreshed = await port.refreshSource!('a');
-      expect(refreshed).toEqual(seed);
-    });
-
-    it('refreshSource applies a custom onRefresh transform', async () => {
-      const seed: SourceConfigItem = { id: 'a', fields: {}, statusMessage: 'stale' };
-      const port = createFakeSourceConfigPort({
-        sources: [seed],
-        createSource,
-        onRefresh: (source) => ({ ...source, statusMessage: 'fresh' }),
-      });
-      const refreshed = await port.refreshSource!('a');
-      expect(refreshed?.statusMessage).toBe('fresh');
-      expect((await port.fetchSources())[0]?.statusMessage).toBe('fresh');
-    });
-
-    it('refreshSource returns null for an unknown id', async () => {
-      const port = createFakeSourceConfigPort({ createSource });
-      expect(await port.refreshSource!('zzz')).toBeNull();
-    });
-
-    it('setTrust updates and persists the trust value', async () => {
-      const seed: SourceConfigItem = { id: 'a', fields: {}, trust: 'restricted' };
-      const port = createFakeSourceConfigPort({ sources: [seed], createSource });
-      const updated = await port.setTrust!('a', 'official');
-      expect(updated?.trust).toBe('official');
-      expect((await port.fetchSources())[0]?.trust).toBe('official');
-    });
-
-    it('setTrust returns null for an unknown id', async () => {
-      const port = createFakeSourceConfigPort({ createSource });
-      expect(await port.setTrust!('zzz', 'trusted')).toBeNull();
     });
 
     it('testSource defaults to an always-ok result', async () => {
@@ -136,20 +85,20 @@ describe('createFakeSourceConfigPort', () => {
       expect(result.ok).toBe(true);
     });
 
-    it('testSource passes the draft and matched source through to a custom onTest', async () => {
+    it('testSource passes the id and matched source through to a custom onTest', async () => {
       const seed: SourceConfigItem = { id: 'a', fields: { url: 'https://old.example' } };
       const onTest = vi.fn().mockReturnValue({ ok: false, message: 'boom' });
       const port = createFakeSourceConfigPort({ sources: [seed], createSource, onTest });
-      const result = await port.testSource!('a', { url: 'https://draft.example' });
-      expect(onTest).toHaveBeenCalledWith('a', { url: 'https://draft.example' }, seed);
+      const result = await port.testSource!('a');
+      expect(onTest).toHaveBeenCalledWith('a', seed);
       expect(result).toEqual({ ok: false, message: 'boom' });
     });
 
     it('testSource resolves source to undefined when testing an unsaved draft (id undefined)', async () => {
       const onTest = vi.fn().mockReturnValue({ ok: true });
       const port = createFakeSourceConfigPort({ createSource, onTest });
-      await port.testSource!(undefined, { apiKey: 'sk-draft' });
-      expect(onTest).toHaveBeenCalledWith(undefined, { apiKey: 'sk-draft' }, undefined);
+      await port.testSource!(undefined);
+      expect(onTest).toHaveBeenCalledWith(undefined, undefined);
     });
 
     it('updateSource defaults to a shallow merge of label/enabled/fields onto the stored source', async () => {

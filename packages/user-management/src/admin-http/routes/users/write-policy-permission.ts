@@ -3,10 +3,8 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import type { PolicyPermissionRecord } from "@jini-ai/core/contracts/site/user-management";
 import type { writePolicyPermission } from "../../../server/admin-crud-service.js";
-import {
-  ACCESS_FORBIDDEN, ACCESS_GRANT_EXCEEDS_ISSUER, ACCESS_NOT_FOUND, ACCESS_VALIDATION, accessActorId, accessBody, accessPathParam,
-  accessPermissionUnknown, optionalString, rejectAccessError, type AccessRoutePrincipal, type AccessServiceRouteDeps,
-} from "./access-shared.js";
+import { accessBody, accessPathParam, accessPermissionUnknown, optionalString, type AccessServiceRouteDeps } from "./access-shared.js";
+import { USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_NOT_FOUND, USER_VALIDATION, userActorId, rejectUserError, type UserRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. Which permissions may never be granted to another role, and the
  *  refusal copy, are the host's product policy (e.g. its manual-publishing backstop), so injected. */
@@ -33,7 +31,7 @@ interface PolicyPermissionWriteInput {
  * (`VALIDATION_ERROR`, INV-06/AC-26), or a permission the caller does not hold unconstrained
  * (`GRANT_EXCEEDS_ISSUER`, INV-07/AC-24).
  */
-export const policyPermissionWriteRoute = defineJsonRoute<PolicyPermissionWriteInput, { policyPermission: PolicyPermissionRecord }, PolicyPermissionWriteRouteDeps, AccessRoutePrincipal>({
+export const policyPermissionWriteRoute = defineJsonRoute<PolicyPermissionWriteInput, { policyPermission: PolicyPermissionRecord }, PolicyPermissionWriteRouteDeps, UserRoutePrincipal>({
   method: "post",
   path: "/api/admin/v1/workspaces/:workspaceId/policies/:policyId/permissions",
   // Coerce the HTTP payload while leaving grant validation to the identity service.
@@ -45,14 +43,14 @@ export const policyPermissionWriteRoute = defineJsonRoute<PolicyPermissionWriteI
     } });
   },
   handle: async ({ input, deps, context }) => {
-    const callerPrincipalId = accessActorId({ context });
+    const callerPrincipalId = userActorId({ context });
     // A host-reserved permission is refused before any grant work, by the raw value the client sent
     // (strict equality, as before): no role, however privileged its granter, may carry it.
     if (deps.ungrantablePermissions.includes(input.requestedPermission as string)) {
       rejectRoute({ status: 403, error: deps.ungrantablePermissionRefusal, code: "FORBIDDEN" });
     }
     // `PermissionUnknownError` echoes the request's own permission, so this ladder is per request.
-    const mappings = [ACCESS_FORBIDDEN, ACCESS_GRANT_EXCEEDS_ISSUER, accessPermissionUnknown({ requested: input.requestedPermission }), ACCESS_VALIDATION, ACCESS_NOT_FOUND];
+    const rungs = [USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, accessPermissionUnknown({ requested: input.requestedPermission }), USER_VALIDATION, USER_NOT_FOUND];
     try {
       const { policyPermission } = await deps.writePolicyPermission(
         { deps: deps.identityServiceDeps(), input: { workspaceId: deps.workspaceId, callerPrincipalId, policyId: input.policyId, permission: input.permission } },
@@ -64,7 +62,7 @@ export const policyPermissionWriteRoute = defineJsonRoute<PolicyPermissionWriteI
       );
       return ok({ value: { policyPermission } });
     } catch (err) {
-      return rejectAccessError({ err, mappings });
+      return rejectUserError({ err, rungs });
     }
   },
 }, { successStatus: 201 });
