@@ -7,7 +7,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { sql } from "kysely";
 
 import {
-  outsideTransactionOf,
+  assertOutsideTransaction,
   type KyselyKernel,
   type StorageOps,
   verifyLedgerReadBack,
@@ -51,10 +51,9 @@ export function pgliteOps<DB>(
   if (kernel.transport !== "pglite" && !ownedSocket) {
     throw new Error(`pgliteOps: a ${kernel.transport} kernel is not PGlite in this process (a socket client needs pgliteOwner)`);
   }
-  const outsideTransaction = outsideTransactionOf({ kernel: kernel as KyselyKernel<unknown> });
   return {
     async copyTo(targetPath) {
-      outsideTransaction("copyTo");
+      assertOutsideTransaction({ kernel: kernel as KyselyKernel<unknown>, op: "copyTo" });
       if (owner !== undefined) {
         await copyServedPgliteTo({ owner, targetPath, ...required });
         return;
@@ -70,7 +69,7 @@ export function pgliteOps<DB>(
       });
     },
     async compactAndVerify() {
-      outsideTransaction("compactAndVerify");
+      assertOutsideTransaction({ kernel: kernel as KyselyKernel<unknown>, op: "compactAndVerify" });
       if (owner !== undefined) {
         // Two calls: a multi-statement string runs as one implicit transaction, which VACUUM refuses.
         await owner.runExclusive(async (db) => {

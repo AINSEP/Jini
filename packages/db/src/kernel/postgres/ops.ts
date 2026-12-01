@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 
 import {
-  outsideTransactionOf,
+  assertOutsideTransaction,
   type KyselyKernel,
   StorageOpNotSupportedError,
   type StorageOps,
@@ -32,15 +32,14 @@ export function postgresOps<DB>({ kernel, ...required }: { kernel: KyselyKernel<
   if (kernel.transport !== "node-postgres" && kernel.transport !== "pglite-socket") {
     throw new Error(`postgresOps: a ${kernel.transport} kernel is not a node-postgres connection`);
   }
-  const outsideTransaction = outsideTransactionOf({ kernel: kernel as KyselyKernel<unknown> });
   return {
     async copyTo() {
-      outsideTransaction("copyTo");
+      assertOutsideTransaction({ kernel: kernel as KyselyKernel<unknown>, op: "copyTo" });
       const reason = kernel.transport === "pglite-socket" ? SOCKET_COPY_REASON : POSTGRES_COPY_REASON;
       throw new StorageOpNotSupportedError("copyTo", kernel.transport, reason);
     },
     async compactAndVerify() {
-      outsideTransaction("compactAndVerify");
+      assertOutsideTransaction({ kernel: kernel as KyselyKernel<unknown>, op: "compactAndVerify" });
       if (kernel.transport === "pglite-socket") {
         await kernel.execute(sql`VACUUM`);
         await kernel.execute(sql`CHECKPOINT`);

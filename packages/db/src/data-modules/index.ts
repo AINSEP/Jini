@@ -7,7 +7,6 @@
  * implementations directly by design — this barrel does not re-export them.
  */
 export * from "./data-module.js";
-export type { PluginStore as DataModuleStore } from "./plugin-store.js";
 export * from "./migration-journal.js";
 export * from "./plugin-identity.js";
 export * from "./snapshot.js";

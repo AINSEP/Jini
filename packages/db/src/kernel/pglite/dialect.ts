@@ -1,3 +1,4 @@
+import { TurnLock } from "../turn-lock.js";
 import type { PGlite } from "@electric-sql/pglite";
 import {
   CompiledQuery,
@@ -45,8 +46,8 @@ class PgliteConnection implements DatabaseConnection {
 
 class PgliteDriver implements Driver {
   private readonly connection: PgliteConnection;
-  private holder: Promise<void> = Promise.resolve();
-  private releaseHolder: (() => void) | undefined;
+  private readonly turnLock = new TurnLock();
+  private holding = false;
 
   constructor(private readonly client: PGlite) {
     this.connection = new PgliteConnection(client);
@@ -57,18 +58,16 @@ class PgliteDriver implements Driver {
   }
 
   async acquireConnection(): Promise<DatabaseConnection> {
-    const previous = this.holder;
-    let release!: () => void;
-    this.holder = new Promise((resolve) => (release = resolve));
-    await previous;
-    this.releaseHolder = release;
+    await this.turnLock.acquire("exclusive");
+    this.holding = true;
     return this.connection;
   }
 
   async releaseConnection(): Promise<void> {
-    const release = this.releaseHolder;
-    this.releaseHolder = undefined;
-    release?.();
+    // A release without a holder is harmless; a duplicate must not grant another turn.
+    if (!this.holding) return;
+    this.holding = false;
+    this.turnLock.release("exclusive");
   }
 
   async beginTransaction(connection: DatabaseConnection): Promise<void> {

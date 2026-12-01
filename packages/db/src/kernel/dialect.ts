@@ -1,6 +1,7 @@
 import { type Expression, type RawBuilder, sql } from "kysely";
 
 import type { ColumnInfo, StorageDialect } from "@jini-ai/core/contracts/storage";
+import type { ColumnType } from "@jini-ai/core/contracts/site/db-data-modules";
 import type { KyselyKernel } from "./port.js";
 
 /**
@@ -151,7 +152,7 @@ export async function listColumns<DB>({ kernel, table }: { kernel: KyselyKernel<
 // ---- Portable DDL -------------------------------------------------------------------------------
 
 /** The four SQLite storage classes a portable column declares (plugin data modules use these). */
-export type ColumnAffinity = "TEXT" | "INTEGER" | "REAL" | "BLOB";
+export type ColumnAffinity = ColumnType;
 
 const PG_COLUMN_TYPES: Readonly<Record<ColumnAffinity, string>> = {
   TEXT: "text",
