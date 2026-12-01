@@ -30,13 +30,6 @@ const REGISTER_DEFINITIONS_ERROR_MAPPINGS: readonly SettingsErrorMapping[] = [
   FORBIDDEN,
 ];
 
-/** Body's `definitions` array, or `null` if it's missing or not an array.
- *  @complexity O(1). */
-function parseDefinitionItems({ body }: { body: unknown }, _options: Record<string, never> = {}): unknown[] | null {
-  const definitions = (body as { definitions?: unknown } | null)?.definitions;
-  return Array.isArray(definitions) ? definitions : null;
-}
-
 /**
  * POST register/rename/retype/deprecate/tombstone setting definitions
  * (SPEC-007 api.spec.md `SETTINGS_REGISTER_DEFINITIONS`, tasks.md T038).
@@ -73,8 +66,8 @@ export const settingsRegisterDefinitionsRoute = defineJsonRoute<SettingsRouteInp
   parse: (raw) => settingsRouteInput(raw),
   handle: async ({ input, deps, context, authorize }) => ok({ value: await runSettingsRoute({ deps, context, authorize, run: async ({ principal, authorize: auth }) => {
     await auth({ permission: "settings.definitions.manage", entityType: "setting-definition" });
-    const items = parseDefinitionItems({ body: input.body });
-    if (!items) rejectRoute({ status: 400, error: "'definitions' must be an array", code: "VALIDATION_ERROR" });
+    const items = (input.body as { definitions?: unknown } | null)?.definitions;
+    if (!Array.isArray(items)) rejectRoute({ status: 400, error: "'definitions' must be an array", code: "VALIDATION_ERROR" });
     const result = await applyDefinitions({ deps: deps.writeServiceDeps(), items, callerPrincipalId: principal.id, authWorkspaceId: deps.workspaceId });
     if ("unknownOp" in result) rejectRoute({ status: 400, error: `unknown op '${result.unknownOp}'`, code: "VALIDATION_ERROR" });
     return result;

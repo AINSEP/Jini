@@ -52,13 +52,6 @@ function siteRefusal({ code }: { code: string }, _optional: Record<string, never
   return new RouteRefusalError({ status: STATUS[code] ?? 500, body: { code, error: code } });
 }
 
-/** Typed site errors become their refusal; anything else (including other refusals) is rethrown unchanged. */
-function lifecycleFailure({ error, deps }: { error: unknown; deps: LocalSiteLifecycleRouteDeps }, _optional: Record<string, never> = {}): unknown {
-  if (error instanceof RouteRefusalError) return error;
-  const code = deps.localSiteErrorCode(error);
-  return code === undefined ? error : siteRefusal({ code });
-}
-
 /** Gate → authorize → host → action; the action's nullish result answers `{ ok: true }`. @complexity O(1) plus the action. */
 async function runLifecycle(
   { input, deps, authorize, action }: { input: LocalSiteLifecycleInput; deps: LocalSiteLifecycleRouteDeps; authorize: JsonRouteAuthorize | undefined; action: LifecycleAction },
@@ -73,7 +66,10 @@ async function runLifecycle(
     const result = await action({ input, base: gate.switcherBase, supervisor: deps.localSiteSupervisor, deps });
     return result ?? { ok: true };
   } catch (error) {
-    throw lifecycleFailure({ error, deps });
+    // Existing refusals bypass the host classifier; opaque errors keep their identity.
+    if (error instanceof RouteRefusalError) throw error;
+    const code = deps.localSiteErrorCode(error);
+    throw code === undefined ? error : siteRefusal({ code });
   }
 }
 
