@@ -46,14 +46,6 @@ export interface DestinationReadRouteDeps extends DestinationBaseDeps { findConn
 export interface DestinationConnectRouteDeps extends DestinationBaseDeps { listPublishableTypes: PublishableTypesFn; connectDestination: PublishDestinationConnectFn }
 export interface DestinationDisconnectRouteDeps extends DestinationBaseDeps { disconnectDestination: PublishDestinationDisconnectFn }
 
-/** Every message passed through is already written for a person (the handshake client's own rule). */
-function destinationErrorMappings({ classes }: { classes: PublishDestinationErrorClasses }, _optional: Record<string, never> = {}): readonly PublishErrorMapping[] {
-  return [
-    { errorClass: classes.handshake, status: 502, code: "PUBLISH_TRUST_HANDSHAKE_FAILED" },
-    { errorClass: classes.notSaved, status: 500, code: "PUBLISH_TRUST_NOT_SAVED" },
-  ];
-}
-
 /** Authorizes, runs `run`, and maps the destination's typed errors; refusals and unknowns pass through. */
 async function guardedDestination<T>(
   { authorize, deps, run }: { authorize: Parameters<typeof authorizePublishContent>[0]["authorize"]; deps: DestinationBaseDeps; run: () => Promise<T> },
@@ -63,7 +55,13 @@ async function guardedDestination<T>(
     await authorizePublishContent({ authorize, permission: "publish_content.apply", entityType: DESTINATION_ENTITY_TYPE });
     return await run();
   } catch (err) {
-    return rejectPublishError({ err, mappings: destinationErrorMappings({ classes: deps.destinationErrors }) });
+    const classes = deps.destinationErrors;
+    // Handshake messages are already written for a person.
+    const mappings: readonly PublishErrorMapping[] = [
+      { errorClass: classes.handshake, status: 502, code: "PUBLISH_TRUST_HANDSHAKE_FAILED" },
+      { errorClass: classes.notSaved, status: 500, code: "PUBLISH_TRUST_NOT_SAVED" },
+    ];
+    return rejectPublishError({ err, mappings });
   }
 }
 
