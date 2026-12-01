@@ -34,7 +34,6 @@ type FormPublishDeps = {
  * @complexity O(schema bytes) time/space per form; existing repo/command I/O only.
  * @overallScore 98 — Minor: the factory's typed state is trusted until existing command validation. */
 export const contributeFormPublish = (required: FormPublishDeps, _optional = {}): PublishContentContributor<FormBag> => {
-  const { executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus } = required;
   return required.createRepoPublishHandler<HtmlFormDefinitionRecord, FormBag["form"], FormBag>({
     entityType: "form",
     coversTables: [required.tableKey],
@@ -63,14 +62,13 @@ export const contributeFormPublish = (required: FormPublishDeps, _optional = {})
     },
     validate: async ({ ports, workspaceId, entity, existing }) =>
       !existing && (await ports.repo.isSlugTaken({ workspaceId, slug: entity.id })) ? trashedAtDestination({ entityType: "form", id: entity.id }) : null,
-    write: createFormWriter({ required, executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus }),
+    write: createFormWriter(required),
     errors: { blocked: [FormFieldValidationError, FormSlugConflictError], conflict: [FormDefinitionNotFoundError] },
   });
 };
 
-function createFormWriter(
-  { required, executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus }: { required: FormPublishDeps } & Pick<FormPublishDeps, "executeCommand" | "createFormDefinition" | "updateFormDefinition" | "setFormDefinitionStatus">,
-): RepoPublishTypeConfig<HtmlFormDefinitionRecord, FormBag["form"], FormBag>["write"] {
+function createFormWriter(required: FormPublishDeps): RepoPublishTypeConfig<HtmlFormDefinitionRecord, FormBag["form"], FormBag>["write"] {
+  const { executeCommand, createFormDefinition, updateFormDefinition, setFormDefinitionStatus } = required;
   return async ({ ports, deps, workspaceId, id, state, existing, principalId }): Promise<void> => {
     const writeDeps = { ...required.gatewayDeps({ deps, entityType: "form" }), repo: ports.repo, executeCommand };
     const actor = { id: principalId, kind: "user" as const };

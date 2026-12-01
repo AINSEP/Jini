@@ -23,13 +23,6 @@ function showFormSuccessMessage({ html, slugPattern, markup }: { html: string; s
     .replace(plainRegex, (_match, openTag: string) => `${openTag}>`);
 }
 
-/** Adds `hidden` to the matched `<form ...>` block's own opening tag — used on success, once the
- *  message above is shown, so the visitor sees the confirmation in place of the (now pointless) form
- *  rather than both at once. */
-function hideFormElement({ formHtml }: { formHtml: string }, _optional = {}): string {
-  return formHtml.replace(/^<form /, "<form hidden ");
-}
-
 /** Un-hides the form-level error-summary slot with `message` (a fixed string the host supplies — never attacker-controlled — for the `rate-limited`/`error` cases and the validation
  *  banner; see {@link showFieldErrors} for the one case where the text IS attacker-controlled).
  *  Matches on the generic class/attribute, same reasoning as {@link showFormSuccessMessage}. */
@@ -134,7 +127,7 @@ function updateFormForResult(
   { html, originalForm, slugPattern, result, markup, feedback }: { html: string; originalForm: string; slugPattern: string; result: FormSubmissionRedirectResult; markup: Parameters<typeof injectFormSubmissionResultIntoHtml>[0]["markup"]; feedback: Parameters<typeof injectFormSubmissionResultIntoHtml>[0]["feedback"] },
   _optional = {},
 ): string {
-  if (result.kind === "success") return hideFormElement({ formHtml: originalForm });
+  if (result.kind === "success") return originalForm.replace(/^<form /, "<form hidden ");
   if (result.kind === "validation") return showValidationResult({ html, originalForm, slugPattern, result, markup, feedback });
   if (result.kind === "too-fast") return showFormErrorSummary({ formHtml: showFieldValues({ formHtml: originalForm, values: result.values }), slugPattern, message: feedback.tooFast, markup });
   if (result.kind === "malformed" || result.kind === "too-large") {

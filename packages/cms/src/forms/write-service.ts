@@ -27,7 +27,7 @@ import type {
   NotifyConfig,
 } from "./types.js";
 
-import { resolveFormCollectionPlan, validateFormProviderSelection, type FormCollectionRegistry } from "./provider.js";
+import { resolveFormCollectionPlan, validateFormProviderSelection, type FormCollectionRegistry } from "../core/form-collection.js";
 import type { FormAuthoring, HtmlFormDefinitionRecord } from "./fields-json.js";
 
 export interface FormWriteServiceDeps {

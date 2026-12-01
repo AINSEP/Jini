@@ -1,8 +1,10 @@
-import { sql, type Kysely } from "kysely";
+import type { Kysely } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import type { ColumnCatalogPort } from "./ports.js";
 import type { FormsTables, FormSubmissionDatabase } from "./tables.js";
 import type { SubmissionIpRetentionPort } from "../submission-ip-retention.js";
+
+/** What the retention adapter needs from its host's database toolkit; the host binds it (dialect catalogs differ). */
+export type ColumnCatalogPort = (required: { table: string }) => Promise<readonly { readonly name: string; readonly notNull: boolean }[]>;
 
 /** Site-owned schema adapter; no retention policy or timer lives here. */
 export function createSubmissionIpRetentionRepo<DB>(
@@ -26,10 +28,8 @@ export function createSubmissionIpRetentionRepo<DB>(
       // Single statement, with the predicate repeated on the write: another process may have
       // cleared a selected row already. NULL→NULL is excluded from the count. No read/modify/
       // save of data_json, no Trash filter, and no lease/outbox event to race or retain the IP.
-      // The raw NULL expression bridges the still-published NOT NULL generated table type;
-      // the readiness probe above verifies the real schema before issuing it.
       const result = await kernel.run(db => db.updateTable(tables.submissions)
-        .set({ source_ip: sql<string>`NULL` })
+        .set({ source_ip: null })
         .where("source_ip", "is not", null)
         .where("submitted_at", "<=", submittedBeforeOrAt)
         .where("id", "in", db.selectFrom(tables.submissions)
