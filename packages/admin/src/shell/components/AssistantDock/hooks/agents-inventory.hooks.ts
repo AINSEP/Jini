@@ -3,7 +3,7 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { ChatPaneAgent } from "../../../../react/kit.js";
 
 import type { AdminHttp } from "../../../lib/admin-http/request.js";
-import type { AdminHttpError } from "@jini-ai/core/admin-runtime";
+import type { AdminHttpError, AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 import type { useAdminBootScope } from "../../../lib/admin-boot-scope.js";
 import type { CachedLoader } from "@jini-ai/core/fetch";
@@ -95,13 +95,19 @@ async function readAgentsResponse(
   return agents;
 }
 
+/** Both inventory endpoints retain their own error label and a fresh timeout for each attempt. */
+function inventoryRequestOptions(
+  { agentsUrl, fetchTimeoutMs, ApiError, label }: Pick<Parameters<typeof fetchAgents>[0], "agentsUrl" | "fetchTimeoutMs" | "ApiError"> & { label: string },
+  _options: Record<string, never> = {},
+): AdminHttpOptions<AdminHttpError, string, string> {
+  return {
+    basePath: agentsUrl, requireJson: true, signal: AbortSignal.timeout(fetchTimeoutMs),
+    errorFactory: ({ error }) => new ApiError({ message: `${label} answered ${error.status}`, status: error.status }, { code: error.code, ...(error.body === undefined ? {} : { body: error.body }) }),
+  };
+}
+
 export async function fetchAgents({ request, agentsUrl, fetchTimeoutMs, ApiError }: { request: AdminHttp<AdminHttpError, string, string>["authenticatedAdminRequest"]; agentsUrl: string; fetchTimeoutMs: number; ApiError: new (required: { message: string; status: number }, optional?: { code?: string | undefined; body?: Record<string, unknown> }) => AdminHttpError }, _optional: Record<string, never> = {}): Promise<ChatPaneAgent[]> {
-  const inventory = await request<{ agents?: AgentWithMemoryFlag[] }>({ path: "", method: "GET" }, {
-    basePath: agentsUrl,
-    requireJson: true,
-    signal: AbortSignal.timeout(fetchTimeoutMs),
-    errorFactory: ({ error }) => new ApiError({ message: `GET ${agentsUrl} answered ${error.status}`, status: error.status }, { code: error.code, ...(error.body === undefined ? {} : { body: error.body }) }),
-  });
+  const inventory = await request<{ agents?: AgentWithMemoryFlag[] }>({ path: "", method: "GET" }, inventoryRequestOptions({ agentsUrl, fetchTimeoutMs, ApiError, label: `GET ${agentsUrl}` }));
   return readAgentsResponse({ inventory, label: `GET ${agentsUrl}` });
 }
 
@@ -153,12 +159,7 @@ export function replaceAgents({ loader, agents, clock, writeAgentsSnapshot, resu
 export async function rescanAgentsInto(
   { loader, request, agentsUrl, fetchTimeoutMs, ApiError, clock, writeAgentsSnapshot, resumeCapableAgentIds }: { resumeCapableAgentIds: Parameters<typeof getResumeCapableAgentIds>[0]["resumeCapableAgentIds"]; loader: CachedLoader<ChatPaneAgent[]>; request: Parameters<typeof fetchAgents>[0]["request"]; agentsUrl: string; fetchTimeoutMs: number; ApiError: Parameters<typeof fetchAgents>[0]["ApiError"]; clock: () => number; writeAgentsSnapshot: Parameters<typeof recordAgents>[0]["writeAgentsSnapshot"] }, _options: Record<string, never> = {},
 ): Promise<ChatPaneAgent[]> {
-  const inventory = await request<{ agents?: AgentWithMemoryFlag[] }>({ path: "/rescan", method: "POST" }, {
-    basePath: agentsUrl,
-    requireJson: true,
-    signal: AbortSignal.timeout(fetchTimeoutMs),
-    errorFactory: ({ error }) => new ApiError({ message: `POST ${agentsUrl}/rescan answered ${error.status}`, status: error.status }, { code: error.code, ...(error.body === undefined ? {} : { body: error.body }) }),
-  }).catch((error: unknown) => {
+  const inventory = await request<{ agents?: AgentWithMemoryFlag[] }>({ path: "/rescan", method: "POST" }, inventoryRequestOptions({ agentsUrl, fetchTimeoutMs, ApiError, label: `POST ${agentsUrl}/rescan` })).catch((error: unknown) => {
     // Fall back on an unusable response; a failed/canceled fetch still rejects as before.
     if ((error instanceof ApiError && error.status > 0) || error instanceof SyntaxError) return null;
     throw error;

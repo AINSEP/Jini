@@ -139,9 +139,9 @@ shell's chrome labels, so labelled screens mount the kit facade too.
 **Admin shell pieces (w4-admin-shell).** Every collaborator below is a required field the host
 passes; none of these modules imports a host module or ships a default hook.
 
-- `shell/components/AssistantDock/hooks/chat-package-kind`: `partitionChatPackages` /
-  `chatPackageKind` take `legacyManifestNames` (the host's legacy plugin-manifest file names). They
-  are routing hints only, matched exactly at the archive root or one folder deep.
+- `shell/components/AssistantDock/hooks/composer-files.hooks`: the attachment uploader takes
+  `legacyManifestNames` (the host's legacy plugin-manifest file names) for internal skill routing.
+  Marker names are routing hints only, matched exactly at the archive root or one folder deep.
 - `shell/components/AssistantDock/hooks/conversation-refresh.hooks`: `useConversationRefreshSignal`
   takes the host's `AssistantChatsPort` (`shell/hooks/assistant-chats-port.hooks`) as `port`.
 - `shell/components/AssistantDock/chat-agent-plugin-preferences` and the preference hooks

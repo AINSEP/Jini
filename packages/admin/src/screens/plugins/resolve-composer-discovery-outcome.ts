@@ -21,10 +21,10 @@ export interface ResolveComposerDiscoveryOutcomeDeps {
    * a no-op rather than a crash, matching the host `resolveRoute`'s own "no route, no
    * effect" posture for an id nothing recognizes.
    */
-  readonly addPluginRef?: (pluginRefId: string) => void;
+  readonly addPluginRef?: ((pluginRefId: string) => void) | undefined;
   readonly skillsAvailable?: boolean;
-  readonly addSkill?: (skill: SelectedComposerSkill) => void;
-  readonly readDraft?: () => string;
+  readonly addSkill?: ((skill: SelectedComposerSkill) => void) | undefined;
+  readonly readDraft?: (() => string) | undefined;
 }
 
 /**

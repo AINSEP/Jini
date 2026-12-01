@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FetchQueryAdapter } from "@jini-ai/core/fetch";
 
-/** The tool-call card display modes: every card, one fold-up line per turn, or none. Mirrors the chat library's
- *  `ToolCallDisplay` (declared here so this compiles against a chat build that predates it). */
-export type ChatToolCallDisplay = "show" | "collapsed" | "hidden";
+import type { KitChatPaneProps } from "../../../../react/kit-chat-component-types.js";
 
 export interface ChatDisplayPreferences {
   /** Every tool card, one fold-up line per turn, or only failed calls. */
-  toolCalls: ChatToolCallDisplay;
+  toolCalls: NonNullable<KitChatPaneProps["toolCallDisplay"]>;
   /** The "Done · time · cost · total" line under each reply. */
   showUsageLine: boolean;
   /** The model's reasoning, folded where it happened. */

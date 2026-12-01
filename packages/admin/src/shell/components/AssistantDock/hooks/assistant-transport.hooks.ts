@@ -173,7 +173,7 @@ export function useLocalCliDaemonPrewarm(
 /** A required page binding must succeed before dispatch; failures and Stop reject the send.
  * Surfaces without page control retain run acceptance's existing cold-start path if wake fails.
  * Startup feedback covers only activation, never the subsequent page-attachment wait.
- * @returns The prepared token; the caller must re-read it at dispatch after this async boundary.
+ * @returns Once binding is ready; the caller reads the live token at dispatch.
  * @complexity O(1), one timer and one abort listener, both released when the wait ends.
  */
 async function pageBindToken(
@@ -182,7 +182,7 @@ async function pageBindToken(
     prepareBinding: typeof prepareAssistantPageBinding;
     onDaemonStartingChange: (input: { starting: boolean }, options?: Record<string, never>) => void;
   },
-): Promise<string | undefined> {
+): Promise<void> {
   signal?.throwIfAborted();
   let activationPending = true;
   const timer = setTimeout(() => onDaemonStartingChange({ starting: true }), 500);
@@ -195,13 +195,12 @@ async function pageBindToken(
   };
   signal?.addEventListener("abort", finishActivation, { once: true });
   try {
-    const token = await prepareBinding({ bridge, signal }, { onActivationSettled: finishActivation });
+    await prepareBinding({ bridge, signal }, { onActivationSettled: finishActivation });
     signal?.throwIfAborted();
-    return token;
   }
   catch (error) {
     if (signal?.aborted) throw signal.reason;
-    if (!bridge) return undefined;
+    if (!bridge) return;
     throw error;
   }
   finally {

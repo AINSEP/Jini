@@ -15,11 +15,7 @@ export function subscribeExecutionConfigRefresh(
   const onVisible = () => { if (document.visibilityState === "visible") revalidate(); };
   window.addEventListener("focus", revalidate);
   document.addEventListener("visibilitychange", onVisible);
-  const unsubscribe = subscribeToSettingsRefresh((scope) => {
-    if (!scope || scope.includes(EXECUTION_NAMESPACE)) {
-      revalidate();
-    }
-  });
+  const unsubscribe = subscribeStoredKeyRefresh({ revalidate, deps: { subscribeToSettingsRefresh, EXECUTION_NAMESPACE } });
   return () => {
     window.removeEventListener("focus", revalidate);
     document.removeEventListener("visibilitychange", onVisible);
