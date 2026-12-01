@@ -10,7 +10,7 @@ async function registeredDefaults(_required: Record<string, never>, _optional = 
   };
   await ensureAdminInterfaceSettingDefinitions({
     settingsRepo: new InMemorySettingsRepo(),
-    clock: { nowIso: () => "2026-11-30T00:00:00.000Z", nowMs: () => 0 },
+    clock: { nowMs: () => 0 },
     ids: { newId: () => "setting" }, principals: { findActiveById: async () => null },
     ensureSettingDefinitions: register,
   }, { systemPrincipalId: "system" });
