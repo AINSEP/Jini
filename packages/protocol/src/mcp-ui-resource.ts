@@ -203,10 +203,6 @@ export function buildUIToolResult(spec: {
   };
 }
 
-function isUIResourceUri(value: unknown): value is UIResourceUri {
-  return typeof value === 'string' && value.startsWith('ui://');
-}
-
 /**
  * Narrows an arbitrary value to a {@link UIResource}.
  *
@@ -230,7 +226,7 @@ export function parseUIResource({ value: input }: { value: unknown }, _optional:
   const resource = nested.value;
 
   const uri = resource['uri'];
-  if (!isUIResourceUri(uri)) return undefined;
+  if (typeof uri !== 'string' || !uri.startsWith('ui://')) return undefined;
 
   const mimeType = resource['mimeType'];
   if (typeof mimeType !== 'string') return undefined;
