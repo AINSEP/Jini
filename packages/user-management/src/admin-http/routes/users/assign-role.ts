@@ -2,10 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import type { PrincipalRoleRecord } from "../../../core/types.js";
 import type { assignRole } from "../../../server/grant-service.js";
-import {
-  principalIdParam, rejectUserError, USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED, USER_VALIDATION,
-  userActorId, type IdentityServicesFn, type UserRoutePrincipal,
-} from "./shared.js";
+import { USER_GRANT_ERRORS, principalIdParam, rejectUserError, userActorId, type IdentityServicesFn, type UserRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
 export interface UserAssignRoleRouteDeps {
@@ -15,9 +12,6 @@ export interface UserAssignRoleRouteDeps {
   assignRole: typeof assignRole;
   identityServices: IdentityServicesFn;
 }
-
-/** Unmapped failures go to the host; a missing target/grant was always the code-less 404. */
-const USER_ASSIGN_ROLE_ERRORS = [USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_VALIDATION, USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED] as const;
 
 /**
  * POST users/:principalId/roles — `ASSIGN_ROLE` (state.spec §3, AC-24/AC-25).
@@ -39,7 +33,7 @@ export const userAssignRoleRoute = defineJsonRoute<{ principalId: string; roleId
       });
       return ok({ value: { assignment } });
     } catch (err) {
-      return rejectUserError({ err, rungs: USER_ASSIGN_ROLE_ERRORS });
+      return rejectUserError({ err, rungs: USER_GRANT_ERRORS });
     }
   },
 }, { successStatus: 201 });

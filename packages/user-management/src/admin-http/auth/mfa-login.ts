@@ -1,3 +1,4 @@
+import { bodyText } from '../body-text.js';
 import { defineJsonRoute, ok } from '@jini-ai/core/contracts/server';
 import { MFA_PROOF_REFUSED_MESSAGE, MfaProofRefusedError } from '../../core/types.js';
 import { bodyRecord, refuse, requireAuthRequest, type AuthPrincipal, type AuthSessionOptions, type SignInAuth } from './auth-request.js';
@@ -9,12 +10,6 @@ export interface MfaLoginRouteDeps {
   readonly findUserByPrincipalId: (required: { workspaceId: string; principalId: string }) => Promise<{ readonly username: string } | null | undefined>;
 }
 export interface MfaLoginInput { readonly pendingToken: string; readonly code: string }
-
-/** MFA proofs are strings; objects/numbers never become bearer tokens by coercion. O(1). */
-function mfaBodyText(body: Readonly<Record<string, unknown>>, key: string): string {
-  const value = body[key];
-  return typeof value === 'string' ? value : '';
-}
 
 async function mfaLogin({ input, deps, auth }: { input: MfaLoginInput; deps: MfaLoginRouteDeps; auth: SignInAuth }) {
   const rate = await auth.rateLimit.check();
@@ -34,7 +29,7 @@ async function mfaLogin({ input, deps, auth }: { input: MfaLoginInput; deps: Mfa
 export const mfaLoginRoute = defineJsonRoute<MfaLoginInput, unknown, MfaLoginRouteDeps, SignInAuth>({
   method: 'post',
   path: '/api/admin/v1/auth/mfa/login',
-  parse: raw => { const body = bodyRecord({ body: raw.body }); return ok({ value: { pendingToken: mfaBodyText(body, 'pendingToken'), code: mfaBodyText(body, 'code') } }); },
+  parse: raw => { const body = bodyRecord({ body: raw.body }); return ok({ value: { pendingToken: bodyText({ body, key: 'pendingToken' }), code: bodyText({ body, key: 'code' }) } }); },
   handle: async ({ input, deps, context }) => {
     const auth = requireAuthRequest({ context });
     // Every answer, refusals and failures included, is uncacheable: set before anything can throw.

@@ -2,10 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import type { PrincipalPolicyRecord } from "../../../core/types.js";
 import type { attachPolicy } from "../../../server/grant-service.js";
-import {
-  principalIdParam, rejectUserError, USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED, USER_VALIDATION,
-  userActorId, type IdentityServicesFn, type UserRoutePrincipal,
-} from "./shared.js";
+import { USER_GRANT_ERRORS, principalIdParam, rejectUserError, userActorId, type IdentityServicesFn, type UserRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. */
 export interface UserAttachPolicyRouteDeps {
@@ -15,9 +12,6 @@ export interface UserAttachPolicyRouteDeps {
   attachPolicy: typeof attachPolicy;
   identityServices: IdentityServicesFn;
 }
-
-/** Unmapped failures go to the host; a missing target/grant was always the code-less 404. */
-const USER_ATTACH_POLICY_ERRORS = [USER_FORBIDDEN, USER_GRANT_EXCEEDS_ISSUER, USER_VALIDATION, USER_NOT_FOUND_CODELESS, USER_OWNER_REQUIRED] as const;
 
 /**
  * POST users/:principalId/policies — `ATTACH_POLICY` (state.spec §3,
@@ -40,7 +34,7 @@ export const userAttachPolicyRoute = defineJsonRoute<{ principalId: string; poli
       });
       return ok({ value: { attachment } });
     } catch (err) {
-      return rejectUserError({ err, rungs: USER_ATTACH_POLICY_ERRORS });
+      return rejectUserError({ err, rungs: USER_GRANT_ERRORS });
     }
   },
 }, { successStatus: 201 });

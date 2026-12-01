@@ -795,10 +795,6 @@
         "src/react/index.ts",
         "src/react/testing.ts",
         "src/admin/index.ts",
-        "src/admin/react/index.ts",
-        "src/admin/adapters/http.ts",
-        "src/admin/adapters/memory.ts",
-        "src/admin/conformance/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
         "tests/**/*.types.ts"
       ],

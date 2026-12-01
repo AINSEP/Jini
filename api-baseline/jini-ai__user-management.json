@@ -54,13 +54,11 @@
    "AdminMember": "interface:d6ca5e0fcd",
    "AdminOperator": "interface:e628a2f0fe",
    "AuthApiPort": "interface:7fb1b5fac3",
-   "AuthController": "type:df4ab43c9d",
    "AuthState": "interface:874ab9512e",
    "CallerInfo": "interface:06b8289f0f",
    "DestructiveTarget": "type:ad29bde4f9",
    "MemberRowState": "interface:8c02766efe",
    "MembersApiPort": "interface:50e1ea6151",
-   "MembersController": "type:29d61bde62",
    "MembersRefreshPort": "interface:e1c5ab0ca9",
    "MembersState": "interface:ced7867870",
    "PeopleApiError": "class:70e97ee2d9",
@@ -70,24 +68,16 @@
    "RolesApiError": "class:3f35dc3f40",
    "RolesApiPort": "interface:e1620c6067",
    "RolesCallOptions": "interface:618fdff833",
-   "RolesController": "type:57e4ea3c30",
    "RolesDraft": "type:abcd7f01b3",
    "RolesHttpTransport": "interface:d10f02c7a8",
    "RolesState": "interface:991b609b19",
    "UserAction": "type:3f6ed10c7f",
    "UsersApiPort": "interface:58bc3431a1",
-   "UsersController": "type:15d7e9d08a",
    "UsersDraft": "interface:319bfadf7d",
    "UsersSafetyPort": "interface:afb36ad6e1",
    "UsersState": "interface:4fb5870a89",
-   "authApiToken": "variable:ef7b05fbed",
    "authMessagesEn": "variable:3029e41e13",
-   "authModule": "variable:1f21b79287",
    "canManageRoles": "function:b4d39d08ba",
-   "createAuthController": "function:3feb23459a",
-   "createMembersController": "function:5293e75c9d",
-   "createRolesController": "function:26568dc3dc",
-   "createUsersController": "function:be502c61f1",
    "describePeopleError": "function:2d7ddc6ad9",
    "describeRolesError": "function:247b34a458",
    "destructiveCopy": "function:d703a9a838",
@@ -173,10 +163,8 @@
  "./admin-http/owner/mfa-routes": {
   "types": "./dist/admin-http/owner/mfa-routes.d.ts",
   "symbols": {
-   "OwnerMfaRoute": "interface:5e7fa629c9",
-   "OwnerMfaRouteCaller": "interface:448c89c83d",
+   "OwnerMfaRoute": "type:b08ac51955",
    "OwnerMfaRouteDeps": "interface:b9f133d4fe",
-   "OwnerMfaServices": "interface:a9c5c308e4",
    "ownerMfaConfirmRoute": "variable:5c64ee40d2",
    "ownerMfaEnrollRoute": "variable:0bd9c3d8b0",
    "ownerMfaRemoveRoute": "variable:c0d19ec46b",
@@ -186,9 +174,8 @@
  "./admin-http/owner/recovery-routes": {
   "types": "./dist/admin-http/owner/recovery-routes.d.ts",
   "symbols": {
-   "OwnerRecoveryRoute": "interface:e3e56c7193",
+   "OwnerRecoveryRoute": "type:20deae089b",
    "OwnerRecoveryRouteDeps": "interface:2ffe717c9c",
-   "OwnerRecoveryServices": "interface:5ca574d3dc",
    "createOwnerRecoveryRoutes": "function:c052ec006f"
   }
  },
@@ -203,7 +190,6 @@
   "types": "./dist/admin-http/routes/api-keys/issue.d.ts",
   "symbols": {
    "ApiKeyIssueRouteDeps": "interface:bdba0cc8a1",
-   "BoundIssueApiKeyFn": "type:a01714ff33",
    "apiKeyIssueRoute": "variable:bdba24060e"
   }
  },
@@ -240,7 +226,6 @@
  "./admin-http/routes/users/create": {
   "types": "./dist/admin-http/routes/users/create.d.ts",
   "symbols": {
-   "UserCreateInput": "interface:cda222bbc5",
    "UserCreateRouteDeps": "interface:94ccab47f5",
    "userCreateRoute": "variable:b40188b6d2"
   }
@@ -263,7 +248,6 @@
   "types": "./dist/admin-http/routes/users/delete.d.ts",
   "symbols": {
    "UserDeleteRouteDeps": "interface:61d2cd2a1b",
-   "UserTrashFn": "type:bcdbad1a3f",
    "userDeleteRoute": "variable:5c34a9b350"
   }
  },
@@ -298,9 +282,6 @@
  "./admin-http/routes/users/list": {
   "types": "./dist/admin-http/routes/users/list.d.ts",
   "symbols": {
-   "AdminUserListEntry": "type:99cfb8c45e",
-   "UserAccountProtection": "interface:3098e481a2",
-   "UserAccountProtectionFn": "type:b61b055671",
    "UserListRouteDeps": "interface:37e57bfa9d",
    "userListRoute": "variable:9bc404cdfc"
   }
@@ -329,9 +310,7 @@
  "./admin-http/routes/users/remove-policy-permission": {
   "types": "./dist/admin-http/routes/users/remove-policy-permission.d.ts",
   "symbols": {
-   "AssertActiveOwnerFloorFn": "type:0436af66a0",
    "PolicyPermissionRemoveRouteDeps": "interface:38e93426de",
-   "PrincipalHoldsOwnerWildcardFn": "type:a88e3847be",
    "policyPermissionRemoveRoute": "variable:ba1fe023ea"
   }
  },
@@ -345,7 +324,6 @@
  "./admin-http/routes/users/update": {
   "types": "./dist/admin-http/routes/users/update.d.ts",
   "symbols": {
-   "UserUpdateInput": "interface:264237f19f",
    "UserUpdateRouteDeps": "interface:511d753717",
    "userUpdateRoute": "variable:b857a8bcd5"
   }
@@ -369,54 +347,6 @@
   "symbols": {
    "PolicyPermissionWriteRouteDeps": "interface:a446bc4aab",
    "policyPermissionWriteRoute": "variable:92da8790da"
-  }
- },
- "./admin/adapters/http": {
-  "types": "./dist/admin/adapters/http.d.ts",
-  "symbols": {
-   "createHttpAuthApi": "function:31ca9622ff",
-   "createHttpMembersApi": "function:3bf6b339e3",
-   "createHttpRolesApi": "function:552aabbe28",
-   "createHttpUsersApi": "function:d30c6fa819"
-  }
- },
- "./admin/adapters/memory": {
-  "types": "./dist/admin/adapters/memory.d.ts",
-  "symbols": {
-   "MemoryRolesOptions": "interface:9ce4aee466",
-   "MemoryUsersOptions": "interface:327e82b0a5",
-   "createMemoryAuthApi": "function:020181f4fb",
-   "createMemoryMembersApi": "function:22f09dddd7",
-   "createMemoryRolesApi": "function:8ecfaab1be",
-   "createMemoryUsersApi": "function:313344e579",
-   "createMemoryUsersSafety": "function:6c824db239"
-  }
- },
- "./admin/conformance": {
-  "types": "./dist/admin/conformance/index.d.ts",
-  "symbols": {
-   "runAuthApiConformance": "function:3a70a823f5",
-   "runMembersApiConformance": "function:785ba1c5e5",
-   "runRolesApiConformance": "function:a1826276cc",
-   "runUsersApiConformance": "function:c47c3aef4f"
-  }
- },
- "./admin/react": {
-  "types": "./dist/admin/react/index.d.ts",
-  "symbols": {
-   "AuthPageProps": "interface:f200cb95b7",
-   "MembersPageProps": "interface:c51cadd245",
-   "RolesPageProps": "interface:3404c99308",
-   "RolesTabProps": "interface:eb0a8555f8",
-   "UsersPageProps": "interface:604b61c99c",
-   "auth": "function:73b1e73757",
-   "authKitNeeds": "variable:b9bf39bff3",
-   "members": "function:bc39def7b3",
-   "membersKitNeeds": "variable:534b6f912d",
-   "roles": "function:f794ce84be",
-   "rolesKitNeeds": "variable:8a238ec161",
-   "users": "function:d3e7077624",
-   "usersKitNeeds": "variable:8f44899bcc"
   }
  },
  "./identity/api-key-secret": {

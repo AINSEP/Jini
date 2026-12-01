@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createMemoryMembersApi } from '../adapters/memory.js';
-import { createHttpMembersApi } from '../adapters/http.js';
-import { createMembersController } from '../controllers/members.controller.js';
+import { createMemoryMembersApi } from './fixtures/memory.js';
+import { createHttpMembersApi } from './fixtures/http.js';
 import { member } from './people.fixtures.js';
 
 describe('member list cursor', () => {
@@ -30,16 +29,14 @@ describe('member list cursor', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
-  it('exposes the first-page continuation to the headless controller', async () => {
+  it('caps first and oversized pages while retaining their continuation', async () => {
     const members = Array.from({ length: 101 }, (_, i) => ({ ...member, id: `m${String(i).padStart(3, '0')}` }));
     const api = createMemoryMembersApi({ workspaceId: 'w' }, { members });
-    const controller = createMembersController({ api });
-    await controller.load({});
-    expect(controller.getSnapshot({}).members).toHaveLength(100);
-    expect(typeof controller.getSnapshot({}).nextCursor).toBe('string');
+    const first = await api.listMembers({});
+    expect(first.members).toHaveLength(100);
+    expect(typeof first.nextCursor).toBe('string');
     const oversized = await api.listMembers({}, { limit: 1000 });
     expect(oversized.members).toHaveLength(100);
     expect(typeof oversized.nextCursor).toBe('string');
-    controller.dispose();
   });
 });

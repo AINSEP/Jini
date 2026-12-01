@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createHttpUsersApi, createHttpMembersApi, createHttpAuthApi } from '../adapters/http.js';
-import { createMemoryUsersApi, createMemoryMembersApi, createMemoryAuthApi } from '../adapters/memory.js';
-import { runUsersApiConformance, runMembersApiConformance, runAuthApiConformance } from '../conformance/index.js';
+import { createHttpUsersApi, createHttpMembersApi, createHttpAuthApi } from './fixtures/http.js';
+import { createMemoryUsersApi, createMemoryMembersApi, createMemoryAuthApi } from './fixtures/memory.js';
+import { runUsersApiConformance, runMembersApiConformance, runAuthApiConformance } from './fixtures/conformance.js';
 import { fixtures, member, alice, owner, role, policy } from './people.fixtures.js';
 import type { RolesHttpTransport } from '../ports.js';
 describe('people HTTP wire contracts', () => {

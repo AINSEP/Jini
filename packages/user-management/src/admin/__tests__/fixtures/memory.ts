@@ -1,10 +1,10 @@
-import { PeopleApiError, RolesApiError } from '../ports.js';
+import { PeopleApiError, RolesApiError } from '../../ports.js';
 import { encodeListCursor, pageFromArray } from '@jini-ai/core/list-page';
-import type { RolesApiPort, RolesCallOptions, UsersApiPort, UsersSafetyPort, MembersApiPort, AuthApiPort } from '../ports.js';
-import type { RoleRecord, PolicyRecord, PolicyPermissionRecord, AdminOperator, AdminMember, AdminAccount, CallerInfo, UserAction } from '../models.js';
-import { BUILTIN_PERMISSIONS } from '../../core/builtin-permissions.js';
-import { canManageRoles } from '../rules.js';
-import { hasAdminGrant, userActionAllowed } from '../people.rules.js';
+import type { RolesApiPort, RolesCallOptions, UsersApiPort, UsersSafetyPort, MembersApiPort, AuthApiPort } from '../../ports.js';
+import type { RoleRecord, PolicyRecord, PolicyPermissionRecord, AdminOperator, AdminMember, AdminAccount, CallerInfo, UserAction } from '../../models.js';
+import { BUILTIN_PERMISSIONS } from '../../../core/builtin-permissions.js';
+import { canManageRoles } from '../../rules.js';
+import { hasAdminGrant, userActionAllowed } from '../../people.rules.js';
 /** Seed records that belong to this fake's workspace; every other workspace is invisible. */
 function inWorkspace<T extends { workspaceId: string }>(records: readonly T[] | undefined, workspaceId: string): T[] {
     return (records ?? []).filter(r => r.workspaceId === workspaceId);

@@ -32,7 +32,7 @@ export interface UserUpdateRouteDeps {
  * flagged here: the host refused it AFTER reading the session and the Trash guard, so the 400 is
  * raised in `handle` to keep a trashed target's 409 (and a missing session's 500) winning.
  */
-export interface UserUpdateInput { principalId: string; email: string | undefined; username: string | undefined; usernameIsInvalid: boolean; expectedVersion?: unknown }
+interface UserUpdateInput { principalId: string; email: string | undefined; username: string | undefined; usernameIsInvalid: boolean; expectedVersion?: unknown }
 
 /** This route's ladder, in the hand-written order; the in-Trash rung is the host's class. @complexity O(1). */
 function userUpdateErrors({ deps }: { deps: UserUpdateRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {

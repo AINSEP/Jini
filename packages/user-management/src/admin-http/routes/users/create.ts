@@ -22,7 +22,7 @@ export interface UserCreateRouteDeps {
 }
 
 /** This route's three body fields, read off an untyped body in one place. */
-export interface UserCreateInput { username: string; email: string | undefined; password: string }
+interface UserCreateInput { username: string; email: string | undefined; password: string }
 
 /** Unmapped failures go to the host. */
 const USER_CREATE_ERRORS = [USER_FORBIDDEN, USER_USERNAME_CONFLICT, USER_VALIDATION] as const;

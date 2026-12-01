@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createHttpAuthApi, createHttpMembersApi, createHttpRolesApi } from '../adapters/http.js';
+import { createHttpAuthApi, createHttpMembersApi, createHttpRolesApi } from './fixtures/http.js';
 import type { RolesHttpTransport } from '../ports.js';
 
 type Call = [Parameters<RolesHttpTransport['request']>[0], Parameters<RolesHttpTransport['request']>[1]];

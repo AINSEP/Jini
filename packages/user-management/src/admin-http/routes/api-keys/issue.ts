@@ -9,7 +9,7 @@ type IssueArgs = Omit<Parameters<typeof issueApiKey>[0], "keySecret">;
 type IssueInput = Pick<IssueArgs["input"], "principalId" | "label" | "policyIds" | "expiresAt">;
 
 /** The host-bound issuance transition: `createApiKeyService({ keySecret }).issueApiKey`. */
-export type BoundIssueApiKeyFn = (required: IssueArgs) => ReturnType<typeof issueApiKey>;
+type BoundIssueApiKeyFn = (required: IssueArgs) => ReturnType<typeof issueApiKey>;
 
 /** The deps this route reads. */
 export interface ApiKeyIssueRouteDeps {
