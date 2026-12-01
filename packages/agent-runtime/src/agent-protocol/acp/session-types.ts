@@ -1,9 +1,7 @@
-import type { ExecutionProfile } from './types.js';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
-import { type ArtifactTextSuppressor } from './text-suppression.js';
+import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
 import type { JsonRpcId, UnknownRecord, AcpChildProcess } from './types.js';
 import { type AcpMcpServerInput } from './session-params.js';
-import { type AccountFailureClassifier } from './account-failure.js';
 /** One option offered by an ACP agent for a pending tool permission request. */
 export interface AcpPermissionOption {
   readonly optionId: string;
@@ -11,7 +9,6 @@ export interface AcpPermissionOption {
   readonly name?: string;
   readonly [key: string]: unknown;
 }
-
 
 /**
  * The complete, host-auditable context for an ACP agent's request to perform
@@ -43,7 +40,6 @@ export type AcpPermissionHandler = (
 
 /** Public state/abort handle returned by {@link attachAcpSession}. */
 export interface AcpSessionController {
-  hasFatalError(): boolean;
   getDurableSessionId(): string | null;
   completedSuccessfully(): boolean;
   abort(): void;
@@ -74,17 +70,7 @@ export interface AttachAcpSessionOptions {
   onPermissionRequest?: AcpPermissionHandler;
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
-  clientName?: string;
-  clientVersion?: string;
   stageTimeoutMs?: number;
-  executionProfile?: ExecutionProfile;
-  modelUnavailableErrorCode?: 'AMR_MODEL_UNAVAILABLE';
-  // Classifies AMR retry-status updates and stderr tails into a structured
-  // account-failure error (auth required, insufficient balance, etc.). A host
-  // application injects its own provider-specific classifier here; the
-  // default `noopAccountFailureClassifier` never matches, which reproduces
-  // not having this feature at all. See acp/account-failure.ts.
-  accountFailureClassifier?: AccountFailureClassifier;
   // When set, resume an existing upstream session instead of creating a new
   // one: the handshake sends advertised `session/resume` or `session/load`
   // with the sessionId (the durable handle
@@ -98,13 +84,6 @@ export interface AttachAcpSessionOptions {
   resumeSessionId?: string | null;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
-  // Subsegment timing markers for spawn->first-token attribution.
-  // `onCliReady` fires once on the first well-formed ACP JSON-RPC message
-  // (the CLI is up and speaking the protocol); `onSessionInit` fires once when
-  // the `session/new` handshake is acknowledged (a session id is established).
-  // Both are best-effort and the caller dedupes, so extra calls are harmless.
-  onCliReady?: () => void;
-  onSessionInit?: () => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -140,12 +119,8 @@ export interface AcpSessionState {
   modelConfigId: string | null;
   // session/update: agent_thought_chunk / agent_message_chunk streaming.
   emittedThinkingStart: boolean;
-  emittedTextChunk: boolean;
-  emittedVisibleTextChunk: boolean;
   emittedTextBuffer: string;
   // session/update: tool_call / tool_call_update.
-  emittedToolCall: boolean;
-  emittedConcreteToolEvent: boolean;
   dsmlArtifactSuppressor: ArtifactTextSuppressor | null;
   dsmlArtifactSuppressorLastSuppressedChars: number;
   dsmlArtifactSuppressorToolCallId: string | null;
@@ -168,7 +143,7 @@ export interface AcpSessionEffects {
   send: (requiredArgs: { event: string; payload: unknown }) => void;
   fail: (
     message: string,
-    options?: { forceModelUnavailable?: boolean; details?: unknown; retryable?: boolean },
+    options?: { details?: unknown; retryable?: boolean },
   ) => void;
   failWithPayload: (payload: UnknownRecord) => void;
   writeRpc: (id: JsonRpcId, method: string, params: unknown, timeoutLabel: string) => void;
@@ -177,14 +152,10 @@ export interface AcpSessionEffects {
   emitVisibleTextDelta: (delta: string) => void;
   noteArtifactTextSuppression: (reason: string) => void;
   noteToolCallTextSuppression: (reason: string) => void;
-  emitAcpRawShapeDiagnostic: (update: UnknownRecord) => void;
   toolCallTextSuppressor: ArtifactTextSuppressor;
   runStartedAt: number;
-  modelUnavailableErrorCode?: 'AMR_MODEL_UNAVAILABLE' | undefined;
-  accountFailureClassifier: AccountFailureClassifier;
   model?: string | null | undefined;
   effort?: string | undefined;
-  onSessionInit?: (() => void) | undefined;
   resumeSessionId?: string | null | undefined;
   effectiveCwd: string;
   mcpServers?: AcpMcpServerInput[] | undefined;
@@ -195,9 +166,5 @@ export interface AcpSessionEffects {
 export interface ResolvedAcpSessionOptions {
   imagePaths: string[];
   envFormat: 'array' | 'map';
-  clientName: string;
-  clientVersion: string;
   stageTimeoutMs: number;
-  executionProfile: ExecutionProfile;
-  accountFailureClassifier: AccountFailureClassifier;
 }

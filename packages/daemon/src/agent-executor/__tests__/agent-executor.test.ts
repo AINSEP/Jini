@@ -12,28 +12,8 @@ import { promises as fs } from 'node:fs';
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
-import {
-  AGENT_DEFS,
-  createAgentRuntimeState,
-  ensureAgentCapabilities,
-  attachAcpSession,
-  attachPiRpcSession,
-  getAgentDef,
-  prepareAgentLogFile,
-  preparePromptFileForAgent,
-  type AcpSessionController,
-  type PiRpcSession,
-} from '@jini-ai/agent-runtime';
-import {
-  type AgentLaunchResolution,
-  type PromptAugmenter,
-  type RuntimeAgentDef,
-  type RuntimeBuildOptions,
-  type RuntimeCapabilityMap,
-  type RuntimeLock,
-  type RuntimeLockAcquireContext,
-  type RuntimeLockHandoffContext,
-} from '@jini-ai/core/contracts/agents';
+import { AGENT_DEFS, createAgentRuntimeState, ensureAgentCapabilities, attachAcpSession, attachPiRpcSession, getAgentDef, prepareAgentLogFile, preparePromptFileForAgent, type AcpSessionController, type PiRpcSession } from '@jini-ai/agent-runtime';
+import { type AgentLaunchResolution, type PromptAugmenter, type RuntimeAgentDef, type RuntimeBuildOptions, type RuntimeCapabilityMap, type RuntimeLock, type RuntimeLockAcquireContext, type RuntimeLockHandoffContext } from '@jini-ai/core/contracts/agents';
 import { createToolRegistry, type Principal, type RunRef } from '@jini-ai/core';
 import type { JournalEntry } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../../event-log.js';
@@ -42,30 +22,7 @@ import type { RunLifecycle } from '../../run-lifecycle.js';
 import { DEFAULT_SLOW_RUN_THRESHOLD_MS } from '../../run-lifecycle-registry.js';
 import { createRunByteJournal, type RunByteJournal } from '../../continuation/journal.js';
 import type { ToolExecutionResult, ToolExecutor } from "../../tool-executor-types.js";
-import {
-  AgentExecutorError,
-  DEFAULT_BUFFERED_STDOUT_MAX_BYTES,
-  assessAgentExecutorCompatibility,
-  buildAcpMcpBridgeServers,
-  buildMcpBridgeDelivery,
-  buildMcpJsonServerEntry,
-  computeChildEnv,
-  createAgentExecutor,
-  isAgentExecutorSupported,
-  isSupportedStreamFormat,
-  prepareSystemPromptOverlayFileIfNeeded,
-  resolveSystemPromptOverlayDelivery,
-  translateAgentRuntimeEvent,
-  type AgentExecutor,
-  type AgentExecutorErrorCode,
-  type ClassifyFailure,
-  type ClaudeConfigDirIsolationOptions,
-  type ContinuationOptions,
-  type McpBridgeDelivery,
-  type McpJsonInjectionOptions,
-  type McpBridgeProbeResult,
-  type McpBridgeProbe,
-} from '../../index.js';
+import { AgentExecutorError, DEFAULT_BUFFERED_STDOUT_MAX_BYTES, assessAgentExecutorCompatibility, buildAcpMcpBridgeServers, buildMcpBridgeDelivery, buildMcpJsonServerEntry, computeChildEnv, createAgentExecutor, isAgentExecutorSupported, isSupportedStreamFormat, prepareSystemPromptOverlayFileIfNeeded, resolveSystemPromptOverlayDelivery, translateAgentRuntimeEvent, type AgentExecutor, type AgentExecutorErrorCode, type ClassifyFailure, type ClaudeConfigDirIsolationOptions, type ContinuationOptions, type McpBridgeDelivery, type McpJsonInjectionOptions, type McpBridgeProbeResult, type McpBridgeProbe } from '../../index.js';
 import { runtimeFixture, agentRuntimeFixture, boundEnvContent, boundInstructionsDocument, boundMcpDelivery, boundMcpConfigFile, boundMcpHome } from './runtime-fixture.js';
 
 // Fake defs take no stream-json stdin, so every bridged run also carries the mid-run message
@@ -1697,7 +1654,6 @@ function createFakeAttachAcpSession({ options, attachCalls, abort }: { options: 
       throw options.attachThrows;
     }
     const controller: AcpSessionController = {
-      hasFatalError: () => false,
       getDurableSessionId: () => options.durableSessionId ?? null,
       completedSuccessfully: () => options.completedSuccessfully ?? true,
       abort,
@@ -2181,7 +2137,6 @@ function createPiRpcHarness(options: PiRpcHarnessOptions = {}): PiRpcHarness {
     }
     const session: PiRpcSession = {
       hasFatalError: () => options.hasFatalError ?? false,
-      getLastSessionPath: () => null,
       abort,
     };
     return session;
@@ -6748,11 +6703,11 @@ function overlayProbeRuntime(def: RuntimeAgentDef, options: OverlayProbeOptions,
       ? { path: '/fake/staged/agent.log', cleanup: async () => {} } : null,
     attachAcpSession: ({ prompt }) => {
       state.acpPrompt = prompt;
-      return { hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort: vi.fn() };
+      return { getDurableSessionId: () => null, completedSuccessfully: () => true, abort: vi.fn() };
     },
     attachPiRpcSession: ({ prompt }) => {
       state.piRpcPrompt = prompt;
-      return { hasFatalError: () => false, getLastSessionPath: () => null, abort: vi.fn() };
+      return { hasFatalError: () => false, abort: vi.fn() };
     },
   });
 }
@@ -7030,7 +6985,6 @@ describe('AgentExecutor — system-prompt overlay reaches the bytes each transpo
     }
   });
 });
-
 
 describe('AgentExecutor — a run whose jini MCP bridge did not connect fails loudly (MCP_BRIDGE_UNAVAILABLE)', () => {
   // The 2026-10-01 desktop incident: the bridge never answered, Claude Code's init frame said

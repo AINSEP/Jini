@@ -22,11 +22,6 @@ function toolResultText(content: readonly unknown[]): string {
     .join('\n');
 }
 
-/** A plain-string result as is; anything else carries no text. */
-function nonArrayToolResultText(content: unknown): string {
-  return typeof content === 'string' ? content : '';
-}
-
 /** Timing and first-token-tracking context threaded through every mapPiRpcEvent call. */
 export type PiRpcContext = {
   runStartedAt: number;
@@ -75,10 +70,7 @@ export function emitTurnEndUsage({ u, send, ctx }: { u: JsonRecord; send: SendAg
 
 export function emitTurnEndErrorIfPresent({ message, raw, send }: { message: JsonRecord | undefined; raw: JsonRecord; send: SendAgentEvent }, _optional: Record<string, never> = {}): void {
   if (message?.stopReason !== 'error') return;
-  const messageText =
-    typeof message.errorMessage === 'string' && message.errorMessage.length > 0
-      ? message.errorMessage
-      : 'Pi agent error';
+  const messageText = nonEmptyString(message.errorMessage) ?? 'Pi agent error';
   send({ event: 'agent', payload: { type: 'error', message: messageText, raw } });
 }
 
@@ -127,7 +119,7 @@ export function handleAssistantThinkingEnd(_ev: JsonRecord, send: SendAgentEvent
 // Surface it so sendAgentEvent's error-handling path sets
 // agentStreamError and the run flips to `failed` on close.
 export function handleAssistantError(
-  { ev, send, _ctx, raw }: { ev: JsonRecord; send: SendAgentEvent; _ctx: PiRpcContext; raw: JsonRecord },
+  { ev, send, raw }: { ev: JsonRecord; send: SendAgentEvent; raw: JsonRecord },
   _optional: Record<string, never> = {},
 ): void {
   const message = nonEmptyString(ev.reason) ?? nonEmptyString(ev.delta) ?? 'Agent error';
@@ -142,7 +134,7 @@ const ASSISTANT_MESSAGE_EVENT_HANDLERS: Record<string, PiAssistantEventHandler> 
   thinking_delta: handleAssistantThinkingDelta,
   thinking_start: handleAssistantThinkingStart,
   thinking_end: handleAssistantThinkingEnd,
-  error: (ev, send, ctx, raw) => handleAssistantError({ ev, send, _ctx: ctx, raw }),
+  error: (ev, send, _ctx, raw) => handleAssistantError({ ev, send, raw }),
 };
 
 export function handleMessageUpdate(
@@ -152,13 +144,6 @@ export function handleMessageUpdate(
   const ev = getRecord({ value: raw.assistantMessageEvent });
   const handler = typeof ev?.type === 'string' ? ASSISTANT_MESSAGE_EVENT_HANDLERS[ev.type] : undefined;
   if (ev && handler) handler(ev, send, ctx, raw);
-  return null;
-}
-
-export function handleMessageEnd(): null {
-  // message_end carries usage (already emitted from turn_end) and
-  // tool call blocks (already emitted from tool_execution_start).
-  // Nothing to extract here.
   return null;
 }
 
@@ -175,7 +160,7 @@ export function handleToolExecutionStart(raw: JsonRecord, send: SendAgentEvent):
 export function handleToolExecutionEnd(raw: JsonRecord, send: SendAgentEvent): null {
   const result = getRecord({ value: raw.result });
   const content = result?.content;
-  const text = Array.isArray(content) ? toolResultText(content) : nonArrayToolResultText(content);
+  const text = Array.isArray(content) ? toolResultText(content) : (typeof content === 'string' ? content : '');
   send({ event: 'agent', payload: {
     type: 'tool_result',
     toolUseId: raw.toolCallId ?? null,
@@ -190,10 +175,7 @@ export function handleToolExecutionEnd(raw: JsonRecord, send: SendAgentEvent): n
 // daemon's error-handling path (sendAgentEvent → agentStreamError)
 // can flip the run to `failed` and forward a visible SSE error.
 export function handleExtensionError(raw: JsonRecord, send: SendAgentEvent): null {
-  const message =
-    typeof raw.error === 'string' && raw.error.length > 0
-      ? raw.error
-      : 'Extension error';
+  const message = nonEmptyString(raw.error) ?? 'Extension error';
   send({ event: 'agent', payload: { type: 'error', message, raw } });
   return null;
 }
@@ -225,7 +207,6 @@ const PI_RPC_EVENT_HANDLERS: Record<string, PiRpcEventHandler> = {
   turn_start: handleTurnStart,
   turn_end: (raw, send, ctx) => handleTurnEnd({ raw, send, ctx }),
   message_update: (raw, send, ctx) => handleMessageUpdate({ raw, send, ctx }),
-  message_end: handleMessageEnd,
   tool_execution_start: handleToolExecutionStart,
   tool_execution_end: handleToolExecutionEnd,
   extension_error: handleExtensionError,

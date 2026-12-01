@@ -5,7 +5,7 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * overlay wording. */
 import os from 'node:os';
 import path from 'node:path';
-import { acpModelFetcher, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 /** Resolve Reasonix's home directory, respecting REASONIX_HOME if already set. */
@@ -26,7 +26,6 @@ export const reasonixAgentDef = {
     bin: 'reasonix',
     fallbackBins: ['dsnix'],
     versionArgs: ['--version'],
-    fetchModels: acpModelFetcher({ args: ['acp'] }),
     buildArgs: () => ['acp'],
     streamFormat: 'acp-json-rpc',
     mcpDiscovery: 'mature-acp',

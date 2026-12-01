@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentCapabilities } from '../capabilities.js';
+import { agentCapabilities } from '../runtime-state.js';
 import { AGENT_DEFS, BASE_AGENT_DEFS, agentSupportsSubagents, getAgentDef, runtimeSupportsExternalTools, runtimeSupportsSubagents } from '../registry.js';
 
 // `agentCapabilities` is process-global, so a probe result set by one test would

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { agentCapabilities } from '../../capabilities.js';
+import { agentCapabilities } from '../../runtime-state.js';
 import { agentSupportsChromeIntegration, BASE_AGENT_DEFS, getAgentDef, runtimeSupportsChromeIntegration } from '../../registry.js';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 

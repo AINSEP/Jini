@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { acpModelFetcher, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const vibeAgentDef = {
@@ -9,7 +9,6 @@ export const vibeAgentDef = {
     name: 'Mistral Vibe CLI',
     bin: 'vibe-acp',
     versionArgs: ['--version'],
-    fetchModels: acpModelFetcher({ args: [] }),
     fallbackModels: [DEFAULT_MODEL_OPTION],
     buildArgs: () => [],
     streamFormat: 'acp-json-rpc',

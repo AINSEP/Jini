@@ -1,5 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { acpModelFetcher, DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION } from '../shared.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const traeCliAgentDef = {
@@ -10,7 +10,6 @@ export const traeCliAgentDef = {
     bin: 'traecli',
     versionArgs: ['--version'],
     versionProbeTimeoutMs: 10_000,
-    fetchModels: acpModelFetcher({ args: ['acp', 'serve'] }),
     fallbackModels: [DEFAULT_MODEL_OPTION],
     // See `RuntimeBuildOptions.permissionMode`'s doc: bypass is the default (unchanged
     // behavior) unless a caller explicitly opts into a restricted run.

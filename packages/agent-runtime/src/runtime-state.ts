@@ -1,5 +1,5 @@
 /** Mutable runtime data belongs to one host. Compatibility functions use defaultRuntimeState. */
-import type { AcpModelProbe, RuntimeAgentDef, RuntimeCapabilityMap, RuntimeModelOption, ModelCacheEntry, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
+import type { AcpModelProbe, RuntimeCapabilityMap, RuntimeModelOption, ModelCacheEntry, ModelDiscoveryDeps } from '@jini-ai/core/contracts/agents';
 import type { DetectedAgent } from './types.js';
 
 export interface AgentRuntimeState {
@@ -39,3 +39,6 @@ export function createAgentRuntimeState(_required: Record<string, never>, _optio
   return state;
 }
 export const defaultRuntimeState = createAgentRuntimeState({});
+
+/** Compatibility view of the default host capability map. */
+export const agentCapabilities = defaultRuntimeState.capabilities;

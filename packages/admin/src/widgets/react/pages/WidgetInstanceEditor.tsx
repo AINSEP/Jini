@@ -16,7 +16,6 @@ import { useWiredWidgetInstanceEditor } from "../hooks/use-widget-instance-edito
  * extraction, the known-type check, and the type label live in `../../rules.ts`.
  */
 
-export { widgetInstanceGuard } from '../../rules.js';
 import { WhereUsedBanner, WidgetInstanceGuardNotice } from '../components/WidgetInstanceNotices.js';
 
 import { type Translate } from '@jini-ai/core/text';
@@ -53,7 +52,7 @@ export function WidgetInstanceEditor({ widgetId, widgetType: queryWidgetType, us
   } = useWidgetInstanceEditorViewHook({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook, widgetTypes });
 
   if (gate.guard !== null) return <WidgetInstanceGuardNotice guard={gate.guard} t={t} />;
-  // `widgetInstanceGuard`'s "no-type" case already covers a null `widgetType` above, but TS can't
+  // `widgetEditorGate`'s "no-type" case already covers a null `widgetType` above, but TS can't
   // see through that opaque function call; `widgetEditorGate` hands back the narrowed type so the
   // JSX below needs neither a `!` assertion nor a never-taken null check.
   const { widgetType } = gate;

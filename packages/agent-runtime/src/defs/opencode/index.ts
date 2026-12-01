@@ -1,11 +1,7 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION, parseLineSeparatedModels } from '../shared.js';
-import { agentCapabilities } from '../../capabilities.js';
-import type {
-  RuntimeAgentDef,
-  RuntimeBuildOptions,
-  RuntimeContext,
-} from '@jini-ai/core/contracts/agents';
+import { agentCapabilities } from '../../runtime-state.js';
+import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeContext } from '@jini-ai/core/contracts/agents';
 
 const SKIP_PERMISSIONS_FLAG = '--dangerously-skip-permissions';
 

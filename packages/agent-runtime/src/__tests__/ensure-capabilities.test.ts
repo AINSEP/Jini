@@ -23,7 +23,7 @@ vi.mock('node:child_process', () => ({
 }));
 
 import { ensureAgentCapabilities } from '../detection.js';
-import { agentCapabilities } from '../capabilities.js';
+import { agentCapabilities } from '../runtime-state.js';
 import { getAgentDef } from '../registry.js';
 
 const CLAUDE_HELP = 'Usage: claude [options]\n  --include-partial-messages\n  --add-dir <dirs...>\n  --effort <level>\n  --append-system-prompt <prompt>\n';

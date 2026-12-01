@@ -1,5 +1,5 @@
 import { AdminApiError, describeApiError } from '@jini-ai/core/admin-runtime';
-import type { AdminWidget, AdminWidgetPlacement, AdminWidgetType, WidgetTypeOption, WidgetsTranslate, WidgetSlugRedirectPath, WidgetEditorParams } from './models.js';
+import type { AdminWidget, AdminWidgetPlacement, WidgetTypeOption, WidgetsTranslate, WidgetSlugRedirectPath, WidgetEditorParams } from './models.js';
 import { widgetsEnglish } from './messages.en.js';
 export const WIDGETS_LIBRARY_RESOURCE = 'widgets-library';
 // Regions are a separate list; placement editors use baseVersion rather than live refresh.
@@ -26,10 +26,6 @@ export function widgetConfigFieldErrors({ error }: { error: unknown }, _optional
   if (e?.code !== 'WIDGETS_CONFIG_VALIDATION_ERROR') return [];
   const details = e.body?.details as { fieldErrors?: Array<{ field: string; reason: string }> | undefined } | undefined;
   return details?.fieldErrors ?? [];
-}
-/** Missing loaded data deliberately resolves to undefined, matching the original editor. */
-export function resolveEditorWidgetType({ isNew, queryWidgetType, widget }: { isNew: boolean; queryWidgetType: string | null; widget: AdminWidget | null }, _optional: Record<string, never> = {}): AdminWidgetType | null | undefined {
-  return isNew ? queryWidgetType : widget?.widgetType;
 }
 /** Copy before swapping; an out-of-bounds move retains the original reference. O(n) per move. */
 export function movePlacement<T>({ items, index, direction }: { items: T[]; index: number; direction: -1 | 1 }, _optional: Record<string, never> = {}): T[] {
@@ -61,10 +57,6 @@ export function widgetSlugRedirectPath({ requestedId, widget }: { requestedId: s
   return slugRedirectPath?.('/widgets', requestedId, widget) ?? null;
 }
 export type WidgetInstanceGuard = { kind: 'fetch-error'; message: string } | { kind: 'loading' } | { kind: 'no-type' } | { kind: 'unknown-type'; widgetType: string };
-/** Catch a garbage ?type= before a live create editor can save it; existing types are server-validated. */
-export function widgetInstanceGuard(required: WidgetInstanceGuardInput, _optional: Record<string, never> = {}): WidgetInstanceGuard | null {
-  return widgetEditorGate(required).guard;
-}
 export interface WidgetInstanceGuardInput { error: string | null; isNew: boolean; widget: AdminWidget | null; loading: boolean; widgetType: string | null | undefined; types: readonly WidgetTypeOption[] }
 /** The editor's gate: either the guard to render, or the widget type the live editor needs. Once no
  *  guard applies the "no-type" case has already ruled out a missing type, and returning it here

@@ -143,8 +143,6 @@ describe('widgets rules and messages', () => {
   it('publishes the module with its ports and editor routes', () => {
     expect(widgets.widgetsApiToken).toEqual({ id: 'admin.widgets.api', version: 1, cardinality: 'one' });
     expect(widgets.widgetsModule.optional).toEqual({ widgetsEvents: widgets.widgetsEventsToken, widgetsNavigation: widgets.widgetsNavigationToken });
-    expect(widgets.widgetsEditorPaths).toEqual(['/widgets/new', '/widgets/:widgetId']);
-    expect(widgets.widgetsAgentPageIds.region).toBe('widget-regions');
   });
 });
 

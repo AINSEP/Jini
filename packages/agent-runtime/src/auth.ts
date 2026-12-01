@@ -29,25 +29,11 @@ import { deepseekAuthProfile } from './defs/deepseek/auth.js';
 import { antigravityAuthProfile } from './defs/antigravity/auth.js';
 import { reasonixAuthProfile } from './defs/reasonix/auth.js';
 
-export { claudeAuthGuidance, isClaudeAuthFailureText } from './defs/claude/auth.js';
-export { cursorAuthGuidance, isCursorAuthFailureText } from './defs/cursor-agent/auth.js';
-export { deepseekAuthGuidance, isDeepSeekAuthFailureText } from './defs/deepseek/auth.js';
-export { antigravityAuthGuidance, antigravityQuotaGuidance, isAntigravityAuthFailureText } from './defs/antigravity/auth.js';
-export { reasonixAuthGuidance, isReasonixAuthFailureText } from './defs/reasonix/auth.js';
-
-
 export type AgentAuthProbeResult = {
   status: 'ok' | 'missing' | 'unknown';
   message?: string;
-  // Output captured from the probe child process. Exposed so callers like
-  // a connection-test layer can fold the probe's own stderr/exit context
-  // into their structured diagnostics — the probe runs before a smoke
-  // spawn, so without this the diagnostics block would otherwise drop the
-  // probe output entirely.
-  stdoutTail?: string;
+  // Bounded stderr context used by detection diagnostics.
   stderrTail?: string;
-  exitCode?: number | null;
-  signal?: string | null;
 };
 
 type TailoredAuthClassifier = {
@@ -74,7 +60,6 @@ export function classifyAgentAuthFailure({ agentId, text }: { agentId: string; t
   if (!classifier?.isFailure?.({ text: text }) || !classifier.guidance) return null;
   return { status: 'missing', message: classifier.guidance({ hostName: hostName }) };
 }
-
 
 // A bare HTTP status number (`500`, `429`, …) is too noisy to trust on its own
 // — agent stderr is full of unrelated numbers (`line 500`, `read 502 bytes`,
@@ -138,14 +123,12 @@ const PROBE_TAIL_BYTES = 400;
 function tailString(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  return trimmed.length > PROBE_TAIL_BYTES ? trimmed.slice(-PROBE_TAIL_BYTES) : trimmed;
+  return trimmed.slice(-PROBE_TAIL_BYTES);
 }
 
-function withProbeTails(base: AgentAuthProbeResult, stdoutText: string, stderrText: string): AgentAuthProbeResult {
+function withProbeTails({ base, stderrText }: { base: AgentAuthProbeResult; stderrText: string }): AgentAuthProbeResult {
   const result: AgentAuthProbeResult = { ...base };
-  const stdoutTail = tailString(stdoutText);
   const stderrTail = tailString(stderrText);
-  if (stdoutTail) result.stdoutTail = stdoutTail;
   if (stderrTail) result.stderrTail = stderrTail;
   return result;
 }
@@ -207,14 +190,14 @@ function stringOrEmpty(value: unknown): string {
 }
 
 // Classify the probe's combined output and, on a missing-auth result, attach
-// the exit context and the stdout/stderr tails.
+// bounded stderr context.
 function probedFailureWithContext(
-  { def, output, stdoutText, stderrText, exitCode, signal }: { def: AuthProbeDef; output: string; stdoutText: string; stderrText: string; exitCode: number | null; signal: string | null },
+  { def, output, stderrText }: { def: AuthProbeDef; output: string; stderrText: string },
   { hostName }: { hostName: string },
 ): AgentAuthProbeResult | null {
   const failure = classifyProbedAuthFailure(def, output, hostName);
   if (!failure) return null;
-  return withProbeTails({ ...failure, exitCode, signal }, stdoutText, stderrText);
+  return withProbeTails({ base: failure, stderrText });
 }
 
 async function runAuthProbe(
@@ -230,7 +213,7 @@ async function runAuthProbe(
   const stderrText = stringOrEmpty(stderr);
   const output = `${stdoutText}\n${stderrText}`;
   return (
-    probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode: 0, signal: null }, { hostName }) ?? { status: 'ok' }
+    probedFailureWithContext({ def, output, stderrText }, { hostName }) ?? { status: 'ok' }
   );
 }
 
@@ -241,30 +224,19 @@ function probeRejectionResult(
   const err = error as NodeJS.ErrnoException & {
     stdout?: unknown;
     stderr?: unknown;
-    code?: string | number;
-    signal?: string;
   };
   const stdoutText = stringOrEmpty(err.stdout);
   const stderrText = stringOrEmpty(err.stderr);
   const output = [err.message, stdoutText, stderrText].join('\n');
-  // util.promisify(execFile) attaches `code` and `signal` to the
-  // rejection error. `code` may be a number (real non-zero exit) or a
-  // Node ErrnoException string ("ENOENT"); only the numeric form is
-  // meaningful as an exit code.
-  const exitCode = typeof err.code === 'number' ? err.code : null;
-  const signal = typeof err.signal === 'string' ? err.signal : null;
-  const failure = probedFailureWithContext({ def, output, stdoutText, stderrText, exitCode, signal }, { hostName });
+  const failure = probedFailureWithContext({ def, output, stderrText }, { hostName });
   if (failure) return failure;
-  return withProbeTails(
-    {
+  return withProbeTails({
+    base: {
       status: 'unknown',
       message: `${def.name || def.id} authentication status could not be verified with \`${def.id} ${probe.args.join(' ')}\`.`,
-      exitCode,
-      signal,
     },
-    stdoutText,
     stderrText,
-  );
+  });
 }
 
 // Run an adapter's declared authentication probe (a cheap, side-effect-free

@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 /** @module agent-protocol/acp/models
  * ACP model detection, normalisation, and config-option selection. The primary
  * export `detectAcpModels` spawns an ACP subprocess, performs the
@@ -7,10 +8,10 @@
  * acp/session-params.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { createJsonLineStream } from '../core/index.js';
+import { createJsonLineStream } from '../core/json-line-stream.js';
 import type { JsonRpcId, UnknownRecord, TimerHandle } from './types.js';
-import { ACP_PROTOCOL_VERSION, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
-import { errorMessage, resolveAcpTimeoutMs, asObject } from './json.js';
+import { acpInitializeParams, isUnexpectedAcpInternalError, DEFAULT_TIMEOUT_MS, MODEL_CONFIG_OPTION_IDS, unsupportedAcpProtocolVersionMessage } from './constants.js';
+import { resolveAcpTimeoutMs, asObject } from './json.js';
 import { sendRpc, rpcErrorMessage } from './rpc.js';
 import { buildAcpSessionNewParams } from './session-params.js';
 
@@ -32,11 +33,8 @@ export interface DetectAcpModelsOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   timeoutMs?: number;
-  clientName?: string;
-  clientVersion?: string;
   defaultModelOption?: ModelOption;
   signal?: AbortSignal;
-  onSessionResult?: (result: UnknownRecord) => void;
   /** Process effect port; metadata tests use a child fake rather than replacing modules. */
   spawnProcess?: typeof spawn;
 }
@@ -166,11 +164,11 @@ function legacyModelEntry(model: unknown): ModelEntry {
  *
  * @param configOptions - The raw `result.configOptions` from a session response.
  * @param defaultModelOption - The fallback option to prepend to the list.
- * @returns `{ currentModelId, models }` or `null` when no config option is found.
+ * @returns The model options, or `null` when no config option is found.
  */
 export function normalizeModelConfigOptions(
   { configOptions, defaultModelOption }: { configOptions: unknown; defaultModelOption: ModelOption }, _optional: Record<string, never> = {},
-): { currentModelId: string | null; models: ModelOption[] } | null {
+): ModelOption[] | null {
   const modelConfig = findModelConfigOption({ configOptions });
   if (!modelConfig) return null;
   const entries: ModelEntry[] = [];
@@ -178,12 +176,11 @@ export function normalizeModelConfigOptions(
     const value = asObject({ value: rawValue });
     if (value) entries.push(configOptionEntry(value));
   }
-  const models = buildModelOptions({
+  return buildModelOptions({
     defaultModelOption,
     currentId: modelConfig.currentValue,
     entries,
   });
-  return { currentModelId: modelConfig.currentValue, models };
 }
 /**
  * Produces the final ordered `ModelOption[]` for a session, merging the
@@ -199,11 +196,11 @@ export function normalizeModelConfigOptions(
 export function normalizeModels({ models, defaultModelOption }: { models: unknown; defaultModelOption: ModelOption }, { configOptions }: { configOptions?: unknown } = {}
 ): ModelOption[] {
   const configModels = normalizeModelConfigOptions({ configOptions, defaultModelOption });
-  if (configModels && configModels.models.length > 1) {
-    return configModels.models;
+  if (configModels && configModels.length > 1) {
+    return configModels;
   }
   const out = legacyModelOptions({ models, defaultModelOption });
-  return out.length > 1 || !configModels ? out : configModels.models;
+  return out;
 }
 /** The legacy `result.models.availableModels` path of `normalizeModels`. */
 function legacyModelOptions({
@@ -226,8 +223,8 @@ function legacyModelOptions({
  *
  * @param result - The parsed `result` object from a session handshake response.
  */
-export function currentModelFromSessionResult({ result }: { result: UnknownRecord }, _optional: Record<string, never> = {}): string | null {
-  const configCurrent = findModelConfigOption({ configOptions: result.configOptions })?.currentValue;
+export function currentModelFromSessionResult({ result }: { result: UnknownRecord }, { modelConfig = findModelConfigOption({ configOptions: result.configOptions }) }: { modelConfig?: AcpModelConfigOption | null } = {}): string | null {
+  const configCurrent = modelConfig?.currentValue;
   if (configCurrent) return configCurrent;
   const models = asObject({ value: result.models });
   return typeof models?.currentModelId === 'string' && models.currentModelId.trim()
@@ -248,25 +245,28 @@ export function currentModelFromSessionResult({ result }: { result: UnknownRecor
  * @param options.cwd - Working directory for the probe subprocess.
  * @param options.env - Environment for the probe subprocess (default: `process.env`).
  * @param options.timeoutMs - Hard timeout for the probe; subject to `MAX_TIMEOUT_MS`.
- * @param options.clientName - Client name sent in the `initialize` handshake.
- * @param options.clientVersion - Client version sent in the `initialize` handshake.
  * @param options.defaultModelOption - Fallback option prepended to the result list.
  * @returns A promise resolving to the available `ModelOption[]`.
  */
 export async function detectAcpModels(requiredArgs: Pick<DetectAcpModelsOptions, "bin" | "args">, optionalArgs: Omit<DetectAcpModelsOptions, "bin" | "args"> = {}): Promise<ModelOption[]> {
   const config = resolveProbeConfig({ ...optionalArgs, ...requiredArgs });
-  return await new Promise<ModelOption[]>((resolve, reject) => startProbe({ config, resolve, reject }));
+  const result = await probeSessionResult({ config });
+  return normalizeModels({ models: result.models, defaultModelOption: config.defaultModelOption }, { configOptions: result.configOptions });
 }
 
-type ProbeConfig = Required<Omit<DetectAcpModelsOptions, 'signal' | 'onSessionResult'>>
-  & { signal: AbortSignal | undefined; onSessionResult: DetectAcpModelsOptions['onSessionResult'] | undefined }
-  & { effectiveTimeoutMs: number };
+/** Keep wire lifecycle private; array and metadata callers project the same reply. */
+function probeSessionResult({ config }: { config: ProbeConfig }): Promise<UnknownRecord> {
+  return new Promise((resolve, reject) => startProbe({ config, resolve, reject }));
+}
+
+type ProbeConfig = Required<Omit<DetectAcpModelsOptions, 'signal' | 'timeoutMs'>>
+  & { signal: AbortSignal | undefined; effectiveTimeoutMs: number };
 
 /** Mutable state of one in-flight model probe, shared by its handlers. */
 interface ProbeRun {
   config: ProbeConfig;
   child: ChildProcessWithoutNullStreams;
-  resolve: (value: ModelOption[]) => void;
+  resolve: (value: UnknownRecord) => void;
   reject: (error: Error) => void;
   settled: boolean;
   closed: boolean;
@@ -282,19 +282,17 @@ function resolveProbeConfig(options: DetectAcpModelsOptions): ProbeConfig {
     cwd = process.cwd(),
     env = process.env,
     timeoutMs = DEFAULT_TIMEOUT_MS,
-    clientName = 'agent-runtime-detect',
-    clientVersion = 'runtime-adapter',
     defaultModelOption = { id: 'default', label: 'Default (CLI config)' },
     spawnProcess = spawn,
   } = options;
   return {
-    bin: options.bin, args: options.args, cwd, env, timeoutMs, clientName, clientVersion,
-    defaultModelOption, spawnProcess, signal: options.signal, onSessionResult: options.onSessionResult,
+    bin: options.bin, args: options.args, cwd, env,
+    defaultModelOption, spawnProcess, signal: options.signal,
     effectiveTimeoutMs: resolveAcpTimeoutMs({ env, fallbackMs: timeoutMs }),
   };
 }
 
-function finishProbe<T extends ModelOption[] | Error>({ run, fn, value }: {
+function finishProbe<T extends UnknownRecord | Error>({ run, fn, value }: {
   run: ProbeRun;
   fn: (value: T) => void;
   value: T;
@@ -315,7 +313,7 @@ function writeProbeRpc(run: ProbeRun, rpc: { id: JsonRpcId; method: string; para
   try {
     sendRpc({ writable: run.child.stdin, id: rpc.id, method: rpc.method, params: rpc.params });
   } catch (err) {
-    failProbe({ run, message: `stdin write failed: ${errorMessage({ err })}` });
+    failProbe({ run, message: `stdin write failed: ${errorMessageOf({ error: err })}` });
   }
 }
 
@@ -328,7 +326,7 @@ function handleProbeRpcError({ run, obj, rpcErr }: {
   // If this is for the current expected-id (initialize/session/new),
   // it's a real probe failure — reject immediately.
   // Otherwise it's cleanup noise — suppress it.
-  if (asObject({ value: obj?.error })?.code === -32603 && obj?.id !== run.expectedId) return;
+  if (isUnexpectedAcpInternalError({ code: asObject({ value: obj?.error })?.code, id: obj?.id, expectedId: run.expectedId })) return;
   failProbe({ run, message: rpcErr });
 }
 
@@ -344,9 +342,7 @@ function handleProbeResult(run: ProbeRun, result: UnknownRecord): void {
     writeProbeRpc(run, { id: 2, method: 'session/new', params: buildAcpSessionNewParams({ cwd: config.cwd }) });
     return;
   }
-  config.onSessionResult?.(result);
-  const models = normalizeModels({ models: result.models, defaultModelOption: config.defaultModelOption }, { configOptions: result.configOptions });
-  finishProbe({ run, fn: run.resolve, value: models });
+  finishProbe({ run, fn: run.resolve, value: result });
 }
 
 function handleProbeMessage({ run, raw }: { run: ProbeRun; raw: unknown }): void {
@@ -429,9 +425,9 @@ function startProbe({ config, resolve, reject }: {
     }, config.effectiveTimeoutMs);
   }
   writeProbeRpc(run, { id: 1, method: 'initialize', params: {
-    protocolVersion: ACP_PROTOCOL_VERSION,
+    protocolVersion: acpInitializeParams, isUnexpectedAcpInternalError,
     clientCapabilities: { terminal: false },
-    clientInfo: { name: config.clientName, version: config.clientVersion },
+    clientInfo: { name: 'agent-runtime-detect', version: 'runtime-adapter' },
   } });
 }
 
@@ -487,11 +483,10 @@ function finishAcpProbeProcess({ child, complete }: {
 export async function detectAcpModelMetadata(requiredArgs: Pick<DetectAcpModelsOptions, 'bin' | 'args'>,
   optionalArgs: Omit<DetectAcpModelsOptions, 'bin' | 'args'> = {},
 ): Promise<{ models: ModelOption[]; currentModelId: string | null }> {
-  let currentModelId: string | null = null;
-  const models = await detectAcpModels(requiredArgs, { ...optionalArgs, onSessionResult: (result) => {
-    currentModelId = currentModelFromSessionResult({ result });
-    optionalArgs.onSessionResult?.(result);
-  } });
+  const config = resolveProbeConfig({ ...optionalArgs, ...requiredArgs });
+  const result = await probeSessionResult({ config });
+  const currentModelId = currentModelFromSessionResult({ result });
+  const models = normalizeModels({ models: result.models, defaultModelOption: config.defaultModelOption }, { configOptions: result.configOptions });
   return { models: models.filter((model) => model.id !== 'default').map((model) => {
     const label = model.label.replace(/ • current$/, '');
     const suffix = ` (${model.id})`;

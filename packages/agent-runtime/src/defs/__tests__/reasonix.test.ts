@@ -2,32 +2,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
-import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { reasonixAgentDef } from '../reasonix/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
-
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('reasonixAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
-    const seen: Array<{ bin: string; args: string[] }> = [];
-    const stub: AcpModelProbe = {
-      detectModels: async (required, optional = {}) => {
-        const request = { ...optional, ...required };
-        seen.push({ bin: request.bin, args: request.args });
-        return [{ id: 'deepseek-v4-pro', label: 'deepseek-v4-pro' }];
-      },
-    };
-    setAcpModelProbe({ probe: stub });
-    const models = await reasonixAgentDef.fetchModels!({ resolvedBin: 'reasonix', env: {} });
-    expect(models).toEqual([{ id: 'deepseek-v4-pro', label: 'deepseek-v4-pro' }]);
-    expect(seen).toEqual([{ bin: 'reasonix', args: ['acp'] }]);
-  });
-});
 
 describe('reasonixAgentDef.buildArgs', () => {
   it('always returns the ACP argv, ignoring any input params', () => {
@@ -114,20 +91,5 @@ describe('reasonixAgentDef.discoverModels', () => {
     const catalog = await reasonixAgentDef.discoverModels({ context: discoveryContext }, { deps: offlineDiscoveryDeps() });
     expect(catalog.freshness).toBe('offline-fallback');
     expect(catalog.models.map((model) => model.id)).toEqual(['deepseek-v4-pro', 'deepseek-v4-flash']);
-  });
-});
-
-describe('reasonixAgentDef.fetchModels with an explicitly injected probe', () => {
-  it('uses the acpModelProbe passed in the options instead of the process-wide probe', async () => {
-    const seen: string[][] = [];
-    const injected: AcpModelProbe = {
-      detectModels: async (required) => {
-        seen.push(required.args);
-        return [{ id: 'injected', label: 'injected' }];
-      },
-    };
-    const models = await reasonixAgentDef.fetchModels!({ resolvedBin: '/bin/agent', env: {} }, { acpModelProbe: injected });
-    expect(models).toEqual([{ id: 'injected', label: 'injected' }]);
-    expect(seen).toEqual([['acp']]);
   });
 });

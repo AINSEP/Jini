@@ -1,8 +1,8 @@
-export { widgetsModule, widgetsAgentPageIds, widgetsEditorPaths } from './widgets.module.js';
+export { widgetsModule } from './widgets.module.js';
 export { widgetsApiToken, widgetsEventsToken, widgetsNavigationToken } from './ports.js';
 export type { AdminWidgetsPort, WidgetsEventsPort, WidgetsNavigationPort } from './ports.js';
 export type * from './models.js';
-export { WIDGETS_LIBRARY_RESOURCE, WIDGETS_REGIONS_RESOURCE, buildDraftPlacement, isKnownWidgetType, movePlacement, resolveEditorWidgetType, resolveWidgetRegionSaveError, resolveWidgetSaveError, widgetApiError, widgetConfigFieldErrors, widgetEditorGate, widgetEntityKey, widgetInstanceGuard, widgetSlugRedirectPath, widgetTypeLabel } from './rules.js';
+export { WIDGETS_LIBRARY_RESOURCE, WIDGETS_REGIONS_RESOURCE, buildDraftPlacement, isKnownWidgetType, movePlacement, resolveWidgetRegionSaveError, resolveWidgetSaveError, widgetApiError, widgetConfigFieldErrors, widgetEditorGate, widgetEntityKey, widgetSlugRedirectPath, widgetTypeLabel } from './rules.js';
 export type { WidgetEditorGate, WidgetInstanceGuard, WidgetInstanceGuardInput, WidgetSaveErrorOutcome } from './rules.js';
 export { widgetsMessagesEn, widgetsEnglish } from './messages.en.js';
 export { createWidgetsLibraryController } from './controllers/library.controller.js';

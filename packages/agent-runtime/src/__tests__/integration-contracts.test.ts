@@ -1,53 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  ModelCatalogCache, unionModels, runProviderToolTurn, providerTurnAdapters,
-  decodeSseStream, probeAcpModels, detectAcpModels, setAcpModelProbe,
-  type ProviderTurnAdapters,
-} from '../index.js';
-import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
+import { describe, expect, it, vi } from 'vitest';
+import { ModelCatalogCache, unionModels, runProviderToolTurn, providerTurnAdapters, decodeSseStream, type ProviderTurnAdapters } from '../index.js';
 import { ModelCatalogCache as CatalogSubpath } from '../model-catalog-cache.js';
 import { runProviderToolTurn as TurnSubpath } from '../providers/tool-turn.js';
 import { decodeSseStream as DecoderSubpath } from '../providers/sse-decode.js';
-import { promotedAmrRetryStatusPayload, promotedAmrStderrPayload } from '../agent-protocol/acp/updates.js';
-
-afterEach(() => setAcpModelProbe({ probe: null }));
 
 describe('integrated runtime contracts', () => {
   it('exposes the same cache, turn and decoder implementations through the root barrel', () => {
     expect(ModelCatalogCache).toBe(CatalogSubpath);
     expect(runProviderToolTurn).toBe(TurnSubpath);
     expect(decodeSseStream).toBe(DecoderSubpath);
-    // The real ACP transport and its injectable probe retain distinct exports.
-    expect(probeAcpModels).not.toBe(detectAcpModels);
-  });
-
-  it('passes required and optional probe arguments to a host port separately', async () => {
-    const required = { bin: 'example-cli', args: ['acp'] };
-    const optional = { env: { CUSTOM_SCOPE: 'tenant' }, timeoutMs: 123, clientName: 'host', clientVersion: '1' };
-    const detectModels = vi.fn<AcpModelProbe['detectModels']>(async () => [{ id: 'live', label: 'Live' }]);
-    setAcpModelProbe({ probe: { detectModels } });
-    expect(await probeAcpModels(required, optional)).toEqual([{ id: 'live', label: 'Live' }]);
-    expect(detectModels).toHaveBeenCalledTimes(1);
-    expect(detectModels).toHaveBeenCalledWith(required, optional);
-  });
-
-  it('promotes retry and stderr failures through the converted classifier port', () => {
-    const classify = vi.fn(({ text }: { text: string }) => text.includes('quota exceeded')
-      ? { code: 'QUOTA_EXCEEDED', message: 'quota exceeded', action: 'recharge' as const }
-      : null);
-    const classifier = { classify };
-    expect(promotedAmrRetryStatusPayload({ update: { status: 'retry', message: 'quota exceeded' } }, { classifier })).toMatchObject({
-      error: { code: 'QUOTA_EXCEEDED', details: { promoted_by: 'agent_runtime_acp_retry_status' } },
-    });
-    expect(promotedAmrStderrPayload({ chunk: 'opencode_event_stream_failure retry quota exceeded' }, { classifier })).toMatchObject({
-      error: { code: 'QUOTA_EXCEEDED', details: { promoted_by: 'agent_runtime_acp_stderr_retry_status' } },
-    });
-    expect(classify.mock.calls).toEqual([
-      [{ text: 'retry\nquota exceeded' }],
-      [{ text: 'opencode_event_stream_failure retry quota exceeded' }],
-    ]);
   });
 
   it('keeps required provider dependencies separate from optional turn controls', async () => {

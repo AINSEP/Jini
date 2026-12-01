@@ -64,7 +64,7 @@ Use `widgets({ slots, widgetTypes, defaultConfig }, { t, locale, headerActions, 
 - widgetsEvents.subscribe delegates to contentRefreshApplies/subscribeToContentRefresh for widgets-library or widgets-regions. Editors retain optimistic concurrency and no live-refresh subscription.
 - navigationBase defaults to /admin; the optional navigation port receives base/routePath plus replace options through the existing shell contract.
 
-Pages are library (/widgets), editor (/widgets/new and /widgets/:widgetId), regions (/widgets/regions), region (/widgets/regions/:regionKey). `WidgetsModulePageProps.params` carries widgetId/widgetType/regionKey as an optional object, also accepting those additive props directly. Core currently has one path per page: editor advertises /widgets/:widgetId, which matches /new; the host dispatch maps /new to widgetId=null and the ?type= value. `widgetsEditorPaths` records both paths. `widgetsAgentPageIds` preserves widgets/widget-regions; Part B leaves the existing panels.tsx route/agent ids untouched.
+Pages are library (/widgets), editor (/widgets/new and /widgets/:widgetId), regions (/widgets/regions), region (/widgets/regions/:regionKey). `WidgetsModulePageProps.params` carries widgetId/widgetType/regionKey as an optional object, also accepting those additive props directly. Core currently has one path per page: editor advertises /widgets/:widgetId, which matches /new; the host dispatch maps /new to widgetId=null and the ?type= value. The host panels own both editor routes and their agent page IDs.
 
 ## Acceptance and evidence
 

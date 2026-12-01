@@ -403,7 +403,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   listModels?: RuntimeListModels;
   fetchModels?: (
     requiredArgs: { resolvedBin: string; env: RuntimeEnv },
-    optionalArgs?: { acpModelProbe?: AcpModelProbe },
+    optionalArgs?: Record<string, never>,
   ) => Promise<RuntimeModelOption[] | null>;
   reasoningOptions?: RuntimeReasoningOption[];
   /**
@@ -718,8 +718,6 @@ export interface AcpModelProbeRequest {
   env?: RuntimeEnv;
   timeoutMs?: number;
   signal?: AbortSignal;
-  clientName?: string;
-  clientVersion?: string;
   defaultModelOption?: RuntimeModelOption;
 }
 

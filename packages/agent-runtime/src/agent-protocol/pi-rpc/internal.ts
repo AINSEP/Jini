@@ -25,15 +25,6 @@ export function isRecord(required: { value: unknown }, _optional: Record<string,
   return typeof value === 'object' && value !== null;
 }
 /**
- * Extracts a human-readable message string from an unknown thrown value;
- * falls back to `String(err)` for non-Error objects.
- *
- * @param err - Any caught value from a try/catch or error callback.
- */
-export function errorMessage({ err }: { err: unknown }, _optional: Record<string, never> = {}): string {
-  return err instanceof Error ? err.message : String(err);
-}
-/**
  * Extracts the `code` property from an unknown thrown value when it is a
  * string — useful for matching Node.js system-error codes such as `EPIPE`.
  * Returns `undefined` if the value carries no string `code`.

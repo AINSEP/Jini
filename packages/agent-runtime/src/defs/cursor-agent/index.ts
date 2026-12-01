@@ -1,11 +1,7 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
-import { agentCapabilities } from '../../capabilities.js';
-import type {
-  RuntimeAgentDef,
-  RuntimeBuildOptions,
-  RuntimeModelOption,
-} from '@jini-ai/core/contracts/agents';
+import { agentCapabilities } from '../../runtime-state.js';
+import type { RuntimeAgentDef, RuntimeBuildOptions, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
 /** Agent id, binary name and event-parser key: one string for all three. */
 const CURSOR_AGENT_ID = 'cursor-agent';

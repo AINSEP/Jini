@@ -1,20 +1,16 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, it, afterEach } from 'vitest';
-import { setAcpModelProbe, noopAcpModelProbe, detectAcpModels } from '../acp-model-probe.js';
-import { type AcpModelProbe, type PromptAugmenter } from '@jini-ai/core/contracts/agents';
+import { describe, expect, it } from 'vitest';
+import { type PromptAugmenter } from '@jini-ai/core/contracts/agents';
 import { noopAmrProfileResolver, type AmrProfileResolver } from '../amr-profile-resolver.js';
 import { noopPromptAugmenter } from '../prompt-augmenter.js';
-import { noopArtifactTaxonomy, type ArtifactTaxonomy } from '../artifact-taxonomy.js';
 import { noopTelemetrySink, type TelemetrySink, type RunLifecycleEvent } from '../telemetry-sink.js';
 import { detectAgents } from '../detection.js';
-import { devinAgentDef } from '../defs/devin/index.js';
 
 /**
- * Port-satisfaction tests: prove a stub implementation of each of the four
- * injected ports (AmrProfileResolver, AcpModelProbe, PromptAugmenter,
- * ArtifactTaxonomy, TelemetrySink) compiles against the interface AND
+ * Port-satisfaction tests: prove a stub implementation of each of the retained
+ * injected ports (AmrProfileResolver, PromptAugmenter, TelemetrySink) compiles against the interface AND
  * actually wires through this package's real call sites — not just a type
  * check. Per the task's T2 validation gate.
  */
@@ -68,59 +64,6 @@ describe('port satisfaction: AmrProfileResolver', () => {
   }, 20000);
 });
 
-describe('port satisfaction: AcpModelProbe', () => {
-  afterEach(() => {
-    setAcpModelProbe({ probe: null });
-  });
-
-  it('the no-op default resolves to an empty list', async () => {
-    await expect(noopAcpModelProbe.detectModels({ bin: 'x', args: [] })).resolves.toEqual([]);
-  });
-
-  it('a custom probe installed via setAcpModelProbe is reached by detectAcpModels() directly', async () => {
-    const seen: Array<{ bin: string; args: string[] }> = [];
-    const stub: AcpModelProbe = {
-      detectModels: async (required, optional = {}) => {
-        const request = { ...optional, ...required };
-        seen.push({ bin: request.bin, args: request.args });
-        return [{ id: 'stub-model', label: 'Stub Model' }];
-      },
-    };
-    setAcpModelProbe({ probe: stub });
-    const models = await detectAcpModels({ bin: 'hermes', args: ['acp'] });
-    expect(models).toEqual([{ id: 'stub-model', label: 'Stub Model' }]);
-    expect(seen).toEqual([{ bin: 'hermes', args: ['acp'] }]);
-  });
-
-  it('a custom probe is reached transitively through a real def literal\'s fetchModels (devin)', async () => {
-    const seen: Array<{ bin: string; args: string[] }> = [];
-    const stub: AcpModelProbe = {
-      detectModels: async (required, optional = {}) => {
-        const request = { ...optional, ...required };
-        seen.push({ bin: request.bin, args: request.args });
-        return [{ id: 'adaptive', label: 'adaptive' }];
-      },
-    };
-    setAcpModelProbe({ probe: stub });
-    // devinAgentDef.fetchModels calls detectAcpModels(...) internally (via
-    // defs/shared.ts's re-export) — this proves the port is actually wired
-    // through a def literal's closure, not just callable in isolation.
-    const models = await devinAgentDef.fetchModels!({ resolvedBin: 'devin', env: {} });
-    expect(models).toEqual([{ id: 'adaptive', label: 'adaptive' }]);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.bin).toBe('devin');
-    expect(seen[0]?.args).toContain('acp');
-  });
-
-  it('restoring the default (setAcpModelProbe(null)) reverts to the native ACP transport', async () => {
-    setAcpModelProbe({ probe: { detectModels: async () => [{ id: 'x', label: 'x' }] } });
-    setAcpModelProbe({ probe: null });
-    // The default is no longer a no-op: the stub is gone and the real handshake spawns the bin,
-    // so a binary that does not exist fails at spawn instead of returning the stub's rows.
-    await expect(detectAcpModels({ bin: '/nonexistent/jini-acp-probe-fixture', args: [] })).rejects.toThrow(/spawn failed/);
-  });
-});
-
 describe('port satisfaction: PromptAugmenter', () => {
   it('the no-op default passes the base prompt through unchanged', () => {
     const result = noopPromptAugmenter.augmentUserRequest({
@@ -148,22 +91,6 @@ describe('port satisfaction: PromptAugmenter', () => {
     });
     expect(augmented).toBe('build a button\n\n[context: Brand Kit]');
     expect(stub.systemOverlay!({ agentId: 'codex', turnIndex: 0 })).toBe('overlay-for-codex');
-  });
-});
-
-describe('port satisfaction: ArtifactTaxonomy', () => {
-  it('the no-op default classifies nothing as an artifact', () => {
-    expect(noopArtifactTaxonomy.isArtifact({ path: 'index.html' })).toBe(false);
-  });
-
-  it('a custom taxonomy satisfies the interface', () => {
-    const stub: ArtifactTaxonomy = {
-      isArtifact: ({ path }) => /\.(html|svg)$/i.test(path),
-      classify: ({ path }) => (path.endsWith('.svg') ? 'sketch' : null),
-    };
-    expect(stub.isArtifact({ path: 'deck/slide-1.html' })).toBe(true);
-    expect(stub.isArtifact({ path: 'notes.md' })).toBe(false);
-    expect(stub.classify!({ path: 'logo.svg' })).toBe('sketch');
   });
 });
 

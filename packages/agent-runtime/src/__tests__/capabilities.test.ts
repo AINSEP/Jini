@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentCapabilities } from '../capabilities.js';
+import { agentCapabilities } from '../runtime-state.js';
 
 describe('agentCapabilities', () => {
   it('is a shared, mutable Map keyed by agent id', () => {

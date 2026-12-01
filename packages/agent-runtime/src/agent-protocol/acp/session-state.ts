@@ -19,11 +19,7 @@ export function createAcpSessionState(): AcpSessionState {
     activeModel: null,
     modelConfigId: null,
     emittedThinkingStart: false,
-    emittedTextChunk: false,
-    emittedVisibleTextChunk: false,
     emittedTextBuffer: '',
-    emittedToolCall: false,
-    emittedConcreteToolEvent: false,
     dsmlArtifactSuppressor: null,
     dsmlArtifactSuppressorLastSuppressedChars: 0,
     dsmlArtifactSuppressorToolCallId: null,
@@ -32,4 +28,12 @@ export function createAcpSessionState(): AcpSessionState {
     acpArtifactWriteToolCallIds: new Set<string>(),
     acpArtifactRunEventState: new Map(),
   };
+}
+
+/** Clear the pending write identity after its echo is consumed or its write fails. */
+export function clearDsmlArtifactSuppression({ state }: { state: AcpSessionState }): void {
+  state.dsmlArtifactSuppressor = null;
+  state.dsmlArtifactSuppressorToolCallId = null;
+  state.dsmlArtifactSuppressorArmedAfterText = false;
+  state.dsmlArtifactSuppressorSawIncrementalProse = false;
 }

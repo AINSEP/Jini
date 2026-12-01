@@ -17,11 +17,6 @@
     "value": 1
   },
   {
-    "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-    "rule": "console",
-    "value": 1
-  },
-  {
     "file": "packages/agent-runtime/src/providers/oauth-callback-server.ts",
     "rule": "console",
     "value": 1

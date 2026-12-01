@@ -1,3 +1,8 @@
+import { reasonixAuthGuidance, isReasonixAuthFailureText } from '../defs/reasonix/auth.js';
+import { antigravityAuthGuidance, antigravityQuotaGuidance, isAntigravityAuthFailureText } from '../defs/antigravity/auth.js';
+import { deepseekAuthGuidance, isDeepSeekAuthFailureText } from '../defs/deepseek/auth.js';
+import { cursorAuthGuidance, isCursorAuthFailureText } from '../defs/cursor-agent/auth.js';
+import { claudeAuthGuidance, isClaudeAuthFailureText } from '../defs/claude/auth.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockState = vi.hoisted(() => ({
@@ -29,22 +34,7 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-import {
-  antigravityAuthGuidance,
-  antigravityQuotaGuidance,
-  classifyAgentAuthFailure,
-  classifyAgentServiceFailure,
-  claudeAuthGuidance,
-  cursorAuthGuidance,
-  deepseekAuthGuidance,
-  isAntigravityAuthFailureText,
-  isClaudeAuthFailureText,
-  isCursorAuthFailureText,
-  isDeepSeekAuthFailureText,
-  isReasonixAuthFailureText,
-  probeAgentAuthStatus,
-  reasonixAuthGuidance,
-} from '../auth.js';
+import { classifyAgentAuthFailure, classifyAgentServiceFailure, probeAgentAuthStatus } from '../auth.js';
 
 // Built via concatenation, not a literal, so this test file itself doesn't
 // contain the banned product-identity string (see root AGENTS.md's hard
@@ -156,7 +146,6 @@ describe('auth failure text classifiers', () => {
     expect(isReasonixAuthFailureText({ text: '' })).toBe(false);
     expect(isReasonixAuthFailureText({ text: 'unrelated text' })).toBe(false);
   });
-
 
   it('isClaudeAuthFailureText returns false for empty/whitespace text', () => {
     expect(isClaudeAuthFailureText({ text: '' })).toBe(false);
@@ -311,9 +300,7 @@ describe('probeAgentAuthStatus', () => {
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['auth', 'status'] } }, resolvedBin: '/bin/claude', env: {} }
     );
     expect(result?.status).toBe('missing');
-    expect(result?.exitCode).toBe(0);
-    expect(result?.signal).toBeNull();
-    expect(result?.stdoutTail).toBe('{"authenticated": false}');
+
     expect(result?.stderrTail).toBe('warn: x');
   });
 
@@ -356,7 +343,7 @@ describe('probeAgentAuthStatus', () => {
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['auth', 'status'] } }, resolvedBin: '/bin/claude', env: {} }
     );
     expect(result?.status).toBe('missing');
-    expect(result?.exitCode).toBe(1);
+
   });
 
   it('returns an "unknown" status with a verification message when a rejected exec does not classify as a failure', async () => {
@@ -369,7 +356,7 @@ describe('probeAgentAuthStatus', () => {
     expect(result?.status).toBe('unknown');
     expect(result?.message).toContain('authentication status could not be verified');
     expect(result?.message).toContain('claude auth status');
-    expect(result?.exitCode).toBeNull();
+
   });
 
   it('falls back to the agent id when name is falsy in the "unknown" status message', async () => {
@@ -382,17 +369,7 @@ describe('probeAgentAuthStatus', () => {
     expect(result?.message).toContain('claude authentication status could not be verified');
   });
 
-  it('captures a string signal from a rejected exec', async () => {
-    mockState.execFileImpl = (_f, _a, _o, cb) => {
-      const err = Object.assign(new Error('killed'), { signal: 'SIGTERM' });
-      cb(err);
-    };
-    const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
-    );
-    expect(result?.signal).toBe('SIGTERM');
-  });
-
-  it('omits stdoutTail/stderrTail when both are empty', async () => {
+  it('omits stderrTail when output is empty', async () => {
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: '', stderr: '' });
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
     );
@@ -409,11 +386,11 @@ describe('probeAgentAuthStatus', () => {
 
   it('truncates a tail longer than 400 chars to its last 400 chars', async () => {
     const long = 'a'.repeat(500) + 'TAIL_END';
-    mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: `{"authenticated": false} ${long}`, stderr: '' });
+    mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: '{"authenticated": false}', stderr: long });
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
     );
-    expect(result?.stdoutTail?.length).toBe(400);
-    expect(result?.stdoutTail?.endsWith('TAIL_END')).toBe(true);
+    expect(result?.stderrTail?.length).toBe(400);
+    expect(result?.stderrTail?.endsWith('TAIL_END')).toBe(true);
   });
 });
 
@@ -483,15 +460,12 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
     expect(seen.options).toMatchObject({ env, timeout: 5000, maxBuffer: 1024 * 1024 });
   });
 
-  it('probeAgentAuthStatus returns the full missing result (exitCode 0, null signal, both tails) on a successful exit', async () => {
+  it('probeAgentAuthStatus returns the missing result with bounded stderr on a successful exit', async () => {
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: ' {"authenticated": false} ', stderr: ' warn ' });
     const result = await probeAgentAuthStatus({ def: CLAUDE_PROBE, resolvedBin: '/bin/claude', env: {} }, { hostName: 'FakeHost' });
     expect(result).toEqual({
       status: 'missing',
       message: claudeAuthGuidance({}, { hostName: 'FakeHost' }),
-      exitCode: 0,
-      signal: null,
-      stdoutTail: '{"authenticated": false}',
       stderrTail: 'warn',
     });
   });
@@ -516,14 +490,11 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
     expect(result).toEqual({
       status: 'missing',
       message: 'Generic appears to be installed but is not authenticated. Sign in with the CLI in a terminal, then rescan. If FakeHost was launched outside an interactive shell, your shell rc files (e.g. ~/.zshrc) may not be loaded into its environment.',
-      exitCode: 2,
-      signal: null,
-      stdoutTail: 'out',
       stderrTail: 'err',
     });
   });
 
-  it('probeAgentAuthStatus returns the full unknown result with tails, numeric exit and signal on an unclassified rejection', async () => {
+  it('probeAgentAuthStatus returns the unknown result with stderr context on an unclassified rejection', async () => {
     mockState.execFileImpl = (_f, _a, _o, cb) => {
       cb(Object.assign(new Error('Command failed'), { code: 3, signal: 'SIGKILL', stdout: 'so', stderr: 'se' }));
     };
@@ -531,9 +502,6 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
     expect(result).toEqual({
       status: 'unknown',
       message: 'Generic authentication status could not be verified with `generic-cli auth whoami`.',
-      exitCode: 3,
-      signal: 'SIGKILL',
-      stdoutTail: 'so',
       stderrTail: 'se',
     });
   });

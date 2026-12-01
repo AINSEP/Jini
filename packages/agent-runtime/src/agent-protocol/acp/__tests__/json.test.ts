@@ -1,25 +1,17 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_ACP_TIMEOUT_ENV_VAR,
-  errorMessage,
-  resolveAcpTimeoutMs,
-  asObject,
-  acpValueKind,
-  objectKeys,
-  extractAcpTextValue,
-  extractAcpUpdateText,
-} from '../json.js';
+import { DEFAULT_ACP_TIMEOUT_ENV_VAR, resolveAcpTimeoutMs, asObject, extractAcpTextValue, extractAcpUpdateText } from '../json.js';
 import { MAX_TIMEOUT_MS } from '../constants.js';
 
 describe('errorMessage', () => {
   it('returns the message of an Error instance', () => {
-    expect(errorMessage({ err: new Error('boom') })).toBe('boom');
+    expect(errorMessageOf({ error: new Error('boom') })).toBe('boom');
   });
 
   it('stringifies non-Error values', () => {
-    expect(errorMessage({ err: 'plain string' })).toBe('plain string');
-    expect(errorMessage({ err: 42 })).toBe('42');
-    expect(errorMessage({ err: null })).toBe('null');
+    expect(errorMessageOf({ error: 'plain string' })).toBe('plain string');
+    expect(errorMessageOf({ error: 42 })).toBe('42');
+    expect(errorMessageOf({ error: null })).toBe('null');
   });
 });
 
@@ -56,11 +48,6 @@ describe('resolveAcpTimeoutMs', () => {
     expect(resolveAcpTimeoutMs({ env: { [DEFAULT_ACP_TIMEOUT_ENV_VAR]: '1500.9' }, fallbackMs: 1000 })).toBe(1500);
   });
 
-  it('reads a caller-supplied env var name instead of the default', () => {
-    expect(
-      resolveAcpTimeoutMs({ env: { CUSTOM_ACP_TIMEOUT_MS: '7000', [DEFAULT_ACP_TIMEOUT_ENV_VAR]: '1' }, fallbackMs: 1000 }, { envVarName: 'CUSTOM_ACP_TIMEOUT_MS' }),
-    ).toBe(7000);
-  });
 });
 
 describe('asObject', () => {
@@ -79,34 +66,6 @@ describe('asObject', () => {
     expect(asObject({ value: 'str' })).toBeNull();
     expect(asObject({ value: 42 })).toBeNull();
     expect(asObject({ value: true })).toBeNull();
-  });
-});
-
-describe('acpValueKind', () => {
-  it('identifies arrays', () => {
-    expect(acpValueKind({ value: [1, 2] })).toBe('array');
-  });
-  it('identifies null', () => {
-    expect(acpValueKind({ value: null })).toBe('null');
-  });
-  it('falls back to typeof for everything else', () => {
-    expect(acpValueKind({ value: 'x' })).toBe('string');
-    expect(acpValueKind({ value: 1 })).toBe('number');
-    expect(acpValueKind({ value: undefined })).toBe('undefined');
-    expect(acpValueKind({ value: {} })).toBe('object');
-    expect(acpValueKind({ value: true })).toBe('boolean');
-  });
-});
-
-describe('objectKeys', () => {
-  it('returns sorted own keys for an object', () => {
-    expect(objectKeys({ value: { b: 1, a: 2 } })).toEqual(['a', 'b']);
-  });
-
-  it('returns an empty array for non-objects', () => {
-    expect(objectKeys({ value: null })).toEqual([]);
-    expect(objectKeys({ value: 'x' })).toEqual([]);
-    expect(objectKeys({ value: undefined })).toEqual([]);
   });
 });
 

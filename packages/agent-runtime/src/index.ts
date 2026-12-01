@@ -18,7 +18,6 @@ export * from './claude-filesystem-policy.js';
 // Generic supporting modules.
 export * from './paths.js';
 export * from './models.js';
-export * from './capabilities.js';
 export * from './invocation.js';
 export * from './mmd-routes.js';
 export * from './metadata.js';
@@ -36,7 +35,6 @@ export * from './detection.js';
 export * from './prompt-budget.js';
 export * from './prompt-file.js';
 export * from './log-file.js';
-export * from './amr-model-cache.js';
 export * from './model-catalog-cache.js';
 
 // Registry + defs.
@@ -64,22 +62,12 @@ export { createQoderStreamHandler, type QoderEvent } from './qoder-stream.js';
 
 // Host-injected seams; each owner documents its contract.
 export * from './amr-profile-resolver.js';
-// `probeAcpModels` is the replaceable probe used by defs/shared.ts; the native ACP transport
-// keeps `detectAcpModels`. See acp-model-probe.ts for defaults and injection behavior.
-export {
-  noopAcpModelProbe,
-  setAcpModelProbe,
-  detectAcpModels as probeAcpModels,
-} from './acp-model-probe.js';
-// Runtime defs use `parsePiModels`; the protocol parser is exported as `parsePiRpcModels`
-// below to avoid a public-name collision while preserving both consumers' contracts.
 export * from './pi-models.js';
 export * from './prompt-augmenter.js';
 export * from './runtime-def-binding.js';
 export * from './runtime-port-bindings.js';
 export * from './defs/codex/options.js';
 export * from './defs/pi/options.js';
-export * from './artifact-taxonomy.js';
 export * from './telemetry-sink.js';
 
 // LLM-provider integrations (BYOK model catalogs, OAuth+PKCE, gateway helpers).
@@ -87,7 +75,6 @@ export * from './providers/index.js';
 
 /** ACP + pi-rpc protocol adapters over the shared JSON-line-stream core. See aliases above. */
 export {
-  createJsonLineStream,
   type AcpMcpServerInput,
   type AcpPermissionDecision,
   type AcpPermissionHandler,
@@ -97,15 +84,8 @@ export {
   type ModelOption,
   type AttachAcpSessionOptions,
   type AccountFailure,
-  type AccountFailureClassifier,
-  buildAcpSessionNewParams,
-  normalizeModels,
-  detectAcpModels,
   attachAcpSession,
-  noopAccountFailureClassifier,
-  mapPiRpcEvent,
   attachPiRpcSession,
-  parsePiModels as parsePiRpcModels,
   type PiRpcSession,
   type PiRpcSessionOptions,
 } from './agent-protocol/index.js';

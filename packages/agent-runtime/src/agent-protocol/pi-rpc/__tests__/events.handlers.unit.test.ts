@@ -7,29 +7,7 @@
  * `raw.type` / `ev.type` string-keyed lookup.
  */
 import { describe, expect, it, vi } from 'vitest';
-import {
-  handleAgentStart,
-  handleAgentEnd,
-  handleTurnStart,
-  buildTokenUsage,
-  emitTurnEndUsage,
-  emitTurnEndErrorIfPresent,
-  handleTurnEnd,
-  handleAssistantTextDelta,
-  handleAssistantThinkingDelta,
-  handleAssistantThinkingStart,
-  handleAssistantThinkingEnd,
-  handleAssistantError,
-  handleMessageUpdate,
-  handleMessageEnd,
-  handleToolExecutionStart,
-  handleToolExecutionEnd,
-  handleExtensionError,
-  handleCompactionStart,
-  handleAutoRetryStart,
-  handleAutoRetryEnd,
-  type PiRpcContext,
-} from '../events.js';
+import { handleAgentStart, handleAgentEnd, handleTurnStart, buildTokenUsage, emitTurnEndUsage, emitTurnEndErrorIfPresent, handleTurnEnd, handleAssistantTextDelta, handleAssistantThinkingDelta, handleAssistantThinkingStart, handleAssistantThinkingEnd, handleAssistantError, handleMessageUpdate, handleToolExecutionStart, handleToolExecutionEnd, handleExtensionError, handleCompactionStart, handleAutoRetryStart, handleAutoRetryEnd, type PiRpcContext } from '../events.js';
 
 function ctx(overrides: Partial<PiRpcContext> = {}): PiRpcContext {
   return { runStartedAt: 1_000, sentFirstToken: { value: false }, ...overrides };
@@ -200,13 +178,13 @@ describe('handleAssistantError', () => {
   it('prefers reason, then delta, then a generic message', () => {
     const send = vi.fn();
     const raw = { type: 'message_update' };
-    handleAssistantError({ ev: { reason: 'r' }, send, _ctx: ctx(), raw });
+    handleAssistantError({ ev: { reason: 'r' }, send, raw });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'error', message: 'r', raw } });
     send.mockClear();
-    handleAssistantError({ ev: { delta: 'd' }, send, _ctx: ctx(), raw });
+    handleAssistantError({ ev: { delta: 'd' }, send, raw });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ message: 'd' }) });
     send.mockClear();
-    handleAssistantError({ ev: {}, send, _ctx: ctx(), raw });
+    handleAssistantError({ ev: {}, send, raw });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ message: 'Agent error' }) });
   });
 });
@@ -235,12 +213,6 @@ describe('handleMessageUpdate', () => {
     const send = vi.fn();
     handleMessageUpdate({ raw: { assistantMessageEvent: { type: 'thinking_start' } }, send, ctx: ctx() });
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'thinking_start' } });
-  });
-});
-
-describe('handleMessageEnd', () => {
-  it('returns null and sends nothing', () => {
-    expect(handleMessageEnd()).toBeNull();
   });
 });
 

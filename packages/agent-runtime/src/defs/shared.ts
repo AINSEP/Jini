@@ -1,32 +1,14 @@
 /**
  * @module defs/shared
  *
- * Small helpers shared across the per-CLI def literals: re-exports of
- * `execAgentFile`/`DEFAULT_MODEL_OPTION` for convenience, the injected
- * `detectAcpModels`/`parsePiModels` (see `../acp-model-probe.ts` /
- * `../pi-models.ts` for why these are ports, not direct lifts), and the
- * small generic parser `parseLineSeparatedModels`.
- *
+ * Shared CLI argument helpers and the canonical Pi/line-separated model parsers.
  */
-import { detectAcpModels } from '../acp-model-probe.js';
 import { parsePiModels } from '../pi-models.js';
 import { execAgentFile } from '../invocation.js';
 import { DEFAULT_MODEL_OPTION } from '../models.js';
-import type {
-  RuntimeAgentDef,
-  RuntimeContext,
-  RuntimeModelOption,
-} from '@jini-ai/core/contracts/agents';
+import type { RuntimeContext, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
 
-export { detectAcpModels, parsePiModels, execAgentFile, DEFAULT_MODEL_OPTION };
-
-/** Probe an ACP CLI session for its model options, with the default option first. */
-export function acpModelFetcher({ args }: { args: readonly string[] }, { timeoutMs = 15_000 }: { timeoutMs?: number } = {}): NonNullable<RuntimeAgentDef['fetchModels']> {
-  return async ({ resolvedBin, env }, { acpModelProbe } = {}) => detectAcpModels(
-    { bin: resolvedBin, args: [...args] },
-    { ...(acpModelProbe ? { probe: acpModelProbe } : {}), env, timeoutMs, defaultModelOption: DEFAULT_MODEL_OPTION },
-  );
-}
+export { parsePiModels, execAgentFile, DEFAULT_MODEL_OPTION };
 
 type ClaudeMcpOptions = { filesystemRoot?: string; cliParity?: boolean; permissionMode?: string; nativeToolAccess?: boolean; nativeCapabilities?: { userMcp?: boolean } };
 

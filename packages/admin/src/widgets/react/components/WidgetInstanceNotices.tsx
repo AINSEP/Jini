@@ -22,7 +22,7 @@ export function WhereUsedBanner(props: { whereUsed: AdminWidgetWhereUsed; t: Tra
 }
 
 import type { WidgetInstanceGuard } from '../../rules.js';
-/** Renders the notice for whichever guard applies — split from `widgetInstanceGuard` itself so the
+/** Renders the notice for whichever guard applies — split from `widgetEditorGate` itself so the
  *  decision (data in, data out) and the rendering stay separately testable. */
 export function WidgetInstanceGuardNotice({ guard, t }: { guard: WidgetInstanceGuard; t: (key: string) => string }) {
   switch (guard.kind) {
@@ -36,4 +36,3 @@ export function WidgetInstanceGuardNotice({ guard, t }: { guard: WidgetInstanceG
       return <div className="notice error">{t('Unknown widget type "')}{guard.widgetType}".</div>;
   }
 }
-
