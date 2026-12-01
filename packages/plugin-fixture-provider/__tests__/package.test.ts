@@ -29,7 +29,9 @@ it('declares only its artifact exports, build-time contracts, and publication ho
   expect(pkg.scripts).toEqual({ build: `node --import tsx ../provider-plugins/scripts/build.ts ${id} . .`,
     prepack: `node --import tsx ../provider-plugins/scripts/build.ts ${id} . .`, test: 'vitest run' });
   expect(pkg.devDependencies).toEqual({ '@jini-ai/cookie-consent': 'workspace:^', '@jini-ai/plugins': 'workspace:^', 'tsx': '^4.19.0' });
-  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) expect(pkg[field] ?? {}).toEqual({});
+  // The fixture source imports Core's canonical PluginSdk contract.
+  expect(pkg.dependencies).toEqual({ '@jini-ai/core': 'workspace:^' });
+  for (const field of ['optionalDependencies', 'peerDependencies']) expect(pkg[field] ?? {}).toEqual({});
   expect(pkg.bundledDependencies ?? []).toEqual([]);
   expect(pkg.bundleDependencies ?? []).toEqual([]);
 });

@@ -5,8 +5,8 @@ Test-only provider artifact for plugin host conformance. Registers `fixture/fixt
 Resolve `@jini-ai/plugin-fixture-provider/package.json` with the host's Node package resolver,
 discover the versioned artifact beneath `plugins/fixture-provider/<package-version>`,
 and pass it through the existing Jini plugin installer and provider artifact loader.
-Installation alone does not enable or configure the provider. This package has no runtime
-npm dependencies and contains only this plugin's prebuilt payload and retained licenses.
+Installation alone does not enable or configure the provider. The package contains only
+this plugin's prebuilt payload and retained licenses, and declares Core for its SDK contract.
 
 Unpublished sources live in this private package at `src/fixture-provider`. `build` and `prepack`
 call the existing single-plugin builder; the generated `plugins/` payload is not source.

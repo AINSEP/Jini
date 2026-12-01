@@ -2,8 +2,6 @@ import type { JsonRouteAuthorize, JsonRouteAuthorizeScope } from "@jini-ai/core/
 import { ToolInputError } from "@jini-ai/core";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { getEntryMeta, type GetEntryMetaDeps } from "../../../seo/seo.js";
-import { withContentImageSource, withCoverReadDeps } from "../../../seo/cover-image.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { EntityNotLiveError } from "../../../core/entity-liveness.js";
 import {
@@ -88,12 +86,4 @@ export function seoActorId({ context }: { context: SeoRoutePrincipal | undefined
 /** The `:entryId` path segment; Express always fills it, the `?? ""` mirrors the host's own guard. @complexity O(1). */
 export function seoEntryIdParam({ params }: { params: Record<string, string | undefined> }, _optional: Record<string, never> = {}): string {
   return String(params.entryId ?? "");
-}
-
-/** Both metadata responses use cover-aware reads and label transient body images as content.
- * @complexity The existing cover traversal and SEO evaluator; no writes. */
-export async function readAdminEntryMeta(required: { deps: GetEntryMetaDeps; workspaceId: string; entryId: string }) {
-  const read = await withCoverReadDeps(required);
-  const meta = await getEntryMeta({ deps: read.deps, input: { workspaceId: required.workspaceId, entryId: required.entryId } }, {});
-  return withContentImageSource({ meta, rawPost: read.rawPost });
 }

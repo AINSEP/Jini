@@ -1,5 +1,5 @@
-import type { ISODateTime } from '../../primitives/index.js';
-import type { OAuthProviderDescriptor } from '../oauth.js';
+import type { ISODateTime } from '../../primitives/time.js';
+import type { OAuthProviderDescriptor } from './ports.js';
 /** @agent-note Types only. The runtime parts come from the host; this area usually from `@jini-ai/oauth`. */
 
 

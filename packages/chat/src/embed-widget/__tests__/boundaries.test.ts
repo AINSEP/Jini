@@ -13,8 +13,10 @@ function sources(root: string): string[] {
 
 function violatesBoundary(path: string, source: string): boolean {
   if (path === fileURLToPath(new URL('../browser/frontend-session-bridge.ts', import.meta.url))) {
-    // Type queries do not capture a browser effect port.
-    source = source.replaceAll('typeof globalThis.fetch', 'typeof fetch');
+    // Retain Main's exact compatibility allowance for the published optional-fetch default.
+    // A second runtime default or any other ambient access must still fail below.
+    source = source.replace('fetch ?? globalThis.fetch', 'fetch')
+      .replaceAll('typeof globalThis.fetch', 'typeof fetch');
   }
   return /from\s+['"](?:node:|.*\/store\/|@jini-ai\/db|@jini-ai\/agent-runtime)|\b(?:globalThis|sessionStorage|localStorage)\b/.test(source);
 }

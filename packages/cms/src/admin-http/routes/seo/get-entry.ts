@@ -2,8 +2,9 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import type { AdminSeoEntryMetaEnvelope } from "@jini-ai/core/contracts/site/cms-seo";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
-import type { GetEntryMetaDeps } from "../../../seo/seo.js";
-import { authorizeSeo, readAdminEntryMeta, rejectSeoError, SEO_READ_ENTRY_ERRORS, seoEntryIdParam, type SeoRoutePrincipal } from "./shared.js";
+import { getEntryMeta, type GetEntryMetaDeps } from "../../../seo/seo.js";
+import { withContentImageSource, withCoverReadDeps } from "../../../seo/cover-image.js";
+import { authorizeSeo, rejectSeoError, SEO_READ_ENTRY_ERRORS, seoEntryIdParam, type SeoRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the workspace, the SEO readiness gate and the entry-meta read deps. */
 export interface SeoGetEntryRouteDeps {
@@ -27,8 +28,9 @@ export const seoGetEntryRoute = defineJsonRoute<{ entryId: string }, AdminSeoEnt
   handle: async ({ input, deps, authorize }) => {
     await authorizeSeo({ authorize, ready: deps.seoReady, entityType: "seo-entry" }, { entityId: input.entryId });
     try {
-      const data = await readAdminEntryMeta({ deps: deps.seoDeps, workspaceId: deps.workspaceId, entryId: input.entryId });
-      return ok({ value: { data } });
+      const read = await withCoverReadDeps({ deps: deps.seoDeps, workspaceId: deps.workspaceId, entryId: input.entryId });
+      const meta = await getEntryMeta({ deps: read.deps, input: { workspaceId: deps.workspaceId, entryId: input.entryId } }, {});
+      return ok({ value: { data: withContentImageSource({ meta, rawPost: read.rawPost }) } });
     } catch (err) {
       return rejectSeoError({ err, mappings: SEO_READ_ENTRY_ERRORS, outwardErrorMessage: deps.outwardErrorMessage });
     }

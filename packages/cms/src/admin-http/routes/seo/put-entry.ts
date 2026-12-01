@@ -4,11 +4,12 @@ import { RecordVersionConflictError, parseExpectedVersion, versionConflictBody }
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
-import type { GetEntryMetaDeps } from "../../../seo/seo.js";
+import { getEntryMeta, type GetEntryMetaDeps } from "../../../seo/seo.js";
 import { setEntrySeoOverrides, type SetEntrySeoOverridesDeps } from "../../../seo/write-service.js";
 import type { SeoExtFieldsPatch } from "../../../seo/types.js";
+import { withContentImageSource, withCoverReadDeps } from "../../../seo/cover-image.js";
 import {
-  authorizeSeo, readAdminEntryMeta, rejectSeoError, SEO_CONCURRENT_WRITE, SEO_ENTRY_NOT_FOUND, SEO_FIELD_VALIDATION, SEO_INVALID_CANONICAL, SEO_NOT_LIVE,
+  authorizeSeo, rejectSeoError, SEO_CONCURRENT_WRITE, SEO_ENTRY_NOT_FOUND, SEO_FIELD_VALIDATION, SEO_INVALID_CANONICAL, SEO_NOT_LIVE,
   SEO_TOOL_INPUT, seoActorId, seoEntryIdParam, type SeoRoutePrincipal,
 } from "./shared.js";
 
@@ -57,8 +58,9 @@ export const seoPutEntryRoute = defineJsonRoute<SeoPutEntryInput, AdminSeoEntryM
         deps: { postRepo: deps.seoDeps.postRepo, authorize: deps.entryAuthorize, invalidateSitemapCache: deps.invalidateSitemapCache, clock: deps.clock, media: deps.seoDeps.media },
         input: { workspaceId: deps.workspaceId, entryId: input.entryId, patch: input.patch, callerPrincipalId },
       }, expectedVersion === undefined ? {} : { expectedVersion });
-      const data = await readAdminEntryMeta({ deps: deps.seoDeps, workspaceId: deps.workspaceId, entryId: input.entryId });
-      return ok({ value: { data } });
+      const read = await withCoverReadDeps({ deps: deps.seoDeps, workspaceId: deps.workspaceId, entryId: input.entryId });
+      const meta = await getEntryMeta({ deps: read.deps, input: { workspaceId: deps.workspaceId, entryId: input.entryId } }, {});
+      return ok({ value: { data: withContentImageSource({ meta, rawPost: read.rawPost }) } });
     } catch (err) {
       // This Core class is separate from ToolInputError and every SEO error rung.
       if (err instanceof RecordVersionConflictError) throw new RouteRefusalError({ status: 409, body: versionConflictBody({ error: err }) });
