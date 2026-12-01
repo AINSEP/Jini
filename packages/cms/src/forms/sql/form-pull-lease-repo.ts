@@ -31,10 +31,7 @@ function leaseExpiresAt({ nowIso, leaseMs }: { nowIso: string; leaseMs: number }
  * bounds and must prove the lease outlasts the bounded pull (see `withFormPullLease`).
  */
 export class SqlFormPullLeaseRepo implements FormPullLeasePort {
-  private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; table: string };
-  constructor(required: { kernel: StorageKernel<Kysely<unknown>, unknown>; table: string }, _optional: Record<string, never> = {}) {
-    this.required = required;
-  }
+  constructor(private readonly required: { kernel: StorageKernel<Kysely<unknown>, unknown>; table: string }, _optional: Record<string, never> = {}) {}
 
   /**
    * Atomic admission: under `lockKey` (Postgres advisory lock; SQLite's write transaction), reads
