@@ -46,7 +46,7 @@ import { refuseNonReadOnlyDispatch, type ReadOnlyToolMessages } from "../core/re
  * Only a `status: 'completed'` execution (a handler that returned normally) is even inspected — a
  * thrown error has no structured output to carry a diagnostic in, and `ToolFailureDiagnostic` was
  * never meant to model that case (see that file's own header, facet 1). The completed output is
- * walked (bounded, see {@link findActionableDiagnostic}) for the first plain object the tool ISSUED
+ * walked (bounded, see {@link walkForDiagnostic}) for the first plain object the tool ISSUED
  * (`issueToolFailureDiagnostic` — so stored content shaped like a diagnostic never counts) carrying BOTH a
  * string `hint` AND a string `remedyToolId`. `hint` with no `remedyToolId` is deliberately NOT
  * actionable here — the general contract's own header says as much ("no registered tool can supply
@@ -109,7 +109,7 @@ import { refuseNonReadOnlyDispatch, type ReadOnlyToolMessages } from "../core/re
  * `ToolExecutor`/`ToolRegistry` shapes, never on any domain feature.
  */
 
-/** Bounds {@link findActionableDiagnostic}'s walk of a handler's output — generous for any real tool
+/** Bounds {@link walkForDiagnostic}'s walk of a handler's output — generous for any real tool
  *  result in this codebase (a handful of fields, one or two levels of nesting) while keeping an
  *  adversarially large or deep result cheap to give up on rather than a source of unbounded work. */
 const MAX_DIAGNOSTIC_SCAN_DEPTH = 6;
@@ -123,37 +123,11 @@ function isActionableDiagnostic(value: Record<string, unknown>): value is Action
   return typeof value.hint === "string" && value.hint.length > 0 && typeof value.remedyToolId === "string" && value.remedyToolId.length > 0;
 }
 
-/**
- * Whether a remedy tool's own COMPLETED result reports that it did not actually apply the fix. A
- * `completed` execution status means only that the remedy tool ran without being denied or throwing —
- * several human-gated write tools in this codebase report a decline, an expiry, or a validation
- * failure as a normal `{saved: false, reason, ...}` RESULT rather than a non-completed status (see
- * `custom_credential_set_token`, `external_mcp_*_save`, and the S3-compatible publish-credential save,
- * each returning `{saved: true}` on success or `{saved: false, ...}` for every other outcome). This
- * loop must not read `completed` as `succeeded` for any of them, or it would retry the original call
- * as if the fix had been applied when it had not.
- *
- * @complexity O(1).
- */
-function remedyReportedFailure(output: unknown): boolean {
-  const candidate = { value: output };
-  if (!isNonArrayRecord(candidate)) return false;
-  const record = candidate.value;
-  return record["saved"] === false || record["created"] === false || record["cancelled"] === true || record["connected"] === false;
-}
-
 /** Mutable, explicitly-threaded scan budget for {@link walkForDiagnostic} — a plain object passed down
  *  the recursion rather than a closed-over variable, so the counter is an explicit dependency of the
  *  function that mutates it instead of implicit shared state (see `coding-foundations`). */
 interface DiagnosticScanState {
   visited: number;
-}
-
-/** `true` once the bounded walk should stop descending — depth past {@link MAX_DIAGNOSTIC_SCAN_DEPTH}
- *  or the node budget exhausted. Pulled out of {@link walkForDiagnostic} so that function's own guard
- *  is a single call instead of a compound `||` condition. */
-function diagnosticScanLimitReached(depth: number, scanState: DiagnosticScanState): boolean {
-  return depth > MAX_DIAGNOSTIC_SCAN_DEPTH || scanState.visited >= MAX_DIAGNOSTIC_SCAN_NODES;
 }
 
 /** The children {@link walkForDiagnostic} should recurse into for `value` — an object's own values, an
@@ -166,14 +140,14 @@ function diagnosticScanChildren(value: unknown): Iterable<unknown> | undefined {
 }
 
 /**
- * One step of the bounded walk for {@link findActionableDiagnostic} — checks `value` itself, then
+ * A bounded pre-order walk: checks `value` itself, then
  * recurses into its children (via {@link diagnosticScanChildren}) until a match is found or the walk
  * is exhausted.
  *
  * @complexity O(min(n, {@link MAX_DIAGNOSTIC_SCAN_NODES})) where n is the subtree's own node count.
  */
-function walkForDiagnostic(value: unknown, depth: number, scanState: DiagnosticScanState): ActionableToolFailureDiagnostic | undefined {
-  if (diagnosticScanLimitReached(depth, scanState)) return undefined;
+function walkForDiagnostic({ value, depth, scanState }: { value: unknown; depth: number; scanState: DiagnosticScanState }, _optional = {}): ActionableToolFailureDiagnostic | undefined {
+  if (depth > MAX_DIAGNOSTIC_SCAN_DEPTH || scanState.visited >= MAX_DIAGNOSTIC_SCAN_NODES) return undefined;
   scanState.visited += 1;
 
   // Issued, not merely shaped like one: stored content a tool returns (a post's `bodyJson`, a
@@ -187,24 +161,10 @@ function walkForDiagnostic(value: unknown, depth: number, scanState: DiagnosticS
   const children = diagnosticScanChildren(value);
   if (!children) return undefined;
   for (const child of children) {
-    const found = walkForDiagnostic(child, depth + 1, scanState);
+    const found = walkForDiagnostic({ value: child, depth: depth + 1, scanState });
     if (found) return found;
   }
   return undefined;
-}
-
-/**
- * Walks a completed tool call's raw output for the first nested object carrying an actionable
- * diagnostic (see {@link isActionableDiagnostic}) — domain-agnostic by construction: it knows nothing
- * about `authDiagnostic`, credentials, or any other field name a concrete diagnostic type happens to
- * nest itself under, only the two-field SHAPE the general contract defines.
- *
- * @param output - `ToolExecutionResult.output` from a `'completed'` execution.
- * @returns The diagnostic, or `undefined` if none is found within the bounded walk.
- * @complexity O(min(n, {@link MAX_DIAGNOSTIC_SCAN_NODES})) where n is the output's own node count.
- */
-function findActionableDiagnostic(output: unknown): ActionableToolFailureDiagnostic | undefined {
-  return walkForDiagnostic(output, 0, { visited: 0 });
 }
 
 type JsonPrimitive = string | number | boolean | null;
@@ -238,17 +198,6 @@ function resolveRemedySchemaShape(descriptor: ToolDescriptor | undefined): { req
   const propertySchema = { value: schema["properties"] };
   const properties = isNonArrayRecord(propertySchema) ? propertySchema.value : {};
   return { required, properties };
-}
-
-/** Which single required field (if any) the original call did not already supply — or the "too many
- *  unknowns" outcome. See {@link planRemedyCall}'s own doc for why more than one unknown field means
- *  this loop backs off entirely rather than build a multi-field form. */
-type AskKeyResolution = { readonly ok: true; readonly askKey: string | undefined } | { readonly ok: false };
-
-function resolveAskKey(required: readonly string[], knownInput: Record<string, unknown>): AskKeyResolution {
-  const missing = required.filter((key) => !(key in knownInput));
-  if (missing.length > 1) return { ok: false };
-  return { ok: true, askKey: missing[0] };
 }
 
 /** Every required field except `askKey`, carried forward verbatim from `knownInput` — or `undefined`
@@ -298,21 +247,22 @@ function resolveAskFor(input: { askKey: string; properties: Record<string, unkno
  *   unfamiliar field kind).
  * @complexity O(k) in the remedy schema's own required-field count (small, fixed per tool).
  */
-function planRemedyCall(input: { descriptor: ToolDescriptor | undefined; originalInput: unknown }): RemedyPlan | undefined {
+function planRemedyCall(input: { descriptor: ToolDescriptor | undefined; originalInput: unknown }, _optional = {}): RemedyPlan | undefined {
   const { descriptor, originalInput } = input;
   const shape = resolveRemedySchemaShape(descriptor);
   if (!shape) return undefined;
 
   const candidate = { value: originalInput };
   const knownInput = isNonArrayRecord(candidate) ? candidate.value : {};
-  const missingField = resolveAskKey(shape.required, knownInput);
-  if (!missingField.ok) return undefined;
+  const missing = shape.required.filter((key) => !(key in knownInput));
+  if (missing.length > 1) return undefined;
+  const askKey = missing[0];
 
-  const carryForward = buildCarryForward({ required: shape.required, askKey: missingField.askKey, knownInput });
+  const carryForward = buildCarryForward({ required: shape.required, askKey, knownInput });
   if (!carryForward) return undefined;
-  if (missingField.askKey === undefined) return { carryForward };
+  if (askKey === undefined) return { carryForward };
 
-  const askFor = resolveAskFor({ askKey: missingField.askKey, properties: shape.properties });
+  const askFor = resolveAskFor({ askKey, properties: shape.properties });
   if (!askFor) return undefined;
 
   return { carryForward, askFor };
@@ -352,27 +302,6 @@ function planCredentialSetup(
  *  direction. `answerValue` is present only when `askFor` was set AND the submission was non-blank;
  *  see this function's own blank-answer branch for why that is treated as "skip," not "guess." */
 type RecoveryDecision = { readonly proceed: false } | { readonly proceed: true; readonly answerValue?: string };
-
-/**
- * Sends the recovery surface and waits for the human's answer — plain `askOnce`, matching
- * `custom_credential_make_request`'s own DELETE-gate precedent (`resolveMakeRequestDeleteDecision`)
- * rather than `askThenReport`: this loop's surface is an ask ABOUT what to try next, not a rendering
- * of a secret's own submission state, so there is nothing here `askThenReport` was built to correct.
- *
- * @complexity O(1) plus whatever `askOnce` itself costs.
- */
-async function resolveRecoveryDecision(exchange: SurfaceExchange, ui: unknown, askForKey: string | undefined): Promise<RecoveryDecision> {
-  const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
-  if (answer.status !== "received") return { proceed: false };
-  if (answer.params[SURFACE_DISMISSED_PARAM] === true) return { proceed: false };
-  if (askForKey === undefined) return { proceed: true };
-
-  const raw = answer.params[askForKey];
-  const answerValue = typeof raw === "string" ? raw.trim() : "";
-  // Never invent an answer: a blank submission is treated as "do not proceed," not as a value to try.
-  if (answerValue === "") return { proceed: false };
-  return { proceed: true, answerValue };
-}
 
 export interface ToolFailureRecoveryDeps {
   /** The SAME instance `agent-daemon-server.ts` mounts `registerMcpUiToolCallsRoute` with — a
@@ -421,34 +350,30 @@ function resolveRecoveryGate(input: {
   return { attempt: true, plan };
 }
 
-/** Wires the recovery surface's exchange to close if the caller aborts mid-ask, delegates to
- *  {@link resolveRecoveryDecision} for the actual answer, and always tears the listener back down —
- *  pulled out of `execute` so the abort-wiring's own optional chaining does not count toward that
- *  method's own complexity. */
+/** Asks once about the next remedy; abort closes the exchange, and every exit removes the listener.
+ * A dismissal, expiry or blank text answer never grants permission to proceed.
+ * @complexity O(1) beyond the surface exchange and submitted text length. */
 async function collectRecoveryDecision(input: {
   readonly exchange: SurfaceExchange;
   readonly ui: unknown;
   readonly askForKey: string | undefined;
   readonly signal: AbortSignal | undefined;
-}): Promise<RecoveryDecision> {
+}, _optional = {}): Promise<RecoveryDecision> {
   const { exchange, ui, askForKey, signal } = input;
   const closeOnAbort = () => exchange.close({});
   signal?.addEventListener("abort", closeOnAbort, { once: true });
   try {
-    return await resolveRecoveryDecision(exchange, ui, askForKey);
+    const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
+    if (answer.status !== "received") return { proceed: false };
+    if (answer.params[SURFACE_DISMISSED_PARAM] === true) return { proceed: false };
+    if (askForKey === undefined) return { proceed: true };
+    const raw = answer.params[askForKey];
+    const answerValue = typeof raw === "string" ? raw.trim() : "";
+    if (answerValue === "") return { proceed: false };
+    return { proceed: true, answerValue };
   } finally {
     signal?.removeEventListener("abort", closeOnAbort);
   }
-}
-
-/** The remedy tool's own input, built from the accepted {@link RemedyPlan}: the planned carry-forward
- *  fields plus, when one was asked for and answered, the human's own value under that field's key —
- *  never anything else from the delivered surface response (see this file's header, "What it never
- *  does"). */
-function buildRemedyInput(plan: RemedyPlan, decision: Extract<RecoveryDecision, { proceed: true }>): Record<string, unknown> {
-  const remedyInput: Record<string, unknown> = { ...plan.carryForward };
-  if (plan.askFor && decision.answerValue !== undefined) remedyInput[plan.askFor.key] = decision.answerValue;
-  return remedyInput;
 }
 
 /**
@@ -464,7 +389,7 @@ async function resolveRemedyInput(input: {
   readonly emitSurface: SurfaceEmitter;
   readonly signal: AbortSignal | undefined;
   readonly deps: ToolFailureRecoveryDeps;
-}): Promise<Record<string, unknown> | undefined> {
+}, _optional = {}): Promise<Record<string, unknown> | undefined> {
   const { plan, diagnostic, principal, emitSurface, signal, deps } = input;
   // Credential setup goes directly to the masked card; it supplies its own human decision.
   if (diagnostic.setupToolId) return { ...plan.carryForward };
@@ -473,18 +398,20 @@ async function resolveRemedyInput(input: {
   const decision = await collectRecoveryDecision({ exchange, ui, askForKey: plan.askFor?.key, signal });
   // Declined, dismissed, expired, or a blank answer — the ORIGINAL failure is still the truth.
   if (!decision.proceed) return undefined;
-  return buildRemedyInput(plan, decision);
+  // Forward only planned fields and the one accepted answer, never arbitrary surface parameters.
+  const remedyInput: Record<string, unknown> = { ...plan.carryForward };
+  if (plan.askFor && decision.answerValue !== undefined) remedyInput[plan.askFor.key] = decision.answerValue;
+  return remedyInput;
 }
 
-/** Whether the remedy call actually applied its fix — see the two cases in the comments below. */
-function remedyApplied(remedyResult: ToolExecutionResult): boolean {
-  // The fix itself did not complete (denied, threw, timed out, ...) — nothing changed, so retrying
-  // the original would only reproduce the same failure.
+/** A completed remedy can still report a declined, expired or invalid human-gated write.
+ * Keep those explicit negative outcomes from triggering a retry. @complexity O(1). */
+function remedyApplied({ remedyResult }: { remedyResult: ToolExecutionResult }, _optional = {}): boolean {
   if (remedyResult.status !== "completed") return false;
-  // The remedy RAN, but its own result says the fix was never actually applied (a declined,
-  // expired, or invalid human-gated write) — see {@link remedyReportedFailure}. "Completed" is not
-  // "succeeded"; retrying here would only reproduce the same failure.
-  return !remedyReportedFailure(remedyResult.output);
+  const candidate = { value: remedyResult.output };
+  if (!isNonArrayRecord(candidate)) return true;
+  const record = candidate.value;
+  return !(record["saved"] === false || record["created"] === false || record["cancelled"] === true || record["connected"] === false);
 }
 
 /**
@@ -508,7 +435,7 @@ export function withToolFailureRecovery({ inner, ...deps }: ToolFailureRecoveryD
       // diagnostic returns `result` exactly as `inner` produced it — no extra work, no surface, no
       // added latency. This is the overwhelmingly common case.
       if (result.status !== "completed") return result;
-      const diagnostic = findActionableDiagnostic(result.output);
+      const diagnostic = walkForDiagnostic({ value: result.output, depth: 0, scanState: { visited: 0 } });
       if (!diagnostic) return result;
       // No channel to ask through (a headless/synthetic caller) — never guess, never suppress.
       if (!emitSurface) return result;
@@ -533,7 +460,7 @@ export function withToolFailureRecovery({ inner, ...deps }: ToolFailureRecoveryD
       // nothing here loops or recurses into it again. See this file's header.
       const remedyResult = await inner.execute({ ...required, toolId: diagnostic.remedyToolId, input: remedyInput }, optional);
       // The fix was not applied (see `remedyApplied`) — return the ORIGINAL result, untouched.
-      if (!remedyApplied(remedyResult)) return result;
+      if (!remedyApplied({ remedyResult })) return result;
 
       // Retry the ORIGINAL call exactly once, with its exact original input. Whatever this returns —
       // success or a fresh failure — is this wrapper's final answer.
