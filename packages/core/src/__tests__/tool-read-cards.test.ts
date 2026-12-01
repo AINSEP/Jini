@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ToolInputError } from '../tool-input-errors.js';
 import type { ToolExecutionContext, ToolHandler } from '../tool-registry.js';
 import {
-  dispatchByIdPresence, renameInputSelector, renameInputSelectors, renameSchemaSelector, rewriteSchemaDescriptions, unionInputSchema, valueAtPath,
+  dispatchByIdPresence, renameInputSelectors, renameSchemaSelector, rewriteSchemaDescriptions, unionInputSchema, valueAtPath,
 } from '../tool-read-cards.js';
 
 const ctxWith = (input: unknown) => ({ input }) as unknown as ToolExecutionContext;
@@ -77,12 +77,12 @@ describe('renameSchemaSelector', () => {
 describe('renameInputSelector(s)', () => {
   it('renames without mutating input and notes the spelling, never the value', () => {
     const input = { memberId: 'secret', other: 1 };
-    expect(renameInputSelector({ input, from: 'memberId', to: 'id' })).toEqual({ input: { other: 1, id: 'secret' }, notes: ['memberId→id'] });
+    expect(renameInputSelectors({ input, from: 'memberId', to: 'id' })).toEqual({ input: { other: 1, id: 'secret' }, notes: ['memberId→id'] });
     expect(input).toEqual({ memberId: 'secret', other: 1 });
-    expect(renameInputSelector({ input: { other: 1 }, from: 'memberId', to: 'id' })).toEqual({ input: { other: 1 }, notes: [] });
+    expect(renameInputSelectors({ input: { other: 1 }, from: 'memberId', to: 'id' })).toEqual({ input: { other: 1 }, notes: [] });
   });
   it('refuses both spellings as a ToolInputError', () => {
-    expect(() => renameInputSelector({ input: { memberId: 'a', id: 'a' }, from: 'memberId', to: 'id' })).toThrow(ToolInputError);
+    expect(() => renameInputSelectors({ input: { memberId: 'a', id: 'a' }, from: 'memberId', to: 'id' })).toThrow(ToolInputError);
   });
   it('renames inside batch items with indexed notes', () => {
     expect(renameInputSelectors({ input: { items: [{ memberId: 'a' }, { id: 'b' }] }, from: 'memberId', to: 'id' })).toEqual({

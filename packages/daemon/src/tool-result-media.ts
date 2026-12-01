@@ -122,9 +122,8 @@ export function serializeDelegatedToolOutput({ output }: { readonly output: unkn
 }
 
 /**
- * Maps a `ToolExecutionResult`'s status to the string a delegated-tool caller (this bridge, or
- * gap 3's stdin-tool-result injector in `agent-executor.ts`) reports back as the tool's visible
- * output/failure reason. Exported so both real callers share one mapping rather than drifting.
+ * Maps a `ToolExecutionResult`'s status to the visible output or failure reason returned
+ * by the delegated-tool bridge.
  */
 export function resultContent({ result }: { readonly result: ToolExecutionResult }): string {
   switch (result.status) {

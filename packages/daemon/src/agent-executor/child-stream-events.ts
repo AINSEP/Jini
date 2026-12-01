@@ -67,12 +67,7 @@ export function createChildStreamHandler({ ctx, signals, bridge, enqueueEmit, in
       if (receipt) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'agent', data: receipt } }));
       applyAgentTranslationSideEffects({ payload: translation.payload, sessionId: translation.sessionId, sink: {
         onSessionId: ({ sessionId }) => { signals.capturedSessionId = sessionId; },
-        onToolCall: ({ toolUse }) => {
-          // A tool signal always carries the tool_use variant (the sink hands it over narrowed);
-          // retain its full input for continuation.
-          input.noteToolUse({ id: toolUse.id, name: toolUse.name, input: toolUse.input });
-          signals.toolCallSeen = true;
-        },
+        onToolCall: () => { signals.toolCallSeen = true; },
         onUserVisibleOutput: () => { signals.userVisibleOutputSeen = true; },
       } });
       if (rejectUnavailableBridge({ ctx, bridge, enqueueEmit, payload: translation.payload, rawEvent }, {})) return;

@@ -1,15 +1,7 @@
+import { buildAgentBuildArgsOptions, computeChildEnv, computeRuntimeContext, isStdinDrivenFormat, resolveRunEnv, spawnAgentChildProcess } from '../launch.js';
+import { applyAgentTranslationSideEffects, extractUsageTokens } from '../event-translation.js';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  applyAgentTranslationSideEffects,
-  buildAgentBuildArgsOptions,
-  computeChildEnv,
-  computeRuntimeContext,
-  extractUsageTokens,
-  isStdinDrivenFormat,
-  resolveRunEnv,
-  spawnAgentChildProcess,
-  type McpBridgeDelivery,
-} from '../index.js';
+import { type McpBridgeDelivery } from '../index.js';
 import { boundEnvContent, boundMcpHome } from './runtime-fixture.js';
 
 // Pure/near-pure helpers extracted from `translateUsagePayload`, `wireAcpLifecycle`, and `run()`

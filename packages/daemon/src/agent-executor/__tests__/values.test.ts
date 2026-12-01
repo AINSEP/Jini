@@ -1,6 +1,7 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 /** Direct tests for the agent-executor's untyped-value readers (used on raw ACP/MCP payloads). */
 import { describe, expect, it } from 'vitest';
-import { asOptionalString, asString, errorMessage, isRecord } from '../values.js';
+import { asOptionalString, asString, errorMessage } from '../values.js';
 
 describe('agent-executor values', () => {
   it('isRecord accepts plain objects only', () => {

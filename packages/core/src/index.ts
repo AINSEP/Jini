@@ -39,7 +39,6 @@ export type {
   ToolRegistry,
 } from './tool-registry.js';
 export { createToolRegistrationScope, toolRegistryRevision, createToolRegistry, isReadOnlyTool, toolDiscoveryMetadata, ToolInputError } from './tool-registry.js';
-export * from './tool-tokens.js';
 export * from './tool-exposure.js';
 
 export * from './gated-mutations.js';
@@ -74,7 +73,7 @@ export {
 export { evaluateFeatureFlag, type FeatureFlagDecision } from './feature-flags.js';
 export { normalizeToolInput, withNormalizationNotes, ToolInputNormalizationError, type NormalizedToolInput, type ToolInputNormalizer } from './tool-input-normalization.js';
 export { decodeToolInputObject, unwrapToolInputEnvelope } from './tool-input-envelope.js';
-export { dispatchByIdPresence, renameInputSelector, renameInputSelectors, renameSchemaSelector, rewriteSchemaDescriptions, unionInputSchema, valueAtPath, type ReadCardSchema } from './tool-read-cards.js';
+export { dispatchByIdPresence, renameInputSelectors, renameSchemaSelector, rewriteSchemaDescriptions, unionInputSchema, valueAtPath, type ReadCardSchema } from './tool-read-cards.js';
 export { applyBatchInputs, BATCH_GUIDANCE_MARKER, withoutBatchGuidance, batchOutcomeFor, batchDescriptorFor, batchItemRequiredFields, batchEligibilityFor, defaultBatchableTools, withBatchInput, DEFAULT_MAX_BATCH_ITEMS, type BatchableTool, type BatchEligibility, type BatchOptOut, type BatchResult, type BatchItemResult } from './batch-tool-inputs.js';
 
 export type { MediaProviderCatalogPolicy, MediaProviderOption, ProviderPreset, ProviderPresetKind } from './provider-catalog.js';

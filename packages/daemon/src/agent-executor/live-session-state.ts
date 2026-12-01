@@ -1,5 +1,5 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { RunAgentPayload } from '@jini-ai/protocol';
-import { isRecord } from './values.js';
 import { omitKeys } from '../core/omit-keys.js';
 
 type BackgroundTask = Extract<RunAgentPayload, { type: 'background_task' }> & { local: boolean };

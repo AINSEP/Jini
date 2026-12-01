@@ -233,25 +233,7 @@ export type RuntimeStdoutPolicy =
    */
   | { readonly buffering: 'live' }
   /** Sanitize complete stdout lines before live delivery; partial lines remain bounded by the host. */
-  | { readonly buffering: 'line'; readonly sanitize: (requiredArgs: { fullText: string }) => string }
-  /**
-   * Accumulate every stdout chunk and forward the whole thing exactly once,
-   * after the child process closes. For adapters that can print a secret
-   * (e.g. an interactive OAuth URL) to stdout and *still exit 0*, where the
-   * only safe moment to decide what the user sees is after the output is
-   * complete.
-   */
-  | {
-      readonly buffering: 'until-close';
-      /**
-       * Last transform applied to the fully-accumulated stdout before it is
-       * emitted. Receives the concatenation of every chunk; returns what the
-       * client may see. Must be pure and must not throw — the caller has
-       * nothing better to fall back on than the unsanitized text, so a
-       * throwing sanitizer is the leak it was added to prevent.
-       */
-      readonly sanitize?: (requiredArgs: { fullText: string }) => string;
-    };
+  | { readonly buffering: 'line'; readonly sanitize: (requiredArgs: { fullText: string }) => string };
 
 /**
  * Context for {@link RuntimeLock.acquire}, so a def can decide whether the

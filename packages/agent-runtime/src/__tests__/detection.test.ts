@@ -137,7 +137,7 @@ describe('detectAgents / detectAgentsStream — full probe pipeline (via the rea
   // unless explicitly destructured out. antigravity is the only def declaring
   // `needsAgentLogFile`/`stdoutPolicy`, and `stdoutPolicy` carries a closure —
   // `JSON.stringify` would drop the function but keep its wrapper, publishing
-  // a misleading `{"buffering":"until-close"}`.
+  // a misleading `{"buffering":"line"}`.
   //
   // `runtimeLock` is asserted stripped too even though no registered def
   // currently declares one (antigravity's own model-selection lock was

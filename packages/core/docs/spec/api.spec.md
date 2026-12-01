@@ -57,7 +57,7 @@ await disposePacks({ packs: [pack] as const, daemon });
 | `isApiAuthDisabled`, `isApiTokenMiddlewareEnabled` | `({ config: ApiTokenAuthEnvConfig, env }): boolean` |
 | `apiTokenFromEnv` | `({ config: ApiTokenAuthEnvConfig, env }): string` |
 
-`ToolRegistryToken` is the singleton token `jini.toolRegistry`, version 1. `Principal` is `{ id: string, roles?: readonly string[] }`; `RunRef` is `{ id: string }`. `ToolDescriptor` carries `id`, optional `description`, `inputSchema`, `requiresConfirmation`, `timeoutMs`, `maxOutputBytes`, and `readOnly`. Metadata does not execute or validate anything in this package.
+`Principal` is `{ id: string, roles?: readonly string[] }`; `RunRef` is `{ id: string }`. `ToolDescriptor` carries `id`, optional `description`, `inputSchema`, `requiresConfirmation`, `timeoutMs`, `maxOutputBytes`, and `readOnly`. Metadata does not execute or validate anything in this package.
 
 `ToolRegistration` is `{ descriptor, handler, policy }`. `ToolHandler(required: ToolExecutionContext, optional?: ToolExecutionOptions): Promise<unknown>` receives `{ executionId, principal, run, input, signal }` and optional `emitSurface`. `SurfaceEmitter(emission: SurfaceEmission): Promise<void>` accepts `{ channel, payload }`. `ToolPolicy.authorize(ctx: ToolAuthorizationContext): AuthorizationDecision | Promise<AuthorizationDecision>` receives `{ principal, run, tool, input }`; decision is `'allow' | 'deny'`. All named types in this paragraph are exported.
 

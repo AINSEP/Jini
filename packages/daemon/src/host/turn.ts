@@ -1,6 +1,6 @@
 import type { ErrorReporter } from '@jini-ai/core/errors/reporter';
 import { isTerminalRunState } from '@jini-ai/protocol';
-import type { AgentExecutor } from '../agent-executor.js';
+import type { AgentExecutor } from '../agent-executor/index.js';
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import { assistantHostError, type AssistantHostRequired, type ApprovedAttachments, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';

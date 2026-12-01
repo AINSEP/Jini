@@ -1,4 +1,4 @@
-import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
+import type { AgentExecutor, createAgentExecutor } from '../agent-executor/index.js';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';

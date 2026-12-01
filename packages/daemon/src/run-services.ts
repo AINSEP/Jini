@@ -1,5 +1,5 @@
 import { createToolRegistry, type ToolRegistry } from '@jini-ai/core';
-import { createAgentExecutor, type AgentExecutor } from './agent-executor.js';
+import { createAgentExecutor, type AgentExecutor } from './agent-executor/index.js';
 import type { RunLifecycle } from './run-lifecycle.js';
 import { createToolExecutor } from './tool-executor.js';
 import type { ToolExecutor } from './tool-executor-types.js';

@@ -26,7 +26,7 @@
  * passed by a host wiring this handler in as `RunHttpDeps.onStarted` —
  * satisfies it without either package needing to import the other's types.
  */
-import type { AgentExecutor, AgentExecutorRunInput } from '../agent-executor.js';
+import type { AgentExecutor, AgentExecutorRunInput } from '../agent-executor/index.js';
 
 export interface ResolveRunInputContext {
   readonly runId: string;

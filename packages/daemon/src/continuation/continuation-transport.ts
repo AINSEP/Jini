@@ -14,10 +14,8 @@
  * first because it is the more capable transport (a real bidirectional tool
  * protocol vs. a single-shot JSONL injection) and because `claude`/
  * `codebuddy` are the only defs where both conditions are simultaneously
- * true — they resolve to `'mcp-callback'` as primary, with
- * `'stdin-injection'` available as a documented secondary path (see
- * `agent-executor.ts`'s stdin-tool-result injection, which is independently
- * gated and does not consult this function).
+ * true — they resolve to `'mcp-callback'` as primary. The `'stdin-injection'` result
+ * describes stream-json input support; the executor does not auto-execute tools through stdin.
  *
  * Keyed deliberately off `promptInputFormat`/`externalMcpInjection`, never
  * `streamFormat`: `amp.ts` reuses `streamFormat: 'claude-stream-json'` (the

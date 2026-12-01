@@ -37,10 +37,7 @@ export interface RequireToolPermissionRequired {
   principalId: string;
   permission: string;
 }
-export interface RequireToolPermissionOptional {
-  entityType?: string | undefined;
-  entityId?: string | undefined;
-}
+export type RequireToolPermissionOptional = AuthorizationOptional;
 
 /**
  * Runs the identical inline `authorize()` check the corresponding admin HTTP route performs, for a

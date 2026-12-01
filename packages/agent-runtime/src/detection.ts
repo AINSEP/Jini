@@ -396,7 +396,7 @@ function stripFns(def: RuntimeAgentDef): Omit<DetectedAgent, 'models' | 'modelsS
   // instruct whoever spawns the CLI, not whoever lists agents. The latter two
   // matter extra because they carry closures — `JSON.stringify` would drop
   // the functions but keep their enclosing objects, publishing a misleading
-  // `{"buffering":"until-close"}` / `{}` instead of omitting them.
+  // `{"buffering":"line"}` / `{}` instead of omitting them.
   return omitKeys({ source: def, keys: [
     'discoverModels',
     'resolveDefaultModel',

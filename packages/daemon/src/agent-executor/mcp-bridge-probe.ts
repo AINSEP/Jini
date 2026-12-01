@@ -1,9 +1,10 @@
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
 import type { ChildProcess } from 'node:child_process';
 import { createInterface, type Interface } from 'node:readline';
 import { redactSecrets } from '@jini-ai/core';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import { buildAgentEnv } from './agent-env.js';
-import { errorMessage, isRecord } from './values.js';
+import { errorMessage } from './values.js';
 
 export interface McpBridgeProbeResult {
   readonly ok: boolean;
