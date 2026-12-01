@@ -327,9 +327,8 @@ it('rejects a blocked apply and undo without touching the row', async () => {
   const f = setup(allow, { a: 'old' }, ['a']);
   const [entity] = await f.pack();
   const invalid = { ...entity!, contentHash: 'tampered' };
-  const transaction = vi.fn(f.rows.port.transaction);
-  f.rows.port.transaction = transaction;
-  await expect(f.handler.apply({ entity: invalid, principalId: 'u', idempotencyKey: 'tampered' })).rejects.toMatchObject({
+  const transaction = vi.spyOn(f.rows.port, 'transaction');
+  await expect(f.handler.apply({ entity: invalid, expectedVersion: undefined, principalId: 'u', idempotencyKey: 'tampered' })).rejects.toMatchObject({
     constructor: PublishContentApplyRowError, rowOutcome: 'blocked', message: 'The raw row does not match its checked content hash.',
   });
   expect(await f.bound.undoRawRow({ deps: f.deps, entity: invalid, before: null, afterHash: entity!.contentHash }))
@@ -344,9 +343,8 @@ it.each(['changeSets', 'authorize', 'outbox'] as const)('requires the %s command
   const [entity] = await f.pack();
   const { [missing]: _missing, ...deps } = f.deps;
   const handler = f.bound.contributeRawRowPublish().build(deps);
-  const transaction = vi.fn(f.rows.port.transaction);
-  f.rows.port.transaction = transaction;
-  await expect(handler.apply({ entity: entity!, principalId: 'u', idempotencyKey: 'missing-port' }))
+  const transaction = vi.spyOn(f.rows.port, 'transaction');
+  await expect(handler.apply({ entity: entity!, expectedVersion: undefined, principalId: 'u', idempotencyKey: 'missing-port' }))
     .rejects.toThrow('The raw row command gateway is not wired.');
   expect(transaction.mock.calls).toEqual([]);
   expect([...f.rows.store]).toEqual([['a', 'old']]);

@@ -30,10 +30,10 @@ it('a scripted host environment allowlist overrides native names, including an i
 });
 
 it('a live allowlist script falls back to an empty list when the scripted override is withdrawn', () => {
-  let names: readonly string[] | undefined = ['HOST_RUNTIME_HOME'];
-  const runtime = agentRuntimeFixture({ get hostEnvNames() { return names; } }, { env: {} });
+  const script: { hostEnvNames?: readonly string[] } = { hostEnvNames: ['HOST_RUNTIME_HOME'] };
+  const runtime = agentRuntimeFixture(script, { env: {} });
   expect(runtime.launch.hostEnvNames()).toEqual(['HOST_RUNTIME_HOME']);
-  names = undefined;
+  delete script.hostEnvNames;
   expect(runtime.launch.hostEnvNames()).toEqual([]);
 });
 

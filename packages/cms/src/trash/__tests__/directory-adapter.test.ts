@@ -476,7 +476,7 @@ test('a failed park reservation preserves the live bytes and propagates the file
   assert.equal(await pathExists(parkedDir), false);
 });
 
-test.each([
+test.for([
   { label: 'an error without a code', failure: new Error('cleanup failed') },
   { label: 'a permission error', failure: Object.assign(new Error('cleanup forbidden'), { code: 'EACCES' }) },
 ])('restore propagates $label from parking cleanup after restoring the live tree', async ({ failure }, t) => {

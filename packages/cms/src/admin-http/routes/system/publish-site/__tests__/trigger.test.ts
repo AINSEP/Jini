@@ -12,7 +12,7 @@ it('preserves a host config refusal before planning or reserving the publish slo
   const start = vi.fn(() => ({ status: 'running' }));
   const deploymentCheck = vi.fn(async () => null);
   const onBlocked = vi.fn();
-  registerPublishTriggerRoute({ mount: binding => { mounted.push(binding); }, readConfig, plan, snapshot, start,
+  registerPublishTriggerRoute<{ target: string }, string, { status: string }>({ mount: binding => { mounted.push(binding); }, readConfig, plan, snapshot, start,
     siteConsent: { deploymentCheck }, consentUnavailable: () => ({ code: 'CONSENT_UNAVAILABLE' }),
     domainConfirmationText: 'confirm', onBlocked, operation: 'publish-trigger' });
   const binding = mounted[0]!;

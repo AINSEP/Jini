@@ -454,6 +454,6 @@ test("the default domain provider verifies the sender and supplies an empty DNS 
 
 test("the resolver fixture refuses HTTP rather than silently allowing accidental network use", async () => {
   const host = fixture();
-  await assert.rejects(host.deps.httpClient.send({ method: "GET", url: "https://api.mail.example/", headers: {}, timeoutMs: 100 }),
+  await assert.rejects(host.deps.httpClient.send({ request: { method: "GET", url: "https://api.mail.example/", headers: {}, timeoutMs: 100 } }),
     { message: "the resolver must only pass HTTP through" });
 });

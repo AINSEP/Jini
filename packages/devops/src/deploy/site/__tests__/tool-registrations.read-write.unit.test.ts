@@ -125,10 +125,10 @@ it.each(['tracker-only', 'id-only', 'both'])('passes export event attribution on
     trace: async ({ run }) => run({ setOutcome: () => {} }),
   };
   const newId = vi.fn(() => 'operation-42');
-  const startExportRun = vi.fn<DeploymentsToolDeps['startExportRun']>(() => ({
+  const startExportRun = vi.spyOn(f.deps, 'startExportRun').mockReturnValue({
     status: 'running', startedAtIso: 'now', finishedAtIso: null, outputDir: '/export',
-  }));
-  const deps: DeploymentsToolDeps = { ...f.deps, startExportRun,
+  });
+  const deps: DeploymentsToolDeps = { ...f.deps,
     ...(mode !== 'id-only' ? { tracker } : {}), ...(mode !== 'tracker-only' ? { idGen: { newId } } : {}),
   };
   const tool = buildDeploymentsRegistrations(deps).find(item => item.descriptor.id === 'deployment_trigger_export')!;

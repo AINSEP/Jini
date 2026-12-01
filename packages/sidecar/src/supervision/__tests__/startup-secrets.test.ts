@@ -66,12 +66,21 @@ test.each([
 ])(
   'refuses a non-record startup reply ($label) and releases the receiver', async ({ payload }) => {
     const parent = new Peer(); const child = new Peer(); parent.other = child; child.other = parent;
-    const delivery = createNodeIpcChannel({ peer: parent }, { channel: 'startup-secrets', handle: async () => payload });
+    // Inject the wire reply: null is invalid at the typed handler boundary but can arrive over IPC.
+    const reply = (message: unknown) => {
+      if (typeof message !== 'object' || message === null || !('id' in message) || typeof message.id !== 'string') {
+        throw new Error('Expected an IPC request with an id');
+      }
+      parent.send({ jiniIpc: 1, channel: 'startup-secrets', kind: 'reply', id: message.id, ok: true, payload }, error => {
+        if (error) throw error;
+      });
+    };
+    parent.on('message', reply);
     try {
       await expect(receiveNodeStartupSecrets({ peer: child })).rejects.toThrow(new Error('Invalid startup credentials'));
       expect(child.listenerCount('message')).toBe(0);
       expect(child.listenerCount('disconnect')).toBe(0);
-    } finally { delivery.dispose({}); }
+    } finally { parent.removeListener('message', reply); }
     expect(parent.listenerCount('message')).toBe(0);
   },
 );

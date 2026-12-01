@@ -74,8 +74,8 @@ it('releases activity even when the host reporter throws while reporting a clean
   const store = { deleteUnclaimed } as unknown as AttachmentStore;
   const release = vi.fn();
   const acquireActivity = vi.fn(() => release);
-  const reportInternalError = vi.fn<ReturnType<typeof fakeDaemonRouteHost>['reportInternalError']>(() => { throw reporterFailure; });
-  const host = { ...fakeDaemonRouteHost(), reportInternalError };
+  const host = fakeDaemonRouteHost();
+  const reportInternalError = vi.spyOn(host, 'reportInternalError').mockImplementation(() => { throw reporterFailure; });
   const [route] = attachmentCleanupRoutes({ deps: { store, requireSameOrigin: false, acquireActivity }, host });
   if (!route) throw new Error('attachment cleanup route must be mounted');
   const request = new Request('http://local/api/attachments', {

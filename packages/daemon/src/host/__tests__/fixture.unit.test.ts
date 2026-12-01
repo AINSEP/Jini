@@ -8,7 +8,7 @@ it('the fixture catalog preserves schemas and supplies empty descriptions for un
   const registry = createToolRegistry({});
   const described = { id: 'described', description: 'Read scope', inputSchema: { type: 'object' } };
   const bare = { id: 'bare', inputSchema: { type: 'object', properties: { name: { type: 'string' } } } };
-  for (const descriptor of [described, bare]) registry.register({ descriptor, policy: { authorize: () => 'allow' }, handler: () => null });
+  for (const descriptor of [described, bare]) registry.register({ descriptor, policy: { authorize: () => 'allow' }, handler: async () => null });
   const catalog = f.tools.catalog({ registry });
   expect(catalog.search({ query: '' })).toEqual([
     { id: 'described', description: 'Read scope', source: 'fixture-source', score: 0 },

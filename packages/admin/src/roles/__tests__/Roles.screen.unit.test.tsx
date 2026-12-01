@@ -94,6 +94,24 @@ function deps(port: RolesPort = fakePort()): RolesDependencies {
   return { port, errors, useAdminLocale: () => "en" };
 }
 
+function formEvent() {
+  const nativeEvent = new Event("submit", { bubbles: true, cancelable: true });
+  const form = document.createElement("form");
+  const preventDefault = vi.fn(() => nativeEvent.preventDefault());
+  const event: FormEvent = {
+    nativeEvent, currentTarget: form, target: form,
+    bubbles: nativeEvent.bubbles, cancelable: nativeEvent.cancelable,
+    get defaultPrevented() { return nativeEvent.defaultPrevented; },
+    eventPhase: nativeEvent.eventPhase, isTrusted: nativeEvent.isTrusted,
+    timeStamp: nativeEvent.timeStamp, type: nativeEvent.type, preventDefault,
+    isDefaultPrevented: () => nativeEvent.defaultPrevented,
+    stopPropagation: () => nativeEvent.stopPropagation(),
+    isPropagationStopped: () => nativeEvent.cancelBubble,
+    persist: () => {},
+  };
+  return { event, preventDefault };
+}
+
 describe("useRoles (injected collaborators)", () => {
   it("creates the named role, reloads the list, and clears the submitted name", async () => {
     const created: AdminRole = { ...ROLE, id: "reviewer", name: "Reviewer" };
@@ -109,8 +127,8 @@ describe("useRoles (injected collaborators)", () => {
     const { result } = renderHook(() => useRoles(deps(port)), { wrapper });
     await waitFor(() => expect(result.current.roles).toEqual([ROLE]));
     act(() => result.current.setRoleName("Reviewer"));
-    const preventDefault = vi.fn();
-    await act(async () => { await result.current.onCreateRole({ preventDefault } as FormEvent); });
+    const { event, preventDefault } = formEvent();
+    await act(async () => { await result.current.onCreateRole(event); });
     expect(preventDefault).toHaveBeenCalledExactlyOnceWith();
     expect(port.createRole).toHaveBeenCalledExactlyOnceWith({ name: "Reviewer" });
     expect(result.current.roleName).toBe("");
@@ -138,7 +156,7 @@ describe("useRoles (injected collaborators)", () => {
     const { result } = renderHook(() => useRoles(deps(port)), { wrapper });
     await waitFor(() => expect(result.current.roles).not.toBeNull());
     act(() => result.current.setRoleName("Editor"));
-    await act(async () => { await result.current.onCreateRole({ preventDefault() {} } as FormEvent).catch(() => undefined); });
+    await act(async () => { await result.current.onCreateRole(formEvent().event).catch(() => undefined); });
     await waitFor(() => expect(result.current.roleError).toBe("name is taken"));
     expect(port.createRole).toHaveBeenCalledWith({ name: "Editor" });
   });
@@ -549,8 +567,8 @@ it("creates a policy without a description and clears only the successful form",
   const d = deps(port);
   const { result } = renderHook(() => useRoles(d), { wrapper });
   act(() => result.current.setPolicyName("Unscoped"));
-  const preventDefault = vi.fn();
-  await act(() => result.current.onCreatePolicy({ preventDefault } as unknown as FormEvent));
+  const { event, preventDefault } = formEvent();
+  await act(() => result.current.onCreatePolicy(event));
   expect(port.createPolicy).toHaveBeenCalledExactlyOnceWith({ name: "Unscoped" }, { description: undefined });
   expect(preventDefault).toHaveBeenCalledExactlyOnceWith();
   expect(result.current.policyName).toBe("");
