@@ -10,15 +10,15 @@ const SUGGESTIONS = ["Paris", "Miami", "Minneapolis", "Hudson Valley"];
 
 const MANY = Array.from({ length: 25 }, (_, i) => `Place ${i + 1}`);
 
-function Harness({ onPick = vi.fn(), onKeyDown = vi.fn(), suggestions = SUGGESTIONS, limit, scroll }: { onPick?: (v: string) => void; onKeyDown?: () => void; suggestions?: readonly string[]; limit?: number; scroll?: (option: Element) => void }) {
+function Harness({ onPick = vi.fn(), onKeyDown = vi.fn(), suggestions = SUGGESTIONS, scroll }: { onPick?: (v: string) => void; onKeyDown?: () => void; suggestions?: readonly string[]; scroll?: (option: Element) => void }) {
   const [value, setValue] = useState("");
-  return <SuggestInput value={value} onValueChange={setValue} suggestions={suggestions} onPick={onPick} onKeyDown={onKeyDown} limit={limit} scrollOptionIntoView={scroll} aria-label="Term name" />;
+  return <SuggestInput value={value} onValueChange={setValue} suggestions={suggestions} onPick={onPick} onKeyDown={onKeyDown} scrollOptionIntoView={scroll} aria-label="Term name" />;
 }
 
 describe("matchSuggestions", () => {
-  it("keeps given order, matches anywhere case-insensitively, and caps the count only when a limit is given", () => {
+  it("keeps given order and matches anywhere case-insensitively", () => {
     expect(matchSuggestions({ typed: "mi", suggestions: SUGGESTIONS })).toEqual(["Miami", "Minneapolis"]);
-    expect(matchSuggestions({ typed: "  ", suggestions: SUGGESTIONS }, { limit: 2 })).toEqual(["Paris", "Miami"]);
+    expect(matchSuggestions({ typed: "  ", suggestions: SUGGESTIONS })).toEqual(SUGGESTIONS);
     expect(matchSuggestions({ typed: "valley", suggestions: SUGGESTIONS })).toEqual(["Hudson Valley"]);
     expect(matchSuggestions({ typed: "", suggestions: MANY })).toHaveLength(25);
   });
@@ -47,14 +47,10 @@ describe("SuggestInput", () => {
     expect(input).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("lists every match by default (no cap); a caller's limit still caps it", () => {
-    const { unmount } = render(<Harness suggestions={MANY} />);
+  it("lists every match in a long list", () => {
+    render(<Harness suggestions={MANY} />);
     fireEvent.focus(screen.getByRole("combobox"));
     expect(screen.getAllByRole("option")).toHaveLength(25);
-    unmount();
-    render(<Harness suggestions={MANY} limit={8} />);
-    fireEvent.focus(screen.getByRole("combobox"));
-    expect(screen.getAllByRole("option")).toHaveLength(8);
   });
 
   it("an arrow-key move scrolls the highlighted option into view; mouse hover does not", () => {

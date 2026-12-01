@@ -44,17 +44,11 @@ export function resolveSeeMoreView({
   className,
   textClassName,
   toggleClassName,
-}: {
-  moreLabel?: string | undefined;
-  lessLabel?: string | undefined;
-  className?: string | undefined;
-  textClassName?: string | undefined;
-  toggleClassName?: string | undefined;
-} = {}): SeeMoreView {
+}: Pick<SeeMoreProps, 'moreLabel' | 'lessLabel' | 'className' | 'textClassName' | 'toggleClassName'> = {}): SeeMoreView {
   return {
-    wrapperClassName: className ? `jini-ui-see-more ${className}` : "jini-ui-see-more",
+    wrapperClassName: withClassName({ base: "jini-ui-see-more", extra: className }),
     textClassName: withClassName({ base: expanded ? "jini-ui-see-more-text is-expanded" : "jini-ui-see-more-text", extra: textClassName }),
-    toggleClassName: toggleClassName ? `jini-ui-see-more-toggle ${toggleClassName}` : "jini-ui-see-more-toggle",
+    toggleClassName: withClassName({ base: "jini-ui-see-more-toggle", extra: toggleClassName }),
     toggleLabel: expanded ? lessLabel : moreLabel,
   };
 }

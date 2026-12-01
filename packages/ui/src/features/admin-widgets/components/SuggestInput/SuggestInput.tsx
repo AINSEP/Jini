@@ -13,7 +13,7 @@ import { useScrollHighlightedIntoView, useSuggestInput, useSuggestOptionIds } fr
  * list. Any key the list does not consume (Enter with nothing highlighted, a comma, Escape with the
  * list closed) reaches the caller's `onKeyDown`, so "Enter adds what was typed" keeps working.
  * Options are picked on mousedown so the input's blur doesn't close the list before the click lands.
- * Every match is listed unless `limit` is set; the host's max-height makes the list scroll, and an
+ * Every match is listed; the host's max-height makes the list scroll, and an
  * arrow-key move scrolls the highlighted row into view.
  */
 export interface SuggestInputProps {
@@ -27,8 +27,6 @@ export interface SuggestInputProps {
   'aria-label'?: string | undefined;
   disabled?: boolean | undefined;
   className?: string | undefined;
-  /** Cap on listed matches; omit to list them all. */
-  limit?: number | undefined;
   agentHandle?: string | false | undefined;
   agentLabel?: string | undefined;
   useSuggest?: typeof useSuggestInput | undefined;
@@ -38,11 +36,11 @@ export interface SuggestInputProps {
 
 /** Hooks SuggestInput calls; defaults to the real ones, a test hands in fakes. */
 export const defaultSuggestInputHooks = { useAgentHandle, useScrollHighlightedIntoView, useSuggestOptionIds };
-export type SuggestInputHooks = typeof defaultSuggestInputHooks;
+type SuggestInputHooks = typeof defaultSuggestInputHooks;
 
-export function SuggestInput({ value, onValueChange, suggestions, onPick, onKeyDown, placeholder, disabled, className, limit, agentHandle: suppliedHandle, agentLabel, useSuggest = useSuggestInput, scrollOptionIntoView, hooks = defaultSuggestInputHooks, ...rest }: SuggestInputProps & { hooks?: SuggestInputHooks | undefined }) {
+export function SuggestInput({ value, onValueChange, suggestions, onPick, onKeyDown, placeholder, disabled, className, agentHandle: suppliedHandle, agentLabel, useSuggest = useSuggestInput, scrollOptionIntoView, hooks = defaultSuggestInputHooks, ...rest }: SuggestInputProps & { hooks?: SuggestInputHooks | undefined }) {
   const handle = hooks.useAgentHandle({ agentHandle: suppliedHandle });
-  const vm = useSuggest({ value, suggestions }, { limit });
+  const vm = useSuggest({ value, suggestions }, {});
   const listRef = useRef<HTMLUListElement>(null);
   hooks.useScrollHighlightedIntoView({ listRef, scrollTarget: vm.scrollTarget }, { scrollIntoView: scrollOptionIntoView });
   const { listId, optionId } = hooks.useSuggestOptionIds({});
