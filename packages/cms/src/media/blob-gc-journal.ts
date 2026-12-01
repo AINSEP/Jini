@@ -20,14 +20,13 @@ export interface RenditionJournalPlan {
   readonly unverifiedKeys: string[];
 }
 
-/** Groups rendition rows by key, dropping the original passthrough (it shares the original's key). */
-function digestsByDerivedKey(originalKey: string, renditions: readonly Pick<AssetRenditionRecord, "storageKey" | "sha256">[]) {
-  const byKey = new Map<string, Set<string | undefined>>();
+/** Keep one agreed digest per derived key; undefined is absorbing after missing/conflicting rows. */
+function digestsByDerivedKey({ originalKey, renditions }: { originalKey: string; renditions: readonly Pick<AssetRenditionRecord, "storageKey" | "sha256">[] }, _optional = {}) {
+  const byKey = new Map<string, string | undefined>();
   for (const row of renditions) {
     if (row.storageKey === originalKey) continue;
-    const digests = byKey.get(row.storageKey) ?? new Set<string | undefined>();
-    digests.add(row.sha256);
-    byKey.set(row.storageKey, digests);
+    const agrees = !byKey.has(row.storageKey) || byKey.get(row.storageKey) === row.sha256;
+    byKey.set(row.storageKey, agrees ? row.sha256 : undefined);
   }
   return byKey;
 }
@@ -44,9 +43,8 @@ export function planRenditionJournal(
   _optional: Record<string, never> = {},
 ): RenditionJournalPlan {
   const plan: RenditionJournalPlan = { renditions: [], unverifiedKeys: [] };
-  for (const [storageKey, digests] of digestsByDerivedKey(required.original.storageKey, required.renditions)) {
-    const [sha256] = [...digests];
-    if (digests.size !== 1 || sha256 === undefined || !SHA256_HEX.test(sha256)) {
+  for (const [storageKey, sha256] of digestsByDerivedKey({ originalKey: required.original.storageKey, renditions: required.renditions })) {
+    if (sha256 === undefined || !SHA256_HEX.test(sha256)) {
       plan.unverifiedKeys.push(storageKey);
       continue;
     }

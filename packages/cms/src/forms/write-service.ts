@@ -69,59 +69,43 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MIN_NAME_LENGTH = 1;
 export const MAX_NAME_LENGTH = 200;
 
-function validateNotify(notify: NotifyConfig | undefined): NotifyConfig {
+/** Every single-field refusal keeps the same domain error and structured field detail. */
+function rejectDefinitionField(
+  { field, message }: { field: string; message: string },
+  { reason = message }: { reason?: string } = {},
+): never {
+  throw new FormFieldValidationError({ message, fieldErrors: [{ field, reason }] });
+}
+
+function validateNotify({ notify }: { notify: NotifyConfig | undefined }, _optional = {}): NotifyConfig {
   const resolved = notify ?? { enabled: false, recipients: [] };
   if (!Array.isArray(resolved.recipients)) {
-    throw new FormFieldValidationError({
-      message: "notify.recipients must be an array", fieldErrors: [
-        { field: "notify.recipients", reason: "must be an array" },
-      ]
-    });
+    rejectDefinitionField({ field: "notify.recipients", message: "notify.recipients must be an array" }, { reason: "must be an array" });
   }
   if (typeof resolved.enabled !== "boolean") {
-    throw new FormFieldValidationError({
-      message: "notify.enabled must be a boolean", fieldErrors: [
-        { field: "notify.enabled", reason: "must be a boolean" },
-      ]
-    });
+    rejectDefinitionField({ field: "notify.enabled", message: "notify.enabled must be a boolean" }, { reason: "must be a boolean" });
   }
   if (resolved.recipients.length > MAX_NOTIFY_RECIPIENTS) {
-    throw new FormFieldValidationError({ message: `notify.recipients may not exceed ${MAX_NOTIFY_RECIPIENTS} addresses`, fieldErrors: [{ field: "notify.recipients", reason: `at most ${MAX_NOTIFY_RECIPIENTS} recipients are allowed` }] });
+    rejectDefinitionField({ field: "notify.recipients", message: `notify.recipients may not exceed ${MAX_NOTIFY_RECIPIENTS} addresses` }, { reason: `at most ${MAX_NOTIFY_RECIPIENTS} recipients are allowed` });
   }
   for (const recipient of resolved.recipients) {
     const address = EMAIL_PATTERN.exec(recipient);
     if (!address || !address[1]!.slice(1, -1).includes(".")) {
-      throw new FormFieldValidationError({
-        message: `'${recipient}' is not a valid email address`, fieldErrors: [
-          { field: "notify.recipients", reason: `'${recipient}' is not a valid email address` },
-        ]
-      });
+      rejectDefinitionField({ field: "notify.recipients", message: `'${recipient}' is not a valid email address` });
     }
   }
   return resolved;
 }
 
-function validateNameAndSlug(name: string, slug: string, reservedSlugs: ReadonlySet<string>): void {
+function validateNameAndSlug({ name, slug, reservedSlugs }: { name: string; slug: string; reservedSlugs: ReadonlySet<string> }, _optional = {}): void {
   if (name.length < MIN_NAME_LENGTH || name.length > MAX_NAME_LENGTH) {
-    throw new FormFieldValidationError({
-      message: `name must be ${MIN_NAME_LENGTH}-${MAX_NAME_LENGTH} characters`, fieldErrors: [
-        { field: "name", reason: `must be ${MIN_NAME_LENGTH}-${MAX_NAME_LENGTH} characters` },
-      ]
-    });
+    rejectDefinitionField({ field: "name", message: `name must be ${MIN_NAME_LENGTH}-${MAX_NAME_LENGTH} characters` }, { reason: `must be ${MIN_NAME_LENGTH}-${MAX_NAME_LENGTH} characters` });
   }
   if (!SLUG_PATTERN.test(slug)) {
-    throw new FormFieldValidationError({
-      message: "slug must match ^[a-z0-9][a-z0-9-]{0,63}$", fieldErrors: [
-        { field: "slug", reason: "must match ^[a-z0-9][a-z0-9-]{0,63}$" },
-      ]
-    });
+    rejectDefinitionField({ field: "slug", message: "slug must match ^[a-z0-9][a-z0-9-]{0,63}$" }, { reason: "must match ^[a-z0-9][a-z0-9-]{0,63}$" });
   }
   if (reservedSlugs.has(slug)) {
-    throw new FormFieldValidationError({
-      message: `slug '${slug}' is reserved`, fieldErrors: [
-        { field: "slug", reason: `'${slug}' is reserved by the host` },
-      ]
-    });
+    rejectDefinitionField({ field: "slug", message: `slug '${slug}' is reserved` }, { reason: `'${slug}' is reserved by the host` });
   }
 }
 
@@ -182,9 +166,9 @@ export async function createFormDefinition(
       input = { ...input, ...(authored.fields ? { fields: authored.fields } : {}) };
     }
   }
-  validateNameAndSlug(input.name, input.slug, deps.reservedSlugs);
+  validateNameAndSlug({ name: input.name, slug: input.slug, reservedSlugs: deps.reservedSlugs });
   assertValidFields(input.fields);
-  const notify = validateNotify(optional.notify);
+  const notify = validateNotify({ notify: optional.notify });
   assertProvider({ provider: input.provider, slug: input.slug, providers: deps.formCollectionProviders?.() });
 
   const definitionId = deps.idGen.newId();
@@ -292,9 +276,9 @@ export async function updateFormDefinition(
     deps, input, summary: `Update form definition '${input.formId}'`,
     edit: ({ existing }) => {
       const name = input.patch.name !== undefined ? input.patch.name : existing.name;
-      if (input.patch.name !== undefined) validateNameAndSlug(name, existing.slug, deps.reservedSlugs);
+      if (input.patch.name !== undefined) validateNameAndSlug({ name, slug: existing.slug, reservedSlugs: deps.reservedSlugs });
       const fields = updatedFormFields(existing, input.patch);
-      const notify = input.patch.notify !== undefined ? validateNotify(input.patch.notify) : existing.notify;
+      const notify = input.patch.notify !== undefined ? validateNotify({ notify: input.patch.notify }) : existing.notify;
       assertProvider({ provider: input.patch.provider, stored: (existing as HtmlFormDefinitionRecord).provider, slug: existing.slug, providers: deps.formCollectionProviders?.() });
       return {
         definition: { ...existing, name, fields, ...(input.patch.provider ? { provider: input.patch.provider } : {}), notify, slug: existing.slug },
@@ -383,11 +367,11 @@ function sameProviderSelection(left: NonNullable<FormAuthoring["provider"]>, rig
  * The plan is asked only for a new or changed selection: an unrelated edit must save while the stored
  * provider is off or failing, and the editor and the public form each say so.
  * @complexity O(c log c) for bounded configuration bytes plus the provider's pure plan; no I/O. */
-function assertProvider({ provider, stored, slug, providers }: { provider: FormAuthoring["provider"]; stored?: FormAuthoring["provider"]; slug: string; providers: FormCollectionRegistry | undefined }): void {
+function assertProvider({ provider, stored, slug, providers }: { provider: FormAuthoring["provider"]; stored?: FormAuthoring["provider"]; slug: string; providers: FormCollectionRegistry | undefined }, _optional = {}): void {
   if (provider === undefined) return;
   try { validateFormProviderSelection({ selection: provider }); }
-  catch (error) { throw new FormFieldValidationError({ message: error instanceof Error ? error.message : "Invalid form provider", fieldErrors: [{ field: "provider", reason: "must contain only public form configuration" }] }); }
+  catch (error) { rejectDefinitionField({ field: "provider", message: error instanceof Error ? error.message : "Invalid form provider" }, { reason: "must contain only public form configuration" }); }
   if (!providers || sameProviderSelection(provider, stored)) return;
   const plan = resolveFormCollectionPlan({ definition: { slug, provider }, providers });
-  if (plan.kind === 'unavailable') throw new FormFieldValidationError({ message: plan.message, fieldErrors: [{ field: "provider", reason: plan.message }] });
+  if (plan.kind === 'unavailable') rejectDefinitionField({ field: "provider", message: plan.message });
 }
