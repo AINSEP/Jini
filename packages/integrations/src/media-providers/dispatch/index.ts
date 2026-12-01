@@ -15,7 +15,7 @@ export type {
   MediaSpeechFormat,
   ProviderCredentials,
 } from './types.js';
-export type { VendorAdapter, VendorCredentialGuard, VendorRequest, VendorRequestBuilder, VendorResponseParser } from './vendor-adapter.js';
+export type { VendorAdapter, VendorCredentialGuard, VendorRequest, VendorRequestBuilder, VendorResponseParser } from './types.js';
 export { createBuiltinVendorAdapterRegistry, mediaVendorRegistry } from './vendor-registry.js';
 export { builtinMediaProviderContributions, createMediaProviderRegistry, MEDIA_PROVIDER_CONTRACT, mediaProviderDefinition, mediaProviderRegistryId } from './media-provider-registry.js';
 export type { MediaProviderContribution, MediaProviderModel, MediaProviderRegistry } from './media-provider-registry.js';

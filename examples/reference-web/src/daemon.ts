@@ -370,7 +370,7 @@ async function main(): Promise<void> {
   const runtime = createNativeAgentRuntime({ env });
   const runtimeExecutorOptions = { runtimeState: runtime.state, hostEnv: runtime.hostEnv,
     codexDisablePlugins: runtime.codex.disablePlugins === true, piGracefulShutdownMs: runtime.pi.gracefulShutdownMs ?? 5000 };
-  const mediaTaskStore = await createSqliteMediaTaskStore(resolve(dataDir, 'media-tasks.db'));
+  const mediaTaskStore = await createSqliteMediaTaskStore({ dbPath: resolve(dataDir, 'media-tasks.db') });
   const memoryRoutesDeps = {
     notes: createNoteStore({ validTypes: ['note'], defaultType: 'note' }),
     extractions: createExtractionLog({}),

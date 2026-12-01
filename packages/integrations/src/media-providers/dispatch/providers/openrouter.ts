@@ -34,7 +34,7 @@ import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
 import { sniffImageExt, standardImageAspectFor, truncate, jsonPostInit, withRequestInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 // Chat-completions image generation can take a while for some routed
 // models; matches the same 10-minute ceiling `openai.ts`'s image dispatcher

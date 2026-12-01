@@ -1,7 +1,7 @@
 import { createNodeMediaHttpClient, nodeMediaGuardedFetch } from '../node.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dispatchVendorRequest, requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 import type { RenderContext } from '../types.js';
 
 afterEach(() => {

@@ -39,7 +39,7 @@ import type { HexEnvelopeAudioMeta } from '../response-parsers.js';
 import { createHexEnvelopeAudioParser } from '../response-parsers.js';
 import type { ProviderCredentials, RenderContext } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 const MINIMAX_DEFAULT_BASE_URL = 'https://api.minimaxi.chat/v1';
 const MINIMAX_DEFAULT_VOICE_ID = 'male-qn-qingse';

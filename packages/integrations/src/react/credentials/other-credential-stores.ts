@@ -79,7 +79,7 @@ export function mediaProviderLabel({ providerId, catalog }: { providerId: string
 }
 
 /** One live-catalog card as far as a label lookup needs it. */
-export interface MediaProviderCatalogEntry { readonly id: string; readonly label: string }
+interface MediaProviderCatalogEntry { readonly id: string; readonly label: string }
 
 /** The cards of a `GET …/media/providers/catalog` body whose id and label are strings; anything else
  *  (or an unreadable body) yields `[]`, so rows fall back to raw ids. @complexity O(p). */

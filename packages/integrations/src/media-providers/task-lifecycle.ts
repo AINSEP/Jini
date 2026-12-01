@@ -1,12 +1,4 @@
-/**
- * Storage-agnostic `MediaTask` lifecycle rules shared by every
- * `MediaTaskStore` adapter (`createInMemoryMediaTaskStore` in
- * `task-store.ts`, `createSqliteMediaTaskStore` in `sqlite-task-store.ts`).
- * Each adapter used to carry its own copy of the status sets, the
- * transition graph and the create/patch/reconcile row arithmetic; keeping a
- * single copy here means the two adapters cannot drift apart. Internal to
- * the package (not re-exported from the barrel).
- */
+/** Create and update validation for the SQLite media task store. */
 import type {
   MediaTask,
   MediaTaskCreateInput,
@@ -32,13 +24,6 @@ const ALLOWED_TRANSITIONS: Readonly<Record<MediaTaskStatus, ReadonlySet<MediaTas
 };
 
 const VALID_STATUSES: ReadonlySet<string> = new Set(Object.keys(ALLOWED_TRANSITIONS));
-
-export const TERMINAL_STATUSES: ReadonlySet<MediaTaskStatus> = new Set(['done', 'failed', 'interrupted']);
-
-const INTERRUPTED_ERROR: MediaTaskError = {
-  message: 'media task interrupted by daemon restart',
-  code: 'DAEMON_RESTART',
-};
 
 function assertValidStatus(status: MediaTaskStatus): void {
   if (!VALID_STATUSES.has(status)) {
@@ -125,35 +110,4 @@ export function applyTaskPatch({ existing, patch, now }: { existing: MediaTask; 
     updatedAt: now,
     ...patchedLabels(existing, patch),
   };
-}
-
-export function assertValidTerminalTtl({ terminalTtlMs }: { terminalTtlMs: number }, _optional: Record<string, never> = {}): void {
-  if (!Number.isFinite(terminalTtlMs) || terminalTtlMs < 0) {
-    throw new RangeError(`Invalid terminalTtlMs: ${terminalTtlMs} must be a non-negative finite number`);
-  }
-}
-
-/** What boot-time reconciliation does to one stored task. */
-export type ReconcileAction =
-  | { readonly kind: 'interrupt'; readonly next: MediaTask }
-  | { readonly kind: 'delete' }
-  | { readonly kind: 'keep' };
-
-/**
- * A restart mid-flight has no way to resume a `queued`/`running` task, so it
- * becomes `interrupted` (keeping an already-set `endedAt`); a terminal task
- * whose `endedAt` (or, failing that, `updatedAt`) is older than `cutoff` is
- * deleted. A task interrupted in this pass is never also deleted in it.
- */
-export function reconcileAction({ task, now, cutoff }: { task: MediaTask; now: number; cutoff: number }, _optional: Record<string, never> = {}): ReconcileAction {
-  if (task.status === 'queued' || task.status === 'running') {
-    return {
-      kind: 'interrupt',
-      next: { ...task, status: 'interrupted', error: INTERRUPTED_ERROR, endedAt: task.endedAt ?? now, updatedAt: now },
-    };
-  }
-  if (TERMINAL_STATUSES.has(task.status) && (task.endedAt ?? task.updatedAt) < cutoff) {
-    return { kind: 'delete' };
-  }
-  return { kind: 'keep' };
 }

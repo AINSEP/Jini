@@ -1,8 +1,8 @@
+import type { AdminByokSaveState } from "./byok-footer-status.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { AgentElementRole } from "@jini-ai/core/agent-handles";
 
 type Empty = Record<string, never>;
-type AdminByokSaveState = { status: "idle" } | { status: "saving" } | { status: "saved" } | { status: "error"; message: string };
 interface AdminExecutionCredentialController {
   legacyKey: string | null;
   saveState: AdminByokSaveState;

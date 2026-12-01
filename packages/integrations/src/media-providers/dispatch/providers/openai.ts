@@ -56,7 +56,7 @@ import {
 import { createRawBytesParser } from '../response-parsers.js';
 import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 // Image generation can legitimately take minutes (gpt-image-2 4K renders
 // especially). The guarded client owns the socket and deadline budgets,

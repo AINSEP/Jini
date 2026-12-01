@@ -29,7 +29,7 @@
  * `parseResponse` is a function, not a further declarative shape.
  */
 import { truncate } from './openai-compatible.js';
-import type { VendorResponseParser } from './vendor-adapter.js';
+import type { VendorResponseParser } from './types.js';
 
 type Resolvable<T, Args extends object> = T | ((required: Args) => T);
 

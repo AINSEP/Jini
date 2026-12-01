@@ -26,7 +26,7 @@ import {
 } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 // Maps (not object literals) so an inherited key such as `constructor` can never resolve as an aspect.
 const PORTRAIT_AND_4_3_SIZES: ReadonlyArray<readonly [string, string]> = [['9:16', '576x1024'], ['4:3', '1024x768'], ['3:4', '768x1024']];

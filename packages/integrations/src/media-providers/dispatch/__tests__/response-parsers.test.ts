@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createHexEnvelopeAudioParser, createRawBytesParser } from '../response-parsers.js';
-import type { VendorRequest } from '../vendor-adapter.js';
+import type { VendorRequest } from '../types.js';
 import type { RenderContext } from '../types.js';
 
 function baseCtx(): RenderContext {

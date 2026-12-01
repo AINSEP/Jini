@@ -41,7 +41,7 @@ import { jsonPostInit } from '../openai-compatible.js';
 import { createRawBytesParser } from '../response-parsers.js';
 import type { ProviderCredentials, RenderContext } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
-import type { VendorAdapter, VendorRequest } from '../vendor-adapter.js';
+import type { VendorAdapter, VendorRequest } from '../types.js';
 
 const ELEVENLABS_DEFAULT_BASE_URL = 'https://api.elevenlabs.io';
 const ELEVENLABS_DEFAULT_VOICE_ID = '21m00Tcm4TlvDq8ikWAM';
