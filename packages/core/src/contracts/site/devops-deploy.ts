@@ -1,8 +1,7 @@
 /**
  * @file Single-object delivery and the resolved deploy-target credential. Types only.
  *
- * Additive copy of the declarations in `@jini-ai/devops/deploy` (`core/artifact-store.ts`,
- * `deploy/host-kit.ts`). `DeployFile` (its `data` is a Node `Buffer`) and `PluginDeployHostKit`
+ * Canonical artifact and credential declarations shared by delivery and deployment. `DeployFile` (its `data` is a Node `Buffer`) and `PluginDeployHostKit`
  * (built from `typeof` the devops runtime helpers and the `DeployError` class) stay in devops.
  */
 

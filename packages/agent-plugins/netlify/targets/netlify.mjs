@@ -17,7 +17,7 @@ import { createHash } from "node:crypto";
  * defines its host): `DeployFile`, the installed-module `HostDeployTarget` (here `DeployTarget`, with the
  * positional `checkReachability(url)`), its `DeployPublishResult` / `DeploymentUrlCheck`, and the
  * `DeployError` instance the host kit constructs. The host proves the fit; keep them field for field.
- * @typedef {{ file: string, data: Buffer | Uint8Array | string, contentType?: string, sourcePath?: string }} DeployFile
+ * @typedef {{ file: string, data: Buffer | Uint8Array | string, contentType?: string }} DeployFile
  * @typedef {Error & { status: number, details: Record<string, unknown> | string | undefined, code?: string | undefined }} DeployError
  * @typedef {{ reachable: boolean, status?: "ready" | "protected" | "failed" | "link-delayed", statusCode?: number, statusMessage?: string,
  *   providerMetadata?: Record<string, unknown> }} DeploymentUrlCheck

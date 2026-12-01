@@ -58,11 +58,11 @@ export function createReachabilityDispatcher(required: ReachabilityLookupRequire
  */
 export function createNodeReachabilityPorts(
   required: NodeReachabilityRequired,
-  options: { fetch?: typeof globalThis.fetch; lookupImpl?: typeof lookup; dispatcher?: ReachabilityDispatcher } = {},
+  options: { fetch?: typeof globalThis.fetch; lookupImpl?: typeof lookup } = {},
 ): Pick<ReachabilityArgs, 'fetch' | 'guard'> & { close(): Promise<void> } {
-  let dispatcher: ReachabilityDispatcher | undefined = options.dispatcher;
+  let dispatcher: ReachabilityDispatcher | undefined;
   return {
-    close: async () => { if (!options.dispatcher) await dispatcher?.close(); },
+    close: async () => { await dispatcher?.close(); },
     guard: { assertSafeUrl: ({ raw }) => required.assertSafeUrl(raw) },
     fetch: ({ url }, { init } = {}) => {
       dispatcher ??= createReachabilityDispatcher(required, options.lookupImpl ? { lookupImpl: options.lookupImpl } : {});

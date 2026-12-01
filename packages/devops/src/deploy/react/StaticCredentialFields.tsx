@@ -34,10 +34,11 @@ export function PublishCredentialFields({
   t: Translate;
 } & Pick<StaticSiteTabProps, "kit" | "deps">, _optional = {}) {
   const readyToSave = credentialFormReadyToSave({ spec: row.credential, values: row.values });
+  const help = fieldHelpText({ field: row.credential });
 
   return (
     <>
-      {fieldHelpText({ field: row.credential }) ? <p className="deployment-action-reason">{fieldHelpText({ field: row.credential })}</p> : null}
+      {help ? <p className="deployment-action-reason">{help}</p> : null}
       <div className="deployment-credential-fields">
         {row.credential.fields.map((field) => (
           <CredentialFieldInput kit={kit} deps={deps} key={field.name} row={row} field={field} controller={controller} t={translate} />
@@ -98,6 +99,7 @@ function CredentialFieldInput({
   const { asciiSlug } = deps;
   const id = credentialFieldHandleId({ asciiSlug, providerId: row.providerId, fieldName: field.name, tokenField: row.credential.tokenField });
   const isToken = field.name === row.credential.tokenField;
+  const help = fieldHelpText({ field });
   return (
     <div className="field">
       <FieldLabel field={field} htmlFor={id} t={translate} />
@@ -114,7 +116,7 @@ function CredentialFieldInput({
         })}
       />
       {isToken ? <TokenFieldHints deps={deps} row={row} t={translate} /> : null}
-      {fieldHelpText({ field }) ? <p className="field-hint">{fieldHelpText({ field })}</p> : null}
+      {help ? <p className="field-hint">{help}</p> : null}
     </div>
   );
 }

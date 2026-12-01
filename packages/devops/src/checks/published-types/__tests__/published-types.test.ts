@@ -22,7 +22,7 @@ function fixture() {
   writeFileSync(manifestPath, JSON.stringify({ dependencies: { '@example/core': '^1.0.0' }, overrides: { '@example/core': '$@example/core', unrelated: '1' } }));
   const project: CompileProject = {
     key: 'example', directory, manifestPath, mode: 'drift', scratchParent: directory,
-    shadowAnchor, prerequisites: [], compiler: { command: 'compiler', args: ['--noEmit', '-p', 'tsconfig.json'], cwd: directory },
+    shadowAnchor, compiler: { command: 'compiler', args: ['--noEmit', '-p', 'tsconfig.json'], cwd: directory },
   };
   const installer = { install: vi.fn(async ({ directory: scratch }: { directory: string }) => {
     for (const name of ['core', 'transitive']) {
@@ -90,16 +90,6 @@ test('the Node directory copier preserves an existing destination entry on colli
   expect(readFileSync(path.join(source, 'index.d.ts'), 'utf8')).toBe('registry bytes');
 });
 
-test('published mode fails on identical errors instead of using a baseline', async () => {
-  const f = fixture();
-  f.project.mode = 'published';
-  f.runner.run.mockResolvedValue(diagnostic('old error'));
-  const result = await check(f.args);
-  expect(result.ok).toBe(false);
-  expect(result.projects[0]?.status).toBe('typecheck-error');
-  expect(f.runner.run).toHaveBeenCalledTimes(1);
-});
-
 test.each([null, 1])('non-diagnostic compiler failure %s never passes by subtracting an empty set', async (exitCode) => {
   const f = fixture();
   f.runner.run.mockResolvedValueOnce(pass).mockResolvedValueOnce({ exitCode, stdout: '', stderr: 'compiler crashed' });
@@ -151,10 +141,8 @@ test('an installed transitive scoped link cannot masquerade as a registry packag
   expect(f.runner.run).not.toHaveBeenCalled();
 });
 
-test('prerequisites precede compilation, and scoped overrides reach the scratch manifest', async () => {
+test('scoped overrides reach the scratch manifest', async () => {
   const f = fixture();
-  const prerequisite = { command: 'prepare', args: [], cwd: f.directory };
-  f.project.prerequisites = [prerequisite];
   f.installer.install.mockImplementation(async ({ directory }) => {
     const manifest = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
     expect(manifest.overrides).toEqual({ '@example/core': '$@example/core' });
@@ -164,7 +152,7 @@ test('prerequisites precede compilation, and scoped overrides reach the scratch 
     return pass;
   });
   expect((await check(f.args)).ok).toBe(true);
-  expect(f.runner.run.mock.calls[0]?.[0]).toEqual(prerequisite);
+  expect(f.runner.run.mock.calls[0]?.[0]).toEqual(f.project.compiler);
 });
 
 test('missing manifests fail, while explicit local dependencies skip registry compilation', async () => {

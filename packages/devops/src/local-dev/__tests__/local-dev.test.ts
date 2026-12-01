@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { loadRepoRootEnvFile, parseLsofListeners, listenersOn } from '../index.js';
-import { createNodeFilesystem, createNodeEnvLoader } from '../../checks/node.js';
+import { createNodeFilesystem } from '../../checks/node.js';
 
 // Generalized from the environment-loader and listener-parser regression suites.
 const scratch: string[] = [];
@@ -22,7 +22,7 @@ test('loads exactly the caller-specified environment path', () => {
   expect(loader.load).toHaveBeenCalledWith({ path: '/repo/config/dev.env' });
 });
 
-test('the Node adapter fills missing values and preserves shell exports', () => {
+test('the injected Node loader fills missing values and preserves shell exports', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'devops-env-'));
   scratch.push(dir);
   const key = 'DEVOPS_ENV_FIXTURE_ONLY';
@@ -30,7 +30,7 @@ test('the Node adapter fills missing values and preserves shell exports', () => 
   writeFileSync(path.join(dir, 'dev.env'), `${key}=from-file\n`);
   try {
     delete process.env[key];
-    const args = { environmentFile: path.join(dir, 'dev.env'), fs: createNodeFilesystem({}), loader: createNodeEnvLoader({}) };
+    const args = { environmentFile: path.join(dir, 'dev.env'), fs: createNodeFilesystem({}), loader: { load: ({ path: file }: { path: string }) => process.loadEnvFile(file) } };
     expect(loadRepoRootEnvFile(args)).toBe(true);
     expect(process.env[key]).toBe('from-file');
     process.env[key] = 'from-shell';

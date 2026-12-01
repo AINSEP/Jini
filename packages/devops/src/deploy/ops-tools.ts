@@ -30,11 +30,12 @@ function onlyKeys(input: Record<string, unknown>, allowed: readonly string[]): v
 }
 /** `source` is a closed shape: a value can never ride in on it. O(1). */
 function valueSource(raw: unknown): SecretValueSource {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new ToolInputError({ message: "source must be {kind:'typed'}, {kind:'site-key'} or {kind:'secret', name}." });
+  const message = "source must be {kind:'typed'}, {kind:'site-key'} or {kind:'secret', name}.";
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new ToolInputError({ message });
   const record = raw as Record<string, unknown>;
   if ((record.kind === "typed" || record.kind === "site-key") && Object.keys(record).length === 1) return { kind: record.kind };
   if (record.kind === "secret" && typeof record.name === "string" && Object.keys(record).length === 2) return { kind: "secret", name: record.name };
-  throw new ToolInputError({ message: "source must be {kind:'typed'}, {kind:'site-key'} or {kind:'secret', name}." });
+  throw new ToolInputError({ message });
 }
 type Permit = (permission: string) => Promise<void>;
 const SECRET_KEYS: Record<string, readonly string[]> = {

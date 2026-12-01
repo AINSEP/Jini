@@ -1,5 +1,5 @@
 import type {
-  SiteUpdateAvailability, SiteUpdateLastAttempt, SiteUpdateStatusReply,
+  SiteUpdateLastAttempt, SiteUpdateStatusReply,
 } from '@jini-ai/core/contracts/site/devops-deploy';
 import type { ComponentType, ReactNode } from 'react';
 
@@ -17,7 +17,6 @@ export interface SiteUpdateNoticeProps {
 }
 
 type NoticeTone = 'info' | 'success' | 'warning' | 'danger';
-type SiteUpdateAvailable = Extract<SiteUpdateAvailability, { kind: 'available' }>;
 
 // Only a verified update is a success: an accepted hand-off may still roll back after the restart.
 const LAST_ATTEMPT_TONE: Record<SiteUpdateLastAttempt['status'], NoticeTone> = {
@@ -37,24 +36,19 @@ export function SiteUpdateNotice(required: SiteUpdateNoticeProps, _optional: Rec
   return (
     <>
       {lastAttempt !== undefined && <Notice tone={LAST_ATTEMPT_TONE[lastAttempt.status]}>{lastAttempt.summary}</Notice>}
-      {availability.kind === 'available' && renderAvailable(required, availability)}
-    </>
-  );
-}
-
-function renderAvailable(required: SiteUpdateNoticeProps, availability: SiteUpdateAvailable): ReactNode {
-  const Notice = required.kit.components.Notice;
-  // The notice is informational because the chat card remains the only write path.
-  return (
-    <Notice tone="info">
-      {required.copy.updateAvailable({ latest: availability.latest, runningVersion: availability.runningVersion })}
-      {/* Notes are release content, not trusted markup. */}
-      {availability.notes.trim() !== '' && (
-        <details>
-          <summary>{required.copy.releaseNotes}</summary>
-          {availability.notes}
-        </details>
+      {availability.kind === 'available' && (
+        // The notice is informational because the chat card remains the only write path.
+        <Notice tone="info">
+          {required.copy.updateAvailable({ latest: availability.latest, runningVersion: availability.runningVersion })}
+          {/* Notes are release content, not trusted markup. */}
+          {availability.notes.trim() !== '' && (
+            <details>
+              <summary>{required.copy.releaseNotes}</summary>
+              {availability.notes}
+            </details>
+          )}
+        </Notice>
       )}
-    </Notice>
+    </>
   );
 }
