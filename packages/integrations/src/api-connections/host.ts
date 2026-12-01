@@ -191,14 +191,6 @@ async function apiOriginsFor<State>(ctx: HostCtx<State>, input: { readonly works
   return (await listConnections(ctx, { pluginId: input.pluginId })).flatMap((connection) => connection.apiOrigins);
 }
 
-function byoCallbackUrl<State>({ required }: HostCtx<State>, { connection, origin }: {
-  connection: DeclaredApiConnection;
-  origin: string | undefined;
-}): string {
-  if (!origin) throw setupRefused(required.messages.noPublicOrigin({ label: connection.descriptor.label }));
-  return `${origin}${required.callbackPath}`;
-}
-
 /**
  * The hosted callback URL. Fails closed: refused when no return address is registered at all
  * (declared or configured), when this site has no public origin, or when its origin is not one of
@@ -209,7 +201,10 @@ function hostedCallbackUrl<State>(ctx: HostCtx<State>, { connection }: { readonl
   const origin = required.publicOrigin();
   // A BYO web client is the admin's own registration: they registered this site's own callback.
   const byo = ctx.byoClients.get(connection);
-  if (byo && !(byo instanceof ApiConnectionError)) return byoCallbackUrl(ctx, { connection, origin });
+  if (byo && !(byo instanceof ApiConnectionError)) {
+    if (!origin) throw setupRefused(required.messages.noPublicOrigin({ label: connection.descriptor.label }));
+    return `${origin}${required.callbackPath}`;
+  }
   const allowed = [...(connection.clients.web?.redirectOrigins ?? []), ...configuredOrigins(required.env, required.messages.callbackOriginsEnv)];
   if (allowed.length === 0) {
     throw setupRefused(required.messages.missingReturnAddress({ label: connection.descriptor.label }));
