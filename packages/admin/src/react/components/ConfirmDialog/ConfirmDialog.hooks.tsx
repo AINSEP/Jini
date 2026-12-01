@@ -1,7 +1,6 @@
 import {
   createContext,
   useContext,
-  useMemo,
   useRef,
   type MouseEvent,
   type ReactNode,
@@ -59,9 +58,7 @@ export interface ConfirmDialogDefaults {
   cancelLabel?: string | undefined;
 }
 
-/** Empty object, not `undefined` — {@link useConfirmDialogCancelLabel} can always read `cancelLabel`
- *  off it without an extra null check, whether or not a provider is mounted. */
-const ConfirmDialogDefaultsContext = createContext<ConfirmDialogDefaults>({});
+const ConfirmDialogDefaultsContext = createContext<string | undefined>(undefined);
 
 /** The built-in last resort for {@link useConfirmDialogCancelLabel}, used when neither the prop nor
  *  an enclosing provider supplies a label. */
@@ -86,11 +83,7 @@ export interface ConfirmDialogDefaultsProviderProps extends ConfirmDialogDefault
  * should never be forced to wrap anything just to render one dialog.
  */
 export function ConfirmDialogDefaultsProvider({ children, cancelLabel }: ConfirmDialogDefaultsProviderProps) {
-  // Memoized so a host re-render that leaves `cancelLabel` unchanged does not publish a new context
-  // value — a fresh object would re-render every `ConfirmDialog` beneath it, even under a memoized
-  // parent that otherwise bailed out.
-  const defaults = useMemo<ConfirmDialogDefaults>(() => ({ cancelLabel }), [cancelLabel]);
-  return <ConfirmDialogDefaultsContext.Provider value={defaults}>{children}</ConfirmDialogDefaultsContext.Provider>;
+  return <ConfirmDialogDefaultsContext.Provider value={cancelLabel}>{children}</ConfirmDialogDefaultsContext.Provider>;
 }
 
 /**
@@ -106,7 +99,7 @@ export function useConfirmDialogCancelLabel(
   _requiredArgs: Record<string, never>,
   { explicit }: { readonly explicit?: string | undefined } = {},
 ): string {
-  const { cancelLabel } = useContext(ConfirmDialogDefaultsContext);
+  const cancelLabel = useContext(ConfirmDialogDefaultsContext);
   return explicit ?? cancelLabel ?? DEFAULT_CANCEL_LABEL;
 }
 

@@ -4,9 +4,10 @@
  *  `bodyJson`-based post has no equivalent of. */
 export type PostEditorView = "edit" | "preview";
 
-/** Product-facing labels, not library ones — "Tiptap" never appears in the UI; an author reads
+/** The `id` and `key` name the same view for keyboard navigation and rendering.
+ *  Product-facing labels, not library ones — "Tiptap" never appears in the UI; an author reads
  *  these as "the editor" and "how it looks on the site". */
-export const VIEWS: ReadonlyArray<{ key: PostEditorView; label: string; handle: string; agentLabel: string }> = [
+export const VIEW_TABS: Array<{ id: PostEditorView; key: PostEditorView; label: string; handle: string; agentLabel: string }> = [
   // "Editor", not "Edit" (owner, 2026-08-11): the pair names two VIEWS of the same post, so both
   // labels should be nouns. "Edit" alongside "Preview" reads as a verb next to a noun, and collides
   // with the post-list row menu's own "Edit" ACTION (`rules.ts`), which does something different.
@@ -17,13 +18,6 @@ export const VIEWS: ReadonlyArray<{ key: PostEditorView; label: string; handle: 
   // SHOWS (an agent reads it, never sees the tab), not the library ("Tiptap" never appears here
   // either) — same "product-facing, not implementation-facing" rule this file's own doc comment
   // states for `label`.
-  { key: "edit", label: "Editor", handle: "post-view-edit", agentLabel: "Switch to the rich-text editor for this post" },
-  { key: "preview", label: "Preview", handle: "post-view-preview", agentLabel: "Switch to a rendered preview of how this post looks on the site" },
+  { id: "edit", key: "edit", label: "Editor", handle: "post-view-edit", agentLabel: "Switch to the rich-text editor for this post" },
+  { id: "preview", key: "preview", label: "Preview", handle: "post-view-preview", agentLabel: "Switch to a rendered preview of how this post looks on the site" },
 ];
-
-/** {@link VIEWS} carrying the `id` that `TabBar.hooks.tsx`'s WAI-ARIA tabs helpers key on, so this
- *  hand-rolled `role="tablist"` row gets the same arrow/Home/End keys and roving tab stop `TabBar`
- *  and the Page editor's own view row have (a35ce9f12, 3da7686cc) without becoming a `<TabBar>`:
- *  the `.segmented` pill row is a different visual control, only the keyboard contract is shared.
- *  Spread, not rebuilt, so nothing in the JSX below has to change which field it reads. */
-export const VIEW_TABS = VIEWS.map((entry) => ({ ...entry, id: entry.key }));

@@ -85,11 +85,6 @@
     "value": 1
   },
   {
-    "file": "packages/admin/src/react/entities/contribution.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/admin/src/react/hooks/use-nav-sections.ts",
     "rule": "catch-reads-error",
     "value": 2

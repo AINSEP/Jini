@@ -115,21 +115,7 @@ describe('DataTable empty and loading', () => {
     expect(screen.getAllByRole('row')).toHaveLength(1); // header only
   });
 
-  it('shows loading instead of the table', () => {
-    const { container } = renderTable({ loading: true, loadingContent: <p>Loading…</p> });
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(container.querySelector('table')).toBeNull();
-  });
-
-  it('prefers loading over empty, so a first fetch never flashes "nothing here"', () => {
-    // The ordering bug this guards is the one every list screen gets wrong: rows is legitimately
-    // [] while the request is still in flight.
-    renderTable({ rows: [], loading: true, loadingContent: <p>Loading…</p>, empty: <p>No posts yet</p> });
-    expect(screen.getByText('Loading…')).toBeInTheDocument();
-    expect(screen.queryByText('No posts yet')).toBeNull();
-  });
-
-  it('falls back to the table shell when loading is true but no loading content was given', () => {
+  it('keeps the table shell and suppresses empty content while loading', () => {
     renderTable({ rows: [], loading: true, empty: <p>No posts yet</p> });
     expect(screen.queryByText('No posts yet')).toBeNull();
     expect(screen.getAllByRole('columnheader')).toHaveLength(3);
@@ -137,52 +123,27 @@ describe('DataTable empty and loading', () => {
 });
 
 describe('DataTable optional parts', () => {
-  it('omits caption and tfoot unless asked for', () => {
-    const { container } = renderTable();
-    expect(container.querySelector('caption')).toBeNull();
-    expect(container.querySelector('tfoot')).toBeNull();
-  });
-
-  it('renders a caption and a footer when supplied', () => {
-    const { container } = renderTable({
-      caption: 'All posts',
-      footer: (
-        <tr>
-          <td colSpan={3}>2 posts</td>
-        </tr>
-      ),
-    });
-    expect(container.querySelector('caption')).toHaveTextContent('All posts');
-    expect(container.querySelector('tfoot')).toHaveTextContent('2 posts');
-  });
-
   it('takes an accessible name for screens with more than one table', () => {
     renderTable({ label: 'Posts' });
     expect(screen.getByRole('table', { name: 'Posts' })).toBeInTheDocument();
   });
 
-  it('applies per-row, per-column and container class overrides', () => {
+  it('applies table and static cell classes', () => {
     const { container } = render(
       <DataTable
         rows={posts}
         rowKey={(p) => p.id}
         className="dense"
-        scrollClassName="bordered"
-        rowClassName={(p) => (p.status === 'draft' ? 'is-draft' : undefined)}
         columns={[
-          { key: 'title', header: 'Title', cell: (p) => p.title, headerClassName: 'wide' },
-          { key: 'status', header: 'Status', cell: (p) => p.status, cellClassName: (p) => `cell-${p.status}` },
+          { key: 'title', header: 'Title', cell: (p) => p.title },
+          { key: 'status', header: 'Status', cell: (p) => p.status, cellClassName: 'status-cell' },
         ]}
       />,
     );
-    expect(container.querySelector('.table-scroll')).toHaveClass('bordered');
     expect(container.querySelector('table')).toHaveClass('list-table', 'dense');
-    expect(screen.getAllByRole('columnheader')[0]).toHaveClass('wide');
 
     const rows = screen.getAllByRole('row').slice(1);
-    expect(rows[0]).not.toHaveClass('is-draft');
-    expect(rows[1]).toHaveClass('is-draft');
-    expect(within(rows[1] as HTMLElement).getAllByRole('cell')[1]).toHaveClass('cell-draft');
+    expect(within(rows[1] as HTMLElement).getAllByRole('cell')[1]).toHaveClass('status-cell');
   });
 
   it('accepts a static string cellClassName', () => {

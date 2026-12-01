@@ -11,19 +11,11 @@
  *
  * ## Styling contract
  *
- * **Every component here is unstyled**, with one narrow exception. Most emit stable class names
+ * **Every component here is unstyled**. Components emit stable class names
  * (`.cms-nav`, `.row-menu-*`, `.confirm-dialog`, `.btn-danger`, `.btn-warning`, `.btn-secondary`,
  * `.visually-hidden`) and ship no CSS whatsoever — the host owns the stylesheet. Inline styles
  * appear only where a value must be measured at runtime — portal coordinates in `Sidebar`'s rail
- * tooltip and `RowMenu`'s popup. `InteractiveHtmlEditor` is the exception: it (transitively, via
- * `@jini-ai/ui/html-editor`, which this file's own `InteractiveHtmlEditor` composes with a
- * consuming-product-specific embed-protection predicate) imports GrapesJS's own vendor stylesheet, because it
- * wraps a third-party editor whose chrome does not render without it — see that primitive's file
- * header for why this isn't authored styling the exception undoes.
- *
- * A few behaviors documented in these files assume the host defines a matching rule (for instance
- * that `.visually-hidden` is `position: absolute`, so `ConfirmButton`'s live region does not
- * consume layout). Those assumptions are called out where they are load-bearing.
+ * tooltip and `RowMenu`'s popup.
  *
  * ## Runtime
  *
@@ -36,9 +28,6 @@
 // dependency on `ConfirmDialog` — see `types.ts`.
 export { resolveTone, toneClassName } from './types.js';
 export type { ConfirmTone } from './types.js';
-
-export { ConfirmButton } from './components/ConfirmButton/ConfirmButton.js';
-export type { ConfirmButtonProps } from './components/ConfirmButton/ConfirmButton.js';
 
 export { ConfirmDialog } from './components/ConfirmDialog/ConfirmDialog.js';
 export type { ConfirmDialogProps } from './components/ConfirmDialog/ConfirmDialog.js';
@@ -70,12 +59,6 @@ export type {
   DataTableSortState,
 } from './components/DataTable.js';
 
-// Visual click-into-text editing surface for a bespoke HTML document, built on GrapesJS. See its
-// own file header for the styling-contract exception it carries (vendor CSS import) and the
-// embed-placeholder protection it owns.
-export { InteractiveHtmlEditor } from './components/InteractiveHtmlEditor/InteractiveHtmlEditor.js';
-export type { InteractiveHtmlEditorProps } from './components/InteractiveHtmlEditor/InteractiveHtmlEditor.js';
-
 export { RowMenu } from './components/RowMenu/RowMenu.js';
 export type { RowMenuItem, RowMenuProps } from './components/RowMenu/RowMenu.js';
 
@@ -100,9 +83,7 @@ export type { NavSections, NavSectionState } from './hooks/use-nav-sections.js';
 
 export { useBrowserTelemetryFeed } from './hooks/use-browser-telemetry-feed.js';
 export { useRailLabelTitles } from './hooks/use-rail-label-titles.js';
-export { useOverflowTitle } from './hooks/use-overflow-title.js';
 export { useProcessRestart } from './hooks/use-process-restart.js';
 export type { ProcessRestartController, ProcessRestartPort } from './hooks/use-process-restart.js';
 
 export * from './shell/index.js';
-export * from './entities/index.js';

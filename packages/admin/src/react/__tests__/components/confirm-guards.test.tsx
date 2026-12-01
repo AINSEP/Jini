@@ -1,7 +1,6 @@
-import { fireEvent, render, renderHook, screen, act } from '../../../__tests__/fetch-query-support.js';
+import { fireEvent, render, screen } from '../../../__tests__/fetch-query-support.js';
 import { describe, expect, it, vi } from 'vitest';
 import { AGENT_ELEMENT_ATTRIBUTE } from '@jini-ai/core/agent-handles';
-import { useConfirmButton } from '../../components/ConfirmButton/ConfirmButton.hooks.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog/ConfirmDialog.js';
 import { useConfirmDialog, type UseConfirmDialog } from '../../components/ConfirmDialog/ConfirmDialog.hooks.js';
 import { confirmDialogAgentAttrs, withoutAccessibleName } from '../../components/ConfirmDialog/confirm-dialog-attrs.js';
@@ -25,17 +24,6 @@ describe('confirm dialog attribute helpers', () => {
 });
 
 describe('confirm guards', () => {
-  it('ignores presses while pending or disabled, even through the hook directly', () => {
-    const onConfirm = vi.fn();
-    for (const options of [{ pending: true }, { disabled: true }]) {
-      const { result } = renderHook(() => useConfirmButton({ onConfirm, document }, options));
-      act(() => result.current.handleClick());
-      act(() => result.current.handleClick());
-      expect(result.current.confirming).toBe(false);
-    }
-    expect(onConfirm).not.toHaveBeenCalled();
-  });
-
   it('routes Escape to cancel through a dialog adapter that passes no pending option', () => {
     const onCancel = vi.fn();
     const withoutPending: UseConfirmDialog = (required) => useConfirmDialog(required);

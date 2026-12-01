@@ -27,7 +27,6 @@
       "./browser": "browser",
       "./react": "browser",
       "./react/shell": "browser",
-      "./react/entities": "browser",
       "./browser/shell-navigation": "browser",
       "./core/module": "universal",
       "./core/settings-tabs": "universal",
@@ -1219,11 +1218,6 @@
       "types": "./dist/react/shell/index.d.ts",
       "import": "./dist/react/shell/index.js",
       "default": "./dist/react/shell/index.js"
-    },
-    "./react/entities": {
-      "types": "./dist/react/entities/index.d.ts",
-      "import": "./dist/react/entities/index.js",
-      "default": "./dist/react/entities/index.js"
     },
     "./browser/shell-navigation": {
       "types": "./dist/browser/shell-navigation.d.ts",

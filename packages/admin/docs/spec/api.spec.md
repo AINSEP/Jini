@@ -17,9 +17,8 @@ This contract describes the current source surface. Source and test files were r
 | `@jini-ai/admin/core` | Universal | Manifest, routing, permission, transport, entity registry and all port/data types |
 | `@jini-ai/admin/browser` | Browser, no React | Navigation helpers and shell navigation factory |
 | `@jini-ai/admin/browser/shell-navigation` | Browser, no React | `createAdminShellNavigation` only |
-| `@jini-ai/admin/react` | Browser, React | Primitives, hooks, all `/react/shell` and `/react/entities` exports |
+| `@jini-ai/admin/react` | Browser, React | Primitives, hooks, all `/react/shell` exports |
 | `@jini-ai/admin/react/shell` | Browser, React | Shell, model, session and appearance hooks/types |
-| `@jini-ai/admin/react/entities` | Browser, React | Entity screens, panel/routes factories and draft/relation helpers/types |
 
 React/ReactDOM peer ranges are `^18.3.0 || ^19.0.0`; the universal and browser entries do not require them. The package declares `sideEffects: false`. There is no exported `/server`, CSS subpath, or shipped `createIdentityRoutes`/other domain route-group factory. The editor brings vendor CSS through `@jini-ai/ui/html-editor`.
 
@@ -93,7 +92,7 @@ const panels = resolvePanels({ panels: [{ id: 'records', render: 'record-view' }
 const route = matchRoute({ panels, routePath: '/records' });
 ```
 
-The same example can import from `/core`. For entities, supply backend-scoped ports to `createAdminEntityRegistry(ports)`; adapt `getErasedEntityPort({ registry, name }: { registry: Readonly<Record<string, AdminEntityPort<AdminEntityDescriptor>>>; name: string }, options: AdminEntityErasureOptions = {})` and `listErasedEntityPorts(registry: Readonly<Record<string, AdminEntityPort<AdminEntityDescriptor>>>, options: AdminEntityErasureOptions = {})` to the screen registry below.
+The same example can import from `/core`. For entities, supply backend-scoped ports to `createAdminEntityRegistry(ports)`; use `getErasedEntityPort({ registry, name }: { registry: Readonly<Record<string, AdminEntityPort<AdminEntityDescriptor>>>; name: string }, options: AdminEntityErasureOptions = {})` and `listErasedEntityPorts(registry: Readonly<Record<string, AdminEntityPort<AdminEntityDescriptor>>>, options: AdminEntityErasureOptions = {})` for registry access.
 
 ## Browser functions
 
@@ -124,31 +123,28 @@ Component signatures are `Component(props: PublishedProps): ReactElement`, unles
 
 | Export | Current signature / return | Required dependencies |
 |---|---|---|
-| `ConfirmButton` | `ConfirmButton(ConfirmButtonProps)` | `label`, `confirmLabel`, `onConfirm`; optional hook substitution |
 | `ConfirmDialog` | `ConfirmDialog(ConfirmDialogProps)` | `open`, `title`, `body`, `confirmLabel`, `onConfirm`, `onCancel`; optional `UseConfirmDialog` |
 | `ConfirmDialogDefaultsProvider` | `(ConfirmDialogDefaultsProviderProps)` | `children`; optional `cancelLabel` |
 | `DataTable<Row>` | `(DataTableProps<Row>)` | `rows`, `columns`, `rowKey` callbacks |
-| `InteractiveHtmlEditor` | `(InteractiveHtmlEditorProps)` | `html`, `onChange(html)`; optional `className`, `canvasStyling` |
 | `RowMenu` | `(RowMenuProps)` | `items`, `triggerLabel`; optional hook substitution and `portalContainer` |
 | `Sidebar` | `(SidebarProps)` plus `.MobileHeader`, `.Nav`, `.Footer`, `.RailToggle` | `activeId`; compound context and children |
 | `useSidebar` | `(): SidebarContextValue` | Must run inside Sidebar |
 | `toneClassName` | `({ tone: ConfirmTone }): string \| undefined` | None |
 | `resolveTone` | `({}, { tone?: ConfirmTone, destructive?: boolean } = {}): ConfirmTone` | None |
 | `useSidebarRail` | `({ storage: Pick<Storage,'getItem'|'setItem'>, events: Pick<Window,'addEventListener'|'removeEventListener'> }, { storageKey?: string, defaultCollapsed?: boolean } = {}): SidebarRail` | Inject storage/events |
-| `useNavSections` | Same required ports; `({ storage, events }, { storageKey?: string } = {}): NavSections` | Inject storage/events |
+| `useNavSections` | Same required ports; `({ storage, events }, {} = {}): NavSections` | Inject storage/events |
 
 `ConfirmTone = 'default'|'warning'|'danger'`. `SidebarRail` returns `{ collapsed: boolean, toggle(): void }`. `NavSections` returns `{ isOpen({groupLabel: string}): boolean, toggle({groupLabel: string}): void }`. Public constants are `DEFAULT_SIDEBAR_RAIL_STORAGE_KEY = 'jini-admin-sidebar-rail-collapsed'` and `DEFAULT_NAV_SECTIONS_STORAGE_KEY = 'jini-admin-nav-sections'`. `NavSectionState = Readonly<Record<string,boolean>>`.
 
-`UseConfirmDialog = ({ open: boolean, onCancel: () => void, document: Pick<Document,'activeElement'> }, { pending?: boolean }?) => ConfirmDialogController`. The controller supplies `titleId`, nullable `dialogRef`/`cancelRef`, `handleNativeCancel(event)` and `handleBackdropClick(event)`. The default hook itself is not a barrel export. `ConfirmButtonProps.useConfirmButton` and `RowMenuProps.useRowMenu` expose inferred hook types; see [ui.spec.md](ui.spec.md) for their call shapes and current mismatches.
+`UseConfirmDialog = ({ open: boolean, onCancel: () => void, document: Pick<Document,'activeElement'> }, { pending?: boolean }?) => ConfirmDialogController`. The controller supplies `titleId`, nullable `dialogRef`/`cancelRef`, `handleNativeCancel(event)` and `handleBackdropClick(event)`. The default hook itself is not a barrel export. `RowMenuProps.useRowMenu` exposes an inferred hook type; see [ui.spec.md](ui.spec.md) for their call shapes and current mismatches.
 
 ```tsx
-import { ConfirmButton, DataTable, useSidebarRail } from '@jini-ai/admin/react';
+import { DataTable, useSidebarRail } from '@jini-ai/admin/react';
 function Records() {
   const rail = useSidebarRail({ storage: localStorage, events: window }, { storageKey: 'example-rail' });
   return <><button onClick={rail.toggle}>{rail.collapsed ? 'Expand' : 'Collapse'}</button>
     <DataTable rows={[{ id: 'r1', title: 'Record' }]} rowKey={(r) => r.id}
       columns={[{ key: 'title', header: 'Title', cell: (r) => r.title }]} />
-    <ConfirmButton label="Remove" confirmLabel="Confirm removal" onConfirm={() => { /* host action */ }} />
   </>;
 }
 ```
@@ -180,49 +176,6 @@ const model = resolveAdminShellModel({
 ```
 
 To mount `AdminShell`, supply the full props and slots listed in [ui.spec.md](ui.spec.md). Sidebar, RowMenu and shell hooks use their current object-shaped dependencies; mounting and backend authentication remain host responsibilities.
-
-## Entity screen entry
-
-These names also re-export through `/react`. The four screens return React elements.
-
-```ts
-EntityIndex(props: EntityScreenDependencies);
-EntityList(props: EntityListProps);
-EntityDetail(props: EntityDetailProps);
-EntityEdit(props: EntityEditProps);
-createEntityRoutes({ adminBase, panelId, navigate }: EntityRouteDependencies): EntityRoutesPort;
-createEntityPanel(args: EntityRouteDependencies & { readonly registry: EntityRegistryPort; readonly translate: EntityTranslate }, options: { readonly nav?: AdminNavEntry; readonly agentReachable?: boolean; readonly requires?: readonly string[]; readonly permissions?: readonly string[] } = {}): AdminShellPanel;
-resolveEntityPageSize({ raw }: { readonly raw: string | null }): number;
-relationFieldsOf({ descriptor }: { readonly descriptor: AdminEntityDescriptor }): readonly AdminEntityRelationField[];
-loadRelationIndex({ descriptor, registry }: { readonly descriptor: AdminEntityDescriptor; readonly registry: EntityRegistryPort }): Promise<RelationIndex>;
-readTitle({ row, titleField }: { readonly row: AdminEntityRowData; readonly titleField: string }): string | null;
-emptyDraft({ descriptor }: { readonly descriptor: AdminEntityDescriptor }): Record<string,unknown>;
-draftForRow({ descriptor, row }: { readonly descriptor: AdminEntityDescriptor; readonly row: AdminEntityRowData | null }): Record<string,unknown>;
-missingRequiredFields({ descriptor, draft }: { readonly descriptor: AdminEntityDescriptor; readonly draft: Record<string, unknown> }): readonly string[];
-invalidDraftFields({ descriptor, draft }: { readonly descriptor: AdminEntityDescriptor; readonly draft: Record<string, unknown> }): readonly DraftFieldProblem[];
-toDatetimeLocalValue({ value }: { readonly value: unknown }): string;
-fromDatetimeLocalValue({ raw }: { readonly raw: string }): string | undefined;
-```
-
-`EntityScreenDependencies = { registry, translate, routes }`. List props add `entityName` and required `limitParam: string | null`; detail adds `entityName`, `id: string`; edit adds `entityName`, `id: string | null` (null creates). `EntityTranslate = ({ key: string }) => string`. `EntityRegistryPort.listEntities({}): readonly AdminErasedEntityPort[]` and `.getEntity({ name: string }): AdminErasedEntityPort | null` are consumer supplied. Replace registry identity when registrations change.
-
-`EntityRoutesPort.href(target): string`, `.navigate(target): void`; `EntityRouteTarget` has optional `entity`, `id`, `view: 'list'|'detail'|'edit'|'create'`. `EntityRouteDependencies` is the factory's required object above. `RelationIndex = Readonly<Record<string,RelationOptions>>`; options contain `options: readonly { id: string, title: string }[]`, `titles: Readonly<Record<string,string>>`, `truncated: boolean`. `DraftFieldProblem = {field: string, detail: string}`. `RELATION_OPTION_LIMIT = 100` is exported.
-
-```tsx
-import { getErasedEntityPort, listErasedEntityPorts } from '@jini-ai/admin/core';
-import { EntityIndex, createEntityRoutes, createEntityPanel } from '@jini-ai/admin/react/entities';
-// entityRegistry and navigation are previously supplied host dependencies.
-const registry = {
-  listEntities: (_required: Record<string, never>) => listErasedEntityPorts(entityRegistry),
-  getEntity: ({ name }: { name: string }) => getErasedEntityPort({ registry: entityRegistry, name }),
-};
-const translate = ({ key }: { key: string }) => key;
-const dependencies = { adminBase: '/console', panelId: 'data', registry, translate,
-  navigate: ({ routePath }: { routePath: string }) => navigation.navigate({ base: '/console', routePath }) };
-const routes = createEntityRoutes(dependencies);
-const panel = createEntityPanel(dependencies);
-const screen = <EntityIndex registry={registry} translate={translate} routes={routes} />;
-```
 
 ## Consumer-supplied domain ports
 
@@ -584,20 +537,15 @@ These source links define the exact fields of the public data and callback types
 | [core/entities/rules.ts](../../src/core/entities/rules.ts) | `AdminEntityErasureOptions`, `AdminEntityRowViolation` |
 | [core/ports/shell.ts](../../src/core/ports/shell.ts) | `AdminShellContext`, `AdminShellNavigationPort`, `AdminShellSession`, `AdminShellSessionPort` |
 | [react/types.ts](../../src/react/types.ts) | `ConfirmTone` |
-| [react/components/ConfirmButton/ConfirmButton.tsx](../../src/react/components/ConfirmButton/ConfirmButton.tsx) | `ConfirmButtonProps` |
 | [react/components/ConfirmDialog/ConfirmDialog.tsx](../../src/react/components/ConfirmDialog/ConfirmDialog.tsx) | `ConfirmDialogProps` |
 | [react/components/ConfirmDialog/ConfirmDialog.hooks.tsx](../../src/react/components/ConfirmDialog/ConfirmDialog.hooks.tsx) | `ConfirmDialogController`, `ConfirmDialogDefaults`, `ConfirmDialogDefaultsProviderProps`, `UseConfirmDialog` |
 | [react/components/DataTable.tsx](../../src/react/components/DataTable.tsx) | `DataTableColumn`, `DataTableColumnSort`, `DataTableProps`, `DataTableSortDirection`, `DataTableSortState` |
-| [react/components/InteractiveHtmlEditor/InteractiveHtmlEditor.tsx](../../src/react/components/InteractiveHtmlEditor/InteractiveHtmlEditor.tsx) | `InteractiveHtmlEditorProps` |
 | [react/components/RowMenu/RowMenu.tsx](../../src/react/components/RowMenu/RowMenu.tsx) | `RowMenuItem`, `RowMenuProps` |
 | [react/components/Sidebar.tsx](../../src/react/components/Sidebar.tsx) | `RailTooltipHandlers`, `SidebarContextValue`, `SidebarFooterProps`, `SidebarMobileHeaderProps`, `SidebarNavProps`, `SidebarProps`, `SidebarRailToggleProps` |
 | [react/hooks/use-sidebar-rail.ts](../../src/react/hooks/use-sidebar-rail.ts) | `SidebarRail` |
 | [react/hooks/use-nav-sections.ts](../../src/react/hooks/use-nav-sections.ts) | `NavSectionState`, `NavSections` |
 | [react/shell/types.ts](../../src/react/shell/types.ts) | `AdminShellContext`, `AdminShellLabels`, `AdminShellNavigationPort`, `AdminShellPanel`, `AdminShellProps`, `AdminShellRenderArgs`, `AdminShellSession`, `AdminShellSessionController`, `AdminShellSessionPort`, `AdminShellSessionState`, `AdminShellSlotArgs`, `AdminShellSlots` |
 | [react/shell/theme-ports.ts](../../src/react/shell/theme-ports.ts) | `AdminShellAppearance`, `AdminThemeEnvironment`, `AdminThemePreferenceStorePort` |
-| [react/entities/contribution.tsx](../../src/react/entities/contribution.tsx) | `EntityRouteDependencies` |
-| [react/entities/types.ts](../../src/react/entities/types.ts) | `EntityDetailProps`, `EntityEditProps`, `EntityListProps`, `EntityRegistryPort`, `EntityRouteTarget`, `EntityRoutesPort`, `EntityScreenDependencies`, `EntityTranslate` |
-| [react/entities/rules.ts](../../src/react/entities/rules.ts) | `DraftFieldProblem`, `RelationIndex`, `RelationOptions` |
 | [react/shell/model.ts](../../src/react/shell/model.ts) | `AdminShellModel` |
 
 ## Known issues and refresh boundary
@@ -606,4 +554,4 @@ Every import path and public runtime name has a source contract above. Shell, Si
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./core`, `./browser`, `./react`, `./react/shell`, `./react/entities`, `./browser/shell-navigation`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./core`, `./browser`, `./react`, `./react/shell`, `./browser/shell-navigation`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

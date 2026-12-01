@@ -50,8 +50,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `MediaApiPort` | port | interface | `packages/admin/src/media/ports.ts:16` |
 | `MediaProvidersPort` | port | interface | `packages/admin/src/media/ports.ts:40` |
 | `MediaEventsPort` | port | interface | `packages/admin/src/media/ports.ts:78` |
-| `EntityRegistryPort` | port | interface | `packages/admin/src/react/entities/types.ts:4` |
-| `EntityRoutesPort` | port | interface | `packages/admin/src/react/entities/types.ts:16` |
 | `OverlayPort` | port | interface | `packages/admin/src/react/overlays.ts:7` |
 | `AdminThemePreferenceStorePort` | port | interface | `packages/admin/src/react/shell/theme-ports.ts:4` |
 | `RedirectsTransportPort` | port | interface | `packages/admin/src/redirects/adapters/http.ts:3` |
