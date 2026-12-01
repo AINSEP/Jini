@@ -10,35 +10,10 @@
  * `AudienceDirectoryPort` (`getContacts→{memberId,email,emailDeliverable}`);
  * `subscriberId = memberId`").
  *
- * Scope note — GLOBAL suppression only (ADR-030 D1c is NOT implemented here):
- * ADR-030 §D1c (LOCKED 4-0) describes a purpose-keyed `member_consents` ledger and a
- * `consentPurpose`-scoped `getContacts` filter. That ledger does not exist anywhere in
- * this codebase (`grep -rln consent src/members/` is empty) — building it is out of
- * scope for this seam. What IS implemented is D1c's other half, the GLOBAL rule:
- * "Global `emailDeliverable`/suppression = active ∧ verified ∧ no global suppression."
- * `MemberRecord`/`MemberSubscriptionRecord` carry no suppression/unsubscribed-globally
- * field today (confirmed: no "suppress" hit in `members/types.ts` or `ports.ts`),
- * so the "no global suppression" clause is currently vacuously true — disclosed here
- * rather than inventing a new `MemberRecord` field, which would be a schema change
- * needing its own decision. `emailDeliverable` below reduces to `active ∧ verified`
- * until a suppression concept is added to `MemberRecord` (or a dedicated ledger).
- *
- * Architectural role:
- * Single-evaluator typed dependency per `newsletter/ports.ts`'s header comment —
- * NOT a second `SubscriberDirectoryPort` adapter (no ADR-006 rule-of-two obligation).
- * Depends only on `MemberRepoPort` (read-only); never touches `MemberSubscriptionRepoPort`
- * because global deliverability does not depend on tier/subscription state, only on the
- * member account's own lifecycle fields.
- *
- * Resource-bounds note (backend-implementation 5a4): `MemberRepoPort` exposes no
- * batch/multi-id lookup, so `getContacts` loops `findById` once per requested id. This
- * is an N+1 pattern; it is accepted here rather than adding a new repo method because
- * the only known caller (the newsletter outbox worker, `SendBatchJob.sendIds`) already
- * slices a campaign's audience into bounded per-job batches before calling this seam —
- * the collection size is bounded upstream by that design, not by this file. If a caller
- * ever passes a whole-campaign-sized `subscriberIds` array directly, a batched
- * `MemberRepoPort.findByIds` method should be added instead of parallelizing unbounded
- * `Promise.all` fan-out here. Flagged as a future N+1 concern, not fixed in this task.
+ * Deliverability is active + verified; purpose-specific consent is checked separately by
+ * Newsletter's injected capability. This read seam does not assert consent or suppression.
+ * `getContacts` performs one repository read per requested id with Promise.all. The send pipeline
+ * supplies its materialized subscribed audience, so the read fan-out grows with that audience.
  */
 import type { SubscriberContact, SubscriberDirectoryPort } from "../newsletter/ports.js";
 import type { MemberRepoPort } from "./ports.js";
@@ -52,7 +27,7 @@ export interface MembersSubscriberDirectoryDeps {
  * Global email-deliverability rule (ADR-030 D1c, global half only): a member is
  * deliverable when their account is `active` AND their email has been verified.
  * The "no global suppression" clause is vacuously true until a suppression concept
- * exists on `MemberRecord` — see the file header for why that is not added here.
+ * exists on `MemberRecord`; purpose-specific consent remains a separate Newsletter check.
  *
  * @complexity O(1); pure function of the two `MemberRecord` fields it reads.
  * @overallScore 100
@@ -116,18 +91,17 @@ export class MembersSubscriberDirectory implements SubscriberDirectoryPort {
    * exist, rather than failing the whole batch over one stale id.
    *
    * @complexity O(k) sequential-await-free `findById` calls, k = `subscriberIds.length`.
-   * See the file-header resource-bounds note: this is an accepted N+1 pattern bounded
-   * by the caller's batch size, not by this method.
+   * Query fan-out is one read per requested id; the caller supplies the audience ids.
    */
   async getContacts(required: {
     workspaceId: string;
     subscriberIds: readonly string[];
   }): Promise<readonly SubscriberContact[]> {
-    const members = await Promise.all(
+    const contacts = await Promise.all(
       required.subscriberIds.map((subscriberId) =>
-        this.deps.members.findById({ workspaceId: required.workspaceId, id: subscriberId })
+        this.getContact({ workspaceId: required.workspaceId, subscriberId })
       )
     );
-    return members.filter((member): member is MemberRecord => member !== null).map(toSubscriberContact);
+    return contacts.filter((contact): contact is SubscriberContact => contact !== null);
   }
 }

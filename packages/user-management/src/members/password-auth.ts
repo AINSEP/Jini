@@ -5,7 +5,7 @@ import type { MemberSignInResult, MembersWriteServiceDeps } from "./ports.js";
 import { MemberAuthError, MemberReauthenticationRequiredError, MemberValidationError, type MemberRecord, type MemberSessionRecord } from "./types.js";
 import { resolveMemberSession } from "./access-resolver.js";
 import { dummyPasswordHash, issueMemberSession, memberPasswordHasher } from "./member-credentials.js";
-import { consumeMemberChallenge } from "./member-challenge.js";
+import { consumeMemberChallenge, INVALID_SIGN_IN_CREDENTIAL } from "./member-challenge.js";
 
 /** Pending and disabled members cannot obtain a password session, even with a matching hash. */
 function requireActiveMember({ member }: { member: MemberRecord | null }, _options = {}): MemberRecord {
@@ -50,10 +50,9 @@ export async function signInWithPassword(required: {
 
 /** Disabled/trashed members and links issued before a credential cutoff get the generic 401. O(1). */
 function resettableMember({ member, createdAt }: { member: MemberRecord | null; createdAt: string }, _options = {}): MemberRecord {
-  if (!member) throw new MemberAuthError("sign-in credential is invalid");
-  if (member.status === "disabled" || member.status === "trash"
+  if (!member || member.status === "disabled" || member.status === "trash"
     || (member.credentialsRevokedAt && member.credentialsRevokedAt >= createdAt)) {
-    throw new MemberAuthError("sign-in credential is invalid");
+    throw new MemberAuthError(INVALID_SIGN_IN_CREDENTIAL);
   }
   return member;
 }
@@ -81,7 +80,7 @@ export async function resetPassword(required: {
     authorize: async ({ member: current, nowIso: committedAt }) => {
       resettableMember({ member: current, createdAt: record.createdAt });
       if (record.expiresAt <= committedAt || current.credentialsRevokedAt !== member.credentialsRevokedAt) {
-        throw new MemberAuthError("sign-in credential is invalid");
+        throw new MemberAuthError(INVALID_SIGN_IN_CREDENTIAL);
       }
     } }, { verifyInbox: true });
   return { ok: true };

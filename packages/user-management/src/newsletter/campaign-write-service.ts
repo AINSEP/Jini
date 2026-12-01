@@ -10,7 +10,7 @@
  * same-tx revision row).
  */
 import type { CreatorKind, UUID } from "@jini-ai/core/primitives";
-import { transitionCampaignStatus, type CampaignActorTier } from "./campaign.js";
+import { transitionCampaignStatus } from "./campaign.js";
 import {
   NewsletterCampaignNotEditableError,
   NewsletterCampaignNotFoundError,
@@ -133,6 +133,13 @@ export async function saveCampaign(required: {
 
 type SaveCampaignInput = Parameters<typeof saveCampaign>[0]["input"];
 
+/** Explicit editorial allowlist; bodyJson and draft/audit defaults retain their separate owners. */
+function editorialFields({ fields }: { fields: SaveCampaignInput["fields"] }) {
+  return { subject: fields.subject, preheader: fields.preheader ?? null,
+    fromName: fields.fromName, fromEmail: fields.fromEmail,
+    replyTo: fields.replyTo, listId: fields.listId };
+}
+
 /** Load a draft campaign for editing, enforcing editable status and the optimistic-version check. */
 async function editDraftCampaign(required: {
   deps: CampaignWriteServiceDeps;
@@ -161,12 +168,7 @@ async function editDraftCampaign(required: {
   }
   return {
     ...existing,
-    subject: input.fields.subject,
-    preheader: input.fields.preheader ?? null,
-    fromName: input.fields.fromName,
-    fromEmail: input.fields.fromEmail,
-    replyTo: input.fields.replyTo,
-    listId: input.fields.listId,
+    ...editorialFields({ fields: input.fields }),
     version: existing.version + 1,
     updatedAt: now,
   };
@@ -183,12 +185,7 @@ function newDraftCampaign(required: {
     id: deps.ids.newId(),
     workspaceId: input.workspaceId,
     status: "draft",
-    subject: input.fields.subject,
-    preheader: input.fields.preheader ?? null,
-    fromName: input.fields.fromName,
-    fromEmail: input.fields.fromEmail,
-    replyTo: input.fields.replyTo,
-    listId: input.fields.listId,
+    ...editorialFields({ fields: input.fields }),
     scheduledAt: null,
     sendStartedAt: null,
     audienceSnapshotId: null,
@@ -201,31 +198,23 @@ function newDraftCampaign(required: {
   };
 }
 
-async function transitionAndWrite(
-  deps: CampaignWriteServiceDeps,
-  required: { workspaceId: UUID; id: UUID; actorId: UUID; to: CampaignRecord["status"]; actorTier: CampaignActorTier }
-): Promise<CampaignRecord> {
-  return deps.campaignRepo.transaction({ fn: async () => {
-    const existing = await deps.campaignRepo.findById({ workspaceId: required.workspaceId, id: required.id });
-    if (!existing) throw new NewsletterCampaignNotFoundError(`campaign ${required.id} was not found`);
-
-    const decision = transitionCampaignStatus({ from: existing.status, to: required.to, actorTier: required.actorTier });
-    if (!decision.allowed) {
-      throw new NewsletterCampaignNotEditableError({ message: decision.reason, currentStatus: existing.status, attemptedAction: `transition-to-${required.to}` });
-    }
-
-    const campaign: CampaignRecord = { ...existing, status: required.to, updatedAt: deps.clock.nowIso() };
-    await writeRevision({ deps, campaign, actorId: required.actorId });
-    return campaign;
-  } });
-}
-
 /** C-010 — cancel a campaign (`admin.newsletter.campaign.compose` tier). */
 export async function cancelCampaign(required: {
   deps: CampaignWriteServiceDeps;
   input: { workspaceId: UUID; id: UUID; actorId: UUID };
 }, _optional: Record<string, never> = {}): Promise<{ campaign: CampaignRecord }> {
-  const campaign = await transitionAndWrite(required.deps, { ...required.input, to: "canceled", actorTier: "compose" });
+  const { deps, input } = required;
+  const campaign = await deps.campaignRepo.transaction({ fn: async () => {
+    const existing = await deps.campaignRepo.findById({ workspaceId: input.workspaceId, id: input.id });
+    if (!existing) throw new NewsletterCampaignNotFoundError(`campaign ${input.id} was not found`);
+    const decision = transitionCampaignStatus({ from: existing.status, to: "canceled", actorTier: "compose" });
+    if (!decision.allowed) {
+      throw new NewsletterCampaignNotEditableError({ message: decision.reason, currentStatus: existing.status, attemptedAction: "transition-to-canceled" });
+    }
+    const campaign: CampaignRecord = { ...existing, status: "canceled", updatedAt: deps.clock.nowIso() };
+    await writeRevision({ deps, campaign, actorId: input.actorId });
+    return campaign;
+  } });
   return { campaign };
 }
 

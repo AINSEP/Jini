@@ -1,3 +1,4 @@
+import { requireMailToolPermission as permission } from "./tool-helpers.js";
 import type { MailActivityDeps, MailSuppressionDeps, MailActivityPosition, MailActivityFilter, MailSuppressionReason, MailActivityRepo, MailLaunchGateResult, MailSuppressionAdminRepo, MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platform-mail";
 import type { PositionalMailer as MailerPort, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
@@ -69,7 +70,7 @@ type MailPurposeGateProbe = (required: { capabilityName: string; lane: "interact
 
 import { toolMetadata } from "@jini-ai/core/tool-metadata/mail-status";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, ToolInputError, type AgentToolSideEffect, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, ToolPermissionDeniedError as ForbiddenError, requireToolPermission } from "@jini-ai/core";
+import { ToolPermissionDeniedError as ForbiddenError } from "@jini-ai/core";
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ToolContributor } from "@jini-ai/core";
@@ -168,10 +169,6 @@ async function runCaptureClear({ deps, ctx, prepared, planCaptureClear }: { deps
   if (fresh.revision !== prepared.revision) throw new ToolInputError({ message: "New test emails arrived after you were asked. Nothing was deleted; ask again to review the new count." });
   if (fresh.plan.count === 0) return { cleared: false, empty: true };
   return fresh.clear();
-}
-
-function permission({ deps, ctx, name }: { deps: MailDeliveryToolDeps; ctx: ToolExecutionContext; name: string }, _optional: Record<string, never> = {}): Promise<unknown> {
-  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: name }, { entityType: "mail" });
 }
 
 /**
