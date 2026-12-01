@@ -126,3 +126,50 @@ it('counts static files and bytes in progress and returns non-Error encoder fail
   expect(progress).toEqual({ filesDone: 1, filesTotal: 1, bytesDone: 9, bytesTotal: 9 });
   await expect(buildShareZip({ plan: plan(), zip: async () => { throw 'encoder stopped'; }, host: host() })).rejects.toBe('encoder stopped');
 });
+
+it('stops after cancellation during bundled-file inspection and can archive the same plan on retry', async () => {
+  const controller = new AbortController();
+  const reason = new Error('owner cancelled inspection');
+  const scan = vi.fn<ShareZipHost['requireShareSecretFree']>(() => true);
+  const zip = vi.fn(zipNames);
+  const build = vi.fn<ShareZipHost['buildArchiveManifest']>(input => JSON.stringify(input));
+  const input = plan({ database: null, totalBytes: 4, bufferedFiles: [{ path: 'media/logo.svg', content: Buffer.from('logo') }] });
+  const progress = { filesDone: 0, filesTotal: 0, bytesDone: 0, bytesTotal: 0 };
+  const policy = vi.fn<ReturnType<ShareZipHost['defaultBundledFilePolicy']>>(async () => {
+    controller.abort(reason);
+    return 'scan';
+  });
+  const ports = host({ requireShareSecretFree: scan, buildArchiveManifest: build });
+  await expect(buildShareZip({ plan: input, zip, host: ports }, {
+    signal: controller.signal, bundledFilePolicy: policy, progress,
+  })).rejects.toBe(reason);
+  expect(policy.mock.calls).toEqual([[{ path: 'media/logo.svg', bytes: Buffer.from('logo') }]]);
+  expect(scan.mock.calls).toEqual([]);
+  expect(build.mock.calls).toEqual([]);
+  expect(zip.mock.calls).toEqual([]);
+  expect(progress).toEqual({ filesDone: 0, filesTotal: 1, bytesDone: 0, bytesTotal: 4 });
+  const warnings: [] = [];
+  const encoded = await buildShareZip({ plan: input, zip, host: ports }, {
+    signal: new AbortController().signal, progress, credentialWarnings: warnings,
+  });
+  expect(await decode(encoded)).toEqual(['share/media/logo.svg', 'manifest.json']);
+  expect(scan.mock.calls).toEqual([[{ path: 'scan/media/logo.svg', bytes: Buffer.from('logo') }, {
+    shownPath: 'media/logo.svg', credentialWarnings: warnings,
+  }]]);
+  expect(progress).toEqual({ filesDone: 1, filesTotal: 1, bytesDone: 4, bytesTotal: 4 });
+});
+
+it('honours cancellation at the manifest boundary before invoking the ZIP encoder', async () => {
+  const controller = new AbortController();
+  const reason = new Error('owner cancelled encoding');
+  const zip = vi.fn(zipNames);
+  const build = vi.fn<ShareZipHost['buildArchiveManifest']>(input => {
+    controller.abort(reason);
+    return JSON.stringify(input);
+  });
+  await expect(buildShareZip({ plan: plan(), zip, host: host({ buildArchiveManifest: build }) }, {
+    signal: controller.signal,
+  })).rejects.toBe(reason);
+  expect(build.mock.calls.map(([input]) => input.files.map(file => file.path))).toEqual([['content.db']]);
+  expect(zip.mock.calls).toEqual([]);
+});

@@ -2,7 +2,26 @@
 import { expect, it } from 'vitest';
 import type { Fixture } from './fixtures.js';
 const scope={scopeId:'ws',ownerKind:'user',ownerId:'alice'} as const;
+/** The same guarded save is exercised before settlement and while a terminal commit wins. */
+async function saveUnsettledReply({ fixture }: { fixture: Fixture }): Promise<void> {
+ await fixture.kernel.transaction(async () => {
+  await fixture.kernel.lockKey('run:r');
+  const row = await fixture.kernel.run(db => db.selectFrom('guard').select('settled').where('id', '=', 'r').executeTakeFirstOrThrow());
+  if (Number(row.settled) === 0) await fixture.make(scope).appendMessage({ conversationId: 'c', message: { id: 'reply', role: 'assistant', content: 'stale' } });
+ });
+}
 export function twoConnectionContract({ name, open }: { name: string; open: ()=>Promise<{a:Fixture;b:Fixture;close():Promise<void>}> }){
+ it(`${name}: an unsettled run accepts a guarded save from another connection`, async () => {
+  const { a, b, close } = await open();
+  try {
+   const store = a.make(scope);
+   await store.create({ id: 'c' });
+   await a.kernel.run(db => db.insertInto('guard').values({ id: 'r', settled: 0 }).execute());
+   expect(await store.messages({ conversationId: 'c' })).toEqual([]);
+   await saveUnsettledReply({ fixture: b });
+   expect((await store.messages({ conversationId: 'c' })).map(message => [message.id, message.content])).toEqual([['reply', 'stale']]);
+  } finally { await close(); }
+ });
  it(`${name}: independent connections serialize gap-free positions`,async()=>{
   const {a,b,close}=await open();
   try{
@@ -27,11 +46,7 @@ export function twoConnectionContract({ name, open }: { name: string; open: ()=>
     await a.kernel.run((db:any)=>db.updateTable('guard').set({settled:1}).where('id','=','r').execute());
    });
    await held;
-   const late=b.kernel.transaction(async()=>{
-    await b.kernel.lockKey('run:r');
-    const r=await b.kernel.run((db:any)=>db.selectFrom('guard').select('settled').where('id','=','r').executeTakeFirstOrThrow());
-    if(Number(r.settled)===0) await sb.appendMessage({ conversationId: 'c', message: {id:'reply',role:'assistant',content:'stale'} });
-   });
+   const late=saveUnsettledReply({ fixture: b });
    release();await Promise.all([final,late]);
    expect((await sb.messages({ conversationId: 'c' })).map((m:any)=>[m.content,m.runStatus])).toEqual([['final','succeeded']]);
   }finally{await close();}

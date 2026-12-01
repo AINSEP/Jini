@@ -302,3 +302,25 @@ it("default resolution refuses a selected row deleted after inventory without op
     expect(site.sealer.open).not.toHaveBeenCalled();
   } finally { spy.mockRestore(); }
 });
+
+it('refuses a compatible credential whose envelope is cleared after inventory without calling the sealer', async () => {
+  const { deps, site } = storeFixture([credentialTarget('docs', 'docs-vendor')]);
+  const saved = await createPublishCredential(deps, build('Cleared', 'original-token'));
+  const identity = { workspaceId, id: saved.id };
+  const stored = await site.vault.find(identity);
+  if (!stored) throw new Error('credential fixture did not save');
+  const list = site.vault.list.bind(site.vault);
+  const spy = vi.spyOn(site.vault, 'list').mockImplementationOnce(async query => {
+    const snapshot = await list(query);
+    await site.vault.put({ expectedRevision: stored.revision, record: { ...stored, sealed: null, revision: stored.revision + 1 } });
+    return snapshot;
+  });
+  const opensBefore = site.sealer.open.mock.calls.length;
+  try {
+    const attempt = resolveForPublish(deps, { ...identity, providerId: 'docs' });
+    await expect(attempt).rejects.toBeInstanceOf(PublishCredentialSecretStoreUnconfiguredError);
+    await expect(attempt).rejects.toThrow('The site credential store could not unlock the connection.');
+    expect(site.sealer.open.mock.calls).toHaveLength(opensBefore);
+    expect(await site.vault.find(identity)).toMatchObject({ id: saved.id, label: 'Cleared', sealed: null, revision: stored.revision + 1 });
+  } finally { spy.mockRestore(); }
+});

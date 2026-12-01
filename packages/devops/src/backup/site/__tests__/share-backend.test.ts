@@ -373,3 +373,89 @@ it('refuses a theme selection changed during capture before reading an uninstall
   expect(buildStaticSiteZip).not.toHaveBeenCalled();
   expect(b.hasWork?.({})).toBe(false);
 });
+
+it.each([undefined, 'prepared-42'])('stamps archive failures with prepared app version %s and the injected engine version, then releases the lane', async appVersion => {
+  const failure = new Error('encoder unavailable');
+  const buildShareZip = vi.fn<SiteShareHost['buildShareZip']>()
+    .mockRejectedValueOnce(failure).mockResolvedValue(Buffer.from('retry archive'));
+  const b = createSiteShareBackend({
+    registry: { get: async () => null, list: async () => [] }, site: 'site-a', zip: {},
+    prepare: async () => content(), delivery: async () => undefined,
+    host: host({ appVersionOf: () => appVersion, buildShareZip }),
+  }, { now: () => Date.parse('2026-11-30T12:00:00Z'), appVersion: 'boundary-7', jiniVersion: 'engine-9' });
+  const input = { principalId: 'owner', signal: new AbortController().signal };
+  const attempt = b.create(input);
+  await expect(attempt).rejects.toBeInstanceOf(SiteShareExportFailure);
+  await expect(attempt).rejects.toMatchObject({
+    message: 'Site export stopped during archive.', cause: failure, step: 'archive',
+    appVersion, jiniVersion: 'engine-9', time: '2026-11-30T12:00:00.000Z',
+  });
+  expect(b.hasWork?.({})).toBe(false);
+  expect(await b.create(input)).toMatchObject({ shareId: 'share-new', message: 'ZIP only.' });
+  expect(buildShareZip).toHaveBeenCalledTimes(2);
+});
+
+it('cancels a waiting caller, aborts its export and releases the lane before a retry', async () => {
+  const controller = new AbortController();
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const buildShareZip = vi.fn<SiteShareHost['buildShareZip']>()
+    .mockImplementationOnce(async (_input, { signal }) => {
+      entered();
+      await new Promise<void>(resolve => { signal!.addEventListener('abort', () => resolve(), { once: true }); });
+      signal!.throwIfAborted();
+      return Buffer.from('must never be delivered');
+    }).mockResolvedValue(Buffer.from('retry archive'));
+  let failed!: () => void;
+  const reported = new Promise<void>(resolve => { failed = resolve; });
+  const createSiteShare = vi.fn(host().createSiteShare);
+  const b = backend({ host: { buildShareZip, createSiteShare, isClosedFailure: () => { failed(); return false; } } });
+  const result = b.create({ principalId: 'owner', signal: controller.signal }, { waitMs: 5000 });
+  const cancelled = expect(result).rejects.toMatchObject({ code: 'CANCELLED', message: 'Share export was cancelled.' });
+  await started;
+  controller.abort();
+  await cancelled;
+  await reported;
+  expect(createSiteShare.mock.calls).toEqual([]);
+  expect(b.hasWork?.({})).toBe(false);
+  expect(await b.create({ principalId: 'owner', signal: new AbortController().signal }, { waitMs: 5000 }))
+    .toMatchObject({ shareId: 'share-new', message: 'ZIP only.' });
+  expect(createSiteShare.mock.calls.map(([input]) => input.archive.toString())).toEqual(['retry archive']);
+});
+
+it('offers no expiry dates when delivery discovery has no destination', async () => {
+  const delivery = vi.fn<SiteShareBackendRequired['delivery']>(async () => undefined);
+  expect(await backend({ delivery }).expiryChoices({})).toEqual([]);
+  expect(delivery.mock.calls).toEqual([[{}]]);
+});
+
+it('counts disk files and the manifest when preparation supplies no buffered files', async () => {
+  const progress: unknown[] = [];
+  const { bufferedFiles: _omitted, ...unbuffered } = content({ files: [{ path: 'media/photo.png' }], totalBytes: 73 });
+  const b = backend({ prepare: async () => unbuffered,
+    host: { buildShareZip: async (_input, options) => {
+      progress.push({ ...options.progress });
+      return Buffer.from('disk-only archive');
+    } },
+  });
+  expect(await b.create({ principalId: 'owner', signal: new AbortController().signal }, { waitMs: 5000 }))
+    .toMatchObject({ shareId: 'share-new', downloadUrl: '/download/site-a/share-new' });
+  expect(progress).toEqual([{ filesDone: 0, filesTotal: 2, bytesDone: 0, bytesTotal: 73 }]);
+  expect(b.hasWork?.({})).toBe(false);
+});
+
+it('refuses missing acknowledgement rows and key rows without a sealed password', async () => {
+  const { sealedPassword: _omitted, ...unsealed } = row();
+  const acknowledge = vi.fn<SiteShareHost['acknowledgeSiteShare']>();
+  const reveal = vi.fn(async () => ({ password: 'must not open' }));
+  const b = backend({ rows: [unsealed], reveal, host: { acknowledgeSiteShare: acknowledge } });
+  await expect(b.acknowledge({ shareId: 'missing' })).rejects.toMatchObject({
+    code: 'NOT_FOUND', message: 'This export is missing or was revoked.',
+  });
+  await expect(b.revealPassword({ principalId: 'owner', shareId: 'share-1' })).rejects.toMatchObject({
+    code: 'NOT_FOUND', message: 'Export password not found for this site.',
+  });
+  expect(b.hasWork?.({})).toBe(false);
+  expect(acknowledge.mock.calls).toEqual([]);
+  expect(reveal.mock.calls).toEqual([]);
+});

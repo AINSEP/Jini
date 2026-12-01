@@ -72,6 +72,19 @@ test("a read never calls the hook", async () => {
   assert.equal(settled.length, 0);
 });
 
+test('trash-blind slug lookup returns null for missing, foreign-workspace and wrong-type rows', async () => {
+  const { repo, settled } = repoWithRecordedHook();
+  await repo.saveAny({ ...entry('held'), deletedAt: NOW });
+  settled.length = 0;
+  assert.deepEqual(await repo.findAnyBySlug({ workspaceId: WS, type: 'recipe', slug: 'slug-held' }), {
+    ...entry('held'), deletedAt: NOW,
+  });
+  assert.equal(await repo.findAnyBySlug({ workspaceId: WS, type: 'recipe', slug: 'missing' }), null);
+  assert.equal(await repo.findAnyBySlug({ workspaceId: 'ws-2', type: 'recipe', slug: 'slug-held' }), null);
+  assert.equal(await repo.findAnyBySlug({ workspaceId: WS, type: 'article', slug: 'slug-held' }), null);
+  assert.deepEqual(settled, []);
+});
+
 test("a trashed row is hidden by every read; findAny* shows it with its marker; a live row has a null marker", async () => {
   const { repo } = repoWithRecordedHook();
   await repo.save(entry("live"));
