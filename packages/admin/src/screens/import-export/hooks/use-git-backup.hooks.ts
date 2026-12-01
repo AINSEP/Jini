@@ -25,13 +25,13 @@ import { type Translate } from '@jini-ai/core/text';
  * zero-argument `useWiredGitBackup` binding beside its admin HTTP client.
  */
 
-export const GIT_BACKUP_CONNECTIONS_KEY = ["import-export", "git-backup-connections"] as const;
+const GIT_BACKUP_CONNECTIONS_KEY = ["import-export", "git-backup-connections"] as const;
 
 /** Each push POST waits ~1.5 s server-side, so re-posting at once is the poll. 2400 posts bound a
  *  stuck job at about an hour; a large backup on a slow link can take tens of minutes. */
 const MAX_PUSH_POLLS = 2400;
 
-export type GitBackupPhase = "idle" | "planning" | "planned" | "pushing" | "done" | "refused";
+type GitBackupPhase = "idle" | "planning" | "planned" | "pushing" | "done" | "refused";
 
 export interface GitBackupController {
   /** Labels of the connections a backup can use; `undefined` while loading. */

@@ -3330,8 +3330,7 @@
   "symbols": {
    "FormEditor": "function:b6612ab386",
    "FormsList": "function:203d4405f4",
-   "FormsModulePanelHook": "type:cb10eb8eda",
-   "FormsPanelProps": "interface:eff25b2070"
+   "FormsModulePanelHook": "type:cb10eb8eda"
   }
  },
  "./screens/forms/api/forms-api": {
@@ -3426,7 +3425,6 @@
   "types": "./dist/screens/fs-files/folder-drop.rules.d.ts",
   "symbols": {
    "CustomRootFailure": "type:ecc8e08510",
-   "FolderDropErrorReason": "type:37ba3aa5f3",
    "FolderDropNotice": "type:c5573a339e",
    "confirmationNotice": "function:70d206429d",
    "dropHasFolder": "function:63d70c5fd1",
@@ -3436,7 +3434,6 @@
  "./screens/fs-files/use-folder-drop.hooks": {
   "types": "./dist/screens/fs-files/use-folder-drop.hooks.d.ts",
   "symbols": {
-   "FolderDropComposerHandle": "interface:fcb90cbf0a",
    "UseFolderDrop": "interface:a2100c3f4c",
    "UseFolderDropDeps": "interface:fb5233aa64",
    "UseFolderDropInput": "interface:859db99623",
@@ -3448,7 +3445,6 @@
   "symbols": {
    "UseNativeFolderPicker": "interface:92c061ecdd",
    "UseNativeFolderPickerDeps": "interface:0788aa9327",
-   "UseNativeFolderPickerInput": "interface:1098785142",
    "useNativeFolderPicker": "function:69a6e4ceda"
   }
  },
@@ -3477,7 +3473,6 @@
   "types": "./dist/screens/import-export/GitBackupCard.d.ts",
   "symbols": {
    "GitBackupCard": "function:86708fe8d0",
-   "GitBackupCardProps": "interface:e134bb039a",
    "SOURCE_CONTROL_HREF": "variable:d40a471350"
   }
  },
@@ -3496,10 +3491,8 @@
  "./screens/import-export/hooks/use-git-backup.hooks": {
   "types": "./dist/screens/import-export/hooks/use-git-backup.hooks.d.ts",
   "symbols": {
-   "GIT_BACKUP_CONNECTIONS_KEY": "variable:2728872fb1",
    "GitBackupController": "interface:340f1cb163",
    "GitBackupHost": "interface:246aa7eb7d",
-   "GitBackupPhase": "type:f749b0e5b2",
    "useGitBackup": "function:0df12a7c3c"
   }
  },
@@ -3520,21 +3513,12 @@
    "t": "variable:44d298bf90"
   }
  },
- "./screens/import-export/import-export-links": {
-  "types": "./dist/screens/import-export/import-export-links.d.ts",
-  "symbols": {
-   "IMPORT_EXPORT_LINKS": "variable:daf0152a0a",
-   "ImportExportLink": "interface:580a8d6f0e"
-  }
- },
  "./screens/import-export/ImportExport": {
   "types": "./dist/screens/import-export/ImportExport.d.ts",
   "symbols": {
    "ImportExport": "function:03feab9563",
-   "ImportExportProps": "interface:46e14b7b11",
    "ImportExportSiteExportTab": "type:af1241203d",
-   "ImportExportSiteImportTab": "type:ef97853b48",
-   "UseImportExportGitBackup": "type:d9fb93880c"
+   "ImportExportSiteImportTab": "type:ef97853b48"
   }
  },
  "./screens/integrations/agent-plugin-ports": {
@@ -3548,7 +3532,6 @@
  "./screens/integrations/api/integrations-api": {
   "types": "./dist/screens/integrations/api/integrations-api.d.ts",
   "symbols": {
-   "IntegrationsApiDeps": "interface:66a0189d81",
    "IntegrationsRequestFn": "type:8507018dbe",
    "createIntegrationsApi": "function:6a78bb85a6"
   }
@@ -3567,19 +3550,10 @@
    "deleteWebhookBody": "function:675f664599"
   }
  },
- "./screens/integrations/integrations-ports": {
-  "types": "./dist/screens/integrations/integrations-ports.d.ts",
-  "symbols": {
-   "IntegrationDeliveriesPort": "interface:eaf85c8b8e",
-   "IntegrationsPort": "interface:0b054628ad"
-  }
- },
  "./screens/integrations/IntegrationsRedirect": {
   "types": "./dist/screens/integrations/IntegrationsRedirect.d.ts",
   "symbols": {
-   "IntegrationsRedirect": "function:9a38524e01",
-   "IntegrationsRedirectProps": "interface:200e693aea",
-   "UseIntegrationsRedirect": "type:476655a825"
+   "IntegrationsRedirect": "function:9a38524e01"
   }
  },
  "./screens/library/hooks/library-api-port.hooks": {
@@ -3601,19 +3575,15 @@
   "symbols": {
    "LibraryController": "interface:16166eb246",
    "LibraryDependencies": "interface:c5132f5c81",
-   "LibraryPermissions": "interface:49c319f5bc",
    "LibraryPreviewState": "interface:0f4c1afe35",
    "LibraryUploadRow": "interface:b92a16b569",
-   "LibraryUploadStatus": "type:1d4c9e9837",
    "useLibrary": "function:1d8013c01b"
   }
  },
  "./screens/library/Library": {
   "types": "./dist/screens/library/Library.d.ts",
   "symbols": {
-   "DocumentsTab": "function:13225f728d",
    "Library": "function:b1946f40c6",
-   "LibraryProps": "interface:c6373a3ae8",
    "UploadTab": "function:6a745acc2a",
    "documentMenuItems": "function:75991dca79",
    "markdownFrameDocument": "function:ab22125c62"
@@ -3634,8 +3604,6 @@
  "./screens/library/Library.hooks": {
   "types": "./dist/screens/library/Library.hooks.d.ts",
   "symbols": {
-   "LIBRARY_TAB_IDS": "variable:d341bd7cd2",
-   "LibraryTabId": "type:47da6ab6e3",
    "createPreviewKeyDown": "function:beb1dec8ef",
    "createRenameKeyDown": "function:e649f4e38c",
    "goToLibraryTab": "function:ae55cd845e",

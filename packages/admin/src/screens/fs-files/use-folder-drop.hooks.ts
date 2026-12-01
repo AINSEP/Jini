@@ -81,7 +81,7 @@ export interface UseFolderDrop {
 }
 
 /** The one member of `@jini-ai/chat`'s `ChatPaneComposerHandle` this hook uses. */
-export interface FolderDropComposerHandle {
+interface FolderDropComposerHandle {
   addFolders(required: { folders: readonly string[] }, optional?: {}): void;
 }
 
@@ -108,20 +108,6 @@ export interface UseFolderDropDeps {
 }
 
 const DEFAULT_AUTO_DISMISS_MS = 4000;
-
-/**
- * The custom root in place before this drop, so the confirmation can say what it replaced.
- *
- * @param required.getCustomRoot The fs-files custom-root read.
- * @returns The previous root's path, or `null` when there was none or the read failed.
- * @complexity O(1) plus one request.
- */
-async function readPreviousCustomRoot(required: { readonly getCustomRoot: () => Promise<{ readonly path: string | null }> }): Promise<string | null> {
-  // Best-effort only — see this module's own doc on why a failed read never blocks REQ-02.
-  return orFallback({ work: async () => {
-    return (await required.getCustomRoot()).path;
-  }, fallback: null, step: "Read previous custom root" });
-}
 
 interface NoticeState {
   readonly notice: FolderDropNotice | null;
@@ -195,7 +181,12 @@ function useApplyCustomRoot({ deps, state }: { deps: ApplyDeps; state: NoticeSta
       // A newer drop was minted behind this one before this task got its turn on the chain — skip
       // the read, the write and the notice entirely; this drop has nothing left to contribute.
       if (!settlement.isCurrent({ generation })) return;
-      const previousPath = await readPreviousCustomRoot({ getCustomRoot });
+      // The prior path only affects confirmation wording; a failed read must not block the write.
+      const previousPath = await orFallback({
+        work: async () => (await getCustomRoot()).path,
+        fallback: null,
+        step: "Read previous custom root",
+      });
       // A newer drop arrived while this one was reading — never issue this drop's write over it.
       if (!settlement.isCurrent({ generation })) return;
       const settlesHere = () => mountedRef.current && settlement.isCurrent({ generation });
@@ -229,7 +220,7 @@ export function useFolderDrop(input: UseFolderDropInput, deps: UseFolderDropDeps
   const { applyCustomRoot, retry } = useApplyCustomRoot({ deps, state });
   const { showPathHint } = state;
   // Read at render and dereference on drop so the capture handler stays stable across rerenders.
-  const portRef = useRef(getPort());
+  const portRef = useRef<FolderDropPort | null>(null);
   portRef.current = getPort();
   const pathsRef = useRef(folderPathsFromDataTransfer);
   pathsRef.current = folderPathsFromDataTransfer;
