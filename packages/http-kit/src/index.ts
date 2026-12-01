@@ -35,7 +35,6 @@ export {
 } from './api-security-middleware.js';
 export {
   localOriginFromHeader,
-  normalizeLocalAuthority,
   requireLocalDaemonRequest,
   validateLocalDaemonRequest,
 } from './local-daemon-request.js';
@@ -44,6 +43,6 @@ export * from './middleware.js';
 export * from './observability.js';
 
 // Generic request/response and origin primitives used by capability-owned route packs.
-export * from './request.js';
+export { rawInput } from './request.js';
 export * from './response.js';
 export * from './trust-proxy.js';
