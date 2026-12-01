@@ -15,6 +15,7 @@ export type ToolTarget =
 
 /** The one id the daemon route is told about that no registry holds: an MCP-local tool, never a registry tool. */
 const MCP_LOCAL_CHECK_MESSAGES = 'check_messages';
+export const CHECK_MESSAGES_INSTRUCTION = 'check_messages is an MCP-local tool; call check_messages directly, never as toolId in a delegated gateway';
 
 /**
  * Resolves `toolId` against the registry the route already uses for the run.
@@ -57,7 +58,7 @@ export function unknownToolMessage(
   _optional: Record<string, never> = {},
 ): string {
   if (target.toolId === MCP_LOCAL_CHECK_MESSAGES) {
-    return 'check_messages is an MCP-local tool; call check_messages directly, never as toolId in a delegated gateway';
+    return CHECK_MESSAGES_INSTRUCTION;
   }
   if (target.family !== undefined) return toolFamilySentence({ familyId: target.family.id, members: target.family.members });
   return unknownToolSentence({ toolId: target.toolId, candidates: target.candidates });

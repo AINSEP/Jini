@@ -1,7 +1,7 @@
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import type { AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { FailBeforeSpawn } from './contracts.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 
 type ConfigDirSlot = NonNullable<AgentRuntimeStrategies['configDir']>;
 /** The host's injected IO seams for staging, exactly as the bound slot accepts them. */
@@ -47,7 +47,7 @@ export async function prepareStagedConfigDirIfNeeded({ input, deps }: { readonly
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a ${configDir.envKey} for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a ${configDir.envKey} for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

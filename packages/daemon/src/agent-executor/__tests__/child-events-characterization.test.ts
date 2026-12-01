@@ -109,12 +109,9 @@ it('child: cancel during close drain cancels the run and pairs unresolved tools'
   expect(rig.events.at(-1)).toMatchObject({ kind: 'end', payload: { status: 'canceled' } });
 });
 
-// Mutations: read child.pid or compute projectEcho before enqueueing its task.
-it('reads PID and delegated echo projection only when their FIFO tasks execute', async () => {
-  let matches = false;
-  const rig = await fixture({ startingModel: 'held-model', delegatedResultCorrelation: {
-    record() {}, matches: () => matches, clearRun() {},
-  } });
+// Read child.pid only when the queued task executes.
+it('reads PID when its FIFO task executes and preserves tool-result order', async () => {
+  const rig = await fixture({ startingModel: 'held-model' });
   const gate = deferred();
   const entered = deferred();
   const emit = rig.lifecycle.emit.bind(rig.lifecycle);
@@ -131,14 +128,13 @@ it('reads PID and delegated echo projection only when their FIFO tasks execute',
     type: 'tool_result', tool_use_id: 'C', content: [delegatedResultMarker({ toolUseId: 'B' }), { type: 'text', text: 'result' }],
   }] } }) + '\n');
   rig.child.pid = 7200;
-  matches = true;
   rig.child.emit('close', 0, null);
   gate.resolve();
   await rig.lifecycle.waitForTerminal({ runId: rig.runId });
   const init = rig.events.findIndex(event => event.kind === 'agent' && event.payload.type === 'status' && event.payload.label === 'initializing');
   const echo = rig.events.findIndex(event => event.kind === 'agent' && event.payload.type === 'tool_result');
   expect(rig.events[init]).toMatchObject({ payload: { childPid: 7200 } });
-  expect(rig.events[echo]).toMatchObject({ payload: { content: 'Result shown by delegated call B.' } });
+  expect(rig.events[echo]).toMatchObject({ payload: { content: `${delegatedResultMarker({ toolUseId: 'B' }).text}\nresult` } });
   expect(init).toBeGreaterThan(-1);
   expect(echo).toBeGreaterThan(init);
   expect(rig.events.at(-1)?.kind).toBe('end');
@@ -149,7 +145,7 @@ it('journals raw bytes and flushes sanitized stdout before reading the close FIF
   const record = vi.fn(async () => {});
   const rig = await fixture({ streamFormat: 'plain', def: createDef({ stdoutPolicy: {
     buffering: 'line', sanitize: ({ fullText }) => fullText.replace('private', 'safe'),
-  } }), journal: { record, read: async () => [] } });
+  } }), journal: { record } });
   const gate = deferred();
   const entered = deferred();
   const emit = rig.lifecycle.emit.bind(rig.lifecycle);

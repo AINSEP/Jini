@@ -3,8 +3,6 @@ import type { ClaudeExecutorOptions } from './claude/contracts.js';
 import type { McpJsonServerEntry } from './mcp-json-file.js';
 export type { ClaudeConfigDirIsolationOptions } from './claude/contracts.js';
 
-import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
-import type { StdoutJournalBlobPort } from '../tool-result-diagnostics.js';
 import type { MessageAttachmentImage } from '../attachment-content.js';
 import type { McpBridgeProbe } from './mcp-bridge-probe.js';
 import type { AgentExecutorRuntimePorts } from '../ports/runtime.js';
@@ -338,9 +336,7 @@ export interface StdinCloseHandle {
 
 /**
  * Gap 3, part 2 (MCP-callback continuation transport — the spawn-time half the spike's own
- * commit message named as undone: "Item 4 ... NOT done yet"). `resolveContinuationTransport`
- * already resolves `'mcp-callback'` for every def with `externalMcpInjection !== undefined`, but
- * the executor did not originally *act* on that resolution — `execute_delegated_tool`
+ * commit message named as undone: "Item 4 ... NOT done yet"). `execute_delegated_tool`
  * (`@jini-ai/mcp`'s `../server/tools/delegated-tool.ts`) only does anything useful once the spawned
  * CLI's own client actually launches `jini-mcp` as its MCP server subprocess.
  *
@@ -352,7 +348,7 @@ export interface StdinCloseHandle {
  * `@jini-ai/server`'s `agentExecutor` passthrough; it is no longer `.mcp.json`-specific.
  *
  * **Host-resolved, not this package's to know.** `command`/`daemonUrl` have no default the way
- * `journal`/`continuation`/`classifyFailure` don't either — there is no "real" install layout or
+ * `journal`/`classifyFailure` don't either — there is no "real" install layout or
  * loopback URL this package could assume on a caller's behalf (matching every other seam on this
  * interface that defaults to *nothing* rather than a real implementation).
  */
@@ -510,10 +506,6 @@ export interface FailureClassificationContext {
 export type ClassifyFailure = (context: FailureClassificationContext) => boolean | Promise<boolean>;
 
 export interface CreateAgentExecutorOptions extends ClaudeExecutorOptions {
-  /** Negotiated v1 only; share with bridge/lifecycle. Absent preserves legacy diagnostics/echoes. */
-  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
-  /** Required with correlation + byte journal: exact stdout blobs and durable reference records. */
-  readonly stdoutJournalBlobs?: StdoutJournalBlobPort;
   /** Host environment snapshot; baseline spawn keys and source config paths are allowlisted. Required: the executor never reads the ambient process env. */
   readonly hostEnv: NodeJS.ProcessEnv;
   /** The host's OS-facing implementations (spawn, process control, file lock, atomic writer, command shell). */

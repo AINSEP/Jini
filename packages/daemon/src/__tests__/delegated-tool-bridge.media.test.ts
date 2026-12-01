@@ -6,8 +6,6 @@ import { createInMemoryEventLog } from '../event-log.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 import { createToolExecutor } from '../tool-executor.js';
 import { constrainPrincipalToReadOnlyTools, defaultDaemonMessages, withReadOnlyToolConstraint } from '../read-only-tools.js';
-import { createDelegatedResultCorrelation } from '../delegated-result-correlation.js';
-import { createNodeCredentialCrypto } from '../run-credentials.js';
 
 /**
  * The typed-media path, end to end through the bridge — the counterpart to
@@ -56,7 +54,7 @@ describe('DelegatedToolBridge — typed media', () => {
     registry.register({ descriptor: { id: 'write' }, policy: { authorize: () => 'allow' }, handler: async () => { executed.push('write'); return 'written'; } });
     const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
     const toolExecutor = createToolExecutor({ registry });
-    const deps = { lifecycle, toolExecutor, delegatedResultCorrelation: createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) }) };
+    const deps = { lifecycle, toolExecutor };
     const gated = withReadOnlyToolConstraint({ inner: toolExecutor, registry, messages: defaultDaemonMessages.readOnly, idGenerator: { newId: () => 'denial' } });
     const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: gated }, deps);
     const { run } = await lifecycle.start({ contextRef: 'required-executor' });

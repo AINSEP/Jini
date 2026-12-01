@@ -4,7 +4,7 @@ import { observeRunOutput } from './run-output.js';
 import { createRunEventQueue, createRawChannelListener, attachMessageRelay } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort, reportPostCloseFailure } from './event-cleanup.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects, translateAcpError } from './event-translation.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -295,7 +295,7 @@ export async function runAcpDispatch({ input, deps }: { readonly input: RunAcpDi
     await deps.releaseStagedResources();
     // `failBeforeSpawn` always rejects (`Promise<never>`); return its rejection after cleanup.
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach ACP session for agent "${input.agentId}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach ACP session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

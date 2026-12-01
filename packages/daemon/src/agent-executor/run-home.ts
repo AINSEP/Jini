@@ -2,7 +2,7 @@ import type { NativeCapabilities, RuntimeAgentDef } from '@jini-ai/core/contract
 import type { AgentRuntimeStrategies, PreparedRunHome } from '../ports/agent-runtime.js';
 import type { FailBeforeSpawn, McpBridgeDelivery, McpHttpEndpoint, McpJsonInjectionOptions } from './contracts.js';
 import { defaultReadMcpJsonFile, defaultWriteMcpJsonFile } from './mcp-json-file.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 
 /**
  * Phase 10b: stages this run's scratch home directory through the runtime's bound `mcpHome` slot, returning the prepared
@@ -55,7 +55,7 @@ async function stageRunHome({ input, entry, mcpHome, mcpJsonInjection, deps }: {
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a ${mcpHome.envVar} for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a ${mcpHome.envVar} for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
   if (staged.kind === 'staged') return staged.home;

@@ -127,7 +127,7 @@ describe('RunLifecycle — split characterization', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('clears correlation and invokes event drop before end delivery and terminal waiter settlement', async () => {
+  it('invokes event drop before end delivery and terminal waiter settlement', async () => {
     vi.useFakeTimers();
     const inner = createInMemoryEventLog({});
     const order: string[] = [];
@@ -142,11 +142,6 @@ describe('RunLifecycle — split characterization', () => {
       slowRunThresholdMs: null,
       maxTerminalRuns: 0,
       dropEventsOnEviction: true,
-      delegatedResultCorrelation: {
-        record: vi.fn(),
-        matches: vi.fn(() => false),
-        clearRun() { order.push('clear'); },
-      },
     });
     const { run } = await lifecycle.start({ contextRef: 'ctx' });
     await lifecycle.stream({ runId: run.id, onEvent(event) {
@@ -158,7 +153,7 @@ describe('RunLifecycle — split characterization', () => {
     });
     await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
     expect(await terminal).toMatchObject({ state: 'succeeded' });
-    expect(order).toEqual(['clear', 'drop', 'end', 'waiter']);
+    expect(order).toEqual(['drop', 'end', 'waiter']);
     expect(await lifecycle.get({ runId: run.id })).toBeUndefined();
   });
 

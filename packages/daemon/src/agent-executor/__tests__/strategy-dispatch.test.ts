@@ -10,7 +10,6 @@ import { fakeRuntimePorts } from '../../ports/__tests__/fakes/runtime.js';
 import { buildMcpBridgeDelivery, resolveMcpBridgeForRun } from '../mcp-bridge.js';
 import { createDef, createFakeChild, stopResult } from './r8a-rig.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
-import { createCliToolCallReceiver } from '../tool-call-receipts.js';
 
 /**
  * @file K01 pin: the daemon selects vendor behaviour from the strategies the host's runtime binding supplies for a
@@ -39,12 +38,6 @@ const options = { command: '/bin/bridge', daemonUrl: 'http://127.0.0.1:1' };
 
 describe.each(FAKES)('fake runtime $def.id', ({ def, strategies, expectedReceipt, expectedVar }) => {
   const port = fakeAgentRuntimePort({}, { strategies: { for: ({ def: asked }) => (asked.id === def.id ? strategies : {}) } });
-
-  it('shapes tool receipts with only the strategy it bound', () => {
-    const seen: Record<string, unknown>[] = [];
-    createCliToolCallReceiver({ strategy: port.strategies.for({ def }), onEvent: event => seen.push(event) })(toolUse);
-    expect(seen).toEqual([expectedReceipt]);
-  });
 
   // The launcher's own path: a native tool call parsed from the child's stdout reaches the run's stream shaped by the
   // bound receipt only. The fake parser stands in for the runtime's, so the dialect name carries no meaning to the daemon.
@@ -77,12 +70,31 @@ describe.each(FAKES)('fake runtime $def.id', ({ def, strategies, expectedReceipt
   });
 });
 
-it('passes events through untouched when the binding supplies no receipt, even for a dialect named like a built-in CLI', () => {
+it('passes events through untouched when the binding supplies no receipt, even for a dialect named like a built-in CLI', async () => {
   const seen: Record<string, unknown>[] = [];
   const port = fakeAgentRuntimePort();
   const def = fakeAgentDef({ id: 'opencode' }, { eventParser: 'opencode' });
-  createCliToolCallReceiver({ strategy: port.strategies.for({ def }), onEvent: event => seen.push(event) })({ type: 'tool_use', name: 'srv_tool', input: {} });
-  expect(seen).toEqual([{ type: 'tool_use', name: 'srv_tool', input: {} }]);
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'no-receipt' });
+  await lifecycle.stream({ runId: run.id, onEvent: event => {
+    if (event.kind === 'agent') seen.push(event.payload as Record<string, unknown>);
+  } });
+  const child = createFakeChild(7401);
+  const real = agentRuntimeFixture();
+  wireChildLifecycle({
+    runId: run.id, lifecycle, child: child as unknown as ChildProcess,
+    streams: { ...real.streams, jsonEvents: ({ onEvent }) => ({ feed: ({ chunk }) => onEvent(JSON.parse(chunk)), flush: () => {} }) },
+    strategies: port.strategies, identityKind: real.models.identityKind,
+    def: createDef({ id: def.id, streamFormat: 'json-event-stream', eventParser: 'opencode' }),
+    streamFormat: 'json-event-stream', onCleanupFailure: vi.fn(), cleanupStagedFiles: async () => {},
+    journal: undefined, classifyFailure: undefined, bufferedStdoutMaxBytes: 1024, expectsJiniBridge: false,
+    bridgeProbeEntry: undefined, probeMcpBridge: vi.fn(), listProcessSnapshots: async () => [], collectProcessTreePids: () => [],
+    stopProcesses: async () => stopResult,
+  });
+  child.stdout.emit('data', JSON.stringify({ type: 'tool_use', name: 'srv_tool', input: {} }) + '\n');
+  child.emit('close', 0, null);
+  await lifecycle.waitForTerminal({ runId: run.id });
+  expect(seen).toEqual([{ type: 'tool_use', id: '', name: 'srv_tool', input: {} }]);
 });
 
 it('refuses an env-content strategy the binding bound no variable for', () => {

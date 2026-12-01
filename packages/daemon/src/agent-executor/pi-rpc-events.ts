@@ -4,7 +4,7 @@ import { observeRunOutput } from './run-output.js';
 import { createRunEventQueue, createRawChannelListener } from './event-io.js';
 import { cleanupStagedFilesSafely, classifyFailureSafely, terminateChildTreeBestEffort } from './event-cleanup.js';
 import { translateAgentRuntimeEvent, applyAgentTranslationSideEffects } from './event-translation.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChildProcess } from 'node:child_process';
 import type { ModelCatalogSnapshot } from '@jini-ai/core/contracts/agents';
 import type { RunLifecycle } from '../run-lifecycle.js';
@@ -53,7 +53,7 @@ interface WirePiRpcLifecycleContext extends TerminateChildTreeDeps {
  * established "explicitly out of scope" discipline for other follow-ups:
  * multi-turn tool continuation, resumable session ids, etc.).
  */
-function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): ReturnType<WirePiRpcLifecycleContext['attachPiRpcSession']> {
+function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): void {
   const modelReceipt = createModelReceiptTracker({ identityKind: ctx.identityKind, startingModel: ctx.model }, { models: ctx.modelCatalog?.models });
   const { runId, agentId, child, lifecycle, journal } = ctx;
   const output = observeRunOutput({ lifecycle, runId, agentName: agentId });
@@ -86,7 +86,6 @@ function wirePiRpcLifecycle(ctx: WirePiRpcLifecycleContext): ReturnType<WirePiRp
 
   session = ctx.attachPiRpcSession({ child: ctx.child, prompt: ctx.prompt,
     send: createPiRpcEventSender({ ctx, state, modelReceipt, enqueueEmit }) }, { cwd: ctx.cwd, ...(ctx.model !== undefined ? { model: ctx.model } : {}), ...(ctx.imagePaths.length > 0 ? { imagePaths: [...ctx.imagePaths] } : {}), ...(ctx.uploadRoot !== undefined ? { uploadRoot: ctx.uploadRoot } : {}) });
-  return session;
 }
 
 async function finishPiRpcOnClose({ ctx, state, getTail, unsubscribeCancel, output, code, signal, getSession }: {
@@ -202,7 +201,7 @@ export async function runPiRpcDispatch({ input, deps }: { readonly input: RunPiR
     });
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not attach pi-rpc session for agent "${input.agentId}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

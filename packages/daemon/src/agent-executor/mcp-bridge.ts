@@ -3,13 +3,10 @@ import type { McpBridgeProbeResult } from './mcp-bridge-probe.js';
 import type { AtomicFileWriterPort, FileLockPort } from '@jini-ai/core/contracts/runtime';
 import { randomBytes } from 'node:crypto';
 import { supportsMessageRelay } from './message-relay.js';
-import type { McpDeliveryBuildInput } from './mcp-delivery-types.js';
 import type { AcpMcpServerInput } from '../ports/agent-runtime-sessions.js';
 import type { AgentRuntimeStrategies } from '../ports/agent-runtime.js';
 import type { McpBridgeMechanism, RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
-import {
-  errorMessage,
-} from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { JINI_MCP_SERVER_KEY, type McpJsonServerEntry } from './mcp-json-file.js';
 import type {
    McpJsonInjectionOptions,
@@ -123,6 +120,8 @@ export function buildAcpMcpBridgeServers({ entry }: { readonly entry: McpJsonSer
  * config ... following the same structure as `OPENCODE_CONFIG_CONTENT`"), and differ only in which
  * env var carries it. Adding a third such CLI is a row here, not a new serializer.
  */
+interface McpDeliveryBuildInput { cwd: string; runId: string; serverEntry: McpJsonServerEntry }
+
 type McpDeliveryBuilder = (input: McpDeliveryBuildInput, slots: { mcpDelivery?: AgentRuntimeStrategies['mcpDelivery']; mcpConfigFile?: AgentRuntimeStrategies['mcpConfigFile']; mcpHome?: AgentRuntimeStrategies['mcpHome'] }) => McpBridgeDelivery;
 
 /** The variable's name belongs to the runtime's binding, so a missing one fails the run before spawn rather than guessing. */
@@ -252,7 +251,7 @@ export async function resolveMcpBridgeForRun({ input, deps }: { readonly input: 
     // failure is fatal for the same reason: the agent would start without its tools.
     await deps.cleanupStagedFiles();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not resolve the MCP bridge credential or permissions for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not resolve the MCP bridge credential or permissions for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -274,7 +273,7 @@ export async function writeMcpJsonIfNeeded({ input, deps }: { readonly input: { 
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not write .mcp.json for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not write .mcp.json for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }

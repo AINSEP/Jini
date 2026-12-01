@@ -4,7 +4,7 @@ import { createInterface, type Interface } from 'node:readline';
 import { redactSecrets } from '@jini-ai/core';
 import type { ProcessSpawnPort } from '../ports/process.js';
 import { buildAgentEnv } from './agent-env.js';
-import { errorMessage } from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 
 export interface McpBridgeProbeResult {
   readonly ok: boolean;
@@ -95,7 +95,7 @@ export async function probeMcpBridge(
     const reader = lines;
     outcome = await new Promise<McpBridgeProbeResult>((resolve) => {
       const fail = (error: unknown): void => {
-        stderr.append(`\n${errorMessage({ err: error })}`);
+        stderr.append(`\n${errorMessageOf({ error: error })}`);
         resolve(result(false));
       };
       timer = setTimeout(() => resolve(result(false)), timeoutMs);
@@ -111,7 +111,7 @@ export async function probeMcpBridge(
       } })}\n`);
     });
   } catch (error) {
-    stderr.append(`\n${errorMessage({ err: error })}`);
+    stderr.append(`\n${errorMessageOf({ error: error })}`);
     outcome = result(false);
   } finally {
     reapProbe({ timer, lines, child });

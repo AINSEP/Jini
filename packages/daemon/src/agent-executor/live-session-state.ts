@@ -47,8 +47,7 @@ function publishTask(state: ReturnType<typeof createLiveSessionData>, task: Back
   emit(omitKeys({ source: task, keys: ['local'] }));
 }
 
-function taskDetails(frame: Record<string, unknown>, previous: BackgroundTask | undefined) {
-  const patch = isRecord({ value: frame.patch }) ? frame.patch as Record<string, unknown> : frame;
+function taskDetails({ frame, patch, previous }: { frame: Record<string, unknown>; patch: Record<string, unknown>; previous: BackgroundTask | undefined }) {
   const description = typeof patch.description === 'string' ? patch.description : previous?.description;
   const detail = typeof frame.summary === 'string' ? frame.summary : previous?.detail;
   const local = isLocalTask({ frame, previous });
@@ -59,9 +58,8 @@ function isLocalTask({ frame, previous }: { frame: Record<string, unknown>; prev
   return frame.task_type === 'local_agent' || typeof frame.subagent_type === 'string' || previous?.local === true;
 }
 
-function nextTaskStatus(frame: Record<string, unknown>, previous: BackgroundTask | undefined): BackgroundTask['status'] {
+function nextTaskStatus({ frame, patch, previous }: { frame: Record<string, unknown>; patch: Record<string, unknown>; previous: BackgroundTask | undefined }): BackgroundTask['status'] {
   if (frame.subtype === 'task_started') return 'running';
-  const patch = isRecord({ value: frame.patch }) ? frame.patch as Record<string, unknown> : frame;
   if (patch.status === undefined) return previous?.status ?? 'unknown';
   return taskStatus(patch.status);
 }
@@ -79,10 +77,11 @@ function updateTask(state: ReturnType<typeof createLiveSessionData>, frame: Reco
   if (typeof frame.task_id !== 'string') return;
   const previous = state.tasks.get(frame.task_id);
   const taskRunId = typeof frame.run_id === 'string' ? frame.run_id : previous?.taskRunId;
-  const status = nextTaskStatus(frame, previous);
+  const patch = isRecord({ value: frame.patch }) ? frame.patch as Record<string, unknown> : frame;
+  const status = nextTaskStatus({ frame, patch, previous });
   // Resumed tasks reuse task_id. A late frame from an older run cannot stop its replacement.
   if (staleTaskUpdate(previous, taskRunId, status)) return;
-  publishTask(state, { type: 'background_task', id: frame.task_id, status, ...taskDetails(frame, previous),
+  publishTask(state, { type: 'background_task', id: frame.task_id, status, ...taskDetails({ frame, patch, previous }),
     ...(taskRunId === undefined ? {} : { taskRunId }) });
 }
 

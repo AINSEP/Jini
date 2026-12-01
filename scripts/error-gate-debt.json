@@ -1170,11 +1170,6 @@
     "value": 2
   },
   {
-    "file": "packages/daemon/src/delegated-result-correlation.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/daemon/src/frontend-session-registry.ts",
     "rule": "catch-reads-error",
     "value": 1

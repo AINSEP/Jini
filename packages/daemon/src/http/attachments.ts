@@ -55,8 +55,7 @@
  * why an adopted record is no less trusted than one this process registered itself.
  *
  * **This pack does not auto-wire itself into a run's lifecycle**, because no generic hook for that
- * exists — the same deliberate choice `@jini-ai/daemon`'s `createRunScopedContextStore` makes. A
- * host claims in its own `onRunStarted` and cleans up in a `finally`, roughly:
+ * exists. A host claims in its own `onRunStarted` and cleans up in a `finally`, roughly:
  *
  * ```ts
  * const store = await createDiskAttachmentStore({ uploadDirectory });

@@ -53,9 +53,7 @@ import {
   type UserMessageDelivery,
   type StdinCloseHandle,
 } from './contracts.js';
-import {
-  errorMessage,
-} from './values.js';
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { defaultCleanupFailureSink } from './event-cleanup.js';
 import { confirmArgvPromptSelection, createArgvPromptComposer, fitArgvPromptVariant } from './argv-prompt-variants.js';
 import { DEFAULT_BUFFERED_STDOUT_MAX_BYTES } from './child-stdout.js';
@@ -388,7 +386,7 @@ export async function stagePromptFile({ input, deps }: { readonly input: { reado
     return await deps.preparePromptFileForAgent({ def: input.def, prompt: input.prompt, label: input.runId });
   } catch (err) {
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a prompt file for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a prompt file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -401,7 +399,7 @@ export async function stageLogFile({ input, deps }: { readonly input: { readonly
   } catch (err) {
     await (input.preparedPromptFile ? input.preparedPromptFile.cleanup() : Promise.resolve());
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a log file for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a log file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -699,7 +697,7 @@ export async function buildRunArgs({ input, deps }: { readonly input: {
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not build launch arguments for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not build launch arguments for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -746,7 +744,7 @@ export async function prepareSystemPromptOverlayFileIfNeeded({ input, deps }: { 
   } catch (err) {
     await deps.releaseStagedResources();
     return deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a system-prompt overlay file for agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: could not stage a system-prompt overlay file for agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -834,7 +832,7 @@ export async function confirmChildSpawned({ input, deps }: { readonly input: { r
   } catch (err) {
     await deps.releaseStagedResources();
     await deps.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessage({ err })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: failed to spawn agent "${input.def.id}": ${errorMessageOf({ error: err })}` },
     );
   }
 }
@@ -844,13 +842,6 @@ type MutableRunInput = { -readonly [K in keyof AgentExecutorRunInput]: AgentExec
 /** Only include declared capability restrictions; absence has a distinct downstream contract. */
 function nativeCapabilityInput({ input }: { input: AgentExecutorRunInput }, _options = {}) {
   return { ...(input.nativeCapabilities !== undefined ? { nativeCapabilities: input.nativeCapabilities } : {}) };
-}
-
-/** Correlation projects retained stdout, so exact-byte journals need a separate blob writer. */
-function validateStdoutJournalOptions(options: Pick<CreateAgentExecutorOptions, 'delegatedResultCorrelation' | 'journal' | 'stdoutJournalBlobs'>, _options = {}): void {
-  if (options.delegatedResultCorrelation && options.journal && !options.stdoutJournalBlobs) {
-    throw new Error('delegated result correlation with a byte journal requires stdoutJournalBlobs');
-  }
 }
 
 /** Model discovery consumes the exact spawn environment and caller-supplied settings. */
@@ -1125,8 +1116,6 @@ function childLifecycleOptions({ scope, input, modelCatalog }: { scope: Executor
   return {
     ...(input.model ? { startingModel: input.model } : {}),
     ...(modelCatalog ? { modelCatalog } : {}),
-    ...(scope.options.delegatedResultCorrelation ? { delegatedResultCorrelation: scope.options.delegatedResultCorrelation } : {}),
-    ...(scope.options.stdoutJournalBlobs ? { stdoutJournalBlobs: scope.options.stdoutJournalBlobs } : {}),
   };
 }
 
@@ -1450,7 +1439,7 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
   if (spawnResult.kind === 'error') {
     await releaseStagedResources();
     await scope.failBeforeSpawn(
-      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessage({ err: spawnResult.error })}` },
+      { runId: input.runId, code: 'AGENT_SPAWN_FAILED', message: `AgentExecutor: spawn threw synchronously for agent "${def.id}": ${errorMessageOf({ error: spawnResult.error })}` },
     );
     return;
   }
@@ -1485,7 +1474,7 @@ async function handoffLaunch({ scope, staged }: { scope: ExecutorScope; staged: 
  * @complexity `run()`'s own setup is O(1); steady-state cost is the chosen stream parser's.
  * @overallScore 100/100
  */
-export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "journal" | "delegatedResultCorrelation" | "stdoutJournalBlobs" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
+export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle" | "runtime" | "hostEnv" | "agentRuntime">, optionalArgs: Pick<CreateAgentExecutorOptions, "probeMcpBridge" | "acpPermissionHandler" | "onCleanupFailure" | "journal" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor {
   const options: CreateAgentExecutorOptions = { ...requiredArgs, ...optionalArgs };
   const lifecycle = options.lifecycle;
   const { agentRuntime, runtime } = options;
@@ -1494,7 +1483,6 @@ export function createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOption
   const createCommandInvocationFn = createCommandPlanner({ commandShell: runtime.commandShell });
   const processTree = createProcessTreeDeps({ processes: runtime.processes });
   const { onCleanupFailure: onCleanupFailureFn, bufferedStdoutMaxBytes } = resolveMiscExecutorDeps(options);
-  validateStdoutJournalOptions(options);
   const claudeConfigDirIsolationEnabled = options.claudeConfigDirIsolationEnabled ?? false;
 
   const filesystemTemps = new Map<string, string[]>();

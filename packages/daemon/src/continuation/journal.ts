@@ -27,26 +27,19 @@ const JOURNAL_EVENT_NAME = 'journal';
 export interface RunByteJournal {
   /** Durably appends one journal entry for `runId`. Propagates append failures so the driver can report journal durability loss; see {@link createRunByteJournal}. */
   record(args: { readonly runId: string; readonly entry: JournalEntry }): Promise<void>;
-  /** Replays every journal entry recorded for `runId`, oldest first. */
-  read(args: { readonly runId: string }): Promise<readonly JournalEntry[]>;
 }
 
 /**
  * Creates a `RunByteJournal` over the given `EventLog` instance.
  * @param eventLog - A dedicated `EventLog` instance for journal storage — see this module's doc for why it must not be the same instance `RunLifecycle` uses.
- * @returns A `RunByteJournal` whose `record`/`read` are thin, structurally-typed projections of `eventLog.append`/`eventLog.replay`.
- * @complexity Both methods are exactly as expensive as the underlying `EventLog`'s `append`/`replay`.
+ * @returns A `RunByteJournal` whose `record` appends through the supplied `eventLog`.
+ * @complexity Recording is exactly as expensive as the underlying `EventLog`'s `append`.
  * @overallScore 100/100
  */
 export function createRunByteJournal({ eventLog }: { readonly eventLog: EventLog }): RunByteJournal {
   return {
     async record({ runId, entry }: { readonly runId: string; readonly entry: JournalEntry }): Promise<void> {
       await eventLog.append<JournalEntry>({ runId, event: JOURNAL_EVENT_NAME, data: entry });
-    },
-    async read({ runId }: { readonly runId: string }): Promise<readonly JournalEntry[]> {
-      const replay = await eventLog.replay({ runId: runId, afterCursor: null });
-      if (replay.kind !== 'ok') return [];
-      return replay.entries.map((entry) => entry.data as JournalEntry);
     },
   };
 }
