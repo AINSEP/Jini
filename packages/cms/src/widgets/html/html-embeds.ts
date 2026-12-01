@@ -93,6 +93,7 @@
  * a schema migration).
  */
 
+import { MAX_HTML_EMBEDS_PER_PAGE, MAX_EMBED_ID_LENGTH } from "../markers/limits.js";
 import {
   parseMarkerAttributes,
   scanEmbedMarkers,
@@ -171,11 +172,7 @@ export interface PageHtmlEmbedRef {
  * decision (reject vs. truncate vs. warn the operator) that has not been made; do not read this
  * constant as implying one already has been.
  */
-export const MAX_HTML_EMBEDS_PER_PAGE = 50;
-
-/** An id long enough to be any real UUID/ULID but short enough that a pathological value can't
- * itself become a resource concern once carried into a `Set`/`Map` key or an `entry_refs` row. */
-const MAX_EMBED_ID_LENGTH = 200;
+export { MAX_HTML_EMBEDS_PER_PAGE } from "../markers/limits.js";
 
 /** One config key as a string, or `null` when absent or of any other JSON type. The resolvers'
  * `null`-means-unusable branches predate JSON configs and stay correct unchanged: a non-string

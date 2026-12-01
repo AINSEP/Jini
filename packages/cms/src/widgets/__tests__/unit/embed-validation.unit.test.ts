@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "../support/test-runner.js";
 
 import { validateWidgetEmbedMutation } from "../../embed-validation.js";
-import type { WidgetEmbedNode } from "../../types.js";
 
 /**
  * @file C-008 `validateWidgetEmbedMutation` — SPEC-043 REQ-19/20, INV-04.
@@ -11,19 +10,10 @@ import type { WidgetEmbedNode } from "../../types.js";
  * the Programmer stage must satisfy, not current behavior.
  */
 
-function embed(overrides: Partial<WidgetEmbedNode> = {}): WidgetEmbedNode {
-  return {
-    type: "widgetEmbed",
-    placementId: "plc-1",
-    widgetEntryId: "widget-1",
-    ...overrides,
-  };
-}
-
 test("REQ-19/INV-04: rejects a widgetEmbed mutation whose host entry is itself a widget instance (no recursion)", () => {
   const result = validateWidgetEmbedMutation({
     hostEntryType: "widget",
-    resultingEmbeds: [embed()],
+    resultingEmbedCount: 1,
     maxEmbedsPerDocument: 50,
   });
 
@@ -36,7 +26,7 @@ test("REQ-19/INV-04: rejects a widgetEmbed mutation whose host entry is itself a
 test("REQ-19/INV-04: accepts a widgetEmbed mutation on a non-widget host entry (e.g. a page)", () => {
   const result = validateWidgetEmbedMutation({
     hostEntryType: "page",
-    resultingEmbeds: [embed()],
+    resultingEmbedCount: 1,
     maxEmbedsPerDocument: 50,
   });
 
@@ -44,11 +34,9 @@ test("REQ-19/INV-04: accepts a widgetEmbed mutation on a non-widget host entry (
 });
 
 test("REQ-20: rejects a mutation that would exceed the configured per-document embed count", () => {
-  const overLimit = Array.from({ length: 51 }, (_, i) => embed({ placementId: `plc-${i}` }));
-
   const result = validateWidgetEmbedMutation({
     hostEntryType: "page",
-    resultingEmbeds: overLimit,
+    resultingEmbedCount: 51,
     maxEmbedsPerDocument: 50,
   });
 
@@ -59,11 +47,9 @@ test("REQ-20: rejects a mutation that would exceed the configured per-document e
 });
 
 test("REQ-20: accepts a mutation exactly at the configured per-document embed count", () => {
-  const atLimit = Array.from({ length: 50 }, (_, i) => embed({ placementId: `plc-${i}` }));
-
   const result = validateWidgetEmbedMutation({
     hostEntryType: "page",
-    resultingEmbeds: atLimit,
+    resultingEmbedCount: 50,
     maxEmbedsPerDocument: 50,
   });
 
@@ -75,7 +61,7 @@ test("INV-04: recursion is rejected regardless of how deeply the widgetEmbed is 
   // depth inside bodyJson must not matter, only whether the host entry type is 'widget' at all.
   const result = validateWidgetEmbedMutation({
     hostEntryType: "widget",
-    resultingEmbeds: [embed({ placementId: "deeply-nested" })],
+    resultingEmbedCount: 1,
     maxEmbedsPerDocument: 50,
   });
 

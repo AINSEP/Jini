@@ -3,18 +3,10 @@
  * not-found / version-changed / already-in-state / real transition, in that order — a version mismatch always wins over
  * "it's already in the target state". Each runs in `kernel.transaction` holding the row's lock.
  */
-import type { TrashMarkerResult } from "../ports.js";
+import type { TrashAdapter, TrashMarkerResult } from "../ports.js";
 import { checkBlocker } from "./table-adapter.cascade.js";
 import { lockRow, VERSION_CHANGED, type TableTrashContext } from "./table-adapter.context.js";
 import { hasVersionChanged, isMarkerValueLive, readMarkerRow, readVersion, writeMarker } from "./table-adapter.rows.js";
-
-/** What `hide` and `unhide` both receive. */
-export interface TransitionInput {
-  workspaceId: string;
-  entityId: string;
-  at: string;
-  expectedVersion: number | null;
-}
 
 /**
  * Move the entry's marker to hidden. Classification order: not-found -> version-changed -> already-in-state
@@ -25,7 +17,7 @@ export interface TransitionInput {
  * @complexity O(1): one read, at most one blocker count, at most one write, at most one re-read —
  *             all inside one transaction (a nested one joins the caller's).
  */
-export async function hideRow({ ctx, input }: { ctx: TableTrashContext; input: TransitionInput }, _optional = {}): Promise<TrashMarkerResult> {
+export async function hideRow({ ctx, input }: { ctx: TableTrashContext; input: Parameters<TrashAdapter["hide"]>[0] }, _optional = {}): Promise<TrashMarkerResult> {
   const { entry } = ctx;
   return ctx.kernel().transaction(async () => {
     const { workspaceId, entityId, at, expectedVersion } = input;
@@ -66,7 +58,7 @@ export async function hideRow({ ctx, input }: { ctx: TableTrashContext; input: T
  *
  * @complexity O(1), same shape as `hideRow`.
  */
-export async function unhideRow({ ctx, input }: { ctx: TableTrashContext; input: TransitionInput }, optional: { priorMarker?: string | null } = {}): Promise<TrashMarkerResult> {
+export async function unhideRow({ ctx, input }: { ctx: TableTrashContext; input: Parameters<TrashAdapter["unhide"]>[0] }, optional: { priorMarker?: string | null } = {}): Promise<TrashMarkerResult> {
   const { entry } = ctx;
   return ctx.kernel().transaction(async () => {
     const { workspaceId, entityId, at, expectedVersion } = input;

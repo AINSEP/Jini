@@ -29,15 +29,6 @@ function slugOf(marker: EmbedMarker): string | undefined {
   return typeof slug === "string" && slug.length > 0 ? slug : undefined;
 }
 
-/** A `{"type":"content"}` marker's resolution key for {@link resolveHtmlFormatContentMarkers} — `id`
- * when the marker carries one, else its own `slug` (S3, 2026-09-23 widget-attrs plan: the same
- * id-authoritative-when-present order `resolver-service.ts`'s `findPublishedPostByRef` uses for the
- * later registry-resolver stage). `undefined` for a marker with neither key — nothing here to key a
- * replacement by, same as the pre-existing `id === undefined` skip this generalizes. */
-function contentMarkerKey(marker: EmbedMarker): string | undefined {
-  return marker.id ?? slugOf(marker);
-}
-
 /** One `{"type":"content"}` marker's id-or-slug reference — a discriminated union, not two optional
  * fields, so the id-authoritative-when-present rule (`id` tried first, `slug` consulted only for a
  * ref with none — the identical order `resolver-service.ts`'s `findPublishedPostByRef` uses) is
@@ -162,7 +153,7 @@ export async function resolveHtmlFormatContentMarkers({ ports, html, depth, budg
 
   return substituteMarkers({ html: html, resolve: (marker) => {
     if (marker.type !== "content") return undefined;
-    const key = contentMarkerKey(marker);
+    const key = toContentMarkerRef(marker)?.key;
     const replacement = key === undefined ? undefined : replacements.get(key);
     return replacement === undefined ? undefined : withInnerContentFinal({ marker: marker, inner: replacement });
   } });
