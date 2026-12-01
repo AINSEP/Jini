@@ -1,4 +1,5 @@
 import { withoutUndefined } from '@jini-ai/core/records';
+import { errorMessageOf as saveErrorMessage } from '@jini-ai/core/primitives';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AnyMediaProvidersPort, MediaProviderCatalogPolicy, MediaProviderFields } from '../../ports.js';
 import {
@@ -128,11 +129,6 @@ async function sendProviders({ port, sent, clears, pending }: {
   // Nothing changed: the local map is already what the server holds for this write.
   if (clears.length === 0 && patches.length === 0) return sent;
   return port.applyProviderChanges({ removes: clears, patches });
-}
-
-/** A save rejection as display text; a non-`Error` rejection is stringified rather than read as `.message`. */
-function saveErrorMessage({ error }: { error: unknown }): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

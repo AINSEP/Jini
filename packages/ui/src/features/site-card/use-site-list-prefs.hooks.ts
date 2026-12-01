@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { errorMessageOf as defaultDescribeError } from "@jini-ai/core/primitives";
 import { DEFAULT_SITE_LIST_PREFS, parseSiteListPrefs, type SiteListPrefs } from "./site-list-view.js";
 
 /**
@@ -22,10 +23,6 @@ export interface SiteListPrefsController {
   loadError: string | null;
   /** The reason the last change could not be saved, or `null`. */
   saveError: string | null;
-}
-
-function defaultDescribeError({ error }: { error: unknown }): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 type DescribeError = (required: { error: unknown }) => string;

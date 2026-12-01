@@ -2,6 +2,7 @@
  * rationale moved with the browser opener to playwright-runtime.ts; context lifecycle is in
  * render-page.ts. Keeping one opener avoids a second vendor/browser stack for public reads. */
 import { buildPagePerformanceExpression, type PagePerformanceEvidence } from "./page-performance-script.js";
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import type {
   CookieEvidence,
   ObservationPhase,
@@ -101,7 +102,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
         onRequest: createRequestRecorder(requests, request, () => phase),
       });
     } catch (error) {
-      result = { ok: false, reason: `page capture failed after load or navigation: ${messageOf(error)}`, ...(error instanceof OffOriginNavigationError ? { offOriginUrl: error.origin } : {}) };
+      result = { ok: false, reason: `page capture failed after load or navigation: ${errorMessageOf({ error })}`, ...(error instanceof OffOriginNavigationError ? { offOriginUrl: error.origin } : {}) };
     } finally {
       abort.abort();
     }
@@ -132,7 +133,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
       matches = await budget.run({ work: () => page.locator!(selector).count() });
     } catch (error) {
       if (error instanceof PageWorkTimeout) throw error;
-      notes.push(`consent selector '${selector}' is not a usable selector on this page: ${messageOf(error)}`);
+      notes.push(`consent selector '${selector}' is not a usable selector on this page: ${errorMessageOf({ error })}`);
       return;
     }
 
@@ -155,7 +156,7 @@ class PlaywrightSiteEvidenceBrowser implements SiteEvidenceBrowserPort {
     } catch (error) {
       if (error instanceof PageWorkTimeout) throw error;
       notes.push(
-        `consent selector '${selector}' matched ${matches} element(s) but the click did not complete: ${messageOf(error)}. ` +
+        `consent selector '${selector}' matched ${matches} element(s) but the click did not complete: ${errorMessageOf({ error })}. ` +
           "Post-consent evidence below is incomplete and must not be read as showing what a real visitor would see.",
       );
     }
@@ -353,8 +354,5 @@ function normalizeUrlForComparison(url: string): string {
   return url.endsWith("/") ? url.slice(0, -1) : url;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 export { renderPublicPage, createJsonCapture, publicPageExpression } from "./public-page.js";
 export type { PublicPageInput, PublicPageCapture, CapturedJsonResponse } from "./public-page.js";

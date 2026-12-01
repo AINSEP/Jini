@@ -8,9 +8,8 @@ import type { Span, SpanPass } from './redaction-spans.js';
  * field instead of masking it beside the first value. A masked value resumes the scan past its end.
  * @complexity O(n + k) for n chars and k earlier spans; each skip resumes past the label and value
  * ends come from forward-only finders, so no run is rescanned. */
-export function collectLabeledSecrets({ text, add }: SpanPass, earlier: readonly Span[]): void {
+export function collectLabeledSecrets({ text, add, hints, earlier }: SpanPass & { hints: ReadonlySet<number>; earlier: readonly Span[] }, _options = {}): void {
   const covered = coveredLabelFields({ earlier });
-  const hints = emptyAssignmentRanges({ text });
   const extentOf = labelValueExtents(text);
   const regex = new RegExp(MASK_AWARE_LABELED_SECRET_RE.source, MASK_AWARE_LABELED_SECRET_RE.flags);
   const chained = new RegExp(CHAINED_LABEL_RE.source, CHAINED_LABEL_RE.flags);
@@ -141,25 +140,18 @@ function forwardFinder(text: string, pattern: RegExp): (from: number) => number 
   };
 }
 
-/** Quoted empty credential hints must not borrow the next field's key as their value. */
-export function emptyAssignmentRanges({ text }: { text: string }, _optional: Record<string, never> = {}): Set<number> {
+/** Preserve empty credential hints and index their labels once for every later collector.
+ * The index reads the original text; spans are emitted at the same precedence as before. O(n). */
+export function collectEmptyQuotedAssignments({ text, add }: SpanPass, _options = {}): ReadonlySet<number> {
   const starts = new Set<number>();
   for (const match of text.matchAll(new RegExp(QUOTED_SECRET_VALUE, 'g'))) {
     if (!EMPTY_QUOTED_ASSIGNMENT_RE.test(match[0].slice(1, -1))) continue;
+    add(match.index + 1, match.index + match[0].length - 1, CATEGORY.labeledSecret);
     // Only credential-label starts inside this quoted hint need skipping; no per-character index.
     const labels = new RegExp(MASK_AWARE_LABELED_SECRET_RE.source, 'gi');
     for (const label of match[0].matchAll(labels)) starts.add(match.index + label.index);
   }
   return starts;
-}
-
-/** Preserve the hint's quotes and neighboring fields; O(n) scan, no I/O. */
-export function collectEmptyQuotedAssignments(pass: SpanPass): void {
-  for (const match of pass.text.matchAll(new RegExp(QUOTED_SECRET_VALUE, 'g'))) {
-    if (EMPTY_QUOTED_ASSIGNMENT_RE.test(match[0].slice(1, -1))) {
-      pass.add(match.index + 1, match.index + match[0].length - 1, CATEGORY.labeledSecret);
-    }
-  }
 }
 
 /** Standalone diagnostic punctuation stays readable; punctuation glued to credential text is masked. */

@@ -43,6 +43,7 @@
  * acquire within 15 seconds or loses the lock before rename reports busy and publishes nothing.
  */
 import path from "node:path";
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import {
   FileLockLostError,
   FileLockTimeoutError,
@@ -240,15 +241,6 @@ function errorCode(error: unknown): string | undefined {
 }
 
 /**
- * A short, log-safe rendering of a thrown value. Carries the error's own message (which for a
- *  filesystem fault names this workspace's own path — a host path, so a caller that surfaces this
- *  must keep it in a server-side log and out of any model- or user-facing payload).
- */
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
  * Turns a lock failure from {@link withExclusiveFileLock} into {@link AgentPluginActivationsBusyError};
  *  any other error (including a thrown {@link AgentPluginActivationsUnreadableError} from the read
  *  inside the callback) passes through unchanged. @complexity O(1).
@@ -394,6 +386,8 @@ function assertPluginId(pluginId: string): void {
   }
 }
 
+/** File-fault messages can name host paths: keep these reasons in server logs,
+ * never in model- or user-facing payloads. */
 function createActivationsDocumentReader(readFile: ActivationPorts["filesystem"]["readFile"]) {
   /**
    * Reads and shape-checks the activations file once, for both the lenient and strict readers — so the
@@ -413,14 +407,14 @@ function createActivationsDocumentReader(readFile: ActivationPorts["filesystem"]
     } catch (error) {
 
       if (errorCode(error) === "ENOENT") return { kind: "absent" };
-      return { kind: "unreadable", reason: `${ACTIVATIONS_FILENAME} could not be read (${describeError(error)})` };
+      return { kind: "unreadable", reason: `${ACTIVATIONS_FILENAME} could not be read (${errorMessageOf({ error })})` };
     }
 
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
     } catch (error) {
-      return { kind: "unreadable", reason: `${ACTIVATIONS_FILENAME} is not valid JSON (${describeError(error)})` };
+      return { kind: "unreadable", reason: `${ACTIVATIONS_FILENAME} is not valid JSON (${errorMessageOf({ error })})` };
     }
 
     const entries = extractPluginsBag(parsed);
