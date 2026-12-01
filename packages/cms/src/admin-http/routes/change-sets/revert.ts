@@ -1,5 +1,5 @@
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
+import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { ChangeSetRecord, MutationActor } from "@jini-ai/core/contracts/events";
 
 import {
@@ -19,43 +19,18 @@ export interface ChangeSetRevertRouteDeps extends Required<Pick<RevertChangeSetD
   toChangeSetHeader: (required: { changeSet: ChangeSetRecord }) => object;
 }
 
-/** One `catch` rung: which thrown error maps to which status/code, plus the structured `details` it carries. */
-interface RevertErrorMapping {
-  readonly matches: (required: { err: unknown }) => boolean;
-  readonly status: number;
-  readonly code: string;
-  readonly details?: (required: { err: unknown }) => unknown;
-}
-
-/**
- * This route's thrown error types onto the admin error envelope, in the order the hand-written ladder
- * checked them. `RevertForbiddenError` is before `RevertConflictError` only by file convention (matching
- * the post-update route's 403-checks-first ordering): the two classes are unrelated, so ordering has no
- * `instanceof` hazard here.
- */
-const REVERT_ERRORS: readonly RevertErrorMapping[] = [
-  { matches: ({ err }) => err instanceof ChangeSetNotFoundError, status: 404, code: "CHANGE_SET_NOT_FOUND" },
-  { matches: ({ err }) => err instanceof ChangeSetInvalidStatusError, status: 409, code: "CHANGE_SET_INVALID_STATUS" },
-  { matches: ({ err }) => err instanceof RevertForbiddenError, status: 403, code: "REVERT_FORBIDDEN", details: ({ err }) => ({ reason: (err as RevertForbiddenError).reasonCode }) },
-  {
-    matches: ({ err }) => err instanceof RevertConflictError, status: 409, code: "REVERT_CONFLICT",
-    details: ({ err }) => ({ currentVersion: (err as RevertConflictError).currentVersion, currentActorId: (err as RevertConflictError).currentActorId }),
-  },
-  { matches: ({ err }) => err instanceof RevertNotPossibleError, status: 422, code: "REVERT_NOT_POSSIBLE" },
-];
-
-/**
- * Refuses with the first matching rung's status and the error's own message (the revert details are not a
- * permission/reason pair, so the refusal is built directly); anything unmapped is rethrown unchanged so the
- * host's error port answers it as an unexpected (redacted) failure.
- * @complexity O(n) in the fixed five-rung table.
- */
+/** Preserve the ordered refusals and typed revert details; unexpected errors retain their identity. */
 function rejectRevertError({ err }: { err: unknown }, _optional: Record<string, never> = {}): never {
-  const mapping = REVERT_ERRORS.find((candidate) => candidate.matches({ err }));
-  if (!mapping) throw err;
-  const error = (err as Error).message;
-  const body = mapping.details ? { error, code: mapping.code, details: mapping.details({ err }) } : { error, code: mapping.code };
-  throw new RouteRefusalError({ status: mapping.status, body });
+  if (err instanceof ChangeSetNotFoundError) rejectRoute({ status: 404, error: err.message, code: "CHANGE_SET_NOT_FOUND" });
+  if (err instanceof ChangeSetInvalidStatusError) rejectRoute({ status: 409, error: err.message, code: "CHANGE_SET_INVALID_STATUS" });
+  if (err instanceof RevertForbiddenError) throw new RouteRefusalError({
+    status: 403, body: { error: err.message, code: "REVERT_FORBIDDEN", details: { reason: err.reasonCode } },
+  });
+  if (err instanceof RevertConflictError) throw new RouteRefusalError({
+    status: 409, body: { error: err.message, code: "REVERT_CONFLICT", details: { currentVersion: err.currentVersion, currentActorId: err.currentActorId } },
+  });
+  if (err instanceof RevertNotPossibleError) rejectRoute({ status: 422, error: err.message, code: "REVERT_NOT_POSSIBLE" });
+  throw err;
 }
 
 /** Plain words for a denied item; the host's own denial (permission, grant detail) is never echoed. */

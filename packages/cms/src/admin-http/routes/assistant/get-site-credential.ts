@@ -3,10 +3,10 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { authorizeAssistant, type AssistantRoutePrincipal } from "./shared.js";
 
 /** Reads the site credential's safe view (`isSet`, mask, metadata — never the key). Injected: the sealed store is the host's. */
-export type SiteCredentialReadFn = (required: { workspaceId: string }) => Promise<unknown>;
+type SiteCredentialReadFn = (required: { workspaceId: string }) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantGetSiteCredentialRouteDeps {
+interface AssistantGetSiteCredentialRouteDeps {
   workspaceId: string;
   managePermission: string;
   readSiteCredential: SiteCredentialReadFn;

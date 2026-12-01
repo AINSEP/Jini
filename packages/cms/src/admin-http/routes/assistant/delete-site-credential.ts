@@ -3,10 +3,10 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { authorizeAssistant, type AssistantRoutePrincipal } from "./shared.js";
 
 /** Clears the stored site key and answers the safe view. Injected: the store is the host's. */
-export type SiteCredentialClearFn = (required: { workspaceId: string }) => Promise<unknown>;
+type SiteCredentialClearFn = (required: { workspaceId: string }) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantDeleteSiteCredentialRouteDeps {
+interface AssistantDeleteSiteCredentialRouteDeps {
   workspaceId: string;
   managePermission: string;
   clearSiteCredential: SiteCredentialClearFn;

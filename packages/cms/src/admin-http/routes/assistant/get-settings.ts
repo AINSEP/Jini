@@ -4,10 +4,10 @@ import type { AssistantSettingsEnvelopeDto } from "@jini-ai/core/contracts/site/
 import { authorizeAssistant, type AssistantRoutePrincipal } from "./shared.js";
 
 /** Reads the workspace's public-assistant settings. Injected: the settings ledger mapping is the host's. */
-export type AssistantSettingsReadFn = (required: { workspaceId: string }) => Promise<unknown>;
+type AssistantSettingsReadFn = (required: { workspaceId: string }) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantGetSettingsRouteDeps {
+interface AssistantGetSettingsRouteDeps {
   workspaceId: string;
   /** The host's boot gate for the settings definitions. */
   assistantSettingsReady: PromiseLike<unknown>;

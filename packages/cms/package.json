@@ -188,7 +188,6 @@
       "./admin-http/routes/system/assistant-daemon": "universal",
       "./admin-http/routes/system/module-status": "universal",
       "./admin-http/http/entity-not-live": "universal",
-      "./admin-http/routes/assistant/execution-request-fields": "universal",
       "./admin-http/routes/settings/preview-feed-access": "universal",
       "./admin-http/sea-runtime": "node",
       "./public-http/http/site/render/media-playback-copy": "universal",
@@ -2330,11 +2329,6 @@
       "types": "./dist/admin-http/http/entity-not-live.d.ts",
       "import": "./dist/admin-http/http/entity-not-live.js",
       "default": "./dist/admin-http/http/entity-not-live.js"
-    },
-    "./admin-http/routes/assistant/execution-request-fields": {
-      "types": "./dist/admin-http/routes/assistant/execution-request-fields.d.ts",
-      "import": "./dist/admin-http/routes/assistant/execution-request-fields.js",
-      "default": "./dist/admin-http/routes/assistant/execution-request-fields.js"
     },
     "./admin-http/routes/settings/preview-feed-access": {
       "types": "./dist/admin-http/routes/settings/preview-feed-access.d.ts",

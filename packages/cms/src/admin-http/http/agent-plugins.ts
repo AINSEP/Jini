@@ -67,3 +67,13 @@ export function agentPluginLifecycleFields<C extends AgentPluginLifecycleCandida
     archiveDigest: candidate.archiveDigest,
   };
 }
+
+/** Named display fields only, so host-only candidate data never reaches an admin reply. */
+export function agentPluginDisplayFields({ candidate }: { candidate: AgentPluginRowCandidate }, _optional: Record<string, never> = {}) {
+  return {
+    displayName: candidate.displayName ?? null,
+    summary: candidate.summary ?? null,
+    version: candidate.version ?? null,
+    description: candidate.description ?? null,
+  };
+}

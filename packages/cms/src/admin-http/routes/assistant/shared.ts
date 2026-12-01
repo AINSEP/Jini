@@ -1,5 +1,5 @@
 import type { JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refusal";
+import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 /**
  * @file Shared guards and error mapping for the assistant settings, credential and visitor-tools
@@ -16,7 +16,7 @@ import { RouteRefusalError, rejectRoute } from "@jini-ai/core/errors/route-refus
 export interface AssistantRoutePrincipal { id: string }
 
 /** The entity type every RBAC-gated assistant route names. */
-export const ASSISTANT_SETTINGS_ENTITY_TYPE = "assistant-settings";
+const ASSISTANT_SETTINGS_ENTITY_TYPE = "assistant-settings";
 
 /** One `catch` rung: which thrown error maps to which status, code and copy. */
 export interface AssistantErrorMapping {
@@ -41,9 +41,7 @@ export function rejectAssistantError(
   const mapping = mappings.find((candidate) => candidate.matches({ err }));
   if (!mapping) throw err;
   const error = mapping.error ?? (err instanceof Error ? err.message : String(err));
-  // `rejectRoute`'s body carries only error/code/details, so a rung with extra flat fields builds its body itself.
-  if (mapping.extra) throw new RouteRefusalError({ status: mapping.status, body: { error, code: mapping.code, ...mapping.extra } });
-  return rejectRoute({ status: mapping.status, error, code: mapping.code });
+  throw new RouteRefusalError({ status: mapping.status, body: { error, code: mapping.code, ...mapping.extra } });
 }
 
 /**

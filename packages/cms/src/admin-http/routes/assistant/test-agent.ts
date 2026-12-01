@@ -11,8 +11,7 @@ import {
 export type TestAgentFn = (required: { agentId: string }, optional?: Record<string, never>) => Promise<readonly ExecutionDetectedAgent[]>;
 
 /** The deps this route reads: the host's assistant-management permission and its scoped detector. */
-export interface AssistantTestAgentRouteDeps {
-  workspaceId: string;
+interface AssistantTestAgentRouteDeps {
   manageAssistantPermission: string;
   testAgent: TestAgentFn;
 }

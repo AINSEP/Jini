@@ -4,7 +4,7 @@ import { listContentTypes, type ContentTypeListPort, type ContentTypeRecord } fr
 import { authorizeCollections, type CollectionsRoutePrincipal } from "./collections-route.js";
 
 /** The deps this route reads. */
-export interface ContentTypeListRouteDeps {
+interface ContentTypeListRouteDeps {
   workspaceId: string;
   contentTypeRepo: ContentTypeListPort;
 }

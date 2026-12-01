@@ -8,10 +8,10 @@ import {
  * Validates and writes a partial public-assistant settings patch, then answers the settings as they
  * now read. Injected: the settings ledger and its per-key authorization are the host's.
  */
-export type AssistantSettingsWriteFn = (required: { workspaceId: string; patch: unknown; callerPrincipalId: string }) => Promise<unknown>;
+type AssistantSettingsWriteFn = (required: { workspaceId: string; patch: unknown; callerPrincipalId: string }) => Promise<unknown>;
 
 /** The deps this route reads. */
-export interface AssistantPutSettingsRouteDeps {
+interface AssistantPutSettingsRouteDeps {
   workspaceId: string;
   assistantSettingsReady: PromiseLike<unknown>;
   managePermission: string;

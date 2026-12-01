@@ -5,21 +5,20 @@ import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { pluginIdParam, type AgentPluginRoutePrincipal } from "./shared.js";
 
 /** One plugin's memory store, as the host opens it (contained to the plugin's state directory). */
-export interface AgentPluginMemoryStore {
+interface AgentPluginMemoryStore {
   writeNote(required: { entryPath: string; text: string }): Promise<unknown>;
   list(required: { kind: "learned" | "notes" }): Promise<readonly unknown[]>;
 }
 
-/** The deps the memory read reads: the workspace, the installed check, the store and its caps. */
+/** The deps the memory read reads: the installed check, the store and its caps. */
 export interface AgentPluginMemoryGetRouteDeps {
-  workspaceId: string;
   isInstalled: (required: { pluginId: string }) => Promise<boolean>;
   openMemory: (required: { pluginId: string }) => AgentPluginMemoryStore;
   memoryLimits: unknown;
 }
 
 /** The note write adds the host's system-error classification (its own 500, never a 422). */
-export interface AgentPluginMemoryPutRouteDeps extends AgentPluginMemoryGetRouteDeps {
+interface AgentPluginMemoryPutRouteDeps extends AgentPluginMemoryGetRouteDeps {
   isSystemError: (required: { error: unknown }) => boolean;
 }
 
