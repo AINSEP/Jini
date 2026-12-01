@@ -28,9 +28,9 @@ describe('working-dir helpers', () => {
 
   it('resolveWorkingDirLabels merges overrides onto the defaults', () => {
     expect(resolveWorkingDirLabels()).toEqual(DEFAULT_WORKING_DIR_LABELS);
-    const merged = resolveWorkingDirLabels({ pick: 'Pick!', clear: 'Wipe' });
-    expect(merged.pick).toBe('Pick!');
-    expect(merged.clear).toBe('Wipe');
+    const merged = resolveWorkingDirLabels({ trigger: 'Pick!' });
+    expect(merged.trigger).toBe('Pick!');
+    expect(merged.clear).toBe(DEFAULT_WORKING_DIR_LABELS.clear);
     expect(merged.recent).toBe(DEFAULT_WORKING_DIR_LABELS.recent); // untouched default
   });
 });
@@ -182,9 +182,9 @@ describe('useWorkingDirPicker', () => {
     const onSelectRecent = vi.fn();
     const onClear = vi.fn();
     const { result } = renderHook(() =>
-      useWorkingDirPicker({ onPickDirectory, onSelectRecent, onClear, labels: { pick: 'Pick!' } }),
+      useWorkingDirPicker({ onPickDirectory, onSelectRecent, onClear, labels: { trigger: 'Pick!' } }),
     );
-    expect(result.current.labels.pick).toBe('Pick!');
+    expect(result.current.labels.trigger).toBe('Pick!');
     expect(result.current.labels.recent).toBe('Recent folders'); // default kept
 
     act(() => result.current.toggle());
@@ -368,7 +368,7 @@ describe('WorkingDirPicker', () => {
     expect(screen.queryByTestId('working-dir-recent-list')).toBeNull();
   });
 
-  it('renders both panel and flyout with the "up" class when placement="up"', async () => {
+  it('renders both panel and flyout with the "up" class', async () => {
     const user = userEvent.setup();
     render(
       <WorkingDirPicker
@@ -376,7 +376,6 @@ describe('WorkingDirPicker', () => {
         recentDirs={['/a/b']}
         onPickDirectory={vi.fn()}
         onSelectRecent={vi.fn()}
-        placement="up"
       />,
     );
     await user.click(screen.getByTestId('working-dir-trigger'));

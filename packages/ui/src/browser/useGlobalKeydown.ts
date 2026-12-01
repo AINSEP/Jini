@@ -1,7 +1,5 @@
 // Shared "run this keydown handler for as long as the feature is active"
-// plumbing. useAssetGridKeyboardShortcuts (asset-grid) and
-// useAnnotationKeyboardShortcuts (annotation-canvas, this package's own `./renderers` subpath)
-// both wrote the identical shape: bail out of the effect while an `active`
+// plumbing. useAssetGridKeyboardShortcuts (asset-grid) uses this shape: bail out of the effect while an `active`
 // flag is false, otherwise attach one `window` keydown listener and remove it
 // on cleanup/deactivation. useSketchDomEnhancements (sketch-editor) wrote the
 // same lifecycle-scoped-listener shape twice more, on `document` with the

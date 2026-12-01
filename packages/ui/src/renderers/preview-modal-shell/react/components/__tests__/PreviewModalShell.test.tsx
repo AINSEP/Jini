@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, type useT } from '../../../../react/i18n.js';
 import { PreviewModalShell, type PreviewModalView } from '../PreviewModalShell.js';
 
-/** Swaps in a fake global for the duration of `run()`, restoring the previous value afterward — used for `ResizeObserver`, which jsdom doesn't define by default. Same helper shape as `annotation-canvas`'s test suite. */
+/** Swaps in a fake global for the duration of `run()`, restoring the previous value afterward — used for `ResizeObserver`, which jsdom doesn't define by default. */
 function withGlobal<T>(key: 'ResizeObserver', value: T, run: () => void): void {
   const target = globalThis as Record<string, unknown>;
   const had = Object.prototype.hasOwnProperty.call(target, key);

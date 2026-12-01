@@ -132,9 +132,7 @@ const EXACT_PUBLIC_IMPORTS = new Set([
   // barrel, regardless of which export is actually used. `vite build` (this repo's real prod
   // bundler) succeeds and tree-shakes the barrel import down to just fetch-with-timeout.js
   // (5.92kB, zero node:* code) — but "works after tree-shaking in prod" does not help a dev
-  // server that never bundles. The five real browser consumers (packages/chat's
-  // frontend-session-bridge.ts and create-daemon-attachment-uploader.ts, packages/ui's
-  // memory/dependencies.ts, useBrandFonts.ts) all need the dev
+  // server that never bundles. Browser consumers in chat and memory need the dev
   // server to work, so they originally imported this subpath; they now inject browser fetch. Gated
   // to this exact literal — no other @jini-ai/platform subpath is exempted by this branch.
   '@jini-ai/platform/fetch-with-timeout',

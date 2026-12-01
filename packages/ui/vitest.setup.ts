@@ -20,8 +20,7 @@ afterEach(() => {
   cleanup();
 });
 
-// jsdom has no canvas renderer. Annotation-canvas hooks need a context for their
-// capability checks and mounted redraw paths; drawing-rule tests inject their own fake.
+// jsdom has no canvas renderer; provide a minimal context for canvas capability checks.
 if (typeof HTMLCanvasElement !== 'undefined') {
   const context2d = {
     filter: 'none',
@@ -63,15 +62,6 @@ if (typeof HTMLCanvasElement !== 'undefined') {
   } as unknown as CanvasRenderingContext2D;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (HTMLCanvasElement.prototype as any).getContext = () => context2d;
-  // jsdom *does* define `toBlob` (so a feature-detection `if (!...)` guard
-  // would never fire), it just throws "Not implemented" when called — always
-  // override it outright. Needed by `renderers/annotation-canvas`'s
-  // `useAnnotationCanvas` hook to build thumbnail previews for attached
-  // images.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (HTMLCanvasElement.prototype as any).toBlob = (callback: (blob: Blob | null) => void, type?: string) => {
-    callback(new Blob(['fake-png-bytes'], { type: type || 'image/png' }));
-  };
 }
 
 // jsdom implements zero layout (no `ResizeObserver`, and every element reports 0 for
@@ -135,9 +125,7 @@ if (typeof window !== 'undefined' && !window.matchMedia) {
 }
 
 // jsdom does not implement `URL.createObjectURL`/`revokeObjectURL`.
-// `renderers/annotation-canvas`'s `useAnnotationCanvas` hook calls these to
-// build thumbnail previews for attached images; this stub returns a stable
-// fake URL per call so tests can exercise that flow without a real browser.
+// File-preview/download consumers use object URLs; keep a stable fallback for jsdom.
 // Guarded, not a hard override: other features in this package (e.g.
 // `file-dropzone`, `asset-tree-browser`) each install their own
 // `vi.stubGlobal('URL', ...)` per test to assert on a specific mock, which
@@ -148,46 +136,4 @@ if (typeof URL !== 'undefined' && !URL.createObjectURL) {
 }
 if (typeof URL !== 'undefined' && !URL.revokeObjectURL) {
   URL.revokeObjectURL = () => {};
-}
-
-// jsdom never defines `window.CanvasRenderingContext2D` at all (unlike
-// `getContext`, which it defines but throws — see above). The
-// `renderers/annotation-canvas`'s `useAnnotationCanvas` hook's own
-// browser-capability guard (`typeof window.CanvasRenderingContext2D ===
-// 'undefined'`) needs the class to exist as a value, not just working
-// `getContext`/`toBlob` calls.
-if (typeof window !== 'undefined' && typeof window.CanvasRenderingContext2D === 'undefined') {
-  (window as unknown as { CanvasRenderingContext2D: unknown }).CanvasRenderingContext2D = class FakeCanvasRenderingContext2D {};
-}
-
-// jsdom never actually loads image resources (no network fetching of
-// `src`), so a real `new Image()`'s `onload`/`onerror` never fire.
-// `renderers/annotation-canvas`'s `compositeWithBackground` awaits exactly
-// that event to rasterize a captured snapshot's data URL — this stub fires
-// `onload` on the next microtask for any `src` starting with `data:`/
-// `blob:` (what this flow ever assigns) so the await resolves
-// deterministically, and `onerror` otherwise. No other feature in this
-// package constructs `new Image()` (verified via
-// `grep -rn "new Image("`), so overriding it unconditionally (rather than
-// guarding on an existing value, unlike the stubs above) is safe.
-if (typeof window !== 'undefined') {
-  class FakeImage {
-    onload: (() => void) | null = null;
-    onerror: (() => void) | null = null;
-    width = 100;
-    height = 100;
-    private _src = '';
-    get src() {
-      return this._src;
-    }
-    set src(value: string) {
-      this._src = value;
-      queueMicrotask(() => {
-        if (value.startsWith('data:') || value.startsWith('blob:')) this.onload?.();
-        else this.onerror?.();
-      });
-    }
-  }
-  (window as unknown as { Image: unknown }).Image = FakeImage;
-  (globalThis as unknown as { Image: unknown }).Image = FakeImage;
 }

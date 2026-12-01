@@ -2,8 +2,7 @@
  * Small, generic inline-SVG icon set for the preview-modal shell's chrome
  * (close button, split-button caret, stage fullscreen toggle). Not a port of
  * the origin's `Icon` component (a product-specific named icon set, out of
- * scope for this package — same call already made for `AnnotationCanvas`'s
- * `icons.tsx`). A host can override every icon via
+ * scope for this package). A host can override every icon via
  * `PreviewModalShellProps.icons`.
  */
 import type { ReactElement, SVGProps } from 'react';

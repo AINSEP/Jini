@@ -11,18 +11,7 @@ import { Icon } from './Icon.js';
 import { MENU_ITEM_SELECTOR, useWorkingDirPanelNavigation } from './WorkingDirPicker.hooks.js';
 import { withClassName } from '../../utils/class-names.js';
 
-export type WorkingDirPlacement = 'down' | 'up';
-
-export type WorkingDirLabels = Partial<{
-  missing: string;
-  hint: string;
-  trigger: string;
-  replace: string;
-  pick: string;
-  recent: string;
-  recentEmpty: string;
-  clear: string;
-}>;
+export type WorkingDirLabels = { trigger?: string };
 
 export interface WorkingDirPickerProps {
   /**
@@ -43,15 +32,9 @@ export interface WorkingDirPickerProps {
   className?: string;
   /** The selected directory no longer exists on disk — flag it in red. */
   invalid?: boolean;
-  /**
-   * Panel direction. `'down'` (default) suits a composer with room below;
-   * `'up'` suits a composer whose trigger sits at the bottom of the
-   * viewport, so a downward panel would be clipped.
-   */
-  placement?: WorkingDirPlacement;
   /** Fired when the panel opens, so the host can re-validate freshness. */
   onOpen?: () => void;
-  /** Copy — all host-supplied, no built-in i18n. */
+  /** Optional trigger wording; other controls use the built-in defaults. */
   labels?: WorkingDirLabels;
   /** Custom hook override for dependency injection / testing. */
   useWorkingDirPicker?: typeof useWorkingDirPicker;
@@ -72,9 +55,9 @@ export const DEFAULT_WORKING_DIR_LABELS = {
 
 export type ResolvedWorkingDirLabels = typeof DEFAULT_WORKING_DIR_LABELS;
 
-/** Merge host label overrides onto the built-in English defaults. */
+/** Apply the host trigger wording while retaining the control defaults. */
 export function resolveWorkingDirLabels(labels?: WorkingDirLabels): ResolvedWorkingDirLabels {
-  return { ...DEFAULT_WORKING_DIR_LABELS, ...labels };
+  return { ...DEFAULT_WORKING_DIR_LABELS, trigger: labels?.trigger ?? DEFAULT_WORKING_DIR_LABELS.trigger };
 }
 
 /** Last path segment of a `/`- or `\`-separated dir; the whole input if empty. */
@@ -203,23 +186,24 @@ export interface UseWorkingDirPickerResult {
 export function useWorkingDirPicker(input: UseWorkingDirPickerInput): UseWorkingDirPickerResult {
   const { onPickDirectory, onSelectRecent, onClear, onOpen, labels } = input;
   const panel = useDismissablePanel(onOpen);
+  const { close } = panel;
   const flyout = useRecentFlyout(panel.open);
   const resolved = resolveWorkingDirLabels(labels);
 
   const pick = useCallback(() => {
-    panel.close();
+    close();
     onPickDirectory();
-  }, [onPickDirectory, panel]);
+  }, [onPickDirectory, close]);
 
   const selectRecent = useCallback((dir: string) => {
     onSelectRecent(dir);
-    panel.close();
-  }, [onSelectRecent, panel]);
+    close();
+  }, [onSelectRecent, close]);
 
   const clear = useCallback(() => {
     onClear?.();
-    panel.close();
-  }, [onClear, panel]);
+    close();
+  }, [onClear, close]);
 
   return {
     open: panel.open,
@@ -288,15 +272,14 @@ function WorkingDirTrigger({ triggerRef, workingDir, invalid, open, panelId, t, 
   );
 }
 
-function WorkingDirRecentFlyout({ recentDirs, placement, t, selectRecent }: {
+function WorkingDirRecentFlyout({ recentDirs, t, selectRecent }: {
   recentDirs: string[];
-  placement: WorkingDirPlacement;
   t: ResolvedWorkingDirLabels;
   selectRecent: (dir: string) => void;
 }) {
   return (
     <div
-      className={`jini-working-dir-flyout${placement === 'up' ? ' up' : ''}`}
+      className="jini-working-dir-flyout up"
       role="menu"
       data-testid="working-dir-recent-list"
     >
@@ -322,10 +305,9 @@ function WorkingDirRecentFlyout({ recentDirs, placement, t, selectRecent }: {
   );
 }
 
-function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs, canClear, t, picker, onKeyDown }: {
+function WorkingDirPanel({ panelRef, panelId, workingDir, recentDirs, canClear, t, picker, onKeyDown }: {
   panelRef: MutableRefObject<HTMLDivElement | null>;
   panelId: string;
-  placement: WorkingDirPlacement;
   workingDir: string | null;
   recentDirs: string[];
   canClear: boolean;
@@ -338,7 +320,7 @@ function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs,
     <div
       ref={panelRef}
       id={panelId}
-      className={`jini-working-dir-panel${placement === 'up' ? ' up' : ''}`}
+      className="jini-working-dir-panel up"
       role="menu"
       data-testid="working-dir-panel"
       onKeyDown={onKeyDown}
@@ -373,7 +355,7 @@ function WorkingDirPanel({ panelRef, panelId, placement, workingDir, recentDirs,
           <Icon name="chevron-right" size={12} className="jini-working-dir-item-chevron" />
         </button>
         {recentOpen ? (
-          <WorkingDirRecentFlyout recentDirs={recentDirs} placement={placement} t={t} selectRecent={selectRecent} />
+          <WorkingDirRecentFlyout recentDirs={recentDirs} t={t} selectRecent={selectRecent} />
         ) : null}
       </div>
 
@@ -406,7 +388,6 @@ export function WorkingDirPicker({
   onSelectRecent,
   onClear,
   className,
-  placement = 'down',
   invalid = false,
   onOpen,
   labels,
@@ -443,7 +424,6 @@ export function WorkingDirPicker({
         <WorkingDirPanel
           panelRef={panelRef}
           panelId={panelId}
-          placement={placement}
           workingDir={workingDir}
           recentDirs={recentDirs}
           canClear={Boolean(workingDir && onClear)}

@@ -74,12 +74,6 @@ export * from './utils/scroll-tabs-with-wheel.js';
 export * from './utils/color-math.js';
 export * from './utils/design-md.js';
 export { useAgentHandle, type AgentControlProps } from './react/hooks/useAgentHandle.js';
-export * from './react/hooks/useInView.js';
-export * from './react/hooks/useCoalescedCallback.js';
-export * from './react/hooks/useStableHandler.js';
-export * from './react/hooks/useDebouncedValue.js';
-export * from './react/hooks/useResizableSplitPane.js';
-export * from './react/hooks/useBrandFonts.js';
 export * from './react/hooks/usePersistedDisclosure.js';
 
 export * from './browser/useModalWindowDragGuard.js';

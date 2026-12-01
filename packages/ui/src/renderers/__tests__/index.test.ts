@@ -7,7 +7,6 @@ import * as srcdoc from '../srcdoc/index.js';
 import * as i18n from '../react/i18n.js';
 import * as srcDocSandbox from '../react/components/SrcDocSandbox.js';
 import * as artifactView from '../react/components/ArtifactView.js';
-import * as annotationCanvas from '../annotation-canvas/index.js';
 import * as sandboxedDocument from '../sandboxed-document.js';
 import * as sandboxBridge from '../sandbox-bridge.js';
 import * as newTabPreview from '../new-tab-preview.js';
@@ -31,7 +30,6 @@ const modules: Record<string, object> = {
   'react/i18n': i18n,
   'react/components/SrcDocSandbox': srcDocSandbox,
   'react/components/ArtifactView': artifactView,
-  'annotation-canvas/index': annotationCanvas,
   'sandboxed-document': sandboxedDocument,
   'sandbox-bridge': sandboxBridge,
   'new-tab-preview': newTabPreview,

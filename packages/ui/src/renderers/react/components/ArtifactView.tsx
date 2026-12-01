@@ -16,7 +16,6 @@ import type { BuildSrcDocOptions } from '../../srcdoc/build.js';
 import { renderMarkdownToSafeHtml } from '../../renderers/markdown.js';
 import { useT } from '../i18n.js';
 import { SrcDocSandbox } from './SrcDocSandbox.js';
-import type { AnnotationCanvasProps } from '../../annotation-canvas/index.js';
 import { useArtifactView } from './ArtifactView.hooks.js';
 
 export interface ArtifactViewSlotProps {
@@ -40,37 +39,28 @@ export interface ArtifactViewProps {
   srcDocOptions?: BuildSrcDocOptions | undefined;
   slots?: ArtifactViewSlots | undefined;
   className?: string | undefined;
-  /**
-   * Wraps whatever this artifact resolves to render (a built-in renderer, a
-   * host slot, or the fallback message) in an `<AnnotationCanvas>` overlay —
-   * this is the annotation-canvas feature's actual integration point with
-   * the renderer-registry pipeline, rather than a standalone component a
-   * caller bolts on separately. Omit entirely to render without any
-   * annotation overlay.
-   */
-  annotation?: Omit<AnnotationCanvasProps, 'children'> | undefined;
 }
 
 /** Hooks ArtifactView calls; defaults to the real ones, a test hands in fakes. */
 export const defaultArtifactViewHooks = { useT, useArtifactView };
 export type ArtifactViewHooks = typeof defaultArtifactViewHooks;
 
-export function ArtifactView({ file, registry, hints, srcDocOptions, slots, className, annotation, hooks = defaultArtifactViewHooks }: ArtifactViewProps & { hooks?: ArtifactViewHooks | undefined }) {
+export function ArtifactView({ file, registry, hints, srcDocOptions, slots, className, hooks = defaultArtifactViewHooks }: ArtifactViewProps & { hooks?: ArtifactViewHooks | undefined }) {
   const t = hooks.useT();
-  const { match, wrap } = hooks.useArtifactView({ file, registry, hints, annotation });
+  const { match } = hooks.useArtifactView({ file, registry, hints });
 
   if (!match) {
-    return wrap(
+    return (
       <div className={className} role="status">
         {t('No renderer is registered for this artifact.')}
-      </div>,
+      </div>
     );
   }
 
   const slotRenderer = slots?.renderers?.[match.renderer.id];
-  if (slotRenderer) return wrap(<>{slotRenderer({ file, match })}</>);
+  if (slotRenderer) return <>{slotRenderer({ file, match })}</>;
 
-  return wrap(renderBuiltIn({ file, match, t }, { className, srcDocOptions }));
+  return renderBuiltIn({ file, match, t }, { className, srcDocOptions });
 }
 
 type Translate = ReturnType<typeof useT>;

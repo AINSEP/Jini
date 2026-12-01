@@ -1,22 +1,15 @@
 // @vitest-environment jsdom
-import { createRef, type MutableRefObject } from 'react';
+import { createRef } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { I18nProvider, type TranslationDict, type useT } from '../../../../i18n/index.js';
-import type { useInView } from '../../../../../react/hooks/useInView.js';
-import { AssetCard, defaultAssetCardHooks } from '../../../react/components/AssetCard.js';
-import { AssetGrid, defaultAssetGridHooks } from '../../../react/components/AssetGrid.js';
 import { AssetGridBody } from '../../../react/components/AssetGridBody.js';
 import { AssetGridToolbar } from '../../../react/components/AssetGridToolbar.js';
 import { DeleteConfirmDialog } from '../../../react/components/DeleteConfirmDialog.js';
 import { SelectionActionBar } from '../../../react/components/SelectionActionBar.js';
-import { createFakeAssetGridDependencies } from '../../../dependencies.js';
 
 /** A translator that is visibly not the key, so a test proves the injected hook (not the passthrough) ran. */
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
-
-/** An in-view hook that reports the element as already visible. */
-const useAlwaysInView: typeof useInView = <T extends Element>() => ({ ref: { current: null } as MutableRefObject<T | null>, inView: true });
 
 const ES: TranslationDict = {
   Grid: 'Cuadrícula',
@@ -100,42 +93,6 @@ describe('DeleteConfirmDialog hooks', () => {
   });
 });
 
-describe('AssetCard hooks', () => {
-  const asset = { id: 'a1' };
-  const cardProps = {
-    asset,
-    index: 0,
-    selected: false,
-    title: 'My Asset',
-    renderThumbnail: () => <div data-testid="thumb" />,
-    onToggle: vi.fn(),
-    onRange: vi.fn(),
-    onPreview: vi.fn(),
-  };
-
-  it('renders from the injected hooks: translator, in-view state, and card handlers', () => {
-    const handlePreviewClick = vi.fn();
-    render(
-      <AssetCard
-        {...cardProps}
-        hooks={{
-          ...defaultAssetCardHooks,
-          useT: useQuotingT,
-          useInView: useAlwaysInView,
-          useAssetCard: () => ({ handlePreviewClick, handleCheckboxClick: vi.fn() }),
-        }}
-      />,
-    );
-    expect(screen.getByTestId('thumb')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '«Preview {title}»' })).toBeInTheDocument();
-  });
-
-  it('renders the translated, interpolated label from the real provider', () => {
-    render(inSpanish(<AssetCard {...cardProps} />));
-    expect(screen.getByRole('button', { name: 'Vista previa de My Asset' })).toBeInTheDocument();
-  });
-});
-
 describe('AssetGridBody translation hook', () => {
   it('threads the injected translator into the body', () => {
     render(
@@ -151,30 +108,5 @@ describe('AssetGridBody translation hook', () => {
       />,
     );
     expect(screen.getByTestId('card-a')).toBeInTheDocument();
-  });
-});
-
-describe('AssetGrid hooks', () => {
-  const selectors = {
-    getKind: (a: { id: string }) => a.id,
-    getSource: () => undefined,
-    getTimestamp: () => 0,
-    getTitle: (a: { id: string }) => a.id,
-  };
-  const renderGrid = (ui: (deps: ReturnType<typeof createFakeAssetGridDependencies<{ id: string }>>) => React.ReactNode) =>
-    render(ui(createFakeAssetGridDependencies<{ id: string }>({ assets: [], matchesQuery: () => true })));
-
-  it('renders the injected translator output in the empty state', async () => {
-    renderGrid((dependencies) => (
-      <AssetGrid selectors={selectors} dependencies={dependencies} renderThumbnail={() => null} searchDebounceMs={0} hooks={{ ...defaultAssetGridHooks, useT: useQuotingT }} />
-    ));
-    expect(await screen.findByText('«No assets yet.»')).toBeInTheDocument();
-  });
-
-  it('renders the translated empty state from the real provider', async () => {
-    renderGrid((dependencies) =>
-      inSpanish(<AssetGrid selectors={selectors} dependencies={dependencies} renderThumbnail={() => null} searchDebounceMs={0} />),
-    );
-    expect(await screen.findByText('Aún no hay recursos.')).toBeInTheDocument();
   });
 });

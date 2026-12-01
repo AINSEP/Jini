@@ -74,8 +74,6 @@ export type { UseRubberBandDragParams, UseRubberBandDragResult } from './react/h
 export { useAssetGridKeyboardShortcuts } from './react/hooks/useAssetGridKeyboardShortcuts.js';
 export type { UseAssetGridKeyboardShortcutsParams } from './react/hooks/useAssetGridKeyboardShortcuts.js';
 
-export { AssetCard } from './react/components/AssetCard.js';
-export type { AssetCardProps } from './react/components/AssetCard.js';
 export { AssetGridToolbar } from './react/components/AssetGridToolbar.js';
 export type { AssetGridToolbarProps } from './react/components/AssetGridToolbar.js';
 export { AssetGridBody } from './react/components/AssetGridBody.js';
@@ -86,5 +84,3 @@ export { SelectionBand } from './react/components/SelectionBand.js';
 export type { SelectionBandProps } from './react/components/SelectionBand.js';
 export { DeleteConfirmDialog } from './react/components/DeleteConfirmDialog.js';
 export type { DeleteConfirmDialogProps } from './react/components/DeleteConfirmDialog.js';
-export { AssetGrid } from './react/components/AssetGrid.js';
-export type { AssetGridProps } from './react/components/AssetGrid.js';
