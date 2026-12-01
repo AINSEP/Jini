@@ -387,25 +387,20 @@ function NavGroupHeading({ label, collapsible, open, panelId, onToggle }: {
   );
 }
 
-function DisabledSoonItem({ item, soonLabel }: { readonly item: AdminNavItem; readonly soonLabel: ReactNode }) {
-  return (
-    <div className="cms-item is-soon" aria-disabled="true">
-      <Icon markup={item.icon ?? ''} />
-      <span>{item.label}</span>
-      {/* Expected to be hidden outright in rail mode rather than shrunk — there is
-          nowhere for a badge to sit beside a centered icon, and `is-soon`'s own faint
-          color is what keeps the item reading as disabled once the badge is gone. */}
-      <span className="soon">{soonLabel}</span>
-    </div>
-  );
-}
-
 function NavItemRow({ item, nav, active, href, railTooltipProps }: {
   readonly item: AdminNavItem; readonly nav: SidebarNavProps; readonly active: boolean; readonly href: string;
   readonly railTooltipProps: (label: string) => RailTooltipHandlers;
 }) {
   const soonLabel = nav.soonLabel ?? 'Soon';
-  if (item.soon && !item.soonPreviewable) return <DisabledSoonItem item={item} soonLabel={soonLabel} />;
+  const content = <>
+    <Icon markup={item.icon ?? ''} />
+    {/* Keep the real accessible name in the DOM, merely clipped visually in rail mode.
+        The portaled tooltip supplements this label for sighted users. */}
+    <span>{item.label}</span>
+    {/* Host styles hide the badge in rail mode, where it cannot fit beside the icon. */}
+    {item.soon ? <span className="soon">{soonLabel}</span> : null}
+  </>;
+  if (item.soon && !item.soonPreviewable) return <div className="cms-item is-soon" aria-disabled="true">{content}</div>;
   // `soonPreviewable`: same real `<a>` as a shipped row (active state, aria-current,
   // rail tooltip, cmd-click/copy-link all work identically) with the `soon` badge kept
   // alongside the label — the announcement stays honest, but the row is no longer inert.
@@ -419,13 +414,7 @@ function NavItemRow({ item, nav, active, href, railTooltipProps }: {
       aria-current={active ? 'page' : undefined}
       {...railTooltipProps(item.label)}
     >
-      <Icon markup={item.icon ?? ''} />
-      {/* The real accessible name — kept in the DOM and merely clipped visually in rail
-          mode, not removed, so the rail stays a set of named links rather than a column
-          of unlabelled icons. The portaled tooltip is a *sighted-only* supplement to
-          this, never a replacement — a screen reader sees this label, not the portal. */}
-      <span>{item.label}</span>
-      {item.soon ? <span className="soon">{soonLabel}</span> : null}
+      {content}
     </a>
   );
 }

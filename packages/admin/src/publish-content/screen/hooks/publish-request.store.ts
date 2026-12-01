@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { subscribeToShellListeners } from "../../../shell/lib/shell-listeners.js";
 
 /**
  * @file The publish-criteria tool / WebMCP plan §4 S2 — the one
@@ -117,12 +118,7 @@ export function createPublishRequestStore<Criteria, Scope, Result>(
     for (const listener of listeners) listener();
   }
 
-  function subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }
+  const subscribe = (listener: () => void) => subscribeToShellListeners({ listeners, listener });
 
   function getSnapshot(): OpenPublishRequest<Criteria, Scope, Result> | null {
     return openRequest;

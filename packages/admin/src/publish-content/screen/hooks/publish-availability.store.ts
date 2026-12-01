@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { subscribeToShellListeners } from "../../../shell/lib/shell-listeners.js";
 
 /**
  * @file Whether this admin may publish to a live site at all — the ONE flag every Publish entry
@@ -37,12 +38,7 @@ export function createPublishToLiveAvailabilityStore(
   let available = true;
   const listeners = new Set<() => void>();
 
-  function subscribe(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }
+  const subscribe = (listener: () => void) => subscribeToShellListeners({ listeners, listener });
 
   function isPublishToLiveAvailable(): boolean {
     return available;
