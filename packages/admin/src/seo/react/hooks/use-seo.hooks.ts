@@ -7,7 +7,6 @@ import { initialSeoState } from '../../models.js';
 import type { SeoController, SeoTranslator } from '../../models.js';
 import type { AdminSeoPort, SeoEventsPort } from '../../ports.js';
 import { useSeoOptions, useSeoPorts } from './SeoPorts.hooks.js';
-export type { SeoController } from '../../models.js';
 export function useSeo({ api }: { api: AdminSeoPort }, { t, events }: { t?: SeoTranslator | undefined; events?: SeoEventsPort | undefined } = {}): SeoController {
   const cached = useSeoSettingsQuery({ api }, { ...(t ? { t } : {}) });
   const invalidate = useInvalidate();

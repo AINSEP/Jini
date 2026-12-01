@@ -1,5 +1,6 @@
 import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 import type { CredentialCategory, CredentialKind } from "./models.js";
+import { legacyCredentialLabel } from "./rules.js";
 
 /** Which store a token row came from (a structural twin of the host's own kind union). */
 export type AccessTokenKind = CredentialKind;
@@ -28,16 +29,6 @@ function legacySentinelLabel({ kind, sentinelLabels }: { kind: AccessTokenKind; 
   return kind === "publish" ? sentinelLabels.publish : sentinelLabels["source-control"];
 }
 
-/** The auto-generated display name for a legacy sentinel-labeled row — brief's own requirement
- *  ("give it whatever name you want", so nobody has to re-paste a token they already saved). First
- *  row for a provider gets "{Provider} token"; any additional legacy rows (not producible by any UI
- *  today, but the naming scheme must not collide if a future migration ever runs against more than
- *  one) get "{Provider} token 2", "{Provider} token 3", ...
- *  @complexity O(1). */
-function friendlyLegacyName({ providerLabel, indexAmongLegacyRows }: { providerLabel: string; indexAmongLegacyRows: number }, _options = {}): string {
-  return indexAmongLegacyRows === 0 ? `${providerLabel} token` : `${providerLabel} token ${indexAmongLegacyRows + 1}`;
-}
-
 /** The wire shape both the publish and source-control credential summaries
  *  already share field-for-field except `providerId`'s literal union — the common subset this file
  *  operates on so {@link buildAccessTokenRows} needs only one implementation for both stores. */
@@ -54,7 +45,7 @@ export interface RawCredentialSummary {
 }
 
 /** One saved token as this page renders it — `name` is always display-ready (the real saved label,
- *  or a computed friendlyLegacyName for a legacy sentinel-labeled row, resolved fresh on
+ *  or a computed legacyCredentialLabel for a legacy sentinel-labeled row, resolved fresh on
  *  every render — see the host tab's header for why this replaced a write-on-load rename);
  *  `rawLabel` is kept alongside it so a genuine uniqueness check can compare against what the server
  *  actually has stored rather than only against display names. */
@@ -92,7 +83,7 @@ export interface AccessTokenRow {
 /**
  * Builds every row for ONE store (all providers within it) from the server's own summaries, in the
  * order the server returned them. Legacy-name numbering is computed per PROVIDER, in the order rows
- * for that provider appear in `raws` — matches friendlyLegacyName's own "first row, second
+ * for that provider appear in `raws` — matches legacyCredentialLabel's own "first row, second
  * row, ..." framing.
  * @complexity O(n) in this store's total saved-credential count (small — see
  *   the server repository's own doc for why no cap is needed).
@@ -116,7 +107,7 @@ export function buildAccessTokenRows(
     if (isLegacy) {
       const index = legacyIndexByProvider.get(raw.providerId) ?? 0;
       legacyIndexByProvider.set(raw.providerId, index + 1);
-      name = friendlyLegacyName({ providerLabel: providerLabel({ ref: { kind, providerId: raw.providerId } }), indexAmongLegacyRows: index });
+      name = legacyCredentialLabel({ providerLabel: providerLabel({ ref: { kind, providerId: raw.providerId } }), index });
     }
     return { kind, ...(raw.credentialType ? { credentialType: raw.credentialType } : {}), ...(raw.worksFor ? { worksFor: raw.worksFor } : {}), providerId: raw.providerId, id: raw.id, ...(raw.tokenHint ? { tokenHint: raw.tokenHint } : {}), name, rawLabel: raw.label, isDefault: raw.isDefault, createdAt: raw.createdAt, updatedAt: raw.updatedAt };
   });

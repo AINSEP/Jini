@@ -3,11 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Seo } from "../pages/SeoPage.js";
-import type { SeoController } from "../hooks/use-seo.hooks.js";
-import type { EntryPickerController } from "../hooks/use-entry-picker.hooks.js";
-import type { SeoEntryPanelController } from "../hooks/use-seo-entry-panel.hooks.js";
-import type { SeoEntrySectionController } from "../hooks/use-seo-entry-section.hooks.js";
-import type { SitemapModalController } from "../hooks/use-sitemap-modal.hooks.js";
+import type { SeoController, EntryPickerController, SeoEntryPanelController, SeoEntrySectionController, SitemapModalController } from "../../models.js";
 import { api, type AdminMedia, type SeoEntryAnalysis, type SeoEntryMeta, type SeoSettings, type SeoSettingsPatch } from "./harness/api.js";
 
 /**

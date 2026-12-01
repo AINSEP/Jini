@@ -2,9 +2,10 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import { Dialog } from "../../../react/kit.js";
 
 import { useSeoCopy, useSeoOptions } from "../hooks/SeoPorts.hooks.js";
-import { useWiredSitemapModal, type SitemapModalController } from "../hooks/use-sitemap-modal.hooks.js";
+import { useWiredSitemapModal } from "../hooks/use-sitemap-modal.hooks.js";
 import { useSitemapPresentation, useSitemapTable, useSitemapViewToggle } from "../hooks/SitemapModal.hooks.js";
 
+import type { SitemapModalController } from "../../models.js";
 import { formatTimestamp } from '@jini-ai/core/text';
 /**
  * `SitemapModal` — "View sitemap" (owner request, `react/pages/SeoPage.tsx`'s Sitemap card). Reads the exact same
