@@ -1,27 +1,6 @@
 import type { PageNavigationInput, PageNavigationResult } from '@jini-ai/core/contracts/site/agentic-dom';
 
-/** Published navigation metadata. Hosts own routes and entity lookup; this module only projects
- * validated destinations. Entity navigation never executes a follow-up control. */
-export interface AgentEntityTarget {
-  readonly type: string;
-  readonly routeTemplate: string;
-}
-export interface AgentNavigationScreen {
-  readonly id: string;
-  readonly label: string;
-  readonly description: string;
-  readonly path: string;
-  readonly routeTemplates: readonly string[];
-  readonly allowedQueryParams: Readonly<Record<string, readonly string[] | null>>;
-  readonly entityTargets: readonly AgentEntityTarget[];
-}
-export interface ResolvedPageEntity {
-  readonly params: Readonly<Record<string, string>>;
-  readonly query?: Readonly<Record<string, string>>;
-  /** Search the destination's published controls, then click the discovered handle separately. */
-  readonly control?: { readonly query: string; readonly role: 'button'; readonly intent: string };
-}
-export type PageEntityLookup = (required: { page: string; type: string; id: string }, optional?: Record<string, never>) => Promise<ResolvedPageEntity | null>;
+import type { AgentNavigationScreen, PageEntityLookup } from '@jini-ai/core/contracts/site/agentic';
 
 /** Reject unknown keys/values instead of letting route state choose an arbitrary destination.
  * @complexity O(q) in the small host-declared query, with O(q) output. */

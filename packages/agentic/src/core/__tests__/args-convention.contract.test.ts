@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  createGenUiEncoder, PAGE_CAPABILITIES, toWebMcpTool,
-} from '../index.js';
+import { PAGE_CAPABILITIES, toWebMcpTool } from '../index.js';
+import { createGenUiEncoder } from '../gen-ui/encoder.js';
 import { findCapability } from '@jini-ai/core/contracts/capabilities';
 import { createJsonRpcRequest } from '@jini-ai/protocol/mcp-ui';
 import { agentHandle, agentHandleProps } from '@jini-ai/core/agent-handles';

@@ -184,12 +184,6 @@ const FIELD_REFUSAL_MESSAGES: Record<FieldRefusal, string> = {
   disabled: 'this field is disabled',
 };
 
-const FIELD_READ_REFUSAL_MESSAGES: Record<FieldReadRefusal, string> = {
-  'denied-type': 'this field type is never readable by an agent',
-  'denied-autocomplete': 'this field holds a credential or payment instrument',
-  'suspicious-name': 'this field name indicates a secret or anti-forgery token',
-};
-
 /** Model-readable reason for a refusal, so a blocked fill explains itself instead of failing opaquely. */
 export function describeFieldRefusal({ refusal }: { refusal: FieldRefusal }, _optional: Record<string, never> = {}): string {
   return FIELD_REFUSAL_MESSAGES[refusal];
@@ -197,7 +191,7 @@ export function describeFieldRefusal({ refusal }: { refusal: FieldRefusal }, _op
 
 /** Model-readable reason a value was withheld, so a caller knows the field has contents it may not see rather than assuming it is empty. */
 export function describeFieldReadRefusal({ refusal }: { refusal: FieldReadRefusal }, _optional: Record<string, never> = {}): string {
-  return FIELD_READ_REFUSAL_MESSAGES[refusal];
+  return refusal === 'denied-type' ? 'this field type is never readable by an agent' : FIELD_REFUSAL_MESSAGES[refusal];
 }
 
 /** Default cap on page-authored text handed to a model. */

@@ -2,7 +2,8 @@
 // contribution outcome, fail-closed authorization, and facts that never leak unrequested sections.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSiteGuide, SiteGuideInputError } from '../site-guide.js';
-import type { GuideContribution, GuideContributionResult, GuideTopic, SiteGuidePorts } from '../types.js';
+import type { GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
+import type { GuideContribution, GuideContributionResult, SiteGuidePorts } from '../types.js';
 
 const caller = { principalId: 'p1' };
 function topic(id: string, permissions: string[] = [], extra: Partial<GuideTopic> = {}): GuideTopic {
@@ -74,6 +75,13 @@ describe('run enrichment', () => {
     const result = await overview(ports({ load: contributions([{ pluginId: 'a', topics: [topic('dup')] }, { pluginId: 'b', topics: [topic('dup')] }]) }).ports);
     expect(result.enrichment).toBe('partial');
     expect(result.topics.map(t => t.id)).toEqual(['core']);
+    const repeated = await overview(ports({ load: contributions([
+      { pluginId: 'a', topics: [topic('first'), topic('dup')] },
+      { pluginId: 'b', topics: [topic('dup'), topic('last')] },
+      { pluginId: 'c', topics: [topic('dup')] },
+    ]) }).ports);
+    expect(repeated.enrichment).toBe('partial');
+    expect(repeated.topics.map(t => [t.id, t.source])).toEqual([['core', 'core'], ['first', 'a'], ['last', 'b']]);
   });
   it('is unavailable when the loader throws', async () => {
     expect((await overview(ports({ load: async () => { throw new Error('boom'); } }).ports)).enrichment).toBe('unavailable');

@@ -49,18 +49,6 @@ export function createLiveSkillRegistration<Descriptor extends { id: string }, C
   };
 }
 
-/** Prevent older loads overwriting newer registrations; reset after both success and failure. */
-export function createSkillRefresher<T>(required: {
-  load: (required: Record<string, never>) => Promise<readonly T[]>;
-  replace: (required: { tools: readonly T[] }) => boolean;
-}, _optional: Record<string, never> = {}): { refreshInstalledSkills(required: Record<string, never>): Promise<boolean> } {
-  let pending: Promise<boolean> | undefined;
-  return { refreshInstalledSkills: (_required: Record<string, never>) => {
-    if (!pending) pending = required.load({}).then(tools => required.replace({ tools })).finally(() => { pending = undefined; });
-    return pending;
-  } };
-}
-
 export function createSkillRefreshMiddleware(required: { registry: SkillsRefreshRegistry }, optional: { onChanged?: (required: Record<string, never>) => void } = {}) {
   return async ({ next }: { next: (required: Record<string, never>, optional?: { error?: unknown }) => void }): Promise<void> => {
     try {

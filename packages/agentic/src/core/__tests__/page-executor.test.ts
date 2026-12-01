@@ -1,16 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  DEFAULT_HIGHLIGHT_MS,
-  MAX_AGENT_LABEL_LENGTH,
-  MAX_HIGHLIGHT_MS,
-  MAX_STATEFUL_ELEMENTS,
-  PAGE_CAPABILITIES,
-  executePageCapability,
-  projectElementState,
-  type FindElementsResult,
-  type PageDriver,
-} from '../index.js';
+import { PAGE_CAPABILITIES, executePageCapability, projectElementState, type FindElementsResult, type PageDriver } from '../index.js';
+import { MAX_AGENT_LABEL_LENGTH } from '../guards.js';
+import { DEFAULT_HIGHLIGHT_MS, MAX_HIGHLIGHT_MS, MAX_STATEFUL_ELEMENTS } from '../page-executor.js';
 import type {
   AgentElementDescriptor,
   AgentElementRawState,

@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  MAX_AGENT_LABEL_LENGTH,
-  describeFieldReadRefusal,
-  describeFieldRefusal,
-  findFieldFillRefusal,
-  findFieldReadRefusal,
-  normalizeAgentLabel,
-} from '../index.js';
+import { findFieldFillRefusal, findFieldReadRefusal, normalizeAgentLabel } from '../index.js';
+import { MAX_AGENT_LABEL_LENGTH, describeFieldReadRefusal, describeFieldRefusal } from '../guards.js';
 
 describe('findFieldFillRefusal', () => {
   it('allows a field whose autocomplete is present but harmless', () => {

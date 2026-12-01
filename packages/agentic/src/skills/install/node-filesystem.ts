@@ -1,6 +1,6 @@
 import { lstat, mkdir, mkdtemp, open, rename, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import type { FilesystemPort } from './ports.js';
+import type { SkillFilesystemPort } from './ports.js';
 
 /** What an lstat result is, checked symlink-first (lstat never follows the link). */
 function statKind(stat: Awaited<ReturnType<typeof lstat>>): 'symlink' | 'file' | 'directory' | 'other' {
@@ -10,7 +10,7 @@ function statKind(stat: Awaited<ReturnType<typeof lstat>>): 'symlink' | 'file' |
 }
 
 /** Node adapter kept separate from the injected installation policy. */
-export function createNodeSkillFilesystem(_required: Record<string, never>, _optional: Record<string, never> = {}): FilesystemPort {
+export function createNodeSkillFilesystem(_required: Record<string, never>, _optional: Record<string, never> = {}): SkillFilesystemPort {
   return {
     mkdir: async ({ path }) => { await mkdir(path, { recursive: true }); },
     mkdtemp: ({ prefix }) => mkdtemp(prefix),

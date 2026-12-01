@@ -1,14 +1,17 @@
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { findCapabilityInputError, type CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 import { normalizeAgentLabel } from './guards.js';
-import { findPublishedPageElement, pageActionPublishedForTarget, type PagePublication } from './page-publication.js';
+import type { PagePublication } from '@jini-ai/core/contracts/site/agentic-core';
+import { findPublishedPageElement, pageActionPublishedForTarget } from './page-publication.js';
 
 /** A page-tool call is acceptable only as a plain object that passes the capability's own input
  * contract AND addresses an element the server published for that action class. Pure; used by a
  * host's untrusted-caller executor before anything runs.
  * @complexity O(e) in published elements plus the schema check. */
 export function acceptsPublishedPageInput({ capability, input, publication }: { capability: CapabilityDef; input: unknown; publication: PagePublication }, _options = {}): boolean {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
-  const args = input as Record<string, unknown>;
+  const holder = { value: input };
+  if (!isNonArrayRecord(holder)) return false;
+  const args = holder.value;
   if (findCapabilityInputError({ capability, input: args })) return false;
   return pageActionPublishedForTarget({ capabilityId: capability.id, element: findPublishedPageElement({ input: args, publication }) });
 }

@@ -9,7 +9,7 @@
  * button has), so the surface stays narrow and the page decides what is reachable by choosing
  * what to tag. Nothing here scans a whole document: a host names the container to search.
  */
-import { defaultAgenticMessages } from './messages.js';
+import { AGENT_ELEMENT_ROLES } from '@jini-ai/core/agent-handles';
 import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
 /** Handle argument shared by every element-addressed verb. */
@@ -32,7 +32,7 @@ export const PAGE_CAPABILITIES: readonly CapabilityDef[] = [
         role: {
           type: 'string',
           description: 'Optional filter by what the control is.',
-          enum: ['button', 'checkbox', 'field', 'form', 'list', 'status', 'region', 'link'],
+          enum: [...AGENT_ELEMENT_ROLES],
         },
         query: {
           type: 'string',
@@ -138,7 +138,7 @@ export const PAGE_CAPABILITIES: readonly CapabilityDef[] = [
   {
     id: 'page.navigate',
     description:
-      defaultAgenticMessages.pageNavigateDescription(),
+      'Open, bring up, show me, or go to a published UI screen or entity, including a plugin or skill. Use its published entity target; loading guidance is for requests to use or apply it.\n\nMove to another page, named by its data-agent-page id. Only pages the host has published are reachable; arbitrary URLs are refused. Returns which page was showing before and after, and how many controls each publishes — call page.find_elements again afterwards, since every handle you hold may belong to the page you just left. Navigation scrolls a uniquely resolved entity control into view without activating it and returns its target state. A returned nextAction is a discovery query: discover and click the details handle to expand it. Verify the click\'s after.expanded state before reporting success; use page.find_elements with withState if inconclusive.',
     inputSchema: {
       type: 'object',
       properties: {

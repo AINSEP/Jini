@@ -1,13 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  InvalidWebMcpToolNameError,
-  PAGE_CAPABILITIES,
-  isValidWebMcpToolName,
-  toWebMcpTool,
-  toWebMcpTools,
-  WebMcpConfirmationRequiredError,
-} from '../index.js';
+import { PAGE_CAPABILITIES, toWebMcpTool, toWebMcpTools } from '../index.js';
+import { InvalidWebMcpToolNameError, isValidWebMcpToolName, WebMcpConfirmationRequiredError } from '../webmcp.js';
 import type { CapabilityDef } from '@jini-ai/core/contracts/capabilities';
 
 // PAGE_CAPABILITIES alone already has multiple entries, which is all "projects a whole manifest

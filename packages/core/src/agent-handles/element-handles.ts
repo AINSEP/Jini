@@ -36,6 +36,12 @@ export const AGENT_ELEMENT_ROLES: readonly AgentElementRole[] = [
   'button', 'checkbox', 'field', 'form', 'list', 'status', 'region', 'link',
 ];
 
+/** Narrow an untrusted DOM attribute or tool argument using the published role list. */
+export function isAgentElementRole(required: { value: unknown }): required is { value: AgentElementRole } {
+  const { value } = required;
+  return typeof value === 'string' && (AGENT_ELEMENT_ROLES as readonly string[]).includes(value);
+}
+
 /**
  * Lowercase, digits and single hyphens. Deliberately narrower than CSS allows: a handle that
  * cannot contain a quote, bracket, backslash or whitespace cannot break out of the attribute
