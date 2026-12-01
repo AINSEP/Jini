@@ -484,7 +484,7 @@ export interface AdminKitValues extends AdminSurfaceProtocolKit {
   readonly createBrowserViewerClipboard: () => KitClipboardPort;
   /** The folder paths of the dropped files, through the host's path port. */
   readonly folderPathsFromDataTransfer: (required: { dataTransfer: DataTransfer; port: FolderPathDropPort }, optional?: Record<string, never>) => string[];
-  readonly findEditorBlockOpening: (required: { html: string; target: EditorHtmlTarget }, optional?: object) => { start: number; end: number; openingTag: string } | undefined;
+  readonly findEditorBlockOpening: (required: { html: string; target: EditorHtmlTarget }, optional?: object) => { start: number; end: number } | undefined;
   readonly isEditorSourceError: (required: { error: unknown }, optional?: object) => boolean;
   readonly resolveAccentColor: (required: { value: unknown }) => string;
   readonly normalizeAccentColor: (required: { value: unknown }) => string | null;

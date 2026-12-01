@@ -123,17 +123,7 @@ export type { FakeExecutionPortOptions } from './features/execution/dependencies
 
 // --- folder-path-drop ---
 export type { FolderPathDropPort } from './features/folder-path-drop/ports.js';
-export type {
-  CaptureFolderPathDropInput,
-  FolderPathDropEvent,
-  FolderPathDropInsertTarget,
-  FolderPathDropInsertTargetRef,
-} from './features/folder-path-drop/types.js';
-export {
-  captureFolderPathDrop,
-  folderPathsFromDataTransfer,
-  formatDroppedFolderPaths,
-} from './features/folder-path-drop/rules.js';
+export { folderPathsFromDataTransfer } from './features/folder-path-drop/rules.js';
 
 // --- integrations ---
 export type {

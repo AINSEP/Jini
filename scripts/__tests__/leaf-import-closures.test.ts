@@ -1,4 +1,4 @@
-/** Regression fences: HTML-viewer and preview-modal-shell leaf imports, native-kit assembly cycles, universal SEO/i18n closures. */
+/** Regression fences: Preview-modal-shell leaf imports, native-kit assembly cycles, universal SEO/i18n closures. */
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -30,15 +30,6 @@ function sourceClosure(entry: string) {
   visit(fileURLToPath(new URL(entry, new URL('../../', import.meta.url))));
   return { files: [...files].map(file => relative(repoRoot, file)), cycles };
 }
-
-describe('HTML viewer leaf imports', () => {
-  it('cannot reach the renderer barrel, Markdown renderers or srcdoc assembly', () => {
-    const { files } = sourceClosure('packages/ui/src/features/html-viewer/index.ts');
-    expect(files).toContain('packages/ui/src/renderers/new-tab-preview.ts');
-    expect(files).toContain('packages/ui/src/renderers/sandbox-bridge.ts');
-    expect(files.filter(file => /renderers\/(?:index\.|.*(?:[Mm]arkdown|srcdoc))/.test(file))).toEqual([]);
-  });
-});
 
 describe('preview-modal-shell entry', () => {
   it('cannot reach the renderer barrel, Markdown renderers or artifact views', () => {

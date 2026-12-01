@@ -3,14 +3,16 @@ export interface FindQueryClock {
   schedule: (required: { callback: () => void; delay: number }, options?: {}) => unknown;
   cancel: (required: { timer: unknown }, options?: {}) => void;
 }
+/** Native timers only; this leaf is also reachable from the universal `/core` entry. */
+export const liveFindQueryClock: FindQueryClock = {
+  schedule: ({ callback, delay }, _options = {}) => setTimeout(callback, delay),
+  cancel: ({ timer }, _options = {}) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+};
 /** Guest searches steal focus asynchronously. Keep keystrokes local until typing settles,
  * instead of issuing a new focus-stealing search for every controlled-input update. */
 export function createFindQueryScheduler(
   _required: Record<string, never>,
-  { clock = {
-    schedule: ({ callback, delay }, _options = {}) => setTimeout(callback, delay),
-    cancel: ({ timer }, _options = {}) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-  } }: { clock?: FindQueryClock } = {},
+  { clock = liveFindQueryClock }: { clock?: FindQueryClock } = {},
 ) {
   let timer: unknown;
   let pending: (() => void) | null = null;

@@ -14,7 +14,7 @@ export function isEditorSourceError({ error }: { error: unknown }, _options: obj
 }
 
 /** Source lives only on the component model, so clone and undo carry it with ordinary model state. */
-export function protectedElementHtml({ component }: { component: Pick<Component, 'get'> }, _options: object = {}): string {
+function protectedElementHtml({ component }: { component: Pick<Component, 'get'> }, _options: object = {}): string {
   const original = component.get('originalHtml');
   if (typeof original !== 'string' || original.length === 0) throw new EditorSourceError();
   return original;
@@ -111,21 +111,9 @@ function selectedSourceTarget(
 }
 
 /**
- * Registers the `protected-element` component type so any parsed element `isProtectedElement`
- * recognizes becomes one atomic block: its content can never be edited (excluded from RTE
- * content-editing, including as a nested island inside a `text` component), dropped into, or styled,
- * but the element itself is selectable and can be deliberately moved, copied or deleted like any other
- * block. Selectable matters for safety: a non-selectable element hands a click to its nearest
- * selectable ancestor, so clicking an embed selected the block around it and Delete then removed that
- * block together with the embed. Pair it with `applyCanvasEmbedPlaceholders`, which makes the marker
- * the clickable surface of its card. Passed as a `plugins` entry so it registers before
- * `editor.setComponents` parses the initial `html` (see `initInteractiveHtmlEditor` below).
+ * Protected blocks remain selectable: otherwise clicking one selects its ancestor, and Delete can
+ * remove surrounding text along with it. Canvas cards make the marker itself the click surface.
  *
- * @complexity O(1) — one type registration; the per-element check GrapesJS then runs during parsing
- * is O(1) per element (whatever `isProtectedElement` costs), not owned by this function.
- * @overallScore 100
- */
-/**
  * One protected type for runtime roots, host embeds and nonvisual atoms. Registration precedes
  * parsing; isComponent resolves mount-private tokens to metadata and supplies empty children.
  */

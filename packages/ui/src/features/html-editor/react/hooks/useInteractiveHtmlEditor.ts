@@ -317,7 +317,7 @@ export function useInteractiveHtmlEditor(
         // No separate marker-leak check here: `serializeEditorSource` already throws an
         // `EditorSourceError` when its result carries `sourcePlan.markerAttribute`, so a second
         // identical check on the same result could never fire.
-        return serializeEditorSource({ editor, html, edits: dirty, sourcePlan }, { structuralChange, report: options.report });
+        return serializeEditorSource({ editor, html, edits: dirty, sourcePlan }, { structuralChange: structuralChange ? 'structural change' : undefined, report: options.report });
       } catch (error) {
         const failure = error instanceof EditorSourceError ? error : new EditorSourceError();
         reportSourceError(failure);
@@ -329,7 +329,7 @@ export function useInteractiveHtmlEditor(
     // closure state scoped to this one mount-only effect run (like `editor`/`mountEl` above), not
     // `useRef`: nothing outside this effect ever reads them.
     const dirty = new Map<string, DirtyTextEdit>();
-    let structuralChange: string | undefined;
+    let structuralChange = false;
     // True once `update` has fired at least once this mount — see `flush`'s "nothing to flush" guard
     // below for why this is tracked separately from `dirty`/`structuralChange` (a style/attribute-only
     // edit fires `update` with neither of those set, and still must not be silently dropped).
@@ -367,18 +367,16 @@ export function useInteractiveHtmlEditor(
     // fires `component:add`/`component:remove` on the live tree. Once one fires outside a text
     // component, `serializeWithSplice` stops trusting any offset computed against the original string
     // for the rest of this mount; see its own doc for why this never resets.
-    const handleStructuralChange = (event: 'component:add' | 'component:remove') => (component?: Component) => {
+    const handleStructuralChange = (component?: Component) => {
       scheduleCardRepair();
       if (structuralChange || (component && !component.is(PROTECTED_ELEMENT_TYPE) && isInsideTextComponent(component))) return;
-      structuralChange = `${event} <${component?.tagName?.toLowerCase() || 'unknown'}>`;
+      structuralChange = true;
     };
-    const handleAdd = handleStructuralChange('component:add');
-    const handleRemove = handleStructuralChange('component:remove');
     editor.on('update', handleUpdate);
     editor.on('component:update:content', handleContentUpdate);
     editor.on('rte:disable', handleRteDisable);
-    editor.on('component:add', handleAdd);
-    editor.on('component:remove', handleRemove);
+    editor.on('component:add', handleStructuralChange);
+    editor.on('component:remove', handleStructuralChange);
 
     // See `flush`'s own doc for why this exists. Closes any open RTE session first (so its pending
     // edit syncs into the model), then emits and returns the current content the same way
@@ -428,8 +426,8 @@ export function useInteractiveHtmlEditor(
       editor.off('update', handleUpdate);
       editor.off('component:update:content', handleContentUpdate);
       editor.off('rte:disable', handleRteDisable);
-      editor.off('component:add', handleAdd);
-      editor.off('component:remove', handleRemove);
+      editor.off('component:add', handleStructuralChange);
+      editor.off('component:remove', handleStructuralChange);
       editor.off('load', handleLoad);
       cancelStylesheetWait?.();
       canvasWindow?.removeEventListener('resize', scheduleCardRepair);

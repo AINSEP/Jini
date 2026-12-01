@@ -2,7 +2,7 @@ import type { KeyboardEvent, MouseEvent } from 'react';
 import type { UseFileDropzoneResult } from '../hooks/useFileDropzone.js';
 
 /** Wire keyboard activation and prevent the nested input from reopening its picker. */
-export function useFileDropzoneZone({ dropzone, directory }: { dropzone: UseFileDropzoneResult; directory: boolean | undefined }, _options = {}) {
+export function useFileDropzoneZone({ dropzone }: { dropzone: UseFileDropzoneResult }, _options = {}) {
   function onZoneKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -16,8 +16,6 @@ export function useFileDropzoneZone({ dropzone, directory }: { dropzone: UseFile
     // own `onClick={dropzone.openPicker}`, re-triggering it and
     // opening the file dialog a second time.
     event.stopPropagation();
-    dropzone.onInputClick();
   }
-  const directoryInputProps = directory ? ({ webkitdirectory: '', directory: '' } as Record<string, string>) : {};
-  return { onZoneKeyDown, onInputClick, directoryInputProps };
+  return { onZoneKeyDown, onInputClick };
 }

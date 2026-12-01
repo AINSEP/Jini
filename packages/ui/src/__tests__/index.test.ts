@@ -7,7 +7,6 @@ import * as browserChrome from '../features/browser-chrome/index.js';
 import * as assetGrid from '../features/asset-grid/index.js';
 import * as viewerShell from '../features/viewer-shell/index.js';
 import * as versionManager from '../features/version-manager/index.js';
-import * as htmlViewer from '../features/html-viewer/index.js';
 import * as settingsDialog from '../features/settings/dialog/index.js';
 import * as settingsAppearance from '../features/appearance/index.js';
 import * as settingsNotifications from '../features/notifications/index.js';
@@ -40,7 +39,6 @@ const featureModules: Record<string, object> = {
   'features/asset-grid': assetGrid,
   'features/viewer-shell': viewerShell,
   'features/version-manager': versionManager,
-  'features/html-viewer': htmlViewer,
   'features/settings/dialog': settingsDialog,
   'features/appearance': settingsAppearance,
   'features/notifications': settingsNotifications,

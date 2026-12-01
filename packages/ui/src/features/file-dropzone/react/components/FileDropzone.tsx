@@ -1,72 +1,40 @@
-import { useState } from 'react';
-import { useGlobalKeydown } from '../../../../browser/useGlobalKeydown.js';
 import { useT } from '../../../i18n/index.js';
 import { useFileDropzone } from '../hooks/useFileDropzone.js';
-import { useFileDropzonePreviews } from '../hooks/useFileDropzonePreviews.js';
-import { FileDropzoneThumbnailGrid } from './FileDropzoneThumbnailGrid.js';
-import { FileDropzoneLightbox } from './FileDropzoneLightbox.js';
 import { FileDropzoneNameList } from './FileDropzoneNameList.js';
 import { FileDropzoneZone } from './FileDropzoneZone.js';
-import type { FileDropzonePreviewState } from '../../types.js';
 
 export interface FileDropzoneSecondaryAction {
   label: string;
   onClick: () => void;
 }
 
-// Stable identity for the "no files" case — `files ?? []` would otherwise
-// allocate a fresh array every render, and `useFileDropzonePreviews` keys its
-// effects on `files` by reference: a fresh array every render re-triggers
-// those effects, whose own `setState` calls (a new, also-fresh `Map` each
-// time) re-render this component, recreating the fallback array again — an
-// infinite render loop whenever `files` is omitted entirely.
-const NO_FILES: File[] = [];
-
 export interface FileDropzoneProps {
   /** Heading above the zone (e.g. `"Local code"`). Omit for a bare zone with no heading. */
   label?: string;
-  /** Prompt shown inside the zone. Defaults to a generic drag/drop/browse prompt (varying on `enablePaste`). */
+  /** Prompt shown inside the zone. Defaults to a generic drag/drop/browse prompt. */
   prompt?: string;
   /** Helper text under the zone. */
   helper?: string;
   /** Native file input `accept` attribute. */
   accept?: string;
-  /** Enables directory selection (`webkitdirectory`) on the native input, and folder-aware drag/drop (folders are always expanded on drop regardless of this flag — it only controls whether the native file-picker itself offers folder selection). */
-  directory?: boolean;
-  /** Enables a page-wide clipboard-paste listener that stages pasted files directly. */
-  enablePaste?: boolean;
-
-  /** Staged files for the kind-aware thumbnail-grid + lightbox variant. */
-  files?: File[];
-  /** Remove one staged file (thumbnail-grid variant). Omit to render the grid without remove tiles. */
-  onRemove?: (file: File) => void;
-
   /** Staged names for the simple labeled variant (no `File` objects retained). */
   names?: string[];
   /** Remove one staged name (simple variant). Names render as plain zone text instead of a removable chip list when this is omitted. */
   onRemoveName?: (name: string) => void;
 
-  /** Resolved files ready to stage — always the fully directory-expanded flat list, regardless of drag/click/paste origin. */
+  /** Resolved files ready to stage — always the fully directory-expanded flat list, regardless of drag/click origin. */
   onFiles: (files: File[]) => void;
-  /** Fires on a native click on the zone. Drag/drop and paste don't trigger it. */
-  onZoneClick?: () => void;
-  /** Surfaces a read error (e.g. a dropped folder failed to enumerate), or clears it (`null`). */
-  onError?: (message: string | null) => void;
-  /** Wraps staging of a large selection so a host can show a loading affordance while it resolves — see `react/hooks/useFileDropzone.ts`. */
-  onProcessingStart?: () => () => void;
-
   /** External browse-folder trigger (e.g. a desktop-host native folder picker), rendered as a button beside the zone. */
   onBrowseFolder?: () => void;
   /** A host-injected secondary affordance rendered below the zone (e.g. "Select from library"). Renders only when supplied — replaces the origin's product-specific feature-flag gate with plain prop presence. */
   secondaryAction?: FileDropzoneSecondaryAction;
   /** Custom hook overrides for dependency injection / testing. */
   useFileDropzone?: typeof useFileDropzone;
-  useFileDropzonePreviews?: typeof useFileDropzonePreviews;
   /** The other hooks the dropzone calls; defaults to the real ones, a test hands in fakes. */
   hooks?: FileDropzoneHooks | undefined;
 }
 
-export const defaultFileDropzoneHooks = { useT, useGlobalKeydown };
+export const defaultFileDropzoneHooks = { useT };
 export type FileDropzoneHooks = typeof defaultFileDropzoneHooks;
 
 /** The heading above the zone; a bare zone has none. */
@@ -84,51 +52,25 @@ function FileDropzoneBrowseFolder({ onBrowseFolder, t }: { onBrowseFolder: (() =
   );
 }
 
-/**
- * Consolidates two independent OD file-staging zones into one
- * primitive: `DesignSystemAssetDropzone.tsx` (a rich, kind-aware thumbnail
- * grid with click-to-enlarge preview over staged `File[]`) and
- * `DesignSystemFlow.tsx`'s `DropZone` (a labeled, prompt-driven zone with a
- * file-dialog cancel-vs-still-loading detection heuristic and a plain
- * staged-names list). Both are the same underlying interaction — native
- * drag/drop + click-to-browse resolving to a flat `File[]` — configured
- * differently; see `070311a07^:packages/ui/source-map.md` (section "features/file-dropzone/") for the full writeup.
- */
+/** Native file staging with optional host copy and staged names. */
 export function FileDropzone({
   label,
   prompt,
   helper,
   accept,
-  directory,
-  enablePaste = false,
-  files,
-  onRemove,
   names,
   onRemoveName,
   onFiles,
-  onZoneClick,
-  onError,
-  onProcessingStart,
   onBrowseFolder,
   secondaryAction,
   useFileDropzone: useFileDropzoneHook = useFileDropzone,
-  useFileDropzonePreviews: useFileDropzonePreviewsHook = useFileDropzonePreviews,
   hooks = defaultFileDropzoneHooks,
 }: FileDropzoneProps) {
   const t = hooks.useT();
-  const [lightboxFile, setLightboxFile] = useState<File | null>(null);
-
-  const dropzone = useFileDropzoneHook({ onFiles, onZoneClick, onError, onProcessingStart, enablePaste });
-  const previews = useFileDropzonePreviewsHook(files ?? NO_FILES);
-
-  hooks.useGlobalKeydown({
-    handler: (event) => {
-      if (event.key === 'Escape') setLightboxFile(null);
-    },
-  }, { enabled: lightboxFile !== null });
+  const dropzone = useFileDropzoneHook({ onFiles });
 
   const isSimpleVariant = names !== undefined;
-  // The helper renders inside the zone for the thumbnail-grid variant, and as a
+  // The helper renders inside the bare zone, and as a
   // paragraph under the staged names for the simple (`names`) variant.
   const helperText = helper ? t(helper) : undefined;
 
@@ -138,25 +80,18 @@ export function FileDropzone({
       <div className="jini-file-dropzone__wrap">
         <FileDropzoneZone
           dropzone={dropzone}
-          zoneText={resolveZoneText({ t, enablePaste, names }, { prompt, onRemoveName })}
+          zoneText={resolveZoneText({ t, names }, { prompt, onRemoveName })}
           accept={accept}
-          directory={directory}
-          enablePaste={enablePaste}
           hint={isSimpleVariant ? undefined : helperText}
         />
         <FileDropzoneBrowseFolder onBrowseFolder={onBrowseFolder} t={t} />
       </div>
 
       <FileDropzoneStaged
-        previews={previews}
-        lightboxFile={lightboxFile}
-        setLightboxFile={setLightboxFile}
         secondaryAction={secondaryAction}
         label={label}
         names={names}
         onRemoveName={onRemoveName}
-        files={files}
-        onRemove={onRemove}
         simpleHelper={isSimpleVariant ? helperText : undefined}
       />
     </div>
@@ -166,43 +101,33 @@ export function FileDropzone({
 /**
  * The zone's inner text: the staged names themselves for the simple variant
  * when they can't be removed individually (no `onRemoveName` → no chip list),
- * otherwise the host prompt or a default drag/drop(/paste)/browse prompt.
+ * otherwise the host prompt or a default drag/drop/browse prompt.
  */
 function resolveZoneText(
-  { t, enablePaste, names }: { t: (key: string) => string; enablePaste: boolean; names: string[] | undefined },
+  { t, names }: { t: (key: string) => string; names: string[] | undefined },
   { prompt, onRemoveName }: { prompt?: string | undefined; onRemoveName?: ((name: string) => void) | undefined },
 ): string {
   if (names && names.length > 0 && !onRemoveName) return names.join(', ');
   if (prompt) return t(prompt);
-  return enablePaste ? t('Drag & drop, paste, or browse') : t('Drag & drop or browse');
+  return t('Drag & drop or browse');
 }
 
 interface FileDropzoneStagedProps {
-  previews: FileDropzonePreviewState;
-  lightboxFile: File | null;
-  setLightboxFile: (file: File | null) => void;
   secondaryAction?: FileDropzoneSecondaryAction | undefined;
   label?: string | undefined;
   names?: string[] | undefined;
   onRemoveName?: ((name: string) => void) | undefined;
-  files?: File[] | undefined;
-  onRemove?: ((file: File) => void) | undefined;
   /** Already-translated helper paragraph for the simple variant. */
   simpleHelper?: string | undefined;
   useTHook?: typeof useT;
 }
 
-/** Everything below the zone: the secondary action, the staged names/thumbnails, the simple-variant helper, and the lightbox. Empty `names`/`files` render nothing — `FileDropzoneNameList` and `FileDropzoneThumbnailGrid` both return `null` for an empty list. */
+/** Secondary action, staged names and helper copy below the zone. */
 function FileDropzoneStaged({
-  previews,
-  lightboxFile,
-  setLightboxFile,
   secondaryAction,
   label,
   names,
   onRemoveName,
-  files,
-  onRemove,
   simpleHelper,
   useTHook = useT,
 }: FileDropzoneStagedProps) {
@@ -225,15 +150,7 @@ function FileDropzoneStaged({
         />
       ) : null}
 
-      {files ? (
-        <FileDropzoneThumbnailGrid files={files} previews={previews} onSelect={setLightboxFile} onRemove={onRemove} />
-      ) : null}
-
       {simpleHelper ? <p className="jini-file-dropzone__helper">{simpleHelper}</p> : null}
-
-      {lightboxFile ? (
-        <FileDropzoneLightbox file={lightboxFile} previews={previews} onClose={() => setLightboxFile(null)} />
-      ) : null}
     </>
   );
 }

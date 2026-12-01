@@ -2405,11 +2405,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/file-dropzone/react/hooks/useFileDropzonePreviews.ts",
-    "rule": "catch-reads-error",
-    "value": 6
-  },
-  {
     "file": "packages/ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
     "rule": "catch-reads-error",
     "value": 5

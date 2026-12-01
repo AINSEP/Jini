@@ -1,4 +1,4 @@
-import { useCallback, useReducer, useRef } from 'react';
+import { useCallback, useReducer, useRef, useState } from 'react';
 import { createFindQueryScheduler } from './find-query-scheduler.js';
 import { findBarReducer, initialFindBarState } from './find-bar-state.js';
 import { resolveFindTarget, type FindableGuest, type FindBridge } from './find-target.js';
@@ -24,10 +24,8 @@ export function useFindBarState(
   { createQueryScheduler = createFindQueryScheduler }: UseFindBarStateOptions = {},
 ) {
   const [state, dispatch] = useReducer(findBarReducer, initialFindBarState);
-  // A ref, not state: registering a guest must never itself trigger a render — every mounted tab
-  // calls it on every commit (through the host's composed guest ref), and the map's CONTENTS are only ever read
-  // at the moment a search actually runs, never rendered.
-  const guests = useRef(new Map<string, FindableGuest>()).current;
+  // Keep one map: registering a guest mutates its contents without scheduling a render.
+  const [guests] = useState(() => new Map<string, FindableGuest>());
   const inputElement = useRef<HTMLInputElement | null>(null);
   // When the last find was ISSUED (not when a result was reported) — see `issueFind` and
   // {@link shouldReclaimFindFocus}. A ref, not state: recording it must never itself trigger a
@@ -44,7 +42,7 @@ export function useFindBarState(
   // An IME composition is in progress in the find input — reclaiming would end it.
   const composing = useRef(false);
   const reclaimFrame = useRef<number | null>(null);
-  const queryScheduler = useRef(createQueryScheduler({}, { clock })).current;
+  const [queryScheduler] = useState(() => createQueryScheduler({}, { clock }));
 
   const registerGuest = useCallback(
     (projectId: string, element: FindableGuest | null) => {

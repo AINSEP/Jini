@@ -25,7 +25,7 @@ export function useConversationChatPane(
   // drop uses to write a dropped folder's path into the draft as text.
   const composerHandle = useRef<ChatPaneComposerHandle | null>(null);
   const onDropCapture = useCallback(
-    // Folder drop: the injected rule (`@jini-ai/ui/core` `captureFolderPathDrop`), port = the host's `getPathForFile`,
+    // Folder drop: the host-injected rule, port = the host's `getPathForFile`,
     // composer = `ChatPane`'s `composerHandle`; quoted when a path has whitespace. Capture phase so
     // a dropped folder yields a path, not an upload: `ChatPane`'s own bubble-phase drop handler
     // would expand the folder into leaf files and lose the folder's own path.

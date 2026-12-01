@@ -194,15 +194,13 @@ export function subscribeToFindResults(
   },
   _options: Record<string, never> = {},
 ): () => void {
-  const unsubscribeWindow = bridge?.onFindResult({ listener: (result) => {
+  const onResult = (result: FindInPageResult) => {
     handlers.onReported();
     handlers.onResult({ result });
-  } });
-  if (target.kind !== 'guest') return () => unsubscribeWindow?.();
-  const onFound = (event: FindableGuestFoundEvent) => {
-    handlers.onReported();
-    handlers.onResult({ result: event.result });
   };
+  const unsubscribeWindow = bridge?.onFindResult({ listener: onResult });
+  if (target.kind !== 'guest') return () => unsubscribeWindow?.();
+  const onFound = (event: FindableGuestFoundEvent) => onResult(event.result);
   target.element.addEventListener('found-in-page', onFound);
   return () => {
     target.element.removeEventListener('found-in-page', onFound);

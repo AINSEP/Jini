@@ -17,14 +17,9 @@ function dataTransfer(files: File[]): DataTransfer {
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
 
 describe('FileDropzone', () => {
-  it('renders a default prompt with no paste mention when enablePaste is not set', () => {
+  it('renders the default browse/drop prompt', () => {
     render(<FileDropzone onFiles={vi.fn()} />);
     expect(screen.getByText('Drag & drop or browse')).toBeInTheDocument();
-  });
-
-  it('renders a paste-aware default prompt when enablePaste is set', () => {
-    render(<FileDropzone onFiles={vi.fn()} enablePaste />);
-    expect(screen.getByText('Drag & drop, paste, or browse')).toBeInTheDocument();
   });
 
   it('renders a custom prompt when supplied', () => {
@@ -42,7 +37,7 @@ describe('FileDropzone', () => {
     expect(container.querySelector('.jini-file-dropzone__label')).toBeNull();
   });
 
-  it('shows helper text inside the zone for the bare/rich variant (no names)', () => {
+  it('shows helper text inside the zone for the bare zone (no names)', () => {
     render(<FileDropzone onFiles={vi.fn()} helper="Up to 12 MB each" />);
     const hint = screen.getByText('Up to 12 MB each');
     expect(hint).toHaveClass('jini-file-dropzone__hint');
@@ -121,13 +116,6 @@ describe('FileDropzone', () => {
     expect(document.querySelector('.jini-file-dropzone__input')).toHaveAttribute('accept', '.fig');
   });
 
-  it('sets webkitdirectory/directory attributes when directory is true', () => {
-    render(<FileDropzone onFiles={vi.fn()} directory />);
-    const input = document.querySelector('.jini-file-dropzone__input')!;
-    expect(input).toHaveAttribute('webkitdirectory');
-    expect(input).toHaveAttribute('directory');
-  });
-
   it('omits the directory attributes by default', () => {
     render(<FileDropzone onFiles={vi.fn()} />);
     const input = document.querySelector('.jini-file-dropzone__input')!;
@@ -202,42 +190,6 @@ describe('FileDropzone', () => {
     });
   });
 
-  describe('the rich/thumbnail-grid variant', () => {
-    it('renders staged files as a thumbnail grid, opens the lightbox on select, and closes it on close-button click', async () => {
-      const f = file('a.pdf', 'application/pdf');
-      render(<FileDropzone onFiles={vi.fn()} files={[f]} onRemove={vi.fn()} />);
-      expect(screen.getByText('a.pdf')).toBeInTheDocument();
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      await userEvent.click(document.querySelector('.jini-file-dropzone__tile-main')!);
-      expect(screen.getByRole('dialog', { name: 'a.pdf' })).toBeInTheDocument();
-      await userEvent.click(screen.getByRole('button', { name: 'Close preview' }));
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('closes the open lightbox on Escape', async () => {
-      const f = file('a.pdf', 'application/pdf');
-      render(<FileDropzone onFiles={vi.fn()} files={[f]} onRemove={vi.fn()} />);
-      await userEvent.click(document.querySelector('.jini-file-dropzone__tile-main')!);
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
-      await userEvent.keyboard('{Escape}');
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('removing a staged file calls onRemove without opening the lightbox', async () => {
-      const onRemove = vi.fn();
-      const f = file('a.pdf', 'application/pdf');
-      render(<FileDropzone onFiles={vi.fn()} files={[f]} onRemove={onRemove} />);
-      await userEvent.click(screen.getByRole('button', { name: 'Remove a.pdf' }));
-      expect(onRemove).toHaveBeenCalledWith(f);
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-
-    it('renders no thumbnail grid at all with an empty files array', () => {
-      const { container } = render(<FileDropzone onFiles={vi.fn()} files={[]} />);
-      expect(container.querySelector('.jini-file-dropzone__grid')).toBeNull();
-    });
-  });
-
   it('translates label, prompt, helper, browse-folder, secondary-action, and the zone aria-label end-to-end under I18nProvider', () => {
     render(
       <I18nProvider
@@ -249,7 +201,6 @@ describe('FileDropzone', () => {
             'Browse folder': 'Parcourir le dossier',
             'Select from library': 'Choisir dans la bibliothèque',
             'Add files — drag and drop{paste}, or click to browse': 'Ajouter des fichiers — glisser-déposer{paste}',
-            ', paste': ', coller',
           },
         }}
         initialLocale="fr"
@@ -261,7 +212,6 @@ describe('FileDropzone', () => {
           helper="Up to 12 MB each"
           onBrowseFolder={vi.fn()}
           secondaryAction={{ label: 'Select from library', onClick: vi.fn() }}
-          enablePaste
         />
       </I18nProvider>,
     );
@@ -272,12 +222,12 @@ describe('FileDropzone', () => {
     expect(screen.getByText('Choisir dans la bibliothèque')).toBeInTheDocument();
     expect(screen.getByTestId('file-dropzone-zone')).toHaveAttribute(
       'aria-label',
-      'Ajouter des fichiers — glisser-déposer, coller',
+      'Ajouter des fichiers — glisser-déposer',
     );
   });
 });
 
-describe('FileDropzone 4-pattern hook override test suite', () => {
+describe('FileDropzone hook overrides and state transitions', () => {
   it('Pattern 1 — State 1: Idle state via useFileDropzone hook override', () => {
     const customDropzoneHook = () => ({
       inputRef: { current: null },
@@ -287,7 +237,6 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
       onZoneDragOver: vi.fn(),
       onZoneDragLeave: vi.fn(),
       onZoneDrop: vi.fn(),
-      onInputClick: vi.fn(),
       onInputChange: vi.fn(),
     });
 
@@ -306,7 +255,6 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
       onZoneDragOver: vi.fn(),
       onZoneDragLeave: vi.fn(),
       onZoneDrop: vi.fn(),
-      onInputClick: vi.fn(),
       onInputChange: vi.fn(),
     });
 
@@ -314,30 +262,6 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
 
     const zone = screen.getByTestId('file-dropzone-zone');
     expect(zone).toHaveClass('is-drag-over');
-  });
-
-  it('Pattern 3 — State 3: Staged files thumbnail grid via useFileDropzonePreviews hook override', () => {
-    const demoFile = new File(['content'], 'demo.png', { type: 'image/png' });
-    const customPreviewsHook = () => ({
-      previewUrls: new Map([[demoFile, 'blob:demo']]),
-      fontFamilies: new Map(),
-      textSnippets: new Map(),
-    });
-
-    const { container } = render(
-      <FileDropzone
-        onFiles={vi.fn()}
-        files={[demoFile]}
-        useFileDropzonePreviews={customPreviewsHook as any}
-      />,
-    );
-
-    expect(screen.getByText('demo.png')).toBeInTheDocument();
-    // The caption renders regardless of preview state — assert on the
-    // actual thumbnail `<img>` src too, so a broken/unwired previews hook
-    // (e.g. one that never reaches the thumbnail grid) would fail this test.
-    const thumb = container.querySelector('img.jini-file-dropzone__thumb');
-    expect(thumb).toHaveAttribute('src', 'blob:demo');
   });
 
   it('Pattern 4 — State 4: Dynamic staged names state transition walkthrough using React useState inside test harness', () => {
@@ -365,11 +289,5 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
   it('renders the translator supplied through useTHook', () => {
     render(<FileDropzone onFiles={vi.fn()} hooks={{ ...defaultFileDropzoneHooks, useT: useQuotingT }} />);
     expect(screen.getByText('«Drag & drop or browse»')).toBeInTheDocument();
-  });
-
-  it('registers its Escape handler through the injected global-keydown hook, disabled until a lightbox opens', () => {
-    const useFakeKeydown = vi.fn();
-    render(<FileDropzone onFiles={vi.fn()} hooks={{ ...defaultFileDropzoneHooks, useGlobalKeydown: useFakeKeydown }} />);
-    expect(useFakeKeydown).toHaveBeenCalledWith({ handler: expect.any(Function) }, { enabled: false });
   });
 });

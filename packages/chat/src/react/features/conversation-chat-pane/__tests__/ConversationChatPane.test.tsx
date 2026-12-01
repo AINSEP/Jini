@@ -74,10 +74,15 @@ it('a pending delete renders an inline confirmation whose buttons answer it', ()
   expect(calls).toEqual(['resolve:false', 'resolve:true']);
 });
 
-it('a folder dropped anywhere on the pane is swallowed and its path written into the composer the chat pane was handed', () => {
+it('a host drop callback reaches the composer the chat pane was handed', () => {
   // The pane hands `ChatPane` the composer handle and catches drops on its own `<aside>`; both halves
   // must reach the same handle, or a correct folder-drop rule would simply never be called.
-  const { container, rendered } = renderPane({ getPathForFile: pathOf });
+  const { container, rendered, fake } = renderPane({ getPathForFile: pathOf });
+  fake.hooks.captureFolderDrop.mockImplementation(({ event, composer }) => {
+    event.preventDefault();
+    event.stopPropagation();
+    composer.current?.insertText('/Users/x/Site');
+  });
   const inserted: string[] = [];
   (rendered.chat?.composerHandle as { current: unknown }).current = { insertText: (text: string) => void inserted.push(text) };
   const drop = Object.assign(new Event('drop', { bubbles: true, cancelable: true }), {
