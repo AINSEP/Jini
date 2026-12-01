@@ -189,21 +189,8 @@ async function persistEntryWrite(
 }
 
 export interface CreateEntryRequired {
-  deps: {
-    entryRepo: EntryRepoPort;
-    contentTypeRepo: ContentTypeLookupPort;
-    clock: Clock;
+  deps: EntryWriteDeps & {
     ids: { newId: () => string };
-    authorize: AuthorizeFn;
-    outbox: OutboxPort;
-    watermark?: WatermarkPort;
-    /**
-     * Optional same-transaction side effect (e.g. a feature's `entry_refs` extractor), invoked
-     * inside the write's own `entryRepo.transaction()` block, after `save`/`appendRevision` but
-     * before commit — so a failure here rolls back the whole write, same unit of work, not a
-     * best-effort follow-up call. Purely additive: omit it and behavior is unchanged.
-     */
-    onWritten?: (entry: EntryRecord) => Promise<void>;
   };
   input: ActorIdentityInput & {
     workspaceId: string;
@@ -267,14 +254,16 @@ export async function createEntry(required: CreateEntryRequired): Promise<Result
   return { ok: true, value: { entry } };
 }
 
-interface ExistingEntryTransitionDeps {
+interface EntryWriteDeps {
   entryRepo: EntryRepoPort;
   contentTypeRepo: ContentTypeLookupPort;
   clock: Clock;
   authorize: AuthorizeFn;
   outbox: OutboxPort;
   watermark?: WatermarkPort;
-  /** Optional same-transaction side effect — see `CreateEntryRequired.deps.onWritten`. Only `updateEntry` invokes it; `publishEntry`/`unpublishEntry` don't change `fieldsJson`/`bodyJson`, so they have nothing to re-extract. */
+  /** Optional side effect after save/revision/watermark, inside the write's transaction: failure
+   * rolls back the write. Create, update and import invoke it; publish/unpublish leave fields and
+   * body unchanged and do not re-extract references. */
   onWritten?: (entry: EntryRecord) => Promise<void>;
 }
 
@@ -293,7 +282,7 @@ interface ExistingEntryTransitionDeps {
  * See docs/decisions/DR-002-content-lifecycle-and-cleanup.md.
  */
 async function resolveExistingEntryForTransition(
-  deps: ExistingEntryTransitionDeps,
+  deps: EntryWriteDeps,
   input: { workspaceId: string; actorId: string; id: string; expectedVersion: number }
 ): Promise<Result<{ entry: EntryRecord; contentType: OwningContentType | null }, Error>> {
   const authResult = await deps.authorize({ principalId: input.actorId, permission: "admin.collections.manage", workspaceId: input.workspaceId }, { entityType: "entry" });
@@ -336,7 +325,7 @@ async function runVersionedWrite(entryRepo: EntryRepoPort, fn: () => Promise<voi
 }
 
 export interface UpdateEntryRequired {
-  deps: ExistingEntryTransitionDeps;
+  deps: EntryWriteDeps;
   input: ActorIdentityInput & {
     workspaceId: string;
     id: string;
@@ -424,15 +413,7 @@ function nextFieldsJson(required: {
 }
 
 export interface ImportEntryRequired {
-  deps: {
-    entryRepo: EntryRepoPort;
-    contentTypeRepo: ContentTypeLookupPort;
-    clock: Clock;
-    authorize: AuthorizeFn;
-    outbox: OutboxPort;
-    watermark?: WatermarkPort;
-    onWritten?: (entry: EntryRecord) => Promise<void>;
-  };
+  deps: EntryWriteDeps;
   input: ActorIdentityInput & {
     workspaceId: string;
     /** The source's own id, preserved verbatim — unlike `createEntry`, which always mints a fresh
@@ -595,7 +576,7 @@ function buildEntry(required: {
 }
 
 export interface PublishUnpublishEntryRequired {
-  deps: ExistingEntryTransitionDeps;
+  deps: EntryWriteDeps;
   input: ActorIdentityInput & { workspaceId: string; id: string; expectedVersion: number };
 }
 
