@@ -115,7 +115,11 @@ export function createMediaDispatchEngine({ registry, httpClient, guardedFetch }
       assertRequestShape(request);
       const { def, resolvedAudioKind } = resolveCatalogModel(request, catalog);
       const { length, duration, warnings } = clampRequestInputs(request);
-      const ctx = engineRenderContext({ request, resolvedAudioKind, length, duration, options: { ...options, httpClient, guardedFetch: signal === undefined ? boundGuardedFetch : bindMediaCallSignal({ guardedFetch: boundGuardedFetch, signal }) } });
+      const ctx: RenderContext = {
+        ...buildRenderContext({ request, resolvedAudioKind, length, duration }),
+        httpClient,
+        guardedFetch: signal === undefined ? boundGuardedFetch : bindMediaCallSignal({ guardedFetch: boundGuardedFetch, signal }),
+      };
       const { providerId, renderer, credentials } = selectRenderer({ registry, def, surface: request.surface, resolvedAudioKind, ctx, configuredCredentials });
 
       if (!renderer) {
@@ -179,22 +183,6 @@ function clampRequestInputs(request: MediaGenerationRequest): { length: number |
   const duration = request.surface === 'audio' ? clampWithWarning(request.duration, AUDIO_DURATIONS_SEC, 'duration') : NOT_CLAMPED;
   const warnings = [length.warning, duration.warning].filter((warning): warning is string => warning !== null);
   return { length: length.value, duration: duration.value, warnings };
-}
-
-/** The renderer context plus whichever outbound options the host configured on the engine. */
-function engineRenderContext(required: {
-  request: MediaGenerationRequest;
-  resolvedAudioKind: AudioKind | undefined;
-  length: number | undefined;
-  duration: number | undefined;
-  options: MediaDispatchEngineOptions & Pick<MediaDispatchEngineRequired, 'httpClient'> & { guardedFetch: MediaGuardedFetch };
-}): RenderContext {
-  const { request, resolvedAudioKind, length, duration, options } = required;
-  return {
-    ...buildRenderContext({ request: request, resolvedAudioKind: resolvedAudioKind, length: length, duration: duration }),
-    httpClient: options.httpClient,
-    guardedFetch: options.guardedFetch,
-  };
 }
 
 /** Picks the provider id, renderer (undefined when none is wired) and credentials for a validated request. */

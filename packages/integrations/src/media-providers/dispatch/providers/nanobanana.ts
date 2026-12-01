@@ -25,7 +25,7 @@
  * `aihubmix.ts`'s own Gemini-native branch, which throws differently-
  * tagged errors), so it correctly stays a bespoke `parseResponse`.
  */
-import { sniffImageExt, parseOpenAICompatibleJson, withRequestInit } from '../openai-compatible.js';
+import { sniffImageExt, parseOpenAICompatibleJson, standardImageAspectFor, withRequestInit } from '../openai-compatible.js';
 import type { ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
 import type { VendorAdapter, VendorRequest } from '../types.js';
@@ -51,21 +51,6 @@ function nanoBananaHeaders(baseUrl: string, apiKey: string): Record<string, stri
   }
   headers.authorization = `Bearer ${apiKey}`;
   return headers;
-}
-
-/**
- * `providers.ts`'s `MEDIA_ASPECTS` are all natively supported by Nano
- * Banana's `imageConfig.aspectRatio`; anything else defaults to `'1:1'`.
- * Written as a `Set` membership test (rather than the origin's one
- * `||`-chained condition) to match this package's table-driven
- * aspect-mapping style (see `imagerouter.ts`'s `imageRouterSizeFor`) — same
- * input -> output mapping for every case, not a behavior change. A `Set`,
- * not an object literal, so an inherited key like `constructor` can never match.
- */
-const NANOBANANA_ASPECTS: ReadonlySet<string> = new Set(['1:1', '16:9', '9:16', '4:3', '3:4']);
-
-function nanoBananaAspectFor(aspect: string | undefined): string {
-  return aspect !== undefined && NANOBANANA_ASPECTS.has(aspect) ? aspect : '1:1';
 }
 
 function asArray(value: unknown): readonly unknown[] {
@@ -101,7 +86,7 @@ export const nanoBananaImageAdapter: VendorAdapter<NanoBananaImageMeta> = {
     const apiKey = credentials.apiKey!; // requireCredential already validated this.
     const baseUrl = (credentials.baseUrl || NANOBANANA_DEFAULT_BASE_URL).replace(/\/$/, '');
     const wireModel = (credentials.model || ctx.wireModel || NANOBANANA_DEFAULT_MODEL).trim();
-    const aspectRatio = nanoBananaAspectFor(ctx.aspect);
+    const aspectRatio = standardImageAspectFor({ aspect: ctx.aspect }, { fallback: '1:1' });
     const body = {
       contents: [{ parts: [{ text: ctx.prompt || 'A high-quality reference image.' }] }],
       generationConfig: {

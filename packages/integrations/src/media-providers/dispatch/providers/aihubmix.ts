@@ -1,9 +1,8 @@
 /** AIHubMix image and speech adapters. Gemini models use one native request;
  * the response decoder deliberately reads only the first candidate and prefers camelCase inline data.
  */
-import { buildOpenAIImageUrl, buildOpenAISpeechUrl, openaiSizeFor, OPENAI_TTS_VOICES, resolveSpeechFormat, truncate, jsonPostInit, withRequestInit } from '../openai-compatible.js';
-import { createRawBytesParser } from '../response-parsers.js';
-import { assertAndFetchExternalAsset } from '../ssrf-guard.js';
+import { buildOpenAIImageUrl, buildOpenAISpeechUrl, openaiSizeFor, OPENAI_TTS_VOICES, resolveSpeechFormat, jsonPostInit, withRequestInit } from '../openai-compatible.js';
+import { createRawBytesParser, readDirectOpenAIImageBytes } from '../response-parsers.js';
 import type { MediaSpeechFormat, ProviderCredentials, RenderContext, RenderResult } from '../types.js';
 import { requireApiKey } from '../vendor-adapter.js';
 import type { VendorAdapter, VendorRequest } from '../types.js';
@@ -98,33 +97,12 @@ async function parseGeminiImageResponse({ resp, meta }: { resp: Response; meta: 
 }
 
 async function parseOpenAIImageResponse({ resp, ctx, meta }: { resp: Response; ctx: RenderContext; meta: AIHubMixImageMeta }): Promise<RenderResult> {
-  const text = await resp.text();
-  if (!resp.ok) {
-    throw new Error(`aihubmix ${resp.status}: ${truncate({ s: text, n: 240 })}`);
-  }
-  let data: { data?: unknown };
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error(`aihubmix non-JSON response: ${truncate({ s: text, n: 200 })}`);
-  }
-  const entry = Array.isArray(data.data) ? (data.data[0] as { b64_json?: string; url?: string } | undefined) : undefined;
-  if (!entry) throw new Error('aihubmix response had no data[0]');
-  const bytes = await openAIEntryBytes({ entry, ctx });
+  const bytes = await readDirectOpenAIImageBytes({ resp, ctx, providerTag: 'aihubmix' });
   return {
     bytes,
     providerNote: `aihubmix/${meta.wireModel} · ${ctx.aspect} · ${bytes.length} bytes`,
     suggestedExt: '.png',
   };
-}
-
-/** Inline `b64_json` first; otherwise the `url`, downloaded through the SSRF guard (it is attacker-controllable). */
-async function openAIEntryBytes({ entry, ctx }: { entry: { b64_json?: string; url?: string }; ctx: RenderContext }): Promise<Buffer> {
-  if (entry.b64_json) return Buffer.from(entry.b64_json, 'base64');
-  if (!entry.url) throw new Error('aihubmix response had neither b64_json nor url');
-  const imgResp = await assertAndFetchExternalAsset({ url: entry.url }, { ...ctx, init: withRequestInit(ctx) });
-  if (!imgResp.ok) throw new Error(`aihubmix image fetch ${imgResp.status}`);
-  return Buffer.from(await imgResp.arrayBuffer());
 }
 
 interface AIHubMixTTSMeta {
