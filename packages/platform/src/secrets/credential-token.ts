@@ -1,3 +1,4 @@
+import type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 
 
 /** Shared credential validation; application detection policy is injected at the metadata boundary. */
@@ -62,7 +63,7 @@ export function normalizeCredentialToken(
   return (required.value as string).trim();
 }
 
-export interface CredentialTokenHint { length: number; last4: string | null }
+export type { CredentialTokenHint } from "@jini-ai/core/contracts/site/secrets-credential-token";
 /** Call only on a server-side unsealed value; short tokens expose no characters. */
 export function credentialTokenHint({ token }: { token: string }, _optional = {}): CredentialTokenHint {
   return { length: token.length, last4: token.length >= 12 ? token.slice(-4) : null };

@@ -1,3 +1,4 @@
+import type { AuthorizationCallbackParams } from "@jini-ai/core/contracts/oauth";
 /**
  * @file Bounds checks for values a host or plugin hands to start/complete.
  *
@@ -57,11 +58,7 @@ export function checkStartParams({ fields, values }: { fields: readonly ApiConne
   return pickBoundedFields({ fields, values, where: 'start parameter' });
 }
 
-export interface CheckedCallback {
-  readonly state: string;
-  readonly code?: string;
-  readonly error?: string;
-}
+export type CheckedCallback = AuthorizationCallbackParams;
 
 /** Bound the raw callback before anything is consumed; OAuth names are validated by the core. */
 export function checkCallbackParams({ value, limits }: { value: Readonly<Record<string, string>>; limits: { readonly maxAuthorizationStateLength: number; readonly maxCallbackFieldLength: number } }, _optional: Record<string, never> = {}): CheckedCallback {

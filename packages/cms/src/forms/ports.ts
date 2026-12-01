@@ -1,3 +1,4 @@
+import type { EmailAddress, MailerSendResult } from "@jini-ai/core/contracts/mail";
 /** Forms persistence and outbound effect contracts. Concrete repositories, HTTP routing, tool wiring and transport implementations belong to consumers. */
 import type { UUID } from "@jini-ai/core/primitives";
 import type { FormDefinitionRecord, FormSubmissionPage, FormSubmissionRecord } from "./types.js";
@@ -56,7 +57,7 @@ export interface FormOutboxPort { enqueue(event: import("@jini-ai/core/contracts
 export type SubmissionTransactionPort = <T>(work: () => Promise<T>) => Promise<T>;
 /** Bound to the host's outbox/bus/clock; dispatch is kicked off without awaiting delivery. */
 export interface OutboxDispatcherPort { dispatch(required: Record<string, never>): Promise<void>; }
-export interface EmailAddress { email: string; name?: string; }
+export type { EmailAddress, MailerSendResult } from "@jini-ai/core/contracts/mail";
 export interface OutboundEmail { workspaceId: UUID; to: EmailAddress; from: EmailAddress; subject: string; text: string; }
 export interface MailerSendOptions {
   idempotencyKey: string;
@@ -65,13 +66,6 @@ export interface MailerSendOptions {
   purpose: "transactional";
   lane: "notification";
 }
-export type MailerSendResult = { ok: true; providerMessageId: string; acceptedAt: string } | {
-  ok: false; retryable: boolean; errorCode: string; message: string;
-  /** Provider acceptance is uncertain: retain the evidence and stop automatic resend. */
-  unknown?: boolean;
-  /** A provider delay; FormDeliveryError validates and bounds it before outbox scheduling. */
-  retryAfterMs?: number;
-};
 export interface MailerPort { send(required: { message: OutboundEmail; options: MailerSendOptions }): Promise<MailerSendResult>; }
 
 /** Generic audited mutation contract supplied by the host composition root. */

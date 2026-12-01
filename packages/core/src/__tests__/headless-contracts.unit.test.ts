@@ -48,7 +48,7 @@ const settingsRepo = {} as SettingsRepoPort;
 const localeDeps: OperatorLocaleDeps = { settingsRepo };
 const reExportedLocaleDeps: ReExportedOperatorLocaleDeps = localeDeps;
 const uninstallDeps: AgentPluginUninstallToolDeps = {
-  settingsRepo, agentPluginLayout: layout, workspaceId: "w1",
+  agentPluginLayout: layout, workspaceId: "w1",
   authorize: async () => ({ allowed: true, reason: "owner" }),
   uninstallAgentPlugin: async (input, options) => ({ pluginId: input.pluginId, removedDigests: options?.deleteMemory ? ["d1"] : [] }),
 };

@@ -1,4 +1,5 @@
-import type { HostEnvironment } from '../contracts/env.js';
+/** Environment snapshots are supplied by the host; boot validation never reads ambient state. */
+type HostEnvironment = Readonly<Record<string, string | undefined>>;
 
 export type EnvVarField<T> = {
   readonly description: string;
@@ -15,7 +16,7 @@ export class EnvConfigError extends Error {
   override name = 'EnvConfigError';
 }
 
-// Strict boot policy does not silently change hosts that use tolerant diagnostics.
+// Every declared field must validate before the host receives its frozen boot configuration.
 export function defineEnvSchema<const V extends EnvVars>(
   { vars }: { vars: V },
   _optional: Record<string, never> = {},

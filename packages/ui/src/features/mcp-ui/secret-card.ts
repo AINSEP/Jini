@@ -1,4 +1,4 @@
-import type { SecretCardField, SecretCardForm, SurfaceCardSecretRun } from '@jini-ai/core/contracts/cards';
+import type { SecretCardField, SecretCardForm, SurfaceCardSecretRun, SurfaceCardSecretSpec, SurfaceCardSecretOptions, SurfaceCardSecretDeps, SurfaceCardSecretTool } from '@jini-ai/core/contracts/cards';
 export type { SecretCardField, SecretCardForm } from '@jini-ai/core/contracts/cards';
 /**
  * One human-only secret-card lifecycle. Keystrokes go directly to the held exchange and save
@@ -14,59 +14,26 @@ export type { SecretCardField, SecretCardForm } from '@jini-ai/core/contracts/ca
 import {
   ToolInputError, redactSecrets, SURFACE_DISMISSED_PARAM, SURFACE_EXCHANGE_ID_PARAM,
   SURFACE_TYPED_ANSWER_PARAM,
-  type SurfaceAskThenReport, type SurfaceExchangeStore, type SurfaceMessage,
+  type SurfaceMessage,
   type ToolExecutionContext, type ToolExecutionOptions,
 } from '@jini-ai/core';
 import type { UIResourceUri } from '@jini-ai/protocol/mcp-ui';
-import { buildFormSurface, type FormSurfaceSpec } from './surfaces/form.js';
-import { buildOutcomeSurface, type SurfaceOutcomeSpec } from './surfaces/outcome.js';
-import type { StringField, SurfaceField } from './surfaces/fields.js';
+import { buildFormSurface } from './surfaces/form.js';
+import { buildOutcomeSurface } from './surfaces/outcome.js';
 
 export type SecretCardRun<Saved> = SurfaceCardSecretRun<Saved>;
 
-/** A domain spec, with authorization and target resolution in prepare and persistence in save.
- * Projections must contain safe metadata only. Neither projection receives the submitted values. */
-export interface SecretCardSpec<Prep, Saved, Result> {
-  readonly toolId: string;
-  /** Validate public model input, authorize and resolve the target before opening a card.
-   * Reject secret-bearing input; never read stored plaintext for form construction. */
-  prepare(required: { ctx: ToolExecutionContext }): Promise<Prep>;
-  form(required: { prep: Prep }): SecretCardForm;
-  /** Only declared field names are forwarded. Domain validation remains authoritative.
-   * Values keep their native field types and exact bytes; stored secrets are never needed here. */
-  save(required: { values: Readonly<Record<string, unknown>>; prep: Prep; signal: AbortSignal }): Promise<Saved>;
-  /** Return undefined for cancellation/expiry when the form already reports that state locally. */
-  outcome(required: { prep: Prep; run: SecretCardRun<Saved> }): SurfaceOutcomeSpec | undefined;
-  result(required: { prep: Prep; run: SecretCardRun<Saved> }): Result;
-}
-
-export interface SecretCardText {
-  readonly noEmitter?: string;
-  readonly saveFailure?: string;
-  readonly cancelLabel?: string;
-}
-
-export interface SecretCardOptions {
-  /** Allowlist known error kinds to fixed text. Never return raw error.message. */
-  readonly safeError?: (error: unknown) => string | undefined;
-  readonly text?: SecretCardText;
-  readonly frameSize?: readonly [string, string];
-  readonly uriHost?: string;
-  /** Fixed metadata only: errors and submitted values are deliberately absent. */
-  readonly logFailure?: (metadata: { toolId: string; exchangeId: string; saved: false }) => void;
-}
-
-export interface SecretCardDeps {
-  readonly surfaceExchanges: Pick<SurfaceExchangeStore, 'open'>;
-  readonly askThenReport: SurfaceAskThenReport;
-}
-
+/** Authorization and target resolution run in prepare; only declared, exact submitted bytes reach
+ * save. Reject secret-bearing model input and never prefill stored plaintext. Domain validation
+ * remains authoritative; projections receive safe metadata and errors map to fixed, value-free text.
+ * Return undefined outcomes for cancellation/expiry already reported by the form; log fixed metadata only.
+ * The injected exchange store and askThenReport must come from the same daemon instance. */
+export type SecretCardSpec<Prep, Saved, Result> = SurfaceCardSecretSpec<Prep, Saved, Result>;
+export type SecretCardText = NonNullable<SurfaceCardSecretOptions['text']>;
+export type SecretCardOptions = SurfaceCardSecretOptions;
+export type SecretCardDeps = SurfaceCardSecretDeps;
 export type SecretCardHandler<Result> = (required: ToolExecutionContext, optional?: ToolExecutionOptions) => Promise<Result>;
-export interface SecretCardTool<Prep, Result> {
-  readonly toolId: string;
-  secretFieldNames(prep: Prep): string[];
-  handler(deps: SecretCardDeps): SecretCardHandler<Result>;
-}
+export type SecretCardTool<Prep, Result> = SurfaceCardSecretTool<Prep, Result>;
 
 /** Reject ambiguous or protocol-reserved names and runtime attempts to prefill secrets.
  * @complexity O(n) time/space in the field count. Throws fixed ToolInputError text only. */

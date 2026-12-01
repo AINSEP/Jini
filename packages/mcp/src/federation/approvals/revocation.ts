@@ -3,7 +3,8 @@ import { refusalForAdmittedToolUnderCurrentGrants } from "../trust.js";
 import { revocationReasonForToolRefusal } from "./revocation-reason.js";
 import { scopeOption } from "./scope-option.js";
 
-export type ExternalMcpRevocationReason = "removed" | "turned-off" | "disconnected" | "changed" | "tool-not-allowed" | "write-not-allowed" | "unverifiable";
+import type { ExternalMcpRevocationReason } from "@jini-ai/core/contracts/hosted-mcp";
+export type { ExternalMcpRevocationReason } from "@jini-ai/core/contracts/hosted-mcp";
 
 /** Host projection of the current row; revision derivation and credential status stay in adapters. */
 export interface ConnectionRosterSnapshot {

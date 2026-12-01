@@ -21,11 +21,6 @@ export interface MailerPort {
   ): Promise<readonly MailerSendResult[]>;
 }
 
-export type ConsoleMailerAdapter = MailerPort; // development adapter (logs to stdout)
-// Marker aliases avoid importing a consumer-owned adapter upward into this contract layer.
-// Console/memory fakes do not establish that two real external-delivery providers are swappable.
-export type InMemoryMailerAdapter = MailerPort; // test double (captures sends)
-
 /** `all` blocks every send (hard bounce, manual); `bulk` blocks only bulk mail (complaints), so a
  * member who marked a newsletter as spam can still receive their own sign-in link. */
 export type MailSuppressionScope = "all" | "bulk";
@@ -75,12 +70,6 @@ export interface MailSendLedgerPort {
     workspaceId: UUID; idempotencyKey: string; recipient: string;
     outcome: Exclude<MailLedgerOutcome, "reserved">; providerMessageId?: string; errorCode?: string;
   }): Promise<void>;
-}
-
-/** @deprecated Racy check-then-send pair; use {@link MailSendLedgerPort}. Kept for type consumers. */
-export interface MailSendDedupRepoPort {
-  wasSent(required: { workspaceId: UUID; idempotencyKey: string }): Promise<boolean>;
-  markSent(required: { workspaceId: UUID; idempotencyKey: string }): Promise<void>;
 }
 
 /** Test/capture mode sink: messages are stored for the operator instead of leaving the process. */

@@ -1,3 +1,4 @@
+import type * as CredentialContracts from "@jini-ai/core/contracts/credentials";
 import type { HttpRequest, HttpResponse, RequestRedirect } from "@jini-ai/core/primitives";
 import type { BackupRepositoryState } from "../contracts.js";
 
@@ -54,40 +55,23 @@ export interface CommitSiteInput {
 }
 
 /** A failure of a credentialed call. `logDetail` is for the server log only, never the model. */
-export type ProviderCallFailure =
-  | { ok: false; code: "provider-error"; message: string }
-  | { ok: false; code: "network-unreachable"; message: string; logDetail: string };
+export type ProviderCallFailure = CredentialContracts.SourceControlProviderCallFailure;
 
 /** Where a custom-credential call goes: the credential's own API base URL plus the ready-made
  *  `Authorization` header core built from the saved connection. */
-export interface CredentialedRepositoryTarget {
-  readonly baseUrl: string;
-  readonly authorization: string;
-  readonly owner: string;
-  readonly repo: string;
-}
+export type CredentialedRepositoryTarget = CredentialContracts.SourceControlCredentialedTarget;
 
-export interface WriteFile {
-  readonly path: string;
-  readonly content: string;
-}
+export type WriteFile = CredentialContracts.SourceControlWriteFile;
 
-export interface FileWriteState {
-  readonly path: string;
-  readonly exists: boolean;
-}
+export type FileWriteState = CredentialContracts.SourceControlFileWriteState;
 
 /** The read-only reconnaissance a confirmed write builds on, so the commit lands on exactly the tree
  *  the human was shown. */
-export interface FileWritePlan {
-  readonly parentCommitSha: string;
-  readonly baseTreeSha: string;
-  readonly fileStates: readonly FileWriteState[];
-}
+export type FileWritePlan = CredentialContracts.SourceControlFileWritePlan;
 
-export type FileWritePlanResult = { ok: true; plan: FileWritePlan } | { ok: false; code: "branch-not-found"; message: string } | ProviderCallFailure;
+export type FileWritePlanResult = CredentialContracts.SourceControlFileWritePlanResult;
 
-export type CommitFilesResult = { ok: true; commitSha: string; commitUrl: string } | { ok: false; code: "diverged"; message: string } | ProviderCallFailure;
+export type CommitFilesResult = CredentialContracts.SourceControlCommitFilesResult;
 
 export type InspectBackupRepositoryFailureCode = "repo-not-found" | "repo-not-private" | "no-push-permission" | "repo-empty" | "branch-not-found" | "folder-is-file";
 
@@ -209,10 +193,7 @@ export interface SourceControlKitHttpClient {
 }
 
 /** A repository named by owner and name, before anything is sent. */
-export interface RepositoryTarget {
-  readonly owner: string;
-  readonly repo: string;
-}
+export type RepositoryTarget = CredentialContracts.SourceControlRepositoryTarget;
 
 /** The host's own owner/repo rules: `null` when valid, else a caller-safe reason naming the field
  *  (e.g. "invalid GitHub owner 'x'"). Pure, never throws. */

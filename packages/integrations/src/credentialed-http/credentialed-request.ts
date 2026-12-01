@@ -1,3 +1,4 @@
+import type { CredentialAuthFailureDiagnostic, CredentialCheckStatus, CredentialProbeStatus } from "@jini-ai/core/contracts/credentials";
 /**
  * Arbitrary operator-saved provider URLs require an injected guarded HTTP port, rather than raw
  * fetch against an assumed-safe provider catalog. Composition owns DNS/address checks, connection
@@ -171,17 +172,7 @@ function buildBasicAuthPayload(username: string, token: string): string {
 
 // Facts never include the token/header/username value. Hints are hedged hypotheses, not diagnoses:
 // a missing username once made a Basic-only provider reject every Bearer call with no useful reason.
-export interface AuthFailureDiagnostic {
-  // Open-ended because trusted registry rules can name self-describing schemes.
-  readonly schemeSent: string;
-  // Presence alone is safe to report; the username's actual text is never diagnostic material.
-  readonly usernameStored: boolean;
-  // Only a Bearer 401 supports the scheme hypothesis; a known username or correct embedded scheme
-  // leaves expiry/scopes/policy unguessable. A 403 does not justify changing authentication schemes.
-  readonly hint?: string;
-  // A host may attach a registered remedy pointer; this module never calls the remedy itself.
-  readonly remedyToolId?: string;
-}
+export type AuthFailureDiagnostic = CredentialAuthFailureDiagnostic;
 
 function buildAuthFailureDiagnostic(connection: CredentialConnection, status: 401 | 403, schemes: readonly CredentialSchemeRule[]): AuthFailureDiagnostic {
   const usernameStored = connection.username !== undefined;
@@ -294,10 +285,10 @@ async function resolveCredentialOrThrow(deps: Pick<CredentialedRequestDeps, "res
 }
 
 // Network/ambiguous outcomes are not evidence of a bad credential; a boolean would erase that fact.
-export type CustomCredentialCheckStatus = "valid" | "invalid" | "unreachable";
+export type CustomCredentialCheckStatus = CredentialCheckStatus;
 
 /** A refusal establishes only that this GET was refused, not that the key is invalid. */
-export type CredentialConnectionProbeStatus = "ok" | "refused" | "unavailable";
+export type CredentialConnectionProbeStatus = CredentialProbeStatus;
 
 /** Host-owned probe input. The host must resolve the plugin-declared URL against the saved base
  * origin before calling; no credential store or plugin/model-input parser is loaded here. */

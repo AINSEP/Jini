@@ -1,5 +1,5 @@
-import type { CredentialSetConnectionInput, CredentialSetKeyringPort, CredentialSetRecord, CredentialSetRepoPort, CredentialSetScope, CredentialSetSummary } from "@jini-ai/core/contracts/credentials";
-import type { SecretSealerPort } from "@jini-ai/core/contracts/vault";
+import type { CredentialSetConnectionInput, CredentialSetRecord, CredentialSetRepoPort, CredentialSetScope, CredentialSetSummary } from "@jini-ai/core/contracts/credentials";
+import type { KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
 import type { CredentialSetScoped, CredentialSetStoreHost } from "./host.js";
 import { credentialSetVaultRecord, credentialSetVaultScope } from "./vault-repo.js";
@@ -158,7 +158,7 @@ export interface CredentialSetWriteDeps<C extends string = string> extends Crede
    *  request input. */
   allowSharedKeyReplacement?: boolean;
   sealer: SecretSealerPort;
-  keyring: CredentialSetKeyringPort;
+  keyring: KeyringPort;
   clock: ClockPort;
   idGen: { newId(): string };
 }
