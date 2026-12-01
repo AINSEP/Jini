@@ -11,7 +11,7 @@ import * as htmlViewer from '../features/html-viewer/index.js';
 import * as settingsDialog from '../features/settings/dialog/index.js';
 import * as settingsAppearance from '../features/appearance/index.js';
 import * as settingsNotifications from '../features/notifications/index.js';
-import * as settingsLanguage from '../features/language/index.js';
+import * as settingsLanguage from '../features/language/react/components/LanguageTab.js';
 import * as settingsInstructions from '../features/instructions/index.js';
 import * as settingsPrivacy from '../features/privacy/index.js';
 import * as settingsIntegrations from '../features/integrations/index.js';

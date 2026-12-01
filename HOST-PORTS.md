@@ -997,7 +997,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `LocalePersistencePort` | port | interface | `packages/ui/src/features/i18n/locale.ts:91` |
 | `createFakeMcpIntegrationsPort` | port | function | `packages/ui/src/features/integrations/dependencies.ts:28` |
 | `McpIntegrationsPort` | port | interface | `packages/ui/src/features/integrations/ports.ts:10` |
-| `ConfirmationStoreDeps` | deps | interface | `packages/ui/src/features/mcp-ui/confirmation-store.ts:90` |
 | `SecretCardDeps` | deps | interface | `packages/ui/src/features/mcp-ui/secret-card.ts:59` |
 | `defineSecretCardTool` | registry | function | `packages/ui/src/features/mcp-ui/secret-card.ts:232` |
 | `createFakeMediaProvidersPort` | port | function | `packages/ui/src/features/media-providers/dependencies.ts:29` |

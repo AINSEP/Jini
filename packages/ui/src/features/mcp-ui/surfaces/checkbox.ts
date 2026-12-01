@@ -5,7 +5,7 @@
  * label-above like the other controls, because a checkbox's label is its hit target and stacking it
  * above leaves a lone box with nothing next to it.
  */
-import { escapeHtml } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
 import { fieldDescribedBy, fieldElementId, renderFieldLabel } from './document.js';
 
 export interface CheckboxProps {
@@ -46,9 +46,9 @@ export function renderCheckbox(props: CheckboxProps): string {
   const dataAttribute =
     props.dataAttribute === undefined
       ? ''
-      : ` ${escapeHtml({ value: props.dataAttribute.name })}="${escapeHtml({ value: props.dataAttribute.value })}"`;
+      : ` ${escapeHtml({ text: props.dataAttribute.name })}="${escapeHtml({ text: props.dataAttribute.value })}"`;
   const attributes =
-    ` id="${escapeHtml({ value: id })}" name="${escapeHtml({ value: props.name })}"` +
+    ` id="${escapeHtml({ text: id })}" name="${escapeHtml({ text: props.name })}"` +
     (props.value === true ? ' checked' : '') +
     (props.required === true ? ' required' : '') +
     (props.disabled === true ? ' disabled' : '') +

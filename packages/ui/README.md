@@ -149,7 +149,7 @@ Three concerns, easy to confuse, so state them plainly:
 | Surface | Holds | Rule of thumb |
 |---|---|---|
 | `@jini-ai/ui/core` | framework-free half of this package's features | importable with zero React/DOM; never mounts UI by itself |
-| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`asset-grid`, `command-palette`, `list-detail-panel`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
+| `@jini-ai/ui` (root) | generic, product-neutral UI: primitives (`asset-grid`, `command-palette`) **and** the React half of everything under `./core` | a thing a *non-admin* product would also want |
 | `@jini-ai/admin` | the admin application surface: panel registry, routing, transport, admin panels | only meaningful inside an admin |
 
 Known wrinkle, recorded rather than silently tolerated: this package holds both genuine primitives
@@ -256,15 +256,6 @@ the archived provenance ledger for full per-section provenance:
   affordances, host-injected tab content. A dual-shape test proves both
   source interaction shapes work correctly through the same code paths, not
   just that they compile. See the archived provenance ledger.
-- `src/features/list-detail-panel/` — a generic `ListDetailPanel<TItem>`
-  master-detail (list+preview) navigator shell, ported from
-  `DesignSystemsTab.tsx` (2026-07-18), per
-  `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Consolidation map.
-  `PluginsView.tsx`'s detail modal and `ProjectView.tsx`'s composition were
-  read and confirmed NOT to share this shape (a portal overlay and a
-  resizable 2-pane split, respectively) — scoped to `DesignSystemsTab.tsx`
-  alone rather than forcing a broader generalization. See
-  the archived provenance ledger.
 - 10 more `src/components/` flat atoms (2026-07-18) — the Section C
   bucket-A batch from `NewProjectPanel.tsx` (`OptionCards`, `CompactToggle`,
   `ToggleRow`), `PluginsView.tsx` (`StatCard`, `Notice`, `ImportChoice`,

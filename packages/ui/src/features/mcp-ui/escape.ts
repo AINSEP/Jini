@@ -1,32 +1,3 @@
-import { escapeHtml as sharedEscapeHtml } from "@jini-ai/core/text";
-
-/**
- * @module features/mcp-ui/escape
- *
- * The two escapes every generated MCP-UI surface needs, and the reason they are a module rather
- * than a one-liner at each call site: a surface's HTML is assembled by string concatenation (there
- * is no DOM, no JSX, and no template engine on the builder side), so every caller-supplied value
- * crossing into that string is an injection site. Ported from the reference implementation's
- * `mcp-ui.ts` — the implementations were already correct there; only the location and
- * the doc are new.
- */
-
-/**
- * Escapes a value for interpolation into generated HTML.
- *
- * Escapes all five of `& < > " '`, which makes the result safe in a text node **and** inside a
- * quoted attribute value with either quote style — the builders in `surfaces/` use it for both, so
- * a text-node-only escape (`& < >`) would be a live attribute-injection hole the first time someone
- * interpolated a label into `title="…"`.
- *
- * @param value - Untrusted text.
- * @returns The escaped text.
- * @complexity O(n) in the value's length.
- */
-export function escapeHtml({ value }: { value: string }, _optional: Record<string, never> = {}): string {
-  return sharedEscapeHtml({ text: value });
-}
-
 /**
  * Serializes a value as a JS literal safe to embed in an inline `<script>`.
  *
@@ -52,15 +23,4 @@ export function escapeJsValue({ value }: { value: unknown }, _optional: Record<s
     .replace(/</g, '\\u003c')
     .replace(/\u2028/g, '\\u2028')
     .replace(/\u2029/g, '\\u2029');
-}
-
-/**
- * {@link escapeJsValue} narrowed to strings.
- *
- * Kept as its own export because the overwhelmingly common call is "inline this one string", and a
- * `string`-typed signature makes a caller that accidentally passes an object a compile error rather
- * than a silently-inlined `[object Object]`-free-but-surprising literal.
- */
-export function escapeJsString({ value }: { value: string }, _optional: Record<string, never> = {}): string {
-  return escapeJsValue({ value });
 }

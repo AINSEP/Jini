@@ -1,6 +1,11 @@
 import { z } from 'zod/v3';
 import type { InteractiveComponentManifest } from '../../types.js';
 
+export interface ShadcnChoiceOption {
+  readonly value: string;
+  readonly label: string;
+}
+
 export const shadcnRadioGroupPropsSchema = z
   .object({
     options: z.array(z.object({ value: z.string(), label: z.string() }).strict()).min(1),

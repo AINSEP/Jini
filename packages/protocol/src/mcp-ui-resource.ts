@@ -79,7 +79,7 @@ export const JINI_MCP_UI_METADATA_PREFIX = 'x-jini-mcp-ui/';
  * reaches a host — unlike {@link MCP_UI_PREFERRED_FRAME_SIZE_META_KEY}, nothing carried it
  * separately. A host cannot make a surface's pending confirmation and its action LABELS
  * discoverable via `page.find_elements` (which cannot read into the sandboxed, opaque-origin
- * iframe the real buttons render in — see `MCP_UI_VIEW_SANDBOX`) without either scraping that HTML
+ * iframe the real buttons render in) without either scraping that HTML
  * or being handed the plan directly. This is the direct channel; see `McpUiSurfaceCard` in
  * `@jini-ai/chat` for the host-side consumer.
  */
@@ -139,8 +139,8 @@ export interface TextContent {
  * The split between the two halves is a security boundary, not formatting. Per MCP Apps' own
  * security model a host renders the UI resource for the USER and does not feed its HTML to the
  * model — so a secret embedded in the HTML is a secret the model never sees, while anything in
- * `text` is something the model reads. `confirmation-store.ts`'s whole reason for existing depends
- * on exactly that split.
+ * `text` is something the model reads. Confirmation secrets must stay on the human-facing side
+ * of exactly that split.
  */
 export interface UIToolResult {
   readonly content: readonly [TextContent, UIResource];

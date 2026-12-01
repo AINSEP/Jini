@@ -8,7 +8,7 @@
  * - Progress supports determinate and indeterminate work. Adapters return full
  *   lists; display caps belong to the component so source data stays complete.
  *   Structural adapter inputs avoid a dependency on any product's DTO package.
- * - ProgressCard and ListDetailPanel are presentational: hosts supply data,
+ * - ProgressCard is presentational: hosts supply data,
  *   selection, renderers, loading slots and visual styling. Transport ports
  *   would have no behavior to abstract. Product analytics, filtering and actions
  *   stay with the host. File-operation adapters classify tool names; shell-command
@@ -57,7 +57,7 @@ export * from './features/tabbed-dialog/index.js';
 export * from './features/settings/dialog/index.js';
 export * from './features/appearance/index.js';
 export * from './features/notifications/index.js';
-export * from './features/language/index.js';
+export { LanguageTab, type LanguageTabProps } from './features/language/react/components/LanguageTab.js';
 export * from './features/instructions/index.js';
 export * from './features/privacy/index.js';
 export * from './features/integrations/index.js';
@@ -66,7 +66,6 @@ export * from './features/skills/index.js';
 export * from './features/project-locations/index.js';
 export * from './features/about/index.js';
 export * from './features/media-providers/index.js';
-export * from './features/list-detail-panel/index.js';
 export * from './features/schedule-picker/index.js';
 export * from './features/mention-autocomplete/index.js';
 export * from './features/memory/index.js';
