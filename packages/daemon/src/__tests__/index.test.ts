@@ -15,14 +15,12 @@ describe('package barrel', () => {
       'createInMemoryEventLog',
       // close-status.ts
       'classifyRunCloseStatus',
-      'resolveTimeoutMs',
       'createInactivityWatchdog',
       // run-lifecycle.ts
       'createRunLifecycle',
       // tool-executor.ts
       'createToolExecutor',
       // delegated-tool-bridge.ts
-      'serializeDelegatedToolOutput',
       'createDelegatedToolBridge',
       // frontend-session-registry.ts
       'createFrontendSessionRegistry',

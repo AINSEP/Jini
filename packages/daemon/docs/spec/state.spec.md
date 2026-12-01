@@ -21,9 +21,7 @@ ToolExecutor keeps requested→authorized/denied→confirmed/confirmation-denied
 
 Frontend registry attach mints a bind token; binding connects run to session; invoke creates pending work; settle/abort/detach removes it. Replacement invalidates the old session generation. Detach rejects pending invocations and removes its token/run bindings. Recreating the registry loses all bindings and promises; there is no reconnect replay of pending frontend work.
 
-RunScopedContextStore is volatile and keyed by run ID. Bind replaces the value and installs one terminal subscription; terminal resolution or rejection evicts the value. Resolve of an absent value throws. It does not authorize a run or persist the bound Principal/context.
-
-RunByteJournal borrows a separate EventLog, writes JournalEntry payloads and projects replayed entries. It has no independent lifetime, validation or persistence engine. Unknown journal run reads return []; record rejects if the supplied log rejects. Host retention settings determine how much continuation history survives.
+RunByteJournal borrows a separate EventLog and writes JournalEntry payloads. It has no independent lifetime, validation or persistence engine. Record rejects if the supplied log rejects. Host retention settings determine how much continuation history survives.
 
 ## Sessions and routines
 

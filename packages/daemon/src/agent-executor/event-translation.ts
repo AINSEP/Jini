@@ -6,11 +6,8 @@ import { normalizeAiUsage } from '@jini-ai/core/contracts/ai-trace';
 import type {
    AgentRuntimeEventTranslation,
 } from './contracts.js';
-import {
-  isRecord,
-  asString,
-  asOptionalString,
-} from './values.js';
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
+import { asString, asOptionalString } from './values.js';
 
 function asOptionalNumber(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined;

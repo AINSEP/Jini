@@ -29,7 +29,6 @@ export {
   type StopProcessesPort,
   type AgentCleanupFailurePhase,
   type AgentCleanupFailureContext,
-  type ContinuationOptions,
   type McpJsonInjectionOptions,
   MCP_BRIDGE_UNAVAILABLE,
   probeMcpBridge,

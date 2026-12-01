@@ -8,7 +8,6 @@ import { createToolExecutor } from '../../tool-executor.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { translateAgentRuntimeEvent } from '../event-translation.js';
-import { createCliToolCallReceiver } from '../tool-call-receipts.js';
 import { agentRuntimeFixture } from './runtime-fixture.js';
 
 // The production binding, asked for a def declaring the dialect, as the launcher asks it.
@@ -31,10 +30,12 @@ for (const kind of ['legacy-google-stream-json', 'opencode', 'codex']) {
     const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) });
     const input = { path: 'a' };
     const item = { id: 'cli', type: 'mcp_tool_call', server: 'host-server', tool: 'theme_read_file', arguments: input };
-    const receiver = createCliToolCallReceiver({ strategy: receiptFor(kind), onEvent: rawEvent => {
+    const adapt = receiptFor(kind).toolCallReceipt!;
+    const receiver = (event: Record<string, unknown>) => {
+      const rawEvent = adapt({ event });
       const translated = translateAgentRuntimeEvent({ rawEvent });
       if (translated.kind === 'agent') save(translated.payload);
-    } });
+    };
     const parser = createJsonEventStreamHandler({ kind, onEvent: receiver });
     const feed = (frame: unknown) => parser.feed({ chunk: JSON.stringify(frame) + '\n' });
     try {
@@ -57,12 +58,14 @@ for (const kind of ['legacy-google-stream-json', 'opencode', 'codex']) {
 
 it('keeps repeated native Gemini calls and a refusal before the bridge visible', () => {
   const events: AgentEvent[] = [];
-  const receiver = createCliToolCallReceiver({ strategy: receiptFor('legacy-google-stream-json'), onEvent: payload => {
+  const adapt = receiptFor('legacy-google-stream-json').toolCallReceipt!;
+  const receiver = (rawEvent: Record<string, unknown>) => {
+    const payload = adapt({ event: rawEvent });
     const translated = translateAgentRuntimeEvent({ rawEvent: payload });
     if (translated.kind !== 'agent') return;
     const event = translateRunAgentPayload({ payload: translated.payload });
     if (event) events.push(event);
-  } });
+  };
   for (const id of ['first', 'second']) {
     receiver({ type: 'tool_use', id, name: 'read_file', input: { path: 'a' } });
     receiver({ type: 'tool_result', toolUseId: id, content: 'refused', isError: true });

@@ -1,9 +1,3 @@
-import { delegatedResultMarker } from '@jini-ai/protocol';
-import { createDelegatedResultCorrelation, type DelegatedResultCorrelation } from '../../delegated-result-correlation.js';
-import { createNodeCredentialCrypto } from '../../run-credentials.js';
-import { createDelegatedToolBridge } from '../../delegated-tool-bridge.js';
-import { createToolExecutor } from '../../tool-executor.js';
-import type { StdoutJournalBlobPort } from '../../tool-result-diagnostics.js';
 import { fixtureModelDiscovery, fixtureLaunchModel } from './model-discovery-fixture.js';
 import { EventEmitter } from 'node:events';
 import os from 'node:os';
@@ -34,14 +28,12 @@ import {
   type RuntimeLockAcquireContext,
   type RuntimeLockHandoffContext,
 } from '@jini-ai/core/contracts/agents';
-import { createToolRegistry, type Principal, type RunRef } from '@jini-ai/core';
+import { createToolRegistry } from '@jini-ai/core';
 import type { JournalEntry } from '@jini-ai/protocol';
 import { createInMemoryEventLog } from '../../event-log.js';
 import { createRunLifecycle } from '../../run-lifecycle.js';
 import type { RunLifecycle } from '../../run-lifecycle.js';
-import { DEFAULT_SLOW_RUN_THRESHOLD_MS } from '../../run-lifecycle-registry.js';
 import { createRunByteJournal, type RunByteJournal } from '../../continuation/journal.js';
-import type { ToolExecutionResult, ToolExecutor } from "../../tool-executor-types.js";
 import {
   AgentExecutorError,
   DEFAULT_BUFFERED_STDOUT_MAX_BYTES,
@@ -60,7 +52,6 @@ import {
   type AgentExecutorErrorCode,
   type ClassifyFailure,
   type ClaudeConfigDirIsolationOptions,
-  type ContinuationOptions,
   type McpBridgeDelivery,
   type McpJsonInjectionOptions,
   type McpBridgeProbeResult,
@@ -77,60 +68,12 @@ function relayNonce(content: string | undefined): string {
   return nonce;
 }
 
-const TEST_PRINCIPAL: Principal = { id: 'test-principal' };
 
 describe('delegated result image retention', () => {
   const pixels = 'iVBORw0KGgo_UNIQUE_PIXELS';
   const image = { type: 'image', mimeType: 'image/png', data: pixels };
   const def = () => createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json' });
-  const correlation = () => createDelegatedResultCorrelation({ crypto: createNodeCredentialCrypto({}) });
   const echoFrame = (content: unknown[], isError = false) => JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'C', content, is_error: isError }] } }) + '\n';
-
-  it.each([false, true])('saves one canonical image, summarizes the matching echo and replays it unchanged (error: %s)', async isError => {
-    const store = correlation();
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
-    const { run } = await lifecycle.start({ contextRef: 'single-image' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const registry = createToolRegistry({});
-    registry.register({ descriptor: { id: 'capture' }, policy: { authorize: () => 'allow' }, handler: async () => ({ content: [image], ...(isError ? { isError: true } : {}) }) });
-    const bridge = createDelegatedToolBridge({ lifecycle, toolExecutor: createToolExecutor({ registry }) }, { delegatedResultCorrelation: store });
-    const modelResult = await bridge.execute({ runId: run.id, toolUseId: 'B', toolId: 'capture', principal: TEST_PRINCIPAL, input: {} });
-    expect(modelResult.output).toEqual({ content: [image], ...(isError ? { isError: true } : {}) });
-    child.stdout.emit('data', JSON.stringify({ type: 'assistant', message: { id: 'm', content: [{ type: 'tool_use', id: 'C', name: 'capture', input: {} }] } }) + '\n');
-    const echo = echoFrame([delegatedResultMarker({ toolUseId: 'B' }), image], isError);
-    const cut = echo.indexOf(pixels) + 5;
-    child.stdout.emit('data', echo.slice(0, cut));
-    child.stdout.emit('data', echo.slice(cut));
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    const events = await collectEvents(lifecycle, run.id);
-    const results = events.filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
-    expect(results).toEqual([
-      { type: 'tool_result', toolUseId: 'B', content: JSON.stringify({ content: [], ...(isError ? { isError: true } : {}) }), ...(isError ? { isError: true } : {}), media: [image] },
-      { type: 'tool_result', toolUseId: 'C', content: 'Result shown by delegated call B.', delegatedToolUseId: 'B', isError },
-    ]);
-    expect(JSON.stringify(events).split(pixels)).toHaveLength(2);
-    expect(JSON.stringify(events.filter(event => event.kind === 'stdout'))).not.toContain(pixels);
-    expect(events.some(event => event.kind === 'agent' && event.payload.type === 'tool_use' && event.payload.id === 'C')).toBe(true);
-    expect(await collectEvents(lifecycle, run.id)).toEqual(events);
-    expect(JSON.parse(JSON.stringify(events))).toEqual(events);
-  });
-
-  it.each(['unknown', 'other-run', 'outcome', 'content', 'missing'] as const)('keeps full legacy output for %s correlation', async mismatch => {
-    const store = correlation();
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
-    const { run } = await lifecycle.start({ contextRef: 'fallback' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    store.record({ runId: mismatch === 'other-run' ? 'elsewhere' : run.id, toolUseId: mismatch === 'unknown' ? 'other' : 'B', content: [image], isError: mismatch === 'outcome' });
-    const content = [...(mismatch === 'missing' ? [] : [delegatedResultMarker({ toolUseId: 'B' })]), image, ...(mismatch === 'content' ? [{ type: 'text', text: 'changed' }] : [])];
-    child.stdout.emit('data', echoFrame(content));
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    const event = (await collectEvents(lifecycle, run.id)).find(event => event.kind === 'agent' && event.payload.type === 'tool_result');
-    expect(event?.payload).toMatchObject({ toolUseId: 'C', isError: false });
-    expect(JSON.stringify(event?.payload)).toContain(pixels);
-    expect(JSON.stringify(event?.payload)).not.toContain('Result shown by delegated');
-  });
 
   it('preserves legacy raw diagnostics when the host has not negotiated v1', async () => {
     const { lifecycle, executor, child } = createHarness({ def: def() });
@@ -143,48 +86,6 @@ describe('delegated result image retention', () => {
     expect((await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'stdout').map(event => event.payload)).toEqual([{ chunk: frame }]);
   });
 
-  it.each([
-    { data: 'CHANGED_PIXELS', mimeType: 'image/png' },
-    { data: pixels, mimeType: 'image/jpeg' },
-  ])('retains an echo with changed MCP image fields beside unchanged source pixels: %j', async changed => {
-    const store = correlation();
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: store });
-    const { run } = await lifecycle.start({ contextRef: 'conflicting-image' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const source = { type: 'base64', media_type: 'image/png', data: pixels };
-    store.record({ runId: run.id, toolUseId: 'B', content: [{ ...image, source }], isError: false });
-    const echoedImage = { ...image, ...changed, source };
-    const marker = delegatedResultMarker({ toolUseId: 'B' });
-    child.stdout.emit('data', echoFrame([marker, echoedImage]));
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    const results = (await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'agent' && event.payload.type === 'tool_result').map(event => event.payload);
-    expect(results).toEqual([{
-      type: 'tool_result', toolUseId: 'C', delegatedToolUseId: 'B', isError: false,
-      content: `${marker.text}\n${JSON.stringify(echoedImage)}`,
-    }]);
-  });
-
-  it('requires a separate exact-byte blob/reference writer when journaling is enabled', () => {
-    const journal = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
-    expect(() => createHarness({ def: def(), delegatedResultCorrelation: correlation(), journal })).toThrow('requires stdoutJournalBlobs');
-  });
-
-  it('sends exact stdout chunks to the injected audit writer while retained diagnostics omit pixels', async () => {
-    const journal = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
-    const record = vi.fn(async () => {});
-    const { lifecycle, executor, child } = createHarness({ def: def(), delegatedResultCorrelation: correlation(), journal, stdoutJournalBlobs: { record } });
-    const { run } = await lifecycle.start({ contextRef: 'audit' });
-    await executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'capture', cwd: '/work' });
-    const frame = echoFrame([image]);
-    const bytes = Buffer.from(frame);
-    child.stdout.emit('data', bytes);
-    child.emit('close', 0, null);
-    await lifecycle.waitForTerminal({ runId: run.id });
-    expect(record).toHaveBeenCalledWith({ runId: run.id, chunk: bytes });
-    expect(JSON.stringify(await journal.read({ runId: run.id }))).not.toContain(pixels);
-    expect(JSON.stringify((await collectEvents(lifecycle, run.id)).filter(event => event.kind === 'stdout'))).not.toContain(pixels);
-  });
 });
 
 describe('run output settlement', () => {
@@ -239,42 +140,18 @@ describe('run output settlement', () => {
 });
 
 /** A fake `ToolExecutor` whose `execute` is fully caller-controlled — no real tool registry needed for gap 3's injection tests. */
-function createFakeToolExecutor(
-  executeImpl: (toolId: string, input: unknown) => Promise<ToolExecutionResult> | ToolExecutionResult,
-): { toolExecutor: ToolExecutor; calls: Array<{ principal: Principal; run: RunRef; toolId: string; input: unknown }> } {
-  const calls: Array<{ principal: Principal; run: RunRef; toolId: string; input: unknown }> = [];
-  return {
-    calls,
-    toolExecutor: {
-      async execute({ principal, run, toolId, input }: { principal: Principal; run: RunRef; toolId: string; input: unknown }) {
-        calls.push({ principal, run, toolId, input });
-        return executeImpl(toolId, input);
-      },
-      async resumeConfirmation() {
-        throw new Error('not used in these tests');
-      },
-      async cancel() {
-        throw new Error('not used in these tests');
-      },
-      getAuditRecord() {
-        return undefined;
-      },
-    } as unknown as ToolExecutor,
-  };
-}
-
 /** Records every `record()` call in order, alongside a real `createRunByteJournal` so read-back is also exercised. */
-function createSpyJournal(): { journal: RunByteJournal; calls: Array<{ runId: string; entry: JournalEntry }> } {
-  const real = createRunByteJournal({ eventLog: createInMemoryEventLog({}) });
+function createSpyJournal(): { journal: RunByteJournal; eventLog: ReturnType<typeof createInMemoryEventLog>; calls: Array<{ runId: string; entry: JournalEntry }> } {
+  const eventLog = createInMemoryEventLog({});
+  const real = createRunByteJournal({ eventLog });
   const calls: Array<{ runId: string; entry: JournalEntry }> = [];
   return {
-    calls,
+    calls, eventLog,
     journal: {
       async record({ runId, entry }) {
         calls.push({ runId, entry });
         await real.record({ runId: runId, entry: entry });
       },
-      read: ({ runId }) => real.read({ runId }),
     },
   };
 }
@@ -367,8 +244,6 @@ interface SpawnCall {
 interface HarnessOptions {
   /** The host env the executor is given (it never reads the ambient process env). Default: empty. */
   hostEnv?: NodeJS.ProcessEnv;
-  delegatedResultCorrelation?: DelegatedResultCorrelation;
-  stdoutJournalBlobs?: StdoutJournalBlobPort;
   probeMcpBridge?: McpBridgeProbe;
   def?: RuntimeAgentDef | null;
   launchPath?: string | null;
@@ -387,7 +262,6 @@ interface HarnessOptions {
   /** Gap 1's byte-journal — omitted by default, matching `CreateAgentExecutorOptions.journal`'s own opt-in default. */
   journal?: RunByteJournal;
   /** Gap 3's stdin-tool-result injection config — omitted by default, matching `CreateAgentExecutorOptions.continuation`'s own opt-in default. */
-  continuation?: ContinuationOptions;
   /** Gap 4's failure classifier — omitted by default, matching `CreateAgentExecutorOptions.classifyFailure`'s own opt-in default. */
   classifyFailure?: ClassifyFailure;
   /** Gap 3 part 2's spawn-time `.mcp.json` injection — omitted by default, matching `CreateAgentExecutorOptions.mcpJsonInjection`'s own opt-in default. */
@@ -459,7 +333,7 @@ function createHarness(options: HarnessOptions = {}): Harness {
         launchKind: 'selected',
         childPathPrepend: [],
         diagnostic: null,
-      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.delegatedResultCorrelation ? { delegatedResultCorrelation: options.delegatedResultCorrelation } : {}), ...(options.stdoutJournalBlobs ? { stdoutJournalBlobs: options.stdoutJournalBlobs } : {}), ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.continuation !== undefined ? { continuation: options.continuation } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
+      }) as AgentLaunchResolution, applyAgentLaunchEnv: ({ env }) => env }) }, { ...(options.probeMcpBridge ? { probeMcpBridge: options.probeMcpBridge } : {}), onCleanupFailure, ...(options.journal !== undefined ? { journal: options.journal } : {}), ...(options.classifyFailure !== undefined ? { classifyFailure: options.classifyFailure } : {}), ...(options.mcpJsonInjection !== undefined ? { mcpJsonInjection: options.mcpJsonInjection } : {}), ...(options.claudeConfigDirIsolation !== undefined
       ? { claudeConfigDirIsolation: options.claudeConfigDirIsolation }
       : {}), ...(options.claudeConfigDirIsolationEnabled !== undefined
       ? { claudeConfigDirIsolationEnabled: options.claudeConfigDirIsolationEnabled }
@@ -3969,7 +3843,7 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
   });
 
   it('records sent (trusted, stdin) and received (untrusted, stdout/stderr) bytes for a plain-text child-driven def', async () => {
-    const { journal, calls } = createSpyJournal();
+    const { journal, calls, eventLog } = createSpyJournal();
     const def = createFakeDef({ streamFormat: 'plain' });
     const { lifecycle, executor, child } = createHarness({ def, journal });
     const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
@@ -3990,8 +3864,10 @@ describe('AgentExecutor — gap 1 byte-journal (CreateAgentExecutorOptions.journ
 
     // The journal is independently readable back — not just a spy assertion, the real
     // createRunByteJournal storage underneath actually durably recorded these entries.
-    const replayed = await journal.read({ runId: run.id });
-    expect(replayed).toHaveLength(3);
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    if (replay.kind !== 'ok') throw new Error('expected journal replay');
+    expect(replay.entries.map(entry => entry.data)).toEqual(calls.map(call => call.entry));
+    expect(replay.entries).toHaveLength(3);
   });
 
   it('records the raw stream-json line prompt as trusted stdin content, not the JSONL-wrapped wire frame', async () => {
@@ -4169,7 +4045,7 @@ describe('AgentExecutor — gap 5 session resume (RunEndPayload.sessionRef)', ()
   });
 });
 
-describe('AgentExecutor — gap 3 capability-routed continuation (stdin-tool-result injection)', () => {
+describe('AgentExecutor — native tool-use stdin lifetime', () => {
   function streamJsonDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
     return createFakeDef({ streamFormat: 'claude-stream-json', promptInputFormat: 'stream-json', ...overrides });
   }
@@ -4199,245 +4075,6 @@ describe('AgentExecutor — gap 3 capability-routed continuation (stdin-tool-res
     await lifecycle.waitForTerminal({ runId: run.id });
   });
 
-  it('keeps stdin open on a tool_use turn_end when continuation is configured but the tool name is not allowlisted', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['other_tool']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    expect(child.stdin!.end).not.toHaveBeenCalled();
-    expect(calls).toHaveLength(0);
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('closes stdin on a non-tool_use turn_end even when continuation is configured and the tool would have been allowlisted', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit(
-      'data',
-      `${JSON.stringify({ type: 'assistant', message: { id: 'm1', content: [{ type: 'text', text: 'done' }], stop_reason: 'end_turn' } })}\n`,
-    );
-    await flushAsync();
-
-    expect(child.stdin!.end).toHaveBeenCalledTimes(1);
-    expect(calls).toHaveLength(0);
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('auto-resolves an allowlisted tool_use through the injected ToolExecutor, keeps stdin open, and injects a structured tool_result JSONL line', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor((toolId, input) => {
-      expect(toolId).toBe('Bash');
-      expect(input).toEqual({ command: 'ls' });
-      return { executionId: 'exec-1', status: 'completed', output: 'file1.txt\nfile2.txt' };
-    });
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    expect(calls).toEqual([{ principal: TEST_PRINCIPAL, run: { id: run.id }, toolId: 'Bash', input: { command: 'ls' } }]);
-    expect(child.stdin!.end).not.toHaveBeenCalled();
-
-    const injectedLine = child.stdin!.writes.at(-1)!;
-    expect(JSON.parse(injectedLine.trim())).toEqual({
-      type: 'user',
-      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'file1.txt\nfile2.txt' }] },
-    });
-
-    const events = await collectEvents(lifecycle, run.id);
-    const toolResultEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_result');
-    expect(toolResultEvent?.payload).toMatchObject({ type: 'tool_result', toolUseId: 'tu-1', content: 'file1.txt\nfile2.txt' });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('carries image blocks from an auto-resolved tool\'s output onto the recorded tool_result as media', async () => {
-    const image = { type: 'image', mimeType: 'image/png', data: 'iVBORw==' };
-    const { toolExecutor } = createFakeToolExecutor(() => ({
-      executionId: 'exec-1', status: 'completed', output: { content: [{ type: 'text', text: 'shot taken' }, image] },
-    }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Screenshot']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Screenshot', {}, 'tool_use'));
-    await flushAsync();
-
-    const events = await collectEvents(lifecycle, run.id);
-    const toolResultEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_result');
-    expect(toolResultEvent?.payload).toMatchObject({ type: 'tool_result', toolUseId: 'tu-1', media: [image] });
-    expect(toolResultEvent?.payload).not.toHaveProperty('isError');
-    expect(toolResultEvent?.payload).toMatchObject({ content: '{"content":[{"type":"text","text":"shot taken"}]}' });
-    expect(JSON.stringify(toolResultEvent?.payload).split(image.data)).toHaveLength(2);
-    const injected = JSON.parse(child.stdin!.writes.at(-1)!.trim());
-    expect(JSON.parse(injected.message.content[0].content)).toEqual({ content: [{ type: 'text', text: 'shot taken' }, image] });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('does not fire a premature slow-run notice while an auto-resolved tool call is still genuinely executing, past the default threshold (regression: the daemon had no way to tell the watchdog "this silence is expected")', async () => {
-    vi.useFakeTimers();
-    try {
-      let resolveExecute!: (result: ToolExecutionResult) => void;
-      const pendingExecute = new Promise<ToolExecutionResult>((resolve) => {
-        resolveExecute = resolve;
-      });
-      const { toolExecutor } = createFakeToolExecutor(() => pendingExecute);
-      const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-      const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-      const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-      // `flushAsync()` (a real `setTimeout(fn, 0)`) never settles once fake timers are engaged —
-      // `vi.advanceTimersByTimeAsync(0)` is this test's fake-timer-safe equivalent: it flushes
-      // microtasks the same way while still driving the fake clock the watchdog reads.
-      const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-      await vi.advanceTimersByTimeAsync(0);
-      child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'npm install' }, 'tool_use'));
-      await vi.advanceTimersByTimeAsync(0);
-
-      // The tool call is now in flight — `execute()` has not resolved and nothing has streamed
-      // since. Advance well past the default 45s slow-run threshold: a healthy, still-running tool
-      // call must not be reported as "still working... taking longer than usual."
-      await vi.advanceTimersByTimeAsync(DEFAULT_SLOW_RUN_THRESHOLD_MS + 5_000);
-      const midFlightEvents = await collectEvents(lifecycle, run.id);
-      expect(midFlightEvents.some((event) => event.kind === 'agent' && (event.payload as RunAgentPayload).type === 'slow_running')).toBe(
-        false,
-      );
-
-      resolveExecute({ executionId: 'exec-1', status: 'completed', output: 'done' });
-      await vi.advanceTimersByTimeAsync(0);
-
-      child.emit('close', 0, null);
-      await runPromise;
-      await lifecycle.waitForTerminal({ runId: run.id });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it('injects an isError tool_result JSONL line when the injected tool execution is denied by policy', async () => {
-    const { toolExecutor } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'denied' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'rm -rf /' }, 'tool_use'));
-    await flushAsync();
-
-    const injectedLine = child.stdin!.writes.at(-1)!;
-    expect(JSON.parse(injectedLine.trim())).toEqual({
-      type: 'user',
-      message: {
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'Tool execution denied by policy.', is_error: true }],
-      },
-    });
-
-    const events = await collectEvents(lifecycle, run.id);
-    const toolResultEvent = events.find((e) => e.kind === 'agent' && (e.payload as RunAgentPayload).type === 'tool_result');
-    expect(toolResultEvent?.payload).toMatchObject({ type: 'tool_result', toolUseId: 'tu-1', isError: true });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('injects an isError tool_result JSONL line when the injected ToolExecutor.execute() itself throws', async () => {
-    const { toolExecutor } = createFakeToolExecutor(() => {
-      throw new Error('registry lookup failed');
-    });
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    const injectedLine = child.stdin!.writes.at(-1)!;
-    expect(JSON.parse(injectedLine.trim())).toEqual({
-      type: 'user',
-      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu-1', content: 'registry lookup failed', is_error: true }] },
-    });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('journals the injected tool_result content as trusted, host-sent stdin bytes (gap 1 coverage of the new write path)', async () => {
-    const { journal, calls: journalCalls } = createSpyJournal();
-    const { toolExecutor } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), journal, continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    const sentCalls = journalCalls.filter((call) => call.entry.provenance.source === 'host');
-    expect(sentCalls.at(-1)?.entry).toEqual({ content: 'ok', provenance: { source: 'host', channel: 'stdin' }, trust: 'trusted' });
-
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('still resolves the injected tool through ToolExecutor but no-ops the stdin write when child.stdin is unexpectedly absent', async () => {
-    const { toolExecutor, calls } = createFakeToolExecutor(() => ({ executionId: 'exec-1', status: 'completed', output: 'ok' }));
-    const continuation: ContinuationOptions = { toolExecutor, principal: TEST_PRINCIPAL, autonomousToolNames: new Set(['Bash']) };
-    const { lifecycle, executor, child } = createHarness({ def: streamJsonDef(), omitStdin: true, continuation });
-    const { run } = await lifecycle.start({ contextRef: 'ctx-1' });
-
-    const runPromise = executor.run({ runId: run.id, agentId: 'fake-agent', prompt: 'hi', cwd: '/work' });
-    await flushAsync();
-    child.stdout.emit('data', toolUseTurnEnd('tu-1', 'Bash', { command: 'ls' }, 'tool_use'));
-    await flushAsync();
-
-    expect(calls).toHaveLength(1);
-    child.emit('close', 0, null);
-    await runPromise;
-    await lifecycle.waitForTerminal({ runId: run.id });
-  });
-
-  it('does not inject through the mcp-callback-primary transport (claude/codebuddy resolve to mcp-callback, not stdin-injection) even when a def is otherwise eligible', () => {
-    // resolveContinuationTransport itself is exhaustively tested in continuation-transport.test.ts;
-    // this just documents, at the agent-executor integration level, that createFakeDef's
-    // synthetic def (no externalMcpInjection) is what makes 'stdin-injection' reachable in these
-    // tests at all — a real claude/codebuddy def would resolve to 'mcp-callback' instead, and gap
-    // 3's MCP-callback spike (not this stdin path) is what drives those in production.
-    const def = streamJsonDef();
-    expect(def.externalMcpInjection).toBeUndefined();
-  });
 });
 
 describe('AgentExecutor — gap 4 failure classifier (CreateAgentExecutorOptions.classifyFailure)', () => {

@@ -67,7 +67,6 @@ These are low-level helpers, not an alternative persistence protocol. They requi
 | Current signature | Return |
 |---|---|
 | `classifyRunCloseStatus({cancelRequested, code, signal?})` | TerminalRunOutcome |
-| `resolveTimeoutMs({envVar?, agentDefaultMs?, defaultMs, maxMs, env?})` | number |
 | `createInactivityWatchdog({timeoutMs, onTimeout})` | InactivityWatchdog `{noteActivity():void, cancel():void}` |
 | `resolveIdempotentReplayRunId({ idempotencyIndex, idempotencyKey }: { readonly idempotencyIndex: ReadonlyMap<string, string>; readonly idempotencyKey: string \| undefined })` | string or undefined |
 | `registerIdempotencyKeyIfPresent({ idempotencyIndex, idempotencyKey, runId }: { readonly idempotencyIndex: Map<string, string>; readonly idempotencyKey: string \| undefined; readonly runId: string })` / `clearIdempotencyIndexEntryIfMatching({ idempotencyIndex, idempotencyKey, runId }: { readonly idempotencyIndex: Map<string, string>; readonly idempotencyKey: string \| undefined; readonly runId: string })` | void |
@@ -96,7 +95,6 @@ The host supplies registered descriptor/handler/policy triples through core's To
 | bridge `execute({runId, toolUseId, toolId, principal, input}, {signal?} = {})` | Promise<ToolExecutionResult>; emits use/result and human-only surfaces |
 | recorder `recordToolUse({runId, record: {toolUseId, toolId, input}})` | Promise<RunProtocolEvent> |
 | recorder `recordToolResult({runId, record: {toolUseId, content, isError?}})` | Promise<RunProtocolEvent> |
-| `serializeDelegatedToolOutput({ output }: { readonly output: unknown })` / `resultContent({ result }: { readonly result: ToolExecutionResult })` | string |
 
 ToolExecutionResult carries executionId/status and optional output/truncated/error/errorKind. Status is completed/denied/confirmation-denied/timed-out/cancelled/failed; errorKind can be validation/internal. The recorder does not execute or authorize tools; the host must authenticate remote recording and supply matching correlation IDs. `MCP_UI_EVENT_TYPE = 'mcp-ui'` is exported.
 
@@ -128,13 +126,13 @@ Example: attach a host transport, pass its bind token into authenticated run-sta
 ## Agent process driver
 
 ```ts
-createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle">, optionalArgs: Pick<CreateAgentExecutorOptions, "getAgentDef" | "resolveAgentLaunch" | "ensureAgentCapabilities" | "applyAgentLaunchEnv" | "createCommandInvocation" | "spawn" | "attachAcpSession" | "acpPermissionHandler" | "attachPiRpcSession" | "preparePromptFileForAgent" | "prepareAgentLogFile" | "listProcessSnapshots" | "collectProcessTreePids" | "stopProcesses" | "onCleanupFailure" | "journal" | "continuation" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor;
+createAgentExecutor(requiredArgs: Pick<CreateAgentExecutorOptions, "lifecycle">, optionalArgs: Pick<CreateAgentExecutorOptions, "getAgentDef" | "resolveAgentLaunch" | "ensureAgentCapabilities" | "applyAgentLaunchEnv" | "createCommandInvocation" | "spawn" | "attachAcpSession" | "acpPermissionHandler" | "attachPiRpcSession" | "preparePromptFileForAgent" | "prepareAgentLogFile" | "listProcessSnapshots" | "collectProcessTreePids" | "stopProcesses" | "onCleanupFailure" | "journal" | "classifyFailure" | "mcpJsonInjection" | "claudeConfigDirIsolation" | "claudeConfigDirIsolationEnabled" | "bufferedStdoutMaxBytes" | "promptAugmenter"> = {}): AgentExecutor;
 // AgentExecutor.run(input: AgentExecutorRunInput): Promise<void>
 ```
 
 Only lifecycle is mandatory. Run input requires `{runId, agentId, prompt, cwd}`; optional model/reasoning/permissionMode/imagePaths/extraAllowedDirs/uploadRoot/credentialEnv/env/resumeSessionId/newSessionId/disallowedTools/allowedTools/settingSources/settings are forwarded according to the runtime definition. Start a lifecycle run before calling run. The returned promise confirms dispatch/spawn; use lifecycle.waitForTerminal for process completion.
 
-Optional seams include runtime-definition lookup, launch/help resolution, command invocation, spawn, ACP/pi-RPC attachment, prompt/log staging, process enumeration/tree stopping, permission handler, cleanup reporting, journal, failure classifier and prompt augmenter. `continuation` requires toolExecutor/principal and optional autonomousToolNames. Default collaborators use real processes/filesystem/runtime discovery. Omitted permissionMode selects the runtime's bypass default; host policy must choose an appropriate explicit mode.
+Optional seams include runtime-definition lookup, launch/help resolution, command invocation, spawn, ACP/pi-RPC attachment, prompt/log staging, process enumeration/tree stopping, permission handler, cleanup reporting, journal, failure classifier and prompt augmenter. Default collaborators use real processes/filesystem/runtime discovery. Omitted permissionMode selects the runtime's bypass default; host policy must choose an appropriate explicit mode.
 
 MCP JSON injection requires command/daemonUrl and optionally args/env/credential(runId) plus read/write/remove/mkdtemp/removeDir seams. Claude configuration isolation defaults disabled. bufferedStdoutMaxBytes defaults to exported DEFAULT_BUFFERED_STDOUT_MAX_BYTES = 8 MiB. credentialEnv merges into a baseline environment allowlist; explicit env bypasses filtering.
 
@@ -211,10 +209,8 @@ Example: `const terminals = createTerminalSessionManager({loadSpawnPty: hostPtyL
 
 | Current signature | Return / ports |
 |---|---|
-| `createRunByteJournal({ eventLog }: { readonly eventLog: EventLog })` | RunByteJournal; record({runId,entry: JournalEntry}):Promise<void>, read({runId}):Promise<readonly JournalEntry[]>; use a separate journal log |
-| `createRunScopedContextStore<T>({lifecycle})` | RunScopedContextStore<T>; lifecycle.waitForTerminal required; bind({runId,value}):void, resolve({runId}):T, has({runId}):boolean, size:number |
+| `createRunByteJournal({ eventLog }: { readonly eventLog: EventLog })` | RunByteJournal; record({runId,entry: JournalEntry}):Promise<void>; use a separate journal log |
 | `createDefaultRunStartHandler({agentExecutor, resolveRunInput})` | async handler accepting `{request:{contextRef,agentId?},run:{id}}` |
-| `resolveContinuationTransport({ def }: { readonly def: RuntimeAgentDef })` | 'mcp-callback'/'stdin-injection'/'none' |
 | `new RoutineService({persistence}, {now?,newId?} = {})` | scheduler described below |
 | `createInMemoryRoutineStore(_requiredArgs: Record<string, never>, { now = Date.now, newId = randomUUID }: { now?: () => number; newId?: () => string } = {})` | InMemoryRoutineStore |
 | `summarizeLastRun({ run }: { readonly run: RoutineRun \| null })` | Record<string,unknown> or null |
@@ -451,7 +447,6 @@ All functions below use a required object plus an empty optional object. Flat ro
 |---|---|
 | `constrainPrincipalToReadOnlyTools` | `{principal}` → copied `ReadOnlyConstrainedPrincipal` with `toolAccess:'read-only'` |
 | `principalIsReadOnlyConstrained` | `{principal}` → boolean |
-| `readOnlyToolRefusalMessage` | `{toolId,messages}` → string |
 | `checkReadOnlyTool` | `{toolId,registry: Pick<ToolRegistry,'list'> \| undefined,messages}` → refusal string or null |
 | `refuseNonReadOnlyDispatch` | Same plus `{principal}` → refusal string or null |
 | `readOnlyRemedyRefusalMessage` | `{refusal,formatMessage:({refusal})=>string}` → string |
@@ -493,7 +488,7 @@ These names are also reachable through the current export map. Parameter declara
 |---|---|
 | `ACTIVE_CONTEXT_TTL_MS` | const; [active-context.ts](../../src/http/active-context.ts) |
 | `ActiveContextResource` | type; [active-context.ts](../../src/http/active-context.ts) |
-| `AgentCleanupFailureContext`, `ClaudeConfigDirSeams`, `ContinuationOptions`, `FailureClassificationContext` | interface; [agent-executor.ts](../../src/agent-executor.ts) |
+| `AgentCleanupFailureContext`, `ClaudeConfigDirSeams`, `FailureClassificationContext` | interface; [agent-executor.ts](../../src/agent-executor.ts) |
 | `AgentCleanupFailurePhase`, `AgentExecutorErrorCode`, `ClassifyFailure`, `CollectProcessTreePidsPort`, `StopProcessesPort` | type; [agent-executor.ts](../../src/agent-executor.ts) |
 | `AgentExecutorError` | class; [agent-executor.ts](../../src/agent-executor.ts) |
 | `AgentListResponse`, `AgentModelSummary` | type; [agents.ts](../../src/http/agents.ts) |
@@ -501,14 +496,12 @@ These names are also reachable through the current export map. Parameter declara
 | `AgentSessionStoreError` | class; [errors.ts](../../src/store/agent-sessions/errors.ts) |
 | `AttachmentRejectionReason`, `AttachmentUploadResponse`, `AttachmentsInternalErrorContext`, `CreateDiskAttachmentStoreOptions` | type; [attachments.ts](../../src/http/attachments.ts) |
 | `AuthCredentials`, `AuthProvider`, `ConnectorsAuthSessionResponse`, `ConnectorsAuthUserResponse`, `ConnectorsAuthVerifyResponse`, `ConnectorsDbQueryResponse`, `ConnectorsDbRecordResponse`, `ConnectorsInternalErrorContext`, `ConnectorsOkResponse`, `ConnectorsStorageGetResponse`, `ConnectorsStorageListResponse`, `ConnectorsStorageMetaResponse`, `DbProvider`, `DbQuery`, `RealtimeProvider`, `StorageProvider`, `StoragePutOptions` | type; [connectors.ts](../../src/http/connectors.ts) |
-| `CloseStatusInput`, `CreateInactivityWatchdogInput`, `ResolveTimeoutMsInput` | interface; [close-status.ts](../../src/close-status.ts) |
+| `CloseStatusInput`, `CreateInactivityWatchdogInput` | interface; [close-status.ts](../../src/close-status.ts) |
 | `ComponentCatalogQuery` | type; [component-catalog.ts](../../src/http/component-catalog.ts) |
 | `ConfirmationDecision`, `ToolExecutionErrorKind`, `ToolExecutionPhase`, `ToolExecutionStatus` | type; [tool-executor.ts](../../src/tool-executor.ts) |
-| `ContinuationTransport` | type; [continuation-transport.ts](../../src/continuation/continuation-transport.ts) |
 | `CreateDaemonDbToolRegistrationsOptions`, `DaemonDbInternalErrorContext`, `DaemonDbOperations`, `DaemonDbTableInfo`, `DaemonDbToolRegistrations`, `DbIntegrityIssue`, `DbIntegrityIssueKind` | type; [db-ops.ts](../../src/http/db-ops.ts) |
 | `CreateDefaultRunStartHandlerOptions`, `ResolveRunInputContext`, `ResolvedRunInput`, `RunStartDriverContext` | interface; [run-start-handler.ts](../../src/continuation/run-start-handler.ts) |
 | `CreateFrontendControlOptions`, `FrontendBindErrorContext` | type; [frontend-control.ts](../../src/http/frontend-control.ts) |
-| `CreateRunScopedContextStoreOptions` | interface; [run-scoped-context-store.ts](../../src/continuation/run-scoped-context-store.ts) |
 | `CreateTerminalSessionOptions`, `TerminalSessionListFilter` | interface; [terminal-session.ts](../../src/terminal-session.ts) |
 | `DEFAULT_SURFACE_IDLE_TTL_MS`, `DEFAULT_SURFACE_MAX_LIFETIME_MS` | const; [surface-exchanges.ts](../../src/surface-exchanges.ts) |
 | `DaemonShutdownResponse`, `DaemonStatusResponse` | type; [daemon-status.ts](../../src/http/daemon-status.ts) |
@@ -538,7 +531,6 @@ These names are also reachable through the current export map. Parameter declara
 | `RunCancelResponse`, `RunListResponse`, `RunStartHandler`, `RunStartResponse`, `RunStatusResponse` | type; [runs.ts](../../src/http/runs.ts) |
 | `RunCancellationService` | type; [cancel-owned-runs.ts](../../src/http/cancel-owned-runs.ts) |
 | `RunCloseReason`, `RunDiagnosticSource`, `StderrTailSummary`, `StdoutTailSummary` | type; [index.ts](../../src/run/diagnostics/index.ts) |
-| `RunContextNotBoundError` | class; [run-scoped-context-store.ts](../../src/continuation/run-scoped-context-store.ts) |
 | `RunFailureDetail`, `RunFailureResult`, `RunFailureStage`, `RunRetryStrategy`, `RunRetrySuppressedReason` | type; [index.ts](../../src/run/core/index.ts) |
 | `ScheduledRunPersistenceError` | class; [scheduler.ts](../../src/routines/scheduler.ts) |
 | `TerminalCreateRequest`, `TerminalListResponse`, `TerminalsInternalErrorContext` | type; [terminals.ts](../../src/http/terminals.ts) |

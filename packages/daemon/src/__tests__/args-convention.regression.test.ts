@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AgentExecutorError, isSupportedStreamFormat } from '../agent-executor/index.js';
 import { LegacyMigrationError } from '../legacy-data-migration.js';
-import { RunContextNotBoundError } from '../continuation/run-scoped-context-store.js';
 import { ScheduledRunPersistenceError } from '../routines/routine-errors.js';
 import { AgentSessionStoreError } from '../store/agent-sessions/errors.js';
 import { createInactivityWatchdog } from '../close-status.js';
@@ -14,8 +13,6 @@ describe('public object arguments retain errors and fail closed predicates', () 
     expect([executor.name, executor.code, executor.message]).toEqual(['AgentExecutorError', 'AGENT_NOT_FOUND', 'missing agent']);
     const migration = new LegacyMigrationError({ code: 'blocked', message: 'existing payload' });
     expect([migration.name, migration.code, migration.message]).toEqual(['LegacyMigrationError', 'blocked', 'existing payload']);
-    const context = new RunContextNotBoundError({ runId: 'r1' });
-    expect(context.runId).toBe('r1');
     const cause = new Error('driver failure');
     const store = new AgentSessionStoreError({ code: 'unavailable' }, { cause });
     expect([store.name, store.code, store.message, store.cause]).toEqual(['AgentSessionStoreError', 'unavailable', 'agent session store unavailable', cause]);

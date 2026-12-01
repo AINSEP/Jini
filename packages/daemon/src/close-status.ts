@@ -9,7 +9,7 @@
  * the itemized list of what was dropped and why.
  */
 
-import type { SchedulerPort } from './scheduler.js';
+import { createTimeoutScheduler, type SchedulerPort } from './scheduler.js';
 
 export type TerminalRunOutcome = 'succeeded' | 'failed' | 'cancelled';
 
@@ -32,56 +32,15 @@ export interface CloseStatusInput {
  * @complexity O(1).
  * @overallScore 100/100
  */
-export function classifyRunCloseStatus(requiredArgs: Pick<CloseStatusInput, "cancelRequested" | "code">, optionalArgs: Pick<CloseStatusInput, "signal"> = {}): TerminalRunOutcome {
-  const input: CloseStatusInput = { ...requiredArgs, ...optionalArgs };
-  if (input.cancelRequested) {
+export function classifyRunCloseStatus(requiredArgs: Pick<CloseStatusInput, "cancelRequested" | "code">, _optionalArgs: Pick<CloseStatusInput, "signal"> = {}): TerminalRunOutcome {
+  const { cancelRequested, code } = requiredArgs;
+  if (cancelRequested) {
     return 'cancelled';
   }
-  if (input.code === 0) {
+  if (code === 0) {
     return 'succeeded';
   }
   return 'failed';
-}
-
-export interface ResolveTimeoutMsInput {
-  /** Env var name checked first (highest precedence), e.g. `'JINI_RUN_INACTIVITY_TIMEOUT_MS'`. */
-  readonly envVar?: string;
-  /** Per-agent/per-runtime default, used when no env override is set. */
-  readonly agentDefaultMs?: number;
-  /** Kernel default, used when neither an env override nor an agent default is set. */
-  readonly defaultMs: number;
-  /** Upper clamp applied after resolution, regardless of source. */
-  readonly maxMs: number;
-  /** Injectable env source (defaults to `process.env`) — kept explicit so this stays a pure, testable function rather than reading a process-global implicitly. */
-  readonly env?: Readonly<Record<string, string | undefined>>;
-}
-
-/** A set environment value parsed as a positive, finite millisecond count, else undefined. */
-function positiveTimeout(raw: string | undefined): number | undefined {
-  const value = raw !== undefined ? Number(raw) : undefined;
-  return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-/**
- * Resolves a timeout in milliseconds from an env-var override, an
- * agent-supplied default, and a kernel default, in that precedence order,
- * clamped to a maximum. Generalized from OD's
- * `resolveChatRunInactivityTimeoutMs`/`resolveChatRunArtifactQuietPeriodMs`
- * cascade (env > agentDefault > default, clamped) — the same shape reused
- * for any timeout a `RunLifecycle` driver needs to resolve.
- *
- * @throws Never — a non-numeric or non-positive env value is treated as
- * absent rather than raised, since a malformed env var should degrade to the
- * next precedence tier, not crash startup.
- * @complexity O(1).
- * @overallScore 100/100
- */
-export function resolveTimeoutMs(requiredArgs: Pick<ResolveTimeoutMsInput, "defaultMs" | "maxMs">, optionalArgs: Pick<ResolveTimeoutMsInput, "envVar" | "agentDefaultMs" | "env"> = {}): number {
-  const input: ResolveTimeoutMsInput = { ...requiredArgs, ...optionalArgs };
-  const env = input.env ?? (typeof process !== 'undefined' ? process.env : {});
-  const rawFromEnv = input.envVar ? env[input.envVar] : undefined;
-  const candidate = positiveTimeout(rawFromEnv) ?? input.agentDefaultMs ?? input.defaultMs;
-  return Math.min(candidate, input.maxMs);
 }
 
 export interface InactivityWatchdog {
@@ -117,13 +76,7 @@ export function createInactivityWatchdog(
   input: CreateInactivityWatchdogInput,
   { scheduler }: { scheduler?: SchedulerPort } = {},
 ): InactivityWatchdog {
-  const timers: SchedulerPort = scheduler ?? {
-    schedule({ delayMs, callback }) {
-      const timer = setTimeout(callback, delayMs);
-      if (typeof timer.unref === 'function') timer.unref();
-      return () => clearTimeout(timer);
-    },
-  };
+  const timers = scheduler ?? createTimeoutScheduler({});
   let cancelTimer: (() => void) | undefined;
   // Terminal cancellation must survive activity arriving from an already-queued callback.
   let cancelled = false;

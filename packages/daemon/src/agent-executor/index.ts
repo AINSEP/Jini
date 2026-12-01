@@ -105,7 +105,6 @@ export {
   type StopProcessesPort,
   type AgentCleanupFailurePhase,
   type AgentCleanupFailureContext,
-  type ContinuationOptions,
   type McpJsonInjectionOptions,
   type McpBridgeDelivery,
   type PreparedClaudeConfigDir,

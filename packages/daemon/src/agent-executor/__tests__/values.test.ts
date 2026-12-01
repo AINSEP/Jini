@@ -1,6 +1,8 @@
 /** Direct tests for the agent-executor's untyped-value readers (used on raw ACP/MCP payloads). */
 import { describe, expect, it } from 'vitest';
-import { asOptionalString, asString, errorMessage, isRecord } from '../values.js';
+import { isNonArrayRecord as isRecord } from '@jini-ai/core/records';
+import { errorMessageOf } from '@jini-ai/core/primitives';
+import { asOptionalString, asString } from '../values.js';
 
 describe('agent-executor values', () => {
   it('isRecord accepts plain objects only', () => {
@@ -24,10 +26,10 @@ describe('agent-executor values', () => {
   });
 
   it('errorMessage reads an Error message and stringifies anything else', () => {
-    expect(errorMessage({ err: new TypeError('bad type') })).toBe('bad type');
-    expect(errorMessage({ err: 'plain' })).toBe('plain');
-    expect(errorMessage({ err: 42 })).toBe('42');
-    expect(errorMessage({ err: null })).toBe('null');
+    expect(errorMessageOf({ error: new TypeError('bad type') })).toBe('bad type');
+    expect(errorMessageOf({ error: 'plain' })).toBe('plain');
+    expect(errorMessageOf({ error: 42 })).toBe('42');
+    expect(errorMessageOf({ error: null })).toBe('null');
     expect(errorMessage({ err: { message: 'not an Error' } })).toBe('[object Object]');
   });
 });

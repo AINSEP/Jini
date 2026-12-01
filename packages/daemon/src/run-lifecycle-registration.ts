@@ -154,7 +154,6 @@ export function createRunStartAppender({ runs, input, idempotencyIndex, appendEv
       record.startPromise = undefined;
     } catch (error) {
       runs.delete(runId);
-      input.delegatedResultCorrelation?.clearRun({ runId });
       clearIdempotencyIndexEntryIfMatching({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
       throw error;
     }

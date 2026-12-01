@@ -1,4 +1,3 @@
-import { createToolResultDiagnosticProjection } from '../tool-result-diagnostics.js';
 import { createSanitizedLineStream } from './sanitized-line-stream.js';
 import { acceptsMidRunUserMessages } from './message-relay.js';
 import { receivedJournalEntry } from './event-io.js';
@@ -41,34 +40,24 @@ function bufferedStdoutTruncationNotice(droppedBytes: number, maxBytes: number):
   return `\n[jini] agent stdout truncated: ${droppedBytes} byte(s) dropped after the ${maxBytes}-byte buffer limit was reached.\n`;
 }
 
-/** Keeps exact-byte auditing separate from retained diagnostics on the run's existing FIFO.
- * Projection retains at most one bounded frame; ordinary stdout keeps its legacy byte journal. */
+/** Journals received stdout and forwards diagnostics on the run's existing FIFO. */
 export function createStdoutDiagnostics({ ctx, enqueueEmit }: {
   ctx: WireChildLifecycleContext;
   enqueueEmit: (task: () => Promise<unknown>) => void;
 }, _options = {}) {
-  const { runId, lifecycle, journal, stdoutJournalBlobs } = ctx;
-  const projection = ctx.delegatedResultCorrelation && ctx.streamFormat === 'claude-stream-json'
-    ? createToolResultDiagnosticProjection({}) : undefined;
+  const { runId, lifecycle, journal } = ctx;
 
   function emit({ text }: { text: string }): void {
     if (text) enqueueEmit(() => lifecycle.emit({ runId, input: { event: 'stdout', data: { chunk: text } } }));
   }
 
   return {
-    record({ chunk, text }: { chunk: Buffer | string; text: string }): void {
+    record({ text }: { text: string }): void {
       if (!journal) return;
-      if (projection && stdoutJournalBlobs) {
-        enqueueEmit(() => stdoutJournalBlobs.record({ runId, chunk }));
-      } else {
-        enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
-      }
+      enqueueEmit(() => journal.record({ runId, entry: receivedJournalEntry({ channel: 'stdout', content: text }) }));
     },
     feed({ text }: { text: string }): void {
-      emit({ text: projection ? projection.feed({ chunk: text }) : text });
-    },
-    flush(): void {
-      emit({ text: projection?.flush({}) ?? '' });
+      emit({ text });
     },
   };
 }
@@ -147,7 +136,7 @@ function onData({ ctx, signals, state, lineStdout, bufferStdoutUntilClose, stdou
 }, _options = {}): void {
   const { runId, def, streamFormat, lifecycle } = ctx;
   const text = chunk.toString('utf8');
-  stdoutDiagnostics.record({ chunk, text });
+  stdoutDiagnostics.record({ text });
   if (lineStdout) { lineStdout.feed({ chunk: text }); return; }
   if (streamFormat === 'plain' && text.length > 0) signals.userVisibleOutputSeen = true;
   if (bufferStdoutUntilClose) {

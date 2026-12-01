@@ -1,5 +1,4 @@
 import type { Logger } from '@jini-ai/core/primitives';
-import type { DelegatedResultCorrelation } from '../delegated-result-correlation.js';
 /**
  * @module delegated-tools
  *
@@ -112,8 +111,6 @@ export interface DelegatedToolsHttpDeps {
    * deadline. A throw is contained; absent facts remain unknown. No calls on the success path.
    */
   readonly recoverInterruptedTool?: (required: { principal: Principal; runId: string; toolId: string; result: ToolExecutionResult }) => Promise<string | undefined>;
-  /** The same negotiated digest store supplied to the run lifecycle and agent executor. */
-  readonly delegatedResultCorrelation?: DelegatedResultCorrelation;
   readonly lifecycle: RunLifecycle;
   readonly toolExecutor: ToolExecutor;
   /** Host-owned: resolves the `Principal` a given delegated-tool-call request executes as. Mandatory — see module doc; there is no safe default identity this package could assume on a host's behalf. */
