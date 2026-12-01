@@ -228,3 +228,58 @@ it("shows recovery copy for a non-Error prewarm failure", async () => {
   expect(result.current).toBe("The assistant could not attach to this page. Retry your message; if it keeps failing, restart the site.");
   expect(activate).toHaveBeenCalledTimes(1);
 });
+
+it("uses the default page binding to activate and reattach before dispatching the live token", async () => {
+  vi.useFakeTimers();
+  const { startRun, options, handlers } = ports();
+  const page = pageBridge();
+  const rebind = vi.fn<FrontendSessionBridge["rebind"]>(async () => {
+    page.attach("default-binding-token");
+    return { sessionId: "page", bindToken: "default-binding-token" };
+  });
+  const bridge = { ...page.bridge, rebind };
+  const request = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 204 }));
+  const { result, unmount } = renderHook(() => useAssistantTransport({ executionConfigRef: { current: local }, agentBridge: bridge }, options));
+  try {
+    const input = run();
+    await expect(result.current.startRun(input, handlers)).resolves.toEqual({ runId: "run-42" });
+    expect(request.mock.calls).toEqual([["/api/frontend-sessions/activate", {
+      method: "POST", credentials: "same-origin", signal: expect.any(AbortSignal),
+    }]]);
+    expect(rebind.mock.calls).toEqual([[{ signal: expect.any(AbortSignal) }, {}]]);
+    expect(startRun.mock.calls).toEqual([[{ ...input, context: {
+      model: "old-model", reasoning: "old-effort", workspace: "docs", frontendBindToken: "default-binding-token",
+    } }, handlers]]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    unmount();
+    request.mockRestore();
+  }
+});
+
+it("preserves Stop's reason when page binding rejects after cancellation", async () => {
+  vi.useFakeTimers();
+  const { startRun, options, handlers } = ports();
+  const { bridge } = pageBridge();
+  let rejectBinding!: (failure: unknown) => void;
+  const binding = new Promise<undefined>((_resolve, reject) => { rejectBinding = reject; });
+  const feedback = vi.fn();
+  const { result, unmount } = renderHook(() => useAssistantTransport({
+    executionConfigRef: { current: local }, agentBridge: bridge, onDaemonStartingChange: feedback,
+  }, { ...options, prepareBinding: () => binding }));
+  try {
+    const cancel = new AbortController();
+    const pending = result.current.startRun({ ...run(), cancelSignal: cancel.signal }, handlers);
+    act(() => { vi.advanceTimersByTime(500); });
+    const stopped = new DOMException("Operator stopped startup", "AbortError");
+    const rejected = expect(pending).rejects.toBe(stopped);
+    cancel.abort(stopped);
+    rejectBinding(new Error("Page attachment failed after Stop"));
+    await rejected;
+    expect(feedback.mock.calls).toEqual([[{ starting: true }], [{ starting: false }]]);
+    expect(startRun.mock.calls).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    unmount();
+  }
+});

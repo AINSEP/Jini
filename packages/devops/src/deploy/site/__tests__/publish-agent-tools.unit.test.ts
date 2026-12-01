@@ -117,6 +117,18 @@ it("hosting setup preserves a thrown non-Error explanation as a caller-safe inpu
   expect(f.grants).toEqual([readGrant]);
 });
 
+it("hosting setup preserves an Error message after checking read permission", async () => {
+  const hostingSetup = vi.fn<NonNullable<LoadedDeployTarget["module"]["hostingSetup"]>>(() => { throw new Error("The selected region has no public endpoint"); });
+  const f = fixture({ ...host, module: { ...host.module, hostingSetup } });
+  const setup = contributeStaticPublishTools().build(f.deps, surfaces).find(item => item.descriptor.id === "deployment_generate_bucket_hosting_setup");
+  if (!setup) throw new Error("hosting setup tool is missing");
+  await expect(setup.handler(context({ target: "docs", region: "west" }))).rejects.toMatchObject({
+    constructor: ToolInputError, message: "The selected region has no public endpoint",
+  });
+  expect(hostingSetup.mock.calls).toEqual([[{ fields: { region: "west" } }]]);
+  expect(f.grants).toEqual([readGrant]);
+});
+
 it("status looks up only this site's retained publish and replaces its outcome with model-facing facts", async () => {
   const { deps, publishJobs, grants } = fixture();
   const contribution = contributeStaticPublishTools();

@@ -362,6 +362,79 @@ test('manifest validation refuses before extraction and preserves the host valid
   assert.deepEqual(f.order, []);
 });
 
+test('two top-level folders refuse an otherwise valid wrapped manifest before extraction', async () => {
+  const f = fixture();
+  let extractions = 0;
+  const optional: InstallUploadedAgentPluginOptional = { ...f.optional,
+    archiveReader: { async *entries({ archive }) {
+      yield { kind: 'directory', entryPath: 'unrelated/' };
+      for await (const entry of f.optional.archiveReader.entries({ archive })) {
+        yield { ...entry, entryPath: 'package/' + entry.entryPath };
+      }
+    } },
+    lifecycle: { ...f.optional.lifecycle, installAgentPlugin: async () => { extractions++; throw new Error('ambiguous roots reached extraction'); } },
+  };
+  const upload = createAgentPluginUpload(optional);
+  const refusal = { code: 'MANIFEST_MISSING', message: 'the archive does not contain a plugin.json at its root or inside one top-level folder' };
+  await assert.rejects(upload.previewUploadedAgentPlugin(f.required), refusal);
+  await assert.rejects(upload.installUploadedAgentPlugin(f.required), refusal);
+  assert.equal(extractions, 0);
+  assert.deepEqual(f.order, []);
+});
+
+test('preview and replacement omit upgradeFrom for an installed package with no version', async () => {
+  const f = fixture(true);
+  const { version: _version, ...previous } = f.previous;
+  const candidate: InstalledAgentPlugin = { ...f.previous, version: '1.1.0', packageRoot: '/new', archiveDigest: f.required.expectedSha256 };
+  const cleanup: unknown[] = [];
+  const optional: InstallUploadedAgentPluginOptional = { ...f.optional, lifecycle: { ...f.optional.lifecycle,
+    listInstalledPlugins: async () => [previous],
+    installAgentPlugin: (input, options) => options?.previewOnly ? Promise.resolve(candidate) : f.optional.lifecycle.installAgentPlugin(input, options),
+    stageForRemoval: async input => { cleanup.push(input); return { original: input.packageRoot, quarantined: '/quarantined/old', originalMode: 0o555 }; },
+    removeFrozenPackageTree: async input => { cleanup.push(input); },
+  } };
+  const upload = createAgentPluginUpload(optional);
+  assert.deepEqual(await upload.previewUploadedAgentPlugin({ ...f.required, replace: true }), {
+    pluginId: 'demo', version: '1.1.0', digest: f.required.expectedSha256, skills: [],
+    warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant. It stays OFF until you enable it.',
+  });
+  assert.deepEqual(cleanup, []);
+  assert.deepEqual(f.order, []);
+  assert.deepEqual(await upload.installUploadedAgentPlugin({ ...f.required, replace: true }), { plugin: candidate, alreadyInstalled: false });
+  assert.deepEqual(cleanup, [{ packagesDir: '/plugins/ws/ws/demo/package/sha256', packageRoot: '/old' }, { root: '/quarantined/old' }]);
+  assert.deepEqual(f.order, ['publish']);
+  assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [candidate]);
+});
+
+test('failed publication uses the injected path adapter before restoring the staged revision', async () => {
+  const f = fixture(true);
+  const publication = new Error('publish failed before destination existed');
+  const missing = Object.assign(new Error('destination absent'), { code: 'ENOENT' });
+  const calls: unknown[] = [];
+  const optional: InstallUploadedAgentPluginOptional = { ...f.optional,
+    path: { relative: (from, to) => { calls.push({ relative: [from, to] }); return 'demo/package/sha256'; },
+      join: (...parts) => { calls.push({ join: parts }); return '/injected/destination'; } },
+    lstat: async target => { calls.push({ stat: target }); throw missing; },
+    lifecycle: { ...f.optional.lifecycle,
+      installAgentPlugin: async (_input, options) => options!.publishGuard!({
+        plugin: { ...f.previous, archiveDigest: f.required.expectedSha256, version: '1.1.0' },
+        publish: async () => { throw publication; },
+      }, {}),
+      stageForRemoval: async () => ({ original: '/old', quarantined: '/quarantined/old', originalMode: 0o555 }),
+      restoreStagedTrees: async input => { calls.push({ restore: input }); return input.cause; },
+    },
+  };
+  await assert.rejects(installUploadedAgentPlugin({ ...f.required, replace: true }, optional), error => error === publication);
+  assert.deepEqual(calls, [
+    { relative: ['/plugins/ws/ws', '/plugins/ws/ws/demo/package/sha256'] },
+    { join: ['/plugins/ws/ws/demo/package/sha256', f.required.expectedSha256] },
+    { stat: '/injected/destination' },
+    { restore: { staged: [{ original: '/old', quarantined: '/quarantined/old', originalMode: 0o555 }], cause: publication } },
+  ]);
+  assert.deepEqual(await f.optional.lifecycle.listInstalledPlugins({ workspaceRoot: '/plugins/ws/ws' }), [f.previous]);
+  assert.deepEqual(f.order, []);
+});
+
 test.each([
   ['no-replace', 'PLUGIN_ID_TAKEN', 'This plugin ID is already installed. Choose Replace existing version to upgrade it.'],
   ['bundled', 'PLUGIN_BUNDLED', 'A bundled plugin owns this ID and cannot be replaced by an uploaded plugin.'],
