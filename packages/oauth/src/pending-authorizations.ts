@@ -136,11 +136,13 @@ function createPendingEntries<Value>({ deps, ttlMs, maxEntries }: { deps: { read
     let cancel: (() => void) | null = null;
     const stop = (): void => { cancel?.(); cancel = null; };
     const expired = (value: Value, now: number): boolean => {
-        return pendingEntryExpired(options, { value, ttlMs, now });
+        const deadline = options.expiry({ value, ttlMs });
+        return options.exclusiveExpiry === true ? deadline < now : deadline <= now;
     };
     const sweep = (): void => {
         const now = deps.clock.nowMs();
-        sweepPendingEntries({ pending, now, expired, stop });
+        for (const [key, value] of pending) if (expired(value, now)) pending.delete(key);
+        if (pending.size === 0) stop();
     };
     return {
         put({ state, value }) {
@@ -163,16 +165,4 @@ function createPendingEntries<Value>({ deps, ttlMs, maxEntries }: { deps: { read
         size(_requiredArgs) { sweep(); return pending.size; },
         stop(_requiredArgs) { stop(); },
     };
-}
-
-function pendingEntryExpired<Value>(options: PendingAuthorizationCacheOptions<Value>, input: { value: Value; ttlMs: number; now: number }): boolean {
-    const deadline = options.expiry({ value: input.value, ttlMs: input.ttlMs });
-    return options.exclusiveExpiry === true ? deadline < input.now : deadline <= input.now;
-}
-
-function sweepPendingEntries<Value>({ pending, now, expired, stop }: {
-    pending: Map<string, Value>; now: number; expired: (value: Value, now: number) => boolean; stop: () => void;
-}): void {
-    for (const [key, value] of pending) if (expired(value, now)) pending.delete(key);
-    if (pending.size === 0) stop();
 }

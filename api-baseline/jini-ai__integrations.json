@@ -797,10 +797,10 @@
  "./webhooks/site/delivery": {
   "types": "./dist/webhooks/site/delivery.d.ts",
   "symbols": {
-   "EnqueueDeliveryDeps": "interface:be5f8d818a",
+   "EnqueueDeliveryDeps": "interface:bd69e8614b",
    "EnqueueDeliveryRequired": "interface:2741c26089",
    "HttpClientPort": "interface:08e48d7abe",
-   "ProcessDueDeliveriesDeps": "interface:b408836654",
+   "ProcessDueDeliveriesDeps": "interface:048bc0e54e",
    "ProcessDueDeliveriesRequired": "interface:16f408864c",
    "adaptWebhookHttpClient": "function:8e8ef675c0",
    "enqueueDelivery": "function:50c4c05939",

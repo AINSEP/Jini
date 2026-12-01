@@ -8,12 +8,8 @@ export function applyResourceIndicators({ params, resource }: { params: URLSearc
         return;
     const resources = typeof resource === 'string' ? [resource] : resource;
     for (const uri of resources) {
-        try {
-            // A trailing bare # is also a fragment even though URL.hash returns the empty string.
-            if (new URL(uri).hash !== '' || uri.includes('#'))
-                throw new Error('fragment');
-        }
-        catch {
+        // A raw # includes a bare fragment delimiter even when URL.hash would be empty.
+        if (typeof uri !== 'string' || !URL.canParse(uri) || uri.includes('#')) {
             throw new OAuthError({
                 code: 'OAUTH_INVALID_REQUEST', message: 'resource indicators must be absolute URIs without fragments',
                 operatorAction: 'Supply the absolute protected resource URI for this authorization.'

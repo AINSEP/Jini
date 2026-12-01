@@ -113,7 +113,6 @@ export function startWebhookDeliveryWorker(
   optional: WebhookDeliveryWorkerOptional = {},
 ): WebhookDeliveryWorker {
   const { intervalMs = WEBHOOK_DELIVERY_INTERVAL_MS, stopGraceMs = WEBHOOK_DELIVERY_STOP_GRACE_MS, scheduler = nodeWebhookDeliveryScheduler, log, report = createConsoleLogger({ prefix: '' }) } = optional;
-  const logger = report;
   assertPositiveFinite(intervalMs, "intervalMs");
   assertPositiveFinite(stopGraceMs, "stopGraceMs");
   const controller = new AbortController();
@@ -125,7 +124,7 @@ export function startWebhookDeliveryWorker(
       () => undefined,
       (error: unknown) => {
         if (log) log(describeWebhookTickError({ error }));
-        else logger.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error });
+        else report.error({ message: WEBHOOK_DELIVERY_FAILED_LINE }, { error });
       },
     ).finally(() => { running = undefined; });
     return running;
@@ -143,7 +142,7 @@ export function startWebhookDeliveryWorker(
     grace.cancel();
     if (outcome === "late") {
       if (log) log(WEBHOOK_DELIVERY_STOP_LATE_LINE);
-      else logger.warn({ message: WEBHOOK_DELIVERY_STOP_LATE_LINE });
+      else report.warn({ message: WEBHOOK_DELIVERY_STOP_LATE_LINE });
     }
   };
 

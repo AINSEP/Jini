@@ -212,16 +212,11 @@ export function createTokenRefresher(deps: OAuthRequiredArgs<TokenRefresherDeps>
  * The shared token endpoint dispatches refresh_token through openid-client's refreshTokenGrant;
  * single-flight, leases and persist-before-return remain exclusively in createTokenRefresher. */
 export async function refreshAccessToken(requiredArgs: OAuthRequiredArgs<TokenRequestDeps & RefreshAccessTokenInput>, optionalArgs: OAuthOptionalArgs<TokenRequestDeps & RefreshAccessTokenInput> = {}): Promise<OAuthTokenSet> {
-    const deps = requiredArgs;
-    const input = { ...optionalArgs, tokenEndpoint: requiredArgs.tokenEndpoint, client: requiredArgs.client, refreshToken: requiredArgs.refreshToken };
+    const { refreshToken } = requiredArgs;
     const tokens = await requestOAuthToken({
-        ...deps,
-        tokenEndpoint: input.tokenEndpoint, client: input.client,
-        params: { grant_type: 'refresh_token', refresh_token: input.refreshToken,
-            ...(input.scopes === undefined ? {} : { scope: input.scopes.join(' ') }) }
-    }, {
-        ...(input.resource === undefined ? {} : { resource: input.resource }),
-        ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs })
-    });
-    return { ...tokens, refreshToken: tokens.refreshToken ?? input.refreshToken };
+        ...requiredArgs,
+        params: { grant_type: 'refresh_token', refresh_token: refreshToken,
+            ...(optionalArgs.scopes === undefined ? {} : { scope: optionalArgs.scopes.join(' ') }) }
+    }, optionalArgs);
+    return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
 }

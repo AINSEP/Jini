@@ -1,50 +1,27 @@
 import type { ObservabilityPort } from '@jini-ai/core/contracts/observability';
-import type { EventEnvelope, OutboxWorkerArgs, OutboxWorkerOptions, ScheduledTask, Scheduler } from './ports.js';
+import type { EventEnvelope, OutboxWorkerArgs, OutboxWorkerOptions, ScheduledTask } from './ports.js';
 import { DEFAULT_OUTBOX_DRAIN_INTERVAL_MS, resolvePolicy } from './policy.js';
 import { processOutbox } from './worker.js';
 
 import type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 export type { OutboxDrainer } from '@jini-ai/core/contracts/site/events-outbox';
 
-/** Schedule after settlement and reject stale callbacks after cancellation. */
-function createSchedulingLoop<Result>(input: {
-  scheduler: Scheduler; firstDelayMs: number; callback: () => Promise<Result>;
-  nextDelayMs: (result: Result | undefined) => number; onError: (error: unknown) => void;
-}): OutboxDrainer {
-  let stopped = false;
-  let generation = 0;
-  let timer: ScheduledTask | undefined;
-  let inFlight: Promise<void> = Promise.resolve();
-  /** Schedule only after settlement; generation also rejects a stale queued callback. */
-  const schedule = (delayMs: number): void => {
-    if (stopped) return;
-    generation += 1;
-    const ticket = generation;
-    timer = input.scheduler.schedule({ delayMs, callback: () => {
-      // Cancellation can race an already queued callback in a host scheduler.
-      if (stopped || ticket !== generation) return;
-      ++generation;
-      // Publish the whole flight before invoking host code, so a reentrant stop observes it.
-      inFlight = Promise.resolve().then(run);
-    } });
-  };
-  /** Report failure in isolation, then select the next delay after the complete callback settles. */
-  const run = async (): Promise<void> => {
-    let result: Result | undefined;
-    try { result = await input.callback(); }
-    catch (error) {
-      try { input.onError(error); } catch {
-        // The loop must outlive a reporter that throws; the drain error itself is already lost to it.
-      }
-    }
-    schedule(input.nextDelayMs(result));
-  };
-  schedule(input.firstDelayMs);
-  return {
-    async stop() {
-      if (!stopped) { stopped = true; timer?.cancel(); }
-      await inFlight;
-    },
+type QueueMetrics = {
+  readDepth(required: Record<string, never>, _optional?: Record<string, never>): Promise<number>;
+  metric: ObservabilityPort['metric'];
+};
+
+/** Sample durable queue depth without overlapping reads or delaying delivery. */
+function createQueueDepthSampler(options: { queueMetrics?: QueueMetrics }) {
+  let inFlight = false;
+  return async function sampleQueueDepth(): Promise<void> {
+    if (!options.queueMetrics || inFlight) return;
+    inFlight = true;
+    try {
+      // Durable depth includes work beyond this drain; the claimed count is not queue depth.
+      const value = await options.queueMetrics.readDepth({});
+      await options.queueMetrics.metric({ name: 'outbox.queue_depth', value }, { kind: 'gauge' });
+    } catch {} finally { inFlight = false; }
   };
 }
 
@@ -68,7 +45,7 @@ function createSchedulingLoop<Result>(input: {
 export function startOutboxDrainer<Event extends EventEnvelope>(
   required: OutboxWorkerArgs<Event>,
   optional: OutboxWorkerOptions & { intervalMs?: number; onError?: (error: unknown) => void;
-    queueMetrics?: { readDepth(required: Record<string, never>, _optional?: Record<string, never>): Promise<number>; metric: ObservabilityPort['metric'] } } = {},
+    queueMetrics?: QueueMetrics } = {},
 ): OutboxDrainer {
   const policy = resolvePolicy({ options: optional });
   const intervalMs = optional.intervalMs ?? DEFAULT_OUTBOX_DRAIN_INTERVAL_MS;
@@ -76,21 +53,36 @@ export function startOutboxDrainer<Event extends EventEnvelope>(
   const onError = optional.onError ?? ((error: unknown) => required.logger.error({
     message: '[outbox-drainer] drain failed; retrying after the idle interval',
   }, { error }));
-  let inFlight = false;
-  async function sampleQueueDepth(): Promise<void> {
-    if (!optional.queueMetrics || inFlight) return;
-    inFlight = true;
-    try {
-      // Durable depth includes work beyond this drain; the claimed count is not queue depth.
-      const value = await optional.queueMetrics.readDepth({});
-      await optional.queueMetrics.metric({ name: 'outbox.queue_depth', value }, { kind: 'gauge' });
-    } catch {} finally { inFlight = false; }
-  }
-  return createSchedulingLoop({ scheduler: required.scheduler, firstDelayMs: 0,
-    callback: async () => {
-      const claimed = await processOutbox(required, policy);
-      void sampleQueueDepth();
-      return claimed;
+  const sampleQueueDepth = createQueueDepthSampler(optional);
+  const { scheduler } = required;
+  let stopped = false;
+  let generation = 0;
+  let timer: ScheduledTask | undefined;
+  let inFlight: Promise<void> = Promise.resolve();
+  /** Schedule only after settlement; generation also rejects a stale queued callback. */
+  const schedule = (delayMs: number): void => {
+    if (stopped) return;
+    const ticket = ++generation;
+    timer = scheduler.schedule({ delayMs, callback: () => {
+      if (stopped || ticket !== generation) return;
+      ++generation;
+      // Publish the whole flight before invoking host code, so a reentrant stop observes it.
+      inFlight = Promise.resolve().then(run);
+    } });
+  };
+  const run = async (): Promise<void> => {
+    let claimed = 0;
+    try { claimed = await processOutbox(required, policy); void sampleQueueDepth(); }
+    catch (error) {
+      try { onError(error); } catch { /* A throwing reporter cannot kill delivery. */ }
+    }
+    schedule(claimed >= policy.batchSize ? 0 : intervalMs);
+  };
+  schedule(0);
+  return {
+    async stop() {
+      if (!stopped) { stopped = true; timer?.cancel(); }
+      await inFlight;
     },
-    nextDelayMs: claimed => (claimed ?? 0) >= policy.batchSize ? 0 : intervalMs, onError });
+  };
 }

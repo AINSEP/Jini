@@ -13,7 +13,6 @@ import {
   type ProcessDueDeliveriesResult,
   type WebhookSourceEvent,
 } from "../delivery.js";
-import type { WebhookDeliveryRepoPort } from "../ports.js";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 
 /** The host's positional outbound HTTP client, structurally: one `send(request)` per call. Its
@@ -22,13 +21,11 @@ export interface HttpClientPort {
   send(request: HttpRequest): Promise<HttpResponse>;
 }
 
-export interface EnqueueDeliveryDeps extends Omit<JiniEnqueueDeps, "deliveryRepo" | "clock"> {
-  deliveryRepo: WebhookDeliveryRepoPort;
+export interface EnqueueDeliveryDeps extends Omit<JiniEnqueueDeps, "clock"> {
   clock: { nowIso(): string };
 }
 export interface EnqueueDeliveryRequired { deps: EnqueueDeliveryDeps; input: { event: WebhookSourceEvent }; }
-export interface ProcessDueDeliveriesDeps extends Omit<JiniProcessDeps, "deliveryRepo" | "httpClient" | "clock"> {
-  deliveryRepo: WebhookDeliveryRepoPort;
+export interface ProcessDueDeliveriesDeps extends Omit<JiniProcessDeps, "httpClient" | "clock"> {
   httpClient: HttpClientPort;
   clock: { nowIso(): string };
 }
