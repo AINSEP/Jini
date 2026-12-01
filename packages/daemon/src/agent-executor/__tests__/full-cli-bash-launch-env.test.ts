@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { claudeAgentDef } from '@jini-ai/agent-runtime';
+import { getAgentDef } from '@jini-ai/agent-runtime';
 import { buildAgentEnv } from '../agent-env.js';
+
+const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 
 it.skipIf(process.platform === 'win32')('Full CLI Bash launch contract preserves the site cwd and writable private TMPDIR for compound commands', () => {
   const root = mkdtempSync(join(process.cwd(), '.bash-launch-'));

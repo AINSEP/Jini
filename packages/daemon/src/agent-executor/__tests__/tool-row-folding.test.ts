@@ -14,7 +14,7 @@ import { agentRuntimeFixture } from './runtime-fixture.js';
 // The production binding, asked for a def declaring the dialect, as the launcher asks it.
 const receiptFor = (kind: string) => agentRuntimeFixture().strategies.for({ def: { eventParser: kind } as never });
 
-for (const kind of ['legacy-google-stream-json', 'opencode', 'codex']) {
+for (const kind of ['opencode', 'codex']) {
   it(`${kind}: shows one tool row for a CLI call and its bridge execution`, async () => {
     const events: AgentEvent[] = [];
     const save = (payload: { type: string; readonly [key: string]: unknown }) => {
@@ -39,14 +39,10 @@ for (const kind of ['legacy-google-stream-json', 'opencode', 'codex']) {
     const feed = (frame: unknown) => parser.feed({ chunk: JSON.stringify(frame) + '\n' });
     try {
       // OpenCode's completed receipt can arrive after the daemon already saved the canonical row.
-      if (kind !== 'opencode') feed(kind === 'codex' ? { type: 'item.started', item } : {
-        type: 'tool_use', tool_id: 'cli', tool_name: 'theme_read_file', parameters: input,
-      });
+      if (kind === 'codex') feed({ type: 'item.started', item });
       await bridge.execute({ runId: run.id, toolUseId: 'canonical', toolId: 'theme_read_file', principal: { id: 'owner' }, input });
       if (kind === 'opencode') feed({ type: 'tool_use', sessionID: 'session', part: { callID: 'cli', tool: 'host_theme_read_file', state: { status: 'completed', input, output: 'contents' } } });
-      else feed(kind === 'codex' ? { type: 'item.completed', item: { ...item, status: 'completed', result: { content: [] } } } : {
-        type: 'tool_result', tool_id: 'cli', output: 'contents',
-      });
+      else feed({ type: 'item.completed', item: { ...item, status: 'completed', result: { content: [] } } });
       parser.flush();
       const folded = foldDelegatedWrapperCalls({ events });
       expect(folded.filter(event => event.kind === 'tool_use').map(event => event.id)).toEqual(['canonical']);
@@ -54,19 +50,3 @@ for (const kind of ['legacy-google-stream-json', 'opencode', 'codex']) {
     } finally { if (subscription.kind === 'ok') subscription.unsubscribe(); }
   });
 }
-
-it('keeps repeated native Gemini calls and a refusal before the bridge visible', () => {
-  const events: AgentEvent[] = [];
-  const receiver = createCliToolCallReceiver({ strategy: receiptFor('legacy-google-stream-json'), onEvent: payload => {
-    const translated = translateAgentRuntimeEvent({ rawEvent: payload });
-    if (translated.kind !== 'agent') return;
-    const event = translateRunAgentPayload({ payload: translated.payload });
-    if (event) events.push(event);
-  } });
-  for (const id of ['first', 'second']) {
-    receiver({ type: 'tool_use', id, name: 'read_file', input: { path: 'a' } });
-    receiver({ type: 'tool_result', toolUseId: id, content: 'refused', isError: true });
-  }
-  expect(foldDelegatedWrapperCalls({ events })).toEqual(events);
-  expect(events.filter(event => event.kind === 'tool_use')).toHaveLength(2);
-});

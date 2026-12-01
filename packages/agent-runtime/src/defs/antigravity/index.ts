@@ -119,7 +119,7 @@ export function sanitizeAntigravityWireLine({ fullText }: { fullText: string }, 
  * @param stdout - Raw stdout from `agy models`.
  * @returns The synthetic default option prepended to every parsed entry, or
  * `null` when no real entry was found (empty stdout, or only the progress
- * line survives filtering) — mirrors `parseCursorAgentModels`'s same-shape
+ * line survives filtering) — mirrors Cursor's registered listing parser's same-shape
  * null contract, which `detection.ts#fetchModels` already treats the same
  * as an empty array: fall back to `fallbackModels`.
  * @complexity O(n) in the stdout length.

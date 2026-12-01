@@ -1,7 +1,5 @@
 import { reasonixAuthGuidance, isReasonixAuthFailureText } from '../defs/reasonix/auth.js';
 import { antigravityAuthGuidance, isAntigravityAuthFailureText } from '../defs/antigravity/auth.js';
-import { deepseekAuthGuidance, isDeepSeekAuthFailureText } from '../defs/deepseek/auth.js';
-import { cursorAuthGuidance, isCursorAuthFailureText } from '../defs/cursor-agent/auth.js';
 import { claudeAuthGuidance, isClaudeAuthFailureText } from '../defs/claude/auth.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,7 +45,7 @@ afterEach(() => {
 
 describe('auth guidance de-branding', () => {
   it('defaults to a product-neutral host name', () => {
-    const message = cursorAuthGuidance({  });
+    const message = classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not authenticated' })!.message!;
     expect(message).toContain("the host application's process environment");
     expect(message).not.toContain(ORIGIN_PRODUCT_NAME);
   });
@@ -59,12 +57,12 @@ describe('auth guidance de-branding', () => {
   });
 
   it('never leaks the origin product name regardless of hostName value', () => {
-    const message = cursorAuthGuidance({  }, { hostName: 'Acme Studio' });
+    const message = classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not authenticated' }, { hostName: 'Acme Studio' })!.message!;
     expect(message.includes(ORIGIN_PRODUCT_NAME)).toBe(false);
   });
 
-  it('deepseekAuthGuidance threads hostName through both mentions', () => {
-    const message = deepseekAuthGuidance({  }, { hostName: 'Acme Studio' });
+  it('DeepSeek auth guidance threads hostName through both mentions', () => {
+    const message = classifyAgentAuthFailure({ agentId: 'deepseek', text: 'DEEPSEEK_API_KEY missing' }, { hostName: 'Acme Studio' })!.message!;
     expect(message).toContain("Acme Studio's daemon process");
     expect(message).toContain('If Acme Studio is launched outside an interactive shell');
   });
@@ -89,31 +87,31 @@ describe('auth failure text classifiers', () => {
     'DEEPSEEK_API_KEY loaded; HTTP 429 rate limit exceeded',
     'DEEPSEEK_API_KEY loaded; HTTP 503 service unavailable',
   ])('does not classify a DeepSeek key mention as missing authentication: %s', text => {
-    expect(isDeepSeekAuthFailureText({ text })).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text }) !== null)).toBe(false);
     expect(classifyAgentAuthFailure({ agentId: 'deepseek', text })).toBeNull();
   });
 
   it.each(['missing', 'not set', 'required', 'unauthorized', 'invalid', 'authentication failed'])(
     'recognizes an actual DeepSeek key problem: %s', problem => {
-      expect(isDeepSeekAuthFailureText({ text: `DEEPSEEK_API_KEY ${problem}` })).toBe(true);
+      expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: `DEEPSEEK_API_KEY ${problem}` }) !== null)).toBe(true);
     },
   );
-  it('isCursorAuthFailureText matches common not-authenticated phrasing', () => {
-    expect(isCursorAuthFailureText({ text: 'Error: not authenticated. Run cursor-agent login.' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'some unrelated stdout' })).toBe(false);
+  it('Cursor auth profile matches common not-authenticated phrasing', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'Error: not authenticated. Run cursor-agent login.' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'some unrelated stdout' }) !== null)).toBe(false);
   });
 
-  it('isCursorAuthFailureText returns false for empty/whitespace text', () => {
-    expect(isCursorAuthFailureText({ text: '' })).toBe(false);
-    expect(isCursorAuthFailureText({ text: '   ' })).toBe(false);
+  it('Cursor auth profile returns false for empty/whitespace text', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: '' }) !== null)).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: '   ' }) !== null)).toBe(false);
   });
 
-  it('isCursorAuthFailureText matches each alternative phrasing', () => {
-    expect(isCursorAuthFailureText({ text: 'authentication required' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'not logged in' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'unauthenticated' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'please run agent login' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'missing CURSOR_API_KEY' })).toBe(true);
+  it('Cursor auth profile matches each alternative phrasing', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'authentication required' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not logged in' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'unauthenticated' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'please run agent login' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'missing CURSOR_API_KEY' }) !== null)).toBe(true);
   });
 
   it('isAntigravityAuthFailureText matches each documented phrasing', () => {
@@ -127,13 +125,13 @@ describe('auth failure text classifiers', () => {
     expect(isAntigravityAuthFailureText({ text: 'unrelated text' })).toBe(false);
   });
 
-  it('isDeepSeekAuthFailureText matches each documented phrasing', () => {
-    expect(isDeepSeekAuthFailureText({ text: 'KEY=<your-key>' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: 'api_key = "<your-key>"' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: '~/.deepseek/config.toml is missing api_key' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: 'DEEPSEEK_API_KEY is not set, auth required' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: '' })).toBe(false);
-    expect(isDeepSeekAuthFailureText({ text: 'unrelated text about deepseek' })).toBe(false);
+  it('DeepSeek auth profile matches each documented phrasing', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'KEY=<your-key>' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'api_key = "<your-key>"' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: '~/.deepseek/config.toml is missing api_key' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'DEEPSEEK_API_KEY is not set, auth required' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: '' }) !== null)).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'unrelated text about deepseek' }) !== null)).toBe(false);
   });
 
   it('isReasonixAuthFailureText matches each documented phrasing', () => {
@@ -420,7 +418,7 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
   it('classifyAgentAuthFailure returns exactly status + message for a tailored agent', () => {
     expect(classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not logged in' }, { hostName: 'FakeHost' })).toEqual({
       status: 'missing',
-      message: cursorAuthGuidance({}, { hostName: 'FakeHost' }),
+      message: "Cursor Agent is not authenticated. Run `cursor-agent login`, then `cursor-agent status`, and retry. For automation, ensure CURSOR_API_KEY is set in FakeHost's process environment.",
     });
   });
 
@@ -512,7 +510,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['Unauthenticated', true], ['run `agent login`', true], ['set CURSOR_API_KEY', true],
     ['authentication succeeded', false], ['logged in as bob', false], ['   ', false], ['', false],
   ])('cursor: %j → %s', (text, expected) => {
-    expect(isCursorAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text }) !== null)).toBe(expected);
   });
 
   it.each([
@@ -537,7 +535,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['DEEPSEEK_API_KEY unauthorized', true], ['DEEPSEEK_API_KEY auth error', true], ['DEEPSEEK_API_KEY loaded', false],
     ['  \n ', false],
   ])('deepseek: %j → %s', (text, expected) => {
-    expect(isDeepSeekAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text }) !== null)).toBe(expected);
   });
 
   it.each([
@@ -610,14 +608,14 @@ describe('auth — re-score survivors (F3)', () => {
 
 // FU-B (Codex on F3): the self-match fix must not lose explicit NEGATIVE credential states. Before
 // the fix these were true only by accident (the qualifier matched the variable name itself).
-describe('isDeepSeekAuthFailureText — explicit negative states vs healthy mentions (FU-B)', () => {
+describe('DeepSeek auth profile — explicit negative states vs healthy mentions (FU-B)', () => {
   it.each([
     ['DEEPSEEK_API_KEY is empty', true], ['DEEPSEEK_API_KEY invalid', true], ['DEEPSEEK_API_KEY is INVALID', true],
     ['error: DEEPSEEK_API_KEY empty', true],
     ['DEEPSEEK_API_KEY loaded', false], ['using DEEPSEEK_API_KEY from the environment', false],
     ['DEEPSEEK_API_KEY=sk-…redacted', false],
   ])('%j → %s', (text, expected) => {
-    expect(isDeepSeekAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text }) !== null)).toBe(expected);
   });
 
   it('classifyAgentAuthFailure reports an empty / invalid key as missing auth, and a healthy mention as null', () => {

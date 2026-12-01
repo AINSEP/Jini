@@ -32,7 +32,7 @@ function tomlString(value: string): string {
 }
 
 /** A TOML key: bare when TOML allows it, quoted otherwise — host-supplied bridge env names are not guaranteed bare-safe. */
-export function tomlKey({ key }: { key: string }, _optional: Record<string, never> = {}): string {
+function tomlKey({ key }: { key: string }, _optional: Record<string, never> = {}): string {
   return /^[A-Za-z0-9_-]+$/.test(key) ? key : tomlString(key);
 }
 
@@ -64,7 +64,7 @@ const CODEX_TOOL_TIMEOUT_SEC = 6 * 60 + 40;
  */
 export function buildCodexMcpServerToml({ entry, toolApprovalOwner }: { readonly entry: CodexBridgeEntry | CodexHttpEndpoint; readonly toolApprovalOwner?: CodexToolApprovalOwner }, _options = {}): string {
   const approval = toolApprovalOwner === 'host' ? 'default_tools_approval_mode = "approve"\n' : '';
-  if ('url' in entry) return buildCodexHttpMcpServerToml({ endpoint: entry }, { approval });
+  if ('url' in entry) return buildCodexHttpMcpServerToml({ endpoint: entry, approval });
   const argsLiteral = entry.args.map(tomlString).join(', ');
   const serverTable =
     `[mcp_servers.${JINI_MCP_SERVER_KEY}]\ncommand = ${tomlString(entry.command)}\nargs = [${argsLiteral}]\n` +
@@ -80,7 +80,7 @@ export function buildCodexMcpServerToml({ entry, toolApprovalOwner }: { readonly
  * @returns One HTTP table using the existing timeout and TOML escaping owner.
  * @complexity O(endpoint bytes), without I/O.
  */
-function buildCodexHttpMcpServerToml({ endpoint }: { endpoint: CodexHttpEndpoint }, { approval = '' }: { approval?: string } = {}): string {
+function buildCodexHttpMcpServerToml({ endpoint, approval }: { endpoint: CodexHttpEndpoint; approval: string }): string {
   return `[mcp_servers.${JINI_MCP_SERVER_KEY}]\nurl = ${tomlString(endpoint.url)}\n` +
     `tool_timeout_sec = ${CODEX_TOOL_TIMEOUT_SEC}\n${approval}\n[mcp_servers.${JINI_MCP_SERVER_KEY}.http_headers]\n` +
     `Authorization = ${tomlString(`Bearer ${endpoint.token}`)}\n`;
@@ -98,27 +98,22 @@ function buildCodexHttpMcpServerToml({ endpoint }: { endpoint: CodexHttpEndpoint
  * @returns The dotted key's segments, dequoted and trimmed.
  * @complexity O(n) in the length of `rawKey`.
  */
-function splitTomlDottedKey(rawKey: string): string[] {
-  const scan: TomlKeyScan = { segments: [], current: '', quote: null };
+function splitTomlDottedKey({ rawKey }: { rawKey: string }): string[] {
+  const segments: string[] = [];
+  let current = '';
+  let quote: '"' | "'" | null = null;
   for (const ch of rawKey) {
-    if (scan.quote === null) scanBareTomlKeyChar(scan, ch);
-    else if (ch === scan.quote) scan.quote = null;
-    else scan.current += ch;
+    if (quote !== null) {
+      if (ch === quote) quote = null;
+      else current += ch;
+    } else if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '.') {
+      segments.push(current.trim());
+      current = '';
+    } else current += ch;
   }
-  scan.segments.push(scan.current.trim());
-  return scan.segments;
-}
-
-/** {@link splitTomlDottedKey}'s running state: finished segments, the open segment, and the open quote. */
-interface TomlKeyScan { segments: string[]; current: string; quote: '"' | "'" | null }
-
-/** One key character outside quotes: opens a quote, ends the open segment at a `.`, or extends it. */
-function scanBareTomlKeyChar(scan: TomlKeyScan, ch: string): void {
-  if (ch === '"' || ch === "'") scan.quote = ch;
-  else if (ch === '.') {
-    scan.segments.push(scan.current.trim());
-    scan.current = '';
-  } else scan.current += ch;
+  segments.push(current.trim());
+  return segments;
 }
 
 // An inline or dotted root `mcp_servers` declaration, which the table scanner below cannot rewrite.
@@ -190,7 +185,7 @@ function stripExistingJiniMcpServerTable(existingRaw: string, optional: { allSer
     }
     const header = TOML_TABLE_HEADER.exec(line);
     // The header's key capture group is not optional, so `header[1]` is always set on a match.
-    if (header) skipping = dropsTomlTable(splitTomlDottedKey(header[1]!).join('.'), optional);
+    if (header) skipping = dropsTomlTable(splitTomlDottedKey({ rawKey: header[1]! }).join('.'), optional);
     if (!skipping) kept.push(line);
   }
   return kept.join('\n');

@@ -17,36 +17,34 @@
  * can reintroduce a de-branded, sandbox-free local-profile loader as an
  * injected port if a consumer needs it. See `archived provenance ledger`.
  */
-import {
-  aiderAgentDef,
-  ampAgentDef,
-  amrAgentDef,
-  antigravityAgentDef,
-  auggieAgentDef,
-  claudeAgentDef,
-  clineAgentDef,
-  codebuddyAgentDef,
-  codexAgentDef,
-  crushAgentDef,
-  cursorAgentDef,
-  deepseekAgentDef,
-  devinAgentDef,
-  droidAgentDef,
-  gooseAgentDef,
-  grokBuildAgentDef,
-  hermesAgentDef,
-  kiloAgentDef,
-  kimiAgentDef,
-  kiroAgentDef,
-  mimoAgentDef,
-  opencodeAgentDef,
-  piAgentDef,
-  qoderAgentDef,
-  qwenAgentDef,
-  reasonixAgentDef,
-  traeCliAgentDef,
-  vibeAgentDef,
-} from './defs/index.js';
+import { aiderAgentDef } from './defs/aider/index.js';
+import { ampAgentDef } from './defs/amp/index.js';
+import { amrAgentDef } from './defs/amr/index.js';
+import { antigravityAgentDef } from './defs/antigravity/index.js';
+import { auggieAgentDef } from './defs/auggie/index.js';
+import { claudeAgentDef } from './defs/claude/index.js';
+import { clineAgentDef } from './defs/cline/index.js';
+import { codebuddyAgentDef } from './defs/codebuddy/index.js';
+import { codexAgentDef } from './defs/codex/index.js';
+import { crushAgentDef } from './defs/crush/index.js';
+import { cursorAgentDef } from './defs/cursor-agent/index.js';
+import { deepseekAgentDef } from './defs/deepseek/index.js';
+import { devinAgentDef } from './defs/devin/index.js';
+import { droidAgentDef } from './defs/droid/index.js';
+import { gooseAgentDef } from './defs/goose/index.js';
+import { grokBuildAgentDef } from './defs/grok-build/index.js';
+import { hermesAgentDef } from './defs/hermes/index.js';
+import { kiloAgentDef } from './defs/kilo/index.js';
+import { kimiAgentDef } from './defs/kimi/index.js';
+import { kiroAgentDef } from './defs/kiro/index.js';
+import { mimoAgentDef } from './defs/mimo/index.js';
+import { opencodeAgentDef } from './defs/opencode/index.js';
+import { piAgentDef } from './defs/pi/index.js';
+import { qoderAgentDef } from './defs/qoder/index.js';
+import { qwenAgentDef } from './defs/qwen/index.js';
+import { reasonixAgentDef } from './defs/reasonix/index.js';
+import { traeCliAgentDef } from './defs/trae-cli/index.js';
+import { vibeAgentDef } from './defs/vibe/index.js';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 
 export const BASE_AGENT_DEFS: RuntimeAgentDef[] = [

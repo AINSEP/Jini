@@ -39,7 +39,7 @@ export * from './model-catalog-cache.js';
 
 // Registry + defs.
 export * from './registry.js';
-export * from './defs/index.js';
+export { opencodeAcpAgentDef } from './defs/opencode-acp/index.js';
 // `model-registry.ts`: the provider/model/agent-picker vocabulary
 // (`AgentDefinition`, `CredentialStatus`, `ModelProvider`,
 // `ModelCatalogOption`, `AgentModelChoice`) + pure helpers a chat/model

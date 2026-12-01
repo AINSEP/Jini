@@ -6,8 +6,8 @@
  * error output into auth/rate-limit/upstream failure classes.
  *
  * Ported from OD's `apps/daemon/src/runtimes/auth.ts` with one
- * de-branding change: the five guidance-text functions
- * (`cursorAuthGuidance`, `deepseekAuthGuidance`, `antigravityAuthGuidance`,
+ * de-branding change: the guidance profiles and functions
+ * (`cursorAuthProfile`, `deepseekAuthProfile`, `antigravityAuthGuidance`,
  * `reasonixAuthGuidance`, `claudeAuthGuidance`)
  * and `genericAuthGuidance` took an implicit product name baked into nine
  * literal strings (e.g. "expose CURSOR_API_KEY in the <product>'s process

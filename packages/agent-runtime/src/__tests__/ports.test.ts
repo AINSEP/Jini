@@ -2,15 +2,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { type PromptAugmenter } from '@jini-ai/core/contracts/agents';
+import { type AcpModelProbe, type PromptAugmenter } from '@jini-ai/core/contracts/agents';
 import { noopAmrProfileResolver, type AmrProfileResolver } from '../amr-profile-resolver.js';
 import { noopPromptAugmenter } from '../prompt-augmenter.js';
 import { noopTelemetrySink, type TelemetrySink, type RunLifecycleEvent } from '../telemetry-sink.js';
 import { detectAgents } from '../detection.js';
+import { createNativeAgentRuntime } from '../native-runtime.js';
+import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
+import { discoveryContext } from '../defs/__tests__/discovery-fakes.js';
 
 /**
  * Port-satisfaction tests: prove a stub implementation of each of the retained
- * injected ports (AmrProfileResolver, PromptAugmenter, TelemetrySink) compiles against the interface AND
+ * injected ports (AmrProfileResolver, AcpModelProbe, PromptAugmenter, TelemetrySink) compiles against the interface AND
  * actually wires through this package's real call sites — not just a type
  * check. Per the task's T2 validation gate.
  */
@@ -62,6 +65,28 @@ describe('port satisfaction: AmrProfileResolver', () => {
     // when co-scheduled with the package's other ~1400 tests). Not a
     // behavior change — same assertions, same call.
   }, 20000);
+});
+
+describe('port satisfaction: AcpModelProbe', () => {
+  it('a custom probe is reached transitively through a bound definition\'s discoverModels (devin)', async () => {
+    const seen: Array<{ bin: string; args: string[] }> = [];
+    const stub: AcpModelProbe = {
+      detectModels: async (required, optional = {}) => {
+        const request = { ...optional, ...required };
+        seen.push({ bin: request.bin, args: request.args });
+        return [{ id: 'adaptive', label: 'adaptive' }];
+      },
+    };
+    const runtime = createNativeAgentRuntime({ env: {} }, { acpModelProbe: stub });
+    const def = runtime.getAgentDef({ id: 'devin' })!;
+    const catalog = await def.discoverModels!({ context: { ...discoveryContext, executable: 'devin', env: {} } }, { deps: getRuntimeModelDiscoveryDeps({ state: runtime.state }) });
+    const models = catalog.models.map(({ id, label }) => ({ id, label }));
+    expect(models).toEqual([{ id: 'adaptive', label: 'adaptive' }]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.bin).toBe('devin');
+    expect(seen[0]?.args).toContain('acp');
+    await runtime.dispose({});
+  });
 });
 
 describe('port satisfaction: PromptAugmenter', () => {

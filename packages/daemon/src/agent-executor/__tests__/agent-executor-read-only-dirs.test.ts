@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { spawn } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { claudeAgentDef, getAgentDef } from '@jini-ai/agent-runtime';
+import { getAgentDef } from '@jini-ai/agent-runtime';
 import {
   type AgentLaunchResolution,
   type RuntimeBuildOptions,
@@ -14,6 +14,8 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+
+const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 
 // Only simulated Claude attests per-run MCP isolation; Codex grants personal MCP independently.
 // These fixtures make no claim about real CLI isolation capability.

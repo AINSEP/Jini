@@ -29,7 +29,7 @@ export const devinAgentDef = {
     // the CLI falls back to its own built-in default mode and to respecting workspace
     // trust — the conservative side of each flag, without this def having to name a
     // safe-mode string it cannot verify against the installed `devin` build.
-    buildArgs: ({ prompt: _prompt, imagePaths: _imagePaths }, { extraAllowedDirs: _extra, options = {} } = {}) =>
+    buildArgs: ({}, { options = {} } = {}) =>
       options.permissionMode === 'restricted'
         ? ['acp']
         : ['--permission-mode', 'dangerous', '--respect-workspace-trust', 'false', 'acp'],
