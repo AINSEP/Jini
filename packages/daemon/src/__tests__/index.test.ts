@@ -3,7 +3,7 @@ import * as daemon from '../index.js';
 
 // The package barrel is a pure re-export surface (event-log/close-status/
 // run-lifecycle/tool-executor/delegated-tool-bridge/agent-executor/tokens/
-// legacy-data-migration/run) — mirrors src/run/__tests__/index.test.ts's own
+// run) — mirrors src/run/__tests__/index.test.ts's own
 // precedent: importing it here executes its own `export * from` statements
 // (and, transitively, the run/ sub-barrel's own chain down through
 // run/core/index.ts and run/diagnostics/index.ts) under coverage, and
@@ -36,17 +36,8 @@ describe('package barrel', () => {
       'EventLogToken',
       'ToolExecutorToken',
       'AgentExecutorToken',
-      // legacy-data-migration.ts
-      'LegacyMigrationError',
-      'dataDirIsEmptyOrFresh',
-      'legacyDirHasPayload',
-      'dataDirHasExistingPayload',
-      'promoteStaged',
-      'migrateLegacyDataDirSync',
-      // run/index.js, transitively re-exported — proves the nested barrel
-      // chain (run/index.ts -> run/core/index.ts -> result.ts, etc.) is
-      // reachable from this package's own public entry point.
-      'runResultFromStatus',
+      // run/index.ts
+      'resumableFromProcessExit',
     ] as const;
     for (const name of expected) {
       expect(daemon[name as keyof typeof daemon]).toBeDefined();

@@ -11,7 +11,7 @@ spec_mode: reverse_spec
 
 | Import suffix | Public surface | Consumer supplies |
 |---|---|---|
-| package root | Event log, run lifecycle, tool/agent execution, frontend/terminal sessions, continuation, routines, migration, analytics helpers and tokens | Node runtime; ports listed below |
+| package root | Event log, run lifecycle, tool/agent execution, frontend/terminal sessions, continuation, routines, retry/diagnostic helpers and tokens | Node runtime; ports listed below |
 | `/store/event-log/sqlite` | SQLite EventLog factory, opener and retention constant | Borrowed handle or explicit synchronous opener |
 | `/store/agent-sessions` | AgentSessionStore port, error, in-memory factory | No database |
 | `/store/agent-sessions/sqlite` | Kernel session adapter and synchronous legacy session helpers/DDL | SQLite kernel or borrowed handle |
@@ -27,7 +27,7 @@ createInMemoryEventLog(_requiredArgs: Record<string, never>, options: InMemoryEv
 createRunLifecycle(requiredArgs: Pick<CreateRunLifecycleInput, "eventLog">, optionalArgs: Pick<CreateRunLifecycleInput, "onInternalError" | "terminalRetentionMs" | "maxTerminalRuns" | "slowRunThresholdMs"> = {}): RunLifecycle;
 ```
 
-Lifecycle requires `{eventLog}`; optional onInternalError receives background failures. Defaults: terminalRetentionMs = 86400000, maxTerminalRuns = 1000, slowRunThresholdMs = 45000; null disables slow notices. Corresponding exported constants are `DEFAULT_TERMINAL_RETENTION_MS`, `DEFAULT_MAX_TERMINAL_RUNS`, `DEFAULT_SLOW_RUN_THRESHOLD_MS`. The host drives runs, controls authority, and calls/awaits rehydrate before accepting requests after restart.
+Lifecycle requires `{eventLog}`; optional onInternalError receives background failures. Defaults: terminalRetentionMs = 86400000, maxTerminalRuns = 1000, slowRunThresholdMs = 45000; null disables slow notices. The root exports `DEFAULT_TERMINAL_RETENTION_MS`; cap and slow-notice defaults stay internal. The host drives runs, controls authority, and calls/awaits rehydrate before accepting requests after restart.
 
 | EventLog method | Promise result |
 |---|---|
@@ -69,21 +69,12 @@ These are low-level helpers, not an alternative persistence protocol. They requi
 | `classifyRunCloseStatus({cancelRequested, code, signal?})` | TerminalRunOutcome |
 | `resolveTimeoutMs({envVar?, agentDefaultMs?, defaultMs, maxMs, env?})` | number |
 | `createInactivityWatchdog({timeoutMs, onTimeout})` | InactivityWatchdog `{noteActivity():void, cancel():void}` |
-| `resolveIdempotentReplayRunId({ idempotencyIndex, idempotencyKey }: { readonly idempotencyIndex: ReadonlyMap<string, string>; readonly idempotencyKey: string \| undefined })` | string or undefined |
-| `registerIdempotencyKeyIfPresent({ idempotencyIndex, idempotencyKey, runId }: { readonly idempotencyIndex: Map<string, string>; readonly idempotencyKey: string \| undefined; readonly runId: string })` / `clearIdempotencyIndexEntryIfMatching({ idempotencyIndex, idempotencyKey, runId }: { readonly idempotencyIndex: Map<string, string>; readonly idempotencyKey: string \| undefined; readonly runId: string })` | void |
-| `computeRetentionDelayMs({ terminalAt, retentionMs, now }: { readonly terminalAt: number; readonly retentionMs: number; readonly now: number })` | number |
-| `buildStartPayload({ runId, startInput }: { readonly runId: string; readonly startInput: Pick<StartRunInput, 'contextRef' \| 'agentId' \| 'idempotencyKey'> })` | RunStartPayload |
-| `armWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { watchdog: InactivityWatchdog \| undefined }; readonly timeoutMs: number \| undefined; readonly onTimeout: () => void })` / `armSlowRunWatchdogIfConfigured({ record, timeoutMs, onTimeout }: { readonly record: { slowRunWatchdog: InactivityWatchdog \| undefined }; readonly timeoutMs: number \| undefined; readonly onTimeout: () => void })` | void; supplied record holds respective watchdog |
-| `deliverReplayedEvents({ runId, entries, onEvent }: { readonly runId: string; readonly entries: readonly EventLogEntry[]; readonly onEvent: (event: RunProtocolEvent) => void })` | Set<string> of delivered IDs |
-| `deliverUndeliveredEvents({ events, deliveredEventIds, onEvent }: { readonly events: readonly RunProtocolEvent[]; readonly deliveredEventIds: Set<string>; readonly onEvent: (event: RunProtocolEvent) => void })` | void |
-| `finishStreamSubscription(record: {subscribers: Set<(event: RunProtocolEvent) => void>}, subscriber, terminal: boolean)` | StreamSubscribeResult |
 
 ## Tool execution and event bridges
 
 ```ts
 createToolExecutor(requiredArgs: Pick<CreateToolExecutorOptions, "registry">, optionalArgs: Pick<CreateToolExecutorOptions, "delegate" | "now"> = {}): ToolExecutor;
 createDelegatedToolBridge(options: CreateDelegatedToolBridgeOptions): DelegatedToolBridge;
-createRemoteToolEventRecorder(options: CreateRemoteToolEventRecorderOptions): RemoteToolEventRecorder;
 ```
 
 The host supplies registered descriptor/handler/policy triples through core's ToolRegistry, a Principal, and a RunRef. ExecutionDelegate optionally vetoes authorization and supplies confirmation; it cannot override policy denial.
@@ -94,11 +85,9 @@ The host supplies registered descriptor/handler/policy triples through core's To
 | executor `resumeConfirmation({executionId, decision})` / `cancel({executionId})` | void |
 | executor `getAuditRecord({executionId})` | ToolExecutionAuditRecord or null |
 | bridge `execute({runId, toolUseId, toolId, principal, input}, {signal?} = {})` | Promise<ToolExecutionResult>; emits use/result and human-only surfaces |
-| recorder `recordToolUse({runId, record: {toolUseId, toolId, input}})` | Promise<RunProtocolEvent> |
-| recorder `recordToolResult({runId, record: {toolUseId, content, isError?}})` | Promise<RunProtocolEvent> |
 | `serializeDelegatedToolOutput({ output }: { readonly output: unknown })` / `resultContent({ result }: { readonly result: ToolExecutionResult })` | string |
 
-ToolExecutionResult carries executionId/status and optional output/truncated/error/errorKind. Status is completed/denied/confirmation-denied/timed-out/cancelled/failed; errorKind can be validation/internal. The recorder does not execute or authorize tools; the host must authenticate remote recording and supply matching correlation IDs. `MCP_UI_EVENT_TYPE = 'mcp-ui'` is exported.
+ToolExecutionResult carries executionId/status and optional output/truncated/error/errorKind. Status is completed/denied/confirmation-denied/timed-out/cancelled/failed; errorKind can be validation/internal. `MCP_UI_EVENT_TYPE = 'mcp-ui'` is exported.
 
 ```ts
 const executor = createToolExecutor({ registry: hostRegistry }, { delegate: hostConfirmation });
@@ -229,7 +218,7 @@ RoutinePersistence is synchronous: list(); insertRun({run},{scheduledSlotAt?}); 
 | `rescheduleOne({routineId})` / `unschedule({routineId})` | void |
 | `nextRunAt({routineId})` / `runNow({routineId})` | Date or null / Promise<RoutineRunHandlerStart> |
 
-RoutineStore methods are async: list(); get({id}); create({name,prompt,schedule,target},{skillId?,agentId?,context?,enabled?}); update({id,patch}); delete({id}):boolean; listRuns({routineId,limit},{cursor?}) → {items,nextCursor} (newest first; nextCursor is null on the last page, a bad cursor is refused); getLatestRun({routineId}). InMemoryRoutineStore additionally has recordRun({run}) and patchRun({id,patch}). enabled defaults true; validation helpers are separate from create.
+RoutineStore methods are async: list(); get({id}); create({name,prompt,schedule,target},{skillId?,agentId?,context?,enabled?}); update({id,patch}); delete({id}):boolean; listRuns({routineId},{cursor?,limit?}) → {items,nextCursor} (newest first; nextCursor is null on the last page, a bad cursor is refused); getLatestRun({routineId}). InMemoryRoutineStore additionally has recordRun({run}) and patchRun({id,patch}). enabled defaults true; validation helpers are separate from create.
 
 Example: use createInMemoryRoutineStore for CRUD, adapt its recordRun/patchRun to RoutinePersistence, set the host's run handler, then start the scheduler. stop clears future scheduling; it does not stop already running agent work.
 
@@ -244,8 +233,6 @@ Example: use createInMemoryRoutineStore for CRUD, adapt its recordRun/patchRun t
 | `nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineSchedule }, { now = new Date() }: { readonly now?: Date } = {})` | Date or null |
 | `isValidWallTime({ time }: { readonly time: string })` / `isValidTimezone({ tz }: { readonly tz: string })` | boolean |
 | `validateSchedule({ schedule }: { readonly schedule: RoutineSchedule })` / `validateTarget({ target }: { readonly target: RoutineProjectTarget })` | void or throw |
-| `runResultFromStatus({ status }: { readonly status: string \| undefined })` | RunResult |
-| `deriveRunErrorCode({ status }: { readonly status: RunStatusForAnalytics })` | string or undefined |
 | `computeRetryBackoffMs({ attemptIndex, category }: { readonly attemptIndex: number; readonly category: RunFailureCategory \| undefined }, { random = Math.random }: { readonly random?: () => number } = {})` | number |
 | `classifyProcessExitFailure({ code, signal }: { readonly code: number \| null; readonly signal: string \| null })` | RunRetryFailureSignal |
 | `resumableFromProcessExit({ code, signal }: { readonly code: number \| null; readonly signal: string \| null }, { sideEffects }: { readonly sideEffects?: Pick<RunRetrySideEffectState, 'userVisibleOutputSeen' \| 'toolCallSeen'> } = {})` | boolean |
@@ -299,11 +286,7 @@ await memory.setSessionId({conversationId: 'conversation', agentId: 'agent', ses
 
 The SQLite subpath also exports legacy helpers with object arguments: getAgentSession/getAgentSessionRecord/clearAgentSession({db,conversationId,agentId}); upsertAgentSession({db,input}); latestCompletedAssistantMessageId({db,conversationId,excludeMessageId},{resumableMessageId = null} = {}); updateAgentSessionStableHash({db,conversationId,agentId,stablePromptHash}). LEGACY_AGENT_SESSIONS_DDL bootstraps the rich agent_sessions schema. These helpers do not synchronize with the simple kernel session store.
 
-## Migration and DI tokens
-
-`migrateLegacyDataDirSync(requiredArgs: Pick<MigrateLegacyDataDirOptions, "legacyDir" \| "dataDir" \| "payloadEntries" \| "proofEntry">, optionalArgs: Pick<MigrateLegacyDataDirOptions, "logger" \| "writeMarker" \| "markerFile" \| "filesystem"> = {})` returns `{status:'noop'|'migrated'|'skipped',reason,copied?}` synchronously. Required options: legacyDir:string|undefined, dataDir, payloadEntries:readonly string[], proofEntry:string. Optional markerFile defaults '.migrated-from', logger supplies info, writeMarker replaces marker writing. Host chooses source/destination/proof boundaries; migration performs filesystem I/O.
-
-Public synchronous helpers: dataDirIsEmptyOrFresh(dataDir,config):boolean; legacyDirHasPayload(legacyDir,config):boolean; dataDirHasExistingPayload(dataDir,config):string[]; promoteStaged(stagingDir,dataDir,entries:readonly string[]):readonly string[]. Config types are the source-derived Parameters of each helper. Example: `migrateLegacyDataDirSync({legacyDir: oldDir, dataDir: newDir, payloadEntries: ['state.sqlite'], proofEntry: 'state.sqlite'});`.
+## DI tokens
 
 Tokens RunLifecycleToken/EventLogToken/ToolExecutorToken/AgentExecutorToken use IDs jini.runLifecycle/jini.eventLog/jini.toolExecutor/jini.agentExecutor. Bind them to the host-owned instances; importing tokens does not start services.
 
@@ -311,7 +294,7 @@ Tokens RunLifecycleToken/EventLogToken/ToolExecutorToken/AgentExecutorToken use 
 
 The manifest now exposes `/http`, `/read-only-tools`, `/scheduler`, `/tool-audit`, `/surface-exchanges`, `/session-coordination` and `/run-credentials` in addition to root and session/log adapters. Domain routes are imported from `/http`, not root. No UI code is exported.
 
-Evidence: exported source and tests covering lifecycle replay/recovery, cancellation/watchdogs, confirmation/policy, frontend settlement, driver dispatch, routines, migration and adapter transaction/ownership behavior. Tests were read, not executed.
+Evidence: exported source and tests covering lifecycle replay/recovery, cancellation/watchdogs, confirmation/policy, frontend settlement, driver dispatch, routines and adapter transaction/ownership behavior. Tests were read, not executed.
 
 ## ./http: domain routes and ports
 
@@ -329,7 +312,6 @@ Registrars use `({app: Express, deps: D, adapter: AdapterContext}, {}) => void`.
 | `daemonDbRoutes` | `({deps, host}, {}) => DaemonRoute[]` (routes as data; a host mounts them); deps requires `toolExecutor: ToolExecutor`, explicit `principal: Principal` |
 | `componentCatalogRoutes` | `({deps: ComponentCatalogHttpDeps, host: DaemonRouteHost}, {}) => DaemonRoute[]`; catalog declares `search({query}, {limit?}) => readonly ComponentCatalogSearchHit[]`, `describe({id}, {}) => ComponentCatalogEntry \| null`; the routes are data a host mounts |
 | `delegatedToolRoutes` | `({deps, host}, {}) => DaemonRoute[]` (routes as data; a host mounts them); `DelegatedToolsHttpDeps`: `lifecycle`, `toolExecutor`, `resolvePrincipal({request}) => Principal \| Promise<Principal>`; optional `toolRegistry`, `toolFamilies: ToolFamilyPort` (`describeFamily({familyId}) => {members, selector?} | undefined`; a group id answers `404 UNKNOWN_TOOL` with `details.family`, filtered by `toolRegistry`), `isModelSafeToolFailure({result})`, `describeInternalError(context)` |
-| `remoteRunEventRoutes` | `({ deps: RemoteRunEventHttpDeps, host: DaemonRouteHost }) => DaemonRoute[]`; deps: `lifecycle`, `recorder: RemoteToolEventRecorder`, `env`; optional `tokenConfig`. Both routes are returned behind the `remote-bridge-token` gate |
 | `frontendSessionRoutes` | `({ deps: FrontendSessionsHttpDeps, host: DaemonRouteHost }, {}) => DaemonRoute[]`; `FrontendSessionsHttpDeps`: `registry: FrontendSessionRegistry`, required `setTimer`; optional `newSessionId()`, `resolveOwner(FrontendHookInput)`, `resolveCapacityKeys(FrontendHookInput & { owner? })` |
 | `terminalRoutes` | `TerminalsHttpDeps`: `manager: TerminalSessionManager`, `toolExecutor`, `principal`; optional `resolveRoot` |
 | `modelProxyRoutes` | `ModelProxyHttpDeps`: required injected `providers` (proxy registrations; the daemon lists no vendor); optional provider tool executors `anthropicExecuteTool`, `openaiExecuteTool`, `azureExecuteTool`, `googleExecuteTool`, `ollamaExecuteTool`; optional `fetchImpl`, `dnsLookup` |
@@ -366,7 +348,6 @@ Named constants below are `/http` exports. Path ids are nonempty strings unless 
 | `toolCatalogSearchRoute`, `toolCatalogDescribeRoute` | GET `/api/tools/search` S `q`, optional integer `limit` → declared `{hits: ToolCatalogSearchHit[]}`; GET `/api/tools/:id` S → declared `ToolCatalogEntry` |
 | `componentCatalogSearchRoute`, `componentCatalogDescribeRoute` | GET `/api/components/search` S `q`, `limit?` → `{hits: ComponentCatalogSearchHit[]}`; GET `/api/components/:id` S → `ComponentCatalogEntry` |
 | `delegatedToolExecuteRoute` | POST `/api/delegated-tool-calls` S `{runId,toolUseId,toolId,input?,requireReadOnly?}` → `{result: ToolExecutionResult}` for completed execution |
-| `remoteToolUseRoute`, `remoteToolResultRoute` | POST `/api/runs/:runId/tool-use`, `/tool-result` H + dedicated bearer; use `{toolUseId,toolId,input?}`, result `{toolUseId,content,isError?}` → `{recorded:true}` |
 | `frontendSessionResponseRoute` | POST `/api/frontend-sessions/:sessionId/responses` S `{invocationId,ok:true,output?}` or `{invocationId,ok:false,message}` → `{settled:boolean}` |
 | `FRONTEND_SESSION_STREAM_ROUTE_PATH`, `FRONTEND_SESSION_RESPONSE_ROUTE_PATH` | GET `/api/frontend-sessions/stream` S with repeatable `capability` → SSE `FrontendSessionStreamEvent`; response path above |
 | `terminalCreateRoute`, `terminalListRoute` | POST `/api/terminals` S `{resourceRef,detail?,cols?,rows?,shell?}` → 201 `TerminalSessionInfo`; GET same path H `resourceRef?` → `{terminals}` |
@@ -405,7 +386,6 @@ MemoryNoteStore methods take objects: `dir/readConfig/readIndex/listEntries/buil
 |---|---|
 | `createDaemonDbToolRegistrations` | `({operations: {inspect(), verify({quick}), vacuum()}}, {policy?, requiresConfirmation?, timeoutMs?} = {}) => {inspect,verify,vacuum: ToolRegistration}` |
 | `denyAllDaemonDbPolicy` | `ToolPolicy`, always denies; tool ids `DB_INSPECT_TOOL_ID = 'daemon.db.inspect'`, `DB_VERIFY_TOOL_ID = 'daemon.db.verify'`, `DB_VACUUM_TOOL_ID = 'daemon.db.vacuum'` |
-| `remoteToolBridgeTokenGate` | `({ env, timingSafeEqual }, { tokenConfig?: {tokenEnvVar?} } = {}) => ServerMiddleware` |
 | `readOnlyRefusalMessage` | `({toolId}, {}) => string`; gateway compatibility wording; `READ_ONLY_UNVERIFIABLE_MESSAGE` is also public |
 | `parseCapabilityQuery` | `({ searchParams }, {}) => readonly string[] | null`; a bracketed `capability[` key is refused |
 | `createFrontendControl` | `({capabilities: readonly FrontendCapabilitySpec[], resolveBindToken: ({request:RunCreateRequest}) => string \| undefined}, {policy?, timeoutMs?, maxOutputBytes?, onBindError?} = {}) => FrontendControl` |
@@ -522,14 +502,9 @@ These names are also reachable through the current export map. Parameter declara
 | `FrontendSessionAttachedEvent`, `FrontendSessionErrorEvent`, `FrontendSessionInvocationEvent`, `FrontendSessionResponseBody`, `FrontendSessionResponseRequest` | type; [frontend-sessions.ts](../../src/http/frontend-sessions.ts) |
 | `HealthReadinessResult`, `LivenessResponse`, `ReadinessResponse`, `VersionResponse` | type; [health.ts](../../src/http/health.ts) |
 | `LaunchHostToolResult` | type; [host-tools.ts](../../src/http/host-tools.ts) |
-| `LegacyDataMigrationConfig`, `MigrateLegacyDataDirResult` | interface; [legacy-data-migration.ts](../../src/legacy-data-migration.ts) |
-| `LegacyFilesystemPort`, `MigrateStatus` | type; [legacy-data-migration.ts](../../src/legacy-data-migration.ts) |
-| `LegacyMigrationError` | class; [legacy-data-migration.ts](../../src/legacy-data-migration.ts) |
 | `MediaGenerateResponse`, `MediaInternalErrorContext`, `MediaTaskDeleteResponse`, `MediaTaskListResponse`, `MediaTaskResponse` | type; [media.ts](../../src/http/media.ts) |
 | `MemoryChangeEmitter`, `MemoryExtractionLog`, `MemoryNoteEntry`, `MemoryNoteEntrySummary`, `MemoryNoteStoreOptions`, `MemoryTreeNode`, `MemoryVerifyLog` | type; [memory.ts](../../src/http/memory.ts) |
 | `ModelProxyInternalErrorContext` | type; [model-proxy.ts](../../src/http/model-proxy.ts) |
-| `RemoteRunEventResponse`, `RemoteToolBridgeTokenConfig`, `RemoteToolResultRequest`, `RemoteToolUseRequest` | type; [remote-run-events.ts](../../src/http/remote-run-events.ts) |
-| `RemoteToolResultRecord`, `RemoteToolUseRecord` | interface; [remote-tool-bridge.ts](../../src/remote-tool-bridge.ts) |
 | `ResearchInternalErrorContext`, `ResearchProviderCredentials`, `ResearchSearchResponse`, `ResearchSource` | type; [research.ts](../../src/http/research.ts) |
 | `ResolveWorkspaceRootOptions` | type; [workspace-root.ts](../../src/http/workspace-root.ts) |
 | `Routine`, `RoutineContextSelection`, `RoutineRunCompletion` | interface; [types.ts](../../src/routines/types.ts) |

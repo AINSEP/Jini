@@ -7,9 +7,7 @@ import { summarizeLastRun } from './routine-store.js';
 import type { ClaimResult, DurableRoutine, DurableRoutineRun, RoutineDurablePersistence, RoutineRun } from './types.js';
 import { nextRunAtForSchedule } from './schedule.js';
 import { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS } from './migrations/index.js';
-export { SQLITE_ROUTINES_SCHEMA } from './migrations/0001_jini_routines_v1.js';
-export { SQLITE_ROUTINE_CREATOR_KIND_SCHEMA } from './migrations/0002_jini_routine_creator_kind.js';
-export { JINI_ROUTINES_LEDGER_TABLE, JINI_ROUTINES_MIGRATIONS, migrateJiniRoutines, pinnedChecksum } from './migrations/index.js';
+export { migrateJiniRoutines } from './migrations/index.js';
 
 function assertMigrationHistory({ db, schemaSetup }: { db: SqliteDb; schemaSetup: string }, _optional = {}): void {
   const history = db.prepare<[], { id: string; checksum: string }>(`SELECT id, checksum FROM ${JINI_ROUTINES_LEDGER_TABLE} ORDER BY id`).all();
@@ -177,7 +175,7 @@ function createRoutineHistoryMethods({ db, scope, listRuns }: {
   db: SqliteDb; scope: string; listRuns: RoutineReaders['listRuns'];
 }): Pick<RoutineStore, 'listRuns' | 'getLatestRun' | 'setApproval'> {
   return {
-    async listRuns({ routineId, limit: legacyLimit }, { cursor, limit = legacyLimit ?? 20 } = {}) {
+    async listRuns({ routineId }, { cursor, limit = 20 } = {}) {
       const position = cursor == null ? undefined : decodeRunsCursor(cursor);
       if (!Number.isSafeInteger(limit) || limit < 1) throw new ToolInputError({ message: 'Invalid routine history limit' });
       const size = Math.min(50, limit);

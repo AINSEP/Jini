@@ -31,6 +31,7 @@
  * "outcome unknown" one. There is no idle timeout because a tool may legitimately park on a human for
  * a long time.
  */
+import { isNonArrayRecord } from '@jini-ai/core/records';
 import { randomUUID } from 'node:crypto';
 import * as http from 'node:http';
 import * as https from 'node:https';
@@ -102,10 +103,6 @@ interface CallSettlers {
   readonly reject: (error: Error) => void;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 const TOOL_EXECUTION_STATUSES: ReadonlySet<unknown> = new Set<ToolExecutionStatus>(['completed', 'denied', 'confirmation-denied', 'timed-out', 'cancelled', 'failed']);
 
 /**
@@ -114,9 +111,15 @@ const TOOL_EXECUTION_STATUSES: ReadonlySet<unknown> = new Set<ToolExecutionStatu
  * result and let a continuation repeat a call that may have committed.
  */
 const LINE_SHAPES: ReadonlyMap<unknown, (line: Record<string, unknown>) => boolean> = new Map([
-  ['surface', (line) => isRecord(line.emission)],
-  ['result', ({ result }) => isRecord(result) && typeof result.executionId === 'string' && TOOL_EXECUTION_STATUSES.has(result.status)],
-  ['throw', ({ error }) => isRecord(error) && typeof error.message === 'string'],
+  ['surface', (line) => isNonArrayRecord({ value: line.emission })],
+  ['result', (line) => {
+    const result = { value: line.result };
+    return isNonArrayRecord(result) && typeof result.value.executionId === 'string' && TOOL_EXECUTION_STATUSES.has(result.value.status);
+  }],
+  ['throw', (line) => {
+    const error = { value: line.error };
+    return isNonArrayRecord(error) && typeof error.value.message === 'string';
+  }],
 ]);
 
 /** Parses one NDJSON line; `null` means malformed, which the caller treats as outcome unknown. */
@@ -127,7 +130,8 @@ export function parseToolExecutionLine({ text }: { readonly text: string }, _opt
   } catch {
     return null;
   }
-  const valid = isRecord(value) && LINE_SHAPES.get(value.type)?.(value) === true;
+  const candidate = { value };
+  const valid = isNonArrayRecord(candidate) && LINE_SHAPES.get(candidate.value.type)?.(candidate.value) === true;
   return valid ? value as unknown as ToolExecutionWireLine : null;
 }
 

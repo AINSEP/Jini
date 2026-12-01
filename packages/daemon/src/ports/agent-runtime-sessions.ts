@@ -3,14 +3,11 @@ import type { ChildProcess } from 'node:child_process';
 import type { RuntimeBuildOptions } from '@jini-ai/core/contracts/agents';
 
 /** A JSON-RPC 2.0 request or response identifier. May be a numeric integer or a string. */
-export type JsonRpcId = string | number;
+type JsonRpcId = string | number;
 
 /** An arbitrary JSON object with string keys and unknown values. Used as a loose type for parsed RPC frames. */
 /** ACP records may contain unvalidated provider values; this does not assert JSON safety. */
-export type UnknownRecord = Record<string, unknown>;
-
-/** The Node `ChildProcess` handle for a spawned ACP agent subprocess. */
-export type AcpChildProcess = ChildProcess;
+type UnknownRecord = Record<string, unknown>;
 
 /**
  * Execution profile of an agent run: whether artifacts are written to the
@@ -20,14 +17,14 @@ export type AcpChildProcess = ChildProcess;
  * with no product-specific branding, so importing a whole package for it
  * would be the tail wagging the dog. See archived provenance ledger.
  */
-export type ExecutionProfile = 'filesystem' | 'text_artifact';
+type ExecutionProfile = 'filesystem' | 'text_artifact';
 
 /**
  * A structured, provider-agnostic account failure classification. Shaped
  * generically (not AMR-specific field names) so any provider's classifier can
  * satisfy this contract.
  */
-export interface AccountFailure {
+interface AccountFailure {
   /** A stable machine-readable failure code (e.g. `'AUTH_REQUIRED'`). */
   code: string;
   /** A human-readable message describing the failure and how to recover. */
@@ -43,7 +40,7 @@ export interface AccountFailure {
  * session update or a stderr tail) into a structured `AccountFailure`, or
  * `null` when the text does not match a known account-failure pattern.
  */
-export interface AccountFailureClassifier {
+interface AccountFailureClassifier {
   classify(requiredArgs: { text: string }): AccountFailure | null;
 }
 
@@ -61,7 +58,7 @@ export interface AcpMcpServerInput {
 }
 
 /** One option offered by an ACP agent for a pending tool permission request. */
-export interface AcpPermissionOption {
+interface AcpPermissionOption {
   readonly optionId: string;
   readonly kind?: string;
   readonly name?: string;
@@ -111,7 +108,7 @@ export interface AcpSessionController {
 export interface AttachAcpSessionOptions {
   /** Host-authorized parity: bypass native permission requests; disable silence watchdog. */
   cliParity?: boolean;
-  child: AcpChildProcess;
+  child: ChildProcess;
   prompt: string;
   cwd?: string;
   model?: string | null;
@@ -162,9 +159,9 @@ export interface AttachAcpSessionOptions {
 }
 
 /** A plain JSON object — the base payload type for pi RPC messages. */
-export type JsonRecord = Record<string, unknown>;
+type JsonRecord = Record<string, unknown>;
 /** Callback signature for forwarding a typed event to the daemon's SSE layer. */
-export type SendAgentEvent = (requiredArgs: { event: string; payload: JsonRecord }) => void;
+type SendAgentEvent = (requiredArgs: { event: string; payload: JsonRecord }) => void;
 
 /** Options for `attachPiRpcSession`. All fields map directly to the pi RPC protocol. */
 export type PiRpcSessionOptions = {

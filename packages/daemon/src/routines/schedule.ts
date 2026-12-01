@@ -268,11 +268,7 @@ export function nextRunAtForSchedule({ schedule }: { readonly schedule: RoutineS
 // ---------- validation ----------
 
 export function isValidWallTime({ time }: { readonly time: string }): boolean {
-  const m = /^(\d{2}):(\d{2})$/.exec(time);
-  if (!m) return false;
-  const h = Number(m[1]);
-  const mm = Number(m[2]);
-  return h >= 0 && h <= 23 && mm >= 0 && mm <= 59;
+  return parseWallTime(time) !== null;
 }
 
 export function isValidTimezone({ tz }: { readonly tz: string }): boolean {

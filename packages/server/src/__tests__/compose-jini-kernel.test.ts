@@ -234,7 +234,7 @@ describe('profiles', () => {
       security: { mode: 'host' },
       osPorts: nodeOsPorts, storage: { kind: 'sqlite', open: openSqlite, dataDir: makeTempDataDir() }, profile: 'local-daemon-v1', featureOptions: { daemonStatus: { requestShutdown: () => undefined } } });
     const inactive = kernel.activation.inactive.map((r) => r.id);
-    expect(inactive).toEqual(expect.arrayContaining(['remoteRunEvents', 'memory', 'routines', 'media', 'frontendSessions']));
+    expect(inactive).toEqual(expect.arrayContaining(['memory', 'routines', 'media', 'frontendSessions']));
   });
 
   it('agent-core-v1 composes only the run-transport contract', async () => {
@@ -683,11 +683,6 @@ describe('the built-in catalog', () => {
     const features = createBuiltInFeatures();
     expect(features.find((f) => f.id === 'terminal')!.requires).toBeUndefined();
     expect(features.find((f) => f.id === 'delegatedToolCalls')!.requires).toEqual(['runs']);
-    expect(features.find((f) => f.id === 'remoteRunEvents')!.requires).toEqual(['runs']);
-  });
-
-  it('puts remote run-event injection behind its own capability, granted by no profile', () => {
-    expect(createBuiltInFeatures().find((f) => f.id === 'remoteRunEvents')!.provides).toEqual(['run:inject']);
   });
 });
 

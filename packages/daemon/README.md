@@ -52,10 +52,8 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
 - **Agent executor** — `createAgentExecutor`, `AgentExecutorError` — wires
   `@jini-ai/agent-runtime`'s registry/launch/stream-parsers into a real `node:child_process` spawn
   that drives `RunLifecycle.emit()`/`finish()`.
-- **Delegated & remote tool bridges** — `createDelegatedToolBridge` (an agent's own protocol
-  asking Jini to run a registered tool on its behalf, through `ToolExecutor`) and
-  `createRemoteToolEventRecorder` (lets a tool that executed in a different process still record
-  its `tool_use`/`tool_result` events into a run's log).
+- **Delegated tool bridge** — `createDelegatedToolBridge` lets an agent's own protocol ask
+  Jini to run a registered tool on its behalf through `ToolExecutor`.
 - **Frontend capability routing** — `createFrontendSessionRegistry` (addresses a run's attached
   browser surface) and `createFrontendCapabilityRegistrations` (projects a frontend capability
   manifest into `ToolRegistry` registrations — the only door into it).
@@ -64,13 +62,10 @@ With `@jini-ai/server`, pass that loader as `featureOptions.terminal.loadSpawnPt
   gating. The optional native `loadRealSpawnPty` adapter lives at `@jini-ai/server/adapters/node-pty`.
 - **Routines** — `RoutineService`, `createInMemoryRoutineStore` (`routines/`) — a DST-safe
   wall-clock scheduler plus CRUD + run-history store port.
-- **Run-orchestration helpers** (`run/`) — `runResultFromStatus`, `deriveRunErrorCode`,
-  `decideSafeRunRetry`, `classifyProcessExitFailure`, `resumableFromProcessExit`, and the
+- **Run-orchestration helpers** (`run/`) — `decideSafeRunRetry`, `classifyProcessExitFailure`, `resumableFromProcessExit`, and the
   `SAFE_RUN_RETRY_STRATEGY`/backoff constants — product-neutral retry/failure classification.
 - **Continuation** (`continuation/`) — `createRunByteJournal`, `createDefaultRunStartHandler`, and
   the continuation-transport types that support session resume across reconnects.
-- **Legacy data migration** — a one-shot, idempotent data-root migrator
-  (`legacy-data-migration.ts`) for moving a daemon's data directory at startup.
 
 ## Usage
 
@@ -184,7 +179,6 @@ targeting a disposable `jini_daemon_test_*` database; `pnpm run test:postgres` f
 
 ## Design decisions
 
-- [Remote tool execution records into the owning run](docs/decisions/DR-001-remote-tool-event-recording.md).
 
 - [Agent subprocess environment is an explicit allowlist](docs/decisions/DR-002-explicit-subprocess-environment.md).
 

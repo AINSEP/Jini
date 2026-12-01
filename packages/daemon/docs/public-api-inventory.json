@@ -2,7 +2,6 @@
   "named_functions_and_classes": [
     "AgentExecutorError",
     "AgentSessionStoreError",
-    "LegacyMigrationError",
     "RoutineService",
     "RunContextNotBoundError",
     "ScheduledRunPersistenceError",
@@ -59,13 +58,10 @@
     "createTerminalSessionManager",
     "createTerminalToolRegistrations",
     "createToolExecutor",
-    "dataDirHasExistingPayload",
-    "dataDirIsEmptyOrFresh",
     "decideSafeRunRetry",
     "deliverReplayedEvents",
     "deliverUndeliveredEvents",
     "deriveImageAllowedDirs",
-    "deriveRunErrorCode",
     "describeInput",
     "describeToolAuditDetail",
     "ensureAgentDaemonToken",
@@ -83,10 +79,8 @@
     "isValidTimezone",
     "isValidWallTime",
     "latestCompletedAssistantMessageId",
-    "legacyDirHasPayload",
     "listOwnedRuns",
     "mergeMcpJsonContent",
-    "migrateLegacyDataDirSync",
     "nextHourlyRunAt",
     "nextRunAtForSchedule",
     "nextWallTimeMatching",
@@ -95,7 +89,6 @@
     "prepareClaudeConfigDirIfNeeded",
     "prepareCodexHomeIfNeeded",
     "prepareSystemPromptOverlayFileIfNeeded",
-    "promoteStaged",
     "registerIdempotencyKeyIfPresent",
     "resolveConfirmationDecision",
     "resolveContinuationTransport",
@@ -115,7 +108,6 @@
     "resumableFromProcessExit",
     "runAcpDispatch",
     "runPiRpcDispatch",
-    "runResultFromStatus",
     "searchToolsAuditDetail",
     "serializeDelegatedToolOutput",
     "shouldClearSessionOnFailedResume",
@@ -178,8 +170,6 @@
     "read",
     "record",
     "recordRun",
-    "recordToolResult",
-    "recordToolUse",
     "rehydrate",
     "rescheduleAll",
     "rescheduleOne",
@@ -512,30 +502,6 @@
       ],
       "local": "options",
       "file": "/Users/la/Programming/Jini/packages/daemon/src/frontend-session-registry.ts",
-      "method": false
-    },
-    "migrateLegacyDataDirSync": {
-      "type": "MigrateLegacyDataDirOptions",
-      "props": [
-        {
-          "name": "legacyDir",
-          "optional": false
-        },
-        {
-          "name": "dataDir",
-          "optional": false
-        },
-        {
-          "name": "logger",
-          "optional": true
-        },
-        {
-          "name": "writeMarker",
-          "optional": true
-        }
-      ],
-      "local": "options",
-      "file": "/Users/la/Programming/Jini/packages/daemon/src/legacy-data-migration.ts",
       "method": false
     },
     "decideSafeRunRetry": {

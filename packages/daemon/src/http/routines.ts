@@ -387,7 +387,7 @@ export const routineRunsListRoute = defineJsonRoute<RoutineRunsQuery, RoutineRun
     const existing = await deps.store.get({ id });
     if (existing === null) return err({ error: createApiError({ code: 'NOT_FOUND', message: ROUTINE_NOT_FOUND_MESSAGE }) });
     try {
-      const page = await deps.store.listRuns({ routineId: id, limit }, { cursor });
+      const page = await deps.store.listRuns({ routineId: id }, { cursor, limit });
       return ok({ value: { runs: page.items, nextCursor: page.nextCursor } });
     } catch (error) {
       if (error instanceof ToolInputError) {

@@ -322,48 +322,6 @@ describe('the families the standalone daemon never wired', () => {
   });
 });
 
-describe('remoteRunEvents', () => {
-  it('is mountable as an explicit opt-in, and fails closed until its dedicated token is configured', async () => {
-    const { url, kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'run:inject': true },
-      features: { remoteRunEvents: true },
-      env: {},
-    });
-
-    expect(kernel.activation.active.map((r) => r.id)).toContain('remoteRunEvents');
-    const response = await fetch(`${url}/api/runs/whatever/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ toolUseId: 'tu', toolId: 'echo' }),
-    });
-    // 503, not 200: a route that injects events into someone else's run must never run
-    // unauthenticated just because a host forgot to configure its token.
-    expect(response.status).toBe(503);
-  });
-
-  it('records a real tool_use into the run\'s own log once the token is present', async () => {
-    const env = { JINI_REMOTE_TOOL_BRIDGE_TOKEN: 'secret-token' };
-    const { url, kernel } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'run:inject': true },
-      features: { remoteRunEvents: true },
-      env,
-    });
-
-    const { run } = await kernel.base.lifecycle.start({ contextRef: 'ctx-1' });
-    const response = await fetch(`${url}/api/runs/${run.id}/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer secret-token' },
-      body: JSON.stringify({ toolUseId: 'tu-1', toolId: 'echo', input: { a: 1 } }),
-    });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ recorded: true });
-  });
-});
-
 describe('runs: mid-run messages', () => {
   it('routes a mid-run message to the kernel executor, which reports a run it is not driving as not-running', async () => {
     const { url, kernel } = await boot({ security: { mode: 'host' }, osPorts: nodeOsPorts, storage: { kind: 'memory' }, profile: 'agent-core-v1' });
@@ -613,32 +571,6 @@ describe('host-supplied option overrides reach their feature', () => {
     });
     expect(kernel.base.registry.has({ toolId: 'terminal.create' })).toBe(true);
     expect(kernel.base.registry.has({ toolId: 'daemon.db.vacuum' })).toBe(true);
-  });
-
-  it('honors a custom remote-tool-bridge token env var name', async () => {
-    const { url } = await boot({ security: { mode: 'host' },
-      osPorts: nodeOsPorts, storage: { kind: 'memory' },
-      profile: 'agent-core-v1',
-      capabilities: { 'run:inject': true },
-      features: { remoteRunEvents: true },
-      featureOptions: { remoteRunEvents: { tokenConfig: { tokenEnvVar: 'PRODUCT_BRIDGE_TOKEN' } } },
-      env: { PRODUCT_BRIDGE_TOKEN: 'custom-secret' },
-    });
-
-    const rejected = await fetch(`${url}/api/runs/x/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer wrong' },
-      body: JSON.stringify({ toolUseId: 'tu', toolId: 'echo' }),
-    });
-    expect(rejected.status).toBe(401);
-
-    const accepted = await fetch(`${url}/api/runs/unknown-run/tool-use`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer custom-secret' },
-      body: JSON.stringify({ toolUseId: 'tu', toolId: 'echo' }),
-    });
-    // Past the gate; rejected on its own merits (no such run) rather than on authentication.
-    expect(accepted.status).toBe(404);
   });
 
   it('honors every derivable daemon-status field when a host supplies it explicitly', async () => {

@@ -79,9 +79,6 @@ const RESPONSE_MATRIX: readonly (readonly [route: string, sameOrigin: string, fo
   ['POST /api/connectors/realtime/:channel/publish', '400 BAD_REQUEST', '403 FORBIDDEN'],
   // research
   ['POST /api/research/search', '400 BAD_REQUEST', '403 FORBIDDEN'],
-  // remote-run-events
-  ['POST /api/runs/:runId/tool-use', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED'],
-  ['POST /api/runs/:runId/tool-result', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED', '401 REMOTE_TOOL_BRIDGE_TOKEN_REQUIRED'],
   // memory
   ['GET /api/memory', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],
   ['GET /api/memory/tree', '500 INTERNAL_ERROR', '500 INTERNAL_ERROR'],

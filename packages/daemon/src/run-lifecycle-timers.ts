@@ -143,7 +143,7 @@ export function createTerminalRunUntracker({ removeFromTerminalOrder }: { remove
   return untrackTerminalRun;
 }
 
-export function createInactivityTimeoutHandler({ input, getLifecycle }: { input: CreateRunLifecycleInput; getLifecycle: () => RunLifecycle }) {
+export function createInactivityTimeoutHandler({ reportInternalError, getLifecycle }: { reportInternalError: ReturnType<typeof createRunErrorReporter>; getLifecycle: () => RunLifecycle }) {
   /**
    * Fires when a run's inactivity watchdog times out with no intervening
    * `emit()`/`finish()`. A deliberate watchdog kill is permanent: automatically restarting
@@ -174,24 +174,13 @@ export function createInactivityTimeoutHandler({ input, getLifecycle }: { input:
       await getLifecycle().emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' } } });
       await getLifecycle().finish({ runId, status: 'failed', code: null, signal: null, resumable: false });
     } catch (error) {
-      const context: RunLifecycleInternalErrorContext = { source: 'inactivity-timeout', runId, error };
-      try {
-        if (input.onInternalError) {
-          input.onInternalError(context);
-        } else {
-          createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] internal error (inactivity-timeout, runId=${runId})` }, { error });
-        }
-      } catch (sinkError) {
-        // A diagnostic sink must not turn a contained timer failure into another unhandled
-        // rejection.
-        createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] internal error sink failed (inactivity-timeout, runId=${runId})` }, { error: sinkError });
-      }
+      reportInternalError({ source: 'inactivity-timeout', runId, error });
     }
   }
   return handleInactivityTimeout;
 }
 
-export function createSlowRunNoticeHandler({ input, getLifecycle }: { input: CreateRunLifecycleInput; getLifecycle: () => RunLifecycle }) {
+export function createSlowRunNoticeHandler({ reportInternalError, getLifecycle }: { reportInternalError: ReturnType<typeof createRunErrorReporter>; getLifecycle: () => RunLifecycle }) {
   /**
    * Fires when a run's slow-run watchdog times out with no intervening `emit()` — the non-terminating
    * counterpart to {@link handleInactivityTimeout} above. Reports a `'slow_running'` agent event
@@ -221,46 +210,32 @@ export function createSlowRunNoticeHandler({ input, getLifecycle }: { input: Cre
         },
       } });
     } catch (error) {
-      const context: RunLifecycleInternalErrorContext = { source: 'slow-run-notice', runId, error };
-      try {
-        if (input.onInternalError) {
-          input.onInternalError(context);
-        } else {
-          createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] internal error (slow-run-notice, runId=${runId})` }, { error });
-        }
-      } catch (sinkError) {
-        // Same containment reasoning as `handleInactivityTimeout`'s own catch below it.
-        createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] internal error sink failed (slow-run-notice, runId=${runId})` }, { error: sinkError });
-      }
+      reportInternalError({ source: 'slow-run-notice', runId, error });
     }
   }
   return handleSlowRunNotice;
 }
 
 export function createRunSuspendSlowRunNoticeMethod({ runs }: { runs: Map<string, RunRecord> }): RunLifecycle["suspendSlowRunNotice"] {
-  return {
-    suspendSlowRunNotice({ runId }: { readonly runId: string }): void {
-      const record = runs.get(runId);
-      if (!record || isTerminalRunState({ state: record.status.state })) return;
-      record.slowRunSuspensions += 1;
-      record.slowRunWatchdog?.cancel({});
-    },
-  }.suspendSlowRunNotice;
+  return function suspendSlowRunNotice({ runId }: { readonly runId: string }): void {
+    const record = runs.get(runId);
+    if (!record || isTerminalRunState({ state: record.status.state })) return;
+    record.slowRunSuspensions += 1;
+    record.slowRunWatchdog?.cancel({});
+  };
 }
 
 export function createRunResumeSlowRunNoticeMethod({ runs, slowRunThresholdMs, handleSlowRunNotice }: { runs: Map<string, RunRecord>; slowRunThresholdMs: number | undefined; handleSlowRunNotice: ReturnType<typeof createSlowRunNoticeHandler> }): RunLifecycle["resumeSlowRunNotice"] {
-  return {
-    resumeSlowRunNotice({ runId }: { readonly runId: string }): void {
-      const record = runs.get(runId);
-      if (!record || isTerminalRunState({ state: record.status.state })) return;
-      // Re-arm only when the LAST open suspension closes (see `RunRecord.slowRunSuspensions`).
-      if (record.slowRunSuspensions > 0) record.slowRunSuspensions -= 1;
-      if (record.slowRunSuspensions > 0) return;
-      // Suspension cancels permanently. Resuming must create a new window, never revive that handle.
-      record.slowRunWatchdog?.cancel({});
-      armSlowRunWatchdogIfConfigured({ record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
-        void handleSlowRunNotice(runId);
-      } });
-    },
-  }.resumeSlowRunNotice;
+  return function resumeSlowRunNotice({ runId }: { readonly runId: string }): void {
+    const record = runs.get(runId);
+    if (!record || isTerminalRunState({ state: record.status.state })) return;
+    // Re-arm only when the LAST open suspension closes (see `RunRecord.slowRunSuspensions`).
+    if (record.slowRunSuspensions > 0) record.slowRunSuspensions -= 1;
+    if (record.slowRunSuspensions > 0) return;
+    // Suspension cancels permanently. Resuming must create a new window, never revive that handle.
+    record.slowRunWatchdog?.cancel({});
+    armSlowRunWatchdogIfConfigured({ record, timeoutMs: slowRunThresholdMs, onTimeout: () => {
+      void handleSlowRunNotice(runId);
+    } });
+  };
 }

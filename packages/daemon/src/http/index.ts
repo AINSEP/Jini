@@ -202,19 +202,6 @@ export {
 export type { FamilySelector, ToolFamilyDescription, ToolFamilyPort } from '../core/tool-family.js';
 export { createPrefixToolFamilyPort } from '../core/tool-family.js';
 export type {
-  RemoteRunEventHttpDeps,
-  RemoteRunEventResponse,
-  RemoteToolBridgeTokenConfig,
-  RemoteToolResultRequest,
-  RemoteToolUseRequest,
-} from './remote-run-events.js';
-export {
-  remoteRunEventRoutes,
-  remoteToolBridgeTokenGate,
-  remoteToolResultRoute,
-  remoteToolUseRoute,
-} from './remote-run-events.js';
-export type {
   FrontendSessionAttachedEvent,
   FrontendSessionErrorEvent,
   FrontendSessionInvocationEvent,

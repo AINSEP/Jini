@@ -40,7 +40,6 @@ import { createAzureProxyRegistration } from '@jini-ai/provider-plugins/model-pr
 import { createGoogleProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-google';
 import { createOllamaProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-ollama';
 import { createOpenAiProxyRegistration } from '@jini-ai/provider-plugins/model-proxy-openai';
-import { remoteRunEventRoutes } from '../../remote-run-events.js';
 import { researchRoutes } from '../../research.js';
 import { routineRoutes } from '../../routines.js';
 import { runRoutes } from '../../runs.js';
@@ -51,7 +50,7 @@ import { toolExecutionRoutes, type AuthorizeToolRun } from '../../tool-execution
 /** The text every stand-in dependency throws. A response that contains it has leaked an internal error. */
 export const INTERNAL_FAILURE_MARKER = 'characterization-internal-failure-do-not-leak';
 
-/** The shared secret the harness configures for both bearer gates (tool execution, remote tool bridge). */
+/** The shared secret the harness configures for the tool-execution bearer gate. */
 export const HARNESS_BEARER_TOKEN = 'characterization-bearer-token';
 
 /** Where the scoped (host-authenticated) frontend-session variant is mounted, beside the default one. */
@@ -114,7 +113,7 @@ function asUnscopedCatalogHost(deps: never): never {
 }
 
 /** Token env for the two bearer gates; never the real process env. */
-const gateEnv = { JINI_TOOL_EXEC_TOKEN: HARNESS_BEARER_TOKEN, JINI_REMOTE_TOOL_BRIDGE_TOKEN: HARNESS_BEARER_TOKEN };
+const gateEnv = { JINI_TOOL_EXEC_TOKEN: HARNESS_BEARER_TOKEN };
 
 /**
  * Every route file, in the order a host mounts them: health ahead of the body parser, the two
@@ -146,7 +145,6 @@ const MOUNT_ORDER: readonly (readonly [family: string, mount: Mount] | 'json-par
   ['delegated-tools', ({ adapter, deps, mountList }) => mountList(delegatedToolRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['connectors', ({ adapter, deps, mountList }) => mountList(connectorsRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['research', ({ adapter, deps, mountList }) => mountList(researchRoutes({ deps: deps(), host: routeHost(adapter) }))],
-  ['remote-run-events', ({ adapter, deps, mountList }) => mountList(remoteRunEventRoutes({ deps: deps({ env: gateEnv, tokenConfig: undefined }), host: routeHost(adapter) }))],
   ['memory', ({ adapter, deps, mountList }) => mountList(memoryRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['routines', ({ adapter, deps, mountList }) => mountList(routineRoutes({ deps: deps(), host: routeHost(adapter) }))],
   ['media', ({ adapter, deps, mountList }) => mountList(mediaRoutes({ deps: deps(), host: routeHost(adapter) }))],
