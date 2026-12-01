@@ -147,7 +147,6 @@ useAsyncAction(): AsyncActionState
 useSerialWrites(): SerialWrites // run<T>({task: () => Promise<T>}, {key?: string}?): Promise<T>
 useSettlementGeneration(): SettlementGeneration // next(): number; isCurrent({generation}): boolean
 formatTimestamp({ iso }: { iso: string }): string
-formatRelativeMinutesAgo({ iso, nowMs }: { iso: string; nowMs: number }, { translate = (key) => key }: { translate?: ((key: string) => string) | undefined } = {}): string
 resolveActiveTabId<T extends string>({ tabId, validIds, defaultId }: { tabId: string | null | undefined; validIds: readonly T[]; defaultId: T }): T
 hasPermission({ permissions, permission }: { permissions: readonly string[]; permission: string }): boolean
 isAbortError({ error }: { error: unknown }): boolean

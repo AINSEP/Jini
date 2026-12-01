@@ -36,14 +36,15 @@ export function pickPlural({ count, forms }: { count: number; forms: { one: stri
   return count === 1 ? forms.one : forms.other;
 }
 
-/** Resolve caller-owned locale data, defaulting to English or an explicit fallback.
+/** Resolve caller-owned locale data, defaulting to English.
  * Own-property lookup prevents constructor/toString/__proto__ locale names from returning
  * prototype objects, which would throw when passed to a string interpolator.
- * @throws When neither the requested entry nor a fallback is defined. */
+ * @throws When neither the requested entry nor English is defined. */
 export function localeEntry<T>(
   { table, locale }: { table: Readonly<Record<string, T>>; locale: string },
-  { fallback = table.en }: { fallback?: T } = {},
+  _optional: Record<string, never> = {},
 ): T {
+  const fallback = table.en;
   const entry = Object.hasOwn(table, locale) ? (table[locale] ?? fallback) : fallback;
   if (entry === undefined) {
     throw new Error(`No locale entry for "${locale}" and no English or explicit fallback`);

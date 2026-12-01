@@ -1,3 +1,4 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import { describeErrorForLog } from '@jini-ai/core';
 /**
  * @module providers/oauth-callback-server
@@ -230,7 +231,7 @@ function renderResultPage(outcome: OAuthCallbackOutcome): string {
   // constructs (state/code validation, state mismatch, timeout) always sets
   // a non-empty `error` string, so the field is never falsy in practice —
   // this documents that instead of adding an unreachable fallback branch.
-  const reason = escapeHtml(outcome.error);
+  const reason = escapeHtml({ text: outcome.error });
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>Sign-in failed</title></head>
 <body style="font:14px system-ui;padding:40px;max-width:480px;margin:auto;text-align:center;color:#222;">
@@ -238,15 +239,6 @@ function renderResultPage(outcome: OAuthCallbackOutcome): string {
   <p style="color:#c00;">${reason}</p>
   <p style="color:#666;">Close this tab and retry sign-in from the host application.</p>
 </body></html>`;
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 function callbackOutcome(

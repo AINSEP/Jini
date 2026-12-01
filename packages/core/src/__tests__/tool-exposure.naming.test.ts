@@ -44,14 +44,12 @@ describe('createToolNameMap', () => {
     const map = createToolNameMap({ toolIds: ['a.b', transformed] });
     expect(map.wireNameFor({ toolId: transformed })).toBe(transformed);
     expect(map.wireNameFor({ toolId: 'a.b' })).toBe(`${transformed}_1`);
-    expect(map.toolIdFor({ wireName: `${transformed}_1` })).toBe('a.b');
   });
 
   it('reserved names are never assigned: probes _1 then _2, truncating the base to stay ≤64', () => {
     const id = 'b'.repeat(64);
     const map = createToolNameMap({ toolIds: [id] }, { reservedNames: [id, `${'b'.repeat(62)}_1`] });
     expect(map.wireNameFor({ toolId: id })).toBe(`${'b'.repeat(62)}_2`);
-    expect(map.toolIdFor({ wireName: id })).toBeUndefined();
     const plain = createToolNameMap({ toolIds: ['x'] }, { reservedNames: ['x'] });
     expect(plain.wireNameFor({ toolId: 'x' })).toBe('x_1');
   });
@@ -59,7 +57,6 @@ describe('createToolNameMap', () => {
   it('unknown lookups return undefined and the map is frozen', () => {
     const map = createToolNameMap({ toolIds: ['a'] });
     expect(map.wireNameFor({ toolId: 'nope' })).toBeUndefined();
-    expect(map.toolIdFor({ wireName: 'nope' })).toBeUndefined();
     expect(Object.isFrozen(map)).toBe(true);
     expect(createToolNameMap({ toolIds: [] }).wireNameFor({ toolId: 'a' })).toBeUndefined();
   });

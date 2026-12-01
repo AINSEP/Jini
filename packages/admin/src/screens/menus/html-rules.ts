@@ -1,3 +1,4 @@
+import { escapeHtml } from '@jini-ai/core/text';
 import type { AdminMenuAuthoring, AdminMenuItem, AdminMenuMode } from "./api/menus-api.types.js";
 import type { PageMenuTarget } from "./page-link-rules.js";
 
@@ -5,14 +6,6 @@ import type { PageMenuTarget } from "./page-link-rules.js";
 export function menuHtmlEmbed({ slug }: { slug: string }, _optional = {}): string {
   const config = JSON.stringify({ type: "menu", id: slug, mode: "html" }).replace(/'/g, "&#39;");
   return `<div data-embed-config='${config}'></div>`;
-}
-
-function escapeHtml({ value }: { value: string }, _optional = {}): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    const escaped = ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char];
-    if (escaped === undefined) throw new Error(`menu HTML escape has no replacement for ${char}`);
-    return escaped;
-  });
 }
 
 /** Best href the admin knows without a server round-trip: a URL's own href, a page link's last
@@ -23,7 +16,7 @@ function starterHref(item: AdminMenuItem): string {
 }
 
 function starterLink(item: AdminMenuItem): string {
-  return `<a href="${escapeHtml({ value: starterHref(item) })}">${escapeHtml({ value: item.label ?? "" })}</a>`;
+  return `<a href="${escapeHtml({ text: starterHref(item) })}">${escapeHtml({ text: item.label ?? "" })}</a>`;
 }
 
 function starterTree({ items, depth }: { items: readonly AdminMenuItem[]; depth: number }, _optional = {}): string[] {
