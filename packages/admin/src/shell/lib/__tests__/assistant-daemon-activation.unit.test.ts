@@ -101,3 +101,29 @@ it("preserves caller cancellation during page attachment and never reads a stale
   await expect(prepareAssistantPageBinding({ bridge: b, signal: controller.signal }, { activate: async () => {} })).rejects.toBe(reason);
   expect(bindToken).not.toHaveBeenCalled();
 });
+
+it.each([false, true])("checks caller cancellation after a successful page rebind (canceled=%s)", async canceled => {
+  const controller = new AbortController();
+  const reason = new DOMException("Navigation completed during attachment", "AbortError");
+  const events: string[] = [];
+  const activate = vi.fn<typeof activateAssistantDaemon>(async () => { events.push("activated"); });
+  const bindToken = vi.fn(() => "current-page-token");
+  const rebind = vi.fn<PageBindingBridge["rebind"]>(async ({ signal }) => {
+    events.push("rebound");
+    expect(signal?.aborted).toBe(false);
+    if (canceled) controller.abort(reason);
+  });
+  const pending = prepareAssistantPageBinding({ bridge: { rebind, bindToken }, signal: controller.signal }, {
+    activate, onActivationSettled: () => { events.push("settled"); },
+  });
+  if (canceled) {
+    await expect(pending).rejects.toBe(reason);
+    expect(bindToken).not.toHaveBeenCalled();
+  } else {
+    await expect(pending).resolves.toBe("current-page-token");
+    expect(bindToken.mock.calls).toEqual([[]]);
+  }
+  expect(activate.mock.calls).toEqual([[{ signal: controller.signal }, {}]]);
+  expect(rebind.mock.calls).toEqual([[{ signal: expect.any(AbortSignal) }, {}]]);
+  expect(events).toEqual(["activated", "settled", "rebound"]);
+});

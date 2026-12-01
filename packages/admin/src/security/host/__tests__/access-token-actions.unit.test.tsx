@@ -767,6 +767,24 @@ describe("access-token saves issued before the provider catalogs settle", () => 
 });
 
 describe("access-token custom saves on an inventory that is not loaded", () => {
+  it("does not invent an attachment row when a host-authorized replacement finishes without a loaded inventory", async () => {
+    const onRefresh: { current: (() => void) | null } = { current: null };
+    const hook = setup({ failingList: "custom", onRefresh });
+    await waitFor(() => expect(hook.result.current.loadError).toBe("Couldn't load saved access tokens: custom forbidden|t(unknown error)"));
+    const retained: AccessTokenRow = { kind: "custom", providerId: "cus-1", id: "cus-1", name: "Example API", rawLabel: "Example API",
+      isDefault: false, createdAt: "2026-01-01", updatedAt: "2026-01-01", scope: "site", category: "general",
+      baseUrl: "https://api.example.test", worksFor: [] };
+    // The injected host readiness policy permits this externally retained row; inventory owns usage facts.
+    await act(async () => { await hook.result.current.replaceToken(retained); });
+    expect(hook.port.custom.update).toHaveBeenCalledExactlyOnceWith({ id: "cus-1", input: {} });
+    expect(rows(hook).filter(row => row.kind === "custom")).toEqual([]);
+    expect(requireRow(hook, "pub-1").name).toBe("Main host key");
+    vi.mocked(hook.port.custom.list).mockResolvedValueOnce({ credentials: [customCredential({ username: "saved-user", usedBy: ["b"], usedByThisSite: false })] });
+    await act(async () => { onRefresh.current!(); });
+    await waitFor(() => expect(rowState(hook, "cus-1")?.username).toBe("saved-user"));
+    expect(requireRow(hook, "cus-1")).toMatchObject({ usedBy: ["b"], usedByThisSite: false });
+  });
+
   it("makes a custom credential created after the inventory failed to load its only custom row", async () => {
     const hook = setup({ failingList: "custom" });
     await waitFor(() => expect(hook.result.current.groups?.map((group) => group.info.providerId).sort()).toEqual(["host", "source"]));

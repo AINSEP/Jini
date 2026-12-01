@@ -464,3 +464,40 @@ it("finishes a retirement without a reference-repair hook and verifies only its 
   expect(verifyApplied.mock.calls).toEqual([[{ entities: [entity("n1")] }]]);
   expect([...s.store]).toEqual([["n1", { version: 1, hash: "hash-n1" }]]);
 });
+
+it.each(['edited', 'removed'] as const)('does not refresh sync memory when an unchanged destination was %s after planning', async race => {
+  const verifyApplied = vi.fn<NonNullable<PublishContentHandler['verifyApplied']>>(async () => []);
+  const s = await setup({ handler: { verifyApplied } });
+  const baseline = { workspaceId: 'ws', peerPrincipalId: 'src', entityType: 'note', entityId: 'n1',
+    hashAtLastSync: 'earlier-sync', hashVersion: 1, syncedAt: '2025-01-01T00:00:00Z', runId: 'previous-run' };
+  await s.baselineRepo.upsert({ record: baseline });
+  if (race === 'edited') s.store.set('n1', { version: 8, hash: 'local-edit-after-plan' });
+  const planned: PublishContentOutcomeRow = { ...row('n1'), outcome: 'unchanged', writes: false };
+  const result = await s.run({ report: { ...reportOf([]), rows: [planned] } });
+  const effective = { ...planned, outcome: 'conflict', reason: 'The destination changed before its sync baseline was saved.' };
+  expect(result.report?.rows).toEqual([effective]);
+  expect(result.changeSetIds).toEqual([]);
+  expect(s.applied).toEqual([]);
+  expect([...s.store]).toEqual(race === 'edited' ? [['n1', { version: 8, hash: 'local-edit-after-plan' }]] : []);
+  expect(await s.baselineRepo.findOne({ workspaceId: 'ws', peerPrincipalId: 'src', entityType: 'note', entityId: 'n1' })).toEqual(baseline);
+  expect((await getPublishContentRunStatus({ repo: s.runRepo, input: { workspaceId: 'ws', runId: result.runId } }))?.report?.rows).toEqual([effective]);
+  expect(verifyApplied).not.toHaveBeenCalled();
+});
+
+it('reports an Error from reference repair while retaining the landed replacement and its audit trail', async () => {
+  const retires = { entityType: 'note', entityId: 'old', entityLabel: 'Old note', hash: 'hash-old' };
+  const undo = vi.fn(async () => {});
+  const repointReferences = vi.fn<NonNullable<PublishContentHandler['repointReferences']>>(async () => {
+    throw new Error('reference storage unavailable');
+  });
+  const s = await setup({ handler: { planRetire: async () => retires,
+    retire: async () => ({ changeSetId: 'retire-old', undo }), repointReferences } });
+  const result = await s.run({ report: { ...reportOf([]), rows: [{ ...row('n1'), outcome: 'forced', retires }] } });
+  expect(result).toMatchObject({ changeSetIds: ['cs-n1'], retiredChangeSetIds: ['retire-old'], repointChangeSetIds: [],
+    menuLinksUpdated: 0, menuLinksNotUpdated: ['Note links were not updated: reference storage unavailable'] });
+  expect(repointReferences.mock.calls).toEqual([[{ replacements: [{ entityType: 'note', oldId: 'old', newId: 'n1' }],
+    skipIds: new Set(['n1']), principalId: 'op', runId: result.runId }]]);
+  expect(s.store.get('n1')).toEqual({ version: 1, hash: 'hash-n1' });
+  expect((await s.runRepo.findById({ workspaceId: 'ws', id: result.runId }))?.phase).toBe('applied');
+  expect(undo).not.toHaveBeenCalled();
+});

@@ -88,3 +88,32 @@ it('masks credential names for structural checks without losing length or replac
   }));
   expect(seen).toEqual(['xxxxx/$&.txt']);
 });
+
+it('allows only the two projected database paths to bypass the host tree policy', () => {
+  const checked: string[] = [];
+  const guarded = createShareFilePolicy({ ...deps, checkTreePath: ({ relPath }) => {
+    checked.push(relPath);
+    return 'host refuses database files';
+  } });
+  guarded.validateSharePath({ path: 'database/content.db' });
+  guarded.validateSharePath({ path: 'content.db' });
+  expect(checked).toEqual([]);
+  expect(() => guarded.validateSharePath({ path: 'other/content.db' })).toThrow(expect.objectContaining({
+    code: 'UNSAFE_PATH', message: "Share path 'other/content.db' is unsafe: host refuses database files",
+  }));
+  expect(checked).toEqual(['other/content.db']);
+});
+
+it('still scans credential filenames when the caller omits the warning sink and shown path', () => {
+  const scans: { text: string; options: unknown }[] = [];
+  const guarded = createShareFilePolicy({ ...deps, redactSecretShapes: ({ text }, options) => {
+    scans.push({ text, options });
+    return { text, redactions: 0 };
+  } });
+  expect(guarded.requireShareSecretFree({ path: 'config/private.key', bytes: Buffer.from('public bytes') })).toBe(true);
+  expect(scans).toEqual([
+    { text: 'public bytes', options: { codeAware: false } },
+    { text: 'config/private.key', options: { vendorOnly: true } },
+    { text: 'config/private.key', options: undefined },
+  ]);
+});
