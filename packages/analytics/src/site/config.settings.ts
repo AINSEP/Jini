@@ -89,9 +89,7 @@ const ANALYTICS_DEFINITIONS: readonly SettingDefinitionSpec<AnalyticsSettingKey>
   { key: "sink", schema: { type: "string" }, defaultValue: LOCAL_ANALYTICS_SINK_ID },
 ];
 
-export type EnsureAnalyticsSettingDefinitionsDeps = EnsureSettingDefinitionsDeps;
-
-export interface EnsureAnalyticsSettingDefinitionsInput {
+interface EnsureAnalyticsSettingDefinitionsInput {
   /** The trusted boot-time actor these writes are attributed to (mirrors
    *  `execution-mode-settings.ts`'s identical convention). */
   systemPrincipalId: UUID;
@@ -108,7 +106,7 @@ export interface EnsureAnalyticsSettingDefinitionsInput {
  * most one `registerDefinitions` call.
  */
 export async function ensureAnalyticsSettingDefinitions(
-  deps: EnsureAnalyticsSettingDefinitionsDeps,
+  deps: EnsureSettingDefinitionsDeps,
   input: EnsureAnalyticsSettingDefinitionsInput
 ): Promise<void> {
   await ensureSettingDefinitions(deps, {
@@ -143,10 +141,10 @@ const BOOT_ORDERING_FALLBACK: Omit<AnalyticsSiteConfig, "workspaceId"> = {
 
 /** All 7 keys are registered atomically by `ensureAnalyticsSettingDefinitions`, so a `null`
  *  resolution on ANY of them means the whole namespace is still unregistered (boot ordering — see
- *  `BOOT_ORDERING_FALLBACK`'s doc comment), not a per-field gap. Hoisted into a `.some` scan rather
+ *  `BOOT_ORDERING_FALLBACK`'s doc comment), not a per-field gap. Hoisted into a narrowing `.every` scan rather
  *  than a 7-term `||` chain so the caller checks one guard, not a repeated comparison per key. */
-function anyEffectiveValueUnregistered({ values }: { values: ReadonlyArray<Awaited<ReturnType<typeof getEffective>>> }, _optional = {}): boolean {
-  return values.some((value) => value === null);
+function allEffectiveValuesRegistered<Values extends readonly Awaited<ReturnType<typeof getEffective>>[]>(required: { values: Values }): required is { values: { [Key in keyof Values]: NonNullable<Values[Key]> } } {
+  return required.values.every(value => value !== null);
 }
 
 /** Total narrowing for the two `{type:"json"}` array fields: keeps only
@@ -163,7 +161,7 @@ function toSinkId(value: JsonValue): string {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : LOCAL_ANALYTICS_SINK_ID;
 }
 
-export interface CreateSettingsAnalyticsConfigDeps {
+interface CreateSettingsAnalyticsConfigDeps {
   settingsRepo: SettingsRepoPort;
 }
 
@@ -184,7 +182,7 @@ export function createSettingsAnalyticsConfig(deps: CreateSettingsAnalyticsConfi
       const read = (key: AnalyticsSettingKey) =>
         getEffective({ deps: { repo: deps.settingsRepo }, namespace: ANALYTICS_NAMESPACE, key, scopeContext });
 
-      const resolved = await Promise.all([
+      const resolved = { values: await Promise.all([
         read("enabled"),
         read("honorDoNotTrack"),
         read("honorGlobalPrivacyControl"),
@@ -192,21 +190,15 @@ export function createSettingsAnalyticsConfig(deps: CreateSettingsAnalyticsConfi
         read("excludedPaths"),
         read("excludedIpRanges"),
         read("sink"),
-      ]);
+      ]) };
 
       // Fall back together rather than mixing partially-resolved live values with fallback ones —
-      // see `anyEffectiveValueUnregistered`'s own doc for why this is a whole-namespace check.
-      if (anyEffectiveValueUnregistered({ values: resolved })) {
+      // see the tuple guard's doc for why this is a whole-namespace check.
+      if (!allEffectiveValuesRegistered(resolved)) {
         return { workspaceId, ...BOOT_ORDERING_FALLBACK };
       }
 
-      // Every element shares the same `getEffective` return type (its shape does not vary by key),
-      // and the guard above has just proven none of the 7 is null — narrowed by cast, not by a
-      // per-variable `=== null` check, which is exactly the chain `anyEffectiveValueUnregistered`
-      // replaced.
-      type Resolved = NonNullable<(typeof resolved)[number]>;
-      const [enabled, honorDoNotTrack, honorGlobalPrivacyControl, rawRetentionDays, excludedPaths, excludedIpRanges, sink] =
-        resolved as [Resolved, Resolved, Resolved, Resolved, Resolved, Resolved, Resolved];
+      const [enabled, honorDoNotTrack, honorGlobalPrivacyControl, rawRetentionDays, excludedPaths, excludedIpRanges, sink] = resolved.values;
 
       return {
         workspaceId,

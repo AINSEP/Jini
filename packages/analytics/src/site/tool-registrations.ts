@@ -7,7 +7,7 @@ import { forbiddenRule } from "@jini-ai/core/model-facing-tool-errors";
 import { withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { AnalyticsSinkPort } from "./ports.js";
-import type { NormalizedHit } from "../types.js";
+import { toAdminAnalyticsHitResponse } from "./recent-hit-response.js";
 import { analyticsAgentToolCatalog } from "./agent-tools.js";
 
 export interface AnalyticsToolDeps { authorize: AuthorizeFn; workspaceId: string; analyticsSink: AnalyticsSinkPort }
@@ -15,11 +15,6 @@ export const analyticsDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = ne
   // -> analyticsSink.list({}, {limit}) only; summary is an in-memory reduction.
   ["analytics_list_recent_hits", "none"],
 ]);
-
-/** An explicit allowlist matching the admin route: no visitorHash, session or eventProps. O(1). */
-function safeHit(hit: NormalizedHit) {
-  return { occurredAt: hit.occurredAt, kind: hit.kind, path: hit.path, referrerHost: hit.referrerHost, deviceClass: hit.deviceClass, browserFamily: hit.browserFamily, eventName: hit.eventName };
-}
 
 /** Counts keys including null (direct referrers); stable count/name order, bounded to ten. O(n log n). */
 function topTen({ values }: { values: Array<string | null> }, _optional = {}) {
@@ -51,7 +46,7 @@ export function buildAnalyticsRegistrations(deps: AnalyticsToolDeps): ToolRegist
       const requested = validateRecentHitsOptions({ input });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "analytics.read" }, { entityType: "analytics-hit" });
       const window = await deps.analyticsSink.list({}, { limit: Math.max(1, Math.min(500, requested)) });
-      const hits = window.filter(hit => input.path === undefined || hit.path === input.path).map(safeHit);
+      const hits = window.filter(hit => input.path === undefined || hit.path === input.path).map(hit => toAdminAnalyticsHitResponse({ hit }));
       if (!input.summarize) return { hits };
       const byDeviceClass = new Map<string, number>();
       for (const hit of hits) byDeviceClass.set(hit.deviceClass, (byDeviceClass.get(hit.deviceClass) ?? 0) + 1);

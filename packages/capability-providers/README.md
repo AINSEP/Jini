@@ -3,7 +3,7 @@
 ## Integration update (2026-10-01)
 
 The existing exports and entry runtimes cover all reported subpaths: `.`, `./visitor-auth`,
-`./unsafe-reference`, and the four `./adapters/*` entries. (`./adapters/stripe` moved to the
+`./unsafe-reference`, and the `./adapters/ws` entry. (`./adapters/stripe` moved to the
 `payments-stripe` provider plugin in `@jini-ai/provider-plugins` on 2026-10-25.)
 The non-DB APIs use required/optional argument objects; the remaining DB conversion belongs to the
 active DB lane and remains deferred across the port and both implementations together.
@@ -37,13 +37,11 @@ npm install @jini-ai/capability-providers
 # only if you import ./adapters/ws
 npm install ws
 
-# only if you import ./adapters/sqlite  (native compiled addon)
-npm install better-sqlite3
 ```
 
 `ws` and `better-sqlite3` are **optional peer dependencies**. Nothing on the root barrel references
 either one, in code or in the emitted `.d.ts`, so installing this package for its ports costs you
-nothing extra. `@jini-ai/core` and `@jini-ai/platform` are regular dependencies.
+nothing extra. `@jini-ai/core` is a regular dependency. Dependency declarations are unchanged by this retirement.
 
 ## What you get
 
@@ -59,17 +57,6 @@ nothing extra. `@jini-ai/core` and `@jini-ai/platform` are regular dependencies.
 you want at composition time; a pack declaring one of these in its `deps` gets it typed.
 
 **Real adapters** (each behind its own subpath):
-- `./adapters/jwt-auth` — `JwtAuthProvider` / `JwtAuthProviderOptions`. Self-signed HS256 session
-  tokens using only `node:crypto` — no external auth service. Real `scrypt` password hashing with a
-  per-user salt and constant-time comparison. **User storage is in-process memory, not durable**;
-  pair it with a real store at the binding site.
-- `./adapters/blob-storage` — `BlobStorageProvider` / `BlobStorageProviderOptions`. Delegates to an
-  injected `@jini-ai/platform` `BlobStorage` (`LocalBlobStorage` or `S3BlobStorage`), scoped to one
-  namespace. `StoragePutOptions.contentType` is echoed back but not durably persisted.
-- Stripe (`StripePaymentsProvider`) is no longer here: it is the `payments-stripe` provider plugin in
-  `@jini-ai/provider-plugins` (moved only; commerce's payment contract is canonical).
-- `./adapters/sqlite` — `SqliteDbProvider`, constructed from a `better-sqlite3` `Database` you own
-  and open. Creates its own `jini_capability_db_records` table.
 - `./adapters/ws` — `WebSocketRealtimeProvider`, `createWebSocketRealtimeProvider`, and the
   `RealtimeWebSocketLike` / `RealtimeWebSocketServerLike` seams for injecting a fake server in tests.
 
@@ -86,40 +73,9 @@ accident alongside the ports.
 
 ## Usage
 
-```ts
-import { bindings, definePack, createDaemon } from '@jini-ai/core';
-import {
-  AuthProviderToken,
-  DbProviderToken,
-  RealtimeProviderToken,
-  type AuthProvider,
-} from '@jini-ai/capability-providers';
-import { JwtAuthProvider } from '@jini-ai/capability-providers/adapters/jwt-auth';
-import { SqliteDbProvider } from '@jini-ai/capability-providers/adapters/sqlite';
-import { createWebSocketRealtimeProvider } from '@jini-ai/capability-providers/adapters/ws';
-import Database from 'better-sqlite3';
-
-const auth: AuthProvider = new JwtAuthProvider({ secret: process.env.SESSION_SECRET! });
-const db = new SqliteDbProvider(new Database('/var/lib/example/app.sqlite'));
-const { provider: realtime } = createWebSocketRealtimeProvider({ wsOptions: { port: 8080 } });
-
-const bound = bindings()
-  .bind(AuthProviderToken, auth)
-  .bind(DbProviderToken, db)
-  .bind(RealtimeProviderToken, realtime);
-
-const accountPack = definePack({
-  name: 'account',
-  deps: [AuthProviderToken],
-  services: (c) => ({ auth: c.get(AuthProviderToken) }),
-});
-
-const daemon = createDaemon({ packs: [accountPack] as const, bindings: bound });
-const session = await daemon.services.account.auth.signIn({
-  email: 'a@example.com',
-  password: 'hunter2',
-});
-```
+Bind host implementations to the five tokens. The remaining `./adapters/ws` factory accepts an
+injected WebSocket server. The unused JWT, BlobStorage and SQLite adapters were retired in
+[w2-042](../../development/cut-log/w2-042.md); existing storage and sign-in paths are unaffected.
 
 ## Entry points
 
@@ -127,27 +83,17 @@ const session = await daemon.services.account.auth.signIn({
 |---|---|---|
 | `.` | The five port interfaces, their data types, and the five DI tokens. No implementations. | none |
 | `./unsafe-reference` | Non-production in-memory stubs. See the warning above. | none |
-| `./adapters/jwt-auth` | `JwtAuthProvider` (HS256 sessions, `scrypt` hashing, in-memory users). | none (`node:crypto`) |
-| `./adapters/blob-storage` | `BlobStorageProvider` over an injected `@jini-ai/platform` `BlobStorage`. | none |
-| `./adapters/sqlite` | `SqliteDbProvider` over a caller-owned `Database` handle. | `better-sqlite3` (native) |
 | `./adapters/ws` | `WebSocketRealtimeProvider` + `createWebSocketRealtimeProvider`. | `ws` |
 
 ## What's swappable
 
 Everything, by design — that is the package's whole reason to exist. Each of the five interfaces is a
 port you can implement against any vendor (Supabase, Auth0, S3, Postgres, Pusher) and bind through
-the matching token with no change at the consumer. Within the shipped adapters, the injectable seams
-are real too: `JwtAuthProvider` takes `now` and
-`sessionTtlMs`, `BlobStorageProvider` takes the `BlobStorage` instance, `SqliteDbProvider` takes the
-open database handle, and `WebSocketRealtimeProvider` accepts an injected server object so tests need
-no real socket. Composition — pairing, say, `JwtAuthProvider` with a durable user store — happens at
-the binding site, deliberately not inside this package.
+the matching token with no change at the consumer. The remaining `WebSocketRealtimeProvider` accepts an injected server object so tests need no real socket.
 
 ## Runtime
 
-`jini.runtime: "universal"` for the root entry point and `./unsafe-reference`. Per-entry:
-`./adapters/ws`, `./adapters/sqlite`,
-`./adapters/blob-storage`, and `./adapters/jwt-auth` are Node-only.
+The root and `./unsafe-reference` are universal. `./adapters/ws` is Node-only.
 ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
 ## Provenance

@@ -1,18 +1,9 @@
 /**
  * Swappable blob-storage port for uploads and generated assets. See index.ts for capability-provider ownership and adoption scope.
  *
- * This file defines the port's stable interface/type surface and nothing else —
- * it has no imports at all, so a consumer implementing `StorageProvider`
- * themselves installs nothing. The one real, production-quality adapter
- * (`BlobStorageProvider`, delegating to `@jini-ai/platform`'s `BlobStorage`)
- * lives at the separate `@jini-ai/capability-providers/adapters/blob-storage`
- * entry point; the non-production in-memory reference stub
- * (`createInMemoryStorageProvider`) lives under `src/unsafe-reference/`,
- * exported only from `@jini-ai/capability-providers/unsafe-reference`.
- *
- * Superseded (2026-10-21) by the one object-storage contract, `@jini-ai/core/object-store`
- * (`ObjectStore`, keyed providers, default `local`). Kept until a consumer moves; new code
- * implements `ObjectStore` instead of adding to this port.
+ * Interfaces only: host implementations install no adapter dependencies. The non-production
+ * `createInMemoryStorageProvider` reference is confined to `@jini-ai/capability-providers/unsafe-reference`.
+ * The unused concrete adapter was retired; see development/cut-log/w2-042.md.
  */
 
 export interface StorageObjectMeta {

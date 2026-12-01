@@ -27,9 +27,8 @@ import { validateEventProps } from "../privacy.js";
 export { createAiGenerationSink } from "./ai-generations.js";
 export { fanOutProductAnalytics } from "./fanout.js";
 export { freezeProductEventCatalog, projectDeclaredProductEvent } from "./projection.js";
-export type { ProductEventCatalog, ProductEventRule, ProductEventRules } from "./projection.js";
-export { injectBrowserAnalytics, renderBrowserAnalytics, resolveBrowserAnalyticsMode } from './browser.js';
-export type { BrowserAnalyticsMode, BrowserAnalyticsConsent } from './browser.js';
+export type { ProductEventCatalog } from "./projection.js";
+export { injectBrowserAnalytics } from './browser.js';
 
 const NOOP: ProductAnalyticsPort = Object.freeze({ capture: () => {}, identify: () => {} });
 
@@ -54,7 +53,7 @@ export type ProductAnalyticsConsent = (input: { userId: string }) => boolean | P
  * Use a global revision for global telemetry settings or a per-user revision for per-user consent. */
 export type ProductAnalyticsConsentRevision = (input: { userId: string }) => string | number;
 
-export interface ProductAnalyticsGuardOptions {
+interface ProductAnalyticsGuardOptions {
   report?: Pick<Logger, 'warn'>;
   /** Required for async consent: the guard cannot observe settings changes on its own, so without
    * it every promised answer is dropped (fail closed) and the wrapper warns once on the console.

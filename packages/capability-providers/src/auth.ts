@@ -3,12 +3,9 @@
  *
  * This file defines the port's stable interface/type surface and nothing else —
  * it has no imports at all, so a consumer implementing `AuthProvider`
- * themselves installs nothing. The one real, production-quality adapter
- * (`JwtAuthProvider`, self-contained HS256 JWT sessions over `node:crypto`)
- * lives at the separate `@jini-ai/capability-providers/adapters/jwt-auth`
- * entry point; the non-production in-memory reference stub
- * (`createInMemoryAuthProvider`) lives under `src/unsafe-reference/`,
- * exported only from `@jini-ai/capability-providers/unsafe-reference`.
+ * themselves installs nothing. The non-production `createInMemoryAuthProvider` reference lives
+ * behind `@jini-ai/capability-providers/unsafe-reference`. The unused concrete adapter
+ * was retired; see development/cut-log/w2-042.md.
  */
 
 export interface AuthCredentials {

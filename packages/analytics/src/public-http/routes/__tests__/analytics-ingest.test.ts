@@ -58,7 +58,7 @@ describe("analyticsIngestRoute", () => {
   it("pins the method, path and the only request headers it reads", () => {
     expect(analyticsIngestRoute.method).toBe("post");
     expect(analyticsIngestRoute.path).toBe("/_analytics/e");
-    expect([...(analyticsIngestRoute.readHeaders ?? [])].sort()).toEqual(["accept-language", "dnt", "sec-gpc", "user-agent"]);
+    expect([...(analyticsIngestRoute.readHeaders ?? [])].sort()).toEqual(["dnt", "sec-gpc", "user-agent"]);
   });
 
   it.each([["dnt"], ["sec-gpc"]])("a %s: 1 header answers 204 before any clock, config or sink read", async (header) => {

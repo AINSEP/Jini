@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import * as barrel from '../index.js';
-import * as blobStorageAdapter from '../adapters/blob-storage/index.js';
-import * as jwtAuthAdapter from '../adapters/jwt-auth/index.js';
-import * as sqliteAdapter from '../adapters/sqlite/index.js';
 import * as wsAdapter from '../adapters/ws/index.js';
 
 describe('@jini-ai/capability-providers barrel completeness', () => {
@@ -22,18 +19,11 @@ describe('@jini-ai/capability-providers barrel completeness', () => {
   });
 
   it('does NOT re-export any concrete adapter — each lives behind its own ./adapters/* subpath', () => {
-    // Moved out 2026-07-29: these are real, production-quality concrete implementations (unlike
-    // the unsafe-reference stubs above, they are meant to be used) — but the main barrel's own doc
-    // comment promises "stable interfaces and typed DI tokens only," and re-exporting them would
-    // force every consumer to resolve `ws` / `better-sqlite3` / `@jini-ai/platform` / `node:crypto`.
-    // Two concrete consequences this closes: the `better-sqlite3` one leaked a `Database.Database`
-    // type reference into the barrel's emitted `.d.ts` (breaking TypeScript resolution for anyone
-    // who skipped the optional peer), and the `node:crypto` one is what forced the whole package's
-    // `jini.runtime` to `node` rather than `universal`.
-    //
+    // The remaining concrete WebSocket adapter stays behind its Node subpath, so the
+    // root's interfaces and tokens never force consumers to resolve the optional ws peer.
     // Compared by reference, not by name: a name-presence check would pass for an unrelated export
     // that happened to share a name, which is a trap this repo has already hit once.
-    for (const adapter of [wsAdapter, sqliteAdapter, blobStorageAdapter, jwtAuthAdapter]) {
+    for (const adapter of [wsAdapter]) {
       // Asserted so the loop below can never pass vacuously if an adapter's value exports vanish.
       expect(Object.keys(adapter).length).toBeGreaterThan(0);
       for (const name of Object.keys(adapter)) {

@@ -1,5 +1,5 @@
 import {
-  cacheAnalyticsProviderLoad, composeBeforeIngestHooks, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, LOCAL_ANALYTICS_SINK_ID, selectAnalyticsForwarder,
+  cacheAnalyticsProviderLoad, composeBeforeIngestHooks, DEFAULT_ANALYTICS_PROVIDERS_TTL_MS, LOCAL_ANALYTICS_SINK_ID,
   type AnalyticsForwarderCredential, type AnalyticsForwarderModule, type AnalyticsHooks as EngineAnalyticsHooks,
   type BoundAnalyticsForwarder,
 } from "@jini-ai/analytics";
@@ -69,8 +69,8 @@ async function resolveForwarders<R>({ required, request }: { required: Analytics
   // "local" (or unset) is decided before any plugin load: the built-in-only path costs nothing.
   if (sink === "" || sink === LOCAL_ANALYTICS_SINK_ID) return [];
   const { forwarders } = await required.loadProviders();
-  const { entry, warning } = selectAnalyticsForwarder({ registry: forwarders, sinkId: sink });
-  if (warning) required.warn(warning);
+  const entry = forwarders.get({ id: sink });
+  if (!entry) required.warn(`analytics sink '${sink}' is not installed; hits stay in the built-in sink only`);
   if (!entry || !(await required.consentAllowsAnalytics({ request }))) return [];
   const label = entry.provider.credentialLabel;
   const credential = label === undefined ? null : await required.resolveCredential({ label });

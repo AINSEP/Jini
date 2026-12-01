@@ -5,7 +5,7 @@ import type { VisitorAnalyticsDeps } from "./contracts.js";
 export interface VisitorAnalyticsProvenance {
   granted: true;
   subjectId: string;
-  consentProof?: ConsentAnalyticsProof;
+  consentProof: ConsentAnalyticsProof;
 }
 
 /** Resolve the site's existing consent decision and create a request-local anonymous subject.
@@ -21,12 +21,6 @@ export async function visitorAnalyticsProvenance<RequestLike>(
   } catch { return undefined; }
 }
 
-function requireVisitorEventTracker({ deps }: { deps: Pick<VisitorAnalyticsDeps, "visitorTracker" | "tracker"> }) {
-  const tracker = deps.visitorTracker ?? deps.tracker;
-  if (!tracker) throw new Error("visitor analytics has no tracker for event capture");
-  return tracker;
-}
-
 /** Capture a bounded public outcome after consent, with an optional site-scoped authenticated subject.
  * Telemetry failure never changes a committed operation's response. @complexity O(1). */
 export async function captureVisitorEvent<RequestLike>(
@@ -37,9 +31,9 @@ export async function captureVisitorEvent<RequestLike>(
   const provenance = await visitorAnalyticsProvenance({ deps, request });
   if (!provenance) return;
   try {
-    if (provenance.consentProof && !await deps.visitorAnalyticsDeliveryAllowed?.({ proof: provenance.consentProof })) return;
-    const tracker = requireVisitorEventTracker({ deps });
-    await tracker.capture({ name, userId: optional.subjectId ?? provenance.subjectId }, properties === undefined ? {} : { properties });
+    if (!await deps.visitorAnalyticsDeliveryAllowed?.({ proof: provenance.consentProof })) return;
+    const tracker = deps.visitorTracker ?? deps.tracker;
+    await tracker?.capture({ name, userId: optional.subjectId ?? provenance.subjectId }, properties === undefined ? {} : { properties });
   }
   catch { /* Product analytics cannot turn a committed public operation into a failure. */ }
 }
