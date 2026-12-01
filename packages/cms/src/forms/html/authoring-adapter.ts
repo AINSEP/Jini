@@ -8,11 +8,6 @@ import type { FormWriteServiceDeps } from "../write-service.js";
 
 type PreparedAuthoring = FormAuthoring & { fields?: HtmlFormDefinitionRecord["fields"] };
 
-/** A write that leaves authoring untouched re-derives a stored HTML form's fields; builder forms need nothing. */
-function storedAuthoring({ existing }: { existing: HtmlFormDefinitionRecord | undefined }): PreparedAuthoring | undefined {
-  return existing?.mode === "html" ? deriveHtmlForm({ html: existing.html ?? "" }) : undefined;
-}
-
 /** A builder write that neither sends markup nor replaces stored HTML touches no raw HTML. */
 function isPlainBuilderWrite({ input, existing }: { input: FormAuthoring; existing: HtmlFormDefinitionRecord | undefined }): boolean {
   return input.mode === "builder" && input.html === undefined && existing?.mode !== "html";
@@ -34,7 +29,10 @@ export async function prepareFormAuthoring(
   },
   _optional = {},
 ): Promise<PreparedAuthoring | undefined> {
-  if (input.mode === undefined && input.html === undefined) return storedAuthoring({ existing });
+  // Re-derive unchanged HTML fields; a builder write needs no authoring or HTML authority.
+  if (input.mode === undefined && input.html === undefined) {
+    return existing?.mode === "html" ? deriveHtmlForm({ html: existing.html ?? "" }) : undefined;
+  }
   // Match HTML Pages' trust boundary, including writes that switch out of authored HTML.
   // Check before parsing so an editor cannot use validation as a way around raw-HTML authority.
   if (isPlainBuilderWrite({ input, existing })) return { mode: "builder", html: undefined };

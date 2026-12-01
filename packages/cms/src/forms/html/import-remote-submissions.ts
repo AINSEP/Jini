@@ -6,7 +6,6 @@ import { validateSubmissionPayload, type FieldError } from "../forms.js";
 import type { FormDefinitionRecord } from "../types.js";
 import type { FormDefinitionRepoPort, FormOutboxPort, FormSubmissionRepoPort } from "../ports.js";
 import { type FormAnswer } from "@jini-ai/core/contracts/forms";
-import { htmlSubmissionDefinition } from "./html-submission-adapter.js";
 import { FORM_LONG_TEXT_MAX_CHARS, capSubmissionFieldLengths, fieldMaxChars } from "../field-length-caps.js";
 
 /**
@@ -130,8 +129,7 @@ async function importOne(
   const { deps, workspaceId, destinationKey, item } = required;
   // The live submit path's view (`forms/index.ts` definitionView): HTML-mode names plus the text caps.
   const evidence = readSubmissionEvidence({ value: item.evidence });
-  const originalDefinition = submissionEvidenceDefinition({ definition: required.definition, evidence });
-  const htmlView = htmlSubmissionDefinition({ definition: originalDefinition, body: { ...item.answers } });
+  const htmlView = submissionEvidenceDefinition({ definition: required.definition, evidence });
   const definition = capSubmissionFieldLengths({ definition: htmlView, body: { ...item.answers } });
   const validation = validateSubmissionPayload({ definition, body: { ...item.answers } });
   const data = validation.valid ? validation.data : declaredAnswers({ definition: htmlView, answers: item.answers });

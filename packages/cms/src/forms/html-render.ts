@@ -1,4 +1,5 @@
 import { FORM_SCHEMA_HASH_FIELD } from "./portable-validation.js";
+import { escapeHtml } from "@jini-ai/core/text";
 /** Framework-free HTML renderer, kept separate for extraction into @jini-ai/cms/forms.
  * Local prototype authorized 2026-10-04; that original dispatch kept Jini read-only.
  * The host owns the endpoint and the form's styling hook; author markup and CSS refine it. */
@@ -12,7 +13,7 @@ export { FORM_SUBMISSION_TOO_FAST_MESSAGE } from "./errors.js";
 export interface FormHtmlHooks { field: string; form: string; success: string; error: string; }
 
 export function escapeFormHtml({ value }: { value: string }, _optional = {}): string {
-  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+  return escapeHtml({ text: value });
 }
 
 /** The class names a rendered field wears. Defaults are the engine's own `jini-*` names; a host with a

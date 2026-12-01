@@ -70,7 +70,8 @@ export async function pullFromFormDestination<R extends { readonly committedIds:
       report.pulled += batch.items.length;
       const imported = await importPage({ items: batch.items, destinationKey });
       report.pages.push(imported);
-      const ids = committedIds({ ids: imported.committedIds });
+      // Acknowledge each committed id once, after its import has succeeded.
+      const ids = [...new Set(imported.committedIds)];
       if (ids.length > 0) report.acknowledged += (await ack.call(module, { kit, destination, ids })).acknowledged;
       after = batch.nextAfter;
       if (!batch.hasMore) break;
@@ -90,11 +91,6 @@ function boundedKit({ kit, now, deadlineMs }: { kit: FormDestinationKit; now: ()
     if (leftMs <= 0) return Promise.reject(new Error(`the pull used up its ${FORM_PULL_BUDGET_MS / 1000} s time budget`));
     return kit.fetch(url, init, { ...options, timeoutMs: Math.min(options.timeoutMs, FORM_PULL_REQUEST_TIMEOUT_MS, leftMs) });
   } };
-}
-
-/** A receiver acknowledgement contains each committed id once. @complexity O(ids). */
-function committedIds({ ids }: { ids: readonly string[] }): string[] {
-  return [...new Set(ids)];
 }
 
 /** The person-facing stop error: names the address, never the key. @complexity O(message bytes). */
