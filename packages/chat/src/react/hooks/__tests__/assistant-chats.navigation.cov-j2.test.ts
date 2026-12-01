@@ -232,6 +232,24 @@ describe('remove', () => {
 });
 
 describe('rename', () => {
+  it('persists renamed titles through the next list read and keeps every unrelated title', async () => {
+    const { port } = createFakePort({ conversations: [conv('a', 'Alpha'), conv('b', 'Beta'), conv('c', 'Gamma')] });
+    const { result } = await mount(port);
+    await act(async () => { await result.current.rename({ id: 'b', title: 'Renamed Beta' }); });
+    await settle();
+    expect(await port.listConversations({}, {})).toMatchObject([
+      { id: 'a', title: 'Alpha', titleSource: 'fallback' },
+      { id: 'b', title: 'Renamed Beta', titleSource: 'manual' },
+      { id: 'c', title: 'Gamma', titleSource: 'fallback' },
+    ]);
+    expect(result.current.conversations).toMatchObject([
+      { id: 'a', title: 'Alpha', titleSource: 'fallback' },
+      { id: 'b', title: 'Renamed Beta', titleSource: 'manual' },
+      { id: 'c', title: 'Gamma', titleSource: 'fallback' },
+    ]);
+    expect(port.renameConversation.mock.calls).toEqual([[{ id: 'b', title: 'Renamed Beta' }, {}]]);
+  });
+
   it('shows the new title at once, writes it, and re-reads the list; other rows are untouched', async () => {
     const { port } = createFakePort({ conversations: [conv('a', 'old'), conv('b', 'other')] });
     const { result } = await mount(port);
