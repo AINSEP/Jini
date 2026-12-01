@@ -31,9 +31,7 @@ export function renderFormSuccessSlot(
 export function renderFormErrorSlot(
   required: { slug: string; className: string }, options: FormSlotOptions = {},
 ): string {
-  const classAttr = options.extraClasses ? `${required.className} ${options.extraClasses}` : required.className;
-  const attrs = options.extraAttrs ? ` ${options.extraAttrs}` : "";
-  return `<div class="${classAttr}" data-form-slug="${required.slug}"${attrs} hidden></div>`;
+  return renderFormSuccessSlot({ ...required, message: "" }, options);
 }
 
 /** Every public form's opening tag: both renderers (Builder and HTML mode) stamp `data-form-slug`. */

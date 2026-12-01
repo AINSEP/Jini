@@ -10,32 +10,15 @@ See [API integration](API-INTEGRATION.md) for current signatures and migration e
 
 ## Forms transport refusals
 
-`@jini-ai/cms/forms/express` exports `sendFormTransportFailure({ req, res, failure, deps }, options)`.
-Use it from a host parser's refusal path, then stop middleware dispatch. Classify known decoding
-failures as `malformed`, and body/file/parameter limits as `too-large`; unexpected exceptions retain
-the host's error handling. `deps` needs only the existing result codec and target-refusal policy.
-Native HTML submissions get the shared safe 303 result redirect; API callers get 400/413 JSON with
-`FORMS_TRANSPORT_MALFORMED` / `FORMS_TRANSPORT_TOO_LARGE`. Responses use `Cache-Control: no-store`.
-The entry point never reads the body, submits, or flashes partial answers.
+The host owns parser refusal responses. `@jini-ai/cms/forms/express` provides the bounded
+submission handler after the host's parsers have decoded the request.
 
 `@jini-ai/cms/forms/result-query` round-trips these two result kinds. The HTML result renderer
 accepts `feedback.transportFailure({ html, formHtml, failure })`, returning plain text that Jini
 escapes. Hosts select the matched form's language before the document language and obtain copy
 from `formTransportFailureCopy({ locale })`, exported through the existing
 `@jini-ai/cms/public-http/http/site/form-validation-i18n` entry. Without the callback, the renderer
-uses actionable English copy. API copy can be supplied as `options.copy` using the same localized
-copy object. Failed decoding cannot safely recover answers or files; the copy does not promise it.
-
-## Forms email sender
-
-`@jini-ai/cms/forms/email-sender`: `createFormsEmailSender({ deps })`, `FormsEmailSenderDeps`, `FormEmailAction`, `FormEmailActionInput`.
-Install the optional peer `@jini-ai/platform@^0.6.15` when using this sender; that release includes
-`@jini-ai/platform/mail/senders`. The `@jini-ai/cms/forms` entry loads without platform installed.
-Tokens use stable field ids, never labels; built-in collisions use `field.<id>`.
-Built-ins: `site_name`, canonical `site_url`, and ISO `submitted_at`; templates/hosts own formatting.
-Files, hidden fields, IPs, credentials, undeclared keys, defaults and owner recipients are excluded.
-Only Email fields may supply recipients; choices export option values and booleans use "true"/"false".
-Configuration writes only through the injected guarded settings writer; no delivery effects occur here.
+uses actionable English copy. Failed decoding cannot safely recover answers or files; the copy does not promise it.
 
 ## Layers
 

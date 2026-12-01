@@ -126,7 +126,6 @@
       "./media/cover-image": "node",
       "./forms": "universal",
       "./forms/field-length-caps": "universal",
-      "./forms/email-sender": "universal",
       "./forms/html": "node",
       "./forms/sql": "node",
       "./forms/express": "node",
@@ -236,7 +235,6 @@
       "./forms/site/import-remote-submissions": "universal",
       "./forms/site/mail-outbox-readiness": "universal",
       "./forms/destinations/pull": "universal",
-      "./forms/destinations/select": "universal",
       "./comments/site/comment-targets": "universal",
       "./admin-http/http/forms": "node",
       "./comments/site/ip-hash-salt": "node",
@@ -2041,11 +2039,6 @@
       "import": "./dist/forms/field-length-caps.js",
       "default": "./dist/forms/field-length-caps.js"
     },
-    "./forms/email-sender": {
-      "types": "./dist/forms/email-sender.d.ts",
-      "import": "./dist/forms/email-sender.js",
-      "default": "./dist/forms/email-sender.js"
-    },
     "./forms/html": {
       "types": "./dist/forms/html/index.d.ts",
       "import": "./dist/forms/html/index.js",
@@ -2057,9 +2050,9 @@
       "default": "./dist/forms/sql/index.js"
     },
     "./forms/express": {
-      "types": "./dist/forms/express/index.d.ts",
-      "import": "./dist/forms/express/index.js",
-      "default": "./dist/forms/express/index.js"
+      "types": "./dist/forms/express/handler.d.ts",
+      "import": "./dist/forms/express/handler.js",
+      "default": "./dist/forms/express/handler.js"
     },
     "./comments": {
       "types": "./dist/comments/index.d.ts",
@@ -2630,11 +2623,6 @@
       "types": "./dist/forms/destinations/pull.d.ts",
       "import": "./dist/forms/destinations/pull.js",
       "default": "./dist/forms/destinations/pull.js"
-    },
-    "./forms/destinations/select": {
-      "types": "./dist/forms/destinations/select.d.ts",
-      "import": "./dist/forms/destinations/select.js",
-      "default": "./dist/forms/destinations/select.js"
     },
     "./comments/site/comment-targets": {
       "types": "./dist/comments/site/comment-targets.d.ts",

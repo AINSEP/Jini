@@ -9,7 +9,7 @@ import {
   createFormSubmitHandler,
   type CreateFormSubmitHandlerRequired,
   type FormSubmissionRedirectResult,
-} from "../index.js";
+} from "../handler.js";
 
 /**
  * @file The public form-submission route's HTTP boundary: JSON for fetch/API callers, a same-origin

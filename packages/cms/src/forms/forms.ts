@@ -224,9 +224,6 @@ function recordResolvedField({ fieldId, resolved, fieldErrors, data, files }: {
   if (resolved.kind === "rejected") fieldErrors.push({ field: fieldId, reason: resolved.reason });
   else if (resolved.kind === "accepted") data[fieldId] = resolved.value;
   else if (resolved.kind === "upload") files[fieldId] = resolved.file;
-  else {
-    // Absent optional fields do not populate any result collection.
-  }
 }
 
 // Only a non-empty trimmed string trips the trap; absent, non-string or whitespace-only values

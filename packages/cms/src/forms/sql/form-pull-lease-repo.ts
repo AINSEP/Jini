@@ -1,6 +1,6 @@
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { Kysely } from "kysely";
-import type { FormPullClaim, FormPullLeasePort, FormPullRefusal } from "../delivery/index.js";
+import type { FormPullClaim, FormPullLeasePort, FormPullRefusal } from "../delivery/pull-lease.js";
 
 interface PullRow { lease_token: string | null; lease_expires_at: string | null; last_started_at: string }
 interface PullLeaseRow extends PullRow { workspace_id: string; receiver_key: string }

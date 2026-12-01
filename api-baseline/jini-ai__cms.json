@@ -3647,12 +3647,9 @@
    "FORM_ATTEMPT_FIELD": "variable:39880d38ab",
    "FORM_ATTEMPT_MAX_AGE_MS": "variable:7f53a7bd81",
    "FORM_DELIVERY_EVENT": "variable:fb44c07315",
-   "FORM_DELIVERY_MAX_RETRY_AFTER_MS": "variable:8dfd8c15fb",
    "FORM_LONG_TEXT_MAX_CHARS": "variable:861a7f0724",
    "FORM_NOTIFY_DELIVERY_EVENT": "variable:91d97c86e8",
-   "FORM_PULL_RECENT_MS": "variable:910fea98bb",
    "FORM_SCHEMA_CHANGED_MESSAGE": "variable:4b6d624797",
-   "FORM_SLUG_MAX_LENGTH": "variable:5ba17eb3c2",
    "FORM_SUBMISSION_RECEIVED_EVENT": "variable:3573435dac",
    "FORM_SUBMISSION_TOO_FAST_MESSAGE": "variable:e9f54077df",
    "FORM_TEXT_MAX_CHARS": "variable:51bf612cbd",
@@ -3682,21 +3679,16 @@
    "FormDeliveryConnectionPort": "type:d9b3e14ea6",
    "FormDeliveryError": "class:49f58c1754",
    "FormDeliveryErrorCode": "type:7a8e9e5ca1",
-   "FormDeliveryField": "interface:dcd1435c0e",
    "FormDeliveryForm": "interface:7eff90e2cc",
    "FormDeliveryJob": "interface:8d8c9c5f3e",
    "FormDeliveryJobStatus": "interface:c2bfeaa7fd",
    "FormDeliveryPlan": "interface:41065a99fb",
    "FormDeliveryPlanPort": "interface:8b442943b2",
-   "FormDeliveryPlannerDeps": "interface:b1a6f15b89",
    "FormDeliveryQueuedJob": "type:e939e2677e",
    "FormDeliveryReferenceJob": "interface:e55f0a5765",
    "FormDeliveryResult": "type:42b196658f",
-   "FormDeliveryRetryPolicy": "interface:683dbff68e",
    "FormDeliverySnapshot": "interface:9ddccc84b7",
-   "FormDeliveryState": "type:4a3b059a0c",
    "FormDeliverySubmission": "interface:1ae513d900",
-   "FormDeliverySubmissionReader": "type:b2abf00add",
    "FormDestinationAddress": "interface:2646e7c4e5",
    "FormDestinationCredential": "interface:48803bce99",
    "FormDestinationDescriptor": "interface:2e05c3d519",
@@ -3762,7 +3754,6 @@
    "NotifyConfig": "interface:433497a69d",
    "OutboundEmail": "interface:ec46a66ac1",
    "OutboxDispatcherPort": "interface:2c2d0318b8",
-   "PlanFormDeliveriesOptions": "interface:bdd6fa342f",
    "RateLimiterPort": "interface:bbc7cdcad1",
    "RegisterFormNotifySubscriberDeps": "interface:a801073350",
    "RemoteFormSubmission": "interface:a570456ceb",
@@ -3801,7 +3792,6 @@
    "decodeSubmissionJson": "function:ae0a55284c",
    "deleteFormSubmission": "function:2b6425f1aa",
    "deliverFormJob": "function:488ace3ded",
-   "deriveAvailableFormSlug": "function:2643ca223a",
    "describeFormCollectionProviders": "function:c67dec99c1",
    "duplicateFormDefinition": "function:56bd075cd4",
    "encodeFormFields": "function:348ff3c5c7",
@@ -3902,26 +3892,8 @@
    "rewriteFormActions": "function:c0306593b5"
   }
  },
- "./forms/destinations/select": {
-  "types": "./dist/forms/destinations/select.d.ts",
-  "symbols": {
-   "FORM_RECEIVER_AUTO": "variable:853e43f43e",
-   "FORM_RECEIVER_NONE": "variable:7005a3ccf8",
-   "FormReceiverSelection": "type:a86ceef5dd",
-   "selectFormReceiver": "function:ef557e74da"
-  }
- },
- "./forms/email-sender": {
-  "types": "./dist/forms/email-sender.d.ts",
-  "symbols": {
-   "FormEmailAction": "interface:c224937cb7",
-   "FormEmailActionInput": "type:d86cbabc60",
-   "FormsEmailSenderDeps": "interface:b4e16c30d1",
-   "createFormsEmailSender": "function:70fafd68c6"
-  }
- },
  "./forms/express": {
-  "types": "./dist/forms/express/index.d.ts",
+  "types": "./dist/forms/express/handler.d.ts",
   "symbols": {
    "CreateFormSubmitHandlerRequired": "interface:b1434ee564",
    "FormSubmissionRedirectResult": "type:8a9b1aa192",

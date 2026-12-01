@@ -4,7 +4,7 @@
  * attempt in flight, not a retry.
  */
 import { describe, expect, test } from "vitest";
-import { formDeliveryStatusFromOutbox } from "../index.js";
+import { formDeliveryStatusFromOutbox } from "../status.js";
 
 const due = "2026-10-20T00:05:00.000Z";
 const read = (status: "pending" | "processing", attempts: number) =>

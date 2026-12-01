@@ -3,7 +3,7 @@
  * refused claim never pulls, and that the lease is always released by the token that took it.
  */
 import { describe, expect, test } from "vitest";
-import { FORM_PULL_RECENT_MS, withFormPullLease, type FormPullClaim, type FormPullLeasePort } from "../index.js";
+import { FORM_PULL_RECENT_MS, withFormPullLease, type FormPullClaim, type FormPullLeasePort } from "../pull-lease.js";
 
 type ClaimInput = Parameters<FormPullLeasePort["claim"]>[0];
 type ReleaseInput = Parameters<FormPullLeasePort["release"]>[0];

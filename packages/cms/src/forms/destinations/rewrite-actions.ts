@@ -1,3 +1,4 @@
+import { escapeHtml } from "@jini-ai/core/text";
 
 /**
  * @file Points an exported site's forms at an external receiver. The host renders every form with
@@ -7,7 +8,6 @@
  */
 
 const FORM_ACTION = /action="\/forms\/([A-Za-z0-9_-]+)\/submit"/g;
-const HTML_ESCAPES: Readonly<Record<string, string>> = { "&": "&amp;", "\"": "&quot;", "<": "&lt;", ">": "&gt;" };
 
 /**
  * The receiver's base address: an https origin plus an optional path, with no userinfo, query or
@@ -40,11 +40,8 @@ export interface FormActionFile {
  * @complexity O(total HTML bytes).
  */
 export function rewriteFormActions<F extends FormActionFile>(required: { files: readonly F[]; submitUrl: string }, _optional: Record<string, never> = {}): F[] {
-  const base = assertSubmitUrl({ submitUrl: required.submitUrl }).replace(/[&"<>]/g, (char) => {
-    const escaped = HTML_ESCAPES[char];
-    if (escaped === undefined) throw new Error(`Form destination has no HTML escape for ${char}`);
-    return escaped;
-  });
+  // Match only the original four characters; apostrophes keep their published spelling.
+  const base = assertSubmitUrl({ submitUrl: required.submitUrl }).replace(/[&"<>]/g, (text) => escapeHtml({ text }));
   return required.files.map((file) => {
     if (!file.file.toLowerCase().endsWith(".html")) return file;
     const text = typeof file.data === "string" ? file.data : new TextDecoder().decode(file.data);
