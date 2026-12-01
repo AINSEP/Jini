@@ -27,11 +27,9 @@ function Harness(props: Partial<UseFileDropzoneParams> & { onFiles: (files: File
         data-testid="input"
         ref={dropzone.inputRef}
         onChange={dropzone.onInputChange}
-        onClick={dropzone.onInputClick}
       />
       <textarea data-testid="textarea" />
       <span data-testid="dragOver">{String(dropzone.dragOver)}</span>
-      <span data-testid="dropReadError">{dropzone.dropReadError ?? ''}</span>
       <button
         type="button"
         data-testid="openPicker"
@@ -66,16 +64,14 @@ describe('useFileDropzone', () => {
     expect(clickSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('stages a small selection synchronously on input change and clears any prior error', () => {
+  it('stages a small selection synchronously on input change and resets the input', () => {
     const onFiles = vi.fn();
-    const onError = vi.fn();
-    render(<Harness onFiles={onFiles} onError={onError} />);
+    render(<Harness onFiles={onFiles} />);
     const input = screen.getByTestId('input') as HTMLInputElement;
     const f = file();
     Object.defineProperty(input, 'files', { value: [f], configurable: true });
     fireEvent.change(input);
     expect(onFiles).toHaveBeenCalledWith([f]);
-    expect(onError).toHaveBeenCalledWith(null);
     expect(input.value).toBe('');
   });
 
@@ -97,18 +93,11 @@ describe('useFileDropzone', () => {
     expect(onFiles).not.toHaveBeenCalled();
   });
 
-  it('onInputClick fires onZoneClick', () => {
-    const onZoneClick = vi.fn();
-    render(<Harness onFiles={vi.fn()} onZoneClick={onZoneClick} />);
-    fireEvent.click(screen.getByTestId('input'));
-    expect(onZoneClick).toHaveBeenCalledTimes(1);
-  });
-
   it('a large selection stages synchronously', () => {
     const onFiles = vi.fn();
     render(<Harness onFiles={onFiles} />);
     const input = screen.getByTestId('input') as HTMLInputElement;
-    const bigSelection = Array.from({ length: 24 }, (_, i) => file(`f${i}.bin`));
+    const bigSelection = Array.from({ length: 100 }, (_, i) => file(`f${i}.bin`));
     Object.defineProperty(input, 'files', { value: bigSelection, configurable: true });
     fireEvent.change(input);
     expect(onFiles).toHaveBeenCalledWith(bigSelection);
@@ -136,81 +125,9 @@ describe('useFileDropzone', () => {
     expect(screen.getByTestId('dragOver').textContent).toBe('false');
   });
 
-  it('a drop-read error is exposed via dropReadError and mirrored into onError', async () => {
-    const onError = vi.fn();
-    render(<Harness onFiles={vi.fn()} onError={onError} />);
-    const zone = screen.getByTestId('zone');
-    const failingEntry = {
-      isFile: false,
-      isDirectory: true,
-      createReader: () => ({
-        readEntries: (_ok: unknown, err: (e: DOMException) => void) => err(new DOMException('boom')),
-      }),
-    };
-    const item = { kind: 'file', webkitGetAsEntry: () => failingEntry };
-    await act(async () => {
-      fireEvent.drop(zone, { dataTransfer: { items: [item], files: [] } as unknown as DataTransfer });
-      await vi.runAllTimersAsync();
-    });
-    expect(screen.getByTestId('dropReadError').textContent).toMatch(/Could not read/);
-    expect(onError).toHaveBeenCalledWith(expect.stringMatching(/Could not read/));
-  });
-
-  it('paste is ignored entirely by default (enablePaste not set)', () => {
+  it('paste does not stage files', () => {
     const onFiles = vi.fn();
     render(<Harness onFiles={onFiles} />);
-    const pasted = file('pasted.png');
-    const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(event, 'clipboardData', { value: { files: [pasted], items: [] } });
-    act(() => {
-      window.dispatchEvent(event);
-    });
-    expect(onFiles).not.toHaveBeenCalled();
-  });
-
-  it('a page-wide paste stages pasted files directly when enablePaste is true', () => {
-    const onFiles = vi.fn();
-    const onError = vi.fn();
-    render(<Harness onFiles={onFiles} onError={onError} enablePaste />);
-    const pasted = file('pasted.png');
-    const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(event, 'clipboardData', { value: { files: [pasted], items: [] } });
-    act(() => {
-      window.dispatchEvent(event);
-    });
-    expect(onFiles).toHaveBeenCalledWith([pasted]);
-    expect(onError).toHaveBeenCalledWith(null);
-  });
-
-  it('a paste with zero files is ignored', () => {
-    const onFiles = vi.fn();
-    render(<Harness onFiles={onFiles} enablePaste />);
-    const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(event, 'clipboardData', { value: { files: [], items: [] } });
-    act(() => {
-      window.dispatchEvent(event);
-    });
-    expect(onFiles).not.toHaveBeenCalled();
-  });
-
-  it('a paste landing on a text-entry target is ignored even with enablePaste true', () => {
-    const onFiles = vi.fn();
-    render(<Harness onFiles={onFiles} enablePaste />);
-    const textarea = screen.getByTestId('textarea');
-    const pasted = file('pasted.png');
-    const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
-    Object.defineProperty(event, 'clipboardData', { value: { files: [pasted], items: [] } });
-    Object.defineProperty(event, 'target', { value: textarea });
-    act(() => {
-      window.dispatchEvent(event);
-    });
-    expect(onFiles).not.toHaveBeenCalled();
-  });
-
-  it('removes the paste listener on unmount', () => {
-    const onFiles = vi.fn();
-    const { unmount } = render(<Harness onFiles={onFiles} enablePaste />);
-    unmount();
     const pasted = file('pasted.png');
     const event = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
     Object.defineProperty(event, 'clipboardData', { value: { files: [pasted], items: [] } });

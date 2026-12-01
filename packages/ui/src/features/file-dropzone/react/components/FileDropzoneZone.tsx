@@ -3,13 +3,11 @@ import { useT } from '../../../i18n/index.js';
 import type { UseFileDropzoneResult } from '../hooks/useFileDropzone.js';
 import { useFileDropzoneZone } from './FileDropzoneZone.hooks.js';
 
-export interface FileDropzoneZoneProps {
+interface FileDropzoneZoneProps {
   dropzone: UseFileDropzoneResult;
   /** Prompt shown inside the zone. */
   zoneText: string;
   accept?: string | undefined;
-  directory?: boolean | undefined;
-  enablePaste?: boolean | undefined;
   /** Already-translated hint shown inside the zone under the prompt. */
   hint?: string | undefined;
   useTHook?: typeof useT;
@@ -17,10 +15,10 @@ export interface FileDropzoneZoneProps {
 }
 
 /** The keyboard-activatable drag/drop/click zone of `FileDropzone`, with its nested native file input. Internal to the file-dropzone feature. */
-export function FileDropzoneZone({ dropzone, zoneText, accept, directory, enablePaste, hint, useTHook = useT, useFileDropzoneZoneHook = useFileDropzoneZone }: FileDropzoneZoneProps) {
+export function FileDropzoneZone({ dropzone, zoneText, accept, hint, useTHook = useT, useFileDropzoneZoneHook = useFileDropzoneZone }: FileDropzoneZoneProps) {
   const t = useTHook();
 
-  const { onZoneKeyDown, onInputClick, directoryInputProps } = useFileDropzoneZoneHook({ dropzone, directory });
+  const { onZoneKeyDown, onInputClick } = useFileDropzoneZoneHook({ dropzone });
 
   return (
     <div
@@ -28,7 +26,7 @@ export function FileDropzoneZone({ dropzone, zoneText, accept, directory, enable
       role="button"
       tabIndex={0}
       aria-label={t('Add files — drag and drop{paste}, or click to browse', {
-        paste: enablePaste ? t(', paste') : '',
+        paste: '',
       })}
       data-testid="file-dropzone-zone"
       onClick={dropzone.openPicker}
@@ -46,7 +44,6 @@ export function FileDropzoneZone({ dropzone, zoneText, accept, directory, enable
         className="jini-file-dropzone__input"
         onClick={onInputClick}
         onChange={dropzone.onInputChange}
-        {...directoryInputProps}
       />
       <span className="jini-file-dropzone__icon">
         <Icon name="upload" size={19} />

@@ -6,20 +6,9 @@ import type { CanvasContentWrapperNode } from './canvas-style.js';
  * — so a document edited in the canvas is centered/padded/backgrounded the way its real template
  * wraps it, instead of rendering full-bleed against the bare canvas body.
  *
- * **Why this runs on the LIVE canvas DOM, never through GrapesJS's `components` config.** GrapesJS's
- * exported output (`editor.getHtml()`/`editor.getCss()`) is built entirely from its own component
- * model — the tree `components: html` seeds at construction — never by reading the canvas iframe's
- * live DOM (confirmed live by `useInteractiveHtmlEditor.ts`'s own investigation, restated in its
- * `serializeEditorContent` doc). A wrapper folded into the `components` STRING before `grapesjs.init`
- * would become real, exportable components — editable, draggable, deletable, and present in every
- * saved document from then on, nesting deeper on every subsequent save. This module instead runs
- * AFTER the editor has already parsed its initial `components` (see `useInteractiveHtmlEditor.ts`'s
- * `editor.on('load', ...)` call site) and manipulates `editor.Canvas.getBody()` directly — plain DOM
- * nodes GrapesJS's component model has no reference to and never scans when serializing. The wrapper
- * therefore cannot appear in `getHtml()`/`getCss()` by construction, not because of a strip-on-export
- * step that could be forgotten or miss a case — see `__tests__/canvas-content-wrapper.test.ts`'s
- * "never touches componentless internals" framing and `packages/ui/src/features/html-editor/react/hooks/__tests__/useInteractiveHtmlEditor.test.tsx`'s assertion
- * that `components` passed to `grapesjs.init` is the raw, unwrapped host HTML.
+ * Runs after source-plan parsing, against `editor.Canvas.getBody()`. Export serializes the
+ * component model, so canvas-only ancestors never become saved components. Inserting them in the
+ * initial `components` string instead would make every save nest another editable wrapper.
  *
  * Existing content nodes are MOVED (native DOM re-parenting via `appendChild` on an already-attached
  * node), never cloned or rebuilt — the same `Node` objects GrapesJS's component views hold `.el`

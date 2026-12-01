@@ -24,7 +24,7 @@
  * - Memory is a settings/data-management surface, not chat. Connector catalog
  *   reconciliation and connector types belong to features/connectors; memory
  *   adds only its own pending-authorization and single-item conveniences.
- * - FileDropzone owns native browse/drop/paste interactions and their display
+ * - FileDropzone owns native browse/drop interactions and their display
  *   variants. Directory walking and file-transfer logic live in utils/file-transfer
  *   so dropzones and asset trees share one implementation.
  *
@@ -49,7 +49,6 @@ export * from './features/connectors/index.js';
 export * from './features/progress-card/index.js';
 export * from './features/viewer-shell/index.js';
 export * from './features/version-manager/index.js';
-export * from './features/html-viewer/index.js';
 export * from './features/tabbed-dialog/index.js';
 export * from './features/settings/dialog/index.js';
 export type { ColorSchemePreference as SettingsThemeChoice } from './core/theme/types.js';

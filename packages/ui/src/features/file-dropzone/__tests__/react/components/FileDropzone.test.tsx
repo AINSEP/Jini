@@ -16,14 +16,9 @@ function dataTransfer(files: File[]): DataTransfer {
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
 
 describe('FileDropzone', () => {
-  it('renders a default prompt with no paste mention when enablePaste is not set', () => {
+  it('renders the default browse/drop prompt', () => {
     render(<FileDropzone onFiles={vi.fn()} />);
     expect(screen.getByText('Drag & drop or browse')).toBeInTheDocument();
-  });
-
-  it('renders a paste-aware default prompt when enablePaste is set', () => {
-    render(<FileDropzone onFiles={vi.fn()} enablePaste />);
-    expect(screen.getByText('Drag & drop, paste, or browse')).toBeInTheDocument();
   });
 
   it('renders a custom prompt when supplied', () => {
@@ -41,7 +36,7 @@ describe('FileDropzone', () => {
     expect(container.querySelector('.jini-file-dropzone__label')).toBeNull();
   });
 
-  it('shows helper text inside the zone for the bare/rich variant (no names)', () => {
+  it('shows helper text inside the zone for the bare zone (no names)', () => {
     render(<FileDropzone onFiles={vi.fn()} helper="Up to 12 MB each" />);
     const hint = screen.getByText('Up to 12 MB each');
     expect(hint).toHaveClass('jini-file-dropzone__hint');
@@ -113,13 +108,6 @@ describe('FileDropzone', () => {
     expect(document.querySelector('.jini-file-dropzone__input')).toHaveAttribute('accept', '.fig');
   });
 
-  it('sets webkitdirectory/directory attributes when directory is true', () => {
-    render(<FileDropzone onFiles={vi.fn()} directory />);
-    const input = document.querySelector('.jini-file-dropzone__input')!;
-    expect(input).toHaveAttribute('webkitdirectory');
-    expect(input).toHaveAttribute('directory');
-  });
-
   it('omits the directory attributes by default', () => {
     render(<FileDropzone onFiles={vi.fn()} />);
     const input = document.querySelector('.jini-file-dropzone__input')!;
@@ -137,7 +125,6 @@ describe('FileDropzone', () => {
             'Browse folder': 'Parcourir le dossier',
             'Select from library': 'Choisir dans la bibliothèque',
             'Add files — drag and drop{paste}, or click to browse': 'Ajouter des fichiers — glisser-déposer{paste}',
-            ', paste': ', coller',
           },
         }}
         initialLocale="fr"
@@ -147,7 +134,6 @@ describe('FileDropzone', () => {
           label="Local code"
           prompt="Choose a folder"
           helper="Up to 12 MB each"
-          enablePaste
         />
       </I18nProvider>,
     );
@@ -156,12 +142,12 @@ describe('FileDropzone', () => {
     expect(screen.getByText("Jusqu'à 12 Mo chacun")).toBeInTheDocument();
     expect(screen.getByTestId('file-dropzone-zone')).toHaveAttribute(
       'aria-label',
-      'Ajouter des fichiers — glisser-déposer, coller',
+      'Ajouter des fichiers — glisser-déposer',
     );
   });
 });
 
-describe('FileDropzone 4-pattern hook override test suite', () => {
+describe('FileDropzone hook overrides and state transitions', () => {
   it('Pattern 1 — State 1: Idle state via useFileDropzone hook override', () => {
     const customDropzoneHook = () => ({
       inputRef: { current: null },
@@ -171,7 +157,6 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
       onZoneDragOver: vi.fn(),
       onZoneDragLeave: vi.fn(),
       onZoneDrop: vi.fn(),
-      onInputClick: vi.fn(),
       onInputChange: vi.fn(),
     });
 
@@ -190,7 +175,6 @@ describe('FileDropzone 4-pattern hook override test suite', () => {
       onZoneDragOver: vi.fn(),
       onZoneDragLeave: vi.fn(),
       onZoneDrop: vi.fn(),
-      onInputClick: vi.fn(),
       onInputChange: vi.fn(),
     });
 

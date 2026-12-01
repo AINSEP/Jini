@@ -22,24 +22,21 @@ it('the pane state passes its collaborators through and derives the conversation
   expect(result.current.composerHandle).toBe(pane.composerHandle);
 });
 
-it('a folder dropped on the pane is written into the composer the ChatPane published', () => {
+it('delegates a drop to the host with the composer the ChatPane published', () => {
   const fake = fakeHooks({ getPathForFile: pathOf });
   const { result } = renderHook(() => useConversationChatPane(fake.hooks));
   const inserted: string[] = [];
   result.current.composerHandle.current = { insertText: (text: string) => void inserted.push(text) } as never;
+  fake.hooks.captureFolderDrop.mockImplementation(({ event, composer }) => {
+    event.preventDefault();
+    event.stopPropagation();
+    composer.current?.insertText('/Users/x/Site');
+  });
   const calls: string[] = [];
   result.current.onDropCapture(folderDrop({ path: '/Users/x/Site' }, calls) as unknown as DragEvent<HTMLElement>);
   expect(calls).toEqual(['preventDefault', 'stopPropagation']);
   expect(inserted).toEqual(['/Users/x/Site']);
-});
-
-it('a dropped folder whose path contains a space is inserted quoted', () => {
-  const fake = fakeHooks({ getPathForFile: pathOf });
-  const { result } = renderHook(() => useConversationChatPane(fake.hooks));
-  const inserted: string[] = [];
-  result.current.composerHandle.current = { insertText: (text: string) => void inserted.push(text) } as never;
-  result.current.onDropCapture(folderDrop({ path: '/Users/x/My Site' }) as unknown as DragEvent<HTMLElement>);
-  expect(inserted).toEqual(['"/Users/x/My Site"']);
+  expect(fake.hooks.captureFolderDrop).toHaveBeenCalledWith({ event: expect.any(Object), port: { getPathForFile: pathOf }, composer: result.current.composerHandle });
 });
 
 it('leaves drops available to the host when there is no file-to-path port', () => {
@@ -48,5 +45,6 @@ it('leaves drops available to the host when there is no file-to-path port', () =
   const calls: string[] = [];
   result.current.onDropCapture(folderDrop({ path: '/Users/x/Site' }, calls) as unknown as DragEvent<HTMLElement>);
   expect(calls).toEqual([]);
+  expect(fake.hooks.captureFolderDrop).toHaveBeenCalledWith({ event: expect.any(Object), port: undefined, composer: result.current.composerHandle });
   expect(result.current.composerHandle.current).toBeNull();
 });

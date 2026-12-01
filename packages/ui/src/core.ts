@@ -7,17 +7,7 @@ export {
   resolveSelectedPreset,
 } from './features/execution/rules.js';
 export type { FolderPathDropPort } from './features/folder-path-drop/ports.js';
-export type {
-  CaptureFolderPathDropInput,
-  FolderPathDropEvent,
-  FolderPathDropInsertTarget,
-  FolderPathDropInsertTargetRef,
-} from './features/folder-path-drop/types.js';
-export {
-  captureFolderPathDrop,
-  folderPathsFromDataTransfer,
-  formatDroppedFolderPaths,
-} from './features/folder-path-drop/rules.js';
+export { folderPathsFromDataTransfer } from './features/folder-path-drop/rules.js';
 export { resolveSystemLocale } from './features/i18n/locale.js';
 export type { MediaProviderFields, MediaProviderRowsPort } from './features/media-providers/ports.js';
 export { DEFAULT_MEDIA_PROVIDER_CATALOG } from './features/media-providers/constants.js';

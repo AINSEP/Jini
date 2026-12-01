@@ -5,7 +5,6 @@ import * as observability from '../features/observability/index.js';
 import * as connectors from '../features/connectors/index.js';
 import * as viewerShell from '../features/viewer-shell/index.js';
 import * as versionManager from '../features/version-manager/index.js';
-import * as htmlViewer from '../features/html-viewer/index.js';
 import * as settingsDialog from '../features/settings/dialog/index.js';
 import * as settingsNotifications from '../features/notifications/index.js';
 import * as settingsLanguage from '../features/language/index.js';
@@ -30,7 +29,6 @@ const featureModules: Record<string, object> = {
   'features/connectors': connectors,
   'features/viewer-shell': viewerShell,
   'features/version-manager': versionManager,
-  'features/html-viewer': htmlViewer,
   'features/settings/dialog': settingsDialog,
   'features/notifications': settingsNotifications,
   'features/language': settingsLanguage,

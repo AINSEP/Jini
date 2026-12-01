@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import * as FileDropzoneFeature from './index.js';
 
 describe('file-dropzone index barrel', () => {
-  it('re-exports the constants, rules, hooks, and components it advertises', () => {
+  it('re-exports the component it advertises', () => {
     const runtimeExports = ['FileDropzone'] as const;
 
     for (const name of runtimeExports) {

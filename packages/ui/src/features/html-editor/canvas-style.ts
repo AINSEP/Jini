@@ -113,7 +113,7 @@ function buildCanvasFrameStyle(styling: CanvasStyling): string {
 
 /** The `canvas` slice of a GrapesJS editor config — structurally the subset of its `CanvasConfig`
  *  this module decides, kept as its own type so the builder is assertable without a live editor. */
-export interface CanvasStyleConfig {
+interface CanvasStyleConfig {
   styles: string[];
   frameStyle: string;
 }

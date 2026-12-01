@@ -332,25 +332,11 @@ the archived provenance ledger for full per-section provenance:
   genericized to host-injected data (the origin's markdown-parsing pipeline
   is not ported). Reuses the already-shipped `utils/color-math.ts` rather
   than re-deriving its math a second time. See the archived provenance ledger.
-- `src/features/file-dropzone/` — `FileDropzone`, a consolidated file-staging
-  primitive (2026-07-18) ported from **two** independent OD file-staging
-  zones — `DesignSystemAssetDropzone.tsx` (a kind-aware thumbnail grid +
-  lightbox) and `DesignSystemFlow.tsx`'s `DropZone` (a labeled zone with a
-  file-dialog cancel-vs-still-loading detection heuristic) — read in full,
-  confirmed the same underlying interaction, and shipped as one primitive
-  instead of two. Also promoted the drag/drop directory-walk and clipboard
-  utilities the two features already duplicated a third time (from
-  `features/asset-tree-browser/rules.ts`) up to `utils/file-transfer.ts` and
-  `browser/useFileDropTarget.ts`, so this package now has exactly one copy.
-  See the archived provenance ledger for the consolidation evidence, a real
-  infinite-render-loop bug found and fixed during this port, and full
-  test/coverage numbers.
-- `src/features/folder-path-drop/` (2026-09-14) — dropping a folder onto a
-  host with native file access (e.g. an Electron preload exposing
-  `webUtils.getPathForFile` as a `FolderPathDropPort`) inserts the folder's
-  absolute path as text instead of uploading its contents. The
-  framework-free rules are also on `./core`; `useFolderPathDropCapture`
-  returns a stable `onDropCapture` handler. See the archived provenance ledger.
+- `src/features/file-dropzone/` — native browse/drop file staging with optional host copy,
+  staged names and host browse/secondary actions. Directory expansion stays shared with asset
+  trees through `utils/file-transfer.ts` and `browser/useFileDropTarget.ts`.
+- `src/features/folder-path-drop/` — raw native folder-path recovery (also on `./core`) and
+  host-classified folder/archive drops through `useClassifiedPathDrop`.
 - `src/utils/scroll-tabs-with-wheel.ts` and `src/utils/color-math.ts`
   (2026-07-18) — two flat bucket-A atoms from
   `ADS-memory/reports/jini-port/god-components-extraction-plan.md`'s Consolidation map §C:

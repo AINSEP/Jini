@@ -41,7 +41,7 @@ const UNINDEXED_TAGS: ReadonlySet<string> = new Set(['style', 'script']);
 export type ElementPath = readonly number[];
 
 /** One element's source byte range, as located in the original HTML string that was indexed. */
-export interface ElementSourceRange {
+interface ElementSourceRange {
   /** Byte offset of the first character of the element's inner content (just after `startTag`). */
   readonly start: number;
   /** Byte offset just past the element's inner content (just before `endTag`, if any). */

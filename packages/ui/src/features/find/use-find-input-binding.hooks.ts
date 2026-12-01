@@ -78,16 +78,16 @@ export function useFindInputBinding(
     [attachBlurReclaim],
   );
 
-  useEffect(() => () => {
+  const cancelPending = useCallback(() => {
     queryScheduler.cancel();
     clearReclaimTimer();
     cancelReclaimFrame();
   }, [queryScheduler, clearReclaimTimer, cancelReclaimFrame]);
 
+  useEffect(() => cancelPending, [cancelPending]);
+
   const close = () => {
-    queryScheduler.cancel();
-    clearReclaimTimer();
-    cancelReclaimFrame();
+    cancelPending();
     awaitingReport.current = false;
     stopFind({ target, bridge });
     dispatch({ type: 'close' });
