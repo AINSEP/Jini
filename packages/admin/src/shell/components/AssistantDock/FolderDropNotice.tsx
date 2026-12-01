@@ -25,16 +25,6 @@ export interface FolderDropNoticeProps {
 export function FolderDropNotice({ notice, onDismiss, onRetry, canPickFolder = false }: FolderDropNoticeProps) {
   if (notice === null) return null;
   if (notice.kind === "path-unavailable") return <FolderDropPathHint onDismiss={onDismiss} canPickFolder={canPickFolder} useTHook={useChatT} />;
-  if (notice.kind === "confirmation") {
-    return (
-      <FolderDropConfirmation
-        path={notice.path}
-        paths={notice.paths}
-        replacedPreviousPath={notice.replacedPreviousPath}
-        onDismiss={onDismiss}
-        useTHook={useChatT}
-      />
-    );
-  }
+  if (notice.kind === "confirmation") return <FolderDropConfirmation {...notice} onDismiss={onDismiss} useTHook={useChatT} />;
   return <FolderDropError path={notice.path} reason={notice.reason} onRetry={onRetry} onDismiss={onDismiss} useTHook={useChatT} />;
 }

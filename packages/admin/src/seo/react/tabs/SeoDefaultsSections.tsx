@@ -128,22 +128,3 @@ export function SeoCrawlingSection({ locale, settings, t }: Pick<SeoTabControlle
     </SeoSection>
   );
 }
-
-/** The Save settings button. */
-export function SeoSaveActions({ locale, saving, t }: Pick<SeoTabController, "locale" | "saving"> & { t: ReturnType<typeof useSeoCopy> }) {
-  return (
-    <div className="jini-editor-actions jini-form-actions jini-seo-actions">
-      <button
-        className="jini-btn"
-        type="submit"
-        disabled={saving}
-        {...agentHandle({ handle: "seo-save-settings" }, {
-          role: "button",
-          label: "Save the site-wide SEO defaults above",
-        })}
-      >
-        {t({ locale, key: saving ? "Saving…" : "Save settings" })}
-      </button>
-    </div>
-  );
-}

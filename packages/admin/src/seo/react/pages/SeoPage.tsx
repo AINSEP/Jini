@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { useSeoTabs } from "../hooks/SeoPage.hooks.js";
 import type { SeoTabController } from "../hooks/SeoPage.hooks.js";
-import type { SeoTabId } from "../../rules.js";
 import type { SeoCopy } from "../components/SeoEntryFields.js";
 
 
@@ -41,61 +40,6 @@ export interface SeoProps {
   onTabChange?: ((required: { tab: string }, optional?: Record<string, never>) => void) | undefined;
 }
 
-/** Page title block and the host's header slot. */
-function SeoPageHeader({ locale, headerActions, t }: { locale: string; headerActions: ReactNode; t: SeoCopy }) {
-  return (
-    <div className="jini-page-header">
-      <div className="jini-page-header-text">
-        <p className="jini-page-kicker">{t({ locale: locale, key: "Marketing" })}</p>
-        <h1 className="jini-page-title">SEO</h1>
-        <p className="jini-page-description">
-          {t({ locale: locale, key: "Site-wide defaults for meta titles, descriptions, social previews, and robots directives." })}
-        </p>
-      </div>
-      <div className="jini-page-actions">
-        {headerActions}
-      </div>
-    </div>
-  );
-}
-
-/** Load/save/regenerate outcomes of the whole screen. */
-function SeoBanners({ error, notice }: { error: string | null; notice: string | null }) {
-  // Both banners stay on the SHELL, above the tab strip, not inside a panel: `error` and
-  // `notice` come from `useWiredSeo()` and describe the screen's own load/save/regenerate
-  // outcomes, which are not owned by whichever tab happens to be open. A save confirmation
-  // rendered inside the Site defaults panel would also be the one thing on the screen that
-  // silently disappears when the operator switches tabs.
-  return (
-    <>
-          {error ? <div className="jini-notice jini-notice-error">{error}</div> : null}
-    {notice ? <div className="jini-notice">{notice}</div> : null}
-    </>
-  );
-}
-
-/** The sitemap modal, mounted only while the shell says it is open. */
-function SeoSitemapModalSlot({ open, locale, sitemapEnabled, saving, regenerateSitemap, closeSitemapModal }: {
-  open: boolean; locale: string; sitemapEnabled: boolean; saving: boolean; regenerateSitemap: () => Promise<boolean>; closeSitemapModal: () => void;
-}) {
-  // The sitemap modal stays on the shell rather than inside `SeoSitemapTab`: it is a portal-
-  // shaped overlay over the whole page, and `sitemapModalOpen`/`closeSitemapModal` are shell
-  // state from `useWiredSeo()`. Unchanged from before the tab conversion.
-  return (
-    <>
-          {open ? (
-      <SitemapModal
-        locale={locale}
-        sitemapEnabled={sitemapEnabled}
-        regenerating={saving}
-        onRegenerate={regenerateSitemap}
-        onClose={closeSitemapModal}
-      />
-    ) : null}
-    </>
-  );
-}
-
 export function Seo({
   tabId, onTabChange, useSeoHook = useWiredSeo, useSeoCopyHook = useSeoCopy, useSeoOptionsHook = useSeoOptions,
   useSeoPageActionsHook = useSeoPageActions, useSeoTabsHook = useSeoTabs,
@@ -103,41 +47,40 @@ export function Seo({
   const t = useSeoCopyHook();
   const { headerActions } = useSeoOptionsHook();
   const { changeTab } = useSeoPageActionsHook({ onTabChange });
-  const {
-    settings,
-    error,
-    saving,
-    notice,
-    save,
-    defaultOgImage,
-    setDefaultOgImage,
-    regenerateSitemap,
-    sitemapModalOpen,
-    openSitemapModal,
-    closeSitemapModal,
-    locale,
-  } = useSeoHook();
+  const controller = useSeoHook();
+  const { settings, error, locale } = controller;
 
   // Locale is a context-backed hook; it must run on the loading/error renders too.
-  const { activeTabId, tabs } = useSeoTabsHook({ tabId });
+  const tabs = useSeoTabsHook({ tabId });
   if (error && !settings) return <div className="jini-page"><div className="jini-notice jini-notice-error">{error}</div></div>;
   if (!settings) return <div className="jini-page"><div className="jini-notice">{t({ locale: locale, key: "Loading SEO settings…" })}</div></div>;
 
-  const controller: SeoTabController = {
-    locale,
-    settings,
-    saving,
-    save,
-    defaultOgImage,
-    setDefaultOgImage,
-    regenerateSitemap,
-    openSitemapModal,
-  };
+  return <SeoContent controller={{ ...controller, settings }} headerActions={headerActions} t={t} {...tabs} changeTab={changeTab} />;
+}
 
+/** Loaded content keeps outcomes and the conditional sitemap modal outside the active panel.
+ * The same narrowed-controller spread is used by the standalone module tabs. */
+function SeoContent({ controller, headerActions, t, activeTabId, tabs, changeTab }: {
+  controller: ReturnType<typeof useWiredSeo> & Pick<SeoTabController, "settings">;
+  headerActions: ReactNode; t: SeoCopy;
+} & ReturnType<typeof useSeoTabs> & ReturnType<typeof useSeoPageActions>) {
+  const { locale, settings, error, notice, saving, regenerateSitemap, sitemapModalOpen, closeSitemapModal } = controller;
   return (
     <div className="jini-page jini-seo-page">
-      <SeoPageHeader locale={locale} headerActions={headerActions} t={t} />
-      <SeoBanners error={error} notice={notice} />
+      <div className="jini-page-header">
+        <div className="jini-page-header-text">
+          <p className="jini-page-kicker">{t({ locale: locale, key: "Marketing" })}</p>
+          <h1 className="jini-page-title">SEO</h1>
+          <p className="jini-page-description">
+            {t({ locale: locale, key: "Site-wide defaults for meta titles, descriptions, social previews, and robots directives." })}
+          </p>
+        </div>
+        <div className="jini-page-actions">
+          {headerActions}
+        </div>
+      </div>
+      {error ? <div className="jini-notice jini-notice-error">{error}</div> : null}
+      {notice ? <div className="jini-notice">{notice}</div> : null}
 
       <TabBar
         ariaLabel="SEO"
@@ -146,21 +89,16 @@ export function Seo({
         onChange={changeTab}
         containerHandle="seo-tab-bar"
       />
-      {seoTabPanel({ activeTabId, controller })}
+      {activeTabId === 'sitemap' ? <SeoSitemapTab controller={controller} />
+        : activeTabId === 'entries' ? <SeoEntrySection locale={locale} />
+          : <SeoDefaultsTab controller={controller} />}
 
-      <SeoSitemapModalSlot open={sitemapModalOpen} locale={locale} sitemapEnabled={settings.sitemapEnabled} saving={saving} regenerateSitemap={regenerateSitemap} closeSitemapModal={closeSitemapModal} />
+      {sitemapModalOpen ? (
+        <SitemapModal locale={locale} sitemapEnabled={settings.sitemapEnabled} regenerating={saving}
+          onRegenerate={regenerateSitemap} onClose={closeSitemapModal} />
+      ) : null}
     </div>
   );
-}
-
-/** Panel selection is presentation dispatch; this never changes the defaults form's field set. */
-function seoTabPanel(
-  { activeTabId, controller }: { activeTabId: SeoTabId; controller: SeoTabController },
-  _optional: Record<string, never> = {},
-) {
-  if (activeTabId === 'sitemap') return <SeoSitemapTab controller={controller} />;
-  if (activeTabId === 'entries') return <SeoEntrySection locale={controller.locale} />;
-  return <SeoDefaultsTab controller={controller} />;
 }
 
 export { Seo as SeoPage };

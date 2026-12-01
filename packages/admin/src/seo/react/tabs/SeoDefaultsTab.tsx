@@ -2,7 +2,7 @@ import { useSeoDefaults } from "../hooks/SeoPage.hooks.js";
 import type { SeoTabController } from "../hooks/SeoPage.hooks.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { useSeoCopy } from "../hooks/SeoPorts.hooks.js";
-import { SeoCrawlingSection, SeoSaveActions, SeoSearchAppearanceSection, SeoSocialPreviewSection } from "./SeoDefaultsSections.js";
+import { SeoCrawlingSection, SeoSearchAppearanceSection, SeoSocialPreviewSection } from "./SeoDefaultsSections.js";
 
 /**
  * The "Site defaults" tab — the site-wide `seo.*` settings form, moved here verbatim from `Seo`'s
@@ -41,7 +41,19 @@ export function SeoDefaultsTab({ controller, useSeoCopyHook = useSeoCopy, useSeo
 
       <SeoCrawlingSection locale={locale} settings={settings} t={t} />
 
-      <SeoSaveActions locale={locale} saving={saving} t={t} />
+      <div className="jini-editor-actions jini-form-actions jini-seo-actions">
+        <button
+          className="jini-btn"
+          type="submit"
+          disabled={saving}
+          {...agentHandle({ handle: "seo-save-settings" }, {
+            role: "button",
+            label: "Save the site-wide SEO defaults above",
+          })}
+        >
+          {t({ locale, key: saving ? "Saving…" : "Save settings" })}
+        </button>
+      </div>
     </form>
   );
 }
