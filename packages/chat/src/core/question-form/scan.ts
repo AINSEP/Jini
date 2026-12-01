@@ -9,7 +9,7 @@
  */
 import { parseQuotedAttrs } from '../util/markup-attributes.js';
 import { asRecord, mapRawQuestion, nonEmptyString, omitUndefined, stringOrUndefined } from './normalize.js';
-import type { FormQuestion, FormSegment, QuestionForm } from './types.js';
+import type { FormSegment, QuestionForm } from './types.js';
 
 // `question-form` is the canonical tag; `ask-question` is an alias the model
 // occasionally drifts to. The close tag must match the open tag name, so each
@@ -20,15 +20,14 @@ const OPEN_RE = /<(question-form|ask-question)\b([^>]*)>/i;
 interface Block {
   start: number;
   bodyStart: number;
-  /** Where the close tag starts, or `input.length` while it hasn't streamed in. */
+  /** Where the close tag starts. */
   bodyEnd: number;
-  /** Past the close tag, or `input.length` while it hasn't streamed in. */
+  /** Past the close tag. */
   end: number;
-  closed: boolean;
   rawAttrs: string;
 }
 
-/** The first question-form block opening at or after `from`, or `null` when there is none. */
+/** The first block at or after `from`, or `null` if absent or still unterminated. */
 function locateBlock({ input, from }: { input: string; from: number }): Block | null {
   const m = OPEN_RE.exec(input.slice(from));
   if (!m) return null;
@@ -40,13 +39,12 @@ function locateBlock({ input, from }: { input: string; from: number }): Block | 
   const start = from + m.index;
   const bodyStart = start + m[0].length;
   const closeIdx = findCloseTag(input, bodyStart, closeTag);
-  const closed = closeIdx !== -1;
+  if (closeIdx === -1) return null;
   return {
     start,
     bodyStart,
-    bodyEnd: closed ? closeIdx : input.length,
-    end: closed ? closeIdx + closeTag.length : input.length,
-    closed,
+    bodyEnd: closeIdx,
+    end: closeIdx + closeTag.length,
     rawAttrs: m[2]!,
   };
 }
@@ -65,7 +63,7 @@ export function splitOnQuestionForms({ input }: { input: string }): FormSegment[
   let cursor = 0;
   while (cursor < input.length) {
     const block = locateBlock({ input, from: cursor });
-    if (!block?.closed) {
+    if (!block) {
       // No block, or an unterminated one — leave the rest as prose so we don't swallow it.
       out.push({ kind: 'text', text: input.slice(cursor) });
       break;
@@ -74,7 +72,7 @@ export function splitOnQuestionForms({ input }: { input: string }): FormSegment[
       out.push({ kind: 'text', text: input.slice(cursor, block.start) });
     }
     const raw = input.slice(block.start, block.end);
-    const form = tryParseForm(input.slice(block.bodyStart, block.bodyEnd), parseQuotedAttrs({ raw: block.rawAttrs }));
+    const form = tryParseForm({ body: input.slice(block.bodyStart, block.bodyEnd), attrs: parseQuotedAttrs({ raw: block.rawAttrs }) });
     // Malformed — keep raw text so the user can still see it.
     out.push(form ? { kind: 'form', form, raw } : { kind: 'text', text: raw });
     cursor = block.end;
@@ -94,7 +92,7 @@ function findCloseTag(input: string, from: number, closeTag: string): number {
   return -1;
 }
 
-function tryParseForm(body: string, attrs: Record<string, string>): QuestionForm | null {
+function tryParseForm({ body, attrs }: { body: string; attrs: Record<string, string> }, _optional = {}): QuestionForm | null {
   // Allow the JSON to be wrapped in a fenced ```json block — common when the
   // model echoes its own indented body.
   const stripped = body
@@ -112,22 +110,12 @@ function tryParseForm(body: string, attrs: Record<string, string>): QuestionForm
   if (!obj || !Array.isArray(obj.questions)) return null;
   const questions = obj.questions.flatMap((q: unknown, index) => mapRawQuestion({ q, index }) ?? []);
   if (questions.length === 0) return null;
-  return assembleForm({ attrs, top: obj, bodyId: stringOrUndefined({ raw: obj.id }), bodyTitle: stringOrUndefined({ raw: obj.title }), questions });
-}
-
-// Open-tag attrs win over the body's id/title, which win over the defaults.
-function assembleForm({ attrs, top, bodyId, bodyTitle, questions }: {
-  attrs: Record<string, string>;
-  top: Record<string, unknown>;
-  bodyId: string | undefined;
-  bodyTitle: string | undefined;
-  questions: FormQuestion[];
-}): QuestionForm {
+  // Open-tag attrs win over the body's id/title, which win over the defaults.
   return omitUndefined({
-    id: attrs.id ?? bodyId ?? 'discovery',
-    title: attrs.title ?? bodyTitle ?? 'A few quick questions',
+    id: attrs.id ?? stringOrUndefined({ raw: obj.id }) ?? 'discovery',
+    title: attrs.title ?? stringOrUndefined({ raw: obj.title }) ?? 'A few quick questions',
     questions,
-    description: nonEmptyString({ raw: top.description }),
-    submitLabel: nonEmptyString({ raw: top.submitLabel }),
+    description: nonEmptyString({ raw: obj.description }),
+    submitLabel: nonEmptyString({ raw: obj.submitLabel }),
   });
 }
