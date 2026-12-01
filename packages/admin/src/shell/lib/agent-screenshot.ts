@@ -140,14 +140,6 @@ export interface CaptureAdminScreenshotOptions {
   readonly renderElementToCanvas: RenderElementToCanvas;
 }
 
-function buildTextBlock({ text }: { text: string }, _options = {}): ScreenshotContentBlock {
-  return { type: "text", text };
-}
-
-function buildImageBlock({ mimeType, data }: { mimeType: string; data: string }, _options = {}): ScreenshotContentBlock {
-  return { type: "image", mimeType, data };
-}
-
 /**
  * Builds a text-only failure result. Exported so a caller integration-testing the full executor path
  * (not exercised by this module's own tests, which assert through {@link captureAdminScreenshotToolResult}
@@ -156,7 +148,7 @@ function buildImageBlock({ mimeType, data }: { mimeType: string; data: string },
  * @complexity O(1).
  */
 export function buildScreenshotFailureResult({ reason }: { reason: string }, _options = {}): ScreenshotToolResult {
-  return { content: [buildTextBlock({ text: reason })] };
+  return { content: [{ type: "text", text: reason }] };
 }
 
 /**
@@ -203,7 +195,7 @@ function encodeWithinBudget(canvas: CapturedCanvas): readonly ScreenshotContentB
     const dataUrl = canvas.toDataURL("image/jpeg", quality);
     const parsed = parseDataUrl({ dataUrl });
     if (parsed && estimateBase64ByteLength({ base64: parsed.data }) <= MAX_SCREENSHOT_BYTES) {
-      return [buildTextBlock({ text: FIDELITY_NOTE }), buildImageBlock({ mimeType: parsed.mimeType, data: parsed.data })];
+      return [{ type: "text", text: FIDELITY_NOTE }, { type: "image", mimeType: parsed.mimeType, data: parsed.data }];
     }
   }
   return undefined;

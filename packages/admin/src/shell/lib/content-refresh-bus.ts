@@ -1,4 +1,4 @@
-import { reportShellFailure } from "./shell-failure-log.js";
+import { notifyShellListeners, subscribeToShellListeners } from "./shell-listeners.js";
 /**
  * @file The seam between "content changed somewhere else" and "the mounted content screens re-read
  * it", so an operator sees a taxonomy the assistant just created without reloading the page.
@@ -18,14 +18,6 @@ import { reportShellFailure } from "./shell-failure-log.js";
  * with no way to tell them apart, so every settings slice would re-read on a taxonomy write and
  * every content screen on a language change. The `null` "unknown, refresh everything" case makes
  * that worse, not better: a merged bus's `null` means *both* vocabularies refresh.
- *
- * Extracting a shared `createRefreshBus()` factory would remove the duplicated listener-`Set`
- * boilerplate without merging the vocabularies, but it would mean editing a working
- * `settings-refresh-bus.ts` and its six live call sites for ~25 lines of savings. Note that the
- * other two buses in `lib/` (`assistant-dock-bus.ts`, `playground-render-target-bus.ts`) would NOT
- * be candidates for that factory — both hold state and expose a `getSnapshot` for
- * `useSyncExternalStore`, so this makes two instances of the fire-and-forget shape, not four. Two
- * is where the factory is still speculative.
  *
  * ## What it deliberately does NOT carry
  *
@@ -56,10 +48,7 @@ const listeners = new Set<Listener>();
  * @complexity O(1).
  */
 export function subscribeToContentRefresh({ listener }: { listener: Listener }, _optional: Record<string, never> = {}): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeToShellListeners({ listeners, listener });
 }
 
 /**
@@ -79,13 +68,7 @@ export function publishContentRefresh(
   _options: Record<string, never> = {},
 ): void {
   const scope: ContentRefreshScope = resources && resources.length > 0 ? resources : null;
-  for (const listener of [...listeners]) {
-    try {
-      listener(scope);
-    } catch (error) {
-      reportShellFailure({ message: "[admin] content refresh listener failed", error });
-    }
-  }
+  notifyShellListeners({ listeners, args: [scope], message: "[admin] content refresh listener failed" });
 }
 
 /**

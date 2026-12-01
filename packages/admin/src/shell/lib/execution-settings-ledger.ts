@@ -194,45 +194,29 @@ export function selectedLocalCliReasoning({ config }: { config: ExecutionConfig 
   return config.localCli.reasoningByAgentId?.[agentId] ?? "";
 }
 
-/** Field-level diff so a keystroke in one input writes one revision, not six
- *  — and so the API key never appears in this list at all (see this file's
- *  header, item 2). */
+/** Fixed write order and non-secret projection; neither input's API key is ever read. */
+function ledgerValues({ config }: { config: ExecutionConfig }): Record<string, unknown> {
+  return {
+    [KEYS.mode]: config.mode,
+    [KEYS.protocol]: config.byok.protocol,
+    [KEYS.providerId]: config.byok.providerId,
+    [KEYS.baseUrl]: config.byok.baseUrl,
+    [KEYS.model]: config.byok.model,
+    [KEYS.maxTokens]: config.byok.maxTokens ?? MAX_TOKENS_UNSET_SENTINEL,
+    [KEYS.localCliAgentId]: config.localCli.agentId ?? "",
+    [KEYS.localCliModel]: selectedLocalCliModel({ config }, {}),
+    [KEYS.localCliReasoning]: selectedLocalCliReasoning({ config }, {}),
+  };
+}
+
+/** Each changed field carries its old value so rollback needs no reverse diff. */
 function changedLedgerEntries(
-  next: ExecutionConfig,
-  previous: ExecutionConfig,
-): Array<{ key: string; valueJson: unknown }> {
-  const pairs: Array<{ key: string; valueJson: unknown; changed: boolean }> = [
-    { key: KEYS.mode, valueJson: next.mode, changed: next.mode !== previous.mode },
-    { key: KEYS.protocol, valueJson: next.byok.protocol, changed: next.byok.protocol !== previous.byok.protocol },
-    {
-      key: KEYS.providerId,
-      valueJson: next.byok.providerId,
-      changed: next.byok.providerId !== previous.byok.providerId,
-    },
-    { key: KEYS.baseUrl, valueJson: next.byok.baseUrl, changed: next.byok.baseUrl !== previous.byok.baseUrl },
-    { key: KEYS.model, valueJson: next.byok.model, changed: next.byok.model !== previous.byok.model },
-    {
-      key: KEYS.maxTokens,
-      valueJson: next.byok.maxTokens ?? MAX_TOKENS_UNSET_SENTINEL,
-      changed: (next.byok.maxTokens ?? MAX_TOKENS_UNSET_SENTINEL) !== (previous.byok.maxTokens ?? MAX_TOKENS_UNSET_SENTINEL),
-    },
-    {
-      key: KEYS.localCliAgentId,
-      valueJson: next.localCli.agentId ?? "",
-      changed: (next.localCli.agentId ?? "") !== (previous.localCli.agentId ?? ""),
-    },
-    {
-      key: KEYS.localCliModel,
-      valueJson: selectedLocalCliModel({ config: next }, {}),
-      changed: selectedLocalCliModel({ config: next }, {}) !== selectedLocalCliModel({ config: previous }, {}),
-    },
-    {
-      key: KEYS.localCliReasoning,
-      valueJson: selectedLocalCliReasoning({ config: next }, {}),
-      changed: selectedLocalCliReasoning({ config: next }, {}) !== selectedLocalCliReasoning({ config: previous }, {}),
-    },
-  ];
-  return pairs.filter((pair) => pair.changed).map(({ key, valueJson }) => ({ key, valueJson }));
+  { next, previous }: { next: ExecutionConfig; previous: ExecutionConfig },
+): Array<{ key: string; valueJson: unknown; previousValue: unknown }> {
+  const before = ledgerValues({ config: previous });
+  return Object.entries(ledgerValues({ config: next }))
+    .filter(([key, valueJson]) => valueJson !== before[key])
+    .map(([key, valueJson]) => ({ key, valueJson, previousValue: before[key] }));
 }
 
 /**
@@ -326,35 +310,29 @@ async function saveExecutionConfig(
   { next, previous, port, reportRestoreFailure }: { next: ExecutionConfig; previous: ExecutionConfig } & Pick<Parameters<typeof createExecutionSettingsLedger>[0], "port" | "reportRestoreFailure">,
   _optional: Record<string, never> = {},
 ): Promise<readonly string[]> {
-  const changed = changedLedgerEntries(next, previous);
-  const written: string[] = [];
+  const changed = changedLedgerEntries({ next, previous });
+  const written: ReturnType<typeof changedLedgerEntries> = [];
   try {
-    for (const { key, valueJson } of changed) {
+    for (const entry of changed) {
+      const { key, valueJson } = entry;
       await port.setSetting({ namespace: EXECUTION_NAMESPACE, key, scope: executionSettingScope({ key }), valueJson }, {});
-      written.push(key);
+      written.push(entry);
     }
   } catch (error) {
-    // Diffed the other way round: the entries `previous` holds for the keys this write changed.
-    const restoreTarget = previous;
-    const failedWrite = next;
-    const previousValues = new Map(changedLedgerEntries(restoreTarget, failedWrite).map((entry) => [entry.key, entry.valueJson]));
-    await restoreLedgerKeys({ keys: written, previousValues, port, reportRestoreFailure }, {});
+    await restoreLedgerKeys({ entries: written, port, reportRestoreFailure }, {});
     throw error;
   }
   return changed.map((entry) => entry.key);
 }
 
-/** {@link saveExecutionConfig}'s rollback: rewrites `keys`, newest first, with their values in
- *  `previousValues` (built from the reverse diff, which has the same key set as the forward one).
- *  Never rejects. */
+/** Restores successful writes newest first. The fixed projection supplies every previous value. */
 async function restoreLedgerKeys(
-  { keys, previousValues, port, reportRestoreFailure }: { keys: readonly string[]; previousValues: ReadonlyMap<string, unknown> } & Pick<Parameters<typeof createExecutionSettingsLedger>[0], "port" | "reportRestoreFailure">,
+  { entries, port, reportRestoreFailure }: { entries: ReturnType<typeof changedLedgerEntries> } & Pick<Parameters<typeof createExecutionSettingsLedger>[0], "port" | "reportRestoreFailure">,
   _optional: Record<string, never> = {},
 ): Promise<void> {
-  for (const key of [...keys].reverse()) {
-    if (!previousValues.has(key)) continue;
+  for (const { key, previousValue } of [...entries].reverse()) {
     await port
-      .setSetting({ namespace: EXECUTION_NAMESPACE, key, scope: executionSettingScope({ key }), valueJson: previousValues.get(key) }, {})
+      .setSetting({ namespace: EXECUTION_NAMESPACE, key, scope: executionSettingScope({ key }), valueJson: previousValue }, {})
       .catch((error: unknown) => reportRestoreFailure({ error }, {}));
   }
 }

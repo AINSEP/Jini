@@ -1,4 +1,4 @@
-import { reportShellFailure } from "./shell-failure-log.js";
+import { notifyShellListeners, subscribeToShellListeners } from "./shell-listeners.js";
 /**
  * @file The consent/announcement signal for `admin.capture_screenshot`.
  *
@@ -42,10 +42,7 @@ const listeners = new Set<Listener>();
  * @complexity O(1).
  */
 export function subscribeToScreenshotCaptured({ listener }: { listener: Listener }, _optional: Record<string, never> = {}): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
+  return subscribeToShellListeners({ listeners, listener });
 }
 
 /**
@@ -59,13 +56,7 @@ export function subscribeToScreenshotCaptured({ listener }: { listener: Listener
  * @complexity O(n) in the listener count.
  */
 export function publishScreenshotCaptured(): void {
-  for (const listener of [...listeners]) {
-    try {
-      listener();
-    } catch (error) {
-      reportShellFailure({ message: "[admin] screenshot-captured listener failed", error });
-    }
-  }
+  notifyShellListeners({ listeners, args: [], message: "[admin] screenshot-captured listener failed" });
 }
 
 /** Test seam — drops every listener. Not used in production code. */
