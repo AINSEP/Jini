@@ -1,7 +1,6 @@
-import { createRef } from 'react';
-import { act, render, screen } from '../../__tests__/ui-kit-render-support.js';
+import { fireEvent, render, screen } from '../../__tests__/ui-kit-render-support.js';
 import { expect, it, vi } from 'vitest';
-import { QuestionForm, type QuestionFormHandle } from '../QuestionForm.js';
+import { QuestionForm } from '../QuestionForm.js';
 import { useQuestionAnswers } from '../QuestionForm.answers.hooks.js';
 import { useUserTextGuard } from '../../hooks/useUserTextGuard.js';
 import type { QuestionForm as Form } from '../../../core/index.js';
@@ -11,18 +10,16 @@ const form: Form = { id: 'injected', title: 'Fixture form', questions: [
   { id: 'title', label: 'Project', type: 'text', required: true },
 ] };
 
-it('uses injected answers for readiness and the imperative submitted payload', () => {
-  const onSubmit = vi.fn(), onReadyChange = vi.fn();
-  const ref = createRef<QuestionFormHandle>();
-  const useQuestionAnswersHook: typeof useQuestionAnswers = (required, optional) => ({
-    ...useQuestionAnswers(required, optional), answers: { title: 'Injected project' },
+it('uses injected answers for readiness and the submitted payload', () => {
+  const onSubmit = vi.fn();
+  const useQuestionAnswersHook: typeof useQuestionAnswers = (required) => ({
+    ...useQuestionAnswers(required), answers: { title: 'Injected project' },
   });
-  render(<QuestionForm ref={ref} form={form} interactive onSubmit={onSubmit} onReadyChange={onReadyChange}
+  render(<QuestionForm form={form} interactive onSubmit={onSubmit}
     useQuestionAnswersHook={useQuestionAnswersHook} />);
   expect(screen.getByRole('textbox', { name: 'Project' })).toHaveValue('Injected project');
-  expect(onReadyChange).toHaveBeenLastCalledWith(true);
   expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled();
-  act(() => ref.current!.submit());
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(onSubmit).toHaveBeenCalledOnce();
   expect(onSubmit.mock.calls[0]![0]).toContain('Project: Injected project');
   expect(onSubmit.mock.calls[0]![1]).toEqual({ title: 'Injected project' });
@@ -30,11 +27,11 @@ it('uses injected answers for readiness and the imperative submitted payload', (
 
 it('uses the injected guard notice and one translator for footer lock and direction cards', () => {
   const cards: Form = { id: 'cards', title: 'Direction', questions: [{ id: 'direction', label: 'Direction', type: 'direction-cards',
-    cards: [{ id: 'calm', label: 'Calm', mood: 'Quiet', palette: [], displayFont: 'serif', bodyFont: 'sans-serif', references: [] }],
+    cards: [{ id: 'calm', label: 'Calm', mood: 'Quiet', palette: [], displayFont: 'serif', bodyFont: 'sans-serif', references: [] }], defaultValue: 'calm',
   }] };
   const useUserTextGuardHook: typeof useUserTextGuard = (required) => ({ ...useUserTextGuard(required), secretRedacted: true });
   const useTHook = () => (key: string) => `injected:${key}`;
-  const view = render(<QuestionForm form={cards} interactive onSubmit={vi.fn()} draftAnswers={{ direction: 'calm' }}
+  const view = render(<QuestionForm form={cards} interactive onSubmit={vi.fn()}
     useTHook={useTHook} useUserTextGuardHook={useUserTextGuardHook} />);
   expect(screen.getByText(`injected:${SECRET_REDACTED_NOTICE}`)).toBeVisible();
   expect(screen.getByRole('button', { name: 'injected:Continue' })).toBeVisible();

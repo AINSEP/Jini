@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { accountFailureDetails, noopAccountFailureClassifier } from '../account-failure.js';
-
-describe('noopAccountFailureClassifier', () => {
-  it('always returns null, regardless of input', () => {
-    expect(noopAccountFailureClassifier.classify({ text: 'insufficient balance' })).toBeNull();
-    expect(noopAccountFailureClassifier.classify({ text: '' })).toBeNull();
-    expect(noopAccountFailureClassifier.classify({ text: 'auth required' })).toBeNull();
-  });
-});
+import { accountFailureDetails } from '../account-failure.js';
 
 describe('accountFailureDetails', () => {
   it('includes actionUrl when present', () => {

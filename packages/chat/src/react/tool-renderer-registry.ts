@@ -67,10 +67,3 @@ export const defaultToolRendererRegistry = createToolRendererRegistry({});
 export function registerToolRenderer(required: { name: string; renderer: ToolRenderer }): () => void {
   return defaultToolRendererRegistry.register(required);
 }
-export function getToolRenderer(required: { name: string }): ToolRenderer | undefined {
-  return defaultToolRendererRegistry.get(required);
-}
-/** Visible mainly for tests using the compatibility default. */
-export function clearToolRenderers(required: Record<string, never>): void {
-  defaultToolRendererRegistry.clear(required);
-}

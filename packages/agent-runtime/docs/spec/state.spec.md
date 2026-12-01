@@ -13,7 +13,6 @@ spec_mode: reverse_spec
 |---|---|---|
 | ModelCatalogCache instance | JSON-encoded string tuple → live catalog/null, expiry, in-flight promise | Memory only; entries retained until instance discarded; no invalidate/clear/eviction method |
 | AmrModelLoadingCache instance; exported amrModelLoadingCache singleton | String key → last successful remote rows/time, shared in-flight refresh, last remote error | Memory only; resetForTests clears map but does not cancel outstanding loads |
-| Remembered live model helpers | Agent ID plus optional trimmed scope → exact-ID set and ordered IDs | Module-global memory; subsequent remember replaces list; no TTL/public reset; labels reconstructed from IDs |
 | agentCapabilities | Agent ID → discovered capability map | Public mutable module-global Map; help-probe work also single-flighted internally |
 | Executable resolution configuration | Module-global env-variable-name overrides | Applies to later resolutions; configure at host bootstrap; not tenant-isolated |
 | ACP probe seam | One active AcpModelProbe per module instance | setAcpModelProbe replaces collaborator; null restores no-op; no persistence |

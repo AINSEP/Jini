@@ -1,6 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import path from 'node:path';
-import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, absolutePaths, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -14,13 +13,8 @@ function qoderRunArgs({ options, runtimeContext }: { options: RuntimeBuildOption
   // behavior) unless a caller explicitly opts into a restricted run.
   if (options.permissionMode !== 'restricted') args.push('--yolo');
   if (runtimeContext.cwd) args.push('-w', runtimeContext.cwd);
-  if (options.model && options.model !== 'default') args.push('--model', options.model);
+  args.push(...nonDefaultFlag({ flag: '--model', value: options.model }));
   return args;
-}
-
-/** Only absolute string paths are forwarded; a nullish list (loosely-typed caller) yields none. */
-function absolutePaths(paths: readonly string[] | null | undefined): string[] {
-  return (paths ?? []).filter((entry) => typeof entry === 'string' && path.isAbsolute(entry));
 }
 
 export const qoderAgentDef = {
@@ -52,8 +46,8 @@ export const qoderAgentDef = {
       '--output-format',
       'stream-json',
       ...qoderRunArgs({ options, runtimeContext }),
-      ...absolutePaths(extraAllowedDirs).flatMap((d) => ['--add-dir', d]),
-      ...absolutePaths(imagePaths).flatMap((p) => ['--attachment', p]),
+      ...absolutePaths({ paths: extraAllowedDirs }).flatMap((d) => ['--add-dir', d]),
+      ...absolutePaths({ paths: imagePaths }).flatMap((p) => ['--attachment', p]),
     ],
     promptViaStdin: true,
     streamFormat: 'qoder-stream-json',

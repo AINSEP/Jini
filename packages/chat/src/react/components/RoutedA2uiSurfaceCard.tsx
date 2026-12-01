@@ -87,6 +87,12 @@ export function RoutedA2uiSurfaceCard({
     handleAgentAction 
   } = useRoutedA2uiSurfaceCardHook(props);
 
+  // Both destinations use the same provider styles and generation-keyed interpreter.
+  const card = <>
+    {stylesheets.map((href) => <link key={href} rel="stylesheet" href={href} />)}
+    <SurfaceCard {...props} key={generation} registry={registry} onAgentAction={handleAgentAction} />
+  </>;
+
   if (target && !hasError) {
     if (dismissed) return null;
     return createPortal(
@@ -99,17 +105,11 @@ export function RoutedA2uiSurfaceCard({
         >
           ×
         </button>
-        {/* Provider CSS belongs to this render boundary, so canvas and transcript share it. */}
-        {stylesheets.map((href) => <link key={href} rel="stylesheet" href={href} />)}
-        <SurfaceCard {...props} key={generation} registry={registry} onAgentAction={handleAgentAction} />
+        {card}
       </div>,
       target,
     );
   }
 
-  return <>
-    {stylesheets.map((href) => <link key={href} rel="stylesheet" href={href} />)}
-    {/* The interpreter captures its validation catalog at construction: replace it by generation. */}
-    <SurfaceCard {...props} key={generation} registry={registry} onAgentAction={handleAgentAction} />
-  </>;
+  return card;
 }

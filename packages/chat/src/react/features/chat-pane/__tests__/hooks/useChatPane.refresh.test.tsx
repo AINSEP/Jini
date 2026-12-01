@@ -55,7 +55,7 @@ describe('passive conversation refresh', () => {
     const composer = result.current.composer;
     act(() => {
       composer.setDraft('Unsent draft');
-      result.current.conversation.suppressScroll();
+      result.current.conversation.acknowledgeScroll();
     });
     await act(() => h.emit());
     expect(load).toHaveBeenCalledTimes(1);

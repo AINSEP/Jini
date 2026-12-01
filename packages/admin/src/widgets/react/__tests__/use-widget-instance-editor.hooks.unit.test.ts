@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '../../../__tests__/fetch-query-support.js';
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, api, type AdminWidget } from "./fixtures/api.js";
 import { navigate } from "./fixtures/navigation.js";
@@ -55,14 +55,14 @@ describe("initial state — new widget (widgetId null)", () => {
 
   it("defaults the config to the 'text' type's shape when widgetType is null (no ?type= at all)", () => {
     const { result } = renderHook(() => useWiredWidgetInstanceEditor({ widgetId: null, widgetType: null }));
-    // resolveEditorWidgetType(isNew=true, null, null) -> null, so the CONTROLLER's widgetType is
+    // A new editor with no query type starts with null, so the CONTROLLER's widgetType is
     // null — but the config-seeding effect independently falls back to "text" via `?? "text"`,
     // which is why config is non-empty even though widgetType itself reads null.
     expect(result.current.widgetType).toBeNull();
     expect(result.current.config).toEqual({ body: "" });
   });
 
-  it("resolves widgetType from resolveEditorWidgetType for a known query type", () => {
+  it("initializes widgetType from a known query type", () => {
     const { result } = renderHook(() => useWiredWidgetInstanceEditor({ widgetId: null, widgetType: "menu" }));
     expect(result.current.widgetType).toBe("menu");
     expect(result.current.config).toEqual({ menuRef: "" });

@@ -8,12 +8,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createAcpSessionState } from '../session-state.js';
 import { handleRpcError, handleInitializeAck, triggerSetModelIfNeeded, handleSessionNewAck, handlePromptResult, isModelSetAckExpected, handleModelSetAck, routeResultById } from '../session-results.js';
-import { tryPromoteAmrRetryStatus, handleSessionUpdate } from '../session.js';
-import { handleThoughtChunkUpdate, stripToolCallText, shouldPreserveIncrementalProse, isPlainIncrementalDelta, applyDsmlArtifactSuppression, handleMessageChunkUpdate } from '../session-text-updates.js';
+import { handleSessionUpdate } from '../session.js';
+import { stripToolCallText, shouldPreserveIncrementalProse, isPlainIncrementalDelta, applyDsmlArtifactSuppression } from '../session-text-updates.js';
 import { mirrorArtifactWriteToolEvent, updateDsmlSuppressorForToolCall, handleToolCallUpdate } from '../session-tool-updates.js';
 import { type AcpSessionState, type AcpSessionEffects } from '../session-types.js';
 import { createDsmlArtifactTextSuppressor, createToolCallTextSuppressor } from '../text-suppression.js';
-import { noopAccountFailureClassifier, type AccountFailureClassifier } from '../account-failure.js';
 import type { UnknownRecord } from '../types.js';
 
 function fakeEffects(overrides: Partial<AcpSessionEffects> = {}): AcpSessionEffects {
@@ -27,13 +26,12 @@ function fakeEffects(overrides: Partial<AcpSessionEffects> = {}): AcpSessionEffe
     emitVisibleTextDelta: vi.fn(),
     noteArtifactTextSuppression: vi.fn(),
     noteToolCallTextSuppression: vi.fn(),
-    emitAcpRawShapeDiagnostic: vi.fn(),
+
     toolCallTextSuppressor: createToolCallTextSuppressor(),
     runStartedAt: 1_000,
-    modelUnavailableErrorCode: undefined,
-    accountFailureClassifier: noopAccountFailureClassifier,
+
     model: undefined,
-    onSessionInit: undefined,
+
     resumeSessionId: undefined,
     effectiveCwd: '/tmp/project',
     mcpServers: undefined,
@@ -41,10 +39,6 @@ function fakeEffects(overrides: Partial<AcpSessionEffects> = {}): AcpSessionEffe
     ...overrides,
   };
 }
-
-const matchingClassifier: AccountFailureClassifier = {
-  classify: () => ({ code: 'AUTH_REQUIRED', message: 'Please sign in again.', action: 'reauth' }),
-};
 
 describe('createAcpSessionState', () => {
   it('returns every field at its documented initial value', () => {
@@ -58,11 +52,9 @@ describe('createAcpSessionState', () => {
     expect(state.activeModel).toBeNull();
     expect(state.modelConfigId).toBeNull();
     expect(state.emittedThinkingStart).toBe(false);
-    expect(state.emittedTextChunk).toBe(false);
-    expect(state.emittedVisibleTextChunk).toBe(false);
+
     expect(state.emittedTextBuffer).toBe('');
-    expect(state.emittedToolCall).toBe(false);
-    expect(state.emittedConcreteToolEvent).toBe(false);
+
     expect(state.dsmlArtifactSuppressor).toBeNull();
     expect(state.acpArtifactWriteToolCallIds.size).toBe(0);
     expect(state.acpArtifactRunEventState.size).toBe(0);
@@ -147,31 +139,11 @@ describe('handleRpcError', () => {
   });
 });
 
-describe('tryPromoteAmrRetryStatus', () => {
-  it('returns false and does not fail when the update is not a retry status', () => {
-    const effects = fakeEffects({ accountFailureClassifier: matchingClassifier });
-    expect(tryPromoteAmrRetryStatus({ effects, update: { status: 'completed' } })).toBe(false);
-    expect(effects.failWithPayload).not.toHaveBeenCalled();
-  });
-
-  it('returns false when the update is a retry status but the classifier finds nothing', () => {
-    const effects = fakeEffects({ accountFailureClassifier: noopAccountFailureClassifier });
-    expect(tryPromoteAmrRetryStatus({ effects, update: { status: 'retry' } })).toBe(false);
-    expect(effects.failWithPayload).not.toHaveBeenCalled();
-  });
-
-  it('returns true and fails the session when a retry status matches the classifier', () => {
-    const effects = fakeEffects({ accountFailureClassifier: matchingClassifier });
-    expect(tryPromoteAmrRetryStatus({ effects, update: { status: 'retry' } })).toBe(true);
-    expect(effects.failWithPayload).toHaveBeenCalledOnce();
-  });
-});
-
 describe('handleThoughtChunkUpdate', () => {
   it('sends nothing when the update has no extractable text', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
-    handleThoughtChunkUpdate({ state, effects, update: {} });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_thought_chunk' } });
     expect(effects.send).not.toHaveBeenCalled();
     expect(state.emittedThinkingStart).toBe(false);
   });
@@ -179,8 +151,8 @@ describe('handleThoughtChunkUpdate', () => {
   it('emits thinking_start once, then thinking_delta for every subsequent chunk', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
-    handleThoughtChunkUpdate({ state, effects, update: { content: { text: 'first' } } });
-    handleThoughtChunkUpdate({ state, effects, update: { content: { text: 'second' } } });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_thought_chunk', content: { text: 'first' } } });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_thought_chunk', content: { text: 'second' } } });
     expect(effects.send).toHaveBeenNthCalledWith(1, { event: 'agent', payload: { type: 'thinking_start' } });
     expect(effects.send).toHaveBeenNthCalledWith(2, { event: 'agent', payload: { type: 'thinking_delta', delta: 'first' } });
     expect(effects.send).toHaveBeenNthCalledWith(3, { event: 'agent', payload: { type: 'thinking_delta', delta: 'second' } });
@@ -319,7 +291,6 @@ describe('applyDsmlArtifactSuppression', () => {
       effects,
       suppressor,
       toolCallStrippedDelta: '<artifact>hidden</artifact>',
-      delta: '<artifact>hidden</artifact>',
       isCumulativeSnapshot: false,
     });
     expect(effects.emitVisibleTextDelta).not.toHaveBeenCalled();
@@ -336,7 +307,6 @@ describe('applyDsmlArtifactSuppression', () => {
       effects,
       suppressor,
       toolCallStrippedDelta: 'plain prose',
-      delta: 'plain prose',
       isCumulativeSnapshot: false,
     });
     expect(effects.emitVisibleTextDelta).toHaveBeenCalledWith('plain prose');
@@ -350,28 +320,28 @@ describe('handleMessageChunkUpdate', () => {
   it('sends nothing when the update has no extractable text', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
-    handleMessageChunkUpdate({ state, effects, update: {} });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_message_chunk' } });
     expect(effects.emitVisibleTextDelta).not.toHaveBeenCalled();
-    expect(state.emittedTextChunk).toBe(false);
+
   });
 
   it('preserves an identical chunk as incremental text', () => {
     const state = createAcpSessionState();
     state.emittedTextBuffer = 'Hello';
     const effects = fakeEffects();
-    handleMessageChunkUpdate({ state, effects, update: { content: { text: 'Hello' } } });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_message_chunk', content: { text: 'Hello' } } });
     expect(effects.emitVisibleTextDelta).toHaveBeenCalledTimes(1);
     expect(effects.emitVisibleTextDelta).toHaveBeenCalledWith('Hello');
-    expect(state.emittedTextChunk).toBe(true);
+
     expect(state.emittedTextBuffer).toBe('HelloHello');
   });
 
   it('emits the delta directly when no DSML suppressor is armed', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
-    handleMessageChunkUpdate({ state, effects, update: { content: { text: 'hello world' } } });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_message_chunk', content: { text: 'hello world' } } });
     expect(effects.emitVisibleTextDelta).toHaveBeenCalledWith('hello world');
-    expect(state.emittedTextChunk).toBe(true);
+
     expect(state.emittedTextBuffer).toBe('hello world');
   });
 
@@ -379,14 +349,14 @@ describe('handleMessageChunkUpdate', () => {
     const state = createAcpSessionState();
     state.dsmlArtifactSuppressor = createDsmlArtifactTextSuppressor();
     const effects = fakeEffects();
-    handleMessageChunkUpdate({ state, effects, update: { content: { text: '<artifact>hidden</artifact>' } } });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_message_chunk', content: { text: '<artifact>hidden</artifact>' } } });
     expect(effects.emitVisibleTextDelta).not.toHaveBeenCalled();
   });
 
   it('sends nothing further when the delta is entirely consumed by tool-call XML', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
-    handleMessageChunkUpdate({ state, effects, update: { content: { text: '<tool_call>hidden</tool_call>' } } });
+    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_message_chunk', content: { text: '<tool_call>hidden</tool_call>' } } });
     expect(effects.emitVisibleTextDelta).not.toHaveBeenCalled();
   });
 });
@@ -417,7 +387,7 @@ describe('mirrorArtifactWriteToolEvent', () => {
     });
     expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'tool_use', id: 'tc-1', name: 'Write', input: { file_path: 'file.html' } } });
     expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'tool_result', toolUseId: 'tc-1', isError: false } });
-    expect(state.emittedConcreteToolEvent).toBe(true);
+
   });
 
   it('emits isError: true for a failed write, falling back to the toolCallId as the path', () => {
@@ -490,7 +460,7 @@ describe('handleToolCallUpdate', () => {
       effects,
       update: { toolCallId: 'tc-1', title: 'Write out.txt', status: 'completed', locations: [{ path: 'out.txt' }] },
     });
-    expect(state.emittedToolCall).toBe(true);
+
     expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ type: 'tool_use' }) });
   });
 });
@@ -530,14 +500,6 @@ describe('handleSessionUpdate', () => {
     expect(state.activeModel).toBeNull();
   });
 
-  it('short-circuits on a promoted AMR retry status without emitting the generic status event', () => {
-    const state = createAcpSessionState();
-    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE', accountFailureClassifier: matchingClassifier });
-    handleSessionUpdate({ state, effects, update: { sessionUpdate: 'agent_status', status: 'retry' } });
-    expect(effects.failWithPayload).toHaveBeenCalledOnce();
-    expect(effects.send).not.toHaveBeenCalled();
-  });
-
   it('emits a generic status event for an update kind that is neither a thought nor message chunk', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
@@ -571,7 +533,7 @@ describe('handleSessionUpdate', () => {
     const state = createAcpSessionState();
     const effects = fakeEffects();
     handleSessionUpdate({ state, effects, update: { sessionUpdate: 'tool_call', toolCallId: 'tc-1' } });
-    expect(state.emittedToolCall).toBe(true);
+    expect(effects.send).toHaveBeenCalledWith({ event: 'agent', payload: { type: 'status', label: 'tool_call', elapsedMs: expect.any(Number) } });
   });
 });
 
@@ -639,23 +601,22 @@ describe('triggerSetModelIfNeeded', () => {
 });
 
 describe('handleSessionNewAck', () => {
-  it('records sessionId/durableSessionId, notifies onSessionInit, and sends the prompt when no model override is requested', () => {
+  it('records sessionId/durableSessionId, sends the prompt when no model override is requested', () => {
     const state = createAcpSessionState();
-    const onSessionInit = vi.fn();
-    const effects = fakeEffects({ onSessionInit });
+    const effects = fakeEffects();
     handleSessionNewAck({ state, effects, result: { sessionId: 'sess-1', openCodeSessionId: 'oc-1' }, rawLine: '{}' });
     expect(state.sessionId).toBe('sess-1');
     expect(state.durableSessionId).toBe('oc-1');
-    expect(onSessionInit).toHaveBeenCalledOnce();
+
     expect(effects.sendPrompt).toHaveBeenCalledOnce();
   });
 
-  it('does not notify onSessionInit when the response carries no sessionId', () => {
+  it('fails a response with no sessionId', () => {
     const state = createAcpSessionState();
-    const onSessionInit = vi.fn();
-    const effects = fakeEffects({ onSessionInit });
+    const effects = fakeEffects();
     handleSessionNewAck({ state, effects, result: {}, rawLine: 'raw' });
-    expect(onSessionInit).not.toHaveBeenCalled();
+    expect(effects.fail).toHaveBeenCalledWith('invalid session/new response: raw');
+    expect(effects.sendPrompt).not.toHaveBeenCalled();
   });
 
   it('fails with the raw response line when no sessionId is present', () => {
@@ -676,47 +637,13 @@ describe('handleSessionNewAck', () => {
 });
 
 describe('handlePromptResult', () => {
-  it('finishes cleanly when modelUnavailableErrorCode is not configured, regardless of output', () => {
-    const state = createAcpSessionState();
+  it('finishes cleanly and forwards usage regardless of output', () => {
     const effects = fakeEffects();
-    handlePromptResult({ state, effects, result: { usage: {} } });
+    handlePromptResult({ effects, result: { usage: {} } });
     expect(effects.finishCleanPrompt).toHaveBeenCalledWith({});
     expect(effects.fail).not.toHaveBeenCalled();
   });
 
-  it('finishes cleanly when visible text was emitted', () => {
-    const state = createAcpSessionState();
-    state.emittedVisibleTextChunk = true;
-    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
-    handlePromptResult({ state, effects, result: {} });
-    expect(effects.finishCleanPrompt).toHaveBeenCalledOnce();
-  });
-
-  it('fails retryable when the model reported activity (completion tokens) but produced no visible output', () => {
-    const state = createAcpSessionState();
-    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
-    handlePromptResult({ state, effects, result: { usage: { outputTokens: 12 } } });
-    expect(effects.fail).toHaveBeenCalledWith(
-      expect.stringContaining('did not produce visible assistant text'),
-      expect.objectContaining({ retryable: true }),
-    );
-    expect(effects.finishCleanPrompt).not.toHaveBeenCalled();
-  });
-
-  it('fails retryable when a raw tool update was seen even without completion tokens', () => {
-    const state = createAcpSessionState();
-    state.emittedToolCall = true;
-    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
-    handlePromptResult({ state, effects, result: {} });
-    expect(effects.fail).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ retryable: true }));
-  });
-
-  it('force-fails as model-unavailable when there was no model activity at all', () => {
-    const state = createAcpSessionState();
-    const effects = fakeEffects({ modelUnavailableErrorCode: 'AMR_MODEL_UNAVAILABLE' });
-    handlePromptResult({ state, effects, result: {} });
-    expect(effects.fail).toHaveBeenCalledWith(expect.any(String), { forceModelUnavailable: true });
-  });
 });
 
 describe('isModelSetAckExpected', () => {

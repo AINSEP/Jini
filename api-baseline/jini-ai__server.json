@@ -109,15 +109,6 @@
    "resolveSqliteBackendConfig": "function:6eb36b749b"
   }
  },
- "./storage/legacy/sqlite": {
-  "types": "./dist/storage/legacy/sqlite.d.ts",
-  "symbols": {
-   "closeDatabase": "variable:e216cdabf0",
-   "createLegacySqliteStorage": "function:3b4e47526e",
-   "migrate": "function:cc9a337798",
-   "openDatabase": "variable:645eb7f77e"
-  }
- },
  "./store/projects/sqlite": {
   "types": "./dist/store/projects/sqlite.d.ts",
   "symbols": {

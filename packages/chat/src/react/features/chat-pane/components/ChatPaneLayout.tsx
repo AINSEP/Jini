@@ -73,20 +73,15 @@ function ChatPaneSuggestionsRow({ suggestions, onSelect, t }: ChatPaneSuggestion
 
 export function useChatPaneTranscriptProps(
   { pane }: { pane: UseChatPaneResult },
-  { projectFileNames }: { projectFileNames?: ChatPaneProps['projectFileNames'] },
 ) {
-  // `MessageList` is memoized so a composer keystroke does not re-render the transcript; these two
-  // props would otherwise be fresh objects on every render and defeat it.
+  // `MessageList` is memoized so a composer keystroke does not re-render the transcript; this
+  // prop would otherwise be a fresh object on every render and defeat it.
   const { queuedMessages, cancelQueuedMessage } = pane;
   const pendingPrompts = useMemo(
     () => queuedMessages.map(input => ({ ...input, onCancel: () => cancelQueuedMessage({ id: input.id }) })),
     [queuedMessages, cancelQueuedMessage],
   );
-  const projectFileNameSet = useMemo(
-    () => (projectFileNames === undefined ? undefined : new Set(projectFileNames)),
-    [projectFileNames],
-  );
-  return { pendingPrompts, projectFileNameSet };
+  return { pendingPrompts };
 }
 
 interface ChatPaneTranscriptProps {
@@ -97,7 +92,6 @@ interface ChatPaneTranscriptProps {
   suggestions: readonly string[];
   onSelectSuggestion: (suggestion: string) => void;
   pendingPrompts: ReturnType<typeof useChatPaneTranscriptProps>['pendingPrompts'];
-  projectFileNameSet: Set<string> | undefined;
   toolCallDisplay: ResolvedChatPaneProps['toolCallDisplay'];
   showUsageLine: boolean;
   showThinking: boolean;
@@ -112,7 +106,6 @@ function ChatPaneTranscript({
   suggestions,
   onSelectSuggestion,
   pendingPrompts,
-  projectFileNameSet,
   toolCallDisplay,
   showUsageLine,
   showThinking,
@@ -137,7 +130,6 @@ function ChatPaneTranscript({
       toolCallDisplay={toolCallDisplay}
       showUsageLine={showUsageLine}
       showThinking={showThinking}
-      {...(projectFileNameSet === undefined ? {} : { projectFileNames: projectFileNameSet })}
     />
   );
 }
@@ -156,8 +148,8 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
   const { rootRef, controlsRef } = useChatPaneControlsHeightHook();
   const selectSuggestion = useChatPaneSuggestionHook({ rootRef, setDraft: pane.composer.setDraft });
   const openLinkInNewTab = useChatPaneNewTabLinksHook();
-  const { pendingPrompts, projectFileNameSet } = useChatPaneTranscriptPropsHook(
-    { pane }, definedProps({ source: { projectFileNames: p.projectFileNames } }),
+  const { pendingPrompts } = useChatPaneTranscriptPropsHook(
+    { pane },
   );
   return (
     <section
@@ -174,7 +166,7 @@ export function ChatPaneLayout({ p, pane, surface, runtimeView, base, unavailabl
       <div className="jini-chat-pane__body">
         <ChatPaneTranscript pane={pane} sendingLabel={p.sendingLabel} emptyState={p.emptyState} embed={surface.embed}
           suggestions={p.suggestions} onSelectSuggestion={selectSuggestion} pendingPrompts={pendingPrompts}
-          projectFileNameSet={projectFileNameSet} toolCallDisplay={p.toolCallDisplay}
+          toolCallDisplay={p.toolCallDisplay}
           showUsageLine={p.showUsageLine} showThinking={p.showThinking} t={t} />
         <ChatPaneControls p={p} pane={pane} surface={surface} runtimeView={runtimeView} base={base}
           unavailable={unavailable} fileDrop={fileDrop} inventory={inventory} t={t} slots={slots}
@@ -219,7 +211,7 @@ function ChatPaneControls({ p, pane, surface, runtimeView, base, unavailable, fi
           />
           <ChatPaneComposerArea report={p.report} agentHandle={base ? `${base}-composer` : false} fileDrop={fileDrop}
             uploadAttachments={surface.uploadAttachments} pane={pane} disabled={p.disabled} unavailable={unavailable}
-            placeholder={composerPlaceholder} slots={slots} attachmentAccept={p.attachmentAccept}
+            placeholder={composerPlaceholder} slots={slots}
             workingDirectoryAccess={p.workingDirectoryAccess} workingDirectoryControlPlacement={surface.workingDirectoryControlPlacement} t={t} />
         </div>
   );

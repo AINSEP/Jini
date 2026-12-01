@@ -99,12 +99,13 @@ import { extractProviderErrorDetail } from './response-text.js';
 import { defaultDnsLookup, pinnedFetch, validateBaseUrlResolved, type PinnedFetch } from './connection-guard.js';
 import { type DnsLookupFn } from '@jini-ai/core/contracts/agents';
 import { googleStreamGenerateContentUrl } from './google.js';
-import { decodeSseStream } from './sse-decode.js';
+import { parseSseJsonRecord } from './sse-decode.js';
+import { decodeSseStream } from '@jini-ai/core/primitives';
 import { createTurnEndGuard, type TurnEndReason } from './turn-end-guard.js';
 import { createStrictToolRetry } from './openai-chat.js';
 import { type StrictToolRetryState } from './openai-chat-types.js';
 import type { ProviderToolSnapshotOptions, ProviderSchemaFallback } from './provider-tool-policy.js';
-import { toolLoopVerdict } from './tool-loop-verdict.js';
+import { toolLoopVerdict, providerToolLoopExitReason } from './tool-loop-verdict.js';
 
 export interface GoogleTextPart {
   readonly text: string;
@@ -261,9 +262,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * proxy logs, and browser history far more readily than headers do), so this fix is both a real
  * parity correction and a real hardening.
  */
-function googleRequestUrl(baseUrl: string | undefined, model: string): string {
-  return googleStreamGenerateContentUrl({ baseUrl: baseUrl ?? DEFAULT_GOOGLE_BASE_URL, model: model });
-}
 
 function googleHeaders(options: GoogleTurnOptions): Record<string, string> {
   return {
@@ -339,15 +337,6 @@ function googleCandidateParts(candidate: Record<string, unknown>): readonly unkn
   return content && Array.isArray(content.parts) ? content.parts : [];
 }
 
-/**
- * Feeds one text part through the role-marker guard and emits the safe portion. Returns `'break'`
- * once the guard flags contamination (the caller ends the turn immediately), otherwise
- * `'continue'` — same contract as `anthropic-messages.ts#handleAnthropicTextDelta`.
- */
-export function handleGoogleTextPart({ state, text, onEvent }: { state: GoogleStreamState; text: string; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
-  return emitGuardedTextDelta({ state, text: text, onEvent });
-}
-
 /** `rawPart.functionCall` must already be confirmed a record by the caller. Reads `thoughtSignature` off `rawPart` (a sibling of `functionCall`, not a member of it) — see `GoogleFunctionCallPart.thoughtSignature`'s doc for why only a non-empty string is carried. */
 export function handleGoogleFunctionCallPart({ state, rawPart, onEvent }: { state: GoogleStreamState; rawPart: Record<string, unknown>; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): void {
   const fc = rawPart.functionCall as Record<string, unknown>;
@@ -364,7 +353,7 @@ export function handleGoogleFunctionCallPart({ state, rawPart, onEvent }: { stat
 export function processGoogleRawPart({ state, rawPart, onEvent }: { state: GoogleStreamState; rawPart: unknown; onEvent: (event: GoogleTurnEvent) => void }, _optional: Record<string, never> = {}): 'continue' | 'break' {
   if (!isRecord(rawPart)) return 'continue';
   if (typeof rawPart.text === 'string' && rawPart.text.length > 0) {
-    return handleGoogleTextPart({ state: state, text: rawPart.text, onEvent: onEvent });
+    return emitGuardedTextDelta({ state: state, text: rawPart.text, onEvent: onEvent });
   }
   if (isRecord(rawPart.functionCall)) {
     handleGoogleFunctionCallPart({ state: state, rawPart: rawPart, onEvent: onEvent });
@@ -467,7 +456,8 @@ async function openGoogleResponseStream(
 ): Promise<AsyncIterable<Uint8Array | string> | null> {
   const { onEvent } = options;
 
-  const baseUrlCheck = await validateBaseUrlResolved({ baseUrl: options.baseUrl ?? DEFAULT_GOOGLE_BASE_URL, lookup: options.dnsLookup ?? defaultDnsLookup });
+  const baseUrl = options.baseUrl ?? DEFAULT_GOOGLE_BASE_URL;
+  const baseUrlCheck = await validateBaseUrlResolved({ baseUrl, lookup: options.dnsLookup ?? defaultDnsLookup });
   if (baseUrlCheck.error) {
     onEvent({ type: 'error', message: baseUrlCheck.error });
     emitEnd('error');
@@ -477,7 +467,7 @@ async function openGoogleResponseStream(
   const { tools, toolNames, validated } = refreshGoogleTools({ options, retry });
   let response: Awaited<ReturnType<PinnedFetch>>;
   try {
-    response = await (options.fetchImpl ?? pinnedFetch)({ url: googleRequestUrl(options.baseUrl, options.model), init: {
+    response = await (options.fetchImpl ?? pinnedFetch)({ url: googleStreamGenerateContentUrl({ baseUrl, model: options.model }), init: {
         method: 'POST',
         headers: googleHeaders(options),
         body: JSON.stringify(googleRequestBody({ ...options, ...(tools !== undefined ? { tools } : {}) }, contents, { validated })),
@@ -524,9 +514,9 @@ async function runSingleGoogleRequest(
     // `emitEnd` is the `outcome.action === 'end'` branch below, immediately followed by
     // `break` — same reachability proof as
     // `anthropic-messages.ts#runSingleAnthropicRequest`.
-    const data = parseGoogleFrameData(frame.data);
+    const data = parseSseJsonRecord({ raw: frame.data });
     // A malformed/empty keep-alive frame, or a non-object payload, carries nothing to process.
-    const outcome = isRecord(data) ? processGoogleFrame({ state: state, data: data, onEvent: onEvent }) : null;
+    const outcome = data ? processGoogleFrame({ state: state, data: data, onEvent: onEvent }) : null;
     if (outcome?.action === 'end') {
       emitEnd(outcome.reason);
       break;
@@ -534,15 +524,6 @@ async function runSingleGoogleRequest(
   }
 
   return { finishReason: state.finishReason, toolCalls: state.toolCalls, text: state.fullText };
-}
-
-/** The parsed JSON of one SSE frame, or `undefined` when it is not valid JSON (a keep-alive). */
-function parseGoogleFrameData(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return undefined;
-  }
 }
 
 const GOOGLE_ALLOWED_IMAGE_MIME_TYPES: ReadonlySet<string> = new Set([
@@ -636,20 +617,6 @@ function splitGoogleToolResultContent(content: string | readonly GoogleToolResul
   return { responseContent, imageParts };
 }
 
-/**
- * Decides why the tool loop should stop after one request, or returns `null` when it should
- * instead proceed to execute the pending tool calls. Pure — no events, no I/O — mirrors
- * `anthropic-messages.ts#anthropicLoopExitReason`'s decision/effect split. Deliberate structural
- * difference from that sibling: the continuation predicate is `toolCalls.length > 0`, not a
- * `finishReason` comparison (see module doc, point 2, for why Gemini's `finishReason` enum cannot
- * be used here).
- */
-export function googleLoopExitReason({ outcome, toolTurns, maxToolTurns }: { outcome: SingleRequestOutcome; toolTurns: number; maxToolTurns: number }, _optional: Record<string, never> = {}): GoogleTurnEndReason | null {
-  if (outcome.toolCalls.length === 0) return 'stop';
-  if (toolTurns >= maxToolTurns) return 'max_tool_turns';
-  return null;
-}
-
 /** Builds the `model`-role `Content`'s `parts` recording the pending tool calls — text (if any) followed by one `functionCall` part per call, each with its `thoughtSignature` spread back on as a sibling field, in the same shape the response delivered it and only when the response actually carried one (a `functionCall` part with no signature is legal; one with an empty-string signature is not). */
 export function buildGoogleAssistantParts({ text, toolCalls }: { text: string; toolCalls: readonly GoogleToolCall[] }, _optional: Record<string, never> = {}): GooglePart[] {
   return [
@@ -728,7 +695,6 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
 
   const endGuard = createTurnEndGuard<GoogleTurnEvent>({ onEvent: options.onEvent, makeEndEvent: (reason) => ({ type: 'end', reason }) });
   const emitEnd = endGuard.emitEnd;
-
   let contents = options.contents.slice();
   let toolTurns = 0;
   let lastFinishReason: string | null = null;
@@ -736,7 +702,7 @@ export async function runGoogleToolTurn(requiredArgs: Pick<GoogleTurnOptions, "a
   /** `'error'` (after reporting it) for a failed content-free turn, else the regular loop exit reason. */
   const turnExitReason = (outcome: Awaited<ReturnType<typeof runSingleGoogleRequest>>, turns: number) => {
     if (!isFailedEmptyGoogleTurn({ toolTurns: turns, outcome })) {
-      return googleLoopExitReason({ outcome: outcome, toolTurns: turns, maxToolTurns: maxToolTurns });
+      return providerToolLoopExitReason({ requestsTools: true, toolCallCount: outcome.toolCalls.length, toolTurns: turns, maxToolTurns: maxToolTurns });
     }
     // Thinking can consume the entire output budget without producing any answer. Preserve
     // the reason for operator diagnostics rather than turning a content-free response into stop.

@@ -12,7 +12,7 @@ import { usageEndLabel, usageLayout, useMessageUsage, useUsageSummary } from './
  * Renders one `ChatMessage` — a dumb, props-in/JSX-out composition of this
  * package's own leaves (`<Markdown>`, `<ToolCard>` via `useToolTimeline`,
  * `<QuestionForm>` via `splitOnQuestionForms`). Unlike `ToolCard`/
- * `QuestionForm`/`TodoCard`/`NextStepActions`, this component is NOT a
+ * `QuestionForm`/`TodoCard`, this component is NOT a
  * direct port of an OD file: the two source branches this package was built
  * from (`refactor/web-chat-pane-slice`, `refactor/web-chat-composer-slice-pr`)
  * decompose `ChatPane.tsx`/`ChatComposer.tsx`, not `AssistantMessage.tsx`
@@ -81,9 +81,6 @@ export interface MessageRowProps {
   showAccessNotice?: boolean;
   /** Per-turn charge and prefix total derived from the complete conversation's persisted events. */
   usageSummary?: ChatUsageSummary;
-  /** Append the chat's running total as of each reply ("· total $3.95") to its Done line. On by default
-   * (owner, 2026-10-10: keep the total); pass `false` to show only each turn's own cost. */
-  showUsageTotal?: boolean;
   /** Show the "Done · time · cost" line(s) at all. On by default; `false` hides every one, total
    * included (a host's "Done line" display choice, 2026-10-11). */
   showUsageLine?: boolean;
@@ -102,12 +99,6 @@ export interface MessageRowProps {
    * Omit to use the translated `Sending…` label. */
   sendingLabel?: string;
   runSucceeded?: boolean;
-  /** Whether this message's question-form (if any) is still the active/answerable one. */
-  questionFormInteractive?: boolean;
-  questionFormSubmittedAnswers?: Record<string, string | string[]>;
-  onQuestionFormSubmit?: (text: string, answers: Record<string, string | string[]>) => void;
-  projectFileNames?: Set<string>;
-  onRequestOpenFile?: (name: string) => void;
   /** Host-supplied renderer for a `ChatAttachment` chip. Falls back to a plain filename chip. */
   renderAttachment?: (attachment: ChatAttachment) => ReactNode;
 }
@@ -151,16 +142,16 @@ function isRunInProgress(runStatus: ChatRunStatus | undefined): boolean {
 }
 
 /** Hooks UsageSummary calls; defaults to the real ones, a test hands in fakes. */
-export const defaultUsageSummaryHooks = { useT, useUsageSummary };
-export type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
+const defaultUsageSummaryHooks = { useT, useUsageSummary };
+type UsageSummaryHooks = typeof defaultUsageSummaryHooks;
 
 /** One "Done · 6m 29s · $0.41 · total $2.50" line from reported usage, never estimated (the total is
- * left off when `showTotal` is false). Partial usage stays partial; output tokens are available to
+ * always included). Partial usage stays partial; output tokens are available to
  * assistive technology and in the tooltip. */
-export function UsageSummary({ usage, showTotal, message, awaitingAnswer, hooks = defaultUsageSummaryHooks }: { usage: ChatUsageSummary; showTotal: boolean; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined }) {
+export function UsageSummary({ usage, message, awaitingAnswer, hooks = defaultUsageSummaryHooks }: { usage: ChatUsageSummary; message?: ChatMessage; awaitingAnswer?: boolean } & { hooks?: UsageSummaryHooks | undefined }) {
   const t = hooks.useT();
   const label = usageEndLabel({ usage, ...(message === undefined ? {} : { message }), ...(awaitingAnswer === undefined ? {} : { awaitingAnswer }) });
-  const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { showTotal, label });
+  const { text, title, ariaLabel } = hooks.useUsageSummary({ usage }, { label });
   if (!text) return null;
   return (
     <div className="jini-message-usage" title={title} role="note" aria-label={ariaLabel}>
@@ -229,15 +220,15 @@ function messageAwaitingAnswer(
 }
 
 export function AssistantMessageFooter(
-  { message, usageEvent, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, useTHook = useT }: {
-    message: ChatMessage; usageEvent: ChatUsageSummary | undefined; showUsageTotal: boolean; terminalNotice: string | null;
+  { message, usageEvent, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard, useTHook = useT }: {
+    message: ChatMessage; usageEvent: ChatUsageSummary | undefined; terminalNotice: string | null;
     pending: boolean; runInProgress: boolean; runStreaming?: boolean; runSending: boolean; visibleContent: string; isAnsweredCard: IsAnsweredCard;
     sendingLabel: string | undefined;
   } & { useTHook?: typeof useT },
 ) {
   const t = useTHook();
   return <>
-      {usageEvent ? <UsageSummary usage={usageEvent} showTotal={showUsageTotal} message={message}
+      {usageEvent ? <UsageSummary usage={usageEvent} message={message}
         awaitingAnswer={isAwaitingAnswer({ events: message.events }, { isAnsweredCard })} /> : null}
       {terminalNotice ? <div className={message.runStatus === 'canceled' ? 'jini-chat-pane__notice' : 'jini-message-error'} role="status">{t(terminalNotice)}</div> : null}
       {!pending && !runInProgress ? (
@@ -259,7 +250,7 @@ const NO_ATTACHMENTS: readonly ChatAttachment[] = [];
 
 /** The display props `MessageRow` defaults, resolved — what `AssistantMessageRow` renders from. */
 type ResolvedMessageRowProps = MessageRowProps
-  & Required<Pick<MessageRowProps, 'showUsageTotal' | 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'runStreaming' | 'runSending' | 'runSucceeded' | 'questionFormInteractive'>>;
+  & Required<Pick<MessageRowProps, 'showUsageLine' | 'toolCallDisplay' | 'showThinking' | 'runStreaming' | 'runSending' | 'runSucceeded'>>;
 
 type AssistantBlock = MessageBlock<ToolTimelineRow>;
 
@@ -282,16 +273,14 @@ export const MessageRow = memo(function MessageRow({
 /** `MessageRow`'s display props with their defaults applied, ready for `AssistantMessageRow`. */
 function resolveDisplayProps(props: MessageRowProps, _options = {}): ResolvedMessageRowProps {
   const {
-    showUsageTotal = true,
     showUsageLine = true,
     toolCallDisplay = 'show',
     showThinking = false,
     runStreaming = false,
     runSending = false,
     runSucceeded = false,
-    questionFormInteractive = false,
   } = props;
-  return { ...props, showUsageTotal, showUsageLine, toolCallDisplay, showThinking, runStreaming, runSending, runSucceeded, questionFormInteractive };
+  return { ...props, showUsageLine, toolCallDisplay, showThinking, runStreaming, runSending, runSucceeded };
 }
 
 /** Hooks UserMessageRow calls; defaults to the real ones, a test hands in fakes. */
@@ -358,7 +347,6 @@ function AssistantMessageRow({
   showAccessNotice = true,
   message,
   usageSummary,
-  showUsageTotal,
   showUsageLine,
   toolCallDisplay,
   showThinking,
@@ -366,11 +354,7 @@ function AssistantMessageRow({
   runSending,
   sendingLabel,
   runSucceeded,
-  questionFormInteractive,
-  questionFormSubmittedAnswers,
-  onQuestionFormSubmit,
-  projectFileNames,
-  onRequestOpenFile, hooks = defaultAssistantMessageRowHooks, report,
+  hooks = defaultAssistantMessageRowHooks, report,
 }: ResolvedMessageRowProps & { hooks?: AssistantMessageRowHooks | undefined }) {
   const registry = hooks.useExtEventRendererRegistry();
   const messageUsage = hooks.useMessageUsage({ message, ...(usageSummary === undefined ? {} : { summary: usageSummary }) });
@@ -394,14 +378,16 @@ function AssistantMessageRow({
   const footerUsage = showUsageLine ? usage.footer : undefined;
   const lastFinishedReply = lastFinishedReplyIndex({ runInProgress, usage });
 
-  const flatTools = flatToolGroups({ message, rows: timeline.rows, registry, displayBlocks }, { toolCallDisplay });
-  const flatExtGroups = extGroups.filter(group => group.name !== MID_RUN_USER_MESSAGE_EXT_EVENT_NAME);
+  // Only the flat layout consumes these projections; ordered blocks already own their rows.
+  const fallback = blocks === null ? {
+    tools: flatToolGroups({ message, rows: timeline.rows, registry, displayBlocks }, { toolCallDisplay }),
+    extGroups: extGroups.filter(group => group.name !== MID_RUN_USER_MESSAGE_EXT_EVENT_NAME),
+  } : undefined;
   const { renderBlock, renderExtGroup, renderAssistantSection } = hooks.useAssistantMessageRenderers({
-    message, rows: timeline.rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile,
-    toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive,
-    questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal,
+    message, rows: timeline.rows, runStreaming, runSucceeded,
+    toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, usage, showUsageLine,
     lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel,
-    visibleContent, flatTools, flatExtGroups, UsageSummary, ThinkingBlock, AssistantMessageFooter,
+    visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter,
   }, { report });
   // The lossless fallback keeps the host's text intact; user receipts still own separate rows,
   // in their original receipt order, outside the assistant's actions and usage footer.

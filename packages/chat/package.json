@@ -14,11 +14,8 @@
     "runtime": "universal",
     "entries": {
       ".": "universal",
-      "./testing": "universal",
       "./core": "universal",
       "./react": "browser",
-      "./react/chat-pane": "browser",
-      "./react/conversation-chat-pane": "browser",
       "./react/conversations": "browser",
       "./react/bridged-chat": "browser",
       "./react/styles/reference.css": "browser",
@@ -26,8 +23,6 @@
       "./store/sqlite": "node",
       "./store/pglite": "node",
       "./store/postgres": "node",
-      "./store/legacy": "universal",
-      "./store/legacy/sqlite": "node",
       "./core/run-events": "universal",
       "./core/assistant-tool-metadata": "universal",
       "./core/ag-ui": "universal",
@@ -35,9 +30,7 @@
       "./server/ag-ui": "universal",
       "./server/ag-ui/resume": "universal",
       "./server/ag-ui/run-input": "universal",
-      "./server/run-finalizer": "universal",
       "./react/embed": "browser",
-      "./transports/fetch-sse": "universal",
       "./transports/http": "universal",
       "./transports/ag-ui": "universal",
       "./browser/session-store": "browser",
@@ -45,7 +38,6 @@
       "./server/durable-runs": "node",
       "./core/durable-runs/run-finalizer": "universal",
       "./store/runtime": "node",
-      "./store/attempt-base-retention": "node",
       "./vanilla": "browser",
       "./browser/lazy-loader": "browser",
       "./vanilla/style.css": "browser",
@@ -99,11 +91,6 @@
   "main": "./dist/core/index.js",
   "types": "./dist/core/index.d.ts",
   "exports": {
-    "./testing": {
-      "types": "./dist/testing/index.d.ts",
-      "import": "./dist/testing/index.js",
-      "default": "./dist/testing/index.js"
-    },
     ".": {
       "types": "./dist/core/index.d.ts",
       "import": "./dist/core/index.js",
@@ -118,16 +105,6 @@
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
       "default": "./dist/react/index.js"
-    },
-    "./react/chat-pane": {
-      "types": "./dist/react/chat-pane.d.ts",
-      "import": "./dist/react/chat-pane.js",
-      "default": "./dist/react/chat-pane.js"
-    },
-    "./react/conversation-chat-pane": {
-      "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
-      "import": "./dist/react/features/conversation-chat-pane/index.js",
-      "default": "./dist/react/features/conversation-chat-pane/index.js"
     },
     "./react/conversations": {
       "types": "./dist/react/features/conversations/index.d.ts",
@@ -155,16 +132,6 @@
     "./store/postgres": {
       "types": "./dist/store/postgres/index.d.ts",
       "import": "./dist/store/postgres/index.js"
-    },
-    "./store/legacy": {
-      "types": "./dist/store/legacy/index.d.ts",
-      "import": "./dist/store/legacy/index.js",
-      "default": "./dist/store/legacy/index.js"
-    },
-    "./store/legacy/sqlite": {
-      "types": "./dist/store/legacy/sqlite/index.d.ts",
-      "import": "./dist/store/legacy/sqlite/index.js",
-      "default": "./dist/store/legacy/sqlite/index.js"
     },
     "./core/run-events": {
       "types": "./dist/core/run-events/entry.d.ts",
@@ -201,15 +168,10 @@
       "import": "./dist/core/ag-ui/run-input.js",
       "default": "./dist/core/ag-ui/run-input.js"
     },
-    "./server/run-finalizer": {
-      "types": "./dist/server/run-finalizer/entry.d.ts",
-      "import": "./dist/server/run-finalizer/entry.js",
-      "default": "./dist/server/run-finalizer/entry.js"
-    },
     "./react/embed": {
-      "types": "./dist/embed-widget/react/embed.d.ts",
-      "import": "./dist/embed-widget/react/embed.js",
-      "default": "./dist/embed-widget/react/embed.js"
+      "types": "./dist/embed-widget/react/header.d.ts",
+      "import": "./dist/embed-widget/react/header.js",
+      "default": "./dist/embed-widget/react/header.js"
     },
     "./transports/ag-ui": {
       "types": "./dist/core/assistant-client/ag-ui-transport.d.ts",
@@ -220,11 +182,6 @@
       "types": "./dist/core/assistant-client/entry.d.ts",
       "import": "./dist/core/assistant-client/entry.js",
       "default": "./dist/core/assistant-client/entry.js"
-    },
-    "./transports/fetch-sse": {
-      "types": "./dist/embed-widget/transports/fetch-sse.d.ts",
-      "import": "./dist/embed-widget/transports/fetch-sse.js",
-      "default": "./dist/embed-widget/transports/fetch-sse.js"
     },
     "./browser/session-store": {
       "types": "./dist/embed-widget/browser/session-store.d.ts",
@@ -250,11 +207,6 @@
       "types": "./dist/store/runtime/entry.d.ts",
       "import": "./dist/store/runtime/entry.js",
       "default": "./dist/store/runtime/entry.js"
-    },
-    "./store/attempt-base-retention": {
-      "types": "./dist/store/runtime/attempt-base-retention.d.ts",
-      "import": "./dist/store/runtime/attempt-base-retention.js",
-      "default": "./dist/store/runtime/attempt-base-retention.js"
     },
     "./vanilla": {
       "types": "./dist/embed-widget/vanilla/index.d.ts",
@@ -342,8 +294,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "test:postgres": "vitest run --config vitest.postgres.config.ts src/store/__tests__/postgres.postgres.test.ts",
-    "test:properties": "vitest run src/core/__tests__/unit/partial-json.property.unit.test.ts"
+    "test:postgres": "vitest run --config vitest.postgres.config.ts src/store/__tests__/postgres.postgres.test.ts"
   },
   "dependencies": {
     "@jini-ai/core": "workspace:^",
@@ -404,9 +355,6 @@
   },
   "typesVersions": {
     "*": {
-      "testing": [
-        "./dist/testing/index.d.ts"
-      ],
       "core": [
         "./dist/core/index.d.ts"
       ],
@@ -424,12 +372,6 @@
       ],
       "store/postgres": [
         "./dist/store/postgres/index.d.ts"
-      ],
-      "react/chat-pane": [
-        "./dist/react/chat-pane.d.ts"
-      ],
-      "react/conversation-chat-pane": [
-        "./dist/react/features/conversation-chat-pane/index.d.ts"
       ],
       "react/conversations": [
         "./dist/react/features/conversations/index.d.ts"
@@ -455,20 +397,14 @@
       "server/ag-ui/run-input": [
         "./dist/core/ag-ui/run-input.d.ts"
       ],
-      "server/run-finalizer": [
-        "./dist/server/run-finalizer/entry.d.ts"
-      ],
       "react/embed": [
-        "./dist/embed-widget/react/embed.d.ts"
+        "./dist/embed-widget/react/header.d.ts"
       ],
       "transports/ag-ui": [
         "./dist/core/assistant-client/ag-ui-transport.d.ts"
       ],
       "transports/http": [
         "./dist/core/assistant-client/entry.d.ts"
-      ],
-      "transports/fetch-sse": [
-        "./dist/embed-widget/transports/fetch-sse.d.ts"
       ],
       "browser/session-store": [
         "./dist/embed-widget/browser/session-store.d.ts"
@@ -484,9 +420,6 @@
       ],
       "store/runtime": [
         "./dist/store/runtime/entry.d.ts"
-      ],
-      "store/attempt-base-retention": [
-        "./dist/store/runtime/attempt-base-retention.d.ts"
       ],
       "vanilla": [
         "./dist/embed-widget/vanilla/index.d.ts"

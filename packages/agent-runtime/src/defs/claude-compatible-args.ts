@@ -6,12 +6,8 @@
  * `--permission-mode` as working identically to Claude Code, so each fragment is one
  * implementation rather than a copy per def.
  */
-import { agentCapabilities } from '../capabilities.js';
-import type {
-  RuntimeBuildOptions,
-  RuntimeCapabilityMap,
-  RuntimeContext,
-} from '@jini-ai/core/contracts/agents';
+import { agentCapabilities } from '../runtime-state.js';
+import type { RuntimeBuildOptions, RuntimeCapabilityMap, RuntimeContext } from '@jini-ai/core/contracts/agents';
 
 /** Host-scoped capabilities when supplied, else the published `--help` probe cache for `agentId`. */
 export function resolveCapabilities({ agentId, options }: { agentId: string; options: RuntimeBuildOptions }, _optional: Record<string, never> = {}): RuntimeCapabilityMap {
@@ -43,9 +39,4 @@ export function sessionArgs({ runtimeContext }: { runtimeContext: RuntimeContext
 // behavior) unless a caller explicitly opts into a restricted run.
 export function permissionModeArgs({ options }: { options: RuntimeBuildOptions }, _optional: Record<string, never> = {}): string[] {
   return options.permissionMode !== 'restricted' ? ['--permission-mode', 'bypassPermissions'] : [];
-}
-
-/** `<flag> <value>` unless the value is empty or the CLI-owned `default` sentinel. */
-export function nonDefaultFlag({ flag, value }: { flag: string; value: string | null | undefined }, _optional: Record<string, never> = {}): string[] {
-  return value && value !== 'default' ? [flag, value] : [];
 }

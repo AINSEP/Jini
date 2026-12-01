@@ -6,7 +6,27 @@ describe('@jini-ai/admin/widgets public surface', () => {
     expect(Object.keys(surface).sort()).toEqual([
       'WIDGETS_LIBRARY_RESOURCE',
       'WIDGETS_REGIONS_RESOURCE',
+      'buildDraftPlacement',
+      'createWidgetInstanceEditorController',
+      'createWidgetRegionEditorController',
+      'createWidgetRegionsController',
+      'createWidgetsLibraryController',
+      'isKnownWidgetType',
+      'movePlacement',
+      'resolveWidgetRegionSaveError',
+      'resolveWidgetSaveError',
+      'widgetApiError',
+      'widgetConfigFieldErrors',
+      'widgetEditorGate',
+      'widgetEntityKey',
+      'widgetSlugRedirectPath',
       'widgetTypeLabel',
+      'widgetsApiToken',
+      'widgetsEnglish',
+      'widgetsEventsToken',
+      'widgetsMessagesEn',
+      'widgetsModule',
+      'widgetsNavigationToken',
     ]);
   });
 });

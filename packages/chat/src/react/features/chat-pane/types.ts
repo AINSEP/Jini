@@ -96,7 +96,6 @@ export interface ChatPaneRuntimeAccess {
 
 export type ChatPaneActivity = 'unavailable' | 'ready' | 'queued' | 'streaming' | 'failed';
 export type ChatPaneVariant = 'workspace' | 'embed';
-export type RuntimePickerPlacement = 'up' | 'down';
 
 /**
  * Native filesystem operations used by {@link ChatPane} to implement its
@@ -143,17 +142,26 @@ export interface ChatPaneAgentBridgeAccess {
   respondError: (invocationId: string, message: string) => Promise<void>;
 }
 
-/** Enables the chat pane's agent-control surface (`agent-tools.ts`'s `CHAT_PANE_AGENT_TOOLS`). */
+/** Enables the chat pane's agent-control surface (`@jini-ai/chat`'s `CHAT_CAPABILITIES`). */
 export interface ChatPaneAgentControlOptions {
   /** Defaults to `false` — agent control is opt-in. */
   enabled?: boolean;
   /** Wires the daemon-relayed transports (HTTP route table, MCP stdio server) in addition to in-page WebMCP. */
   bridgeAccess?: ChatPaneAgentBridgeAccess;
   /**
-   * Registers this pane's own actions with the in-page WebMCP surface (`document.modelContext`).
-   * Defaults to `false`; forwarded verbatim to `useChatPaneAgentControl`'s own `webmcp` option — see
-   * that hook's doc for why the default is a security position, not caution, and kept separate from
-   * `enabled`/`bridgeAccess` rather than implied by them.
+   * Register these tools with the in-page WebMCP surface (`document.modelContext`). Defaults to
+   * `false`, and that default is a security position rather than caution.
+   *
+   * The daemon-relayed channel routes every call through `ToolExecutor` — policy, confirmation,
+   * timeout, audit. A WebMCP call cannot: it originates inside the page from a browser-native
+   * caller, with no run and no principal to authorize against, so there is nothing for the gate to
+   * decide on and no run to attribute the action to. Routing it through the daemon would mean
+   * inventing both, which is worse than not gating — an invented principal is a gate that says yes.
+   *
+   * So a host that turns this on is accepting that anything able to reach `document.modelContext`
+   * — a browser extension, another script on the page — can drive this pane ungated. That is a
+   * legitimate choice for a trusted first-party surface and a bad one for a page hosting untrusted
+   * content, which is exactly why it has to be the host's call and not a default.
    */
   webmcp?: boolean;
 }
@@ -164,9 +172,7 @@ export interface ChatPaneRunContextInput {
   workingDirectory: string | null;
 }
 
-export type ChatPaneRunContext =
-  | RunContext
-  | ((input: ChatPaneRunContextInput) => RunContext | undefined);
+export type ChatPaneRunContext = (input: ChatPaneRunContextInput) => RunContext | undefined;
 
 /**
  * Imperative access to the composer's draft text — published on `composerHandle.current` by
@@ -194,7 +200,7 @@ export interface ChatPaneComposerHandle {
 export type TypedAnswerDelivery = 'delivered' | 'not-pending' | 'failed';
 
 /** Why the pane did not send a typed answer — shown to the human until the next send or reset. */
-export type TypedAnswerNotice = Exclude<TypedAnswerDelivery, 'delivered'>;
+export type TypedAnswerNotice = 'failed';
 
 /**
  * Delivers text typed into the composer to the question the running agent is waiting on.
@@ -265,8 +271,6 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   onMessagesChange?: (messages: ChatMessage[]) => void;
   /** Host-only request surfaces enter the current transcript through its existing sandbox renderer. */
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
-  onRescanAgents?: () => void;
-  scanningAgents?: boolean;
   daemonOnline?: boolean;
   executionMode?: 'local' | 'api';
   apiModeAvailable?: boolean;
@@ -280,8 +284,6 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   composerHistoryScope?: string;
   /** Optional storage effects; omitted uses bounded browser storage with memory fallback. */
   composerHistoryStorage?: ComposerHistoryStoragePort;
-  /** Recall retention; defaults to 100. */
-  composerHistoryCap?: number;
   /**
    * Confirms which previously staged attachments still exist, so a draft restored after a reload
    * never shows a chip for a file the backend has since garbage-collected — that looks intact and
@@ -305,7 +307,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
   /**
    * Called instead of queueing when the human types while the running agent is holding a question
    * open in the transcript (an interactive surface whose call to `deliverTypedAnswer.toolName` has
-   * not returned — `isAwaitingTypedAnswer`) and the turn carries no attachments. `'delivered'` clears the draft
+   * not returned — `findAwaitedTypedAnswerId`) and the turn carries no attachments. `'delivered'` clears the draft
    * (only if unchanged since it went out). A definitive `'not-pending'` refusal falls back once to
    * the ordinary message queue without a notice; a failure or throw retains the draft with a notice.
    * Terminal runs and answered or superseded cards do not accept typed answers.
@@ -366,7 +368,6 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
    * @default 'below'
    */
   workingDirectoryControlPlacement?: 'below' | 'composer' | 'none';
-  projectFileNames?: ReadonlySet<string>;
   /**
    * Transcript display choices (a host's chat settings, 2026-10-11), passed straight to
    * `MessageList`: how tool calls show (`'show'` default, `'collapsed'` one line per turn, `'hidden'`
@@ -383,9 +384,7 @@ export interface ChatPaneProps extends UserTextRedactionOptions {
     files: File[],
     options?: ChatPaneAttachmentUploadOptions,
   ) => Promise<ChatAttachment[]>;
-  attachmentAccept?: string;
   disabled?: boolean;
-  runtimePickerPlacement?: RuntimePickerPlacement;
   /**
    * `footerAccessories` AND `leadingAccessories` are both excluded here for the same reason:
    * `ChatPane` itself always owns both ends of the composer's slot row. The footer is always the
@@ -438,9 +437,7 @@ export interface ByokRuntimeSummary {
   /**
    * Brand-mark id for `AgentIcon`, e.g. `'gemini'`.
    *
-   * Host-supplied rather than derived here from `providerLabel`, because which brand assets exist
-   * is a fact about the HOST's asset directory (`agentIconBasePath`), not about the provider. A
-   * package-side guess would render a broken image for any host that ships a different set.
+   * Supplied explicitly because the provider label does not identify a bundled brand mark.
    * Omitted means "no mark available", and the picker falls back to a generic API glyph rather
    * than to the selected CLI's logo, which would name the wrong runtime.
    */
@@ -465,7 +462,6 @@ export interface AgentRuntimePickerProps {
   onRescan?: () => void;
   scanning?: boolean;
   daemonOnline?: boolean;
-  placement?: RuntimePickerPlacement;
   executionMode?: 'local' | 'api';
   apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void;
@@ -474,5 +470,4 @@ export interface AgentRuntimePickerProps {
   /** Persists a model chosen from the BYOK row. Supplying it (with `byokRuntime.models`) is what
    *  makes that row an editable picker rather than a read-only value. */
   onByokModelChange?: (model: string) => void;
-  agentIconBasePath?: string;
 }

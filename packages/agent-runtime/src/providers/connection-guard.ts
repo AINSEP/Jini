@@ -52,20 +52,8 @@ import type { DnsLookupAddress, DnsLookupFn } from '@jini-ai/core/contracts/agen
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import type { RequestOptions } from 'node:https';
 
-export interface BaseUrlValidationResult {
-  parsed?: URL;
-  error?: string;
-  forbidden?: boolean;
-  /**
-   * The validated address to pin the outbound connection to, present exactly when
-   * {@link validateBaseUrlResolved} performed a DNS lookup and passed it (i.e. never set by
-   * {@link validateBaseUrl} alone, and never set for the loopback-literal / IP-literal hosts that
-   * skip resolution — see that function's doc for why those two cases need no pinning). Feed this
-   * straight into {@link pinnedFetch} so the connection dials the exact address the guard approved
-   * instead of re-resolving DNS when it dials.
-   */
-  pinnedAddress?: DnsLookupAddress;
-}
+import type { BaseUrlValidationResult, PinnedFetchInit, PinnedFetchResponse, PinnedFetch } from '@jini-ai/core/contracts/agents';
+export type { BaseUrlValidationResult, PinnedFetchInit, PinnedFetchResponse, PinnedFetch } from '@jini-ai/core/contracts/agents';
 
 /**
  * Synchronous base-URL check: scheme allow-list + literal-hostname block-list.
@@ -179,37 +167,6 @@ export async function validateBaseUrlResolved({ baseUrl, lookup }: { baseUrl: st
 }
 
 function skipsApiDnsLookup(hostname: string): boolean { return isLoopbackApiHost({ hostname }) || isIpLiteralHostname({ hostname }); }
-/** Request options accepted by {@link pinnedFetch} — the subset of `fetch`'s `init` this package's provider adapters actually pass. `redirect` is accepted only as documentation of intent: `pinnedFetch` never follows a redirect regardless of this field, so a caller cannot opt back into `fetch`'s default follow-redirects behavior. */
-export interface PinnedFetchInit {
-  readonly method: string;
-  readonly headers: Record<string, string>;
-  readonly body: string;
-  readonly redirect?: 'error';
-  readonly signal?: AbortSignal;
-}
-
-/** The subset of `fetch`'s `Response` this package's provider adapters actually consume. */
-export interface PinnedFetchResponse {
-  readonly ok: boolean;
-  readonly status: number;
-  readonly body: AsyncIterable<Uint8Array> | null;
-  text(): Promise<string>;
-}
-
-/**
- * The call signature of {@link pinnedFetch} — exported so provider adapters
- * (`AnthropicTurnOptions.fetchImpl`, `OpenAiTurnOptions.fetchImpl`, etc.) can accept it as an
- * injectable dependency instead of hardcoding the import, and so a test can pass a fake directly
- * through that seam rather than module-mocking this file (or, worse, its compiled `dist/` output —
- * see `@jini-ai/http-kit`'s `model-proxy.test.ts` for the fragility that motivated this). Every
- * adapter still defaults to the real {@link pinnedFetch} when the option is omitted — production
- * behavior, including the SSRF guard and DNS pinning, never changes unless a caller explicitly
- * overrides it.
- */
-export type PinnedFetch = (
-  requiredArgs: { url: string; init: PinnedFetchInit; pinnedAddress: DnsLookupAddress | undefined },
-) => Promise<PinnedFetchResponse>;
-
 /**
  * Idle-socket safety net, applied to every `pinnedFetch` request regardless of `init.signal`.
  * Plain `http(s).request` has NO default timeout at all — unlike `fetch`, which is backed by

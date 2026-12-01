@@ -7,7 +7,7 @@
  * main process over {@link AttachmentStagingPort.saveChatAttachment}, which writes them into the
  * host's own ephemeral staging directory and returns the absolute path. `ChatPane` gates its
  * composer's `+` picker AND its drop target on `uploadAttachments` being defined at all
- * (`resolveComposerAttachmentPicker`, `resolveDropTargetProps` in `ChatPane.tsx`) — passing this is
+ * (the composer picker and drop-target upload-port gates) — passing this is
  * what makes both appear.
  *
  * Deliberately no client-side quota/concurrency machinery the way the daemon uploader has: those

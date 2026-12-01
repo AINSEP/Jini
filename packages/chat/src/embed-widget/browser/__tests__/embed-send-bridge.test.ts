@@ -130,16 +130,16 @@ describe('createEmbedSendAgentControl', () => {
     expect(f.root.dataset.compareReady).toBeUndefined();
   });
 
-  it('relays capability errors and honours an injected capability id', async () => {
+  it('relays errors from the send capability', async () => {
     const f = fixture();
-    const agentControl = control(f.root, true, { capabilityId: 'chat.other' })!;
+    const agentControl = control(f.root, true)!;
     const seen: string[] = [];
     const dispose = agentControl.bridgeAccess!.subscribe(action => {
       seen.push(action.capabilityId);
       void agentControl.bridgeAccess!.respondError(action.invocationId, 'The agent refused.');
     });
     expect(await f.send('first')).toBe('The agent refused.');
-    expect(seen).toEqual(['chat.other']);
+    expect(seen).toEqual(['chat.send_message']);
     dispose();
   });
 

@@ -31,25 +31,10 @@ export type RuntimeTask = {
 // exported functions by reference and still observe each other's bumps.
 export type RuntimeTaskIdCounter = { next: number };
 
-// The task-registry subsystem's full mutable state: the tasks a
-// `TaskCreate`/`TaskUpdate` snapshot has accumulated, the id counter, and
-// which tool-use ids have already produced a canonical `TodoWrite` snapshot
-// (so a re-seen id short-circuits to "already applied" instead of
-// re-emitting). Grouped into one object so `emitCanonicalTaskSnapshot` and
-// friends can be constructed and asserted on directly in tests.
+// Tool-use IDs are checked by the stream boundary before this registry is updated.
 export interface TaskRegistry {
   tasks: Map<string, RuntimeTask>;
   counter: RuntimeTaskIdCounter;
-  seenToolUseIds: Set<string>;
-}
-
-// State `isRedundantWrittenArtifact` reads to decide whether an echoed
-// `<artifact>` block duplicates a file the model just wrote. Read-only —
-// unlike `TaskRegistry`, nothing here is mutated by the function.
-export interface ArtifactEchoContext {
-  suppressHtmlArtifactsAfterFileWrite: boolean;
-  wroteHtmlFileThisTurn: boolean;
-  recentWriteContents: readonly string[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -84,27 +69,6 @@ export function normalizeTaskStatus({ value }: { value: unknown }, _optional: Re
   return Object.hasOwn(TASK_STATUS_ALIASES, value) ? TASK_STATUS_ALIASES[value]! : 'pending';
 }
 
-function nextGeneratedRuntimeTaskId(counter: RuntimeTaskIdCounter): string {
-  // Coverage-driven refactor (2026-07-18, no behavior change): the
-  // original OD source guarded the returned id with
-  // `while (runtimeTasks.has(String(nextRuntimeTaskId))) nextRuntimeTaskId += 1;`.
-  // Tracing every path that can insert a numeric id into `runtimeTasks`
-  // shows the guard can never trigger: the only two insertion paths are
-  // (a) this function itself, which always hands out the current
-  // `nextRuntimeTaskId` and then increments it, so that exact value is
-  // never in the map yet; and (b) `runtimeTaskIdFromCreate`'s
-  // explicit-id branch, which bumps `nextRuntimeTaskId` to
-  // `numericId + 1` (strictly past itself) BEFORE this function could
-  // ever be asked to reuse that id. Since `nextRuntimeTaskId` only ever
-  // increases, it can never equal an id already present in the map at
-  // this point. Removed per the coverage skill's Phase 6.5 "dead
-  // branch" classification rather than fake a test for an unreachable
-  // loop; see archived provenance ledger.
-  const id = String(counter.next);
-  counter.next += 1;
-  return id;
-}
-
 export function runtimeTaskIdFromCreate({ input, counter }: {
   input: Record<string, unknown>;
   counter: RuntimeTaskIdCounter;
@@ -116,7 +80,11 @@ export function runtimeTaskIdFromCreate({ input, counter }: {
     }
     return input.taskId;
   }
-  return nextGeneratedRuntimeTaskId(counter);
+  // Explicit numeric IDs advance the counter above themselves; generated IDs only increase.
+  // No collision loop is needed (coverage-driven refactor; see archived provenance ledger).
+  const id = String(counter.next);
+  counter.next += 1;
+  return id;
 }
 
 export function applyTaskCreate({ input, tasks, counter }: {
@@ -163,7 +131,6 @@ export function emitCanonicalTaskSnapshot({ toolUseId, name, input, registry, on
   onEvent: EventSink;
 }, _optional: Record<string, never> = {}): boolean {
   if (typeof toolUseId !== 'string' || typeof name !== 'string' || !isRecord(input)) return false;
-  if (registry.seenToolUseIds.has(toolUseId)) return true;
   const applied = name === 'TaskCreate'
     ? applyTaskCreate({ input, tasks: registry.tasks, counter: registry.counter })
     : name === 'TaskUpdate' && applyTaskUpdate({ input, tasks: registry.tasks });
@@ -179,7 +146,6 @@ export function emitCanonicalTaskSnapshot({ toolUseId, name, input, registry, on
   // always true here). Removed the dead double-guard per the coverage
   // skill's Phase 6.5 "dead branch" classification rather than fake a
   // test for an unreachable condition; see archived provenance ledger.
-  registry.seenToolUseIds.add(toolUseId);
   onEvent({
     type: 'tool_use',
     id: `${toolUseId}:todo-task`,
@@ -202,33 +168,12 @@ export function isFileWriteToolUse({ name, input }: { name: unknown; input: unkn
   return typeof input.content === 'string' || typeof input.new_string === 'string';
 }
 
-// Coverage-driven refactor (2026-07-18, no behavior change): both
-// `fileWriteContent` and `isHtmlWriteToolInput` originally opened with
-// their own `if (!isRecord(input)) return ...;` guard. Each function
-// has exactly one call site (`emitToolUse`, for both), and both call
-// sites already sit inside an `if (isFileWriteToolUse(name, input))`
-// block, which itself already asserted `isRecord(input)` before
-// returning true. So `input` is always a record by the time either
-// function runs — the guards duplicated a check the shared caller
-// already made. Removed the runtime early-return per the coverage
-// skill's Phase 6.5 "dead branch" classification rather than fake a
-// test with a non-record `input` neither function can ever actually
-// receive (see archived provenance ledger), replaced by a one-line type assertion
-// (classification 4: TS-required, no real runtime path) so the
-// parameter can stay `unknown` without disturbing the call sites.
+// The sole caller first checks isFileWriteToolUse, which guarantees record input.
 export function fileWriteContent({ input }: { input: unknown }, _optional: Record<string, never> = {}): string | null {
   const record = input as Record<string, unknown>;
   if (typeof record.content === 'string') return record.content;
   if (typeof record.new_string === 'string') return record.new_string;
   return null;
-}
-
-export function isHtmlWriteToolInput({ input }: { input: unknown }, _optional: Record<string, never> = {}): boolean {
-  const record = input as Record<string, unknown>;
-  const rawPath = record.file_path ?? record.filePath;
-  if (typeof rawPath === 'string' && /\.(?:html?|xhtml)$/i.test(rawPath)) return true;
-  const content = fileWriteContent({ input });
-  return typeof content === 'string' && /<!doctype\s+html\b|<html\b/i.test(content);
 }
 
 export function artifactOpenCandidateLength({ text, openTag }: { text: string; openTag: string }, _optional: Record<string, never> = {}): number {
@@ -237,11 +182,6 @@ export function artifactOpenCandidateLength({ text, openTag }: { text: string; o
     if (openTag.startsWith(text.slice(-len))) return len;
   }
   return 0;
-}
-
-function isHtmlArtifact(candidate: string): boolean {
-  const openTag = candidate.slice(0, Math.max(0, candidate.indexOf('>') + 1));
-  return /\btype\s*=\s*["']text\/html["']/i.test(openTag);
 }
 
 export function normalizeArtifactEchoContent({ value }: { value: string }, _optional: Record<string, never> = {}): string {
@@ -273,15 +213,12 @@ function trimEchoPadding(text: string): string {
   return text.slice(start, end);
 }
 
-export function isRedundantWrittenArtifact({ candidate, ctx }: { candidate: string; ctx: ArtifactEchoContext }, _optional: Record<string, never> = {}): boolean {
+export function isRedundantWrittenArtifact({ candidate, recentWriteContents }: { candidate: string; recentWriteContents: readonly string[] }, _optional: Record<string, never> = {}): boolean {
   const gt = candidate.indexOf('>');
   const close = candidate.lastIndexOf('</artifact>');
   if (gt === -1 || close === -1 || close <= gt) return false;
-  if (ctx.suppressHtmlArtifactsAfterFileWrite && isHtmlArtifact(candidate) && ctx.wroteHtmlFileThisTurn) {
-    return true;
-  }
   const body = normalizeArtifactEchoContent({ value: candidate.slice(gt + 1, close) });
-  return ctx.recentWriteContents.some((content) => content === body);
+  return recentWriteContents.some((content) => content === body);
 }
 
 export function assistantText({ content }: { content: unknown[] }, _optional: Record<string, never> = {}): string {

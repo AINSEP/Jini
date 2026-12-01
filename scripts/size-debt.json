@@ -21,13 +21,6 @@
     "value": 400
   },
   {
-    "file": "packages/chat/src/core/util/parser.ts",
-    "function": "createArtifactParser",
-    "line": 156,
-    "rule": "max-lines-per-function",
-    "value": 83
-  },
-  {
     "file": "packages/chat/src/embed-widget/browser/frontend-session-bridge.ts",
     "function": "createFrontendSessionBridge",
     "line": 199,
@@ -102,14 +95,14 @@
     "function": "useChatPane",
     "line": 404,
     "rule": "max-lines-per-function",
-    "value": 616
+    "value": 609
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPane.hooks.ts",
     "function": "<file>",
     "line": 714,
     "rule": "max-lines",
-    "value": 944
+    "value": 937
   },
   {
     "file": "packages/chat/src/react/features/chat-pane/hooks/useChatPaneRuntimeInventory.hooks.ts",
@@ -149,9 +142,9 @@
   {
     "file": "packages/chat/src/react/hooks/useComposer.ts",
     "function": "useComposer",
-    "line": 239,
+    "line": 193,
     "rule": "max-lines-per-function",
-    "value": 208
+    "value": 167
   },
   {
     "file": "packages/chat/src/react/hooks/useComposerHistory.hooks.ts",
@@ -165,28 +158,14 @@
     "function": "useConversation",
     "line": 136,
     "rule": "max-lines-per-function",
-    "value": 144
+    "value": 139
   },
   {
     "file": "packages/chat/src/react/hooks/useRunStream.ts",
     "function": "useRunStream",
-    "line": 83,
+    "line": 78,
     "rule": "max-lines-per-function",
-    "value": 117
-  },
-  {
-    "file": "packages/chat/src/server/durable-runs/recover.ts",
-    "function": "createDurableRecovery",
-    "line": 140,
-    "rule": "max-lines-per-function",
-    "value": 122
-  },
-  {
-    "file": "packages/chat/src/server/run-finalizer/entry.ts",
-    "function": "createAssistantRunFinalizer",
-    "line": 77,
-    "rule": "max-lines-per-function",
-    "value": 132
+    "value": 104
   },
   {
     "file": "packages/chat/src/store/runtime/durable-run-store.ts",

@@ -1,14 +1,14 @@
+import { emitPendingToolUseEvents } from './tool-loop-verdict.js';
 import { redactSecrets } from '@jini-ai/core/redaction';
 import { createRoleMarkerGuard } from '../role-marker-guard.js';
 import { extractProviderErrorDetail } from './response-text.js';
 import { pinnedFetch } from './connection-guard.js';
-import { decodeSseStream, type DecodedSseEvent } from './sse-decode.js';
-import { omitKeys } from '../core/omit-keys.js';
+import { parseSseJsonRecord } from './sse-decode.js';
+import { decodeSseStream, type DecodedSseEvent } from '@jini-ai/core/primitives';
+import { omitKeys } from '@jini-ai/core/records';
 import { type OpenAiCompatibleRequestInit, type OpenAiStreamState, type OpenAiTurnEvent, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
-import { parseOpenAiSseData, applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls, emitPendingOpenAiToolUseEvents } from './openai-chat-stream.js';
+import { applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls } from './openai-chat-stream.js';
 const DONE_SENTINEL = '[DONE]';
-
-export const extractOpenAiErrorDetail = extractProviderErrorDetail;
 
 type OpenAiFetchOutcome =
   | { readonly type: 'body'; readonly body: AsyncIterable<Uint8Array | string> }
@@ -45,7 +45,6 @@ async function requestOpenAiCompatibleStream(
   _options = {},
 ): Promise<OpenAiFetchOutcome> {
   const { onEvent, emitEnd } = init;
-
   let response: { ok: boolean; status: number; body: AsyncIterable<Uint8Array | string> | null; text(): Promise<string> };
   try {
     response = await (init.fetchImpl ?? pinnedFetch)({ url: init.url, init: {
@@ -71,14 +70,13 @@ async function requestOpenAiCompatibleStream(
     emitEnd('error');
     return { type: 'ended' };
   }
-
   if (!response.ok) {
     const rawText = await response.text();
     const retryOutcome = resolveOpenAiRetry({ init, status: response.status, rawText });
     if (retryOutcome) return retryOutcome;
     onEvent({
       type: 'error',
-      message: redactSecrets({ input: extractOpenAiErrorDetail({ rawText: rawText }) }, { exactSecrets: init.redactSecretsList }),
+      message: redactSecrets({ input: extractProviderErrorDetail({ rawText: rawText }) }, { exactSecrets: init.redactSecretsList }),
       code: String(response.status),
     });
     emitEnd('error');
@@ -89,7 +87,6 @@ async function requestOpenAiCompatibleStream(
     emitEnd('error');
     return { type: 'ended' };
   }
-
   return { type: 'body', body: response.body };
 }
 
@@ -104,7 +101,7 @@ export type OpenAiFrameResult = 'continue' | 'done' | 'contaminated';
  */
 export function processOpenAiStreamFrame({ state, frame, onEvent }: { state: OpenAiStreamState; frame: DecodedSseEvent; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}): OpenAiFrameResult {
   if (frame.data === DONE_SENTINEL) return 'done';
-  const data = parseOpenAiSseData({ raw: frame.data });
+  const data = parseSseJsonRecord({ raw: frame.data });
   if (!data) return 'continue'; // malformed/empty keep-alive frame, or a non-object payload
 
   applyOpenAiStreamUsage({ state: state, data: data, onEvent: onEvent });
@@ -131,17 +128,21 @@ export function processOpenAiStreamFrame({ state, frame, onEvent }: { state: Ope
  * see that function's doc.
  */
 export async function runOpenAiCompatibleRequest(requiredArgs: Pick<OpenAiCompatibleRequestInit, "url" | "headers" | "body" | "redactSecretsList" | "guardMessageId" | "providerLabel" | "onEvent" | "emitEnd" | "hasEnded">, optionalArgs: Omit<OpenAiCompatibleRequestInit, "url" | "headers" | "body" | "redactSecretsList" | "guardMessageId" | "providerLabel" | "onEvent" | "emitEnd" | "hasEnded"> = {}): Promise<OpenAiCompatibleRequestOutcome> {
-  const init: OpenAiCompatibleRequestInit = { ...optionalArgs, ...requiredArgs };
+  let init: OpenAiCompatibleRequestInit = { ...optionalArgs, ...requiredArgs };
+
+  let fetchOutcome = await requestOpenAiCompatibleStream({ init });
+  // Each retry removes its selected hook; at most one schema and one token retry can occur.
+  while (fetchOutcome.type === 'retry') {
+    init = fetchOutcome.retryInit;
+    fetchOutcome = await requestOpenAiCompatibleStream({ init });
+  }
+  if (fetchOutcome.type === 'ended') return { finishReason: null, toolCalls: [], text: '' };
+  return reduceOpenAiCompatibleStream({ init, body: fetchOutcome.body });
+}
+
+/** Interpret SSE only after the protected request has settled, including bounded retries. */
+async function reduceOpenAiCompatibleStream({ init, body }: { init: OpenAiCompatibleRequestInit; body: AsyncIterable<Uint8Array | string> }, _options = {}): Promise<OpenAiCompatibleRequestOutcome> {
   const { onEvent, hasEnded } = init;
-
-  const fetchOutcome = await requestOpenAiCompatibleStream({ init });
-  if (fetchOutcome.type === 'ended') {
-    return { finishReason: null, toolCalls: [], text: '' };
-  }
-  if (fetchOutcome.type === 'retry') {
-    return (({ url, headers, body, redactSecretsList, guardMessageId, providerLabel, onEvent, emitEnd, hasEnded, ...optionalArgs }: Parameters<typeof runOpenAiCompatibleRequest>[0] & NonNullable<Parameters<typeof runOpenAiCompatibleRequest>[1]>) => runOpenAiCompatibleRequest({ url, headers, body, redactSecretsList, guardMessageId, providerLabel, onEvent, emitEnd, hasEnded }, optionalArgs))(fetchOutcome.retryInit);
-  }
-
   onEvent({ type: 'status', label: 'requesting' });
 
   const state: OpenAiStreamState = {
@@ -152,7 +153,7 @@ export async function runOpenAiCompatibleRequest(requiredArgs: Pick<OpenAiCompat
     usage: null,
   };
 
-  for await (const frame of decodeSseStream({ source: fetchOutcome.body })) {
+  for await (const frame of decodeSseStream({ source: body })) {
     // No `hasEnded()` re-check at the top of this loop: the only in-loop call to `emitEnd`
     // (contamination, below) is immediately followed by `break`, and every other call site is a
     // pre-loop early `return` — traced across all five call sites in this function and
@@ -170,7 +171,7 @@ export async function runOpenAiCompatibleRequest(requiredArgs: Pick<OpenAiCompat
   const resolvedToolCalls = resolveOpenAiToolCalls({ pending: state.toolCalls });
 
   if (state.finishReason === 'tool_calls' && !hasEnded()) {
-    emitPendingOpenAiToolUseEvents({ toolCalls: resolvedToolCalls, onEvent });
+    emitPendingToolUseEvents({ toolCalls: resolvedToolCalls, onEvent });
   }
 
   return { finishReason: state.finishReason, toolCalls: resolvedToolCalls, text: state.fullText };

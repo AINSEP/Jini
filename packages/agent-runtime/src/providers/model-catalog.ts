@@ -1,3 +1,4 @@
+import { createProviderDeadline, providerStatusKind, providerNetworkErrorKind, extractParsedProviderErrorDetail } from './response-text.js';
 import { redactSecrets } from '@jini-ai/core';
 /**
  * @module providers/model-catalog
@@ -15,7 +16,7 @@ import { redactSecrets } from '@jini-ai/core';
  * no OD-branded strings).
  */
 
-import type { ConnectionTestKind, ConnectionTestProtocol, DnsLookupFn, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
+import type { ConnectionTestProtocol, ProviderModelOption, ProviderModelsQuery, ProviderModelsResponse } from '@jini-ai/core/contracts/agents';
 import { defaultDnsLookup, validateBaseUrl, validateBaseUrlResolved } from './connection-guard.js';
 import { aihubmixCatalogUrl, aihubmixHeaders, parseAIHubMixCatalog } from './aihubmix.js';
 import { appendVersionedApiPath } from './provider-url.js';
@@ -56,45 +57,6 @@ const BEDROCK_MODEL_OPTIONS: ProviderModelOption[] = [
   { id: 'amazon.nova-micro-v1:0', label: 'Amazon Nova Micro' },
 ];
 
-function statusToKind(status: number): ConnectionTestKind {
-  if (status === 401) return 'auth_failed';
-  if (status === 403) return 'forbidden';
-  if (status === 404) return 'invalid_base_url';
-  if (status === 429) return 'rate_limited';
-  if (status >= 500) return 'upstream_unavailable';
-  return 'unknown';
-}
-
-function nonBlankErrorMessage({ value }: { value: unknown }, _options = {}): string | undefined {
-  return typeof value === 'string' && value.trim() ? value : undefined;
-}
-
-function extractProviderErrorDetail(data: unknown, rawText: string): string {
-  const obj = data && typeof data === 'object' ? data as { error?: unknown; message?: unknown } : null;
-  const error = obj ? obj.error : null;
-  if (typeof error === 'string') return error;
-  if (error && typeof error === 'object') {
-    const message = nonBlankErrorMessage({ value: (error as { message?: unknown }).message });
-    if (message !== undefined) return message;
-  }
-  const message = nonBlankErrorMessage({ value: obj ? obj.message : null });
-  return message ?? rawText.trim().slice(0, 240);
-}
-
-const INVALID_BASE_URL_NETWORK_CODES: ReadonlySet<string | undefined> = new Set<string | undefined>(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EHOSTUNREACH', 'ENETUNREACH', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE']);
-
-function networkErrorToKind(err: unknown): ConnectionTestKind {
-  if (err instanceof Error) {
-    if (err.name === 'AbortError') return 'timeout';
-    const cause = (err as { cause?: { code?: string } }).cause;
-    const code = cause?.code;
-    if (INVALID_BASE_URL_NETWORK_CODES.has(code)) {
-      return 'invalid_base_url';
-    }
-  }
-  return 'unknown';
-}
-
 function uniqueModels(models: ProviderModelOption[]): ProviderModelOption[] {
   const seen = new Set<string>();
   const out: ProviderModelOption[] = [];
@@ -124,20 +86,17 @@ function isOpenAiChatModelId(id: string): boolean {
 function extractOpenAiModels(data: unknown): ProviderModelOption[] {
   const items = (data as { data?: unknown }).data;
   if (!Array.isArray(items)) return [];
-  return uniqueModels(
-    items
+  return items
       .map((item) => (item as { id?: unknown })?.id)
       .filter((id): id is string => typeof id === 'string' && id.length > 0)
       .filter(isOpenAiChatModelId)
-      .map((id) => ({ id, label: id })),
-  );
+      .map((id) => ({ id, label: id }));
 }
 
 function extractAnthropicModels(data: unknown): ProviderModelOption[] {
   const items = (data as { data?: unknown }).data;
   if (!Array.isArray(items)) return [];
-  return uniqueModels(
-    items
+  return items
       .map((item) => {
         const obj = item && typeof item === 'object'
           ? item as { id?: unknown; display_name?: unknown; displayName?: unknown }
@@ -146,8 +105,7 @@ function extractAnthropicModels(data: unknown): ProviderModelOption[] {
         const label = [obj?.display_name, obj?.displayName].find((name): name is string => typeof name === 'string') ?? id;
         return id ? { id, label } : null;
       })
-      .filter((item): item is ProviderModelOption => item != null),
-  );
+      .filter((item): item is ProviderModelOption => item != null);
 }
 
 function googleModelId(rawName: unknown, rawBaseModelId: unknown): string {
@@ -168,8 +126,7 @@ function supportsGoogleGenerateContent(item: unknown): boolean {
 function extractGoogleModels(data: unknown): ProviderModelOption[] {
   const items = (data as { models?: unknown }).models;
   if (!Array.isArray(items)) return [];
-  return uniqueModels(
-    items
+  return items
       // supportsGoogleGenerateContent only returns true for an item whose
       // (optionally-chained) supportedGenerationMethods/supported_actions
       // resolves to an array — a non-object item can never satisfy that, so
@@ -184,8 +141,7 @@ function extractGoogleModels(data: unknown): ProviderModelOption[] {
           : id;
         return id ? { id, label } : null;
       })
-      .filter((item): item is ProviderModelOption => item != null),
-  );
+      .filter((item): item is ProviderModelOption => item != null);
 }
 
 /** The query parameter each protocol's model listing pages with. */
@@ -252,7 +208,7 @@ function extractModels(protocol: ModelListProtocol, data: unknown): ProviderMode
   // model whose `types` merely contains `llm`, so dual-tagged image models
   // (e.g. gpt-image-2 -> "image_generation,llm") would otherwise leak in. Those
   // belong to the dedicated image/video/audio pickers.
-  if (protocol === 'aihubmix') return parseAIHubMixCatalog({ data: data }, { chatOnly: true });
+  if (protocol === 'aihubmix') return parseAIHubMixCatalog({ data: data });
   if (protocol === 'openai' || protocol === 'senseaudio') return extractOpenAiModels(data);
   if (protocol === 'anthropic') return extractAnthropicModels(data);
   return extractGoogleModels(data);
@@ -265,6 +221,21 @@ function extractModels(protocol: ModelListProtocol, data: unknown): ProviderMode
  * "unsupported" response for Azure), and normalizes every provider's
  * response envelope into a de-duplicated, alphabetized `{ id, label }[]`.
  */
+// `result` + a trailing `return result;` after the try/catch/finally,
+// rather than returning directly from inside `catch` (every return inside
+// `try` stays a direct early return): a v8/istanbul coverage-instrumentation
+// artifact, re-derived empirically for this exact shape (a minimal
+// `try { return A } catch { return B } finally {}` repro reproduces an
+// uncoverable phantom branch at the `finally` clause's own opening brace,
+// regardless of which/how many try/catch paths a test exercises — verified
+// with `success`, `try-throws-then-caught`, and `throw-from-inside-catch`
+// scenarios, all leaving the same phantom branch at 0). Only `catch`
+// needed to change: with `try`'s own returns direct and only `catch`
+// falling through, the phantom branch doesn't appear (also re-derived).
+// TypeScript accepts `result` as definitely assigned at the trailing
+// `return` because every real path through `try` above already returns or
+// throws — the only way to fall through to it is via `catch`, which
+// assigns unconditionally.
 export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput, "protocol" | "baseUrl" | "apiKey">, optionalArgs: Omit<ProviderModelsInput, "protocol" | "baseUrl" | "apiKey"> = {}
 ): Promise<ProviderModelsResponse> {
   const input: ProviderModelsInput = { ...optionalArgs, ...requiredArgs };
@@ -287,36 +258,15 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
     };
   }
 
-  const controller = new AbortController();
-  const abortFromParent = () => controller.abort();
-  if (input.signal?.aborted) {
-    controller.abort();
-  } else {
-    input.signal?.addEventListener('abort', abortFromParent, { once: true });
-  }
-  const timer = setTimeout(() => controller.abort(), PROVIDER_MODELS_TIMEOUT_MS);
+  const deadline = createProviderDeadline({ timeoutMs: PROVIDER_MODELS_TIMEOUT_MS }, { signal: input.signal });
 
-  // `result` + a trailing `return result;` after the try/catch/finally,
-  // rather than returning directly from inside `catch` (every return inside
-  // `try` stays a direct early return): a v8/istanbul coverage-instrumentation
-  // artifact, re-derived empirically for this exact shape (a minimal
-  // `try { return A } catch { return B } finally {}` repro reproduces an
-  // uncoverable phantom branch at the `finally` clause's own opening brace,
-  // regardless of which/how many try/catch paths a test exercises — verified
-  // with `success`, `try-throws-then-caught`, and `throw-from-inside-catch`
-  // scenarios, all leaving the same phantom branch at 0). Only `catch`
-  // needed to change: with `try`'s own returns direct and only `catch`
-  // falling through, the phantom branch doesn't appear (also re-derived).
-  // TypeScript accepts `result` as definitely assigned at the trailing
-  // `return` because every real path through `try` above already returns or
-  // throws — the only way to fall through to it is via `catch`, which
-  // assigns unconditionally.
+  // Keep the catch result staging for the instrumentation reason documented above.
   let result: ProviderModelsResponse;
   try {
-    return await collectModelPages({ input, start, url, signal: controller.signal });
+    return await collectModelPages({ input, start, url, signal: deadline.signal });
   } catch (err) {
     const latencyMs = Date.now() - start;
-    const kind = networkErrorToKind(err);
+    const kind = providerNetworkErrorKind({ err });
     const message = err instanceof Error ? err.message : String(err);
     result = {
       ok: false,
@@ -325,8 +275,7 @@ export async function listProviderModels(requiredArgs: Pick<ProviderModelsInput,
       detail: redactSecrets({ input: message }, { exactSecrets: [input.apiKey] }),
     };
   } finally {
-    clearTimeout(timer);
-    input.signal?.removeEventListener('abort', abortFromParent);
+    deadline.dispose();
   }
   return result;
 }
@@ -412,10 +361,10 @@ async function fetchCatalogPage(
   if (!response.ok) {
     const detail = parseError
       ? rawText.trim().slice(0, 240) || parseError
-      : extractProviderErrorDetail(data, rawText);
+      : extractParsedProviderErrorDetail({ data, rawText });
     return { failure: {
       ok: false,
-      kind: statusToKind(response.status),
+      kind: providerStatusKind({ status: response.status }),
       latencyMs,
       status: response.status,
       detail: redactSecrets({ input: detail }, { exactSecrets: [input.apiKey] }),

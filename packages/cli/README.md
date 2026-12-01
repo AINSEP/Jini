@@ -33,8 +33,8 @@ No peer dependencies. Depends on `@jini-ai/core` (for the `token()`-based transp
 - **Structured errors** — `exitWithStructuredError`, `DEFAULT_CLI_EXIT_CODES`,
   `structuredErrorData` — maps an error code to a stable exit code and a `{ error: { code,
   message, data } }` stderr envelope.
-- **Command registry** — `CommandRegistry` (`.add({ name, handler }, { usage?, override? })`,
-  `.dispatch({ argv }, { valueFlags? })`), `CommandDispatchResult`, `CommandHandler` — the generic
+- **Command registry** — `CommandRegistry` (`.add({ name, handler })`,
+  `.dispatch({ argv })`), `CommandDispatchResult`, `CommandHandler` — the generic
   "first-non-flag-token dispatch" shape a pack's `Pack['cli']` hook registers against.
 - **Built-in commands** — `registerRunCommands` (`run start|list|get|cancel|watch`),
   `registerDaemonCommands` (`daemon status|stop`), `registerVersionCommand` (`version`) — each a
@@ -70,7 +70,7 @@ Command handlers and registrars receive `resolveBaseUrl` in the required argumen
 `resolveDaemonUrl`'s `discover` callback is the intended injection point for daemon-discovery
 strategy — `createLocalDaemonDiscovery` is the one concrete implementation shipped, but any
 `({ env }, { timeoutMs }) => Promise<string | null>` works. `CommandRegistry` itself is the seam a pack
-uses to add or `override` commands. The exit-code table (`DEFAULT_CLI_EXIT_CODES`) is a small
+uses to register handlers; duplicate command names fail. The exit-code table (`DEFAULT_CLI_EXIT_CODES`) is a small
 default a caller extends with its own `code → exitCode` entries rather than a fixed, closed set.
 
 ## Runtime

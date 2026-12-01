@@ -5,6 +5,7 @@
  * across a transaction boundary.
  */
 import { sql } from 'kysely';
+import { parseJsonOrUndef } from '@jini-ai/core/contracts/storage';
 import type { OnConflictBuilder } from 'kysely';
 import type { ChatMessage } from '../../core/messages.js';
 import type { ChatConversation, ChatTitleSource } from '../ports.js';
@@ -23,6 +24,11 @@ export function ordinalId({ dialect, column }: { dialect: 'sqlite' | 'postgres';
 /** The lock every position-assigning append to one conversation takes. */
 export function conversationLockKey({ conversationId }: { conversationId: string }, _optional: Record<string, never> = {}): string {
   return `chat-conversation:${conversationId}`;
+}
+
+/** Acceptance, pinning and bulk deletion must acquire the same conversation-slot fence. */
+export function chatSlotLockKey({ conversationId }: { conversationId: string }): string {
+  return `chat-slot:${conversationId}`;
 }
 
 export interface ConversationRow {
@@ -65,23 +71,6 @@ export function toConversation(row: ConversationRow): ChatConversation {
   };
 }
 
-/**
- * A malformed JSON column yields `undefined` rather than throwing: one half-written `events_json`
- * must not make the whole conversation unreadable (same rule as Jini's store).
- */
-function safeParse(value: string): any {
-  try {
-    return JSON.parse(value);
-  } catch {
-    return undefined;
-  }
-}
-
-/** A NULL (or empty) JSON column is absent; anything else goes through {@link safeParse}. */
-export function parseJsonColumn({ value }: { value: string | null }, _optional: Record<string, never> = {}): any {
-  return value ? safeParse(value) : undefined;
-}
-
 /** Serialize an optional JSON column: an absent or empty value is stored as SQL NULL. */
 function encodeJsonColumn(value: unknown): string | null {
   return value ? JSON.stringify(value) : null;
@@ -121,7 +110,7 @@ export function messageEventsColumn({ includeEvents }: { includeEvents: boolean 
 }
 
 /** The bounded history reader's projection: no attachment, agent or run column is selected. */
-export interface HistoryRow {
+interface HistoryRow {
   id: string;
   role: string;
   content: string;
@@ -142,7 +131,7 @@ export function assertHistoryReadBounds({ limit, fromPosition }: { limit: number
 export function toHistoryMessage(row: HistoryRow, { includeToolEvents }: { includeToolEvents: boolean }) {
   return { id: row.id, role: row.role as ChatMessage['role'], content: row.content,
     position: Number(row.position), createdAt: Number(row.created_at),
-    ...(includeToolEvents ? { events: parseJsonColumn({ value: row.events_json }) } : {}),
+    ...(includeToolEvents ? { events: parseJsonOrUndef({ s: row.events_json }) } : {}),
   };
 }
 

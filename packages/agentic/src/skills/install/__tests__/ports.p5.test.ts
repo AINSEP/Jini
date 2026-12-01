@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { readSkillArchive, readSkillState, validateSkillMarkdown } from "../index.js";
-import type { FilesystemPort, SkillFilesystemPort, SkillInstallDeps, YamlReaderPort } from "../ports.js";
+import type { SkillFilesystemPort, SkillInstallDeps, YamlReaderPort } from "../ports.js";
 
 test("the restored storage and YAML contracts match the existing installer modules", async () => {
   const unused = async (): Promise<never> => { throw new Error("unexpected mutation"); };
-  const filesystem: FilesystemPort = { mkdir: unused, mkdtemp: unused, rename: unused, remove: unused, writeFile: unused,
+  const filesystem: SkillFilesystemPort = { mkdir: unused, mkdtemp: unused, rename: unused, remove: unused, writeFile: unused,
     lstat: async () => ({ kind: "file", size: 36 }), readFile: async () => Buffer.from('{"enabled":false,"source":"uploaded"}') };
   const samePort: SkillFilesystemPort = filesystem;
   assert.deepEqual(await readSkillState({ directory: "/host/skill", stateFileName: ".host.json", filesystem: samePort }), { enabled: false, source: "uploaded" });

@@ -1,4 +1,4 @@
-import { getRecord } from '../../json-event-stream-shared.js';
+import { getRecord, safeParseJson } from '../../json-event-stream-shared.js';
 
 /** The bridge entry the daemon hands over, structurally its `McpJsonServerEntry`: the daemon owns that shape, this file only reads it. */
 type StdioBridgeEntry = { readonly command: string; readonly args: readonly string[]; readonly env: Readonly<Record<string, string>> };
@@ -11,19 +11,9 @@ type HttpEndpoint = { readonly url: string; readonly token: string };
 export function withOpenCodeHttpMcp(
   { env, endpoint, envVar, serverName }: { env: NodeJS.ProcessEnv; endpoint: HttpEndpoint; envVar: string; serverName: string },
 ): NodeJS.ProcessEnv {
-  return { ...env, [envVar]: mergeOpenCodeHttpMcpConfig({ existingRaw: env[envVar], endpoint, serverName }) };
-}
-
-/** Keep OpenCode's run-local inline carrier and its existing settings/instruction merge owner.
- * @returns Remote entry replacing stale stdio fields; only the endpoint token is delivered.
- * @complexity O(config bytes) time/space, without I/O.
- */
-export function mergeOpenCodeHttpMcpConfig({ existingRaw, endpoint, serverName }: {
-  existingRaw: string | undefined; endpoint: HttpEndpoint; serverName: string;
-}, _options = {}): string {
-  return mergeEnvContentMcpConfig({ existingRaw, serverName, entry: {
+  return { ...env, [envVar]: mergeEnvContentMcpConfig({ existingRaw: env[envVar], serverName, entry: {
     type: 'remote', url: endpoint.url, headers: { Authorization: `Bearer ${endpoint.token}` },
-  } });
+  } }) };
 }
 
 /**
@@ -55,14 +45,7 @@ export function mergeOpenCodeHttpMcpConfig({ existingRaw, endpoint, serverName }
  * @overallScore 100/100
  */
 export function mergeEnvContentMcpConfig({ existingRaw, entry, serverName }: { readonly existingRaw: string | undefined; readonly entry: StdioBridgeEntry | RemoteBridgeEntry; readonly serverName: string }): string {
-  let doc: Record<string, unknown> = {};
-  if (existingRaw !== undefined && existingRaw.length > 0) {
-    try {
-      doc = getRecord({ value: JSON.parse(existingRaw) }) ?? doc;
-    } catch {
-      doc = {};
-    }
-  }
+  const doc = getRecord({ value: safeParseJson({ value: existingRaw }) }) ?? {};
   const existingMcp = getRecord({ value: doc.mcp }) ?? {};
   const mcp = {
     ...existingMcp,
@@ -114,14 +97,7 @@ export function mergeEnvContentMcpConfig({ existingRaw, entry, serverName }: { r
  * @overallScore 100/100
  */
 export function mergeEnvContentInstructions({ existingRaw, instructionsFilePath }: { readonly existingRaw: string | undefined; readonly instructionsFilePath: string }): string {
-  let doc: Record<string, unknown> = {};
-  if (existingRaw !== undefined && existingRaw.length > 0) {
-    try {
-      doc = getRecord({ value: JSON.parse(existingRaw) }) ?? doc;
-    } catch {
-      doc = {};
-    }
-  }
+  const doc = getRecord({ value: safeParseJson({ value: existingRaw }) }) ?? {};
   const existingInstructions = Array.isArray(doc.instructions)
     ? doc.instructions.filter((entry): entry is string => typeof entry === 'string')
     : [];

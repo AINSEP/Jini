@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { createLiveSkillRegistration, createSkillRefresher, createSkillRefreshMiddleware, type SkillRegistration, type SkillRegistryPort } from '../live-registration.js';
+import { createLiveSkillRegistration, createSkillRefreshMiddleware, type SkillRegistration, type SkillRegistryPort } from '../live-registration.js';
 
 // Characterizes append-only slots and request-time refresh from the original live registry.
 test('retained slots execute current guidance and deny removed tools', () => {
@@ -28,20 +28,6 @@ test('retained slots execute current guidance and deny removed tools', () => {
   replace({ tools: [tool('third')] });
   assert.equal(slots.size, 1);
   assert.equal(retained.handler({ context: { input: 'x' } }), 'third:x');
-});
-
-test('single-flight refresh shares reads, propagates errors and can retry', async () => {
-  let reads = 0, release!: (value: readonly string[]) => void;
-  let applied: readonly string[] = [];
-  const refresher = createSkillRefresher({ load: () => { reads++; return new Promise<readonly string[]>(resolve => { release = resolve; }); }, replace: ({ tools }) => { applied = tools; return true; } });
-  const first = refresher.refreshInstalledSkills({}), second = refresher.refreshInstalledSkills({});
-  assert.equal(first, second); assert.equal(reads, 1);
-  release(['current']);
-  assert.equal(await first, true); assert.deepEqual(applied, ['current']);
-  let tries = 0;
-  const failing = createSkillRefresher({ load: async () => { if (++tries === 1) throw new Error('disk failed'); return ['new']; }, replace: () => true });
-  await assert.rejects(() => failing.refreshInstalledSkills({}), /disk failed/);
-  assert.equal(await failing.refreshInstalledSkills({}), true);
 });
 
 test('request refresh reports a failed read before allowing discovery or execution', async () => {

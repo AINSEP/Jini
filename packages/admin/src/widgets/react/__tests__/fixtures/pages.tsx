@@ -13,8 +13,8 @@ import { api } from './api.js';
 import { events } from './events.js';
 import { defaultConfig, widgetTypes, slugRedirectPath } from './catalog.js';
 import { t as translate } from './widgets-i18n.js';
-import { widgetInstanceGuard } from './rules.js';
-export { widgetInstanceGuard };
+import { widgetEditorGate } from './rules.js';
+export { widgetEditorGate };
 export { WidgetsLibraryNotices } from '../../components/WidgetsLibraryNotices.js';
 export { WidgetRegionEditorHeaderActions } from '../../components/WidgetRegionEditorHeaderActions.js';
 /** Test slots verify callback/translation propagation; the real shared UI's suites stay in the host. */

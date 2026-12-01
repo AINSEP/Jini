@@ -4,65 +4,33 @@
   "symbols": {
    "ANALYTICS_FORWARDER_CONTRACT": "variable:05322c84cc",
    "ANALYTICS_INGEST_HOOK_CONTRACT": "variable:c95aecea86",
-   "AnalyticsAggregateRow": "interface:b8aa655b69",
    "AnalyticsConfigPort": "interface:fb6e37621b",
-   "AnalyticsDomainEventName": "type:872475ae9f",
-   "AnalyticsDomainEventPayloads": "interface:f0c8a4e22c",
-   "AnalyticsEventRow": "interface:0d57b1f1dd",
    "AnalyticsForwardLimiter": "interface:b1d9c2bef6",
    "AnalyticsForwardReport": "type:089998b955",
-   "AnalyticsForwarder": "interface:2b09d35ac4",
    "AnalyticsForwarderCredential": "interface:9606acad39",
    "AnalyticsForwarderModule": "interface:9a67c51cf2",
-   "AnalyticsGoalDef": "interface:d7d7aa5427",
-   "AnalyticsGranularity": "type:49ef01e8eb",
    "AnalyticsHashPort": "interface:120051885e",
-   "AnalyticsHookReport": "type:dd9934244c",
    "AnalyticsHooks": "interface:12d3c24d24",
-   "AnalyticsPermission": "type:6e3c423054",
    "AnalyticsPiiRejectedError": "class:808414fd5f",
    "AnalyticsPrivacyPolicy": "interface:027a0d22f8",
    "AnalyticsSaltContext": "interface:6874e217c5",
-   "AnalyticsSessionRow": "interface:7b52fa64e2",
    "AnalyticsSinkCapabilities": "interface:22dd522124",
    "AnalyticsSinkKind": "type:941972d693",
    "AnalyticsSinkPort": "interface:ed0d3032d8",
    "AnalyticsSiteConfig": "interface:c0b65b3a87",
    "BoundAnalyticsForwarder": "interface:8b19bda7be",
-   "BreakdownRow": "interface:4ffba020a5",
-   "CoarseIngestInput": "interface:867433ff64",
    "DEFAULT_ANALYTICS_PROVIDERS_TTL_MS": "variable:5caae41a9f",
-   "DEFAULT_MAX_FORWARDS_IN_FLIGHT": "variable:f61b527d2f",
-   "DailySaltRequired": "interface:9c06e4194f",
    "DeviceClass": "type:a2597defc2",
-   "DimensionName": "type:8dc5b35ce6",
-   "DimensionOverflowValue": "type:bd46fa327b",
-   "ForwardedHit": "type:3aebe27030",
-   "GoalTriggeredPayload": "interface:5a5551ca6d",
    "HitKind": "type:d94ff48f18",
    "IngestBeacon": "interface:f374c36196",
    "IngestContext": "interface:da6c927ad2",
    "IngestDeps": "interface:5b051193d5",
-   "IngestDropReason": "type:33a5838fed",
    "IngestHitDeps": "interface:18271022fe",
    "IngestHitOptional": "interface:40351c1e46",
-   "IngestHitRequired": "interface:ed3992429b",
-   "IngestHitResult": "interface:c65b147550",
    "LOCAL_ANALYTICS_SINK_ID": "variable:8046428454",
    "LocalBufferSink": "class:497fa15979",
-   "MetricName": "type:3edbb9e922",
    "NormalizedHit": "interface:46046f8481",
-   "NormalizedIngestContext": "interface:1e35fbfecb",
-   "RawHitInput": "interface:6055b8b275",
-   "RealtimeSnapshot": "interface:de47b05435",
-   "ResolveWorkspaceForHost": "type:eb314caac9",
-   "RollupCompletedPayload": "interface:f4916ed1f9",
-   "StatsFilter": "interface:59fbf085ee",
-   "StatsQuery": "interface:4cbf5ac455",
-   "StatsResult": "interface:69c9d6a457",
-   "TimeSeriesPoint": "interface:e0e0117192",
    "UtmParams": "interface:c2076737e6",
-   "VisitorSketch": "type:6b900e2a99",
    "asAnalyticsForwarderModule": "function:57eee7b106",
    "asAnalyticsIngestHook": "function:3e1c627c4b",
    "cacheAnalyticsProviderLoad": "function:a5416b6381",
@@ -76,32 +44,21 @@
    "ingestHit": "function:e1c80cb2a5",
    "normalizeIngestContext": "function:c524d2ba8b",
    "redactPiiPathSegments": "function:3717d46e20",
-   "selectAnalyticsForwarder": "function:136e4d47df",
-   "toForwardedHit": "function:3b37b4edee",
    "validateEventProps": "function:aa8cf92456"
   }
  },
  "./admin-http/routes/recent-hits": {
   "types": "./dist/admin-http/routes/recent-hits.d.ts",
   "symbols": {
-   "ANALYTICS_READ": "variable:1d20bb128f",
-   "AdminAnalyticsHitResponse": "interface:3fecd03a27",
-   "AnalyticsRecentHitsRouteDeps": "interface:40ef5c001f",
-   "AnalyticsRoutePrincipal": "interface:445113c027",
    "analyticsRecentHitsRoute": "variable:f7e6da04f8"
   }
  },
  "./product": {
   "types": "./dist/product/index.d.ts",
   "symbols": {
-   "BrowserAnalyticsConsent": "interface:d5de8b8761",
-   "BrowserAnalyticsMode": "type:667195bc39",
    "ProductAnalyticsConsent": "type:d7d3edc463",
    "ProductAnalyticsConsentRevision": "type:d9e95ff6c1",
-   "ProductAnalyticsGuardOptions": "interface:43eab8646b",
    "ProductEventCatalog": "type:d85ca08bb3",
-   "ProductEventRule": "type:590e0fa418",
-   "ProductEventRules": "type:1b7ca40480",
    "createAiGenerationSink": "function:c0560e10ae",
    "createNoopProductAnalytics": "function:b4ac19a1aa",
    "fanOutProductAnalytics": "function:34600b04d5",
@@ -109,8 +66,6 @@
    "injectBrowserAnalytics": "function:b1618b5652",
    "isNoopProductAnalytics": "function:7c32a5c20f",
    "projectDeclaredProductEvent": "function:2b1be177bd",
-   "renderBrowserAnalytics": "function:4ed8604294",
-   "resolveBrowserAnalyticsMode": "function:9e4f9205a7",
    "withProductAnalyticsGuards": "function:434c5b091a"
   }
  },
@@ -118,8 +73,6 @@
   "types": "./dist/public-http/routes/analytics-ingest.d.ts",
   "symbols": {
    "AnalyticsIngestBeaconRouteDeps": "interface:4342d1613c",
-   "AnalyticsIngestPorts": "type:87ca683f11",
-   "AnalyticsPublicRawRoute": "interface:8971058457",
    "analyticsIngestRoute": "variable:245e404a3a"
   }
  },
@@ -133,9 +86,6 @@
   "types": "./dist/site/config.settings.d.ts",
   "symbols": {
    "ANALYTICS_NAMESPACE": "variable:29fa6262ed",
-   "CreateSettingsAnalyticsConfigDeps": "interface:b38e8a749f",
-   "EnsureAnalyticsSettingDefinitionsDeps": "type:14dc9d0901",
-   "EnsureAnalyticsSettingDefinitionsInput": "interface:4b10449417",
    "createSettingsAnalyticsConfig": "function:b6ba0a7cee",
    "ensureAnalyticsSettingDefinitions": "function:ad26d0032c"
   }
@@ -162,7 +112,6 @@
   "types": "./dist/site/jini-adapters.d.ts",
   "symbols": {
    "AnalyticsIngestRouteDeps": "interface:dec181e711",
-   "analyticsPrivacyPolicy": "variable:e0bdd6193c",
    "createAnalyticsIngestBinding": "function:baf1116608",
    "createLocalAnalyticsSink": "function:29fc5a0650"
   }
@@ -170,25 +119,15 @@
  "./site/ports": {
   "types": "./dist/site/ports.d.ts",
   "symbols": {
-   "AggregateDelta": "interface:0f8ca7ca7f",
    "AnalyticsConfigPort": "interface:dae3103921",
    "AnalyticsDisabledError": "class:06e5a5db7d",
-   "AnalyticsDomainEvent": "type:0b37846009",
    "AnalyticsHooks": "interface:bd901c5efd",
    "AnalyticsPiiRejectedError": "class:5e8ae41b9b",
-   "AnalyticsRepoPort": "interface:4572435f7c",
    "AnalyticsSinkCapabilities": "interface:22dd522124",
    "AnalyticsSinkPort": "interface:35c93312ae",
    "AnalyticsValidationError": "class:59c297fc01",
    "AnalyticsWorkspaceUnresolvedError": "class:5991c39676",
-   "IngestDeps": "interface:3b058b6e3f",
-   "IngestRequired": "interface:3d97583f1e",
-   "QueryDeps": "interface:d9876d7f62",
-   "QueryRequired": "interface:6a1951f55f",
-   "RollupDeps": "interface:82e6c0e042",
-   "RollupInput": "interface:18706572e4",
-   "RollupRequired": "interface:25ddaa6e39",
-   "RollupResult": "interface:2a16ec3070"
+   "IngestDeps": "interface:3b058b6e3f"
   }
  },
  "./site/salt": {

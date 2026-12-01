@@ -1,9 +1,9 @@
+import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 /** Host isolation and explicit policy tests use real runtime owners with injected ACP/probe effects. */
-import { afterEach, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { createNativeAgentRuntime } from '../native-runtime.js';
 import { createAgentRuntimeState } from '../runtime-state.js';
 import { AGENT_DEFS } from '../registry.js';
-import { setAcpModelProbe } from '../acp-model-probe.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import { getRuntimeModelDiscoveryDeps } from '../model-discovery-adapters.js';
 import type { ModelDiscoveryContext } from '@jini-ai/core/contracts/agents';
@@ -12,21 +12,30 @@ import type { DetectedAgent } from '../types.js';
 const context: ModelDiscoveryContext = { executable: '/fake/cli', cwd: '/workspace', env: { PATH: '/fake/bin' } };
 const rows = (id: string) => [{ id, label: id }];
 const arrayProbe = (id: string): AcpModelProbe => ({ detectModels: async () => rows(id) });
-afterEach(() => setAcpModelProbe({ probe: null }));
-
-it('binds every ACP definition to the host probe, unaffected by the legacy setter', async () => {
+it('binds every ACP definition to its own host discovery probe', async () => {
   const a = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-a') });
   const b = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-b') });
-  setAcpModelProbe({ probe: arrayProbe('legacy') });
-  // AMR lists models through Vela's own catalog command, not an ACP probe.
-  const defs = AGENT_DEFS.filter(def => def.streamFormat === 'acp-json-rpc' && def.fetchModels && def.id !== 'amr');
-  expect(defs.map(def => def.id)).toContain('kimi');
+  const defs = AGENT_DEFS.filter(def => def.streamFormat === 'acp-json-rpc' && def.id !== 'amr');
+  expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(['kimi', 'auggie', 'cline']));
   for (const def of defs) {
-    const required = { resolvedBin: '/fake/cli', env: {} };
-    expect(await a.getAgentDef({ id: def.id })!.fetchModels!(required)).toEqual(rows('host-a'));
-    expect(await b.getAgentDef({ id: def.id })!.fetchModels!(required)).toEqual(rows('host-b'));
-    // The compatibility definition still delegates to its process-level wrapper.
-    expect(await def.fetchModels!(required)).toEqual(rows('legacy'));
+    const depsA = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: a.state }).acp };
+    const depsB = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: b.state }).acp };
+    const first = await a.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsA });
+    const second = await b.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsB });
+    expect(first.models).toEqual([{ id: 'host-a', label: 'host-a', identityKind: 'concrete' }]);
+    expect(second.models).toEqual([{ id: 'host-b', label: 'host-b', identityKind: 'concrete' }]);
+  }
+  await Promise.all([a.dispose({}), b.dispose({})]);
+});
+
+it.each(['devin', 'goose', 'hermes'])('%s catalog discovery uses the selected host probe', async id => {
+  const a = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-a') });
+  const b = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-b') });
+  for (const [runtime, expected] of [[a, 'host-a'], [b, 'host-b']] as const) {
+    const def = runtime.getAgentDef({ id })!;
+    const catalog = await def.discoverModels!({ context }, { deps: getRuntimeModelDiscoveryDeps({ state: runtime.state }) });
+    expect(catalog.freshness).toBe('fresh');
+    expect(catalog.models.map(({ id, label }) => ({ id, label }))).toEqual(rows(expected));
   }
   await Promise.all([a.dispose({}), b.dispose({})]);
 });
@@ -102,8 +111,6 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   a.state.capabilities.set('kimi', { feature: true });
   a.state.capabilityProbes.set('pending-help', gate);
   a.state.modelCatalog.set('cached-catalog', { retryAt: 10 });
-  a.state.liveModelCache.set('kimi', new Set(['cached']));
-  a.state.liveModelOrder.set('kimi', ['cached']);
   a.state.claudeModels.set('scope', { expiresAt: 1, value: Promise.resolve(null) });
   b.state.capabilities.set('kimi', { feature: false });
   const disposal = a.dispose({});
@@ -113,7 +120,7 @@ it('shares detection within a host and drains an in-flight scan before clearing 
   await disposal;
   expect(a.dispose({})).toBe(disposal);
   expect([a.state.detections.size, a.state.capabilities.size, a.state.capabilityProbes.size,
-    a.state.liveModelCache.size, a.state.liveModelOrder.size, a.state.claudeModels.size, a.state.modelCatalog.size]).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    a.state.claudeModels.size, a.state.modelCatalog.size]).toEqual([0, 0, 0, 0, 0]);
   expect(a.state.executable.toolchainDirs).toBeNull();
   expect(b.state.capabilities.get('kimi')).toEqual({ feature: false });
   await expect(a.detectAgents({})).rejects.toThrow('Agent runtime is disposed');

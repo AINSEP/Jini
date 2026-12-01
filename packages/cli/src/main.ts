@@ -33,18 +33,9 @@
  * no silent fallback — `resolveDaemonUrl` throws, and this file's own catch boundary (below)
  * turns that into a clean structured-error exit instead of a raw stack trace.
  *
- * **Global flags are stripped before dispatch, not left for `CommandRegistry`'s `valueFlags`
- * skip-ahead.** `CommandRegistry.dispatch`'s `valueFlags` option (see `command-registry.ts`)
- * correctly *finds* the command-name token when a global flag with a value precedes it (e.g.
- * `--daemon-url http://x run` picks `run`, not the URL) — but the `rest` array it then hands
- * the matched handler still *contains* that leading global flag and its value, ahead of
- * whatever the handler expects as its own first token. That's harmless for a flat command, but
- * `run-command.ts`/`daemon-command.ts`'s own registered handlers immediately do a *second*
- * `const [sub, ...rest] = args` dispatch of their own, assuming `args[0]` is their immediate
- * subcommand (`start`/`status`/etc.) with no tolerance for a stray leading flag — exactly what
- * a global flag ahead of the command name would produce. Rather than change that (well-tested,
- * out-of-scope) nested-dispatch assumption, {@link partitionGlobalArgv} below removes this
- * binary's own three global flags (and their values) from `argv` in a single pass *before*
+ * Global flags are stripped before dispatch so nested handlers receive their subcommand as
+ * the first token. The registry scans only the remaining argv; {@link partitionGlobalArgv}
+ * removes the binary's own three global flags (and their values) from `argv` in a single pass *before*
  * dispatch, so `run`/`daemon`/`version` always land as a clean first token no matter where on
  * the command line `--daemon-url`/`--data-dir`/`--registry-path` were typed.
  *
@@ -78,7 +69,7 @@ import { existsSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { CommandRegistry, type CommandDispatchResult } from './command-registry.js';
 import { registerDaemonCommands } from './daemon-command.js';
-import { defaultWrite, defaultWriteErr } from './daemon-call-deps.js';
+import { defaultExit, defaultWrite, defaultWriteErr } from './daemon-call-deps.js';
 import { resolveDaemonUrl, type ResolveDaemonUrlOptions } from './daemon-url.js';
 import { exitWithStructuredError } from './errors.js';
 import { createLocalDaemonDiscovery } from './local-daemon-discovery.js';
@@ -97,10 +88,6 @@ export interface MainDeps {
   fetchImpl?: typeof fetch;
   /** Defaults to `process.env`; inject for tests. */
   env?: NodeJS.ProcessEnv;
-}
-
-function defaultExit({ code }: { code: number }): never {
-  return process.exit(code);
 }
 
 /** Name of the environment variable {@link resolveDaemonUrl} checks when `--daemon-url` is absent. */

@@ -16,7 +16,7 @@
  *
  * A human typing into the composer has never seen an exchange id; the only client-side copy lives
  * inside the surface's own (model-influenced, sandboxed) HTML. So the body carries only the tool and
- * the text under {@link TYPED_ANSWER_PARAM}, and the server resolves which open exchange — for that
+ * the text under {@link SURFACE_TYPED_ANSWER_PARAM}, and the server resolves which open exchange — for that
  * tool and the request's own authenticated principal — the answer is for (`@jini-ai/daemon`'s
  * `findTypedAnswerTarget`).
  *
@@ -26,16 +26,9 @@
  * permits one ordinary-message fallback; other failures retain the draft for retry. A rejection
  * would collapse the last two and risk resending an answer whose delivery was uncertain.
  */
+import { SURFACE_TYPED_ANSWER_PARAM } from '@jini-ai/core';
 import { redactUserText, type UserTextRedactionOptions } from '../../../core/user-text-redaction.js';
 import type { DeliverTypedAnswer, TypedAnswerDelivery } from './types.js';
-
-/**
- * The params key a typed answer travels under. Spelled here rather than imported because this
- * browser package cannot depend on `@jini-ai/daemon`, which owns the canonical
- * `SURFACE_TYPED_ANSWER_PARAM`; `@jini-ai/mcp`'s ask-choice tool keeps its own copy for the same
- * reason. All three must agree.
- */
-const TYPED_ANSWER_PARAM = '__typedAnswer';
 
 export interface CreateTypedAnswerPosterOptions extends UserTextRedactionOptions {
   /** Path appended to `baseUrl`. Defaults to `/api/mcp-ui/tool-calls`, as for `createMcpUiToolCaller`. */
@@ -83,7 +76,7 @@ export function createTypedAnswerPoster(
       // Same-origin cookie session: the human's own credentials authorize the answer.
       credentials: 'same-origin',
       headers: { ...options.headers, 'content-type': 'application/json' },
-      body: JSON.stringify({ toolName, params: { [TYPED_ANSWER_PARAM]: result.text } }),
+      body: JSON.stringify({ toolName, params: { [SURFACE_TYPED_ANSWER_PARAM]: result.text } }),
       signal: controller.signal,
     }).then((response) => deliveryFor(response.status), (): TypedAnswerDelivery => 'failed');
     clearTimeout(timer);

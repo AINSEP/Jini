@@ -12,7 +12,7 @@ import { readSseFrames, readTerminalReason, translateRunFrame, type RunFrameCarr
 import { confirmationInterrupt } from './resume.js';
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-export { confirmationInterrupt, readConfirmationResume, createAgUiPauseStore } from './resume.js';
+export { confirmationInterrupt } from './resume.js';
 
 export interface EventIdGenerator {
   next(args: { prefix: string; ordinal: number }): string;
@@ -187,11 +187,10 @@ interface AgUiFrameContext {
   write: (event: AgUiEvent) => void;
 }
 
-/** Writes every event in `events` to `res`, in order — the repeated `for (const e of events)
- *  writeAgUiEvent(res, e)` pattern below, named once so each caller is a flat sequence of
- *  statements rather than its own loop. */
-function writeAllAgUiEvents({ write, events }: { write: (event: AgUiEvent) => void; events: AgUiEvent[] }, _optional = {}): void {
-  for (const event of events) write(event);
+/** Close open messages before emitting a terminal event, preserving synchronous write order. */
+function writeAllAgUiEvents({ ctx }: { ctx: AgUiFrameContext }, _optional = {}): void {
+  const { write, state } = ctx;
+  for (const event of closeAgUiRun({ state })) write(event);
 }
 
 type PauseOn = (required: { event: AgUiEvent; cursor: string | undefined }, optional: Record<string, never>) => Interrupt | undefined;
@@ -230,7 +229,7 @@ function writeFrameTerminal(
   _optional = {},
 ): "succeeded" | "failed" | "canceled" | null {
   if (!outcome.error && !outcome.terminal) return null;
-  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  writeAllAgUiEvents({ ctx });
   if (outcome.error) {
     ctx.write({ type: EventType.RUN_ERROR, message: failureMessage });
     return "failed";
@@ -258,13 +257,13 @@ function handleFrame(
   // The existing daemon marker is control-only. New host parks deliver the ordinary card first.
   const interrupt = marked ?? writeFrameEvents({ frame, outcome, ctx, failureMessage, pauseOn });
   if (!interrupt) return writeFrameTerminal({ frame, outcome, ctx, failureMessage });
-  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  writeAllAgUiEvents({ ctx });
   ctx.write(confirmationInterrupt({ threadId: ctx.threadId, runId: ctx.runId, interrupt }));
   return "succeeded";
 }
 
 function writeInterrupted({ ctx, message }: { ctx: AgUiFrameContext; message: string }): void {
-  writeAllAgUiEvents({ write: ctx.write, events: closeAgUiRun({ state: ctx.state }) });
+  writeAllAgUiEvents({ ctx });
   ctx.write({ type: EventType.RUN_ERROR, message });
 }
 

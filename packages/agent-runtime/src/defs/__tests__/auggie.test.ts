@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { describe, expect, it } from 'vitest';
+import { createAcpDiscoveryAdapter } from '../../model-discovery-adapters.js';
+import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { getAgentDef } from '../../registry.js';
 import { auggieAgentDef } from '../auggie/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('auggieAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with the ACP handshake args for the resolved binary', async () => {
+describe('auggieAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with the ACP handshake args for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -20,9 +17,9 @@ describe('auggieAgentDef.fetchModels', () => {
         return [{ id: 'x', label: 'x' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    const models = await auggieAgentDef.fetchModels!({ resolvedBin: 'auggie', env: {} });
-    expect(models).toEqual([{ id: 'x', label: 'x' }]);
+    const deps = { ...offlineDiscoveryDeps(), acp: createAcpDiscoveryAdapter({ probe: stub }) };
+    const catalog = await auggieAgentDef.discoverModels({ context: { ...discoveryContext, executable: 'auggie' } }, { deps });
+    expect(catalog.models).toEqual([{ id: 'x', label: 'x', identityKind: 'concrete' }]);
     expect(seen).toEqual([{ bin: 'auggie', args: ['--acp'] }]);
   });
 });

@@ -1,23 +1,8 @@
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { resetAnthropicLiveModelCacheForTesting } from '../../anthropic-live-models.js';
-import { agentCapabilities } from '../../capabilities.js';
-import { setClaudeCodeModelIoForTesting, type ClaudeCodeModelIo } from '../../claude-code-models.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import { agentCapabilities } from '../../runtime-state.js';
 import { claudeAgentDef } from '../claude/index.js';
 import { sanitizeCustomModel } from '../../models.js';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
-
-// Live discovery uses the real SSRF guard with an explicit, offline DNS answer.
-vi.mock('node:dns', () => ({
-  promises: {
-    lookup: async (hostname: string) => {
-      if (hostname !== 'api.anthropic.com') throw new Error(`ENOTFOUND ${hostname}`);
-      return [{ address: '8.8.8.8', family: 4 }];
-    },
-  },
-}));
 
 afterEach(() => {
   agentCapabilities.delete('claude');
@@ -312,130 +297,6 @@ describe('claudeAgentDef.buildArgs', () => {
     expect(args).toContain('--allowedTools');
   });
 });
-
-describe('claudeAgentDef.fetchModels', () => {
-  let dir: string;
-  const originalHome = process.env.HOME;
-
-  // Default: the credential-free CLI step finds nothing (no real `claude` is ever spawned, no real
-  // ~/.claude.json read). Individual cases install their own fake.
-  const silentIo: ClaudeCodeModelIo = { runInitialize: async () => null, readConfigFile: async () => null };
-
-  beforeEach(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'agent-runtime-claude-fetchmodels-test-'));
-    setClaudeCodeModelIoForTesting({ io: silentIo });
-    resetAnthropicLiveModelCacheForTesting();
-  });
-
-  afterEach(() => {
-    rmSync(dir, { recursive: true, force: true });
-    if (originalHome === undefined) delete process.env.HOME;
-    else process.env.HOME = originalHome;
-    setClaudeCodeModelIoForTesting({ io: null });
-    resetAnthropicLiveModelCacheForTesting();
-    vi.restoreAllMocks();
-  });
-
-  /** A fake CLI whose `initialize` answer lists `models` (the 2.1.280 shape, trimmed). */
-  function cliAnswering(models: Array<{ value: string; resolvedModel?: string; displayName?: string }>): ClaudeCodeModelIo {
-    const line = JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models } } });
-    return { runInitialize: async () => `${line}\n`, readConfigFile: async () => null };
-  }
-
-  const noRoutes = () => ({ HOME: dir, MMD_MODEL_ROUTES_FILE: path.join(dir, 'no-routes.json') });
-
-  it('returns only the CLI picker catalog with NO credential (subscription-only install)', async () => {
-    setClaudeCodeModelIoForTesting({ io: cliAnswering([
-      { value: 'opus[1m]', resolvedModel: 'claude-opus-5-5[1m]', displayName: 'Opus (1M context)' },
-      { value: 'sonnet', resolvedModel: 'claude-sonnet-5', displayName: 'Sonnet' },
-    ]) });
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
-      throw new Error('no network call should have been attempted');
-    });
-    const result = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: noRoutes() });
-    const ids = result!.map((m) => m.id);
-    // Owner decision 2026-10-06: packaged fallback rows are offline-only and are never unioned
-    // into a live answer, so a model the CLI no longer lists cannot reappear.
-    expect(ids).toEqual(['opus', 'claude-opus-5-5', 'sonnet', 'claude-sonnet-5']);
-    expect(ids).not.toContain('fable');
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('falls back to ~/.claude.json\'s picker cache when the CLI probe gives nothing', async () => {
-    writeFileSync(
-      path.join(dir, '.claude.json'),
-      JSON.stringify({ additionalModelOptionsCache: [{ value: 'claude-fable-6[1m]', label: 'Fable 6' }] }),
-      'utf8',
-    );
-    // Real file read against the temp HOME; only the CLI spawn is faked.
-    setClaudeCodeModelIoForTesting({ io: {
-      runInitialize: async () => null,
-      readConfigFile: async (p) => (await import('node:fs/promises')).readFile(p, 'utf8').catch(() => null),
-    } });
-    const result = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: noRoutes() });
-    expect(result!.map((m) => m.id)).toEqual(['claude-fable-6']);
-  });
-
-  it('returns null (static list renders) when the CLI and a malformed ~/.claude.json both give nothing', async () => {
-    writeFileSync(path.join(dir, '.claude.json'), '{not json', 'utf8');
-    setClaudeCodeModelIoForTesting({ io: {
-      runInitialize: async () => 'error: unknown option\n',
-      readConfigFile: async (p) => (await import('node:fs/promises')).readFile(p, 'utf8').catch(() => null),
-    } });
-    await expect(claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: noRoutes() })).resolves.toBeNull();
-  });
-
-  it('keeps the BYOK path when the CLI step finds nothing, and unions both live sources when both answer', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(
-      JSON.stringify({ data: [{ id: 'claude-api-only-1', display_name: 'API only', type: 'model' }] }),
-      { status: 200, headers: { 'content-type': 'application/json' } },
-    ) as unknown as Response);
-    const byokOnly = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: { ...noRoutes(), ANTHROPIC_API_KEY: 'sk-a' } });
-    expect(byokOnly!.map((m) => m.id)).toEqual(['claude-api-only-1']);
-
-    resetAnthropicLiveModelCacheForTesting();
-    setClaudeCodeModelIoForTesting({ io: cliAnswering([{ value: 'claude-opus-5-5' }]) });
-    const both = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: { ...noRoutes(), ANTHROPIC_API_KEY: 'sk-a' } });
-    expect(both!.map((m) => m.id)).toEqual(['claude-opus-5-5', 'claude-api-only-1']);
-  });
-
-  it('falls back to null when no mmd routes file is resolvable (no HOME, no override)', async () => {
-    const result = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: {} });
-    // With an empty env (no HOME, no MMD_MODEL_ROUTES_FILE), resolveMmdRoutesFile
-    // falls back to the real OS homedir(), which normally exists on this dev
-    // machine and won't have a mms/model-routes.json file, so this resolves to
-    // null (file not found) rather than throwing.
-    expect(result).toBeNull();
-  });
-
-  it('returns the mmd route ids without the static fallback models when a valid routes file exists', async () => {
-    const routesFile = path.join(dir, 'model-routes.json');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(
-      routesFile,
-      JSON.stringify({
-        routes: {
-          'my-routed-model': { primary: { anthropic_base_url: 'https://example.com', api_key: 'k' } },
-        },
-      }),
-      'utf8',
-    );
-    const result = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: { MMD_MODEL_ROUTES_FILE: routesFile } });
-    expect(result).not.toBeNull();
-    expect(result!.some((m) => m.id === 'my-routed-model')).toBe(true);
-    // Packaged fallback rows are offline-only; only the default sentinel accompanies the routes.
-    expect(result!.map((m) => m.id)).toEqual(['default', 'my-routed-model']);
-  });
-
-  it('returns null when the configured routes file does not exist', async () => {
-    const result = await claudeAgentDef.fetchModels!({ resolvedBin: 'claude', env: {
-      MMD_MODEL_ROUTES_FILE: path.join(dir, 'does-not-exist.json'),
-    } });
-    expect(result).toBeNull();
-  });
-});
-
 
 /**
  * The reported symptom, pinned. The Local-CLI picker renders `fallbackModels` verbatim whenever no

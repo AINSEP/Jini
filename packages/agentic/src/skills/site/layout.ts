@@ -31,7 +31,7 @@
  */
 import path from "node:path";
 import { createSkillLayout, SKILL_STATE_FILE_NAME, type ArchiveReaderPort, type SkillFilesystemPort, type YamlReaderPort } from "../install/index.js";
-import type { InstalledSkillToolPorts } from "../tools/index.js";
+import type { InstalledSkillToolPorts } from "../tools/installed-skill-tools.js";
 
 /**
  * The host's bindings for site skills, bound once where the host resolves its layout and carried on

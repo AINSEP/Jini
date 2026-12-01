@@ -8,7 +8,6 @@ export * from './events.js';
 export type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 export * from './messages.js';
 export * from './conversation-title.js';
-export * from './partial-json.js';
 export * from './tool-events.js';
 export * from './tool-output.js';
 export * from './tool-call-detail.js';
@@ -25,14 +24,10 @@ export * from './assistant-content.js';
 export * from './compact-events.js';
 /** Chat-pane capability manifest. Generic agent-control vocabulary, markup and projections are
  * owned by @jini-ai/agentic; import them there so non-chat callers stay independent of chat. */
-export * from './agentic/index.js';
-/**
- * Durable chat history — the storage-neutral `ChatHistoryStore` port and the local title
- * heuristic. Types and pure functions only, so this package stays framework-free and
- * `runtime: universal`; the SQLite implementation lives in `@jini-ai/chat/store/sqlite`'s `chat-history`
- * module, and a host binds it to its own authentication.
- */
-export * from './persistence/index.js';
+export { CHAT_CAPABILITIES } from './agentic/chat-capabilities.js';
+/** Neutral history ports; the host binds owner scope and authenticated storage. */
+export type * from '@jini-ai/chat/store';
+export * from './persistence/title.js';
 
 
 export { recoveredRunEvents } from './durable-projection.js';
@@ -55,6 +50,5 @@ export * from './accepted-input.js';
 export * from './question-answer.js';
 
 export { checkpointIntervalMs, checkpointProgress } from './checkpoint-interval.js';
-export type { ChatAgentFailurePort, ChatAgentPolicyPort } from './agents-port.js';
 
 export { persistableMessages } from "./assistant-client/messages.js";

@@ -1,3 +1,4 @@
+import { analyticsPrivacyPolicy } from "./privacy-policy.js";
 import type { BrowserAnalyticsSource, VisitorAnalyticsDeps } from "./contracts.js";
 /** Host ports/presets around the shared ingestion engine; no normalization or buffer logic lives here. */
 import {
@@ -6,24 +7,12 @@ import {
   type AnalyticsForwardLimiter,
   type AnalyticsForwardReport,
   type BoundAnalyticsForwarder,
-  type AnalyticsPrivacyPolicy,
   type AnalyticsSaltContext,
   type IngestHitDeps,
   type IngestHitOptional,
 } from "../index.js";
 import type { AnalyticsSinkPort, IngestDeps } from "./ports.js";
 import type { NormalizedHit } from "../index.js";
-
-/**
- * Preserve bounded event bags (ADR-022 bounded-cost discipline: 20 keys and 200-char strings)
- * and 30-minute same-day sessions (ADR-035). A visit crossing a time-window edge gets two IDs;
- * true cross-window stitching is a later rollup/session-table concern.
- */
-export const analyticsPrivacyPolicy: AnalyticsPrivacyPolicy = {
-  maxEventPropCount: 20,
-  maxEventPropStringLength: 200,
-  sessionWindowMinutes: 30,
-};
 
 /** Existing HTTP dependencies retain the host clock, IDs and plugin hook ABI. */
 export interface AnalyticsIngestRouteDeps<Request = unknown> extends IngestDeps, VisitorAnalyticsDeps<Request> {

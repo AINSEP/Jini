@@ -3,9 +3,8 @@ import { AgentIcon, RemixIcon, SearchableModelSelect } from '@jini-ai/ui';
 import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
 import { InfoTip } from '@jini-ai/ui/admin-widgets';
 import { assessNativeToolPolicy } from '@jini-ai/agent-runtime/native-tool-policy';
-import { modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
-import { friendlyModelLabel, pickerModelValue, pickerCatalogNote, pickerModelOptions, shortModelLabel } from '../model-options.js';
-import { definedProps } from '../../../util/defined-props.js';
+import { concreteModelOptions, modelReasoningOptions } from '@jini-ai/agent-runtime/model-selection';
+import { friendlyModelLabel, pickerModelValue, pickerCatalogNote, shortModelLabel } from '../model-options.js';
 import { RuntimeDropUp } from './RuntimeDropUp.js';
 import { defaultChatPaneSelection, resolveChatPaneSelection } from '../rules.js';
 import type { ChatPaneAgent, ChatPaneAgentSelection, ByokRuntimeSummary } from '../types.js';
@@ -110,7 +109,6 @@ interface RuntimeAgentListProps {
   orderedAgents: readonly ChatPaneAgent[];
   value: ChatPaneAgentSelection;
   onChange: (selection: ChatPaneAgentSelection) => void;
-  agentIconBasePath?: string;
   t: (key: string) => string;
 }
 
@@ -119,7 +117,6 @@ export function RuntimeAgentList({
   orderedAgents,
   value,
   onChange,
-  agentIconBasePath,
   t,
 }: RuntimeAgentListProps): ReactNode {
   const noteIdPrefix = useId();
@@ -137,7 +134,6 @@ export function RuntimeAgentList({
           active={agent.id === value.agentId}
           noteId={agent.fullCliAccessNote ? `${noteIdPrefix}-${agent.id}-note` : undefined}
           onChange={onChange}
-          agentIconBasePath={agentIconBasePath}
           t={t}
         />
       ))}
@@ -153,11 +149,10 @@ interface RuntimeAgentRowProps {
   /** Set when the agent has a `fullCliAccessNote`: the radio is described by the note's text. */
   noteId: string | undefined;
   onChange: (selection: ChatPaneAgentSelection) => void;
-  agentIconBasePath?: string | undefined;
   t: (key: string) => string;
 }
 
-function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentIconBasePath, t }: RuntimeAgentRowProps): ReactNode {
+function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, t }: RuntimeAgentRowProps): ReactNode {
   // The note's icon is a control of its own, so it sits beside the radio, never inside it.
   return (
     <div className="jini-runtime-agent-row">
@@ -176,7 +171,6 @@ function RuntimeAgentRow({ base, agent, status, active, noteId, onChange, agentI
           id={agent.id}
           size={20}
           className="jini-runtime-agent-icon"
-          {...definedProps({ source: { basePath: agentIconBasePath } })}
         />
         <span className="jini-runtime-agent__copy">
           <strong>{agent.name}</strong>
@@ -220,7 +214,7 @@ interface RuntimeBarMenusProps {
 export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLabel, t }: RuntimeBarMenusProps): ReactNode {
   if (!selectedAgent) return null;
   // Raw catalog ids (an offline fallback list's rows) read as friendly names in the bar and its list.
-  const models = pickerModelOptions(selectedAgent).map((row) => ({ ...row, label: friendlyModelLabel({ label: row.label }) }));
+  const models = concreteModelOptions(selectedAgent).map((row) => ({ ...row, label: friendlyModelLabel({ label: row.label }) }));
   const selectedModelId = pickerModelValue(selectedAgent, value.model);
   const efforts = modelReasoningOptions({ agent: selectedAgent, model: models.find(option => option.id === selectedModelId) });
   const modelName = friendlyModelLabel({ label: modelLabel });
@@ -232,7 +226,7 @@ export function RuntimeBarMenus({ base, selectedAgent, value, onChange, modelLab
           label={t('Model')} valueLabel={modelName}
           // The agent icon sits right beside it, so the bar drops the vendor word and caps the rest.
           triggerLabel={shortModelLabel({ label: modelLabel, agentId: selectedAgent.id })}
-          value={pickerModelValue(selectedAgent, value.model)} options={models} note={pickerCatalogNote(selectedAgent, t)} width={260}
+          value={selectedModelId} options={models} note={pickerCatalogNote(selectedAgent, t)} width={260}
           onSelect={(model) => onChange(value.reasoning ? resolveChatPaneSelection({
             agents: [selectedAgent], requested: { ...value, model },
           }) : { agentId: value.agentId, model })}
@@ -285,33 +279,20 @@ interface RuntimeByokDetailsProps {
  * disabled dropdown would read as "editable once something is enabled" when nothing here will
  * enable it.
  */
-function resolveByokModel(
-  { onByokModelChange }: { onByokModelChange: ((model: string) => void) | undefined },
-  { byokRuntime }: { byokRuntime?: ByokRuntimeSummary | undefined },
-): {
-  model: string | undefined;
-  models: NonNullable<ByokRuntimeSummary['models']>;
-  /** Set only when the model is editable here: the host wired a writer AND supplied a list. */
-  pickModel: ((model: string) => void) | undefined;
-} {
+export function RuntimeByokDetails({ base, byokRuntime, onByokModelChange, t }: RuntimeByokDetailsProps): ReactNode {
   const model = byokRuntime?.model?.trim();
   const models = byokRuntime?.models ?? [];
-  const pickModel = onByokModelChange !== undefined && models.length > 0 ? onByokModelChange : undefined;
-  return { model, models, pickModel };
-}
-
-export function RuntimeByokDetails({ base, byokRuntime, onByokModelChange, t }: RuntimeByokDetailsProps): ReactNode {
-  const { model, models, pickModel } = resolveByokModel({ onByokModelChange }, { byokRuntime });
+  const editable = onByokModelChange !== undefined && models.length > 0;
   return (
     <div className="jini-runtime-models">
       <div className="jini-runtime-select jini-runtime-byok-model">
         <span>{t('Model')}</span>
-        {pickModel ? (
+        {editable ? (
           <SearchableModelSelect
             agentHandle={base ? `${base}-byok-model` : false}
             models={models}
             value={model ?? ''}
-            onChange={(next) => pickModel(next)}
+            onChange={onByokModelChange}
             ariaLabel={t('Model')}
             searchPlaceholder={t('Search models')}
             // The menu portals to `document.body` at the package default `z-index: 60`, while this
@@ -325,7 +306,7 @@ export function RuntimeByokDetails({ base, byokRuntime, onByokModelChange, t }: 
           <strong>{model || t('No model configured')}</strong>
         )}
       </div>
-      {!model && !pickModel ? (
+      {!model && !editable ? (
         <div className="jini-runtime-empty">
           {t('Set a model in the BYOK settings before sending a message.')}
         </div>
@@ -359,9 +340,6 @@ export function RuntimeRescanFooter({ base, onRescan, scanning, t }: RuntimeResc
         <span>{scanning ? t('Scanning PATH…') : t('Rescan PATH')}</span>
       </button>
     );
-  }
-  if (scanning) {
-    return <div className="jini-runtime-empty">{t('Scanning PATH…')}</div>;
   }
   return null;
 }

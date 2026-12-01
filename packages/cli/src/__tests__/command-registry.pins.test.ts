@@ -9,37 +9,25 @@ function recorder(): { handler: CommandHandler; calls: Array<readonly string[]> 
   return { handler: ({ args }) => { calls.push(args); }, calls };
 }
 
-const VF = new Set(['daemon-url']);
-
 describe('CommandRegistry.dispatch scan pins', () => {
-  it('reports empty when a value-flag swallows the only positional', async () => {
-    const reg = new CommandRegistry();
-    expect(await reg.dispatch({ argv: ['--daemon-url', 'run'] }, { valueFlags: VF })).toEqual({ kind: 'empty' });
-  });
-
-  it('reports empty for a trailing value-flag with no value', async () => {
-    const reg = new CommandRegistry();
-    expect(await reg.dispatch({ argv: ['--daemon-url'] }, { valueFlags: VF })).toEqual({ kind: 'empty' });
-  });
-
   it('does not skip after a single-dash token even if its name is a value-flag', async () => {
     const { handler, calls } = recorder();
     const reg = new CommandRegistry().add({ name: 'run', handler });
-    expect(await reg.dispatch({ argv: ['-daemon-url', 'run'] }, { valueFlags: VF })).toEqual({ kind: 'handled' });
+    expect(await reg.dispatch({ argv: ['-daemon-url', 'run'] })).toEqual({ kind: 'handled' });
     expect(calls).toEqual([['-daemon-url']]);
   });
 
   it('does not skip after --flag=value even when the flag is a value-flag', async () => {
     const { handler, calls } = recorder();
     const reg = new CommandRegistry().add({ name: 'run', handler });
-    await reg.dispatch({ argv: ['--daemon-url=http://127.0.0.1:1', 'run', 'x'] }, { valueFlags: VF });
+    await reg.dispatch({ argv: ['--daemon-url=http://127.0.0.1:1', 'run', 'x'] });
     expect(calls).toEqual([['--daemon-url=http://127.0.0.1:1', 'x']]);
   });
 
   it('never skips after a token containing "=", even when the whole token text is a value-flag name', async () => {
     const { handler, calls } = recorder();
     const reg = new CommandRegistry().add({ name: 'run', handler });
-    await reg.dispatch({ argv: ['--a=b', 'run'] }, { valueFlags: new Set(['a=b']) });
+    await reg.dispatch({ argv: ['--a=b', 'run'] });
     expect(calls).toEqual([['--a=b']]);
   });
 
@@ -48,13 +36,6 @@ describe('CommandRegistry.dispatch scan pins', () => {
     const reg = new CommandRegistry().add({ name: 'run', handler });
     await reg.dispatch({ argv: ['--', 'run'] });
     expect(calls).toEqual([['--']]);
-  });
-
-  it('passes the skipped value token through to the handler', async () => {
-    const { handler, calls } = recorder();
-    const reg = new CommandRegistry().add({ name: 'run', handler });
-    await reg.dispatch({ argv: ['--daemon-url', 'http://127.0.0.1:1', 'run', '--x'] }, { valueFlags: VF });
-    expect(calls).toEqual([['--daemon-url', 'http://127.0.0.1:1', '--x']]);
   });
 
   it('reports not-found with the first positional name', async () => {

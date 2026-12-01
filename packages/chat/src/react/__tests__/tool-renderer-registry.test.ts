@@ -1,54 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { clearToolRenderers, getToolRenderer, registerToolRenderer } from '../tool-renderer-registry.js';
+import { createToolRendererRegistry } from '../tool-renderer-registry.js';
 
 describe('tool-renderer-registry', () => {
+  const registry = createToolRendererRegistry({});
   it('registers a renderer and resolves it by name', () => {
-    clearToolRenderers({});
+    registry.clear({});
     const renderer = () => 'rendered';
-    registerToolRenderer({ name: 'Bash', renderer: renderer });
-    expect(getToolRenderer({ name: 'Bash' })).toBe(renderer);
+    registry.register({ name: 'Bash', renderer: renderer });
+    expect(registry.get({ name: 'Bash' })).toBe(renderer);
   });
 
   it('returns undefined for a name with no registered renderer', () => {
-    clearToolRenderers({});
-    expect(getToolRenderer({ name: 'Nope' })).toBeUndefined();
+    registry.clear({});
+    expect(registry.get({ name: 'Nope' })).toBeUndefined();
   });
 
   it('re-registering the same name overwrites — last writer wins', () => {
-    clearToolRenderers({});
+    registry.clear({});
     const first = () => 'first';
     const second = () => 'second';
-    registerToolRenderer({ name: 'Read', renderer: first });
-    registerToolRenderer({ name: 'Read', renderer: second });
-    expect(getToolRenderer({ name: 'Read' })).toBe(second);
+    registry.register({ name: 'Read', renderer: first });
+    registry.register({ name: 'Read', renderer: second });
+    expect(registry.get({ name: 'Read' })).toBe(second);
   });
 
   it('the returned unregister handle removes the renderer it was created for', () => {
-    clearToolRenderers({});
+    registry.clear({});
     const renderer = () => 'x';
-    const unregister = registerToolRenderer({ name: 'Grep', renderer: renderer });
-    expect(getToolRenderer({ name: 'Grep' })).toBe(renderer);
+    const unregister = registry.register({ name: 'Grep', renderer: renderer });
+    expect(registry.get({ name: 'Grep' })).toBe(renderer);
     unregister();
-    expect(getToolRenderer({ name: 'Grep' })).toBeUndefined();
+    expect(registry.get({ name: 'Grep' })).toBeUndefined();
   });
 
   it('a stale unregister handle is a no-op once a newer registration has replaced it', () => {
-    clearToolRenderers({});
+    registry.clear({});
     const first = () => 'first';
     const second = () => 'second';
-    const unregisterFirst = registerToolRenderer({ name: 'Glob', renderer: first });
-    registerToolRenderer({ name: 'Glob', renderer: second });
+    const unregisterFirst = registry.register({ name: 'Glob', renderer: first });
+    registry.register({ name: 'Glob', renderer: second });
     // The stale handle must not delete the newer registration it no longer owns.
     unregisterFirst();
-    expect(getToolRenderer({ name: 'Glob' })).toBe(second);
+    expect(registry.get({ name: 'Glob' })).toBe(second);
   });
 
-  it('clearToolRenderers() removes every registration', () => {
-    clearToolRenderers({});
-    registerToolRenderer({ name: 'A', renderer: () => 'a' });
-    registerToolRenderer({ name: 'B', renderer: () => 'b' });
-    clearToolRenderers({});
-    expect(getToolRenderer({ name: 'A' })).toBeUndefined();
-    expect(getToolRenderer({ name: 'B' })).toBeUndefined();
+  it('clear() removes every registration', () => {
+    registry.clear({});
+    registry.register({ name: 'A', renderer: () => 'a' });
+    registry.register({ name: 'B', renderer: () => 'b' });
+    registry.clear({});
+    expect(registry.get({ name: 'A' })).toBeUndefined();
+    expect(registry.get({ name: 'B' })).toBeUndefined();
   });
 });

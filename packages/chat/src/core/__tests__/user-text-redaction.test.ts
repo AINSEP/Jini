@@ -47,7 +47,7 @@ describe('user text paste guard', () => {
     const history = [{ id: 'u', role: 'user' as const, content: 'Please save api_key=x' }];
     expect(buildTranscript({ history })).toBe('## user\nPlease save api_key=[token removed]');
     expect(latestUserPromptFromHistory({ history })).toBe('Please save api_key=[token removed]');
-    expect(buildTranscript({ history }, { maxMessageChars: 22 })).not.toContain('api_key=x');
+    expect(buildTranscript({ history: [{ ...history[0]!, content: 'x'.repeat(11_978) + history[0]!.content }] })).not.toContain('api_key=x');
   });
   it('supports an injected text-redaction port and a non-secret signal', () => {
     const seen: unknown[] = [];

@@ -1,6 +1,7 @@
+import type { SkillInstallInput as JiniSkillInstallInput } from "@jini-ai/core/contracts/site/skills-install";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { createSkillInstaller, SKILL_STATE_FILE_NAME, prepareSkillInstall as prepare, createSkillFetchAdapter, type SkillInstaller, type SkillInstallInput as JiniSkillInstallInput, type PreparedSkillInstall, type SkillInstallDeps } from "../install/index.js";
+import { createSkillInstaller, SKILL_STATE_FILE_NAME, prepareSkillInstall as prepare, createSkillFetchAdapter, type SkillInstaller, type PreparedSkillInstall } from "../install/index.js";
 import type { SkillLayout, SkillSiteHost } from "./layout.js";
 import { loadInstalledSkillToolSources } from "./tool-registrations.js";
 export interface SkillSiteContext { readonly skillLayout: SkillLayout; readonly siteBinding: { readonly dir: string } }
@@ -13,10 +14,10 @@ function preparationDependencies({ host }: { host: SkillSiteHost }, optional: { 
     toolId: ({ name }: { name: string }) => `skill_${name.replace(/-/g, "_")}` };
 }
 /** Bind the Jini installer to the same layout and site used by request-time skill discovery. */
-function dependencies(input: SkillSiteContext, optional: { fetchImpl?: typeof fetch } = {}): SkillInstallDeps {
+function dependencies(input: SkillSiteContext): Parameters<typeof createSkillInstaller>[0] {
   const layout = input.skillLayout;
   const binding = input.siteBinding;
-  return { filesystem: layout.host.filesystem, ...preparationDependencies({ host: layout.host }, optional),
+  return { filesystem: layout.host.filesystem,
     ids: { next: () => randomUUID() },
     layout: { resolve: ({ workspaceId }) => ({ workspaceRoot: layout.forWorkspace({ workspaceId }).root, stagingRoot: path.join(layout.root, ".staging"), stateFileName: SKILL_STATE_FILE_NAME, legacyStateFileNames: layout.host.legacyStateFileNames }) },
     toolSourceLoader: { load: async (input, optional) => (await loadInstalledSkillToolSources({ ...input, ...optional, skillLayout: layout, siteBinding: binding })).map(source => {

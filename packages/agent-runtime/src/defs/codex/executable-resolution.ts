@@ -18,7 +18,7 @@ export function codexAppBundleExecutable(options: ResolvedExecutableOptions, ser
   return null;
 }
 
-export function codexBundleCandidates({ options, services }: { options: ResolvedExecutableOptions; services: ExecutableResolutionHelpers }, _optional: Record<string, never> = {}): string[] {
+export function codexBundleCandidates({ options, services }: { options: ResolvedExecutableOptions; services: Pick<ExecutableResolutionHelpers, 'resolveDetectionHome'> }, _optional: Record<string, never> = {}): string[] {
   // The Codex app bundle is a macOS-only concept; other platforms have no
   // analogous standalone install of the `codex` CLI to probe for here.
   if (process.platform !== 'darwin') return [];
@@ -35,4 +35,3 @@ export function codexBundleCandidates({ options, services }: { options: Resolved
   }
   return candidates;
 }
-

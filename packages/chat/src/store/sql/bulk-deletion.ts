@@ -1,3 +1,4 @@
+import { chatSlotLockKey } from './store-rows.js';
 import { sql } from 'kysely';
 import type { ChatKernel } from '../runtime/kernel.js';
 import type { ChatOwnerScope } from '../ports.js';
@@ -24,8 +25,8 @@ async function measureMessageBytes({ kernel, ids }: { kernel: ChatKernel; ids: s
   return Number(measured.bytes);
 }
 
-function loadCleanupPreviewRows({ kernel, scope, now, before, previewLimit }: {
-  kernel: ChatKernel; scope: ChatOwnerScope; now: () => number; before: number; previewLimit: number;
+function loadCleanupPreviewRows({ kernel, scope, now, before }: {
+  kernel: ChatKernel; scope: ChatOwnerScope; now: () => number; before: number;
 }) {
   return kernel.run(db => db.selectFrom('ai_chats').select(['id', 'title', 'pinned_at', 'updated_at'])
     .where('scope_id', '=', scope.scopeId).where('owner_kind', '=', scope.ownerKind).where('owner_id', '=', scope.ownerId)
@@ -36,7 +37,7 @@ function loadCleanupPreviewRows({ kernel, scope, now, before, previewLimit }: {
       eb.exists(eb.selectFrom('ai_chat_messages as m').leftJoin('assistant_run_attempts as a', 'a.message_id', 'm.id').select('m.id')
         .whereRef('m.conversation_id', '=', 'ai_chats.id').where('m.role', '=', 'assistant').where('m.run_id', 'is not', null)
         .where(eb => eb.or([eb('m.run_status', 'is', null), eb('m.run_status', 'not in', ['queued', 'running', 'succeeded', 'failed', 'canceled']), eb('a.recovery_deadline', '>', now())]))).as('recoverable'),
-    ]).orderBy('updated_at').orderBy('id').limit(previewLimit).execute());
+    ]).orderBy('updated_at').orderBy('id').limit(5000).execute());
 }
 
 async function applyDeletionBatch({ kernel, scope, now, sorted, offset, before, openConversations, deleted, kept }: {
@@ -46,7 +47,7 @@ async function applyDeletionBatch({ kernel, scope, now, sorted, offset, before, 
 }): Promise<void> {
   const batch = sorted.slice(offset, offset + 50);
   // The run-slot lock is the bulk fence: acceptance cannot start a run between recheck and delete.
-  for (const id of batch) await kernel.lockKey(`chat-slot:${id}`);
+  for (const id of batch) await kernel.lockKey(chatSlotLockKey({ conversationId: id }));
   const open = await openConversations().catch(() => undefined);
   for (const id of batch) {
     const row = await kernel.run(db => db.selectFrom('ai_chats').select(['id', 'title', 'pinned_at', 'updated_at'])
@@ -78,12 +79,12 @@ export function createChatBulkDeletion(
   { kernel, scope: inputScope, now, openConversations }: {
     kernel: ChatKernel; scope: ChatOwnerScope; now: () => number;
     openConversations: () => Promise<ReadonlySet<string> | undefined>;
-  }, { previewLimit = 5000 } = {},
+  },
 ) {
   const scope = copyScope({ scope: inputScope });
   return {
     async preview({ before }: { before: number }, _optional = {}) {
-      const rows = await loadCleanupPreviewRows({ kernel, scope, now, before, previewLimit });
+      const rows = await loadCleanupPreviewRows({ kernel, scope, now, before });
       const ids: string[] = [], kept: { id: string; title: string | null; reason: string }[] = [];
       const open = await openConversations().catch(() => undefined);
       for (const row of rows) {

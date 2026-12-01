@@ -1,5 +1,5 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
-import type { ChatMessage } from "../messages.js";
+import { isTerminalRunStatus, type ChatMessage } from "../messages.js";
 import type { RunHandlers } from "../transport.js";
 import { translateRunFrame } from "../run-events/entry.js";
 import type { RunNotices } from "../run-events/entry.js";
@@ -149,7 +149,7 @@ async function readSaved(ctx: FollowCtx) {
 function applySavedMessage(ctx: FollowCtx, message: ChatMessage) {
   const { s, env } = ctx;
   s.messageId = message.id;
-  if (["succeeded", "failed", "canceled"].includes(message.runStatus ?? "")) { finish(ctx, message); return; }
+  if (isTerminalRunStatus({ status: message.runStatus })) { finish(ctx, message); return; }
   env.handlers.onCheckpoint?.(message);
   if (message.runId && message.runId !== s.runId) {
     s.runId = message.runId;

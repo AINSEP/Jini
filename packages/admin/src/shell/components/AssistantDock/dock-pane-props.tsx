@@ -140,8 +140,7 @@ function chatPaneComposerSlots({ dock, kit, deps }: Parameters<typeof DockChatPa
           // context zone) and read as a stray circular badge half-overlapping the input's top
           // edge. `footerLeadingAccessory` (`@jini-ai/chat` 2026-09-06) is a new footer-row slot
           // added for exactly this: unlike `footerAccessories` (reserved for `AgentRuntimePicker`,
-          // pushed to the row's far end) or `plusMenuItems` (plain click-to-select buttons, no room
-          // for this button's press-and-hold/recording-indicator UI), it renders host content
+          // pushed to the row's far end), it renders host content
           // immediately after the attach/discovery button with no change to the button itself.
           //
           // Owner report, 2026-09-13: the button should not show at all in Workspace chat.

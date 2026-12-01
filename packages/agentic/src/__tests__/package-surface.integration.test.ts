@@ -15,7 +15,7 @@ test('skill policy and filesystem entries expose their intended barrels and Node
     assert.deepEqual(manifest.exports[entry], { types: `${target}.d.ts`, import: `${target}.js`, default: `${target}.js` });
     assert.equal(manifest.jini.entries[entry], 'node');
   }
-  for (const name of ['createSkillLayout', 'createSkillInstaller', 'createLiveSkillRegistration', 'createSkillRefresher', 'createSkillRefreshMiddleware', 'createSkillFetchAdapter']) {
+  for (const name of ['createSkillLayout', 'createSkillInstaller', 'createLiveSkillRegistration', 'createSkillRefreshMiddleware', 'createSkillFetchAdapter']) {
     assert.equal(typeof Reflect.get(install, name), 'function', name);
   }
   assert.equal(typeof createNodeSkillFilesystem({}).readFile, 'function');

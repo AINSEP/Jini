@@ -139,7 +139,7 @@ describe('toolRowsForDisplay', () => {
 describe('isFailedToolRow', () => {
   it('is true only for an error status', () => {
     expect(isFailedToolRow({ row: { status: 'error' } })).toBe(true);
-    for (const status of ['complete', 'executing', 'inProgress'] as const) expect(isFailedToolRow({ row: { status } })).toBe(false);
+    for (const status of ['complete', 'executing'] as const) expect(isFailedToolRow({ row: { status } })).toBe(false);
   });
 });
 

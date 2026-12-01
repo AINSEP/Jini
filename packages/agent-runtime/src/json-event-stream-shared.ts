@@ -10,7 +10,6 @@
 import type { AntigravityStreamState } from './defs/antigravity/event-stream.js';
 import type { CodexStreamState } from './defs/codex/event-stream.js';
 import type { CursorStreamState } from './defs/cursor-agent/event-stream.js';
-import type { LegacyGoogleStreamState } from './defs/gemini/event-stream.js';
 import type { OpenCodeStreamState } from './defs/opencode/event-stream.js';
 
 export type JsonObject = Record<string, unknown>;
@@ -22,7 +21,6 @@ export type ParserState = {
   cursor: CursorStreamState;
   opencode: OpenCodeStreamState;
   codex: CodexStreamState;
-  legacyGoogle: LegacyGoogleStreamState;
 };
 
 export type Usage = {
@@ -56,10 +54,6 @@ export function nonEmptyString({ value }: { value: unknown }, _optional: Record<
 export function trimmedNonBlank({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | null {
   const trimmed = typeof value === 'string' ? value.trim() : '';
   return trimmed || null;
-}
-
-export function optionalString({ value }: { value: unknown }, _optional: Record<string, never> = {}): string | undefined {
-  return typeof value === 'string' ? value : undefined;
 }
 
 export function optionalNumber({ value }: { value: unknown }, _optional: Record<string, never> = {}): number | undefined {
@@ -142,7 +136,7 @@ function extractRecordErrorMessage({ value, fallback }: { value: JsonObject; fal
 }
 
 export function initializingStatus({ obj }: { obj: JsonObject }, _optional: Record<string, never> = {}): StreamEvent {
-  return { type: 'status', label: 'initializing', model: optionalString({ value: obj.model }) };
+  return { type: 'status', label: 'initializing', model: typeof obj.model === 'string' ? obj.model : undefined };
 }
 
 /** Ordered status buckets: the first rule whose exact alias or prefix matches wins; else `pending`. */
@@ -180,8 +174,7 @@ function todoFromItem(value: unknown): JsonObject | null {
 }
 
 // Takes `unknown[]`, not `unknown`: every real call site
-// (`todoWriteInputFromParsedValue`'s three call sites and
-// `codexTodoListInput`) already runs `Array.isArray(...)` before calling in,
+// (`emitCodexTodoList`) already runs `Array.isArray(...)` before calling in,
 // so a runtime `!Array.isArray` guard here was dead code for every real
 // caller. Narrowed the parameter type to remove the branch instead of
 // padding a test around unreachable data.
@@ -190,13 +183,4 @@ export function todoWriteInputFromItems({ items }: { items: unknown[] }, _option
     .map(todoFromItem)
     .filter((todo): todo is JsonObject => todo !== null);
   return todos.length > 0 ? { todos } : null;
-}
-
-export function todoWriteInputFromParsedValue({ value }: { value: unknown }, _optional: Record<string, never> = {}): JsonObject | null {
-  if (Array.isArray(value)) return todoWriteInputFromItems({ items: value });
-  const record = getRecord({ value });
-  if (!record) return null;
-  if (Array.isArray(record.todos)) return todoWriteInputFromItems({ items: record.todos });
-  if (Array.isArray(record.todo)) return todoWriteInputFromItems({ items: record.todo });
-  return null;
 }

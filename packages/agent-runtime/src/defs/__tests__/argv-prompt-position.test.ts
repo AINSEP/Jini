@@ -3,7 +3,7 @@ import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { aiderAgentDef } from '../aider/index.js';
 import { antigravityAgentDef } from '../antigravity/index.js';
 import { deepseekAgentDef } from '../deepseek/index.js';
-import { BASE_AGENT_DEFS } from '../../registry.js';
+import { AGENT_DEFS } from '../../registry.js';
 
 const ARGV_BOUND_DEFS: readonly RuntimeAgentDef[] = [aiderAgentDef, antigravityAgentDef, deepseekAgentDef];
 
@@ -18,7 +18,7 @@ describe('argvPromptPosition declaration', () => {
   });
 
   it('argvPromptPosition is only declared on argv-bound defs', () => {
-    const declared = BASE_AGENT_DEFS.filter((def) => def.argvPromptPosition !== undefined);
+    const declared = AGENT_DEFS.filter((def) => def.argvPromptPosition !== undefined);
     for (const def of declared) {
       expect(def.promptViaStdin, def.id).not.toBe(true);
       expect(def.promptViaFile, def.id).not.toBe(true);

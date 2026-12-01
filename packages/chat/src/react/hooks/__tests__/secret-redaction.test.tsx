@@ -5,7 +5,6 @@ import { formatDroppedFolderPaths } from '@jini-ai/ui/core';
 import { useConversation } from '../useConversation.js';
 import { useChatPane } from '../../features/chat-pane/hooks/useChatPane.hooks.js';
 import { ChatPane } from '../../features/chat-pane/components/ChatPane.js';
-import { QuestionsPanel } from '../../components/QuestionsPanel.js';
 import { QuestionForm } from '../../components/QuestionForm.js';
 import { createTypedAnswerPoster } from '../../features/chat-pane/create-typed-answer-poster.js';
 import { createFakeChatTransport } from '../testing/fake-transport.js';
@@ -50,7 +49,7 @@ it('queued redaction retains its signal through flush and retry without another 
   expect(signals).toEqual([{ secretRedacted: true, count: 1 }]);
 });
 
-it('queued and interrupt sends retain only sanitized prompts', async () => {
+it('queued sends retain only sanitized prompts', async () => {
   const transport = createFakeChatTransport();
   const { result } = renderHook(() => useChatPane({ transport, agents, initialSelection: { agentId: 'a' } }));
   await act(() => result.current.sendPrompt('Start'));
@@ -58,7 +57,7 @@ it('queued and interrupt sends retain only sanitized prompts', async () => {
   await act(() => result.current.send());
   expect(result.current.queuedPrompt).toBe('save api_key=[token removed]');
   act(() => { result.current.cancelQueued(); result.current.composer.setDraft('save password=y'); });
-  act(() => result.current.interruptSend());
+  act(() => result.current.send());
   expect(result.current.queuedPrompt ?? transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('save password=[token removed]');
 });
 
@@ -72,13 +71,11 @@ it('typed answer poster sends only sanitized text and exposes a count', async ()
   expect(signals).toEqual([{ secretRedacted: true, count: 1 }]);
 });
 
-it('sensitive question text is masked and no raw answer escapes submit or draft callbacks', () => {
+it('sensitive question text is masked and no raw answer escapes the submit callback', () => {
   const calls: { text: string; answers: unknown }[] = [];
-  const drafts: unknown[] = [];
-  const changes: unknown[] = [];
   const signals: unknown[] = [];
   const form = { id: 'f', title: 'Question', questions: [{ id: 'q', name: 'accessToken', label: 'Access', type: 'text' as const, defaultValue: 'model-prefill' }] };
-  const { container } = renderWithChatSurfaces(<QuestionForm form={form} interactive onDraftChange={answers => drafts.push(answers)} onAnswerChange={(_id, value) => changes.push(value)} onSecretRedacted={signal => signals.push(signal)} onSubmit={(text, answers) => calls.push({ text, answers })} />);
+  const { container } = renderWithChatSurfaces(<QuestionForm form={form} interactive onSecretRedacted={signal => signals.push(signal)} onSubmit={(text, answers) => calls.push({ text, answers })} />);
   const input = container.querySelector('input')!;
   expect(input.type).toBe('password');
   expect(input.value).toBe('');
@@ -87,8 +84,6 @@ it('sensitive question text is masked and no raw answer escapes submit or draft 
   fireEvent.click(screen.getByRole('button', { name: 'Show Access' }));
   expect(input.type).toBe('text');
   expect(calls).toEqual([]);
-  expect(drafts).toEqual([{ q: '[token removed]' }]);
-  expect(changes).toEqual(['[token removed]']);
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(calls).toEqual([{ text: '[form answers — f]\n- Access: [token removed]\n' + CREDENTIAL_CARD_GUIDANCE, answers: { q: '[token removed]' } }]);
   expect(signals).toEqual([{ secretRedacted: true, count: 1 }]);
@@ -170,10 +165,10 @@ it('direct conversation sends and retries sanitize legacy user history before tr
   expect(transport.calls[1]?.input.history.map(message => message.content)).toEqual(['old api_key=[token removed]', 'new password=[token removed]']);
 });
 
-it('question panel forwards the card-opening callback with only a safe count', () => {
+it('question form forwards the card-opening callback with only a safe count', () => {
   const signals: unknown[] = [];
   const answers: unknown[] = [];
-  const { container } = renderWithChatSurfaces(<QuestionsPanel form={{ id: 'f', title: 'Question', questions: [{ id: 'token', label: 'Token', type: 'text' }] }} interactive onSecretRedacted={signal => signals.push(signal)} onSubmit={(_text, values) => answers.push(values)} />);
+  const { container } = renderWithChatSurfaces(<QuestionForm form={{ id: 'f', title: 'Question', questions: [{ id: 'token', label: 'Token', type: 'text' }] }} interactive onSecretRedacted={signal => signals.push(signal)} onSubmit={(_text, values) => answers.push(values)} />);
   fireEvent.change(container.querySelector('input')!, { target: { value: 'short' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   expect(signals).toEqual([{ secretRedacted: true, count: 1 }]);

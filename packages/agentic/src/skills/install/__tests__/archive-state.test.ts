@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { readSkillArchive } from '../archive.js';
 import { readSkillState } from '../state.js';
-import type { ArchiveEntry, FilesystemPort } from '../ports.js';
+import type { ArchiveEntry, SkillFilesystemPort } from '../ports.js';
 
 test('archive closes after traversal or streamed size refusal', async () => {
   for (const entry of [
@@ -25,7 +25,7 @@ test('archive counts directory entries toward the limit and closes on refusal', 
   assert.equal(closed, 1);
 });
 
-function filesystem(read: () => Promise<Uint8Array>, stat: FilesystemPort['lstat'] = async () => ({ kind: 'file', size: 2 })): FilesystemPort {
+function filesystem(read: () => Promise<Uint8Array>, stat: SkillFilesystemPort['lstat'] = async () => ({ kind: 'file', size: 2 })): SkillFilesystemPort {
   const unused = async (): Promise<never> => { throw new Error('unexpected write'); };
   return { mkdir: unused, mkdtemp: unused, lstat: stat, readFile: read, writeFile: unused, rename: unused, remove: unused };
 }

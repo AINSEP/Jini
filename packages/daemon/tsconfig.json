@@ -16,9 +16,6 @@
       "kysely": [
         "../db/node_modules/kysely/dist/index.d.ts"
       ],
-      "@jini-ai/chat/store/legacy/sqlite": [
-        "../chat/dist/store/legacy/sqlite/index.d.ts"
-      ],
       "@jini-ai/chat/store/sqlite": [
         "../chat/dist/store/sqlite/index.d.ts"
       ],

@@ -1,5 +1,6 @@
+import { concreteModelOptions } from '@jini-ai/agent-runtime/model-selection';
 import { describe, expect, it } from 'vitest';
-import { configuredPickerModel, friendlyModelLabel, pickerCatalogNote, pickerModelLabel, pickerModelOptions, pickerModelValue, shortModelLabel } from '../model-options.js';
+import { configuredPickerModel, friendlyModelLabel, pickerCatalogNote, pickerModelLabel, pickerModelValue, shortModelLabel } from '../model-options.js';
 import { defaultChatPaneSelection, resolveChatPaneSelection } from '../rules.js';
 import type { ChatPaneAgent } from '../types.js';
 const agent: ChatPaneAgent = { id: 'codex', name: 'Codex', available: true,
@@ -27,7 +28,7 @@ describe('concrete starting-model choices', () => {
     expect(defaultChatPaneSelection({ agent })).toEqual({ agentId: 'codex', model: 'gpt-other' });
     expect(configuredPickerModel(agent)).toBe('gpt-other');
     expect(pickerModelLabel(agent, 'default')).toBe('GPT Other');
-    expect(pickerModelOptions(agent).map((row) => row.id)).toEqual(['gpt-new', 'gpt-other']);
+    expect(concreteModelOptions(agent).map((row) => row.id)).toEqual(['gpt-new', 'gpt-other']);
   });
   it('uses the id when no catalog display name exists', () => {
     expect(pickerModelLabel({ ...agent, models: [] })).toBe('gpt-other');
@@ -45,7 +46,7 @@ describe('concrete starting-model choices', () => {
     ], defaultModelResolution: { status: 'resolved', id: 'claude-opus-5-5', source: 'cli', resolvedAt: '2026-10-06T00:00:00.000Z', launchFingerprint: 'scope' } };
     claude.models!.forEach(Object.freeze);
     Object.freeze(claude.models);
-    expect(pickerModelOptions(claude).map(row => ({ id: row.id, label: row.label }))).toEqual([
+    expect(concreteModelOptions(claude).map(row => ({ id: row.id, label: row.label }))).toEqual([
       { id: 'claude-opus-5-5', label: 'Opus 5.5' },
       { id: 'claude-fable-5-1', label: 'Fable 5.1' },
       { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' },
@@ -66,7 +67,7 @@ describe('concrete starting-model choices', () => {
       { id: 'gpt-other', label: 'GPT Other' },
       { id: 'gpt-other', label: 'gpt-other' },
     ] };
-    expect(pickerModelOptions(humanFirst).map(row => ({ id: row.id, label: row.label }))).toEqual([
+    expect(concreteModelOptions(humanFirst).map(row => ({ id: row.id, label: row.label }))).toEqual([
       { id: 'gpt-other', label: 'GPT Other' },
     ]);
   });
@@ -76,7 +77,7 @@ describe('concrete starting-model choices', () => {
       { id: 'gpt-other', label: 'Default (recommended)' },
       { id: 'default', label: 'Recommended', resolvedId: 'gpt-other' },
     ] };
-    expect(pickerModelOptions(legacyDuplicate).map(row => ({ id: row.id, label: row.label }))).toEqual([
+    expect(concreteModelOptions(legacyDuplicate).map(row => ({ id: row.id, label: row.label }))).toEqual([
       { id: 'gpt-other', label: 'gpt-other' },
     ]);
     expect(pickerModelLabel(legacyDuplicate, 'default')).toBe('gpt-other');
@@ -86,22 +87,22 @@ describe('concrete starting-model choices', () => {
       { id: 'default', label: 'Default (recommended)', resolvedId: 'gpt-other' },
       { id: 'gpt-new', label: 'Default (CLI config)' },
     ] };
-    expect(pickerModelOptions(legacy).map(row => ({ id: row.id, label: row.label }))).toEqual([
+    expect(concreteModelOptions(legacy).map(row => ({ id: row.id, label: row.label }))).toEqual([
       { id: 'gpt-other', label: 'gpt-other' }, { id: 'gpt-new', label: 'gpt-new' },
     ]);
     expect(pickerModelLabel(legacy, 'default')).toBe('gpt-other');
   });
   it('does not offer unresolved aliases or routing modes and falls back only to concrete options', () => {
     const routed: ChatPaneAgent = { ...agent, models: [{ id: 'auto', label: 'Auto', identityKind: 'routing-mode' }, { id: 'adaptive', label: 'Adaptive' }, { id: 'sonnet', label: 'Sonnet', identityKind: 'alias' }], defaultModelResolution: { status: 'unresolved', selectionId: 'auto', reason: 'No concrete evidence' } };
-    expect(pickerModelOptions(routed)).toEqual([]);
+    expect(concreteModelOptions(routed)).toEqual([]);
     expect(defaultChatPaneSelection({ agent: routed })).toEqual({ agentId: 'codex' });
     expect(pickerModelLabel(routed)).toBe('Choose model');
     expect(defaultChatPaneSelection({ agent: { ...routed, models: [{ id: 'gpt-new', label: 'GPT New' }] } })).toEqual({ agentId: 'codex', model: 'gpt-new' });
-    expect(pickerModelOptions({ ...routed, models: [{ id: 'opus[1m]', label: 'Unresolved variant' }] })).toEqual([]);
+    expect(concreteModelOptions({ ...routed, models: [{ id: 'opus[1m]', label: 'Unresolved variant' }] })).toEqual([]);
   });
   it('resolves alias options to the concrete ID that is passed in selection', () => {
     const aliased = { ...agent, models: [{ id: 'opus', label: 'Claude Opus New', identityKind: 'alias' as const, resolvedId: 'claude-opus-new' }] };
-    expect(pickerModelOptions(aliased).map((row) => row.id)).toEqual(['gpt-other', 'claude-opus-new']);
+    expect(concreteModelOptions(aliased).map((row) => row.id)).toEqual(['gpt-other', 'claude-opus-new']);
     expect(resolveChatPaneSelection({ agents: [aliased], requested: { agentId: 'codex', model: 'claude-opus-new' } })).toEqual({ agentId: 'codex', model: 'claude-opus-new' });
   });
   it('shows freshness separately from the exact model name', () => {
@@ -113,7 +114,7 @@ describe('concrete starting-model choices', () => {
     expect(resolveChatPaneSelection({ agents: [{ id: 'gemini', name: 'Retired' }, agent], requested: { agentId: 'gemini' } })).toEqual({ agentId: 'codex', model: 'gpt-other' });
   });
   it('hides public model IDs that cannot pin the built-in agent', () => {
-    expect(pickerModelOptions({ ...agent, supportsConcreteModelSelection: false })).toEqual([]);
+    expect(concreteModelOptions({ ...agent, supportsConcreteModelSelection: false })).toEqual([]);
   });
 });
 describe('shortModelLabel (composer bar)', () => {

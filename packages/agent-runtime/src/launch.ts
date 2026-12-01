@@ -9,9 +9,6 @@ import type { AgentLaunchResolution, RuntimeAgentDef } from '@jini-ai/core/contr
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { resolveCodexLaunch } from './defs/codex/launch.js';
 
-
-const LAUNCH_ADAPTERS: ReadonlyMap<string, typeof resolveCodexLaunch> = new Map([['codex', resolveCodexLaunch]]);
-
 export function resolveAgentLaunch({ def }: { def: RuntimeAgentDef }, options: ExecutableResolutionOptions & { configuredEnv?: Record<string, string> } = {}
 ): AgentLaunchResolution {
   const resolution = inspectAgentExecutableResolution({ def: def }, options);
@@ -21,8 +18,7 @@ export function resolveAgentLaunch({ def }: { def: RuntimeAgentDef }, options: E
   const childPathPrepend = path.isAbsolute(resolution.selectedPath)
     ? [path.dirname(resolution.selectedPath)]
     : [];
-  const adapt = LAUNCH_ADAPTERS.get(def.id);
-  return { ...resolution, ...(adapt?.({ selectedPath: resolution.selectedPath, childPathPrepend }) ?? {
+  return { ...resolution, ...(def.id === 'codex' ? resolveCodexLaunch({ selectedPath: resolution.selectedPath, childPathPrepend }) : {
     launchPath: resolution.selectedPath, launchKind: 'selected', childPathPrepend, diagnostic: null,
   }) };
 }

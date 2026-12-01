@@ -31,13 +31,13 @@ const OPENAI_DATA_URI_PATTERN = /^data:([^;,]+)(?:;charset=[^;,]+)?;base64,(.+)$
  *
  * @complexity O(1) — reads `data.length`, never decodes or parses the base64 payload.
  */
-export function invalidOpenAiContentPartReason({ part }: { part: OpenAiContentPart }, _optional: Record<string, never> = {}): string | null {
+export function invalidOpenAiContentPartReason({ part }: { part: OpenAiContentPart }, { unsupportedImageMessage }: { unsupportedImageMessage?: (input: { mediaType: string | undefined }) => string } = {}): string | null {
   if (part.type === 'text') return null;
   const dataUriMatch = OPENAI_DATA_URI_PATTERN.exec(part.image_url.url);
   if (!dataUriMatch) return null;
   const [, mediaType, base64Data] = dataUriMatch;
   if (!mediaType || !OPENAI_ALLOWED_IMAGE_MEDIA_TYPES.has(mediaType.toLowerCase())) {
-    return `unsupported image media type ${JSON.stringify(mediaType)} (OpenAI's Chat Completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif)`;
+    return unsupportedImageMessage?.({ mediaType }) ?? `unsupported image media type ${JSON.stringify(mediaType)} (OpenAI's Chat Completions API supports image/jpeg, image/png, image/webp, and non-animated image/gif)`;
   }
   if (base64Data && base64Data.length > MAX_IMAGE_DATA_URI_BASE64_CHARS) {
     return `image exceeds this adapter's 20 MB base64 size guard (${base64Data.length} base64 chars)`;
@@ -63,13 +63,13 @@ export interface SanitizedOpenAiToolResult {
  *
  * @complexity O(n) in the number of content parts; O(1) per part (see `invalidOpenAiContentPartReason`).
  */
-export function sanitizeOpenAiToolResult({ result }: { result: OpenAiToolResult }, _optional: Record<string, never> = {}): SanitizedOpenAiToolResult {
+export function sanitizeOpenAiToolResult({ result }: { result: OpenAiToolResult }, { unsupportedImageMessage }: { unsupportedImageMessage?: (input: { mediaType: string | undefined }) => string } = {}): SanitizedOpenAiToolResult {
   if (typeof result.content === 'string') return { content: result.content, isError: false };
   if (result.content.length > MAX_IMAGES_PER_OPENAI_TOOL_RESULT) {
     return { content: `tool result rejected: exceeds the ${MAX_IMAGES_PER_OPENAI_TOOL_RESULT}-image-per-request guard (${result.content.length} parts)`, isError: true };
   }
   for (const part of result.content) {
-    const reason = invalidOpenAiContentPartReason({ part: part });
+    const reason = invalidOpenAiContentPartReason({ part }, { unsupportedImageMessage });
     if (reason) return { content: `tool result rejected: ${reason}`, isError: true };
   }
   return { content: result.content, isError: false };
@@ -112,13 +112,13 @@ export interface OpenAiToolExecutionOutcome {
  * module doc's "Tool messages cannot carry an image" section for why the split exists and why the
  * follow-up is assembled once per batch rather than per call.
  */
-export async function executeOpenAiToolCalls({ executeTool, calls, onEvent }: { executeTool: OpenAiToolExecutor; calls: readonly OpenAiToolCall[]; onEvent: (event: OpenAiTurnEvent) => void }, _optional: Record<string, never> = {}
+export async function executeOpenAiToolCalls({ executeTool, calls, onEvent }: { executeTool: OpenAiToolExecutor; calls: readonly OpenAiToolCall[]; onEvent: (event: OpenAiTurnEvent) => void }, { unsupportedImageMessage }: { unsupportedImageMessage?: (input: { mediaType: string | undefined }) => string } = {}
 ): Promise<OpenAiToolExecutionOutcome> {
   const toolResultMessages: OpenAiMessageParam[] = [];
   const followUpParts: OpenAiContentPart[] = [];
   for (const call of calls) {
     const result = await executeTool(call);
-    const sanitized = sanitizeOpenAiToolResult({ result: result });
+    const sanitized = sanitizeOpenAiToolResult({ result }, { unsupportedImageMessage });
     onEvent({ type: 'tool_result', toolUseId: call.id, content: sanitized.content, isError: sanitized.isError });
     const split = splitOpenAiToolResultContent({ content: sanitized.content });
     toolResultMessages.push({ role: 'tool', content: split.toolMessageContent, tool_call_id: call.id });
@@ -141,4 +141,9 @@ export function buildOpenAiAssistantToolCallMessage({ text, toolCalls }: { text:
 /** Appends the batch's `tool` messages plus, when present, the single labeled-image follow-up message — see module doc's "Tool messages cannot carry an image" section for why the follow-up is at most one message per batch. */
 export function buildOpenAiToolExchangeMessages({ toolResultMessages, followUpParts }: { toolResultMessages: readonly OpenAiMessageParam[]; followUpParts: readonly OpenAiContentPart[] }, _optional: Record<string, never> = {}): OpenAiMessageParam[] {
   return [...toolResultMessages, ...(followUpParts.length > 0 ? [{ role: 'user' as const, content: followUpParts }] : [])];
+}
+
+/** OpenAI-compatible assistant call DTO; JSON serialization stays in the same turn position. */
+export function buildOpenAiAssistantToolCalls({ toolCalls }: { toolCalls: readonly OpenAiToolCall[] }, _options = {}): OpenAiToolCallParam[] {
+  return toolCalls.map((call) => ({ id: call.id, type: 'function' as const, function: { name: call.name, arguments: JSON.stringify(call.input) } }));
 }

@@ -8,7 +8,7 @@ test('required CLI inputs and optional policy use separate objects', async () =>
   expect(sanitizeUntrustedText({ text: 'abcdef' }, { maxLength: 3 })).toBe('… [');
   const handler = vi.fn();
   const registry = new CommandRegistry({});
-  registry.add({ name: 'example', handler }, { usage: 'example' });
+  registry.add({ name: 'example', handler });
   expect(await registry.dispatch({ argv: ['example', 'value'] })).toEqual({ kind: 'handled' });
   expect(handler).toHaveBeenCalledWith({ args: ['value'] });
 });

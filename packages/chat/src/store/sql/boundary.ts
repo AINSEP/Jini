@@ -39,8 +39,3 @@ export function chatKernelTables<DB extends Tables, Tables extends ChatDatabase 
 ): StorageKernel<Kysely<Tables>, Tables> {
   return kernel as unknown as StorageKernel<Kysely<Tables>, Tables>;
 }
-
-/** Execute a transcript query through the shared table-subset projection. */
-export function runChatQuery<DB extends ChatDatabase, T>({ kernel, body }: { kernel: StorageKernel<Kysely<DB>, DB>; body: (db: Kysely<ChatDatabase>) => T | Promise<T> }): Promise<T> {
-  return chatKernelTables<DB>({ kernel }, {}).run(body);
-}

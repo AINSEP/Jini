@@ -9,7 +9,7 @@ import { assistantContentFromEvents } from "../assistant-content.js";
 import { recoverableSurfaceResource } from '../surface-recovery.js';
 import { mergeAdjacentTextEvents } from "../compact-events.js";
 import { dedupeToolUsesById } from "../tool-events.js";
-import type { AgentEvent, ToolResultMediaBlock } from "../events.js";
+import type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 /**
  * @file The ONE translation from an agent-daemon run stream to chat events, shared by the browser
  * and the server.
@@ -63,14 +63,10 @@ function toolCallCorrelation({ payload }: { payload: RunAgentPayload }): Pick<Ex
   };
 }
 
-function wireString(v: unknown): string {
-  if (typeof v === "string") return v;
-  return v == null ? "" : JSON.stringify(v);
-}
-
 /** Display a wire scalar or JSON value using the existing empty-null convention. */
 export function asString({ value }: { value: unknown }, _options: Record<string, never> = {}): string {
-  return wireString(value);
+  if (typeof value === "string") return value;
+  return value == null ? "" : JSON.stringify(value);
 }
 /**
  * Parses a `"usage"` wire payload into its renderable `AgentEvent`.
@@ -136,20 +132,20 @@ export function parseUsageEvent({ payload }: { payload: RunAgentPayload }, _opti
 export function translateRunAgentPayload({ payload }: { payload: RunAgentPayload }, _options: Record<string, never> = {}): AgentEvent | null {
   switch (payload.type) {
     case "status":
-      return { kind: "status", label: wireString(payload.label), ...(payload.detail ? { detail: wireString(payload.detail) } : {}) };
+      return { kind: "status", label: asString({ value: payload.label }), ...(payload.detail ? { detail: asString({ value: payload.detail }) } : {}) };
     case "text_delta":
-      return { kind: "text", text: wireString(payload.delta) };
+      return { kind: "text", text: asString({ value: payload.delta }) };
     case "thinking_delta":
-      return { kind: "thinking", text: wireString(payload.delta) };
+      return { kind: "thinking", text: asString({ value: payload.delta }) };
     case "tool_use":
-      return { kind: "tool_use", id: wireString(payload.id), name: wireString(payload.name), input: payload.input,
+      return { kind: "tool_use", id: asString({ value: payload.id }), name: asString({ value: payload.name }), input: payload.input,
         ...toolCallCorrelation({ payload }) };
     case "tool_result":
       return toolResultEvent(payload);
     case "usage":
       return parseUsageEvent({ payload });
     case "raw":
-      return { kind: "raw", line: wireString(payload.line) };
+      return { kind: "raw", line: asString({ value: payload.line }) };
     default:
       return translateEnvelopePayload(payload);
   }
@@ -158,8 +154,8 @@ export function translateRunAgentPayload({ payload }: { payload: RunAgentPayload
 function toolResultEvent(payload: RunAgentPayload): AgentEvent {
   return {
     kind: "tool_result",
-    toolUseId: wireString(payload.toolUseId),
-    content: wireString(payload.content),
+    toolUseId: asString({ value: payload.toolUseId }),
+    content: asString({ value: payload.content }),
     isError: Boolean(payload.isError),
     // Typed media (currently just images) the daemon attached alongside the flattened `content`
     // string — see `@jini-ai/protocol`'s `events.ts` doc on why the wire field is `unknown`
@@ -380,7 +376,7 @@ export function readTerminalReason({ raw, wrapped }: { raw: string | undefined; 
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const source = wrapped ? ((parsed.payload ?? {}) as Record<string, unknown>) : parsed;
-    return wireString(source.reason);
+    return asString({ value: source.reason });
   } catch {
     return "";
   }
@@ -453,10 +449,6 @@ export function isDaemonRunId({ runId, excludedPrefixes }: { runId: string; excl
   return runId.length > 0 && !excludedPrefixes.some(prefix => runId.startsWith(prefix));
 }
 
-/** Copy the host's interruption notice into a saved turn. */
-export function runInterruptedNotice({ notice }: { notice: Extract<AgentEvent, { kind: "status" }> }, _options: Record<string, never> = {}): AgentEvent {
-  return { ...notice };
-}
 /**
  * A chat message's `content` for a list of events: `@jini-ai/chat`'s own rule
  * (`assistantContentFromEvents`, also what `useConversation` uses for a live turn), so a row the
@@ -565,7 +557,7 @@ const ECHO_LINE = /^\{"type":"(?:stream_event|assistant|user)"/;
 function chunkEvent(raw: string | undefined, channel: string, carry?: RunFrameCarry): AgentEvent[] {
   const frame = parseWire(raw);
   if (!frame) return [];
-  const chunk = wireString((frame.payload as { chunk?: unknown } | null)?.chunk);
+  const chunk = asString({ value: (frame.payload as { chunk?: unknown } | null)?.chunk });
   if (carry) carry.openEchoChannels ??= new Set();
   const open = carry?.openEchoChannels;
   const { kept, statuses, droppedAny } = splitChunk({ chunk, channel }, { open });
@@ -669,7 +661,7 @@ function agentFrameEvents(raw: string | undefined, onAgentPayload?: (payload: Re
 function errorFrameOutcome(raw: string | undefined): RunFrameOutcome {
   const frame = parseWire(raw);
   const payload = frame?.payload as { message?: unknown; error?: { code?: unknown } } | null;
-  const message = wireString(payload?.message) || "agent run failed";
+  const message = asString({ value: payload?.message }) || "agent run failed";
   return { events: [{ kind: "status", label: message, ...(typeof payload?.error?.code === "string" ? { code: payload.error.code } : {}) }], error: new Error(message) };
 }
 

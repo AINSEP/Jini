@@ -3,13 +3,7 @@ import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  attachPiRpcSession,
-  replyExtensionUi,
-  readPiSessionFiles,
-  snapshotPiSessionFiles,
-  resolveSessionPathChangedSince,
-} from '../session.js';
+import { attachPiRpcSession, replyExtensionUi } from '../session.js';
 
 class FakeStdin extends EventEmitter {
   writes: string[] = [];
@@ -118,86 +112,6 @@ describe('replyExtensionUi', () => {
   });
 });
 
-describe('readPiSessionFiles / snapshotPiSessionFiles / resolveSessionPathChangedSince', () => {
-  let dir: string;
-
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-rpc-test-'));
-  });
-
-  afterEach(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
-  });
-
-  it('returns [] when cwd is undefined or empty', () => {
-    expect(readPiSessionFiles({ cwd: undefined })).toEqual([]);
-    expect(readPiSessionFiles({ cwd: '' })).toEqual([]);
-  });
-
-  it('returns [] when the sessions directory does not exist', () => {
-    expect(readPiSessionFiles({ cwd: dir })).toEqual([]);
-  });
-
-  it('lists only .jsonl files, ignoring other extensions and subdirectories', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{}');
-    fs.writeFileSync(path.join(sessionsDir, 'b.txt'), 'nope');
-    fs.mkdirSync(path.join(sessionsDir, 'subdir'));
-    const files = readPiSessionFiles({ cwd: dir });
-    expect(files.map((f) => path.basename(f.path))).toEqual(['a.jsonl']);
-  });
-
-  it('snapshot + resolveSessionPathChangedSince detects the single changed file', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{}');
-    const before = snapshotPiSessionFiles({ cwd: dir });
-    // Ensure a detectable mtime/size change.
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{"more":"data"}');
-    const changed = resolveSessionPathChangedSince({ cwd: dir, before });
-    expect(changed).toBe(path.join(sessionsDir, 'a.jsonl'));
-  });
-
-  it('returns null when zero files changed', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{}');
-    const before = snapshotPiSessionFiles({ cwd: dir });
-    expect(resolveSessionPathChangedSince({ cwd: dir, before })).toBeNull();
-  });
-
-  it('returns null when more than one file changed', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{}');
-    fs.writeFileSync(path.join(sessionsDir, 'b.jsonl'), '{}');
-    const before = snapshotPiSessionFiles({ cwd: dir });
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{"x":1}');
-    fs.writeFileSync(path.join(sessionsDir, 'b.jsonl'), '{"y":1}');
-    expect(resolveSessionPathChangedSince({ cwd: dir, before })).toBeNull();
-  });
-
-  it('detects a brand-new file not present in the before-snapshot', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    const before = snapshotPiSessionFiles({ cwd: dir });
-    fs.writeFileSync(path.join(sessionsDir, 'new.jsonl'), '{}');
-    expect(resolveSessionPathChangedSince({ cwd: dir, before })).toBe(path.join(sessionsDir, 'new.jsonl'));
-  });
-
-  it('skips an unreadable entry rather than throwing', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'a.jsonl'), '{}');
-    const statSpy = vi.spyOn(fs, 'statSync').mockImplementation(() => {
-      throw new Error('boom');
-    });
-    expect(readPiSessionFiles({ cwd: dir })).toEqual([]);
-    statSpy.mockRestore();
-  });
-});
-
 describe('attachPiRpcSession', () => {
   let dir: string;
 
@@ -241,7 +155,7 @@ describe('attachPiRpcSession', () => {
     expect(send).toHaveBeenCalledWith({ event: 'agent', payload: expect.objectContaining({ model: null }) });
   });
 
-  it('sends the prompt immediately when there is no parentSession', () => {
+  it('sends the prompt immediately at session attachment', () => {
     const child = new FakeChild();
     attachPiRpcSession({ child: child as any, prompt: 'hello world', send: vi.fn() });
     expect(lastWrite(child)).toEqual({ id: 1, type: 'prompt', message: 'hello world' });
@@ -266,24 +180,6 @@ describe('attachPiRpcSession', () => {
 
     vi.advanceTimersByTime(5000);
     expect(child.killed).toBe(true);
-  });
-
-  it('captures the changed session file path on agent_end', () => {
-    const sessionsDir = path.join(dir, '.pi', 'sessions');
-    fs.mkdirSync(sessionsDir, { recursive: true });
-    fs.writeFileSync(path.join(sessionsDir, 'existing.jsonl'), '{}');
-    const child = new FakeChild();
-    const session = attachPiRpcSession({ child: child as any, prompt: 'hi', send: vi.fn() }, { cwd: dir });
-    // Simulate pi having written the session file during the run.
-    fs.writeFileSync(path.join(sessionsDir, 'existing.jsonl'), '{"more":true}');
-    emitLine(child, { type: 'agent_end' });
-    expect(session.getLastSessionPath()).toBe(path.join(sessionsDir, 'existing.jsonl'));
-  });
-
-  it('returns null from getLastSessionPath before agent_end fires', () => {
-    const child = new FakeChild();
-    const session = attachPiRpcSession({ child: child as any, prompt: 'hi', send: vi.fn() });
-    expect(session.getLastSessionPath()).toBeNull();
   });
 
   it('allows an explicit zero shutdown grace period', () => {
@@ -358,38 +254,6 @@ describe('attachPiRpcSession', () => {
     expect(written).toEqual({ type: 'extension_ui_response', id: 42, confirmed: true });
   });
 
-  describe('parentSession resume flow', () => {
-    it('sends new_session first and withholds the prompt until acknowledged', () => {
-      const child = new FakeChild();
-      attachPiRpcSession({ child: child as any, prompt: 'follow up', send: vi.fn() }, { parentSession: '/tmp/prior.jsonl' });
-      expect(lastWrite(child)).toEqual({ id: 1, type: 'new_session', parentSession: '/tmp/prior.jsonl' });
-    });
-
-    it('sends the prompt once the parent session response succeeds', () => {
-      const child = new FakeChild();
-      attachPiRpcSession({ child: child as any, prompt: 'follow up', send: vi.fn() }, { parentSession: '/tmp/prior.jsonl' });
-      emitLine(child, { type: 'response', id: 1, success: true });
-      expect(lastWrite(child)).toEqual({ id: 2, type: 'prompt', message: 'follow up' });
-    });
-
-    it('fails the run when the parent session response reports failure', () => {
-      const child = new FakeChild();
-      const send = vi.fn();
-      const session = attachPiRpcSession({ child: child as any, prompt: 'follow up', send }, { parentSession: '/tmp/prior.jsonl' });
-      emitLine(child, { type: 'response', id: 1, success: false, error: 'gone' });
-      expect(session.hasFatalError()).toBe(true);
-      expect(send).toHaveBeenCalledWith({ event: 'error', payload: { message: 'parent session rejected: gone', code: 'PI_PARENT_SESSION_FAILED' } });
-    });
-
-    it('uses "unknown" when the failed parent-session response has no error field', () => {
-      const child = new FakeChild();
-      const send = vi.fn();
-      attachPiRpcSession({ child: child as any, prompt: 'x', send }, { parentSession: '/tmp/prior.jsonl' });
-      emitLine(child, { type: 'response', id: 1, success: false });
-      expect(send).toHaveBeenCalledWith({ event: 'error', payload: expect.objectContaining({ message: 'parent session rejected: unknown' }) });
-    });
-  });
-
   it('fails the run when the prompt response reports failure', () => {
     const child = new FakeChild();
     const send = vi.fn();
@@ -414,7 +278,7 @@ describe('attachPiRpcSession', () => {
     expect(session.hasFatalError()).toBe(false);
   });
 
-  it('ignores a response frame with an id that matches neither parentSessionRpcId nor promptRpcId', () => {
+  it('ignores a response frame with an id that does not match promptRpcId', () => {
     const child = new FakeChild();
     const session = attachPiRpcSession({ child: child as any, prompt: 'hi', send: vi.fn() });
     emitLine(child, { type: 'response', id: 999, success: false });
@@ -492,7 +356,6 @@ describe('attachPiRpcSession', () => {
     const session = attachPiRpcSession({ child: child as any, prompt: 'hi', send: vi.fn() });
     // A complete line with no trailing newline stays buffered until flush.
     child.stdout!.emit('data', JSON.stringify({ type: 'agent_end' }));
-    expect(session.getLastSessionPath()).toBeNull();
     child.stdout!.emit('close');
     expect(session.hasFatalError()).toBe(false);
   });

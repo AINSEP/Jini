@@ -10,16 +10,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  firstDialogOptionResult,
-  isPathUnderRoot,
-  piImageMimeType,
-  tryReadImagePayload,
-  buildPiImagePayloads,
-  handlePiResponseMessage,
-  MAX_IMAGE_COUNT,
-  MAX_TOTAL_IMAGE_BYTES,
-} from '../session.js';
+import { firstDialogOptionResult, isPathUnderRoot, piImageMimeType, tryReadImagePayload, buildPiImagePayloads, handlePiResponseMessage, MAX_IMAGE_COUNT, MAX_TOTAL_IMAGE_BYTES } from '../session.js';
 
 describe('isPathUnderRoot', () => {
   const root = path.resolve('/srv', 'uploads');
@@ -199,79 +190,54 @@ describe('tryReadImagePayload / buildPiImagePayloads', () => {
 });
 
 describe('handlePiResponseMessage', () => {
-  it('fails the run when the parent-session response reports rejection', () => {
-    const fail = vi.fn();
-    const sendPromptCommand = vi.fn();
-    handlePiResponseMessage({
-      raw: { id: 1, success: false, error: 'no such session' },
-      parentSessionRpcId: 1,
-      promptRpcId: null,
-      fail,
-      sendPromptCommand,
-    });
-    expect(fail).toHaveBeenCalledWith('parent session rejected: no such session', 'PI_PARENT_SESSION_FAILED');
-    expect(sendPromptCommand).not.toHaveBeenCalled();
-  });
-
-  it('uses "unknown" as the fallback when a rejected parent-session response carries no error field', () => {
-    const fail = vi.fn();
-    handlePiResponseMessage({
-      raw: { id: 1, success: false },
-      parentSessionRpcId: 1,
-      promptRpcId: null,
-      fail,
-      sendPromptCommand: vi.fn(),
-    });
-    expect(fail).toHaveBeenCalledWith('parent session rejected: unknown', 'PI_PARENT_SESSION_FAILED');
-  });
-
-  it('sends the withheld prompt once the parent session is accepted', () => {
-    const sendPromptCommand = vi.fn();
-    handlePiResponseMessage({
-      raw: { id: 1, success: true },
-      parentSessionRpcId: 1,
-      promptRpcId: null,
-      fail: vi.fn(),
-      sendPromptCommand,
-    });
-    expect(sendPromptCommand).toHaveBeenCalledOnce();
-  });
 
   it('fails the run when the prompt response reports rejection', () => {
     const fail = vi.fn();
     handlePiResponseMessage({
       raw: { id: 2, success: false, error: 'boom' },
-      parentSessionRpcId: null,
+
       promptRpcId: 2,
       fail,
-      sendPromptCommand: vi.fn(),
+
     });
     expect(fail).toHaveBeenCalledWith('prompt rejected: boom');
-  });
-
-  it('is a no-op for a response id that matches neither parentSessionRpcId nor promptRpcId', () => {
-    const fail = vi.fn();
-    const sendPromptCommand = vi.fn();
-    handlePiResponseMessage({
-      raw: { id: 99, success: false },
-      parentSessionRpcId: 1,
-      promptRpcId: 2,
-      fail,
-      sendPromptCommand,
-    });
-    expect(fail).not.toHaveBeenCalled();
-    expect(sendPromptCommand).not.toHaveBeenCalled();
   });
 
   it('is a no-op for a successful prompt response (nothing to report)', () => {
     const fail = vi.fn();
     handlePiResponseMessage({
       raw: { id: 2, success: true },
-      parentSessionRpcId: null,
+
       promptRpcId: 2,
       fail,
-      sendPromptCommand: vi.fn(),
+
     });
     expect(fail).not.toHaveBeenCalled();
   });
+  it('is a no-op for a response id that does not match the promptRpcId', () => {
+    const fail = vi.fn();
+    handlePiResponseMessage({
+      raw: { id: 99, success: false },
+
+      promptRpcId: 2,
+      fail,
+    });
+    expect(fail).not.toHaveBeenCalled();
+
+  });
+});
+
+it.each([null, undefined, 99])('ignores an unrelated or null response id %s', id => {
+  const fail = vi.fn();
+  handlePiResponseMessage({ raw: { id, success: false }, promptRpcId: 2, fail });
+  expect(fail).not.toHaveBeenCalled();
+});
+it('does not correlate null with an unsent prompt', () => {
+  const fail = vi.fn();
+  handlePiResponseMessage({ raw: { id: null, success: false }, promptRpcId: null, fail });
+  expect(fail).not.toHaveBeenCalled();
+});
+
+it.each(['toString', '__proto__', '.PNG', ''])('keeps the JPEG fallback for %s', ext => {
+  expect(piImageMimeType({ ext })).toBe('image/jpeg');
 });

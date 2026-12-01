@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { TodoItem } from '../../../core/index.js';
 import { TodoCard } from '../TodoCard.js';
 
@@ -28,15 +28,8 @@ it('keeps a manual collapse across updates and uses the first active item with a
   expect(container.querySelector('.jini-op-todo-current')).toHaveTextContent('Finishing');
 });
 
-it('requires a nonempty all-completed plan and a dismiss handler before offering Done', () => {
-  const onDismiss = vi.fn<() => void>();
-  const { rerender } = render(<TodoCard todos={[]} onDismiss={onDismiss} />);
-  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-  rerender(<TodoCard todos={[{ content: 'done', status: 'completed' }, { content: 'stopped', status: 'stopped' }]} onDismiss={onDismiss} />);
-  expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
-  rerender(<TodoCard todos={[{ content: 'done', status: 'completed', activeForm: 'Ignored' }]} onDismiss={onDismiss} />);
+it('uses completed content even when an activeForm is present', () => {
+  render(<TodoCard todos={[{ content: 'done', status: 'completed', activeForm: 'Ignored' }]} />);
+  expect(screen.getByText('done')).toBeInTheDocument();
   expect(screen.queryByText('Ignored')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-  expect(onDismiss).toHaveBeenCalledTimes(1);
-  expect(onDismiss).toHaveBeenCalledWith();
 });

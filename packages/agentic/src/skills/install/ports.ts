@@ -1,5 +1,3 @@
-import type { GitHubSkillSource } from "./github.js";
-import type { SkillUploadFile } from "@jini-ai/core/contracts/site/skills-install";
 
 /** The adapter uses failsafe YAML and rejects duplicate keys; the installer never parses YAML itself. */
 export interface YamlReaderPort { read(required: { yaml: string }): unknown }
@@ -17,8 +15,6 @@ export interface SkillFilesystemPort {
   rename(required: { from: string; to: string }): Promise<void>;
   remove(required: { path: string }, optional?: { recursive?: boolean; force?: boolean }): Promise<void>;
 }
-/** Compatibility name used by the original node adapter and copied contract tests. */
-export type FilesystemPort = SkillFilesystemPort;
 /** Adapters must expose lstat semantics: symlinks are never classified as regular files/directories. */
 export interface SkillToolSource {
   id: string;
@@ -45,24 +41,12 @@ export interface ArchiveReaderPort {
 }
 /** HTTP transport follows the argument-object convention; hosts own credentials and networking. */
 export type SkillFetchPort = (required: { url: string }, optional?: RequestInit) => Promise<Response>;
-/** Provider-owned remote fetching. Hosts enforce deadlines, byte caps and source-origin policy.
- * Returned files still pass through the installer's shared validator before any filesystem writes.
- */
-export type SkillSourceFetchPort<Source extends object = object> = (
-  required: { url: string }, optional?: Record<string, never>,
-) => Promise<{ readonly files: readonly SkillUploadFile[]; readonly source: Source }>;
-/** Pure, fail-closed check of provider-owned JSON provenance; never authorizes an installation. */
-export type SkillSourceValidatorPort = (required: { source: unknown }, optional?: Record<string, never>) => boolean;
-
-export interface SkillInstallDeps<Source extends object = GitHubSkillSource> {
+export interface SkillInstallDeps {
   layout: SkillLayoutPort;
   filesystem: SkillFilesystemPort;
   archiveReader: ArchiveReaderPort;
   yamlReader: YamlReaderPort;
-  /** @deprecated Supply fetchSource and validateSource instead. Used only for legacy githubUrl input. */
   fetch?: SkillFetchPort;
-  fetchSource?: SkillSourceFetchPort<Source>;
-  validateSource?: SkillSourceValidatorPort;
   ids: { next(required: Record<string, never>): string };
   toolId: (required: { name: string }) => string;
   toolSourceLoader: ToolSourceLoaderPort;

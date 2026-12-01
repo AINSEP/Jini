@@ -1,18 +1,16 @@
 /** Characterizes the retained host policy while public storage arguments become objects. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Database from 'better-sqlite3';
-import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 import type { Server } from 'node:http';
 import { closeHttpServer, installGracefulShutdown, normalizeDaemonBindHost } from '../host-bootstrap.js';
 import { CORE_CAPABILITIES, JINI_PROFILES, isCapabilityId } from '../feature.js';
 import { resolveSqliteBackendConfig, SqliteBackendConfigError } from '../storage/backend-config.js';
-import { closeDatabase, migrate, openDatabase } from '../storage/legacy/sqlite.js';
 import {
-  getProject, insertProject, updateProject, deleteProject, listProjects,
+  LEGACY_PROJECTS_DDL, getProject, insertProject, updateProject, deleteProject, listProjects,
   listProjectsAwaitingInput, listConversationsAwaitingInput,
 } from '../store/projects/sqlite.js';
 
-afterEach(() => { closeDatabase(); vi.useRealTimers(); });
+afterEach(() => { vi.useRealTimers(); });
 
 describe('retained host and capability policy', () => {
   it('stringifies nonstring bind hosts and falls back only for nullish or blank input', () => {
@@ -132,44 +130,10 @@ describe('storage object arguments preserve errors, defaults and handle ownershi
       .toThrow(SqliteBackendConfigError);
   });
 
-  it('requires an opener before making directories and preserves acquisition failures', () => {
-    const filesystem = { mkdirSync: vi.fn() };
-    expect(() => openDatabase({ projectRoot: '/root' } as never, { filesystem })).toThrow('openDatabase: inject options.open');
-    expect(filesystem.mkdirSync).not.toHaveBeenCalled();
-    const failure = new Error('schema denied');
-    const db = { pragma: vi.fn(), exec: () => { throw failure; }, close: vi.fn() } as unknown as SqliteDb;
-    expect(() => openDatabase({ projectRoot: '/root', open: () => db }, { filesystem })).toThrow(failure);
-    expect(db.close).toHaveBeenCalledTimes(1);
-    expect(filesystem.mkdirSync).toHaveBeenCalledWith('/root/.jini', { recursive: true });
-  });
-
-  it('rethrows an opener failure as-is, and keeps the original failure when cleanup close also throws', () => {
-    const filesystem = { mkdirSync: vi.fn() };
-    const refused = new Error('file is locked');
-    expect(() => openDatabase({ projectRoot: '/root', open: () => { throw refused; } }, { filesystem })).toThrow(refused);
-    const failure = new Error('schema denied');
-    const close = vi.fn(() => { throw new Error('close failed too'); });
-    const db = { pragma: vi.fn(), exec: () => { throw failure; }, close } as unknown as SqliteDb;
-    expect(() => openDatabase({ projectRoot: '/root', open: () => db }, { filesystem })).toThrow(failure);
-    expect(close).toHaveBeenCalledTimes(1);
-  });
-
-  it('retains singleton reuse, closes once, and accepts an explicit data directory', () => {
-    const db = { pragma: vi.fn(), exec: vi.fn(), close: vi.fn() } as unknown as SqliteDb;
-    const open = vi.fn(() => db);
-    const filesystem = { mkdirSync: vi.fn() };
-    const required = { projectRoot: '/root', open };
-    expect(openDatabase(required, { dataDir: '/data', filesystem })).toBe(db);
-    expect(openDatabase(required, { dataDir: '/data', filesystem })).toBe(db);
-    expect(open).toHaveBeenCalledTimes(1);
-    closeDatabase(); closeDatabase();
-    expect(db.close).toHaveBeenCalledTimes(1);
-  });
-
   it('preserves CRUD nulls, normalization, patch merging and the injected clock', () => {
     const db = new Database(':memory:');
     try {
-      migrate({ db });
+      db.exec(LEGACY_PROJECTS_DDL);
       expect(insertProject({ db, project: { id: 'p', name: 'Before', createdAt: 1, updatedAt: 2, metadata: { a: 1 } } })).toMatchObject({ id: 'p', metadata: { a: 1 } });
       const clock = { now: vi.fn(() => 77) };
       expect(updateProject({ db, id: 'p', patch: { name: 'After' } }, { clock })).toMatchObject({ name: 'After', metadata: { a: 1 }, updatedAt: 77 });
@@ -186,7 +150,7 @@ describe('storage object arguments preserve errors, defaults and handle ownershi
   it('C29: undefined patch fields preserve existing project values in storage', () => {
     const db = new Database(':memory:');
     try {
-      migrate({ db });
+      db.exec(LEGACY_PROJECTS_DDL);
       insertProject({ db, project: {
         id: 'p', name: 'Before', createdAt: 1, updatedAt: 2,
         pendingPrompt: 'Continue', metadata: { theme: 'dark' }, customInstructions: 'Be brief',

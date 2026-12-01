@@ -5,7 +5,7 @@ import { join, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { ChildProcess, spawn } from 'node:child_process';
 import { describe, expect, it, vi } from 'vitest';
-import { claudeAgentDef, getAgentDef } from '@jini-ai/agent-runtime';
+import { getAgentDef } from '@jini-ai/agent-runtime';
 import {
   type AgentLaunchResolution,
   type RuntimeBuildOptions,
@@ -16,6 +16,8 @@ import { createRunLifecycle } from '../../run-lifecycle.js';
 import { createAgentExecutor } from '../index.js';
 import { fixtureLaunchModel } from './model-discovery-fixture.js';
 import { runtimeFixture, agentRuntimeFixture } from './runtime-fixture.js';
+
+const claudeAgentDef = getAgentDef({ id: 'claude' })!;
 
 // Only the simulated Claude adapter attests per-run MCP isolation; no real CLI capability is claimed.
 // Codex grants personal MCP independently because this filesystem fixture stages no isolated home.

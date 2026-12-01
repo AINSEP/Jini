@@ -8,7 +8,6 @@ import { createSqlChatStore } from '../sql/store.js';
 import { createSqlChatMaintenance } from '../sql/maintenance.js';
 import { validateKernel } from '../sql/boundary.js';
 import type { Kysely } from 'kysely';
-export type { ChatDatabase, AiChatsTable, AiChatMessagesTable } from '../sql/tables.js';
 
 /** Borrow an existing kernel, with no configuration, migration or connection lifecycle effects.
  * @example createPostgresChatStore({ kernel, scope, clock: { nowMs: () => 42 } })
@@ -27,5 +26,3 @@ export function createPostgresChatMaintenance<DB extends ChatDatabase>(required:
   validateKernel({ kernel: required.kernel, transports: ['node-postgres'], dialect: 'postgres' });
   return createSqlChatMaintenance(required);
 }
-
-export { createChatBulkDeletion } from '../sql/bulk-deletion.js';

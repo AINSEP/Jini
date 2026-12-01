@@ -5,6 +5,7 @@
  * relayed invocation to the chat pane or a local executor, and acknowledging its result. It owns
  * no connection state; the bridge injects the answer functions and the shared work registries.
  */
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChatPaneAgentToolAction } from '../../react/features/chat-pane/types.js';
 import type { FrontendRunInvocationBegin, FrontendSessionBridgeOptions } from './frontend-session-bridge.js';
 
@@ -19,17 +20,13 @@ export interface InvocationResponder {
 }
 
 /** Everything one invocation needs from the bridge; none of it is owned here. */
-export interface InvocationDeps {
+interface InvocationDeps {
   readonly options: FrontendSessionBridgeOptions;
   readonly responder: InvocationResponder;
   readonly pending: Map<string, AbortController>;
   readonly chatListeners: ReadonlySet<(action: ChatPaneAgentToolAction) => void>;
   /** Replaces the page work queue's tail; the bridge owns the queue so park can reset it. */
   readonly enqueuePage: (work: () => Promise<void>) => void;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Freeze once, ask on the app's existing human-only channel, then use the same page executor.
@@ -91,7 +88,7 @@ async function serveLocally(
   } catch (error) {
     pending.delete(action.invocationId);
     if (controller.signal.aborted) return;
-    await responder.respondError(action.invocationId, errorMessage(error)).catch(options.onError ?? (() => undefined));
+    await responder.respondError(action.invocationId, errorMessageOf({ error })).catch(options.onError ?? (() => undefined));
     return;
   }
   await acknowledge({ action, output, signal: controller.signal, options, respondSuccess: responder.respondSuccess });
@@ -145,7 +142,7 @@ async function serveClaimed(
 }
 
 /** The bridge's two invocation entry points, sharing one replay memory. */
-export interface InvocationHandler {
+interface InvocationHandler {
   /** Runs one well-formed relayed invocation: replay check, announcement, then serving. */
   readonly handleInvocation: (action: ChatPaneAgentToolAction) => void;
   /** Runs one run-delivered invocation, always claiming it through `runInvocations.begin` first. */

@@ -9,7 +9,7 @@ import type { ExtEventRendererRegistry } from '../ext-event-renderer-registry.js
 import type { MessageBlock } from '../message-blocks.js';
 import { retriedToolRowIds, type ToolCallDisplay } from '../tool-call-display.js';
 import { usageLineMeetsActions, type usageLayout } from './MessageRow.usage.js';
-import type { MessageRowProps, UsageSummary as UsageSummaryComponent, ThinkingBlock as ThinkingBlockComponent, AssistantMessageFooter as AssistantMessageFooterComponent } from './MessageRow.js';
+import type { UsageSummary as UsageSummaryComponent, ThinkingBlock as ThinkingBlockComponent, AssistantMessageFooter as AssistantMessageFooterComponent } from './MessageRow.js';
 import { MidRunUserMessage, MID_RUN_USER_MESSAGE_EXT_EVENT_NAME } from './MidRunUserMessage.js';
 import { ExtEventErrorBoundary } from './ExtEventErrorBoundary.js';
 import { Markdown } from './Markdown.js';
@@ -28,14 +28,13 @@ function answerRenderProps({ answeredCards, slot, answerText }: {
 }
 
 /** Build the assistant transcript renderers with the current row's state and host callbacks. */
-export function useAssistantMessageRenderers({ message, rows, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, questionFormInteractive, questionFormSubmittedAnswers, onQuestionFormSubmit, usage, showUsageLine, showUsageTotal, lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel, visibleContent, flatTools, flatExtGroups, UsageSummary, ThinkingBlock, AssistantMessageFooter }: {
+export function useAssistantMessageRenderers({ message, rows, runStreaming, runSucceeded, toolCallDisplay, registry, answeredCards, runInProgress, awaitingAnswer, usage, showUsageLine, lastFinishedReply, extGroups, footerUsage, terminalNotice, pending, runSending, sendingLabel, visibleContent, fallback, UsageSummary, ThinkingBlock, AssistantMessageFooter }: {
   message: ChatMessage; rows: ToolTimelineRow[]; runStreaming: boolean; runSucceeded: boolean;
-  projectFileNames: MessageRowProps['projectFileNames']; onRequestOpenFile: MessageRowProps['onRequestOpenFile']; toolCallDisplay: ToolCallDisplay;
+  toolCallDisplay: ToolCallDisplay;
   registry: ExtEventRendererRegistry; answeredCards: AnsweredCards; runInProgress: boolean; awaitingAnswer: boolean;
-  questionFormInteractive: boolean; questionFormSubmittedAnswers: MessageRowProps['questionFormSubmittedAnswers']; onQuestionFormSubmit: MessageRowProps['onQuestionFormSubmit'];
-  usage: ReturnType<typeof usageLayout>; showUsageLine: boolean; showUsageTotal: boolean; lastFinishedReply: number;
+  usage: ReturnType<typeof usageLayout>; showUsageLine: boolean; lastFinishedReply: number;
   extGroups: ExtEventGroup[]; footerUsage: ReturnType<typeof usageLayout>['footer']; terminalNotice: string | null; pending: boolean; runSending: boolean;
-  sendingLabel: string | undefined; visibleContent: string; flatTools: { rows: readonly ToolTimelineRow[]; key: string }[]; flatExtGroups: ExtEventGroup[];
+  sendingLabel: string | undefined; visibleContent: string; fallback: { tools: { rows: readonly ToolTimelineRow[]; key: string }[]; extGroups: ExtEventGroup[] } | undefined;
   UsageSummary: typeof UsageSummaryComponent; ThinkingBlock: typeof ThinkingBlockComponent; AssistantMessageFooter: typeof AssistantMessageFooterComponent;
 }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
   const retriedRows = retriedToolRowIds({ rows });
@@ -47,8 +46,6 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
       result={row.result}
       runStreaming={runStreaming}
       runSucceeded={runSucceeded}
-      {...(projectFileNames !== undefined ? { projectFileNames } : {})}
-      {...(onRequestOpenFile !== undefined ? { onRequestOpenFile } : {})}
     />
   );
 
@@ -99,9 +96,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
         <QuestionForm
           key={`${keyPrefix}-${i}`}
           form={segment.form}
-          interactive={questionFormInteractive}
-          {...(questionFormSubmittedAnswers !== undefined ? { submittedAnswers: questionFormSubmittedAnswers } : {})}
-          {...(onQuestionFormSubmit !== undefined ? { onSubmit: onQuestionFormSubmit } : {})}
+          interactive={false}
         />
       );
     });
@@ -114,7 +109,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
       const reply = usage.replies[block.index];
       // A trailing input may have no reply: its predecessor's usage belongs above that input.
       if (!reply || !showUsageLine) return null;
-      return <UsageSummary key={block.key} usage={reply} showTotal={showUsageTotal}
+      return <UsageSummary key={block.key} usage={reply}
         {...(block.index === lastFinishedReply ? { message } : {})} />;
     }
     if (block.kind === 'tools') return renderTools(block.rows, block.key);
@@ -140,7 +135,7 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
   }) => (
     <div
       key={footer ? message.id : key}
-      className={usageLineMeetsActions({ footer: footerUsage, terminalNotice, pending, runInProgress }, { showTotal: showUsageTotal })
+      className={usageLineMeetsActions({ footer: footerUsage, terminalNotice, pending, runInProgress })
         ? 'jini-message jini-message-assistant jini-message-assistant--usage-actions'
         : 'jini-message jini-message-assistant'}
       data-message-id={message.id}
@@ -155,11 +150,11 @@ export function useAssistantMessageRenderers({ message, rows, runStreaming, runS
         : (
           <>
             {renderTextSegments(visibleContent, 'text')}
-            {flatTools.map((group) => renderTools(group.rows, group.key))}
-            {flatExtGroups.length > 0 ? <div className="jini-message-ext-events">{flatExtGroups.map(renderExtGroup)}</div> : null}
+            {fallback?.tools.map((group) => renderTools(group.rows, group.key))}
+            {fallback && fallback.extGroups.length > 0 ? <div className="jini-message-ext-events">{fallback.extGroups.map(renderExtGroup)}</div> : null}
           </>
         )}
-      {footer && <AssistantMessageFooter {...{ message, usageEvent: footerUsage, showUsageTotal, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard: answeredCards.isAnsweredCard }} />}
+      {footer && <AssistantMessageFooter {...{ message, usageEvent: footerUsage, terminalNotice, pending, runInProgress, runStreaming, runSending, sendingLabel, visibleContent, isAnsweredCard: answeredCards.isAnsweredCard }} />}
     </div>
   );
   return { renderBlock, renderExtGroup, renderAssistantSection };

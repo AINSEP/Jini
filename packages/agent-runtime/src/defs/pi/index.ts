@@ -1,21 +1,9 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import path from 'node:path';
-import { DEFAULT_MODEL_OPTION, execAgentFile, parsePiModels } from '../shared.js';
+import { DEFAULT_MODEL_OPTION, absolutePaths, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
-  RuntimeBuildOptions,
   RuntimeModelOption,
 } from '@jini-ai/core/contracts/agents';
-
-function modelArgs({ options }: { options: RuntimeBuildOptions }): string[] {
-  // pi --model accepts patterns ("sonnet", "anthropic/claude-sonnet-4-5",
-  // "openai/gpt-5:high") so we pass the value through as-is.
-  return options.model && options.model !== 'default' ? ['--model', options.model] : [];
-}
-
-function thinkingArgs({ options }: { options: RuntimeBuildOptions }): string[] {
-  return options.reasoning && options.reasoning !== 'default' ? ['--thinking', options.reasoning] : [];
-}
 
 // extraAllowedDirs carries skill seed and design-system directories
 // that live outside the project cwd. pi doesn't have an --add-dir
@@ -25,8 +13,7 @@ function thinkingArgs({ options }: { options: RuntimeBuildOptions }): string[] {
 // project cwd and has no way to discover or reach skill/design-system
 // assets that live elsewhere.
 function dirHintArgs({ extraAllowedDirs }: { extraAllowedDirs: readonly string[] | null | undefined }): string[] {
-  return (extraAllowedDirs || [])
-    .filter((d) => typeof d === 'string' && path.isAbsolute(d))
+  return absolutePaths({ paths: extraAllowedDirs || [] })
     .flatMap((d) => ['--append-system-prompt', d]);
 }
 
@@ -40,23 +27,8 @@ export const piAgentDef = {
     // On Windows, pi cold-starts in ~5s solo and 11–15s+ under parallel agent
     // detection load (Windows Defender scans its 593-file node_modules tree on
     // every spawn). The default 3s version-probe timeout is too tight; raise it
-    // so detection doesn't silently abort before reaching fetchModels.
+    // so detection doesn't silently abort before model discovery.
     versionProbeTimeoutMs: 15_000,
-    // `pi --list-models` prints a whitespace table to stdout (verified installed version);
-    // older versions wrote stderr, so retain that compatibility path.
-    fetchModels: async ({ resolvedBin, env }) => {
-      try {
-        const { stdout, stderr } = await execAgentFile({ command: resolvedBin, args: ['--list-models'] }, { options: {
-          env,
-          timeout: 60_000, // Windows: 20s exceeded under parallel detection load
-          maxBuffer: 8 * 1024 * 1024,
-        } });
-        const parsed = parsePiModels({ stdout: stdout || stderr });
-        return parsed?.length ? parsed : null;
-      } catch {
-        return null;
-      }
-    },
     // Fallback models — the most commonly used providers/models when
     // `pi --list-models` fails or times out.
     fallbackModels: [
@@ -89,6 +61,7 @@ export const piAgentDef = {
       { id: 'high', label: 'High' },
       { id: 'xhigh', label: 'XHigh' },
     ],
+    // pi --model accepts patterns (sonnet, anthropic/claude-sonnet-4-5, openai/gpt-5:high); pass through.
     // pi's RPC mode drives the entire conversation over stdio JSON-RPC.
     // The daemon sends a `prompt` command and pi streams back typed events.
     // No prompt in argv — avoids ENAMETOOLONG and keeps the protocol clean.
@@ -99,7 +72,7 @@ export const piAgentDef = {
       // centrally by `@jini-ai/daemon`'s `resolveSystemPromptOverlayDelivery`) push a separate
       // occurrence carrying the overlay text — the two never collide or need to be merged by hand.
       // Dir-hint rationale: see `dirHintArgs`.
-      return ['--mode', 'rpc', ...modelArgs({ options }), ...thinkingArgs({ options }), ...dirHintArgs({ extraAllowedDirs })];
+      return ['--mode', 'rpc', ...nonDefaultFlag({ flag: '--model', value: options.model }), ...nonDefaultFlag({ flag: '--thinking', value: options.reasoning }), ...dirHintArgs({ extraAllowedDirs })];
     },
     // Prompt is sent via RPC `prompt` command on stdin, not as a CLI arg.
     promptViaStdin: true,

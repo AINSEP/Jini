@@ -193,7 +193,7 @@ export interface AgentRuntimePort {
     attachPiRpc(required: PiRpcAttachRequired, optional?: Omit<PiRpcAttachOptional, 'gracefulShutdownMs'>): PiRpcSession;
   };
   readonly streams: {
-    claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; suppressHtmlArtifactsAfterFileWrite?: boolean; nowMs?: () => number }): AgentStreamHandler;
+    claude(required: { onEvent: AgentStreamSink }, optional?: { costBasis?: 'session' | 'run'; nowMs?: () => number }): AgentStreamHandler;
     qoder(required: { onEvent: AgentStreamSink }): AgentStreamHandler;
     jsonEvents(required: { kind: string; onEvent: AgentStreamSink }): AgentStreamHandler;
   };

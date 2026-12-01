@@ -90,7 +90,26 @@ export interface AssistantChatsClientPorts {
   readonly requestRunPrefixes: readonly string[];
 }
 
+/**
+ * The outcome of a write, at the granularity the caller has to act on.
+ *
+ * Four states rather than a boolean, because "failed" carries three different instructions.
+ *
+ * - `"exhausted"` — could plausibly succeed later, so un-mark the id and let a future delta retry.
+ * - `"permanent"` — never will (400 on a malformed body, 403, 422). Un-marking THAT is actively
+ *   harmful: every subsequent `onMessagesChange` re-queues it, so one dead message issues a doomed
+ *   request on every delta for the rest of the session, and they accumulate as more fail alike.
+ * - `"missing"` — exhausted specifically against a 404. Behaves like `"exhausted"` for marking, but
+ *   is reported separately so `flush` can re-read the list: a write that keeps 404ing means the row
+ *   this pane believes it is writing to may be gone, and the switcher should get the chance to
+ *   reflect that rather than the pane grinding out doomed writes with nothing visible anywhere.
+ */
 export type SaveOutcome = "saved" | "exhausted" | "permanent" | "missing";
+
+/** One attempt's outcome: either the retry loop is DONE (a final {@link SaveOutcome} to return),
+ *  or it should try again on the next iteration. A discriminated union rather than `SaveOutcome |
+ *  null`/`undefined`, so "keep retrying" cannot be confused with any real outcome value — none of
+ *  the four is a legitimate stand-in for "no verdict yet". */
 export type AttemptResult = { done: true; outcome: SaveOutcome } | { done: false };
 export interface SaveFailureInput {
   error: unknown; conversationId: string; message: ChatMessage; attempt: number; isDisposed: () => boolean;

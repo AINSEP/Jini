@@ -6,7 +6,6 @@ import {
   runEventsForSave,
   readTerminalOutcome,
   readTerminalReason,
-  runInterruptedNotice,
   terminalFailureError,
   terminalOutcomeNotice,
   terminalReasonNotice,
@@ -105,11 +104,6 @@ describe('terminal readers', () => {
   });
   it('readTerminalReason fails soft on unparseable JSON', () => {
     expect(readTerminalReason({ raw: '{', wrapped: false })).toBe('');
-  });
-  it('runInterruptedNotice copies the host notice', () => {
-    const copy = runInterruptedNotice({ notice: notices.interrupted });
-    expect(copy).toEqual(notices.interrupted);
-    expect(copy).not.toBe(notices.interrupted);
   });
 });
 

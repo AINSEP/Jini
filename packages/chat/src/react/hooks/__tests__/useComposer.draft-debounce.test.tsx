@@ -1,7 +1,6 @@
 /**
  * Draft persistence is debounced, never lossy. Owner report 2026-10-08: typing in a long assistant
- * conversation lagged, and every keystroke synchronously wrote the draft to `localStorage` plus the
- * host's persistence port. The durable writes now wait for a pause in typing; every exit path
+ * conversation lagged, and every keystroke synchronously wrote the draft to `localStorage`. Durable writes now wait for a pause in typing; every exit path
  * (send, conversation switch, unmount, page hide, composer blur) writes or discards immediately.
  */
 import { act, fireEvent, render, renderHook } from '@testing-library/react';
@@ -25,12 +24,13 @@ describe('useComposer draft persistence debounce', () => {
     vi.useFakeTimers();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
-  it('writes storage and the persistence port once, with the latest text, after typing pauses', () => {
-    const write = vi.fn();
-    const { result } = renderHook(() => useComposer({ conversationId: 'c1', persistence: { read: () => null, write } }));
+  it('writes storage once, with the latest text, after typing pauses', () => {
+    const write = vi.spyOn(Storage.prototype, 'setItem');
+    const { result } = renderHook(() => useComposer({ conversationId: 'c1' }));
     act(() => result.current.setDraft('h'));
     act(() => result.current.setDraft('he'));
     act(() => result.current.setDraft('hey'));
@@ -43,7 +43,7 @@ describe('useComposer draft persistence debounce', () => {
     act(() => vi.advanceTimersByTime(1));
     expect(storedDraft('c1')).toBe('hey');
     expect(write).toHaveBeenCalledTimes(1);
-    expect(write).toHaveBeenCalledWith('hey');
+    expect(write).toHaveBeenCalledWith(`${COMPOSER_DRAFT_STORAGE_PREFIX}c1`, expect.stringContaining('hey'));
   });
 
   it('keeps the in-memory tier current on every keystroke, so a remount mid-typing still restores', () => {
@@ -83,16 +83,16 @@ describe('useComposer draft persistence debounce', () => {
   });
 
   it('a send clears immediately and a stale pending write never resurrects the sent text', () => {
-    const write = vi.fn();
-    const { result } = renderHook(() => useComposer({ conversationId: 'c1', persistence: { read: () => null, write } }));
+    const remove = vi.spyOn(Storage.prototype, 'removeItem');
+    const { result } = renderHook(() => useComposer({ conversationId: 'c1' }));
     act(() => result.current.setDraft('this gets sent'));
     act(() => result.current.reset());
 
     expect(storedDraft('c1')).toBeNull();
-    expect(write).toHaveBeenLastCalledWith('');
+    expect(remove).toHaveBeenCalledWith(`${COMPOSER_DRAFT_STORAGE_PREFIX}c1`);
     act(() => vi.advanceTimersByTime(DRAFT_PERSIST_DEBOUNCE_MS * 2));
     expect(storedDraft('c1')).toBeNull();
-    expect(write).toHaveBeenLastCalledWith('');
+    expect(remove).toHaveBeenCalledWith(`${COMPOSER_DRAFT_STORAGE_PREFIX}c1`);
   });
 
   it('flushDraft writes the pending draft immediately', () => {

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen } from '../../../__tests__/fetch-query-support.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { WidgetInstanceEditor, widgetInstanceGuard } from "./fixtures/pages.js";
+import { WidgetInstanceEditor, widgetEditorGate } from "./fixtures/pages.js";
 import type { WidgetInstanceEditorController } from "./fixtures/use-widget-instance-editor.js";
 import type { AdminWidget } from "./fixtures/api.js";
 
@@ -147,9 +147,9 @@ const FAKE_WIDGET = {
   version: 1,
 } satisfies AdminWidget;
 
-describe("widgetInstanceGuard", () => {
+describe("widgetEditorGate", () => {
   it("returns fetch-error when loading a widget failed and none is already loaded", () => {
-    expect(widgetInstanceGuard({ error: "boom", isNew: false, widget: null, loading: false, widgetType: "text" })).toEqual({
+    expect(widgetEditorGate({ error: "boom", isNew: false, widget: null, loading: false, widgetType: "text" }).guard).toEqual({
       kind: "fetch-error",
       message: "boom",
     });
@@ -158,23 +158,23 @@ describe("widgetInstanceGuard", () => {
   it("does NOT return fetch-error once a widget is loaded, even if a stale error is still set", () => {
     // Mirrors the original inline guard's `!widget` condition: an error from a prior failed save
     // must not blank out an already-rendered editor.
-    expect(widgetInstanceGuard({ error: "stale save error", isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" })).toBeNull();
+    expect(widgetEditorGate({ error: "stale save error", isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" }).guard).toBeNull();
   });
 
   it("does NOT return fetch-error on the new-widget screen, even with an error set", () => {
-    expect(widgetInstanceGuard({ error: "save failed", isNew: true, widget: null, loading: false, widgetType: "text" })).toBeNull();
+    expect(widgetEditorGate({ error: "save failed", isNew: true, widget: null, loading: false, widgetType: "text" }).guard).toBeNull();
   });
 
   it("returns loading whenever loading is true, ahead of the no-type/unknown-type checks", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: false, widget: null, loading: true, widgetType: null })).toEqual({ kind: "loading" });
+    expect(widgetEditorGate({ error: null, isNew: false, widget: null, loading: true, widgetType: null }).guard).toEqual({ kind: "loading" });
   });
 
   it("returns no-type when widgetType is null and not loading", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: true, widget: null, loading: false, widgetType: null })).toEqual({ kind: "no-type" });
+    expect(widgetEditorGate({ error: null, isNew: true, widget: null, loading: false, widgetType: null }).guard).toEqual({ kind: "no-type" });
   });
 
   it("returns unknown-type for a garbage type on the NEW-widget screen only", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: true, widget: null, loading: false, widgetType: "garbage-nonsense" })).toEqual({
+    expect(widgetEditorGate({ error: null, isNew: true, widget: null, loading: false, widgetType: "garbage-nonsense" }).guard).toEqual({
       kind: "unknown-type",
       widgetType: "garbage-nonsense",
     });
@@ -182,12 +182,12 @@ describe("widgetInstanceGuard", () => {
 
   it("does NOT check unknown-type for an already-loaded widget (server validated it at creation)", () => {
     expect(
-      widgetInstanceGuard({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "garbage-nonsense" }),
+      widgetEditorGate({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "garbage-nonsense" }).guard,
     ).toBeNull();
   });
 
   it("returns null (no guard) once everything is ready to render the full editor shell", () => {
-    expect(widgetInstanceGuard({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" })).toBeNull();
-    expect(widgetInstanceGuard({ error: null, isNew: true, widget: null, loading: false, widgetType: "text" })).toBeNull();
+    expect(widgetEditorGate({ error: null, isNew: false, widget: FAKE_WIDGET, loading: false, widgetType: "text" }).guard).toBeNull();
+    expect(widgetEditorGate({ error: null, isNew: true, widget: null, loading: false, widgetType: "text" }).guard).toBeNull();
   });
 });

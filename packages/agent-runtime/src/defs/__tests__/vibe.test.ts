@@ -1,17 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { discoveryContext, offlineDiscoveryDeps } from './discovery-fakes.js';
-import { setAcpModelProbe } from '../../acp-model-probe.js';
+import { probeAcpCatalogModels } from './discovery-fakes.js';
 import { type AcpModelProbe } from '@jini-ai/core/contracts/agents';
 import type { RuntimeAgentDef } from '@jini-ai/core/contracts/agents';
 import { vibeAgentDef } from '../vibe/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
 
-afterEach(() => {
-  setAcpModelProbe({ probe: null });
-});
-
-describe('vibeAgentDef.fetchModels', () => {
-  it('delegates to detectAcpModels with an empty ACP handshake argv for the resolved binary', async () => {
+describe('vibeAgentDef.discoverModels', () => {
+  it('uses the active catalog adapter with an empty ACP handshake argv for the resolved binary', async () => {
     const seen: Array<{ bin: string; args: string[] }> = [];
     const stub: AcpModelProbe = {
       detectModels: async (required, optional = {}) => {
@@ -20,8 +16,7 @@ describe('vibeAgentDef.fetchModels', () => {
         return [{ id: 'x', label: 'x' }];
       },
     };
-    setAcpModelProbe({ probe: stub });
-    const models = await vibeAgentDef.fetchModels!({ resolvedBin: 'vibe-acp', env: {} });
+    const models = await probeAcpCatalogModels({ def: vibeAgentDef, resolvedBin: 'vibe-acp', env: {}, probe: stub });
     expect(models).toEqual([{ id: 'x', label: 'x' }]);
     expect(seen).toEqual([{ bin: 'vibe-acp', args: [] }]);
   });
@@ -52,8 +47,8 @@ describe('vibeAgentDef.discoverModels', () => {
   });
 });
 
-describe('vibeAgentDef.fetchModels with an explicitly injected probe', () => {
-  it('uses the acpModelProbe passed in the options instead of the process-wide probe', async () => {
+describe('vibeAgentDef.discoverModels with an explicitly injected probe', () => {
+  it('uses the host-owned ACP probe', async () => {
     const seen: string[][] = [];
     const injected: AcpModelProbe = {
       detectModels: async (required) => {
@@ -61,7 +56,7 @@ describe('vibeAgentDef.fetchModels with an explicitly injected probe', () => {
         return [{ id: 'injected', label: 'injected' }];
       },
     };
-    const models = await vibeAgentDef.fetchModels!({ resolvedBin: '/bin/agent', env: {} }, { acpModelProbe: injected });
+    const models = await probeAcpCatalogModels({ def: vibeAgentDef, resolvedBin: '/bin/agent', env: {}, probe: injected });
     expect(models).toEqual([{ id: 'injected', label: 'injected' }]);
     expect(seen).toEqual([[]]);
   });

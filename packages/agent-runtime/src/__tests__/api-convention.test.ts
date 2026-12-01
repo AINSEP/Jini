@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createJsonLineStream, createRoleMarkerGuard, getAgentDef, runOpenAiToolTurn } from '../index.js';
+import { createRoleMarkerGuard, getAgentDef, runOpenAiToolTurn } from '../index.js';
+import { createJsonLineStream } from '../agent-protocol/core/json-line-stream.js';
 import { PendingAuthCache } from '../providers/pkce.js';
-import { AmrModelLoadingCache } from '../amr-model-cache.js';
 
 describe('public required and optional argument objects', () => {
   it('keeps CLI permission and model options separate from prompt inputs', () => {
@@ -45,7 +45,7 @@ describe('public required and optional argument objects', () => {
   it('keeps OAuth state single-use with constructor options in the second object', () => {
     const pending = new PendingAuthCache({}, { ttlMs: 60_000 });
     try {
-      const value = { serverId: 'provider', authServerIssuer: 'https://issuer.example', tokenEndpoint: 'https://issuer.example/token',
+      const value = { serverId: 'provider', tokenEndpoint: 'https://issuer.example/token',
         clientId: 'client', redirectUri: 'http://127.0.0.1/callback', codeVerifier: 'verifier', createdAt: Date.now() };
       pending.put({ state: 'one-use', value });
       expect(pending.consume({ state: 'one-use' })).toEqual(value);
@@ -53,17 +53,6 @@ describe('public required and optional argument objects', () => {
     } finally {
       pending.stop();
     }
-  });
-
-  it('receives cache fetchers through a required object', async () => {
-    const cache = new AmrModelLoadingCache({}, { refreshIntervalMs: 60_000 });
-    const fetchPreset = vi.fn(async () => [{ id: 'preset', label: 'Preset' }]);
-    const fetchRemote = vi.fn(async () => [{ id: 'live', label: 'Live' }]);
-    const first = await cache.get({ cacheKey: 'isolated', fetchers: { fetchPreset, fetchRemote } });
-    expect(first.source).toBe('preset');
-    expect(first.models).toEqual([{ id: 'preset', label: 'Preset' }]);
-    expect(fetchPreset).toHaveBeenCalledOnce();
-    expect(fetchRemote).toHaveBeenCalledOnce();
   });
 
   it('uses the supplied HTTP port from the optional object without losing turn settings', async () => {

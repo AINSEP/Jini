@@ -27,7 +27,7 @@ A required input object comes first; a defined optional object comes second, def
 | Consumer capability | Supplied ports / context | Result / ownership |
 |---|---|---|
 | CLI adapter | RuntimeAgentDef; prompt, imagePaths; optional RuntimeBuildOptions/RuntimeContext | buildArgs returns string[]; caller spawns, applies prompt delivery, permission mode, stdout policy and runtime lock |
-| Runtime detection | Per-agent configured environments; optional AmrProfileResolver.resolveProfile({env}) → string | DetectedAgent[] or AsyncGenerator<DetectedAgent>; probes actual filesystem/process environment |
+| Runtime detection | Per-agent configured environments and host-owned discovery dependencies | DetectedAgent[]; probes actual filesystem/process environment |
 | ACP definition model seam | AcpModelProbe.detectModels(required, optional) → Promise<RuntimeModelOption[]> installed once | No-op default []; distinct from actual detectAcpModels subprocess probe |
 | Stream parsing | onEvent(event); JSON-line parser uses onMessage({message, rawLine}) | StreamParser: feed({chunk: string}): void; flush(): void |
 | Native ACP session | Spawned child with piped stdin/stdout; prompt; send({event,payload}); optional native permission policy | AcpSessionController; caller supervises process, owns durable session storage |
@@ -70,7 +70,7 @@ type DecodedSseEvent = { readonly event: string | null; readonly data: string };
 
 ProviderTurnEvent is a discriminated union: status(label), text_delta(delta), tool_use(id/name/input), tool_result(toolUseId/content/isError), usage(usage or null), error(message), end(reason). Its tool-result content is text even when image payloads are passed to the model. Raw provider events can additionally report fabricated_role_marker; the neutral wrapper suppresses that event while retaining end/contaminated.
 
-createJsonEventStreamHandler accepts a string kind; current dedicated dispatch covers opencode, kimi, cursor-agent and codex, with generic/raw handling for other input. legacy-google-stream-json is a retained wire decoder, not a registered agent. Its event payload remains Record<string, unknown>; the Claude and Qoder parser factories export their explicit event unions. execAgentFile uses native execFile output encoding: default text, Buffer when a buffer/null encoding is requested; its promise also carries the native child handle.
+createJsonEventStreamHandler accepts a string kind; current dedicated dispatch covers antigravity, opencode, cursor-agent and codex, with generic/raw handling for other input. legacy-google-stream-json is a retained wire decoder, not a registered agent. Its event payload remains Record<string, unknown>; the Claude and Qoder parser factories export their explicit event unions. execAgentFile uses native execFile output encoding: default text, Buffer when a buffer/null encoding is requested; its promise also carries the native child handle.
 
 RuntimeModelOption carries id, label, identityKind/resolvedId evidence and optional per-model reasoning rows. Every RuntimeAgentDef implements discoverModels({context}, {deps, signal, force}) and resolveDefaultModel({context, catalog}, {deps, signal}); detected inventories include modelCatalog provenance and structured defaultModelResolution. Packaged fallbackModels appear only as Offline fallback. DetectedAgent exposes available, models, modelsSource live/fallback, optional auth status/message, executable path/version and diagnostics; it strips spawn functions and internal configuration. AgentDefinition, CredentialStatus, ModelCatalogOption, ModelProvider and AgentDiagnostic vocabulary are re-exported from @jini-ai/protocol. They are distinct from RuntimeAgentDef and ACP's narrower ModelOption.
 
@@ -179,11 +179,6 @@ function expandHomePath({ value }: { value: string }): string;
 ### [models.ts](../../src/models.ts)
 
 ```ts
-function getRememberedLiveModels({ agentId }: { agentId: string }, { scope }: { scope?: string | null } = {}): RuntimeModelOption[];
-function isKnownModel({ def, modelId }: { def: RuntimeAgentDef; modelId: string | null | undefined }, { scope }: { scope?: string | null } = {} ): boolean;
-function preferFreshLiveModels({ freshModels, rememberedModels }: { freshModels: RuntimeModelOption[]; rememberedModels: RuntimeModelOption[] }, _optional: Record<string, never> = {} ): RuntimeModelOption[];
-function rememberLiveModels({ agentId, models }: { agentId: string; models: RuntimeModelOption[] }, { scope }: { scope?: string | null } = {}): void;
-function resolveModelForAgent({ def, resolved }: { def: RuntimeAgentDef; resolved: string | null }, { env = process.env, liveModelScope }: { env?: Record<string, string | undefined>; liveModelScope?: string | null } = {} ): string | null;
 function sanitizeCustomModel({ id }: { id: string | null | undefined }, _optional: Record<string, never> = {}): string | null;
 ```
 
@@ -240,7 +235,6 @@ function createRoleMarkerGuard({ messageId }: { messageId: string }, _optional: 
 
 ```ts
 function antigravityAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
-function antigravityQuotaGuidance(): string;
 function classifyAgentAuthFailure({ agentId, text }: { agentId: string; text: string }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {} ): AgentAuthProbeResult | null;
 function classifyAgentServiceFailure({ text }: { text: string }, _optional: Record<string, never> = {}): AgentServiceFailureCode | null;
 function claudeAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
@@ -250,9 +244,7 @@ function isAntigravityAuthFailureText({ text }: { text: string }): boolean;
 function isClaudeAuthFailureText({ text }: { text: string }): boolean;
 function isCursorAuthFailureText({ text }: { text: string }): boolean;
 function isDeepSeekAuthFailureText({ text }: { text: string }): boolean;
-function isReasonixAuthFailureText({ text }: { text: string }): boolean;
 function probeAgentAuthStatus({ def, resolvedBin, env }: { def: Pick<RuntimeAgentDef, 'id' | 'name' | 'authProbe'>; resolvedBin: string; env: RuntimeEnv }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {} ): Promise<AgentAuthProbeResult | null>;
-function reasonixAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
 ```
 
 ### [opencode-log.ts](../../src/opencode-log.ts)
@@ -300,10 +292,9 @@ function buildNotInvocableDiagnostic({ def, launch, cause }: { def: Pick<Runtime
 ### [detection.ts](../../src/detection.ts)
 
 ```ts
-function detectAgents({ }: { }, { configuredEnvByAgent = {}, amrProfileResolver = noopAmrProfileResolver }: { configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver } = {} ): Promise<DetectedAgent[]>;
-function detectAgentsStream({ }: { }, { configuredEnvByAgent = {}, amrProfileResolver = noopAmrProfileResolver }: { configuredEnvByAgent?: Record<string, Record<string, string>>; amrProfileResolver?: AmrProfileResolver } = {} ): AsyncGenerator<DetectedAgent>;
+function detectAgents({ }: { }, { configuredEnvByAgent = {} }: { configuredEnvByAgent?: Record<string, Record<string, string>> } = {} ): Promise<DetectedAgent[]>;
 function ensureAgentCapabilities({ def, launchPath, env }: { def: RuntimeAgentDef; launchPath: string; env: NodeJS.ProcessEnv }): Promise<void>;
-function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {}, amrProfileResolver = noopAmrProfileResolver }: { configuredEnv?: Record<string, string>; amrProfileResolver?: AmrProfileResolver } = {} ): Promise<ProbedAgentModels>;
+function probeAgentModels({ def }: { def: RuntimeAgentDef }, { configuredEnv = {} }: { configuredEnv?: Record<string, string> } = {} ): Promise<ProbedAgentModels>;
 ```
 
 ### [prompt-budget.ts](../../src/prompt-budget.ts)
@@ -342,12 +333,7 @@ function runtimeSupportsExternalTools({ def }: { def: Pick<RuntimeAgentDef, 'ext
 ### [defs/amr.ts](../../src/defs/amr.ts)
 
 ```ts
-function fetchVelaBillingSummary({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {} ): Promise<VelaBillingSummary>;
-function fetchVelaPresetModels({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {} ): Promise<RuntimeModelOption[]>;
-function fetchVelaRemoteModelsWithRetry({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv } ): Promise<RuntimeModelOption[]>;
-function normalizeVelaModelId({ rawId }: { rawId: string }, _optional: Record<string, never> = {}): string | null;
-function parseVelaModelJson({ stdout, expectedSource }: { stdout: string; expectedSource: VelaModelJsonSource }, _optional: Record<string, never> = {} ): RuntimeModelOption[];
-function parseVelaModels({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): RuntimeModelOption[];
+function parseVelaModelJson({ stdout }: { stdout: string }, _optional: Record<string, never> = {} ): RuntimeModelOption[];
 ```
 
 ### [defs/antigravity.ts](../../src/defs/antigravity.ts)
@@ -388,7 +374,7 @@ function normalizeAgentModelChoice({ agent, choice }: { agent: Pick<AgentDefinit
 function resolveCredentialStatus({ provider, hasStoredCredential }: { provider: Pick<ModelProvider, 'credentialsRequired'>; hasStoredCredential: boolean }, _optional: Record<string, never> = {} ): CredentialStatus;
 ```
 
-### [claude-stream.ts](../../src/claude-stream.ts)
+### [claude-stream-handler.ts](../../src/claude-stream-handler.ts)
 
 ```ts
 function createClaudeStreamHandler({ onEvent }: { onEvent: EventSink }, options: ClaudeStreamHandlerOptions = {} ): StreamParser;
@@ -700,7 +686,7 @@ Every listed name is exported from the root; source links define fields and lite
 | [registry.ts](../../src/registry.ts) | `AGENT_DEFS`, `BASE_AGENT_DEFS` |
 | [defs/aider.ts](../../src/defs/aider.ts) | `aiderAgentDef` |
 | [defs/amp.ts](../../src/defs/amp.ts) | `ampAgentDef` |
-| [defs/amr.ts](../../src/defs/amr.ts) | `VelaBillingSummary`, `VelaModelJsonSource`, `amrAgentDef` |
+| [defs/amr.ts](../../src/defs/amr.ts) | `amrAgentDef` |
 | [defs/antigravity.ts](../../src/defs/antigravity.ts) | `antigravityAgentDef` |
 | [defs/auggie.ts](../../src/defs/auggie.ts) | `auggieAgentDef` |
 | [defs/claude.ts](../../src/defs/claude.ts) | `claudeAgentDef` |
@@ -729,7 +715,6 @@ Every listed name is exported from the root; source links define fields and lite
 | [model-registry.ts](../../src/model-registry.ts) | `AgentModelChoice` |
 | [claude-stream.ts](../../src/claude-stream.ts) | `ClaudeStreamEvent` |
 | [qoder-stream.ts](../../src/qoder-stream.ts) | `QoderEvent` |
-| [amr-profile-resolver.ts](../../src/amr-profile-resolver.ts) | `AmrProfileResolver`, `noopAmrProfileResolver` |
 | [acp-model-probe.ts](../../src/acp-model-probe.ts) | `noopAcpModelProbe` |
 | [prompt-augmenter.ts](../../src/prompt-augmenter.ts) | `noopPromptAugmenter` |
 | [artifact-taxonomy.ts](../../src/artifact-taxonomy.ts) | `ArtifactTaxonomy`, `noopArtifactTaxonomy` |

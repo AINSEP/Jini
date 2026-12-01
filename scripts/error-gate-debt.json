@@ -400,16 +400,6 @@
     "value": 3
   },
   {
-    "file": "packages/agent-runtime/src/amr-model-cache.ts",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
-    "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/agent-runtime/src/claude-code-models.ts",
     "rule": "catch-reads-error",
     "value": 3
@@ -450,11 +440,6 @@
     "value": 1
   },
   {
-    "file": "packages/agent-runtime/src/mmd-routes.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/agent-runtime/src/model-discovery-adapters.ts",
     "rule": "catch-reads-error",
     "value": 7
@@ -463,11 +448,6 @@
     "file": "packages/agent-runtime/src/model-discovery.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "packages/agent-runtime/src/opencode-log.ts",
-    "rule": "catch-reads-error",
-    "value": 3
   },
   {
     "file": "packages/agent-runtime/src/providers/aihubmix.ts",
@@ -550,16 +530,6 @@
     "value": 1
   },
   {
-    "file": "packages/artifacts/src/node/stub-guard.ts",
-    "rule": "catch-reads-error",
-    "value": 3
-  },
-  {
-    "file": "packages/capability-providers/src/adapters/jwt-auth/index.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/chat/src/core/agent-plugin-chat-state.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -613,11 +583,6 @@
     "file": "packages/chat/src/embed-widget/browser/session-store.ts",
     "rule": "catch-reads-error",
     "value": 4
-  },
-  {
-    "file": "packages/chat/src/embed-widget/transports/fetch-sse.ts",
-    "rule": "catch-reads-error",
-    "value": 5
   },
   {
     "file": "packages/chat/src/react/components/AttachmentPreviewModal.hooks.ts",
@@ -700,11 +665,6 @@
     "value": 2
   },
   {
-    "file": "packages/chat/src/react/hooks/usePinnedTodos.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/chat/src/react/hooks/useSurfaceRecovery.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -718,11 +678,6 @@
     "file": "packages/chat/src/server/durable-runs/recover.ts",
     "rule": "catch-reads-error",
     "value": 5
-  },
-  {
-    "file": "packages/chat/src/server/run-finalizer/entry.ts",
-    "rule": "catch-reads-error",
-    "value": 3
   },
   {
     "file": "packages/cli/src/errors.ts",
@@ -2291,11 +2246,6 @@
   },
   {
     "file": "packages/server/src/kernel-base.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/server/src/storage/legacy/sqlite.ts",
     "rule": "catch-reads-error",
     "value": 1
   },

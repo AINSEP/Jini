@@ -24,7 +24,7 @@ const RUNNING_TITLE_CLASS = ' shimmer-text';
  * generic rendering for it.
  */
 import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
-import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, toRenderProps } from '../../core/index.js';
+import { COLLAPSED_DETAIL_MAX_CHARS, describeCollapsedToolCall, describeToolCallDetail, humanizeToolName, isDelegatedWrapperToolName, isTodoWriteToolName, parseTodoWriteInput, redactUserText, showSafely, toRenderProps } from '../../core/index.js';
 import { useT, useToolRendererRegistry } from '../hooks/context.js';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard.js';
 import type { ToolRendererRegistry } from '../tool-renderer-registry.js';
@@ -45,10 +45,6 @@ export interface ToolCardProps {
   runStreaming?: boolean;
   /** Whether the owning run reached a successful terminal status. Missing tool results in a succeeded run render as done. */
   runSucceeded?: boolean;
-  /** Basenames known to exist in the host's project/workspace — gates the "open" affordance on file-shaped tools. Omit to always show it. */
-  projectFileNames?: Set<string>;
-  /** Lifts a basename up to the host so it can focus the matching tab in its own file viewer. */
-  onRequestOpenFile?: (name: string) => void;
   /** A later call of the same tool in this turn succeeded (`retriedToolRowIds`): a failure shows a neutral "Retried" badge, not red. */
   retried?: boolean;
 }
@@ -62,7 +58,7 @@ const RetriedContext = createContext(false);
 /** A Jini registry tool id: dotted, lowercase, snake_case segments — `page.fill`, `daemon.db.vacuum`, `chat.send_message`. Never matches an agent-vendor tool name (`Bash`, `Write`, `mcp__jini__execute_delegated_tool`), which is the point — this is how a canonical delegated-tool event is told apart from everything else. */
 const JINI_TOOL_ID_PATTERN = /^[a-z][a-z_]*(\.[a-z][a-z_]*)+$/;
 
-export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileNames, onRequestOpenFile, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
+export function ToolCard({ use, result, runStreaming, runSucceeded, retried = false, report, useToolRendererRegistryHook = useToolRendererRegistry, useCopyToClipboardHook = useCopyToClipboard }: ToolCardProps & { useToolRendererRegistryHook?: typeof useToolRendererRegistry; useCopyToClipboardHook?: typeof useCopyToClipboard }) {
   const registry = useToolRendererRegistryHook();
   // Resolve vendor dialects for rendering only; tool ids and stored events stay intact.
   const presentation = toolPresentation(use);
@@ -73,7 +69,7 @@ export function ToolCard({ use, result, runStreaming, runSucceeded, projectFileN
   // choice's protocol text must not reach any renderer, including one a host registers later.
   const content = result?.isError === true && isChoiceToolName({ name: name })
     ? <FailedChoiceCard result={result} useTHook={useT} useCopyToClipboardHook={useCopyToClipboardHook} />
-    : renderToolCardBody({ use, card, wrapper: presentation.wrapper, fileCtx: { projectFileNames, onRequestOpenFile }, registry, report });
+    : renderToolCardBody({ use, card, wrapper: presentation.wrapper, registry, report });
   if (content === null) return null;
   // Tagged once here, at the single dispatch point every branch below funnels through, rather than
   // in each of the dozen card variants — one place to keep correct, and every variant (including a
@@ -144,28 +140,27 @@ interface ToolCardBodyArgs {
   report?: Pick<Logger, 'error'> | undefined;
   use: ToolUseEvent;
   card: CardProps;
-  fileCtx: FileToolCtx;
   registry: ToolRendererRegistry;
   wrapper?: ToolPresentation['wrapper'];
 }
 
-type FamilyCardRender = (card: CardProps, fileCtx: FileToolCtx) => ReactNode;
+type FamilyCardRender = (card: CardProps) => ReactNode;
 
 // Hardcoded family cards for tools shipped with this package, keyed by every name each tool goes
 // by. A `Map`, not an object literal, so a tool named `constructor`/`toString` can never resolve
 // to an inherited `Object.prototype` member.
 const FAMILY_CARDS: ReadonlyMap<string, FamilyCardRender> = new Map(
   ([
-    [['Write', 'write', 'create_file'], (card, fileCtx) => <FileWriteCard {...card} ctx={fileCtx} />],
-    [['Edit', 'str_replace_edit'], (card, fileCtx) => <FileEditCard {...card} ctx={fileCtx} />],
-    [['Read', 'read_file'], (card, fileCtx) => <FileReadCard {...card} ctx={fileCtx} />],
+    [['Write', 'write', 'create_file'], (card) => <FileCard {...card} operation="Write" />],
+    [['Edit', 'str_replace_edit'], (card) => <FileCard {...card} operation="Edit" />],
+    [['Read', 'read_file'], (card) => <FileCard {...card} operation="Read" />],
     [['Bash'], (card) => <BashCard {...card} />],
-    [['Glob', 'list_files'], (card) => <GlobCard {...card} />],
-    [['Grep'], (card) => <GrepCard {...card} />],
-    [['WebFetch', 'web_fetch'], (card) => <WebFetchCard {...card} />],
-    [['WebSearch', 'web_search'], (card) => <WebSearchCard {...card} />],
-    [['search_tools', 'mcp__jini__search_tools'], (card) => <SearchToolsCard {...card} />],
-    [['describe_tool', 'mcp__jini__describe_tool'], (card) => <DescribeToolCard {...card} />],
+    [['Glob', 'list_files'], (card) => <FilesystemSearchCard {...card} operation="files" />],
+    [['Grep'], (card) => <FilesystemSearchCard {...card} operation="content" />],
+    [['WebFetch', 'web_fetch'], (card) => <WebLookupCard {...card} operation="fetch" />],
+    [['WebSearch', 'web_search'], (card) => <WebLookupCard {...card} operation="search" />],
+    [['search_tools', 'mcp__jini__search_tools'], (card) => <CatalogToolCard {...card} operation="search" />],
+    [['describe_tool', 'mcp__jini__describe_tool'], (card) => <CatalogToolCard {...card} operation="describe" />],
   ] satisfies [string[], FamilyCardRender][]).flatMap(([names, render]) => names.map((name) => [name, render] as const)),
 );
 
@@ -187,7 +182,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   const custom = renderRegistered(args);
   if (custom !== undefined) return custom;
 
-  const { use, card, fileCtx } = args;
+  const { use, card } = args;
   const name = use.name;
   // `execute_delegated_tool` is a transport wrapper: `@jini-ai/daemon`'s `delegated-tool-bridge.ts`
   // always emits a second, canonical `tool_use` named after the real Jini tool id (`page.fill`,
@@ -209,7 +204,7 @@ function renderToolCardBody(args: ToolCardBodyArgs): ReactNode {
   // collides with a family name — the search/describe cards can sit in the same table as the rest
   // even though they are looked up ahead of the Jini-id check below.
   const family = FAMILY_CARDS.get(name);
-  if (family) return family(card, fileCtx);
+  if (family) return family(card);
   if (JINI_TOOL_ID_PATTERN.test(name) || isDelegatedWrapperToolName({ name: name })) {
     // The unsuppressed (failed-wrapper) case falls through here too: `name` is still
     // `execute_delegated_tool`, so `jiniToolIdFromInput` recovers the real id from
@@ -301,40 +296,13 @@ function FamilyCard({ call, className, title, meta, shimmer = false, after, deta
   );
 }
 
-function SearchToolsCard({ input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { useTHook?: typeof useT }) {
+function CatalogToolCard({ operation, useTHook = useT, ...call }: CardProps & { operation: 'search' | 'describe'; useTHook?: typeof useT }) {
   const t = useTHook();
-  const obj = (input ?? {}) as { query?: string; limit?: number };
-  const call = { input, result, runStreaming, runSucceeded };
-  return <FamilyCard call={call} className="jini-op-jini-tool" shimmer title={t('Search tools')} meta={obj.query ? <span className="jini-op-meta">{obj.query}</span> : null} after={<FileErrorDetail result={result} />} />;
-}
-
-function DescribeToolCard({ input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  const obj = (input ?? {}) as { id?: string };
-  const call = { input, result, runStreaming, runSucceeded };
-  return <FamilyCard call={call} className="jini-op-jini-tool" shimmer title={t('Describe tool')} meta={obj.id ? <span className="jini-op-meta">{obj.id}</span> : null} after={<FileErrorDetail result={result} />} />;
-}
-
-interface FileToolCtx {
-  projectFileNames?: Set<string> | undefined;
-  onRequestOpenFile?: ((name: string) => void) | undefined;
-}
-
-function OpenInTabButton({ filePath, ctx, useTHook = useT }: { filePath: string; ctx: FileToolCtx } & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  if (!ctx.onRequestOpenFile) return null;
-  if (!filePath || filePath === '(unnamed)') return null;
-  // `String.prototype.split` always returns a non-empty array, so `.pop()` on it can
-  // never be `undefined` here — the `??` fallback TS's return type demands is dead code.
-  const baseName = filePath.split('/').pop()!;
-  if (!baseName) return null;
-  if (ctx.projectFileNames && !ctx.projectFileNames.has(baseName)) return null;
-  const open = ctx.onRequestOpenFile;
-  return (
-    <button type="button" className="jini-op-open" onClick={() => open(baseName)} title={t('Open {name} in a tab', { name: baseName })}>
-      {t('Open')}
-    </button>
-  );
+  const obj = (call.input ?? {}) as { query?: string; id?: string };
+  const text = operation === 'search' ? obj.query : obj.id;
+  return <FamilyCard call={call} className="jini-op-jini-tool" shimmer
+    title={t(operation === 'search' ? 'Search tools' : 'Describe tool')}
+    meta={text ? <span className="jini-op-meta">{text}</span> : null} after={<FileErrorDetail result={call.result} />} />;
 }
 
 interface CardProps {
@@ -344,59 +312,34 @@ interface CardProps {
   runSucceeded: boolean;
 }
 
-function FileWriteCard({ input, result, runStreaming, runSucceeded, ctx, useTHook = useT }: CardProps & { ctx: FileToolCtx } & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  const obj = (input ?? {}) as { file_path?: string; filePath?: string; path?: string; content?: string };
-  const file = obj.file_path ?? obj.filePath ?? obj.path ?? '(unnamed)';
-  // See OpenInTabButton's baseName comment: `.split('/').pop()` is never undefined.
-  const baseName = file.split('/').pop()!;
-  const lines = typeof obj.content === 'string' ? obj.content.split('\n').length : null;
-  const call = { input, result, runStreaming, runSucceeded };
-  return (
-    <FamilyCard call={call} className="jini-op-file" shimmer title={t('Write')} meta={<span className="jini-op-meta">
-      {baseName}
-      {lines !== null ? ` · ${t('{n} lines', { n: lines })}` : ''}
-    </span>} after={<FileErrorDetail result={result} />}>
-      <div className="jini-op-card-detail jini-op-card-file-detail">
-        <code className="jini-op-path">{file}</code>
-        <OpenInTabButton filePath={file} ctx={ctx} />
-      </div>
-    </FamilyCard>
-  );
+type FileOperation = 'Write' | 'Edit' | 'Read';
+interface FileInput {
+  file_path?: string; filePath?: string; path?: string; content?: string;
+  edits?: { old_string?: string; new_string?: string }[]; offset?: unknown; limit?: unknown;
 }
 
-function FileEditCard({ input, result, runStreaming, runSucceeded, ctx, useTHook = useT }: CardProps & { ctx: FileToolCtx } & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  const obj = (input ?? {}) as { file_path?: string; filePath?: string; path?: string; edits?: { old_string?: string; new_string?: string }[] };
-  const file = obj.file_path ?? obj.filePath ?? obj.path ?? '(unnamed)';
-  // See OpenInTabButton's baseName comment: `.split('/').pop()` is never undefined.
+function fileSummary({ operation, obj, file, t }: { operation: FileOperation; obj: FileInput; file: string; t: ReturnType<typeof useT> }): string {
+  // Splitting a string always produces a nonempty array, even for the empty path.
   const baseName = file.split('/').pop()!;
-  const editCount = Array.isArray(obj.edits) ? obj.edits.length : 1;
-  const call = { input, result, runStreaming, runSucceeded };
-  return (
-    <FamilyCard call={call} className="jini-op-file" shimmer title={t('Edit')} meta={<span className="jini-op-meta">
-      {baseName} · {editCount} {editCount === 1 ? t('change') : t('changes')}
-    </span>} after={<FileErrorDetail result={result} />}>
-      <div className="jini-op-card-detail jini-op-card-file-detail">
-        <code className="jini-op-path">{file}</code>
-        <OpenInTabButton filePath={file} ctx={ctx} />
-      </div>
-    </FamilyCard>
-  );
+  if (operation === 'Read') return targetAtOffset({ target: baseName, offset: obj.offset, limit: obj.limit });
+  if (operation === 'Write') {
+    const lines = typeof obj.content === 'string' ? obj.content.split('\n').length : null;
+    return baseName + (lines !== null ? ` · ${t('{n} lines', { n: lines })}` : '');
+  }
+  const edits = Array.isArray(obj.edits) ? obj.edits.length : 1;
+  return `${baseName} · ${edits} ${edits === 1 ? t('change') : t('changes')}`;
 }
 
-function FileReadCard({ input, result, runStreaming, runSucceeded, ctx, useTHook = useT }: CardProps & { ctx: FileToolCtx } & { useTHook?: typeof useT }) {
+function FileCard({ operation, useTHook = useT, ...call }: CardProps & { operation: FileOperation; useTHook?: typeof useT }) {
   const t = useTHook();
-  const obj = (input ?? {}) as { file_path?: string; filePath?: string; path?: string; offset?: unknown; limit?: unknown };
+  const obj = (call.input ?? {}) as FileInput;
   const file = obj.file_path ?? obj.filePath ?? obj.path ?? '(unnamed)';
-  // See OpenInTabButton's baseName comment: `.split('/').pop()` is never undefined.
-  const baseName = targetAtOffset({ target: file.split('/').pop()!, offset: obj.offset, limit: obj.limit });
-  const call = { input, result, runStreaming, runSucceeded };
   return (
-    <FamilyCard call={call} className="jini-op-file" shimmer title={t('Read')} meta={<span className="jini-op-meta">{baseName}</span>} after={<FileErrorDetail result={result} />}>
+    <FamilyCard call={call} className="jini-op-file" shimmer title={t(operation)}
+      meta={<span className="jini-op-meta">{fileSummary({ operation, obj, file, t })}</span>}
+      after={<FileErrorDetail result={call.result} />}>
       <div className="jini-op-card-detail jini-op-card-file-detail">
         <code className="jini-op-path">{file}</code>
-        <OpenInTabButton filePath={file} ctx={ctx} />
       </div>
     </FamilyCard>
   );
@@ -411,38 +354,22 @@ function BashCard({ input, result, runStreaming, runSucceeded, useTHook = useT }
   return <FamilyCard call={call} className="jini-op-bash" shimmer title={t('Bash')} meta={desc ? <span className="jini-op-meta jini-op-desc">{desc}</span> : null} detailInput={command} />;
 }
 
-function GlobCard({ input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { useTHook?: typeof useT }) {
+function FilesystemSearchCard({ operation, useTHook = useT, ...call }: CardProps & { operation: 'files' | 'content'; useTHook?: typeof useT }) {
   const t = useTHook();
-  const obj = (input ?? {}) as { pattern?: string; path?: string };
-  const call = { input, result, runStreaming, runSucceeded };
-  return <FamilyCard call={call} className="jini-op-search" title={t('Search files')} meta={<span className="jini-op-meta">
-    {obj.pattern ?? '*'}
-    {obj.path ? ` in ${obj.path}` : ''}
-  </span>} />;
+  const obj = (call.input ?? {}) as { pattern?: string; path?: string };
+  return <FamilyCard call={call} className="jini-op-search" title={t(operation === 'files' ? 'Search files' : 'Search content')}
+    meta={<span className="jini-op-meta">
+      {obj.pattern ?? (operation === 'files' ? '*' : '')}
+      {obj.path ? ` in ${obj.path}` : ''}
+    </span>} />;
 }
 
-function GrepCard({ input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { useTHook?: typeof useT }) {
+function WebLookupCard({ operation, useTHook = useT, ...call }: CardProps & { operation: 'fetch' | 'search'; useTHook?: typeof useT }) {
   const t = useTHook();
-  const obj = (input ?? {}) as { pattern?: string; path?: string };
-  const call = { input, result, runStreaming, runSucceeded };
-  return <FamilyCard call={call} className="jini-op-search" title={t('Search content')} meta={<span className="jini-op-meta">
-    {obj.pattern ?? ''}
-    {obj.path ? ` in ${obj.path}` : ''}
-  </span>} />;
-}
-
-function WebFetchCard({ input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  const obj = (input ?? {}) as { url?: string };
-  const call = { input, result, runStreaming, runSucceeded };
-  return <FamilyCard call={call} className="jini-op-web" title={t('Fetch')} meta={<span className="jini-op-meta">{obj.url ?? ''}</span>} />;
-}
-
-function WebSearchCard({ input, result, runStreaming, runSucceeded, useTHook = useT }: CardProps & { useTHook?: typeof useT }) {
-  const t = useTHook();
-  const obj = (input ?? {}) as { query?: string };
-  const call = { input, result, runStreaming, runSucceeded };
-  return <FamilyCard call={call} className="jini-op-web" title={t('Search')} meta={<span className="jini-op-meta">{obj.query ?? ''}</span>} />;
+  const obj = (call.input ?? {}) as { url?: string; query?: string };
+  const text = operation === 'fetch' ? obj.url : obj.query;
+  return <FamilyCard call={call} className="jini-op-web" title={t(operation === 'fetch' ? 'Fetch' : 'Search')}
+    meta={<span className="jini-op-meta">{text ?? ''}</span>} />;
 }
 
 /** Any tool this package has no family card for — an MCP tool, or a card tool such as `assistant_ask_choice` whose form renders elsewhere in the turn. The row still opens to the full call. */
@@ -625,10 +552,5 @@ function FileErrorDetail({ result }: { result?: ToolResultEvent | undefined }) {
  * order: redact first (a cut could split a key past its pattern), then cap.
  */
 function headSummary({ text }: { text: string }): string {
-  return truncate(redactUserText({ text: text }).text, 200);
-}
-
-function truncate(s: string, n: number): string {
-  if (s.length <= n) return s;
-  return s.slice(0, n - 1) + '…';
+  return showSafely({ text, redact: redactUserText, maxChars: 200 }) ?? '';
 }

@@ -25,8 +25,8 @@ export interface KitChatPaneAgentBridgeAccess {
 }
 export interface KitChatPaneAgentControlOptions { enabled?: boolean; bridgeAccess?: KitChatPaneAgentBridgeAccess | undefined; webmcp?: boolean }
 interface KitChatPaneRunContextInput { prompt: string; selection: ChatPaneAgentSelection; workingDirectory: string | null }
-/** The opaque per-run context the daemon receives, or a builder of it from the composer's state. */
-export type KitChatPaneRunContext = Record<string, unknown> | ((input: KitChatPaneRunContextInput) => Record<string, unknown> | undefined);
+/** Builds the daemon's opaque run context from the composer's state at send time. */
+export type KitChatPaneRunContext = (input: KitChatPaneRunContextInput) => Record<string, unknown> | undefined;
 export interface KitByokRuntimeSummary { providerLabel?: string; model?: string; iconId?: string; models?: readonly { id: string; label: string }[] }
 export interface KitChatPaneAttachmentUploadOptions { signal: AbortSignal; batchId: string }
 export type KitUploadAttachments = (files: File[], options?: KitChatPaneAttachmentUploadOptions) => Promise<ChatAttachment[]>;
@@ -45,14 +45,14 @@ export interface KitChatPaneProps {
   conversationId?: string | null; selection?: ChatPaneAgentSelection; onSelectionChange?: (selection: ChatPaneAgentSelection) => void;
   runContext?: KitChatPaneRunContext; agentControl?: KitChatPaneAgentControlOptions; onMessagesChange?: (messages: ChatMessage[]) => void;
   subscribeToSurfaces?: (listener: (emission: SurfaceEmission) => void) => () => void;
-  onRescanAgents?: () => void; scanningAgents?: boolean; daemonOnline?: boolean; executionMode?: 'local' | 'api'; apiModeAvailable?: boolean;
+  daemonOnline?: boolean; executionMode?: 'local' | 'api'; apiModeAvailable?: boolean;
   onExecutionModeChange?: (mode: 'local' | 'api') => void; byokRuntime?: KitByokRuntimeSummary; onByokModelChange?: (model: string) => void;
   composerHistoryScope?: string; validateAttachments?: (attachments: readonly ChatAttachment[]) => Promise<readonly ChatAttachment[]>;
   composerHandle?: RefObject<ChatPaneComposerHandle | null>; deliverTypedAnswer?: KitDeliverTypedAnswer; deliverMidRunMessage?: KitDeliverMidRunMessage;
   redactUserText?: KitRedactUserText; onSecretRedacted?: (signal: KitSecretRedactionSignal) => void; placeholder?: string;
   workingDirectoryAccess?: ChatPaneWorkingDirectoryAccess; workingDirectoryControlPlacement?: 'below' | 'composer' | 'none';
   toolCallDisplay?: KitToolCallDisplay; showUsageLine?: boolean; showThinking?: boolean; agentPluginsMode?: 'auto' | 'ask' | 'off';
-  uploadAttachments?: KitUploadAttachments; attachmentAccept?: string; composerSlots?: KitChatPaneComposerSlots;
+  uploadAttachments?: KitUploadAttachments; composerSlots?: KitChatPaneComposerSlots;
   header?: ReactNode; leadingAccessory?: ReactNode; footer?: ReactNode; className?: string; style?: CSSProperties;
 }
 export interface KitChatSettingsSection {

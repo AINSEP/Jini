@@ -17,12 +17,3 @@ export type RpcWritable = Pick<Writable, 'write' | 'end'>;
 export type AcpChildProcess = ChildProcess;
 /** Opaque handle returned by `setTimeout`, used for stage watchdog timers in acp/session.ts and acp/models.ts. */
 export type TimerHandle = ReturnType<typeof setTimeout>;
-/**
- * Execution profile of an agent run: whether artifacts are written to the
- * filesystem (`'filesystem'`) or emitted inline as agent text
- * (`'text_artifact'`). Inlined here rather than imported from an external
- * contracts package — the upstream type is a trivial two-value literal union
- * with no product-specific branding, so importing a whole package for it
- * would be the tail wagging the dog. See archived provenance ledger.
- */
-export type ExecutionProfile = 'filesystem' | 'text_artifact';

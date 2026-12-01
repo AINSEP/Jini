@@ -77,9 +77,9 @@
       "default": "./dist/skills/install/node-filesystem.js"
     },
     "./skills/tools": {
-      "types": "./dist/skills/tools/index.d.ts",
-      "import": "./dist/skills/tools/index.js",
-      "default": "./dist/skills/tools/index.js"
+      "types": "./dist/skills/tools/installed-skill-tools.d.ts",
+      "import": "./dist/skills/tools/installed-skill-tools.js",
+      "default": "./dist/skills/tools/installed-skill-tools.js"
     },
     "./skills/site/live-registration": {
       "types": "./dist/skills/site/live-registration.d.ts",

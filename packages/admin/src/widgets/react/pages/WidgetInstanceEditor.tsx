@@ -37,7 +37,7 @@ export default function WidgetInstanceEditor({ widgetId, widgetType: queryWidget
   } = useWidgetInstanceEditorViewHook({ widgetId, widgetType: queryWidgetType, useWidgetInstanceEditorHook, widgetTypes });
 
   if (gate.guard !== null) return <WidgetInstanceGuardNotice guard={gate.guard} t={t} />;
-  // `widgetInstanceGuard`'s "no-type" case already covers a null `widgetType` above, but TS can't
+  // `widgetEditorGate`'s "no-type" case already covers a null `widgetType` above, but TS can't
   // see through that opaque function call; `widgetEditorGate` hands back the narrowed type so the
   // JSX below needs neither a `!` assertion nor a never-taken null check.
   const { widgetType } = gate;

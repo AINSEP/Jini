@@ -9,11 +9,8 @@ import { createAgentModelDiscovery } from '../../model-discovery-native.js';
  * A filesystemRoot launch instead validates these directories and omits --add-dir entirely;
  * hosts must stage attachments inside that root (owner boundary introduced 2026-10-23).
  */
-import { addDirArgs, nonDefaultFlag, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
-import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION } from '../shared.js';
-import { loadMmdRouteModels } from '../../mmd-routes.js';
-import { loadAnthropicLiveModels, mergeLiveModels } from '../../anthropic-live-models.js';
-import { loadClaudeCodeModels } from '../../claude-code-models.js';
+import { addDirArgs, permissionModeArgs, resolveCapabilities, sessionArgs } from '../claude-compatible-args.js';
+import { buildClaudeMcpConfigArgs, DEFAULT_MODEL_OPTION, nonDefaultFlag } from '../shared.js';
 import type {
   RuntimeAgentDef,
   RuntimeBuildOptions,
@@ -28,14 +25,21 @@ import type {
  * then runs at its default, so passing one through would look like the setting
  * applied while silently doing nothing.
  */
-const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set([
-  'low', 'medium', 'high', 'xhigh', 'max',
-]);
+// Reasoning's synthetic Default keeps its own label, separate from the model default.
+const CLAUDE_REASONING_OPTIONS = [
+  { id: 'default', label: 'Default' },
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+  { id: 'xhigh', label: 'XHigh' },
+  { id: 'max', label: 'Max' },
+];
+const CLAUDE_EFFORT_LEVELS: ReadonlySet<string> = new Set(CLAUDE_REASONING_OPTIONS.filter(option => option.id !== 'default').map(option => option.id));
 
 /**
  * The list a picker renders when nothing live is available — no `~/.config/mms/model-routes.json`,
  * the CLI's own picker catalog unreadable (see `claude-code-models.ts`), and no `ANTHROPIC_API_KEY`
- * in the agent's environment or a failed live call. Not the primary source: see `fetchModels` below.
+ * in the agent's environment or a failed live call. Native discovery owns the live sources.
  * Historically every live source was unioned on top of this list. Packaged hints are now
  * offline-only: successful native discovery can remove retired models.
  *
@@ -187,56 +191,19 @@ export const claudeAgentDef = {
       // Also matches `--no-chrome`; both ship together (Claude Code 2.1.307 `-p --help`).
       '--chrome': 'chrome',
     },
-    // `claude` has no list-models subcommand, so the model list is answered from the best source
-    // available, in this order:
-    //
-    //   1. Local mmd/MMS routes, when `~/.config/mms/model-routes.json` exists — an explicit local
-    //      routing config is the operator's own authoritative statement of what this CLI can reach,
-    //      including proxy-backed Claude-compatible models the vendor API knows nothing about.
-    //   2. Otherwise, the UNION of two live sources, run in parallel:
-    //      a. The CLI's own `/model` picker catalog — NO credential needed (subscription auth
-    //         works). See `claude-code-models.ts`: the stream-json `initialize` control request,
-    //         falling back to `~/.claude.json`'s `additionalModelOptionsCache`. Cached per process.
-    //      b. The account's live Anthropic catalog, when `ANTHROPIC_API_KEY` is in this agent's
-    //         environment (makes no network call at all without a key).
-    //      Successful discovery replaces packaged hints. The snapshot layer labels caches separately.
-    //   3. The static list, when neither live source answers.
-    //
-    // Returning `null` from any step is "nothing to add", and `detection.ts#fetchModels` renders
-    // `fallbackModels` for it in legacy callers. The required discovery port uses the shared
-    // snapshot layer instead: configured routes are not proof of live availability.
+    // Packaged hints are used only when scoped native discovery has no catalog.
     fallbackModels: CLAUDE_FALLBACK_MODELS,
     // Reasserted on 2026-10-07 against the local picker cache, retaining the previous
     // assertion against the installed Claude Code 2.1.261 binary's embedded model table and
     // `~/.claude.json`'s server-fetched `additionalModelOptionsCache`. See
     // `RuntimeAgentDef.fallbackModelsAssertedAt` and `scripts/check-model-fallback-freshness.ts`.
     fallbackModelsAssertedAt: '2026-10-07',
-    fetchModels: async ({ resolvedBin, env }) => {
-      const routed = await loadMmdRouteModels({ env: env, fallbackModels: [] });
-      if (routed) return routed;
-      const [fromCli, fromApi] = await Promise.all([
-        loadClaudeCodeModels(resolvedBin, env, CLAUDE_FALLBACK_MODELS),
-        loadAnthropicLiveModels({ env, fallbackModels: CLAUDE_FALLBACK_MODELS }),
-      ]);
-      if (!fromCli) return fromApi;
-      return fromApi ? mergeLiveModels({ fallback: fromCli, live: fromApi }) : fromCli;
-    },
     // `claude --effort <level>`. The set differs from codex's on both ends — it
     // has `max` and has no `none`/`minimal` — so it is spelled out rather than
-    // shared, and `CLAUDE_EFFORT_LEVELS` below is what `buildArgs` validates
+    // shared, and `CLAUDE_EFFORT_LEVELS` above is what `buildArgs` validates
     // against: a level carried over from another runtime's picker must not reach
     // the CLI, which would warn on stderr and silently fall back to the default.
-    reasoningOptions: [
-      // Spelled out rather than reusing DEFAULT_MODEL_OPTION: its label reads
-      // "Default (CLI config)". Reasoning retains its Default option; model defaults now use
-      // a pre-selected concrete entry, and never display that historical model label.
-      { id: 'default', label: 'Default' },
-      { id: 'low', label: 'Low' },
-      { id: 'medium', label: 'Medium' },
-      { id: 'high', label: 'High' },
-      { id: 'xhigh', label: 'XHigh' },
-      { id: 'max', label: 'Max' },
-    ],
+    reasoningOptions: CLAUDE_REASONING_OPTIONS,
     // Prompt delivered via stdin to avoid both Linux `spawn E2BIG`
     // (MAX_ARG_STRLEN caps a single argv entry at ~128 KB) and Windows
     // `spawn ENAMETOOLONG` (CreateProcess caps the full command line at

@@ -35,7 +35,6 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Outbox contracts / delivery worker | `@jini-ai/cms/core` | OutboxPort; worker exists in infra/src/events but has no public export: resolve publication with Coordinator |
 | Inbound SSE decoding | `@jini-ai/agent-runtime/providers/sse-decode` | `decodeSseStream`, `decodeSseFrames` |
 | Outbound SSE / HTTP route packs | `@jini-ai/http-kit` | mountPackHttp; shared SSE helpers |
-| Fetch/SSE chat transport | `@jini-ai/chat/transports/fetch-sse` | `createFetchSseTransport` |
 | Streaming tool turns / provider adapters | `@jini-ai/agent-runtime/providers/tool-turn` | `runProviderToolTurn` |
 | OAuth + PKCE / device grants / refresh | `@jini-ai/oauth` | `createPkcePair`, `refreshAccessToken` |
 | MCP server federation and reload | `@jini-ai/mcp/federation` | `buildFederatedMcpRegistrations`, `createFederationReloadCoordinator` |
@@ -187,7 +186,6 @@ host · [README](packages/server/README.md)
 |---|---|---|---|---|
 | `@jini-ai/server` | Compose a local daemon/listener with explicit security and memory or injected SQLite storage. | `createLocalNodeDaemon`, `composeJiniKernel` | node | none yet |
 | `@jini-ai/server/storage` | Resolve backend configuration; does not select or open a driver. | `resolveSqliteBackendConfig` | node | none yet |
-| `@jini-ai/server/storage/legacy/sqlite` | Explicit legacy app.sqlite acquisition and unchanged concern schema bootstrap. | `migrate`, `openDatabase`, `closeDatabase` | node | none yet |
 | `@jini-ai/server/store/projects/sqlite` | Legacy project CRUD and run/awaiting-input projections on a borrowed handle. | `listProjects`, `listLatestProjectRunStatuses`, `listLatestConversationRunStatuses` | node | none yet |
 
 ## platform · `@jini-ai/desktop-host`
@@ -250,25 +248,20 @@ state · [README](packages/chat/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/chat` | Framework-free chat contracts, transcript projection and streaming parsers; same owner as core. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `parseQuestionForm` | universal | none yet |
-| `@jini-ai/chat/core` | Message/transport contracts, transcripts, partial JSON, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `parsePartialJson`, `parseQuestionForm` | universal | Tovu: admin, desktop, site-chat, website |
-| `@jini-ai/chat/testing` | Synthetic long transcripts for explicit local/staging checks. | `createLongTranscriptFixture` | universal | none yet |
+| `@jini-ai/chat` | Framework-free chat contracts, transcript projection and streaming parsers; same owner as core. | `ChatTransport`, `buildTranscript`, `splitOnQuestionForms` | universal | none yet |
+| `@jini-ai/chat/core` | Message/transport contracts, transcripts, question forms and tool/artifact parsing. | `ChatTransport`, `buildTranscript`, `splitOnQuestionForms` | universal | Tovu: admin, desktop, site-chat, website |
 | `@jini-ai/chat/react` | Chat hooks, composer/pane components and agentic surface cards over injected transport. | `ChatPane`, `useRunStream`, `registerToolRenderer` | browser | Tovu: admin, desktop, site-chat |
-| `@jini-ai/chat/react/chat-pane` | Focused ChatPane assembly, model/agent picker and attachment/answer adapters. | `ChatPane`, `AgentRuntimePicker`, `useChatPane` | browser | Tovu: desktop |
 | `@jini-ai/chat/react/styles/reference.css` | Optional reference chat stylesheet; no JavaScript exports. | stylesheet | browser | none yet |
 | `@jini-ai/chat/store` | Async owner-scoped conversation/message store contracts and paging errors. | `ChatStore`, `ChatOwnerScope`, `ChatStoreError` | universal | Tovu: website |
 | `@jini-ai/chat/store/sqlite` | Borrowed-kernel scoped chat store/maintenance; explicit legacy history DDL helper. | `createSqliteChatStore`, `createSqliteChatMaintenance`, `createChatHistoryStore` | node | Tovu: website; Jini: sqlite |
 | `@jini-ai/chat/store/pglite` | Borrowed PGlite chat store and bounded maintenance. | `createPgliteChatStore`, `createPgliteChatMaintenance` | node | Tovu: website |
 | `@jini-ai/chat/store/postgres` | Borrowed Postgres chat store and bounded maintenance. | `createPostgresChatStore`, `createPostgresChatMaintenance` | node | Tovu: website |
-| `@jini-ai/chat/store/legacy` | Local-project chat session-mode vocabulary. | `ChatSessionMode` | universal | Jini: sqlite |
-| `@jini-ai/chat/store/legacy/sqlite` | Synchronous legacy conversation/message CRUD and unchanged DDL. | `listConversations`, `upsertMessage`, `LEGACY_CHAT_DDL` | node | Jini: server, sqlite |
 | `@jini-ai/chat/core/run-events` | Translate daemon wire events to chat events and terminal notices. | `asString`, `parseUsageEvent`, `translateRunAgentPayload` | universal | none yet |
 | `@jini-ai/chat/core/ag-ui` | Project chat/run events into AG-UI and close interrupted message boundaries. | `createAgUiTranslationState`, `translateAgentEventToAgUi`, `closeAgUiRun` | universal | none yet |
 | `@jini-ai/chat/server/ag-ui/run-input` | Parse and bound an inbound AG-UI run request: history, ids, forwarded agent and tab binding. | `resolveAgUiRunInput`, `resolveAgUiMessages` | universal | none yet |
 | `@jini-ai/chat/core/ag-ui/reduction` | Reduce AG-UI events back into chat events, accumulating tool-call arguments per run. | `createAgUiToAgentTranslationState`, `translateAgUiEventToAgentEvent` | universal | none yet |
 | `@jini-ai/chat/server/run-finalizer` | Finalize assistant runs with injected ledger, clock and daemon ports. | `createAssistantRunFinalizer` | universal | none yet |
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` | browser | none yet |
-| `@jini-ai/chat/transports/fetch-sse` | Fetch/SSE chat transport over an injected decoder and frame mapping. | `buildJsonChatRequest`, `mapJsonChatSseFrame`, `createFetchSseTransport` | universal | none yet |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` | browser | none yet |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` | browser | Tovu: site-chat |
 
@@ -378,8 +371,7 @@ artifact-store · [README](packages/artifacts/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/artifacts` | Artifact-store port, manifests, publication/regression guards and streaming text suppression. | `ArtifactStore`, `createInMemoryArtifactStore`, `assertArtifactPublicationAllowed`, `createTaggedTextSuppressor` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/artifacts/node` | Find earlier artifact files and evaluate regressions using bounded filesystem reads. | `findPriorArtifactSiblings`, `evaluateArtifactStubGuard` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| `@jini-ai/artifacts` | Artifact-store port and validated manifests; unused helper retirements logged in development/cut-log/w2-042.md. | `ArtifactStore`, `createInMemoryArtifactStore`, `validateArtifactManifestInput` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
 ## capability · `@jini-ai/capability-providers`
 
@@ -387,14 +379,9 @@ provider-adapters · [README](packages/capability-providers/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/capability-providers` | Swappable auth/storage/payments/document-store/realtime ports and DI tokens. | `AuthProvider`, `StorageProvider`, `PaymentsProvider`, `DbProvider`, `RealtimeProvider` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/visitor-auth` | Visitor auth provider definitions and public credential-field/catalog metadata. | `planVisitorAuthAuthorization`, `evaluateVisitorAuthCallback`, `validateVisitorAuthIdentityClaims` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/unsafe-reference` | Non-production stubs; auth stores plaintext and payment stubs always succeed. | `createInMemoryAuthProvider`, `createInMemoryStorageProvider`, `createInMemoryPaymentsProvider` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/ws` | WebSocket realtime pub/sub over injected server/socket interfaces. | `createWebSocketRealtimeProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/sqlite` | Document-record provider over a borrowed SQLite handle. | `SqliteDbProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/blob-storage` | Namespace-scoped provider over platform Local/S3 BlobStorage. | `BlobStorageProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/jwt-auth` | HS256 sessions and scrypt passwords; users remain in process memory. | `JwtAuthProvider` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| `@jini-ai/capability-providers/adapters/stripe` | Stripe REST charges/refunds with explicit credentials and fetch ports. | `StripePaymentsProvider`, `StripePaymentsProviderError` | universal | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
+| `@jini-ai/capability-providers/comments` | Site-scoped comments registry, validated immutable metadata and compare-and-set selection. | `createCommentsProviderRegistry` | universal | Jini CMS; Tovu comments composition |
+
+Unused provider ports, adapters, visitor-auth and demo subpaths were retired by w2-043; see [cut log](development/cut-log/w2-043.md).
 
 ## capability · `@jini-ai/cms`
 

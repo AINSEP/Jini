@@ -30,20 +30,10 @@
       "import": "./dist/core/ag-ui/run-input.js",
       "default": "./dist/core/ag-ui/run-input.js"
     },
-    "./server/run-finalizer": {
-      "types": "./dist/server/run-finalizer/entry.d.ts",
-      "import": "./dist/server/run-finalizer/entry.js",
-      "default": "./dist/server/run-finalizer/entry.js"
-    },
     "./react/embed": {
-      "types": "./dist/embed-widget/react/embed.d.ts",
-      "import": "./dist/embed-widget/react/embed.js",
-      "default": "./dist/embed-widget/react/embed.js"
-    },
-    "./transports/fetch-sse": {
-      "types": "./dist/embed-widget/transports/fetch-sse.d.ts",
-      "import": "./dist/embed-widget/transports/fetch-sse.js",
-      "default": "./dist/embed-widget/transports/fetch-sse.js"
+      "types": "./dist/embed-widget/react/header.d.ts",
+      "import": "./dist/embed-widget/react/header.js",
+      "default": "./dist/embed-widget/react/header.js"
     },
     "./browser/session-store": {
       "types": "./dist/embed-widget/browser/session-store.d.ts",
@@ -64,9 +54,7 @@
       "./server/ag-ui": "universal",
       "./server/ag-ui/resume": "universal",
       "./server/ag-ui/run-input": "universal",
-      "./server/run-finalizer": "universal",
       "./react/embed": "browser",
-      "./transports/fetch-sse": "universal",
       "./browser/session-store": "browser",
       "./browser/frontend-session-bridge": "browser"
     }
@@ -91,14 +79,8 @@
       "server/ag-ui/run-input": [
         "./dist/core/ag-ui/run-input.d.ts"
       ],
-      "server/run-finalizer": [
-        "./dist/server/run-finalizer/entry.d.ts"
-      ],
       "react/embed": [
-        "./dist/embed-widget/react/embed.d.ts"
-      ],
-      "transports/fetch-sse": [
-        "./dist/embed-widget/transports/fetch-sse.d.ts"
+        "./dist/embed-widget/react/header.d.ts"
       ],
       "browser/session-store": [
         "./dist/embed-widget/browser/session-store.d.ts"

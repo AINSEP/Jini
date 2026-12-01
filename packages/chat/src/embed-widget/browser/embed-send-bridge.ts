@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import type { ChatPaneAgentControlOptions } from '../../react/features/chat-pane/types.js';
 
 /** One remote send request as an embedding page dispatches it on the widget's mount root. */
@@ -41,7 +42,7 @@ export function installEmbedSendBridge(args: InstallEmbedSendBridgeArgs, _option
     root.dispatchEvent(new (root.ownerDocument.defaultView!.Event)('jini-chat-open'));
     void Promise.resolve().then(() => send({ text: request.text })).then(
       () => request.done(),
-      (error: unknown) => request.done(error instanceof Error ? error.message : String(error)),
+      (error: unknown) => request.done(errorMessageOf({ error })),
     ).finally(() => { busy = false; });
   };
   root.addEventListener(requestEventName, listener);
@@ -59,8 +60,6 @@ export interface CreateEmbedSendAgentControlArgs extends Pick<InstallEmbedSendBr
 }
 
 export interface EmbedSendAgentControlOptions extends EmbedSendBridgeOptions {
-  /** Capability the relayed action targets; defaults to ChatPane's `chat.send_message`. */
-  readonly capabilityId?: string;
   /** Rejection message for a send still in flight when the pane unmounts. */
   readonly unmountedMessage?: string;
 }
@@ -75,14 +74,13 @@ export function createEmbedSendAgentControl(
 ): ChatPaneAgentControlOptions | undefined {
   const { root, enabled, invocationId, requestEventName, readyMessageType } = args;
   if (!root || !enabled) return undefined;
-  const capabilityId = _optional.capabilityId ?? 'chat.send_message';
   const unmountedMessage = _optional.unmountedMessage ?? 'Embedded pane was unmounted.';
   let pending: { resolve: () => void; reject: (error: Error) => void } | null = null;
   return { enabled: true, bridgeAccess: {
     subscribe: onAction => {
       const dispose = installEmbedSendBridge({ root, enabled: true, requestEventName, readyMessageType, send: ({ text }) => new Promise<void>((resolve, reject) => {
         pending = { resolve, reject };
-        onAction({ invocationId, capabilityId, input: { prompt: text } });
+        onAction({ invocationId, capabilityId: 'chat.send_message', input: { prompt: text } });
       }) }, _optional.busyMessage === undefined ? {} : { busyMessage: _optional.busyMessage });
       return () => {
         dispose();

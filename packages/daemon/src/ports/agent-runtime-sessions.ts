@@ -13,41 +13,6 @@ export type UnknownRecord = Record<string, unknown>;
 export type AcpChildProcess = ChildProcess;
 
 /**
- * Execution profile of an agent run: whether artifacts are written to the
- * filesystem (`'filesystem'`) or emitted inline as agent text
- * (`'text_artifact'`). Inlined here rather than imported from an external
- * contracts package — the upstream type is a trivial two-value literal union
- * with no product-specific branding, so importing a whole package for it
- * would be the tail wagging the dog. See archived provenance ledger.
- */
-export type ExecutionProfile = 'filesystem' | 'text_artifact';
-
-/**
- * A structured, provider-agnostic account failure classification. Shaped
- * generically (not AMR-specific field names) so any provider's classifier can
- * satisfy this contract.
- */
-export interface AccountFailure {
-  /** A stable machine-readable failure code (e.g. `'AUTH_REQUIRED'`). */
-  code: string;
-  /** A human-readable message describing the failure and how to recover. */
-  message: string;
-  /** The recovery action the caller should surface to the end user. */
-  action: string;
-  /** Optional URL to send the user to for taking `action` (e.g. a billing page). */
-  actionUrl?: string;
-}
-
-/**
- * Injectable port: classifies free-form diagnostic text (drawn from an ACP
- * session update or a stderr tail) into a structured `AccountFailure`, or
- * `null` when the text does not match a known account-failure pattern.
- */
-export interface AccountFailureClassifier {
-  classify(requiredArgs: { text: string }): AccountFailure | null;
-}
-
-/**
  * Loose descriptor for a single MCP server entry as supplied by a caller.
  * All fields are typed `unknown` so the builder can safely normalise them
  * without trusting the caller's type discipline.
@@ -98,7 +63,6 @@ export type AcpPermissionHandler = (
 
 /** Public state/abort handle returned by {@link attachAcpSession}. */
 export interface AcpSessionController {
-  hasFatalError(): boolean;
   getDurableSessionId(): string | null;
   completedSuccessfully(): boolean;
   abort(): void;
@@ -129,17 +93,7 @@ export interface AttachAcpSessionOptions {
   onPermissionRequest?: AcpPermissionHandler;
   /** Default policy when no handler is injected: bypass allows once; otherwise reject. */
   permissionMode?: RuntimeBuildOptions['permissionMode'];
-  clientName?: string;
-  clientVersion?: string;
   stageTimeoutMs?: number;
-  executionProfile?: ExecutionProfile;
-  modelUnavailableErrorCode?: 'AMR_MODEL_UNAVAILABLE';
-  // Classifies AMR retry-status updates and stderr tails into a structured
-  // account-failure error (auth required, insufficient balance, etc.). A host
-  // application injects its own provider-specific classifier here; the
-  // default `noopAccountFailureClassifier` never matches, which reproduces
-  // not having this feature at all. See acp/account-failure.ts.
-  accountFailureClassifier?: AccountFailureClassifier;
   // When set, resume an existing upstream session instead of creating a new
   // one: the handshake sends `session/load { sessionId }` (the durable handle
   // captured from a prior run via `getDurableSessionId()`) rather than
@@ -152,13 +106,6 @@ export interface AttachAcpSessionOptions {
   resumeSessionId?: string | null;
   /** Awaited before stdin is closed or the child is signalled, so the caller can record the child's descendants while it is alive. A rejection is ignored. */
   beforeRelease?: () => Promise<void>;
-  // Subsegment timing markers for spawn->first-token attribution.
-  // `onCliReady` fires once on the first well-formed ACP JSON-RPC message
-  // (the CLI is up and speaking the protocol); `onSessionInit` fires once when
-  // the `session/new` handshake is acknowledged (a session id is established).
-  // Both are best-effort and the caller dedupes, so extra calls are harmless.
-  onCliReady?: () => void;
-  onSessionInit?: () => void;
 }
 
 /** A plain JSON object — the base payload type for pi RPC messages. */
@@ -170,12 +117,10 @@ export type SendAgentEvent = (requiredArgs: { event: string; payload: JsonRecord
 export type PiRpcSessionOptions = {
   child: ChildProcess;
   prompt: string;
-  cwd?: string;
   model?: string | null;
   send: SendAgentEvent;
   imagePaths?: string[];
   uploadRoot?: string;
-  parentSession?: string;
   /** Explicit post-completion grace period before SIGTERM. Native hosts resolve env defaults. */
   gracefulShutdownMs?: number;
 };
@@ -183,7 +128,6 @@ export type PiRpcSessionOptions = {
 export type PiRpcSession = {
   hasFatalError(): boolean;
   abort(): void;
-  getLastSessionPath(): string | null;
 };
 
 export type AcpAttachRequired = Pick<AttachAcpSessionOptions, 'child' | 'prompt' | 'send'>;

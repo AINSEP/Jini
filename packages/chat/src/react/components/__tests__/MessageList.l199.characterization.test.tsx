@@ -11,8 +11,6 @@ const messages: ChatMessage[] = [
 it('keeps default usage and per-message prefix totals, and respects explicit display switches', () => {
   const { container, rerender } = render(<MessageList messages={messages} />);
   expect([...container.querySelectorAll('.jini-message-usage')].map(node => node.textContent)).toEqual(['●Done · $0.25 · total $0.25', '●Done · $0.50 · total $0.75']);
-  rerender(<MessageList messages={messages} showUsageTotal={false} />);
-  expect([...container.querySelectorAll('.jini-message-usage')].map(node => node.textContent)).toEqual(['●Done · $0.25', '●Done · $0.50']);
   rerender(<MessageList messages={messages} showUsageLine={false} />);
   expect(container.querySelector('.jini-message-usage')).toBeNull();
 });
@@ -30,7 +28,7 @@ it('defaults an empty list to no queued row, then puts a cancellable queued mess
   const { container, rerender } = render(<MessageList messages={initial} onScrolled={onScrolled} />);
   expect(container.querySelector('.jini-message-list')?.children).toHaveLength(0);
   expect(onScrolled).not.toHaveBeenCalled();
-  rerender(<MessageList messages={initial} pendingPrompt={{ text: 'Next', onCancel }} scrollIntent onScrolled={onScrolled} />);
+  rerender(<MessageList messages={initial} pendingPrompts={[{ id: 'queue-1', text: 'Next', onCancel }]} scrollIntent onScrolled={onScrolled} />);
   expect(screen.getByRole('status')).toHaveTextContent('Next');
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(onCancel).toHaveBeenCalledTimes(1);

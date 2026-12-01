@@ -1,25 +1,7 @@
+import type { GuidePointer, GuideWorkflow, GuideTopic } from '@jini-ai/core/contracts/site/agentic-core';
+
 /** Read-only learning contracts. Hosts supply facts; plugins supply prose, never read effects. */
 export interface GuideCaller { readonly principalId: string }
-export interface GuidePointer {
-  readonly label: string;
-  readonly tool?: string | undefined;
-  readonly href?: string | undefined;
-  readonly permissions: readonly string[];
-}
-export interface GuideWorkflow {
-  readonly title: string;
-  readonly steps: readonly string[];
-  readonly permissions: readonly string[];
-}
-export interface GuideTopic {
-  readonly id: string;
-  readonly title: string;
-  readonly summary: string;
-  readonly explanation: string;
-  readonly permissions: readonly string[];
-  readonly pointers: readonly GuidePointer[];
-  readonly workflows: readonly GuideWorkflow[];
-}
 export interface GuideContribution { readonly pluginId: string; readonly topics: readonly GuideTopic[] }
 export interface GuideContributionResult {
   readonly items: readonly GuideContribution[];
@@ -37,7 +19,7 @@ export interface SiteGuidePorts {
   readonly facts: SiteFactsPort;
   readonly authorize: (input: { readonly caller: GuideCaller; readonly permission: string }, options?: Record<string, never>) => Promise<boolean>;
   readonly loadContributions?: (input: { readonly caller: GuideCaller }, options?: Record<string, never>) => Promise<GuideContributionResult>;
-  readonly builtInTopics?: readonly GuideTopic[];
+  readonly builtInTopics: readonly GuideTopic[];
 }
 export interface GuideTopicView {
   readonly id: string;

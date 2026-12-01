@@ -1,5 +1,5 @@
 import { createControllerStore, describeApiError } from '@jini-ai/core/admin-runtime';
-import { resolveEditorWidgetType, resolveWidgetSaveError, widgetApiError, widgetSlugRedirectPath, widgetEntityKey } from '../rules.js';
+import { resolveWidgetSaveError, widgetApiError, widgetSlugRedirectPath, widgetEntityKey } from '../rules.js';
 import { widgetsEnglish } from '../messages.en.js';
 import type { AdminWidgetsPort } from '../ports.js';
 import type { AdminWidget, AdminWidgetWhereUsed, AdminWidgetType, WidgetsTranslate, WidgetEditorParams, WidgetSlugRedirectPath } from '../models.js';
@@ -54,7 +54,7 @@ function createWidgetEditorStore(isNew: boolean, params: WidgetEditorParams, def
   return createControllerStore<WidgetInstanceEditorState>({ initial: {
     isNew, widget: null, whereUsed: { count: 0, references: [] }, title: '',
     config: isNew ? defaultConfig(params.widgetType ?? 'text') : {}, message: null, error: null, fieldErrors: [],
-    loading: !isNew, saving: false, widgetType: resolveEditorWidgetType({ isNew, queryWidgetType: params.widgetType, widget: null }),
+    loading: !isNew, saving: false, widgetType: isNew ? params.widgetType : undefined,
   } });
 }
 

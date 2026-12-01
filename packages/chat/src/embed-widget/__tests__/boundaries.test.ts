@@ -13,11 +13,8 @@ function sources(root: string): string[] {
 
 function violatesBoundary(path: string, source: string): boolean {
   if (path === fileURLToPath(new URL('../browser/frontend-session-bridge.ts', import.meta.url))) {
-    // 0.6.x compatibility: these two defaults predate required fetch injection;
-    // remove when fetch injection becomes required in the next minor.
-    source = source.replace('fetch ?? globalThis.fetch', 'fetch')
-      .replace('fetch: send = globalThis.fetch, reconnectMs = 1000', 'fetch: send, reconnectMs = 1000')
-      .replace('typeof globalThis.fetch', 'typeof fetch').replace('typeof globalThis.fetch', 'typeof fetch');
+    // Type queries do not capture a browser effect port.
+    source = source.replaceAll('typeof globalThis.fetch', 'typeof fetch');
   }
   return /from\s+['"](?:node:|.*\/store\/|@jini-ai\/db|@jini-ai\/agent-runtime)|\b(?:globalThis|sessionStorage|localStorage)\b/.test(source);
 }
@@ -34,13 +31,13 @@ describe('package source boundaries', () => {
   });
 
   it.each(['globalThis.fetch', 'globalThis.other', 'localStorage', 'sessionStorage', "import x from 'node:fs'"])(
-    'rejects additional boundary violations in the compatibility file: %s', extra => {
+    'rejects additional boundary violations in the bridge file: %s', extra => {
       const path = fileURLToPath(new URL('../browser/frontend-session-bridge.ts', import.meta.url));
       expect(violatesBoundary(path, `${readFileSync(path, 'utf8')}\n${extra}`)).toBe(true);
     },
   );
 
-  it('rejects the same defaults outside their exact compatibility file', () => {
+  it('rejects runtime fetch defaults outside the bridge too', () => {
     expect(violatesBoundary('/browser/other.ts', 'fetch ?? globalThis.fetch')).toBe(true);
   });
 

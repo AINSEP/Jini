@@ -202,7 +202,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `SseDecoderPort` | port | type | `packages/chat/src/embed-widget/transports/fetch-sse.ts:7` |
 | `mountVanillaChat` | registry | function | `packages/chat/src/embed-widget/vanilla/index.ts:55` |
 | `ChatPermissionsPort` | port | interface | `packages/chat/src/react/components/ChatSettingsDialog.hooks.ts:16` |
-| `registerMcpUiSurfaceRenderer` | registry | function | `packages/chat/src/react/components/McpUiSurfaceCard.tsx:390` |
 | `registerMidRunUserMessageRenderer` | registry | function | `packages/chat/src/react/components/MidRunUserMessage.tsx:78` |
 | `ObjectUrlPort` | port | interface | `packages/chat/src/react/components/SentAttachment.hooks.ts:17` |
 | `registerExtEventRenderer` | registry | function | `packages/chat/src/react/ext-event-renderer-registry.ts:182` |

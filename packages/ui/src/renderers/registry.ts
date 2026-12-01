@@ -45,8 +45,7 @@ export interface ArtifactRenderMatch {
  * depends on a product's own naming conventions and artifact-kind
  * vocabulary), not something a generic renderer registry should do on a
  * caller's behalf. A caller that still needs that legacy inference should
- * resolve a manifest for the file itself — see `@jini-ai/chat`'s
- * `inferLegacyManifest` — before handing the file to this registry.
+ * resolve a manifest for the file before handing it to this registry.
  */
 export function resolveArtifactManifest({ file }: { file: ArtifactFile }): ArtifactManifest | null {
   return file.manifest ?? null;

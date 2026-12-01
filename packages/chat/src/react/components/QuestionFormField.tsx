@@ -5,7 +5,7 @@ import { isSecretQuestion, questionTextInputProps, questionTextareaProps } from 
 import { CREDENTIAL_CARD_GUIDANCE } from '../../core/user-text-redaction.js';
 import type { useT } from '../hooks/context.js';
 import type { useQuestionAnswers } from './QuestionForm.answers.hooks.js';
-import { shouldRenderCustomChoice, questionValueIsKnown, customSingleValue, customCheckboxValue, customInputCharCount, normalizeColorInputValue, fileValueLabel, type AnswerValue } from './QuestionForm.values.js';
+import { questionValueIsKnown, customSingleValue, customCheckboxValue, customInputCharCount, normalizeColorInputValue, fileValueLabel, type AnswerValue } from './QuestionForm.values.js';
 type Question = QuestionFormType['questions'][number];
 
 /** Everything one question's control needs: its value plus the form-level edit handlers. */
@@ -57,7 +57,7 @@ function rangeValue(q: Question, value: AnswerValue): string {
 }
 
 function customChoice({ q, t, locked }: FieldContext, value: string, onChange: (next: string) => void) {
-  if (!shouldRenderCustomChoice(q)) return null;
+  if (q.allowCustom === false) return null;
   return <CustomChoiceInput label={q.customLabel ?? t('Something else')} value={value} placeholder={q.customPlaceholder ?? t('Type your own answer')} disabled={locked} onChange={onChange} />;
 }
 

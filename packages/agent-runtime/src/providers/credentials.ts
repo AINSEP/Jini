@@ -53,11 +53,6 @@ function parseRequiredString({ value }: { value: unknown }, _options = {}): stri
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
 
-/** An optional, non-blank string field (`baseUrl`). */
-function parseOptionalString({ value }: { value: unknown }, _options = {}): string | undefined {
-  return typeof value === 'string' && value.trim().length > 0 ? value : undefined;
-}
-
 /** `requestBody.maxTokens`'s own field parse: a positive number or nothing. */
 function parseMaxTokens({ value }: { value: unknown }, _options = {}): number | undefined {
   return typeof value === 'number' && value > 0 ? value : undefined;
@@ -71,7 +66,7 @@ function parseRequestSuppliedCredential(requestBody: RequestSuppliedProviderConf
   if (!apiKey) return null;
   const model = parseRequiredString({ value: requestBody.model });
   if (!model) return null;
-  const baseUrl = parseOptionalString({ value: requestBody.baseUrl });
+  const baseUrl = parseRequiredString({ value: requestBody.baseUrl }) ?? undefined;
   const maxTokens = parseMaxTokens({ value: requestBody.maxTokens });
   return {
     protocol,

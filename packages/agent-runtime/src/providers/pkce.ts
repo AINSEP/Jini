@@ -26,19 +26,11 @@
  */
 import { randomBytes } from 'node:crypto';
 import {
-  createPkcePair, deriveCodeChallenge as deriveOAuthCodeChallenge, generateOAuthState,
-  buildOAuthAuthorizationUrl, exchangeOAuthAuthorizationCode, refreshAccessToken as refreshOAuthAccessToken,
+  generateOAuthState,
+  exchangeOAuthAuthorizationCode, refreshAccessToken as refreshOAuthAccessToken,
   createPendingAuthorizationStore, createOAuthUrlGuard, type PendingAuthorizationCache,
   type OAuthTokenSet, type OAuthClient,
 } from '@jini-ai/oauth';
-
-
-/** RFC 8414 / OIDC discovery document fields a PKCE client needs. */
-export interface AuthorizationServerMetadata {
-  issuer: string;
-  authorization_endpoint: string;
-  token_endpoint: string;
-}
 
 /** RFC 6749 §5.1 token endpoint response (subset). */
 export interface OAuthTokenResponse {
@@ -52,41 +44,15 @@ export interface OAuthTokenResponse {
 /** In-flight authorization request, stashed in memory while the user approves in their browser. */
 export interface PendingAuthState {
   serverId: string;
-  authServerIssuer: string;
   tokenEndpoint: string;
   clientId: string;
-  clientSecret?: string;
   redirectUri: string;
   codeVerifier: string;
-  scope?: string;
-  resource?: string;
   createdAt: number;
 }
 
-
 const entropy = ({ byteLength }: { byteLength: number }) => randomBytes(byteLength);
-/** RFC 7636 §4.1 permits 43–128 verifier characters; 64 random bytes encode to 86. */
-export function generateCodeVerifier(): string { return createPkcePair({ randomBytesFn: entropy }, { verifierBytes: 64 }).codeVerifier; }
-export function deriveCodeChallenge({ verifier }: { verifier: string }, _optional: Record<string, never> = {}): string { return deriveOAuthCodeChallenge({ codeVerifier: verifier }); }
 export function generateState(): string { return generateOAuthState({ randomBytesFn: entropy }); }
-
-export interface AuthorizeUrlInput {
-  authServer: AuthorizationServerMetadata;
-  clientId: string;
-  redirectUri: string;
-  state: string;
-  codeChallenge: string;
-  scope?: string;
-  resource?: string;
-}
-
-export function buildAuthorizeUrl(requiredArgs: Pick<AuthorizeUrlInput, "authServer" | "clientId" | "redirectUri" | "state" | "codeChallenge">, optionalArgs: Omit<AuthorizeUrlInput, "authServer" | "clientId" | "redirectUri" | "state" | "codeChallenge"> = {}): string {
-  return buildOAuthAuthorizationUrl({
-    authorizationEndpoint: requiredArgs.authServer.authorization_endpoint,
-    clientId: requiredArgs.clientId, redirectUri: requiredArgs.redirectUri,
-    state: requiredArgs.state, codeChallenge: requiredArgs.codeChallenge,
-  }, optionalArgs);
-}
 
 export interface ExchangeCodeInput {
   tokenEndpoint: string;

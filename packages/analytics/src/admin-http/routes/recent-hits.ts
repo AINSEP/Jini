@@ -1,5 +1,5 @@
 import { defineJsonRoute, ok, type JsonRouteAuthorize } from "@jini-ai/core/contracts/server";
-import type { DeviceClass, HitKind, NormalizedHit } from "@jini-ai/core/contracts/site/analytics";
+import { toAdminAnalyticsHitResponse, type AdminAnalyticsHitResponse } from "../../site/recent-hit-response.js";
 
 import type { AnalyticsSinkPort } from "../../site/ports.js";
 
@@ -27,39 +27,16 @@ import type { AnalyticsSinkPort } from "../../site/ports.js";
  */
 
 /** The permission this route asks the host's authorizer for. */
-export const ANALYTICS_READ = "analytics.read";
+const ANALYTICS_READ = "analytics.read";
 
 /** The deps this route reads: the workspace it serves and the ingest sink's `list`. */
-export interface AnalyticsRecentHitsRouteDeps {
+interface AnalyticsRecentHitsRouteDeps {
   workspaceId: string;
   analyticsSink: Pick<AnalyticsSinkPort, "list">;
 }
 
 /** The principal fields this route reads: none (the host authorizes on the principal itself). */
-export interface AnalyticsRoutePrincipal { id: string }
-
-/** The bounded, honest subset of a `NormalizedHit` this screen shows — raw ingest fields only. */
-export interface AdminAnalyticsHitResponse {
-  occurredAt: string;
-  kind: HitKind;
-  path: string;
-  referrerHost: string | null;
-  deviceClass: DeviceClass;
-  browserFamily: string | null;
-  eventName: string | null;
-}
-
-function toAdminAnalyticsHitResponse({ hit }: { hit: NormalizedHit }, _optional = {}): AdminAnalyticsHitResponse {
-  return {
-    occurredAt: hit.occurredAt,
-    kind: hit.kind,
-    path: hit.path,
-    referrerHost: hit.referrerHost,
-    deviceClass: hit.deviceClass,
-    browserFamily: hit.browserFamily,
-    eventName: hit.eventName,
-  };
-}
+interface AnalyticsRoutePrincipal { id: string }
 
 /**
  * Parses the `?limit=` query param into a finite number, or `undefined` when absent/unparsable —

@@ -17,7 +17,6 @@
       "./providers/tool-turn": "node",
       "./model-catalog/cache": "universal",
       "./model-catalog/live-discovery": "node",
-      "./providers/sse-decode": "universal",
       "./providers/credentials": "universal",
       "./model-discovery": "node",
       "./model-selection": "universal",
@@ -76,20 +75,15 @@
       "import": "./dist/model-catalog-live-discovery.js",
       "default": "./dist/model-catalog-live-discovery.js"
     },
-    "./providers/sse-decode": {
-      "types": "./dist/providers/sse-decode.d.ts",
-      "import": "./dist/providers/sse-decode.js",
-      "default": "./dist/providers/sse-decode.js"
-    },
     "./providers/credentials": {
       "types": "./dist/providers/credentials.d.ts",
       "import": "./dist/providers/credentials.js",
       "default": "./dist/providers/credentials.js"
     },
     "./model-selection": {
-      "types": "./dist/model-discovery-shared.d.ts",
-      "import": "./dist/model-discovery-shared.js",
-      "default": "./dist/model-discovery-shared.js"
+      "types": "./dist/core/model-discovery-shared.d.ts",
+      "import": "./dist/core/model-discovery-shared.js",
+      "default": "./dist/core/model-discovery-shared.js"
     },
     "./model-discovery": {
       "types": "./dist/model-discovery.d.ts",
@@ -123,14 +117,11 @@
       "model-catalog/cache": [
         "./dist/model-catalog-cache.d.ts"
       ],
-      "providers/sse-decode": [
-        "./dist/providers/sse-decode.d.ts"
-      ],
       "providers/credentials": [
         "./dist/providers/credentials.d.ts"
       ],
       "model-selection": [
-        "./dist/model-discovery-shared.d.ts"
+        "./dist/core/model-discovery-shared.d.ts"
       ],
       "model-discovery": [
         "./dist/model-discovery.d.ts"

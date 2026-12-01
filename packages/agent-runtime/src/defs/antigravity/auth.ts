@@ -14,17 +14,6 @@ export function antigravityAuthGuidance({  }: {  }, { hostName = DEFAULT_HOST_NA
   return `Antigravity needs to sign in. The agy CLI's keyring entry has expired or been cleared, and \`-p\` print mode cannot complete OAuth on its own (it has no field to paste the auth code into).\n\nFix: open a terminal and run \`agy\` once — it will open Google sign-in in your browser, accept the redirect, and store the token in your system keyring. After you finish, return here and retry this chat. You only need to do this once; the keyring entry persists across both terminal and ${hostName} runs.`;
 }
 
-// agy's account-level quota is per-model (consumer accounts get a
-// separate quota for Gemini 3 Pro vs Flash vs Claude vs GPT-OSS), and
-// when exhausted the upstream returns
-//   RESOURCE_EXHAUSTED (code 429): Individual quota reached. Contact
-//   your administrator to enable overages. Resets in <H>h<M>m<S>s.
-// to the `--log-file`. Print mode emits nothing on stdout/stderr, so
-// without log inspection the failure misreads as missing-OAuth.
-export function antigravityQuotaGuidance(): string {
-  return 'Antigravity returned "RESOURCE_EXHAUSTED: Individual quota reached" for the current model. Each Antigravity model (Gemini 3 Pro / Flash, Claude 4.6, GPT-OSS) has its own quota.\n\nFix: open `agy` in a terminal and use its Switch Model picker (the menu at the bottom of the TUI) to pick a model with available quota, then retry here. Quotas reset automatically on Antigravity\'s schedule.';
-}
-
 // agy's plain-mode output when no keyring credentials are available:
 //   - Top of stdout: "Authentication required. Please visit the URL to log in: <URL>"
 //   - Tail of stdout: "Waiting for authentication (timeout 30s)..."

@@ -89,7 +89,7 @@ export type RuntimeBuildOptions = {
   // way; see `defs/codex/index.ts`'s `codexNeedsDangerFullAccessSandbox`.
   permissionMode?: 'bypass' | 'restricted';
   // Text appended to the spawned CLI's own default system prompt (never replacing it), computed
-  // by the caller's `PromptAugmenter.systemOverlay()` (see `prompt-augmenter.ts`) if one is
+  // by the caller's `PromptAugmenter.systemOverlay()` (the core port) if one is
   // configured. Delivery is centralized, not per-def: `@jini-ai/daemon`'s
   // `resolveSystemPromptOverlayDelivery` reads this value directly (not via a def's own `buildArgs`
   // options argument) and dispatches on the target def's `RuntimeAgentDef.systemPromptDelivery`
@@ -403,7 +403,7 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
   listModels?: RuntimeListModels;
   fetchModels?: (
     requiredArgs: { resolvedBin: string; env: RuntimeEnv },
-    optionalArgs?: { acpModelProbe?: AcpModelProbe },
+    optionalArgs?: Record<string, never>,
   ) => Promise<RuntimeModelOption[] | null>;
   reasoningOptions?: RuntimeReasoningOption[];
   /**
@@ -477,7 +477,6 @@ export type RuntimeAgentDef = Partial<AgentModelDiscoveryPort> & {
    * `undefined` means the prompt's argv position is not promised, so no variant is ever substituted.
    */
   readonly argvPromptPosition?: 'last';
-  mcpDiscovery?: string;
   // How the caller forwards the user's external MCP servers to this
   // runtime at spawn time. The shape of the injection is one of a small
   // set of strategies, each of which the spawn pipeline knows how to apply:
@@ -718,8 +717,6 @@ export interface AcpModelProbeRequest {
   env?: RuntimeEnv;
   timeoutMs?: number;
   signal?: AbortSignal;
-  clientName?: string;
-  clientVersion?: string;
   defaultModelOption?: RuntimeModelOption;
 }
 

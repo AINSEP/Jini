@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { QuestionForm as QuestionFormType } from '../../../core/index.js';
 import { I18nContext, type useT } from '../../hooks/context.js';
 import { CopyMessageButton } from '../CopyMessageButton.js';
-import { QuestionsPanel } from '../QuestionsPanel.js';
+import { QuestionForm } from '../QuestionForm.js';
 import { TodoCard } from '../TodoCard.js';
 
 /** A translator that is visibly not the key, so the assertion proves the injected hook ran. */
@@ -36,14 +36,14 @@ describe('TodoCard translation hook', () => {
   });
 });
 
-describe('QuestionsPanel translation hook', () => {
+describe('QuestionForm translation hook', () => {
   it('renders the translator supplied through useTHook', () => {
-    render(<QuestionsPanel form={form} interactive onSubmit={vi.fn()} useTHook={useQuotingT} />);
+    render(<QuestionForm form={form} interactive onSubmit={vi.fn()} useTHook={useQuotingT} />);
     expect(screen.getByRole('button', { name: '«Continue»' })).toBeInTheDocument();
   });
 
   it('renders the translated button from the real provider, not the key', () => {
-    render(inFrench(<QuestionsPanel form={form} interactive onSubmit={vi.fn()} />));
+    render(inFrench(<QuestionForm form={form} interactive onSubmit={vi.fn()} />));
     expect(screen.getByRole('button', { name: 'Continuer' })).toBeInTheDocument();
   });
 });

@@ -1,8 +1,7 @@
 /**
  * @file The analytics ingest shapes a host's beacon route and sink adapters share, as types only.
  *
- * An additive copy of the declarations in `@jini-ai/analytics` (`types.ts`); that package keeps its
- * identical declarations and exports until the paired cutover.
+ * Canonical declarations shared with `@jini-ai/analytics` and its host routes/sinks.
  */
 import type { ISODateTime } from '../../primitives/time.js';
 import type { JsonObject } from '../../primitives/json.js';
@@ -55,8 +54,6 @@ export interface IngestContext {
   readonly ip: string;
   /** User-Agent — used for device/browser/os classification, then dropped. */
   readonly userAgent: string;
-  /** Accept-Language — advisory locale hint, then dropped. */
-  readonly acceptLanguage: string | null;
   /** Request receipt time. */
   readonly receivedAt: ISODateTime;
 }

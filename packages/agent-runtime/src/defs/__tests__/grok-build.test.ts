@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { grokBuildAgentDef, parseGrokBuildModels } from '../grok-build/index.js';
 import { DEFAULT_MODEL_OPTION } from '../shared.js';
+import { cliOutputDiscoveryDeps, discoveryContext } from './discovery-fakes.js';
 
 describe('parseGrokBuildModels', () => {
   it('returns just the default option when nothing matches', () => {
@@ -113,10 +114,13 @@ describe('grokBuildAgentDef.buildArgs', () => {
 });
 
 describe('grokBuildAgentDef shape', () => {
-  it('declares the expected static metadata', () => {
+  it('declares the expected static metadata and uses its registered model parser', async () => {
     expect(grokBuildAgentDef.id).toBe('grok-build');
     expect(grokBuildAgentDef.bin).toBe('grok');
-    expect(grokBuildAgentDef.listModels?.parse).toBe(parseGrokBuildModels);
+    const stdout = '* grok-4.3\n* grok-build';
+    const catalog = await grokBuildAgentDef.discoverModels({ context: discoveryContext }, { deps: cliOutputDiscoveryDeps({ stdout }) });
+    expect(catalog.freshness).toBe('fresh');
+    expect(catalog.models).toEqual(parseGrokBuildModels({ stdout }).filter(model => model.id !== DEFAULT_MODEL_OPTION.id));
     expect(grokBuildAgentDef.fallbackModels).toContainEqual(DEFAULT_MODEL_OPTION);
     expect(grokBuildAgentDef.promptViaFile).toBe(true);
     expect(grokBuildAgentDef.streamFormat).toBe('plain');

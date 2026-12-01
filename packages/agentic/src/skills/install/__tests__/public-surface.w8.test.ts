@@ -6,7 +6,7 @@ import * as install from '../index.js';
 test('the skill installation barrel exposes layout, storage policy and live registration helpers', () => {
   for (const name of [
     'createSkillLayout', 'createSkillInstaller', 'createLiveSkillRegistration',
-    'createSkillRefresher', 'createSkillRefreshMiddleware', 'decodeSkillBase64',
+    'createSkillRefreshMiddleware', 'decodeSkillBase64',
     'validateSkillPath', 'validateSkillMarkdown', 'validateSkillFiles',
     'readSkillArchive', 'fetchGitHubSkill', 'validateGitHubSkillSource', 'readSkillState',
   ]) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectAgUiLaunchFields, readAgUiLaunchFields, resolveAgUiMessages, resolveAgUiRunInput, type AgUiRunBody } from '../run-input.js';
+import { projectAgUiLaunchFields, readAgUiLaunchFields, resolveAgUiRunInput, type AgUiRunBody } from '../run-input.js';
 
 function ids() {
   let n = 0;
@@ -8,17 +8,17 @@ function ids() {
 const parse = (body: AgUiRunBody, maxHistoryMessages = 40) => resolveAgUiRunInput({ body, maxHistoryMessages, ids: ids() });
 const user = (content: string) => ({ role: 'user', content });
 
-describe('resolveAgUiMessages', () => {
-  it('keeps only non-empty user/assistant string turns; a non-array is empty', () => {
+describe('run input history parsing', () => {
+  it('keeps only non-empty user/assistant string turns; a non-array refuses the run', () => {
     const raw = [null, 3, { role: 'tool', content: 'x' }, { role: 'assistant', content: '' }, { role: 'user', content: ['x'] }, user('hi')];
-    expect(resolveAgUiMessages({ raw, maxHistoryMessages: 40 })).toEqual([{ role: 'user', content: 'hi' }]);
-    expect(resolveAgUiMessages({ raw: 'hi', maxHistoryMessages: 40 })).toEqual([]);
+    expect(parse({ messages: raw })?.messages).toEqual([{ role: 'user', content: 'hi' }]);
+    expect(parse({ messages: 'hi' })).toBeNull();
   });
 
   it('keeps the trailing messages when the history is over the host bound, and all of them at the bound', () => {
     const raw = ['a', 'b', 'c'].map(user);
-    expect(resolveAgUiMessages({ raw, maxHistoryMessages: 2 }).map(m => m.content)).toEqual(['b', 'c']);
-    expect(resolveAgUiMessages({ raw, maxHistoryMessages: 3 }).map(m => m.content)).toEqual(['a', 'b', 'c']);
+    expect(parse({ messages: raw }, 2)!.messages.map(m => m.content)).toEqual(['b', 'c']);
+    expect(parse({ messages: raw }, 3)!.messages.map(m => m.content)).toEqual(['a', 'b', 'c']);
   });
 });
 

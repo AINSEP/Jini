@@ -1,3 +1,5 @@
+import { antigravityAuthGuidance, isAntigravityAuthFailureText } from '../defs/antigravity/auth.js';
+import { claudeAuthGuidance, isClaudeAuthFailureText } from '../defs/claude/auth.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockState = vi.hoisted(() => ({
@@ -29,22 +31,7 @@ vi.mock('node:child_process', () => ({
   },
 }));
 
-import {
-  antigravityAuthGuidance,
-  antigravityQuotaGuidance,
-  classifyAgentAuthFailure,
-  classifyAgentServiceFailure,
-  claudeAuthGuidance,
-  cursorAuthGuidance,
-  deepseekAuthGuidance,
-  isAntigravityAuthFailureText,
-  isClaudeAuthFailureText,
-  isCursorAuthFailureText,
-  isDeepSeekAuthFailureText,
-  isReasonixAuthFailureText,
-  probeAgentAuthStatus,
-  reasonixAuthGuidance,
-} from '../auth.js';
+import { classifyAgentAuthFailure, classifyAgentServiceFailure, probeAgentAuthStatus } from '../auth.js';
 
 // Built via concatenation, not a literal, so this test file itself doesn't
 // contain the banned product-identity string (see root AGENTS.md's hard
@@ -57,7 +44,7 @@ afterEach(() => {
 
 describe('auth guidance de-branding', () => {
   it('defaults to a product-neutral host name', () => {
-    const message = cursorAuthGuidance({  });
+    const message = classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not authenticated' })!.message!;
     expect(message).toContain("the host application's process environment");
     expect(message).not.toContain(ORIGIN_PRODUCT_NAME);
   });
@@ -69,12 +56,12 @@ describe('auth guidance de-branding', () => {
   });
 
   it('never leaks the origin product name regardless of hostName value', () => {
-    const message = cursorAuthGuidance({  }, { hostName: 'Acme Studio' });
+    const message = classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not authenticated' }, { hostName: 'Acme Studio' })!.message!;
     expect(message.includes(ORIGIN_PRODUCT_NAME)).toBe(false);
   });
 
-  it('deepseekAuthGuidance threads hostName through both mentions', () => {
-    const message = deepseekAuthGuidance({  }, { hostName: 'Acme Studio' });
+  it('DeepSeek auth guidance threads hostName through both mentions', () => {
+    const message = classifyAgentAuthFailure({ agentId: 'deepseek', text: 'DEEPSEEK_API_KEY missing' }, { hostName: 'Acme Studio' })!.message!;
     expect(message).toContain("Acme Studio's daemon process");
     expect(message).toContain('If Acme Studio is launched outside an interactive shell');
   });
@@ -84,12 +71,8 @@ describe('auth guidance de-branding', () => {
     expect(message).toContain('both terminal and Acme Studio runs');
   });
 
-  it('antigravityQuotaGuidance takes no hostName parameter and stays constant', () => {
-    expect(antigravityQuotaGuidance()).toContain('RESOURCE_EXHAUSTED');
-  });
-
   it('reasonixAuthGuidance threads hostName through both mentions', () => {
-    const message = reasonixAuthGuidance({  }, { hostName: 'Acme Studio' });
+    const message = classifyAgentAuthFailure({ agentId: 'reasonix', text: 'DEEPSEEK_API_KEY missing' }, { hostName: 'Acme Studio' })!.message;
     expect(message).toContain("Acme Studio's daemon process");
     expect(message).toContain('If Acme Studio is launched outside an interactive shell');
   });
@@ -103,31 +86,31 @@ describe('auth failure text classifiers', () => {
     'DEEPSEEK_API_KEY loaded; HTTP 429 rate limit exceeded',
     'DEEPSEEK_API_KEY loaded; HTTP 503 service unavailable',
   ])('does not classify a DeepSeek key mention as missing authentication: %s', text => {
-    expect(isDeepSeekAuthFailureText({ text })).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text }) !== null)).toBe(false);
     expect(classifyAgentAuthFailure({ agentId: 'deepseek', text })).toBeNull();
   });
 
   it.each(['missing', 'not set', 'required', 'unauthorized', 'invalid', 'authentication failed'])(
     'recognizes an actual DeepSeek key problem: %s', problem => {
-      expect(isDeepSeekAuthFailureText({ text: `DEEPSEEK_API_KEY ${problem}` })).toBe(true);
+      expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: `DEEPSEEK_API_KEY ${problem}` }) !== null)).toBe(true);
     },
   );
-  it('isCursorAuthFailureText matches common not-authenticated phrasing', () => {
-    expect(isCursorAuthFailureText({ text: 'Error: not authenticated. Run cursor-agent login.' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'some unrelated stdout' })).toBe(false);
+  it('Cursor auth profile matches common not-authenticated phrasing', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'Error: not authenticated. Run cursor-agent login.' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'some unrelated stdout' }) !== null)).toBe(false);
   });
 
-  it('isCursorAuthFailureText returns false for empty/whitespace text', () => {
-    expect(isCursorAuthFailureText({ text: '' })).toBe(false);
-    expect(isCursorAuthFailureText({ text: '   ' })).toBe(false);
+  it('Cursor auth profile returns false for empty/whitespace text', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: '' }) !== null)).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: '   ' }) !== null)).toBe(false);
   });
 
-  it('isCursorAuthFailureText matches each alternative phrasing', () => {
-    expect(isCursorAuthFailureText({ text: 'authentication required' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'not logged in' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'unauthenticated' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'please run agent login' })).toBe(true);
-    expect(isCursorAuthFailureText({ text: 'missing CURSOR_API_KEY' })).toBe(true);
+  it('Cursor auth profile matches each alternative phrasing', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'authentication required' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not logged in' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'unauthenticated' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'please run agent login' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'missing CURSOR_API_KEY' }) !== null)).toBe(true);
   });
 
   it('isAntigravityAuthFailureText matches each documented phrasing', () => {
@@ -141,22 +124,21 @@ describe('auth failure text classifiers', () => {
     expect(isAntigravityAuthFailureText({ text: 'unrelated text' })).toBe(false);
   });
 
-  it('isDeepSeekAuthFailureText matches each documented phrasing', () => {
-    expect(isDeepSeekAuthFailureText({ text: 'KEY=<your-key>' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: 'api_key = "<your-key>"' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: '~/.deepseek/config.toml is missing api_key' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: 'DEEPSEEK_API_KEY is not set, auth required' })).toBe(true);
-    expect(isDeepSeekAuthFailureText({ text: '' })).toBe(false);
-    expect(isDeepSeekAuthFailureText({ text: 'unrelated text about deepseek' })).toBe(false);
+  it('DeepSeek auth profile matches each documented phrasing', () => {
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'KEY=<your-key>' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'api_key = "<your-key>"' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: '~/.deepseek/config.toml is missing api_key' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'DEEPSEEK_API_KEY is not set, auth required' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: '' }) !== null)).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text: 'unrelated text about deepseek' }) !== null)).toBe(false);
   });
 
   it('isReasonixAuthFailureText matches each documented phrasing', () => {
-    expect(isReasonixAuthFailureText({ text: '~/.reasonix/config.json missing api_key' })).toBe(true);
-    expect(isReasonixAuthFailureText({ text: 'DEEPSEEK_API_KEY not set, auth required' })).toBe(true);
-    expect(isReasonixAuthFailureText({ text: '' })).toBe(false);
-    expect(isReasonixAuthFailureText({ text: 'unrelated text' })).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: '~/.reasonix/config.json missing api_key' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: 'DEEPSEEK_API_KEY not set, auth required' }) !== null)).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: '' }) !== null)).toBe(false);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: 'unrelated text' }) !== null)).toBe(false);
   });
-
 
   it('isClaudeAuthFailureText returns false for empty/whitespace text', () => {
     expect(isClaudeAuthFailureText({ text: '' })).toBe(false);
@@ -311,9 +293,7 @@ describe('probeAgentAuthStatus', () => {
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['auth', 'status'] } }, resolvedBin: '/bin/claude', env: {} }
     );
     expect(result?.status).toBe('missing');
-    expect(result?.exitCode).toBe(0);
-    expect(result?.signal).toBeNull();
-    expect(result?.stdoutTail).toBe('{"authenticated": false}');
+
     expect(result?.stderrTail).toBe('warn: x');
   });
 
@@ -356,7 +336,7 @@ describe('probeAgentAuthStatus', () => {
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['auth', 'status'] } }, resolvedBin: '/bin/claude', env: {} }
     );
     expect(result?.status).toBe('missing');
-    expect(result?.exitCode).toBe(1);
+
   });
 
   it('returns an "unknown" status with a verification message when a rejected exec does not classify as a failure', async () => {
@@ -369,7 +349,7 @@ describe('probeAgentAuthStatus', () => {
     expect(result?.status).toBe('unknown');
     expect(result?.message).toContain('authentication status could not be verified');
     expect(result?.message).toContain('claude auth status');
-    expect(result?.exitCode).toBeNull();
+
   });
 
   it('falls back to the agent id when name is falsy in the "unknown" status message', async () => {
@@ -382,17 +362,7 @@ describe('probeAgentAuthStatus', () => {
     expect(result?.message).toContain('claude authentication status could not be verified');
   });
 
-  it('captures a string signal from a rejected exec', async () => {
-    mockState.execFileImpl = (_f, _a, _o, cb) => {
-      const err = Object.assign(new Error('killed'), { signal: 'SIGTERM' });
-      cb(err);
-    };
-    const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
-    );
-    expect(result?.signal).toBe('SIGTERM');
-  });
-
-  it('omits stdoutTail/stderrTail when both are empty', async () => {
+  it('omits stderrTail when output is empty', async () => {
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: '', stderr: '' });
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
     );
@@ -409,11 +379,11 @@ describe('probeAgentAuthStatus', () => {
 
   it('truncates a tail longer than 400 chars to its last 400 chars', async () => {
     const long = 'a'.repeat(500) + 'TAIL_END';
-    mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: `{"authenticated": false} ${long}`, stderr: '' });
+    mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: '{"authenticated": false}', stderr: long });
     const result = await probeAgentAuthStatus({ def: { id: 'claude', name: 'Claude', authProbe: { args: ['x'] } }, resolvedBin: '/bin/claude', env: {} }
     );
-    expect(result?.stdoutTail?.length).toBe(400);
-    expect(result?.stdoutTail?.endsWith('TAIL_END')).toBe(true);
+    expect(result?.stderrTail?.length).toBe(400);
+    expect(result?.stderrTail?.endsWith('TAIL_END')).toBe(true);
   });
 });
 
@@ -447,7 +417,7 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
   it('classifyAgentAuthFailure returns exactly status + message for a tailored agent', () => {
     expect(classifyAgentAuthFailure({ agentId: 'cursor-agent', text: 'not logged in' }, { hostName: 'FakeHost' })).toEqual({
       status: 'missing',
-      message: cursorAuthGuidance({}, { hostName: 'FakeHost' }),
+      message: "Cursor Agent is not authenticated. Run `cursor-agent login`, then `cursor-agent status`, and retry. For automation, ensure CURSOR_API_KEY is set in FakeHost's process environment.",
     });
   });
 
@@ -483,15 +453,12 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
     expect(seen.options).toMatchObject({ env, timeout: 5000, maxBuffer: 1024 * 1024 });
   });
 
-  it('probeAgentAuthStatus returns the full missing result (exitCode 0, null signal, both tails) on a successful exit', async () => {
+  it('probeAgentAuthStatus returns the missing result with bounded stderr on a successful exit', async () => {
     mockState.execFileImpl = (_f, _a, _o, cb) => cb(null, { stdout: ' {"authenticated": false} ', stderr: ' warn ' });
     const result = await probeAgentAuthStatus({ def: CLAUDE_PROBE, resolvedBin: '/bin/claude', env: {} }, { hostName: 'FakeHost' });
     expect(result).toEqual({
       status: 'missing',
       message: claudeAuthGuidance({}, { hostName: 'FakeHost' }),
-      exitCode: 0,
-      signal: null,
-      stdoutTail: '{"authenticated": false}',
       stderrTail: 'warn',
     });
   });
@@ -516,14 +483,11 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
     expect(result).toEqual({
       status: 'missing',
       message: 'Generic appears to be installed but is not authenticated. Sign in with the CLI in a terminal, then rescan. If FakeHost was launched outside an interactive shell, your shell rc files (e.g. ~/.zshrc) may not be loaded into its environment.',
-      exitCode: 2,
-      signal: null,
-      stdoutTail: 'out',
       stderrTail: 'err',
     });
   });
 
-  it('probeAgentAuthStatus returns the full unknown result with tails, numeric exit and signal on an unclassified rejection', async () => {
+  it('probeAgentAuthStatus returns the unknown result with stderr context on an unclassified rejection', async () => {
     mockState.execFileImpl = (_f, _a, _o, cb) => {
       cb(Object.assign(new Error('Command failed'), { code: 3, signal: 'SIGKILL', stdout: 'so', stderr: 'se' }));
     };
@@ -531,9 +495,6 @@ describe('auth characterization (pinned before the complexity refactor)', () => 
     expect(result).toEqual({
       status: 'unknown',
       message: 'Generic authentication status could not be verified with `generic-cli auth whoami`.',
-      exitCode: 3,
-      signal: 'SIGKILL',
-      stdoutTail: 'so',
       stderrTail: 'se',
     });
   });
@@ -548,7 +509,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['Unauthenticated', true], ['run `agent login`', true], ['set CURSOR_API_KEY', true],
     ['authentication succeeded', false], ['logged in as bob', false], ['   ', false], ['', false],
   ])('cursor: %j → %s', (text, expected) => {
-    expect(isCursorAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'cursor-agent', text }) !== null)).toBe(expected);
   });
 
   it.each([
@@ -573,7 +534,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['DEEPSEEK_API_KEY unauthorized', true], ['DEEPSEEK_API_KEY auth error', true], ['DEEPSEEK_API_KEY loaded', false],
     ['  \n ', false],
   ])('deepseek: %j → %s', (text, expected) => {
-    expect(isDeepSeekAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text }) !== null)).toBe(expected);
   });
 
   it.each([
@@ -585,7 +546,7 @@ describe('auth failure classifiers — one alternation per case', () => {
     ['DEEPSEEK_API_KEY unauthorized', true], ['DEEPSEEK_API_KEY invalid', true], ['DEEPSEEK_API_KEY auth', true],
     ['DEEPSEEK_API_KEY loaded', false], ['missing config', false],
   ])('reasonix: %j → %s', (text, expected) => {
-    expect(isReasonixAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text }) !== null)).toBe(expected);
   });
 
   it.each([
@@ -626,7 +587,7 @@ describe('auth — re-score survivors (F3)', () => {
   });
 
   it('reasonix: apikey (no separator) next to its config path', () => {
-    expect(isReasonixAuthFailureText({ text: '~/.reasonix/config.json apikey' })).toBe(true);
+    expect((classifyAgentAuthFailure({ agentId: 'reasonix', text: '~/.reasonix/config.json apikey' }) !== null)).toBe(true);
   });
 
   it.each([
@@ -646,14 +607,14 @@ describe('auth — re-score survivors (F3)', () => {
 
 // FU-B (Codex on F3): the self-match fix must not lose explicit NEGATIVE credential states. Before
 // the fix these were true only by accident (the qualifier matched the variable name itself).
-describe('isDeepSeekAuthFailureText — explicit negative states vs healthy mentions (FU-B)', () => {
+describe('DeepSeek auth profile — explicit negative states vs healthy mentions (FU-B)', () => {
   it.each([
     ['DEEPSEEK_API_KEY is empty', true], ['DEEPSEEK_API_KEY invalid', true], ['DEEPSEEK_API_KEY is INVALID', true],
     ['error: DEEPSEEK_API_KEY empty', true],
     ['DEEPSEEK_API_KEY loaded', false], ['using DEEPSEEK_API_KEY from the environment', false],
     ['DEEPSEEK_API_KEY=sk-…redacted', false],
   ])('%j → %s', (text, expected) => {
-    expect(isDeepSeekAuthFailureText({ text })).toBe(expected);
+    expect((classifyAgentAuthFailure({ agentId: 'deepseek', text }) !== null)).toBe(expected);
   });
 
   it('classifyAgentAuthFailure reports an empty / invalid key as missing auth, and a healthy mention as null', () => {

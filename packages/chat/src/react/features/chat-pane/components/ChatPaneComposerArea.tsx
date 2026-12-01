@@ -6,7 +6,7 @@ import type { ComposerSlots } from '../../../slots.js';
 import { definedProps } from '../../../util/defined-props.js';
 import type { ChatPaneProps, ChatPaneWorkingDirectoryAccess } from '../types.js';
 import type { UseChatPaneResult } from '../hooks/useChatPane.hooks.js';
-import type { ChatPaneFileDropTargetProps, UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
+import type { UseChatPaneFileDropResult } from '../hooks/useChatPaneFileDrop.hooks.js';
 import { chatPaneSendBlockerNeedsNotice, describeChatPaneSendBlocker } from '../rules.js';
 type WorkingDirectoryControlPlacement = 'below' | 'composer' | 'none';
 
@@ -57,29 +57,15 @@ function ChatPaneWorkingDirectoryBlock({
   return null;
 }
 
-/** `uploadAttachments === undefined` gates BOTH of these — a temporarily-disabled composer still
- * consumes a file drop so the browser cannot navigate away to the local file (see
- * `useChatPaneFileDrop`'s module doc), so the drop handlers stay attached even when the picker
- * itself is hidden. Shared here so `ChatPaneComposerArea` pays for the branch once, at module
- * scope, instead of per call site. */
-function resolveDropTargetProps(
-  uploadAttachments: ChatPaneProps['uploadAttachments'],
-  fileDrop: UseChatPaneFileDropResult,
-): ChatPaneFileDropTargetProps | Record<string, never> {
-  return uploadAttachments === undefined ? {} : fileDrop.targetProps;
-}
-
 function resolveComposerAttachmentPicker(
   uploadAttachments: ChatPaneProps['uploadAttachments'],
   pane: UseChatPaneResult,
-  attachmentAccept: ChatPaneProps['attachmentAccept'],
-): { attachmentPicker?: { onFiles: (files: File[]) => void; uploading: boolean; accept?: string } } {
+): { attachmentPicker?: { onFiles: (files: File[]) => void; uploading: boolean } } {
   if (uploadAttachments === undefined) return {};
   return {
     attachmentPicker: definedProps({ source: {
       onFiles: pane.addAttachments,
       uploading: pane.isUploadingAttachments,
-      accept: attachmentAccept,
     } }),
   };
 }
@@ -142,7 +128,6 @@ interface ChatPaneComposerAreaProps {
   unavailable: boolean;
   placeholder: string | undefined;
   slots: ComposerSlots;
-  attachmentAccept: ChatPaneProps['attachmentAccept'];
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
   t: (key: string) => string;
@@ -174,7 +159,7 @@ function resolveSendBlockerNotice(
  * `pendingPrompts` prop and this component's own call site below. */
 export function ChatPaneComposerArea({
   agentHandle, fileDrop, uploadAttachments, pane, disabled, unavailable, placeholder, slots,
-  attachmentAccept, workingDirectoryAccess, workingDirectoryControlPlacement, t, report,
+  workingDirectoryAccess, workingDirectoryControlPlacement, t, report,
 }: ChatPaneComposerAreaProps): ReactNode {
   const sendDisabledReasonId = useId();
   const { sendDisabledReason, showsNotice } = resolveSendBlockerNotice({ pane, unavailable, t });
@@ -183,14 +168,15 @@ export function ChatPaneComposerArea({
       className={`jini-chat-pane__drop-target${fileDrop.draggingFiles ? ' is-dragging-files' : ''}`}
       data-testid="chat-pane-file-drop-target"
       data-dragging-files={fileDrop.draggingFiles ? 'true' : 'false'}
-      {...resolveDropTargetProps(uploadAttachments, fileDrop)}
+      // A disabled composer still consumes drops to prevent browser navigation to a file.
+      {...(uploadAttachments === undefined ? {} : fileDrop.targetProps)}
     >
       {fileDrop.draggingFiles ? (
         <span className="jini-chat-pane__drop-announcement" role="status">
           {t('Drop files to attach')}
         </span>
       ) : null}
-      <ChatPaneComposerBlocker pane={pane} t={t} sendDisabledReasonId={sendDisabledReasonId}
+      <ChatPaneComposerBlocker uploadsPending={pane.sendBlocker === 'uploads-pending'} sendDisabledReasonId={sendDisabledReasonId}
         sendDisabledReason={sendDisabledReason} showsNotice={showsNotice} />
       <Composer
         report={report}
@@ -207,7 +193,7 @@ export function ChatPaneComposerArea({
         onCancel={pane.conversation.cancel}
         {...definedProps({ source: { placeholder } })}
         slots={slots}
-        {...resolveComposerAttachmentPicker(uploadAttachments, pane, attachmentAccept)}
+        {...resolveComposerAttachmentPicker(uploadAttachments, pane)}
         {...resolveComposerWorkingDirectory(workingDirectoryAccess, workingDirectoryControlPlacement, pane)}
       />
       <ChatPaneWorkingDirectoryBlock
@@ -220,13 +206,13 @@ export function ChatPaneComposerArea({
   );
 }
 
-function ChatPaneComposerBlocker({ pane, t, sendDisabledReasonId, sendDisabledReason, showsNotice }: {
-  pane: UseChatPaneResult; t: (key: string) => string; sendDisabledReasonId: string;
+function ChatPaneComposerBlocker({ uploadsPending, sendDisabledReasonId, sendDisabledReason, showsNotice }: {
+  uploadsPending: boolean; sendDisabledReasonId: string;
   sendDisabledReason: string | undefined; showsNotice: boolean;
 }): ReactNode {
   return showsNotice ? (
         <div id={sendDisabledReasonId} className="jini-chat-pane__status jini-chat-pane__blocker" role="status">
-          {pane.sendBlocker === 'uploads-pending' ? <Icon name="spinner" size={13} /> : null}
+          {uploadsPending ? <Icon name="spinner" size={13} /> : null}
           <span>{sendDisabledReason}</span>
         </div>
   ) : null;

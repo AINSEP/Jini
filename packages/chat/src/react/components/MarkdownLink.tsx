@@ -22,7 +22,7 @@ const NEW_TAB = { target: '_blank', rel: 'noopener noreferrer' } as const;
 /** The icon's label, also its tooltip: it is the only text the icon has. */
 const OPEN_IN_NEW_TAB = 'Open in new tab';
 
-export interface MarkdownLinkProps {
+interface MarkdownLinkProps {
   readonly href: string;
   readonly children: ReactNode;
   /** The origin that counts as the owner's own; defaults to the page's own origin. */

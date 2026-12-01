@@ -4,13 +4,7 @@ import type { Logger } from '@jini-ai/core/primitives';
  *
  * The dumb, presentational half of the composer: takes a `useComposer()`
  * controller (headless state) plus a few UI-only props and renders the
- * textarea/attachment-tray/send-button chrome. Slot extraction points
- * (`ComposerPlusItem[]`, `leadingAccessories`, `footerAccessories`, the mention popover) are
- * generalized from OD's `ChatComposer.tsx` decomposition
- * (`ComposerPlusMenu`/`LibraryPicker`/`SessionModeToggle`-equivalent) per
- * `ADS-memory/reports/jini-port/recon/r4b-webui-design.md` §2/§3 — this component renders
- * the slots a host supplies; it does not itself know what a "library
- * picker" or "session mode" is.
+ * textarea/attachment-tray/send-button chrome and the slots supplied by the host.
  */
 import { FolderChips } from './FolderChips.js';
 import {
@@ -20,13 +14,13 @@ import {
   type RefObject,
 } from 'react';
 import { RemixIcon, useAgentHandle } from '@jini-ai/ui';
-import { agentHandleProps, agentHandleSegment } from '@jini-ai/core/agent-handles';
+import { agentHandleProps } from '@jini-ai/core/agent-handles';
 import { useT } from '../hooks/context.js';
 import { AttachmentTray } from './AttachmentTray.js';
 import type { UseComposerResult } from '../hooks/useComposer.js';
-import type { ComposerPlusItem, ComposerSlots } from '../slots.js';
+import type { ComposerSlots } from '../slots.js';
 import { ComposerDiscoveryMenu, ComposerSlashMenu } from './ComposerDiscovery.js';
-import { runComposerHostEffect, useComposerView } from './Composer.hooks.js';
+import { useComposerView } from './Composer.hooks.js';
 
 export interface ComposerProps {
   report?: Pick<Logger, 'error'> | undefined;
@@ -128,7 +122,7 @@ export function Composer({
         <ComposerFooterLeading base={base} attachmentPicker={attachmentPicker} disabled={disabled} view={view} t={t}
           workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory} onPickWorkingDirectory={onPickWorkingDirectory} />
         <ComposerFooterTrailing base={base} view={view} t={t} composer={composer} running={running} disabled={disabled}
-          sendDisabled={sendDisabled} onSend={onSend} onCancel={onCancel} report={report} sendDisabledReason={sendDisabledReason} sendDisabledReasonId={sendDisabledReasonId} />
+          sendDisabled={sendDisabled} onSend={onSend} onCancel={onCancel} sendDisabledReason={sendDisabledReason} sendDisabledReasonId={sendDisabledReasonId} />
       </div>
     </div>
   );
@@ -176,7 +170,7 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
   onChangeWorkingDirectory: ComposerProps['onChangeWorkingDirectory']; onPickWorkingDirectory: ComposerProps['onPickWorkingDirectory'];
 }) {
   const { hasDiscoveryItems, attachmentInputRef, handleAttachmentChange, discoveryGroups, discoveryMenuOpen, setDiscoveryMenuOpen,
-    selectPlusItem, discoveryMenuPosition, footerLeadingAccessory, workdirOpen, workdirDraft, workdirPosition,
+    selectPlusItem, pickerMenuPosition, footerLeadingAccessory, workdirOpen, workdirDraft,
     toggleWorkdir, setWorkdirDraft, confirmWorkdir, setWorkdirOpen } = view;
   return <>
         <ComposerAttachButton base={base} attachmentPicker={attachmentPicker} hidden={hasDiscoveryItems} disabled={disabled} inputRef={attachmentInputRef} onChange={handleAttachmentChange} t={t} />
@@ -191,28 +185,27 @@ function ComposerFooterLeading({ base, attachmentPicker, disabled, view, t, work
           onClose={() => setDiscoveryMenuOpen(false)}
           onSelect={selectPlusItem}
           onAttachmentChange={handleAttachmentChange}
-          style={discoveryMenuPosition}
+          style={pickerMenuPosition}
           t={t}
         />
         <AccessorySlot className="jini-composer-footer-leading">{footerLeadingAccessory}</AccessorySlot>
         <ComposerWorkdirControl base={base} workingDirectory={workingDirectory} onChangeWorkingDirectory={onChangeWorkingDirectory}
-          onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={workdirPosition}
+          onPickWorkingDirectory={onPickWorkingDirectory} disabled={disabled} open={workdirOpen} draft={workdirDraft} position={pickerMenuPosition}
           onToggle={toggleWorkdir} onDraftChange={setWorkdirDraft} onConfirm={confirmWorkdir} onClose={() => setWorkdirOpen(false)} t={t} />
   </>;
 }
 
-function ComposerFooterTrailing({ base, view, t, composer, running, disabled, sendDisabled, onSend, onCancel, sendDisabledReason, sendDisabledReasonId, report }: {
+function ComposerFooterTrailing({ base, view, t, composer, running, disabled, sendDisabled, onSend, onCancel, sendDisabledReason, sendDisabledReasonId }: {
   base: string | undefined; view: ReturnType<typeof useComposerView>; t: Translate; composer: UseComposerResult;
   running: boolean; disabled: boolean; sendDisabled: boolean; onSend: () => void; onCancel: ComposerProps['onCancel'];
-  sendDisabledReason: ComposerProps['sendDisabledReason']; sendDisabledReasonId: ComposerProps['sendDisabledReasonId']; report: ComposerProps['report'];
+  sendDisabledReason: ComposerProps['sendDisabledReason']; sendDisabledReasonId: ComposerProps['sendDisabledReasonId'];
 }) {
-  const { footerAccessories, plusMenuItems } = view;
+  const { footerAccessories } = view;
   return <>
         {/* One group, so a footer too narrow for everything wraps the picker and send to their own
             line together instead of leaving send alone on it (see the styles' footer rules). */}
         <div className="jini-composer-footer-trailing">
           <AccessorySlot className="jini-composer-footer-accessories">{footerAccessories}</AccessorySlot>
-          <ComposerPlusMenu base={base} items={plusMenuItems} t={t} report={report} />
           <ComposerSendGroup
             base={base}
             running={running}
@@ -334,27 +327,6 @@ function ComposerWorkdirControl({ base, workingDirectory, onChangeWorkingDirecto
       </button>
       {!onPickWorkingDirectory && open ? <ComposerWorkdirPopover base={base} draft={draft} position={position}
         onDraftChange={onDraftChange} onConfirm={onConfirm} onClose={onClose} t={t} /> : null}
-    </div>
-  );
-}
-
-function ComposerPlusMenu({ base, items, t, report }: { base: string | undefined; items: readonly ComposerPlusItem[] | undefined; t: Translate; report: ComposerProps['report'] }) {
-  if (!items || items.length === 0) return null;
-  return (
-    <div className="jini-composer-plus-menu">
-      {items.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          {...agentHandleProps({}, { base, action: `extra-${agentHandleSegment({ value: item.id })}`, role: 'button', label: t(item.label) })}
-          className="jini-composer-plus-item"
-          onClick={() => runComposerHostEffect({ effectName: 'plusMenuItems.onSelect', effect: () => item.onSelect() }, { report })}
-          title={t(item.label)}
-        >
-          {item.icon ?? null}
-          <span>{t(item.label)}</span>
-        </button>
-      ))}
     </div>
   );
 }

@@ -1,21 +1,17 @@
-import { type ArtifactTextSuppressor } from './text-suppression.js';
-import type { UnknownRecord } from './types.js';
+import type { ArtifactTextSuppressor } from '@jini-ai/core/text';
+import { clearDsmlArtifactSuppression } from './session-state.js';
 import { ACP_ARTIFACT_ECHO_START_RE } from './constants.js';
-import { extractAcpUpdateText } from './json.js';
 import { type AcpSessionState, type AcpSessionEffects } from './session-types.js';
 /** Translates an `agent_thought_chunk` update into `thinking_start` (once) / `thinking_delta` events. */
 export function handleThoughtChunkUpdate({
   state,
   effects,
-  update,
+  text,
 }: {
   state: AcpSessionState;
   effects: AcpSessionEffects;
-  update: UnknownRecord;
+  text: string;
 }, _optional: Record<string, never> = {}): void {
-  effects.emitAcpRawShapeDiagnostic(update);
-  const text = extractAcpUpdateText({ update });
-  if (!text) return;
   if (!state.emittedThinkingStart) {
     state.emittedThinkingStart = true;
     effects.send({ event: 'agent', payload: { type: 'thinking_start' } });
@@ -26,7 +22,7 @@ export function handleThoughtChunkUpdate({
 /** Strips tool-call XML from a raw message delta via the session's tool-call text suppressor, noting the suppression reason. */
 export function stripToolCallText({ effects, delta }: { effects: AcpSessionEffects; delta: string }, _optional: Record<string, never> = {}): string {
   const wasSuppressingToolCall = effects.toolCallTextSuppressor.isSuppressing();
-  const toolCallStrippedDelta = effects.toolCallTextSuppressor.strip(delta);
+  const toolCallStrippedDelta = effects.toolCallTextSuppressor.strip({ text: delta });
   effects.noteToolCallTextSuppression(
     wasSuppressingToolCall || toolCallStrippedDelta !== delta ? 'tool_call_xml' : 'tool_call_candidate',
   );
@@ -107,12 +103,11 @@ export function applyDsmlArtifactSuppression({
   effects: AcpSessionEffects;
   suppressor: ArtifactTextSuppressor;
   toolCallStrippedDelta: string;
-  delta: string;
   isCumulativeSnapshot: boolean;
 }, _optional: Record<string, never> = {}): void {
   const wasSuppressingArtifact = suppressor.isSuppressing();
   const hadPendingArtifactCandidate = suppressor.hasPendingCandidate();
-  const strippedDelta = suppressor.strip(toolCallStrippedDelta);
+  const strippedDelta = suppressor.strip({ text: toolCallStrippedDelta });
   effects.noteArtifactTextSuppression(
     wasSuppressingArtifact || strippedDelta !== toolCallStrippedDelta ? 'artifact_echo' : 'artifact_candidate',
   );
@@ -145,26 +140,22 @@ export function applyDsmlArtifactSuppression({
   }
   clearConsumedArtifactSuppression({ state, consumedArtifactText, hasOpenArtifactCandidate });
 }
-function clearConsumedArtifactSuppression({ state, consumedArtifactText, hasOpenArtifactCandidate }: { state: AcpSessionState; consumedArtifactText: boolean; hasOpenArtifactCandidate: boolean }, _optional: Record<string, never> = {}): void { if (consumedArtifactText && !hasOpenArtifactCandidate) { state.dsmlArtifactSuppressor = null; state.dsmlArtifactSuppressorToolCallId = null; state.dsmlArtifactSuppressorArmedAfterText = false; state.dsmlArtifactSuppressorSawIncrementalProse = false; } }
+function clearConsumedArtifactSuppression({ state, consumedArtifactText, hasOpenArtifactCandidate }: { state: AcpSessionState; consumedArtifactText: boolean; hasOpenArtifactCandidate: boolean }, _optional: Record<string, never> = {}): void { if (consumedArtifactText && !hasOpenArtifactCandidate) { clearDsmlArtifactSuppression({ state }); } }
 
 /** Translates an `agent_message_chunk` update into `text_delta` events, applying tool-call and DSML-artifact text suppression. */
 export function handleMessageChunkUpdate({
   state,
   effects,
-  update,
+  text,
 }: {
   state: AcpSessionState;
   effects: AcpSessionEffects;
-  update: UnknownRecord;
+  text: string;
 }, _optional: Record<string, never> = {}): void {
-  effects.emitAcpRawShapeDiagnostic(update);
-  const text = extractAcpUpdateText({ update });
-  if (!text) return;
   const isCumulativeSnapshot = state.emittedTextBuffer.length > 0 &&
     text.length > state.emittedTextBuffer.length && text.startsWith(state.emittedTextBuffer);
   const delta = isCumulativeSnapshot ? text.slice(state.emittedTextBuffer.length) : text;
   // text is nonempty above; a cumulative snapshot is strictly longer than the prior buffer.
-  state.emittedTextChunk = true;
   state.emittedTextBuffer += delta;
   const toolCallStrippedDelta = stripToolCallText({ effects, delta });
   if (!toolCallStrippedDelta) return;
@@ -174,7 +165,6 @@ export function handleMessageChunkUpdate({
       effects,
       suppressor: state.dsmlArtifactSuppressor,
       toolCallStrippedDelta,
-      delta,
       isCumulativeSnapshot,
     });
   } else {

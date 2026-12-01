@@ -24,27 +24,6 @@
     },
     {
       "rule": "HW3-module-state",
-      "file": "packages/agent-runtime/src/acp-model-probe.ts",
-      "line": 35,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "cea5044d0cacb17ae414dc02fd6b411dc75d8f33a57b0d9c67d38251db3950d8"
-    },
-    {
-      "rule": "HW8-provider-url",
-      "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-      "line": 31,
-      "reason": "Vendor API URL belongs in a provider, adapter or catalog.",
-      "fingerprint": "85f13dfe69cdbb330d13438aeb5c3242dfa646d8a5e4e28ac81e7056b6ee2fb4"
-    },
-    {
-      "rule": "HW3-module-state",
-      "file": "packages/agent-runtime/src/anthropic-live-models.ts",
-      "line": 51,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "5e1ecee06a7fc06f305ae5c12acfe7a7f67b8ece7af76932ed3afab00c3c6921"
-    },
-    {
-      "rule": "HW3-module-state",
       "file": "packages/agent-runtime/src/claude-code-models.ts",
       "line": 221,
       "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",

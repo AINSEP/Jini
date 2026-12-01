@@ -307,12 +307,17 @@ export function parseValue({ state, index }: { state: JsonScanState; index: numb
   return false;
 }
 
-export function stepRootFrame({ state, index }: { state: JsonScanState; index: number }, _optional: Record<string, never> = {}): JsonScanStepResult {
-  if (state.rootComplete) return 'invalid';
+/** Preserve parseValue's false/null distinction at every value position. */
+function stepValue({ state, index }: { state: JsonScanState; index: number }): JsonScanStepResult {
   const end = parseValue({ state, index });
   if (end === false) return 'invalid';
   if (end === null) return 'incomplete';
   return { nextIndex: end };
+}
+
+export function stepRootFrame({ state, index }: { state: JsonScanState; index: number }, _optional: Record<string, never> = {}): JsonScanStepResult {
+  if (state.rootComplete) return 'invalid';
+  return stepValue({ state, index });
 }
 
 export function stepObjectKeyOrEnd(
@@ -335,16 +340,22 @@ export function stepObjectColon({ current, index, char }: { current: JsonObjectS
   return { nextIndex: index };
 }
 
+/** Keep each frame's close delimiter and post-comma state explicit at its caller. */
+function stepCommaOrEnd({ state, index, char, end, advance }: {
+  state: JsonScanState; index: number; char: string; end: string; advance: () => void;
+}): JsonScanStepResult {
+  if (char === end) closeFrame(state);
+  else {
+    if (char !== ',') return 'invalid';
+    advance();
+  }
+  return { nextIndex: index };
+}
+
 export function stepObjectCommaOrEnd(
   { state, current, index, char }: { state: JsonScanState; current: JsonObjectScanFrame; index: number; char: string }, _optional: Record<string, never> = {},
 ): JsonScanStepResult {
-  if (char === '}') {
-    closeFrame(state);
-    return { nextIndex: index };
-  }
-  if (char !== ',') return 'invalid';
-  current.expect = 'keyOrEnd';
-  return { nextIndex: index };
+  return stepCommaOrEnd({ state, index, char, end: '}', advance: () => { current.expect = 'keyOrEnd'; } });
 }
 
 export function stepObjectFrame(
@@ -353,10 +364,7 @@ export function stepObjectFrame(
   if (current.expect === 'keyOrEnd') return stepObjectKeyOrEnd({ state, current, index, char });
   if (current.expect === 'colon') return stepObjectColon({ current, index, char });
   if (current.expect === 'value') {
-    const end = parseValue({ state, index });
-    if (end === false) return 'invalid';
-    if (end === null) return 'incomplete';
-    return { nextIndex: end };
+    return stepValue({ state, index });
   }
   return stepObjectCommaOrEnd({ state, current, index, char });
 }
@@ -366,22 +374,13 @@ export function stepArrayValueOrEnd({ state, index, char }: { state: JsonScanSta
     closeFrame(state);
     return { nextIndex: index };
   }
-  const end = parseValue({ state, index });
-  if (end === false) return 'invalid';
-  if (end === null) return 'incomplete';
-  return { nextIndex: end };
+  return stepValue({ state, index });
 }
 
 export function stepArrayCommaOrEnd(
   { state, current, index, char }: { state: JsonScanState; current: JsonArrayScanFrame; index: number; char: string }, _optional: Record<string, never> = {},
 ): JsonScanStepResult {
-  if (char === ']') {
-    closeFrame(state);
-    return { nextIndex: index };
-  }
-  if (char !== ',') return 'invalid';
-  current.expect = 'valueOrEnd';
-  return { nextIndex: index };
+  return stepCommaOrEnd({ state, index, char, end: ']', advance: () => { current.expect = 'valueOrEnd'; } });
 }
 
 export function stepArrayFrame(

@@ -125,11 +125,6 @@ describe('validateSkillFiles refusals', () => {
 });
 
 describe('validation primitives', () => {
-  it('SkillInputError keeps the legacy string call shape', () => {
-    const error = new SkillInputError('Legacy message.');
-    expect(error.message).toBe('Legacy message.');
-    expect(error.cause).toBeUndefined();
-  });
   it('decodeSkillBase64 refuses a non-string value (malformed input fixture)', () => {
     expect(() => decodeSkillBase64({ value: 42 as unknown as string })).toThrow('Skill upload exceeds its size limit.');
   });

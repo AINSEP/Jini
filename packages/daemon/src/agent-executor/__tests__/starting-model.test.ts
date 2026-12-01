@@ -24,8 +24,8 @@ it.each(['acp-json-rpc', 'pi-rpc'])('fails an empty %s result despite the transp
   const agent = def(); agent.streamFormat = streamFormat;
   const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null, signalCode: null });
   const spawn = (() => { queueMicrotask(() => child.emit('spawn')); return child as unknown as ChildProcess; }) as typeof nodeSpawn;
-  const acp: typeof attachAcpSession = () => ({ hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort() {} });
-  const pi: typeof attachPiRpcSession = () => ({ hasFatalError: () => false, getLastSessionPath: () => null, abort() {} });
+  const acp: typeof attachAcpSession = () => ({ getDurableSessionId: () => null, completedSuccessfully: () => true, abort() {} });
+  const pi: typeof attachPiRpcSession = () => ({ hasFatalError: () => false, abort() {} });
   const executor = createAgentExecutor({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn: spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {}, applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) });
   const { run } = await lifecycle.start({ contextRef: 'empty-rpc' });
   await executor.run({ runId: run.id, agentId: agent.id, cwd: '/workspace', prompt: 'hello' });
@@ -92,11 +92,11 @@ for (const [name, create] of [['split', createAgentExecutor], ['public', publicC
         let report: (model: string) => void = () => { throw new Error('Transport was not attached'); };
         const acp: typeof attachAcpSession = ({ send }) => {
           report = model => send({ event: 'agent', payload: { type: 'status', label: 'model', model } });
-          return { hasFatalError: () => false, getDurableSessionId: () => null, completedSuccessfully: () => true, abort() {} };
+          return { getDurableSessionId: () => null, completedSuccessfully: () => true, abort() {} };
         };
         const pi: typeof attachPiRpcSession = ({ send }) => {
           report = model => send({ event: 'agent', payload: { type: 'status', label: 'model', model } });
-          return { hasFatalError: () => false, getLastSessionPath: () => null, abort() {} };
+          return { hasFatalError: () => false, abort() {} };
         };
         const executor = create({ lifecycle, hostEnv: {}, runtime: runtimeFixture({ spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => agent, resolveAgentLaunch: () => launch, ensureAgentCapabilities: async () => {},
           applyAgentLaunchEnv: ({ env }) => env, attachAcpSession: acp, attachPiRpcSession: pi }) });

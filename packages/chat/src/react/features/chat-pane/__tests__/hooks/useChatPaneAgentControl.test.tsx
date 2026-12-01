@@ -4,7 +4,7 @@ import { fakeChatSurfaces, renderHookWithChatSurfaces } from '../../../../__test
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFakeChatTransport } from '../../../../hooks/testing/fake-transport.js';
-import { CHAT_PANE_AGENT_TOOLS } from '../../agent-tools.js';
+import { CHAT_CAPABILITIES } from '@jini-ai/chat';
 import type {
   ChatPaneAgent,
   ChatPaneAgentBridgeAccess,
@@ -124,11 +124,11 @@ describe('useChatPaneAgentControl — registration lifecycle', () => {
 
     expect(context.registerCalls).toBe(0);
     view.rerender({ webmcp: true });
-    expect(context.registerCalls).toBe(CHAT_PANE_AGENT_TOOLS.length);
-    expect(context.tools.size).toBe(CHAT_PANE_AGENT_TOOLS.length);
+    expect(context.registerCalls).toBe(CHAT_CAPABILITIES.length);
+    expect(context.tools.size).toBe(CHAT_CAPABILITIES.length);
     view.rerender({ webmcp: false });
     expect(context.tools.size).toBe(0);
-    expect(context.unregistered).toEqual(CHAT_PANE_AGENT_TOOLS.map((tool) => tool.id));
+    expect(context.unregistered).toEqual(CHAT_CAPABILITIES.map((tool) => tool.id));
   });
 
   it('registers every manifest tool once and does not re-register when the host re-renders with a fresh inline bridge object', () => {
@@ -148,7 +148,7 @@ describe('useChatPaneAgentControl — registration lifecycle', () => {
       return pane;
     });
 
-    expect(context.registerCalls).toBe(CHAT_PANE_AGENT_TOOLS.length);
+    expect(context.registerCalls).toBe(CHAT_CAPABILITIES.length);
     expect(subscribe).toHaveBeenCalledTimes(1);
 
     view.rerender();
@@ -156,7 +156,7 @@ describe('useChatPaneAgentControl — registration lifecycle', () => {
 
     // The regression this guards: an identity-based dep re-ran the effect every render, tearing
     // down and re-registering all tools and dropping in-flight relayed actions.
-    expect(context.registerCalls).toBe(CHAT_PANE_AGENT_TOOLS.length);
+    expect(context.registerCalls).toBe(CHAT_CAPABILITIES.length);
     expect(subscribe).toHaveBeenCalledTimes(1);
     expect(context.unregistered).toEqual([]);
   });
@@ -168,9 +168,9 @@ describe('useChatPaneAgentControl — registration lifecycle', () => {
     disabled.view.unmount();
 
     const enabled = renderControlledPane({ enabled: true });
-    expect(context.registerCalls).toBe(CHAT_PANE_AGENT_TOOLS.length);
+    expect(context.registerCalls).toBe(CHAT_CAPABILITIES.length);
     enabled.view.unmount();
-    expect(context.unregistered).toEqual(CHAT_PANE_AGENT_TOOLS.map((tool) => tool.id));
+    expect(context.unregistered).toEqual(CHAT_CAPABILITIES.map((tool) => tool.id));
   });
 });
 
@@ -413,7 +413,7 @@ describe('useChatPaneAgentControl — host surface detection', () => {
     const context = installNavigatorModelContext();
     try {
       const { pane } = renderControlledPane();
-      expect(context.tools.size).toBe(CHAT_PANE_AGENT_TOOLS.length);
+      expect(context.tools.size).toBe(CHAT_CAPABILITIES.length);
       const state = await context.tools.get('chat.get_state')?.execute({});
       expect(state).toHaveProperty('activity');
       expect(pane().activity).toBeDefined();

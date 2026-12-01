@@ -1,52 +1,10 @@
-import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
+import type { Logger } from '@jini-ai/core/primitives';
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react';
 import { useComposerHistoryKeys } from '../hooks/useComposerHistoryKeys.hooks.js';
 import type { ComposerDiscoveryGroup, ComposerDiscoveryItem, ComposerDiscoveryOutcome } from '../slots.js';
+import { runChatHostEffect } from '../hooks/run-chat-host-effect.js';
 import type { ComposerProps } from './Composer.js';
-import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, replaceComposerSlashTrigger, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
-
-function reportComposerHostEffectFailure({ effectName, error }: { effectName: string; error: unknown }, { report: logger = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
-  logger.error({ message: `[@jini-ai/chat] Composer ${effectName} host effect failed:` }, { error });
-}
-
-/**
- * Invokes host code synchronously, then observes either its synchronous result or async failure.
- *
- * @param onResolved - Optional, called with the host's resolved (non-thrown/non-rejected) return
- * value — never called after a synchronous throw or an async rejection. Added for
- * `onDiscoverySelect`, whose {@link ComposerDiscoveryOutcome} return value the caller applies to
- * the draft; the two other host effects this function backs (`plusMenuItems.onSelect`,
- * `attachmentPicker.onFiles`) simply omit it, which reproduces their exact prior behavior.
- */
-export function runComposerHostEffect(
-  { effectName, effect }: { effectName: string; effect: () => unknown },
-  { onSettled, onResolved, report }: { onSettled?: () => void; onResolved?: (result: unknown) => void; report?: Pick<Logger, 'error'> | undefined } = {},
-) {
-  let result: unknown;
-  try {
-    result = effect();
-  } catch (error) {
-    reportComposerHostEffectFailure({ effectName, error }, { report });
-    onSettled?.();
-    return;
-  }
-
-  const asynchronous = result !== undefined;
-  if (!asynchronous) {
-    onResolved?.(result);
-    onSettled?.();
-  }
-  void Promise.resolve(result)
-    .then((resolved) => {
-      if (asynchronous) onResolved?.(resolved);
-    })
-    .catch((error: unknown) => {
-      reportComposerHostEffectFailure({ effectName, error }, { report });
-    })
-    .finally(() => {
-      if (asynchronous) onSettled?.();
-    });
-}
+import { appendComposerDiscovery, composerDiscoveryMenuPosition, composerSlashMenuPosition, filterComposerDiscovery, parseComposerSlashQuery, resolveComposerSlashInvocation, resolveComposerSlashKeyAction } from './composer-discovery.js';
 
 /** Coordinate composer menus, keyboard handling, attachments, and host effects. */
 export function useComposerView({ composer, slots, attachmentPicker, workingDirectory, onChangeWorkingDirectory, disabled, sendDisabled, onInterrupt, onSend }: {
@@ -70,12 +28,11 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const [discoveryMenuOpen, setDiscoveryMenuOpen] = useState(false);
   const [slashActiveIndex, setSlashActiveIndex] = useState(0);
   const [dismissedSlashDraft, setDismissedSlashDraft] = useState<string | null>(null);
-  const [discoveryMenuPosition, setDiscoveryMenuPosition] = useState<CSSProperties>();
+  const [pickerMenuPosition, setPickerMenuPosition] = useState<CSSProperties>();
   const [slashMenuPosition, setSlashMenuPosition] = useState<CSSProperties>();
   const [workdirOpen, setWorkdirOpen] = useState(false);
   const [workdirDraft, setWorkdirDraft] = useState('');
-  const [workdirPosition, setWorkdirPosition] = useState<CSSProperties>();
-  const { discoveryGroups = [], leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems } = slots ?? {};
+  const { discoveryGroups = [], leadingAccessories, footerLeadingAccessory, footerAccessories } = slots ?? {};
   const hasDiscoveryItems = discoveryGroups.some((group) => group.items.length > 0);
   const slash = slashPalette({ draft: composer.draft, groups: discoveryGroups, dismissedSlashDraft });
   const slashOpen = slash.open;
@@ -83,7 +40,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
   const popovers: OpenPopovers = { discoveryMenuOpen, slashOpen, workdirOpen };
 
   const handleHistoryKey = useComposerHistoryKeys({ composer, textareaRef }, {
-    popupOpen: anyPopoverOpen(popovers) || composer.mention.open,
+    popupOpen: anyPopoverOpen(popovers),
   });
 
   function restoreComposerFocus() {
@@ -140,12 +97,8 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
 
     function update() {
       const rect = root.getBoundingClientRect();
-      if (discoveryMenuOpen) setDiscoveryMenuPosition(composerDiscoveryMenuPosition({ composerRect: rect }));
+      if (discoveryMenuOpen || workdirOpen) setPickerMenuPosition(composerDiscoveryMenuPosition({ composerRect: rect }));
       if (slashOpen) setSlashMenuPosition(composerSlashMenuPosition({ composerRect: rect }));
-      // Shares the discovery menu's own anchor math (same left inset off `.jini-composer`) rather
-      // than measuring the working-dir button's own rect — one less measurement to keep in sync,
-      // and the two popovers already never open at once (each is gated on its own trigger).
-      if (workdirOpen) setWorkdirPosition(composerDiscoveryMenuPosition({ composerRect: rect }));
     }
 
     update();
@@ -182,8 +135,8 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     const onDiscoverySelect = slots?.onDiscoverySelect;
     if (!onDiscoverySelect || discoveryEffectInFlightRef.current) return;
     discoveryEffectInFlightRef.current = true;
-    runComposerHostEffect({
-      effectName: 'onDiscoverySelect',
+    void runChatHostEffect({
+      message: '[@jini-ai/chat] Composer onDiscoverySelect host effect failed:',
       effect: () => onDiscoverySelect({ item, source, ...(argument !== undefined ? { argument } : {}) }),
     }, {
       onSettled: () => { discoveryEffectInFlightRef.current = false; },
@@ -213,7 +166,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
 
     let expectedDraft = composer.draft;
     if (!item.command) {
-      expectedDraft = replaceComposerSlashTrigger({ draft: composer.draft, insertText: item.insertText ?? item.label });
+      expectedDraft = item.insertText ?? item.label;
       composer.setDraft(expectedDraft);
     }
     setDismissedSlashDraft(null);
@@ -287,7 +240,7 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
     if (files.length > 0 && attachmentPicker) {
-      runComposerHostEffect({ effectName: 'attachmentPicker.onFiles', effect: () => attachmentPicker.onFiles(files) }, { report });
+      void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => attachmentPicker.onFiles(files) }, { report });
     }
   }
 
@@ -307,10 +260,10 @@ export function useComposerView({ composer, slots, attachmentPicker, workingDire
     const files = Array.from(event.clipboardData?.files ?? []);
     if (files.length === 0) return;
     event.preventDefault();
-    runComposerHostEffect({ effectName: 'attachmentPicker.onFiles', effect: () => attachmentPicker.onFiles(files) }, { report });
+    void runChatHostEffect({ message: '[@jini-ai/chat] Composer attachmentPicker.onFiles host effect failed:', effect: () => attachmentPicker.onFiles(files) }, { report });
   }
 
-  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, discoveryMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, workdirPosition, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, plusMenuItems, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
+  return { attachmentInputRef, textareaRef, discoveryMenuOpen, setDiscoveryMenuOpen, setSlashActiveIndex, setDismissedSlashDraft, pickerMenuPosition, slashMenuPosition, workdirOpen, setWorkdirOpen, workdirDraft, setWorkdirDraft, discoveryGroups, leadingAccessories, footerLeadingAccessory, footerAccessories, hasDiscoveryItems, slash, slashOpen, slashActiveOption, selectSlashItem, selectPlusItem, toggleWorkdir, confirmWorkdir, handleKeyDown, handleAttachmentChange, handleAttachmentPaste };
 }
 
 interface OpenPopovers {

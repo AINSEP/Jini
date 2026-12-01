@@ -1,13 +1,14 @@
+import { resetRecoveryProgress } from "./durable-run-queries.js";
 
 import { dedupeToolUsesById } from "../../core/tool-events.js";
 import { sql, type ExpressionBuilder } from "kysely";
-import { sqliteReadVersion } from "../sql/read-version.js";
+import { messageReadVersion } from "../sql/read-version.js";
 import { spliceEventsJson } from "./events-json.js";
 import { checkpointDelta, checkpointState, hasNewToolProgress, toolKey } from "./checkpoint-delta.js";
 
 import type { ChatDatabase, ChatKernel } from "./kernel.js";
 import { chatKernelTables } from "../sql/boundary.js";
-import { createDurableRunStore } from "./durable-run-store.js";
+import { createDurableRunStore, savedRunEvents } from "./durable-run-store.js";
 import type { RunIdPolicy } from "../../core/durable-runs/ports.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -60,16 +61,6 @@ const isRunRow = (eb: MessagesBuilder, run: RunRef) =>
     eb("role", "=", "assistant"),
   ]);
 
-function readEvents(eventsJson: string | null): AgentEvent[] {
-  let events: unknown = [];
-  try {
-    events = eventsJson ? JSON.parse(eventsJson) : [];
-  } catch {
-    events = [];
-  }
-  return Array.isArray(events) ? (events as AgentEvent[]) : [];
-}
-
 /** Retain a longer checkpoint's text and merge non-text replay events under the shared ID rule.
  * @complexity O(b + n) time and space for b serialized bytes across n events. */
 function retainSavedEvents(saved: readonly AgentEvent[], incoming: readonly AgentEvent[]): AgentEvent[] {
@@ -94,7 +85,7 @@ interface SavedProgress { readonly content: string; readonly events_json: string
  * @complexity O(b + n) time and space for b serialized bytes across n events; one parse, one stringify.
  */
 function planCheckpoint({ current, progress }: { current: SavedProgress; progress: RunProgress }, _optional = {}) {
-  const saved = readEvents(current.events_json);
+  const saved = savedRunEvents({ json: current.events_json });
   const events = keepToolCheckpoints(saved, progress.events);
   const eventsJson = JSON.stringify(events);
   // A checkpoint is the run producing output, so an accepted (`queued`) row is now `running`;
@@ -127,7 +118,7 @@ type LedgerLog = (code: string, detail?: Record<string, never>) => void;
 
 /** The kernel, the clock, the code-only logger and the dialect-specific version expressions every ledger operation shares. */
 function ledgerContext({ kernel, now, log }: { kernel: LedgerKernel; now: () => number; log: LedgerLog }) {
-  const version = kernel.dialect === 'sqlite' ? sqliteReadVersion({ kernel }) : sql<string>`cast(ai_chat_messages.xmin as text)`;
+  const version = messageReadVersion({ kernel });
   const returnedVersion = kernel.dialect === 'sqlite' ? sql<string | null>`null` : version;
   return { kernel, now, log, version, returnedVersion };
 }
@@ -144,14 +135,6 @@ async function isSettled({ kernel, run }: { kernel: LedgerKernel; run: RunRef })
       .executeTakeFirst()
   );
   return isTerminal(row?.run_status);
-}
-
-/** Progress earns a fresh recovery budget. Replayed prefixes/dividers cannot keep a failing
- * attempt alive forever. Kept separate so full and delta writes use exactly the same reset. */
-async function recordProgress({ ctx, progress }: { ctx: Ctx; progress: RunProgress }, _options = {}): Promise<void> {
-  await ctx.kernel.run((db) => db.updateTable("assistant_run_attempts")
-    .set({ recovery_count: 0, recovery_deadline: null, recovery_elapsed_ms: 0, last_progress_at: ctx.now() })
-    .where("message_id", "=", progress.messageId).execute());
 }
 
 /** One guarded delta UPDATE, no saved-column read or parse. A miss is deliberately indistinguishable
@@ -174,7 +157,7 @@ async function writeDelta({ ctx, progress, optional }: { ctx: Ctx; progress: Run
     .returning([sql<number>`length(events_json)`.as("length"), sql<number>`length(content)`.as("contentLength"), ctx.returnedVersion.as("version")])
     .executeTakeFirst());
   if (!result) return false;
-  if (delta.grown) await recordProgress({ ctx, progress });
+  if (delta.grown) await resetRecoveryProgress({ kernel: ctx.kernel, messageId: progress.messageId, now: ctx.now });
   await notifyPersisted({ ctx, progress, optional, length: Number(result.length), contentLength: Number(result.contentLength), nativeVersion: result.version, exact: true });
   return true;
 }
@@ -220,7 +203,7 @@ async function writeFullCheckpoint({ ctx, progress, optional }: { ctx: Ctx; prog
     .where(activeRunPredicate({ run: progress }))
     .returning([sql<number>`length(events_json)`.as("length"), sql<number>`length(content)`.as("contentLength"), ctx.returnedVersion.as("version")]).executeTakeFirst());
   if (!result) return false;
-  if (plan.grown) await recordProgress({ ctx, progress });
+  if (plan.grown) await resetRecoveryProgress({ kernel: ctx.kernel, messageId: progress.messageId, now: ctx.now });
   await notifyPersisted({ ctx, progress, optional, length: Number(result.length), contentLength: Number(result.contentLength), nativeVersion: result.version, exact: plan.exact });
   return true;
 }
@@ -259,9 +242,11 @@ function settledProjection(
   { saved, settlement }: { saved: { content: string; events_json: string | null }; settlement: Settlement }, _optional = {},
 ): { content: string; events: AgentEvent[] } {
   const content = settlement.content.length >= saved.content.length ? settlement.content : saved.content;
-  let events = keepToolCheckpoints(readEvents(saved.events_json), settlement.events);
+  const persistedEvents = savedRunEvents({ json: saved.events_json });
+  const events = content === settlement.content
+    ? keepToolCheckpoints(persistedEvents, settlement.events)
+    : retainSavedEvents(persistedEvents, settlement.events);
   if (content !== settlement.content) {
-    events = retainSavedEvents(readEvents(saved.events_json), settlement.events);
     if (!events.some((event) => event.kind === "text")) events.unshift({ kind: "text", text: saved.content });
   }
   return { content, events };
@@ -328,7 +313,7 @@ function interruptedTurn({ row }: { row: StuckRow }, _optional = {}): Interrupte
     principalId: row.owner_kind === "user" ? row.owner_id : null,
     conversationId: row.conversation_id,
     message: {
-      id: row.id, role: "assistant", content: row.content, events: readEvents(row.events_json),
+      id: row.id, role: "assistant", content: row.content, events: savedRunEvents({ json: row.events_json }),
       ...(row.run_id ? { runId: row.run_id } : {}),
       runStatus: row.run_status as "queued" | "running",
     },
@@ -356,7 +341,7 @@ async function cancelStuckRun({ ctx, row, required }: { ctx: Ctx; row: StuckRow;
       .where(matches).executeTakeFirst());
     if (!current) return false;
     const endedAt = required.now ?? ctx.now();
-    const events = [...readEvents(current.events_json), { kind: "status", label: "Stopped. Saved work is above." }];
+    const events = [...savedRunEvents({ json: current.events_json }), { kind: "status", label: "Stopped. Saved work is above." }];
     const result = await kernel.run((db) => db.updateTable("ai_chat_messages")
       .set({ run_status: "canceled", ended_at: endedAt, events_json: JSON.stringify(events) })
       .where(matches).executeTakeFirst());

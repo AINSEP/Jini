@@ -4,7 +4,7 @@ import { closeAgUiRun, createAgUiTranslationState, translateAgentEventToAgUi,
   type AgUiEvent, type CustomEventNames, type EventIdGenerator } from './event-projection.js';
 import { confirmationInterrupt } from './resume.js';
 
-export interface AgUiSseEncoder {
+interface AgUiSseEncoder {
   getContentType(): string;
   encodeSSE(event: AGUIEvent): string;
 }
@@ -25,8 +25,8 @@ export function createAgUiSseWriter(
   };
 }
 
-export type AgUiSegmentOutcome = { kind: 'ok'; reason: string } | { kind: 'error'; message: string; code?: string };
-export interface AgUiTextSegment {
+type AgUiSegmentOutcome = { kind: 'ok'; reason: string } | { kind: 'error'; message: string; code?: string };
+interface AgUiTextSegment {
   start(required: Record<string, never>, optional?: Record<string, never>): void;
   text(required: { delta: string }, optional?: Record<string, never>): void;
   custom(required: { name: string; value: unknown }, optional?: Record<string, never>): void;
@@ -57,7 +57,7 @@ function finishEvent({ outcome, visible, required }: {
 
 /** Emit one ordered text/tool segment with at most one terminal and no whitespace-only success. */
 export function createAgUiTextSegment(
-  required: TextSegmentInput, { parentRunId }: { parentRunId?: string } = {},
+  required: TextSegmentInput, _optional: Record<string, never> = {},
 ): AgUiTextSegment {
   const { threadId, runId, ids, customEventNames, writeEvent, copy } = required;
   const state = createAgUiTranslationState({ ids, customEventNames });
@@ -75,7 +75,7 @@ export function createAgUiTextSegment(
     start(_required, _optional = {}): void {
       if (started || terminal) return;
       started = true;
-      writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId, ...(parentRunId === undefined ? {} : { parentRunId }) } }, {});
+      writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId } }, {});
     },
     text({ delta }, _optional = {}): void {
       if (terminal) return;
