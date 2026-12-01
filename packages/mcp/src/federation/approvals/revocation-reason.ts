@@ -1,5 +1,5 @@
 import type { ToolRefusalReason } from "../trust.js";
-import type { ExternalMcpRevocationReason } from "./revocation.js";
+import type { ExternalMcpRevocationReason } from "@jini-ai/core/contracts/hosted-mcp";
 
 /** Maps an admitted tool's refusal under the row's current grants to the revocation reason the
  *  gate reports. `refusalForAdmittedToolUnderCurrentGrants` produces `"remote-declares-not-read-only"`

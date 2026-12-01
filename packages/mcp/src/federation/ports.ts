@@ -221,14 +221,9 @@ export interface McpHttpLaunchSpec {
  * exclusive: a spec carrying both is not a degraded configuration to be tolerated, it is a bug, and
  * a union makes that unrepresentable instead of a runtime check somebody has to remember to write.
  *
- * Narrow with {@link isHttpLaunchSpec}.
+ * Narrow by checking for the `url` field.
  */
 export type McpLaunchSpec = McpStdioLaunchSpec | McpHttpLaunchSpec;
-
-/** Narrows a {@link McpLaunchSpec} to its hosted arm. */
-export function isHttpLaunchSpec(input: { spec: McpLaunchSpec }): input is { spec: McpHttpLaunchSpec } {
-  return "url" in input.spec;
-}
 
 /**
  * The byte-level seam under `adapter.http.ts`, and the hosted counterpart to

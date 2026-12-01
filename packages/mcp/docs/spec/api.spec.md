@@ -131,7 +131,6 @@ Success is submitted:true with choice/selections/freeText and note. Nonanswers c
 
 | Public signature | Return |
 |---|---|
-| `isHttpLaunchSpec({spec:McpLaunchSpec})` | Type guard narrowing the containing object to HTTP launch |
 | `asRecord({value:unknown})` | `Record<string,unknown> \| null` |
 | `buildInitializeParams({clientInfo:McpClientInfo})` | `Record<string,unknown>` |
 | `parseInitializeResult({result:unknown})` | `McpServerIdentity` |
@@ -140,9 +139,6 @@ Success is submitted:true with choice/selections/freeText and note. Nonanswers c
 | `drainToolsList({requestPage:({params:Record<string,unknown>})=>Promise<unknown>})` | `Promise<RemoteToolDescriptor[]>` |
 | `connectMcpHttpSession(required:Omit<McpHttpSessionDependencies,'onAuthenticationChallenge'>, optional:Pick<McpHttpSessionDependencies,'onAuthenticationChallenge'> = {})` | `Promise<McpSessionPort>` |
 | `createFetchMcpHttpExchange({fetch:typeof fetch})` | `McpHttpExchange` |
-| `isFederationEnabled({value:string\|undefined})` | `boolean` |
-| `parseAllowedToolNames({value:string\|undefined})` | `string[] \| null` |
-| `positiveIntOrDefault({value:string\|undefined,fallback:number})` | `number` |
 
 Constants: CLIENT_PROTOCOL_VERSION = 2025-06-18, MAX_LIST_TOOLS_PAGES = 20, FEDERATED_CONNECTION_DEFAULTS = {connectTimeoutMs:60000,callTimeoutMs:30000,maxResultBytes:65536,maxTools:32}.
 
@@ -176,13 +172,13 @@ Identifier/text values are strings; tool/schema/result values have the exported 
 
 Constants: FEDERATED_TOOL_ID_PREFIX = mcp__, FEDERATED_TOOL_PERMISSION = admin.integrations.manage, FEDERATED_ENTITY_TYPE = federated-mcp-connection, WRITE_SHAPED_INPUT_WORDS (classification vocabulary).
 
-Exported trust/report types: ToolRefusalReason, AdmittedFederatedTool, FederatedCallConfirmation (none/confirm/confirm-destructive), FederatedAdmissionReport, RemoteToolSurfaceEntry, FederatedImageBlock, FederationAdmissionSnapshotEntry, FederationRefusalKind, FederationRefusalItem, FederatedToolRefusalLookup, FederatedToolIdentity, FederatedApprovalScope, ExternalMcpToolApprovalRecord, ExternalMcpToolApprovalRepoPort, ConversationToolApprovalKey, ConversationToolApprovalStore. Report includes admitted/refused/allowlistedButAbsent/writeAllowedButNotAllowlisted. Approval identity binds connection/name/hints/origin/description/schema. Repo methods return find(key, {scope}):Promise<ExternalMcpToolApprovalRecord|null>, upsert(record, {scope}):Promise<void>, listByScope({}, {scope}):Promise<ExternalMcpToolApprovalRecord[]>, delete(key, {scope}):Promise<boolean>. key is {serverId,toolName}, with optional second-object {scope}; conversation store has(key):Promise<boolean> and grant({key,grantedAt}):Promise<void>.
+Exported trust/report types: ToolRefusalReason, AdmittedFederatedTool, FederatedCallConfirmation (none/confirm/confirm-destructive), FederatedAdmissionReport, RemoteToolSurfaceEntry, FederatedImageBlock, FederationAdmissionSnapshotEntry, FederatedToolIdentity, FederatedApprovalScope, ExternalMcpToolApprovalRecord, ExternalMcpToolApprovalRepoPort, ConversationToolApprovalKey, ConversationToolApprovalStore. Report includes admitted/refused/allowlistedButAbsent/writeAllowedButNotAllowlisted. Approval identity binds connection/name/hints/origin/description/schema. Repo methods return find(key, {scope}):Promise<ExternalMcpToolApprovalRecord|null>, upsert(record, {scope}):Promise<void>, listByScope({}, {scope}):Promise<ExternalMcpToolApprovalRecord[]>, delete(key, {scope}):Promise<boolean>. key is {serverId,toolName}, with optional second-object {scope}; conversation store has(key):Promise<boolean> and grant({key,grantedAt}):Promise<void>.
 
 ## Federation subpath: registration, bootstrap and reload
 
 ```ts
 buildFederatedMcpRegistrations(params: { tools: Parameters<typeof admitRemoteTools>[0]["tools"]; session: McpSessionPort; config: FederatedMcpConnectionConfig; deps: FederationDeps; nativeToolIds: ReadonlySet<string>; }): FederatedRegistrationResult;
-federateSession(params: { session: McpSessionPort; config: FederatedMcpConnectionConfig; deps: FederationDeps; nativeToolIds: ReadonlySet<string>; }): Promise<FederatedRegistrationResult>;
+federateSession(params: { session: McpSessionPort; config: FederatedMcpConnectionConfig; deps: FederationDeps; nativeToolIds: ReadonlySet<string>; }): Promise<FederatedRegistrationResult & {readonly frozenTools: readonly RemoteToolDescriptor[]}>;
 registerFederatedMcpPreset({ preset }: { preset: FederatedMcpPreset }):void;
 listFederatedMcpPresets():readonly FederatedMcpPreset[];
 resetFederatedMcpPresetsForTests(_required: Record<string, never>):void;
@@ -195,11 +191,11 @@ Config requires connectionId/label/allowedToolNames/writeAllowedToolNames/connec
 
 FederationDeps requires permissionGate/messages/errorCode; optional scope is opaque; optional assertConnectionUsable/onAuthFailed/confirmCall. Permission gate receives context/permission/entityType/entityId and optional second-object scope. Usability gate receives connectionId/call (remoteName/declaredAnnotations/origin). Auth hook receives connectionId/error and must reject. Confirmation receives context/request and returns confirmed:true or confirmed:false/result. FederatedCallConfirmationRequest carries toolId/remoteName/connectionId/connectionLabel/frozen arguments/destructive/declaredAnnotations/origin/description/inputSchema/writeShapedInputs. Returned registrations are core ToolRegistration objects, with current core handler shape `(ctx, options = {})`, not the root McpToolDef handler shape.
 
-Attach requires registry/deps/connect `({connection})=>Promise<McpSessionPort>`; options carry connections?/extraConnections?/logger?/env?. Result includes registeredToolIds/sessions/reports/connectFailures. Host owns session shutdown. core Logger uses info/warn/error({message}, {meta?,error?}). Preset resolver `({env})=>ResolvedFederatedConnection|null` is synchronous; same presetId replaces in position.
+Attach requires registry/deps/connect `({connection})=>Promise<McpSessionPort>`; options carry connections?/extraConnections?/logger?/env?/presetRegistry?/buildRegistrations?. Omitted connections resolve the injected or default preset registry. Result includes registeredToolIds/sessions/reports/connectFailures. Host owns session shutdown. core Logger uses info/warn/error({message}, {meta?,error?}). Preset resolver `({env})=>ResolvedFederatedConnection|null` is synchronous; same presetId replaces in position.
 
 Reload deps require registry/deps/connect/resolveConnections `()=>Promise<readonly ResolvedFederatedConnection[]>`, optionally attach/logger. Coordinator exposes reload({}):Promise<FederationReloadResult> and admittedConnectionIds():ReadonlySet<string>. Result has newlyAdmittedConnectionIds/reports/connectFailures. No shutdown or session collection is exposed by reload.
 
-Other exported bootstrap types: FederatedMcpPresetResolver/Preset, AttachFederatedMcpToolsParams/RequiredArgs/Options, FederatedToolPermissionGate, FederatedRegistrationResult, FederationReloadCoordinatorDeps/Coordinator/Result, FederatedConnectionOrigin/CallTarget, FederatedCallConfirmationOutcome, RemoteToolDescriptorAnnotations.
+Other exported bootstrap types: FederatedMcpPresetResolver/Preset/Registry, AttachFederatedMcpToolsParams, FederatedToolPermissionGate, FederatedRegistrationResult, FederationReloadCoordinatorDeps/Coordinator/Result, FederatedConnectionOrigin/CallTarget, FederatedCallConfirmationOutcome, RemoteToolDescriptorAnnotations.
 
 ## Approvals subpath (also federation)
 
@@ -207,16 +203,16 @@ Other exported bootstrap types: FederatedMcpPresetResolver/Preset, AttachFederat
 buildFederatedCallConfirmSpec({ request, messages, errorCode }: { request: FederatedCallConfirmationRequest; messages: FederationMessages; errorCode: string }, { offers = { offerChat: false, offerAlways: false } }: { offers?: FederatedCardOffers } = {}):FederatedConfirmationSpec;
 createFederatedCallConfirmer<Context extends FederatedConfirmationContext, Exchanges>(required: FederatedCallConfirmerRequired<Context, Exchanges>, options: FederatedCallConfirmerOptions = {}):
     (required:FederatedConfirmCallInput<Context>)=>Promise<FederatedCallConfirmationOutcome>;
-rosterRefusalFor({ record, call }: { record: ConnectionRosterSnapshot | null; call: FederatedCallTarget }):ExternalMcpRevocationReason|null;
-createFederatedConnectionRevocationGate(required: { roster: ConnectionRosterReader; errorFactory: FederatedRevocationErrorFactoryPort; }, optional: { scope?: string; webhooks?: FederatedRevocationWebhookPort; onDiagnostic?: (required: FederatedRevocationDiagnostic) => void; } = {}):
-    (required:{connectionId:string;call:FederatedCallTarget})=>Promise<void>;
 ```
 
-Confirmer requires messages/fingerprintDomain/errorCode/surfaceExchanges/humanConfirm; optional scope/approvals/webhooks/onPersistenceError. Context minimally has principal.id/run.id. HumanConfirm.ask({context,surfaceExchanges,spec}) returns confirmed with optional choice or declined/result. Approval deps require mayAlwaysAllow/clock (core Clock.nowMs()); optional always/chat/conversationIdForRun stores/lookup. Host owns human identity, one-use answer binding, display, durable storage and webhook delivery.
+Confirmer requires messages/fingerprintDomain/errorCode/surfaceExchanges/humanConfirm; optional scope/approvals/onPersistenceError. Context minimally has principal.id/run.id. HumanConfirm.ask({context,surfaceExchanges,spec}) returns confirmed with optional choice or declined/result. Approval deps require mayAlwaysAllow/clock (core Clock.nowMs()); optional always/chat/conversationIdForRun stores/lookup. Host owns human identity, one-use answer binding, display, durable storage.
 
-Revocation roster port has findByServerId({serverId}, {scope}):Promise<ConnectionRosterSnapshot|null>. Snapshot has label/enabled/admissionRevision/disconnected/grants. Error factory creates a host Error; webhook has connectionRefused(refusal, {scope}). Refusal carries serverId/label/remoteName/reason.
+Revocation uses the live `createHostedMcpConnectionGate` from the hosted subpath. Its host ports
+supply workspace/repository, plugin activation, shared authorization, reauth and revocation errors,
+recovery copy and row-read diagnostics. The gate accepts `(connectionId, call)` and returns the
+current-grants verdict for a valid roster source. Reason types come from core/contracts/hosted-mcp.
 
-Exported types: `FederatedConfirmationContext`, `FederatedConfirmationSpec`, `FederatedCardOffers`, `FederatedHumanConfirmOutcome`, `FederatedHumanConfirmPort`, `FederatedApprovalDeps`, `FederatedApprovalWebhookPort`, `FederatedApprovalDiagnostic`, `FederatedCallConfirmerRequired`, `FederatedCallConfirmerOptions`, `FederatedConfirmCallInput`, `ExternalMcpRevocationReason`, `ConnectionRosterSnapshot`, `ConnectionRosterReader`, `FederatedConnectionRefusal`, `FederatedRevocationErrorFactoryPort`, `FederatedRevocationWebhookPort`, `FederatedRevocationDiagnostic`. Spec is presentation data (title/description/details/warning/danger/confirmLabel/alternatives?), not a UI component.
+Exported types: `FederatedConfirmationContext`, `FederatedConfirmationSpec`, `FederatedCardOffers`, `FederatedHumanConfirmOutcome`, `FederatedHumanConfirmPort`, `FederatedApprovalDeps`, `FederatedApprovalDiagnostic`, `FederatedCallConfirmerRequired`, `FederatedCallConfirmerOptions`, `FederatedConfirmCallInput`. Spec is presentation data (title/description/details/warning/danger/confirmLabel/alternatives?), not a UI component.
 
 ## Stdio subpath
 
@@ -286,9 +282,11 @@ await Promise.all(attached.sessions.map(session => session.close({})));
 ```
 
 ```ts
-import { createFederatedCallConfirmer, createFederatedConnectionRevocationGate } from '@jini-ai/mcp/federation/approvals';
+import { createFederatedCallConfirmer } from '@jini-ai/mcp/federation/approvals';
+import { createHostedMcpConnectionGate } from '@jini-ai/mcp/federation/hosted';
 const confirmCall = createFederatedCallConfirmer({messages,fingerprintDomain,errorCode,surfaceExchanges,humanConfirm}, {scope});
-const assertConnectionUsable = createFederatedConnectionRevocationGate({roster,errorFactory}, {scope});
+const gate = createHostedMcpConnectionGate(hostGatePorts);
+const assertConnectionUsable = ({connectionId, call}) => gate(connectionId, call);
 // Inject both functions into the host's FederationDeps.
 ```
 
@@ -306,14 +304,13 @@ await serve({}, {env:{JINI_RUN_ID:'run-1',JINI_DAEMON_URL:'http://127.0.0.1:4111
 
 ## Evidence and limits
 
-Source: each package.json export target's src module and its re-export chain. Static test evidence: core/config and tokens, server/tool-protocol and daemon-client, ask-choice/ports, federation/trust, confirmation-policy, adapter and approval/revocation tests. Tests/builds were not run. Distribution resolution is not certified. Internal secure-write and SDK-transport helpers are not root exports and are not additional supported imports.
+Source: each package.json export target's src module and its re-export chain. Static test evidence: core/config and tokens, server/tool-protocol and daemon-client, ask-choice/ports, federation/trust, confirmation-policy, adapter and hosted connection-gate tests. Tests/builds were not run. Distribution resolution is not certified. Internal secure-write and SDK-transport helpers are not root exports and are not additional supported imports.
 
 
 Architecture contract update: federation messages are required host objects; the exported
 `defaultFederationMessages` provides neutral English. Required fingerprintDomain/errorCode have
 no defaults. The no-channel suffix is derived from errorCode. Optional scope replaces tenancy
-inputs in the second argument of approval repository, roster, permission and webhook ports;
-approval duration remains the required event's scope field. See API.md for exact signatures.
+inputs in the second argument of approval repository and permission ports. See API.md for exact signatures.
 MCP has no CLI or OAuth imports. Shared text functions are at core/text and the private atomic
 writer has been deleted in favor of platform/fs writeFileAtomicAsync (0600, verified, fsynced).
 Token clock options now take core Clock instead of a local now callback. Bootstrap and reload

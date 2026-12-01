@@ -52,8 +52,8 @@ Revocation reason vocabulary: removed, turned-off, disconnected, changed, tool-n
 | Install merge/remove | Plain Error for invalid JSON/non-object root or unsafe path segment; stop and preserve existing file |
 | Unknown agent slug | Plain Error; select an exported AgentSlug |
 | Approval lookup/authorization | Rejection; call remains unconfirmed |
-| Approval store/webhook after Confirm | Isolated diagnostic (`store` or `webhook`); explicitly approved call proceeds |
-| Revocation store/webhook | Store failure becomes unverifiable refusal; webhook failure is diagnostic only and does not remove refusal |
+| Approval store after Confirm | Isolated `store` diagnostic; explicitly approved call proceeds |
+| Hosted revocation row read | Store failure is reported to the host diagnostic and becomes an unverifiable refusal |
 | Ask-choice malformed question | Internal QuestionShapeError mapped through host policy.shapeError; internal class not exported |
 | Forged/mismatched/expired fallback answer | host policy.inputError; ticket consumed if found; do not replay it |
 | Invalid ticket ttlMs or empty/duplicate id | Plain Error; supply positive finite TTL and unique unpredictable identifiers |

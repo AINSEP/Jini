@@ -313,7 +313,7 @@ export async function federateSession(params: {
   deps: FederationDeps;
   nativeToolIds: ReadonlySet<string>;
   buildRegistrations?: typeof buildFederatedMcpRegistrations;
-}): Promise<FederatedRegistrationResult> {
+}): Promise<FederatedRegistrationResult & { readonly frozenTools: readonly RemoteToolDescriptor[] }> {
   const tools = await params.session.listTools();
   return { ...(params.buildRegistrations ?? buildFederatedMcpRegistrations)({ ...params, tools }), frozenTools: structuredClone(tools) };
 }

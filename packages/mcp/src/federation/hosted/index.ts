@@ -10,7 +10,6 @@ export { externalMcpVaultEnvelope, externalMcpVaultRecord, sealExternalMcpVaultP
   EXTERNAL_MCP_VAULT_VERSION, EXTERNAL_MCP_OAUTH_PAYLOAD_VERSION, hydrateExternalMcpOAuthPayload, openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload } from "./vault.js";
 export type { Identity, Kind } from "./vault.js";
 export { applyExternalMcpAccess, saveExternalMcpServer, deleteExternalMcpServer } from "./store.js";
-export type { HostedMcpStoreDeps } from "./store.js";
 export { parseEnvBlock, parseArgs, parseOAuthScopes } from "./store-input.js";
 export { normalizeExternalMcpAccessToken } from "./store-credentials.js";
 export { externalMcpRecordHasStoredToken, listExternalMcpServerViews } from "./store-view.js";

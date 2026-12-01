@@ -156,9 +156,6 @@ class McpHttpSession implements McpSessionPort {
 
   /** The protocol version the SERVER said it would speak, for diagnostics. */
   public serverProtocolVersion = "";
-  /** The server's self-reported identity, for diagnostics and audit. Untrusted, like everything
-   * else it sends — recorded, never acted on. */
-  public serverInfo: { name?: string | undefined; version?: string | undefined } = {};
 
   constructor(deps: McpHttpSessionDependencies) {
     this.messages = deps.messages;
@@ -223,7 +220,6 @@ class McpHttpSession implements McpSessionPort {
   async initialize(): Promise<void> {
     const identity = parseInitializeResult({ result: await this.request("initialize", buildInitializeParams({ clientInfo: this.clientInfo })) });
     this.serverProtocolVersion = identity.protocolVersion;
-    this.serverInfo = identity.info;
     // MCP requires this notification after a successful initialize, and requires that a
     // notification carry no `id`. Its response carries no body to correlate — a 202 is the
     // expected outcome — so unlike every other call it is sent without awaiting a JSON-RPC result.

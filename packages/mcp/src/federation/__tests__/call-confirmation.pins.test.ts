@@ -221,16 +221,13 @@ describe("remember", () => {
     expect(calls.map(([name]) => name)).toEqual(["chat.has"]);
   });
 
-  test("a chat choice grants the chat key at the clock time and notifies with an empty options object", async () => {
+  test("a chat choice grants the chat key at the clock time", async () => {
     const calls: Call[] = [];
-    const events: unknown[] = [];
     const { confirm } = confirmer({ confirmed: true, choice: "chat" }, {
       approvals: approvals(calls, { chat: chatStore(calls, false) }),
-      webhooks: { approvalRemembered: async (event, optional) => { events.push([event, optional]); } },
     });
     await confirm({ context, request });
     expect(calls.at(-1)).toEqual(["chat.grant", { key: chatKey, grantedAt: "1970-01-01T00:00:00.000Z" }]);
-    expect(events).toEqual([[{ principalId: "person", connectionId: "service", toolName: "send", fingerprint, scope: "chat", grantedAt: "1970-01-01T00:00:00.000Z" }, {}]]);
   });
 
   test("an always choice upserts the grant with an empty options object without a scope", async () => {
@@ -247,17 +244,15 @@ describe("remember", () => {
     expect(calls.at(-1)).toEqual(["always.upsert", expect.objectContaining({ fingerprint }), { scope: "s1" }]);
   });
 
-  test("a chat store failure is reported at the store stage, skips the webhook and keeps the approval", async () => {
+  test("a chat store failure is reported at the store stage and keeps the approval", async () => {
     const calls: Call[] = [];
     const diagnostics: FederatedApprovalDiagnostic[] = [];
-    let notified = 0;
     const { confirm } = confirmer({ confirmed: true, choice: "chat" }, {
       approvals: approvals(calls, { chat: chatStore(calls, false, { failGrant: true }) }),
-      webhooks: { approvalRemembered: async () => { notified++; } }, onPersistenceError: diagnostic => { diagnostics.push(diagnostic); },
+      onPersistenceError: diagnostic => { diagnostics.push(diagnostic); },
     });
     await expect(confirm({ context, request })).resolves.toEqual({ confirmed: true });
     expect(diagnostics).toEqual([{ toolId: "mcp__service__send", choice: "chat", stage: "store", error: new Error("chat store down") }]);
-    expect(notified).toBe(0);
   });
 
   test("a store failure without onPersistenceError still keeps the approval", async () => {
@@ -274,15 +269,4 @@ describe("remember", () => {
     await expect(confirm({ context, request })).resolves.toEqual({ confirmed: true });
   });
 
-  test("a webhook failure is reported at the webhook stage", async () => {
-    const calls: Call[] = [];
-    const diagnostics: FederatedApprovalDiagnostic[] = [];
-    const deliveryError = new Error("delivery down");
-    const { confirm } = confirmer({ confirmed: true, choice: "always" }, {
-      approvals: approvals(calls, { always: alwaysStore(calls, null) }),
-      webhooks: { approvalRemembered: async () => { throw deliveryError; } }, onPersistenceError: diagnostic => { diagnostics.push(diagnostic); },
-    });
-    await expect(confirm({ context, request })).resolves.toEqual({ confirmed: true });
-    expect(diagnostics).toEqual([{ toolId: "mcp__service__send", choice: "always", stage: "webhook", error: deliveryError }]);
-  });
 });
