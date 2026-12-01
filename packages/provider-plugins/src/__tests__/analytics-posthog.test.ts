@@ -11,6 +11,31 @@ import { describeTelemetryFailure, withHost } from "./observability-host.js";
 const createPostHogProductAnalyticsAdapter = (required: { config: Parameters<typeof rawPostHogAdapter>[0]["config"] }, options?: Parameters<typeof rawPostHogAdapter>[1]) => rawPostHogAdapter({ ...required, describeTelemetryFailure }, options);
 import plugin, { createPostHogProvider } from "../analytics-posthog/index.js";
 
+test.each([
+  { label: 'an Error with an HTTP cause', failure: new Error('private wrapper', { cause: { status: 429 } }), expected: { status: 429 } },
+  { label: 'an Error without a cause', failure: new TypeError('private SDK failure'), expected: 'original' },
+  { label: 'a non-Error status object', failure: { status: 401, message: 'private SDK response' }, expected: 'original' },
+  { label: 'a thrown string', failure: 'private SDK text', expected: 'original' },
+])('classifies the registered SDK error callback for $label before reporting safe fields', async ({ failure, expected }) => {
+  // Observe the SDK subscription without replacing its real registration or shutdown lifecycle.
+  const on = vi.spyOn(PostHog.prototype, 'on');
+  const classify = vi.fn<Parameters<typeof rawPostHogAdapter>[0]['describeTelemetryFailure']>(() => ({ errorClass: 'ProviderFailure', statusCode: 418 }));
+  const fetch = vi.fn(async () => ({ status: 200, text: async () => '{}', json: async () => ({}) }));
+  const reports: import('../telemetry-reporter.js').ProviderTelemetryReport[] = [];
+  let resource: ReturnType<typeof rawPostHogAdapter> | undefined;
+  try {
+    resource = rawPostHogAdapter({ config: { enabled: true, apiKey: 'phc_fixture', host: 'https://collector.invalid' },
+      describeTelemetryFailure: classify }, { fetch, reportTelemetry: report => { reports.push(report); } });
+    const subscription = on.mock.calls.filter(([event]) => event === 'error').at(-1);
+    expect(subscription?.[0]).toBe('error');
+    subscription![1](failure);
+    expect(classify.mock.calls).toEqual([[{ error: expected === 'original' ? failure : { status: 429 } }]]);
+    expect(reports).toEqual([{ phase: 'export', outcome: 'failed', host: 'collector.invalid',
+      errorClass: 'ProviderFailure', statusCode: 418 }]);
+    expect(fetch.mock.calls).toEqual([]);
+  } finally { await resource?.dispose(); on.mockRestore(); }
+});
+
 /** A fetch that keeps every batch PostHog sends, decoded. */
 function recordingFetch() {
   const batches: { url: string; body: { api_key: string; batch: Array<Record<string, any>> } }[] = [];

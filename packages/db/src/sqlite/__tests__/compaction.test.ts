@@ -295,6 +295,19 @@ describe('incrementalVacuumStep', () => {
   const step = (db: Database.Database, marker: SqliteCompactionMarkerStore, extraRequired: Partial<Parameters<typeof incrementalVacuumStep>[0]> = {}, optional: Parameters<typeof incrementalVacuumStep>[1] = {}) =>
     incrementalVacuumStep({ db, filePath: file, marker, fs: nodeFs, mono: () => 0, ...extraRequired }, optional);
 
+  it('skips a file with no free pages even when both reclamation thresholds are zero', async () => {
+    const marker = memoryMarker();
+    await convert(marker);
+    const db = keep(new Database(file));
+    db.exec('VACUUM');
+    expect(db.pragma('freelist_count', { simple: true })).toBe(0);
+    expect(await step(db, marker, {}, { minFreeBytes: 0, minFreeRatio: 0 })).toMatchObject({
+      status: 'skipped', reason: 'nothing-to-reclaim',
+      message: "This website's database has little free space to reclaim.", before: { freePages: 0 },
+    });
+    expect(db.prepare('SELECT count(*) AS n FROM notes').get()).toEqual({ n: 200 });
+  });
+
   it('rejects a converted marker when auto_vacuum is no longer incremental', async () => {
     const marker = memoryMarker();
     await convert(marker);

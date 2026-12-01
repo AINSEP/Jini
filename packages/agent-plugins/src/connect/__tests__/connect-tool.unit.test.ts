@@ -1,4 +1,5 @@
 import type { ToolExecutionContext, ToolExecutionOptions } from '@jini-ai/core';
+import { createApprovalHandler } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
 import { runAgentPluginConnect } from '../connect-tool.js';
 import type { AgentPluginConnectApiConnectionsPort, AgentPluginConnectDeps, AgentPluginConnectHost, AgentPluginConnectOptions } from '../contracts.js';
@@ -173,6 +174,65 @@ function mcpOAuth() {
     isSignInRefusal: vi.fn<Service['isSignInRefusal']>(() => false),
   };
 }
+
+it('declining retained OAuth access preserves sign-in and never reprovisions or reopens it', async () => {
+  const f = fixture();
+  const saved = row();
+  f.rows.set('main', saved);
+  f.readInstalled.mockResolvedValue({ servers: { main: { ...oauth, defaultTools: { allow: ['read'], write: [] } } } });
+  f.approvalDecisions.push('declined');
+  const externalMcpOAuth = mcpOAuth();
+  expect(await f.run({ externalMcpOAuth })).toEqual({ status: 'not-connected', cancelled: true, note: 'Consent was not granted.' });
+  expect(f.describe.mock.calls).toEqual([[{
+    toolId: 'studio_connect', errorCode: 'needs-consent', title: 'Allow access for sync?',
+    access: { resources: [{ id: 'main', label: 'External MCP source: https://api.example.test/mcp',
+      previous: { enabled: false, allow: [], write: [] }, proposed: { enabled: true, allow: ['read'], write: [] },
+      revision: 'source:https://api.example.test/mcp:oauth', scope: { personId: 'owner', siteId: 'studio' } }] },
+    details: [], description: 'Your existing sign-in is reused. Only the listed access is turned on.', confirmLabel: 'Allow access',
+  }]]);
+  expect(f.rows.get('main')).toMatchObject({ enabled: false, allowedToolNames: '[]', sealedOAuth: saved.sealedOAuth,
+    writeGrantsUpdatedByPrincipalId: 'studio:declined' });
+  expect(f.mcp.saveServer.mock.calls).toEqual([]);
+  expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
+  expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
+});
+
+it('refuses an OAuth server key with no usable connection id without reading or writing a row', async () => {
+  const f = fixture();
+  f.readInstalled.mockResolvedValue({ servers: { '???': oauth } });
+  const externalMcpOAuth = mcpOAuth();
+  await expect(f.run({ externalMcpOAuth })).rejects.toThrow('Not provisioned: ???');
+  expect(f.mcp.repo.findByServerId.mock.calls).toEqual([]);
+  expect(f.mcp.saveServer.mock.calls).toEqual([]);
+  expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
+  expect(f.host.waitAtSignInCard.mock.calls).toEqual([]);
+});
+
+it('describes a direct reuse without an access proposal through the real approval lifecycle', async () => {
+  const f = fixture();
+  f.rows.set('main', row());
+  f.readInstalled.mockResolvedValue({ servers: { main: oauth } });
+  const askHuman = vi.fn(async () => ({ confirmed: true as const }));
+  f.host.approvals.accessApprovalHandler = (required, options) => createApprovalHandler({
+    prepare: required.prepare,
+    describe: input => {
+      const description = required.describe(input);
+      f.describe(description);
+      return { ask: options.ask({ prepared: input.prepared }), description };
+    },
+    askHuman, run: required.run, notConfirmed: options.declined,
+  });
+  const externalMcpOAuth = mcpOAuth();
+  expect(await f.run({ externalMcpOAuth })).toEqual({ status: 'connected' });
+  expect(f.describe.mock.calls).toEqual([[{
+    toolId: 'studio_connect', errorCode: 'needs-consent', title: 'Allow access for sync?', details: [],
+    description: 'Your existing sign-in is reused. Only the listed access is turned on.', confirmLabel: 'Allow access',
+  }]]);
+  expect(askHuman.mock.calls).toEqual([]);
+  expect(f.mcp.applyAccess.mock.calls).toEqual([]);
+  expect(externalMcpOAuth.beginConnect.mock.calls).toEqual([]);
+  expect(f.rows.get('main')?.sealedOAuth).toEqual(sealed);
+});
 
 it('waits at a same-origin MCP sign-in link, then observes the stored credential without returning the link', async () => {
   const f = fixture();

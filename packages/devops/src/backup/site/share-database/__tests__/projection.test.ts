@@ -499,6 +499,36 @@ it("forwards a redacting report sink for native schema warnings and errors", asy
   } finally { await target.close(); if (connection.open) connection.close(); }
 });
 
+it.each(['circular', 'bigint', 'omitted serialization'] as const)('keeps an unreadable %s schema diagnostic private without replacing the refusal', async kind => {
+  const { host } = projectionFixture();
+  const connection = new Database(':memory:');
+  const target = host.deps.sqliteKernel({ source: connection });
+  const error = vi.fn();
+  const cause: Record<string, unknown> = { token: 'fixture-marker' };
+  cause.detail = kind === 'circular' ? cause : 1n;
+  const diagnostic = new Error('Native schema failure token=fixture-marker', { cause });
+  const declare: ShareProjectionHost['deps']['declareDataModule'] = async (_required, optional = {}) => {
+    // Structured log objects may carry an adapter serializer that omits the entire envelope.
+    const entry = kind === 'omitted serialization'
+      ? { message: 'Schema installation failed', toJSON: () => undefined }
+      : { message: 'Schema installation failed' };
+    optional.report?.error(entry, { error: diagnostic });
+    return { ok: false, error: { message: 'Declaration refused' } };
+  };
+  const bound = { ...host, deps: { ...host.deps, declareDataModule: declare } };
+  try {
+    await expect(prepareSharePluginTables({ host: bound, target, present: new Set(['p_library__titles']),
+      modules: [moduleDecl] }, { logger: { error } })).rejects.toMatchObject({
+      code: 'UNSUPPORTED_SCHEMA',
+      message: "Cannot build portable plugin schema for 'library': the bundled portable-data declaration could not be installed.",
+    });
+    expect(error.mock.calls).toEqual([
+      [{ message: 'Portable plugin schema diagnostic' }, { meta: { diagnostic: 'Schema diagnostic could not be read' } }],
+      [{ message: 'Cannot build portable plugin schema' }, { meta: { diagnostic: 'Declaration refused' } }],
+    ]);
+  } finally { await target.close(); if (connection.open) connection.close(); }
+});
+
 it("keeps real declaration diagnostics redacted and out of the share refusal", async () => {
   const { host } = projectionFixture();
   const connection = new Database(":memory:");
