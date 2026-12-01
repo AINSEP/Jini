@@ -143,7 +143,7 @@ export const siteBackupDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = n
  * `CREDENTIAL_UNREADABLE` in `backup-service.ts`, and its own text must never be published.
  */
 /** One share tool's effect once authorized: its exact input contract, then the backend call. */
-type ShareAction = (required: { backend: NonNullable<SiteBackupToolDeps["siteShareBackend"]>; raw: Record<string, unknown>; ctx: ToolExecutionContext; parseStaticExportInput: ParseStaticExportInput; format?: "static" }) => Promise<unknown>;
+type ShareAction = (required: { backend: NonNullable<SiteBackupToolDeps["siteShareBackend"]>; raw: Record<string, unknown>; ctx: ToolExecutionContext; parseStaticExportInput: ParseStaticExportInput }) => Promise<unknown>;
 
 const SHARE_ACTIONS: Record<"create" | "static" | "list" | "revoke", ShareAction> = {
   static: async ({ backend, raw, ctx, parseStaticExportInput }) => backend.create({ principalId: ctx.principal.id, signal: ctx.signal, format: "static", ...parseStaticExportInput({ input: raw }) }),
@@ -155,9 +155,9 @@ const SHARE_ACTIONS: Record<"create" | "static" | "list" | "revoke", ShareAction
     if (Object.keys(raw).some(key => key !== "shareId")) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Only shareId is accepted." });
     return await backend.revoke({ shareId: requireString({ input: raw, key: "shareId" }) });
   },
-  create: async ({ backend, raw, ctx, format }) => {
+  create: async ({ backend, raw, ctx }) => {
     if (Object.keys(raw).some(key => key !== "jobId") || raw.jobId !== undefined && (typeof raw.jobId !== "string" || !/^[0-9a-f-]{36}$/.test(raw.jobId))) throw new SiteShareRefusal({ code: "INVALID_INPUT", message: "Only an optional share jobId is accepted." });
-    return await backend.create({ principalId: ctx.principal.id, signal: ctx.signal, ...(format ? { format } : {}), ...(typeof raw.jobId === "string" ? { jobId: raw.jobId } : {}) });
+    return await backend.create({ principalId: ctx.principal.id, signal: ctx.signal, ...(typeof raw.jobId === "string" ? { jobId: raw.jobId } : {}) });
   },
 };
 

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import type { PackageFileInventory } from "./share-file-policy.js";
 
 /**
  * @file Which installed-package files a share may treat as public plugin content: exactly the files
@@ -12,9 +13,6 @@ import path from "node:path";
  * site folder: a package-shaped path, `bundled-digests.json` and `activations.json` can all be written
  * by anyone who can write there, the product's bundled sources cannot.
  */
-
-/** Digest -> (package-relative path -> SHA-256) for every bundled source folder. */
-export type BundledPackageInventory = ReadonlyMap<string, ReadonlyMap<string, string>>;
 
 /** The seeder's deterministic packer: one source folder -> its archive bytes and digest. */
 export type PackBundledSourceDirectory = (required: { sourceDir: string }) => Promise<{ sha256: string; bytes: Uint8Array }>;
@@ -49,7 +47,7 @@ export interface BundledImportPluginIdsDeps {
  * or a folder that does not pack, verifies nothing: its installed files then get the ordinary rules.
  * @complexity O(bundled source bytes): one pack and one hash per file.
  */
-export async function readBundledPackageFiles(required: BundledPackageFilesDeps, _optional: Record<string, never> = {}): Promise<BundledPackageInventory> {
+export async function readBundledPackageFiles(required: BundledPackageFilesDeps, _optional: Record<string, never> = {}): Promise<PackageFileInventory> {
   const { sourceRoot } = required;
   const inventory = new Map<string, ReadonlyMap<string, string>>();
   const folders = await readdir(sourceRoot, { withFileTypes: true }).catch((error: unknown): Dirent[] => {

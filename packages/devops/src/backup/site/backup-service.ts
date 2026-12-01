@@ -1,3 +1,4 @@
+import type { PushFailure } from "../upload.node.js";
 import type { findReservedPath } from "../../source-control/registry.js";
 import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -159,11 +160,7 @@ export interface SiteBackupRepositoryPlanContent {
 export type SiteBackupPlan<TContent extends SiteBackupRepositoryPlanContent = SiteBackupRepositoryPlanContent> = BaseBackupPlan<TContent>;
 
 /** Every refusal both tools return, as `{code, message}`. */
-export interface Refusal {
-  readonly ok: false;
-  readonly code: string;
-  readonly message: string;
-}
+export type Refusal = PushFailure;
 
 async function requireBackupPermissions<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(deps: SiteBackupToolDeps<TSource, TContent, TRequest>, ctx: SiteBackupCall): Promise<void> {
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.request.authorize }), workspaceId: deps.request.workspaceId, principalId: ctx.principal.id, permission: PUSH_PERMISSION }, { entityType: DOMAIN });

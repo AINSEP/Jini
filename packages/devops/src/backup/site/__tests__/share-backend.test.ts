@@ -1,5 +1,6 @@
+import type { SiteShareRecord } from "../share-registry.js";
 import { describe, it, expect, vi } from "vitest";
-import { createSiteShareBackend, type SiteShareHost, type SiteShareRecord, type SiteShareContent, type SiteShareBackendRequired } from "../share-backend.js";
+import { createSiteShareBackend, type SiteShareHost, type SiteShareContent, type SiteShareBackendRequired } from "../share-backend.js";
 import { SiteShareRefusal } from "../share-refusal.js";
 import { SiteShareExportFailure } from "../share-export-failure.js";
 

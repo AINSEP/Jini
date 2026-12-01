@@ -66,10 +66,8 @@ function indexMediaOwners(required: { host: Parameters<typeof sanitizeShareDatab
     const hash = ownerKey({ workspace: row.workspace_id, identity: row.source_sha256 });
     const kinds = byHash.get(hash) ?? { document: false, media: false };
     if (row.kind === "document") kinds.document = true;
+    // Inactive non-document owners do not grant public media ownership.
     else if (row.status === "active") kinds.media = true;
-    else {
-      // Inactive non-document owners do not grant public media ownership.
-    }
     byHash.set(hash, kinds);
   }
   const privateKeys = new Set(required.owners.filter(row => row.kind === "document" && !byHash.get(ownerKey({ workspace: row.workspace_id, identity: row.source_sha256 }))?.media)

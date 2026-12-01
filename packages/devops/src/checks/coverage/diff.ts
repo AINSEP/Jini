@@ -1,11 +1,9 @@
-import { loadRouteCoverage, pct } from './lcov.js';
-import type { FileCoverage, SourceClassifier } from './lcov.js';
-import type { SourceReaderPort } from '../ports.js';
+import { pct } from './lcov.js';
+import type { FileCoverage } from './lcov.js';
 
 export interface TierResult { ok: boolean; pctValue: number; detail: string }
 export interface FileTierEvaluation { file: string; unit: TierResult; integration: TierResult; ok: boolean }
 export interface TierThresholds { unit: number; integration: number }
-export interface DiffPort { changedFiles(args: { baseRef: string; repoRoot: string; sourceRoots: readonly string[] }): Promise<readonly string[]> }
 
 /** Resolve event inputs without global environment access or a repository-specific fallback. */
 export function resolveBaseRef({ fallbackRef, remote }: { fallbackRef: string; remote: string }, {
@@ -55,17 +53,4 @@ export function evaluateFileTiers({ file, unitRec, integrationRec, thresholds }:
   const unit = tier(unitRec, thresholds.unit, 'unit');
   const integration = tier(integrationRec, thresholds.integration, 'integration');
   return { file, unit, integration, ok: unit.ok && integration.ok };
-}
-
-/** Query a diff port, then parse supplied coverage artifacts only when measurable files changed. */
-export async function checkCoverageDiff({ baseRef, repoRoot, sourceRoots, diff, reader, isMeasurable, unitCoveragePath, integrationCoveragePath, thresholds }: {
-  baseRef: string; repoRoot: string; sourceRoots: readonly string[]; diff: DiffPort; reader: SourceReaderPort; isMeasurable: SourceClassifier;
-  unitCoveragePath: string; integrationCoveragePath: string; thresholds: TierThresholds;
-}, _optional: Record<string, never> = {}): Promise<{ ok: boolean; files: readonly FileTierEvaluation[] }> {
-  const changed = [...new Set(await diff.changedFiles({ baseRef, repoRoot, sourceRoots }))].filter((file) => isMeasurable({ file }));
-  if (changed.length === 0) return { ok: true, files: [] };
-  const unit = new Map(loadRouteCoverage({ lcovPath: unitCoveragePath, repoRoot, reader, isMeasurable }).map((record) => [record.file, record]));
-  const integration = new Map(loadRouteCoverage({ lcovPath: integrationCoveragePath, repoRoot, reader, isMeasurable }).map((record) => [record.file, record]));
-  const files = changed.map((file) => evaluateFileTiers({ file, unitRec: unit.get(file), integrationRec: integration.get(file), thresholds }));
-  return { ok: files.every((file) => file.ok), files };
 }

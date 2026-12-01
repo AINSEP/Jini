@@ -106,17 +106,16 @@ async function settleOne(required: ShareRetentionRequired & { shareId: string; n
 /**
  * The `share-files` retention policy (kind `old-copy`): expires own-folder links past their stated date
  * and retries the local ZIP of revoked links. Metadata, token reservations, tombstones and remote copies
- * are never removed. `showExpired` is the owner's listing choice (expired rows stay visible by default).
+ * are never removed.
  * @complexity O(rows) per measure/sweep, at most `limit` rows changed per sweep; successive sweeps
  * rotate through the candidates, so rows that keep failing cannot starve the rest.
  */
-export function createShareRetention(required: ShareRetentionRequired, { limit = 50, showExpired = true }: { limit?: number; showExpired?: boolean } = {}): RetentionPolicy & { readonly showExpired: boolean } {
+export function createShareRetention(required: ShareRetentionRequired, { limit = 50 }: { limit?: number } = {}): RetentionPolicy {
   const { registry, fs, clock, signal, shareMutex, isOwnShareFolder } = required;
   let resumeAfter: string | null = null;
   return {
     id: "share-files",
     kind: "old-copy",
-    showExpired,
     async measure(): Promise<RetentionMeasurement> {
       const candidates = await listCandidates({ registry, fs, now: clock.now(), isOwnShareFolder });
       return { bytes: candidates.reduce((sum, candidate) => sum + candidate.bytes, 0), items: candidates.length };
