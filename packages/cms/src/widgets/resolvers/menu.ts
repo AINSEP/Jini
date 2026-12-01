@@ -54,10 +54,6 @@ function toMenuItemProps(items: readonly ResolvedNavItem[], publicOnly: boolean)
   return visible as unknown as JsonObject;
 }
 
-function menuWidgetResult(menu: NonNullable<Awaited<ReturnType<NavMenuReadModel["getMenu"]>>>, props: JsonObject): WidgetResolveResult {
-  return { ok: true, ir: { componentId: "menu", props }, dependencyKeys: [menu.id] };
-}
-
 /**
  * Resolve menu widgets through navigation's read model: stored HTML or resolved items by doc mode.
  * HTML is trusted and balanced by navigation's save path (`mergeMenuHtml`), like static menus;
@@ -96,7 +92,7 @@ export function createMenuResolver(deps: MenuResolverDeps, _optional: Record<str
           props = { title: menu.title, items: toMenuItemProps(items, deps.publicOnly === true) };
         }
 
-        results.set(instance.id, menuWidgetResult(menu, props));
+        results.set(instance.id, { ok: true, ir: { componentId: "menu", props }, dependencyKeys: [menu.id] });
       }
       return results;
     },

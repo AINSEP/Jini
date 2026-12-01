@@ -1,3 +1,4 @@
+import type { EntryListItem } from "../../listing/entry-list.js";
 import type { ContentTypeFieldDef, ContentTypeRecord } from "../../content-types/index.js";
 import type { CollectionListPort, EntryDisplayListPort, EntryListExcludingTypesPort, CollectionListLayout } from "./ports.js";
 import type { EntryRecord } from "../../entries/index.js";
@@ -73,19 +74,6 @@ interface RecentEntriesResolverDeps {
   siteTimeZone?: SiteTimeZonePort;
 }
 
-/** Every field kind's default-displayable value plus a resolved date — the IR shape `render.ts`
- *  reads back into `entry-list-render.ts`'s `EntryListItem`. Declared locally (not imported from
- *  that file) because `WidgetRenderIR.props` is a plain `JsonObject`, not that typed interface —
- *  the render-IR boundary only requires structural JSON-compatibility (same cast precedent
- *  `menu.ts`'s `toMenuItemProps` already established for `ResolvedNavItem`). */
-interface RecentEntryItemProps {
-  readonly title: string;
-  readonly href: string | null;
-  readonly dateIso: string;
-  readonly dateLabel: string;
-  readonly fields: ReadonlyArray<{ readonly name: string; readonly label: string; readonly kind: string; readonly value: unknown }>;
-}
-
 /** Route-layer twin of `repo.sqlite.ts`'s `json_extract($.ext.site.<name>)` / `trash-aware-memory-
  *  repo.ts`'s own private `siteFieldValue` — duplicated for the same module-boundary reason
  *  `pages.ts`'s `collectionEntryFieldValue` already documents (no barrel re-export of either
@@ -100,7 +88,7 @@ function entryFieldValue(entry: EntryRecord, name: string): unknown {
  *  @complexity O(f) over the displayed field count. */
 function toCollectionItemProps({ entry, fields, collectionList, timeZone }: {
   entry: EntryRecord; fields: readonly ContentTypeFieldDef[]; collectionList: CollectionListPort; timeZone: string;
-}): RecentEntryItemProps {
+}): EntryListItem {
   const dateIso = entry.publishedAt ?? entry.updatedAt;
   return {
     title: entry.title,
@@ -130,8 +118,8 @@ function legacyColumns(config: WidgetInstanceView["config"]): number {
   return Math.min(Math.max(Math.floor(raw), LEGACY_MIN_COLUMNS), LEGACY_MAX_COLUMNS);
 }
 
-function toItemIr(props: RecentEntryItemProps): { componentId: string; props: JsonObject } {
-  // Cast: RecentEntryItemProps is a plain, JSON-serializable shape with no index signature of its
+function toItemIr(props: EntryListItem): { componentId: string; props: JsonObject } {
+  // Cast: EntryListItem is a plain, JSON-serializable shape with no index signature of its
   // own — same precedent as menu.ts's toMenuItemProps for ResolvedNavItem.
   return { componentId: "entry-list-item", props: props as unknown as JsonObject };
 }
