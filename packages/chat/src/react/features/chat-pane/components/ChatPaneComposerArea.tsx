@@ -60,14 +60,12 @@ function ChatPaneWorkingDirectoryBlock({
 function resolveComposerAttachmentPicker(
   uploadAttachments: ChatPaneProps['uploadAttachments'],
   pane: UseChatPaneResult,
-  attachmentAccept: ChatPaneProps['attachmentAccept'],
-): { attachmentPicker?: { onFiles: (files: File[]) => void; uploading: boolean; accept?: string } } {
+): { attachmentPicker?: { onFiles: (files: File[]) => void; uploading: boolean } } {
   if (uploadAttachments === undefined) return {};
   return {
     attachmentPicker: definedProps({ source: {
       onFiles: pane.addAttachments,
       uploading: pane.isUploadingAttachments,
-      accept: attachmentAccept,
     } }),
   };
 }
@@ -130,7 +128,6 @@ interface ChatPaneComposerAreaProps {
   unavailable: boolean;
   placeholder: string | undefined;
   slots: ComposerSlots;
-  attachmentAccept: ChatPaneProps['attachmentAccept'];
   workingDirectoryAccess: ChatPaneWorkingDirectoryAccess | undefined;
   workingDirectoryControlPlacement: WorkingDirectoryControlPlacement;
   t: (key: string) => string;
@@ -162,7 +159,7 @@ function resolveSendBlockerNotice(
  * `pendingPrompts` prop and this component's own call site below. */
 export function ChatPaneComposerArea({
   agentHandle, fileDrop, uploadAttachments, pane, disabled, unavailable, placeholder, slots,
-  attachmentAccept, workingDirectoryAccess, workingDirectoryControlPlacement, t, report,
+  workingDirectoryAccess, workingDirectoryControlPlacement, t, report,
 }: ChatPaneComposerAreaProps): ReactNode {
   const sendDisabledReasonId = useId();
   const { sendDisabledReason, showsNotice } = resolveSendBlockerNotice({ pane, unavailable, t });
@@ -196,7 +193,7 @@ export function ChatPaneComposerArea({
         onCancel={pane.conversation.cancel}
         {...definedProps({ source: { placeholder } })}
         slots={slots}
-        {...resolveComposerAttachmentPicker(uploadAttachments, pane, attachmentAccept)}
+        {...resolveComposerAttachmentPicker(uploadAttachments, pane)}
         {...resolveComposerWorkingDirectory(workingDirectoryAccess, workingDirectoryControlPlacement, pane)}
       />
       <ChatPaneWorkingDirectoryBlock

@@ -30,7 +30,7 @@ import { useEffect, useRef } from 'react';
 
 export const CHAT_PANE_CONTROLS_HEIGHT_CSS_VAR = '--jini-chat-controls-height';
 
-export interface UseChatPaneControlsHeightResult {
+interface UseChatPaneControlsHeightResult {
   /** Attach to the pane's root element — the nearest ancestor shared by both `.jini-message-list` and `.jini-chat-pane__controls`. */
   rootRef: React.RefObject<HTMLElement | null>;
   /** Attach to `.jini-chat-pane__controls` — the element whose real height is measured. */

@@ -49,7 +49,7 @@ it('queued redaction retains its signal through flush and retry without another 
   expect(signals).toEqual([{ secretRedacted: true, count: 1 }]);
 });
 
-it('queued and interrupt sends retain only sanitized prompts', async () => {
+it('queued sends retain only sanitized prompts', async () => {
   const transport = createFakeChatTransport();
   const { result } = renderHook(() => useChatPane({ transport, agents, initialSelection: { agentId: 'a' } }));
   await act(() => result.current.sendPrompt('Start'));
@@ -57,7 +57,7 @@ it('queued and interrupt sends retain only sanitized prompts', async () => {
   await act(() => result.current.send());
   expect(result.current.queuedPrompt).toBe('save api_key=[token removed]');
   act(() => { result.current.cancelQueued(); result.current.composer.setDraft('save password=y'); });
-  act(() => result.current.interruptSend());
+  act(() => result.current.send());
   expect(result.current.queuedPrompt ?? transport.calls.at(-1)?.input.history.at(-1)?.content).toBe('save password=[token removed]');
 });
 

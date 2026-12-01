@@ -552,7 +552,7 @@ it('keeps_an_accepted_attachment_until_consumed_or_next_turn', async () => {
   expect(transport.calls[1]!.input.history.at(-1)?.attachments).toEqual([image]);
 });
 
-it.each(['send', 'interruptSend'] as const)('%s delivers mid-run without cancelling, consumes a terminal receipt before flushing', async action => {
+it.each(['send'] as const)('%s delivers mid-run without cancelling, consumes a terminal receipt before flushing', async action => {
   const deliver = vi.fn(async (): Promise<MidRunMessageDelivery> => ({ delivery: 'delivered', id: 'wire-publish' }));
   const { result, transport } = await startStreamingRun(deliver);
   await act(async () => { await result.current[action](); });

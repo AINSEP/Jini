@@ -1,21 +1,12 @@
 import { concreteModelOptions, modelIdentityKind } from '@jini-ai/agent-runtime/model-selection';
 import type { I18nAdapter } from '../../slots.js';
-import type { ChatPaneAgent, ChatPaneAgentOption } from './types.js';
+import type { ChatPaneAgent } from './types.js';
 
 // Model names and timestamps are metadata; only surrounding picker copy is translated.
 const passthrough: I18nAdapter['t'] = key => key;
 
 export function isConcretePickerModel({ id }: { id: string }, _optional: Record<string, never> = {}): boolean {
   return modelIdentityKind({ id }) === 'concrete';
-}
-/** Aliases are selectable only as their evidence-backed concrete ID. Never render a Default row.
- * Keeps the first position per concrete ID, upgrading raw-ID labels from later human labels.
- * Legacy Default labels are rewritten to the ID before deduplication, never used as human labels.
- * @returns Distinct concrete picker rows without changing the source catalog. No side effects or errors.
- * @complexity O(n) time and space in catalog rows, using insertion-ordered Map keys.
- */
-export function pickerModelOptions(agent: ChatPaneAgent): ChatPaneAgentOption[] {
-  return concreteModelOptions(agent);
 }
 export function configuredPickerModel(agent: ChatPaneAgent): string | undefined {
   if (agent.supportsConcreteModelSelection === false) return undefined;
@@ -26,11 +17,11 @@ export function pickerModelLabel(agent: ChatPaneAgent | undefined, requested?: s
   if (!agent) return t('Choose model');
   const id = !requested || requested === 'default' ? configuredPickerModel(agent) : requested;
   if (!id || !isConcretePickerModel({ id })) return t('Choose model');
-  return pickerModelOptions(agent).find((row) => row.id === id)?.label || id;
+  return concreteModelOptions(agent).find((row) => row.id === id)?.label || id;
 }
 export function pickerModelValue(agent: ChatPaneAgent, requested?: string): string {
   const id = requested && requested !== 'default' ? requested : configuredPickerModel(agent);
-  return id && pickerModelOptions(agent).some((row) => row.id === id) ? id : '';
+  return id && concreteModelOptions(agent).some((row) => row.id === id) ? id : '';
 }
 export function pickerCatalogNote(agent: ChatPaneAgent, t: I18nAdapter['t'] = passthrough): string | undefined {
   const catalog = agent.modelCatalog;
@@ -90,7 +81,7 @@ export function friendlyModelLabel({ label }: { label: string }, _options: Recor
  * @example shortModelLabel({ label: 'claude-opus-5-5', agentId: 'claude' }) // "Opus 5.5"
  * @complexity O(n) in the label length. Pure.
  */
-export function shortModelLabel({ label, agentId }: { label: string; agentId?: string | undefined }, { max = 16 }: { max?: number } = {}): string {
+export function shortModelLabel({ label, agentId }: { label: string; agentId?: string | undefined }, _options: Record<string, never> = {}): string {
   const trimmed = label.trim();
   const raw = RAW_MODEL_ID.test(trimmed);
   const words = raw ? prettifyRawModelId(trimmed) : trimmed.split(/[\s-]+/).filter(Boolean);
@@ -99,5 +90,5 @@ export function shortModelLabel({ label, agentId }: { label: string; agentId?: s
   // A display name with no vendor word to drop is shown as the catalog wrote it.
   const normalized = raw ? words.join(' ') : trimmed;
   const short = dropVendor ? words.slice(1).join(' ') : normalized;
-  return short.length > max ? `${short.slice(0, max - 1).trimEnd()}…` : short;
+  return short.length > 16 ? `${short.slice(0, 15).trimEnd()}…` : short;
 }

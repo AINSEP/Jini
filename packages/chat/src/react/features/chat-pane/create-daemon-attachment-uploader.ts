@@ -28,7 +28,7 @@
  * daemon then claims, draining the request stream before the upload route can read a byte. A fixed
  * octet-stream type is immune to every body parser.
  */
-import { describeUploadOverLimit } from "@jini-ai/core/text";
+import { describeUploadOverLimit, formatByteLimit } from "@jini-ai/core/text";
 import type { ChatAttachment } from '@jini-ai/chat';
 import type { ChatPaneAttachmentUploadOptions, ChatPaneProps } from './types.js';
 
@@ -68,12 +68,6 @@ const DEFAULTS = {
 
 const BATCH_USAGE_TTL_MS = 60 * 60 * 1_000;
 const MAX_TRACKED_BATCHES = 100;
-
-/** Renders a byte cap the way a person reads it, so the message a user sees says "20 MB". */
-function formatByteLimit(bytes: number): string {
-  const megabytes = bytes / (1024 * 1024);
-  return Number.isInteger(megabytes) ? `${megabytes} MB` : `${bytes} bytes`;
-}
 
 interface BatchUsage {
   count: number;
@@ -134,7 +128,7 @@ function assertWithinQuota({ files, current, incomingBytes, quota }: {
     throw new Error(`You can attach at most ${quota.maxAttachmentCount} files to one message.`);
   }
   if (current.bytes + incomingBytes > quota.maxBatchBytes) {
-    throw new Error(`Attachments for one message must total ${formatByteLimit(quota.maxBatchBytes)} or less.`);
+    throw new Error(`Attachments for one message must total ${formatByteLimit({ bytes: quota.maxBatchBytes })} or less.`);
   }
 }
 
@@ -273,14 +267,12 @@ function resolveUploadQuota({ options }: { options: CreateDaemonAttachmentUpload
  * @param baseUrl Origin (or same-origin path prefix) the daemon's API is reachable at. Pass `''`
  * when the page is served through a proxy that already forwards `/api`.
  */
-export function createDaemonAttachmentUploader({ baseUrl, fetch }: { baseUrl: string; fetch?: typeof globalThis.fetch }, options: CreateDaemonAttachmentUploaderOptions = {}
+export function createDaemonAttachmentUploader({ baseUrl, fetch: send }: { baseUrl: string; fetch: typeof globalThis.fetch }, options: CreateDaemonAttachmentUploaderOptions = {}
 ): NonNullable<ChatPaneProps['uploadAttachments']> {
   const quota = resolveUploadQuota({ options });
   const timeoutMs = options.timeoutMs ?? DEFAULTS.timeoutMs;
   const concurrency = options.concurrency ?? DEFAULTS.concurrency;
   const endpoint = `${baseUrl.replace(/\/$/u, '')}/api/attachments`;
-  // Read per request rather than captured once, so a global installed after construction is used.
-  const send: typeof globalThis.fetch = (input, init) => (fetch ?? globalThis.fetch)(input, init);
   // Per-uploader, not module-level: two panes pointed at two daemons must not share a quota.
   const batchUsage = new Map<string, BatchUsage>();
 

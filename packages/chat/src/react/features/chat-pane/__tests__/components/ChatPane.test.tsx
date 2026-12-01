@@ -180,7 +180,7 @@ describe('ChatPane', () => {
     expect(screen.queryByPlaceholderText('Ask Jini…')).toBeNull();
   });
 
-  it('supports controlled selection, static context, cancellation, reset, and host slots', async () => {
+  it('supports controlled selection, send-time context, cancellation, reset, and host slots', async () => {
     const transport = createFakeChatTransport();
     const onSelectionChange = vi.fn();
     renderWithChatSurfaces(
@@ -191,7 +191,7 @@ describe('ChatPane', () => {
         selection={{ agentId: 'codex', model: 'gpt-5.6-terra', reasoning: 'medium' }}
         onSelectionChange={onSelectionChange}
         initialMessages={[welcome]}
-        runContext={{ project: 'controlled' }}
+        runContext={() => ({ project: 'controlled' })}
         leadingAccessory={<span>Custom leading</span>}
         footer={<div>Custom footer</div>}
       />,
@@ -242,7 +242,6 @@ describe('ChatPane', () => {
         initialDraft="Initial draft"
         workingDirectory={null}
         composerSlots={{ mentionSources: [] }}
-        onRescanAgents={() => {}}
         className="host-position"
         style={{ minHeight: 400 }}
         disabled
@@ -293,7 +292,6 @@ describe('ChatPane', () => {
         transport={transport}
         agents={agents}
         uploadAttachments={uploadAttachments}
-        attachmentAccept="image/*"
       />,
     );
 
@@ -1371,7 +1369,7 @@ describe('ChatPane accepted input recording', () => {
     const transport = createFakeChatTransport();
     const start = deferStart(transport);
     const uploaded = { path: '/tmp/reference.png', name: 'reference.png', kind: 'image' as const };
-    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} uploadAttachments={vi.fn(async () => [uploaded])} attachmentAccept="image/*" />);
+    renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} uploadAttachments={vi.fn(async () => [uploaded])} />);
     await userEvent.upload(screen.getByLabelText('Attach files', { selector: 'input' }), new File(['image bytes'], 'reference.png', { type: 'image/png' }));
     const staged = () => screen.queryByRole('button', { name: 'Remove reference.png' });
     await waitFor(() => expect(staged()).not.toBeNull());
