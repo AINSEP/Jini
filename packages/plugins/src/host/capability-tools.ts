@@ -399,18 +399,11 @@ export function createPluginCapabilityTools<TPost extends PluginCapabilityPost, 
   };
 }
 
-/** Fallback for a field whose manifest declares no `description` (see this file's header,
- *  "description text IS the fix") — weaker (a noun-phrase, not an action), but still a usable,
- *  non-empty tool description rather than no tool at all. */
-function genericFieldDescription<TPost extends PluginCapabilityPost, TDraft, TFamily extends string>(host: PluginCapabilityToolsRequired<TPost, TDraft, TFamily>, pluginName: string, field: PluginManifestFieldDecl): string {
-  const { text } = host;
-  return text.genericFieldDescription({ pluginName, path: field.path, type: field.type });
-}
-
 /**
  * Resolves one valid manifest's declared fields into tool-ready sources — `expectedPrefix` mirrors
  * `manifest.ts`'s own `validateFields` derivation exactly, so a field this function accepts is
  * guaranteed already-validated namespacing, never a fresh assumption this file invents.
+ * Missing descriptions lazily use the host formatter so every field still has searchable text.
  *
  * @complexity O(fields.length) — one manifest's own declared array.
  */
@@ -422,7 +415,7 @@ function buildFieldSources<TPost extends PluginCapabilityPost, TDraft, TFamily e
       path: field.path,
       fieldKey: field.path.slice(expectedPrefix.length),
       type: field.type,
-      description: field.description ?? genericFieldDescription(host, manifest.name, field),
+      description: field.description ?? host.text.genericFieldDescription({ pluginName: manifest.name, path: field.path, type: field.type }),
     }));
 }
 
@@ -643,7 +636,7 @@ function executablePluginToolPorts<TPost extends PluginCapabilityPost, TDraft, T
   // The caller passes the bound registry it just checked, so there is no unbound case to refuse here.
   return {
     contributions,
-    isEnabled: async ({ pluginId }) => (await deps.pluginActivationRepo.getActivation({ workspaceId: deps.workspaceId, pluginId }))?.enabled === true,
+    isEnabled: ({ pluginId }) => isPluginEnabledInWorkspace(deps.pluginActivationRepo, deps.workspaceId, pluginId),
     resolveAuth: async ({ pluginId, principalId }) => {
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission: executableAccess.permission }, { entityType: executableAccess.entityType, entityId: pluginId });
       return { access: 'admin', principalId, workspaceId: deps.workspaceId };

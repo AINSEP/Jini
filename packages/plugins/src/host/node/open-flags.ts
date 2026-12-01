@@ -3,7 +3,7 @@
  * `fs.constants` passed in, so the Windows shape (no `O_NOFOLLOW`) is as checkable as the POSIX one.
  * Internal to the node tier; not re-exported from `./index.ts`.
  */
-import type { FileHandle } from "node:fs/promises";
+import { lstat, type FileHandle } from "node:fs/promises";
 
 /** The subset of `fs.constants` the read-only, no-follow open needs. */
 export interface OpenFlagConstants {
@@ -30,4 +30,15 @@ export async function readAtMost({ handle, maxBytes }: { handle: FileHandle; max
     offset += bytesRead;
   }
   return buffer.subarray(0, offset);
+}
+
+/** Count symlink entries as present; only a missing path is absence, never a native I/O failure. */
+export async function exists({ target }: { target: string }, _optional: Record<string, never> = {}): Promise<boolean> {
+  try {
+    await lstat(target);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
 }

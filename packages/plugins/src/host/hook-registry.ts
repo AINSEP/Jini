@@ -37,6 +37,7 @@
  * design-frozen; `runBeforeSave()` orders attached filters, gives each an isolated entry snapshot,
  * validates each declared-field patch, and returns the merged per-plugin `ext` object fail-closed.
  */
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { PluginSdkBinding } from "./ports.js";
 import type {
@@ -171,7 +172,7 @@ async function callPluginFilter(
 
 /** BR-07/EC-10: a filter's return value must be a plain object, never an array or a primitive. */
 function assertPatchShape(pluginId: string, patch: unknown): asserts patch is Record<string, unknown> {
-  if (typeof patch !== "object" || patch === null || Array.isArray(patch)) {
+  if (!isNonArrayRecord({ value: patch })) {
     throw new PluginHookFailedError(pluginId, `plugin '${pluginId}' returned a non-object ext patch from its beforeSave filter`);
   }
 }

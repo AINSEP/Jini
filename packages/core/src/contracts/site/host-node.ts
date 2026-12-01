@@ -2,10 +2,8 @@
  * @file The plugin host's discovery record, package-file listing and installer port, with the
  * manifest shapes they carry, as types only.
  *
- * An additive copy of the declarations in `@jini-ai/plugins/host/node` (`discovery-types.ts`,
- * `manifest-types.ts`, `plugin-claims.ts`, `node/package-files.ts`, `node/install.ts`) and of
- * `PluginIdentityExtension` from `@jini-ai/core/plugin-directory`; those modules keep their
- * identical declarations, values and exports until the paired cutover.
+ * Canonical manifest, discovery, install-input and preview declarations, re-exported by the
+ * plugin host. Package-file listings and installer options also support host-facing contracts.
  */
 import type { PluginProviderDeclaration } from '../plugin-sdk.js';
 import type { PluginConflict } from "./plugins-host.js";

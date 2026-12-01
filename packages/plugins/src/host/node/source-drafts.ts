@@ -1,3 +1,4 @@
+import { exists } from "./open-flags.js";
 import { PluginSourceError } from '../plugin-tool-errors.js';
 /** Site-scoped source authoring. Drafts never enter discovery; publication belongs to the
  * existing installer. Node filesystem effects live here, host SDK/policy/reload stay ports. */
@@ -73,15 +74,6 @@ function safeFile(file: string): void {
     fail('PLUGIN_SOURCE_PATH_INVALID', 'File paths must be relative to the draft, without .., absolute paths or empty segments.');
   }
 }
-async function exists(target: string): Promise<boolean> {
-  try {
-    await lstat(target);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw error;
-  }
-}
 /** Checks every existing segment, including the configured root. Like the installer, this
  * rejects links and hardlinks; a hostile concurrent native process is outside this boundary. */
 async function confined(root: string, target: string): Promise<void> {
@@ -95,7 +87,7 @@ async function confined(root: string, target: string): Promise<void> {
 }
 /** One existing path segment: never a link or hardlink, and a directory unless it is the target. */
 async function assertUnlinkedSegment(current: string, target: string): Promise<void> {
-  if (!await exists(current)) return;
+  if (!await exists({ target: current })) return;
   const info = await lstat(current);
   if (info.isSymbolicLink() || (info.isFile() && info.nlink !== 1)) fail('PLUGIN_SOURCE_PATH_INVALID', 'Draft and installed paths must not contain symbolic or hard links.');
   if (current !== target && !info.isDirectory()) fail('PLUGIN_SOURCE_PATH_INVALID', 'A parent path is not a directory.');
@@ -127,7 +119,7 @@ function draftWriteInput(file: string, content: string): { segments: string[]; b
 async function missingSegmentCount(base: string, segments: readonly string[]): Promise<number> {
   let missing = 0;
   for (let index = 1; index <= segments.length; index++) {
-    if (!await exists(path.join(base, ...segments.slice(0, index)))) missing++;
+    if (!await exists({ target: path.join(base, ...segments.slice(0, index)) })) missing++;
   }
   return missing;
 }
@@ -169,7 +161,7 @@ function createDraftLock(ctx: DraftContext) {
     if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id)) fail('PLUGIN_SHADOWS_BUILT_IN', 'Built-in plugin source cannot be edited.');
     await confined(root, root);
     if (options.createRoot) await mkdir(root, { recursive: true });
-    if (!options.createRoot && !await exists(root)) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Create or open a plugin draft first.');
+    if (!options.createRoot && !await exists({ target: root })) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Create or open a plugin draft first.');
     try {
       return await required.fileLock.withFileLock({ lockPath: root + '-source-lock', run: action }, { ...optional.lockPorts, timeoutMs: 100, staleMs: Infinity });
     } catch (error) {
@@ -184,7 +176,7 @@ function createDraftVersionReader(ctx: DraftContext) {
   return async function versions(id: string): Promise<string[]> {
     const slot = path.join(root, id);
     await confined(root, slot);
-    if (!await exists(slot)) return [];
+    if (!await exists({ target: slot })) return [];
     const entries = (await readdir(slot)).filter(name => !name.startsWith('.'));
     if (entries.some(version => !semver.valid(version))) fail('PLUGIN_SOURCE_VERSION_INVALID', 'Installed plugin has an unrecognized version folder.');
     return entries.sort(semver.rcompare);
@@ -195,7 +187,7 @@ function createDraftSnapshotReader(ctx: DraftContext) {
   const { root } = ctx;
   return async function snapshot(location: string): Promise<PluginPackageSnapshot> {
     await confined(root, location);
-    if (!await exists(location)) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Open an installed plugin with plugin_source_open or scaffold it with plugin_source_create first.');
+    if (!await exists({ target: location })) fail('PLUGIN_SOURCE_DRAFT_MISSING', 'Open an installed plugin with plugin_source_open or scaffold it with plugin_source_create first.');
     return snapshotSitePluginPackage({ sourceDir: location }, PLUGIN_SOURCE_LIMITS);
   };
 }
@@ -220,7 +212,7 @@ function createDraftOpener(ctx: DraftContext, deps: { snapshot: ReturnType<typeo
   const { snapshot, versions, putDraft } = deps;
   return async function open(id: string): Promise<{ created: boolean }> {
     await confined(root, draft(id));
-    if (await exists(draft(id))) { await snapshot(draft(id)); return { created: false }; }
+    if (await exists({ target: draft(id) })) { await snapshot(draft(id)); return { created: false }; }
     const latest = (await versions(id))[0];
     if (!latest) fail('PLUGIN_SOURCE_NOT_INSTALLED', 'No installed version exists. Use plugin_source_create to scaffold this plugin.');
     const files = await snapshot(path.join(root, id, latest));
@@ -238,7 +230,7 @@ function createDraftWriter(ctx: DraftContext, deps: { snapshot: ReturnType<typeo
     const { segments, bytes } = draftWriteInput(file, content);
     const files = await snapshot(draft(id));
     await confined(root, path.join(draft(id), file));
-    if (await exists(path.join(draft(id), file)) && (await lstat(path.join(draft(id), file))).isDirectory()) fail('PLUGIN_SOURCE_PATH_INVALID', 'The requested file path is a directory.');
+    if (await exists({ target: path.join(draft(id), file) }) && (await lstat(path.join(draft(id), file))).isDirectory()) fail('PLUGIN_SOURCE_PATH_INVALID', 'The requested file path is a directory.');
     files.set(file, bytes);
     const total = [...files.values()].reduce((sum, value) => sum + value.length, 0);
     // The snapshot count includes empty directories, which a files-only map would miss.
@@ -342,7 +334,7 @@ function draftFileOperations(ctx: DraftOperations): Pick<PluginSourcePort, 'crea
       if (typeof name !== 'string' || !name.trim() || typeof description !== 'string') fail('PLUGIN_SOURCE_INPUT_INVALID', 'A name and description are required.');
       if (Buffer.byteLength(name + description) > 64 * 1024) fail('PLUGIN_SOURCE_TOO_LARGE', 'Scaffold metadata exceeds 64 KiB.');
       await confined(root, draft(id));
-      if (await exists(draft(id)) || (await versions(id)).length) return open(id);
+      if (await exists({ target: draft(id) }) || (await versions(id)).length) return open(id);
       // Description belongs in README: the host manifest validator forbids that top-level key.
       const manifest = { id, name, version: '0.1.0', engine: 1, sdkRange: '^' + required.pluginSdkBinding.runtimeSdkVersion, tier: 'tier-3', capabilities: [], hooks: [], fields: [], integrity: {} };
       validate(id, manifest);
@@ -398,13 +390,13 @@ function draftPublicationOperations(ctx: DraftOperations): Pick<PluginSourcePort
     }),
     isSealedHere: async ({ id, version }, _options = {}) => {
       safeId(id);
-      if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id) || !await exists(root)) return false;
+      if (required.builtInIds.some(builtIn => builtIn.toLowerCase() === id) || !await exists({ target: root })) return false;
       // Provenance and installed packages are immutable and published by rename. A read needs
       // no source lock; enabling during a seal must not fail with PLUGIN_SOURCE_BUSY.
       if (!semver.valid(version) || !/^[0-9A-Za-z][0-9A-Za-z.+-]*$/.test(version)) return false;
       const provenance = marker(id, version);
       await confined(root, provenance);
-      if (!await exists(provenance)) return false;
+      if (!await exists({ target: provenance })) return false;
       const parent = path.dirname(provenance);
       const markers = await snapshotSitePluginPackage({ sourceDir: parent }, PLUGIN_SOURCE_LIMITS);
       const digest = JSON.parse(markers.get(path.basename(provenance))!.toString('utf8')).digest;
@@ -420,9 +412,9 @@ function draftApprovalOperations(ctx: DraftOperations): Pick<PluginSourcePort, '
     // Lock-free like isSealedHere: rename-published, and enabling during a seal must not fail BUSY.
     readApproval: async ({ id }, _options = {}) => {
       safeId(id);
-      if (!await exists(root)) return undefined;
+      if (!await exists({ target: root })) return undefined;
       await confined(root, approval(id));
-      if (!await exists(approval(id))) return undefined;
+      if (!await exists({ target: approval(id) })) return undefined;
       // A damaged record means "not approved": the owner is simply asked again.
       let parsed: unknown;
       try { parsed = JSON.parse(await readFile(approval(id), 'utf8')).capabilities; } catch { return undefined; }
