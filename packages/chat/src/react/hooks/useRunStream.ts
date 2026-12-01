@@ -44,10 +44,6 @@ export interface UseRunStreamResult extends RunStreamState {
   cancel: () => void;
 }
 
-function reportRunStreamHostEffectFailure({ effectName, error }: { effectName: string; error: unknown }, { report: logger = createConsoleLogger({ prefix: '' }) }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
-  logger.error({ message: `[@jini-ai/chat] useRunStream ${effectName} host effect failed:` }, { error });
-}
-
 /**
  * Fire-and-forget teardown call to `transport.stopRun`. Invokes it synchronously, then observes
  * a synchronous throw or async rejection without leaving it unhandled — under Node's default
@@ -55,17 +51,19 @@ function reportRunStreamHostEffectFailure({ effectName, error }: { effectName: s
  * the browser it is a silent, undiagnosable console error. Neither call site awaits the result
  * or calls `setState`, so there is nothing here that could touch state after unmount.
  */
-function runStopRunHostEffect({ effectName, effect }: { effectName: string; effect: () => Promise<void> }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
+function runStopRunHostEffect({ effectName, transport, runId }: { effectName: string; transport: ChatTransport; runId: string }, { report }: { report?: Pick<Logger, 'error'> | undefined } = {}) {
+  const reportFailure = (error: unknown) => {
+    const { report: logger = createConsoleLogger({ prefix: '' }) } = { report };
+    logger.error({ message: `[@jini-ai/chat] useRunStream ${effectName} host effect failed:` }, { error });
+  };
   let result: Promise<void>;
   try {
-    result = effect();
+    result = transport.stopRun(runId);
   } catch (error) {
-    reportRunStreamHostEffectFailure({ effectName, error }, { report });
+    reportFailure(error);
     return;
   }
-  void result.catch((error: unknown) => {
-    reportRunStreamHostEffectFailure({ effectName, error }, { report });
-  });
+  void result.catch(reportFailure);
 }
 
 const INITIAL_STATE: RunStreamState = {
@@ -153,7 +151,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
         if (generationRef.current !== generation) {
           // Consumed rather than assumed: only a CANCEL leaves an orphan here.
           if (canceledGenerations.current.delete(generation)) {
-            runStopRunHostEffect({ effectName: 'transport.stopRun (orphaned generation)', effect: () => transport.stopRun(runId) }, { report });
+            runStopRunHostEffect({ effectName: 'transport.stopRun (orphaned generation)', transport, runId }, { report });
           }
           return { runId };
         }
@@ -179,9 +177,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
       const generation = generationRef.current;
       runIdRef.current = runId;
       const subscriptionAbort = new AbortController();
-      const cancelAbort = new AbortController();
       subscriptionAbortRef.current = subscriptionAbort;
-      cancelAbortRef.current = cancelAbort;
       setState({ ...INITIAL_STATE, runId, status: 'streaming', events: initialEvents });
       try {
         // The subscription controller reaches the transport, so `teardownSubscription()` (unmount,
@@ -207,7 +203,7 @@ export function useRunStream({ transport }: { transport: ChatTransport }, { repo
     generationRef.current += 1;
     teardownSubscription();
     setState((prev) => ({ ...prev, status: 'canceled' }));
-    if (runId) runStopRunHostEffect({ effectName: 'transport.stopRun (cancel)', effect: () => transport.stopRun(runId) }, { report });
+    if (runId) runStopRunHostEffect({ effectName: 'transport.stopRun (cancel)', transport, runId }, { report });
   }, [teardownSubscription, transport, report]);
 
   return { ...state, isStreaming: state.status === 'streaming', start, reattach, cancel };

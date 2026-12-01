@@ -85,11 +85,6 @@ export function retriedToolRowIds({ rows }: { rows: readonly ToolDisplayRow[] },
   return retried;
 }
 
-/** Running = no result yet while the run streams. */
-function isRunningToolRow(row: Pick<ToolDisplayRow, 'status'>): boolean {
-  return row.status === 'executing';
-}
-
 /**
  * Applies a display mode to an interleaved message.
  *
@@ -194,7 +189,7 @@ export type ToolGroupSummary =
 export function summarizeToolGroup({ rows }: { rows: readonly ToolDisplayRow[] }): ToolGroupSummary {
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const row = rows[i]!;
-    if (isRunningToolRow(row)) return { kind: 'running', name: humanizeToolName({ name: row.name }, { input: row.use?.input }) };
+    if (row.status === 'executing') return { kind: 'running', name: humanizeToolName({ name: row.name }, { input: row.use?.input }) };
   }
   const retried = retriedToolRowIds({ rows });
   return { kind: 'done', count: rows.length, failed: rows.filter((row) => isFailedToolRow({ row }) && !retried.has(row.id)).length };
