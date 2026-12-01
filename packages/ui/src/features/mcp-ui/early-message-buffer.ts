@@ -14,8 +14,8 @@
  *
  * Lives in `features/` — not next to the Host it serves — because it is plain TypeScript with no
  * DOM types and no React, so it is testable in a plain Node environment. The module-scope
- * `window.addEventListener` that feeds it belongs to the React half; see
- * `../../react/mcp-ui/host-message-source.ts`.
+ * listener that feeds it belongs to each host. The reference lab supplies its own listener;
+ * the official AppRenderer owns messaging in the production host.
 
  */
 

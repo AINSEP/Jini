@@ -67,10 +67,10 @@ export function startRemixIconFontRecovery(
       const faces = await fonts.load(FONT, GLYPH);
       if (stopped) return;
       if (faces.length > 0 && fonts.check(FONT, GLYPH)) { stopped = true; return; }
-      scheduleRetry();
     } catch {
-      scheduleRetry();
+      // A rejected probe needs the same fresh-face recovery as a missing face.
     }
+    scheduleRetry();
   }
 
   void probe();
@@ -132,7 +132,6 @@ function retryFontUrl({ url, attempt }: { url: URL; attempt: number }): URL {
  */
 export function startRemixIconStylesheetRecovery(
   { stylesheet, fonts, timers, baseUrl, createFontFace }: StylesheetRecoveryInput,
-  options: { retryDelays?: readonly number[] } = {},
 ): () => void {
   const rules = readStylesheetRules({ stylesheet });
   const source = rules && findRemixIconFontSource({ rules });
@@ -141,5 +140,5 @@ export function startRemixIconStylesheetRecovery(
   return startRemixIconFontRecovery({ fonts, timers, createFace({ attempt }) {
     const freshUrl = retryFontUrl({ url, attempt });
     return createFontFace({ family: 'remixicon', source: `url("${freshUrl.href}") format("woff2")`, descriptors: { display: 'swap' } });
-  } }, options);
+  } });
 }

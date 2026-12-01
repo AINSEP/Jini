@@ -100,13 +100,6 @@ export * from './utils/design-md.js';
 export * from './utils/file-system-errors.js';
 
 export { useAgentHandle, type AgentControlProps } from './react/hooks/useAgentHandle.js';
-export * from './react/hooks/useInView.js';
-export * from './react/hooks/useCoalescedCallback.js';
-export * from './react/hooks/useStableHandler.js';
-export * from './react/hooks/useDebouncedValue.js';
-export * from './react/hooks/useResizableSplitPane.js';
-export * from './react/hooks/useBrandFonts.js';
-export * from './react/hooks/useEdgeAutoScroll.js';
 export * from './react/hooks/usePersistedDisclosure.js';
 
 export * from './browser/useModalWindowDragGuard.js';
@@ -145,14 +138,11 @@ export * from './react/components/OnboardingChipField.js';
 export * from './react/components/OnboardingDropdown.js';
 export * from './react/components/BrandLogo.js';
 export * from './react/components/HeaderActionsMenu.js';
-export * from './react/components/EdgeScrollZones.js';
 export * from './react/components/PillButton.js';
 export * from './react/components/PopoverMenu.js';
 export * from './react/components/PopoverItem.js';
 export * from './react/components/EditorIcon.js';
 export * from './react/components/TokenChip.js';
-export * from './react/components/ValueChip.js';
-export * from './react/components/ComponentKitPreview.js';
 
 // Share the existing kit overlay context with consumers of these React primitives.
 export { useOverlayContainer, UiKitProvider, type UiKit } from './react/kit.js';

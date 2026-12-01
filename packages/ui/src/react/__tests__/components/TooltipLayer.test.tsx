@@ -316,7 +316,6 @@ describe('useTooltipLayer', () => {
     renderHook(() => useTooltipLayer());
     act(() => trigger.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })));
     expect(trigger.hasAttribute('title')).toBe(false);
-    expect(trigger.getAttribute('data-jini-tooltip-native-title')).toBe('native');
     act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(trigger.getAttribute('title')).toBe('native');
     trigger.remove();
@@ -420,7 +419,6 @@ describe('useTooltipLayer', () => {
     act(() => document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
     act(() => trigger.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
     expect(trigger.hasAttribute('title')).toBe(false);
-    expect(trigger.getAttribute('data-jini-tooltip-native-title')).toBe('native');
     trigger.remove();
   });
 

@@ -134,7 +134,7 @@ const EXACT_PUBLIC_IMPORTS = new Set([
   // (5.92kB, zero node:* code) — but "works after tree-shaking in prod" does not help a dev
   // server that never bundles. The five real browser consumers (packages/chat's
   // frontend-session-bridge.ts and create-daemon-attachment-uploader.ts, packages/ui's
-  // memory/dependencies.ts, ExportDiagnosticsButton.tsx, useBrandFonts.ts) all need the dev
+  // memory/dependencies.ts, ExportDiagnosticsButton.tsx) all need the dev
   // server to work, so they originally imported this subpath; they now inject browser fetch. Gated
   // to this exact literal — no other @jini-ai/platform subpath is exempted by this branch.
   '@jini-ai/platform/fetch-with-timeout',

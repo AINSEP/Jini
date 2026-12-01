@@ -298,3 +298,5 @@ export * from './features/source-config-list/types.js';
 export { createFindQueryScheduler, FIND_QUERY_SETTLE_MS, type FindQueryClock } from "./features/find/find-query-scheduler.js";
 export * from "./features/live-views/live-views.js";
 export { navAvailability } from "./features/nav-availability/nav-availability.js";
+
+export { resolveRovingIndex } from './utils/roving-index.js';
