@@ -8575,12 +8575,9 @@
  "./widgets": {
   "types": "./dist/widgets/index.d.ts",
   "symbols": {
-   "AdoptLegacyTrashedWidgetsRequired": "interface:8f60e6195e",
    "BeforeSaveHookPort": "type:ac7decf38c",
    "BindWidgetAreaInput": "interface:1f245a24a8",
    "BindWidgetAreaRequired": "interface:fb05b37f15",
-   "CreateWidgetInstanceInput": "interface:f6b5802ed7",
-   "CreateWidgetInstanceRequired": "interface:75faf8211b",
    "DEFAULT_SITE_TIME_ZONE": "variable:e118f9c3b0",
    "EmbedServiceDeps": "interface:716da0f8bb",
    "EntryLockState": "type:93840572e3",
@@ -8591,8 +8588,6 @@
    "ForgetRemovedPostFn": "type:f28cdf445e",
    "GetWidgetInstanceInput": "interface:514db06239",
    "GetWidgetInstanceRequired": "interface:ace4e4e679",
-   "ImportWidgetInstanceInput": "interface:c57d49648c",
-   "ImportWidgetInstanceRequired": "interface:65f155779d",
    "InMemoryEntryRefsRepo": "class:76544a3176",
    "InMemoryWidgetRegionBindingRepo": "class:7dbabfbf75",
    "ListWidgetInstancesInput": "interface:4af31c75f8",
@@ -8600,7 +8595,6 @@
    "MediaContentTypeStorePort": "interface:0577de34b4",
    "MutateWidgetAreaPlacementsInput": "interface:2f2469004a",
    "MutateWidgetAreaPlacementsRequired": "interface:b4945c1248",
-   "NormalizeWidgetSlugMarkersRequired": "interface:d204fa497c",
    "PAGE_EMBED_TYPES": "variable:f3e7616ff6",
    "PRE_AUTHORIZED": "variable:42de18fd68",
    "PageEmbedType": "type:c8cb7a0f4b",
@@ -8614,12 +8608,9 @@
    "ResolvePageWidgetsInput": "interface:de845ee377",
    "ResolvePageWidgetsRequired": "interface:1af669a866",
    "ResolvePageWidgetsResult": "interface:ef2f9a369d",
-   "RestoreWidgetPriorStatusRequired": "interface:9cfd96bd2c",
    "SiteTimeZonePort": "interface:fb42261721",
-   "TrashWidgetInstanceInput": "interface:be17a480d1",
    "TrashWidgetInstanceRequired": "interface:ce09542f9a",
    "UpdateWidgetInstanceInput": "interface:f014202207",
-   "UpdateWidgetInstanceRequired": "interface:e98eb955e0",
    "ValidateWidgetConfigResult": "interface:a134ebe36f",
    "ValidateWidgetEmbedMutationInput": "interface:b2402446a6",
    "ValidateWidgetEmbedMutationResult": "type:20343a149b",
@@ -8638,7 +8629,6 @@
    "WidgetAreaEntry": "interface:e744ff0ce5",
    "WidgetAreaNotFoundError": "class:a8516c2f75",
    "WidgetAreaPayload": "interface:2b0f13771d",
-   "WidgetCapability": "type:95202df621",
    "WidgetConfigFieldError": "interface:438f7b87ad",
    "WidgetConfigValidationError": "class:c5d69bb9e9",
    "WidgetEmbedGuardrailError": "class:7accdada96",
@@ -8654,7 +8644,6 @@
    "WidgetInstancePayload": "interface:b25608081f",
    "WidgetInstanceStatus": "type:c73fbe2ac4",
    "WidgetInstanceView": "interface:c45e63885c",
-   "WidgetPlacementContext": "type:f87e8b6edf",
    "WidgetPlacementNode": "interface:d77d9b30ee",
    "WidgetReadServiceDeps": "interface:c6a601f06a",
    "WidgetReferencedError": "class:62ae11df42",
@@ -8937,14 +8926,12 @@
  "./widgets/site/declared-content-type-owners": {
   "types": "./dist/widgets/site/declared-content-type-owners.d.ts",
   "symbols": {
-   "DECLARED_CONTENT_TYPE_OWNERS": "variable:413e924240",
-   "declaredOwnerFor": "function:2cce297a7a"
+   "DECLARED_CONTENT_TYPE_OWNERS": "variable:413e924240"
   }
  },
  "./widgets/site/preview-render": {
   "types": "./dist/widgets/site/preview-render.d.ts",
   "symbols": {
-   "WidgetPreviewResolveInput": "interface:0643b08f5c",
    "resolveWidgetPreviewIr": "function:0e93f1cb74"
   }
  },
@@ -8958,24 +8945,16 @@
    "WidgetRegionBindingsTable": "interface:2dfea5ade9",
    "WidgetsDatabase": "type:f882353fa5",
    "WidgetsTables": "interface:8521a57382",
-   "entryRefsRepoFor": "function:8875c6c8f6",
    "widgetRegionBindingRepoFor": "function:6abd12bdfa"
   }
  },
  "./workspace": {
   "types": "./dist/workspace/index.d.ts",
   "symbols": {
-   "CreateWorkspaceDeps": "interface:1ecc153f11",
-   "CreateWorkspaceInput": "interface:c09180cff9",
-   "CreateWorkspaceOptional": "interface:63163f3c96",
-   "CreateWorkspaceRequired": "interface:351a584c43",
    "DeleteWorkspaceDeps": "interface:4df1e88163",
    "DeleteWorkspaceInput": "interface:4e58642845",
    "DeleteWorkspaceRequired": "interface:f49d5f1b07",
    "InMemoryWorkspaceRepo": "class:c5d34e513a",
-   "UpdateWorkspaceDeps": "interface:631466d014",
-   "UpdateWorkspaceInput": "interface:763bedbfb1",
-   "UpdateWorkspaceRequired": "interface:aaeb60f1e4",
    "WorkspaceConflictError": "class:3932ff6376",
    "WorkspaceLastRemainingError": "class:b53e5b42f0",
    "WorkspaceNotFoundError": "class:0f865d4fbe",
@@ -8988,7 +8967,6 @@
    "deleteWorkspace": "function:d13a4b6a1b",
    "getWorkspaceAgentToolCatalog": "function:8b5986f3dc",
    "updateWorkspace": "function:c774d88fa2",
-   "validateWorkspaceNameAndSlug": "function:cb18cd6a5d",
    "workspaceDerivedRisk": "variable:34fe28b376"
   }
  },
@@ -8996,8 +8974,7 @@
   "types": "./dist/workspace/site/repo.sqlite.d.ts",
   "symbols": {
    "SqliteWorkspaceRepo": "class:9e4c69ae6a",
-   "WORKSPACE_TABLES": "variable:74f62018d5",
-   "WorkspaceKernelFor": "type:0399b1ce76"
+   "WORKSPACE_TABLES": "variable:74f62018d5"
   }
  },
  "./workspace/site/tool-registrations": {

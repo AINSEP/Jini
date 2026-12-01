@@ -1,4 +1,4 @@
-import { entriesWriteDeps as commonEntriesWriteDeps } from "./entries-write-deps.js";
+import { entriesWriteDeps } from "./entries-write-deps.js";
 import type { WidgetHostPorts } from "./host-ports.js";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 /**
@@ -81,12 +81,9 @@ async function extractAndStoreAreaRefs(deps: RegionAreaServiceDeps, workspaceId:
   await deps.entryRefsRepo.replaceForSource({ workspaceId, sourceEntryId: entry.id, refs });
 }
 
-/** Keep area reference extraction inside the entry write transaction. */
-function entriesWriteDeps({ deps, workspaceId }: { deps: RegionAreaServiceDeps; workspaceId: string }) {
-  return {
-    ...commonEntriesWriteDeps({ deps, workspaceId }),
-    onWritten: (entry: EntryRecord) => extractAndStoreAreaRefs(deps, workspaceId, entry),
-  };
+/** Area writes extract their own references inside the entries transaction. */
+function areaEntriesWriteDeps({ deps, workspaceId }: { deps: RegionAreaServiceDeps; workspaceId: string }) {
+  return { ...entriesWriteDeps({ deps, workspaceId }), onWritten: (entry: EntryRecord) => extractAndStoreAreaRefs(deps, workspaceId, entry) };
 }
 
 export interface BindWidgetAreaInput {
@@ -122,7 +119,7 @@ export async function bindWidgetArea(required: BindWidgetAreaRequired, _optional
     let entry = await deps.entryRepo.findBySlug({ workspaceId: input.workspaceId, type: WIDGET_AREA_CONTENT_TYPE, slug });
     if (!entry) {
       const created = await deps.host.entries.createEntry({
-        deps: entriesWriteDeps({ deps, workspaceId: input.workspaceId }),
+        deps: areaEntriesWriteDeps({ deps, workspaceId: input.workspaceId }),
         input: {
           actorId: WIDGETS_SYSTEM_ACTOR_ID,
           // The widgets subsystem creating its own region area acts for nobody: a system write.
@@ -224,7 +221,7 @@ export async function mutateWidgetAreaPlacements(
     const nextDoc = areaDocWithPlacements({ doc: currentPayload.doc, placements: input.placements });
 
     const result = await deps.host.entries.updateEntry({
-      deps: entriesWriteDeps({ deps, workspaceId: input.workspaceId }),
+      deps: areaEntriesWriteDeps({ deps, workspaceId: input.workspaceId }),
       input: {
         actorId: input.actor.principalId,
         actor: trustedWidgetActor({ actor: input.actor }),

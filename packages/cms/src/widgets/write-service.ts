@@ -123,7 +123,7 @@ function assertValidWidgetConfig(
   if (!validation.valid) throw widgetConfigValidationError({ registration, fieldErrors: validation.fieldErrors });
 }
 
-export interface CreateWidgetInstanceInput {
+interface CreateWidgetInstanceInput {
   readonly workspaceId: UUID;
   readonly actor: WidgetWriteActor;
   readonly widgetType: WidgetTypeKey;
@@ -132,7 +132,7 @@ export interface CreateWidgetInstanceInput {
   readonly slug?: string;
 }
 
-export interface CreateWidgetInstanceRequired {
+interface CreateWidgetInstanceRequired {
   deps: WidgetWriteServiceDeps;
   input: CreateWidgetInstanceInput;
 }
@@ -188,7 +188,7 @@ export interface UpdateWidgetInstanceInput {
   readonly title?: string;
 }
 
-export interface UpdateWidgetInstanceRequired {
+interface UpdateWidgetInstanceRequired {
   deps: WidgetWriteServiceDeps;
   input: UpdateWidgetInstanceInput;
 }
@@ -243,7 +243,7 @@ export async function updateWidgetInstance(required: UpdateWidgetInstanceRequire
   }, deps.entryLocks ? { locks: deps.entryLocks } : {});
 }
 
-export interface ImportWidgetInstanceInput {
+interface ImportWidgetInstanceInput {
   readonly workspaceId: UUID;
   readonly actor: WidgetWriteActor;
   /** The source's own id, kept so a publish round trip lands on the same row (and placements that
@@ -257,7 +257,7 @@ export interface ImportWidgetInstanceInput {
   readonly expectedVersion: number | undefined;
 }
 
-export interface ImportWidgetInstanceRequired {
+interface ImportWidgetInstanceRequired {
   deps: WidgetWriteServiceDeps;
   input: ImportWidgetInstanceInput;
 }
@@ -306,7 +306,7 @@ export async function importWidgetInstance(required: ImportWidgetInstanceRequire
   }, deps.entryLocks ? { locks: deps.entryLocks } : {});
 }
 
-export interface TrashWidgetInstanceInput {
+interface TrashWidgetInstanceInput {
   readonly workspaceId: UUID;
   readonly actor: {
     readonly principalId: UUID;
@@ -393,7 +393,7 @@ const ADOPTION_MUTATION_ACTOR: MutationActor = { id: ADOPTION_ACTOR.principalId,
 /** The status a restore brings an adopted widget back to — recorded as its Trash row's prior marker. */
 const ADOPTED_WIDGET_PRIOR_STATUS = "active" satisfies WidgetInstanceStatus;
 
-export interface AdoptLegacyTrashedWidgetsRequired {
+interface AdoptLegacyTrashedWidgetsRequired {
   deps: Pick<WidgetTrashDeps, "entryRepo" | "clock" | "remove">;
   input: { readonly workspaceId: UUID };
 }
@@ -448,7 +448,7 @@ export async function adoptLegacyTrashedWidgets(
   return { adopted };
 }
 
-export interface RestoreWidgetPriorStatusRequired {
+interface RestoreWidgetPriorStatusRequired {
   deps: WidgetWriteServiceDeps;
   input: { readonly workspaceId: UUID; readonly widgetInstanceId: UUID; readonly priorStatus: string };
 }
@@ -484,10 +484,7 @@ export async function restoreWidgetPriorStatus(required: RestoreWidgetPriorStatu
   if (!LEGACY_DELETED_STATUSES.has(payload.status)) return;
 
   const updated = await deps.host.entries.updateEntry({
-    deps: {
-      ...entriesWriteDeps({ deps, workspaceId: input.workspaceId }),
-      onWritten: (entry) => extractAndStoreInstanceRefs(deps, input.workspaceId, entry),
-    },
+    deps: instanceEntriesWriteDeps({ deps, workspaceId: input.workspaceId }),
     input: {
       actorId: ADOPTION_ACTOR.principalId,
       actor: ADOPTION_MUTATION_ACTOR,

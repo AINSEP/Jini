@@ -72,25 +72,17 @@ export class SqlWorkspaceRepo implements WorkspaceRepoPort {
 
   async update(record: WorkspaceRecord, optional: { expectedVersion?: number } = {}): Promise<void> {
     const { expectedVersion } = optional;
-    if (expectedVersion !== undefined) {
-      // Match the editor's basis in the UPDATE so concurrent saves cannot both succeed.
-      const result = await this.kernel.run((db) => db.withTables<Record<string, WorkspacesTable>>().updateTable(this.tables.workspaces)
+    const result = await this.kernel.run((db) => {
+      const query = db.withTables<Record<string, WorkspacesTable>>().updateTable(this.tables.workspaces)
         .set({ name: record.name, slug: record.slug, version: record.version })
-        .where("id", "=", record.id)
-        .where("version", "=", expectedVersion)
-        .executeTakeFirst());
+        .where("id", "=", record.id);
+      // Match the editor's basis in the UPDATE so concurrent saves cannot both succeed.
+      return (expectedVersion === undefined ? query : query.where("version", "=", expectedVersion)).executeTakeFirst();
+    });
+    if (expectedVersion !== undefined) {
       await assertVersionedWrite({ changedRows: result.numUpdatedRows, recordKind: "workspace", recordId: record.id,
         expectedVersion, readCurrentVersion: async () => (await this.findById({ id: record.id }))?.version ?? null });
-      return;
     }
-    await this.kernel.run((db) =>
-      db
-        .withTables<Record<string, WorkspacesTable>>()
-        .updateTable(this.tables.workspaces)
-        .set({ name: record.name, slug: record.slug, version: record.version })
-        .where("id", "=", record.id)
-        .execute()
-    );
   }
 
   /** The port's row deletion only: the last-workspace guard is the caller's (`../delete.ts`). */

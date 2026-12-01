@@ -99,9 +99,6 @@ export interface CreateWorkspaceRequired {
   input: CreateWorkspaceInput;
 }
 
-/** Optional parameters for createWorkspace. Reserved for future use. */
-export interface CreateWorkspaceOptional {}
-
 /** Thrown when incoming command data is invalid. */
 export class WorkspaceValidationError extends Error {
   constructor({ message }: { message: string }, optionalArgs: ErrorOptions = {}) {
@@ -149,7 +146,7 @@ export class WorkspaceLastRemainingError extends Error {
  */
 export async function createWorkspace(
   required: CreateWorkspaceRequired,
-  _optional: CreateWorkspaceOptional = {}
+  _optional: Record<string, never> = {}
 ): Promise<{ id: UUID }> {
   const { deps, input } = required;
   const { name, slug } = validateWorkspaceNameAndSlug(input);

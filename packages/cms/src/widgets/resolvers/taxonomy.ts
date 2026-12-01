@@ -2,11 +2,13 @@ import type { TaxonomyListPort, TermListPort } from "../../taxonomy/index.js";
 import type { PageHtmlEmbedRef } from "../html/html-embeds.js";
 import type { WidgetRenderIR } from "../types.js";
 
-function findTaxonomy(taxonomies: Awaited<ReturnType<TaxonomyListPort["list"]>>, key: string) {
+function findTaxonomy({ taxonomies, key }: { taxonomies: Awaited<ReturnType<TaxonomyListPort["list"]>>; key: string }) {
+  const byId = taxonomies.find((candidate) => candidate.id === key);
+  if (byId) return byId;
   // Names are human-readable targets, but unlike slugs are not guaranteed unique.
   // An ambiguous name is unresolved, never an arbitrary choice; real ids win.
   const matches = taxonomies.filter((taxonomy) => taxonomy.name === key);
-  return taxonomies.find((candidate) => candidate.id === key) ?? (matches.length === 1 ? matches[0] : undefined);
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** Workspace-scoped read ports are supplied by the host, like the other HTML embed resolvers. */
@@ -22,7 +24,7 @@ export async function resolveTaxonomyEmbeds(
   for (const ref of refs) {
     const key = ref.id;
     if (!key) continue;
-    const taxonomy = findTaxonomy(taxonomies, key);
+    const taxonomy = findTaxonomy({ taxonomies, key });
     if (taxonomy) {
       let terms = termsById.get(taxonomy.id);
       if (!terms) {

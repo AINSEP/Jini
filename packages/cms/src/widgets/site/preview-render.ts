@@ -1,9 +1,9 @@
-import type { JsonObject } from "@jini-ai/core/primitives";
 import { validateWidgetConfig } from "../config-validation.js";
 import { WidgetConfigValidationError, WidgetTypeUnregisteredError } from "../errors.js";
 import { findWidgetTypeRegistration } from "../registry.js";
 import { resolveWidgetType } from "../resolvers/index.js";
-import type { WidgetRenderIR } from "../types.js";
+import { toRenderIr } from "../widget-instance-resolution.js";
+import type { WidgetRenderIR, WidgetPreviewInput } from "../types.js";
 
 /**
  * @file The product-neutral half of a widget PREVIEW: registry lookup, config validation, resolver
@@ -11,14 +11,8 @@ import type { WidgetRenderIR } from "../types.js";
  * its own: the active-theme choice, the document wrapped around the fragment and the preview copy.
  */
 
-/** The unsaved widget a preview resolves. */
-export interface WidgetPreviewResolveInput { widgetType: string; content: JsonObject }
-
 /** The id the single unsaved instance carries through the resolver. */
 const PREVIEW_INSTANCE_ID = "unsaved-widget-preview";
-
-/** What a preview renders when its resolution failed or answered nothing, as the public pipeline does. */
-const PLACEHOLDER_IR: WidgetRenderIR = { componentId: "widget-placeholder", props: {} };
 
 /**
  * Never persists a widget. Resolves the unsaved instance through the registry's own resolver and
@@ -28,7 +22,7 @@ const PLACEHOLDER_IR: WidgetRenderIR = { componentId: "widget-placeholder", prop
  * @complexity One bounded widget resolution.
  */
 export async function resolveWidgetPreviewIr(
-  { input, workspaceId }: { input: WidgetPreviewResolveInput; workspaceId: string },
+  { input, workspaceId }: { input: WidgetPreviewInput; workspaceId: string },
   { resolve = resolveWidgetType }: { resolve?: typeof resolveWidgetType } = {},
 ): Promise<WidgetRenderIR> {
   const registration = findWidgetTypeRegistration({ raw: input.widgetType });
@@ -41,6 +35,5 @@ export async function resolveWidgetPreviewIr(
     // Match public resolver semantics. Authentication lives at the HTTP boundary.
     context: { workspaceId, preview: false },
   });
-  const result = resolved.get(PREVIEW_INSTANCE_ID);
-  return result?.ok ? result.ir : PLACEHOLDER_IR;
+  return toRenderIr({ result: resolved.get(PREVIEW_INSTANCE_ID) });
 }

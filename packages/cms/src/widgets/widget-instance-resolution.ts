@@ -46,39 +46,34 @@ function parseWidgetInstanceRow(row: EntryRecord): WidgetInstanceView | null {
   return { id: row.id, widgetType: payload.widgetType, config: payload.config as JsonObject };
 }
 
-/** Groups every referenced, resolvable widget row by its widget type (REQ-24's "one `resolveWidgetType`
- *  call per type" grouping step). */
-function groupWidgetInstancesByType(
-  widgetRows: readonly EntryRecord[],
-  referencedIds: ReadonlySet<UUID>
-): Map<WidgetTypeKey, WidgetInstanceView[]> {
+/** Parse needed rows once, retaining original order and last-row selection for placement overlays. */
+function groupWidgetInstancesByType({ widgetRows, originalIds, overrides }: {
+  widgetRows: readonly EntryRecord[]; originalIds: ReadonlySet<UUID>;
+  overrides: readonly { key: string; widgetEntryId: string; content: JsonObject }[];
+}): Map<WidgetTypeKey, WidgetInstanceView[]> {
   const byType = new Map<WidgetTypeKey, WidgetInstanceView[]>();
+  const overrideIds = new Set(overrides.map(({ widgetEntryId }) => widgetEntryId));
+  const savedById = new Map<string, WidgetInstanceView | null>();
   for (const row of widgetRows) {
-    if (!referencedIds.has(row.id)) continue;
+    if (!originalIds.has(row.id) && !overrideIds.has(row.id)) continue;
     const instance = parseWidgetInstanceRow(row);
-    if (instance) {
+    // Original groups retain duplicate rows; overlays use the last row even when it is malformed.
+    savedById.set(row.id, instance);
+    if (instance && originalIds.has(row.id)) {
       const list = byType.get(instance.widgetType) ?? [];
       list.push(instance);
       byType.set(instance.widgetType, list);
     }
   }
-  return byType;
-}
-
-/** Each placement override becomes its own instance (keyed by placement) over its saved widget's config. */
-function appendContentOverrides({ byType, widgetRows, overrides }: {
-  byType: Map<WidgetTypeKey, WidgetInstanceView[]>; widgetRows: readonly EntryRecord[];
-  overrides: readonly { key: string; widgetEntryId: string; content: JsonObject }[];
-}): void {
-  const rowsById = new Map(widgetRows.map(row => [row.id, row]));
   for (const override of overrides) {
-    const row = rowsById.get(override.widgetEntryId);
-    const saved = row ? parseWidgetInstanceRow(row) : null;
+    const saved = savedById.get(override.widgetEntryId);
     if (!saved) continue;
     const instances = byType.get(saved.widgetType) ?? [];
-    instances.push({ ...saved, id: override.key, config: { ...saved.config, ...override.content } });
+    // Each placement previously reparsed the payload; keep its nested saved config independent.
+    instances.push({ ...saved, id: override.key, config: { ...structuredClone(saved.config), ...override.content } });
     byType.set(saved.widgetType, instances);
   }
+  return byType;
 }
 
 export async function resolveWidgetInstances(
@@ -92,8 +87,7 @@ export async function resolveWidgetInstances(
 ): Promise<ReadonlyMap<UUID, WidgetResolveResult>> {
   const widgetRows =
     referencedIds.size > 0 ? await deps.entryRepo.listByWorkspace({ workspaceId }, { type: WIDGET_CONTENT_TYPE }) : [];
-  const byType = groupWidgetInstancesByType(widgetRows, originalIds);
-  appendContentOverrides({ byType, widgetRows, overrides });
+  const byType = groupWidgetInstancesByType({ widgetRows, originalIds, overrides });
   const resolvedById = new Map<UUID, WidgetResolveResult>();
   for (const [typeKey, instances] of byType) {
     const results = await resolveWidgetType({ typeKey, instances, context });

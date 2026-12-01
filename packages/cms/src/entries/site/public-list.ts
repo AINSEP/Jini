@@ -1,11 +1,10 @@
 import type { ContentTypeFieldDef, ContentTypeFieldKind, ContentTypeRecord } from "../../content-types/types.js";
-import type { EntryRecord } from "../types.js";
 import type { CollectionListPort } from "../../widgets/resolvers/index.js";
 import { SYSTEM_CONTENT_TYPES } from "./system-content-types.js";
 import { COLLECTION_LIST_FAQ_PAGE, isCollectionListLayout } from "./contracts.js";
-import type { CollectionListLayout, CollectionListStructuredData } from "./contracts.js";
+import type { CollectionListLayout, CollectionListStructuredData, CollectionListQuery, CollectionWhereClause, CollectionSortBy } from "./contracts.js";
 export { COLLECTION_LIST_LAYOUTS, COLLECTION_LIST_FAQ_PAGE, isCollectionListLayout } from "./contracts.js";
-export type { CollectionListLayout, CollectionListStructuredData, EntryListExcludingTypesPort } from "./contracts.js";
+export type { CollectionListLayout, CollectionListStructuredData, EntryListExcludingTypesPort, CollectionListQuery, CollectionWhereClause, CollectionSortBy, EntryDisplayListPort } from "./contracts.js";
 
 /**
  * @file Collections plan C1 (`collections-exec-plan-2026-09-23.md` lines 125-148) — the pure
@@ -39,30 +38,6 @@ export const MAX_COLLECTION_LIST_COLUMNS = 6;
 export const DEFAULT_COLLECTION_LIST_LAYOUT = "cards";
 export const DEFAULT_COLLECTION_LIST_SORT = "newest";
 
-/** One equality filter clause: `field` is validated against the content type's declared fields,
- * `value` is always one of the three scalar JS types (never an object/array/null — see
- * {@link parseCollectionListConfig}'s "non-scalar where value" rejection). */
-export interface CollectionWhereClause {
-  readonly field: string;
-  readonly value: string | number | boolean;
-}
-
-/** `"published"`/`"updated"`/`"title"` are the three built-in sortable attributes every entry
- * has regardless of content type; `{ field }` names an arbitrary declared field on the content
- * type instead. */
-export type CollectionSortBy = "published" | "updated" | "title" | { readonly field: string };
-
-/** The bounded, already-validated query a route/render layer can run directly — never built from
- * unfiltered/unknown input (every field name in it was checked against the content type first). */
-export interface CollectionListQuery {
-  readonly type: string;
-  readonly where: readonly CollectionWhereClause[];
-  readonly sort: { readonly by: CollectionSortBy; readonly dir: "asc" | "desc" };
-  readonly limit: number;
-  /** Rows to skip first (a see-more batch's source cursor); absent ⇒ 0. */
-  readonly offset?: number;
-}
-
 /** Presentation-only knobs, kept separate from {@link CollectionListQuery} because they never
  * reach the query layer: `columns`/`layout`/`structuredData` only affect markup, and `fields` only
  * affects which already-fetched entry fields a card/list item shows. */
@@ -72,22 +47,6 @@ export interface CollectionListDisplay {
   readonly fields: readonly ContentTypeFieldDef[];
   /** Present only when authored as `"faq-page"` — opt-in, never implied by `accordion`. */
   readonly structuredData?: CollectionListStructuredData;
-}
-
-/**
- * C2 (plan lines 149-167): the read port a route/render layer calls with an already-parsed,
- * already-validated {@link CollectionListQuery} (never raw config) to fetch the matching published
- * entries. One method, not `EntryListPort`'s general-purpose shape, because a collection-list
- * query has its own bounded semantics (`where`, arbitrary-field `sort`, a mandatory `limit`) that
- * `EntryListPort.listByWorkspace` does not express.
- */
-export interface EntryDisplayListPort {
-  /** @returns published, non-trashed entries of `query.type` matching every `query.where` clause,
-   * ordered by `query.sort`, bounded to `query.limit`. Never more than `query.limit` rows. */
-  listPublishedForDisplay(params: {
-    readonly workspaceId: string;
-    readonly query: CollectionListQuery;
-  }): Promise<EntryRecord[]>;
 }
 
 /** Per-caller overrides. The marker and the Recent Entries widget share one parser; the widget's

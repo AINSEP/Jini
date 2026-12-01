@@ -4,7 +4,6 @@
 import type { BannerMode, Category, ConsentAction, ConsentState, Contribution, DeclaredScript, Flags, Optional, RawContribution, RegionMode, RegionResolver } from '@jini-ai/core/contracts/site/cookie-consent';
 export type { BannerMode, Category, Choices, ConsentAction, ConsentAnalyticsProof, ConsentConfig, ConsentState, Contribution, DeclaredScript, Flags, Optional, RawContribution, ReceiptStatus, RegionHint, RegionMode, RegionRequest, RegionResolver } from '@jini-ai/core/contracts/site/cookie-consent';
 
-export const CONTRACT = 1 as const;
 /** Separate from the CMS engine's HttpOnly jini_consent: browsers cannot overwrite that cookie. */
 export const CONSENT_COOKIE = 'jini_choices';
 /** 'us' or absent. Absent (unknown region) = strict, with Reject on the first layer. */
