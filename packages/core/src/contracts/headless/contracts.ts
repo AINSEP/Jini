@@ -23,27 +23,9 @@ export type HeadlessThemeId = HeadlessThemeSummary["id"];
  */
 export type HeadlessEntryKind = "post" | "page";
 
-/**
- * SPEC-047/ADR-056 Decision 3 — discriminates which body an `AdminPost` actually carries. Declared
- * locally rather than importing `features/post`'s `PostBodyFormat`, for the same reason
- * `HeadlessEntryKind` is declared locally just above: `headless` is the wire-contract layer and
- * stays decoupled from feature internals; `toHeadlessPost` is the only place the two are kept in
- * lockstep.
- */
-export type HeadlessBodyFormat = "doc" | "html";
-
-interface AdminPostFields {
-  /** Editable display credit, independent of the creator principal. */
-  author?: string | null;
-  showAuthor?: boolean;
-  id: string;
+interface AdminPostFields extends ContentPostFields {
   workspaceId: string;
-  /** SPEC-002 api.spec.md §5 — entry kind. */
-  kind: HeadlessEntryKind;
-  title: string;
-  slug: string;
   status: "draft" | "published";
-  updatedAt: string;
   version: number;
   /**
    * SPEC-005 REQ-11/AC-14 — optional plugin extension-field bag,
@@ -92,6 +74,7 @@ export interface AdminPostEnvelope {
 }
 
 interface ContentPostFields {
+  /** Editable display credit, independent of the creator principal. */
   author?: string | null;
   showAuthor?: boolean;
   id: string;

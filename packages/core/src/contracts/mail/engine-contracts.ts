@@ -93,9 +93,13 @@ export type MailProviderCheck = { ok: true; label: string } | { ok: false; reaso
 /** Host-built catalog: trusted loading, labels and setup copy remain outside the engine. */
 export interface MailProviderCatalog {
   readonly registry: MailProviderRegistry;
+  /** Plugin provider ids in registry order (plugin id, then declaration order). */
   readonly pluginIds: readonly string[];
+  /** Plugin adapters/providers that were not loaded, and why (log-safe). */
   readonly refusals: readonly string[];
+  /** Saved-credential label; undefined for an unknown provider or one requiring no saved key. */
   credentialLabelFor(required: { id: string }): string | undefined;
+  /** Declarative setup form; no fields for a provider requiring no saved key. */
   setupFor(required: { id: string }): MailProviderSetup;
 }
 

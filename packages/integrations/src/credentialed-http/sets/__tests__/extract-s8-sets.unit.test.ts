@@ -57,7 +57,7 @@ function makeHost() {
   const inner = new InMemoryVaultRepo({});
   const platformKeyring = new InMemoryKeyring({ hkdfSalt: 'second-host' }, { keyId: 'k1' });
   const real = new AesGcmSecretSealer({ keyring: platformKeyring });
-  // CredentialSetKeyringPort takes a zero-argument activeKey; the host adapts its keyring.
+  // The host supplies its shared vault KeyringPort with activeKey({}).
   const keyring = { activeKey: () => platformKeyring.activeKey({}), derive: platformKeyring.derive.bind(platformKeyring),
     deriveSigningSecret: platformKeyring.deriveSigningSecret.bind(platformKeyring) };
   const counts = { open: 0, seal: 0 };

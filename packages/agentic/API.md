@@ -17,7 +17,7 @@ inputs are `{}`; optional settings may be omitted. The existing export names are
 agentHandle({ handle: 'save' }, { role: 'button', label: 'Save' });
 agentHandleProps({}, { base: 'row', action: 'remove', label: 'Remove' });
 buildAgentListHandles({ prefix: 'rows', ids: ['one', 'two'] });
-findCapability({ capabilities: PAGE_CAPABILITIES, id: 'page.click' });
+PAGE_CAPABILITIES.find(capability => capability.id === 'page.click');
 executePageCapability({ driver, capabilityId: 'page.click', input: { handle: 'save' } });
 driver.findElements({}, { role: 'button' });
 driver.fill({ handle: 'title', text: 'New title' });

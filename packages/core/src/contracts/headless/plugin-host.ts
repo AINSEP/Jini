@@ -59,7 +59,7 @@ export interface OperatorLocaleDeps {
 /** The narrow slice of the route-deps bag this branch's handler reads. Structurally satisfied by
  *  `PluginsToolDeps` (`plugin-runtime/tool-registrations.ts`), which carries both fields among many
  *  others — this interface stays narrow so this module does not have to import that wider type. */
-export interface AgentPluginUninstallToolDeps extends OperatorLocaleDeps {
+export interface AgentPluginUninstallToolDeps {
   readonly agentPluginLayout: AgentPluginLayout;
   readonly authorize: AuthorizeFn;
   readonly workspaceId: string;

@@ -36,9 +36,8 @@ export const CHAT_CAPABILITIES: readonly CapabilityDef[] = [
     // not read `surface` at all (see its own "Deliberately NOT projected yet" note), so nothing
     // today is *advertised* differently because of this value.
     //
-    // The consequence to know about: `@jini-ai/agentic`'s `availableCapabilities(CHAT_CAPABILITIES,
-    // false)` returns exactly this entry, and every call to it will fail until a genuinely headless
-    // send path lands. Do not filter a manifest with that helper and assume the survivors work.
+    // A server label alone does not establish headless eligibility; the live router still needs
+    // a bound frontend until a genuinely headless send path exists.
     surface: 'server',
   },
   {

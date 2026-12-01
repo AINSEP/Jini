@@ -143,15 +143,10 @@
    "SurfaceAnswerChannel": "type:478b29d14d",
    "SurfaceAskThenReport": "type:6e5d6e2335",
    "SurfaceCardApp": "type:04e0b096ed",
-   "SurfaceCardChoice": "type:993ade144e",
    "SurfaceCardDetail": "type:9214e66ba3",
-   "SurfaceCardEnumField": "type:684399f835",
-   "SurfaceCardField": "type:a1a8e48eec",
    "SurfaceCardFormSpec": "interface:3a91549fc9",
-   "SurfaceCardMultiEnumField": "type:fdf58b03d1",
    "SurfaceCardOutcome": "type:a424b3487f",
    "SurfaceCardSecretDeps": "interface:6090958a2a",
-   "SurfaceCardSecretField": "type:bf468a4481",
    "SurfaceCardSecretForm": "type:34f737bf15",
    "SurfaceCardSecretOptions": "interface:cdd0be5fc4",
    "SurfaceCardSecretRun": "type:7864998b4b",
@@ -160,7 +155,6 @@
    "SurfaceCardSignInSpec": "interface:5264dc2d49",
    "SurfaceCardSignInState": "type:aa85fe8043",
    "SurfaceCardSignInWait": "interface:795543c9d2",
-   "SurfaceCardStringField": "type:31663de03c",
    "SurfaceCardUri": "type:79a0512fc1",
    "SurfaceCardsPort": "interface:2ac32623eb",
    "SurfaceDeliveryRejectionReason": "type:029f36180e",
@@ -596,7 +590,6 @@
   "types": "./dist/contracts/blob-gc.d.ts",
   "symbols": {
    "BlobFence": "interface:85fc185c0d",
-   "BlobGcScope": "interface:2e0886df1d",
    "BlobIdentity": "type:c4f2141eb1",
    "BlobJournalEligibility": "interface:2e393c11a5",
    "BlobJournalIdentity": "type:d49f64177e",
@@ -613,8 +606,6 @@
    "CapabilityInputSchema": "interface:6f68b2373f",
    "CapabilityRisk": "type:114187996c",
    "CapabilitySurface": "type:b1769dbc33",
-   "availableCapabilities": "function:6bd5ac720a",
-   "findCapability": "function:4828f3e91e",
    "findCapabilityInputError": "function:b9f572b62a"
   }
  },
@@ -634,15 +625,10 @@
    "SelectOption": "interface:1cf2fcfc39",
    "StringField": "interface:7c2e5d789b",
    "SurfaceCardApp": "type:04e0b096ed",
-   "SurfaceCardChoice": "type:993ade144e",
    "SurfaceCardDetail": "type:9214e66ba3",
-   "SurfaceCardEnumField": "type:684399f835",
-   "SurfaceCardField": "type:a1a8e48eec",
    "SurfaceCardFormSpec": "interface:3a91549fc9",
-   "SurfaceCardMultiEnumField": "type:fdf58b03d1",
    "SurfaceCardOutcome": "type:a424b3487f",
    "SurfaceCardSecretDeps": "interface:6090958a2a",
-   "SurfaceCardSecretField": "type:bf468a4481",
    "SurfaceCardSecretForm": "type:34f737bf15",
    "SurfaceCardSecretOptions": "interface:cdd0be5fc4",
    "SurfaceCardSecretRun": "type:7864998b4b",
@@ -651,7 +637,6 @@
    "SurfaceCardSignInSpec": "interface:5264dc2d49",
    "SurfaceCardSignInState": "type:aa85fe8043",
    "SurfaceCardSignInWait": "interface:795543c9d2",
-   "SurfaceCardStringField": "type:31663de03c",
    "SurfaceCardUri": "type:79a0512fc1",
    "SurfaceCardsPort": "interface:2ac32623eb",
    "SurfaceDetail": "interface:b74e6b8d4d",
@@ -695,7 +680,6 @@
    "CredentialProbeInput": "interface:88fd87b0c2",
    "CredentialProbeStatus": "type:2560ba762b",
    "CredentialSetConnectionInput": "interface:588844e49c",
-   "CredentialSetKeyringPort": "type:4b2d99d0ff",
    "CredentialSetProjectScope": "interface:46a3126f7c",
    "CredentialSetRecord": "interface:c308ed770c",
    "CredentialSetRepoPort": "interface:86670a95f3",
@@ -703,7 +687,6 @@
    "CredentialSetSummary": "interface:edc090ecae",
    "CredentialSetTokenHint": "interface:6ee7b5ed8b",
    "CredentialVerification": "interface:a6a5961069",
-   "CredentialedRequestErrorCategory": "type:df30307585",
    "CredentialedRequestErrorClass": "type:e7e678484a",
    "CredentialedRequestOptional": "interface:da4bb71ba1",
    "CredentialedRequestPort": "interface:60779d67a5",
@@ -729,21 +712,6 @@
   "types": "./dist/contracts/desktop-zoom.d.ts",
   "symbols": {
    "ZoomDirection": "type:28ab8d7584"
-  }
- },
- "./contracts/env": {
-  "types": "./dist/contracts/env.d.ts",
-  "symbols": {
-   "EnvFamily": "interface:51b469fd97",
-   "EnvIssue": "interface:09697ef6a4",
-   "EnvKind": "type:89d687a239",
-   "EnvSchema": "interface:4128dadd9e",
-   "EnvValueEcho": "type:5b507655ff",
-   "EnvValueType": "type:f8d3d5ee2c",
-   "EnvVarDoc": "interface:31f264ab45",
-   "EnvVarSpec": "interface:63e8780a96",
-   "HostEnvironment": "type:d35cb4053f",
-   "ParsedEnv": "interface:80e63411b9"
   }
  },
  "./contracts/events": {
@@ -852,7 +820,6 @@
    "AdminPresentation": "interface:b803b11a34",
    "ContentPost": "type:d06b799612",
    "ContentPostPayload": "interface:1a5fa68929",
-   "HeadlessBodyFormat": "type:d0ada6051d",
    "HeadlessEntryKind": "type:327bc51cf2",
    "HeadlessThemeId": "type:9822f6ef29",
    "HeadlessThemeSummary": "interface:2733c55202",
@@ -961,7 +928,6 @@
  "./contracts/mail": {
   "types": "./dist/contracts/mail.d.ts",
   "symbols": {
-   "ConsoleMailerAdapter": "type:e7b88940d6",
    "DeliveryReadinessPolicy": "interface:d1cf0da859",
    "EmailAddress": "interface:42e39800b7",
    "EmailAttachment": "interface:511439219c",
@@ -978,7 +944,6 @@
    "EmailSourceRequest": "type:3647b668be",
    "EmailSourceSummary": "interface:c9160a98f5",
    "EmailTemplatePort": "interface:2a48b0c227",
-   "InMemoryMailerAdapter": "type:8d1fc5c6e1",
    "MAIL_CAPTURE_CLEAR_PERMISSION": "variable:1a02ef819e",
    "MailAdapterCreateContext": "interface:5f8645d3ae",
    "MailAdapterCredential": "interface:5ec77c0ac5",
@@ -1013,7 +978,6 @@
    "MailProviderSettingPort": "interface:0fcda79811",
    "MailProviderSetup": "interface:5cf61acd2a",
    "MailRateLimit": "interface:8814749815",
-   "MailSendDedupRepoPort": "interface:18c80692d1",
    "MailSendLedgerPort": "interface:d150fc1da9",
    "MailStatus": "interface:8832755388",
    "MailStatusReport": "interface:f4746c709b",
@@ -2936,24 +2900,6 @@
    "ToolContributions": "interface:de4818d839",
    "ToolContributor": "interface:305da859d1",
    "createContributionRegistry": "function:d7ca6184f5"
-  }
- },
- "./env/describe-env-for-diagnostics": {
-  "types": "./dist/env/describe-env-for-diagnostics.d.ts",
-  "symbols": {
-   "describeEnvForDiagnostics": "function:e65e67372d"
-  }
- },
- "./env/format-env-issue": {
-  "types": "./dist/env/format-env-issue.d.ts",
-  "symbols": {
-   "formatEnvIssue": "function:4d4431058a"
-  }
- },
- "./env/parse-env": {
-  "types": "./dist/env/parse-env.d.ts",
-  "symbols": {
-   "parseEnv": "function:4ffefe7251"
   }
  },
  "./errors/approved-cause": {

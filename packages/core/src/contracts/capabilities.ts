@@ -58,18 +58,6 @@ export interface CapabilityDef {
 }
 
 /**
- * Looks a capability up by id.
- *
- * @param capabilities - The manifest to search.
- * @param id - Capability id to resolve.
- * @returns The definition, or `undefined` when the id is not in the manifest.
- */
-export function findCapability({ capabilities, id }: { capabilities: readonly CapabilityDef[]; id: string }, _optional: Record<string, never> = {}
-): CapabilityDef | undefined {
-  return capabilities.find((capability) => capability.id === id);
-}
-
-/**
  * Checks caller input against a capability's declared schema.
  *
  * Manifests advertise `additionalProperties: false` and a `required` list, but nothing was
@@ -158,16 +146,4 @@ function propertyInputError({ name, schema, value }: { name: string; schema: Cap
     return `"${name}" must be one of: ${schema.enum.join(', ')}`;
   }
   return null;
-}
-
-/**
- * The capabilities a caller may use given what is currently connected.
- *
- * @param capabilities - The full manifest.
- * @param hasSession - Whether a live frontend session is attached.
- * @returns Only the capabilities that can actually be satisfied right now.
- */
-export function availableCapabilities({ capabilities, hasSession }: { capabilities: readonly CapabilityDef[]; hasSession: boolean }, _optional: Record<string, never> = {}
-): readonly CapabilityDef[] {
-  return hasSession ? capabilities : capabilities.filter((c) => c.surface === 'server');
 }

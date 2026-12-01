@@ -271,16 +271,16 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `FormsEmailSenderDeps` | deps | interface | `packages/cms/src/forms/email-sender.ts:26` |
 | `RegisterFormNotifySubscriberDeps` | deps | interface | `packages/cms/src/forms/notify-subscriber.ts:33` |
 | `registerFormNotifySubscriber` | registry | function | `packages/cms/src/forms/notify-subscriber.ts:64` |
-| `FormDefinitionRepoPort` | port | interface | `packages/cms/src/forms/ports.ts:9` |
-| `FormSubmissionRepoPort` | port | interface | `packages/cms/src/forms/ports.ts:31` |
-| `RateLimiterPort` | port | interface | `packages/cms/src/forms/ports.ts:47` |
-| `FormOutboxPort` | port | interface | `packages/cms/src/forms/ports.ts:50` |
-| `SubmissionTransactionPort` | port | type | `packages/cms/src/forms/ports.ts:56` |
-| `OutboxDispatcherPort` | port | interface | `packages/cms/src/forms/ports.ts:58` |
-| `MailerPort` | port | interface | `packages/cms/src/forms/ports.ts:75` |
-| `FormCommandExecutorPort` | port | type | `packages/cms/src/forms/ports.ts:78` |
-| `FormAuthoringPort` | port | interface | `packages/cms/src/forms/ports.ts:81` |
-| `FormDefinitionViewPort` | port | type | `packages/cms/src/forms/ports.ts:94` |
+| `FormDefinitionRepoPort` | port | interface | `packages/cms/src/forms/ports.ts:10` |
+| `FormSubmissionRepoPort` | port | interface | `packages/cms/src/forms/ports.ts:32` |
+| `RateLimiterPort` | port | interface | `packages/cms/src/forms/ports.ts:48` |
+| `FormOutboxPort` | port | interface | `packages/cms/src/forms/ports.ts:51` |
+| `SubmissionTransactionPort` | port | type | `packages/cms/src/forms/ports.ts:57` |
+| `OutboxDispatcherPort` | port | interface | `packages/cms/src/forms/ports.ts:59` |
+| `MailerPort` | port | interface | `packages/cms/src/forms/ports.ts:69` |
+| `FormCommandExecutorPort` | port | type | `packages/cms/src/forms/ports.ts:72` |
+| `FormAuthoringPort` | port | interface | `packages/cms/src/forms/ports.ts:75` |
+| `FormDefinitionViewPort` | port | type | `packages/cms/src/forms/ports.ts:88` |
 | `SubmissionIpRetentionPort` | port | interface | `packages/cms/src/forms/submission-ip-retention.ts:13` |
 | `SubmitFormDeps` | deps | interface | `packages/cms/src/forms/submit-service.ts:50` |
 | `FormFileStoragePort` | port | interface | `packages/cms/src/forms/types.ts:93` |
@@ -477,24 +477,22 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 |---|---|---|---|
 | `RememberedApprovalPort` | port | interface | `packages/core/src/approval.ts:81` |
 | `ApprovalContextPort` | port | interface | `packages/core/src/approval.ts:87` |
-| `SurfaceCardSecretDeps` | deps | interface | `packages/core/src/contracts/cards.ts:55` |
-| `SurfaceCardsPort` | port | interface | `packages/core/src/contracts/cards.ts:90` |
-| `CredentialSetKeyringPort` | port | interface | `packages/core/src/contracts/credentials.ts:64` |
-| `CredentialSetRepoPort` | port | interface | `packages/core/src/contracts/credentials.ts:156` |
-| `CredentialedRequestPort` | port | interface | `packages/core/src/contracts/credentials.ts:279` |
-| `SourceControlWritePort` | port | interface | `packages/core/src/contracts/credentials.ts:355` |
+| `SurfaceCardSecretDeps` | deps | interface | `packages/core/src/contracts/cards.ts:48` |
+| `SurfaceCardsPort` | port | interface | `packages/core/src/contracts/cards.ts:83` |
+| `CredentialSetRepoPort` | port | interface | `packages/core/src/contracts/credentials.ts:144` |
+| `CredentialedRequestPort` | port | interface | `packages/core/src/contracts/credentials.ts:266` |
+| `SourceControlWritePort` | port | interface | `packages/core/src/contracts/credentials.ts:342` |
 | `ExternalMcpServerRepoPort` | port | interface | `packages/core/src/contracts/hosted-mcp/record.ts:118` |
 | `ExternalMcpStoreDeps` | deps | interface | `packages/core/src/contracts/hosted-mcp/record.ts:156` |
 | `ExternalMcpOAuthTokenResolverPort` | port | interface | `packages/core/src/contracts/hosted-mcp/record.ts:171` |
 | `MailAdapterKit` | kit | interface | `packages/core/src/contracts/mail/adapter-module.ts:14` |
-| `MailProviderSettingPort` | port | interface | `packages/core/src/contracts/mail/engine-contracts.ts:103` |
-| `MailCredentialPort` | port | interface | `packages/core/src/contracts/mail/engine-contracts.ts:109` |
-| `SenderDomainVerificationPort` | port | type | `packages/core/src/contracts/mail/engine-contracts.ts:115` |
+| `MailProviderSettingPort` | port | interface | `packages/core/src/contracts/mail/engine-contracts.ts:107` |
+| `MailCredentialPort` | port | interface | `packages/core/src/contracts/mail/engine-contracts.ts:113` |
+| `SenderDomainVerificationPort` | port | type | `packages/core/src/contracts/mail/engine-contracts.ts:119` |
 | `MailerPort` | port | interface | `packages/core/src/contracts/mail/ports.ts:12` |
-| `MailSuppressionRepoPort` | port | interface | `packages/core/src/contracts/mail/ports.ts:33` |
-| `MailSendLedgerPort` | port | interface | `packages/core/src/contracts/mail/ports.ts:56` |
-| `MailSendDedupRepoPort` | port | interface | `packages/core/src/contracts/mail/ports.ts:81` |
-| `MailCapturePort` | port | interface | `packages/core/src/contracts/mail/ports.ts:87` |
+| `MailSuppressionRepoPort` | port | interface | `packages/core/src/contracts/mail/ports.ts:28` |
+| `MailSendLedgerPort` | port | interface | `packages/core/src/contracts/mail/ports.ts:51` |
+| `MailCapturePort` | port | interface | `packages/core/src/contracts/mail/ports.ts:76` |
 | `TokenRefreshPort` | port | interface | `packages/core/src/contracts/oauth.ts:112` |
 | `BeginAuthorizationCodeDeps` | deps | interface | `packages/core/src/contracts/oauth/flow.ts:67` |
 | `CompleteAuthorizationCodeDeps` | deps | interface | `packages/core/src/contracts/oauth/flow.ts:94` |
@@ -702,12 +700,12 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `WorkspacePackagePackerPort` | port | interface | `packages/devops/src/packaging/electron/ports.ts:32` |
 | `SnapshotPort` | port | interface | `packages/devops/src/packaging/electron/ports.ts:37` |
 | `SleepPort` | port | interface | `packages/devops/src/packaging/electron/ports.ts:38` |
-| `SourceControlFetchPort` | port | type | `packages/devops/src/source-control/contracts.ts:50` |
-| `SourceControlProviderKit` | kit | interface | `packages/devops/src/source-control/contracts.ts:51` |
-| `ProviderCatalogPort` | port | interface | `packages/devops/src/source-control/contracts.ts:79` |
-| `CredentialResolverPort` | port | interface | `packages/devops/src/source-control/contracts.ts:83` |
-| `FileSourcePort` | port | interface | `packages/devops/src/source-control/contracts.ts:84` |
-| `CommitLayoutPort` | port | interface | `packages/devops/src/source-control/contracts.ts:85` |
+| `SourceControlFetchPort` | port | type | `packages/devops/src/source-control/contracts.ts:51` |
+| `SourceControlProviderKit` | kit | interface | `packages/devops/src/source-control/contracts.ts:52` |
+| `ProviderCatalogPort` | port | interface | `packages/devops/src/source-control/contracts.ts:80` |
+| `CredentialResolverPort` | port | interface | `packages/devops/src/source-control/contracts.ts:84` |
+| `FileSourcePort` | port | interface | `packages/devops/src/source-control/contracts.ts:85` |
+| `CommitLayoutPort` | port | interface | `packages/devops/src/source-control/contracts.ts:86` |
 | `createSourceControlProviderKit` | kit | function | `packages/devops/src/source-control/kit.ts:8` |
 | `RouteManifestPort` | port | interface | `packages/devops/src/static-export/contracts.ts:12` |
 | `AppFactoryPort` | port | interface | `packages/devops/src/static-export/contracts.ts:14` |
@@ -762,9 +760,9 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | Name | Category | Kind | Where |
 |---|---|---|---|
 | `RestorePointNamingPort` | port | interface | `packages/infra/src/db/core/index.ts:4` |
-| `OutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:17` |
-| `FencedOutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:99` |
-| `FencedEnqueuePort` | port | interface | `packages/infra/src/events/outbox/ports.ts:123` |
+| `OutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:14` |
+| `FencedOutboxPort` | port | interface | `packages/infra/src/events/outbox/ports.ts:145` |
+| `FencedEnqueuePort` | port | interface | `packages/infra/src/events/outbox/ports.ts:169` |
 
 ## @jini-ai/integrations
 
@@ -778,8 +776,8 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `SharedOAuthConsumerDeps` | deps | interface | `packages/integrations/src/api-connections/shared.ts:42` |
 | `OAuthTokenVaultPort` | port | interface | `packages/integrations/src/api-connections/token-store/vault-token-store.ts:30` |
 | `VaultOAuthTokenStoreDeps` | deps | interface | `packages/integrations/src/api-connections/token-store/vault-token-store.ts:40` |
-| `CredentialedRequestAuditPort` | port | interface | `packages/integrations/src/credentialed-http/credentialed-request.ts:223` |
-| `CredentialedRequestDeps` | deps | interface | `packages/integrations/src/credentialed-http/credentialed-request.ts:257` |
+| `CredentialedRequestAuditPort` | port | interface | `packages/integrations/src/credentialed-http/credentialed-request.ts:214` |
+| `CredentialedRequestDeps` | deps | interface | `packages/integrations/src/credentialed-http/credentialed-request.ts:248` |
 | `CredentialResolverPort` | port | interface | `packages/integrations/src/credentialed-http/ports.ts:8` |
 | `CredentialSchemeRegistryPort` | port | interface | `packages/integrations/src/credentialed-http/ports.ts:13` |
 | `CredentialedRequestErrorPolicyPort` | port | interface | `packages/integrations/src/credentialed-http/ports.ts:18` |
@@ -833,8 +831,8 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `FederatedHumanConfirmPort` | port | interface | `packages/mcp/src/federation/approvals/ports.ts:33` |
 | `FederatedApprovalDeps` | deps | interface | `packages/mcp/src/federation/approvals/ports.ts:38` |
 | `FederatedApprovalWebhookPort` | port | interface | `packages/mcp/src/federation/approvals/ports.ts:47` |
-| `FederatedRevocationErrorFactoryPort` | port | interface | `packages/mcp/src/federation/approvals/revocation.ts:30` |
-| `FederatedRevocationWebhookPort` | port | interface | `packages/mcp/src/federation/approvals/revocation.ts:31` |
+| `FederatedRevocationErrorFactoryPort` | port | interface | `packages/mcp/src/federation/approvals/revocation.ts:31` |
+| `FederatedRevocationWebhookPort` | port | interface | `packages/mcp/src/federation/approvals/revocation.ts:32` |
 | `registerFrozenFederationConnection` | registry | function | `packages/mcp/src/federation/frozen-grants.ts:47` |
 | `ExternalMcpConnectionGateDeps` | deps | interface | `packages/mcp/src/federation/hosted/connection-gate.ts:10` |
 | `HostedMcpVaultServiceDeps` | deps | interface | `packages/mcp/src/federation/hosted/store-ports.ts:16` |
@@ -998,8 +996,8 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 | `createFakeMcpIntegrationsPort` | port | function | `packages/ui/src/features/integrations/dependencies.ts:28` |
 | `McpIntegrationsPort` | port | interface | `packages/ui/src/features/integrations/ports.ts:10` |
 | `ConfirmationStoreDeps` | deps | interface | `packages/ui/src/features/mcp-ui/confirmation-store.ts:90` |
-| `SecretCardDeps` | deps | interface | `packages/ui/src/features/mcp-ui/secret-card.ts:59` |
-| `defineSecretCardTool` | registry | function | `packages/ui/src/features/mcp-ui/secret-card.ts:232` |
+| `SecretCardDeps` | deps | type | `packages/ui/src/features/mcp-ui/secret-card.ts:34` |
+| `defineSecretCardTool` | registry | function | `packages/ui/src/features/mcp-ui/secret-card.ts:199` |
 | `createFakeMediaProvidersPort` | port | function | `packages/ui/src/features/media-providers/dependencies.ts:29` |
 | `MediaProvidersPort` | port | interface | `packages/ui/src/features/media-providers/ports.ts:15` |
 | `createFakeMemoryConnectorsPort` | port | function | `packages/ui/src/features/memory/dependencies.ts:235` |

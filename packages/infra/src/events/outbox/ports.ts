@@ -1,14 +1,11 @@
+import type { OutboxRecord as CoreOutboxRecord } from "@jini-ai/core/contracts/events";
 import type { Clock, Logger } from '@jini-ai/core/primitives';
 /** The complete application envelope passes through unchanged; only name is read by the worker. */
 export interface EventEnvelope { readonly name: string }
-export interface OutboxRecord<Event extends EventEnvelope = EventEnvelope> {
-  readonly id: string;
+/** Shared row data; worker-specific event/error types and claim receipt remain on this port.
+ * Attempts are one-based and incremented atomically by claimPending. */
+export interface OutboxRecord<Event extends EventEnvelope = EventEnvelope> extends Readonly<Omit<CoreOutboxRecord, 'event' | 'lastError'>> {
   readonly event: Event;
-  readonly status: 'pending' | 'processing' | 'delivered' | 'failed';
-  /** One-based count, incremented atomically by claimPending. */
-  readonly attempts: number;
-  readonly nextAttemptAt: string;
-  readonly createdAt: string;
   readonly lastError?: string;
   /** Optional fencing receipt supplied and checked by capable host adapters. */
   readonly claimToken?: string;

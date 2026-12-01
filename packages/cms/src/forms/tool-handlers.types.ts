@@ -10,7 +10,7 @@ import type { FormCollectionRegistry } from "../core/form-collection.js";
 import type { FormCommandExecutorPort, FormDefinitionRepoPort, FormSubmissionRepoPort } from "./ports.js";
 import type { FormDefinitionRecord, NotifyConfig } from "./types.js";
 import type { HostReadVocabulary } from "@jini-ai/core";
-import type { FormDeliveryJobStatus } from "./delivery/status.js";
+import type { FormDeliveryStatusPort, FormDeliveryStatusRow } from "@jini-ai/core/contracts/headless/form-delivery-status";
 
 /** The gateway dependencies of one form-definition write, before the host binds its policy. */
 export interface FormsToolWriteDeps extends Omit<FormWriteServiceDeps, "permission" | "reservedSlugs"> {
@@ -46,19 +46,9 @@ export type DeriveDuplicateName = (
   options: { isTaken: (required: { candidate: string }, optional?: Record<string, never>) => Promise<boolean> },
 ) => Promise<string>;
 
-/** One binding's delivery of one submission: status derived from its outbox job, nothing else. */
-export type FormsToolDeliveryStatusRow = {
-  readonly bindingId: string;
-  readonly adapterId: string;
-  readonly formId: string;
-  readonly submissionId: string;
-} & FormDeliveryJobStatus;
-
-/** The delivery-status reads `forms_delivery_status` calls; both are scoped to `workspaceId`. */
-export interface FormsToolDeliveryStatusPort {
-  forSubmission(required: { workspaceId: string; submissionId: string }, optional?: Record<string, never>): Promise<readonly FormsToolDeliveryStatusRow[]>;
-  recentUnfinished(required: { workspaceId: string }, optional?: { limit?: number }): Promise<readonly FormsToolDeliveryStatusRow[]>;
-}
+export type FormsToolDeliveryStatusRow = FormDeliveryStatusRow;
+/** Only the two workspace-scoped reads used by the tool, without notification counts. */
+export type FormsToolDeliveryStatusPort = Pick<FormDeliveryStatusPort, "forSubmission" | "recentUnfinished">;
 
 /** The pull `forms_pull_submissions` calls; its report is returned to the model unchanged. */
 export interface FormsToolPullPort {

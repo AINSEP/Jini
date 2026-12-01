@@ -1,3 +1,5 @@
+import type { RuntimeModelOption } from './agents/model-catalog.js';
+import type { AgentDiagnostic as RuntimeAgentDiagnostic, AgentFixIntent } from './site/agent-runtime.js';
 import type { ProviderPreset as SharedProviderPreset } from '../provider-catalog.js';
 /**
  * Origin: the inline `execution` tab body in `SettingsDialog.tsx`
@@ -58,6 +60,7 @@ export interface ByokProviderCredentials {
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** Omitted/undefined uses the model default; zero is a real cap of zero tokens. */
   maxTokens?: number | undefined;
 }
 
@@ -81,16 +84,10 @@ export interface ByokProviderCredentials {
  * no key) render "configured" too, because it was being checked against
  * Anthropic's live base URL rather than its own.
  */
-export interface ByokConfig {
+export interface ByokConfig extends ByokProviderCredentials {
   protocol: ApiProtocol;
   /** `null` selects the custom/manual endpoint rather than a preset. */
   providerId: string | null;
-  apiKey: string;
-  baseUrl: string;
-  model: string;
-  /** Omitted/undefined means "use the model's own default", which is why this
-   *  is not `number | 0` — 0 would be a real cap of zero tokens. */
-  maxTokens?: number | undefined;
   /** Saved credentials for every preset OTHER than the active selection,
    *  keyed by `ProviderPreset.id`. See this interface's header. */
   savedByProviderId?: Readonly<Record<string, ByokProviderCredentials>>;
@@ -105,11 +102,7 @@ export interface ExecutionConfig {
 /** One model a detected agent can be asked to run. Mirrors
  *  `@jini-ai/agent-runtime`'s `RuntimeModelOption` field-for-field so a host
  *  backed by that package passes its detection payload through unmapped. */
-export interface AgentModelOption {
-  id: string;
-  label: string;
-  identityKind?: 'concrete' | 'alias' | 'routing-mode';
-  resolvedId?: string;
+export interface AgentModelOption extends Omit<RuntimeModelOption, 'reasoning'> {
   /**
    * The reasoning-effort levels THIS model supports, when the runtime's own catalog reports them
    * per model rather than uniformly across the agent. Mirrors `@jini-ai/agent-runtime`'s
@@ -226,76 +219,15 @@ export interface ExecutionCardAgent {
   docsUrl?: string | undefined;
 }
 
-/**
- * Why a CLI agent is unavailable or only partially usable, in a shape a UI
- * can render as "one-line reason + fix button(s)" instead of a silent grey
- * card.
- *
- * Origin: OD's `packages/contracts/src/api/registry.ts#AgentDiagnostic` /
- * `AgentFixIntent`, vendored into `@jini-ai/protocol`'s `agent-catalog.ts`
- * (2026-07-29) unmodified. Mirrored here field-for-field rather than
- * imported — this file has zero imports of its own (framework-free, part of
- * this package's `./core` subpath), the same reasoning `ExecutionCardAgent`'s own
- * doc comment gives for mirroring `@jini-ai/agent-runtime`'s shape instead of
- * depending on that Node-only package. A host on `@jini-ai/agent-runtime` /
- * `@jini-ai/protocol` passes its `AgentDiagnostic[]` straight through
- * unmapped, since the fields are identical.
- */
-export interface AgentDiagnostic {
-  reason: AgentDiagnosticReason;
-  severity: AgentDiagnosticSeverity;
-  /** Short, human-readable, single-sentence explanation. */
-  message: string;
-  /** Optional longer context (e.g. the probe's stderr tail). */
+/** CLI diagnostics share the runtime vocabulary; the UI accepts immutable collections and
+ * explicit undefined because hosts may pass partially populated detection results. */
+export interface AgentDiagnostic extends Omit<RuntimeAgentDiagnostic, 'detail' | 'searchedDirs' | 'fixActions'> {
   detail?: string | undefined;
-  /** Directories PATH detection searched, surfaced verbatim for the
-   *  `'not-on-path'` case so the operator can see where detection looked
-   *  before being asked to set an explicit binary path. */
   searchedDirs?: readonly string[] | undefined;
-  /** Ordered fix affordances the UI should offer for this diagnostic. */
   fixActions?: readonly AgentFixIntent[] | undefined;
 }
 
-export type AgentDiagnosticReason =
-  /** The binary (and any fallback names) was not found on PATH. */
-  | 'not-on-path'
-  /** A file matched but is not executable (missing +x / wrong PATHEXT). */
-  | 'not-executable'
-  /** A wrapper/shim was found but its target is gone (exit 126/127). */
-  | 'shim-broken'
-  /** A user-set binary-path override points at a missing/invalid file. */
-  | 'configured-bin-invalid'
-  /** Installed and invocable, but the CLI is not authenticated. */
-  | 'auth-missing'
-  /** Installed, but auth status could not be verified. */
-  | 'auth-unknown';
-
-export type AgentDiagnosticSeverity = 'error' | 'warning' | 'info';
-
-/**
- * A typed "what should the UI do to fix this" intent attached to an
- * `AgentDiagnostic`. The UI renders one button per intent and owns the
- * concrete handler (open a URL, re-run detection, write an env override);
- * keeping the intent typed — rather than a pre-baked button label + URL —
- * lets more than one surface render the same fix affordances from one
- * source of truth.
- */
-export type AgentFixIntent =
-  /** Open the agent's configuration/auth docs. */
-  | { kind: 'openDocs' }
-  /** Open the agent's install/download page. */
-  | { kind: 'openInstall' }
-  /** Re-run agent detection (this tab's rescan affordance). */
-  | { kind: 'rescan' }
-  /** Prompt the operator to point the host at an explicit binary by writing
-   *  `envKey` into `LocalCliConfig.envByAgentId` — used when the CLI is
-   *  installed somewhere PATH detection can't reach. */
-  | { kind: 'setEnv'; envKey: string }
-  /** Clear a previously-set binary override so detection falls back to PATH. */
-  | { kind: 'clearEnv'; envKey: string }
-  /** Launch the agent's interactive sign-in in a system terminal (used by
-   *  adapters whose OAuth flow cannot complete headlessly). */
-  | { kind: 'launchOAuth'; agentId: string };
+export type { AgentDiagnosticReason, AgentDiagnosticSeverity, AgentFixIntent } from './site/agent-runtime.js';
 
 /**
  * Catalog entry describing one operator-configurable CLI environment

@@ -1,3 +1,4 @@
+import type * as CredentialContracts from "@jini-ai/core/contracts/credentials";
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import type { ExportReport } from '../static-export/contracts.js';
 
@@ -7,13 +8,13 @@ export type SourceControlCommitResult =
   | { ok: true; branch: string; branchCreated: boolean; commitSha: string; commitUrl: string; filesChanged: number; filesDeleted: number; divergedPaths?: readonly string[] }
   | { ok: false; code: 'repository-not-found' | 'no-changes' | 'diverged' | 'network-unreachable' | 'provider-error'; message: string };
 export interface CommitSiteInput { readonly token: string; readonly owner: string; readonly repo: string; readonly folder?: string; readonly commitMessage: string; readonly files: readonly CommitFile[] }
-export type ProviderCallFailure = { ok: false; code: 'provider-error'; message: string } | { ok: false; code: 'network-unreachable'; message: string; logDetail: string };
-export interface CredentialedRepositoryTarget { readonly baseUrl: string; readonly authorization: string; readonly owner: string; readonly repo: string }
-export interface WriteFile { readonly path: string; readonly content: string }
-export interface FileWriteState { readonly path: string; readonly exists: boolean }
-export interface FileWritePlan { readonly parentCommitSha: string; readonly baseTreeSha: string; readonly fileStates: readonly FileWriteState[] }
-export type FileWritePlanResult = { ok: true; plan: FileWritePlan } | { ok: false; code: 'branch-not-found'; message: string } | ProviderCallFailure;
-export type CommitFilesResult = { ok: true; commitSha: string; commitUrl: string } | { ok: false; code: 'diverged'; message: string } | ProviderCallFailure;
+export type ProviderCallFailure = CredentialContracts.SourceControlProviderCallFailure;
+export type CredentialedRepositoryTarget = CredentialContracts.SourceControlCredentialedTarget;
+export type WriteFile = CredentialContracts.SourceControlWriteFile;
+export type FileWriteState = CredentialContracts.SourceControlFileWriteState;
+export type FileWritePlan = CredentialContracts.SourceControlFileWritePlan;
+export type FileWritePlanResult = CredentialContracts.SourceControlFileWritePlanResult;
+export type CommitFilesResult = CredentialContracts.SourceControlCommitFilesResult;
 export interface BackupRepositoryState { readonly branch: string; readonly parentCommitSha: string; readonly baseTreeSha: string; readonly htmlUrl: string; readonly folderExists: boolean }
 export type InspectBackupRepositoryFailureCode = 'repo-not-found' | 'repo-not-private' | 'no-push-permission' | 'repo-empty' | 'branch-not-found' | 'folder-is-file';
 export type InspectBackupRepositoryResult = { ok: true; state: BackupRepositoryState } | { ok: false; code: InspectBackupRepositoryFailureCode; message: string } | ProviderCallFailure;
@@ -39,7 +40,7 @@ export interface SourceControlProviderOperations {
   uploadBackupBlob(required: { target: CredentialedRepositoryTarget; file: { path: string; content: Uint8Array } }): Promise<{ ok: true; blob: UploadedBackupBlob } | ProviderCallFailure>;
   commitBackupTree(required: CommitBackupTreeInput): Promise<CommitFilesResult>;
 }
-export interface RepositoryTarget { readonly owner: string; readonly repo: string }
+export type RepositoryTarget = CredentialContracts.SourceControlRepositoryTarget;
 export type RepositoryTargetValidator = (required: RepositoryTarget) => string | null;
 export type SourceControlProvider = SourceControlProviderOperations & SourceControlHostFacts & { readonly supportsFolder?: boolean; readonly validateTarget?: RepositoryTargetValidator };
 export interface DescribedTransportError { readonly refusal: string | undefined; readonly logDetail: string }

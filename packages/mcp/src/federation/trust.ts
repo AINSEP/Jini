@@ -1,3 +1,4 @@
+import type { AdminToolRefusalReason, AdminRemoteToolSurfaceEntry } from "@jini-ai/core/contracts/hosted-mcp";
 import type { FederationMessages } from "./messages.js";
 import { randomUUID } from "node:crypto";
 
@@ -157,20 +158,9 @@ const REMOTE_TOOL_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
 
 /** Why a remote tool was not admitted. Every refusal is reportable, never silent — the same
  * discipline as `buildDomainRegistrations`'s "silence is never the outcome". */
-export type ToolRefusalReason =
-  | "not-in-operator-allowlist"
-  /** No longer produced since G3 (R3: hints only add a per-call card, they never refuse). Kept in the
-   * union so an admission report persisted or logged before G3 — and the admin UI's copy table,
-   * which mirrors this union — still type-check. Removing it, and its dead copy in
-   * `refusal-notice.ts` / the admin Settings, is a separate clean-up. */
-  | "remote-declares-destructive"
-  /** A write tool ({@link federatedToolRequiresWriteGrant}) with no write grant — produced per call by
-   * {@link refusalForAdmittedToolUnderCurrentGrants}, never at admission. */
-  | "remote-declares-not-read-only"
-  | "missing-or-invalid-input-schema"
-  | "invalid-remote-tool-name"
-  | "duplicate-remote-tool-name"
-  | "connection-tool-cap-reached";
+/** Includes the pre-G3 destructive refusal for historical reports. Not-read-only remains a
+ * live per-call refusal; self-declared hints never widen admission. */
+export type ToolRefusalReason = AdminToolRefusalReason;
 
 export interface AdmittedFederatedTool {
   /** The namespaced id registered into `ToolRegistry`. */
@@ -708,29 +698,11 @@ export function admitRemoteTools(params: {
  *  Unlike {@link FederatedAdmissionReport}, this covers every tool the remote listed, admitted or
  *  not, so a UI can show the operator what they are choosing between rather than only what already
  *  cleared the gate. */
-export interface RemoteToolSurfaceEntry {
-  /** The vendor's own name, before namespacing. */
-  readonly remoteName: string;
-  /** R6-processed, control-stripped, capped — safe to render even though the tool may be refused. */
-  readonly description: string;
-  /** Verbatim from the remote. May be `undefined` — see `hintsAbsent`. */
+/** The runtime report is immutable. Its annotations retain explicit undefined, unlike the
+ * decoded wire fields; hintsAbsent must never imply that an unannotated tool is read-only.
+ * Descriptions are still control-stripped and capped by the existing projection. */
+export interface RemoteToolSurfaceEntry extends Readonly<Omit<AdminRemoteToolSurfaceEntry, 'declaredAnnotations'>> {
   readonly declaredAnnotations?: RemoteToolDescriptorAnnotations | undefined;
-  /** `annotations?.readOnlyHint === false`, i.e. the remote itself claims this tool writes. */
-  readonly writeDeclared: boolean;
-  /** `annotations?.destructiveHint === true`. */
-  readonly destructiveDeclared: boolean;
-  /** No annotations object, or an annotations object with neither `readOnlyHint` nor
-   * `destructiveHint` set. MUST NOT be rendered as "read-only" by a consumer — it means the server
-   * said nothing, which per R3's header is exactly the case a write can slip through unmarked. */
-  readonly hintsAbsent: boolean;
-  /** The operator's R2 decision: is this name in `allowedToolNames`. */
-  readonly allowlisted: boolean;
-  /** The operator's R3-override decision: is this name in `writeAllowedToolNames`. */
-  readonly writeAllowed: boolean;
-  /** Whether {@link admitRemoteTools} would admit this tool today, for this exact input. */
-  readonly admitted: boolean;
-  /** Why the gate refused this tool, or `null` when `admitted` is `true`. */
-  readonly refusalReason: ToolRefusalReason | null;
 }
 
 /**

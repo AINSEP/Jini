@@ -1,5 +1,5 @@
 import { createConsoleLogger, type Clock } from '@jini-ai/core/primitives';
-import type { MailAdapterCredential, MailProviderModule, OutboundEmail, MailProviderRegistry, MailProviderSetup, SmtpMailPayload as SmtpPayload } from "@jini-ai/core/contracts/mail";
+import type { MailAdapterCredential, MailProviderModule, OutboundEmail, MailProviderCatalog, MailProviderRegistry, MailProviderSetup, SmtpMailPayload as SmtpPayload } from "@jini-ai/core/contracts/mail";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import type { MailAdapterRegistry } from "./contribution.js";
 export interface MailCatalogDeps {
@@ -8,18 +8,7 @@ export interface MailCatalogDeps {
  log?: ((line: string) => void) | undefined;
  resolvePluginAccountToken?: ((required: { pluginId: string; serverId: string }) => Promise<string | null>) | undefined;
 }
-export interface MailProviderCatalog {
-  readonly registry: MailProviderRegistry;
-  /** Plugin provider ids in registry order (plugin id, then declaration order). */
-  readonly pluginIds: readonly string[];
-  /** Saved-credential label per provider; undefined for a provider that needs none (console, or a
-   *  plugin declaring no credential keys) and for an id that is not registered. */
-  credentialLabelFor(required: { id: string }): string | undefined;
-  /** Plugin adapters/providers that were not loaded, and why (log-safe). */
-  readonly refusals: readonly string[];
-  /** The provider's declarative setup form; no fields for one that needs no saved key. */
-  setupFor(required: { id: string }): MailProviderSetup;
-}
+export type { MailProviderCatalog } from "@jini-ai/core/contracts/mail";
 
 function builtins(requiredHost: Parameters<typeof createMailCatalog>[0], deps: MailCatalogDeps): MailProviderModule[] {
   const clock = { nowMs: () => Date.now() };
