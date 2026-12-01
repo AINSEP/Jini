@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useState } from "react";
 
 /**
  * Writes on one lane must reach persistence in call order: a later write must not race an
@@ -60,11 +60,9 @@ function createSerialWrites(): SerialWrites {
 /** Stable promise lane: queue writes in call order without poisoning later work after rejection.
  * Already queued persistence continues after unmount; callers guard their own state updates. */
 export function useSerialWrites(): SerialWrites {
-  // Stable identity over a mutable ref, same reason as `useSettlementGeneration`: several
-  // adopting call sites put this in a `useCallback`/`useMemo` dependency list.
-  const ref = useRef<SerialWrites | undefined>(undefined);
-  if (!ref.current) ref.current = createSerialWrites();
-  return ref.current;
+  // Lazy state keeps the handle stable, as in `useSettlementGeneration`.
+  const [writes] = useState(createSerialWrites);
+  return writes;
 }
 
 // Credentials, activation and autosave share this queue so writes cannot race or be dropped;

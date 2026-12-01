@@ -3,40 +3,31 @@ import type { useSettingsSliceState } from "./use-settings-slice-state.hooks.js"
 import type { SettingsSliceOptions } from "./settings-slice.helpers.js";
 import { canAcceptRefresh } from "./settings-slice.helpers.js";
 
+/**
+ * Re-reads the persisted value on an external notification.
+ *
+ * **Refuses whenever the operator has uncommitted work**, rather than merging. Three states count
+ * as uncommitted: a pending debounce timer, `hasUnsavedEdits`, and a non-idle save. Overwriting
+ * any of them replaces what the operator typed with a value from somewhere else, mid-keystroke —
+ * data loss, and the same class of bug the audit already found twice in this file. Refusing costs
+ * only a missed update, and the operator's own save re-establishes agreement a moment later.
+ *
+ * The check runs AGAIN after the await: `load()` is a network round trip, and an edit begun while
+ * it was in flight would otherwise be clobbered by a response that predates it.
+ *
+ * Re-checking the flags is necessary but NOT sufficient, which is why {@link commits} is sampled
+ * too. Both flags describe work that is still outstanding, so a save that started and finished
+ * entirely within the await window leaves them clear and the stale response sails through — see
+ * the counter's own doc for why that is worse than a wrong repaint.
+ *
+ * A failed reload is swallowed on purpose. This is a background refresh the operator never asked
+ * for; surfacing `loadError` here would replace a working panel with an error state because of a
+ * transient blip. The mount load still reports its failures.
+ */
 export function useSettingsSliceRefresh<T>(state: ReturnType<typeof useSettingsSliceState<T>>) {
   const { timer, hasUnsavedEdits, commits, refreshSettlement, io, mounted, latest, persisted, setValue } = state;
-  /**
-   * Re-reads the persisted value on an external notification.
-   *
-   * **Refuses whenever the operator has uncommitted work**, rather than merging. Three states count
-   * as uncommitted: a pending debounce timer, `hasUnsavedEdits`, and a non-idle save. Overwriting
-   * any of them replaces what the operator typed with a value from somewhere else, mid-keystroke —
-   * data loss, and the same class of bug the audit already found twice in this file. Refusing costs
-   * only a missed update, and the operator's own save re-establishes agreement a moment later.
-   *
-   * The check runs AGAIN after the await: `load()` is a network round trip, and an edit begun while
-   * it was in flight would otherwise be clobbered by a response that predates it.
-   *
-   * Re-checking the flags is necessary but NOT sufficient, which is why {@link commits} is sampled
-   * too. Both flags describe work that is still outstanding, so a save that started and finished
-   * entirely within the await window leaves them clear and the stale response sails through — see
-   * the counter's own doc for why that is worse than a wrong repaint.
-   *
-   * A failed reload is swallowed on purpose. This is a background refresh the operator never asked
-   * for; surfacing `loadError` here would replace a working panel with an error state because of a
-   * transient blip. The mount load still reports its failures.
-   */
-  const refresh = useCallback(async () => {
-    if (
-      !canAcceptRefresh({
-        timerPending: timer.current !== null,
-        hasUnsavedEdits: hasUnsavedEdits.current,
-        mounted: true,
-        commitsUnchanged: true,
-      })
-    ) {
-      return;
-    }
+  return useCallback(async () => {
+    if (timer.current !== null || hasUnsavedEdits.current) return;
     const seenCommits = commits.current;
     const generation = refreshSettlement.next();
     let loaded: T;
@@ -65,8 +56,6 @@ export function useSettingsSliceRefresh<T>(state: ReturnType<typeof useSettingsS
     latest.current = reconciled;
     setValue(reconciled);
   }, []);
-
-  return refresh;
 }
 
 export function useSettingsSliceSubscription<T>(state: ReturnType<typeof useSettingsSliceState<T>>, refresh: () => Promise<void>, options: SettingsSliceOptions<T>) {

@@ -109,15 +109,10 @@ export async function commitQueuedSave(
  * Whether a background `refresh()` reload may still land, given what is true about the slice's
  * uncommitted-work state at the moment of the check.
  *
- * Pulled out of `refresh` (2026-08-06, complexity pass, third pass): the same four-flag shape is
- * checked TWICE inside `refresh` — once before the `load()` await (where `mounted`/`commitsUnchanged`
- * are trivially true, since nothing could have unmounted or committed a save before the function has
- * even started awaiting), once after (where all four are live) — and collapsing the check into one
- * named function removes the duplicated branch count rather than moving it. This does not change
- * WHEN any ref is read: every call site below still reads `timer.current`/`hasUnsavedEdits.current`/
- * `mounted.current`/`commits.current` at exactly the point in `refresh`'s own body the inline version
- * did, in the same tick — this function only names the boolean combination those reads produce. See
- * `refresh`'s own doc for why a re-check after the await is necessary at all.
+ * After `load()` settles, all four flags are live: an unmount, completed save, pending timer or
+ * unsaved edit must prevent publication. The hook checks pending edits directly before starting
+ * the load; mounted/commitsUnchanged only become relevant across that await. Keep reading the
+ * refs at each decision, rather than capturing their values before the request.
  */
 export function canAcceptRefresh(state: {
   timerPending: boolean;
