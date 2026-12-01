@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isJiniHostBridge, openHostPath, openHostExternalUrl, checkJiniHostUpdaterAvailability } from '../bridge.js';
-import { createMockJiniHost } from '../bridge-testing.js';
+import { createMockJiniHost } from './bridge-testing.js';
 
 describe('bridge validation before complexity refactoring', () => {
   it.each([undefined, null, [], 'bridge', 1])('rejects a non-record bridge: %s', value => {

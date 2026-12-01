@@ -47,8 +47,7 @@ individual port types `SingleInstanceLockPort`, `WindowLifecyclePort`, `Protocol
 `JINI_HOST_GLOBAL`, `JINI_HOST_VERSION`, `JINI_HOST_CLIENT_TYPES`, `JiniHostBridge`,
 `isJiniHostBridge`, `getJiniHost`, `isJiniHostAvailable`, `detectJiniHostClientType` (returns
 `'web'` when there is no host), `openHostExternalUrl`, `openHostPath`, and
-`checkJiniHostUpdaterAvailability`. A separate `./bridge-testing` entry point provides
-`createMockJiniHost` / `installMockJiniHost` for renderer tests.
+`checkJiniHostUpdaterAvailability`.
 
 **Windows integration** — `syncWindowsUninstallDisplayVersion`,
 `windowsUninstallRegistryQueryArgs`, `windowsUninstallDisplayVersionRegistryArgs`.
@@ -113,7 +112,6 @@ before calling through. The ports are small: `SingleInstanceLockPort` is just `c
 |---|---|---|
 | `.` | The six port interfaces + DI tokens, the shell-agnostic implementations (sidecar launcher, single-instance, protocol proxy), paths, config, logging, Windows registry helpers, and the `window.__jini__` bridge. | none |
 | `./bridge` | The renderer-safe `window.__jini__` bridge alone (`getJiniHost`, `openHostExternalUrl`, ...): no `node:` built-in and no relative import, so a renderer bundle does not pull the sidecar or registry modules the root entry re-exports. | none |
-| `./bridge-testing` | `createMockJiniHost` / `installMockJiniHost` for testing renderer code against the host bridge. | none |
 | `./app-version` | Framework-free `useSyncExternalStore`-shaped controllers for a window's version brand (`createAppVersionLoader`) and its "check for updates" action (`createUpdateCheck`). The main-process half is `registerAppVersionBridge` under `./electron`. | none |
 | `./electron` | The full Electron assembly + per-port factories + fakes. | none — `electron` is injected, not imported |
 | `./tauri` | The full Tauri assembly + per-port factories + fakes. `createTauriRenderService` throws `NotImplementedError`. | none — the Tauri API is injected, not imported |

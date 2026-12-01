@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createMockJiniHost, installMockJiniHost } from '../bridge-testing.js';
+import { createMockJiniHost, installMockJiniHost } from './bridge-testing.js';
 import { getJiniHost, isJiniHostBridge, openHostExternalUrl } from '../bridge.js';
 import { createFileLogger } from '../logging.js';
 import { resolveDesktopHostPathRoots } from '../paths.js';

@@ -2,7 +2,7 @@
  * Ported from OD `packages/host/src/testing.ts`, retargeted at the
  * de-branded bridge in `bridge.ts`.
  */
-import { JINI_HOST_CLIENT_TYPES, JINI_HOST_GLOBAL, JINI_HOST_VERSION, type JiniHostBridge, type JiniHostGlobalScope } from './bridge.js';
+import { JINI_HOST_CLIENT_TYPES, JINI_HOST_GLOBAL, JINI_HOST_VERSION, type JiniHostBridge, type JiniHostGlobalScope } from '../bridge.js';
 
 export type MockJiniHost = Partial<Omit<JiniHostBridge, 'client' | 'shell'>> & {
   client?: Partial<JiniHostBridge['client']>;

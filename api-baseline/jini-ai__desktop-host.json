@@ -132,15 +132,6 @@
    "openHostPath": "function:4f992b693c"
   }
  },
- "./bridge-testing": {
-  "types": "./dist/bridge-testing.d.ts",
-  "symbols": {
-   "MockJiniHost": "type:fad861a3e3",
-   "MockJiniHostOptions": "interface:c874aba623",
-   "createMockJiniHost": "function:b2697b0b67",
-   "installMockJiniHost": "function:170096988e"
-  }
- },
  "./electron": {
   "types": "./dist/electron/index.d.ts",
   "symbols": {

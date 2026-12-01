@@ -226,7 +226,7 @@ Transfer descriptions use `defaultDbMessages`, replaceable as a whole through
 `ports.naming.defaultSchema` and `schemaPrefix`; persisted naming and schema/exclusion policy
 remain required host inputs. `getDatabaseTransferAgentToolCatalog({}, { naming, messages })`
 builds the same four definitions for catalog inspection; its display-only default is `app` /
-`app_`. `databaseTransferAgentToolCatalog` remains the neutral default display catalog.
+`app_`.
 
 
 ## Wiring

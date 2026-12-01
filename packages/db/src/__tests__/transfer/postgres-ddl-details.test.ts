@@ -1,5 +1,5 @@
 /**
- * Direct tests for the positional DDL builders in `transfer/internal-ddl.ts`. `script.test.ts`
+ * Direct tests for the DDL builders in `transfer/postgres-ddl.ts`. `script.test.ts`
  * reaches them through `runCopy` with one trivial table; these pin each statement exactly, including
  * the foreign-key omission rules and the 63-byte identifier fitting Postgres would otherwise do
  * silently (and ambiguously) itself.
@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   constraintSql, createTableSql, fitIdentifier, indexSql, qualified, quoteIdent, quoteLiteral, reseedIdentitySql,
-} from "../../transfer/internal-ddl.js";
+} from "../../transfer/postgres-ddl.js";
 import type { TransferTable } from "../../transfer/types.js";
 
 const sha8 = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 8);

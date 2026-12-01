@@ -6,7 +6,6 @@ export interface InputReaders {
   noInput(input: unknown): void;
   isRecord(input: unknown): input is Record<string, unknown>;
   optionalString(input: Record<string, unknown>, key: string): string | undefined;
-  optionalNumber(input: Record<string, unknown>, key: string): number | undefined;
   optionalBoolean(input: Record<string, unknown>, key: string): boolean | undefined;
 }
 /** Descriptors keep the catalog bytes. Read-only follows the supplied independently classified handler map. */

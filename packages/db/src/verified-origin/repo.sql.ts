@@ -49,6 +49,11 @@ export interface OriginSqlOptional {
   after?: Promise<unknown>;
 }
 
+export function readOriginRow({ kernel, tables, workspaceId }: OriginSqlRequired & { workspaceId: UUID }): Promise<OriginRow | undefined> {
+  return kernel.run((db) => db.withTables<Record<string, OriginSettingsTable>>()
+    .selectFrom(tables.origins).selectAll().where("workspace_id", "=", workspaceId).executeTakeFirst());
+}
+
 export class SqlOriginSettingRepo implements OriginSettingRepoPort {
   /** @param options.after - Reads wait for it (the composition root's boot write); see the file header. */
   protected readonly kernel: StorageKernel<Kysely<unknown>, unknown>;
@@ -62,14 +67,7 @@ export class SqlOriginSettingRepo implements OriginSettingRepoPort {
 
   private async row(workspaceId: UUID): Promise<OriginRow | undefined> {
     await this.after;
-    return this.kernel.run((db) =>
-      db
-        .withTables<Record<string, OriginSettingsTable>>()
-        .selectFrom(this.tables.origins)
-        .selectAll()
-        .where("workspace_id", "=", workspaceId)
-        .executeTakeFirst()
-    );
+    return readOriginRow({ kernel: this.kernel, tables: this.tables, workspaceId });
   }
 
   async findByWorkspaceId({ workspaceId }: { workspaceId: UUID }, _optional: Record<string, never> = {}): Promise<VerifiedOrigin | null> {

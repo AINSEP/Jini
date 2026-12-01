@@ -102,6 +102,11 @@ function createRestorePointHandler({ ports, messages }: { ports: DatabaseReadToo
 export function createDatabaseReadTools(ports: DatabaseReadToolPorts, _optional: { messages?: DbMessages } = {}): ToolRegistration[] {
   const messages = _optional.messages ?? defaultDbMessages;
   const { noInput: requireNoInput } = ports.readers;
+  const introspectionHandler = ({ read }: { read: () => Promise<unknown> }): ToolHandler => async (ctx) => {
+    requireNoInput(ctx.input);
+    await ports.requirePermission({ principalId: ctx.principal.id, permission: DATABASE_READ_PERMISSION, entityType: "database" });
+    return read();
+  };
   const handlers: Record<string, ToolHandler> = {
     database_query_timeline: queryTimelineHandler({ ports }),
 
@@ -111,23 +116,11 @@ export function createDatabaseReadTools(ports: DatabaseReadToolPorts, _optional:
       return listRestorePoints({ repo: ports.restorePoints });
     },
 
-    database_get_health: async (ctx) => {
-      requireNoInput(ctx.input);
-      await ports.requirePermission({ principalId: ctx.principal.id, permission: DATABASE_READ_PERMISSION, entityType: "database" });
-      return ports.introspection.getHealth();
-    },
+    database_get_health: introspectionHandler({ read: () => ports.introspection.getHealth() }),
 
-    database_get_schema_state: async (ctx) => {
-      requireNoInput(ctx.input);
-      await ports.requirePermission({ principalId: ctx.principal.id, permission: DATABASE_READ_PERMISSION, entityType: "database" });
-      return ports.introspection.getSchemaState();
-    },
+    database_get_schema_state: introspectionHandler({ read: () => ports.introspection.getSchemaState() }),
 
-    database_list_pending_migrations: async (ctx) => {
-      requireNoInput(ctx.input);
-      await ports.requirePermission({ principalId: ctx.principal.id, permission: DATABASE_READ_PERMISSION, entityType: "database" });
-      return ports.introspection.listPendingMigrations();
-    },
+    database_list_pending_migrations: introspectionHandler({ read: () => ports.introspection.listPendingMigrations() }),
 
     backup_create_restore_point: createRestorePointHandler({ ports, messages }),
   };

@@ -2,7 +2,9 @@
 export * from "./types.js";
 export * from "./sqlite-source.js";
 export * from "./postgres-target.js";
-export * from "./postgres-ddl.js";
+export {
+  constraintSql, createTableSql, fitIdentifier, indexSql, qualified, quoteIdent, quoteLiteral, reseedIdentitySql,
+} from "./postgres-ddl.js";
 export * from "./table-catalog.js";
 export * from "./schema-catalog.js";
 export * from "./plan.js";
