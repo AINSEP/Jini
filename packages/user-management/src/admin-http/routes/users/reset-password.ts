@@ -4,7 +4,7 @@ import type { resetUserPassword } from "../../../server/admin-crud-service.js";
 import type { assertCallerHasAnyPermission } from "../../../server/grant-service.js";
 import {
   hostRung, principalIdParam, rejectUserError, rejectUserInTrash, USER_FORBIDDEN, USER_NOT_FOUND, USER_OWNER_REQUIRED, USER_VALIDATION, userActorId,
-  type AssertUserAccountActionFn, type HostErrorPredicate, type IdentityServicesFn, type IsInTrashFn, type UserErrorRung, type UserRoutePrincipal,
+  type AssertUserAccountActionFn, type HostErrorPredicate, type IdentityServicesFn, type IsInTrashFn, type UserRoutePrincipal,
 } from "./shared.js";
 
 /** The deps this route reads. */
@@ -21,18 +21,9 @@ export interface UserResetPasswordRouteDeps {
   assertUserAccountAction: AssertUserAccountActionFn;
   /** Matches the host's "user is in the Trash" error, which its Trash index may throw itself. */
   isUserInTrashError: HostErrorPredicate;
-  /** Matches the host's self-target error. */
+  /** Matches the host's self-target error. The current guard exempts reset-password;
+   * keep its 409 mapping as defence-in-depth should that exemption change. */
   isSelfDeleteError: HostErrorPredicate;
-}
-
-/**
- * This route's ladder, in the hand-written order. The host's account guard deliberately exempts
- * `reset-password` from its self-target refusal (the owner may reset its own password), so no
- * current path raises the self-target error here — the rung stays as defence-in-depth should that
- * exemption change. @complexity O(1).
- */
-function resetPasswordErrors({ deps }: { deps: UserResetPasswordRouteDeps }, _optional: Record<string, never> = {}): readonly UserErrorRung[] {
-  return [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND];
 }
 
 /**
@@ -69,7 +60,7 @@ export const userResetPasswordRoute = defineJsonRoute<{ principalId: string; pas
       } });
       return ok({ value: undefined });
     } catch (err) {
-      return rejectUserError({ err, rungs: resetPasswordErrors({ deps }) });
+      return rejectUserError({ err, rungs: [hostRung({ matches: deps.isUserInTrashError, status: 409, code: "USER_IN_TRASH" }), hostRung({ matches: deps.isSelfDeleteError, status: 409, code: "SELF_DELETE" }), USER_FORBIDDEN, USER_OWNER_REQUIRED, USER_VALIDATION, USER_NOT_FOUND] });
     }
   },
 }, { successStatus: 204 });
