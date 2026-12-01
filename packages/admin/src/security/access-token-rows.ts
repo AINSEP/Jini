@@ -182,9 +182,7 @@ export function buildCustomCredentialRows({ raws }: { raws: readonly RawCustomCr
  *  an empty query matches everything (the "no filter active" state).
  *  @complexity O(1) per row — three substring checks against already-short strings. */
 export function accessTokenRowMatchesQuery({ row, info, query }: { row: AccessTokenRow; info: AccessTokenProviderMatchInfo; query: string }, _options = {}): boolean {
-  const q = query.trim().toLowerCase();
-  if (q === "") return true;
-  return info.label.toLowerCase().includes(q) || info.purposeLabel.toLowerCase().includes(q) || row.name.toLowerCase().includes(q);
+  return accessTokenProviderMatchesQuery({ info, query }) || row.name.toLowerCase().includes(query.trim().toLowerCase());
 }
 
 /** Whether ANY provider row in a `kind`/`providerId` group matches — a group with no saved rows

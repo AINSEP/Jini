@@ -26,28 +26,3 @@ export interface AdminWidgetWhereUsed {
   count: number;
   references: AdminWidgetWhereUsedReference[];
 }
-
-export interface AdminWidgetPlacement {
-  placementId: string;
-  widgetEntryId: string;
-  enabled: boolean;
-  widgetTitle: string | null;
-  widgetType: string | null;
-  broken: boolean;
-}
-
-export interface AdminWidgetArea {
-  id: string;
-  workspaceId: string;
-  regionKey: string;
-  updatedAt: string;
-  version: number;
-}
-
-export interface AdminWidgetRegionBinding {
-  workspaceId: string;
-  regionKey: string;
-  areaEntryId: string;
-  updatedAt: string;
-  placementCount: number;
-}

@@ -143,10 +143,6 @@ export function createHttpCustomCredentials({ transport, workspacePath }: { tran
 }
 interface MediaSettings { baseUrl?: string; model?: string; apiKeyConfigured?: boolean; apiKeyTail?: string; apiKey?: string; apiKeyHint?: CredentialTokenHint | null }
 type MediaMap = Readonly<Record<string, MediaSettings>>;
-/** @deprecated Has no effect: media keys are written one row at a time (PATCH / DELETE on
- * `/media/providers/:providerId`), so there is no map order left to keep. Still accepted so hosts that
- * pass it keep compiling; it goes in the next minor. */
-export type MediaWriteOrder = 'in-place' | 'replaced-last';
 const MEDIA_PROVIDERS_PATH = '/media/providers';
 /** One provider's row. The id is path-encoded so it can only ever name that one row. */
 function mediaProviderPath({ id }: { id: string }, _optional = {}) { return `${MEDIA_PROVIDERS_PATH}/${encodeURIComponent(id)}`; }
@@ -160,7 +156,7 @@ function maskedHint({ hint, tail }: { hint?: CredentialTokenHint | null | undefi
 type SingleReply = { data: { isSet: boolean; updatedAt: string | null; tokenHint?: CredentialTokenHint | null; masked?: string | null } };
 type McpServerReply = { serverId: string; label: string; envNames: readonly string[]; builtIn?: boolean; accessTokenHint?: CredentialTokenHint | null };
 /** `tokenHints: true` projects the server's masked hints (P46 policy flag); off, no hint is read at all. */
-export function createHttpOtherCredentials({ transport, workspacePath }: { transport: SecurityTransportPort; workspacePath: string }, { mediaLabels = {}, tokenHints = false }: { mediaLabels?: Readonly<Record<string, string>>; mediaOrder?: MediaWriteOrder; tokenHints?: boolean } = {}): OtherCredentialsPort {
+export function createHttpOtherCredentials({ transport, workspacePath }: { transport: SecurityTransportPort; workspacePath: string }, { mediaLabels = {}, tokenHints = false }: { mediaLabels?: Readonly<Record<string, string>>; tokenHints?: boolean } = {}): OtherCredentialsPort {
   const base = trimBase({ workspacePath });
   const singles = { 'site-assistant': { path: '/assistant/site-credential', label: 'Assistant model key' }, 'admin-byok': { path: '/assistant/execution-credential', label: 'Admin model key' } };
   async function request<T>(path: string, method: 'GET' | 'PUT' | 'PATCH' | 'DELETE', options: RequestOptions, body?: unknown) { options.signal?.throwIfAborted(); return transport.request<T>({ path: `${base}${path}`, method, ...(body !== undefined ? { body } : {}) }, options); }

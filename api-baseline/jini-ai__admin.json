@@ -5570,9 +5570,6 @@
   "types": "./dist/screens/widgets/api/widgets-api.types.d.ts",
   "symbols": {
    "AdminWidget": "interface:928f8d6209",
-   "AdminWidgetArea": "interface:8c684a1baf",
-   "AdminWidgetPlacement": "interface:bd282bf3e0",
-   "AdminWidgetRegionBinding": "interface:e01a09e9fd",
    "AdminWidgetType": "type:26da45bd9c",
    "AdminWidgetWhereUsed": "interface:a7cbfb81a9",
    "AdminWidgetWhereUsedReference": "interface:0ff5fd17a3"
@@ -5628,7 +5625,6 @@
    "DescribeRootKeyError": "type:0ce4948eeb",
    "DescribeRootKeyRefusal": "type:c0ebaf76b3",
    "DescribeTokenInputError": "type:ba57db5493",
-   "MediaWriteOrder": "type:66a98e52b7",
    "OTHER_STORES": "variable:25480210ca",
    "OTHER_STORE_INFO": "variable:2868e9b5e6",
    "OtherCredentialSummary": "interface:4614b0626e",
@@ -5762,7 +5758,6 @@
   "symbols": {
    "CustomCredentialCreateBody": "interface:537107ac06",
    "CustomCredentialUpdateBody": "interface:beba461efb",
-   "MediaWriteOrder": "type:66a98e52b7",
    "createHttpCredentialCopy": "function:a44fb4d19a",
    "createHttpCustomCredentials": "function:ec0d449f46",
    "createHttpOtherCredentials": "function:4fb03e0e0c",
@@ -5821,10 +5816,7 @@
    "buildCustomProviderConnectionInput": "function:d146fea645",
    "customCredentialNameTaken": "function:8eb6701cc4",
    "customCredentialReadyToSave": "function:6f7e2cdd34",
-   "customCredentialReplaceReadyToSave": "function:4ee5ae85b7",
-   "invalidAdditionalHostsEntries": "function:1ff282e5ca",
-   "isValidHttpUrl": "function:2a6541da35",
-   "parseAdditionalHostsInput": "function:476e6d3a00"
+   "customCredentialReplaceReadyToSave": "function:4ee5ae85b7"
   }
  },
  "./security/host/copy-keys-dialog.css": {

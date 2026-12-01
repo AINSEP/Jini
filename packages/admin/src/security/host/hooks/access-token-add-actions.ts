@@ -28,11 +28,11 @@ export function setAddField({ context, ref, patch }: { context: AccessTokenActio
   const { setAddForms } = context.drafts;
     const key = addFormKey(ref);
     const token = patch.token;
-    if (token !== undefined) setAddForms(prev => ({ ...prev, [key]: { ...(prev[key] ?? blankAddFormEntry()), error: credentialDraftError({ value: token }, { locale, required: true }) } }));
     setAddForms((prev) => {
       const entry = prev[key] ?? blankAddFormEntry();
+      const error = token === undefined ? entry.error : credentialDraftError({ value: token }, { locale, required: true });
       const compatibility = ref.kind === "publish" ? addWorksForPatch({ deps, draft: entry.draft, patch, options: worksForOptions }) : {};
-      return { ...prev, [key]: { ...entry, draft: { ...entry.draft, ...patch, ...compatibility } } };
+      return { ...prev, [key]: { ...entry, error, draft: { ...entry.draft, ...patch, ...compatibility } } };
     });
   }
 

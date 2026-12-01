@@ -3,7 +3,7 @@ import type { AdminSourceControlCredentialSummary } from "../../../source-contro
 import { accessTokenMakeDefaultErrorMessage, accessTokenRemoveErrorMessage } from "../../security-i18n.js";
 import { type AccessTokenKind, type AccessTokenRow } from "../../access-token-rows.js";
 import type { AccessTokensArgs, DraftFields } from "./use-access-tokens.hooks.js";
-import { blankDraft, IDLE } from "./access-token-state.hooks.js";
+import { existingTokenDraft, IDLE } from "./access-token-state.hooks.js";
 import { writeCredential, mergeRaw, accessTokenActionErrorMessage } from "./access-token-store-operations.js";
 import type { useAccessTokenQueries } from "./access-token-queries.hooks.js";
 import type { useAccessTokenStores } from "./access-token-stores.hooks.js";
@@ -84,9 +84,7 @@ export function setExistingField({ context, rowId, patch }: { context: AccessTok
     const token = patch.token;
     if (token !== undefined) setExistingBusy(prev => ({ ...prev, [rowId]: { saving: prev[rowId]?.saving ?? false, error: credentialDraftError({ value: token }, { locale }) } }));
     setExistingDrafts((prev) => {
-      const existing = prev[rowId];
-      if (existing) return { ...prev, [rowId]: { ...existing, ...patch } };
-      return { ...prev, [rowId]: { ...blankDraft(), name: persistedRow.name, username: persistedRow.username ?? "", worksFor: persistedRow.worksFor ?? [], ...patch } };
+      return { ...prev, [rowId]: { ...existingTokenDraft({ row: persistedRow, draft: prev[rowId] }), ...patch } };
     });
   }
 
@@ -136,18 +134,6 @@ function applyPromotedDefault({ context, kind, result }: { context: AccessTokenA
     else setSourceControlCredentials((prev) => ({ ...prev, status: "ok", rows: withPromotedDefault({ credentials: prev.rows ?? [], promoted: result as AdminSourceControlCredentialSummary }) }));
   }
 
-  /** Best-effort re-read after a promotion the server already confirmed — same shape and reasoning as
-   *  `use-publish-credentials.hooks.ts`'s `reconcileCredentials`: a failure here is swallowed because
-   *  {@link applyPromotedDefault} already applied the server's own confirmed response, so surfacing an
-   *  error would falsely tell the operator the promotion itself failed. */
-async function reconcileStore({ context, kind }: { context: AccessTokenActionContext; kind: AccessTokenKind }, _optional: Record<string, never> = {}): Promise<void> {
-    try {
-      await refetchStore({ context, kind: kind });
-    } catch {
-      // See this function's doc — the confirmed local promotion (applyPromotedDefault) stands.
-    }
-  }
-
   /** Same error-handling fix as {@link removeToken}'s own doc, for the "Make default" action. */
 export async function makeDefault({ context, row }: { context: AccessTokenActionContext; row: AccessTokenRow }, _optional: Record<string, never> = {}): Promise<void> {
   const deps = context.args.deps;
@@ -158,7 +144,9 @@ export async function makeDefault({ context, row }: { context: AccessTokenAction
     try {
       const result = await writeCredential({ port, kind: row.kind, mode: { type: "update", id: row.id }, patch: { isDefault: true } });
       applyPromotedDefault({ context, kind: row.kind, result });
-      await reconcileStore({ context, kind: row.kind });
+      await refetchStore({ context, kind: row.kind }).catch(() => {
+        // The confirmed promotion stays visible even if the reconciliation read fails.
+      });
       setExistingBusy((prev) => ({ ...prev, [row.id]: IDLE }));
     } catch (err) {
       setExistingBusy((prev) => ({ ...prev, [row.id]: { saving: false, error: accessTokenActionErrorMessage({ deps, err, t, locale, template: accessTokenMakeDefaultErrorMessage }) } }));

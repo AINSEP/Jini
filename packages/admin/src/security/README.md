@@ -38,9 +38,8 @@ What the host injects, and where:
 - **HTTP other stores** (`createHttpOtherCredentials(…, { tokenHints?, mediaLabels? })`): a media key
   Replace is one `PATCH …/media/providers/:providerId` carrying only `{ apiKey }`, and Remove is one
   `DELETE` on that row — never a read-then-rewrite of the whole map, so the revision-guarded whole-map
-  PUT is not used and no sibling is touched. The host transport must forward `PATCH`. `mediaOrder` is
-  deprecated and has no effect. `tokenHints: true` opts in to server-approved masked hints. Built-in MCP
-  servers are never listed.
+  PUT is not used and no sibling is touched. The host transport must forward `PATCH`.
+  `tokenHints: true` opts in to server-approved masked hints. Built-in MCP servers are never listed.
 - **Shared Keys and project keys** (SEC-12, OD-3 c): `SecurityApiPort.sharedKeys?` and `useProjectKey?`. Omit them and
   no "Use a saved key" control or Use / Stop using action renders. `createHttpSecurityApi(..., { sharedKeys: true })`
   adds both; `createHttpCredentialCopy` serves the host's own client names. Hints shown are the server's masked
