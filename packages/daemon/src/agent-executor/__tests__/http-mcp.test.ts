@@ -151,3 +151,19 @@ it('snapshots host-selected startup and diagnostic tool ids into the HTTP launch
   await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
   await prepared?.cleanup();
 });
+
+it.each([false, true])('passes component availability through the existing HTTP preparation port (%s)', async componentCatalog => {
+  const prepareHttp = vi.fn(async () => ({ url: 'http://127.0.0.1:1234/mcp', token: 'listener', close: async () => {} }));
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const { run } = await lifecycle.start({ contextRef: 'http-components' });
+  const prepared = await prepareHttpMcpForRun({ ...boundMcpConfigFile(), runId: run.id, cwd: '/fixture', def, lifecycle,
+    injection: { command: 'bridge', daemonUrl: 'http://daemon.invalid', prepareHttp, componentCatalog } });
+  try {
+    expect(prepareHttp.mock.calls).toEqual([[{ runId: run.id }, {
+      messageRelayNonce: expect.stringMatching(/^[0-9a-f]{48}$/), componentCatalog,
+    }]]);
+  } finally {
+    await lifecycle.finish({ runId: run.id, status: 'succeeded', code: 0, signal: null, resumable: false });
+    await prepared?.cleanup();
+  }
+});

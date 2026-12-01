@@ -110,6 +110,61 @@ types its bindings without importing daemon). Each has a DI fake under `src/port
 Node-only.
 ESM only — ships `"type": "module"` with no CommonJS `require` build.
 
+## Assistant host tool visibility
+
+`createAssistantHost` from `@jini-ai/daemon/host` accepts optional
+`tools.catalogFor({ runId, principal, scope, registry }, optionalArgs)`. The exported
+`RunToolCatalogFor<Scope>` port returns a `ToolCatalogQuery` or a promise for one. It runs once
+during run preparation, before agent dispatch, using the host's trusted run identity and captured
+scope. Its registry contains immutable local descriptors plus any descriptors supplied by
+`tools.prepareRun`.
+
+When supplied, `catalogFor` replaces `tools.catalog` for that run. Return `null` from `describe`
+to omit a tool: search, describe, MCP concrete publication, and the run's execution view all
+respect the omission. A returned catalog cannot add tools outside the captured registry. Guidance
+entries are exposed only when all their targets are visible. A rejected catalog preparation fails
+the turn closed and releases prepared tools; it never falls back to the default catalog.
+
+Without `catalogFor`, the existing `tools.catalog` enrichment behavior remains, including
+descriptor fallback for prepared remote tools. Visibility is captured for the lifetime of the run;
+ongoing authorization remains the owning executor's responsibility. Discovering a tool never
+grants permission to execute it. The bridge resolves both discovery routes from the live run
+bearer and releases the shared view when the run ends or the host closes.
+
+`tools.reviewFederatedApproval({ runId, principal, scope, tool }, optionalArgs)` optionally
+classifies each remote descriptor from `prepareRun`, before `catalogFor` sees it. The exported
+`ReviewFederatedToolApproval<Scope>` port returns the existing `ToolApprovalMetadata['class']`
+union (or a promise): `edit` for a generic external write, or a specific class such as `delete`,
+`publish`, `restore-over-existing`, `replace-secret`, or `escalation`. Classification tables and
+review decisions belong to the host; Jini does not infer them from remote hints or descriptions.
+
+With this port supplied, Jini replaces remote approval metadata with the reviewed class and
+`confirmation: 'policy'` in the immutable run descriptor. Search and describe preserve that same
+class, including ranked and fallback search results. Undefined leaves the tool unclassified and
+refuses its calls before forwarding, even if it claims to be read-only. An invalid class or a
+rejected review fails preparation closed and releases the prepared tools. A reviewed write also
+vetoes the remote descriptor's read-only marker. Local registrations retain their own policies.
+
+Omitting the port preserves existing hosts. Positive review is classification, not authorization
+or a human decision: the owning executor still applies permissions and its input-sensitive
+approval policy. Review is captured for this run; changed policy requires a new run or revocation
+by the owning executor. This uses the existing run view and catalog, with no second registry.
+
+The same host accepts optional `componentCatalog: ComponentCatalogQuery` (also exported from
+`@jini-ai/daemon/host`). Supply a query over the manifests the renderer actually mounts, with
+`propsSchema` already converted to JSON Schema. The bridge mounts the existing
+`/api/components/search` and `/api/components/:id` routes behind its live-run bearer and
+same-origin guards. Search returns manifest summaries; describe preserves the injected full
+schema. Catalog errors use the route reporter without falling back to another catalog.
+
+Without `componentCatalog`, neither component route is mounted and the host sets
+`mcpJsonInjection.componentCatalog` to `false`. The existing launch-entry builder carries this
+as `JINI_COMPONENT_CATALOG=0`, so the MCP child omits `search_components` and
+`describe_component`. With a catalog the flag is `1`. Generic executor hosts may also set the
+optional injection flag themselves; HTTP preparation receives it alongside the existing startup
+metadata and should pass it to `assembleRunToolHost`. Omitting the flag on those older hosts
+preserves their existing MCP surface. Tool discovery and execution still use the run tool view.
+
 ## Provenance
 
 See the archived provenance ledger for per-file provenance and scope decisions. Apache-2.0.
@@ -264,3 +319,31 @@ See [API.md](https://github.com/AINSEP/Jini/blob/main/packages/daemon/API.md) fo
 ## Wiring (tool-access-lowering)
 
 - `stopRunsForToolAccessChange` takes the host's `revoke`/`cancel`/`waitForCleanup`/`notice` ports; a host that cannot confirm the affected answers stopped throws `ToolAccessLoweringError` (from `@jini-ai/core/tool-access-change`) so its routes map it to `TOOL_ACCESS_STOP_FAILED`.
+
+### Simplified host attempt audit
+
+`createAssistantHost` from `@jini-ai/daemon/host` accepts optional
+`tools.attemptAudit: HostToolAttemptAudit`. Supply a durable `sink` implementing
+`ToolAttemptAuditSink` (also available from
+`@jini-ai/core/contracts/site/daemon-tool-audit`), `now(): string`,
+`newAttemptId(): string`, `readErrorId({ result })` and `onSinkError(error)`.
+Return `undefined` from `readErrorId` when no diagnostic ID is attached.
+The host supplies `identity.auditWorkspaceId`; run IDs and principal IDs come from
+its existing run tool views and authenticated bridge, never request identity headers.
+
+The binding uses the shared `@jini-ai/daemon/tool-audit` wrappers over the final
+scoped catalog and executor. It records search results, describe hits/misses, and
+requested/settled local and prepared remote execution attempts, including policy
+refusals. Snapshot construction does not create discovery rows. Input details
+retain keys/array sizes; search details retain query length and result IDs.
+Raw input values, queries, output and error messages are omitted. Tool IDs,
+input key names and host-provided error IDs must themselves be safe to persist.
+
+Sink failures go to the injected reporter and do not change discovery, authorization
+or execution results. This is diagnostic history, not an external effect receipt.
+Catalog writes use the shared synchronous catalog wrapper's asynchronous append;
+the host owns draining its sink before closing storage. Requests rejected before
+catalog/executor invocation (such as invalid credentials, malformed requests or
+unknown tools rejected by the HTTP route) remain transport diagnostics. Existing
+conversation tool-gap persistence remains independent. Omit the port to preserve
+existing behavior and storage requirements.

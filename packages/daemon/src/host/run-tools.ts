@@ -1,0 +1,191 @@
+import { ToolInputError, isReadOnlyTool, type Principal, type ToolRegistry } from '@jini-ai/core';
+import { principalIsReadOnlyConstrained } from '../core/read-only-tools.js';
+import { createRoutingToolExecutor } from '../routing-tool-executor.js';
+import type { ToolExecutor } from '../tool-executor-types.js';
+import { snapshotToolDescriptors, type PreparedToolView } from '../tool-view.js';
+import type { ToolCatalogQuery } from '../http/tool-catalog.js';
+import { createRunToolCatalog, type RunToolCatalogFor } from './run-tool-catalog.js';
+import { assertFederatedApprovalReviewed, prepareFederatedApproval, type ReviewFederatedToolApproval } from './run-tool-approval.js';
+import { auditRunCatalog, auditRunExecutor, type RunToolAttemptAudit } from './tool-attempt-audit.js';
+import type { Pad } from './ports.js';
+
+export type PrepareRunTools<Scope> = (
+  required: { runId: string; scope: Scope | null; principal: Principal }, optional?: { signal?: AbortSignal },
+) => PreparedToolView | undefined | Promise<PreparedToolView | undefined>;
+export interface RunToolView {
+  readonly registry: Pick<ToolRegistry, 'list' | 'has'>;
+  readonly executor: ToolExecutor;
+  readonly catalog?: ToolCatalogQuery;
+}
+interface Entry {
+  readonly controller: AbortController;
+  readonly principalId: string;
+  readonly runId: string;
+  view?: RunToolView;
+  release: PreparedToolView['release'];
+}
+export interface RunToolViews<Scope> {
+  prepare(required: { runId: string; scope: Scope | null; principal: Principal }, optional?: Pad): Promise<void>;
+  get(required: { runId: string }, optional?: Pad): RunToolView | undefined;
+  release(required: { runId: string }, optional?: Pad): Promise<void>;
+  close(required: Pad, optional?: Pad): Promise<void>;
+  readonly executor: ToolExecutor;
+}
+
+type Required<Scope> = {
+  localRegistry: Pick<ToolRegistry, 'list' | 'has'>;
+  localExecutor: ToolExecutor;
+  attemptAudit?: RunToolAttemptAudit;
+  prepareRun?: PrepareRunTools<Scope>;
+  catalog?: (required: { registry: Pick<ToolRegistry, 'list'> }) => ToolCatalogQuery;
+  catalogFor?: RunToolCatalogFor<Scope>;
+  reviewFederatedApproval?: ReviewFederatedToolApproval<Scope>;
+};
+
+function scopedExecutor(
+  { entry, routed, registry, unclassified }: { entry: Entry; routed: ToolExecutor; registry: RunToolView['registry']; unclassified: ReadonlySet<string> }, _optional: Pad = {},
+): ToolExecutor {
+  return {
+    resumeConfirmation: args => routed.resumeConfirmation(args),
+    cancel: args => routed.cancel(args),
+    getAuditRecord: args => routed.getAuditRecord(args),
+    execute: async (args, options = {}) => {
+      if (entry.controller.signal.aborted || args.run.id !== entry.runId || args.principal.id !== entry.principalId || !registry.has({ toolId: args.toolId })) {
+        throw new ToolInputError({ message: `tool "${args.toolId}" is not available for this run` });
+      }
+      const descriptor = registry.list({}).find(tool => tool.id === args.toolId);
+      if (principalIsReadOnlyConstrained({ principal: args.principal }) && !isReadOnlyTool({ descriptor })) {
+        throw new ToolInputError({ message: `tool "${args.toolId}" is not available to a read-only caller` });
+      }
+      assertFederatedApprovalReviewed({ toolId: args.toolId, unclassified });
+      const signals = [entry.controller.signal, ...(options.signal ? [options.signal] : [])];
+      return routed.execute(args, { ...options, signal: AbortSignal.any(signals) });
+    },
+  };
+}
+
+function descriptorRegistry(
+  { descriptors }: { descriptors: ReturnType<typeof snapshotToolDescriptors> }, _optional: Pad = {},
+): RunToolView['registry'] {
+  return Object.freeze({ list: (_required: Pad) => descriptors, has: ({ toolId }: { toolId: string }) => descriptors.some(tool => tool.id === toolId) });
+}
+
+async function prepareCatalog<Scope>(
+  { args, registry, deps }: {
+    args: Parameters<RunToolViews<Scope>['prepare']>[0]; registry: RunToolView['registry']; deps: Required<Scope>;
+  }, _optional: Pad = {},
+): Promise<ToolCatalogQuery | undefined> {
+  if (deps.catalogFor) {
+    const catalog = await deps.catalogFor({ ...args, registry });
+    return createRunToolCatalog({ registry, catalog }, { authoritative: true });
+  }
+  return deps.catalog ? createRunToolCatalog({ registry, catalog: deps.catalog({ registry }) }) : undefined;
+}
+
+async function makeView<Scope>(
+  { entry, local, prepared, args, deps }: {
+    entry: Entry; local: ReturnType<typeof snapshotToolDescriptors>; prepared: PreparedToolView | undefined;
+    args: Parameters<RunToolViews<Scope>['prepare']>[0]; deps: Required<Scope>;
+  },
+  _optional: Pad = {},
+): Promise<RunToolView> {
+  const { localExecutor, catalogFor } = deps;
+  const { remote, unclassified } = await prepareFederatedApproval({
+    descriptors: prepared?.descriptors ?? [], review: deps.reviewFederatedApproval, run: args,
+  });
+  // Reject all collisions instead of allowing a remote site to shadow desktop authority.
+  const descriptors = snapshotToolDescriptors({ descriptors: [...local, ...remote] });
+  const localIds = new Set(local.map(tool => tool.id));
+  const fullRegistry = descriptorRegistry({ descriptors });
+  const runCatalog = await prepareCatalog({ args, registry: fullRegistry, deps });
+  const registry = catalogFor ? descriptorRegistry({ descriptors: Object.freeze(descriptors.filter(tool => runCatalog!.describe({ id: tool.id }) !== null)) }) : fullRegistry;
+  const routed = prepared ? createRoutingToolExecutor({ local: localExecutor, remote: prepared.executor, isLocal: ({ toolId }) => localIds.has(toolId) }) : localExecutor;
+  const executor = auditRunExecutor({ inner: scopedExecutor({ entry, routed, registry, unclassified }), audit: deps.attemptAudit });
+  const catalog = auditRunCatalog({ catalog: runCatalog, audit: deps.attemptAudit, runId: args.runId, principalId: args.principal.id });
+  return Object.freeze({ registry, executor,
+    ...(catalog ? { catalog } : {}),
+  });
+}
+
+function viewExecutor({ entries }: { entries: Map<string, Entry> }, _optional: Pad = {}): ToolExecutor {
+  return {
+    execute: async (args, options) => {
+      const view = entries.get(args.run.id)?.view;
+      if (!view) throw new ToolInputError({ message: 'run tool view is not available' });
+      return view.executor.execute(args, options);
+    },
+    resumeConfirmation: args => {
+      const owner = [...entries.values()].find(entry => entry.view?.executor.getAuditRecord(args));
+      if (!owner?.view) throw new Error('confirmation owner is no longer available');
+      owner.view.executor.resumeConfirmation(args);
+    },
+    cancel: args => { for (const entry of entries.values()) entry.view?.executor.cancel(args); },
+    getAuditRecord: args => {
+      for (const entry of entries.values()) {
+        const record = entry.view?.executor.getAuditRecord(args);
+        if (record) return record;
+      }
+      return null;
+    },
+  };
+}
+
+async function prepareView<Scope>(
+  { args, entry, entries, release, deps }: {
+    args: Parameters<RunToolViews<Scope>['prepare']>[0]; entry: Entry; entries: Map<string, Entry>;
+    release: RunToolViews<Scope>['release']; deps: Required<Scope>;
+  }, _optional: Pad = {},
+): Promise<void> {
+  const { localRegistry, prepareRun } = deps;
+  try {
+    const local = snapshotToolDescriptors({ descriptors: localRegistry.list({}) });
+    const prepared = await prepareRun?.(args, { signal: entry.controller.signal });
+    if (entry.controller.signal.aborted) {
+      await prepared?.release?.({});
+      throw new Error('run tool preparation was released');
+    }
+    entry.release = prepared?.release;
+    const view = await makeView({ entry, local, prepared, args, deps });
+    if (entry.controller.signal.aborted) throw new Error('run tool preparation was released');
+    entry.view = view;
+  } catch (error) {
+    if (entries.get(args.runId) === entry) await release({ runId: args.runId });
+    throw error;
+  }
+}
+
+/** One immutable discovery/execution pair per run, never keyed by a shared operator principal. */
+export function createRunToolViews<Scope>(
+  deps: Required<Scope>, _optional: Pad = {},
+): RunToolViews<Scope> {
+  const entries = new Map<string, Entry>();
+  const releasing = new Set<Promise<void>>();
+  let closed = false;
+  const release: RunToolViews<Scope>['release'] = async ({ runId }) => {
+    const entry = entries.get(runId);
+    if (!entry) return;
+    entries.delete(runId);
+    entry.controller.abort();
+    const work = Promise.resolve().then(() => entry.release?.({}));
+    releasing.add(work);
+    void work.then(() => releasing.delete(work), () => releasing.delete(work));
+    await work;
+  };
+  return {
+    executor: viewExecutor({ entries }),
+    get: ({ runId }) => entries.get(runId)?.view,
+    release,
+    close: async () => {
+      closed = true;
+      const results = await Promise.allSettled([...releasing, ...[...entries.keys()].map(runId => release({ runId }))]);
+      const failure = results.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+    },
+    prepare: async args => {
+      if (closed || entries.has(args.runId)) throw new Error('run tool view is closed or already prepared');
+      const entry: Entry = { controller: new AbortController(), principalId: args.principal.id, runId: args.runId, release: undefined };
+      entries.set(args.runId, entry);
+      await prepareView({ args, entry, entries, release, deps });
+    },
+  };
+}

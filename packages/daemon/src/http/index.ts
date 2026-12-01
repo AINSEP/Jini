@@ -387,3 +387,5 @@ export {
 } from './agent-plugin-preflight.js';
 
 export { readChatAttachmentForOwner, resolveContainedAttachmentPath, chatAttachmentSidecarFileName, isChatAttachmentSidecarShape, type AttachmentReadPorts } from './attachment-owner-read.js';
+
+export * from './host-tool-session-routes.js';

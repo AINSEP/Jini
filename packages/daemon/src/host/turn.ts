@@ -4,6 +4,7 @@ import type { AgentExecutor } from '../agent-executor.js';
 import type { RunScopedCredentials } from '../run-credentials.js';
 import type { RunLifecycle } from '../run-lifecycle.js';
 import { assistantHostError, type AssistantHostRequired, type ApprovedAttachments, type Pad, type RunOptions, type TurnInput, type TurnOptions, type TurnPlan } from './ports.js';
+import type { RunToolViews } from './run-tools.js';
 import { createRunAudit, type RunAudit } from './tool-gaps.js';
 
 export interface HostRun<Scope> {
@@ -11,11 +12,14 @@ export interface HostRun<Scope> {
   scope: Scope | null;
   visible: boolean;
   dispatched: boolean;
+  retired: boolean;
   audit?: RunAudit;
 }
 
 export interface TurnState<Scope> {
   accepting: boolean;
+  toolViews?: RunToolViews<Scope>;
+  reportToolReleaseError?: (error: unknown) => void;
   lifecycle: RunLifecycle;
   credentials: RunScopedCredentials;
   runs: Map<string, HostRun<Scope>>;
@@ -31,6 +35,11 @@ type TurnDependencies<Scope, Signals, Message> = {
 
 function assertOpen({ accepting }: { accepting: boolean }, _optional: Pad = {}): void {
   if (!accepting) throw assistantHostError({ message: 'The assistant host is closed.' });
+}
+
+function assertRunOpen<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
+  assertOpen(state);
+  if (run.retired || state.runs.get(run.id) !== run) throw assistantHostError({ message: 'The assistant run ended before tools were ready.' });
 }
 
 async function preflight<Scope, Signals, Message>(
@@ -58,7 +67,7 @@ function beginRun<Scope>(
   const start = () => state.lifecycle.start({ contextRef }, { agentId });
   const pending: Promise<HostRun<Scope>> = Promise.resolve().then(start).then(({ run: { id } }) => {
     state.starting.delete(pending);
-    const run = { id, scope, visible: false, dispatched: false };
+    const run = { id, scope, visible: false, dispatched: false, retired: false };
     if (state.accepting) state.runs.set(id, run);
     return run;
   }, (error: unknown) => {
@@ -71,8 +80,10 @@ function beginRun<Scope>(
 
 function revokeRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
   run.visible = false;
+  run.retired = true;
   run.scope = null;
   state.credentials.revoke({ runId: run.id });
+  void state.toolViews?.release({ runId: run.id }).catch(error => state.reportToolReleaseError?.(error));
 }
 
 export function forgetRun<Scope>({ state, run }: { state: TurnState<Scope>; run: HostRun<Scope> }, _optional: Pad = {}): void {
@@ -161,6 +172,9 @@ export function bindStartTurn<Scope, Signals, Message>(
     run.audit = audit;
     try {
       await audit.subscribe({});
+      assertRunOpen({ state, run });
+      await state.toolViews?.prepare({ runId: run.id, scope, principal: required.identity.principal });
+      assertRunOpen({ state, run });
     } catch (error) {
       assertOpen(state);
       const message = required.diagnostics.startFailureMessage;

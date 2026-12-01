@@ -66,7 +66,7 @@ export function bridgeUnavailableMessage({ status }: { status: string }, { probe
  * entirely. Omitting produces byte-identical output to before this parameter existed.
  * @complexity O(t) output space/time for t launch environment and registered ID bytes.
  */
-export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: string; readonly options: Pick<McpJsonInjectionOptions, 'command' | 'args' | 'daemonUrl' | 'env' | 'diagnosticToolIds' | 'startupToolIds'> }, { credential, messageRelayNonce }: { readonly credential?: string; readonly messageRelayNonce?: string } = {}
+export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: string; readonly options: Pick<McpJsonInjectionOptions, 'command' | 'args' | 'daemonUrl' | 'env' | 'diagnosticToolIds' | 'startupToolIds' | 'componentCatalog'> }, { credential, messageRelayNonce }: { readonly credential?: string; readonly messageRelayNonce?: string } = {}
 ): McpJsonServerEntry {
   const hostEnv = Object.entries(options.env ?? {}).filter(([key]) => !key.startsWith('JINI_'));
   return {
@@ -76,6 +76,7 @@ export function buildMcpJsonServerEntry({ runId, options }: { readonly runId: st
       ...Object.fromEntries(hostEnv),
       JINI_RUN_ID: runId,
       JINI_DAEMON_URL: options.daemonUrl,
+      ...(options.componentCatalog === undefined ? {} : { JINI_COMPONENT_CATALOG: options.componentCatalog ? '1' : '0' }),
       ...(options.diagnosticToolIds ? { JINI_DIAGNOSTIC_TOOL_IDS: JSON.stringify(options.diagnosticToolIds()) } : {}),
       ...(options.startupToolIds ? { JINI_STARTUP_TOOL_IDS: JSON.stringify(options.startupToolIds({ runId })) } : {}),
       ...(credential !== undefined ? { JINI_DAEMON_TOKEN: credential } : {}),

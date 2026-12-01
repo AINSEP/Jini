@@ -2,22 +2,32 @@ import type { AgentExecutor, createAgentExecutor } from '../agent-executor.js';
 import { createRunScopedCredentials, type RunScopedCredentials } from '../run-credentials.js';
 import { createRunLifecycle } from '../run-lifecycle.js';
 import { createDaemonRunServices, type DaemonRunServices } from '../run-services.js';
+import { ClientFacingError } from '@jini-ai/core/contracts/server';
+import { createRunToolViews } from './run-tools.js';
 import { listenForBridge, validateBridgeUrl } from './bridge.js';
 import type { AssistantHost, AssistantHostRequired, Pad, ScopeLookup } from './ports.js';
 import { bindHostClose, releaseHost } from './shutdown.js';
 import { registerToolGapList } from './tool-gaps.js';
 import { bindStartTurn, type TurnState } from './turn.js';
 
+export type { HostToolAttemptAudit } from './tool-attempt-audit.js';
+export { createRunToolViews } from './run-tools.js';
+export type { PrepareRunTools, RunToolView, RunToolViews } from './run-tools.js';
+export type { RunToolCatalogFor } from './run-tool-catalog.js';
+export type { ReviewFederatedToolApproval } from './run-tool-approval.js';
+export type { ComponentCatalogQuery } from '../http/component-catalog.js';
+export type { PreparedToolView } from '../tool-view.js';
 export type { ConversationStorePort, ConversationSummary } from './conversation-store.js';
 export type { ApprovedAttachments, AssistantBridgeAppPort, AssistantHost, AssistantHostRequired, ScopeLookup, TurnInput, TurnOptions, TurnPlan } from './ports.js';
 
 function bindExecutor(
-  { services, run, launch, daemonUrl, credentials }: {
+  { services, run, launch, daemonUrl, credentials, componentCatalog }: {
     services: DaemonRunServices;
     run: AssistantHostRequired<unknown, unknown, unknown>['run'];
     launch: AssistantHostRequired<unknown, unknown, unknown>['mcp']['launch'];
     daemonUrl: string;
     credentials: RunScopedCredentials;
+    componentCatalog: boolean;
   },
   _optional: Pad = {},
 ): AgentExecutor {
@@ -26,7 +36,7 @@ function bindExecutor(
     ...executorOptions,
     mcpJsonInjection: {
       ...launch,
-      daemonUrl, toolApprovalOwner: 'host',
+      daemonUrl, toolApprovalOwner: 'host', componentCatalog,
       credential: ({ runId }) => credentials.mint({ runId }),
     },
   });
@@ -49,6 +59,41 @@ function createTurnState<Scope>(
   return state;
 }
 
+function prepareToolServices<Scope, Signals, Message>(
+  { state, required }: { state: TurnState<Scope>; required: AssistantHostRequired<Scope, Signals, Message> },
+  { makeAgentExecutor }: { makeAgentExecutor?: typeof createAgentExecutor } = {},
+) {
+  const { tools, identity, conversations } = required;
+  const { runs, lifecycle } = state;
+  const scopeOf: ScopeLookup<Scope> = ({ runId }, _optional = {}) => {
+    const current = runs.get(runId);
+    return state.accepting && current?.visible ? current.scope : null;
+  };
+  const services = createDaemonRunServices({ lifecycle }, {
+    toolExecutorOptions: tools.executorOptions,
+    routeToolExecutor: ({ local, registry }) => {
+      state.toolViews = createRunToolViews<Scope>({ localRegistry: registry, localExecutor: local, catalog: tools.catalog,
+        ...(tools.attemptAudit ? { attemptAudit: { ...tools.attemptAudit, workspaceId: identity.auditWorkspaceId } } : {}),
+        ...(tools.prepareRun ? { prepareRun: tools.prepareRun } : {}),
+        ...(tools.catalogFor ? { catalogFor: tools.catalogFor } : {}),
+        ...(tools.reviewFederatedApproval ? { reviewFederatedApproval: tools.reviewFederatedApproval } : {}),
+      });
+      return state.toolViews.executor;
+    },
+    ...(makeAgentExecutor === undefined ? {} : { makeAgentExecutor }),
+  });
+  const { registry } = services;
+  for (const tool of tools.build({ scopeOf })) registry.register(tool);
+  registerToolGapList({ registry, identity, conversations, description: tools.auditListDescription });
+  const toolViews = state.toolViews!;
+  const catalogFor = ({ runId }: { runId: string }) => {
+    const view = toolViews.get({ runId });
+    if (!view) throw new ClientFacingError({ apiError: { code: 'NOT_FOUND', message: 'run tool view is unavailable' } });
+    return view.catalog!;
+  };
+  return { services, scopeOf, toolViews, catalogFor };
+}
+
 /**
  * Compose one app-wide assistant over injected runtime, persistence, and listener ports.
  * @param required - The owning app's bindings. The app retains ownership of its runtime and storage.
@@ -59,7 +104,7 @@ export async function createAssistantHost<Scope, Signals, Message>(
   required: AssistantHostRequired<Scope, Signals, Message>,
   { makeAgentExecutor }: { makeAgentExecutor?: typeof createAgentExecutor } = {},
 ): Promise<AssistantHost<Scope>> {
-  const { run, identity, tools, diagnostics, app, shutdown, mcp, conversations } = required;
+  const { run, identity, diagnostics, app, shutdown, mcp } = required;
   await run.ensureDirectory({ path: run.workDir });
   const reporter = diagnostics.createReporter({ versions: diagnostics.versions });
   const lifecycle = createRunLifecycle({ eventLog: run.eventLog }, {
@@ -68,29 +113,21 @@ export async function createAssistantHost<Scope, Signals, Message>(
   });
   await lifecycle.rehydrate({});
   const state = createTurnState<Scope>({ lifecycle, identity, crypto: required.credentials });
-  const { credentials, runs } = state;
-  const scopeOf: ScopeLookup<Scope> = ({ runId }, _optional = {}) => {
-    const current = runs.get(runId);
-    return state.accepting && current?.visible ? current.scope : null;
-  };
-  const services = createDaemonRunServices({ lifecycle }, {
-    toolExecutorOptions: tools.executorOptions,
-    ...(makeAgentExecutor === undefined ? {} : { makeAgentExecutor }),
-  });
-  const { registry } = services;
-  for (const tool of tools.build({ scopeOf })) registry.register(tool);
-  registerToolGapList({ registry, identity, conversations, description: tools.auditListDescription });
-  const catalog = tools.catalog({ registry });
-  const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalog,
-    correlation: run.executorOptions.delegatedResultCorrelation });
+  state.reportToolReleaseError = error => { reporter.record({ error, step: 'Release assistant tools', operation: 'assistant-host.tools' }); };
+  const { credentials } = state;
+  const { services, scopeOf, toolViews, catalogFor } = prepareToolServices({ state, required },
+    makeAgentExecutor === undefined ? {} : { makeAgentExecutor });
+  const listener = await listenForBridge({ app, reporter, principal: identity.principal, lifecycle, services, credentials, catalogFor, toolViews,
+    correlation: run.executorOptions.delegatedResultCorrelation,
+    ...(required.componentCatalog === undefined ? {} : { componentCatalog: required.componentCatalog }) });
   const resources = { state, listener, shutdown, reporter };
   try {
     const daemonUrl = validateBridgeUrl(listener);
-    const executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials });
+    const executor = bindExecutor({ services, run, launch: mcp.launch, daemonUrl, credentials, componentCatalog: required.componentCatalog !== undefined });
     return {
       daemonUrl, scopeOf,
       lifecycle: { get: lifecycle.get, cancel: lifecycle.cancel, stream: lifecycle.stream, waitForTerminal: lifecycle.waitForTerminal },
-      toolIds: (_required, _optional = {}) => registry.list({}).map(({ id }) => id),
+      toolIds: (_required, _optional = {}) => services.registry.list({}).map(({ id }) => id),
       startTurn: bindStartTurn({ state, required, executor, reporter }),
       close: bindHostClose(resources),
     };

@@ -34,6 +34,9 @@ export interface RunToolHostInput {
   readonly resolveBaseUrl: () => Promise<string> | string;
 }
 export interface RunToolHostOptions {
+  /** Omit search_components/describe_component when the host has no component catalog.
+   * Omission preserves existing hosts' discovery surface. */
+  readonly componentCatalog?: boolean;
   readonly credential?: string;
   readonly startupToolIds?: readonly string[];
   readonly diagnosticToolIds?: readonly string[];
@@ -64,7 +67,7 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
     delegatedToolTimeoutMs: options.delegatedToolTimeoutMs, delegatedResultMarkers: options.delegatedResultMarkers });
   const messageRelay = relayForRun({ runId, nonce: options.messageRelayNonce });
   const required: McpToolServerRequiredArgs = { name: SERVER_NAME, version: SERVER_VERSION, resolveBaseUrl,
-    tools: [...buildTools({ runId, delegatedGatewayOptions }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
+    tools: [...buildTools({ runId, delegatedGatewayOptions, componentCatalog: options.componentCatalog !== false }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
   const serverOptions: McpToolServerOptions = {
     resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
@@ -93,11 +96,11 @@ function definedOnly<T extends Record<string, unknown>>(entries: T): { [K in key
   return Object.fromEntries(Object.entries(entries).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
-function buildTools({ runId, delegatedGatewayOptions }: { runId: string; delegatedGatewayOptions: DelegatedGatewayOptions }): readonly McpToolDef[] {
+function buildTools({ runId, delegatedGatewayOptions, componentCatalog }: { runId: string; delegatedGatewayOptions: DelegatedGatewayOptions; componentCatalog: boolean }): readonly McpToolDef[] {
   return [
     ...RUN_TOOLS,
     ...TOOL_CATALOG_TOOLS,
-    ...COMPONENT_CATALOG_TOOLS,
+    ...(componentCatalog ? COMPONENT_CATALOG_TOOLS : []),
     createExecuteDelegatedToolTool({ runId }, delegatedGatewayOptions),
     // Hosted ALONGSIDE the unconstrained gateway, never instead of it. A client that gates on
     // `readOnlyHint: true` can now reach the read half of the catalog at all; every other client
