@@ -1,7 +1,8 @@
+import type { ModulePanelHook } from "../../module-panel.js";
 import { isValidElement, type ReactNode } from "react";
 import { expect, it } from "vitest";
 
-import { Redirects, type RedirectsModulePanelHook } from "../index.js";
+import { Redirects } from "../index.js";
 
 /**
  * @file The Redirects panel mounts the host's module page with the injected module-panel hook: the
@@ -11,8 +12,8 @@ import { Redirects, type RedirectsModulePanelHook } from "../index.js";
 function Loading(): ReactNode { return null; }
 
 it("mounts the redirects list page with an empty route and the host loading view", () => {
-  const calls: Array<Parameters<RedirectsModulePanelHook>> = [];
-  const useModulePanel: RedirectsModulePanelHook = (props, optional) => { calls.push([props, optional]); return { content: "mounted" }; };
+  const calls: Array<Parameters<ModulePanelHook>> = [];
+  const useModulePanel: ModulePanelHook = (props, optional) => { calls.push([props, optional]); return { content: "mounted" }; };
   expect(Redirects({ useModulePanel, ModuleLoading: Loading })).toBe("mounted");
   const [props, optional] = calls[0] ?? [];
   expect(props?.moduleId).toBe("redirects");

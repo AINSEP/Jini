@@ -50,24 +50,21 @@ export function useExternalMcpSharedChoice({ serverId, onChanged, port }: { serv
     catch (cause) { setError(describeApiError({ e: cause, fallback: 'Saved connections could not be opened. Try opening them again.' })); }
     finally { setPending(false); }
   }
+  async function execute({ run, fallback }: { run: () => Promise<unknown>; fallback: string }) {
+    setPending(true); setError('');
+    // load catches its own error; the host callback still runs after that refresh attempt.
+    try { await run(); await load(); onChanged(); }
+    catch (cause) { setError(describeApiError({ e: cause, fallback })); }
+    finally { setPending(false); }
+  }
   async function chooseSaved({ credentialId }: { credentialId: string }, _options = {}) {
     if (!credentialId) return;
-    setPending(true); setError('');
-    try { await port.useSharedMcpConnection({ serverId, credentialId }); await load(); onChanged(); }
-    catch (cause) { setError(describeApiError({ e: cause, fallback: 'This saved connection could not be granted to this server. Choose another connection or sign in.' })); }
-    finally { setPending(false); }
+    return execute({ run: () => port.useSharedMcpConnection({ serverId, credentialId }),
+      fallback: 'This saved connection could not be granted to this server. Choose another connection or sign in.' });
   }
-  async function stopHere() {
-    setPending(true); setError('');
-    try { await port.stopSharedMcpConnection({ serverId }); await load(); onChanged(); }
-    catch (cause) { setError(describeApiError({ e: cause, fallback: 'The connection could not be stopped here. Try again.' })); }
-    finally { setPending(false); }
-  }
-  async function chooseLocal() {
-    setPending(true); setError('');
-    try { await port.useLocalMcpConnection({ serverId }); await load(); onChanged(); }
-    catch (cause) { setError(describeApiError({ e: cause, fallback: 'The local connection could not be selected. Try again.' })); }
-    finally { setPending(false); }
-  }
+  const stopHere = () => execute({ run: () => port.stopSharedMcpConnection({ serverId }),
+    fallback: 'The connection could not be stopped here. Try again.' });
+  const chooseLocal = () => execute({ run: () => port.useLocalMcpConnection({ serverId }),
+    fallback: 'The local connection could not be selected. Try again.' });
   return { view, error, pending, load, chooseSaved, stopHere, chooseLocal };
 }

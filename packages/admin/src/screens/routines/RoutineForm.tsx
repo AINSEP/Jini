@@ -15,8 +15,8 @@ export function RoutineForm({ row, onSave, onCancel, useSchedulePicker, kit, loc
   desktopNoticeKey: string;
   row: RoutineRow | null; onSave: (draft: RoutineDraft) => void; onCancel: () => void;
   useSchedulePicker: SchedulePickerHook; kit: RoutinesKit; locale: string; t: RoutinesT;
-}, _optional: { timezone?: string } = {}) {
-  const timezone = _optional.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}, _optional: Record<string, never> = {}) {
+  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [name, setName] = useState(row?.name ?? "");
   const [prompt, setPrompt] = useState(row?.prompt ?? "");
   const [agent, setAgent] = useState(row?.agentId ?? "");

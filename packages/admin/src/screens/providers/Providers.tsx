@@ -76,7 +76,7 @@ import { useProviders } from "./hooks/use-providers.hooks.js";
  *  `DeveloperApi.tsx`'s own `DEVELOPER_API_TAB_IDS` — see this file's header for why those two tabs
  *  are here now. Order is the owner's explicit call (2026-09-10, second pass): External MCP first,
  *  then the two absorbed tabs in their original relative order (MCP Server,
- *  Webhooks) — see {@link resolveProvidersTabId} for the default. "Always allow" (2026-09-28, owner
+ *  Webhooks) — defaults to External MCP for absent or unknown tab ids. "Always allow" (2026-09-28, owner
  *  call) sits right after External MCP: it lists that tab's servers' tools the chat approval card no
  *  longer asks about. */
 export interface ProvidersProps {
@@ -120,21 +120,6 @@ export interface ProvidersProps {
   };
 }
 
-const PROVIDERS_TAB_IDS = ["external-mcp", "always-allow", "mcp-server", "webhooks"] as const;
-type ProvidersTabId = (typeof PROVIDERS_TAB_IDS)[number];
-
-/** Falls back to the External MCP tab (first in {@link PROVIDERS_TAB_IDS}) for an absent or
- *  unrecognized `?tab=` value — same "fall back to the first tab" convention `DeveloperApi.tsx`'s
- *  own resolver followed, delegating to the shared `../../lib/resolve-active-tab-id` guard
- *  `Security.tsx`/`Deployment.tsx`/`Database.tsx`/`Themes.tsx` all use — a stale bookmark or a typo
- *  must open on a real tab, never a blank panel. The retired `/admin/integrations` page's own
- *  redirect (`panels.tsx`'s `integrations` panel) points at `?tab=webhooks` explicitly, so that
- *  URL's pre-merge default screen is preserved regardless of what this function's own default is. */
-function resolveProvidersTabId({ tabId }: { tabId: string | null | undefined }, _options: Record<string, never> = {}): ProvidersTabId {
-  return resolveActiveTabId({ tabId: tabId, validIds: PROVIDERS_TAB_IDS, defaultId: "external-mcp" });
-}
-
-
 export function Providers({ hooks, ...props }: ProvidersProps, _optional = {}) {
   const themeBoundary = hooks.useAdminThemeBoundary({}, {});
   const locale = hooks.useAdminLocale();
@@ -170,9 +155,8 @@ function ProvidersView(props: ProvidersProps & {
   const { p, locale, themeBoundary, kit, deps } = props;
   const { I18nProvider, TabBar } = kit;
   const { t, onTabChange: navigateProvidersTab } = deps;
-  const activeTabId = resolveProvidersTabId({ tabId: props.tabId });
-
   const tabs = providersTabs({ locale, deps });
+  const activeTabId = resolveActiveTabId({ tabId: props.tabId, validIds: tabs.map((tab) => tab.id), defaultId: "external-mcp" });
 
   return (
     <I18nProvider

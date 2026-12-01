@@ -3,10 +3,9 @@ import type { ReactNode } from "react";
 
 import { InfoTip } from "../../react/kit.js";
 
-import { mergeLocaleOverlays, createDictionaryTranslator, interpolate, localeEntry } from '@jini-ai/core/text';
+import { createDictionaryTranslator, interpolate, localeEntry } from '@jini-ai/core/text';
 import { REDIRECTS_LOCALES_A } from "./redirects-i18n.locales-a.js";
 import { REDIRECTS_LOCALES_B } from "./redirects-i18n.locales-b.js";
-import { MATCH_TYPE_TRANSLATIONS, WILDCARD_CAP_NOTICE_TRANSLATIONS } from "./redirects-i18n.overlays.js";
 /**
  * @file Spanish translation for the Redirects screen (`/admin/redirects`) — the create form, the
  * bulk-import affordance, table headers, and the delete-confirm dialog.
@@ -18,9 +17,7 @@ import { MATCH_TYPE_TRANSLATIONS, WILDCARD_CAP_NOTICE_TRANSLATIONS } from "./red
  */
 
 /** All 21 locales, in the original order; locale keys are disjoint, so the spread order is the old literal order. */
-const REDIRECTS_TRANSLATIONS: Record<string, Record<string, string>> = { ...REDIRECTS_LOCALES_A, ...REDIRECTS_LOCALES_B };
-
-const REDIRECTS_DICT: Record<string, Record<string, string>> = mergeLocaleOverlays({ base: REDIRECTS_TRANSLATIONS }, { overlays: [MATCH_TYPE_TRANSLATIONS, WILDCARD_CAP_NOTICE_TRANSLATIONS] });
+const REDIRECTS_DICT: Record<string, Record<string, string>> = { ...REDIRECTS_LOCALES_A, ...REDIRECTS_LOCALES_B };
 
 /** Same two-step fallback every other `t()` in this app uses: translated value, else the English
  *  source string itself — never a raw dictionary-miss placeholder. */
@@ -167,41 +164,35 @@ export function failedItemLabel({ locale, index, code }: { locale: string; index
   return interpolate({ template: localeEntry({ table: FAILED_ITEM_LABEL_TEMPLATE, locale }), vars: { index, code } });
 }
 
-const DELETE_REDIRECT_BODY_FRAGMENTS: Record<string, { before: string; after: string }> = {
-  en: { before: 'Delete the redirect rule from "', after: '"?' },
-  es: { before: '¿Eliminar la regla de redirección desde "', after: '"?' },
-  id: { before: 'Hapus aturan pengalihan dari "', after: '"?' },
-  de: { before: "Weiterleitungsregel von „", after: "“ löschen?" },
-  "zh-CN": { before: "删除来自“", after: "”的重定向规则？" },
-  "zh-TW": { before: "刪除來自「", after: "」的重新導向規則？" },
-  "pt-BR": { before: 'Excluir a regra de redirecionamento de "', after: '"?' },
-  ru: { before: 'Удалить правило перенаправления из "', after: '"?' },
-  fa: { before: 'قانون تغییرمسیر از "', after: '" حذف شود؟' },
-  ar: { before: 'هل تريد حذف قاعدة إعادة التوجيه من "', after: '"؟' },
-  ja: { before: "「", after: "」からのリダイレクトルールを削除しますか？" },
-  ko: { before: '"', after: '"에서의 리디렉션 규칙을 삭제하시겠습니까?' },
-  pl: { before: 'Usunąć regułę przekierowania z "', after: '"?' },
-  hu: { before: "Törli az átirányítási szabályt innen: „", after: "”?" },
-  fr: { before: "Supprimer la règle de redirection depuis « ", after: " » ?" },
-  uk: { before: 'Видалити правило переспрямування з "', after: '"?' },
-  tr: { before: '"', after: '" kaynaklı yönlendirme kuralı silinsin mi?' },
-  th: { before: 'ลบกฎการเปลี่ยนเส้นทางจาก "', after: '" หรือไม่?' },
-  it: { before: 'Eliminare la regola di reindirizzamento da "', after: '"?' },
-  hi: { before: 'रीडायरेक्ट नियम "', after: '" से हटाएं?' },
-  ur: { before: 'ری ڈائریکٹ اصول "', after: '" سے حذف کریں؟' },
-  bn: { before: 'রিডাইরেক্ট নিয়ম "', after: '" থেকে মুছবেন?' },
+const DELETE_REDIRECT_BODY_TEMPLATE: Record<string, string> = {
+  en: "Delete the redirect rule from \"{fromPattern}\"?",
+  es: "¿Eliminar la regla de redirección desde \"{fromPattern}\"?",
+  id: "Hapus aturan pengalihan dari \"{fromPattern}\"?",
+  de: "Weiterleitungsregel von „{fromPattern}“ löschen?",
+  "zh-CN": "删除来自“{fromPattern}”的重定向规则？",
+  "zh-TW": "刪除來自「{fromPattern}」的重新導向規則？",
+  "pt-BR": "Excluir a regra de redirecionamento de \"{fromPattern}\"?",
+  ru: "Удалить правило перенаправления из \"{fromPattern}\"?",
+  fa: "قانون تغییرمسیر از \"{fromPattern}\" حذف شود؟",
+  ar: "هل تريد حذف قاعدة إعادة التوجيه من \"{fromPattern}\"؟",
+  ja: "「{fromPattern}」からのリダイレクトルールを削除しますか？",
+  ko: "\"{fromPattern}\"에서의 리디렉션 규칙을 삭제하시겠습니까?",
+  pl: "Usunąć regułę przekierowania z \"{fromPattern}\"?",
+  hu: "Törli az átirányítási szabályt innen: „{fromPattern}”?",
+  fr: "Supprimer la règle de redirection depuis « {fromPattern} » ?",
+  uk: "Видалити правило переспрямування з \"{fromPattern}\"?",
+  tr: "\"{fromPattern}\" kaynaklı yönlendirme kuralı silinsin mi?",
+  th: "ลบกฎการเปลี่ยนเส้นทางจาก \"{fromPattern}\" หรือไม่?",
+  it: "Eliminare la regola di reindirizzamento da \"{fromPattern}\"?",
+  hi: "रीडायरेक्ट नियम \"{fromPattern}\" से हटाएं?",
+  ur: "ری ڈائریکٹ اصول \"{fromPattern}\" سے حذف کریں؟",
+  bn: "রিডাইরেক্ট নিয়ম \"{fromPattern}\" থেকে মুছবেন?",
 };
 
 /** The delete-confirm body embeds the rule's own `fromPattern` mid-sentence. */
 export function deleteRedirectBody({ locale, fromPattern }: { locale: string; fromPattern: string }, _options: Record<string, never> = {}): ReactNode {
-  const f = localeEntry({ table: DELETE_REDIRECT_BODY_FRAGMENTS, locale });
-  return (
-    <p>
-      {f.before}
-      {fromPattern}
-      {f.after}
-    </p>
-  );
+  const template = localeEntry({ table: DELETE_REDIRECT_BODY_TEMPLATE, locale });
+  return <p>{interpolate({ template, vars: { fromPattern } })}</p>;
 }
 
 const ACTIONS_FOR_REDIRECT_TEMPLATE: Record<string, string> = {
