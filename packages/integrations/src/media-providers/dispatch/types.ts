@@ -1,4 +1,4 @@
-import type { MediaRenderContext, MediaRenderResult as RenderResult, MediaVendorRequest } from "@jini-ai/core/contracts/site/media-provider-contribution";
+import type { MediaRenderResult as RenderResult, MediaVendorRequest } from "@jini-ai/core/contracts/site/media-provider-contribution";
 export type { RenderResult };
 export type VendorRequest<Meta = undefined> = MediaVendorRequest<Meta>;
 import type { RequiredArgs, OptionalArgs } from '../../args.js';
@@ -17,7 +17,7 @@ export interface ProviderCredentials {
 
 /** Legacy fetch dispatcher shape. Network dispatch refuses it because it can replace the
  * DNS-pinned socket; configure pooling/timeouts on the injected guarded `httpClient` instead. */
-export type MediaGenerationRequestInit = MediaRenderContext['requestInit'];
+export type MediaGenerationRequestInit = Pick<RequestInit, 'dispatcher'>;
 
 /** A reference image resolved to a data URL by the host; dispatch performs no filesystem I/O. */
 export interface MediaImageReference {

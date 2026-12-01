@@ -8,7 +8,7 @@
  */
 import { trimCharsEnd } from '@jini-ai/core/primitives';
 import { assertAndFetchExternalAsset } from './ssrf-guard.js';
-import type { MediaOutboundOptions, MediaWireRequestInit } from './outbound.js';
+import type { MediaOutboundOptions } from './outbound.js';
 import type { MediaGenerationRequestInit, MediaSpeechFormat, RenderContext } from './types.js';
 
 const VALID_SPEECH_FORMATS: ReadonlySet<MediaSpeechFormat> = new Set(['mp3', 'wav', 'flac', 'aac', 'opus']);
@@ -55,7 +55,7 @@ export function truncate({ s, n }: { s: unknown; n: number }, _optional: Record<
 export function withRequestInit(
   ctx: Pick<RenderContext, 'requestInit'>,
   init: RequestInit = {},
-): MediaWireRequestInit {
+): RequestInit {
   return {
     ...ctx.requestInit,
     ...init,
@@ -63,7 +63,7 @@ export function withRequestInit(
 }
 
 /** `withRequestInit` for the common JSON POST: bearer auth when `apiKey` is given, JSON content type, serialized `body`. */
-export function jsonPostInit({ ctx, body }: { ctx: Pick<RenderContext, 'requestInit'>; body: unknown }, { apiKey, headers = {} }: { apiKey?: string; headers?: Readonly<Record<string, string>> } = {}): MediaWireRequestInit {
+export function jsonPostInit({ ctx, body }: { ctx: Pick<RenderContext, 'requestInit'>; body: unknown }, { apiKey, headers = {} }: { apiKey?: string; headers?: Readonly<Record<string, string>> } = {}): RequestInit {
   return withRequestInit(ctx, { method: 'POST', headers: { ...(apiKey === undefined ? {} : { authorization: `Bearer ${apiKey}` }), 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 }
 
