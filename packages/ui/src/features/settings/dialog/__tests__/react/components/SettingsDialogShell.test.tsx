@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { useT } from '../../../../../i18n/index.js';
 import { SettingsDialogShell } from '../../../react/components/SettingsDialogShell.js';
-import type { SettingsDialogTab } from '../../../react/components/SettingsDialogShell.js';
+import type { TabbedDialogTab } from '../../../../../tabbed-dialog/react/components/TabbedDialog.js';
 
 // `SettingsDialogShell` is a thin wrapper around `TabbedDialog` (2026-08-13 extraction) —
 // the generic shell behavior (tab switching, presentation, fullscreen/collapse, close
@@ -11,7 +11,7 @@ import type { SettingsDialogTab } from '../../../react/components/SettingsDialog
 // only covers what the wrapper itself adds: its settings-flavoured label defaults, and that
 // every other prop still passes through unchanged.
 
-function makeTabs(): SettingsDialogTab[] {
+function makeTabs(): TabbedDialogTab[] {
   return [{ id: 'appearance', label: 'Appearance', panel: <div data-testid="panel-appearance">panel</div> }];
 }
 

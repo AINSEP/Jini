@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { isCardOpenKey } from '../../browser/self-activation.js';
 
 export type DataTableRowClick = (row: Record<string, unknown>, index: number) => void;
 
@@ -10,6 +11,6 @@ export function clickableRowProps(
   if (!onRowClick) return {};
   return {
     onClick: () => onRowClick(row, index), role: 'button', tabIndex: 0,
-    onKeyDown: (event) => { if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onRowClick(row, index); } },
+    onKeyDown: (event) => { if (isCardOpenKey(event)) { event.preventDefault(); onRowClick(row, index); } },
   };
 }

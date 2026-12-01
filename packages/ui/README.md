@@ -135,9 +135,9 @@ principle that is not there.
 
 Plus, at the package root and inside `features/settings/dialog/` and `features/notifications/`:
 
-- `features/settings/dialog/{types,rules}.ts` — the **settings-dialog shell** itself:
-  `SettingsDialogTabMeta`, `resolveInitialActiveTabId`, `findActiveTab`. A tab registry with
-  active-item resolution.
+- `features/tabbed-dialog/{types,rules}.ts` — generic tab metadata and selection rules:
+  `TabbedDialogTabMeta`, `resolveInitialActiveTabId`, `findActiveTab`. The settings dialog
+  supplies translated chrome defaults through `SettingsDialogShell`.
 - `features/notifications/notifications-catalog.ts` — sound ids and defaults (distinct from
   `features/notifications/{types,constants,rules}.ts`, the notifications *tab's* own state).
 - `icon-name.ts` (package root), `utils/uuid.ts`, `utils/endpoint-policy.ts`.
@@ -333,13 +333,6 @@ the archived provenance ledger for full per-section provenance:
   this branch despite the extraction plan describing it as already shipped
   — documented as a discrepancy, matching the same pattern already recorded
   for `features/progress-card/`. See the archived provenance ledger.
-- `src/features/revision-review/` — `RevisionDiffCard`/`RevisionHistoryList`,
-  a generic "proposed change review" widget (2026-07-18), ported from
-  `DesignSystemFlow.tsx`'s remaining pieces. Genericizes `DesignSystemRevision`
-  to `RevisionReviewItem<TMeta>`; unifies the origin's two duplicate diff
-  functions into one `diffAddedLines`. Confirmed distinct from
-  `features/progress-card/` rather than folded in. See
-  the archived provenance ledger.
 - `src/react/components/{TokenChip,ValueChip,ComponentKitPreview}.tsx`
   (2026-07-18) — the rest of `DesignSystemFlow.tsx`'s remaining pieces: a
   color-swatch chip, a plain-value chip, and the theme-toggle-driven

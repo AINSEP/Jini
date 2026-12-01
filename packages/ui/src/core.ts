@@ -14,10 +14,6 @@
 // provide. List the framework-free files by name instead.
 
 export type { TabbedDialogChromeLabels, TabbedDialogTabMeta } from './features/tabbed-dialog/types.js';
-export type {
-  TabbedDialogChromeLabels as SettingsDialogChromeLabels,
-  TabbedDialogTabMeta as SettingsDialogTabMeta,
-} from './features/tabbed-dialog/types.js';
 export { findActiveTab, resolveInitialActiveTabId } from './features/tabbed-dialog/rules.js';
 export { randomUUID } from './utils/uuid.js';
 export {

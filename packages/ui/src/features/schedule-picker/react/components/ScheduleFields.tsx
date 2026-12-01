@@ -1,6 +1,5 @@
 import { useT } from '../../../i18n/index.js';
 import { tzCityLabel } from '../../../../utils/timezone.js';
-import { showsTimeFields } from '../../rules.js';
 import type { ScheduleEditorState } from '../../types.js';
 
 export interface ScheduleFieldsProps {
@@ -19,7 +18,7 @@ export interface ScheduleFieldsProps {
 export function ScheduleFields({ state, timezones, onMinuteChange, onTimeChange, onTimezoneChange, useTHook = useT }: ScheduleFieldsProps) {
   const t = useTHook();
 
-  if (!showsTimeFields({ kind: state.kind })) {
+  if (state.kind === 'hourly') {
     return (
       <label className="jini-schedule-picker__field">
         <span>{t('Minute of every hour')}</span>

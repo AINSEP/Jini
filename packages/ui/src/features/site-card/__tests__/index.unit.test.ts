@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as entry from '../index.js';
 import * as rules from '../rules.js';
+import { isCardOpenKey } from '../../../browser/self-activation.js';
 import * as card from '../SiteCard.js';
 import * as listView from '../site-list-view.js';
 import * as toolbar from '../SiteListToolbar.js';
@@ -22,14 +23,11 @@ describe('site-card public entry', () => {
       DEFAULT_SITE_LIST_PREFS: listView.DEFAULT_SITE_LIST_PREFS,
       parseSiteListPrefs: listView.parseSiteListPrefs,
       useSiteListPrefs: listPrefs.useSiteListPrefs,
-      isCardOpenKey: rules.isCardOpenKey,
+      isCardOpenKey,
       cardOpenProps: rules.cardOpenProps,
       closeMenuThen: rules.closeMenuThen,
       duplicateDisplayNames: rules.duplicateDisplayNames,
       useSitePreview: preview.useSitePreview,
-      previewFetchPlan: preview.previewFetchPlan,
-      nextPreviewUrl: preview.nextPreviewUrl,
-      resolveSiteCardPreview: cardPreview.resolveSiteCardPreview,
       useSiteCardPreview: cardPreview.useSiteCardPreview,
       useReturnToSiteListOnCreate: createdReturn.useReturnToSiteListOnCreate,
     };

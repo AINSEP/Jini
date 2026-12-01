@@ -49,7 +49,7 @@ Components use `Component(props: ComponentProps): ReactNode` or React's `forward
 | i18n | `I18nProvider`, `useI18n(): I18nContextValue`, `useT(): I18nContextValue['t']`, locale resolution, settings dictionaries and dictionary/template helpers. Supply dictionaries and optionally `LocalePersistencePort` and `SystemLocaleDetector`. |
 | primitives | `Icon`, `RemixIcon`, `AgentIcon`, `EditorIcon`, `BrandLogo`, `Toast`, `Spinner`, `Skeleton`, `DesignCardSkeleton`, `CenteredLoader`, `TooltipLayer`, `CustomSelect`, `KitErrorBoundary`, `LanguageMenu`, `WorkingDirPicker`, `AppChromeHeader`, `ExportDiagnosticsButton`, `PaletteTweaks`, `OptionCards`, `CompactToggle`, `ToggleRow`, `StatCard`, `Notice`, `ImportChoice`, `FileImportPanel`, onboarding header/chips/dropdown, `HeaderActionsMenu`, `EdgeScrollZones`, `PillButton`, `PopoverMenu`, `PopoverItem`, `TokenChip`, `ValueChip`, `ComponentKitPreview`. Supply content, labels and callbacks in each component's props; no implicit backend. `ICON_RENDERERS` is intentionally not exported. |
 | browser/hooks | `useDismissOnOutsideOrEscape`, `useGlobalKeydown`, `useFileDropTarget`, `useModalWindowDragGuard`, `useInView`, `useCoalescedCallback`, `useStableHandler`, `useDebouncedValue`, `useResizableSplitPane`, `useBrandFonts`, `useEdgeAutoScroll`. Inputs are declared options, element refs and callbacks; returns are controllers/disposers or computed values. Browser event ownership ends at effect cleanup. |
-| settings shells | `TabbedDialog(props: TabbedDialogProps)` and `SettingsDialogShell(props: SettingsDialogShellProps)` with tab metadata/panels, optional controlled tab id, labels and close callbacks. Matching hooks return their controllers. |
+| settings shells | `TabbedDialog(props: TabbedDialogProps)` and `SettingsDialogShell(props: TabbedDialogProps)` with tab metadata/panels, optional controlled tab id, labels and close callbacks. `useTabbedDialog` returns the generic controller. |
 | settings tabs | Appearance, notifications, language, instructions, privacy and about components use caller preferences and callbacks. Execution, integrations, project locations, skills and media providers use the corresponding ports below. |
 | connectors | `ConnectorsBrowser`, hooks and rules consume `ConnectorsDependencies` (`data`, pending-auth storage and browser auth/refocus bridge). Data port fetches catalog/status/detail, connects/disconnects/cancels auth and opens redirect URLs. |
 | memory | Config, entry/index, extraction and connector hooks/components consume `MemoryConfigPort`, `MemoryEntriesPort`, `MemoryExtractionsPort`, `MemoryConnectorsPort`; these expose async reads/writes and pending-auth/cross-tab effects. |
@@ -466,19 +466,7 @@ These names are also reachable through the current export map. Parameter declara
 | `ProjectLocationsTab({ port, defaultLocationId, onDefaultLocationIdChange, labels }: ProjectLocationsTabProps)` | [ProjectLocationsTab.tsx](../../src/features/project-locations/react/components/ProjectLocationsTab.tsx) |
 | `ProviderChipGroup({ label, presets, selectedPresetId, configuredPresetIds, onSelect, configuredLabel, unsetLabel, agentHandle, }: ProviderChipGroupProps)` | [ProviderChipGroup.tsx](../../src/features/execution/react/components/ProviderChipGroup.tsx) |
 | `ProviderTabBar({ tabs, selectedId, onSelect, ariaLabel, agentHandle }: ProviderTabBarProps)` | [ProviderTabBar.tsx](../../src/features/connectors/components/ProviderTabBar.tsx) |
-| `RecurringSchedulePicker({ value, onChange, kinds = DEFAULT_SCHEDULE_KINDS, weekdays = DEFAULT_WEEKDAYS, timezones, disabled = false, useRecurringSchedulePicker: useRecurringSchedulePickerHook = useRecurringSchedulePicker, }: RecurringSchedulePickerProps)` | [RecurringSchedulePicker.tsx](../../src/features/schedule-picker/react/components/RecurringSchedulePicker.tsx) |
-| `ResourceBoard({ dependencies, statusOptions, toneMap, defaultStatus, normalizeStatus, sortOptions = [], initialSort, storageScopeKey, defaultViewMode, enableBulkDelete = true, onOpenItem, onCreate, createLabel, onRenameRequest, onCustomItemAction, refreshToken, renderBody, useWiredResourceBoard: useWiredResourceBoardHook = useWiredResourceBoard, }: ResourceBoardProps<TItem, TBody>)` | [ResourceBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceBoard.tsx) |
-| `ResourceBoardToolbar({ sortOptions, activeSort, onSortChange, sortAriaLabel, query, onQueryChange, searchPlaceholder, viewMode, onViewModeChange, viewToggleAriaLabel, gridViewLabel, kanbanViewLabel, enableBulkDelete, selectMode, selectedCount, bulkDeleteBusy, onEnterSelectMode, onExitSelectMode, onBulkDelete, selectModeLabel, selectedCountLabel, deleteSelectedLabel, cancelSelectLabel, createLabel, onCreate, }: ResourceBoardToolbarProps)` | [ResourceBoardToolbar.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardToolbar.tsx) |
-| `ResourceBoardView({ loading, error, errorLabel, actionError, actionErrorLabel, hasAnyItems, items, kanbanColumns, sortOptions, activeSort, onSortChange, sortAriaLabel, query, onQueryChange, searchPlaceholder, viewMode, onViewModeChange, viewToggleAriaLabel, gridViewLabel, kanbanViewLabel, enableBulkDelete, selectMode, selected, bulkDeleteBusy, onEnterSelectMode, onExitSelectMode, onBulkDelete, selectModeLabel, selectedCountLabel, deleteSelectedLabel, cancelSelectLabel, createLabel, onCreate, openMenuId, menuContainerRef, onToggleMenu, onItemAction, isItemBusy, onOpenItem, onToggleSelected, onKanbanDelete, statusLabel, toneMap, menuActionLabel, moreLabel, deleteLabel, deleteAriaLabel, emptyColumnLabel, emptyStateTitle, emptyStateNoMatch, renderBody, }: ResourceBoardViewProps<TBody>)` | [ResourceBoardView.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardView.tsx) |
-| `ResourceCard({ item, selectMode, selected, menuOpen, busy, statusLabel, toneMap, menuActionLabel, moreLabel, menuContainerRef, renderBody, onOpen, onToggleSelected, onToggleMenu, onAction, }: ResourceCardProps<TBody>)` | [ResourceCard.tsx](../../src/features/resource-dashboard/react/components/ResourceCard.tsx) |
-| `ResourceKanbanBoard({ columns, emptyColumnLabel, deleteLabel, deleteAriaLabel, isBusy, onOpen, onDelete, }: ResourceKanbanBoardProps<TBody>)` | [ResourceKanbanBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceKanbanBoard.tsx) |
-| `ResourceMetrics({ metrics, ariaLabel }: ResourceMetricsProps)` | [ResourceMetrics.tsx](../../src/features/resource-dashboard/react/components/ResourceMetrics.tsx) |
-| `ResourceRowList({ dependencies, title, eyebrow, lede, metrics = [], statusOptions, toneMap, onRowAction, onHistoryItemAction, onCreate, createLabel, refreshToken, }: ResourceRowListProps<TRow>)` | [ResourceRowList.tsx](../../src/features/resource-dashboard/react/components/ResourceRowList.tsx) |
-| `ResourceRowListItem({ row, busy, statusLabel, toneMap, canExpandHistory, expanded, showHistoryLabel, hideHistoryLabel, historyItems, historyLoading, historyTitleLabel, historyLoadingLabel, historyEmptyLabel, onToggleExpand, onAction, onHistoryItemAction, }: ResourceRowListItemProps)` | [ResourceRowListItem.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListItem.tsx) |
-| `ResourceRowListView({ eyebrow, title, lede, metrics, metricsAriaLabel, createLabel, onCreate, loading, error, errorLabel, actionError, actionErrorLabel, sectionLabel, loadingLabel, emptyTitle, emptyBody, rows, isRowBusy, statusLabel, toneMap, canExpandHistory, expandedRowId, historyLoadingRowId, historyByRowId, showHistoryLabel, hideHistoryLabel, historyTitleLabel, historyLoadingLabel, historyEmptyLabel, onToggleExpand, onRowAction, onHistoryItemAction, }: ResourceRowListViewProps)` | [ResourceRowListView.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListView.tsx) |
-| `ResourceRunHistoryList({ items, loading, titleLabel, loadingLabel, emptyLabel, statusLabel, toneMap, onAction, }: ResourceRunHistoryListProps)` | [ResourceRunHistoryList.tsx](../../src/features/resource-dashboard/react/components/ResourceRunHistoryList.tsx) |
-| `RevisionDiffCard({ revision, saving = false, onAccept, onReject }: RevisionDiffCardProps<TMeta>)` | [RevisionDiffCard.tsx](../../src/features/revision-review/react/components/RevisionDiffCard.tsx) |
-| `RevisionHistoryList({ revisions }: RevisionHistoryListProps<TMeta>)` | [RevisionHistoryList.tsx](../../src/features/revision-review/react/components/RevisionHistoryList.tsx) |
+| `RecurringSchedulePicker({ value, onChange, useRecurringSchedulePicker: useRecurringSchedulePickerHook = useRecurringSchedulePicker, useTHook = useT, }: RecurringSchedulePickerProps)` | [RecurringSchedulePicker.tsx](../../src/features/schedule-picker/react/components/RecurringSchedulePicker.tsx) |
 | `ScheduleFields({ state, timezones, onMinuteChange, onTimeChange, onTimezoneChange }: ScheduleFieldsProps)` | [ScheduleFields.tsx](../../src/features/schedule-picker/react/components/ScheduleFields.tsx) |
 | `ScheduleKindTabs({ kinds, active, onChange }: ScheduleKindTabsProps)` | [ScheduleKindTabs.tsx](../../src/features/schedule-picker/react/components/ScheduleKindTabs.tsx) |
 | `ScheduleSummary({ schedule, weekdays }: ScheduleSummaryProps)` | [ScheduleSummary.tsx](../../src/features/schedule-picker/react/components/ScheduleSummary.tsx) |
@@ -498,7 +486,6 @@ These names are also reachable through the current export map. Parameter declara
 | `SourceConfigItemCard({ source, fieldSpecs, trustOptions, capabilities, removing, refreshing, settingTrust, testing, updating, testResult, onRefresh, onRemove, onTrustChange, onTest, onUpdate, agentHandle, }: SourceConfigItemCardProps<TSource>)` | [SourceConfigItemCard.tsx](../../src/features/source-config-list/react/components/SourceConfigItemCard.tsx) |
 | `SourceConfigListView({ title, subtitle, emptyMessage, fieldSpecs, trustOptions, sources, loading, loadError, capabilities, pendingKeys, testResults, addForm, onRefresh, onRemove, onTrustChange, onTest, onUpdate, agentHandle, }: SourceConfigListViewProps<TSource>)` | [SourceConfigListView.tsx](../../src/features/source-config-list/react/components/SourceConfigListView.tsx) |
 | `SourceConfigTestControl({ running, result, disabled = false, agentHandle, onTest }: SourceConfigTestControlProps)` | [SourceConfigTestControl.tsx](../../src/features/source-config-list/react/components/SourceConfigTestControl.tsx) |
-| `StatusPill({ status, label, toneMap }: StatusPillProps)` | [StatusPill.tsx](../../src/features/resource-dashboard/react/components/StatusPill.tsx) |
 | `SvgSourcePane({ mode, previewSrc, previewAlt, source, loading, loadingLabel, error, errorLabel }: SvgSourcePaneProps)` | [SvgSourcePane.tsx](../../src/features/viewer-shell/react/components/SvgSourcePane.tsx) |
 | `TabLauncherActionRow({ action, onSelect, renderIcon }: TabLauncherActionRowProps<TActionCtx>)` | [TabLauncherActionRow.tsx](../../src/features/tab-launcher-menu/react/components/TabLauncherActionRow.tsx) |
 | `TabLauncherMenu({ searchPlaceholder, renderIcon, renderSearchIcon, useTabLauncherMenu: useTabLauncherMenuHook = useTabLauncherMenu, ...options }: TabLauncherMenuProps<TActionCtx>)` | [TabLauncherMenu.tsx](../../src/features/tab-launcher-menu/react/components/TabLauncherMenu.tsx) |
@@ -622,10 +609,6 @@ These names are also reachable through the current export map. Parameter declara
 | `createFakeConnectorsDependencies(options: FakeConnectorsPortOptions = {},)` | [dependencies.ts](../../src/features/connectors/dependencies.ts) |
 | `createFakeConnectorsPort(options: FakeConnectorsPortOptions = {})` | [dependencies.ts](../../src/features/connectors/dependencies.ts) |
 | `createFakeMemoryConnectorsPort(options: FakeMemoryConnectorsPortOptions = {})` | [dependencies.ts](../../src/features/memory/dependencies.ts) |
-| `createFakeResourceBoardDependencies(options: FakeResourceBoardPortOptions<TItem> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
-| `createFakeResourceBoardPort(options: FakeResourceBoardPortOptions<TItem> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
-| `createFakeResourceRowListDependencies(options: FakeResourceRowListPortOptions<TRow> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
-| `createFakeResourceRowListPort(options: FakeResourceRowListPortOptions<TRow> = {},)` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
 | `createFakeSketchEditorDependencies(overrides: Partial<SketchEditorEnginePort> = {})` | [dependencies-fake.tsx](../../src/features/sketch-editor/react/dependencies-fake.tsx) |
 | `createFakeSketchEditorEngine(overrides: Partial<SketchEditorEnginePort> = {})` | [dependencies-fake.tsx](../../src/features/sketch-editor/react/dependencies-fake.tsx) |
 | `createFakeSourceConfigDependencies(options: FakeSourceConfigPortOptions<TSource>,)` | [dependencies.ts](../../src/features/source-config-list/dependencies.ts) |
@@ -637,7 +620,6 @@ These names are also reachable through the current export map. Parameter declara
 | `createJsonRpcRequest({ id, method }: { id: number \| string; method: string }, { params }: { params?: Record<string, unknown> \| undefined } = {})` | [mcp-ui-apps.ts](../../../agentic/src/core/mcp-ui-apps.ts) |
 | `createJsonRpcResult({ id, result }: { id: number \| string; result: unknown }, _optional: Record<string, never> = {})` | [mcp-ui-apps.ts](../../../agentic/src/core/mcp-ui-apps.ts) |
 | `createLocalStorageRecents(options: { namespace?: string; limit?: number } = {},)` | [dependencies.ts](../../src/features/command-palette/dependencies.ts) |
-| `createLocalStorageViewModeStorage()` | [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
 | `createNoopBrowserBridgeRegistration()` | [dependencies.ts](../../src/features/browser-chrome/dependencies.ts) |
 | `createPageActionRequest({ id, capabilityId, input }: { id: number \| string; capabilityId: string; input: Record<string, unknown> }, _optional: Record<string, never> = {})` | [mcp-ui-apps.ts](../../../agentic/src/core/mcp-ui-apps.ts) |
 | `credentialsForPreset({ config, preset }: { config: ByokConfig; preset: ProviderPreset \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
@@ -663,7 +645,6 @@ These names are also reachable through the current export map. Parameter declara
 | `describeConnectorReadIssue(result: ConnectorMemorySuggestionResponse)` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `describeExtractionFailure(record: MemoryExtractionRecord)` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `describeRecord({ record, t }: { record: MemoryExtractionRecord; t: Translate }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
-| `describeScheduleSummary({ schedule }: { schedule: ScheduleValue }, { weekdays = DEFAULT_WEEKDAYS }: { weekdays?: WeekdayOption[] \| undefined } = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
 | `designMdDefaultModuleText({ module }: { module: DesignMdModule }, { preamble = '' }: { preamble?: string \| undefined } = {})` | [design-md.ts](../../src/utils/design-md.ts) |
 | `designMdHeadingMatches({ title, module }: { title: string; module: DesignMdModule }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
 | `designMdHeadings({ body, startOffset }: { body: string; startOffset: number }, _optional: Record<string, never> = {})` | [design-md.ts](../../src/utils/design-md.ts) |
@@ -671,7 +652,6 @@ These names are also reachable through the current export map. Parameter declara
 | `designSystemGenerationJobToProgressCard(job: DesignSystemGenerationJobLike)` | [reference-adapters.ts](../../src/features/progress-card/reference-adapters.ts) |
 | `detectInitialLocale(options: DetectInitialLocaleOptions)` | [locale.ts](../../src/features/i18n/locale.ts) |
 | `detectLocalTimezone()` | [timezone.ts](../../src/utils/timezone.ts) |
-| `diffAddedLines({ baseText, proposedText }: { baseText: string; proposedText: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/revision-review/rules.ts) |
 | `dockPlacementEquals(a: DockPlacement, b: DockPlacement)` | [rules.ts](../../src/renderers/annotation-canvas/rules.ts) |
 | `drawCaptureTarget({ ctx, scaleX, scaleY, target }: { ctx: CanvasRenderingContext2D; scaleX: number; scaleY: number; target: CaptureTarget \| null }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
 | `drawNormalizedBox({ ctx, box, width, height }: { ctx: CanvasRenderingContext2D; box: NormalizedRect; width: number; height: number }, _optional: Record<string, never> = {})` | [drawing.ts](../../src/renderers/annotation-canvas/drawing.ts) |
@@ -710,7 +690,6 @@ These names are also reachable through the current export map. Parameter declara
 | `filesFromDataTransfer(dataTransfer: DataTransfer)` | [file-transfer.ts](../../src/utils/file-transfer.ts) |
 | `filesFromFileSystemEntry(entry: FileSystemEntry)` | [file-transfer.ts](../../src/utils/file-transfer.ts) |
 | `filterAgentModelOptions({ options, query, selectedValue }: { options: readonly AgentModelOption[]; query: string; selectedValue: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
-| `filterBoardItemsByQuery({ items, query }: { items: readonly TItem[]; query: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `filterByKind({ items, filterValue, matches }: { items: readonly TAsset[]; filterValue: string; matches: (asset: TAsset, filterValue: string) => boolean }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `filterFiles({ files, query, kindFilter }: { files: readonly TabLauncherResultItem[]; query: string; kindFilter: string }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/tab-launcher-menu/rules.ts) |
 | `filterMentionItems({ items, query }: { items: T[]; query: string }, { getSearchText = (item) => item.label, maxResults = DEFAULT_MAX_RESULTS_PER_CATEGORY }: { getSearchText?: ((item: T) => string) \| undefined; maxResults?: number \| undefined } = {},)` | [rules.ts](../../src/features/mention-autocomplete/rules.ts) |
@@ -736,7 +715,6 @@ These names are also reachable through the current export map. Parameter declara
 | `formatJsonTextForDisplay({ text, isJsonLike }: { text: string; isJsonLike: boolean }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/viewer-shell/rules.ts) |
 | `formatRelativeTime({ at, now }: { at: number; now: number }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
 | `formatRelativeTimeAgo({ at, now }: { at: number; now: number }, _optional: Record<string, never> = {})` | [formatters.ts](../../src/features/memory/formatters.ts) |
-| `formatRevisionTimestamp({ value }: { value: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/revision-review/rules.ts) |
 | `formatSkillFileSize({ bytes }: { bytes: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
 | `formatTime12h({ time }: { time: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
 | `formatToolsBadge({ count }: { count: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
@@ -750,7 +728,6 @@ These names are also reachable through the current export map. Parameter declara
 | `groupByDay({ items, getDayKey }: { items: readonly TAsset[]; getDayKey: (asset: TAsset) => string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `groupFilesByKind({ files, sectionOrder, getKind, getModifiedAt }: { files: readonly TFile[]; sectionOrder: readonly string[]; getKind: (file: TFile) => string; getModifiedAt: (file: TFile) => number }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `groupItemsByCategory({ items, categories }: { items: T[]; categories: MentionCategory[] }, { activeFilter = ALL_CATEGORY_FILTER, maxItemsPerCategory = DEFAULT_MAX_RESULTS_PER_CATEGORY }: { activeFilter?: MentionCategoryFilter \| undefined; maxItemsPerCategory?: number \| undefined } = {},)` | [rules.ts](../../src/features/mention-autocomplete/rules.ts) |
-| `groupItemsByStatus({ items, statusOrder }: { items: readonly TItem[]; statusOrder: readonly string[] }, options: { defaultStatus?: string; normalizeStatus?: (status: string) => string; } = {},)` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `groupPresets({ presets }: { presets: readonly ProviderPreset[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `handleSketchPortalCommandEnter({ event, insertLabelPattern }: { event: KeyboardEvent; insertLabelPattern: RegExp }, _optional: Record<string, never> = {})` | [dom.ts](../../src/features/sketch-editor/dom.ts) |
 | `hasAnyCategory({ skills }: { skills: readonly SkillSummary[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
@@ -930,7 +907,6 @@ These names are also reachable through the current export map. Parameter declara
 | `pruneConnectorAuthorizationPending({ pending, nowMs }: { pending: ConnectorAuthorizationPendingState; nowMs: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `pruneMissingPaths({ prev, livePaths }: { prev: Set<string>; livePaths: Iterable<string> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
 | `pruneMissingSelection({ prev, items }: { prev: Set<string>; items: readonly TAsset[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
-| `pruneSelectedIds({ selected, validIds }: { selected: ReadonlySet<string>; validIds: ReadonlySet<string> }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `pushRecentId({ previous, id, limit }: { previous: readonly string[]; id: string; limit: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/command-palette/rules.ts) |
 | `rangeSelection({ prev, items, anchorIndex, targetIndex }: { prev: ReadonlySet<string>; items: readonly TAsset[]; anchorIndex: number; targetIndex: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `rankItems({ items, query, recentIds }: { items: readonly CommandPaletteItem[]; query: string; recentIds: readonly string[] }, _optional: Record<string, never> = {},)` | [rules.ts](../../src/features/command-palette/rules.ts) |
@@ -1017,8 +993,6 @@ These names are also reachable through the current export map. Parameter declara
 | `shouldUrlLoadHtmlPreview(d: UrlLoadDecision, bridgesRequiringSrcDoc: ReadonlySet<string> = new Set(),)` | [url-load-decision.ts](../../src/renderers/url-load-decision.ts) |
 | `showCompletionNotification(opts: CompletionNotificationOpts,)` | [notifications.ts](../../src/utils/notifications.ts) |
 | `showsBaseUrlField({ preset }: { preset: ProviderPreset \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
-| `showsTimeFields({ kind }: { kind: ScheduleKind }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
-| `showsWeekdayGrid({ kind }: { kind: ScheduleKind }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/schedule-picker/rules.ts) |
 | `singleFlagPatch({ flag, value }: { flag: MemoryConfigFlagKey; value: boolean }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/memory/rules.ts) |
 | `sketchSceneHasContent({ scene }: { scene: SketchScene \| null \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/sketch-editor/rules.ts) |
 | `skillFileLeafName({ path }: { path: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/skills/rules.ts) |
@@ -1030,7 +1004,6 @@ These names are also reachable through the current export map. Parameter declara
 | `smoothScrollToTop(container: HTMLElement)` | [smooth-scroll-to-top.ts](../../src/utils/smooth-scroll-to-top.ts) |
 | `snapshotCardRects({ container }: { container: HTMLElement \| null }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `snippetForClient({ clientId, serverName, info }: { clientId: McpClientId; serverName: string; info: McpInstallInfo }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/integrations/rules.ts) |
-| `sortBoardItems({ items, sortOptionValue }: { items: readonly TItem[]; sortOptionValue: string \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `sortConnectorsForDisplay({ connectors }: { connectors: Connector[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `sortConnectorsForSearch({ connectors, query }: { connectors: Connector[]; query: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `sortDetectedAgents({ agents }: { agents: readonly T[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
@@ -1044,7 +1017,6 @@ These names are also reachable through the current export map. Parameter declara
 | `sourceDisplayLabel({ source, fieldSpecs }: { source: SourceConfigItem; fieldSpecs: readonly SourceFieldSpec[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/source-config-list/rules.ts) |
 | `splitReasoningModelId({ modelId, levelIds }: { modelId: string; levelIds: readonly string[] }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/execution/rules.ts) |
 | `statusLabel({ status }: { status: ConnectorStatus }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
-| `statusToneFor({ status, toneMap }: { status: string; toneMap: ResourceStatusToneMap \| undefined }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `subscribeOutsideClickOrEscape({ container, onClose }: { container: { current: HTMLElement \| null } \| undefined; onClose: () => void }, options: { escapeCapture?: boolean } = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
 | `subscribeVisibleFocusOrVisibilityChange({ onVisible }: { onVisible: () => void }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
 | `subscribeWindowEvent({ eventName, onEvent }: { eventName: string; onEvent: (event: Event) => void }, _optional: Record<string, never> = {})` | [dom-subscriptions.ts](../../src/utils/dom-subscriptions.ts) |
@@ -1060,7 +1032,6 @@ These names are also reachable through the current export map. Parameter declara
 | `toastShouldAutoDismiss(hasDismiss: boolean, effectiveTtl: number,)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
 | `toastToneIcon(tone: ToastTone)` | [Toast.tsx](../../src/react/components/Toast.tsx) |
 | `toggleInSet({ prev, path }: { prev: ReadonlySet<string>; path: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-tree-browser/rules.ts) |
-| `toggleSelectedId({ selected, id }: { selected: ReadonlySet<string>; id: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/resource-dashboard/rules.ts) |
 | `toggleSelection({ prev, id }: { prev: ReadonlySet<string>; id: string }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/asset-grid/rules.ts) |
 | `toolsBadgeTranslation({ count }: { count: number }, _optional: Record<string, never> = {})` | [rules.ts](../../src/features/connectors/rules.ts) |
 | `tooltipPlacement(target: HTMLElement)` | [TooltipLayer.tsx](../../src/react/components/TooltipLayer.tsx) |
@@ -1138,13 +1109,10 @@ These names are also reachable through the current export map. Parameter declara
 | `usePreviewModalShell(options: UsePreviewModalShellOptions<V>,)` | [usePreviewModalShell.ts](../../src/renderers/preview-modal-shell/react/hooks/usePreviewModalShell.ts) |
 | `useProjectLocationsTab({ port, defaultLocationId, onDefaultLocationIdChange, }: UseProjectLocationsTabOptions)` | [useProjectLocationsTab.ts](../../src/features/project-locations/react/hooks/useProjectLocationsTab.ts) |
 | `useRecentFlyout(panelOpen: boolean)` | [WorkingDirPicker.tsx](../../src/react/components/WorkingDirPicker.tsx) |
-| `useRecurringSchedulePicker({ value, onChange, timezones, }: UseRecurringSchedulePickerParams)` | [useRecurringSchedulePicker.ts](../../src/features/schedule-picker/react/hooks/useRecurringSchedulePicker.ts) |
+| `useRecurringSchedulePicker({ value, onChange, }: UseRecurringSchedulePickerParams)` | [useRecurringSchedulePicker.ts](../../src/features/schedule-picker/react/hooks/useRecurringSchedulePicker.ts) |
 | `useResolvedLogoSrc(opts: { stage: LogoStage; brandId?: string \| undefined; resolveBrandLogoUrl?: ((brandId: string) => string) \| undefined; logoSrc?: string \| null \| undefined; host?: string \| undefined; faviconSize: number; resolveFaviconUrl: (host: string, size: number) => string; })` | [BrandLogo.tsx](../../src/react/components/BrandLogo.tsx) |
-| `useResourceBoard(params: UseResourceBoardParams<TItem>)` | [useResourceBoard.ts](../../src/features/resource-dashboard/react/hooks/useResourceBoard.ts) |
-| `useResourceRowList(params: UseResourceRowListParams<TRow>,)` | [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
 | `useRubberBandDrag({ containerRef, selectedIds, setSelectedIds, }: UseRubberBandDragParams)` | [useRubberBandDrag.ts](../../src/features/asset-grid/react/hooks/useRubberBandDrag.ts) |
 | `useSandboxBridge(options: UseSandboxBridgeOptions)` | [sandbox-bridge.ts](../../src/renderers/sandbox-bridge.ts) |
-| `useSettingsDialogShell({ tabs, initialActiveTabId, activeTabId: controlledActiveTabId, onActiveTabIdChange, onClose, defaultSidebarCollapsed = false, defaultFullscreen = false, }: UseTabbedDialogParams<T>)` | [useTabbedDialog.ts](../../src/features/tabbed-dialog/react/hooks/useTabbedDialog.ts) |
 | `useSilentUpdatesToggle({ allowSilentUpdates, onSilentUpdatePreferenceChange, }: UseSilentUpdatesToggleOptions)` | [useSilentUpdatesToggle.ts](../../src/features/about/react/hooks/useSilentUpdatesToggle.ts) |
 | `useSketchDomEnhancements({ containerRef, t, domTextOverrides, tooltipTargets = DEFAULT_SKETCH_TOOLTIP_TARGETS, contextMenuActionOrder = DEFAULT_CONTEXT_MENU_ACTION_ORDER, contextMenuRecognizedActions = DEFAULT_CONTEXT_MENU_RECOGNIZED_ACTIONS, embedUnavailableAdditionalPhrases = [], mermaidInsertLabelPattern = DEFAULT_MERMAID_INSERT_LABEL_PATTERN, onCloseActiveDialog, }: UseSketchDomEnhancementsParams)` | [useSketchDomEnhancements.ts](../../src/features/sketch-editor/react/hooks/useSketchDomEnhancements.ts) |
 | `useSketchSaveWorkflow(params: UseSketchSaveWorkflowParams)` | [useSketchSaveWorkflow.ts](../../src/features/sketch-editor/react/hooks/useSketchSaveWorkflow.ts) |
@@ -1173,8 +1141,6 @@ These names are also reachable through the current export map. Parameter declara
 | `useWiredMemoryEntries(coord: MemoryEntriesCoordination)` | [useMemoryEntries.hooks.ts](../../src/features/memory/react/hooks/useMemoryEntries.hooks.ts) |
 | `useWiredMemoryExtractions()` | [useMemoryExtractions.hooks.ts](../../src/features/memory/react/hooks/useMemoryExtractions.hooks.ts) |
 | `useWiredPresentMode()` | [usePresentMode.ts](../../src/features/html-viewer/react/hooks/usePresentMode.ts) |
-| `useWiredResourceBoard(params: UseWiredResourceBoardParams<TItem>,)` | [useResourceBoard.ts](../../src/features/resource-dashboard/react/hooks/useResourceBoard.ts) |
-| `useWiredResourceRowList(params: UseWiredResourceRowListParams<TRow>,)` | [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
 | `useWiredSketchSaveWorkflow(params: Omit<UseSketchSaveWorkflowParams, 'engine'>,)` | [useSketchSaveWorkflow.ts](../../src/features/sketch-editor/react/hooks/useSketchSaveWorkflow.ts) |
 | `useWiredSourceConfigAddForm(params: UseWiredSourceConfigAddFormParams<TSource>,)` | [useSourceConfigAddForm.ts](../../src/features/source-config-list/react/hooks/useSourceConfigAddForm.ts) |
 | `useWiredSourceConfigList(params: UseWiredSourceConfigListParams<TSource>,)` | [useSourceConfigList.ts](../../src/features/source-config-list/react/hooks/useSourceConfigList.ts) |
@@ -1311,7 +1277,6 @@ These names are also reachable through the current export map. Parameter declara
 | `CustomSelectItem` | type; [CustomSelect.tsx](../../src/react/components/CustomSelect.tsx) |
 | `DECK_NAVIGATE_MESSAGE_TYPE`, `DECK_STATE_MESSAGE_TYPE`, `DEFAULT_ZOOM`, `DEFAULT_ZOOM_LEVELS` | const; [constants.ts](../../src/features/html-viewer/constants.ts) |
 | `DEFAULT_ANNOTATION_CANVAS_ICONS` | const; [icons.tsx](../../src/renderers/annotation-canvas/react/components/icons.tsx) |
-| `DEFAULT_BOARD_VIEW_MODE`, `DEFAULT_STATUS_TONE`, `UNMATCHED_STATUS_BUCKET` | const; [constants.ts](../../src/features/resource-dashboard/constants.ts) |
 | `DEFAULT_CONFIRMATION_TTL_MS` | const; [confirmation-store.ts](../../src/features/mcp-ui/confirmation-store.ts) |
 | `DEFAULT_CONTEXT_MENU_ACTION_ORDER`, `DEFAULT_CONTEXT_MENU_RECOGNIZED_ACTIONS`, `DEFAULT_EXCALIDRAW_LANG_CODES`, `DEFAULT_MERMAID_INSERT_LABEL_PATTERN`, `DEFAULT_SKETCH_DARK_TOOL_COLOR`, `DEFAULT_SKETCH_LIGHT_TOOL_COLOR`, `DEFAULT_SKETCH_TOOLTIP_TARGETS`, `EXPORTED_IMAGE_MIME_TYPE`, `SAVED_VISIBLE_MS`, `SKETCH_CONTEXT_MENU_MARGIN`, `SKETCH_TEXT_OVERRIDE_ATTRS` | const; [constants.ts](../../src/features/sketch-editor/constants.ts) |
 | `DEFAULT_EXPORT_LABELS`, `STATUS_CLEAR_MS` | const; [ExportDiagnosticsButton.tsx](../../src/react/components/ExportDiagnosticsButton.tsx) |
@@ -1325,7 +1290,7 @@ These names are also reachable through the current export map. Parameter declara
 | `DEFAULT_PREVIEW_CANVAS_PADDING`, `PREVIEW_LOAD_FALLBACK_MS`, `PROMPT_COPY_FEEDBACK_RESET_MS`, `SEARCH_VISIBLE_THRESHOLD` | const; [constants.ts](../../src/features/version-manager/constants.ts) |
 | `DEFAULT_PREVIEW_MODAL_ICONS` | const; [icons.tsx](../../src/renderers/preview-modal-shell/react/components/icons.tsx) |
 | `DEFAULT_RECENTS_LIMIT`, `DEFAULT_RECENTS_STORAGE_NAMESPACE`, `DEFAULT_SCOPE_KEY`, `MAX_RESULTS` | const; [constants.ts](../../src/features/command-palette/constants.ts) |
-| `DEFAULT_SCHEDULE_KINDS`, `DEFAULT_SCHEDULE_MINUTE`, `DEFAULT_SCHEDULE_TIME`, `DEFAULT_SCHEDULE_WEEKDAY`, `DEFAULT_WEEKDAYS` | const; [constants.ts](../../src/features/schedule-picker/constants.ts) |
+| `DEFAULT_SCHEDULE_KINDS`, `DEFAULT_WEEKDAYS` | const; [constants.ts](../../src/features/schedule-picker/constants.ts) |
 | `DEFAULT_SRC_DOC_CSP` | const; [build.ts](../../src/renderers/srcdoc/build.ts) |
 | `DEFAULT_SURFACE_STATUS_TEXT`, `SURFACE_BASE_CSS`, `SURFACE_CSP`, `SURFACE_NOT_PENDING_ERROR_CODE`, `SURFACE_SCRIPT_PRELUDE`, `SURFACE_STATUS_ELEMENT_ID` | const; [document.ts](../../src/features/mcp-ui/surfaces/document.ts) |
 | `DEFAULT_VISUAL_STABILITY_STORAGE_KEY` | const; [visual-stability.ts](../../src/utils/visual-stability.ts) |
@@ -1358,7 +1323,6 @@ These names are also reachable through the current export map. Parameter declara
 | `FakeMediaProvidersPortOptions` | type; [dependencies.ts](../../src/features/media-providers/dependencies.ts) |
 | `FakeMemoryConnectorsPortOptions` | type; [dependencies.ts](../../src/features/memory/dependencies.ts) |
 | `FakeProjectLocationsPortOptions` | type; [dependencies.ts](../../src/features/project-locations/dependencies.ts) |
-| `FakeResourceBoardPortOptions`, `FakeResourceRowListPortOptions` | type; [dependencies.ts](../../src/features/resource-dashboard/dependencies.ts) |
 | `FakeSkillsPortOptions` | type; [dependencies.ts](../../src/features/skills/dependencies.ts) |
 | `FakeSourceConfigPortOptions` | interface; [dependencies.ts](../../src/features/source-config-list/dependencies.ts) |
 | `FileDropzoneKind`, `FileDropzonePreviewState` | type; [types.ts](../../src/features/file-dropzone/types.ts) |
@@ -1470,25 +1434,8 @@ These names are also reachable through the current export map. Parameter declara
 | `RecurringSchedulePickerProps` | type; [RecurringSchedulePicker.tsx](../../src/features/schedule-picker/react/components/RecurringSchedulePicker.tsx) |
 | `ResizableSplitPaneController`, `UseResizableSplitPaneOptions` | interface; [useResizableSplitPane.ts](../../src/react/hooks/useResizableSplitPane.ts) |
 | `ResolvedWorkingDirLabels`, `WorkingDirLabels`, `WorkingDirPlacement` | type; [WorkingDirPicker.tsx](../../src/react/components/WorkingDirPicker.tsx) |
-| `ResourceBoardController`, `UseResourceBoardParams`, `UseWiredResourceBoardParams` | type; [useResourceBoard.ts](../../src/features/resource-dashboard/react/hooks/useResourceBoard.ts) |
-| `ResourceBoardDependencies`, `ResourceBoardPort`, `ResourceRowListDependencies`, `ResourceRowListPort`, `ResourceViewModeStoragePort` | type; [ports.ts](../../src/features/resource-dashboard/ports.ts) |
-| `ResourceBoardItem`, `ResourceBoardViewMode`, `ResourceMenuActionSpec`, `ResourceMetric`, `ResourceRowAction`, `ResourceRowItem`, `ResourceRunHistoryItem`, `ResourceSortOption`, `ResourceStatusOption`, `ResourceStatusTone`, `ResourceStatusToneMap` | type; [types.ts](../../src/features/resource-dashboard/types.ts) |
-| `ResourceBoardProps` | type; [ResourceBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceBoard.tsx) |
-| `ResourceBoardToolbarProps` | type; [ResourceBoardToolbar.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardToolbar.tsx) |
-| `ResourceBoardViewProps` | type; [ResourceBoardView.tsx](../../src/features/resource-dashboard/react/components/ResourceBoardView.tsx) |
-| `ResourceCardProps` | type; [ResourceCard.tsx](../../src/features/resource-dashboard/react/components/ResourceCard.tsx) |
 | `ResourceErrorObserverOptions` | type; [resource-error.ts](../../src/features/observability/resource-error.ts) |
-| `ResourceKanbanBoardProps`, `ResourceKanbanColumn` | type; [ResourceKanbanBoard.tsx](../../src/features/resource-dashboard/react/components/ResourceKanbanBoard.tsx) |
-| `ResourceMetricsProps` | type; [ResourceMetrics.tsx](../../src/features/resource-dashboard/react/components/ResourceMetrics.tsx) |
-| `ResourceRowListController`, `UseResourceRowListParams`, `UseWiredResourceRowListParams` | type; [useResourceRowList.ts](../../src/features/resource-dashboard/react/hooks/useResourceRowList.ts) |
-| `ResourceRowListItemProps` | type; [ResourceRowListItem.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListItem.tsx) |
-| `ResourceRowListProps` | type; [ResourceRowList.tsx](../../src/features/resource-dashboard/react/components/ResourceRowList.tsx) |
-| `ResourceRowListViewProps` | type; [ResourceRowListView.tsx](../../src/features/resource-dashboard/react/components/ResourceRowListView.tsx) |
-| `ResourceRunHistoryListProps` | type; [ResourceRunHistoryList.tsx](../../src/features/resource-dashboard/react/components/ResourceRunHistoryList.tsx) |
 | `RestoreDisabledInput` | interface; [rules.ts](../../src/features/version-manager/rules.ts) |
-| `RevisionDiffCardProps` | type; [RevisionDiffCard.tsx](../../src/features/revision-review/react/components/RevisionDiffCard.tsx) |
-| `RevisionHistoryListProps` | type; [RevisionHistoryList.tsx](../../src/features/revision-review/react/components/RevisionHistoryList.tsx) |
-| `RevisionReviewFileChange`, `RevisionReviewItem`, `RevisionReviewStatus` | type; [types.ts](../../src/features/revision-review/types.ts) |
 | `Rgb` | interface; [color-math.ts](../../src/utils/color-math.ts) |
 | `SETTINGS_DIALOG_DICTIONARIES` | const; [index.ts](../../src/features/i18n/dictionaries/index.ts) |
 | `SETTINGS_DIALOG_EN` | const; [settings-dialog.en.ts](../../src/features/i18n/dictionaries/settings-dialog.en.ts) |
@@ -1507,9 +1454,8 @@ These names are also reachable through the current export map. Parameter declara
 | `SelectedMentionChipsProps` | type; [SelectedMentionChips.tsx](../../src/features/mention-autocomplete/react/components/SelectedMentionChips.tsx) |
 | `SelectionActionBarProps` | type; [SelectionActionBar.tsx](../../src/features/asset-grid/react/components/SelectionActionBar.tsx) |
 | `SelectionBandProps` | type; [SelectionBand.tsx](../../src/features/asset-grid/react/components/SelectionBand.tsx) |
-| `SettingsDialogChromeLabels`, `SettingsDialogTabMeta`, `TabbedDialogChromeLabels`, `TabbedDialogTabMeta` | type; [types.ts](../../src/features/tabbed-dialog/types.ts) |
+| `TabbedDialogChromeLabels`, `TabbedDialogTabMeta` | type; [types.ts](../../src/features/tabbed-dialog/types.ts) |
 | `SettingsDialogDict` | type; [index.ts](../../src/features/i18n/dictionaries/index.ts) |
-| `SettingsDialogShellController`, `UseSettingsDialogShellParams` | type; [useSettingsDialogShell.ts](../../src/features/settings/dialog/react/hooks/useSettingsDialogShell.ts) |
 | `SettingsDialogTab` | type; [SettingsDialogShell.tsx](../../src/features/settings/dialog/react/components/SettingsDialogShell.tsx) |
 | `SettingsThemeChoice` | type; [types.ts](../../src/features/appearance/types.ts) |
 | `SketchDomTextOverrides`, `SketchExportImageResult`, `SketchExportedImageResult`, `SketchSceneChangeOptions`, `SketchToastState`, `SketchTooltipLabelKey`, `SketchTooltipLabels`, `SketchTooltipTarget`, `SketchTranslate` | type; [types.ts](../../src/features/sketch-editor/types.ts) |
@@ -1538,7 +1484,6 @@ These names are also reachable through the current export map. Parameter declara
 | `SourceConfigTestControlProps` | type; [SourceConfigTestControl.tsx](../../src/features/source-config-list/react/components/SourceConfigTestControl.tsx) |
 | `SrcDocBridgeContext` | type; [index.ts](../../src/renderers/srcdoc/index.ts) |
 | `StatCardProps` | interface; [StatCard.tsx](../../src/react/components/StatCard.tsx) |
-| `StatusPillProps` | type; [StatusPill.tsx](../../src/features/resource-dashboard/react/components/StatusPill.tsx) |
 | `SurfaceStatusText` | interface; [document.ts](../../src/features/mcp-ui/surfaces/document.ts) |
 | `SvgRenderer` | const; [svg.ts](../../src/renderers/renderers/svg.ts) |
 | `SvgSourcePaneProps`, `SvgViewerMode` | type; [SvgSourcePane.tsx](../../src/features/viewer-shell/react/components/SvgSourcePane.tsx) |

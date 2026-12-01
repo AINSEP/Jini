@@ -15,6 +15,10 @@ describe("parseSiteListPrefs", () => {
     expect(parseSiteListPrefs({ stored })).toEqual(DEFAULT_SITE_LIST_PREFS);
   });
 
+  it.each(['toString', '__proto__', 'constructor', 0, null, { toString: () => 'name' }])('rejects inherited keys and nonstring sort values: %s', (sort) => {
+    expect(parseSiteListPrefs({ stored: { sort } })).toEqual(DEFAULT_SITE_LIST_PREFS);
+  });
+
   it("falls back per field for an unknown sort or a non-list", () => {
     expect(parseSiteListPrefs({ stored: { sort: "size", pinned: "a" } })).toEqual(DEFAULT_SITE_LIST_PREFS);
   });
