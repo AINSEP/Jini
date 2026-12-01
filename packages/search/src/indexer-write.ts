@@ -53,16 +53,19 @@ function shouldUpsert(record: SearchSourceRecord, provider: SearchProvider): boo
   if (document === null) return false;
   return document.visibility.kind === 'public' || provider.capabilities.acceptsRestricted;
 }
-export function createIndexerResolve({ required, registry }: { required: SearchIndexerRequired; registry: SearchIndexerRequired['registry'] }) {
-  return async (target: SearchTarget, workspaceId: string): Promise<Resolved | null> => {
+export function createProviderContextResolver(
+  { registry, contextFor }: { registry: SearchIndexerRequired['registry']; contextFor: SearchIndexerRequired['contextFor'] },
+  _optional: Record<string, never> = {},
+) {
+  return async ({ target, workspaceId }: { target: SearchTarget; workspaceId: string }): Promise<Resolved | null> => {
     const provider = registry.get({ id: target.providerId })?.provider;
     if (!provider) return null;
-    const ctx = await required.contextFor({ target, workspaceId });
+    const ctx = await contextFor({ target, workspaceId });
     return ctx ? { provider, ctx } : null;
   };
 }
 
-export function createIndexerPlanRow({ now }: { now: SearchIndexerRequired['now'] }) {
+function createIndexerPlanRow({ now }: { now: SearchIndexerRequired['now'] }, _optional: Record<string, never> = {}) {
   return (target: SearchTarget, plan: Plan, settle: Settle): SearchIndexStateRow => ({
     target, key: plan.record.key, revision: plan.record.revision, deleted: !plan.upsert,
     status: settle.status, attempts: plan.attempts, updatedAtMs: now(),
@@ -71,21 +74,12 @@ export function createIndexerPlanRow({ now }: { now: SearchIndexerRequired['now'
   });
 }
 
-export function createIndexerPutPlan(
-  { state, planRow }: {
-    state: SearchIndexStatePort;
-    planRow: ReturnType<typeof createIndexerPlanRow>;
-  },
-  _optional: Record<string, never> = {},
-) {
-  return (target: SearchTarget, plan: Plan, settle: Settle) => state.put({ row: planRow(target, plan, settle) });
-}
 /**
    * Records worth writing, each with its attempt number. An event/backfill write is skipped when
    * the row already holds an equal or newer revision (a delayed or duplicated event); a retry only
    * skips an OLDER revision, because retrying the same revision is the point of a retry.
    */
-export function createIndexerFreshRecords({ state }: { state: SearchIndexStatePort }) {
+function createIndexerFreshRecords({ state }: { state: SearchIndexStatePort }, _optional: Record<string, never> = {}) {
   return async (target: SearchTarget, records: readonly SearchSourceRecord[], retry: boolean) => {
     const fresh: { record: SearchSourceRecord; attempts: number }[] = [];
     for (const record of records) {
@@ -104,7 +98,7 @@ export function createIndexerFreshRecords({ state }: { state: SearchIndexStatePo
    * is a compare-and-swap on the `pending` mark this write made (its revision, no task): a newer
    * revision written meanwhile owns the row and is never overwritten by this older completion.
    */
-export function createIndexerSettleCall(
+function createIndexerSettleCall(
   { state, planRow }: {
     state: SearchIndexStatePort;
     planRow: ReturnType<typeof createIndexerPlanRow>;
@@ -122,7 +116,7 @@ export function createIndexerSettleCall(
   };
 }
 
-export function createIndexerWriteChunks(
+function createIndexerWriteChunks(
   { settleCall }: {
     settleCall: ReturnType<typeof createIndexerSettleCall>;
   },
@@ -140,25 +134,27 @@ export function createIndexerWriteChunks(
 
 /** Write records to ONE target: mark pending, call the provider in batches, settle each row. */
 export function createIndexerWriteToTarget(
-  { resolve, putPlan, freshRecords, writeChunks }: {
-    resolve: ReturnType<typeof createIndexerResolve>;
-    putPlan: ReturnType<typeof createIndexerPutPlan>;
-    freshRecords: ReturnType<typeof createIndexerFreshRecords>;
-    writeChunks: ReturnType<typeof createIndexerWriteChunks>;
+  { resolve, state, now }: {
+    resolve: ReturnType<typeof createProviderContextResolver>;
+    state: SearchIndexStatePort;
+    now: SearchIndexerRequired['now'];
   },
   _optional: Record<string, never> = {},
 ) {
+  const planRow = createIndexerPlanRow({ now });
+  const freshRecords = createIndexerFreshRecords({ state });
+  const writeChunks = createIndexerWriteChunks({ settleCall: createIndexerSettleCall({ state, planRow }) });
   return async (input: { target: SearchTarget; workspaceId: string; records: readonly SearchSourceRecord[]; retry: boolean }): Promise<WriteTally> => {
     const { target } = input;
     const fresh = await freshRecords(target, input.records, input.retry);
     if (fresh.length === 0) return { written: 0, indexed: 0 };
-    const resolved = await resolve(target, input.workspaceId);
+    const resolved = await resolve({ target, workspaceId: input.workspaceId });
     if (!resolved) {
       // No provider call is possible; the row records why so `status` can show it.
       let written = 0;
       for (const item of fresh) {
         const plan = { ...item, upsert: item.record.document !== null };
-        if (await putPlan(target, plan, { status: 'failed', lastError: SEARCH_NOT_CONFIGURED })) written += 1;
+        if (await state.put({ row: planRow(target, plan, { status: 'failed', lastError: SEARCH_NOT_CONFIGURED }) })) written += 1;
       }
       return { written, indexed: 0 };
     }
@@ -166,7 +162,7 @@ export function createIndexerWriteToTarget(
     const plans: Plan[] = [];
     for (const item of fresh) {
       const plan = { ...item, upsert: shouldUpsert(item.record, provider) };
-      if (await putPlan(target, plan, { status: 'pending' })) plans.push(plan);
+      if (await state.put({ row: planRow(target, plan, { status: 'pending' }) })) plans.push(plan);
     }
     const maxBatch = Math.max(1, provider.capabilities.maxBatch);
     const upserted = await writeChunks({

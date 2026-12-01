@@ -1,5 +1,3 @@
-import type { SearchUnavailableReason, SearchServiceResult } from "@jini-ai/core/contracts/site/search";
-export type { SearchUnavailableReason, SearchServiceResult };
 /**
  * @file The two runtime objects a host consumes (FROZEN for this build, 2026-10-21; change additively).
  *
@@ -7,7 +5,7 @@ export type { SearchUnavailableReason, SearchServiceResult };
  * {@link SearchService}. The composition root alone holds the {@link SearchIndexer} and wires it to
  * the host event bus and a background job.
  */
-import type { SearchQuery } from '@jini-ai/core/contracts/site/search';
+import type { SearchQuery, SearchServiceResult } from '@jini-ai/core/contracts/site/search';
 import type { SearchSiteTargets, SearchSourceEvent, SearchStatusCounts } from './ports.js';
 
 export interface SearchTargetStatus {

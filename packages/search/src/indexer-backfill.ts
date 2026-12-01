@@ -1,14 +1,14 @@
 import { type SearchIndexer } from './api.js';
 import { type SearchDocumentSource, type SearchIndexStatePort, type SearchTarget, type SearchTargetPort } from './ports.js';
 import type { SearchIndexerRequired } from './indexer.js';
-import { guarded, type createIndexerResolve, type createIndexerWriteToTarget } from './indexer-write.js';
+import { guarded, type createProviderContextResolver, type createIndexerWriteToTarget } from './indexer-write.js';
 
 type Watermark = Awaited<ReturnType<SearchIndexStatePort['getWatermark']>>;
+const SCAN_PAGE_SIZE = 100;
 /** Scan one source from its watermark, writing each page; the watermark moves after EVERY page. */
-export function createIndexerScanSource(
-  { state, scanPageSize, writeToTarget }: {
+function createIndexerScanSource(
+  { state, writeToTarget }: {
     state: SearchIndexStatePort;
-    scanPageSize: number;
     writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
   },
   _optional: Record<string, never> = {},
@@ -18,7 +18,7 @@ export function createIndexerScanSource(
     let { cursor, pages } = input;
     let written = 0;
     while (pages > 0) {
-      const page = await source.scan({ siteId: input.siteId, workspaceId: input.workspaceId, limit: scanPageSize }, cursor === undefined ? {} : { cursor });
+      const page = await source.scan({ siteId: input.siteId, workspaceId: input.workspaceId, limit: SCAN_PAGE_SIZE }, cursor === undefined ? {} : { cursor });
       pages -= 1;
       written += (await writeToTarget({ target, workspaceId: input.workspaceId, records: page.records, retry: false })).written;
       cursor = page.nextCursor;
@@ -37,7 +37,7 @@ export function createIndexerScanSource(
    * failed, keep the old generation serving queries until a retry succeeds. It is dropped only
    * after the atomic flip.
    */
-export function createIndexerPromote(
+function createIndexerPromote(
   { targets, state, dropRetired }: {
     targets: SearchTargetPort;
     state: SearchIndexStatePort;
@@ -49,8 +49,7 @@ export function createIndexerPromote(
     const counts = await state.counts({ target });
     if (counts.pending + counts.unknown > 0) return false;
     if (counts.indexed === 0 && counts.failed > 0) return false;
-    const flipped = await targets.promote({ siteId, expected: target });
-    if (flipped === false) return false;
+    if (!await targets.promote({ siteId, expected: target })) return false;
     await dropRetired(siteId, workspaceId);
     return true;
   };
@@ -68,21 +67,21 @@ export function createIndexerDropRetired(
   { targets, state, resolve }: {
     targets: SearchTargetPort;
     state: SearchIndexStatePort;
-    resolve: ReturnType<typeof createIndexerResolve>;
+    resolve: ReturnType<typeof createProviderContextResolver>;
   },
   _optional: Record<string, never> = {},
 ) {
   return async (siteId: string, workspaceId: string): Promise<void> => {
     for (const retired of await targets.listRetired({ siteId })) {
       await state.deleteTarget({ target: retired });
-      const resolved = await resolve(retired, workspaceId);
+      const resolved = await resolve({ target: retired, workspaceId });
       const dropped = resolved ? await guarded({ call: () => resolved.provider.dropIndex(resolved.ctx) }) : null;
       if (dropped?.status === 'ok') await targets.forgetRetired({ target: retired });
     }
   };
 }
 
-export function createIndexerBackfillTarget(
+function createIndexerBackfillTarget(
   { sources, scanSource }: {
     sources: SearchIndexerRequired['sources'];
     scanSource: ReturnType<typeof createIndexerScanSource>;
@@ -104,30 +103,27 @@ export function createIndexerBackfillTarget(
   };
 }
 
-export function createIndexerReadMarks({ sources, state }: { sources: SearchIndexerRequired['sources']; state: SearchIndexStatePort }) {
-  return async (target: SearchTarget): Promise<Watermark[]> => {
-    const marks: Watermark[] = [];
-    for (const source of sources) marks.push(await state.getWatermark({ target, collection: source.collection }));
-    return marks;
-  };
-}
 export function createIndexerBackfill(
-  { targets, resolve, promote, backfillTarget, readMarks }: {
+  { targets, sources, state, resolve, dropRetired, writeToTarget }: {
     targets: SearchTargetPort;
-    resolve: ReturnType<typeof createIndexerResolve>;
-    promote: ReturnType<typeof createIndexerPromote>;
-    backfillTarget: ReturnType<typeof createIndexerBackfillTarget>;
-    readMarks: ReturnType<typeof createIndexerReadMarks>;
+    sources: SearchIndexerRequired['sources'];
+    state: SearchIndexStatePort;
+    resolve: ReturnType<typeof createProviderContextResolver>;
+    dropRetired: ReturnType<typeof createIndexerDropRetired>;
+    writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
   },
   _optional: Record<string, never> = {},
 ): SearchIndexer['backfill'] {
+  const promote = createIndexerPromote({ targets, state, dropRetired });
+  const backfillTarget = createIndexerBackfillTarget({ sources, scanSource: createIndexerScanSource({ state, writeToTarget }) });
   return async ({ siteId, workspaceId }, { pageBudget = 10 } = {}) => {
     const current = await targets.get({ siteId });
     const target = current.building ?? current.active;
     if (target === null) return { done: true, written: 0, promoted: false };
-    const resolved = await resolve(target, workspaceId);
+    const resolved = await resolve({ target, workspaceId });
     if (!resolved) return { done: false, written: 0, promoted: false };
-    const marks = await readMarks(target);
+    const marks: Watermark[] = [];
+    for (const { collection } of sources) marks.push(await state.getWatermark({ target, collection }));
     // A fresh target (no source started yet) gets its index created before the very first page.
     if (marks.every(mark => mark === null) && (await guarded({ call: () => resolved.provider.ensureIndex(resolved.ctx) })).status !== 'ok') {
       return { done: false, written: 0, promoted: false };

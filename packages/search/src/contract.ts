@@ -1,5 +1,3 @@
-import type { SearchDocumentKey, SearchVisibility, SearchFieldValue, SearchDocument, SearchTombstone, SearchQuery, SearchHighlight, SearchHit, SearchPage, SearchCapabilities, SearchWriteStatus, SearchWriteOutcome, SearchWriteResult, SearchTaskState, SearchRevisionState, SearchProviderContext, SearchProvider } from "@jini-ai/core/contracts/site/search";
-export type { SearchDocumentKey, SearchVisibility, SearchFieldValue, SearchDocument, SearchTombstone, SearchQuery, SearchHighlight, SearchHit, SearchPage, SearchCapabilities, SearchWriteStatus, SearchWriteOutcome, SearchWriteResult, SearchTaskState, SearchRevisionState, SearchProviderContext, SearchProvider };
 /**
  * @file The site-search provider contract (FROZEN for this build, 2026-10-21; change additively).
  *
@@ -23,6 +21,7 @@ export type { SearchDocumentKey, SearchVisibility, SearchFieldValue, SearchDocum
  *   provider down) are `unknown` and are reconciled, never blindly retried.
  */
 import { trimChars } from '@jini-ai/core/primitives';
+import type { SearchDocumentKey, SearchProvider } from '@jini-ai/core/contracts/site/search';
 import { sha256Hex } from './digest.js';
 
 /** The contract name used by the provider registry and plugin contributions. */

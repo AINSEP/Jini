@@ -158,7 +158,7 @@ export function makeTargets(initial: Partial<SearchSiteTargets> = {}): FakeTarge
       if (fake.losePromote || building === null || targetKey(building) !== targetKey(expected)) return false;
       fake.current = { active: building, building: null };
       if (active !== null) fake.retired.push(active);
-      return { replaced: active };
+      return true;
     },
     async listRetired() { return [...fake.retired]; },
     async forgetRetired({ target }) { fake.retired = fake.retired.filter(entry => targetKey(entry) !== targetKey(target)); },

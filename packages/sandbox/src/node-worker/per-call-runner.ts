@@ -28,7 +28,7 @@ import {
  * the server's environment (API keys, database URLs, site keys) must never be copied in: these
  * are runtime/tooling settings only — `TSX_TSCONFIG_PATH` for the dev/test tsx bootstrap,
  * `NODE_V8_COVERAGE` so a compiled worker still reports coverage. */
-export const PER_CALL_WORKER_ENV_KEYS = ["NODE_ENV", "TZ", "TSX_TSCONFIG_PATH", "NODE_V8_COVERAGE"] as const;
+const PER_CALL_WORKER_ENV_KEYS = ["NODE_ENV", "TZ", "TSX_TSCONFIG_PATH", "NODE_V8_COVERAGE"] as const;
 
 /**
  * The explicit minimal environment for one per-call worker: {@link PER_CALL_WORKER_ENV_KEYS} that

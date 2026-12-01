@@ -153,14 +153,16 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     await targets.setBuilding({ target: OTHER });
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: null, building: OTHER });
     assert.equal(await targets.promote({ siteId: "site-a", expected: TARGET }), false, "a stale expectation never switches");
-    assert.deepEqual(await targets.promote({ siteId: "site-a", expected: OTHER }), { replaced: null });
+    assert.equal(await targets.promote({ siteId: "site-a", expected: OTHER }), true);
+    assert.deepEqual(await targets.listRetired({ siteId: "site-a" }), []);
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: OTHER, building: null });
     assert.equal(await targets.promote({ siteId: "site-a", expected: OTHER }), false, "a second promote of the same build finds no building");
 
     const next = { siteId: "site-a", providerId: "meili", generation: 3 };
     await targets.setBuilding({ target: next });
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: OTHER, building: next }, "a rebuild keeps the active pointer");
-    assert.deepEqual(await targets.promote({ siteId: "site-a", expected: next }), { replaced: OTHER });
+    assert.equal(await targets.promote({ siteId: "site-a", expected: next }), true);
+    assert.deepEqual(await targets.listRetired({ siteId: "site-a" }), [OTHER]);
     assert.deepEqual(await targets.get({ siteId: "site-a" }), { active: next, building: null });
 
     assert.equal(await targets.promote({ siteId: "site-b", expected: TARGET }), false);
@@ -174,7 +176,7 @@ for (const dialect of embeddedDialects()) describe(`SqlSearchIndexStore [${diale
     const { targets } = make();
     const gen = (generation: number, providerId = "builtin", siteId = "site-a"): SearchTarget => ({ siteId, providerId, generation });
     await targets.setBuilding({ target: gen(1) });
-    assert.deepEqual(await targets.promote({ siteId: "site-a", expected: gen(1) }), { replaced: null });
+    assert.equal(await targets.promote({ siteId: "site-a", expected: gen(1) }), true);
     assert.deepEqual(await targets.listRetired({ siteId: "site-a" }), [], "a first promote replaces nothing");
     await targets.setBuilding({ target: gen(2, "meilisearch") });
     await targets.promote({ siteId: "site-a", expected: gen(2, "meilisearch") });
