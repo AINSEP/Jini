@@ -20,7 +20,6 @@ function requestDurableProjection({ request, runPath, runId, messageId, recover,
 
 /** Status-only outcomes do not advance the projection checkpoint. */
 function durableReadRefusal(response: Response): null | "gone" | undefined {
-  if (response.status === 304) return null;
   if (response.status === 404) return "gone";
   if (!response.ok) return null;
   return undefined;

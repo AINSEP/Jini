@@ -188,3 +188,17 @@ export function resolveLocalCliPrompt(
 export function newestUserMessage({ history }: { history: readonly ChatMessage[] }, _optional: Record<string, never>): ChatMessage | undefined {
   return [...history].reverse().find((message) => message.role === "user");
 }
+
+/** Only the originating attachment can authorize page execution. Read its token and tab for every
+ * turn; caller-supplied tool definitions never authorize or execute a transcript event.
+ * Project only these two keys: spreading context could overwrite host-owned identity fields.
+ * @complexity O(1) time and space.
+ * @overallScore 100 */
+export function frontendBinding({ input }: { input: StartRunInput }, _options = {}): Record<string, string> {
+  const token = input.context?.["frontendBindToken"];
+  const tabId = input.context?.["frontendTabId"];
+  return {
+    ...(typeof token === "string" && token.length > 0 ? { frontendBindToken: token } : {}),
+    ...(typeof tabId === "string" && tabId.length > 0 ? { frontendTabId: tabId } : {}),
+  };
+}

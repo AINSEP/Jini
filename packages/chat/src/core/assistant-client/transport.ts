@@ -3,10 +3,8 @@ import type { ChatTransport, ReattachRunOptions, RunHandlers, StartRunInput } fr
 import type { RunNotices } from "../run-events/entry.js";
 import type { AgUiRunClient } from "./ag-ui-transport.js";
 import type { DurableRunBinding } from "./durable-run-subscription.js";
-import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
-import { historyForTranscript, undeliveredUserPrompt } from "./transport-prompt.js";
-import { buildLocalCliContextRef, refusalError, startTransportRun } from "./transport-run.js";
-import { consumeByokStream, handleByokFrame, subscribeToRun, type TransportCtx } from "./transport-stream.js";
+import { refusalError, startTransportRun } from "./transport-run.js";
+import { subscribeToRun, type TransportCtx } from "./transport-stream.js";
 
 /** Per-turn dispatch input; hosts may return their fuller saved settings without UI dependencies. */
 export interface AssistantExecutionConfig {
@@ -110,15 +108,8 @@ export interface AssistantTransportPorts {
  readonly agUi: AgUiRunClient;
 }
 
-export interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
-export interface ByokStreamContext extends ByokFrameContext { runId: string; controller: AbortController }
 export interface AssistantTransportClient {
   createAssistantTransport(required: { options?: AssistantTransportOptions }, optional?: Record<string, never>): ChatTransport;
-  historyForTranscript(required: { history: readonly ChatMessage[] }, optional?: Record<string, never>): ChatMessage[];
-  undeliveredUserPrompt(required: { history: readonly ChatMessage[] }, optional?: Record<string, never>): string;
-  buildLocalCliContextRef(required: { input: StartRunInput; prompt: string; resolvedConversationId?: string }, optional?: Record<string, never>): Record<string, unknown>;
-  handleByokFrame(required: { frame: { event: string; data: string }; ctx: ByokFrameContext }, optional?: Record<string, never>): void;
-  consumeByokStream(required: { body: ReadableStream<Uint8Array>; ctx: ByokStreamContext }, optional?: Record<string, never>): Promise<void>;
 
 }
 
@@ -241,26 +232,16 @@ async function stopTransportRun(
     return undefined;
 }
 
-/** The `ChatTransport` for one execution-config source; every method is a thin dispatch to a helper above or in `transport-run.ts`. */
-function buildChatTransport({ transport, options }: { transport: TransportCtx; options: AssistantTransportOptions }): ChatTransport {
-  return {
-    startRun: (input: StartRunInput, handlers: RunHandlers) => startTransportRun({ transport, input, handlers }, { options }),
-    reattachRun: (runId: string, handlers: RunHandlers, reattachOptions?: ReattachRunOptions) => reattachTransportRun({ transport, runId, handlers, options: reattachOptions }),
-    fetchRunStatus: (runId: string) => fetchTransportRunStatus({ transport, runId }),
-    stopRun: (runId: string) => stopTransportRun({ transport, runId }),
-  };
-}
-
 /** Bind transport effects once; in-flight controllers belong to this client, never the package.
  * Positional run methods implement the existing ChatTransport contract. */
 export function createAssistantTransportClient({ ports }: { ports: AssistantTransportPorts }, _options: Record<string, never> = {}): AssistantTransportClient {
   const transport: TransportCtx = { ports, byokAbortControllers: new Map<string, AbortController>() };
   return {
-    createAssistantTransport: ({ options = {} }: { options?: AssistantTransportOptions }, _optional: Record<string, never> = {}) => buildChatTransport({ transport, options }),
-    historyForTranscript: ({ history }: { history: readonly ChatMessage[] }, _optional: Record<string, never> = {}) => historyForTranscript({ history }),
-    undeliveredUserPrompt: ({ history }: { history: readonly ChatMessage[] }, _optional: Record<string, never> = {}) => undeliveredUserPrompt({ history }),
-    buildLocalCliContextRef: ({ input, prompt, resolvedConversationId }: { input: StartRunInput; prompt: string; resolvedConversationId?: string }, _optional: Record<string, never> = {}) => buildLocalCliContextRef({ transport, input, prompt, resolvedConversationId }),
-    handleByokFrame: ({ frame, ctx }: { frame: { event: string; data: string }; ctx: ByokFrameContext }, _optional: Record<string, never> = {}) => handleByokFrame({ transport, frame, ctx }),
-    consumeByokStream: ({ body, ctx }: { body: ReadableStream<Uint8Array>; ctx: ByokStreamContext }, _optional: Record<string, never> = {}) => consumeByokStream({ transport, body, ctx }),
+    createAssistantTransport: ({ options = {} }: { options?: AssistantTransportOptions }, _optional: Record<string, never> = {}) => ({
+      startRun: (input: StartRunInput, handlers: RunHandlers) => startTransportRun({ transport, input, handlers }, { options }),
+      reattachRun: (runId: string, handlers: RunHandlers, reattachOptions?: ReattachRunOptions) => reattachTransportRun({ transport, runId, handlers, options: reattachOptions }),
+      fetchRunStatus: (runId: string) => fetchTransportRunStatus({ transport, runId }),
+      stopRun: (runId: string) => stopTransportRun({ transport, runId }),
+    }),
   };
 }

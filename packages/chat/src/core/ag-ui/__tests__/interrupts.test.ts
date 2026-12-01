@@ -86,7 +86,8 @@ test('hands an interrupt to the live consumer before finish and resumes on the s
   let id = 0;
   const order: string[] = [];
   const client = createAgUiRunClient({ ports: { endpoint: '/agent', runIdPrefix: 'ag-', customEventNames: { usage: 'usage', status: 'status', extensionPrefix: 'ext.' },
-    mintId: () => String(++id), onLiveEvent: ({ event }) => {
+    mintId: () => String(++id), observe: ({ event: raw }) => {
+      const event = EventSchemas.parse(raw);
       if (event.type !== EventType.RUN_FINISHED || event.outcome?.type !== 'interrupt') return false;
       expect(EventSchemas.parse(event)).toMatchObject({ outcome: { type: 'interrupt' } });
       order.push('interrupt');

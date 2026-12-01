@@ -9,7 +9,7 @@ import { assistantContentFromEvents } from "../assistant-content.js";
 import { recoverableSurfaceResource } from '../surface-recovery.js';
 import { mergeAdjacentTextEvents } from "../compact-events.js";
 import { dedupeToolUsesById } from "../tool-events.js";
-import type { AgentEvent, ToolResultMediaBlock } from "../events.js";
+import type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 /**
  * @file The ONE translation from an agent-daemon run stream to chat events, shared by the browser
  * and the server.

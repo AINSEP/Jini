@@ -4,7 +4,10 @@ import type { RunHandlers } from "../transport.js";
 import * as runEvents from "../run-events/entry.js";
 import type { RunAgentPayload } from "../run-events/entry.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
-import type { AssistantTransportPorts, ByokFrameContext, ByokStreamContext } from "./transport.js";
+import type { AssistantTransportPorts } from "./transport.js";
+
+interface ByokFrameContext { collected: AgentEvent[]; handlers: RunHandlers; finish: () => void }
+interface ByokStreamContext extends ByokFrameContext { runId: string; controller: AbortController }
 
 // The daemon-stream translation (`translateRunAgentPayload`, the terminal notices, `translateRunFrame`)
 // lives in `@jini-ai/chat/core/run-events`, extracted from the host's 2026-09-27 contract, so the API's
@@ -136,19 +139,12 @@ export async function consumeByokStream(
     }
     ctx.finish();
   } catch (error) {
-    transport.byokAbortControllers.delete(ctx.runId);
-    if (ctx.controller.signal.aborted) {
-      // Cancelled via `stopRun` or the composer's own signal — an expected exit, not a reportable
-      // failure. `subscribeToRun`'s `EventSource` has no equivalent branch because `.close()`
-      // doesn't reject a promise the way an aborted `fetch`'s body reader does; this mirrors what a
-      // cancelled daemon run already looks like to the rest of the pane: silence, not an error toast.
-      ctx.finish();
-      return;
+    if (!ctx.controller.signal.aborted) {
+      // Remove the controller before reporting: a handler may throw or reenter Stop.
+      transport.byokAbortControllers.delete(ctx.runId);
+      ctx.handlers.onError(error instanceof Error ? error : new Error(String(error)));
     }
-    // Error THEN finish, same order and same reason as `subscribeToRun`'s `end` listener: reporting
-    // alone left the turn unsettled (no `onDone`, so the events collected before the failure were
-    // never persisted), and finishing first would record the dead run as succeeded.
-    ctx.handlers.onError(error instanceof Error ? error : new Error(String(error)));
+    // Intentional aborts stay silent; finish owns cleanup and follows any error report.
     ctx.finish();
   }
 }

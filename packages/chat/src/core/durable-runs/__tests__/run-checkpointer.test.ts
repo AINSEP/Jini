@@ -40,7 +40,7 @@ function harness(options: { intervalMs?: number | undefined; checkpoint?: (call:
   const { timers, armed, fire } = manualTimers();
   const writes: { content: string; events: readonly AgentEvent[] }[] = [];
   const logged: unknown[] = [];
-  const ports: RunCheckpointerPorts<CheckpointWatch, readonly AgentEvent[]> = {
+  const ports: RunCheckpointerPorts<CheckpointWatch> = {
     project: ({ events }) => ({ content: events.map((event) => (event.kind === "text" ? event.text : "")).join(""), events }),
     ledger: { checkpoint: async ({ content, events }) => { writes.push({ content, events }); return options.checkpoint ? options.checkpoint({ content, events }) : true; } },
     now: () => clock.now,

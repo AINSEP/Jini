@@ -2,7 +2,7 @@
 import type { Generated, Kysely } from 'kysely';
 import type { StorageKernel } from '@jini-ai/core/contracts/storage';
 import type { ChatHistoryStore, ChatStore, ChatOwnerScope } from '../ports.js';
-import type { ChatHistoryStore as OldStore } from '../../core/persistence/ports.js';
+import type { ChatHistoryStore as OldStore } from '@jini-ai/chat/store';
 import { createSqliteChatStore, createSqliteChatMaintenance } from '../sqlite/index.js';
 import { createPgliteChatStore, createPgliteChatMaintenance } from '../pglite/index.js';
 import { createPostgresChatStore, createPostgresChatMaintenance } from '../postgres/index.js';

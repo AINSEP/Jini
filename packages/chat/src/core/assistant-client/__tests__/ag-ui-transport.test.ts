@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { EventType, type RunAgentInput } from "@ag-ui/core";
-import { createAgUiApprovalRunClient, guardTerminalOutcome, createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
+import { guardTerminalOutcome } from "../terminal-outcome.js";
+import { createAgUiApprovalRunClient, createAgUiRunClient, type AgUiClient, type AgUiDurableLocalCliBinding, type LocalRunLaunch } from "../ag-ui-transport.js";
 import { createAssistantTransportClient } from "../transport.js";
 import { notices } from "../../run-events/__tests__/fixture.js";
 import { createAgUiToAgentTranslationState } from "../../ag-ui/event-reduction.js";
@@ -282,7 +283,7 @@ describe("createAgUiRunClient run lifetime", () => {
 
 /** A durable Local CLI binding whose hooks record what the AG-UI client hands them. The host owns
  *  the wire projection and accepted-ID interpretation; these fakes stand in for both. */
-function durableSetup(extra: { follow?: AgUiDurableLocalCliBinding["followAcceptedRun"]; onLiveEvent?: ({ event }: { event: unknown }) => boolean } = {}) {
+function durableSetup(extra: { follow?: AgUiDurableLocalCliBinding["followAcceptedRun"]; observe?: ({ event }: { event: unknown }) => void } = {}) {
   const order: string[] = [];
   const agents: ReturnType<typeof fakeAgent>[] = [];
   const created: { url: string; threadId: string }[] = [];
@@ -303,7 +304,7 @@ function durableSetup(extra: { follow?: AgUiDurableLocalCliBinding["followAccept
     mintId: () => `id${(id += 1)}`,
     createAgent: (input) => { created.push(input); const agent = fakeAgent(); agents.push(agent); return agent as AgUiClient; },
     durableLocalCli: binding,
-    ...(extra.onLiveEvent ? { onLiveEvent: extra.onLiveEvent } : {}),
+    ...(extra.observe ? { observe: extra.observe } : {}),
   } });
   const handlers = { onEvent: vi.fn(), onDone: vi.fn(), onError: vi.fn() } as unknown as RunHandlers & { onEvent: ReturnType<typeof vi.fn>; onDone: ReturnType<typeof vi.fn>; onError: ReturnType<typeof vi.fn> };
   const bindRun = vi.fn((required: { runId: string; binding: { messageId: string; conversationId: string } }) => { order.push(`bind:${required.runId}`); });
@@ -369,7 +370,7 @@ describe("durable AG-UI Local CLI binding", () => {
 
   it("an accepted interrupt reaches the live observer without replaying the transcript", async () => {
     const live = vi.fn(() => false);
-    const { client, agents, handlers, binding, bindRun } = durableSetup({ onLiveEvent: live });
+    const { client, agents, handlers, binding, bindRun } = durableSetup({ observe: live });
     const started = client.startAgUiRun({ input: { history, signal: new AbortController().signal }, handlers, durable: { launch: LAUNCH, bindRun } });
     agents[0]!.observer!.next({ type: EventType.RUN_STARTED, threadId: "conv-1", runId: "run-canon" });
     await started;
@@ -378,7 +379,7 @@ describe("durable AG-UI Local CLI binding", () => {
     agents[0]!.observer!.next(interrupt);
     agents[0]!.observer!.error(new Error("segment lost"));
     agents[0]!.observer!.complete();
-    expect(live).toHaveBeenCalledWith({ event: interrupt });
+    expect(live).toHaveBeenCalledWith({ threadId: agents[0]!.inputs[0]!.threadId, event: interrupt, input: agents[0]!.inputs[0] }, {});
     expect(handlers.onEvent).not.toHaveBeenCalled();
     expect(handlers.onError).not.toHaveBeenCalled();
     expect(handlers.onDone).not.toHaveBeenCalled();

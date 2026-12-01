@@ -25,23 +25,14 @@
  * This module is a stable public facade. The implementation is split across
  * `question-form/` by responsibility, each with its own invariants:
  *   - `types.ts`     — the shared type vocabulary
- *   - `scan.ts`       — tag matching, prose/form segmentation, and the
- *                       tolerant streaming-recovery path
+ *   - `scan.ts`       — tag matching and prose/form segmentation
  *   - `normalize.ts`  — raw-JSON-to-`FormQuestion` normalization, including
  *                       the `isRenderableColor` CSS-injection guard
  *   - `format.ts`     — turning submitted answers into agent-readable prose
  * Only re-exports live here; do not add implementation directly to this file.
  */
 export type { QuestionType, DirectionCard, FormOption, FormQuestion, QuestionForm, FormSegment } from './question-form/types.js';
-export {
-  splitOnQuestionForms,
-  findFirstQuestionForm,
-  parseQuestionForm,
-  stripTrailingOpenQuestionForm,
-  hasUnterminatedQuestionForm,
-  parsePartialQuestionForm,
-} from './question-form/scan.js';
-export { isRenderableColor } from './question-form/normalize.js';
-export { formatFormAnswers, formOptionLabelForValue, formOptionValueForLabel } from './question-form/format.js';
+export { splitOnQuestionForms } from './question-form/scan.js';
+export { formatFormAnswers, formOptionValueForLabel } from './question-form/format.js';
 
 export { isSecretQuestion, redactQuestionAnswers, withoutSecretQuestionDefaults, questionTextInputProps, questionTextareaProps } from './question-form/secret-answers.js';

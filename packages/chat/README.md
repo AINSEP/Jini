@@ -45,13 +45,9 @@ Core needs no optional peers. `@jini-ai/agentic` is a regular dependency, pulled
   `latestTodosFromEvents`, `unfinishedTodosFromEvents`, `latestTodoWriteInputFromMessages`
   (aliased as `latestTodoWriteInput`), `latestTodoWriteInputForPinnedCard`.
 - **Question forms** — `QuestionForm`/`FormQuestion`/`FormOption`/`DirectionCard`/`QuestionType`,
-  `parseQuestionForm`, `parsePartialQuestionForm` (streaming-safe), `splitOnQuestionForms`,
-  `findFirstQuestionForm`, `stripTrailingOpenQuestionForm`, `hasUnterminatedQuestionForm`,
-  `formatFormAnswers`, `formOptionLabelForValue`/`formOptionValueForLabel`.
+  `splitOnQuestionForms`, `formatFormAnswers`, `formOptionValueForLabel`.
 - **Transcript projection** — `buildTranscript`, `latestUserPromptFromHistory`,
   `sanitizePriorAssistantTurn`.
-- **Partial-JSON decoding** — `repairJsonPrefix`, `parsePartialJson`, for rendering a tool call's
-  arguments while they are still streaming in.
 - **Artifact-markdown utilities** (`util/`) — the streaming `<artifact>`-tag parser
   (`ArtifactEvent`), post-stream stripping/summarization, pre-write HTML structural validation,
   recovery of an artifact a model emitted outside the `<artifact>` protocol, pointer-reply
@@ -66,7 +62,6 @@ Core needs no optional peers. `@jini-ai/agentic` is a regular dependency, pulled
 ```ts
 import {
   buildTranscript,
-  parsePartialJson,
   dedupeToolUsesById,
   isTerminalRunStatus,
   type ChatMessage,
@@ -94,7 +89,7 @@ declare const myTransport: ChatTransport;
 `ChatTransport` is the whole point of this package's port: bind any implementation (SSE, fetch,
 WebSocket, an in-memory fake) that satisfies its `startRun`/`reattachRun`/`fetchRunStatus`/
 `stopRun`/`reportFeedback?` shape, and every consumer built on it (this package's own helpers,
-`@jini-ai/chat-react`'s hooks) works unchanged. The parsers (`buildTranscript`, `parsePartialJson`,
+`@jini-ai/chat-react`'s hooks) works unchanged. The parsers (`buildTranscript`, `splitOnQuestionForms`,
 the artifact-markdown suite) are pure functions with no injected seam — they are fixed logic, not
 configuration points.
 
