@@ -1,11 +1,7 @@
 # `@jini-ai/sidecar`
 
-Process-runtime plumbing for an application that runs a long-lived helper process ("sidecar") next
-to a shell or CLI. It answers the boring-but-load-bearing questions such a setup keeps asking: where
-does this app's runtime directory live, what IPC socket path is safe on this platform, which TCP
-port can I bind, how does the child validate the stamp its parent launched it with, and how does an
-unrelated process later find the daemon that is already running. Nothing here starts an HTTP server
-or knows what your sidecar actually does — it is the filesystem/IPC/port layer underneath that.
+Process ports, IPC-path validation, JSON state and local daemon discovery for hosts
+that run a long-lived helper process. Hosts own application startup and message handling.
 
 ## Install
 
@@ -18,35 +14,11 @@ else it uses is a Node built-in.
 
 ## What you get
 
-**Path resolution** — a namespace/project-scoped layout resolved from a caller-supplied
-`SidecarContractDescriptor` (its env-var names, defaults, and normalizers) rather than from
-hardcoded product constants: `resolveNamespace`, `resolveNamespaceRoot`, `resolveRuntimeRoot`,
-`resolveRuntimeNamespaceRoot`, `resolveSourceRuntimeRoot`, `resolveProjectRoot`,
-`resolveProjectTmpRoot`, `resolveSidecarBase`, `resolveAppRuntimeDir`, `resolveAppRuntimePath`,
-`resolveLogsDir`, `resolveLogFilePath`, `resolveManifestPath`, `resolvePointerPath`.
-
-**IPC paths** — `normalizeIpcPath` and `isWindowsNamedPipePath` (Windows named pipes vs. Unix
-domain sockets), plus `resolveAppIpcPath` for the app-scoped socket path.
-
-**JSON IPC** — `createJsonIpcServer({ socketPath, handler }, { maxFrameBytes, idleTimeoutMs })` and
-`requestJsonIpc({ socketPath, payload }, { timeoutMs })`: a newline-delimited JSON request/response
-channel over a local socket, with a per-frame byte cap and an idle-connection timeout.
-
-Pass `errors: { reporter, observability?, methodOf?, refusalCode: 'HANDLER_ERROR' }` (and optionally
-`logger`) to `createJsonIpcServer` to report handler failures through your host's `ErrorReporter`: one
-`ipc.handle` operation runs around the handler and success serialization, a failure becomes one
-incident whose `ERR-` ID is both in the peer's words and in `requestId`, and a deliberate refusal
-keeps `code: 'HANDLER_ERROR'` and adds its own code as `reason` (no ID). `requestJsonIpc` rejections
-carry `reason` beside `code`. Without `errors`, the legacy reply (the connection trace ID as
-`requestId`) and its one console write are unchanged.
+**IPC paths** — `normalizeIpcPath` and `isWindowsNamedPipePath` validate Windows
+named pipes and absolute Unix domain socket paths.
 
 **Port allocation** — `allocatePort({}, { host, label, port, reserved })`, which either honors a forced
 port or finds a free dynamic one, returning `{ port, source: 'dynamic' | 'forced' }`.
-
-**Launch and bootstrap** — `createSidecarLaunchEnv` (parent side: build the child's environment) and
-`bootstrapSidecarRuntime({ stampInput, env, app, contract }, options)` (child side: validate the stamp against the expected
-app via the injected contract and return a `SidecarRuntimeContext`). A stamp mismatch throws rather
-than starting a sidecar that belongs to a different app.
 
 **Local daemon registry** — a `dataDir`-scoped pointer file recording a running daemon's
 URL/host/port/pid/start time, plus liveness checking: `resolveDaemonRegistryPath({ dataDir })`,
@@ -60,8 +32,6 @@ gone), `removeDaemonRegistryRecordIfCurrent`, `isProcessAlive`.
 ```ts
 import {
   allocatePort,
-  createJsonIpcServer,
-  requestJsonIpc,
   resolveDaemonRegistryPath,
   readLiveDaemonRegistryRecord,
   writeDaemonRegistryRecord,
@@ -83,25 +53,13 @@ await writeDaemonRegistryRecord({ registryPath, record });
 // Any other process, later — `null` when nothing is actually running.
 const live = await readLiveDaemonRegistryRecord({ registryPath });
 
-const ipc = await createJsonIpcServer({
-  socketPath: '/tmp/example/daemon.sock',
-  handler: async ({ message }) => ({ echo: message }),
-});
-const reply = await requestJsonIpc<{ echo: unknown }>({ socketPath: '/tmp/example/daemon.sock', payload: { ping: true } });
-await ipc.close();
 ```
-
-The path resolvers each additionally take a `contract: SidecarContractDescriptor` describing your
-app's env-var names and defaults — see `src/types.ts` for its shape before wiring those up.
 
 ## What's swappable
 
-`SidecarContractDescriptor` is the seam, and it is why this package carries no product strings: your
-app supplies its own env-var names, path defaults, and `normalizeStamp`/`normalizeApp`/
-`normalizeNamespace` functions, and every path resolver plus `bootstrapSidecarRuntime` reads them
-from there. `createJsonIpcServer` takes the message handler and its two safety bounds. Everything
-else (socket framing, port probing, the registry record's field set and its pid-guarded removal) is
-fixed concrete behavior with no injection point.
+The generic supervisor receives process, clock, scheduler, registry and reporting ports.
+Hosts supply application-specific paths and environment maps to the Node adapters.
+Port probing and the daemon registry record retain their concrete validation and cleanup rules.
 
 ## Runtime
 

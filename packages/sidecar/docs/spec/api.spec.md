@@ -4,7 +4,6 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:8a7b50e9253039689705302135fb32a05a59089506aec35e2d4bcf76198729ca
 spec_mode: reverse_spec
 
-
 # API Contract: sidecar
 
 ## Purpose and entry points
@@ -13,33 +12,12 @@ ESM. Root and supervisor/node use Node; generic supervisor and respawn policy ar
 
 Signatures below describe current source. Two-object APIs separate required data from optional settings; `optional = {}` denotes an implementation default. Plain helper functions also declare an empty optional object defaulting to `{}` when no settings are shown; port methods retain their declared signatures. Shared base types have not been relocated by this contract.
 
-## Root: contract and path resolution
-
-The consumer supplies `SidecarContractDescriptor<TStamp>`: defaults `{host, ipcBase, namespace, projectTmpDirName, windowsPipePrefix}`, environment key names `{base, ipcBase, ipcPath, namespace, source}`, and normalizers `normalizeApp({app})`, `normalizeNamespace({namespace})`, `normalizeSource({source})`, `normalizeStamp({input})`. Each normalizer validates its own vocabulary. `SidecarStampShape` is `{app, ipc, mode, namespace, source}: string`.
+## Root: IPC-path validation
 
 | Entry point: current signature | Return |
 |---|---|
 | `isWindowsNamedPipePath({value: unknown})` | `boolean` |
 | `normalizeIpcPath({ipc: unknown})` | `string` |
-| `resolveNamespace({contract}, optional = {env?, namespace?})` | `string` |
-| `resolveProjectRoot({projectRoot: string})` | `string` |
-| `resolveProjectTmpRoot({contract, projectRoot})` | `string` |
-| `resolveSourceRuntimeRoot({contract, projectRoot, source})` | `string` |
-| `resolveSidecarBase({contract, source}, optional = {base?, env?, projectRoot?})` | `string` |
-| `resolveNamespaceRoot({base, contract, namespace})` | `string` |
-| `resolveRuntimeNamespaceRoot({contract, runtime: {base, mode, namespace}, runtimeMode})` | `string` |
-| `resolveRuntimeRoot({base, contract, namespace, runId})` | `string` |
-| `resolvePointerPath({base, contract, namespace})` | `string` |
-| `resolveManifestPath({runtimeRoot})` | `string` |
-| `resolveLogsDir({app, contract, runtimeRoot})` | `string` |
-| `resolveLogFilePath({app, contract, runtimeRoot}, optional = {fileName?})` | `string` |
-| `resolveAppRuntimeDir({app, contract, namespaceRoot})` | `string` |
-| `resolveAppRuntimePath({app, contract, namespaceRoot, fileName})` | `string` |
-| `resolveAppIpcPath({app, contract, namespace}, optional = {env?})` | `string` |
-| `createSidecarLaunchEnv({base, contract, stamp}, optional = {extraEnv?})` | `NodeJS.ProcessEnv` |
-| `bootstrapSidecarRuntime({stampInput: unknown, env, app, contract}, optional = {base?, projectRoot?})` | `SidecarRuntimeContext<TStamp>` |
-
-Path fields are strings; `env` is `NodeJS.ProcessEnv`. Bootstrap returns `{app, base, ipc, mode, namespace, source}` and mutates the supplied environment only after identity checks succeed. Path resolvers perform no filesystem creation.
 
 ## Root: I/O and discovery
 
@@ -55,21 +33,8 @@ Path fields are strings; `env` is `NodeJS.ProcessEnv`. Bootstrap returns `{app, 
 | `removeDaemonRegistryRecordIfCurrent({registryPath, pid: number})` | `Promise<void>` |
 | `isProcessAlive({pid: number})` | `boolean`; signal-zero probe |
 | `readLiveDaemonRegistryRecord({registryPath})` | `Promise<LocalDaemonRegistryRecord|null>` |
-| `createJsonIpcServer({socketPath, handler: JsonIpcHandler}, optional: JsonIpcServerOptions = {maxFrameBytes?, idleTimeoutMs?, errors?: {reporter, observability?, methodOf?, refusalCode: 'HANDLER_ERROR'}, logger?})` | `Promise<JsonIpcServerHandle>`; `errors` opts in to reporter mode |
-| `requestJsonIpc<T = any>({socketPath, payload: unknown}, optional = {timeoutMs?})` | `Promise<T>`; response result is trusted as `T` |
 
-`PortAllocation = {port: number, source: 'dynamic'|'forced'}`. `LocalDaemonRegistryRecord` has `{url: string, host: string, port: number, pid: number, startedAt: string}`. `JsonIpcHandler({message: any})` returns `unknown|Promise<unknown>`; `JsonIpcServerHandle.close(): Promise<void>` closes the listener and removes a Unix endpoint. The consumer supplies message validation, authentication and authorization inside its handler.
-
-```ts
-import { createJsonIpcServer, requestJsonIpc } from '@jini-ai/sidecar';
-const server = await createJsonIpcServer({
-  socketPath: '/tmp/example-agent.sock',
-  handler: ({ message }) => ({ received: message }),
-});
-try {
-  const result = await requestJsonIpc({ socketPath: '/tmp/example-agent.sock', payload: { kind: 'ping' } });
-} finally { await server.close(); }
-```
+`PortAllocation = {port: number, source: 'dynamic'|'forced'}`. `LocalDaemonRegistryRecord` has `{url: string, host: string, port: number, pid: number, startedAt: string}`.
 
 ## `./respawn-policy`
 
@@ -123,9 +88,9 @@ Node adapter rows in the lifecycle table above belong to `@jini-ai/sidecar/super
 
 ## Public types and boundary
 
-All exported request/optional-argument types are defined in [types.ts](../../src/types.ts): `AppIpcPathRequest`, `AppRuntimePathRequest`, `BaseResolutionOptions`, `BootstrapSidecarRuntimeOptions`, `NamespaceResolutionOptions`, `NamespaceOptionalArgs`, `BaseResolutionOptionsOptionalArgs`, `AppIpcPathRequestOptionalArgs`, `SidecarLaunchEnvRequestOptionalArgs`, `BootstrapSidecarRuntimeOptionsOptionalArgs`, `PortRequest`, `ProjectRuntimePathRequest`, `RuntimePathRequest`, `RuntimeRootRequest`, `SidecarLaunchEnvRequest`, plus the result/contract/IPC types described above. Generic supervisor exports its required/options/event/process/scheduler types, `DaemonProcessSubscription` and `DaemonSupervisorActionResult`; supervisor/node exports `NodeDaemonProcessRequired`, `NodeDaemonProcessOptions` and `SupervisorRegistry`; policy exports its options/decision/interface types and `RespawnFailureInput`.
+[types.ts](../../src/types.ts) defines `PortAllocation` and `PortRequest`. Generic supervisor exports its required/options/event/process/scheduler types, `DaemonProcessSubscription` and `DaemonSupervisorActionResult`; supervisor/node exports `NodeDaemonProcessRequired`, `NodeDaemonProcessOptions` and `SupervisorRegistry`; policy exports its options/decision/interface types and `RespawnFailureInput`.
 
-`prepareIpcPath`, `allocateDynamicPort`, `closeServer`, and `listenOnPort` are module-local exports for direct tests, absent from the package export map/barrels. They are not supported consumer entry points. Sources: [root barrel](../../src/index.ts), [policy](../../src/supervision/respawn-policy.ts), [supervisor](../../src/supervision/supervisor.ts), [Node adapters](../../src/supervision/supervisor-node.ts).
+`allocateDynamicPort`, `closeServer`, and `listenOnPort` are module-local exports for direct tests, absent from the package export map/barrels. They are not supported consumer entry points. Sources: [root barrel](../../src/index.ts), [policy](../../src/supervision/respawn-policy.ts), [supervisor](../../src/supervision/supervisor.ts), [Node adapters](../../src/supervision/supervisor-node.ts).
 
 ## Current manifest boundary
 

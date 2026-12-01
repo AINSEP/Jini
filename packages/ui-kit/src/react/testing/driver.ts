@@ -17,7 +17,7 @@ export interface KitConformanceDriver {
 const testingAgent: AgentAttrsPort = ({ handle }, options = {}) => ({ 'data-agent-element': handle, 'data-agent-role': options.role, 'data-agent-label': options.label });
 function fixture(scenario: KitScenario, calls: Record<string, number>) {
   const count = (name: string) => () => { calls[name] = (calls[name] ?? 0) + 1; };
-  const common = { children: 'Example', label: 'Example', value: 'a', checked: true, message: 'Saved', content: 'Help',
+  const common = { children: 'Example', label: 'Example', value: 'a', checked: true,
     open: true, title: 'Delete record?', confirmLabel: 'Delete', body: 'Example record',
     options: [{ value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' }],
     items: scenario.component === 'Menu' ? [{ id: 'a', label: 'Alpha', onPress: count('item') }] : [{ id: 'a', label: 'Alpha', content: 'Alpha panel' }],

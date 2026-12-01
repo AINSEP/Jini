@@ -2,7 +2,7 @@ import { createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
-import { Button, Checkbox, Dialog, IconButton, Menu, Select, Switch, Tabs, TextArea, TextField } from '../facade.js';
+import { Button, Dialog, IconButton, Menu, Select, Switch, Tabs, TextArea, TextField } from '../facade.js';
 import { ConfirmDialog } from '../confirm/ConfirmDialog.js';
 import { KitProvider } from '../KitProvider.js';
 import { createKit } from '../kit.js';
@@ -20,11 +20,10 @@ it('defaults every ordinary facade control on at its focusable leaf', () => {
     h(TextField, { label: 'Name', value: '', onValueChange: noop }),
     h(TextArea, { label: 'Body', value: '', onValueChange: noop }),
     h(Select, { label: 'Type', value: 'a', options: [{ value: 'a', label: 'A' }], onValueChange: noop }),
-    h(Checkbox, { label: 'Agree', checked: false, onCheckedChange: noop }),
     h(Switch, { label: 'Enable', checked: false, onCheckedChange: noop })));
   const controls = [...container.querySelectorAll('button,input,textarea,select')];
-  expect(controls).toHaveLength(7);
-  expect(new Set(controls.map(handle)).size).toBe(7);
+  expect(controls).toHaveLength(6);
+  expect(new Set(controls.map(handle)).size).toBe(6);
   for (const control of controls) expect(handle(control)).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 });
 

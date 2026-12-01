@@ -4,7 +4,6 @@ import type { KitAttrs, AgentAttrsPort } from '../attrs.js';
 import type { ConfirmInput, DismissReason } from '../confirm.js';
 import type { ImplementedComponentName } from '../kit-contract.js';
 import type { KitNeeds } from '../needs.js';
-import type { ToastMessage, ToastService } from '../toast.js';
 export interface BaseProps {
   readonly attrs?: KitAttrs; readonly className?: string;
   /** Defaults to a mounted-instance handle. Set false to suppress all addressing on this control. */
@@ -28,8 +27,7 @@ export interface TextFieldProps extends BaseProps {
 export interface TextAreaProps extends Omit<TextFieldProps, 'type' | 'ref' | 'secretToggleLabels'> { readonly rows?: number; readonly ref?: Ref<HTMLTextAreaElement> }
 export interface SelectOption { readonly value: string; readonly label: string; readonly disabled?: boolean }
 export interface SelectProps extends Omit<TextFieldProps, 'type' | 'placeholder' | 'ref' | 'secretToggleLabels'> { readonly options: readonly SelectOption[]; readonly ref?: Ref<HTMLSelectElement> }
-export interface CheckboxProps extends BaseProps { readonly label: string; readonly checked: boolean; readonly onCheckedChange: (required: { checked: boolean }, optional?: Record<string, never>) => void; readonly disabled?: boolean; readonly ref?: Ref<HTMLInputElement> }
-export interface SwitchProps extends CheckboxProps {}
+export interface SwitchProps extends BaseProps { readonly label: string; readonly checked: boolean; readonly onCheckedChange: (required: { checked: boolean }, optional?: Record<string, never>) => void; readonly disabled?: boolean; readonly ref?: Ref<HTMLInputElement> }
 export interface DialogProps extends BaseProps { readonly open: boolean; readonly title: string; readonly children?: ReactNode; readonly onClose: ActionPort; readonly pending?: boolean; readonly closeLabel?: string; readonly ref?: Ref<HTMLDialogElement> }
 export interface ConfirmDialogProps extends ConfirmInput, BaseProps {
   readonly body?: ReactNode; readonly onConfirm: (required: Record<string, never>, optional?: Record<string, never>) => void | Promise<void>; readonly onCancel: ActionPort; readonly errorLabel?: string;
@@ -55,16 +53,14 @@ export interface TabItem { readonly id: string; readonly label: string; readonly
 export interface TabsProps extends BaseProps { readonly label: string; readonly value: string; readonly items: readonly TabItem[]; readonly onValueChange: ValuePort<string> }
 export interface MenuItem { readonly id: string; readonly label: string; readonly disabled?: boolean; readonly onPress: ActionPort; readonly attrs?: KitAttrs }
 export interface MenuProps extends BaseProps { readonly label: string; readonly items: readonly MenuItem[]; readonly disabled?: boolean }
-export interface ToastProps extends BaseProps { readonly message: string; readonly tone?: NonNullable<ToastMessage['tone']>; readonly onDismiss?: ActionPort; readonly dismissLabel?: string }
-export interface TooltipProps extends BaseProps { readonly content: ReactNode; readonly children: ReactNode; readonly label?: string }
-export interface NoticeProps extends BaseProps { readonly children: ReactNode; readonly tone?: NonNullable<ToastMessage['tone']> }
+export interface NoticeProps extends BaseProps { readonly children: ReactNode; readonly tone?: 'info' | 'success' | 'warning' | 'danger' }
 export interface SpinnerProps extends BaseProps { readonly label?: string }
-export interface BadgeProps extends BaseProps { readonly children: ReactNode; readonly tone?: NonNullable<ToastMessage['tone']> }
+export interface BadgeProps extends BaseProps { readonly children: ReactNode; readonly tone?: 'info' | 'success' | 'warning' | 'danger' }
 export interface ReactKitProps {
   Button: ButtonProps; IconButton: IconButtonProps; TextField: TextFieldProps; TextArea: TextAreaProps;
-  Select: SelectProps; Checkbox: CheckboxProps; Switch: SwitchProps; Dialog: DialogProps;
-  ConfirmDialog: ConfirmViewProps; Tabs: TabsProps; Menu: MenuProps; Toast: ToastProps;
-  Tooltip: TooltipProps; Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
+  Select: SelectProps; Switch: SwitchProps; Dialog: DialogProps;
+  ConfirmDialog: ConfirmViewProps; Tabs: TabsProps; Menu: MenuProps;
+  Notice: NoticeProps; Spinner: SpinnerProps; Badge: BadgeProps;
 }
 export type ReactKit = { readonly [K in ImplementedComponentName]: ComponentType<ReactKitProps[K]> };
 export type GuardMode = 'fallback' | 'warn' | 'off';
@@ -78,10 +74,10 @@ export interface KitProviderProps {
   readonly report?: Pick<Logger, 'warn' | 'error'> | undefined;
   readonly kit?: ResolvedKit; readonly children: ReactNode; readonly agent?: AgentAttrsPort;
   readonly overlayContainer?: HTMLElement | null; readonly needs?: readonly KitNeeds[];
-  readonly toast?: ToastService; readonly cancelLabel?: string; readonly guard?: GuardMode;
+  readonly cancelLabel?: string; readonly guard?: GuardMode;
 }
 export interface KitContextValue {
   readonly report?: Pick<Logger, 'warn' | 'error'> | undefined;
   readonly kit: ResolvedKit; readonly agent: AgentAttrsPort | undefined; readonly overlayContainer: HTMLElement | null;
-  readonly toast: ToastService | undefined; readonly cancelLabel: string; readonly guard: GuardMode;
+  readonly cancelLabel: string; readonly guard: GuardMode;
 }

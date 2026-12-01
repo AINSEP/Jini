@@ -204,16 +204,6 @@
     "value": 1
   },
   {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "console",
-    "value": 1
-  },
-  {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "stored-error-text",
-    "value": 1
-  },
-  {
     "file": "packages/user-management/src/admin/controllers/auth.controller.ts",
     "rule": "stored-error-text",
     "value": 1,

@@ -2330,11 +2330,6 @@
     "value": 1
   },
   {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "no-generic-failure-text",
-    "value": 3
-  },
-  {
     "file": "packages/sidecar/src/port.ts",
     "rule": "failure-text-from-catalog",
     "value": 1

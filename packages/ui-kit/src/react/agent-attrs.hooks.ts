@@ -1,18 +1,9 @@
 import { useId } from 'react';
 import type { AgentAttrsPort, AgentSpec, KitAttrs } from '../attrs.js';
-import { secretControlAttrs } from '@jini-ai/core/agent-handles';
+import { agentHandleSegment, secretControlAttrs } from '@jini-ai/core/agent-handles';
 import { useKitContext } from './context.js';
 import type { BaseProps } from './types.js';
 
-/** Local identity encoding keeps the UI contract independent of any agent runtime.
- * Compatible with the agent handle segment grammar; opaque ids use a bounded fingerprint.
- * @complexity O(n) time in id length, O(1) auxiliary space. No effects. */
-function handleSegment({ value }: { value: string }): string {
-  if (value.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && !/^h-[0-9a-f]{16}$/.test(value)) return value;
-  let hash = 0xcbf29ce484222325n;
-  for (let index = 0; index < value.length; index += 1) hash = BigInt.asUintN(64, (hash ^ BigInt(value.charCodeAt(index))) * 0x100000001b3n);
-  return `h-${hash.toString(16).padStart(16, '0')}`;
-}
 function ordinaryAttrs({ attrs = {} }: { attrs?: KitAttrs | undefined }): KitAttrs {
   return Object.fromEntries(Object.entries(attrs).filter(([key]) => !key.toLowerCase().startsWith('data-agent-')));
 }
@@ -26,7 +17,7 @@ function controlHandle({ props, id, options }: { props: BaseProps; id: string; o
   const supplied = props.attrs?.['data-agent-element'];
   if (typeof supplied === 'string') return supplied;
   if (typeof props.agentHandle === 'string') return props.agentHandle;
-  return options.enabled === false ? undefined : `kit-${handleSegment({ value: id })}-${options.part}`;
+  return options.enabled === false ? undefined : `kit-${agentHandleSegment({ value: id })}-${options.part}`;
 }
 /** Resolves one mounted control's metadata. Privacy and opt-out override caller addressing;
  * supplied handles are preserved, while defaults use React instance identity rather than labels.
@@ -44,13 +35,13 @@ export function useControlAttrs(required: BaseProps, optional: {
 /** Derives one actual control from a composite base and stable item/action id, retaining page metadata.
  * Explicit item attributes remain authoritative; opt-out removes addressing at every leaf.
  * @complexity O(p + a) in attribute count and action id length, without I/O. */
-export function childControlAttrs(required: { parent: BaseProps; attrs: KitAttrs; action: string }, optional: { attrs?: KitAttrs | undefined; label?: string | undefined; role?: AgentSpec['role'] | undefined } = {}): KitAttrs {
+export function childControlAttrs(required: { parent: BaseProps; attrs: KitAttrs; action: string }, optional: { attrs?: KitAttrs | undefined; label?: string | undefined } = {}): KitAttrs {
   const combined = { ...required.attrs, ...optional.attrs };
   if (required.attrs['data-agent-private'] !== undefined || optional.attrs?.['data-agent-private'] !== undefined) return secretControlAttrs({ attrs: combined });
   if (required.parent.agentHandle === false) return ordinaryAttrs({ attrs: combined });
   const base = required.attrs['data-agent-element'];
   if (typeof base !== 'string') return optional.attrs ?? {};
-  const root = base.length > 80 ? handleSegment({ value: base }) : base;
-  return { 'data-agent-element': `${root}-${handleSegment({ value: required.action })}`, 'data-agent-page': required.attrs['data-agent-page'],
-    'data-agent-role': optional.role ?? 'button', 'data-agent-label': optional.label, ...definedAttrs({ attrs: optional.attrs }) };
+  const root = base.length > 80 ? agentHandleSegment({ value: base }) : base;
+  return { 'data-agent-element': `${root}-${agentHandleSegment({ value: required.action })}`, 'data-agent-page': required.attrs['data-agent-page'],
+    'data-agent-role': 'button', 'data-agent-label': optional.label, ...definedAttrs({ attrs: optional.attrs }) };
 }
