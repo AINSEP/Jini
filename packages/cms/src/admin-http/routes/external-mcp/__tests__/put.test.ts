@@ -49,6 +49,9 @@ describe("externalMcpPutRoute", () => {
     };
     const { extra: _extra, ...oauth } = body.oauth;
     expect(parseExternalMcpPutBody({ rawBody: body })).toEqual({ ...body, oauth });
+    expect(parseExternalMcpPutBody({ rawBody: { oauth: { clientSecret: '', clientId: ' ', providerId: false } } })).toHaveProperty(
+      "oauth", { clientSecret: '', clientId: ' ' },
+    );
   });
 
   it("authorizes, saves as the principal for the workspace, awaits nothing for an enabled row and tags ownership", async () => {

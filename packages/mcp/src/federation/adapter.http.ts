@@ -471,7 +471,8 @@ export function createFetchMcpHttpExchange(
 ): McpHttpExchange {
   const { readResponseText, ...textReadOptions } = optional;
   const guarded = textReadOptions.maxResponseBytes !== undefined || textReadOptions.strictUtf8 === true;
-  if (guarded && !readResponseText) {
+  const readText = guarded ? readResponseText : ({ response }: { response: Response }) => response.text();
+  if (!readText) {
     throw new McpProtocolError({ message: "mcp-federation: readResponseText is required when maxResponseBytes or strictUtf8 is set" });
   }
   return {
@@ -489,9 +490,7 @@ export function createFetchMcpHttpExchange(
         contentType: (response.headers.get("content-type") ?? "").toLowerCase(),
         sessionId: response.headers.get("mcp-session-id") ?? undefined,
         wwwAuthenticate: response.headers.get("www-authenticate") ?? undefined,
-        text: guarded && readResponseText
-          ? await readResponseText({ response }, textReadOptions)
-          : await response.text(),
+        text: await readText({ response }, textReadOptions),
       };
     },
   };

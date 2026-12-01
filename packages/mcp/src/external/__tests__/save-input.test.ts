@@ -1,5 +1,6 @@
 import { ToolInputError } from '@jini-ai/core';
 import { expect, test, vi } from 'vitest';
+import { createExternalMcpAgentToolCatalog } from '../agent-tools.js';
 import { buildModelSaveInput, buildSaveExternalMcpServerInputFromFormParams } from '../save-input.js';
 
 test('normalizes the lookup id and screens every accepted model string before prefilling', () => {
@@ -15,12 +16,26 @@ test('normalizes the lookup id and screens every accepted model string before pr
 
 test.each([
   { extra: { accessToken: 'fixture' }, message: 'external_mcp_save: credentials belong in the human form, never in this tool input. Nothing was saved.' },
+  { extra: { env: 'fixture' }, message: 'external_mcp_save: credentials belong in the human form, never in this tool input. Nothing was saved.' },
+  { extra: { oauthClientSecret: 'fixture' }, message: 'external_mcp_save: credentials belong in the human form, never in this tool input. Nothing was saved.' },
   { extra: { enabled: 'false' }, message: "'enabled' must be true or false. Nothing was saved." },
 ])('rejects invalid model fields before screening the prefill: $message', ({ extra, message }) => {
   const assertCredentialFreeField = vi.fn();
   expect(() => buildModelSaveInput({ id: 'docs', transport: 'stdio', label: 'Docs', ...extra },
     { assertCredentialFreeField })).toThrow(new ToolInputError({ message }));
   expect(assertCredentialFreeField.mock.calls).toEqual([]);
+});
+
+test('screens every advertised string prefill field on a direct call', () => {
+  const catalog = createExternalMcpAgentToolCatalog({ copy: { settingsLocation: 'Settings', listToolName: 'list' } });
+  const schema = catalog.find(tool => tool.name === 'external_mcp_save')?.inputSchema;
+  const fields = Object.keys(schema?.properties ?? {}).filter(key => !['id', 'transport', 'enabled'].includes(key));
+  expect(fields).toHaveLength(16);
+  const prefill = Object.fromEntries(fields.map(field => [field, 'fixture']));
+  const assertCredentialFreeField = vi.fn();
+  const input = { id: 'docs', transport: 'stdio', enabled: false, ...prefill };
+  expect(buildModelSaveInput(input, { assertCredentialFreeField })).toStrictEqual(input);
+  expect(assertCredentialFreeField.mock.calls).toStrictEqual(fields.map(field => [{ field, value: 'fixture' }]));
 });
 
 test('leaves enabled unset when the model did not propose access', () => {
@@ -62,6 +77,9 @@ test('an empty secret field retains stored credentials while an empty scope fiel
   expect(buildSaveExternalMcpServerInputFromFormParams({ ...destination, params: { ...bound,
     oauthClientSecret: '', oauthScopes: '',
   } })).toStrictEqual({ ...expected, oauth: { scopes: '' } });
+  expect(buildSaveExternalMcpServerInputFromFormParams({ ...destination, params: { ...bound,
+    oauthClientSecret: ' ', oauthClientId: false,
+  } })).toStrictEqual({ ...expected, oauth: { clientSecret: ' ' } });
 });
 
 test.each([{ id: undefined }, { transport: 17 }])('rejects a form without a bound destination: %j', invalid => {

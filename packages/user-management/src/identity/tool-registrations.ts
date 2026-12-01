@@ -29,8 +29,7 @@ import type {
   SurfaceCardSecretOptions,
   SurfaceCardSecretDeps,
 } from '@jini-ai/core/contracts/cards';
-import type { HumanConfirmSpec } from '@jini-ai/core/contracts/site/human-confirm';
-import type { ToolExecutionContext, ToolExecutionOptions, HumanConfirmer } from '@jini-ai/core';
+import type { HumanConfirmToolSteps } from '@jini-ai/core/contracts/site/human-confirm';
 import type { SecretCardForm } from "@jini-ai/core/contracts/cards";
 import type { SurfaceOutcomeSpec } from "@jini-ai/core/contracts/cards";
 import type { createUsernameChangePort } from "@jini-ai/user-management/identity/username-change-ports";
@@ -57,12 +56,7 @@ export type IdentityToolDeps = Omit<BaseIdentityToolDeps, "clock"> & {
   secretField: { readonly secret?: boolean };
   formApp: SecretCardForm['app']; outcomeApp: SurfaceOutcomeSpec['app'];
   notConfirmedResult(input: { confirmed: false; reason: string }): Record<string, unknown>;
-  approvalToolHandler: <TPrepared>(steps: {
-    surfaces: ChatDeleteSurfaceDeps;
-    prepare(input: { ctx: ToolExecutionContext }, optional: ToolExecutionOptions): Promise<TPrepared>;
-    describe(input: { ctx: ToolExecutionContext; prepared: TPrepared }): HumanConfirmSpec | Promise<HumanConfirmSpec>;
-    run(input: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions): Promise<unknown>;
-  }, optional: { flag: string; batch?: boolean }) => ToolHandler;
+  approvalToolHandler: <TPrepared>(steps: HumanConfirmToolSteps<TPrepared>, optional: { flag: string; batch?: boolean }) => ToolHandler;
 };
 
 const ROLE_DELETE_TOOL_ID = "identity_role_delete";
