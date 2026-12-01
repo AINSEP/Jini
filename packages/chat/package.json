@@ -51,7 +51,10 @@
       "./react/admin-execution/hooks/use-ai-agent-presentation.hooks": "browser",
       "./core/assistant-client/ag-ui-approval-relay": "universal",
       "./react/chat-cleanup/ChatCleanupPanel": "browser",
-      "./react/chat-cleanup/chat-cleanup.hooks": "browser"
+      "./react/chat-cleanup/chat-cleanup.hooks": "browser",
+      "./store/legacy": "universal",
+      "./store/legacy/sqlite": "node",
+      "./react/conversation-chat-pane": "browser"
     },
     "neutralEntries": [
       "src/store/contracts"
@@ -269,6 +272,21 @@
       "types": "./dist/react/chat-cleanup/chat-cleanup.hooks.d.ts",
       "import": "./dist/react/chat-cleanup/chat-cleanup.hooks.js",
       "default": "./dist/react/chat-cleanup/chat-cleanup.hooks.js"
+    },
+    "./store/legacy": {
+      "types": "./dist/store/legacy/index.d.ts",
+      "import": "./dist/store/legacy/index.js",
+      "default": "./dist/store/legacy/index.js"
+    },
+    "./store/legacy/sqlite": {
+      "types": "./dist/store/legacy/sqlite/index.d.ts",
+      "import": "./dist/store/legacy/sqlite/index.js",
+      "default": "./dist/store/legacy/sqlite/index.js"
+    },
+    "./react/conversation-chat-pane": {
+      "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
+      "import": "./dist/react/features/conversation-chat-pane/index.js",
+      "default": "./dist/react/features/conversation-chat-pane/index.js"
     }
   },
   "files": [

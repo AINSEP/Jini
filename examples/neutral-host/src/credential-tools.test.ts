@@ -41,7 +41,7 @@ function wire() {
   const sourceControlWrite: SourceControlWritePort = { build: unused, validateTarget: () => { throw new Error('unexpected provider'); }, planFileWrite: unused, commitFiles: unused };
   const actor = { authorize, workspaceId: 'library-workspace', loadAuthSchemes: async () => [] };
   const cards: CustomCredentialSecretCards = { askThenReport,
-    defineSecretCardTool: (spec, options) => ({ toolId: spec.toolId, secretFieldNames: prep => spec.form({ prep }).fields.filter(field => field.secret).map(field => field.name),
+    defineSecretCardTool: (spec, options) => ({ toolId: spec.toolId,
       handler: deps => async ctx => {
         expect(deps.surfaceExchanges).toBe(exchanges);
         expect(options?.uriHost).toBe('library');

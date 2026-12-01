@@ -72,7 +72,6 @@
   {"rule": "L7-css-tokens", "file": "packages/chat/src/embed-widget/vanilla/style.css", "spec": "--jini-embed-right", "kind": "css-var", "count": 1, "lane": "L-CSS-TOKENS"},
   {"rule": "L7-css-tokens", "file": "packages/chat/src/embed-widget/vanilla/style.css", "spec": "--jini-embed-width", "kind": "css-var", "count": 1, "lane": "L-CSS-TOKENS"},
   {"rule": "L7-css-tokens", "file": "packages/chat/src/embed-widget/vanilla/style.css", "spec": "--jini-embed-z-index", "kind": "css-var", "count": 1, "lane": "L-CSS-TOKENS"},
-  {"rule": "L7-css-tokens", "file": "packages/provider-plugins/src/charts-echarts/client/styles.css", "spec": "--jini-chart-text", "kind": "css-var", "count": 1, "lane": "L-CSS-TOKENS"},
   {"rule": "L7-css-tokens", "file": "packages/provider-plugins/src/charts-recharts/client/styles.css", "spec": "--jini-chart-1", "kind": "css-var", "count": 1, "lane": "L-CSS-TOKENS"},
   {"rule": "L7-css-tokens", "file": "packages/provider-plugins/src/charts-recharts/client/styles.css", "spec": "--jini-chart-axis", "kind": "css-var", "count": 3, "lane": "L-CSS-TOKENS"},
   {"rule": "L7-css-tokens", "file": "packages/provider-plugins/src/charts-recharts/client/styles.css", "spec": "--jini-chart-grid", "kind": "css-var", "count": 1, "lane": "L-CSS-TOKENS"},

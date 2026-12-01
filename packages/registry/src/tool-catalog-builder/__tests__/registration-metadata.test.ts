@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { buildToolCatalogQuery, createSearchEnricher, createPrefixSourceClassifier, type ToolCatalogEntry, type ToolDescriptor } from '../index.js';
+import { buildToolCatalogQuery, createSearchEnricher, type ToolCatalogEntry, type ToolDescriptor } from '../index.js';
 
 /** Phase 16: discovery reads registered metadata; no module replacement or production dictionaries. */
 function fixture(descriptor: ToolDescriptor) {
@@ -7,7 +7,7 @@ function fixture(descriptor: ToolDescriptor) {
   const required = {
     source: { list: () => [descriptor] },
     enricher: createSearchEnricher({ marker: ' — keywords: ', keywords: { notes_edit: 'fallback noun' }, questions: { notes_edit: ['Fallback question?'] } }),
-    classifier: createPrefixSourceClassifier({ separator: '_', fallbackSource: 'host' }),
+    classifier: { classify: ({ id }: { id: string }) => id.split('_')[0] || 'host' },
     clock: { nowMs: () => 0 },
     storeFactory: { create: ({ entries: seeded }: { entries: readonly ToolCatalogEntry[] }) => {
       entries = seeded;

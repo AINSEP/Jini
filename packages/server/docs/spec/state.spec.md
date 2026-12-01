@@ -4,7 +4,6 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:080fbba383ef36560ce951889bfab935b88b461d90ba33a10ee27ac80d4e1768
 spec_mode: reverse_spec
 
-
 # State contract: @jini-ai/server
 
 ## Composition lifecycle
@@ -36,10 +35,4 @@ Durable files are events.db and journal.db, plus their SQLite side files. Event 
 
 The supplied environment object is mutable: standalone boot writes JINI_BIND_HOST into it. Hosts needing isolation supply a dedicated map. An optional graceful-shutdown installation adds process-global listeners; uninstall removes them but does not reset an already-running shutdown.
 
-## Legacy local singleton and projects
-
-openDatabase keeps a module-local `(dbInstance, dbFile)` singleton. Same-file open returns the cached connection; changing the path closes the previous one before acquisition. Host driver injection is still required on every open call. closeDatabase clears both references before calling close, permitting later clean acquisition even if close throws.
-
-Legacy migrate creates projects, conversations, messages and rich agent-session tables in app.sqlite. It has no versioned migration ledger and no automatic conversion to modern owner-scoped ai_* tables. Project CRUD/status helpers borrow the handle and hold no independent cache; persistence, cascade enforcement and backup are host database responsibilities.
-
-The staged boot/readiness source is currently outside the public export map, so no `/lifecycle` consumer lifecycle is promised here. Evidence: kernel/composition/preset, storage legacy ownership and project adapter source/tests read without execution.
+The staged boot/readiness source is currently outside the public export map, so no `/lifecycle` consumer lifecycle is promised here. Evidence: kernel/composition/preset source/tests read without execution.

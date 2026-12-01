@@ -4,17 +4,6 @@
  * `./index.js`, which pull in React through the provider implementations. See README.md.
  */
 export type { InteractiveComponentManifest } from './types.js';
-export { nativeDataTableManifest, nativeDataTablePropsSchema } from './providers/native/data-table.manifest.js';
-export { shadcnDataTableManifest, shadcnDataTablePropsSchema } from './providers/shadcn/data-table.manifest.js';
-export { shadcnButtonManifest, shadcnButtonPropsSchema } from './providers/shadcn/action-button.manifest.js';
-export { shadcnCheckboxManifest, shadcnCheckboxPropsSchema } from './providers/shadcn/checkbox-field.manifest.js';
-export { shadcnRadioGroupManifest, shadcnRadioGroupPropsSchema } from './providers/shadcn/radio-group-field.manifest.js';
-export { shadcnTextInputManifest, shadcnTextInputPropsSchema } from './providers/shadcn/text-input-field.manifest.js';
-export { shadcnSelectManifest, shadcnSelectPropsSchema } from './providers/shadcn/select-field.manifest.js';
-export { shadcnCardManifest, shadcnCardPropsSchema } from './providers/shadcn/content-card.manifest.js';
-export { rechartsBarChartManifest, rechartsBarChartPropsSchema } from '../charts/wire.js';
-export { rechartsLineChartManifest, rechartsLineChartPropsSchema } from '../charts/wire.js';
-export { rechartsPieChartManifest, rechartsPieChartPropsSchema } from '../charts/wire.js';
 
 import type { InteractiveComponentManifest } from './types.js';
 import { nativeDataTableManifest } from './providers/native/data-table.manifest.js';

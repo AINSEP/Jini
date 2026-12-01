@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { providerOk, providerRejected, providerUnknown } from '@jini-ai/core/provider-registry';
-import type { SearchDocument, SearchProvider, SearchProviderContext, SearchWriteResult } from '../../contract.js';
+import type { SearchDocument, SearchProvider, SearchProviderContext, SearchWriteResult } from '@jini-ai/core/contracts/site/search';
 import { runSearchProviderConformance, type SearchProviderConformanceOptional } from '../conformance.js';
 import { createInMemorySearchProvider, type InMemorySearchProviderOptions } from '../memory-provider.js';
 import { memoryContext } from './helpers.js';

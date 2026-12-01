@@ -41,15 +41,14 @@ export interface LocalDaemonRegistryRecord {
  * daemons on one machine (each with their own `dataDir`, already a hard requirement for two
  * independent sqlite files) never collide on a single global registry path.
  * @param dataDir - The daemon's own data directory (same value passed to `createLocalNodeDaemon`).
- * @param fileName - Override the record's file name. Defaults to `daemon.json`.
  * @returns The resolved absolute registry file path.
  * @throws When `dataDir` is not a non-empty string.
  */
-export function resolveDaemonRegistryPath({ dataDir }: { dataDir: string }, { fileName = DEFAULT_DAEMON_REGISTRY_FILE_NAME }: { fileName?: string } = {}): string {
+export function resolveDaemonRegistryPath({ dataDir }: { dataDir: string }, _optional: Record<string, never> = {}): string {
   if (typeof dataDir !== "string" || dataDir.trim().length === 0) {
     throw new Error("dataDir must be a non-empty string");
   }
-  return join(resolve(dataDir), fileName);
+  return join(resolve(dataDir), DEFAULT_DAEMON_REGISTRY_FILE_NAME);
 }
 
 /**
@@ -100,8 +99,7 @@ async function restoreCapturedRecord(files: DaemonRegistryFilePorts, tombstonePa
 
 /**
  * Remove a daemon's registry record at `registryPath`, but only if it still names `pid` as the
- * owning process — the same guarded-removal shape `json-file.ts`'s `removePointerIfCurrent` uses
- * for its own pointer file. Guards a fast crash-restart race on a reused `dataDir`: an old
+ * owning process. Guards a fast crash-restart race on a reused `dataDir`: an old
  * daemon's delayed shutdown cleanup must never delete a newer daemon's already-written record.
  */
 export async function removeDaemonRegistryRecordIfCurrent(

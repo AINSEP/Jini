@@ -72,8 +72,7 @@ it("provider factory options reach both sanitized initialization logs exactly on
   const info = (message: string) => { logs.push(message); };
   const secret = ["private", "diagnostic", "token"].join("-");
   const otel = createOpenTelemetryProvider({ serviceName: "test", endpoint: `https://collector.test/${secret}?token=${secret}` }, withHost({ exportEnabled: true, info, spanProcessors: [] }));
-  const sentry = createSentryProvider({ dsn: `https://${["public", "test"].join("")}@sentry.test/123` }, withHost({ exportEnabled: true, info,
-    client: { close: async () => true, getOptions: () => ({}) } }));
+  const sentry = createSentryProvider({ dsn: `https://${["public", "test"].join("")}@sentry.test/123` }, withHost({ exportEnabled: true, info }));
   expect(logs).toEqual(["observability: OpenTelemetry exporting to collector.test", "observability: Sentry reporting to sentry.test"]);
   await otel.dispose({}); await sentry.dispose({});
   const broken = createProviderTelemetryReporter({ endpoint: "https://collector.test/private" }, { reportTelemetry() { throw new Error("sink failed"); }, info() { throw new Error("sink failed"); } });

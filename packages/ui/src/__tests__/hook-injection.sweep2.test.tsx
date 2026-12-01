@@ -14,11 +14,7 @@ import { SuggestInput, defaultSuggestInputHooks } from '../features/admin-widget
 import { Lightbox } from '../features/admin-widgets/components/Lightbox/Lightbox.js';
 import { ArtifactView } from '../renderers/react/components/ArtifactView.js';
 import { McpUiHost } from '../react/mcp-ui/McpUiHost.js';
-import { A2uiSurfaceRenderer } from '../features/a2ui/renderer.js';
-import { IframeKeepAliveProvider } from '../features/iframe-pool/react/components/IframeKeepAliveProvider.js';
-import { PooledIframe } from '../features/iframe-pool/react/components/PooledIframe.js';
 import type { useErrorNotice } from '../features/panel-kit/ErrorNotice.hooks.js';
-import type { useA2uiSurfaceRoot } from '../features/a2ui/use-a2ui-surface.js';
 
 /** A translator that is visibly not the key, so a test proves the injected hook (not the passthrough) ran. */
 const useQuotingT: typeof UseT = () => (key) => `«${key}»`;
@@ -65,14 +61,6 @@ describe('agent-handle hook of the admin widgets', () => {
   });
 });
 
-describe('A2uiSurfaceRenderer', () => {
-  it('renders the fallback when the injected surface-root hook reports no root', () => {
-    const useNoRoot = (() => undefined) as unknown as typeof useA2uiSurfaceRoot;
-    render(<A2uiSurfaceRenderer interpreter={{} as never} surfaceId="s" registry={{} as never} fallback={<p>no root</p>} useA2uiSurfaceRootHook={useNoRoot} />);
-    expect(screen.getByText('no root')).toBeInTheDocument();
-  });
-});
-
 describe('I18nProvider', () => {
   it('publishes the value of the injected provider hook', () => {
     const value = { locale: 'xx', t: (key: string) => `fake:${key}` } as unknown as I18nContextValue;
@@ -85,20 +73,6 @@ describe('I18nProvider', () => {
       </I18nProvider>,
     );
     expect(screen.getByText('fake:hello')).toBeInTheDocument();
-  });
-});
-
-describe('iframe pool', () => {
-  it('IframeKeepAliveProvider publishes the pool of the injected hook', () => {
-    const useFakeProvider = vi.fn(() => ({ pool: { marker: 'fake' }, host: null }));
-    const { container } = render(<IframeKeepAliveProvider useIframeKeepAliveProviderHook={useFakeProvider as never}><b>child</b></IframeKeepAliveProvider>);
-    expect(useFakeProvider).toHaveBeenCalledWith(expect.objectContaining({ maxMounted: expect.any(Number) }));
-    expect(container.textContent).toContain('child');
-  });
-
-  it('PooledIframe renders a plain iframe when the injected server-render hook says so', () => {
-    render(<PooledIframe cacheKey="k" src="about:blank" title="plain" useIsServerRenderHook={() => true} />);
-    expect(screen.getByTitle('plain').tagName).toBe('IFRAME');
   });
 });
 

@@ -1,10 +1,5 @@
-import { getNumericColumnKeys } from '../../table-data.js';
+import { type DataTableColumn, getNumericColumnKeys } from '../../table-data.js';
 import { clickableRowProps, type DataTableRowClick } from '../../table-row-activation.js';
-
-export interface DataTableColumn {
-  readonly key: string;
-  readonly label: string;
-}
 
 export interface DataTableProps {
   readonly columns: readonly DataTableColumn[];

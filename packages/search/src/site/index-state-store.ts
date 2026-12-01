@@ -60,8 +60,6 @@ export interface SqlSearchIndexStore {
   readonly targets: SearchTargetPort;
 }
 
-const STATUSES: readonly SearchIndexStatus[] = ["pending", "indexed", "unknown", "failed"];
-
 /** Row → port shape; optional fields are omitted rather than `undefined`. @complexity O(1). */
 function toStateRow(row: StateTable): SearchIndexStateRow {
   return {
@@ -123,12 +121,10 @@ async function readIndexCounts({ kernel, t }: { kernel: IndexKernel; t: TypedTab
         .select(eb => ["status", eb.fn.countAll<Big>().as("n")])
         .where("site_id", "=", target.siteId).where("provider_id", "=", target.providerId)
         .where("generation", "=", target.generation).groupBy("status").execute());
-      const counts = Object.fromEntries(STATUSES.map(status => [status, 0])) as Record<SearchIndexStatus, number>;
+      const counts = { pending: 0, indexed: 0, unknown: 0, failed: 0 } satisfies SearchStatusCounts;
       for (const row of rows) counts[row.status as SearchIndexStatus] = Number(row.n);
-      return counts as SearchStatusCounts;
+      return counts;
     }
-
-
 
 /** The bookkeeping half. @complexity each method is one indexed statement (deleteTarget: two). */
 function createIndexState({ kernel, t }: { kernel: IndexKernel; t: TypedTables }): SearchIndexStatePort {
@@ -231,7 +227,7 @@ function createTargets({ kernel, t, now }: { kernel: IndexKernel; t: TypedTables
     };
   };
   return {
-    get: ({ siteId }) => read({ siteId }),
+    get: read,
     async setBuilding({ target }) {
       const building = { building_provider_id: target.providerId, building_generation: target.generation, updated_at_ms: now() };
       await kernel.run(db => db.insertInto(t.targets)
@@ -256,11 +252,6 @@ function createTargets({ kernel, t, now }: { kernel: IndexKernel; t: TypedTables
     async forgetRetired({ target }) {
       await kernel.run(db => db.deleteFrom(t.retired).where("site_id", "=", target.siteId)
         .where("provider_id", "=", target.providerId).where("generation", "=", target.generation).execute());
-    },
-    async clearBuilding({ siteId }) {
-      await kernel.run(db => db.updateTable(t.targets)
-        .set({ building_provider_id: null, building_generation: null, updated_at_ms: now() })
-        .where("site_id", "=", siteId).execute());
     },
   };
 }

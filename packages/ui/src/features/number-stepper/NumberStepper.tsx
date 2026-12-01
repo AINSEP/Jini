@@ -1,3 +1,4 @@
+import { withClassName } from "../../utils/class-names.js";
 import type { StepperBounds } from "./number-stepper.js";
 import type { useNumberStepper } from "./use-number-stepper.hooks.js";
 import type { NumberSetting } from "./use-optimistic-number-setting.hooks.js";
@@ -30,8 +31,6 @@ export interface NumberStepperProps {
   classNames?: NumberStepperClassNames;
 }
 
-const join = (own: string, host: string | undefined) => (host ? `${own} ${host}` : own);
-
 /**
  * − / number / +, saving every step and every typed digit at once. The field is the one tab stop (a
  * spinbutton); − and + are pointer and touch targets, as in the WAI spinbutton pattern. The tip hangs
@@ -42,14 +41,14 @@ const join = (own: string, host: string | undefined) => (host ? `${own} ${host}`
 export function NumberStepper({ setting, bounds, labels, labelledBy, hooks, classNames = {} }: NumberStepperProps) {
   const { draft, setDraft, value, save, onChange, onKeyDown } = hooks.useNumberStepper({ setting, bounds });
   const tipId = `${labelledBy}-tip`;
-  const stepClass = join("jini-number-stepper__step", classNames.step);
+  const stepClass = withClassName({ base: "jini-number-stepper__step", extra: classNames.step });
   return (
-    <div className={`${join("jini-number-stepper", classNames.group)} jini-tooltip`} role="group" aria-labelledby={labelledBy} data-tooltip={labels.tip} data-tooltip-placement="bottom">
+    <div className={`${withClassName({ base: "jini-number-stepper", extra: classNames.group })} jini-tooltip`} role="group" aria-labelledby={labelledBy} data-tooltip={labels.tip} data-tooltip-placement="bottom">
       <button type="button" className={stepClass} tabIndex={-1} aria-label={labels.decrease} disabled={value <= bounds.min} onClick={() => save({ next: value - 1 })}>
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" /></svg>
       </button>
       <input
-        className={`${join("jini-number-stepper__value", classNames.value)} jini-tooltip`}
+        className={`${withClassName({ base: "jini-number-stepper__value", extra: classNames.value })} jini-tooltip`}
         data-tooltip={labels.tip}
         data-tooltip-placement="bottom"
         type="text"
@@ -69,7 +68,7 @@ export function NumberStepper({ setting, bounds, labels, labelledBy, hooks, clas
       <button type="button" className={stepClass} tabIndex={-1} aria-label={labels.increase} disabled={value >= bounds.max} onClick={() => save({ next: value + 1 })}>
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7M6 2.5v7" /></svg>
       </button>
-      <span id={tipId} className={join("jini-number-stepper__tip", classNames.tip)}>{labels.tip}</span>
+      <span id={tipId} className={withClassName({ base: "jini-number-stepper__tip", extra: classNames.tip })}>{labels.tip}</span>
     </div>
   );
 }

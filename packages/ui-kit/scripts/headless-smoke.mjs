@@ -21,7 +21,7 @@ try {
     assert.throws(() => require.resolve('vue'), {code:'MODULE_NOT_FOUND'});
     const kit = await import('@jini-ai/ui-kit');
     assert.equal(kit.KIT_CONTRACT.version, '1.0.0');
-    assert.equal(kit.implementedComponents.length, 16);
+    assert.equal(kit.implementedComponents.length, 13);
     assert.equal(kit.planConfirm({open:true,title:'Delete?',confirmLabel:'Delete',tone:'danger'}).initialFocus, 'cancel');
     console.log('headless root smoke passed: no React, react-dom or Vue installed');
   `);

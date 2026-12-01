@@ -53,7 +53,7 @@ describe('portable plugin identity without a host namespace', () => {
     }
   });
 
-  test.each(['charts-recharts', 'charts-echarts'])('%s keeps both shipped legacy manifest formats readable', (pluginId) => {
+  test.each(['charts-recharts'])('%s keeps both shipped legacy manifest formats readable', (pluginId) => {
     const agentManifest: unknown = JSON.parse(readFileSync(new URL(`../../../../${pluginId}/plugin.json`, import.meta.url), 'utf8'));
     expect(parseAgentPluginManifest({ value: agentManifest }, { legacyIdentity: fixtureLegacyIdentity })).toMatchObject({ ok: true, manifest: { id: `jini/${pluginId}-agent`, provides: ['chart'] } });
     const providerManifest: unknown = JSON.parse(readFileSync(new URL(`../../../../../provider-plugins/src/${pluginId}/jini.plugin.json`, import.meta.url), 'utf8'));

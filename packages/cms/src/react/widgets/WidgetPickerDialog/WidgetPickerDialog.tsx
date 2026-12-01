@@ -72,7 +72,7 @@ export interface WidgetPickerDialogProps {
   useDialog: (props: Pick<WidgetPickerDialogProps, "widgetType" | "onUseExisting" | "onCreateNew" | "onCancel">) => ReturnType<typeof useWidgetPickerDialog>;
   kit: {
     Dialog: ComponentType<{ open: boolean; title: string; onClose: () => void; className: string; children?: ReactNode }>;
-    Select: ComponentType<{ id?: string; value: string; onChange: (value: string) => void; options: SelectOption[]; placeholder?: string; "aria-label"?: string; agentHandle?: string | undefined; t: Translate }>;
+    Select: ComponentType<{ id?: string; value: string; onChange: (value: string) => void; options: SelectOption[]; placeholder?: string; "aria-label"?: string; agentHandle?: string | undefined; translate: Translate }>;
     WidgetConfigFields: ComponentType<{ widgetType: AdminWidgetType; config: Record<string, unknown>; onChange: (config: Record<string, unknown>) => void; agentHandle?: string | undefined; t: Translate }>;
   };
   deps: Pick<Parameters<typeof useWidgetPickerDialog>[0]["deps"], "WIDGET_TYPE_OPTIONS" | "widgetTypeLabel" | "translateWidgets">;
@@ -200,7 +200,7 @@ function renderExistingWidgetForm(
           options={toExistingOptions(instances)}
           placeholder={t("Choose a widget…")}
           agentHandle={subHandle({ base, suffix: "existing-select" })}
-          t={t}
+          translate={t}
         />
       </div>
       <button type="submit" {...agentHandleProps({}, { base: base || undefined, action: "existing-submit", role: "button", label: "Use this widget" })}>
@@ -264,7 +264,7 @@ export function WidgetAddControl({ useAddControl, agentHandle: base, ...props }:
         options={typeOptions}
         aria-label={t("Widget type")}
         agentHandle={base ? `${base}-type` : undefined}
-        t={t}
+        translate={t}
       />
       <button
         type="button"
@@ -315,7 +315,7 @@ export function WidgetSelectionDialog({ useAddControl, agentHandle: base, onCanc
       <Select value={vm.selectedType}
         onChange={(value) => { vm.setSelectedType(value as AdminWidgetType); vm.setPickerType({ next: value as AdminWidgetType }); }}
         options={widgetTypeOptions({ locale: vm.locale, deps: props.deps })} aria-label={vm.t("Widget type")}
-        agentHandle={subHandle({ base, suffix: "type" })} t={vm.t} />
+        agentHandle={subHandle({ base, suffix: "type" })} translate={vm.t} />
       {vm.error ? <span className="save-error" role="alert">{vm.error}</span> : null}
       <WidgetPickerDialog key={`${vm.selectedType}:${vm.pickerType === null ? "settled" : "draft"}`}
         kit={props.kit} deps={props.deps}

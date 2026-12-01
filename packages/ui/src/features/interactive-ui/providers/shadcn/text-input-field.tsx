@@ -7,7 +7,7 @@ import { Input } from './input.js';
  * unwired; a host that wires `onValueChange` still observes every keystroke via that callback,
  * same as `onRowClick` on `data-table` — it just doesn't force the DOM value back down.
  */
-export interface TextInputFieldProps {
+interface TextInputFieldProps {
   readonly value?: string;
   readonly placeholder?: string;
   readonly disabled?: boolean;

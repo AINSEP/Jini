@@ -40,8 +40,6 @@ export interface SelectProps {
 
   /** Caller-bound translation function; source copy is the default. */
   translate?: Translate | undefined;
-  /** Legacy alias for callers porting the original select. */
-  t?: Translate | undefined;
 }
 
 function SelectOptionRow({
@@ -201,21 +199,20 @@ function resolveSelectTriggerHandleProps(
 
 /** Hooks Select calls; defaults to the real ones, a test hands in fakes. */
 export const defaultSelectHooks = { useAgentHandle, useOverlayContainer, useSelectOptionRef };
-export type SelectHooks = typeof defaultSelectHooks;
+type SelectHooks = typeof defaultSelectHooks;
 
 /** Controlled searchable listbox with viewport positioning, dialog-local portals and keyboard navigation. */
 export function Select({ hooks = defaultSelectHooks, useDropdown = useSelectDropdown, ...props }: SelectProps & { hooks?: SelectHooks | undefined }) {
-  const { value, onChange, options, placeholder, id, disabled, agentHandle: suppliedBase, translate, t = translate ?? ((key: string) => key) } = props;
+  const { value, onChange, options, placeholder, id, disabled, agentHandle: suppliedBase, translate } = props;
+  const t = translate ?? ((key: string) => key);
   const base = hooks.useAgentHandle({ agentHandle: suppliedBase });
   const overlayContainer = hooks.useOverlayContainer({});
   const ariaLabel = props["aria-label"];
   const ariaLabelledBy = props["aria-labelledby"];
 
-  const {
-    open, highlightedIndex, setHighlightedIndex, position, triggerRef, panelRef, searchInputRef,
-    optionRefs, listboxId, showSearch, filtered, selectedOption, openPanel, closePanel, selectOption,
-    handleTriggerKeyDown, handlePanelKeyDown, optionId, query, setQuery,
-  } = useDropdown({ value, onChange, options }, { disabled });
+  const controller = useDropdown({ value, onChange, options }, { disabled });
+  const { open, highlightedIndex, triggerRef, optionRefs, listboxId, filtered, selectedOption,
+    openPanel, closePanel, handleTriggerKeyDown, optionId } = controller;
 
   const setOptionRef = hooks.useSelectOptionRef({ optionRefs });
 
@@ -231,7 +228,7 @@ export function Select({ hooks = defaultSelectHooks, useDropdown = useSelectDrop
     <>
       {renderSelectTrigger({ triggerRef, id, open, listboxId, activeDescendant, ariaLabel, ariaLabelledBy, disabled, closePanel, openPanel, handleTriggerKeyDown, base, placeholder, triggerLabel })}
       {renderSelectPortal(
-        { open, position, panelRef, triggerRef, showSearch, searchInputRef, query, setQuery, filtered, highlightedIndex, listboxId, optionId, setHighlightedIndex, selectOption, handlePanelKeyDown },
+        controller,
         { value, setOptionRef, base, optionHandles, t, portalContainer: props.portalContainer, overlayContainer },
       )}
     </>
@@ -272,7 +269,7 @@ function renderSelectTrigger({
 
 function renderSelectPortal(
   { open, position, panelRef, triggerRef, showSearch, searchInputRef, query, setQuery, filtered, highlightedIndex, listboxId, optionId, setHighlightedIndex, selectOption, handlePanelKeyDown }:
-    Pick<ReturnType<typeof useSelectDropdown>, 'open' | 'position' | 'panelRef' | 'triggerRef' | 'showSearch' | 'searchInputRef' | 'query' | 'setQuery' | 'filtered' | 'highlightedIndex' | 'listboxId' | 'optionId' | 'setHighlightedIndex' | 'selectOption' | 'handlePanelKeyDown'>,
+    ReturnType<typeof useSelectDropdown>,
   { value, setOptionRef, base, optionHandles, t, portalContainer, overlayContainer }: {
     value: string; setOptionRef: ReturnType<typeof useSelectOptionRef>; base: string | undefined;
     optionHandles: readonly string[] | undefined; t: Translate; portalContainer: SelectProps['portalContainer'];

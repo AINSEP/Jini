@@ -5,7 +5,7 @@ import { Button } from './button.js';
  * child (A2UI wire props are plain data, not `children`). `onPress` is host-wired, not part of
  * the agent-facing wire schema — see action-button.manifest.ts.
  */
-export interface ActionButtonProps {
+interface ActionButtonProps {
   readonly label: string;
   readonly variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
   readonly size?: 'default' | 'sm' | 'lg' | 'icon';

@@ -10,8 +10,6 @@ import type { FindInPageResult } from '@jini-ai/core/contracts/find-in-page';
 
 import {
   FIND_FOCUS_RECLAIM_MS,
-  FIND_QUERY_SETTLE_MS,
-  createFindQueryScheduler,
   liveFindClock,
   useFindBarEffects,
   useFindBarState,
@@ -20,8 +18,9 @@ import {
   type FindBridge,
   type FindFocusClock,
   type FindableGuest,
-  type FindableGuestFoundEvent,
 } from '../index.js';
+import { FIND_QUERY_SETTLE_MS, createFindQueryScheduler } from '../find-query-scheduler.js';
+import type { FindableGuestFoundEvent } from '../find-target.js';
 
 afterEach(() => {
   cleanup();

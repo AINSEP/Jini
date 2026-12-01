@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createMemoryHttpPorts } from '../dependencies.js';
+import { createMemoryHttpPorts } from './support/legacy-ports.js';
 
 // REGRESSION: fails if createMemoryHttpPorts bypasses its injected fetch.
 it('binds config, entries and extraction requests to the same timed fetch port', async () => {

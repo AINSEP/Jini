@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { catalogEntry, generateCatalog, type CatalogEntry } from '../scripts/generate.js';
+import { isProviderLibraryModule } from '../../../scripts/check-plugin-isolation.js';
 import { AGENT_PLUGINS_PACKAGE, agentPluginPackages } from '../../../scripts/lib/agent-plugin-packages.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -18,8 +19,8 @@ const digest = `sha256-${'a'.repeat(64)}`;
 describe('standalone plugin catalog', () => {
   it('lists every provider source exactly once and each agent plugin package', async () => {
     const sources = await readdir(path.join(packagesRoot, 'provider-plugins/src'), { withFileTypes: true });
-    // model-proxy-<vendor> folders (K06) are model-proxy library code with no plugin manifest.
-    const ids = sources.filter(item => item.isDirectory() && !item.name.startsWith('__') && !item.name.startsWith('model-proxy-'))
+    // Host libraries have no plugin manifest and are excluded by the release classifier.
+    const ids = sources.filter(item => item.isDirectory() && !item.name.startsWith('__') && !isProviderLibraryModule({ name: item.name }))
       .map(item => item.name);
     const keys = (list: { kind: string; id: string }[]) => list.map(item => `${item.kind}:${item.id}`).sort();
     expect(keys(entries)).toEqual(keys([...ids.map(id => ({ kind: 'provider', id })),

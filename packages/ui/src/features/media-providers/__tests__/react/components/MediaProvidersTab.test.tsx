@@ -235,58 +235,6 @@ describe('MediaProvidersTab', () => {
     await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
   });
 
-  it('renders every custom label when a full labels override is supplied', async () => {
-    const port = createFakeMediaProvidersPort({ providers: { alpha: { apiKeyConfigured: true, apiKeyTail: '5678' } } });
-    render(
-      <MediaProvidersTab
-        useMediaProvidersTabHook={useMediaProvidersTab}
-        catalogPolicy={catalogPolicy}
-        port={port}
-        catalog={CATALOG}
-        labels={{
-          title: 'Custom title',
-          description: 'Custom description',
-          reloadLabel: 'Custom reload',
-          reloadingLabel: 'Custom reloading',
-          unreachableLabel: 'Custom unreachable',
-          emptyStateLabel: 'Custom empty',
-          apiKeyLabel: 'Custom API key',
-          apiKeyPlaceholder: 'Custom paste key',
-          showKeyLabel: 'Custom show',
-          hideKeyLabel: 'Custom hide',
-          baseUrlLabel: 'Custom base URL',
-          baseUrlPlaceholder: 'Custom base placeholder',
-          baseUrlDefaultHintTemplate: 'Custom default is {url}',
-          modelLabel: 'Custom model',
-          modelPlaceholder: 'Custom model placeholder',
-          savedWithMaskTemplate: 'Custom saved {mask}',
-          unsavedLabel: 'Custom unsaved',
-          clearLabel: 'Custom clear',
-          saveChangesLabel: 'Custom save changes',
-          savingLabel: 'Custom saving',
-          savedNoticeLabel: 'Custom saved notice',
-          saveErrorLabel: 'Custom save error',
-        }}
-      />,
-    );
-    expect(await screen.findByText('Custom title')).toBeInTheDocument();
-    expect(screen.getByText('Custom description')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Custom reload' })).toBeInTheDocument();
-    expect(screen.getAllByText('Custom API key').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Custom base URL').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Custom model').length).toBeGreaterThan(0);
-    expect(screen.getByText('Custom default is https://alpha.example.com')).toBeInTheDocument();
-    expect(screen.getByText('Custom saved ••••5678')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Alpha Images Custom clear' })).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Custom show Alpha Images Custom API key' });
-    await userEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Custom hide Alpha Images Custom API key' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Custom save changes' })).toBeInTheDocument();
-
-    await userEvent.type(screen.getByLabelText('Bravo Video Custom API key'), 'sk-1');
-    expect(await screen.findByText('Custom unsaved')).toBeInTheDocument();
-  });
-
   it('publishes one distinct agent sub-handle per provider card when agentHandle is given', async () => {
     const port = createFakeMediaProvidersPort();
     render(<MediaProvidersTab useMediaProvidersTabHook={useMediaProvidersTab} catalogPolicy={catalogPolicy} port={port} catalog={CATALOG} agentHandle="media" />);

@@ -213,7 +213,7 @@ async function replacePayload(required: { staging: string; outputRoot: string; i
  * @returns The installer-compatible versioned artifact path, relative to the output directory.
  * @throws On unsafe ids/versions, invalid manifests, unbundled imports, missing licenses or filesystem errors.
  * @complexity One selected bundle plus license scans and exact-file hashing; no sibling builds.
- * @example buildProviderPlugin({ packageRoot, id: 'fixture-provider', destinationPackageRoot });
+ * @example buildProviderPlugin({ packageRoot, id: 'charts-recharts', destinationPackageRoot });
  */
 export async function buildProviderPlugin(required: { packageRoot: string; id: string; destinationPackageRoot: string }, optional: { outputRoot?: string } = {}): Promise<CatalogEntry> {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(required.id)) throw new Error('Invalid plugin id');
@@ -236,7 +236,7 @@ export async function buildProviderPlugin(required: { packageRoot: string; id: s
 }
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
-  const [id, destinationPackageRoot] = process.argv.slice(2);
-  if (!id || !destinationPackageRoot) throw new Error('Usage: build.ts <plugin-id> <destination-package-dir>');
-  await buildProviderPlugin({ packageRoot: fileURLToPath(new URL('..', import.meta.url)), id, destinationPackageRoot });
+  const [id, destinationPackageRoot, sourcePackageRoot] = process.argv.slice(2);
+  if (!id || !destinationPackageRoot) throw new Error('Usage: build.ts <plugin-id> <destination-package-dir> [source-package-dir]');
+  await buildProviderPlugin({ packageRoot: sourcePackageRoot ?? fileURLToPath(new URL('..', import.meta.url)), id, destinationPackageRoot });
 }

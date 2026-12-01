@@ -123,11 +123,6 @@ function unenteredFieldValue(field: { secret?: boolean; saved?: boolean; default
   return field.default ?? "";
 }
 
-function SettingsSubtitle({ card, t }: { card: ProviderSettingsCard | null; t: (key: string) => string }) {
-  if (!card) return null;
-  return <p className="provider-settings-subtitle">{settingsSubtitleText({ card, t })}</p>;
-}
-
 function settingsSubtitleText({ card, t }: { card: ProviderSettingsCard; t: (key: string) => string }, _options = {}): string {
   if (card.store !== "project") return t(card.projectAvailable ? "Saved for this site only" : "Saved for this site");
   if (card.usedBy.length) return interpolate({ template: t("Used by {sites}"), vars: { sites: card.usedBy.join(", ") } });
@@ -151,7 +146,7 @@ export function PluginProviderSettingsDialog({ plugin, agentHandleBase, onClose,
   useProviderSettingsFocusHook({ card, fieldId });
   return (
     <Dialog open title={interpolate({ template: t("{name} settings"), vars: { name: plugin.name } })} pending={saving} onClose={() => onClose()} className="settings-dialog jini-domain-dialog provider-settings-dialog">
-      <SettingsSubtitle card={card} t={t} />
+      {card ? <p className="provider-settings-subtitle">{settingsSubtitleText({ card, t })}</p> : null}
       <form onSubmit={(event) => { event.preventDefault(); void save().then((accepted) => { if (accepted) onSaved(); }); }} noValidate>
         <div className="jini-dialog-body">
           <ReentryNotices card={card} t={t} legacyCredentialKey={legacyCredentialKey} />

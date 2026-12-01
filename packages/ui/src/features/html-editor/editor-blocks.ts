@@ -2,15 +2,15 @@ import type { CanvasEmbedPlaceholderDescriptor } from './canvas-embed-placeholde
 import { sourceElementAttributeView } from './dom.js';
 import { indexSourceElements, type ElementOuterRange, type SourceElement } from './source-splice.js';
 
-export type EditorBlockReason = 'kuinetic' | 'canvas' | 'autoplay-video' | 'scripted' | 'embed';
-export interface EditorBlock extends ElementOuterRange {
+type EditorBlockReason = 'kuinetic' | 'canvas' | 'autoplay-video' | 'scripted' | 'embed';
+interface EditorBlock extends ElementOuterRange {
   readonly tagName: string;
   readonly id?: string | undefined;
   readonly reason: EditorBlockReason;
   readonly descriptor: CanvasEmbedPlaceholderDescriptor;
   readonly element: SourceElement;
 }
-export interface EditorBlockOptions {
+interface EditorBlockOptions {
   /** Attribute-only compatibility view, matching the existing DOM/parsed-node host seam. */
   describeHostElement?: ((el: Element) => CanvasEmbedPlaceholderDescriptor | undefined) | undefined;
   isProtectedElement?: ((el: Element) => boolean) | undefined;
@@ -180,7 +180,6 @@ export function detectEditorBlocks({ html }: { html: string }, options: EditorBl
 
 export interface RawSourceInstance extends ElementOuterRange {
   readonly originalHtml: string;
-  readonly openingTag: string;
   readonly tagName: string;
   readonly id?: string | undefined;
   readonly nonvisual: boolean;
@@ -206,7 +205,7 @@ export function prepareEditorSource({ html }: { html: string }, options: EditorB
   if (!detected.ok) return { ...detected, html };
   const instances: RawSourceInstance[] = detected.blocks.map(block => ({
     ...block, originalHtml: html.slice(block.outerStart, block.outerEnd),
-    openingTag: html.slice(block.outerStart, block.openingEnd), nonvisual: false,
+    nonvisual: false,
   }));
   const blocked = new Set(detected.blocks.map(block => block.element));
   const css: string[] = [];
@@ -222,7 +221,7 @@ export function prepareEditorSource({ html }: { html: string }, options: EditorB
     if (!inside && (el.tagName === 'style' || el.tagName === 'script')) {
       if (invalid) unsupported = true;
       else instances.push({ ...el.outerRange!, originalHtml: html.slice(el.outerRange!.outerStart, el.outerRange!.outerEnd),
-        openingTag: html.slice(el.outerRange!.outerStart, el.outerRange!.openingEnd), tagName: el.tagName, nonvisual: true });
+        tagName: el.tagName, nonvisual: true });
     }
     el.children.forEach(child => walk(child, inside, invalid));
   };
@@ -266,19 +265,19 @@ function renderSourceShells(
   return prepared;
 }
 
-/** Exact authored opening tag and its source offsets; no regex-based HTML parsing or id guessing. */
+/** Exact authored opening-tag offsets; no regex-based HTML parsing or id guessing. */
 export function findEditorBlockOpening(
   { html, target }: { html: string; target: EditorHtmlTarget }, _options: object = {},
-): { start: number; end: number; openingTag: string } | undefined {
+): { start: number; end: number } | undefined {
   let occurrence = 0;
-  let result: { start: number; end: number; openingTag: string } | undefined;
+  let result: { start: number; end: number } | undefined;
   const walk = (el: SourceElement) => {
     if (el.tagName === target.tagName.toLowerCase() && (target.id === undefined || el.attributes.id === target.id)) {
       const index = occurrence;
       occurrence += 1;
       if (index === target.occurrenceIndex && el.outerRange) {
         const { outerStart: start, openingEnd: end } = el.outerRange;
-        result = { start, end, openingTag: html.slice(start, end) };
+        result = { start, end };
       }
     }
     el.children.forEach(walk);

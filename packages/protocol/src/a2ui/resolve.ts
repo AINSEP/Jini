@@ -18,7 +18,6 @@
  */
 import { getAtPointer, joinPointer, parsePointerTokens } from './json-pointer.js';
 import type { CallableFrom, Catalog, FunctionSpec } from './catalog.js';
-import { callableFromOf, isFunctionRegistered } from './catalog.js';
 import type { DataBinding, FunctionCall } from './common-types.js';
 
 export type ResolveSide = 'renderer' | 'agent';
@@ -32,7 +31,7 @@ export interface ItemScope {
 export interface ResolveContext {
   readonly dataModel: unknown;
   readonly catalog: Catalog;
-  /** Which side is *evaluating* this binding — the renderer resolving a component's own props (`'renderer'`), or something acting on the agent's behalf. A2UI's spec doesn't explicitly name a case where the agent-side evaluates a `Dynamic*` binding (that's a renderer-only concept — the agent only ever sends `callFunction` for direct RPC), but `callableFromOf` is checked against this side regardless, so a future agent-side evaluator (e.g. resolving `action.event.context` bindings before dispatch — which today happens on the renderer, see `interpreter.ts`'s `buildAction`) is covered by the same boundary without a second resolver. */
+  /** Which side is *evaluating* this binding — the renderer resolving a component's own props (`'renderer'`), or something acting on the agent's behalf. A2UI's spec doesn't explicitly name a case where the agent-side evaluates a `Dynamic*` binding (that's a renderer-only concept — the agent only ever sends `callFunction` for direct RPC), but `callableFrom` is checked against this side regardless, so a future agent-side evaluator (e.g. resolving `action.event.context` bindings before dispatch — which today happens on the renderer, see `interpreter.ts`'s `buildAction`) is covered by the same boundary without a second resolver. */
   readonly side: ResolveSide;
   readonly itemScope?: ItemScope | undefined;
 }
@@ -117,11 +116,13 @@ function isCallableFromSide(callableFrom: CallableFrom, side: ResolveSide): bool
 }
 
 /** The catalog-side refusals, in the order they apply: not registered, then the `callableFrom` boundary, then no implementation. Returns the implementation when all three pass. */
-function lookUpCallableImpl(call: FunctionCall, ctx: ResolveContext): ResolveFailure | { readonly ok: true; readonly impl: NonNullable<FunctionSpec['impl']> } {
-  if (!isFunctionRegistered({ catalog: ctx.catalog, functionName: call.call })) {
+function lookUpCallableImpl({ call, ctx }: { call: FunctionCall; ctx: ResolveContext }, _optional: Record<string, never> = {}): ResolveFailure | { readonly ok: true; readonly impl: NonNullable<FunctionSpec['impl']> } {
+  const spec = ctx.catalog.functions.get(call.call);
+  // A present but undefined entry is still registered; preserve its renderer-only default.
+  if (spec === undefined && !ctx.catalog.functions.has(call.call)) {
     return { ok: false, reason: 'FUNCTION_NOT_REGISTERED', detail: `function "${call.call}" is not registered in catalog "${ctx.catalog.catalogId}"` };
   }
-  const callableFrom = callableFromOf({ catalog: ctx.catalog, functionName: call.call });
+  const callableFrom = spec?.callableFrom ?? 'rendererOnly';
   if (!isCallableFromSide(callableFrom, ctx.side)) {
     return {
       ok: false,
@@ -129,7 +130,7 @@ function lookUpCallableImpl(call: FunctionCall, ctx: ResolveContext): ResolveFai
       detail: `function "${call.call}" has callableFrom="${callableFrom}", not callable from the "${ctx.side}" side`,
     };
   }
-  const impl = ctx.catalog.functions.get(call.call)?.impl;
+  const impl = spec?.impl;
   if (!impl) {
     return { ok: false, reason: 'FUNCTION_NOT_IMPLEMENTED', detail: `function "${call.call}" is registered but this renderer has no implementation for it` };
   }
@@ -150,7 +151,7 @@ function resolveArgs(args: FunctionCall['args'], ctx: ResolveContext): ResolveFa
 function resolveFunctionCall(call: FunctionCall, ctx: ResolveContext): ResolveResult {
   if (call.call === '@index') return resolveIndexCall(call, ctx);
 
-  const lookup = lookUpCallableImpl(call, ctx);
+  const lookup = lookUpCallableImpl({ call, ctx });
   if (!lookup.ok) return lookup;
   const argsResult = resolveArgs(call.args, ctx);
   if (!argsResult.ok) return argsResult;

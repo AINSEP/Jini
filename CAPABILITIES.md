@@ -20,10 +20,10 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Draggable tab strip | `@jini-ai/ui/tab-strip` | `TabBar`, `TabStrip` |
 | Simple select control | `@jini-ai/ui-kit/react` | `Select` |
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
-| Buttons, inputs, checkbox and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Checkbox`, `Switch` |
-| Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog`, `Overlay` |
-| Toasts and notices | `@jini-ai/ui-kit/react` | `ToastRegion`, `Notice` |
-| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit`, `extendKit` |
+| Buttons, inputs and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Switch` |
+| Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog` |
+| Notices | `@jini-ai/ui-kit/react` | `Notice` |
+| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit` |
 | Forms and anonymous submissions | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload` |
 | Scoped settings store and revisions | `@jini-ai/cms/settings` | `getEffective`, `SettingsRepoPort` |
 | Settings HTTP / resumable feed | CMS admin HTTP settings routes | `settingsRegisterDefinitionsRoute`, `registerSettingsEventsRoute` |
@@ -50,8 +50,8 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | SQL kernels / migrations / store copy | `@jini-ai/db/kernel` | StorageKernel; use db/migrate and db/kernel/store-copy |
 | Owner-scoped chat persistence | `@jini-ai/chat/store` | ChatStore; use store/sqlite, store/pglite or store/postgres |
 | Run lifecycle / tool authorization gate | `@jini-ai/daemon` | `createRunLifecycle`, `createToolExecutor` |
-| Boards / asset grids / tree browsers | `@jini-ai/ui` | ResourceBoard, AssetGrid, AssetTreeBrowser; retained families below |
-| Versions / revisions / iframe reuse | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard, IframeKeepAliveProvider; retained families below |
+| Resource boards | `@jini-ai/ui` | ResourceBoard; retained families below |
+| Versions / revisions | `@jini-ai/ui` | VersionManagerModal, RevisionDiffCard; retained families below |
 
 ## engine · `@jini-ai/core`
 
@@ -134,6 +134,9 @@ runtime · [README](packages/daemon/README.md)
 | `@jini-ai/daemon/surface-exchanges` | Bind human answers to actor/tool/channel; ask once or ask then report. | `createSurfaceExchangeStore`, `askOnce`, `askThenReport` | universal | none yet |
 | `@jini-ai/daemon/session-coordination` | Coordinate conversation starts, live runs, stopping runs and session resumption. | `createLiveRunTracker`, `createConversationStartLock`, `waitForStoppingRuns` | universal | none yet |
 | `@jini-ai/daemon/run-credentials` | Mint run-scoped credentials and enforce route/run ownership. | `createNodeCredentialCrypto`, `createRunScopedCredentials`, `ensureAgentDaemonToken` | node | Tovu: desktop |
+| `@jini-ai/daemon/store/agent-sessions/sqlite` | Borrowed-kernel session store plus separate rich legacy SQLite sessions. | `createSqliteAgentSessionStore`, `getAgentSession`, `LEGACY_AGENT_SESSIONS_DDL` | node | Tovu: website; Jini: server, sqlite |
+| `@jini-ai/daemon/store/agent-sessions/pglite` | Persist agent session IDs through a borrowed PGlite kernel. | `createPgliteAgentSessionStore` | node | Tovu: website |
+| `@jini-ai/daemon/store/agent-sessions/postgres` | Persist agent session IDs through a borrowed Postgres kernel. | `createPostgresAgentSessionStore` | node | Tovu: website |
 
 ## server · `@jini-ai/db`
 
@@ -227,7 +230,7 @@ process-bridge · [README](packages/sidecar/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/sidecar` | Resolve runtime/IPC paths, allocate ports, exchange NDJSON and discover live daemons. | `createJsonIpcServer`, `requestJsonIpc`, `bootstrapSidecarRuntime`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
+| `@jini-ai/sidecar` | Allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
 | `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` | node | Tovu: website |
@@ -253,6 +256,8 @@ state · [README](packages/chat/README.md)
 | `@jini-ai/chat/react/embed` | Mount an embeddable chat widget with host copy and header. | `EmbedChatWidget`, `mountEmbedChat` | browser | none yet |
 | `@jini-ai/chat/browser/session-store` | Persist embed/session state through browser storage ports. | `createBrowserSessionStore` | browser | none yet |
 | `@jini-ai/chat/browser/frontend-session-bridge` | Framework-free, scoped page-control transport shared by React and vanilla hosts. | `createFrontendSessionBridge`, `openFetchFrontendStream` | browser | Tovu: site-chat |
+| `@jini-ai/chat/store/legacy` | Local-project chat session-mode vocabulary. | `ChatSessionMode` | universal | Jini: sqlite |
+| `@jini-ai/chat/store/legacy/sqlite` | Synchronous legacy conversation/message CRUD and unchanged DDL. | `listConversations`, `upsertMessage`, `LEGACY_CHAT_DDL` | node | Jini: server, sqlite |
 
 ## admin · `@jini-ai/admin`
 
@@ -296,16 +301,16 @@ react-library · [README](packages/ui/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/ui` | Reusable React features: boards/assets/versions/browser chrome, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `AssetGrid`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
+| `@jini-ai/ui` | Reusable React features: boards, versions, dialogs, menus, dropzones and i18n. | `ResourceBoard`, `TabbedDialog`, `CommandPalette` | browser | Tovu: admin; Jini: admin, chat |
 | `@jini-ai/ui/core` | Framework-free feature rules/ports for settings, agents, connectors, media and memory. | `ExecutionPort`, `DetectedAgent`, `resolveInitialActiveTabId` | universal | Tovu: admin |
 | `@jini-ai/ui/sketch-editor` | Excalidraw sketch integration with save/export/theme/DOM orchestration. | `SketchEditor`, `SketchScene` | browser | none yet |
-| `@jini-ai/ui/html-editor` | Interactive HTML canvas/editor integration and injected editor tools. | `InteractiveHtmlEditor`, `useInteractiveHtmlEditor` | browser | Tovu: admin; Jini: admin |
+| `@jini-ai/ui/html-editor` | Interactive HTML canvas/editor integration and injected editor tools. | `InteractiveHtmlEditor`, `findEditorBlockOpening` | browser | Tovu: admin; Jini: admin |
 | `@jini-ai/ui/mcp-ui` | Host official MCP-UI iframes with lifecycle, messaging and tool-call coordination. | `McpUiHost`, `useMcpUiHost` | browser | Jini: chat |
-| `@jini-ai/ui/mcp-ui/surfaces` | Build forms/approval cards and bind confirmation answers without React. | `buildFormSurface`, `buildConfirmationSurface`, `buildOutcomeSurface`, `createConfirmationStore` | universal | Tovu: admin, website |
+| `@jini-ai/ui/mcp-ui/surfaces` | Build forms and approval cards without React. | `buildFormSurface`, `buildConfirmationSurface`, `buildOutcomeSurface` | universal | Tovu: admin, website |
 | `@jini-ai/ui/mcp-ui/secret-card` | One shared prepare/form/save/report lifecycle for human-only secret cards. | `defineSecretCardTool` | universal | none yet |
 | `@jini-ai/ui/interactive-ui` | Render registered interactive component families with optional Radix/chart peers. | `DEFAULT_INTERACTIVE_UI_REGISTRY`, `NativeDataTable`, `ShadcnDataTable` | browser | Jini: chat |
 | `@jini-ai/ui/interactive-ui/manifests` | Framework-free component manifests and prop schemas for tool builders. | `ALL_MANIFESTS`, `InteractiveComponentManifest` | universal | Tovu: website |
-| `@jini-ai/ui/a2ui` | React A2UI rendering and interpreter/catalog integration. | `A2uiSurfaceRenderer`, `createA2uiInterpreter`, `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
+| `@jini-ai/ui/a2ui` | Build a catalog from registered UI components. | `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
 | `@jini-ai/ui/renderers` | Artifact renderer registry, Markdown/media/code and sandboxed HTML previews. | `RendererRegistry`, `createDefaultRendererRegistry`, `renderMarkdownToSafeHtml` | browser | Tovu: admin |
 | `@jini-ai/ui/interactive-ui.css` | Interactive surface styling; no JavaScript exports. | stylesheet | browser | none yet |
 | `@jini-ai/ui/settings-dialog.css` | Settings-dialog shell/tab styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
@@ -324,12 +329,8 @@ Retained families exported from `@jini-ai/ui` (root); these are features, not ad
 | Family / source | What it does | Key exports | Runtime | Used by |
 |---|---|---|---|---|
 | [resource-dashboard](packages/ui/src/features/resource-dashboard/index.ts) | Kanban/grid/row resource lists and run history | `ResourceBoard`, `ResourceRowList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [asset-grid](packages/ui/src/features/asset-grid/index.ts) | Search/facets, timeline, multi-select and bulk actions | `AssetGrid`, `useAssetGridSelection` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [asset-tree-browser](packages/ui/src/features/asset-tree-browser/index.ts) | Folder navigation, rename, upload and preview | `AssetTreeBrowser`, `useAssetTreeNavigation` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [version-manager](packages/ui/src/features/version-manager/index.ts) | Version selection, preview and guarded restore | `VersionManagerModal`, `VersionRestoreControl` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [browser-chrome](packages/ui/src/features/browser-chrome/index.ts) | Embeddable browser navigation/history and viewport controls | `BrowserViewportControls`, `useBrowserNavigationStack` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | [revision-review](packages/ui/src/features/revision-review/index.ts) | Proposed-change diff and revision history | `RevisionDiffCard`, `RevisionHistoryList` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
-| [iframe-pool](packages/ui/src/features/iframe-pool/index.ts) | Bound mounted iframe count and park/LRU-evict inactive frames | `IframeKeepAliveProvider`, `PooledIframe` | browser | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 
 ## ui · `@jini-ai/ui-kit`
 
@@ -337,11 +338,10 @@ state · [README](packages/ui-kit/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller and toasts. | `KIT_CONTRACT`, `createConfirmController`, `createToastService`, `needs` | universal | Jini: user-management |
-| `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation and toast region. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
-| `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. | `nativeKit` | browser | none yet |
+| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` | universal | Jini: user-management |
+| `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
+| `@jini-ai/ui-kit/react/native` | Native default implementations of the 13 implemented kit controls. | `nativeKit` | browser | none yet |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native kit stylesheet in jini.kit layer; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/ui-kit/react/testing` | Conformance scenarios and React adapter driver; no browser verification implied. | `kitConformanceScenarios`, `runKitConformance`, `reactConformanceDriver` | browser | none yet |
 
 ## capability · `@jini-ai/analytics`
 
@@ -438,10 +438,8 @@ registry · [README](packages/registry/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/registry` | Resolve versioned registry content via static/GitHub/SQL backends; verify signatures. | `StaticRegistryBackend`, `GithubRegistryBackend`, `DatabaseRegistryBackend`, `verifyRegistrySignature` | node | none yet |
-| `@jini-ai/registry/tool-catalog` | Shared descriptor/search query contracts for the tool catalog. | `ToolCatalogEntry`, `ToolCatalogQuery`, `ToolCatalogSearchHit` | universal | Jini: sqlite |
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
-| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createLiveToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
+| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. | `createSqliteCatalogStoreFactory` | node | Tovu: website |
 
 ## capability · `@jini-ai/sandbox`
@@ -450,8 +448,6 @@ execution-adapter · [README](packages/sandbox/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/sandbox/core` | Backend-neutral boot/files/commands/process/preview/teardown contracts and categorized errors. | `SandboxProviderPort`, `SandboxSession`, `SandboxOperationError` | universal | none yet |
-| `@jini-ai/sandbox/e2b` | Remote E2B microVM adapter, binary files, processes and a Vite starter; optional SDK. | `createE2bSandboxProvider`, `wrapE2bSandbox`, `DEFAULT_VITE_REACT_TEMPLATE` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory` | node | Tovu: website |
 
 ## capability · `@jini-ai/search`

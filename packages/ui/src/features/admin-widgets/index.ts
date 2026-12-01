@@ -20,8 +20,6 @@ export { useLightbox, openLightboxDialog, closeLightboxDialog } from './componen
 export type { LightboxController, LightboxHookInput } from './components/Lightbox/Lightbox.hooks.js';
 export { ComingSoonPanel } from './components/ComingSoonPanel.js';
 export type { ComingSoonPanelProps } from './components/ComingSoonPanel.js';
-export { ComingSoonNotice } from './components/ComingSoonNotice.js';
-export type { ComingSoonNoticeProps } from './components/ComingSoonNotice.js';
 export { SuggestInput } from './components/SuggestInput/SuggestInput.js';
 export type { SuggestInputProps } from './components/SuggestInput/SuggestInput.js';
 export { useSuggestInput, matchSuggestions } from './components/SuggestInput/SuggestInput.hooks.js';

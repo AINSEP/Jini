@@ -18,9 +18,9 @@ export type ProviderAccountScope = { readonly providerAccountId: string; readonl
 
 /** The provider's view of a payment intent. `unknown` is never evidence: it is OUR state when we could not tell. */
 export type ProviderPaymentStatus = "pending" | "requires_action" | "authorized" | "succeeded" | "failed" | "canceled";
-export type ProviderRefundStatus = "pending" | "succeeded" | "failed";
+type ProviderRefundStatus = "pending" | "succeeded" | "failed";
 /** `won` returns the money; `lost` keeps it withdrawn. */
-export type ProviderDisputeStatus = "open" | "won" | "lost";
+type ProviderDisputeStatus = "open" | "won" | "lost";
 export type NextActionKind = "none" | "redirect" | "client_action" | "out_of_band";
 
 /** What the shopper must do next. */

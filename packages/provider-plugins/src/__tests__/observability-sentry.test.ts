@@ -23,17 +23,6 @@ const createSentryObservabilityAdapter = (required: { config: SentryConfigEnable
   sentryAdapter({ ...required, context: OBSERVABILITY_CONTEXT }, { exportEnabled: true, ...options });
 const SECRET = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
 
-test.each(['ftp://public@sentry.invalid/123', 'https://%ZZ@sentry.invalid/123'])
-('a borrowed client advertises no crash upload for an unusable DSN %s', async dsn => {
-  const close = vi.fn(async () => true);
-  const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, {
-    client: { close, getOptions: () => ({}) } as never,
-  });
-  try { assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false); }
-  finally { await resource.dispose(); }
-  assert.equal(close.mock.calls.length, 0);
-});
-
 type Item = { type: string; payload: Record<string, any> };
 function recordingTransport() {
   const items: Item[] = [];
@@ -167,15 +156,6 @@ test("review #5: the adapter neither sets the process async-context strategy nor
   assert.equal(getCurrentScope().getClient(), undefined);
 });
 
-test("review #5: a host-owned client is reused and left open by dispose", async () => {
-  const { transport } = recordingTransport();
-  let closed = 0;
-  const hostClient = { close: async () => { closed += 1; return true; }, getOptions: () => ({}) } as never;
-  const { dispose } = createSentryObservabilityAdapter({ config: CONFIG }, { transport, client: hostClient });
-  await dispose();
-  assert.equal(closed, 0);
-});
-
 test("review #6: repeated private clients deliver, close and release only their own beforeExit listeners", async () => {
   const hostBeforeExit = vi.fn();
   process.on("beforeExit", hostBeforeExit);
@@ -296,7 +276,7 @@ test("a broken SDK call inside reportError never throws, and a failing close is 
   assert.equal(calls, 1);
 });
 
-test("plugin factory: validates its card input, defaults to errors only, and reuses a host-owned client", async () => {
+test("plugin factory: validates its card input and defaults to errors only", async () => {
   const { default: plugin, createSentryProvider } = await import("../observability-sentry/index.js");
   const registered: unknown[] = [];
   plugin.definition.setup({ providers: { register: (value: unknown) => { registered.push(value); } } } as never);
@@ -314,10 +294,6 @@ test("plugin factory: validates its card input, defaults to errors only, and reu
   await flush(); await resource.dispose({});
   assert.deepEqual(items.map((item) => item.type), ["event"], "rate 0: errors are sent, operations are not sampled");
   assert.equal(items[0]?.payload.environment, "production");
-  let closed = 0;
-  const hosted = createSentryProvider({ dsn: CONFIG.dsn }, withHost({ client: { close: async () => { closed += 1; return true; }, getOptions: () => ({}) } }));
-  await hosted.dispose({});
-  assert.equal(closed, 0);
 });
 
 test("without a test transport the private client uses the SDK's own transport (nothing sent when idle)", async () => {
@@ -392,13 +368,6 @@ test.each([
   } finally { await resource.dispose(); }
 });
 
-test('crashUpload is absent on noop and when a borrowed client has no usable configured DSN', async () => {
+test('crashUpload is absent on noop', () => {
   assert.equal(Object.hasOwn(createNoopObservabilityPort({}), 'crashUpload'), false);
-  for (const dsn of ['', 'not-a-dsn', 'https://sentry.invalid/123', 'https://public@sentry.invalid/no-project']) {
-    const resource = createSentryObservabilityAdapter({ config: { ...CONFIG, dsn } }, {
-      client: { close: async () => true, getOptions: () => ({}) } as never,
-    });
-    assert.equal(Object.hasOwn(resource.port, 'crashUpload'), false);
-    await resource.dispose();
-  }
 });

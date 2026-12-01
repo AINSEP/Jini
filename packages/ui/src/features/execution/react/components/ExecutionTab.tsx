@@ -38,7 +38,6 @@ export interface ExecutionTabProps {
    *  `LocalCliAgentListProps.scopeLabel` — a hosted deployment must not tell
    *  the operator these are the CLIs "on this machine". */
   localCliScopeLabel?: string;
-  autoDetect?: boolean;
   ariaLabel?: string;
   /**
    * Pass-throughs to the internal `ByokProviderForm`'s identically-named props — see that
@@ -109,7 +108,6 @@ export function ExecutionTab({
   localCliUnavailableReason,
   renderAgentIcon,
   localCliScopeLabel,
-  autoDetect = true,
   ariaLabel,
   apiKeyFooter,
   formFooter,
@@ -122,7 +120,7 @@ export function ExecutionTab({
   useExecutionTabViewHook = useExecutionTabView,
 }: ExecutionTabProps) {
   const t = useTHook();
-  const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, autoDetect, canDiscoverModels, describeProbeError });
+  const { tab, selectedPreset, setMode, commitBaseUrl, isBaseUrlApproved } = useExecutionTabViewHook({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError });
 
   const modes: ReadonlyArray<{ id: ExecutionMode; title: string; meta: string }> = [
     { id: 'local-cli', title: t('Local CLI'), meta: t('Run an agent installed on this machine') },
@@ -237,26 +235,19 @@ function ByokPane({
 }) {
   const t = useTHook();
   const { protocols, gateways, configuredPresetIds, selectPreset, selectedPresetId } = useByokPaneHook({ config, onConfigChange, presets, selectedPreset, commitBaseUrl: approval.commitBaseUrl });
+  const chipProps = { selectedPresetId, configuredPresetIds, onSelect: selectPreset, configuredLabel: t('Configured'), unsetLabel: t('Not configured') };
   return (
     <section className="jini-settings-section jini-settings-byok">
       <ProviderChipGroup
+        {...chipProps}
         label={t('Protocols')}
         presets={protocols}
-        selectedPresetId={selectedPresetId}
-        configuredPresetIds={configuredPresetIds}
-        onSelect={selectPreset}
-        configuredLabel={t('Configured')}
-        unsetLabel={t('Not configured')}
         {...subHandleProps(agentHandle, 'protocol')}
       />
       <ProviderChipGroup
+        {...chipProps}
         label={t('Gateways')}
         presets={gateways}
-        selectedPresetId={selectedPresetId}
-        configuredPresetIds={configuredPresetIds}
-        onSelect={selectPreset}
-        configuredLabel={t('Configured')}
-        unsetLabel={t('Not configured')}
         {...subHandleProps(agentHandle, 'gateway')}
       />
       <ByokProviderForm

@@ -1,7 +1,7 @@
 import type { PaymentEvidence, PaymentMode, ProviderPaymentStatus, StripeProviderContext } from "./contract.js";
 import { fromStripeAmount } from "./amount.js";
 
-export type SessionReading = { kind: "evidence"; evidence: PaymentEvidence } | { kind: "id_only"; sessionId: string }
+type SessionReading = { kind: "evidence"; evidence: PaymentEvidence } | { kind: "id_only"; sessionId: string }
   | { kind: "foreign" } | { kind: "malformed"; reason: string };
 const FAILED_PI_STATUSES: ReadonlySet<unknown> = new Set(["requires_payment_method", "canceled"]);
 

@@ -978,5 +978,33 @@
    "withToolCallObservability": "function:5e58f3f938",
    "withToolFailureRecovery": "function:c0fa822302"
   }
+ },
+ "./store/agent-sessions/sqlite": {
+  "types": "./dist/store/agent-sessions/sqlite.d.ts",
+  "symbols": {
+   "AgentSessionDatabase": "interface:c6affadb72",
+   "LEGACY_AGENT_SESSIONS_DDL": "variable:8d1b95a2f3",
+   "clearAgentSession": "function:169a2dcf15",
+   "createSqliteAgentSessionStore": "function:958826b6ff",
+   "getAgentSession": "function:76912c6cdb",
+   "getAgentSessionRecord": "function:cb6607ad59",
+   "latestCompletedAssistantMessageId": "function:2558a67c8c",
+   "updateAgentSessionStableHash": "function:3e8a154d74",
+   "upsertAgentSession": "function:90cd210585"
+  }
+ },
+ "./store/agent-sessions/pglite": {
+  "types": "./dist/store/agent-sessions/pglite.d.ts",
+  "symbols": {
+   "AgentSessionDatabase": "interface:c6affadb72",
+   "createPgliteAgentSessionStore": "function:0afd648be9"
+  }
+ },
+ "./store/agent-sessions/postgres": {
+  "types": "./dist/store/agent-sessions/postgres.d.ts",
+  "symbols": {
+   "AgentSessionDatabase": "interface:c6affadb72",
+   "createPostgresAgentSessionStore": "function:d2048e0652"
+  }
  }
 }

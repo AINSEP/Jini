@@ -97,19 +97,6 @@ export interface Catalog {
   readonly functions: ReadonlyMap<string, FunctionSpec>;
 }
 
-export function isComponentAllowed({ catalog, componentType }: { catalog: Catalog; componentType: string }, _optional: Record<string, never> = {}): boolean {
-  return catalog.components.has(componentType);
-}
-
-/** Mirrors the spec's own default: absent registration behaves exactly like an explicit `rendererOnly` entry. */
-export function callableFromOf({ catalog, functionName }: { catalog: Catalog; functionName: string }, _optional: Record<string, never> = {}): CallableFrom {
-  return catalog.functions.get(functionName)?.callableFrom ?? 'rendererOnly';
-}
-
-export function isFunctionRegistered({ catalog, functionName }: { catalog: Catalog; functionName: string }, _optional: Record<string, never> = {}): boolean {
-  return catalog.functions.has(functionName);
-}
-
 // ---------------------------------------------------------------------------------------------
 // Component property schemas — ported field-for-field from the real basic catalog's own
 // component definitions (`specification/v1_0/catalogs/basic/catalog.json`).

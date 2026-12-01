@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { render, screen } from '../../../../../__tests__/ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, type TranslationDict, type useT } from '../../../../i18n/index.js';
+import { I18nProvider, type useT } from '../../../../i18n/index.js';
+import type { TranslationDict } from '../../../../i18n/types.js';
 import { AgentCliEnvFields } from '../../../react/components/AgentCliEnvFields.js';
 import { AgentDiagnosticRow } from '../../../react/components/AgentDiagnosticRow.js';
 import { ByokProviderForm, defaultByokProviderFormHooks } from '../../../react/components/ByokProviderForm.js';

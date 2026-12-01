@@ -19,7 +19,7 @@ import {
   AGENT_PRIVATE_ATTRIBUTE,
   AGENT_ROLE_ATTRIBUTE,
 } from '@jini-ai/core/agent-handles';
-import { escapeHtml } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
 import { SURFACE_BRIDGE_GLOBAL, renderBridgeScript, type BridgeScriptSpec } from './bridge.js';
 import { renderTokenBlock, type SurfaceTokenName } from './tokens.js';
 import { DETAIL_DISCLOSURE_SCRIPT, renderStructuredDetail, type SurfaceDetail } from './structured-details.js';
@@ -255,7 +255,7 @@ const STRUCTURED_DETAILS_CSS = `
 /**
  * The Content-Security-Policy every generated surface declares in its own `<head>`.
  *
- * The sandbox attribute (`MCP_UI_VIEW_SANDBOX`) already denies the frame an origin, forms, popups,
+ * A restrictive host sandbox can deny the frame an origin, forms, popups,
  * and top-level navigation. What it does not deny is *outbound network access*: a sandboxed frame
  * can still `fetch()`, load an image, or open a WebSocket, which is a working exfiltration channel
  * for whatever the surface was told — and a confirmation dialog is told, by design, a secret the
@@ -284,8 +284,6 @@ export interface SurfaceDocumentSpec {
   readonly lang?: string;
   /** Base design tokens to override — see `tokens.ts`. */
   readonly tokens?: Partial<Record<SurfaceTokenName, string>>;
-  /** Extra CSS, appended after {@link SURFACE_BASE_CSS} so it can override it. */
-  readonly extraCss?: string;
 }
 
 /**
@@ -297,20 +295,19 @@ export interface SurfaceDocumentSpec {
  * @complexity O(n) in the assembled length.
  */
 export function renderSurfaceDocument(spec: SurfaceDocumentSpec): string {
-  const extraCss = spec.extraCss === undefined ? '' : `\n${spec.extraCss}`;
   const hasDisclosures = spec.bodyHtml.includes('<details class="mcpui-detail-disclosure');
   const detailCss = hasDisclosures ? STRUCTURED_DETAILS_CSS : '';
   const detailScript = hasDisclosures ? `\n${DETAIL_DISCLOSURE_SCRIPT}` : '';
   return `<!doctype html>
-<html lang="${escapeHtml({ value: spec.lang ?? 'en' })}">
+<html lang="${escapeHtml({ text: spec.lang ?? 'en' })}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${SURFACE_CSP}">
-<title>${escapeHtml({ value: spec.title })}</title>
+<title>${escapeHtml({ text: spec.title })}</title>
 <style>
 ${renderTokenBlock(spec.tokens)}
-${SURFACE_BASE_CSS}${detailCss}${extraCss}
+${SURFACE_BASE_CSS}${detailCss}
 </style>
 </head>
 <body>
@@ -336,8 +333,8 @@ ${spec.script}${detailScript}
  */
 export function renderSurfaceHeader(spec: { title: string; description?: string }): string {
   const description =
-    spec.description === undefined ? '' : `\n<p class="mcpui-description">${escapeHtml({ value: spec.description })}</p>`;
-  return `<h1 class="mcpui-title">${escapeHtml({ value: spec.title })}</h1>${description}`;
+    spec.description === undefined ? '' : `\n<p class="mcpui-description">${escapeHtml({ text: spec.description })}</p>`;
+  return `<h1 class="mcpui-title">${escapeHtml({ text: spec.title })}</h1>${description}`;
 }
 
 /**
@@ -354,9 +351,9 @@ export function renderDetailList({ details }: { details: readonly SurfaceDetail[
   const rows = details
     .map((detail) => {
       const body = renderStructuredDetail({ detail });
-      const description = detail.description === undefined ? '' : `<span class="mcpui-hint">${escapeHtml({ value: detail.description })}</span>`;
-      const valueClass = detail.format === 'status' && typeof detail.value === 'string' ? ` class="mcpui-detail-status" title="${escapeHtml({ value: detail.value })}"` : '';
-      const pair = `<dt>${escapeHtml({ value: detail.label })}${description}</dt><dd${valueClass}>${body}</dd>`;
+      const description = detail.description === undefined ? '' : `<span class="mcpui-hint">${escapeHtml({ text: detail.description })}</span>`;
+      const valueClass = detail.format === 'status' && typeof detail.value === 'string' ? ` class="mcpui-detail-status" title="${escapeHtml({ text: detail.value })}"` : '';
+      const pair = `<dt>${escapeHtml({ text: detail.label })}${description}</dt><dd${valueClass}>${body}</dd>`;
       return outcome ? `  <div class="mcpui-outcome-row">${pair}</div>` : `  ${pair}`;
     })
     .join('\n');
@@ -462,18 +459,19 @@ export function renderFieldLabel(spec: {
   /** Visually hide the label (it repeats the card title); it stays the control's accessible name. */
   labelHidden?: boolean;
 }): string {
+  const fieldId = escapeHtml({ text: fieldElementId({ name: spec.name }) });
   const required = spec.required === true ? '<span class="mcpui-required" aria-hidden="true">*</span>' : '';
   const hint =
     spec.hint === undefined
       ? ''
-      : `\n<span class="mcpui-hint" id="${escapeHtml({ value: fieldElementId({ name: spec.name }) })}-hint">${escapeHtml({ value: spec.hint })}</span>`;
-  return `<label class="mcpui-label${spec.labelHidden === true ? ` ${VISUALLY_HIDDEN_CLASS}` : ''}" for="${escapeHtml({ value: fieldElementId({ name: spec.name }) })}">${escapeHtml({ value: spec.label })}${required}</label>${hint}`;
+      : `\n<span class="mcpui-hint" id="${fieldId}-hint">${escapeHtml({ text: spec.hint })}</span>`;
+  return `<label class="mcpui-label${spec.labelHidden === true ? ` ${VISUALLY_HIDDEN_CLASS}` : ''}" for="${fieldId}">${escapeHtml({ text: spec.label })}${required}</label>${hint}`;
 }
 
 /** The `aria-describedby` attribute pointing at a field's hint, or `''` when it has none. */
 export function fieldDescribedBy(spec: { name: string; hint?: string }): string {
   if (spec.hint === undefined) return '';
-  return ` aria-describedby="${escapeHtml({ value: fieldElementId({ name: spec.name }) })}-hint"`;
+  return ` aria-describedby="${escapeHtml({ text: fieldElementId({ name: spec.name }) })}-hint"`;
 }
 
 /** One button in a surface's action row. */
@@ -483,16 +481,6 @@ export interface SurfaceAction {
   readonly label: string;
   /** `primary` for the affirmative action, `danger` for a destructive one, `neutral` for cancel. */
   readonly variant?: 'primary' | 'danger' | 'neutral';
-  /**
-   * `submit` triggers native `<form>` submission on click — which every surface in this package
-   * avoids. In the sandbox these documents actually render in (`allow-scripts`, no `allow-forms`),
-   * a native form submission is blocked before the browser ever dispatches the `submit` event, so a
-   * `type="submit"` button inside a `<form>` there is inert by construction and any handler wired to
-   * `submit` is unreachable dead code — see `form.ts`'s `runSubmit`, which is called from `click`
-   * instead. Kept as an option here, not removed, for a caller embedding this HTML somewhere other
-   * than that sandbox; every current builder passes `button` (the default).
-   */
-  readonly type?: 'button' | 'submit';
   /** Renders the button `disabled`; the surface script decides when to enable it. */
   readonly disabled?: boolean;
 }
@@ -508,7 +496,7 @@ export interface SurfaceAction {
  * ({@link AGENT_ELEMENT_ATTRIBUTE} et al.) — but this tagging is advisory, not the thing that makes
  * a surface's actions reachable by `page.find_elements`/`page.click`. Those capabilities resolve a
  * handle by scanning `document`/`contentDocument`, and this document renders inside a `srcdoc`
- * iframe sandboxed to `allow-scripts` alone (`MCP_UI_VIEW_SANDBOX` — no `allow-same-origin`,
+ * iframe sandboxed to `allow-scripts` alone (no `allow-same-origin`,
  * deliberately), which gives it an opaque origin no ancestor document can read into. So this tagging
  * is real for a driver that reaches INTO the frame directly — `frameLocator` in Playwright, proven
  * end to end against exactly this markup — and inert for anything scanning the parent page. Making an
@@ -528,7 +516,7 @@ export function renderActions({ actions }: { actions: readonly SurfaceAction[] }
     .map((action) => {
       const variant = action.variant ?? 'neutral';
       const variantClass = variant === 'neutral' ? '' : ` mcpui-button-${variant}`;
-      const label = escapeHtml({ value: action.label });
+      const label = escapeHtml({ text: action.label });
       // `mcpui-action-<id>` rather than the bare id: every id observed across this package's own
       // builders ('confirm', 'cancel', 'submit') already satisfies the agentic package's stricter
       // `[a-z0-9]+(-[a-z0-9]+)*` handle pattern, but `SurfaceAction.id` is typed as a plain `string`
@@ -538,8 +526,8 @@ export function renderActions({ actions }: { actions: readonly SurfaceAction[] }
       // can never reach this document to resolve it either way), so failing loudly here would refuse
       // markup for a reason that can never matter to the one consumer that can actually query it.
       const addressing = humanOnly ? AGENT_PRIVATE_ATTRIBUTE
-        : `${AGENT_ELEMENT_ATTRIBUTE}="mcpui-action-${escapeHtml({ value: action.id })}" ${AGENT_ROLE_ATTRIBUTE}="button" ${AGENT_LABEL_ATTRIBUTE}="${label}"`;
-      return `  <button type="${action.type ?? 'button'}" class="mcpui-button${variantClass}" data-mcpui-action="${escapeHtml({ value: action.id })}" ${addressing}${action.disabled === true ? ' disabled' : ''}>${label}</button>`;
+        : `${AGENT_ELEMENT_ATTRIBUTE}="mcpui-action-${escapeHtml({ text: action.id })}" ${AGENT_ROLE_ATTRIBUTE}="button" ${AGENT_LABEL_ATTRIBUTE}="${label}"`;
+      return `  <button type="button" class="mcpui-button${variantClass}" data-mcpui-action="${escapeHtml({ text: action.id })}" ${addressing}${action.disabled === true ? ' disabled' : ''}>${label}</button>`;
     })
     .join('\n');
   return `<div class="mcpui-actions">\n${buttons}\n</div>`;

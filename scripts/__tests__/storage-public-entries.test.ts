@@ -8,8 +8,11 @@ import { checkEngineBoundaries } from '../check-engine-boundaries.js';
 const entries = [
   '@jini-ai/chat/core', '@jini-ai/chat/store', '@jini-ai/chat/store/sqlite',
   '@jini-ai/chat/store/pglite', '@jini-ai/chat/store/postgres',
+  '@jini-ai/chat/store/legacy', '@jini-ai/chat/store/legacy/sqlite',
   '@jini-ai/daemon/store/event-log/sqlite', '@jini-ai/daemon/store/agent-sessions',
   '@jini-ai/daemon/store/agent-sessions/kernel',
+  '@jini-ai/daemon/store/agent-sessions/sqlite', '@jini-ai/daemon/store/agent-sessions/pglite',
+  '@jini-ai/daemon/store/agent-sessions/postgres',
   '@jini-ai/registry/tool-catalog', '@jini-ai/registry/tool-catalog/sqlite',
   '@jini-ai/server/storage',
   '@jini-ai/server/store/projects/sqlite',

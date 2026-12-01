@@ -2,7 +2,7 @@ import { createElement as h, createRef } from 'react';
 import { render, renderHook, fireEvent, screen, cleanup } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { nativeKit } from '../native/index.js';
-import { useNativeToast, useNativeNotice, useNativeSpinner } from '../native/Controls.hooks.js';
+import { useNativeNotice, useNativeSpinner } from '../native/Controls.hooks.js';
 import { useNativeDialog } from '../native/Dialog.hooks.js';
 import type { ConfirmController, DialogProps } from '../types.js';
 
@@ -10,11 +10,6 @@ beforeAll(() => { (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REAC
 afterEach(() => { cleanup(); vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
 describe('native status controls', () => {
-  it('a danger toast is an alert; every other tone is a polite status', () => {
-    expect(renderHook(() => useNativeToast({ message: 'Failed', tone: 'danger' })).result.current.props).toMatchObject({ role: 'alert', 'data-jini-variant': 'danger' });
-    expect(renderHook(() => useNativeToast({ message: 'Saved' })).result.current.props).toMatchObject({ role: 'status', 'data-jini-variant': 'info' });
-  });
-
   it('a danger notice maps to the error class and alert role', () => {
     expect(renderHook(() => useNativeNotice({ children: 'Broken', tone: 'danger' })).result.current.props)
       .toMatchObject({ className: 'jini-notice jini-notice-error', role: 'alert', 'data-jini-variant': 'danger' });
@@ -231,16 +226,5 @@ describe('native menu', () => {
     render(h(nativeKit.Menu, { label: 'Actions', items: items(), disabled: true }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Actions' }), { key: 'ArrowDown' });
     expect(screen.queryByRole('menu')).toBeNull();
-  });
-});
-
-describe('native tooltip', () => {
-  it('closes on blur', () => {
-    render(h(nativeKit.Tooltip, { content: 'More', children: 'Help', label: 'Help' }));
-    const trigger = screen.getByLabelText('Help');
-    fireEvent.focus(trigger);
-    expect(screen.getByRole('tooltip').textContent).toBe('More');
-    fireEvent.blur(trigger);
-    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });

@@ -43,6 +43,5 @@ export function countWords({ bodyJson }: { bodyJson: unknown }, _optional = {}):
   // RT-005's literal wording: join EVERY collected text-node value with single spaces (not only
   // the ones separated by a block boundary), trim, split on `/\s+/`, count non-empty tokens.
   const joined = texts.join(" ").trim();
-  if (joined === "") return 0;
-  return joined.split(/\s+/).filter((token) => token !== "").length;
+  return joined === "" ? 0 : joined.split(/\s+/).length;
 }

@@ -4,7 +4,8 @@
  */
 import { providerOk, type ProviderResult } from '@jini-ai/core/provider-registry';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
-import { encodeSearchKey, searchIndexName, type SearchDocument, type SearchDocumentKey, type SearchPage, type SearchProvider, type SearchProviderContext, type SearchRevisionState, type SearchTaskState, type SearchWriteResult } from '../../contract.js';
+import { encodeSearchKey, searchIndexName } from '../../contract.js';
+import type { SearchDocument, SearchDocumentKey, SearchPage, SearchProvider, SearchProviderContext, SearchRevisionState, SearchTaskState, SearchWriteResult } from '@jini-ai/core/contracts/site/search';
 import type { SearchAccessPort, SearchDocumentSource, SearchIndexStatePort, SearchIndexStateRow, SearchSiteTargets, SearchSourceRecord, SearchStatusCounts, SearchTarget, SearchTargetPort } from '../../ports.js';
 
 export const SITE = 'site1';
@@ -161,7 +162,6 @@ export function makeTargets(initial: Partial<SearchSiteTargets> = {}): FakeTarge
     },
     async listRetired() { return [...fake.retired]; },
     async forgetRetired({ target }) { fake.retired = fake.retired.filter(entry => targetKey(entry) !== targetKey(target)); },
-    async clearBuilding() { fake.current = { ...fake.current, building: null }; },
   };
   return fake;
 }

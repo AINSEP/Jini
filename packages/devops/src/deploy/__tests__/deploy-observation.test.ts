@@ -497,7 +497,7 @@ function humanCard({ state = 'submitted', beforeSave }: {
     text: ({ id, locale }) => `${locale}:${id}`,
     defineSecretCardTool: (spec, options) => ({
       toolId: spec.toolId,
-      secretFieldNames: () => ['value'],
+
       handler: deps => async ctx => {
         if (deps.surfaceExchanges !== surfaceExchanges) throw new Error('Wrong exchange store');
         definitions.push({ toolId: spec.toolId, uriHost: options?.uriHost });

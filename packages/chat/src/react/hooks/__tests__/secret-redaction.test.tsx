@@ -1,7 +1,6 @@
 import { act, fireEvent, renderHook, screen } from '@testing-library/react';
 import { renderWithChatSurfaces } from '../../__tests__/fake-chat-surfaces.js';
 import { expect, it } from 'vitest';
-import { formatDroppedFolderPaths } from '@jini-ai/ui/core';
 import { useConversation } from '../useConversation.js';
 import { useChatPane } from '../../features/chat-pane/hooks/useChatPane.hooks.js';
 import { ChatPane } from '../../features/chat-pane/components/ChatPane.js';
@@ -140,8 +139,8 @@ it.each([
   const transport = createFakeChatTransport();
   const signals: unknown[] = [];
   const contexts: string[] = [];
-  // b2c3f637e: the picker quotes whitespace-containing paths before they reach chat.
-  const prompt = `Please inspect ${formatDroppedFolderPaths([path])}`;
+  // Exercise the quoted and unquoted text the host supplies at the redaction boundary.
+  const prompt = `Please inspect ${/\s/.test(path) ? `"${path}"` : path}`;
   renderWithChatSurfaces(<ChatPane transport={transport} agents={agents} initialSelection={{ agentId: 'a' }} initialDraft={prompt}
     onSecretRedacted={signal => signals.push(signal)} runContext={({ prompt }) => { contexts.push(prompt); return {}; }} />);
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })); });

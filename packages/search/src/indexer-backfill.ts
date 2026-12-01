@@ -5,17 +5,15 @@ import { guarded, type createIndexerResolve, type createIndexerWriteToTarget } f
 
 type Watermark = Awaited<ReturnType<SearchIndexStatePort['getWatermark']>>;
 /** Scan one source from its watermark, writing each page; the watermark moves after EVERY page. */
-  
 export function createIndexerScanSource(
-  { state, scanPageSize, dependencies }: {
+  { state, scanPageSize, writeToTarget }: {
     state: SearchIndexStatePort;
     scanPageSize: number;
-    dependencies: () => { writeToTarget: ReturnType<typeof createIndexerWriteToTarget> };
+    writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
   },
   _optional: Record<string, never> = {},
 ) {
   return async (input: { source: SearchDocumentSource; target: SearchTarget; siteId: string; workspaceId: string; cursor: string | undefined; pages: number }) => {
-    const { writeToTarget } = dependencies();
     const { source, target } = input;
     let { cursor, pages } = input;
     let written = 0;
@@ -39,17 +37,15 @@ export function createIndexerScanSource(
    * failed, keep the old generation serving queries until a retry succeeds. It is dropped only
    * after the atomic flip.
    */
-  
 export function createIndexerPromote(
-  { targets, state, dependencies }: {
+  { targets, state, dropRetired }: {
     targets: SearchTargetPort;
     state: SearchIndexStatePort;
-    dependencies: () => { dropRetired: ReturnType<typeof createIndexerDropRetired> };
+    dropRetired: ReturnType<typeof createIndexerDropRetired>;
   },
   _optional: Record<string, never> = {},
 ) {
   return async (siteId: string, workspaceId: string, target: SearchTarget): Promise<boolean> => {
-    const { dropRetired } = dependencies();
     const counts = await state.counts({ target });
     if (counts.pending + counts.unknown > 0) return false;
     if (counts.indexed === 0 && counts.failed > 0) return false;
@@ -68,17 +64,15 @@ export function createIndexerPromote(
    * outcome, a missing credential or an unregistered provider leaves it for the next reconcile,
    * instead of leaving the old content in the vendor index forever.
    */
-  
 export function createIndexerDropRetired(
-  { targets, state, dependencies }: {
+  { targets, state, resolve }: {
     targets: SearchTargetPort;
     state: SearchIndexStatePort;
-    dependencies: () => { resolve: ReturnType<typeof createIndexerResolve> };
+    resolve: ReturnType<typeof createIndexerResolve>;
   },
   _optional: Record<string, never> = {},
 ) {
   return async (siteId: string, workspaceId: string): Promise<void> => {
-    const { resolve } = dependencies();
     for (const retired of await targets.listRetired({ siteId })) {
       await state.deleteTarget({ target: retired });
       const resolved = await resolve(retired, workspaceId);
@@ -89,14 +83,13 @@ export function createIndexerDropRetired(
 }
 
 export function createIndexerBackfillTarget(
-  { sources, dependencies }: {
+  { sources, scanSource }: {
     sources: SearchIndexerRequired['sources'];
-    dependencies: () => { scanSource: ReturnType<typeof createIndexerScanSource> };
+    scanSource: ReturnType<typeof createIndexerScanSource>;
   },
   _optional: Record<string, never> = {},
 ) {
   return async (input: { siteId: string; workspaceId: string; target: SearchTarget; pageBudget: number; marks: readonly Watermark[] }): Promise<{ done: boolean; written: number }> => {
-    const { scanSource } = dependencies();
     let written = 0;
     let pages = input.pageBudget;
     for (const [index, source] of sources.entries()) {
@@ -119,43 +112,38 @@ export function createIndexerReadMarks({ sources, state }: { sources: SearchInde
   };
 }
 export function createIndexerBackfill(
-  { targets, dependencies }: {
+  { targets, resolve, promote, backfillTarget, readMarks }: {
     targets: SearchTargetPort;
-    dependencies: () => {
-      resolve: ReturnType<typeof createIndexerResolve>;
-      promote: ReturnType<typeof createIndexerPromote>;
-      backfillTarget: ReturnType<typeof createIndexerBackfillTarget>;
-      readMarks: ReturnType<typeof createIndexerReadMarks>;
-    };
+    resolve: ReturnType<typeof createIndexerResolve>;
+    promote: ReturnType<typeof createIndexerPromote>;
+    backfillTarget: ReturnType<typeof createIndexerBackfillTarget>;
+    readMarks: ReturnType<typeof createIndexerReadMarks>;
   },
   _optional: Record<string, never> = {},
 ): SearchIndexer['backfill'] {
-  const operation: SearchIndexer['backfill'] = async ({ siteId, workspaceId }, { pageBudget = 10 } = {}) => {
-    const { resolve, promote, backfillTarget, readMarks } = dependencies();
-      const current = await targets.get({ siteId });
-      const target = current.building ?? current.active;
-      if (target === null) return { done: true, written: 0, promoted: false };
-      const resolved = await resolve(target, workspaceId);
-      if (!resolved) return { done: false, written: 0, promoted: false };
-      const marks = await readMarks(target);
-      // A fresh target (no source started yet) gets its index created before the very first page.
-      if (marks.every(mark => mark === null) && (await guarded({ call: () => resolved.provider.ensureIndex(resolved.ctx) })).status !== 'ok') {
-        return { done: false, written: 0, promoted: false };
-      }
-      const { done, written } = await backfillTarget({ siteId, workspaceId, target, pageBudget, marks });
-      // `target` is the building one whenever one exists; only a building target is ever promoted.
-      const promoted = done && current.building !== null ? await promote(siteId, workspaceId, target) : false;
-      return { done, written, promoted };
-    };
-  return operation;
+  return async ({ siteId, workspaceId }, { pageBudget = 10 } = {}) => {
+    const current = await targets.get({ siteId });
+    const target = current.building ?? current.active;
+    if (target === null) return { done: true, written: 0, promoted: false };
+    const resolved = await resolve(target, workspaceId);
+    if (!resolved) return { done: false, written: 0, promoted: false };
+    const marks = await readMarks(target);
+    // A fresh target (no source started yet) gets its index created before the very first page.
+    if (marks.every(mark => mark === null) && (await guarded({ call: () => resolved.provider.ensureIndex(resolved.ctx) })).status !== 'ok') {
+      return { done: false, written: 0, promoted: false };
+    }
+    const { done, written } = await backfillTarget({ siteId, workspaceId, target, pageBudget, marks });
+    // `target` is the building one whenever one exists; only a building target is ever promoted.
+    const promoted = done && current.building !== null ? await promote(siteId, workspaceId, target) : false;
+    return { done, written, promoted };
+  };
 }
 
 export function createIndexerStartRebuild({ targets }: { targets: SearchTargetPort }): SearchIndexer['startRebuild'] {
-  const operation: SearchIndexer['startRebuild'] = async ({ siteId, providerId }) => {
-      const current = await targets.get({ siteId });
-      const generation = Math.max(current.active?.generation ?? 0, current.building?.generation ?? 0) + 1;
-      await targets.setBuilding({ target: { siteId, providerId, generation } });
-      return targets.get({ siteId });
-    };
-  return operation;
+  return async ({ siteId, providerId }) => {
+    const current = await targets.get({ siteId });
+    const generation = Math.max(current.active?.generation ?? 0, current.building?.generation ?? 0) + 1;
+    await targets.setBuilding({ target: { siteId, providerId, generation } });
+    return targets.get({ siteId });
+  };
 }

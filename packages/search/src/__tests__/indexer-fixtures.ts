@@ -1,5 +1,6 @@
 import { createProviderRegistry, providerOk } from '@jini-ai/core/provider-registry';
-import { SEARCH_CONTRACT, type SearchProvider, type SearchProviderContext, type SearchWriteResult } from '../contract.js';
+import { SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider, SearchProviderContext, SearchWriteResult } from '@jini-ai/core/contracts/site/search';
 import { createSearchIndexer, type SearchIndexerOptional } from '../indexer.js';
 import type { SearchDocumentSource, SearchIndexStateRow, SearchSiteTargets, SearchSourceEvent, SearchTarget } from '../ports.js';
 import { contextFor, key, makeProvider, makeSource, makeState, makeTargets, SITE, WS, type FakeProvider } from './fakes/index.js';

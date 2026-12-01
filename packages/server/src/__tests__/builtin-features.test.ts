@@ -18,7 +18,7 @@ import { nodeOsPorts } from './fixtures/node-os-ports.js';
 
 /**
  * Per-feature behavior that only shows up once a feature is actually serving: the readiness probe's
- * real checks, the agent-scan cache's failure path, the tool catalog's query surface, and the four
+ * real checks, the agent-scan cache's failure path, the tool catalog's query surface, and the three
  * families the standalone daemon has never wired (`memory`/`media`/`frontendSessions`) —
  * which are reachable here for the first time as declared, opt-in features rather than exported
  * functions no shipped composition calls.

@@ -1,8 +1,10 @@
 /**
  * @file The site-search provider contract and the query service's result, as types only.
  *
- * Shared declaration owner for `@jini-ai/search`, which retains its established type exports.
- * Provider-key helpers (`encodeSearchKey`, `searchIndexName`, …) stay runtime code in Search.
+ * Canonical declarations shared by the search runtime and its hosts. `@jini-ai/search` exports
+ * these types from its root so existing consumers keep using the same contracts. The
+ * provider-key helpers (`encodeSearchKey`, `searchIndexName`, …) stay runtime code in
+ * `@jini-ai/search`.
  */
 import type { HttpClientPort } from '../../primitives/http.js';
 import type { ProviderContext, ProviderResult } from '../../provider-registry.js';

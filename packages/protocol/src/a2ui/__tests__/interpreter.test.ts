@@ -84,7 +84,7 @@ describe('createA2uiInterpreter — adversarial: unknown-catalog and duplicate-s
     const result = interpreter.applyAgentMessage({ raw: createSurfaceMsg('s1', { catalogId: 'not-the-loaded-catalog' }) });
     expect(result.rendererMessages).toHaveLength(1);
     expect(result.rendererMessages[0]).toMatchObject({ error: { code: 'VALIDATION_FAILED', surfaceId: 's1' } });
-    expect(interpreter.listSurfaceIds({})).toEqual([]);
+    expect(interpreter.getSurface({ surfaceId: 's1' })).toBeUndefined();
   });
 
   it('rejects creating a surface with an id that already exists, per the spec\'s own explicit rule', () => {
@@ -433,12 +433,12 @@ describe('createA2uiInterpreter — adversarial: deleteSurface mid-flight action
 
     // Surface is torn down while the action is still "in flight" (no actionResponse received yet).
     interpreter.applyAgentMessage({ raw: { version: 'v1.0', deleteSurface: { surfaceId: 's1' } } });
-    expect(interpreter.listSurfaceIds({})).toEqual([]);
+    expect(interpreter.getSurface({ surfaceId: 's1' })).toBeUndefined();
 
     // The late actionResponse must not throw and must not resurrect the surface.
     const result = interpreter.applyAgentMessage({ raw: { version: 'v1.0', actionId: actionId!, actionResponse: { value: true } } });
     expect(result.rendererMessages).toEqual([]);
-    expect(interpreter.listSurfaceIds({})).toEqual([]);
+    expect(interpreter.getSurface({ surfaceId: 's1' })).toBeUndefined();
   });
 
   it('an actionResponse for an actionId that was never issued is also a graceful no-op', () => {
@@ -484,7 +484,7 @@ describe('createA2uiInterpreter — adversarial: malformed envelopes never mutat
     } });
     expect(result.unattributedViolation).toBeDefined();
     expect(interpreter.getSurface({ surfaceId: 's1' })?.dataModel).toEqual({});
-    expect(interpreter.listSurfaceIds({})).toEqual(['s1']);
+    expect(interpreter.getSurface({ surfaceId: 's1' })).toMatchObject({ surfaceId: 's1', catalogId: CATALOG_ID, dataModel: {} });
   });
 
   it('a message body that fails schema validation but does carry a readable surfaceId still gets a spec-shaped, attributed error (not the out-of-band channel)', () => {
@@ -594,7 +594,7 @@ describe('createA2uiInterpreter — buildAction', () => {
   });
 
   it('resolves context bindings against the surface data model, substituting null for an unresolved one instead of failing the whole dispatch', () => {
-    const interpreter = freshInterpreter();
+    const interpreter = createA2uiInterpreter({ catalog: createLabCatalog({}), clock: { nowMs: () => 0 }, ids: createIds({}) });
     interpreter.applyAgentMessage({ raw: createSurfaceMsg('s1', { dataModel: { itemId: 'sku-1' } }) });
     interpreter.applyAgentMessage({ raw: {
       version: 'v1.0',
@@ -606,10 +606,10 @@ describe('createA2uiInterpreter — buildAction', () => {
         ],
       },
     } });
-    const built = interpreter.buildAction({ surfaceId: 's1', componentId: 'root' }, { now: () => 0 });
+    const built = interpreter.buildAction({ surfaceId: 's1', componentId: 'root' });
     expect(built.ok).toBe(true);
     if (!built.ok || built.kind !== 'agent') throw new Error('expected agent action');
-    expect(built.message).toMatchObject({ action: { name: 'select', context: { itemId: 'sku-1', ghost: null, literal: 'x' } } });
+    expect(built.message).toMatchObject({ action: { name: 'select', timestamp: '1970-01-01T00:00:00.000Z', context: { itemId: 'sku-1', ghost: null, literal: 'x' } } });
   });
 
   it('does not register a pendingAction (and omits actionId) when wantResponse is not set', () => {

@@ -2,7 +2,6 @@
  ".": {
   "types": "./dist/index.d.ts",
   "symbols": {
-   "ANONYMOUS_DELEGATED_PRINCIPAL": "variable:e242e90a12",
    "ActivationReason": "type:a966e698bb",
    "ActiveFeatureRecord": "interface:ea0210fe54",
    "AnyPack": "type:6d1c29b2d4",
@@ -47,7 +46,6 @@
    "createBuiltInFeatures": "function:73e46171e3",
    "createJiniKernelBase": "function:843e65b368",
    "createLocalNodeDaemon": "function:5cb259aaad",
-   "defaultServerMessages": "variable:3bd40a658e",
    "defineJiniFeature": "function:ba198541c8",
    "installGracefulShutdown": "function:8d2865853c",
    "isCapabilityId": "function:50ce5c97a1",

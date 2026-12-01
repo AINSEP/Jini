@@ -10,7 +10,7 @@ import { createTestRouteHost } from '@jini-ai/core/contracts/server/testing';
 import type { DetectedAgent } from '@jini-ai/agent-runtime';
 import { composeJiniKernel, type JiniKernel } from '../compose-jini-kernel.js';
 import { nodeOsPorts } from './fixtures/node-os-ports.js';
-import { ANONYMOUS_DELEGATED_PRINCIPAL, LOCAL_DAEMON_PRINCIPAL, projectDetectedAgent } from '../builtin-features.js';
+import { LOCAL_DAEMON_PRINCIPAL, projectDetectedAgent } from '../builtin-features.js';
 
 /** L9 §4 builtin-features: the egress families actually REGISTER their routes when activated (a
  *  feature whose `http` hook silently registered nothing used to pass), principals are pinned,
@@ -58,9 +58,8 @@ describe('egress feature mounts', () => {
 });
 
 describe('principals and agent projection', () => {
-  it('pins the two built-in principals', () => {
+  it('pins the built-in tool principal', () => {
     expect(LOCAL_DAEMON_PRINCIPAL).toEqual({ id: 'local-daemon' });
-    expect(ANONYMOUS_DELEGATED_PRINCIPAL).toEqual({ id: 'anonymous-delegated' });
   });
   it('omits absent optional fields and keeps present ones (including false)', () => {
     const minimal = { id: 'x', name: 'X', available: true, models: [{ id: 'm', label: 'M' }], modelsSource: 'static' } as unknown as DetectedAgent;

@@ -9,7 +9,7 @@ it('can lint authored React sources with the installed rules without undefined-r
     'packages/chat/src/react/hooks/useConversation.ts',
     'packages/chat/src/react/components/MessageList.hooks.ts',
     'packages/ui/src/features/memory/react/render-markdown.tsx',
-    'packages/provider-plugins/src/charts-echarts/mount.ts',
+    'packages/provider-plugins/src/charts-recharts/mount.tsx',
   ];
   for (const file of files) expect(await eslint.isPathIgnored(file)).toBe(false);
   const results = await eslint.lintFiles(files);
@@ -22,7 +22,7 @@ it('can lint authored React sources with the installed rules without undefined-r
 it('ignores generated provider payloads while keeping authored provider source checked', async () => {
   const eslint = new ESLint({ cwd: fileURLToPath(new URL('../../', import.meta.url)) });
   expect(await eslint.isPathIgnored('packages/provider-plugins/plugins/generated/index.js')).toBe(true);
-  expect(await eslint.isPathIgnored('packages/provider-plugins/src/charts-echarts/mount.ts')).toBe(false);
+  expect(await eslint.isPathIgnored('packages/provider-plugins/src/charts-recharts/mount.tsx')).toBe(false);
   const [result] = await eslint.lintText('export const branches = (a, b) => { if (a) { if (b) return 1; } return 0; };', {
     filePath: 'packages/provider-plugins/src/authored.ts',
   });

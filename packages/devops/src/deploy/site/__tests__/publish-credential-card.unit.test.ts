@@ -17,7 +17,7 @@ test('the credential review retains the descriptor fields and host card identity
   const descriptor = { id: 'host', label: 'Host', configFields: [], credential: { vendorId: 'vendor', tokenField: 'token',
     fields: [{ name: 'token', label: 'Token', secret: true, required: true }, { name: 'region', label: 'Region', required: false }] } };
   let form: unknown;
-  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({ toolId: spec.toolId, secretFieldNames: () => ['token'], handler: () => async ctx => {
+  const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({ toolId: spec.toolId, handler: () => async ctx => {
     const prep = await spec.prepare({ ctx }); form = spec.form({ prep }); return spec.result({ prep, run: { status: 'cancelled' } });
   } });
   const deps = { workspaceId: 'ws', loadDeployTargets: async () => ({ list: () => [{ descriptor, module: {} }], get: () => ({ descriptor, module: {} }) }),
@@ -69,7 +69,7 @@ test('the submitted card saves only declared fields and returns a recognition hi
   const sentinel = 'private-demo-token-2701';
   const outcomes: unknown[] = [];
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({
-    toolId: spec.toolId, secretFieldNames: () => ['token', 'session'],
+    toolId: spec.toolId,
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       const saved = await spec.save({ prep, signal: ctx.signal, values: { token: sentinel, region: ' west ', session: '', ignored: 'do not keep' } });
@@ -109,7 +109,7 @@ test('expired, abandoned and invalid card submissions report distinct safe resul
   const resultByState: unknown[] = [];
   const outcomeByState: unknown[] = [];
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({
-    toolId: spec.toolId, secretFieldNames: () => ['token'],
+    toolId: spec.toolId,
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       const states = [{ status: 'expired' }, { status: 'abandoned' }, { status: 'blank' }, { status: 'failed', safeMessage: 'Please use a supported token.' }] as const;
@@ -158,7 +158,7 @@ test.each([
   const forbidden = () => { throw new Error('provider probes must use the test double'); };
   const kit = createDeployHostKit({ fetchFn: forbidden, createReachability: forbidden, createSigV4Client: forbidden, now: () => 0, sleep: forbidden });
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = spec => ({
-    toolId: spec.toolId, secretFieldNames: () => ['token', 'session'],
+    toolId: spec.toolId,
     handler: () => async ctx => {
       const prep = await spec.prepare({ ctx });
       const form = spec.form({ prep });

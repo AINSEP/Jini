@@ -25,7 +25,7 @@ describe('McpUiHost', () => {
     expect(iframe.src).toBe(SANDBOX_URL.href);
     // AppRenderer's own hardcoded default (verified against the installed @mcp-ui/client bundle) —
     // this package no longer controls the sandbox attribute value directly, unlike the old srcdoc
-    // implementation's MCP_UI_VIEW_SANDBOX constant.
+    // implementation.
     expect(iframe.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-forms');
     // Never a srcdoc document anymore — the View reaches the DOM only via the sandbox proxy relay.
     expect(iframe.hasAttribute('srcdoc')).toBe(false);

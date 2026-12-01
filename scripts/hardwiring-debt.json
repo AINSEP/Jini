@@ -205,20 +205,6 @@
       "fingerprint": "a97d7492edeb30eaf7b260e2b02ffe125474c2adcf5764051a055aeb22e51457"
     },
     {
-      "rule": "HW3-module-state",
-      "file": "packages/sidecar/src/json-ipc.ts",
-      "line": 35,
-      "reason": "Module state must be instance-owned; readonly collections or explicitly reviewed path-keyed locks may be retained.",
-      "fingerprint": "55d0aba3152a91d7005c1eb7ed416f860d459aeb206e7a8bf8a776a5fe8f8d30"
-    },
-    {
-      "rule": "HW1-env-default",
-      "file": "packages/sidecar/src/json-ipc.ts",
-      "line": 41,
-      "reason": "process.env is allowed only as an injected environment default (?? process.env or env = process.env).",
-      "fingerprint": "4be69a2b18c33ce906a4945f4749d1c8b9b8bf2e5b56bc75a49bc93e6e44138b"
-    },
-    {
       "rule": "HW1-env-default",
       "file": "packages/ui/src/features/html-editor/editor-serialization.ts",
       "line": 22,

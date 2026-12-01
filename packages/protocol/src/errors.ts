@@ -43,24 +43,6 @@ export interface ApiErrorResponse {
   error: ApiError;
 }
 
-export type ApiValidationIssue = {
-  /** Dot/bracket path, JSON pointer, or form field name that failed validation. */
-  path: string;
-  message: string;
-  code?: string;
-};
-
-export type ApiValidationErrorDetails = {
-  kind: 'validation';
-  issues: ApiValidationIssue[];
-};
-
-export type LegacyErrorResponse =
-  | { error: string }
-  | { code: string; error: string };
-
-export type CompatibleErrorResponse = ApiErrorResponse | LegacyErrorResponse;
-
 /** Transport-neutral error payload carried on a run's `error` event. */
 export interface RunErrorPayload {
   message: string;
@@ -87,20 +69,9 @@ export interface DecodedApiError {
   requestId?: string;
 }
 
-function decodeApiErrorRecord(
-  { record, error }: { record: Record<string, unknown>; error: Record<string, unknown> },
-  { fallbackMessage = 'The server did not give a reason for this response. Check whether the change was saved before trying again.' }: { fallbackMessage?: string } = {},
-): DecodedApiError {
-  // Share/import routes use a flat code/message envelope; keep legacy string-error precedence.
-  const flatMessage = typeof record.error === 'string' ? record.error : record.message;
-  const message = error === record ? flatMessage : error.message;
-  return {
-    message: typeof message === 'string' ? message : fallbackMessage,
-    ...(typeof error.code === 'string' ? { code: error.code } : {}),
-    ...(error.details !== undefined ? { details: error.details } : {}),
-    ...(typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}),
-    ...(typeof error.requestId === 'string' ? { requestId: error.requestId } : {}),
-  };
+/** Arrays are not error envelopes; both the outer body and nested error use this shape check. */
+function errorRecordOf({ value }: { value: unknown }, _optional: Record<string, never> = {}): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 
 /** Decode legacy string errors and canonical nested errors without stringifying arbitrary objects.
@@ -113,10 +84,17 @@ export function decodeApiError(
   { body }: { body: unknown },
   { fallbackMessage = 'The server did not give a reason for this response. Check whether the change was saved before trying again.' }: { fallbackMessage?: string } = {},
 ): DecodedApiError {
-  if (body === null || typeof body !== 'object' || Array.isArray(body)) return { message: fallbackMessage };
-  const record = body as Record<string, unknown>;
-  const nested = record.error;
-  const error = nested !== null && typeof nested === 'object' && !Array.isArray(nested)
-    ? nested as Record<string, unknown> : record;
-  return decodeApiErrorRecord({ record, error }, { fallbackMessage });
+  const record = errorRecordOf({ value: body });
+  if (!record) return { message: fallbackMessage };
+  const error = errorRecordOf({ value: record.error }) ?? record;
+  // Share/import routes use a flat code/message envelope; keep legacy string-error precedence.
+  const flatMessage = typeof record.error === 'string' ? record.error : record.message;
+  const message = error === record ? flatMessage : error.message;
+  return {
+    message: typeof message === 'string' ? message : fallbackMessage,
+    ...(typeof error.code === 'string' ? { code: error.code } : {}),
+    ...(error.details !== undefined ? { details: error.details } : {}),
+    ...(typeof error.retryable === 'boolean' ? { retryable: error.retryable } : {}),
+    ...(typeof error.requestId === 'string' ? { requestId: error.requestId } : {}),
+  };
 }

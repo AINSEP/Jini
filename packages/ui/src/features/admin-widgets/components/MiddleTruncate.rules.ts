@@ -13,17 +13,16 @@ export interface MiddleTruncationParts {
  * `woodnest-cabin-booking.mp4` narrows to `woodnest-cabin-bo…ing.mp4` and the extension stays
  * readable. CSS does the measuring, so the same split works at any card width.
  * @param required.text The full name.
- * @param optional.keepChars Characters of the stem kept beside the extension.
  * @complexity O(n) in the name's length.
  */
 export function splitMiddleTruncation(
   { text }: { text: string },
-  { keepChars = 3 }: { keepChars?: number } = {},
+  _options: Record<string, never> = {},
 ): MiddleTruncationParts {
   const dot = text.lastIndexOf(".");
   // A leading dot (".env") is a hidden-file name, not an extension.
   const extensionChars = dot > 0 && text.length - dot <= MAX_EXTENSION_CHARS ? text.length - dot : 0;
-  const tailChars = extensionChars + keepChars;
+  const tailChars = extensionChars + 3;
   // No extension to protect, or a name too short to cut: one piece that ellipsizes at its end.
   if (extensionChars === 0 || text.length <= tailChars + 1) return { head: text, tail: "" };
   return { head: text.slice(0, text.length - tailChars), tail: text.slice(text.length - tailChars) };

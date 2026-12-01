@@ -14,7 +14,6 @@ it('imports generic UI root, core and feature entries without the integrations p
   ]);
   expect(root.MediaProvidersTab).toBe(media.MediaProvidersTab);
   expect(root.ExecutionTab).toBe(execution.ExecutionTab);
-  expect(core.DEFAULT_MEDIA_PROVIDER_CATALOG).toEqual([]);
-  expect(media.DEFAULT_MEDIA_PROVIDER_CATALOG).toEqual([]);
+  expect(typeof core.isEntryPresent).toBe('function');
   expect(execution.DEFAULT_PROVIDER_PRESETS).toEqual([]);
 });

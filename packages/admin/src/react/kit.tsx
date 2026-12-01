@@ -350,7 +350,7 @@ export interface AdminKitHooks {
   }, optional?: Record<string, never>): CursorPages<Filters, Item>;
   /** The UI library's locale context: the active locale, its setter and the translator. */
   useI18n(): { locale: Locale; setLocale: (next: Locale) => void; t: KitTranslator };
-  useDebouncedHtmlPreview(required: { source: string; render: HtmlPreviewPort }, optional?: { revision?: string; delayMs?: number }): HtmlPreviewState;
+  useDebouncedHtmlPreview(required: { source: string; render: HtmlPreviewPort }, optional?: { delayMs?: number }): HtmlPreviewState;
 }
 /** A translator with optional interpolation variables, as the UI library's `useT` returns. */
 export type KitTranslator = (key: string, vars?: Readonly<Record<string, string | number>>) => string;

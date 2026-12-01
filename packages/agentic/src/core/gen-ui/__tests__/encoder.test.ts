@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { RUN_PROTOCOL_VERSION, type RunEventPayload, type RunProtocolEvent } from '@jini-ai/protocol';
+import { RUN_PROTOCOL_VERSION, type RunProtocolEvent } from '@jini-ai/protocol';
 import { createGenUiEncoder } from '../encoder.js';
+
+type RunEventPayload<Event, Name extends string> = Extract<Event, { kind: Name }> extends { payload: infer Payload } ? Payload : never;
 
 const RUN_ID = 'run-1';
 let eventCounter = 0;
@@ -168,62 +170,6 @@ describe('createGenUiEncoder — tool_use/tool_result correlation', () => {
   });
 });
 
-describe('createGenUiEncoder — generalized pipeline-stage events', () => {
-  it('encodes stage_start as run.lifecycle pipeline_stage_started, with iteration when present', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'stage_start', stageId: 'plan', label: 'Planning', iteration: 2 }), runId: RUN_ID }, { now: () => 1 });
-    expect(result).toEqual({ kind: 'run.lifecycle', status: 'pipeline_stage_started', stageId: 'plan', iteration: 2, runId: RUN_ID, ts: 1 });
-  });
-
-  it('encodes stage_start with no iteration, omitting the field entirely', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'stage_start', stageId: 'plan' }), runId: RUN_ID }, { now: () => 1 });
-    expect(result).toEqual({ kind: 'run.lifecycle', status: 'pipeline_stage_started', stageId: 'plan', runId: RUN_ID, ts: 1 });
-    expect(result).not.toHaveProperty('iteration');
-  });
-
-  it('encodes stage_end as run.lifecycle pipeline_stage_completed, with iteration when present', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'stage_end', stageId: 'plan', iteration: 2 }), runId: RUN_ID }, { now: () => 1 });
-    expect(result).toEqual({ kind: 'run.lifecycle', status: 'pipeline_stage_completed', stageId: 'plan', iteration: 2, runId: RUN_ID, ts: 1 });
-  });
-
-  it('encodes stage_end with no iteration, omitting the field entirely', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'stage_end', stageId: 'plan' }), runId: RUN_ID }, { now: () => 1 });
-    expect(result).not.toHaveProperty('iteration');
-  });
-});
-
-describe('createGenUiEncoder — generalized surface request/response events', () => {
-  it('encodes surface_request as ui.surface_requested', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'surface_request', surfaceId: 'sf-1', surfaceKind: 'confirmation', payload: { message: 'proceed?' } }), runId: RUN_ID }, { now: () => 1 }
-    );
-    expect(result).toEqual({
-      kind: 'ui.surface_requested',
-      surfaceId: 'sf-1',
-      surfaceKind: 'confirmation',
-      payload: { message: 'proceed?' },
-      runId: RUN_ID,
-      ts: 1,
-    });
-  });
-
-  it('encodes surface_response as ui.surface_responded, preserving respondedBy', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'surface_response', surfaceId: 'sf-1', value: true, respondedBy: 'user' }), runId: RUN_ID }, { now: () => 1 });
-    expect(result).toEqual({ kind: 'ui.surface_responded', surfaceId: 'sf-1', value: true, respondedBy: 'user', runId: RUN_ID, ts: 1 });
-  });
-
-  it('encodes a timeout-driven surface_response with respondedBy "auto"', () => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
-    const result = encoder.encode({ event: agentEvent({ type: 'surface_response', surfaceId: 'sf-1', value: { resolution: 'timed-out' }, respondedBy: 'auto' }), runId: RUN_ID }, { now: () => 1 }
-    );
-    expect(result).toMatchObject({ respondedBy: 'auto' });
-  });
-});
-
 describe('createGenUiEncoder — context/base-field handling', () => {
   it('omits seq entirely when the caller does not supply one', () => {
     const encoder = createGenUiEncoder({ clock: { nowMs: () => Date.now() } });
@@ -259,19 +205,6 @@ describe('createGenUiEncoder — context/base-field handling', () => {
 
 // Characterization pins (code-health wave 3), written before encodeAgentPayload was split.
 describe('createGenUiEncoder — field edge cases', () => {
-  it.each(['stage_start', 'stage_end'] as const)('%s keeps an iteration of 0 and drops the label', (type) => {
-    const encoder = createGenUiEncoder({ clock: { nowMs: () => 0 } });
-    const result = encoder.encode({ event: agentEvent({ type, stageId: 's', label: 'L', iteration: 0 }), runId: RUN_ID }, { now: () => 1 });
-    expect(result).toEqual({
-      kind: 'run.lifecycle',
-      status: type === 'stage_start' ? 'pipeline_stage_started' : 'pipeline_stage_completed',
-      stageId: 's',
-      iteration: 0,
-      runId: RUN_ID,
-      ts: 1,
-    });
-  });
-
   it('includes a seq of 0', () => {
     const encoder = createGenUiEncoder({ clock: { nowMs: () => 0 } });
     expect(encoder.encode({ event: runEvent('start', { runId: RUN_ID, contextRef: 'c' }), runId: RUN_ID }, { seq: 0 })).toEqual({ kind: 'run.lifecycle', status: 'started', runId: RUN_ID, ts: 0, seq: 0 });

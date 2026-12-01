@@ -1,3 +1,8 @@
+export interface DataTableColumn {
+  readonly key: string;
+  readonly label: string;
+}
+
 interface TableData {
   readonly columns: readonly { readonly key: string }[];
   readonly rows: readonly Record<string, unknown>[];

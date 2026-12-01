@@ -4,6 +4,10 @@ import type { InteractiveComponentManifest } from '../interactive-ui/types.js';
 import { chartSpecSchema } from './contract.js';
 import { type ChartSpec } from '@jini-ai/core/contracts/charts';
 
+/** Established wire order shared by the headless catalog and React adapter. */
+export const LEGACY_CHART_KINDS = ['bar', 'line', 'pie'] as const;
+export type LegacyChartKind = (typeof LEGACY_CHART_KINDS)[number];
+
 /** Same passthrough/record reasoning as native data-table: A2UI action bindings and extra row data
  * belong to the wire protocol, not a renderer. Retain their established shapes during extraction. */
 export const rechartsBarChartPropsSchema = z.object({
@@ -11,7 +15,6 @@ export const rechartsBarChartPropsSchema = z.object({
   /** The legend/tooltip name for `valueKey` ("Sign-ups"); omitted, the key is humanized. */
   valueLabel: z.string().min(1).optional().describe('Human name for valueKey shown in the legend and tooltip, e.g. "Sign-ups". Defaults to the humanized key.'), color: z.string().optional(),
 }).passthrough();
-export const rechartsLineChartPropsSchema = rechartsBarChartPropsSchema;
 export const rechartsPieChartPropsSchema = z.object({
   data: z.array(z.object({ name: z.string(), value: z.number() }).passthrough()).min(1), color: z.string().optional(),
 }).passthrough();
@@ -22,7 +25,7 @@ export const rechartsBarChartManifest: InteractiveComponentManifest = {
 };
 export const rechartsLineChartManifest: InteractiveComponentManifest = {
   id: 'recharts.line-chart', provider: 'core.table', capabilities: ['chart', 'line-chart', 'graph'],
-  propsSchema: rechartsLineChartPropsSchema, description: 'Line chart: one categorical axis and one numeric value per point. Uses an enabled chart provider or a styled data table.',
+  propsSchema: rechartsBarChartPropsSchema, description: 'Line chart: one categorical axis and one numeric value per point. Uses an enabled chart provider or a styled data table.',
 };
 export const rechartsPieChartManifest: InteractiveComponentManifest = {
   id: 'recharts.pie-chart', provider: 'core.table', capabilities: ['chart', 'pie-chart', 'graph'],
@@ -80,7 +83,7 @@ export const chartSpecPropsSchema = z.object({
  * @throws ZodError for an invalid wire shape or nonserializable row data.
  */
 export function legacyChartSpec(
-  { kind, props }: { kind: 'bar' | 'line' | 'pie'; props: Record<string, unknown> },
+  { kind, props }: { kind: LegacyChartKind; props: Record<string, unknown> },
   _options: Record<string, never> = {},
 ): ChartSpec {
   const parsed = (kind === 'pie' ? rechartsPieChartPropsSchema : rechartsBarChartPropsSchema).parse(props);

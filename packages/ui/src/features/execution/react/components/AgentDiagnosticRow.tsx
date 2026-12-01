@@ -91,7 +91,7 @@ export function AgentDiagnosticRow({ diagnostic, handlers = {}, className, useTH
     .map((intent) => resolveAction(intent, handlers, labels))
     // `undefined` too: an intent kind this build does not know (a newer host over the wire) falls
     // through `resolveAction`'s exhaustive switch to `unhandledCase`, which yields `undefined`.
-    .filter((action): action is ResolvedAction => action !== null && action !== undefined);
+    .filter((action): action is ResolvedAction => action != null);
   const tooltip = agentDiagnosticTooltip(diagnostic);
 
   return (

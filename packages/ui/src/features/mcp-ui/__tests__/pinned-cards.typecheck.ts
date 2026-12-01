@@ -1,4 +1,5 @@
-/** Independent type-only copy of UI shapes at 35c4961af718f0f30591c46d2ea2756c4484a731. */
+/** Independent type-only copy of UI shapes at 35c4961af718f0f30591c46d2ea2756c4484a731.
+ * w2-151 retires only the unused secret-field metadata member; remaining parity checks stay exact. */
 import type { SurfaceAskThenReport, SurfaceExchangeStore, ToolExecutionContext, ToolExecutionOptions } from "@jini-ai/core";
 
 
@@ -300,7 +301,6 @@ export type PinnedSecretCardHandler<Result> = (required: ToolExecutionContext, o
 
 export interface PinnedSecretCardTool<Prep, Result> {
   readonly toolId: string;
-  secretFieldNames(prep: Prep): string[];
   handler(deps: PinnedSecretCardDeps): PinnedSecretCardHandler<Result>;
 }
 

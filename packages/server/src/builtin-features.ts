@@ -42,7 +42,7 @@ import { inspectSqliteDatabase, verifySqliteIntegrity } from '@jini-ai/db/sqlite
 import { connectorsRoutes, mediaRoutes, hostToolsRoutes, healthRoutes, daemonDbRoutes, researchRoutes, delegatedToolRoutes, activeContextRoutes, daemonStatusRoutes, agentRoutes, toolCatalogRoutes, createDaemonDbToolRegistrations, denyAllWorkspaceRoots, frontendSessionRoutes, memoryRoutes, modelProxyRoutes, runRoutes, terminalRoutes, type AgentSummary, type DaemonDbOperations, type DaemonDbVacuumResult, type DelegatedToolExecuteRequest, type FrontendSessionsHttpDeps, type MediaHttpDeps, type MemoryHttpDeps, type RunStartHandler, type WorkspaceRootResolver } from '@jini-ai/daemon/http';
 import type { Express } from 'express';
 
-import { defineJiniFeature, type FeatureBuildContext, type JiniFeature } from './feature.js';
+import { defineJiniFeature, type FeatureBuildContext, type FeatureComposition, type JiniFeature } from './feature.js';
 
 /**
  * The identity every zero-config, `ToolExecutor`-gated tool this module registers (`terminal.create`,
@@ -56,9 +56,6 @@ export const LOCAL_DAEMON_PRINCIPAL: Principal = { id: 'local-daemon' };
 const require = createRequire(import.meta.url);
 /** This package's own version, the default a composition reports when a host names none. */
 const packageVersion = (require('../package.json') as { readonly version: string }).version;
-
-/** @deprecated Compatibility export only; never selected as a default delegated identity. */
-export const ANONYMOUS_DELEGATED_PRINCIPAL: Principal = { id: 'anonymous-delegated' };
 
 /** Resolves a delegated caller through the host's identity owner, refusing absent resolution.
  * @throws Error when the host supplies no resolver. O(1) plus the host resolver's work. */
@@ -187,7 +184,7 @@ export function buildDaemonDbOperations({ db, file }: { db: SqliteDb; file: stri
  * @complexity O(1) — one registry lookup plus fixed field checks.
  * @overallScore 100/100
  */
-export function isExecutableDetectedAgent(agent: DetectedAgent): boolean {
+function isExecutableDetectedAgent(agent: DetectedAgent): boolean {
   const def = getAgentDef({ id: agent.id });
   return def === null || isAgentExecutorSupported({ def });
 }
@@ -220,6 +217,17 @@ export function projectDetectedAgent(agent: DetectedAgent): AgentSummary {
     ...(agent.supportsCustomModel !== undefined ? { supportsCustomModel: agent.supportsCustomModel } : {}),
     ...projectAgentDiagnostic({ agent }),
   };
+}
+
+/** Keep route creation in the HTTP phase; composition-time option checks remain at each feature. */
+function httpRoutePack({ name, context, routes }: {
+  name: string;
+  context: FeatureBuildContext;
+  routes: (context: FeatureBuildContext) => Parameters<typeof mountRoutes>[0]['routes'];
+}, _optional: Record<string, never> = {}): FeatureComposition['pack'] {
+  return definePack({ name, deps: [], services: () => ({ context }) }, {
+    http: ({ app, services }) => mountRoutes({ app, routes: routes(services.context) }),
+  });
 }
 
 /**
@@ -349,16 +357,11 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     // Lists editors on PATH (`host:read`) and launches one (`host:exec`).
     provides: ['host:read', 'host:exec'],
     compose: (context) => ({
-      pack: definePack({
-        name: 'jini.hostTools',
-        deps: [],
-        services: () => ({ context }),
-      }, {
-        http: ({ app, services }) => {
-          mountRoutes({ app, routes: hostToolsRoutes({ deps: {
+      pack: httpRoutePack({
+        name: 'jini.hostTools', context,
+        routes: (context) => hostToolsRoutes({ deps: {
             resolveRoot: options.hostTools?.resolveWorkspaceRoot ?? denyAllWorkspaceRoots,
-          }, host: services.context.routeHost }) });
-        },
+          }, host: context.routeHost }),
       }),
     }),
   });
@@ -369,12 +372,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     compose: (context) => {
       const deps = requireOptions(options.modelProxy, 'modelProxy', 'featureOptions.modelProxy');
       return {
-        pack: definePack({
-          name: 'jini.modelProxy',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: modelProxyRoutes({ deps, host: services.context.routeHost }) }),
+        pack: httpRoutePack({
+          name: 'jini.modelProxy', context,
+          routes: (context) => modelProxyRoutes({ deps, host: context.routeHost }),
         }),
       };
     },
@@ -384,15 +384,11 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     id: 'activeContext',
     provides: ['host:read'],
     compose: (context) => ({
-      pack: definePack({
-        name: 'jini.activeContext',
-        deps: [],
-        services: () => ({ context }),
-      }, {
-        http: ({ app, services }) =>
-          mountRoutes({ app, routes: activeContextRoutes({ deps: // Mandatory but with an honest, harmless answer this package can always give:
+      pack: httpRoutePack({
+        name: 'jini.activeContext', context,
+        routes: (context) => activeContextRoutes({ deps: // Mandatory but with an honest, harmless answer this package can always give:
             // "unknown". It has no Project/Workspace noun of its own to resolve a name from.
-            { resolveResource: (): undefined => undefined }, host: services.context.routeHost }) }),
+            { resolveResource: (): undefined => undefined }, host: context.routeHost }),
       }),
     }),
   });
@@ -497,23 +493,19 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     provides: ['tool:delegated'],
     requires: ['runs'],
     compose: (context) => ({
-      pack: definePack({
-        name: 'jini.delegatedToolCalls',
-        deps: [],
-        services: () => ({ context }),
-      }, {
-        http: ({ app, services }) =>
-          mountRoutes({ app, routes: delegatedToolRoutes({ deps: {
-              lifecycle: services.context.kernel.lifecycle,
-              toolExecutor: services.context.kernel.toolExecutor,
+      pack: httpRoutePack({
+        name: 'jini.delegatedToolCalls', context,
+        routes: (context) => delegatedToolRoutes({ deps: {
+              lifecycle: context.kernel.lifecycle,
+              toolExecutor: context.kernel.toolExecutor,
               // The same registry `toolExecutor` was built over, so a `requireReadOnly` call (the
               // daemon-side half of `@jini-ai/mcp`'s `execute_readonly_delegated_tool`) is checked
               // against the descriptor that will actually run. Omitting it would not weaken the
               // gate — an unverifiable constraint is refused, never waived — it would just make the
               // read-only gateway refuse everything, so a kernel host gets it wired by default.
-              toolRegistry: services.context.kernel.registry,
+              toolRegistry: context.kernel.registry,
               resolvePrincipal: ({ request }) => resolveDelegatedToolPrincipal({ request, resolvePrincipal: resolveDelegatedPrincipal }),
-            }, host: services.context.routeHost }) }),
+            }, host: context.routeHost }),
       }),
     }),
   });
@@ -522,12 +514,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     id: 'connectors',
     provides: ['net:egress'],
     compose: (context) => ({
-      pack: definePack({
-        name: 'jini.connectors',
-        deps: [],
-        services: () => ({ context }),
-      }, {
-        http: ({ app, services }) => mountRoutes({ app, routes: connectorsRoutes({ deps: {}, host: services.context.routeHost }) }),
+      pack: httpRoutePack({
+        name: 'jini.connectors', context,
+        routes: (context) => connectorsRoutes({ deps: {}, host: context.routeHost }),
       }),
     }),
   });
@@ -538,12 +527,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     compose: (context) => {
       const deps = requireOptions(options.research, 'research', 'featureOptions.research');
       return {
-        pack: definePack({
-          name: 'jini.research',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: researchRoutes({ deps, host: services.context.routeHost }) }),
+        pack: httpRoutePack({
+          name: 'jini.research', context,
+          routes: (context) => researchRoutes({ deps, host: context.routeHost }),
         }),
       };
     },
@@ -555,12 +541,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     compose: (context) => {
       const deps = requireOptions(options.memory, 'memory', 'featureOptions.memory');
       return {
-        pack: definePack({
-          name: 'jini.memory',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: memoryRoutes({ deps, host: services.context.routeHost }) }),
+        pack: httpRoutePack({
+          name: 'jini.memory', context,
+          routes: (context) => memoryRoutes({ deps, host: context.routeHost }),
         }),
       };
     },
@@ -572,12 +555,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     compose: (context) => {
       const deps = requireOptions(options.media, 'media', 'featureOptions.media');
       return {
-        pack: definePack({
-          name: 'jini.media',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: mediaRoutes({ deps, host: services.context.routeHost }) }),
+        pack: httpRoutePack({
+          name: 'jini.media', context,
+          routes: (context) => mediaRoutes({ deps, host: context.routeHost }),
         }),
       };
     },
@@ -589,12 +569,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
     compose: (context) => {
       const deps = requireOptions(options.frontendSessions, 'frontendSessions', 'featureOptions.frontendSessions');
       return {
-        pack: definePack({
-          name: 'jini.frontendSessions',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: frontendSessionRoutes({ deps, host: services.context.routeHost }) }),
+        pack: httpRoutePack({
+          name: 'jini.frontendSessions', context,
+          routes: (context) => frontendSessionRoutes({ deps, host: context.routeHost }),
         }),
       };
     },
@@ -615,12 +592,9 @@ export function createBuiltInFeatures(options: BuiltInFeatureOptions = {}): read
         requestShutdown: supplied.requestShutdown,
       };
       return {
-        pack: definePack({
-          name: 'jini.daemonStatus',
-          deps: [],
-          services: () => ({ context }),
-        }, {
-          http: ({ app, services }) => mountRoutes({ app, routes: daemonStatusRoutes({ deps, host: services.context.routeHost }) }),
+        pack: httpRoutePack({
+          name: 'jini.daemonStatus', context,
+          routes: (context) => daemonStatusRoutes({ deps, host: context.routeHost }),
         }),
       };
     },

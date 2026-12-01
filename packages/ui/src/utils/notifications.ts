@@ -17,7 +17,7 @@
 // can name the choices without pulling in Web Audio or the Notification
 // API. Re-exported here so every existing importer of this module keeps
 // working unchanged.
-import type { SoundId } from '../features/notifications/notifications-catalog.js';
+import { SOUND_DEFINITIONS, type SoundId, type ToneSpec } from '../features/notifications/notifications-catalog.js';
 export {
   DEFAULT_FAILURE_SOUND_ID,
   DEFAULT_SUCCESS_SOUND_ID,
@@ -57,21 +57,7 @@ function getCtx(): AudioContext | null {
   return ctx;
 }
 
-interface ToneSpec {
-  freq: number;
-  type: OscillatorType;
-  start: number;
-  duration: number;
-  // Every real SOUND_PLAYERS entry (this type's only caller) always
-  // supplies an explicit gain, so this is required rather than optional
-  // with a fallback — an unreachable-by-any-real-caller default is dead
-  // code, not real API surface (see archived UI provenance ledger).
-  gain: number;
-  /** Optional lowpass cutoff applied via a BiquadFilter for plucky textures. */
-  lowpass?: number;
-}
-
-function playTones(c: AudioContext, tones: ToneSpec[]): void {
+function playTones({ context: c, tones }: { context: AudioContext; tones: ToneSpec[] }): void {
   const now = c.currentTime;
   for (const tone of tones) {
     const osc = c.createOscillator();
@@ -102,51 +88,14 @@ function playTones(c: AudioContext, tones: ToneSpec[]): void {
   }
 }
 
-const SOUND_PLAYERS: Record<SoundId, (c: AudioContext) => void> = {
-  ding: (c) => {
-    playTones(c, [{ freq: 880, type: 'sine', start: 0, duration: 0.25, gain: 0.22 }]);
-  },
-  chime: (c) => {
-    playTones(c, [
-      { freq: 880, type: 'triangle', start: 0, duration: 0.4, gain: 0.18 },
-      { freq: 1320, type: 'triangle', start: 0, duration: 0.4, gain: 0.12 },
-    ]);
-  },
-  'two-tone-up': (c) => {
-    playTones(c, [
-      { freq: 660, type: 'square', start: 0, duration: 0.08, gain: 0.16 },
-      { freq: 990, type: 'square', start: 0.09, duration: 0.08, gain: 0.16 },
-    ]);
-  },
-  pluck: (c) => {
-    playTones(c, [{ freq: 220, type: 'sawtooth', start: 0, duration: 0.15, gain: 0.22, lowpass: 1200 }]);
-  },
-  buzz: (c) => {
-    playTones(c, [
-      { freq: 165, type: 'square', start: 0, duration: 0.06, gain: 0.2 },
-      { freq: 165, type: 'square', start: 0.1, duration: 0.06, gain: 0.2 },
-      { freq: 165, type: 'square', start: 0.2, duration: 0.06, gain: 0.2 },
-    ]);
-  },
-  'two-tone-down': (c) => {
-    playTones(c, [
-      { freq: 880, type: 'sine', start: 0, duration: 0.12, gain: 0.2 },
-      { freq: 440, type: 'sine', start: 0.13, duration: 0.12, gain: 0.2 },
-    ]);
-  },
-  thud: (c) => {
-    playTones(c, [{ freq: 80, type: 'sine', start: 0, duration: 0.12, gain: 0.32 }]);
-  },
-};
-
 /** Plays a registered sound id. No-ops silently on any failure (never throws into UI code). */
 export function playSound({ id }: { id: SoundId }, _optional: Record<string, never> = {}): void {
   const c = getCtx();
   if (!c) return;
-  const player = SOUND_PLAYERS[id];
-  if (!player) return;
+  const sound = SOUND_DEFINITIONS[id];
+  if (!sound) return;
   try {
-    player(c);
+    playTones({ context: c, tones: sound.tones });
   } catch {
     // A node creation/connection failure should never throw out to UI code.
   }

@@ -2030,11 +2030,6 @@
     "value": 2
   },
   {
-    "file": "packages/registry/src/trust-certificates.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/sandbox/src/node-worker.ts",
     "rule": "catch-reads-error",
     "value": 1
@@ -2075,11 +2070,6 @@
     "value": 1
   },
   {
-    "file": "packages/sidecar/src/json-ipc.ts",
-    "rule": "no-generic-failure-text",
-    "value": 3
-  },
-  {
     "file": "packages/sidecar/src/port.ts",
     "rule": "failure-text-from-catalog",
     "value": 1
@@ -2105,11 +2095,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/asset-grid/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/ui/src/features/browser-chrome/dependencies.ts",
     "rule": "catch-reads-error",
     "value": 2
@@ -2125,34 +2110,9 @@
     "value": 2
   },
   {
-    "file": "packages/ui/src/features/connectors/dependencies.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorAuthorization.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorCatalog.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
-    "file": "packages/ui/src/features/connectors/hooks/useConnectorDetail.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/ui/src/features/execution/react/hooks/use-execution-credential.hooks.ts",
     "rule": "catch-reads-error",
     "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/file-dropzone/react/hooks/useFileDropzonePreviews.ts",
-    "rule": "catch-reads-error",
-    "value": 6
   },
   {
     "file": "packages/ui/src/features/html-editor/react/hooks/useInteractiveHtmlEditor.ts",
@@ -2188,16 +2148,6 @@
     "file": "packages/ui/src/features/memory/formatters.ts",
     "rule": "no-generic-failure-text",
     "value": 1
-  },
-  {
-    "file": "packages/ui/src/features/memory/react/hooks/useMemoryEntries.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 7
-  },
-  {
-    "file": "packages/ui/src/features/memory/react/hooks/useMemoryExtractions.hooks.ts",
-    "rule": "catch-reads-error",
-    "value": 5
   },
   {
     "file": "packages/ui/src/features/observability/install.ts",

@@ -4,7 +4,7 @@ Plain functions use `(requiredArgs, optionalArgs = {})`. Required data and depen
 
 | Entry | Runtime | API |
 | --- | --- | --- |
-| `@jini-ai/sidecar` | Node | Existing IPC, registry, paths and bootstrap helpers, plus the policy/supervisor exports below |
+| `@jini-ai/sidecar` | Node | Registry, paths, ports and JSON file helpers, plus the policy/supervisor exports below |
 | `@jini-ai/sidecar/respawn-policy` | Universal | `createRespawnPolicy({ now }, { backoffScheduleMs?, crashLoopWindowMs?, crashLoopMaxFailures?, portConflictMaxAttempts? })` |
 | `@jini-ai/sidecar/supervisor` | Universal | `createDaemonSupervisor(requiredPorts, optionalPolicy)` |
 | `@jini-ai/sidecar/supervisor/node` | Node | `createNodeDaemonProcessAdapter(requiredLaunch, optionalSinks)`, `createSupervisorRegistry({ registryPath })`, `createNodeSupervisorScheduler({})` |

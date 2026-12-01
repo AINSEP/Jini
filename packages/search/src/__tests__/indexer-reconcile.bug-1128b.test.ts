@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { createProviderRegistry } from '@jini-ai/core/provider-registry';
-import { SEARCH_CONTRACT, type SearchProvider } from '../contract.js';
+import { SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import { createSearchIndexer } from '../indexer.js';
 import { createSqlSearchIndexStore } from '../site/index-state-store.js';
 import { embeddedDialects, TABLES } from '../site/__tests__/support/dialects.js';

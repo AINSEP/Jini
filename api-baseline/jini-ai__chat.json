@@ -1123,5 +1123,51 @@
  "./vanilla/style.css": {
   "types": null,
   "symbols": {}
+ },
+ "./store/legacy": {
+  "types": "./dist/store/legacy/index.d.ts",
+  "symbols": {
+   "ChatSessionMode": "type:685af89e13"
+  }
+ },
+ "./store/legacy/sqlite": {
+  "types": "./dist/store/legacy/sqlite/index.d.ts",
+  "symbols": {
+   "ChatSessionMode": "type:685af89e13",
+   "LEGACY_CHAT_DDL": "variable:5fc037f7c7",
+   "MessageConversationMismatchError": "class:9635d08e92",
+   "appendMessageAgentEvent": "function:eabb6a2201",
+   "appendMessageStatusEvent": "function:5a9b72f1c9",
+   "deleteConversation": "function:f98ebc1874",
+   "deleteMessage": "function:a5c7ab9dd9",
+   "getConversation": "function:1b4148f612",
+   "getMessageTelemetryFinalizationState": "function:e2f7807197",
+   "insertConversation": "function:80556cc19c",
+   "listConversations": "function:27173572e2",
+   "listMessages": "function:73505716ac",
+   "normalizeConversationSessionMode": "function:80bfe0d96b",
+   "updateConversation": "function:c8a6466605",
+   "upsertMessage": "function:d3aedec547"
+  }
+ },
+ "./react/conversation-chat-pane": {
+  "types": "./dist/react/features/conversation-chat-pane/index.d.ts",
+  "symbols": {
+   "ConversationChatPane": "function:d52481a3c5",
+   "ConversationChatPaneComponents": "interface:0af4e39cee",
+   "ConversationChatPaneConversations": "interface:1c5bcf1163",
+   "ConversationChatPaneDeleteConfirmation": "interface:77d8cfcb1e",
+   "ConversationChatPaneFolderDrop": "type:fe5ac30cf8",
+   "ConversationChatPaneHooks": "interface:d842fc1146",
+   "ConversationChatPaneInput": "interface:a130be83d9",
+   "ConversationChatPaneLabels": "interface:7ddd1634b0",
+   "ConversationChatPaneProps": "interface:ba8230df36",
+   "ConversationChatPaneState": "interface:e96ea8bc3f",
+   "ConversationChatPaneTransport": "interface:6765b777e1",
+   "ConversationListView": "interface:c1b622ac94",
+   "conversationListView": "function:023f671e61",
+   "selectionRunContext": "variable:9f0c2c9d88",
+   "useConversationChatPane": "function:ed7d51d03a"
+  }
  }
 }

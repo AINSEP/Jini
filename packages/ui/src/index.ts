@@ -8,7 +8,7 @@
  * - Progress supports determinate and indeterminate work. Adapters return full
  *   lists; display caps belong to the component so source data stays complete.
  *   Structural adapter inputs avoid a dependency on any product's DTO package.
- * - ProgressCard and ListDetailPanel are presentational: hosts supply data,
+ * - ProgressCard is presentational: hosts supply data,
  *   selection, renderers, loading slots and visual styling. Transport ports
  *   would have no behavior to abstract. Product analytics, filtering and actions
  *   stay with the host. File-operation adapters classify tool names; shell-command
@@ -24,7 +24,7 @@
  * - Memory is a settings/data-management surface, not chat. Connector catalog
  *   reconciliation and connector types belong to features/connectors; memory
  *   adds only its own pending-authorization and single-item conveniences.
- * - FileDropzone owns native browse/drop/paste interactions and their display
+ * - FileDropzone owns native browse/drop interactions and their display
  *   variants. Directory walking and file-transfer logic live in utils/file-transfer
  *   so dropzones and asset trees share one implementation.
  *
@@ -47,34 +47,24 @@ export * from './features/panel-kit/index.js';
 export * from './features/observability/index.js';
 export * from './features/connectors/index.js';
 export * from './features/progress-card/index.js';
-export * from './features/browser-chrome/index.js';
-export * from './features/asset-grid/index.js';
-export * from './features/asset-tree-browser/index.js';
 export * from './features/viewer-shell/index.js';
 export * from './features/version-manager/index.js';
-export * from './features/html-viewer/index.js';
 export * from './features/tabbed-dialog/index.js';
 export * from './features/settings/dialog/index.js';
-export * from './features/appearance/index.js';
+export type { ColorSchemePreference as SettingsThemeChoice } from './core/theme/types.js';
 export * from './features/notifications/index.js';
-export * from './features/language/index.js';
-export * from './features/instructions/index.js';
+export { LanguageTab, type LanguageTabProps } from './features/language/react/components/LanguageTab.js';
+export { InstructionsTab, type InstructionsTabProps } from './features/instructions/react/components/InstructionsTab.js';
 export * from './features/privacy/index.js';
-export * from './features/integrations/index.js';
+export { IntegrationsTab } from './features/integrations/react/components/IntegrationsTab.js';
 export * from './features/execution/index.js';
 export * from './features/skills/index.js';
 export * from './features/project-locations/index.js';
-export * from './features/about/index.js';
 export * from './features/media-providers/index.js';
-export * from './features/list-detail-panel/index.js';
 export * from './features/schedule-picker/index.js';
-export * from './features/mention-autocomplete/index.js';
 export * from './features/memory/index.js';
 export * from './features/source-config-list/index.js';
-export * from './features/external-mcp/index.js';
 export * from './features/resource-dashboard/index.js';
-export * from './features/iframe-pool/index.js';
-export * from './features/command-palette/index.js';
 export * from './features/tab-launcher-menu/index.js';
 export * from './features/revision-review/index.js';
 export * from './features/file-dropzone/index.js';
@@ -84,7 +74,8 @@ export * from './utils/timezone.js';
 export * from './utils/zip.js';
 export * from './utils/sse.js';
 export * from './utils/copy-to-clipboard.js';
-export * from './utils/appearance.js';
+export { ACCENT_SWATCHES, DEFAULT_ACCENT_COLOR } from './features/appearance/constants.js';
+export { normalizeAccentColor, resolveAccentColor } from './features/appearance/rules.js';
 export * from './utils/dom-subscriptions.js';
 export * from './utils/auto-open-file.js';
 export * from './utils/localized-url.js';
@@ -108,8 +99,6 @@ export * from './react/hooks/useResizableSplitPane.js';
 export * from './react/hooks/useBrandFonts.js';
 export * from './react/hooks/useEdgeAutoScroll.js';
 export * from './react/hooks/usePersistedDisclosure.js';
-
-export * from './browser/useModalWindowDragGuard.js';
 
 export * from './browser/index.js';
 

@@ -1,4 +1,4 @@
-/** @file The concrete xAI OAuth (PKCE) preset: provider config, fixed loopback redirect and redirect-URI helper. Moved here from
+/** @file The concrete xAI OAuth (PKCE) preset: provider config and fixed loopback redirect. Moved here from
  * `@jini-ai/agent-runtime`'s generic `providers/oauth-provider.ts`, which keeps the config-driven mechanics. */
 import type { OAuthPkceProviderConfig } from './oauth-port.js';
 
@@ -28,8 +28,3 @@ export const XAI_OAUTH_PROVIDER_CONFIG: OAuthPkceProviderConfig = {
   clientId: 'b1a00492-073a-47ea-816f-4c329264a828',
   scope: 'openid profile email offline_access grok-cli:access api:access',
 };
-
-/** The fixed loopback redirect URI xAI's client_id is registered against. */
-export function xaiOAuthRedirectUri(): string {
-  return `http://${XAI_OAUTH_REDIRECT_HOST}:${XAI_OAUTH_REDIRECT_PORT}${XAI_OAUTH_REDIRECT_PATH}`;
-}

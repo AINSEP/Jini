@@ -67,7 +67,7 @@ export function makePorts() {
 export function makeCards(script: { status: 'submit' | 'cancelled' | 'expired' | 'abandoned' | 'blank'; values?: Record<string, unknown> }) {
   const seen: { forms: unknown[]; outcomes: unknown[]; logged: unknown[]; options: unknown[] } = { forms: [], outcomes: [], logged: [], options: [] };
   const cards: CustomCredentialSecretCards = { askThenReport: vi.fn() as unknown as CustomCredentialSecretCards['askThenReport'],
-    defineSecretCardTool: (spec, options) => ({ toolId: spec.toolId, secretFieldNames: () => ['token'],
+    defineSecretCardTool: (spec, options) => ({ toolId: spec.toolId,
       handler: () => async (c, opts) => {
         seen.options.push({ uriHost: options?.uriHost, text: options?.text, emit: typeof opts?.emitSurface });
         const prep = await spec.prepare({ ctx: c });

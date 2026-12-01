@@ -1,7 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { FormCollectionProvider } from '@jini-ai/core/contracts/forms';
 import type { DefinedPlugin, PluginSdk } from '@jini-ai/core/contracts/plugin-sdk';
-import echarts from '../charts-echarts/index.js';
 import recharts from '../charts-recharts/index.js';
 import formspree from '../formspree/index.js';
 import googleForms from '../google-forms/index.js';
@@ -44,7 +43,7 @@ it.each([
 });
 
 const chartPlugins: Array<{ id: string; plugin: DefinedPlugin }> = [
-  { id: 'charts-echarts', plugin: echarts }, { id: 'charts-recharts', plugin: recharts },
+  { id: 'charts-recharts', plugin: recharts },
 ];
 it.each(chartPlugins)('$id stays browser-only and registers no server provider', async ({ plugin }) => {
   const { sdk, register } = recordingSdk();

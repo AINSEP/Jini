@@ -9,9 +9,6 @@ export interface SnippetBlockProps {
   /** Shown in place of the snippet while it isn't ready yet (e.g. install
    *  info still loading). */
   placeholder?: string;
-  copyAriaLabel?: string;
-  copyLabel?: string;
-  copiedLabel?: string;
   useTHook?: typeof useT;
   useSnippetBlockHook?: typeof useSnippetBlock;
 }
@@ -20,12 +17,9 @@ export interface SnippetBlockProps {
  * A read-only code block with a copy-to-clipboard button. Origin: the
  * `<pre>`/copy-button markup inline in `IntegrationsSection`.
  */
-export function SnippetBlock({ snippet, language, placeholder, copyAriaLabel, copyLabel, copiedLabel, useTHook = useT, useSnippetBlockHook = useSnippetBlock }: SnippetBlockProps) {
+export function SnippetBlock({ snippet, language, placeholder, useTHook = useT, useSnippetBlockHook = useSnippetBlock }: SnippetBlockProps) {
   const t = useTHook();
   const { copied, onCopy } = useSnippetBlockHook({ snippet });
-
-  const resolvedCopyLabel = copyLabel ?? t('Copy');
-  const resolvedCopiedLabel = copiedLabel ?? t('Copied');
 
   return (
     <div className="jini-snippet-block">
@@ -39,10 +33,10 @@ export function SnippetBlock({ snippet, language, placeholder, copyAriaLabel, co
           void onCopy();
         }}
         disabled={!snippet}
-        title={copyAriaLabel ?? t('Copy to clipboard')}
+        title={t('Copy to clipboard')}
       >
         <Icon name={copied ? 'check' : 'copy'} size={14} />
-        <span>{copied ? resolvedCopiedLabel : resolvedCopyLabel}</span>
+        <span>{copied ? t('Copied') : t('Copy')}</span>
       </button>
     </div>
   );

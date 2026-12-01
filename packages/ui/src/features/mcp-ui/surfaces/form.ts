@@ -26,7 +26,8 @@ export type { FormSurfaceSpec } from '@jini-ai/core/contracts/cards';
  * `boolean` reads `checked`, and `string`/`enum` pass through.
  */
 import { createUIResource, type UIResource, type UIResourceUri } from '@jini-ai/protocol/mcp-ui';
-import { escapeHtml, escapeJsValue } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
+import { escapeJsValue } from '../escape.js';
 import {
   DEFAULT_SURFACE_STATUS_TEXT,
   SURFACE_SCRIPT_PRELUDE,
@@ -36,12 +37,10 @@ import {
   renderSurfaceDocument,
   renderSurfaceHeader,
   type SurfaceAction,
-  type SurfaceDetail,
   type SurfaceStatusText,
 } from './document.js';
 import { renderFieldControl, toFieldReadSpecs, type SurfaceField } from './fields.js';
 import type { BridgeScriptSpec } from './bridge.js';
-import type { SurfaceTokenName } from './tokens.js';
 import { DEFAULT_SECRET_INPUT_TEXT, type SecretInputText } from './text-input.js';
 
 const DEFAULT_APP: BridgeScriptSpec = { appName: 'jini-mcp-ui-form', appVersion: '1' };
@@ -85,7 +84,7 @@ function formBodyHtml(spec: FormSurfaceSpec, text: FormText): string {
   const controls = spec.fields
     .map((field) => renderFieldControl({ field }, { text: { showSecret: text.showSecret, hideSecret: text.hideSecret }, options: { labelHidden: sameText(field.label, spec.title) } }))
     .join('\n');
-  const warning = spec.warning === undefined ? '' : `<p class="mcpui-warning">${escapeHtml({ value: spec.warning })}</p>`;
+  const warning = spec.warning === undefined ? '' : `<p class="mcpui-warning">${escapeHtml({ text: spec.warning })}</p>`;
   return [
     renderSurfaceHeader(
       spec.description === undefined ? { title: spec.title } : { title: spec.title, description: spec.description },
@@ -276,8 +275,8 @@ ${hasAlternatives ? `    if (hasAlternative(field)) return false;
   }
 
   // NOT wired to the form's "submit" event. Per the WHATWG form submission algorithm, the
-  // sandboxed-forms browsing-context check runs BEFORE that event is ever dispatched, so in the
-  // real target sandbox (MCP_UI_VIEW_SANDBOX grants "allow-scripts" and nothing else -- no
+  // sandboxed-forms browsing-context check runs BEFORE that event is ever dispatched, so in
+  // a restrictive target sandbox ("allow-scripts" without
   // "allow-forms") clicking a type=submit button never fires "submit" at all: the browser blocks
   // the attempt at the point of activation and no listener sees it, cancelable or not. A
   // preventDefault() in a "submit" handler is consequently dead code here, unreachable no matter

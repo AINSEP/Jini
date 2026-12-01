@@ -9,7 +9,7 @@ import {
 import { DEFAULT_CHART_THEME } from './default-theme.js';
 import { selectChartProviders, type ChartProviderRegistry, type RegisteredChartProvider } from './registry.js';
 import { applyChartTheme, renderChartTable } from './table.js';
-export { applyChartTheme, renderChartTable } from './table.js';
+export { applyChartTheme } from './table.js';
 
 export interface MountChartOptions {
   readonly theme?: ChartTheme;
@@ -44,27 +44,16 @@ export function mountChart(
   const fallback = element.ownerDocument.createElement('div'); fallback.dataset.chartFallback = '';
   const renderer = element.ownerDocument.createElement('div'); renderer.dataset.chartRenderer = '';
   element.append(fallback, renderer);
-  let input: ChartRenderInput = { spec, theme: options.theme ?? DEFAULT_CHART_THEME };
-
-  let active: ActiveChart | undefined;
-  let generation = 0;
-  let revision = 0;
-  let destroyed = false;
-  const failed = new Set<string>();
   const state: ChartMountState = {
-    element, registry, options, fallback, renderer, failed,
-    get input() { return input; }, set input(value) { input = value; },
-    get active() { return active; }, set active(value) { active = value; },
-    get generation() { return generation; }, set generation(value) { generation = value; },
-    get revision() { return revision; }, set revision(value) { revision = value; },
-    get destroyed() { return destroyed; }, set destroyed(value) { destroyed = value; },
+    element, registry, options, fallback, renderer, failed: new Set<string>(),
+    input: { spec, theme: options.theme ?? DEFAULT_CHART_THEME },
+    active: undefined, generation: 0, revision: 0, destroyed: false,
   };
   const presentation = createChartPresentation(state);
   const { showData } = presentation;
-  const renderError = createChartRenderError(state, presentation, () => attempt);
-  const attempt = createChartAttempt(state, { ...presentation, renderError });
+  const attempt = createChartAttempt({ state, presentation });
   showData();
-  const ready = attempt(generation);
+  const ready = attempt({ token: state.generation });
   return createMountedChart(state, { ...presentation, attempt }, ready);
 }
 
@@ -120,24 +109,22 @@ function createChartPresentation(state: ChartMountState) {
   return { report, dispose, showData, candidates, isStaleMount, isCurrentUpdate, isStaleRender };
 }
 
-function createChartRenderError(state: ChartMountState, { report, dispose }: Pick<ReturnType<typeof createChartPresentation>, 'report' | 'dispose'>, getAttempt: () => ReturnType<typeof createChartAttempt>): (entry: RegisteredChartProvider, error: unknown, token: number) => void {
-  const { failed } = state;
-
-  /** Async renderer errors arrive after mount; defer teardown outside the provider's commit. */
-  function renderError(entry: RegisteredChartProvider, error: unknown, token: number): void {
-    queueMicrotask(() => {
-      if (state.destroyed || token !== state.generation || state.active?.entry.id !== entry.id) return;
-      failed.add(entry.id); report(entry, error); state.generation++; dispose();
-      void getAttempt()(state.generation);
-    });
-  }
-  return renderError;
-}
-
-function createChartAttempt(state: ChartMountState, { candidates, isStaleMount, isStaleRender, report, dispose, renderError }: Pick<ReturnType<typeof createChartPresentation>, 'candidates' | 'isStaleMount' | 'isStaleRender' | 'report' | 'dispose'> & { renderError: ReturnType<typeof createChartRenderError> }): (token: number) => Promise<void> {
+function createChartAttempt({ state, presentation }: {
+  state: ChartMountState;
+  presentation: Pick<ReturnType<typeof createChartPresentation>, 'candidates' | 'isStaleMount' | 'isStaleRender' | 'report' | 'dispose'>;
+}): (input: { token: number }) => Promise<void> {
+  const { candidates, isStaleMount, isStaleRender, report, dispose } = presentation;
   const { element, renderer, fallback, failed } = state;
 
-  async function attempt(token: number): Promise<void> {
+  /** A provider can report during mount; defer until active is assigned and reject superseded work. */
+  function renderError({ entry, error, token }: { entry: RegisteredChartProvider; error: unknown; token: number }): void {
+    queueMicrotask(() => {
+      if (isStaleMount({ token }) || state.active?.entry.id !== entry.id) return;
+      failed.add(entry.id); report(entry, error); state.generation++; dispose();
+      void attempt({ token: state.generation });
+    });
+  }
+  async function attempt({ token }: { token: number }): Promise<void> {
     for (const entry of candidates()) {
       let renderRevision = state.revision;
       try {
@@ -145,7 +132,7 @@ function createChartAttempt(state: ChartMountState, { candidates, isStaleMount, 
         if (isStaleMount({ token })) return;
         const frame = element.ownerDocument.createElement('div'); renderer.replaceChildren(frame);
         renderRevision = state.revision;
-        const instance = provider.mount({ element: frame, applyTheme: applyChartTheme, ...state.input }, { onError: (error) => renderError(entry, error, token) });
+        const instance = provider.mount({ element: frame, applyTheme: applyChartTheme, ...state.input }, { onError: (error) => renderError({ entry, error, token }) });
         state.active = { entry, instance };
         await instance.ready;
         if (isStaleRender({ token, renderRevision })) return;
@@ -181,7 +168,7 @@ function createMountedChart(state: ChartMountState, { showData, candidates, isCu
           failed.add(current.entry.id); report(current.entry, error);
         }
       }
-      state.generation++; dispose(); await attempt(state.generation);
+      state.generation++; dispose(); await attempt({ token: state.generation });
     },
     destroy(_input = {}, _options = {}) {
       if (state.destroyed) return;

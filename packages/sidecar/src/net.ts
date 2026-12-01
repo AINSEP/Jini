@@ -1,8 +1,7 @@
 /**
  * @module net
  *
- * Generic TCP server primitives shared by port allocation and the JSON-IPC
- * server: a promise-based close and a promise-based listen-on-port. Depends only
+ * Generic TCP server primitives for port allocation: a promise-based close and a promise-based listen-on-port. Depends only
  * on `node:net`.
  */
 

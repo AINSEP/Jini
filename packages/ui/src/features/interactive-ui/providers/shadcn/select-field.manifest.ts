@@ -1,9 +1,10 @@
 import { z } from 'zod/v3';
+import { shadcnRadioGroupPropsSchema } from './radio-group-field.manifest.js';
 import type { InteractiveComponentManifest } from '../../types.js';
 
 export const shadcnSelectPropsSchema = z
   .object({
-    options: z.array(z.object({ value: z.string(), label: z.string() }).strict()).min(1),
+    options: shadcnRadioGroupPropsSchema.shape.options,
     value: z.string().optional(),
     placeholder: z.string().optional(),
     disabled: z.boolean().optional(),

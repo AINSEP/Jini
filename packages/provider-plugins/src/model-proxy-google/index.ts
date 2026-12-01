@@ -6,7 +6,7 @@ import type { ProxyProviderRegistration } from '@jini-ai/core/contracts/agents/p
 import { SYSTEM_CHECK, TOOLS_CHECK, extendParsed, isNumber, parseCommon, pickDefined, toolsOption, type OptionalFieldCheck, type ParsedProxyCommon } from '@jini-ai/core/contracts/agents/proxy-provider-kit';
 import type { Result } from '@jini-ai/core/contracts/server';
 
-export interface ParsedGoogleProxyRequest extends ParsedProxyCommon {
+interface ParsedGoogleProxyRequest extends ParsedProxyCommon {
   readonly system?: string;
   readonly tools?: unknown[];
   readonly maxOutputTokens?: number;
@@ -19,7 +19,7 @@ const GOOGLE_OPTIONAL_CHECKS: readonly OptionalFieldCheck[] = [
 ];
 
 /** `parsed.messages` carries Gemini's own `contents: [{role, parts}]` shape at the call site below (cast, same convention as `parsed.messages`) — the HTTP JSON body schema stays uniform across all five providers; only each turn-runner's own field name differs. */
-export function parseGoogleProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedGoogleProxyRequest> {
+function parseGoogleProxyRequest({ body }: { body: unknown }, _optional: Record<string, never> = {}): Result<ParsedGoogleProxyRequest> {
   const common = parseCommon({ body });
   if (!common.ok) return common;
   return extendParsed<ParsedGoogleProxyRequest>({ base: common.value, record: body as Record<string, unknown>, checks: GOOGLE_OPTIONAL_CHECKS });

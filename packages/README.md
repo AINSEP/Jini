@@ -79,7 +79,7 @@ consumer-adoption pass — see each package's own the archived provenance ledger
 | Package | Native dep | Shape | What it means for a consumer |
 |---|---|---|---|
 | `@jini-ai/server` (ex-`node-host`) | Host-injected `better-sqlite3` | Optional peer, no driver value import | Memory needs no SQLite; durable host supplies its opener. |
-| `@jini-ai/registry` | `better-sqlite3` | `peerDependencies` (optional) — `database-backend.ts` only needs the *type*, the caller owns/opens the real handle | Only pay the native-compile cost if you actually install `better-sqlite3` yourself to use `DatabaseRegistryBackend`; `StaticRegistryBackend` and friends need nothing. |
+| `@jini-ai/registry` | `better-sqlite3` | `peerDependencies` (optional) — SQLite catalog adapters borrow a caller-owned handle | Install a compatible SQLite driver only for SQLite catalog storage; memory catalogs need none. |
 | `@jini-ai/capability-providers` | `better-sqlite3` | `peerDependencies` (optional), and the code that needs it is behind the `./adapters/sqlite` subpath | Nothing on the root barrel references it, in code *or* in emitted `.d.ts`. Only pay the native-compile cost if you import `./adapters/sqlite` for `SqliteDbProvider`. |
 | `@jini-ai/integrations` (`./media-providers`) | `better-sqlite3` | Dynamically imported (`await import('better-sqlite3')`) inside `createSqliteMediaTaskStore` only | Importing anything else from `./media-providers` (e.g. `renderStub`) never touches the native binary at all; the cost is paid only if you actually call that one factory. |
 | `@jini-ai/server` | `node-pty` | Optional peer; native adapter at `./adapters/node-pty` | `@jini-ai/daemon`'s session manager uses an injected PTY port. Only hosts opting into `loadRealSpawnPty` from `@jini-ai/server/adapters/node-pty` install the native addon. |
@@ -104,8 +104,8 @@ Default-entry runtime libraries require regular dependencies.
 | `@jini-ai/ui` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot` | `./interactive-ui` (shadcn provider components) |
 | `@jini-ai/ui` | `recharts` | `./interactive-ui` (chart provider components) |
 | `@jini-ai/ui` | `@mcp-ui/client` | `./mcp-ui` (`McpUiHost`) |
-| `@jini-ai/chat` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot`, `recharts`, `@mcp-ui/client` | `./react*` surface cards (reachable through `./react`) |
-| `@jini-ai/registry` | `better-sqlite3` | `DatabaseRegistryBackend` |
+| `@jini-ai/chat` | `@radix-ui/react-checkbox`, `@radix-ui/react-label`, `@radix-ui/react-radio-group`, `@radix-ui/react-select`, `@radix-ui/react-slot`, `recharts`, `@mcp-ui/client` | `./react*` surface cards (reachable through `./react`; `./react/chat-pane` and `./react/embed` do not import these cards) |
+| `@jini-ai/registry` | `better-sqlite3` | SQLite catalog storage |
 
 Host frameworks are peers, never `dependencies`: a second React copy under a library breaks
 hooks. Runtime reachability from each package's exports governs installation. `@jini-ai/ui` keeps

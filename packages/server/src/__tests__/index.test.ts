@@ -26,7 +26,6 @@ describe('@jini-ai/server barrel', () => {
   // must not re-export another package's API (a host that wants it imports it from the owner).
   it('exports exactly the preset-owned runtime values, listed here', () => {
     expect(Object.keys(NodeHostBarrel).sort()).toEqual([
-      'ANONYMOUS_DELEGATED_PRINCIPAL',
       'CAPABILITY_IDS',
       'CORE_CAPABILITIES',
       'DEFAULT_DAEMON_BIND_HOST',
@@ -39,7 +38,6 @@ describe('@jini-ai/server barrel', () => {
       'createBuiltInFeatures',
       'createJiniKernelBase',
       'createLocalNodeDaemon',
-      'defaultServerMessages',
       'defineJiniFeature',
       'installGracefulShutdown',
       'isCapabilityId',

@@ -48,7 +48,8 @@ export type { SurfaceOutcomeSpec } from '@jini-ai/core/contracts/cards';
  * navigating. Ordinary completed outcomes retain their read-only contract.
  */
 import { createUIResource, type UIResource, type UIResourceUri } from '@jini-ai/protocol/mcp-ui';
-import { escapeHtml, escapeJsValue } from '../escape.js';
+import { escapeHtml } from '@jini-ai/core/text';
+import { escapeJsValue } from '../escape.js';
 import {
   DEFAULT_SURFACE_STATUS_TEXT,
   renderActions,
@@ -57,12 +58,9 @@ import {
   renderSurfaceHeader,
   SURFACE_SCRIPT_PRELUDE,
   SURFACE_STATUS_ELEMENT_ID,
-  type SurfaceDetail,
   type SurfaceAction,
 } from './document.js';
-import type { ConfirmationToolAction } from './confirmation.js';
 import type { BridgeScriptSpec } from './bridge.js';
-import type { SurfaceTokenName } from './tokens.js';
 
 const DEFAULT_APP: BridgeScriptSpec = { appName: 'jini-mcp-ui-outcome', appVersion: '1' };
 const DEFAULT_OPEN_LINK_LABEL = 'Open site';
@@ -83,11 +81,6 @@ function outcomeActions(spec: SurfaceOutcomeSpec): SurfaceAction[] {
   if (spec.openLinkUrl !== undefined) actions.push({ id: OPEN_LINK_ACTION_ID, label: spec.openLinkLabel ?? DEFAULT_OPEN_LINK_LABEL, variant: spec.state === 'success' ? 'primary' : 'neutral' });
   if (spec.cancel) actions.push({ id: 'cancel', label: spec.cancel.label, variant: 'neutral' });
   return actions;
-}
-
-function renderOpenLinkActions(spec: SurfaceOutcomeSpec): string {
-  const actions = outcomeActions(spec);
-  return actions.length === 0 ? '' : renderActions({ actions });
 }
 
 /** Pending external work keeps its outbound link and answers cancellation through the same bridge.
@@ -164,13 +157,14 @@ export function renderOutcomeDocument(spec: SurfaceOutcomeSpec): string {
   // has nothing further to wait on (unlike a confirmation, which starts idle and only reaches "done"
   // after a click), so the true outcome should be visible from the FIRST paint, not a moment after
   // the script runs.
-  const statusHtml = `<p class="mcpui-status" id="${SURFACE_STATUS_ELEMENT_ID}" role="status" aria-live="polite" data-state="${statusStateOf(spec.state)}">${escapeHtml({ value: spec.message })}</p>`;
+  const statusHtml = `<p class="mcpui-status" id="${SURFACE_STATUS_ELEMENT_ID}" role="status" aria-live="polite" data-state="${statusStateOf(spec.state)}">${escapeHtml({ text: spec.message })}</p>`;
 
+  const actions = outcomeActions(spec);
   const bodyHtml = [
     renderSurfaceHeader(spec.description === undefined ? { title: spec.title } : { title: spec.title, description: spec.description }),
     renderDetailList({ details: spec.details ?? [] }, { layout: 'outcome' }),
     statusHtml,
-    renderOpenLinkActions(spec),
+    actions.length === 0 ? '' : renderActions({ actions }),
   ]
     .filter((fragment) => fragment !== '')
     .join('\n');

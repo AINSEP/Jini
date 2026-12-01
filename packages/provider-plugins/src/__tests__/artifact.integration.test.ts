@@ -67,13 +67,8 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
   'analytics-posthog': { contract: 'product_analytics', id: 'posthog', validate: port => typeof (port as { capture?: unknown })?.capture === 'function',
     input: () => ({ apiKey: 'phc_unused', host: 'https://posthog.invalid' }),
     factoryOptions: { describeTelemetryFailure }, standaloneOptions: '{ describeTelemetryFailure: () => ({}) }' },
-  'fixture-provider': { contract: 'fixture', id: 'fixture', validate: port => typeof (port as { read?: unknown })?.read === 'function', input: namespace => ({ value: namespace }),
-    probe: port => (port as { read(required: Record<string, never>): unknown }).read({}) },
   'formspree': { contract: 'form_collection', id: 'formspree', validate: port => typeof (port as { plan?: unknown })?.plan === 'function', input: () => ({}) },
   'google-forms': { contract: 'form_collection', id: 'google_forms', validate: port => typeof (port as { plan?: unknown })?.plan === 'function', input: () => ({}) },
-  // xAI ships two contributions: its routes and the one Grok `media` factory (the former `xai-grok-imagine` artifact folded in; see xai/__tests__/media-plugin.test.ts).
-  'xai': { contract: 'xai_routes', id: 'xai', validate: port => typeof (port as { routes?: unknown })?.routes === 'function', input: () => ({}),
-    providers: [{ contract: 'xai_routes', id: 'xai', contractVersion: 1 }, { contract: 'media', id: 'grok', contractVersion: 1 }] },
   'payments-stripe': { contract: 'payments', id: 'stripe', validate: port => paymentsProviderContract.validate({ provider: port }) === undefined,
     input: () => ({}), context: paymentsProviderContract.context,
     standaloneOptions: '{ context: { paymentError: required => required, moneyProblem: () => null } }' },
@@ -83,7 +78,6 @@ const SPECS: Record<string, ServerSpec | BrowserSpec> = {
   'observability-sentry': { contract: 'observability', id: 'sentry', validate: port => observabilityProviderContract.validate({ provider: port }) === undefined,
     input: () => ({ dsn: 'https://public@sentry.invalid/1' }), context: observabilityProviderContract.context, standaloneOptions: STANDALONE_OBSERVABILITY_OPTIONS, factoryOptions: { scope: hostScope() } },
   'charts-recharts': { browser: { id: 'plugin.recharts', kinds: ['bar', 'line', 'pie'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
-  'charts-echarts': { browser: { id: 'plugin.echarts', kinds: ['bar', 'line', 'area', 'pie', 'donut', 'scatter', 'stacked-bar'], javascript: 'client/provider.js', stylesheet: 'client/styles.css' } },
 };
 const SERVER_IDS = Object.keys(SPECS).filter(id => !isBrowserSpec(SPECS[id]!));
 const BROWSER_IDS = Object.keys(SPECS).filter(id => isBrowserSpec(SPECS[id]!));
@@ -142,7 +136,8 @@ it('publishes every host-library source as an emitted dist/ subpath, never as a 
   expect(hostLibraries.length).toBeGreaterThan(0);
   for (const dir of hostLibraries) {
     expect(packageManifest.files).toContain(`dist/${dir}`);
-    expect(libraryConfig.files).toContain(`src/${dir}/index.ts`);
+    const entries = dir === 'xai' ? ['media/index.ts', 'routes.ts', 'oauth-port.ts'] : ['index.ts'];
+    for (const entry of entries) expect(libraryConfig.files).toContain(`src/${dir}/${entry}`);
     expect(packageManifest.files).not.toContain(`plugins/${dir}`);
   }
 });
@@ -250,7 +245,7 @@ it.each(SERVER_IDS)('%s: packs, installs and loads identical standalone bytes wi
       if (available) throw new Error('unbundled dependency available: ' + name);
     }
     const {default: plugin} = await import(${JSON.stringify(pathToFileURL(path.join(artifact, 'server/index.mjs')).href)});
-    // A manifest may contribute several providers (xai: routes + media); the spec loads the one it names.
+    // A manifest may contribute several providers; the spec loads the one it names.
     const registered = []; plugin.definition.setup({providers: {register(value) {registered.push(value);}}});
     const contributed = registered.map(value => ({ contract: value.contract, id: value.id, contractVersion: value.contractVersion ?? 1 }));
     if (JSON.stringify(contributed) !== ${JSON.stringify(JSON.stringify(spec.providers ?? [{ contract: spec.contract, id: spec.id, contractVersion: 1 }]))}) throw new Error('wrong providers: ' + JSON.stringify(contributed));
@@ -428,23 +423,6 @@ it('charts-recharts: the built client bundle mounts and draws a bar chart with w
     application.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
     await vi.waitFor(() => expect(element.querySelector('.jini-chart-tooltip-value')?.textContent).toBe('0'));
     expect(element.querySelector('[role="tooltip"]')?.textContent).toContain('Published');
-    destroy();
-    expect(element.children).toHaveLength(0);
-  } finally { dom.close(); }
-}, 60_000);
-
-// The built bytes, not the source: ECharts' modular core bundled into one module draws SVG (never canvas)
-// with the aria description, and a later update replaces the drawn series.
-it('charts-echarts: the built client bundle mounts and draws a stacked bar chart as SVG', async () => {
-  const { artifact } = artifacts.get('charts-echarts')!;
-  const dom = await openBuiltChart({ javascript: path.join(artifact, 'client/provider.js') });
-  try {
-    const spec = { kind: 'stacked-bar', data: [{ month: 'Jan', revenue: 3, cost: 1 }, { month: 'Feb', revenue: 2, cost: 2 }], categoryKey: 'month', series: [{ key: 'revenue' }, { key: 'cost' }] };
-    const { element, destroy } = await dom.draw({ spec });
-    expect(element.querySelector('figure')?.getAttribute('data-chart-provider')).toBe('plugin.echarts');
-    expect(element.querySelector('svg')).not.toBeNull();
-    expect(element.querySelector('canvas')).toBeNull();
-    expect(element.querySelector('.jini-chart-surface')?.getAttribute('aria-label')).toContain('revenue');
     destroy();
     expect(element.children).toHaveLength(0);
   } finally { dom.close(); }

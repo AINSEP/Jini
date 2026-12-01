@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACCENT_SWATCHES, DEFAULT_ACCENT_COLOR } from '../../../features/appearance/constants.js';
 import {
-  accentVars,
   normalizeAccentColor,
   resolveAccentColor,
 } from '../../../features/appearance/rules.js';
@@ -40,24 +39,5 @@ describe('resolveAccentColor', () => {
 describe('ACCENT_SWATCHES', () => {
   it('leads with the default accent color', () => {
     expect(ACCENT_SWATCHES[0]).toBe(DEFAULT_ACCENT_COLOR);
-  });
-});
-
-describe('accentVars', () => {
-  it('returns all five --accent* vars, each derived from the given color', () => {
-    expect(accentVars({ accentColor: '#ff0000' })).toEqual({
-      '--accent': '#ff0000',
-      '--accent-strong': 'color-mix(in srgb, #ff0000 86%, var(--text-strong))',
-      '--accent-soft': 'color-mix(in srgb, #ff0000 22%, var(--bg-panel))',
-      '--accent-tint': 'color-mix(in srgb, #ff0000 12%, var(--bg-panel))',
-      '--accent-hover': 'color-mix(in srgb, #ff0000 90%, var(--text-strong))',
-    });
-  });
-
-  it('does not validate its input — callers resolve the color first', () => {
-    // `accentVars` trusts its caller (`applyAppearanceToDocument` always
-    // passes it through `resolveAccentColor` first); it splices the raw
-    // string into every formula rather than re-validating.
-    expect(accentVars({ accentColor: 'garbage' })['--accent']).toBe('garbage');
   });
 });

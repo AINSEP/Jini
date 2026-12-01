@@ -4,14 +4,13 @@ Last Edited: 2026-10-03T04:10:53Z
 Hash: sha256:1af81e5fccbc5dd9d3e22aebc307c83e054ddefac80e00bd896b619c90b7a3b0
 spec_mode: reverse_spec
 
-
 # Behavior contract: @jini-ai/server
 
 ## Activation and ordering
 
 - The activation resolver shall validate duplicate feature IDs, unknown feature/capability overrides, explicit enable under denied capabilities, and unmet active-feature dependencies before a kernel is opened.
 - Capability grants shall form a ceiling. Explicit feature enable shall not bypass a denial. Under core-only, features providing only core capabilities (or none) shall default on; raising another capability ceiling alone shall not enable its feature. Under all-permitted, permitted features shall default on unless explicitly disabled.
-- The actual CORE_CAPABILITIES shall be run:transport, agent:discovery and tool:delegated. agent-core-v1 grants those three; local-daemon-v1 also grants tool:catalog, host:read, host:exec, db:admin, net:egress and daemon:control. Neither shipped profile grants memory:store, routines:schedule, media:generate or ui:session.
+- The actual CORE_CAPABILITIES shall be run:transport, agent:discovery and tool:delegated. agent-core-v1 grants those three; local-daemon-v1 also grants tool:catalog, host:read, host:exec, db:admin, net:egress and daemon:control. Neither shipped profile grants memory:store, media:generate or ui:session.
 - WHEN selected features compose, the kernel shall register feature tools, host registrations and caller-pack tools before afterTools hooks and any HTTP route mounts. Duplicate tool IDs shall fail rather than shadow earlier handlers.
 - Routes shall mount in this order: probe routes, strict bearer gate when selected, optional JSON parser, selected origin/local bearer gates, API features in catalog order, onAfterApiRoutes, status features. Disabled features shall contribute neither routes nor tools.
 - Feature dependencies shall be validated as a set, not topologically sorted; actual composition remains in catalog order. Caller pack HTTP mounting shall remain the host hook's responsibility.
@@ -33,16 +32,9 @@ spec_mode: reverse_spec
 - closeHttpServer shall return immediately for a non-listening server. Defaults are 1000 ms idle grace and 5000 ms hard ceiling. At the hard deadline it shall force-close connections when supported and resolve even if the normal close callback has not fired.
 - installGracefulShutdown shall be opt-in and handle SIGTERM/SIGINT by default. Repeated signals shall not call stop twice. A resolved stop exits 0; rejection or the 10000 ms deadline exits 1. uninstall removes signal handlers; it does not cancel a shutdown already running.
 
-## Legacy storage behavior
-
-- Backend resolution shall normalize the backend kind and use parseInt(port) || 5432; it shall not validate TCP port bounds or supply a PostgreSQL connection.
-- Legacy openDatabase shall require an opener, cache one file path, and close the old singleton before opening a different path. Explicit migrate shall bootstrap tables without a versioned migration ledger.
-- Project lists shall order updatedAt descending. Status projections shall normalize status spellings; awaiting-input queries shall find the latest form-bearing assistant turn without a later user reply. They do not require that turn to be the latest assistant turn overall.
-- Legacy project adapters shall perform no authentication, owner filtering, request throttling or cross-table migration. Host schema supplies cascades.
-
 ## Native host semantics
 
-Bind hosts preserve trimmed stringification, including nonstrings. HTTP close resolves on callback success or hard timeout, whichever arrives first. Core grants include transport, discovery and delegated tools. Anonymous identity remains role-less; host tool policies and internal authorizers supply its authority ceiling. Awaiting-input selects the latest form-bearing assistant without a later user reply; a newer plain assistant does not consume that form. The corresponding comments now describe these semantics.
+Bind hosts preserve trimmed stringification, including nonstrings. HTTP close resolves on callback success or hard timeout, whichever arrives first. Core grants include transport, discovery and delegated tools. Delegated calls require the host principal resolver; host tool policies and internal authorizers supply its authority ceiling.
 
 No endpoint-wide rate-limit or idempotency layer is supplied by the host assembly itself. Each mounted concern owns its own route contract. Evidence: source plus composition, activation, shutdown, kernel and storage tests, read only.
 

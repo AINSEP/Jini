@@ -4,16 +4,8 @@
  * canvas sees something intentional where an embed will render instead of an empty, unlabeled element
  * that looks safe to delete by accident.
  *
- * Same seam as `canvas-content-wrapper.ts`, for the identical reason: this module has zero knowledge
- * of what an "embed marker" IS (that convention — `data-embed-config`, a `{"type":...}` JSON payload —
- * belongs to a host; see `@jini-ai/admin/react`'s `InteractiveHtmlEditor` for the one that supplies
- * it), and it runs on GrapesJS's `load` event against the live canvas DOM
- * (`editor.Canvas.getBody()`), never through the `components` string GrapesJS's exported
- * `getHtml()`/`getCss()` are built from. See that sibling file's header for the fuller argument; the
- * short version: GrapesJS's export walks its own component MODEL, which is fixed at
- * `grapesjs.init({ components: html })` and never re-reads the canvas iframe's live DOM afterward, so
- * anything this module adds to that DOM later is invisible to export by construction, not because of a
- * strip-on-save step that could be forgotten or miss a case.
+ * Runs on the live canvas after source-plan parsing. See `canvas-content-wrapper.ts` for why
+ * canvas-only wrappers stay outside the serialized model.
  *
  * **The marker element is never given new children of its own — a NEW wrapper is built around it
  * instead, and the marker is MOVED inside that wrapper (never cloned), exactly the "move, never clone"
@@ -33,11 +25,8 @@
  * add or remove): each pass first drops cards whose marker has gone (see `removeStaleCards`), then
  * wraps any marker not already inside a card.
  *
- * Re-entrancy (defensive, mirroring `canvas-content-wrapper.ts`'s own `WRAPPER_ROOT_MARKER` guard): a
- * marker already sitting inside a placeholder card (`el.closest('[' + CARD_ROOT_MARKER + ']')`) is
- * skipped, so a second call — or a caller's own `load` handler firing twice — cannot nest a second card
- * around an already-decorated marker. Only a runtime card's direct marker is described again, to
- * refresh its footprint after theme styles settle; card chrome is always skipped.
+ * Existing cards are skipped; runtime cards refresh only their direct marker's measured footprint
+ * after theme styles settle. Chrome is never passed to the host recognizer.
  */
 
 /** What to show on one embed's placeholder card — supplied per-element by the host's own `describe`
@@ -53,7 +42,6 @@ export interface CanvasEmbedPlaceholderDescriptor {
   presentation?: 'embed' | 'runtime';
   guidanceLabel?: string;
   inline?: boolean | undefined;
-  declaredHeight?: number | undefined;
 }
 
 /** Finite positive declared/native geometry wins, otherwise use the bounded runtime fallback. */
@@ -222,7 +210,7 @@ function ensureOverlayRule(doc: Document): void {
  * behind). The next pass of `applyCanvasEmbedPlaceholders` then wraps the moved marker again.
  */
 function removeStaleCards(body: HTMLElement): void {
-  for (const card of Array.from(body.querySelectorAll(`[${CARD_ROOT_MARKER}]`))) {
+  for (const card of body.querySelectorAll(`[${CARD_ROOT_MARKER}]`)) {
     const hasMarker = Array.from(card.children).some((child) => !child.hasAttribute(CARD_CHROME_MARKER));
     if (!hasMarker) card.remove();
   }
@@ -240,7 +228,7 @@ function removeStaleCards(body: HTMLElement): void {
  * @param describe - Host-supplied recognizer/labeler. Returning `undefined` means "not a marker this
  *   host owns" — the element is left completely untouched, no wrapping, no traversal into its own
  *   children skipped either (a marker's own children, if any, are themselves ordinary elements this
- *   function still visits, since `Array.from(body.querySelectorAll('*'))` is a flat snapshot of every
+ *   function still visits, since `body.querySelectorAll('*')` is a flat snapshot of every
  *   descendant, not a tree walk this function short-circuits).
  * @complexity O(n) over the number of elements under `body` for the scan, plus O(1) per matched marker
  *   for its card's fixed-size DOM (icon plus three text nodes) — independent of document size.
@@ -251,11 +239,8 @@ export function applyCanvasEmbedPlaceholders(
 ): void {
   const doc = body.ownerDocument;
   removeStaleCards(body);
-  // Snapshotted into an array before any mutation starts: this function inserts new ancestors as it
-  // goes, and a live `querySelectorAll` result must never be iterated while the tree it was taken over
-  // is being restructured underneath it — same discipline `applyCanvasContentWrapper` applies to
-  // `body.childNodes` for the same reason.
-  const candidates = Array.from(body.querySelectorAll('*'));
+  // querySelectorAll returns a static snapshot, safe across the DOM moves below.
+  const candidates = body.querySelectorAll('*');
 
   for (const el of candidates) {
     // Skip existing embed cards and all chrome before calling the host. Runtime cards still
@@ -302,7 +287,7 @@ function updatePlaceholder(
 function applyRuntimeFootprint(el: Element, card: HTMLElement, descriptor: CanvasEmbedPlaceholderDescriptor): void {
   const resolved = measureAuthoredHeight({ el }, {});
   const native = el.getAttribute('height');
-  const declared = descriptor.declaredHeight ?? (resolved?.endsWith('px') ? Number.parseFloat(resolved) : undefined);
+  const declared = resolved?.endsWith('px') ? Number.parseFloat(resolved) : undefined;
   card.style.height = `${editorBlockHeight({ declaredHeight: declared, nativeHeight: native ? Number(native) : undefined, inline: descriptor.inline }, {})}px`;
   card.style.minHeight = '0';
   card.style.maxHeight = descriptor.inline ? '160px' : '960px';

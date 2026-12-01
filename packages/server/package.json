@@ -13,9 +13,7 @@
     "runtime": "node",
     "admission": "locked",
     "isolation": {
-      "entries": {
-        "./store/projects/sqlite": "storage"
-      }
+      "entries": {}
     },
     "optionalPeers": {
       "node-pty": "opt-in: import @jini-ai/server/adapters/node-pty — Interactive terminals could not load node-pty. Install node-pty to enable this feature, or check its installed version and native binaries.",

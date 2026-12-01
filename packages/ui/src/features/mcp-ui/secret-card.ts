@@ -188,7 +188,7 @@ async function runCard<Prep, Saved, Result>(required: {
  * Define a secret card once; inject the exchange store and daemon askThenReport at composition.
  * @param required - Domain fields, permission/target checks, save port and safe projections.
  * @param options - Optional copy, error allowlist, fixed-metadata logger and resource framing.
- * @returns Tool identity, dynamic secret-field metadata and a typed registry-compatible handler.
+ * @returns Tool identity and a typed registry-compatible handler.
  * @throws ToolInputError if the emitter is missing or fields violate the secret/routing contract.
  * Prepare/transport failures propagate; save failures become a fixed safe outcome.
  * @complexity O(n + h + b) locally in fields, rendered HTML and submitted secret bytes, plus host I/O.
@@ -202,7 +202,6 @@ export function defineSecretCardTool<Prep, Saved, Result>(
   const spec = required;
   return {
     toolId: spec.toolId,
-    secretFieldNames: prep => checkedFields(spec.form({ prep })).filter(field => field.secret === true).map(field => field.name),
     handler: deps => async (ctx, optional = {}) => {
       const emit = requireEmitter({ toolId: spec.toolId, options }, optional);
       const prep = await spec.prepare({ ctx });

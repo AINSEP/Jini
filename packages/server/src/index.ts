@@ -49,7 +49,7 @@ export {
 // The composition core `createLocalNodeDaemon` is itself a caller of. An embedded host mounts onto
 // its own Express app with this and never opens a second listener.
 export type { ComposeJiniKernelConfig, JiniKernel, JiniKernelSecurity } from './compose-jini-kernel.js';
-export { composeJiniKernel, defaultServerMessages } from './compose-jini-kernel.js';
+export { composeJiniKernel } from './compose-jini-kernel.js';
 
 export type {
   AnyPack,
@@ -76,7 +76,6 @@ export { resolveFeatureActivation } from './feature-activation.js';
 
 export type { BuiltInFeatureOptions } from './builtin-features.js';
 export {
-  ANONYMOUS_DELEGATED_PRINCIPAL,
   createBuiltInFeatures,
   LOCAL_DAEMON_PRINCIPAL,
 } from './builtin-features.js';

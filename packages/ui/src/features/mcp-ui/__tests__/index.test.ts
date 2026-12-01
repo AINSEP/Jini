@@ -7,16 +7,12 @@ describe('@jini-ai/ui/mcp-ui/surfaces barrel', () => {
   it('exports the same secret-card owner as the dedicated universal entry', () => {
     expect(mcpUi.defineSecretCardTool).toBe(defineSecretCardTool);
   });
-  it('states the sandbox rule as a constant, so the reason travels with the value', () => {
-    expect(mcpUi.MCP_UI_VIEW_SANDBOX).toBe('allow-scripts');
+  it('exports the protocol version', () => {
     expect(mcpUi.MCP_UI_PROTOCOL_VERSION).toBe('2026-01-26');
   });
 
-  it('exports the escaping, store and buffer halves (resource readers live in @jini-ai/protocol/mcp-ui)', () => {
-    expect(mcpUi.escapeHtml).toBeTypeOf('function');
+  it('exports script escaping (resource readers live in @jini-ai/protocol/mcp-ui)', () => {
     expect(mcpUi.escapeJsValue).toBeTypeOf('function');
-    expect(mcpUi.createConfirmationStore).toBeTypeOf('function');
-    expect(mcpUi.createEarlyMessageBuffer).toBeTypeOf('function');
   });
 
   it('re-exports every surface builder', () => {

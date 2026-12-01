@@ -15,10 +15,11 @@
  * The host owns the publish rule, the public URL, the text extraction and the member-gate decoding;
  * it passes each in as a required field (see this folder's README, `## Wiring`).
  */
+import { toIsoDateTime } from '@jini-ai/core/primitives';
 import type { Kysely, Selectable } from "kysely";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import type { PublicPostKind } from "@jini-ai/core/contracts/site/cms-core";
-import type { SearchDocument, SearchVisibility } from "../contract.js";
+import type { SearchDocument, SearchVisibility } from '@jini-ai/core/contracts/site/search';
 import type { SearchDocumentSource, SearchSourceEvent, SearchSourceRecord } from "../ports.js";
 
 /** The `posts` columns search reads: a local structural slice of the host's table. */
@@ -104,9 +105,6 @@ export function cmsSearchVisibility(
   }
 }
 
-/** The ISO instant `isLiveAt` compares `publishAt` against. */
-export const toNowIso = ({ nowMs }: { nowMs: number }, _optional = {}): string => new Date(nowMs).toISOString();
-
 /** Whether a stored row is publicly visible right now (`isLiveAt` on its raw columns). @complexity O(1). */
 export function isRowLive(
   { row, nowIso, isLiveAt }: { row: Pick<CmsSearchPostRow, "status" | "publish_at" | "deleted_at">; nowIso: string; isLiveAt: CmsSearchIsLiveAt },
@@ -167,7 +165,7 @@ function toSourceRecord<DB>(required: { siteId: string; workspaceId: string; col
   const { siteId, workspaceId, collection, documentId, nowMs, occurredAtMs, rules } = required;
   // A row of the other kind is not a document of this collection: treat it as missing here.
   const row = required.row?.kind === collection ? required.row : null;
-  const live = row !== null && isRowLive({ row, nowIso: toNowIso({ nowMs }), isLiveAt: rules.isLiveAt });
+  const live = row !== null && isRowLive({ row, nowIso: toIsoDateTime({ epochMs: nowMs }), isLiveAt: rules.isLiveAt });
   const revision = cmsSearchRevision({ row, live, occurredAtMs });
   const key = { siteId, workspaceId, collection, documentId };
   return { key, revision, document: live ? toDocument({ siteId, collection, row, revision, rules }) : null };
@@ -195,7 +193,7 @@ function createSource<DB>(required: { kernel: CmsSearchKernel; now: () => number
     },
     async scan({ siteId, workspaceId, limit }, optional = {}) {
       const nowMs = now();
-      const nowIso = toNowIso({ nowMs });
+      const nowIso = toIsoDateTime({ epochMs: nowMs });
       const rows = await kernel.run(db => {
         let query = db.selectFrom("posts").selectAll()
           .where("workspace_id", "=", workspaceId).where("kind", "=", collection)

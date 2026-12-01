@@ -4,30 +4,13 @@
  * values stay internal to protocol (sibling files import them); use `parseDynamicValue` and the parse
  * functions at the boundary. */
 export {
-  isAgentEventAction,
-  isLocalFunctionAction,
   parseDynamicValue,
-  type AccessibilityAttributes,
   type Action,
   type AgentActionEvent,
-  type AgentEventAction,
   type ArgValue,
-  type CallId,
-  type CheckRule,
-  type Checkable,
-  type Child,
-  type ChildList,
-  type ChildListTemplate,
-  type ComponentCommon,
-  type ComponentId,
   type DataBinding,
-  type DynamicBoolean,
-  type DynamicNumber,
-  type DynamicString,
-  type DynamicStringList,
   type DynamicValue,
   type FunctionCall,
-  type IndexSystemFunction,
   type LocalFunctionAction,
 } from './common-types.js';
 export {
@@ -43,7 +26,6 @@ export {
   type ParseSuccess,
   type UpdateComponentsMessage,
   type UpdateDataModelMessage,
-  type WireComponent,
 } from './agent-to-renderer.js';
 export {
   buildActionMessage,
@@ -54,20 +36,14 @@ export {
   type ActionMessage,
   type ActionMessagePayload,
   type ErrorMessage,
-  type ErrorPayload,
   type FunctionResponseMessage,
   type FunctionResponsePayload,
-  type GenericError,
   type RendererParseFailure,
   type RendererParseSuccess,
   type RendererToAgentMessage,
-  type ValidationFailedError,
 } from './renderer-to-agent.js';
 export {
-  callableFromOf,
   createLabCatalog,
-  isComponentAllowed,
-  isFunctionRegistered,
   type CallableFrom,
   type Catalog,
   type ComponentKind,
@@ -91,13 +67,6 @@ export {
   type ResolveResult,
   type ResolveSide,
 } from './resolve.js';
-export {
-  MAX_RENDER_NODES,
-  flattenRenderTree,
-  type ComponentLike,
-  type RenderNode,
-  type RenderNodeStatus,
-} from './tree.js';
 export {
   buildParseFailureResult,
   createA2uiInterpreter,

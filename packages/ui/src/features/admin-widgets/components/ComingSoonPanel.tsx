@@ -19,7 +19,6 @@ export function ComingSoonPanel({ label, note, children }: ComingSoonPanelProps)
         <strong>{label}</strong>
         {note ? <> {note}</> : null}
       </p>
-      {}
       <div className="settings-ui-inert-control" inert>
         {children}
       </div>

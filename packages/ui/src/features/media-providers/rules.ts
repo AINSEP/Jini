@@ -36,12 +36,6 @@ export function isEntryPresent({ entry }: { entry: MediaProviderCredentials | nu
   return hasRecoverableFields({ entry }) || Boolean(entry?.apiKeyConfigured) || filled(entry?.apiKeyTail);
 }
 
-/** Inverse of `isEntryPresent`, kept as its own name because call sites read
- *  far better as "is empty" than as a negation. */
-export function isEntryEmpty({ entry }: { entry: MediaProviderCredentials | null | undefined }, _optional: Record<string, never> = {}): boolean {
-  return !isEntryPresent({ entry });
-}
-
 /**
  * An entry that is configured but holds nothing usable — markers only.
  *
@@ -100,7 +94,9 @@ export function mergeDaemonProviders(
   options: { preserveLocalProviderIds?: ReadonlySet<string>; dropProviderIds?: ReadonlySet<string> } = {},
 ): MediaProviderMap {
   const dropped = options?.dropProviderIds;
-  const local = withoutProviderIds({ map: { ...(localProviders ?? {}) } }, { dropped });
+  const local = { ...(localProviders ?? {}) };
+  // This copy belongs to the merge; deleting cleared keys cannot mutate caller state.
+  for (const providerId of dropped ?? []) delete local[providerId];
 
   if (daemonProviders == null) return local;
 
@@ -109,7 +105,7 @@ export function mergeDaemonProviders(
   }
 
   const preserveIds = options?.preserveLocalProviderIds;
-  const merged: MediaProviderMap = { ...local };
+  const merged: MediaProviderMap = local;
   for (const [providerId, daemonEntry] of Object.entries(daemonProviders)) {
     if (!shouldMergeDaemonEntry({ providerId, daemonEntry, dropped })) continue;
     merged[providerId] = mergeDaemonEntry(
@@ -122,15 +118,6 @@ export function mergeDaemonProviders(
 
 function shouldMergeDaemonEntry({ providerId, daemonEntry, dropped }: { providerId: string; daemonEntry: MediaProviderCredentials; dropped: ReadonlySet<string> | undefined }, _optional: Record<string, never> = {}): boolean {
   return isEntryPresent({ entry: daemonEntry }) && !dropped?.has(providerId);
-}
-
-/** `map` minus every id in `dropped` (see `mergeDaemonProviders`'s `dropProviderIds`). */
-function withoutProviderIds(
-  { map }: { map: MediaProviderMap },
-  { dropped }: { dropped?: ReadonlySet<string> | undefined },
-): MediaProviderMap {
-  if (dropped === undefined || dropped.size === 0) return map;
-  return Object.fromEntries(Object.entries(map).filter(([providerId]) => !dropped.has(providerId)));
 }
 
 /** Case 3 of `mergeDaemonProviders` for one provider: the server entry wins

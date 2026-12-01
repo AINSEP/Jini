@@ -114,7 +114,6 @@ export function createExecutionHttpAdapter(
     return requireExecutionResponseData({ response: await transport.detectExecutionAgents({}, force ? { force: true } : {}), callSite: "detectExecutionAgents" }, {});
   }
 
-
   /**
    * Last detection, shared across every `ExecutionTab` mount in this tab's
    * lifetime.
@@ -187,6 +186,10 @@ export function createExecutionHttpAdapter(
 
 function createExecutionProbes(transport: ExecutionProbeTransport, options: CreateExecutionPortOptions): Pick<ExecutionPort, 'testConnection' | 'testAgent' | 'listModels'> {
   const { useStoredCredential = false, useAdminStoredCredential = false } = options;
+  const storedFlags = {
+    ...(useStoredCredential ? { useStoredCredential: true as const } : {}),
+    ...(useAdminStoredCredential ? { useAdminStoredCredential: true as const } : {}),
+  };
   return {
     async testConnection(config: ByokConfig) {
         return transport.testExecutionConnection({
@@ -194,8 +197,7 @@ function createExecutionProbes(transport: ExecutionProbeTransport, options: Crea
           baseUrl: config.baseUrl,
           apiKey: config.apiKey,
           model: config.model,
-          ...(useStoredCredential ? { useStoredCredential: true } : {}),
-          ...(useAdminStoredCredential ? { useAdminStoredCredential: true } : {}),
+          ...storedFlags,
         }, {});
       },
       async testAgent(agentId: string, model?: string | undefined) {
@@ -210,8 +212,7 @@ function createExecutionProbes(transport: ExecutionProbeTransport, options: Crea
           protocol: config.protocol,
           baseUrl: config.baseUrl,
           apiKey: config.apiKey,
-          ...(useStoredCredential ? { useStoredCredential: true } : {}),
-          ...(useAdminStoredCredential ? { useAdminStoredCredential: true } : {}),
+          ...storedFlags,
         }, {});
         // `result.ok === false` here is ALWAYS "discovery could not reach/read the
         // provider" (auth failure, timeout, blocked base URL, unsupported protocol)

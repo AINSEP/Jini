@@ -1,17 +1,8 @@
 import { Bar, BarChart as RechartsBarChart, CartesianGrid, Text, Tooltip, XAxis, YAxis, type XAxisTickContentProps } from 'recharts';
 import { CHART_AXIS_PROPS, CHART_AXIS_TICK, CHART_CURSOR, CHART_GRID_STROKE, CHART_PRIMARY_COLOR } from './chart-tokens.js';
-import { chartTickFormatter, createChartConfig, wholeNumberTicks } from './chart-config.js';
+import { chartTickFormatter, createChartConfig, wholeNumberTicks, type CartesianChartProps } from './chart-config.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
-export interface BarChartProps {
-  readonly data: readonly Record<string, unknown>[];
-  readonly categoryKey: string;
-  readonly valueKey: string;
-  readonly color?: string;
-  readonly label?: string;
-  readonly title?: string;
-  readonly description?: string;
-}
 
 /** Narrowest slot a category label gets before neighbouring labels are skipped. */
 const MIN_TICK_WIDTH = 40;
@@ -51,7 +42,7 @@ function CategoryTick({ x, y, width, index, visibleTicksCount, payload, classNam
   );
 }
 
-export function BarChart({ data, categoryKey, valueKey, color = CHART_PRIMARY_COLOR, label = valueKey, title = `${valueKey} by ${categoryKey}`, description = `Bar chart with ${data.length} categories. Use arrow keys to explore values.` }: BarChartProps) {
+export function BarChart({ data, categoryKey, valueKey, color = CHART_PRIMARY_COLOR, label = valueKey, title = `${valueKey} by ${categoryKey}`, description = `Bar chart with ${data.length} categories. Use arrow keys to explore values.` }: CartesianChartProps) {
   const config = createChartConfig({ series: [{ key: valueKey, label }] }, { color });
   return (
     <ChartContainer config={config} title={title} description={description}>

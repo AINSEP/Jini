@@ -1,5 +1,5 @@
-import type { ComponentProps, ReactNode, RefObject } from "react";
-import type { SettingsDialogTab, MemoryEntrySummary, MemoryExtractionRecord, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
+import type { ReactNode, RefObject } from "react";
+import type { SettingsDialogTab, MemoryConfigFlagKey, PrivacyConsentState } from "../../react/kit.js";
 import type { SettingsUiProps } from "./SettingsUi.js";
 import { interpolate, type Translate } from "@jini-ai/core/text";
 import type { createSettingsUiTranslators } from "./SettingsUi.hooks.js";
@@ -28,10 +28,6 @@ function TabIcon({ children }: { children: ReactNode }, _optional = {}) {
 }
 
 
-const EMPTY_MEMORY_ENTRIES: MemoryEntrySummary[] = [];
-const EMPTY_MEMORY_EXTRACTIONS: MemoryExtractionRecord[] = [];
-
-
 const MEMORY_HOOK_FLAGS: Record<MemoryConfigFlagKey, boolean> = {
   chatExtractionEnabled: true,
   profileEnabled: true,
@@ -39,10 +35,7 @@ const MEMORY_HOOK_FLAGS: Record<MemoryConfigFlagKey, boolean> = {
   verifyEnabled: true,
 };
 
-/** Every action slot of the embedded Memory panel. That panel is display-only on this screen (no
- *  memory store is wired here: entries and extractions are always the empty constants), so a
- *  toggle, filter, refresh or clear changes nothing and calls nothing. One shared no-op instead of
- *  nine inline ones, so the read-only intent is stated once. */
+/** This embedded panel is display-only: toggles call no transport and change no saved data. */
 const READ_ONLY_MEMORY_ACTION = (): void => {};
 
 export function settingsUiTabs(props: SettingsUiView, _optional = {}): SettingsDialogTab[] {
@@ -252,7 +245,6 @@ function settingsMemoryPanel(props: SettingsUiView, _optional = {}) {
               topTab={s.memoryTopTab}
               onTopTabChange={s.setMemoryTopTab}
               agentHandle="settings-memory"
-              savedMemory={settingsMemoryRecords(props)}
               howItWorks={{
                 enabled: true,
                 hookFlags: MEMORY_HOOK_FLAGS,
@@ -263,28 +255,6 @@ function settingsMemoryPanel(props: SettingsUiView, _optional = {}) {
           </div>
         </div>
       );
-}
-
-function settingsMemoryRecords(props: SettingsUiView, _optional = {}): ComponentProps<SettingsUiView["kit"]["MemorySettingsPanel"]>["savedMemory"] {
-  const { deps } = props;
-  return {
-                entries: EMPTY_MEMORY_ENTRIES,
-                filtered: EMPTY_MEMORY_ENTRIES,
-                visibleExtractions: EMPTY_MEMORY_EXTRACTIONS,
-                filter: "all",
-                onFilterChange: READ_ONLY_MEMORY_ACTION,
-                unifiedMemoryCount: 0,
-                onClearExtractions: READ_ONLY_MEMORY_ACTION,
-                onRefreshExtractions: READ_ONLY_MEMORY_ACTION,
-                isRefreshing: false,
-                previewId: null,
-                previewBody: null,
-                nowClock: deps.now(),
-                onOpenPreview: READ_ONLY_MEMORY_ACTION,
-                onStartEdit: READ_ONLY_MEMORY_ACTION,
-                onDeleteEntry: READ_ONLY_MEMORY_ACTION,
-                onDeleteExtraction: READ_ONLY_MEMORY_ACTION,
-  };
 }
 
       // SPEC-044's OQ-04, resolved 2026-09-10 (owner call): folded in from a standalone top-level

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPrefixSourceClassifier, createSearchEnricher } from '../search-enricher.js';
+import { createSearchEnricher } from '../search-enricher.js';
 
 const marker = ' | vocab: ';
 const enricher = createSearchEnricher({
@@ -75,23 +75,5 @@ describe('createSearchEnricher', () => {
     it('returns an empty string when the description starts with the marker', () => {
       expect(enricher.authoredDescription({ description: ' | vocab: words' })).toBe('');
     });
-  });
-});
-
-describe('createPrefixSourceClassifier', () => {
-  it('rejects an empty separator', () => {
-    expect(() => createPrefixSourceClassifier({ separator: '', fallbackSource: 'host' })).toThrow('source separator and fallback must not be empty');
-  });
-
-  it('rejects an empty fallback source', () => {
-    expect(() => createPrefixSourceClassifier({ separator: '.', fallbackSource: '' })).toThrow('source separator and fallback must not be empty');
-  });
-
-  it('classifies by the prefix before the separator', () => {
-    expect(createPrefixSourceClassifier({ separator: '.', fallbackSource: 'host' }).classify({ id: 'pkg.tool' })).toBe('pkg');
-  });
-
-  it('uses the fallback when the prefix is empty', () => {
-    expect(createPrefixSourceClassifier({ separator: '.', fallbackSource: 'host' }).classify({ id: '.orphan' })).toBe('host');
   });
 });

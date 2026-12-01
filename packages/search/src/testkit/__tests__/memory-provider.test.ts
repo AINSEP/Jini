@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import type { SearchDocument, SearchDocumentKey, SearchProvider } from '../../contract.js';
+import type { SearchDocument, SearchDocumentKey, SearchProvider } from '@jini-ai/core/contracts/site/search';
 import { createInMemorySearchProvider } from '../memory-provider.js';
 import { memoryContext } from './helpers.js';
 

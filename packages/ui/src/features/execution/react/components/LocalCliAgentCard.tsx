@@ -42,7 +42,7 @@ export interface LocalCliAgentCardProps {
 }
 
 export const defaultLocalCliAgentCardHooks = { useT, useLocalCliAgentCard };
-export type LocalCliAgentCardHooks = typeof defaultLocalCliAgentCardHooks;
+type LocalCliAgentCardHooks = typeof defaultLocalCliAgentCardHooks;
 
 /** The header's Test action; only a selected card with a test handler shows it. */
 function LocalCliAgentTestButton({ agent, onTest, testing, agentHandle, t }: {

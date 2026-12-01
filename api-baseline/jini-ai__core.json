@@ -2745,7 +2745,8 @@
    "parseJsonOrUndef": "function:e4c595f1c2",
    "rows": "function:26ee0bccea",
    "toBool": "function:7d31541683",
-   "toBytes": "function:8f4c6a3a5f"
+   "toBytes": "function:8f4c6a3a5f",
+   "row": "function:110b5299f8"
   }
  },
  "./contracts/tool-result-block": {

@@ -29,17 +29,21 @@ export type SurfaceCardSecretRun<Saved> =
  * store; it returns only a safe summary. `outcome` and `result` never see submitted values. */
 export interface SurfaceCardSecretSpec<Prep, Saved, Result> {
   readonly toolId: string;
+  /** Reject secret-bearing model input; never read stored plaintext to construct the form. */
   prepare(required: { ctx: ToolExecutionContext }): Promise<Prep>;
   form(required: { prep: Prep }): SurfaceCardSecretForm;
   save(required: { values: Readonly<Record<string, unknown>>; prep: Prep; signal: AbortSignal }): Promise<Saved>;
+  /** Undefined leaves cancellation or expiry reporting to the form itself. */
   outcome(required: { prep: Prep; run: SurfaceCardSecretRun<Saved> }): SurfaceCardOutcome | undefined;
   result(required: { prep: Prep; run: SurfaceCardSecretRun<Saved> }): Result;
 }
 export interface SurfaceCardSecretOptions {
+  /** Allowlist known errors to fixed text; never expose raw error messages. */
   readonly safeError?: (error: unknown) => string | undefined;
   readonly text?: { readonly noEmitter?: string; readonly saveFailure?: string; readonly cancelLabel?: string };
   readonly frameSize?: readonly [string, string];
   readonly uriHost?: string;
+  /** Fixed metadata only; errors and submitted values stay out of logs. */
   readonly logFailure?: (metadata: { toolId: string; exchangeId: string; saved: false }) => void;
 }
 /** @agent-note Both members come from the daemon the tool runs in: `surfaceExchanges` is the same
@@ -51,7 +55,6 @@ export interface SurfaceCardSecretDeps {
 }
 export interface SurfaceCardSecretTool<Prep, Result> {
   readonly toolId: string;
-  secretFieldNames(prep: Prep): string[];
   handler(deps: SurfaceCardSecretDeps): (required: ToolExecutionContext, optional?: ToolExecutionOptions) => Promise<Result>;
 }
 

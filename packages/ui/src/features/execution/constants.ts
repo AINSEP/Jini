@@ -1,26 +1,6 @@
-import type { AgentCliEnvFieldSpec, ApiProtocol, ProviderPreset } from '@jini-ai/core/contracts/execution';
+import type { AgentCliEnvFieldSpec } from '@jini-ai/core/contracts/execution';
 import { claudeEnvFields } from './claude/env-fields.js';
 import { codexEnvFields } from './codex/env-fields.js';
-
-/** @deprecated Endpoints come from host presets. Blank means the operator must supply an endpoint. */
-export const DEFAULT_BASE_URL_BY_PROTOCOL: Readonly<Record<ApiProtocol, string>> = {
-  anthropic: '',
-  openai: '',
-  azure: '',
-  google: '',
-};
-
-/** Display order and English labels for the protocol row. Values are i18n
- *  keys (this package's convention is "the English string is the key"). */
-export const PROTOCOL_OPTIONS: ReadonlyArray<{ id: ApiProtocol; label: string }> = [
-  { id: 'anthropic', label: 'Anthropic' },
-  { id: 'openai', label: 'OpenAI' },
-  { id: 'azure', label: 'Azure OpenAI' },
-  { id: 'google', label: 'Google Gemini' },
-];
-
-/** Stable id for the synthetic "Custom" preset. */
-export const CUSTOM_PRESET_ID = 'custom';
 
 /** Sentinel model-select value meaning "let me type a model id by hand".
  *  Never a real model id (models are validated against this and rejected as
@@ -63,9 +43,6 @@ export const API_KEY_CROSS_VENDOR_WARNING =
 export const API_KEY_TOO_SHORT_WARNING =
   'This is shorter than any provider API key — check that the whole key was pasted. You can still save and test it.';
 
-/** @deprecated Supply host presets. The former starter set is exported by integrations/media-providers/catalog. */
-export const DEFAULT_PROVIDER_PRESETS: readonly ProviderPreset[] = [];
-
 /**
  * One-line descriptions for the code-agent CLIs this package knows about,
  * keyed by the agent id `ExecutionPort` reports. Origin:
@@ -73,7 +50,7 @@ export const DEFAULT_PROVIDER_PRESETS: readonly ProviderPreset[] = [];
  *
  * These describe the CLI's own vendor ("Anthropic official CLI"), not the
  * product embedding it, which is why they are generic enough to ship here —
- * the same reasoning that puts `PROTOCOL_OPTIONS` in this file. A host with a
+ * the same product-neutral display policy. A host with a
  * different or larger agent catalog supplies `ExecutionCardAgent.description`
  * directly and never consults this map; it is a fallback, not a gate, so an
  * unknown agent id renders without a tagline rather than being hidden.
@@ -108,7 +85,7 @@ export const DEFAULT_AGENT_DESCRIPTIONS: Readonly<Record<string, string>> = {
  *
  * A host with a larger/different agent roster passes its own `fields` catalog
  * to `AgentCliEnvFields` rather than editing this one — same convention as
- * `DEFAULT_PROVIDER_PRESETS`. Only `codex`'s `CODEX_BIN` carries
+ * host-supplied provider presets. Only `codex`'s `CODEX_BIN` carries
  * `kind: 'binPath'`: the origin's path-repair affordance
  * (`agentExecutableRepairState`) is Codex-only in practice today, even though
  * the mechanism itself is generic to any agent a host tags this way.

@@ -5,7 +5,6 @@ describe('media-providers tab barrel', () => {
   it('exports the rules functions', () => {
     expect(typeof MediaProvidersBarrel.hasAnyConfiguredProvider).toBe('function');
     expect(typeof MediaProvidersBarrel.hasRecoverableFields).toBe('function');
-    expect(typeof MediaProvidersBarrel.isEntryEmpty).toBe('function');
     expect(typeof MediaProvidersBarrel.isEntryPresent).toBe('function');
     expect(typeof MediaProvidersBarrel.isMarkerOnlyEntry).toBe('function');
     expect(typeof MediaProvidersBarrel.maskedKeyLabel).toBe('function');
@@ -21,8 +20,4 @@ describe('media-providers tab barrel', () => {
     expect(typeof MediaProvidersBarrel.useMediaProvidersTab).toBe('function');
   });
 
-  it('retains the deprecated empty catalog export', () => {
-    expect(Array.isArray(MediaProvidersBarrel.DEFAULT_MEDIA_PROVIDER_CATALOG)).toBe(true);
-    expect(MediaProvidersBarrel.DEFAULT_MEDIA_PROVIDER_CATALOG).toEqual([]);
-  });
 });

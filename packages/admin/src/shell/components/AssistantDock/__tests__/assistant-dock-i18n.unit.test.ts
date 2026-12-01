@@ -94,3 +94,22 @@ describe("the conversation row's pin tooltip", () => {
     expect(createChatI18nAdapter({ locale: "fr", ...NO_HOST, ...SETTINGS }).t("Unpin")).toBe("Désépingler");
   });
 });
+
+// Folder labels belong to the chat adapter, including its English key fallback.
+describe("folder chip copy", () => {
+  it("keeps translated, nonempty path/count templates in every chat locale", () => {
+    const keys = ["Folders ({count})", "Copy folder path: {path}", "Remove folder: {path}"];
+    for (const locale of ["en", ...LOCALES]) {
+      const adapter = createChatI18nAdapter({ locale, ...NO_HOST, ...SETTINGS });
+      for (const key of keys) {
+        const text = adapter.t(key);
+        expect(text, `${locale}: ${key}`).toBeTruthy();
+        expect(text).toContain(key.includes("{count}") ? "{count}" : "{path}");
+        if (locale !== "en") expect(text).not.toBe(key);
+        const translated = adapter.t(key, { count: 3, path: "/workspace/folder" });
+        expect(translated).toContain(key.includes("{count}") ? "3" : "/workspace/folder");
+        expect(translated).not.toMatch(/\{(?:count|path)\}/);
+      }
+    }
+  });
+});

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { createFakeMcpIntegrationsPort } from '../../dependencies.js';
+import { useCallback, useEffect, useState } from 'react';
 import type { McpIntegrationsPort } from '../../ports.js';
 
 export interface CodexInstallToggleController {
@@ -86,19 +85,4 @@ export function useCodexInstallToggle(
   }, [installed, refresh]);
 
   return { available, installed, busy, error, successKind, toggle };
-}
-
-/**
- * Zero-arg wirer: `useCodexInstallToggle` bound to this feature's own
- * `dependencies.ts` concrete port. Per this repo's `useX`/`useWiredX`
- * convention, this is the only export in this file allowed to import
- * `dependencies.ts` — a host with its own daemon should call
- * `useCodexInstallToggle` directly with its own `McpIntegrationsPort`
- * instead. Since this feature ships no real transport (see `ports.ts`), the
- * "concrete" port wired here is the same in-memory fake `useWiredMcpInstallInfo`
- * wires in.
- */
-export function useWiredCodexInstallToggle(): CodexInstallToggleController {
-  const port = useMemo(() => createFakeMcpIntegrationsPort(), []);
-  return useCodexInstallToggle(port);
 }

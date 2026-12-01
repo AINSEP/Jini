@@ -30,3 +30,8 @@ export function parseJsonOrUndef({ s }: { s: unknown }, _optional: Record<string
 export function rows({ value }: { value: unknown[] }, _optional: Record<string, never> = {}): DbRow[] {
   return value.map((item) => item && typeof item === 'object' ? item as DbRow : {});
 }
+
+/** Narrow a single driver result to an object row or null. */
+export function row({ value }: { value: unknown }, _optional: Record<string, never> = {}): DbRow | null {
+  return value && typeof value === 'object' ? value as DbRow : null;
+}

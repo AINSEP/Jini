@@ -46,18 +46,6 @@ export function encodeSearchKey(required: { readonly key: SearchDocumentKey }): 
   return [siteId, workspaceId, collection, documentId].map(part => encodeURIComponent(part)).join(SEP);
 }
 
-/** Inverse of {@link encodeSearchKey}; `undefined` for anything that is not exactly four parts. */
-export function decodeSearchKey(required: { readonly encoded: string }): SearchDocumentKey | undefined {
-  const parts = required.encoded.split(SEP);
-  if (parts.length !== 4) return undefined;
-  try {
-    const [siteId, workspaceId, collection, documentId] = parts.map(part => decodeURIComponent(part)) as [string, string, string, string];
-    return { siteId, workspaceId, collection, documentId };
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * The backend index name for one install, site, provider and generation. Derived from the install
  * id (never the site slug) so two installs sharing a vendor account cannot collide, and the

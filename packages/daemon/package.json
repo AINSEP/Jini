@@ -39,14 +39,19 @@
       "./exclusive-run-lease": "universal",
       "./daemon-call-context": "node",
       "./byok-meta-tool-result": "universal",
-      "./core-rpc-schema": "universal"
+      "./core-rpc-schema": "universal",
+      "./store/agent-sessions/sqlite": "node",
+      "./store/agent-sessions/pglite": "node",
+      "./store/agent-sessions/postgres": "node"
     },
     "isolation": {
       "entries": {
         "./host": "http"
       },
       "domains": {
-        "host": ["src/host/store"]
+        "host": [
+          "src/host/store"
+        ]
       },
       "shared": [
         "src/run-credentials.ts",
@@ -203,6 +208,21 @@
       "types": "./dist/chat-settings.d.ts",
       "import": "./dist/chat-settings.js",
       "default": "./dist/chat-settings.js"
+    },
+    "./store/agent-sessions/sqlite": {
+      "types": "./dist/store/agent-sessions/sqlite.d.ts",
+      "import": "./dist/store/agent-sessions/sqlite.js",
+      "default": "./dist/store/agent-sessions/sqlite.js"
+    },
+    "./store/agent-sessions/pglite": {
+      "types": "./dist/store/agent-sessions/pglite.d.ts",
+      "import": "./dist/store/agent-sessions/pglite.js",
+      "default": "./dist/store/agent-sessions/pglite.js"
+    },
+    "./store/agent-sessions/postgres": {
+      "types": "./dist/store/agent-sessions/postgres.d.ts",
+      "import": "./dist/store/agent-sessions/postgres.js",
+      "default": "./dist/store/agent-sessions/postgres.js"
     }
   },
   "files": [

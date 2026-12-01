@@ -42,7 +42,6 @@
  */
 import { AGENT_TO_RENDERER_MESSAGE_KEYS, parseAgentToRendererMessage } from './agent-to-renderer.js';
 import type { AgentToRendererMessage, ComponentsList, ParseFailure } from './agent-to-renderer.js';
-import { WireComponentSchema } from './agent-to-renderer.js';
 import {
   buildActionMessage,
   buildFunctionResponseMessage,
@@ -51,7 +50,7 @@ import {
 } from './renderer-to-agent.js';
 import type { ActionMessagePayload, RendererToAgentMessage } from './renderer-to-agent.js';
 import { setAtPointer } from './json-pointer.js';
-import { isComponentAllowed, type Catalog } from './catalog.js';
+import type { Catalog } from './catalog.js';
 import { resolveDynamicValue } from './resolve.js';
 import type {
    Action,
@@ -71,8 +70,6 @@ export interface ComponentInstance {
 }
 
 interface PendingAction {
-  readonly name: string;
-  readonly sourceComponentId: string;
   readonly responsePath: string | undefined;
 }
 
@@ -81,7 +78,6 @@ interface SurfaceState {
   readonly catalogId: string;
   readonly components: Map<string, ComponentInstance>;
   dataModel: unknown;
-  readonly sendDataModel: boolean;
   readonly pendingActions: Map<string, PendingAction>;
 }
 
@@ -131,12 +127,7 @@ function bestEffortSurfaceId(raw: unknown, key: string): string | undefined {
  * tested directly, without a live interpreter instance.
  */
 export function buildParseFailureResult({ parsed, raw }: { parsed: ParseFailure; raw: unknown }, _optional: Record<string, never> = {}): ApplyMessageResult {
-  if (
-    parsed.code === 'MISSING_VERSION'
-    || parsed.code === 'UNSUPPORTED_VERSION'
-    || parsed.code === 'NO_MESSAGE_KEY'
-    || parsed.code === 'AMBIGUOUS_MESSAGE'
-  ) {
+  if (parsed.code !== 'VALIDATION_FAILED') {
     return { rendererMessages: [], unattributedViolation: parsed.message };
   }
   // VALIDATION_FAILED from the dispatcher: either `raw` wasn't even an object (`bestEffortSurfaceId`
@@ -183,11 +174,10 @@ export function runLocalFunctionAction({ dataModel, catalog, action }: { dataMod
 export interface A2uiInterpreter {
   applyAgentMessage(required: { raw: unknown }, _optional?: Record<string, never>): ApplyMessageResult;
   getSurface(required: { surfaceId: string }, _optional?: Record<string, never>): SurfaceSnapshot | undefined;
-  listSurfaceIds(_required: Record<string, never>, _optional?: Record<string, never>): string[];
   /** `undefined` if the surface doesn't exist, or exists but has no component with id `'root'` yet (a legal, "still streaming in" state per the spec's own forward-reference tolerance). */
   getRoot(required: { surfaceId: string }, _optional?: Record<string, never>): ComponentInstance | undefined;
   /** Resolves a component's `action` prop (if any) for dispatch — builds the `action` envelope for an agent-event action, or synchronously runs a local `functionCall` action. Called by a host renderer on a real user interaction (e.g. a Button click). */
-  buildAction(required: { surfaceId: string; componentId: string }, optional?: { now?: ((required: Record<string, never>) => number) | undefined }): BuildActionResult;
+  buildAction(required: { surfaceId: string; componentId: string }, _optional?: Record<string, never>): BuildActionResult;
   resolve(required: { surfaceId: string; value: DynamicValue }, optional?: { itemBasePath?: string | undefined; itemIndex?: number | undefined }): ReturnType<typeof resolveDynamicValue>;
   subscribe(required: { listener: (required: Record<string, never>) => void }, _optional?: Record<string, never>): (required: Record<string, never>) => void;
 }
@@ -205,22 +195,24 @@ function notify(ctx: InterpreterCtx): void {
   for (const listener of ctx.listeners) listener({});
 }
 
-function applyComponentsList(ctx: InterpreterCtx, { surface, wireComponents }: {
+function applyComponentsList({ ctx, surface, wireComponents }: {
+  ctx: InterpreterCtx;
   surface: SurfaceState;
   wireComponents: ComponentsList;
-}): RendererToAgentMessage[] {
+}, _optional: Record<string, never> = {}): RendererToAgentMessage[] {
   const errors: RendererToAgentMessage[] = [];
   wireComponents.forEach((wireComponent, index) => {
     const { id, component: type, ...rest } = wireComponent;
-    if (!isComponentAllowed({ catalog: ctx.catalog, componentType: type })) {
+    const spec = ctx.catalog.components.get(type);
+    if (spec === undefined && !ctx.catalog.components.has(type)) {
       errors.push(
         buildValidationFailedMessage({ surfaceId: surface.surfaceId, path: `/components/${index}/component`, message: `Component type "${type}" is not in catalog "${ctx.catalog.catalogId}" — refused, not rendered.` }
         ),
       );
       return;
     }
-    const spec = ctx.catalog.components.get(type)!;
-    const parsed = spec.propsSchema.safeParse(rest);
+    // A registered component must carry its validator; an invalid host catalog still fails fast.
+    const parsed = spec!.propsSchema.safeParse(rest);
     if (!parsed.success) {
       // zod guarantees a non-empty `issues` array on failure — see agent-to-renderer.ts's
       // parseAgentToRendererMessage for the same asserted (not defensively branched) invariant.
@@ -253,11 +245,10 @@ function handleCreateSurface(ctx: InterpreterCtx, message: Extract<AgentToRender
     catalogId,
     components: new Map(),
     dataModel: dataModel ?? {},
-    sendDataModel: message.createSurface.sendDataModel ?? false,
     pendingActions: new Map(),
   };
   ctx.surfaces.set(surfaceId, surface);
-  return components ? applyComponentsList(ctx, { surface, wireComponents: components }) : [];
+  return components ? applyComponentsList({ ctx, surface, wireComponents: components }) : [];
 }
 
 function handleUpdateComponents(ctx: InterpreterCtx, message: Extract<AgentToRendererMessage, { updateComponents: unknown }>): RendererToAgentMessage[] {
@@ -266,7 +257,7 @@ function handleUpdateComponents(ctx: InterpreterCtx, message: Extract<AgentToRen
   if (!surface) {
     return [buildValidationFailedMessage({ surfaceId, path: '/updateComponents/surfaceId', message: `Unknown surfaceId "${surfaceId}" — createSurface must be sent first.` })];
   }
-  return applyComponentsList(ctx, { surface, wireComponents: components });
+  return applyComponentsList({ ctx, surface, wireComponents: components });
 }
 
 function handleUpdateDataModel(ctx: InterpreterCtx, message: Extract<AgentToRendererMessage, { updateDataModel: unknown }>): RendererToAgentMessage[] {
@@ -390,23 +381,23 @@ function resolveActionTarget(ctx: InterpreterCtx, { surfaceId, componentId }: { 
 }
 
 /** Builds the `action` wire envelope for an agent-event action, registering a pending response if `wantResponse` was set. */
-function buildAgentEventAction(ctx: InterpreterCtx, { surface, surfaceId, componentId, event, now }: {
+function buildAgentEventAction({ ctx, surface, surfaceId, componentId, event }: {
+  ctx: InterpreterCtx;
   surface: SurfaceState;
   surfaceId: string;
   componentId: string;
   event: AgentActionEvent;
-  now: (required: Record<string, never>) => number;
-}): BuildActionResult {
+}, _optional: Record<string, never> = {}): BuildActionResult {
   const { name, context, wantResponse, responsePath } = event;
   const actionId = wantResponse ? ctx.ids.next({}) : undefined;
   if (actionId) {
-    surface.pendingActions.set(actionId, { name, sourceComponentId: componentId, responsePath });
+    surface.pendingActions.set(actionId, { responsePath });
   }
   const payload: ActionMessagePayload = {
     name,
     surfaceId,
     sourceComponentId: componentId,
-    timestamp: new Date(now({})).toISOString(),
+    timestamp: new Date(ctx.clock.nowMs()).toISOString(),
     context: resolveActionContext(ctx, { context, surfaceId }),
     ...(wantResponse !== undefined ? { wantResponse } : {}),
     ...(actionId !== undefined ? { actionId } : {}),
@@ -418,9 +409,7 @@ function buildAction({ ctx, surfaceId, componentId }: {
   ctx: InterpreterCtx;
   surfaceId: string;
   componentId: string;
-}, { now }: {
-  now?: ((required: Record<string, never>) => number) | undefined;
-} = {}): BuildActionResult {
+}, _optional: Record<string, never> = {}): BuildActionResult {
   const target = resolveActionTarget(ctx, { surfaceId, componentId });
   if (!target.ok) return target;
   const { surface, action } = target;
@@ -431,16 +420,16 @@ function buildAction({ ctx, surfaceId, componentId }: {
   // `ActionSchema` (validated when this component's props were ingested — see
   // `applyComponentsList`) is a closed 2-branch union: `{event}` | `{functionCall}`. Having
   // already eliminated the `functionCall` branch above, TypeScript itself narrows `action` to
-  // the `event` branch here — no runtime `isAgentEventAction` re-check is reachable to fail; a
+  // the `event` branch here — no second runtime discriminant check is reachable to fail; a
   // malformed third shape could never have made it into `component.props.action` in the first
   // place. (Not defensively branched-and-left-untested, per this package's own testing
   // discipline — see the zod-issues-array comments above for the same principle.)
-  return buildAgentEventAction(ctx, {
+  return buildAgentEventAction({
+    ctx,
     surface,
     surfaceId,
     componentId,
     event: action.event,
-    now: now ?? (() => ctx.clock.nowMs()),
   });
 }
 
@@ -449,7 +438,6 @@ export function createA2uiInterpreter({ catalog, clock, ids }: { catalog: Catalo
   return {
     applyAgentMessage: (required) => applyAgentMessage(ctx, required),
     getSurface: (required) => getSurface(ctx, required),
-    listSurfaceIds: (_required: Record<string, never>) => [...ctx.surfaces.keys()],
     getRoot: (required) => getRoot(ctx, required),
     buildAction: (required, optional) => buildAction({ ctx, ...required }, optional),
     resolve: (required, optional) => resolve({ ctx, ...required }, optional),
@@ -459,5 +447,3 @@ export function createA2uiInterpreter({ catalog, clock, ids }: { catalog: Catalo
     },
   };
 }
-
-export { WireComponentSchema };

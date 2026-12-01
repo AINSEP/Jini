@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { buildOutcomeSurface, renderOutcomeDocument } from '../../surfaces/outcome.js';
 import {
   MCP_UI_ACTION_PLAN_META_KEY,
-  MCP_UI_PREFERRED_FRAME_SIZE_META_KEY,
 } from '@jini-ai/protocol/mcp-ui';
 import { mountSurface } from './mount-surface.js';
 
@@ -237,14 +236,14 @@ describe('buildOutcomeSurface', () => {
 
   it('still carries a preferred frame size when one is asked for', () => {
     const resource = buildOutcomeSurface({ ...PUBLISH_FAILURE, uri: 'ui://example-host/x/2', preferredFrameSize: ['100%', '240px'] });
-    expect(resource.resource._meta?.[MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]).toEqual(['100%', '240px']);
+    expect(resource.resource._meta?.['mcpui.dev/ui-preferred-frame-size']).toEqual(['100%', '240px']);
   });
 });
 
 describe('buildOutcomeSurface frame size', () => {
   it('carries no preferred frame size when none is asked for', () => {
     const resource = buildOutcomeSurface({ ...PUBLISH_FAILURE, uri: 'ui://example-host/x/3' });
-    expect(resource.resource._meta?.[MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]).toBeUndefined();
+    expect(resource.resource._meta?.['mcpui.dev/ui-preferred-frame-size']).toBeUndefined();
   });
 });
 

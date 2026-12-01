@@ -1,8 +1,19 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { selectedAgentModel, reasoningModelGroups, reasoningModelGroupFor, splitReasoningModelId } from '../../../rules.js';
 import { CUSTOM_MODEL_SENTINEL } from '../../../constants.js';
 import type { ExecutionCardAgent, LocalCliConfig } from '@jini-ai/core/contracts/execution';
 import { useReasoningControl } from '../../../react/hooks/useReasoningControl.js';
+
+function groupsFor({ agent }: { agent: ExecutionCardAgent }) {
+  const levels = agent.reasoningInModelId?.levels ?? [];
+  return levels.length ? reasoningModelGroups({ models: agent.models ?? [], levels }) : null;
+}
+
+function activeGroupFor({ agent, config }: { agent: ExecutionCardAgent; config: LocalCliConfig }) {
+  const groups = groupsFor({ agent });
+  return groups ? reasoningModelGroupFor({ groups, modelId: selectedAgentModel({ config, agent }), levelIds: agent.reasoningInModelId!.levels.map(({ id }) => id) }) : null;
+}
 
 const AGY_MODELS = [
   { id: 'default', label: 'Default (CLI config)' },
@@ -128,10 +139,10 @@ describe('useReasoningControl — flat reasoning options (flag-based)', () => {
       { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },
     ]);
     expect(result.current.selectValue).toBe('claude-fable-5-1');
-    expect(result.current.models).toBe(models);
-    expect(result.current.knownModelIds).toEqual(models.map(({ id }) => id));
+    expect(result.current.modelChoices.map(({ id }) => id)).toEqual(['claude-opus-5-5', 'claude-fable-5-1', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+    expect(result.current.resolveNextModelId('fable')).toBe('fable');
     expect(result.current.customActive).toBe(false);
-    expect(result.current.resolvedModel).toBe('fable');
+    expect(selectedAgentModel({ config, agent })).toBe('fable');
     expect(config.modelByAgentId?.claude).toBe('fable');
 
     rerender({ config: { agentId: 'claude' } });
@@ -154,9 +165,9 @@ describe('useReasoningControl — flat reasoning options (flag-based)', () => {
     const config: LocalCliConfig = { agentId: 'claude', reasoningByAgentId: { claude: 'high' } };
     const { result } = renderHook(() => useReasoningControl({ agent, config }));
 
-    expect(result.current.modelGroups).toBeNull();
-    expect(result.current.activeGroup).toBeNull();
-    expect(result.current.activeLevel).toBeNull();
+    expect(groupsFor({ agent })).toBeNull();
+    expect(activeGroupFor({ agent, config })).toBeNull();
+    expect(splitReasoningModelId({ modelId: selectedAgentModel({ config, agent }), levelIds: (agent.reasoningInModelId?.levels ?? []).map(({ id }) => id) }).level).toBeNull();
     expect(result.current.hasReasoning).toBe(true);
     expect(result.current.reasoningOptions).toEqual(agent.reasoningOptions);
     expect(result.current.reasoningValue).toBe('high');
@@ -168,10 +179,10 @@ describe('useReasoningControl — flat reasoning options (flag-based)', () => {
     expect(result.current.resolveReasoningModelId('high')).toBeNull();
   });
 
-  it('supports positional arguments (agent, config, explicitCustomMode)', () => {
+  it('supports the options object with default custom mode', () => {
     const agent = claudeAgent();
     const config: LocalCliConfig = { agentId: 'claude' };
-    const { result } = renderHook(() => useReasoningControl(agent, config));
+    const { result } = renderHook(() => useReasoningControl({ agent, config }));
 
     expect(result.current.hasReasoning).toBe(true);
     expect(result.current.selectValue).toBe('claude-sonnet-4-6');
@@ -194,9 +205,9 @@ describe('useReasoningControl — suffix-in-model-id reasoning', () => {
     const config: LocalCliConfig = { agentId: 'antigravity', modelByAgentId: { antigravity: 'gemini-3.1-pro-high' } };
     const { result } = renderHook(() => useReasoningControl({ agent, config }));
 
-    expect(result.current.modelGroups).not.toBeNull();
-    expect(result.current.activeGroup?.baseId).toBe('gemini-3.1-pro');
-    expect(result.current.activeLevel).toBe('high');
+    expect(groupsFor({ agent })).not.toBeNull();
+    expect(activeGroupFor({ agent, config })?.baseId).toBe('gemini-3.1-pro');
+    expect(splitReasoningModelId({ modelId: selectedAgentModel({ config, agent }), levelIds: (agent.reasoningInModelId?.levels ?? []).map(({ id }) => id) }).level).toBe('high');
     expect(result.current.selectValue).toBe('gemini-3.1-pro');
     expect(result.current.hasReasoning).toBe(true);
     expect(result.current.reasoningOptions.map((opt) => opt.id)).toEqual(['high', 'low']);
@@ -218,7 +229,7 @@ describe('useReasoningControl — suffix-in-model-id reasoning', () => {
     const config: LocalCliConfig = { agentId: 'antigravity', modelByAgentId: { antigravity: 'claude-sonnet-4-6' } };
     const { result } = renderHook(() => useReasoningControl({ agent, config }));
 
-    expect(result.current.activeGroup?.levels).toEqual([]);
+    expect(activeGroupFor({ agent, config })?.levels).toEqual([]);
     expect(result.current.hasReasoning).toBe(false);
     expect(result.current.reasoningOptions).toEqual([]);
   });
@@ -404,7 +415,7 @@ describe('useReasoningControl — edge branches', () => {
     const agent = agyAgent({ models: [{ id: 'gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)' }] });
     const config: LocalCliConfig = { agentId: 'antigravity', modelByAgentId: { antigravity: 'other-model' } };
     const { result } = renderHook(() => useReasoningControl({ agent, config }));
-    expect(result.current.activeGroup).toBeNull();
+    expect(activeGroupFor({ agent, config })).toBeNull();
     expect(result.current.selectValue).toBe('');
     expect(result.current.resolveReasoningModelId('low')).toBeNull();
   });
@@ -426,7 +437,7 @@ describe('useReasoningControl — edge branches', () => {
     });
     const config: LocalCliConfig = { agentId: 'antigravity', modelByAgentId: { antigravity: 'gemini-x' } };
     const { result } = renderHook(() => useReasoningControl({ agent, config }));
-    expect(result.current.activeLevel).toBeNull();
+    expect(splitReasoningModelId({ modelId: selectedAgentModel({ config, agent }), levelIds: (agent.reasoningInModelId?.levels ?? []).map(({ id }) => id) }).level).toBeNull();
     expect(result.current.reasoningOptions.map((option) => option.id)).toEqual(['high', 'low']);
     expect(result.current.reasoningValue).toBe('high');
   });
@@ -440,7 +451,7 @@ describe('useReasoningControl — edge branches', () => {
   it('passes the picked id through for an agent without suffix reasoning', () => {
     const config: LocalCliConfig = { agentId: 'claude', modelByAgentId: { claude: 'claude-sonnet-4-6' } };
     const { result } = renderHook(() => useReasoningControl({ agent: claudeAgent(), config }));
-    expect(result.current.modelGroups).toBeNull();
+    expect(groupsFor({ agent: claudeAgent() })).toBeNull();
     expect(result.current.resolveNextModelId('claude-opus-4-6')).toBe('claude-opus-4-6');
     expect(result.current.resolveReasoningModelId('low')).toBeNull();
   });

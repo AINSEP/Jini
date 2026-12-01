@@ -50,13 +50,13 @@ function useEndpointApproval({ initial }: { initial: DiscoveryEndpoint }, _optio
 }
 
 /** Wire execution state and preserve the existing model-discovery triggers. */
-export function useExecutionTabView({ config, onConfigChange, port, presets, autoDetect, canDiscoverModels, describeProbeError }: {
+export function useExecutionTabView({ config, onConfigChange, port, presets, canDiscoverModels, describeProbeError }: {
   config: ExecutionConfig; onConfigChange: (config: ExecutionConfig) => void; port: ExecutionPort;
-  presets: readonly ProviderPreset[]; autoDetect: boolean; canDiscoverModels: boolean; describeProbeError: ((error: unknown) => string) | undefined;
+  presets: readonly ProviderPreset[]; canDiscoverModels: boolean; describeProbeError: ((error: unknown) => string) | undefined;
 }, _optional = {}) {
   const tab = useExecutionTab({
     port,
-    autoDetect: autoDetect && config.mode === 'local-cli',
+    autoDetect: config.mode === 'local-cli',
     ...(describeProbeError ? { describeProbeError } : {}),
   });
   const { loadModels, resetModelDiscovery } = tab;

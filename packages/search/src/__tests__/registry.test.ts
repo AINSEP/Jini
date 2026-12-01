@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { ProviderRegistryError } from '@jini-ai/core/provider-registry';
-import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT, type SearchProvider } from '../contract.js';
+import { BUILTIN_SEARCH_PROVIDER_ID, SEARCH_CONTRACT } from '../contract.js';
+import type { SearchProvider } from '@jini-ai/core/contracts/site/search';
 import { createSearchProviderRegistry, validateSearchProvider } from '../registry.js';
 import { createInMemorySearchProvider } from '../testkit/memory-provider.js';
 

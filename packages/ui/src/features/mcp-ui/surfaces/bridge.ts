@@ -36,7 +36,7 @@ export type { BridgeScriptSpec } from '@jini-ai/core/contracts/cards';
  * ## What the script must never do
  *
  * No `localStorage` / `sessionStorage` (both throw `SecurityError` in the opaque origin this
- * package's sandbox produces — see `MCP_UI_VIEW_SANDBOX`), no `scrollIntoView` (it breaks iframe
+ * a host sandbox can produce), no `scrollIntoView` (it breaks iframe
  * preview layout), no cross-document `<a href>` (dead in an isolated frame; use `ui/open-link`
  * through {@link SURFACE_BRIDGE_GLOBAL} instead).
  */

@@ -42,7 +42,7 @@ describe('capability vocabulary', () => {
   it.each(['toString', '__proto__', 'constructor', 'hasOwnProperty', 'host:EXEC', 'host:exec ', ' host:exec', 'host', ''])('isCapabilityId refuses %j', (value) => {
     expect(isCapabilityId({ value })).toBe(false);
   });
-  it.each(['host:exec', 'ui:session'])('isCapabilityId accepts %j', (value) => {
+  it.each(['host:exec', 'daemon:control'])('isCapabilityId accepts %j', (value) => {
     expect(isCapabilityId({ value })).toBe(true);
   });
 });
