@@ -1,13 +1,9 @@
 import { useSyncExternalStore } from "react";
 
-/** What the host's reconnect store reports about its API server. */
-export type ServerConnectionStatus = "online" | "reconnecting" | "unreachable";
+import type { ServerConnectionStatus, ServerReconnect } from "../../../../browser/server-reconnect.js";
 
-/** The slice of the host's reconnect store the banner reads (a `useSyncExternalStore` source). */
-export interface ServerConnectionStatusPort {
-  subscribe(listener: () => void): () => void;
-  getStatus(): ServerConnectionStatus;
-}
+/** The injected slice of the host's reconnect store that the banner reads. */
+export type ServerConnectionStatusPort = Pick<ServerReconnect, "subscribe" | "getStatus">;
 
 /** What the banner shows for each status; `null` = nothing (the server is answering). Host copy: it may
  *  name the product and its server. */

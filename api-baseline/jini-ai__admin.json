@@ -6334,7 +6334,7 @@
    "devicePreviewButtonHandleProps": "function:0f7e9ccdf6",
    "devicePreviewFrameStyles": "function:1b86647d47",
    "devicePreviewScale": "function:baf42476d7",
-   "useDevicePreviewDevice": "function:38333b2d17",
+   "useDevicePreviewDevice": "function:6379959db1",
    "usePreviewPaneWidth": "function:cc27ee4562"
   }
  },
@@ -6357,7 +6357,6 @@
  "./shell/components/InstallTabCard/InstallTabCard": {
   "types": "./dist/shell/components/InstallTabCard/InstallTabCard.d.ts",
   "symbols": {
-   "InstallTabAdvanced": "function:0015b26308",
    "InstallTabCard": "function:0abb09461d",
    "InstallTabFieldRow": "function:4db4d850f0",
    "InstallTabOption": "function:22596ed216",
@@ -6386,18 +6385,6 @@
   "types": "./dist/shell/components/line-icon.d.ts",
   "symbols": {
    "LINE_ICON": "variable:55e15ff8af"
-  }
- },
- "./shell/components/MailStatusBanner/mail-status-banner.css": {
-  "types": null,
-  "symbols": {}
- },
- "./shell/components/MailStatusBanner/MailStatusBanner": {
-  "types": "./dist/shell/components/MailStatusBanner/MailStatusBanner.d.ts",
-  "symbols": {
-   "MailStatusBanner": "function:f2950af6f4",
-   "MailStatusBannerProps": "interface:189fc6a669",
-   "UseMailStatusBannerHook": "type:9692d48f54"
   }
  },
  "./shell/components/MediaEditDialog/MediaEditDialog.hooks": {
@@ -6436,25 +6423,11 @@
    "secretToggleLabels": "function:7722ee9e26"
   }
  },
- "./shell/components/Select/Select.hooks": {
-  "types": "./dist/shell/components/Select/Select.hooks.d.ts",
-  "symbols": {
-   "applyHighlightKey": "function:eac9d90941",
-   "buildOptionId": "function:3d350e6622",
-   "computePosition": "function:41f413a072",
-   "edgeHighlightIndex": "function:3ae8cd02e4",
-   "focusableInDomOrder": "function:cae1c6e58b",
-   "highlightedOptionOrNull": "function:c4999d2453",
-   "repositionOrClose": "function:20465a758a",
-   "resolveTabTarget": "function:ddf996a34a"
-  }
- },
  "./shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks": {
   "types": "./dist/shell/components/ServerRestartingBanner/hooks/use-server-connection-status.hooks.d.ts",
   "symbols": {
    "ServerConnectionBannerText": "type:32c8a4a29b",
-   "ServerConnectionStatus": "type:0691a23287",
-   "ServerConnectionStatusPort": "interface:44b706f749",
+   "ServerConnectionStatusPort": "type:27250553d7",
    "useServerConnectionBanner": "function:9a1674b039"
   }
  },
