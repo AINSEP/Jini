@@ -32,18 +32,11 @@ export interface AdminWebhookSubscriptionResponse {
   lastDelivery: AdminWebhookDeliverySummary | null;
 }
 
-export interface AdminWebhookDeliveryResponse {
-  id: string;
+export interface AdminWebhookDeliveryResponse extends AdminWebhookDeliverySummary {
   subscriptionId: string;
   eventId: string;
   topic: string;
-  status: AdminWebhookDeliverySummary["status"];
-  attempts: number;
   nextAttemptAt: string;
-  lastResponseStatus: number | null;
-  lastError: string | null;
   signedWithVersion: number | null;
-  createdAt: string;
-  deliveredAt: string | null;
   deadAt: string | null;
 }
