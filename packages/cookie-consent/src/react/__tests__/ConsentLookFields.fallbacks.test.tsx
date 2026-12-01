@@ -1,7 +1,8 @@
+import type { ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { lightColors } from './palette.fixture.js';
-import { ConsentLookFields, type ConsentSettingsView } from '../index.js';
+import { ConsentLookFields } from '../index.js';
 
 const view: ConsentSettingsView = { enabled: true, regionMode: 'opt-in', policyVersion: '1', privacyPolicyUrl: '/privacy', title: 'Cookies', message: 'Choose cookies.', acceptLabel: 'Accept all', rejectLabel: 'Reject non-essential', preferencesLabel: 'Preferences' };
 

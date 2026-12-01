@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consentBridgeContribution, declaredScriptsContribution, parseConsentContributions } from '../plugins.js';
+import { consentBridgeContribution, declaredScriptsContribution, parseConsentContributions } from '../contracts/consent-file.js';
 
 const file = (contributions: unknown[]) => JSON.stringify({ schemaVersion: 2, contributions });
 

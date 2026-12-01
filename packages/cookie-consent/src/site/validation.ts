@@ -1,6 +1,7 @@
 /** @file Site copy bounds plus Jini's policy-link and appearance validators. */
 import type { ConsentConfig } from '../contract.js';
-import { compileConsentCss, safeHref } from '../render/index.js';
+import { compileConsentCss, CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
+import { safeHref } from '../render/banner.js';
 import { ToolInputError } from '@jini-ai/core';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_REGION_MODES, SITE_CONSENT_TEXT_LIMITS, type SiteConsentSettings } from './config.js';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
@@ -48,7 +49,7 @@ function validateConsentTextFields({ config }: { config: SiteConsentSettings }, 
 
 /** The engine diagnoses CSS semantics; the boundary caps its input and refuses non-object tokens. */
 function validateConsentAppearanceShape({ raw }: { raw: Record<string, unknown> }, _options = {}): void {
-  if (raw.customCss !== undefined && (typeof raw.customCss !== 'string' || raw.customCss.length > 16_384)) throw new ToolInputError({ message: 'customCss must be a string of at most 16384 characters.' });
+  if (raw.customCss !== undefined && (typeof raw.customCss !== 'string' || raw.customCss.length > CONSENT_MAX_CSS_LENGTH)) throw new ToolInputError({ message: `customCss must be a string of at most ${CONSENT_MAX_CSS_LENGTH} characters.` });
   if (raw.appearance !== undefined && (!raw.appearance || typeof raw.appearance !== 'object' || Array.isArray(raw.appearance))) throw new ToolInputError({ message: 'appearance must be a token object.' });
 }
 

@@ -1,12 +1,11 @@
 import { useId, type ReactNode } from 'react';
-import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsView } from './ConsentSettingsPanel.js';
+import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 import { createConsentTranslator, pixelInputValue, problemsFor, useConsentSettingsPanel, usePolicyVersionInput } from './settings-panel.hooks.js';
 
 /**
  * @file The consent settings split into the three sections a host can place on its own tabs:
  * Banner (copy and links), Look (placement and appearance) and Rules (on/off, region, version).
- * `ConsentSettingsPanel` stacks all three for hosts that want one screen. Every section is
- * controlled: it renders `value`, reports edits as patches and shows the host's `problems` next to
+ * Every section is controlled: it renders `value`, reports edits as patches and shows the host's `problems` next to
  * the field each one names. Hosts style the plain `jini-` classes.
  */
 

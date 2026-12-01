@@ -1,7 +1,8 @@
+import { readConsent } from '../server/receipt.js';
 import { describe, expect, test } from 'vitest';
 import { REGION_KIND, type RegionResolver } from '../contract.js';
-import { DAY_MS } from '../policy.js';
-import { handleReceipt, headerResolver, readConsent, REGION_SLOT, resolveRegion, type ConsentRecord, type ConsentRecordPort, type ReceiptPorts } from '../server/index.js';
+import { DAY_MS } from '../contracts/policy.js';
+import { handleReceipt, headerResolver, REGION_SLOT, resolveRegion, type ConsentRecord, type ConsentRecordPort, type ReceiptPorts } from '../server/index.js';
 
 const ORIGIN = 'https://site.example';
 const NOW = 1_800_000_000_000;
@@ -186,9 +187,9 @@ describe('region resolvers', () => {
     expect(malformed.resolve({ request: request({ 'x-country': 'US-evil' }) })).toBe('strict');
   });
 
-  test('REGION_SLOT accepts live resolvers and the data form; refuses anything else', () => {
+  test('REGION_SLOT accepts the data form and refuses callback-only contributions', () => {
     const resolver = live(() => 'us');
-    expect(REGION_SLOT.accept({ contribution: resolver as never })).toBe(resolver);
+    expect(REGION_SLOT.accept({ contribution: resolver as never })).toBe('a region resolver needs resolve() or a header name');
     const data = REGION_SLOT.accept({ contribution: { id: 'd', kind: REGION_KIND, header: 'x-country-code', usValues: ['US', 'PR'] } }) as RegionResolver;
     expect(data.resolve({ request: request({ 'x-country-code': 'PR' }) })).toBe('us');
     expect(REGION_SLOT.accept({ contribution: { id: 'd', kind: REGION_KIND, header: 'bad header' } })).toMatch(/resolve\(\) or a header name/);

@@ -21,8 +21,7 @@ export async function siteConsentDocumentAssets(required: {
   const config = await required.readPolicy();
   if (staticDocument) return staticDocumentAssets({ config, required, scripts });
   const allScripts = [...scripts, ...await required.readDeclarations()];
-  if (required.preview()) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }), body: '' };
-  if (!config || !required.hasConsent) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }), body: '' };
+  if (required.preview() || !config || !required.hasConsent) return { head: renderScriptAssets({ scripts: allScripts.filter(script => script.consent === undefined) }), body: '' };
   if (siteBannerMode({ config }) === 'off') return { head: renderScriptAssets({ scripts: allScripts }), body: '' };
   return renderDocumentConsent({ required, config, scripts: allScripts });
 }

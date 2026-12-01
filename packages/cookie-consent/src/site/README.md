@@ -27,7 +27,7 @@ binding plus boot readiness (`settings`), and admin declaration diagnostics over
   bound to the host's post owners. Every reporter receives a plain message with no prefix; the host
   owns the console line, its prefix and redaction.
 - **Provides:** `SITE_CONSENT_*` constants and `SiteConsentSettings`, `withSiteConsentDefaultCss`,
-  `siteConsentLinkProblem`, `toSiteCookieConsent`/`renderSiteConsentPreview`/`siteBannerMode`,
+  `toSiteCookieConsent`/`renderSiteConsentPreview`/`siteBannerMode`,
   `parseConsentConfig`/`consentConfigProblems` (problems typed by
   `@jini-ai/core/contracts/site/core-consent-refusal`), `SiteConsentStore`/`SiteConsentConflict`,
   `privacyPageTemplate`, `ensureSiteConsentDefinitions`/`createSiteConsentReadiness`/

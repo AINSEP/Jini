@@ -3,8 +3,9 @@ import { DEFAULT_MAX_AGE_MS } from "../../contracts/policy.js";
 import type { ConsentRecord } from "../../server/receipt.js";
 import { JSDOM } from "jsdom";
 import { expect, it, vi } from "vitest";
-import { createSiteConsentHttp, analyticsProof, collectorDecision, matchConsentPluginHttp, readVisitorConsent, receiptAllowsAnalytics } from "../http.js";
-import { readConsent } from "../../server/index.js";
+import { createSiteConsentHttp } from "../http.js";
+import { analyticsProof, collectorDecision, matchConsentPluginHttp, readVisitorConsent, receiptAllowsAnalytics } from "../http-decisions.js";
+import { readConsent } from "../../server/receipt.js";
 import { CONSENT_COOKIE } from "../../contract.js";
 import type { ConsentConfig } from "@jini-ai/core/contracts/site/cookie-consent";
 
@@ -34,6 +35,14 @@ it("requires anonymous support when the published banner is off without reading 
 it("rejects invalid cookie encoding and stale policy before receipt I/O", async () => {
   const state = { ...readConsent({ cookieHeader: "", policy: "p", regionMode: "opt-in" }), analyticsLevel: "full" as const };
   expect(analyticsProof({ state, cookieHeader: `${CONSENT_COOKIE}=%E0%A4%A` })).toBeUndefined();
+  const receiptId = 'receipt-0000000001';
+  const stored = JSON.stringify({ v: 1, p: 'p=one', c: { functional: true, analytics: true, marketing: true }, t: 1000, a: 'accept', r: receiptId });
+  const valid = `${CONSENT_COOKIE}=${stored}`;
+  expect(analyticsProof({ state, cookieHeader: undefined })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: `other=${stored}` })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: `${CONSENT_COOKIE}=%E0%A4%A; ${valid}` })).toBeUndefined();
+  expect(analyticsProof({ state, cookieHeader: `${valid}; ${CONSENT_COOKIE}=%E0%A4%A` })).toEqual({ receiptId, policyVersion: state.policy });
+  expect(analyticsProof({ state, cookieHeader: `no-equals; ${valid}` })).toEqual({ receiptId, policyVersion: state.policy });
   const readReceipt = vi.fn(async () => null);
   expect(await receiptAllowsAnalytics({ proof: { receiptId: "id", policyVersion: "old" }, readSnapshot: async () => config, snapshotUnavailable: () => false, readPolicyVersion: async () => "p", readReceipt, nowMs: () => 0 })).toBe(false);
   expect(readReceipt).not.toHaveBeenCalled();

@@ -41,8 +41,8 @@ function unmanagedWarnings({ html, available }: { html: string; available: numbe
   const nodes: Node[] = [...parse(html).childNodes];
   const warnings: ConsentWarning[] = [];
   while (nodes.length) {
-    const node = nodes.pop();
-    if (node === undefined) throw new Error('Consent readiness has no node to inspect');
+    // The length guard and this locally owned dense stack guarantee a node.
+    const node = nodes.pop()!;
     if (!('tagName' in node)) continue;
     const warning = unmanaged(node);
     if (appendUnmanagedWarning(warning, warnings, available)) return { warnings, truncated: true };
@@ -58,12 +58,11 @@ function appendUnmanagedWarning(warning: ConsentWarning | null, warnings: Consen
   return false;
 }
 
-const declarationOverflow = ({ scripts, limit }: { scripts: unknown; limit: number }, _optional = {}) => Array.isArray(scripts) && scripts.length > limit;
-
 /** Validate declarations and label gaps separately. No allowance simulation or page rewriting.
  * @complexity O(sample bytes + declarations), at most 1 MB and 200 returned diagnostic entries. */
 export function consentDeclarationReadiness({ html, scripts, runtimeSlot, problems: evidenceProblems = [] }: { html: string } & ConsentDeclarationEvidence, _options = {}) {
   const declarationLimit = runtimeSlot ? LIMIT : LIMIT - 1;
+  const overflow = Array.isArray(scripts) && scripts.length > declarationLimit;
   const input = Array.isArray(scripts) ? scripts.slice(0, declarationLimit) : scripts;
   const checked = validateScripts({ scripts: input });
   const declarations: DeclaredScript[] = checked.scripts.map(script => {
@@ -77,7 +76,7 @@ export function consentDeclarationReadiness({ html, scripts, runtimeSlot, proble
     problems: [...problems, { code: 'PAGE_UNAVAILABLE', message: 'The page exceeds the 1 MB audit limit.' }] };
   const inventory = unmanagedWarnings({ html, available: LIMIT - declarations.length - (runtimeSlot ? 0 : 1) });
   if (!runtimeSlot) inventory.warnings.unshift({ code: 'MISSING_RUNTIME_SLOT', message: 'This full-document page or theme has no supported runtime loading slot. Review its authoring before moving this site.' });
-  const truncated = inventory.truncated || declarationOverflow({ scripts, limit: declarationLimit });
+  const truncated = inventory.truncated || overflow;
   if (truncated) problems.push({ code: 'INVENTORY_TRUNCATED', message: 'More than 200 diagnostic entries. Inspect a smaller page sample.' });
   return { declarations, warnings: inventory.warnings, categories, problems, truncated };
 }

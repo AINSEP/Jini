@@ -17,11 +17,10 @@ export function headerResolver({ id, header }: { id: string; header: string }, {
   } };
 }
 
-/** Accepts a live resolver (resolve()) or the data-only manifest form ({ header, usValues }). */
+/** Region-slot contributions are data-only manifests ({ header, usValues }); hosts pass callbacks to resolveRegion. */
 export const REGION_SLOT: SlotKind<RegionResolver> = {
   kind: REGION_KIND,
   accept({ contribution: c }) {
-    if (typeof c.resolve === 'function') return c as unknown as RegionResolver;     // e.g. an optional geo plugin
     if (typeof c.header !== 'string' || !/^[a-z0-9-]{1,64}$/i.test(c.header)) return 'a region resolver needs resolve() or a header name';
     const d = c as unknown as HeaderRegion;
     return headerResolver({ id: d.id, header: d.header }, { usValues: d.usValues });

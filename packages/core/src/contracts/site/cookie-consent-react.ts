@@ -1,9 +1,4 @@
-/**
- * @file Consent settings view contracts. Additive copy of the type declarations in
- * `@jini-ai/cookie-consent/react` (`ConsentSettingsPanel.tsx`); that module keeps its identical
- * declarations, its React components and its exports until the paired cutover. None of these
- * shapes reference React.
- */
+/** @file Shared consent settings view contracts; independent of React. */
 
 /** Bounded appearance tokens, as the engine accepts them: opaque hex colors and `Npx` lengths. */
 export interface ConsentAppearanceView {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { describe, expect, it } from 'vitest';
 import { createConsentFileRecords, createNodeConsentFiles, consentRateLimitKey, readConsentReceiptStorage, type ConsentFilePorts } from '../node/index.js';
-import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../policy.js';
+import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
 import type { ConsentRecord } from '../server/index.js';
 
 const accepted: ConsentRecord = { id: 'receipt_01234567890123456789', timestamp: '2026-10-26T00:00:00.000Z', policyVersion: '1', regionMode: 'opt-in', gpc: false, action: 'accept', choices: { necessary: true, functional: true, analytics: true, marketing: true } };
@@ -202,6 +202,9 @@ describe('receipt resource bounds', () => {
     expect(consentRateLimitKey({ address: '192.0.2.1' })).toBe('192.0.2.1');
     expect(consentRateLimitKey({ address: '::ffff:192.0.2.1' })).toBe('192.0.2.1');
     expect(consentRateLimitKey({ address: '::ffff:c000:201' })).toBe('192.0.2.1');
+    expect(consentRateLimitKey({ address: '2001:db8:abcd:1234::1%eth0' })).toBe('2001:db8:abcd:1234::/64');
+    expect(consentRateLimitKey({ address: '::ffff:192.0.2.1%eth0' })).toBe('192.0.2.1');
+    expect(consentRateLimitKey({ address: 'invalid-address' })).toBe('invalid-address');
   });
 });
 

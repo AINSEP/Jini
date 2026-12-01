@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest';
-import { allows, validateScripts } from '../policy.js';
+import { validateScripts } from '../policy.js';
+import { allows } from '../contracts/scripts.js';
 import { createCookieConsent } from '../client/index.js';
 
 test('declarations use all effective permissions and reject unknown purposes', () => {
