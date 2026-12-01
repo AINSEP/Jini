@@ -1,6 +1,7 @@
 import type { OriginRegistryPort } from "../server/verified-origin/index.js";
+import type { FormDefinitionRepoPort } from "./cms-forms.js";
 import type { AuthorizeFn } from "../events.js";
-import type { EmailAddress, MailerFeedbackEvent, MailSuppressionScope, MailProviderConfigurationReport } from "../mail.js";
+import type { EmailAddress, MailerFeedbackEvent, MailSuppressionScope, MailProviderConfigurationReport, PositionalMailer as MailerPort } from "../mail.js";
 
 /**
  * @file The record and port types of the mail activity ledger and the suppression admin list, as
@@ -226,3 +227,56 @@ export interface MailFeedbackSetupDeps<TCredentialRepo = unknown> {
   /** Host: the persisted current/previous signing-secret labels for a provider (product-prefixed). */
   mailWebhookSecretLabels(required: { providerLabel: string }): readonly [string, string];
 }
+
+/** Shared inputs for the injected mail visibility operations and their tool adapters. */
+export interface MailActivityQuery {
+  limit: number;
+  before?: MailActivityPosition;
+  filter: MailActivityFilter;
+}
+export interface MailSuppressionQuery {
+  limit: number;
+  before?: MailActivityPosition;
+  filter: { search?: string; scope?: MailSuppressionScope; reason?: MailSuppressionReason };
+}
+export interface MailSuppressionRemovalInput {
+  address: string;
+  scope: MailSuppressionScope;
+  reason: string;
+}
+export interface MailSuppressionRemovalPlan extends MailSuppressionRemovalInput {
+  suppressionReason: MailSuppressionReason;
+  suppressedAt: string;
+  revision: string;
+  /** What removal does and does not mean, shown before the person confirms. */
+  warnings: string[];
+}
+export interface MailUseLaunchGateDeps {
+  isSendingEnabled(workspaceId: string): Promise<boolean>;
+  /** `null` = unbound; the host gate checks presence only. */
+  consentCapability: unknown;
+  originRegistry: OriginRegistryPort;
+  mailer: MailerPort;
+}
+export interface MailUseReadinessDeps {
+  workspaceId: string;
+  mailer: MailerPort;
+  mailSenderIdentity?: MailSenderIdentityPort;
+  mailLaneReady?: (required: { lane: "transactional" | "bulk" }) => Promise<boolean>;
+  /** The live gate's probe; absent, gated rows report `purpose_gate_unavailable` as unknown. */
+  mailPurposeGate?: MailPurposeGateProbe;
+  formDefinitionRepo?: Pick<FormDefinitionRepoPort, "list">;
+  /** Present only when Newsletter is installed; absent, its two rows are omitted. */
+  newsletterLaunchGate?: MailUseLaunchGateDeps;
+  /** Host: Newsletter's launch gate evaluator (the one its send path runs); absent, Newsletter's rows are `newsletter_gate_unavailable` unknown. */
+  evaluateNewsletterLaunchGate?(required: { deps: MailUseLaunchGateDeps; workspaceId: string; isTestSend: boolean }): Promise<Pick<MailLaunchGateResult, "unmetPreconditions">>;
+  mailActivity?: Pick<MailActivityRepo, "list">;
+  nowIso?: () => string;
+}
+export type MailUseReadinessHostDeps = Omit<MailUseReadinessDeps, "newsletterLaunchGate"> & {
+  originRegistry?: MailUseLaunchGateDeps["originRegistry"];
+  newsletterCampaignRepo?: unknown;
+  membersConsentCapability?: MailUseLaunchGateDeps["consentCapability"];
+  newsletterSendingEnabled?: MailUseLaunchGateDeps["isSendingEnabled"];
+};
+export type MailPurposeGateProbe = (required: { capabilityName: string; lane: "interactive" | "notification" }) => Promise<boolean>;

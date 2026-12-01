@@ -1,3 +1,5 @@
+import type { MailUseReadinessHostDeps, MailUseReadinessDeps, MailUseLaunchGateDeps, MailActivityOutcome, MailActivityUse, MailLaunchGatePrecondition } from "@jini-ai/core/contracts/site/platform-mail";
+export type { MailUseReadinessHostDeps, MailUseReadinessDeps, MailUseLaunchGateDeps } from "@jini-ai/core/contracts/site/platform-mail";
 /**
  * @file **What uses email** (email phase 4): one readiness row per use of the site's mail, built
  * from the checks each owning feature already runs, never a second copy of them.
@@ -17,16 +19,9 @@
  * projection) is separate: a ready row with a bounced last send is both, and a failed evidence read
  * leaves the state standing with `evidence: null`.
  */
-import { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError, type MailSenderIdentityPort } from "./sender-identity.js";
-import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
-import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
+import { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "./sender-identity.js";
 import { isMailDeliveryAvailable } from "./delivery-availability.js";
 import { fromPositionalMailer } from "./plugin-abi.js";
-import type { PositionalMailer as MailerPort } from "@jini-ai/core/contracts/mail";
-import type { MailActivityOutcome, MailActivityUse } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailActivityRepo } from "@jini-ai/core/contracts/site/platform-mail";
-import type { MailPurposeGateProbe } from "./purpose-gate-probe.js";
-import type { MailLaunchGatePrecondition, MailLaunchGateResult } from "@jini-ai/core/contracts/site/platform-mail";
 
 type MailUseState = "ready" | "blocked" | "disabled" | "not_configured" | "unknown";
 type MailUseId = "sign_in" | "newsletter_confirmation" | "form_notifications" | "newsletter";
@@ -50,34 +45,9 @@ export interface MailUseRow {
   evidence: { outcome: MailActivityOutcome; at: string } | null;
 }
 
-/** The structural slice of the host Newsletter gate's inputs that readiness builds and hands back to it. */
-export interface MailUseLaunchGateDeps {
-  isSendingEnabled(workspaceId: string): Promise<boolean>;
-  /** `null` = unbound; the host gate checks presence only. */
-  consentCapability: unknown;
-  originRegistry: OriginRegistryPort;
-  mailer: MailerPort;
-}
-
 interface MailUseReadinessReport {
   checkedAt: string;
   uses: MailUseRow[];
-}
-
-export interface MailUseReadinessDeps {
-  workspaceId: string;
-  mailer: MailerPort;
-  mailSenderIdentity?: MailSenderIdentityPort;
-  mailLaneReady?: (required: { lane: "transactional" | "bulk" }) => Promise<boolean>;
-  /** The live gate's probe; absent, gated rows report `purpose_gate_unavailable` as unknown. */
-  mailPurposeGate?: MailPurposeGateProbe;
-  formDefinitionRepo?: Pick<FormDefinitionRepoPort, "list">;
-  /** Present only when Newsletter is installed; absent, its two rows are omitted. */
-  newsletterLaunchGate?: MailUseLaunchGateDeps;
-  /** Host: Newsletter's launch gate evaluator (the one its send path runs); absent, Newsletter's rows are `newsletter_gate_unavailable` unknown. */
-  evaluateNewsletterLaunchGate?(required: { deps: MailUseLaunchGateDeps; workspaceId: string; isTestSend: boolean }): Promise<Pick<MailLaunchGateResult, "unmetPreconditions">>;
-  mailActivity?: Pick<MailActivityRepo, "list">;
-  nowIso?: () => string;
 }
 
 type Finding = { state: Exclude<MailUseState, "ready" | "unknown">; reason: string };
@@ -189,14 +159,6 @@ export async function readMailUseReadiness(deps: MailUseReadinessDeps, _options:
   const uses: MailUseId[] = deps.newsletterLaunchGate ? ["sign_in", "newsletter_confirmation", "form_notifications", "newsletter"] : ["sign_in", "form_notifications"];
   return { checkedAt: (deps.nowIso ?? (() => new Date().toISOString()))(), uses: await Promise.all(uses.map((use) => rowFor(deps, use))) };
 }
-
-/** The host fields readiness reads; Newsletter's are optional so a root without it omits its rows. */
-export type MailUseReadinessHostDeps = Omit<MailUseReadinessDeps, "newsletterLaunchGate"> & {
-  originRegistry?: MailUseLaunchGateDeps["originRegistry"];
-  newsletterCampaignRepo?: unknown;
-  membersConsentCapability?: MailUseLaunchGateDeps["consentCapability"];
-  newsletterSendingEnabled?: MailUseLaunchGateDeps["isSendingEnabled"];
-};
 
 /**
  * Readiness deps from route/tool deps. Newsletter's launch-gate inputs map exactly as

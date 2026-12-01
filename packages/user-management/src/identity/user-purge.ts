@@ -1,6 +1,5 @@
-import type { UUID } from "@jini-ai/core/primitives";
 import type { DomainEvent } from "@jini-ai/core/contracts/events";
-import type { PurgeCounts, UserPurgePort, UserPurgeReason } from "./user-purge-types.js";
+import type { PurgeCounts, UserPurgePort } from "./user-purge-types.js";
 
 /**
  * @file `UserPurgePort`'s real adapter (delete-user plan decision 2/7) — the only one that can
@@ -50,12 +49,7 @@ export class SqlUserPurge implements UserPurgePort {
   }
 
   /** @complexity O(1): eight fixed DELETE statements plus one INSERT, no loop over caller data. */
-  async purgeUser(required: {
-    workspaceId: UUID;
-    principalId: UUID;
-    buildEvent: (required: { removed: PurgeCounts }, optional?: { reason?: UserPurgeReason }) => DomainEvent;
-    reason?: UserPurgeReason;
-  }, _optional: Record<string, never> = {}): Promise<PurgeCounts> {
+  async purgeUser(required: Parameters<UserPurgePort["purgeUser"]>[0], _optional: Record<string, never> = {}): Promise<PurgeCounts> {
     const { workspaceId, principalId, buildEvent, reason } = required;
     return this.ports.transaction({ run: async () => {
       const roles = await this.ports.deleteCounted({ workspaceId, principalId, table: "principal_roles" });

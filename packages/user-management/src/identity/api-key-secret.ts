@@ -154,31 +154,16 @@ interface ParsedDigest {
   digest: Buffer;
 }
 
-/** True iff `N`/`r`/`p` are all integers — the shape scrypt's own parameters must have before
- *  they are safe to bounds-check at all. */
-function isIntegerTriple({ N, r, p }: { N: number; r: number; p: number }, _options = {}): boolean {
-  return Number.isInteger(N) && Number.isInteger(r) && Number.isInteger(p);
-}
-
-/** True iff `N`/`r`/`p` are within the bounds a legitimately-written digest can have: strictly
- *  positive (`N` additionally > 1, scrypt's own requirement), and under the memory ceiling. Refuses
- *  to spend unbounded memory on parameters read out of a row (a hand-edited or hostile `key_hash`
- *  must not become a denial-of-service knob) — `128 * N * r` is scrypt's own footprint. Its CPU work
- *  grows linearly with `p` (`128 * N * r * p` bytes mixed), so the same ceiling bounds `p` too. This
- *  file writes `p=1`, so no digest it wrote is refused. */
-function isWithinScryptBounds({ N, r, p }: { N: number; r: number; p: number }, _options = {}): boolean {
-  if (N <= 1 || r <= 0 || p <= 0) return false;
-  return 128 * N * r * p <= SCRYPT_MAXMEM;
-}
-
 /** Parses and validates the three numeric scrypt cost parameters embedded in a stored hash.
  *  Returns `null` for anything non-integer, non-positive, or exceeding the memory ceiling. */
 function parseStoredHashParams({ rawN, rawR, rawP }: { rawN: string; rawR: string; rawP: string }, _options = {}): ParsedDigest["params"] | null {
   const N = Number(rawN);
   const r = Number(rawR);
   const p = Number(rawP);
-  if (!isIntegerTriple({ N, r, p })) return null;
-  if (!isWithinScryptBounds({ N, r, p })) return null;
+  if (!Number.isInteger(N) || !Number.isInteger(r) || !Number.isInteger(p)) return null;
+  if (N <= 1 || r <= 0 || p <= 0) return null;
+  // Bound both memory (128 * N * r) and CPU work (linear in p) from stored parameters.
+  if (128 * N * r * p > SCRYPT_MAXMEM) return null;
   return { N, r, p };
 }
 
@@ -197,15 +182,10 @@ function parseStoredHashBody({ rawN, rawR, rawP, rawSalt, rawDigest }: {
   const params = parseStoredHashParams({ rawN, rawR, rawP });
   if (!params) return null;
 
-  const bytes = decodeStoredHashBytes({ rawSalt, rawDigest });
-  return bytes ? { params, ...bytes } : null;
-}
-
-function decodeStoredHashBytes({ rawSalt, rawDigest }: { rawSalt: string; rawDigest: string }, _options = {}): Pick<ParsedDigest, "salt" | "digest"> | null {
   const salt = Buffer.from(rawSalt, "base64url");
   const digest = Buffer.from(rawDigest, "base64url");
   if (salt.length === 0 || digest.length === 0) return null;
-  return { salt, digest };
+  return { params, salt, digest };
 }
 
 /**
