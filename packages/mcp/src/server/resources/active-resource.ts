@@ -8,11 +8,6 @@ import { getDaemonJson } from '../daemon-client.js';
 import type { McpResourceDef } from '../resource-protocol.js';
 import { daemonCallOptions } from '../tool-protocol.js';
 
-interface ActiveContextPayload {
-  readonly active: boolean;
-  readonly [key: string]: unknown;
-}
-
 /**
  * `jini://active` -> `GET /api/active`. Returns the raw daemon payload as formatted JSON text,
  * unchanged — unlike `getActiveContextTool`, this does not add a conversational hint when
@@ -26,10 +21,7 @@ export const activeContextResource: McpResourceDef = {
     'The resource (resourceRef) plus optional detail the caller last recorded as its current focus via POST /api/active — the same generic, product-neutral pointer the get_active_context tool proxies, exposed here as an attachable MCP resource instead of a tool call.',
   mimeType: 'application/json',
   read: async ({ ctx }) => {
-    const data = await getDaemonJson<ActiveContextPayload>({ baseUrl: ctx.baseUrl, route: '/api/active' }, daemonCallOptions({ ctx }));
+    const data = await getDaemonJson({ baseUrl: ctx.baseUrl, route: '/api/active' }, daemonCallOptions({ ctx }));
     return { text: JSON.stringify(data, null, 2) };
   },
 };
-
-/** The full set of kernel resource defs this package ships, ready to pass as `createMcpToolServer`'s `resources` option. */
-export const KERNEL_RESOURCES: readonly McpResourceDef[] = [activeContextResource];

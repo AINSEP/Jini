@@ -23,8 +23,8 @@ import type { RemoteToolDescriptor, RemoteToolResult, McpClientInfo } from "./po
  */
 
 /** The MCP revision this client negotiates. A server replying with a different one is accepted —
- * MCP's own rule is that the server names the version it will actually speak — but the value is
- * carried on the session so a mismatch is visible in logs rather than silent. */
+ * MCP's own rule is that the server names the version it will actually speak. HTTP sessions retain
+ * that version for subsequent request headers; stdio needs no stored version. */
 export const CLIENT_PROTOCOL_VERSION = "2025-06-18";
 
 

@@ -11,7 +11,7 @@
 import type { OutputUnit } from '@cfworker/json-schema';
 import { decodeToolInputObject, unwrapToolInputEnvelope } from '@jini-ai/core';
 import { missingArgumentGuidance } from '@jini-ai/core/tool-input-repairs';
-import type { Tool } from './adapters/protocol.js';
+import type { Tool } from './adapters/sdk-wire.js';
 
 /** Argument normalization's input contract, shared with the dispatcher without a reverse import. */
 export interface McpToolArgumentContract {

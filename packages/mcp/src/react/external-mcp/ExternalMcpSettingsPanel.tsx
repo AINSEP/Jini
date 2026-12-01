@@ -220,7 +220,6 @@ function ExternalMcpSettingsPanelBody(props: ExternalMcpPanelView, _optional = {
         confirmRemoveId={confirmRemoveId}
         sources={list.sources}
         cardHandles={cardHandles}
-        t={t}
         tDrift={tDrift}
         onConfirm={(sourceId) => {
           setConfirmRemoveId(null);
@@ -245,7 +244,6 @@ function ExternalMcpPanelHead(props: ExternalMcpPanelView, _optional = {}) {
 
       <ExternalMcpAddFormSection
         kit={kit} deps={deps}
-        t={t}
         open={formOpen}
         fieldSpecs={addFormFieldSpecs}
         addForm={addForm}

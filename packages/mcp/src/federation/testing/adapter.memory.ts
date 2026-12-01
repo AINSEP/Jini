@@ -151,10 +151,7 @@ export class ScriptedMcpStdioChannel implements McpStdioChannel {
 
   /** The last id the client used for `method`, for building a matching reply. */
   idFor({ method }: { method: string }): number | undefined {
-    for (let i = this.sent.length - 1; i >= 0; i -= 1) {
-      if (this.sent[i]?.method === method) return this.sent[i]?.id;
-    }
-    return undefined;
+    return this.sent.findLast(frame => frame?.method === method)?.id;
   }
 }
 
@@ -237,10 +234,6 @@ export class ScriptedMcpHttpExchange implements McpHttpExchange {
 
   /** The last request whose JSON-RPC `method` matches, for asserting on what was sent. */
   lastRequestFor({ method }: { method: string }): CapturedHttpRequest | undefined {
-    for (let i = this.sent.length - 1; i >= 0; i -= 1) {
-      const candidate = this.sent[i];
-      if (candidate?.message?.method === method) return candidate;
-    }
-    return undefined;
+    return this.sent.findLast(candidate => candidate?.message?.method === method);
   }
 }

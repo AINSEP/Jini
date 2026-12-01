@@ -35,7 +35,7 @@
  */
 import { delegatedResultMarker } from '@jini-ai/protocol';
 import { batchOutcomeFor, isReadOnlyTool, type ExposedToolDescriptor } from '@jini-ai/core';
-import { parseMcpToolInputSchema } from '../adapters/protocol.js';
+import { parseMcpToolInputSchema } from '../adapters/sdk-wire.js';
 import { randomUUID } from 'node:crypto';
 import { postDaemonJson } from '../daemon-client.js';
 import { daemonCallOptions, requireString, type McpToolContext, type McpToolDef } from '../tool-protocol.js';

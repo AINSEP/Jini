@@ -9,7 +9,7 @@ import { RUN_TOOLS } from './tools/run-tools.js';
 import { describeToolTool, TOOL_CATALOG_TOOLS } from './tools/tool-catalog-tools.js';
 import { COMPONENT_CATALOG_TOOLS } from './tools/component-catalog-tools.js';
 import { createExecuteDelegatedToolTool, createExecuteReadonlyDelegatedToolTool } from './tools/delegated-tool.js';
-import { KERNEL_RESOURCES } from './resources/active-resource.js';
+import { activeContextResource } from './resources/active-resource.js';
 import { createSiteGuideResource } from './resources/site-guide-resource.js';
 
 const SERVER_NAME = 'jini-mcp';
@@ -68,7 +68,7 @@ export async function assembleRunToolHost(input: RunToolHostInput, options: RunT
     tools: [...buildTools({ runId, delegatedGatewayOptions }), ...(messageRelay ? [createCheckMessagesTool(messageRelay)] : [])] };
   // Absent credential => no authHeaders, preserving unauthenticated loopback hosts.
   const serverOptions: McpToolServerOptions = {
-    resources: [...KERNEL_RESOURCES, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
+    resources: [activeContextResource, createSiteGuideResource({ runId }, delegatedGatewayOptions)],
     instructions: INSTRUCTIONS, resultPaging: true,
     ...withoutUndefined({ source: { authHeaders: options.credential ? { Authorization: `Bearer ${options.credential}` } : undefined,
       fetchImpl: options.fetchImpl, diagnosticToolIds: options.diagnosticToolIds } }),

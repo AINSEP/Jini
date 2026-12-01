@@ -139,7 +139,7 @@ function defaultWriteErr({ text }: { text: string }): void {
  * Assembles and runs the `jini-mcp` stdio MCP server: `RUN_ID_ENV_VAR` (required — this process
  * has no meaningful default run to serve) plus `DAEMON_URL_ENV_VAR` resolution, then hosts
  * `RUN_TOOLS` (run-agnostic) alongside a fresh `execute_delegated_tool` def scoped to the resolved
- * `runId`, and `KERNEL_RESOURCES`. Resolves once the client disconnects (stdin EOF) or the
+ * `runId`, and the active-context resource. Resolves once the client disconnects (stdin EOF) or the
  * idle-exit window elapses (`createMcpToolServer`'s own default). Enables describe publication and
  * resolves startup descriptors before connecting stdio. Never bare-throws: every error
  * path below writes a message to `writeErr` and calls `exit(1)` instead.

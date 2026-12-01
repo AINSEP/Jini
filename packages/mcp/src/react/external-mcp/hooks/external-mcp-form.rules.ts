@@ -1,4 +1,5 @@
 import { joinArgs } from "../../../external/args.js";
+import { withoutUndefined } from "@jini-ai/core/records";
 import type { AdminExternalMcpOAuthInput, AdminExternalMcpServer, AdminExternalMcpServerInput } from "@jini-ai/core/contracts/site/cms-external-mcp";
 import type { useExternalMcp, ExternalMcpController } from "./use-external-mcp.hooks.js";
 type SourceConfigItem = Awaited<ReturnType<ExternalMcpController["dependencies"]["port"]["fetchSources"]>>[number];
@@ -92,7 +93,7 @@ export function toItem({ server, deps }: { server: AdminExternalMcpServer; deps:
       // A NAME, not a secret — round-trips the real stored value like `oauthTokenEnvName` does.
       accessTokenEnvName: server.accessTokenEnvName ?? "",
     },
-    ...includeIfDefined({ key: "statusMessage", value: describeStoredCredentials({ server, deps }, { locale }) }),
+    ...withoutUndefined({ source: { statusMessage: describeStoredCredentials({ server, deps }, { locale }) } }),
   };
 }
 
@@ -142,13 +143,6 @@ function omitIfBlank<K extends string>({ key, value }: { key: K; value: string }
   return (value.trim() === "" ? {} : { [key]: value }) as { [P in K]?: string };
 }
 
-/** `value === undefined ? {} : { [key]: value }` as a named helper — same rationale as
- *  {@link omitIfBlank}, for the two fields (`label`, `oauth`) whose tri-state is "was this
- *  argument passed at all", not "is this string blank". */
-function includeIfDefined<K extends string, V>({ key, value }: { key: K; value: V | undefined }, _options = {}): { [P in K]?: V } {
-  return (value === undefined ? {} : { [key]: value }) as { [P in K]?: V };
-}
-
 /** Builds the OAuth block for a save, or `undefined` when the draft's effective auth mode isn't
  *  `oauth` — matching the store's own `resolveOAuthFields`, which ignores the whole block outside
  *  that mode. `grant`/`clientId`/`scopes`/`tokenEnvName` are sent as-is: {@link toItem} round-trips
@@ -194,7 +188,7 @@ export function expectedVersionOf({ item }: { item: SourceConfigItem | undefined
 export function toWriteBody({ fields, enabled, deps }: { fields: Record<string, string>; enabled: boolean; deps: Parameters<typeof useExternalMcp>[0]["deps"] }, { label }: { label?: string } = {}): AdminExternalMcpServerInput {
   const oauth = toOAuthWriteBody({ fields, deps });
   return {
-    ...includeIfDefined({ key: "label", value: label }),
+    ...withoutUndefined({ source: { label } }),
     transport: fields.transport || "stdio",
     enabled,
     command: fieldOrEmpty({ fields, key: "command" }),
@@ -209,7 +203,7 @@ export function toWriteBody({ fields, enabled, deps }: { fields: Record<string, 
     // Blank means "untouched", never "clear" — see this file's header.
     ...omitIfBlank({ key: "env", value: fieldOrEmpty({ fields, key: "env" }) }),
     ...toAccessTokenWriteBody({ fields, deps }),
-    ...includeIfDefined({ key: "oauth", value: oauth }),
+    ...withoutUndefined({ source: { oauth } }),
   };
 }
 

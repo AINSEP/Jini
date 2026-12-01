@@ -19,7 +19,7 @@ export interface CallProgressExtra {
   readonly sendNotification?: ((notification: { method: 'notifications/progress'; params: { progressToken: string | number; progress: number; message: string } }) => Promise<void>) | undefined;
 }
 
-export const DEFAULT_CALL_PROGRESS_INTERVAL_MS = 25_000;
+const DEFAULT_CALL_PROGRESS_INTERVAL_MS = 25_000;
 
 const realScheduler: CallProgressScheduler = {
   repeat: ({ callback, intervalMs }) => setInterval(callback, intervalMs).unref(),

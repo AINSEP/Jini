@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CHROME_DEVTOOLS_MCP_PRESET, planAgentInstall, applyJsonInstall,
-  buildClaudeMcpJson, buildAcpMcpServers } from '../../index.js';
+import { CHROME_DEVTOOLS_MCP_PRESET } from '../chrome-devtools.js';
+import { planAgentInstall, applyJsonInstall } from '../install.js';
 
 const args = ['-y', 'chrome-devtools-mcp@1.10.1', '--no-usage-statistics', '--no-performance-crux'];
 const ctx = { home: '/home/test', platform: 'linux' as const, serverName: 'chrome-devtools' };
@@ -25,15 +25,5 @@ describe('Chrome DevTools on-demand preset', () => {
       other: { command: 'other-server' }, 'chrome-devtools': { type: 'stdio', command: 'npx', args },
     } });
     expect(applyJsonInstall({ existingText: installed, plan })).toBe(installed);
-  });
-  it('preserves the preset through Claude JSON and ACP adapters', () => {
-    const servers = [{ id: 'chrome-devtools', transport: 'stdio' as const, enabled: true,
-      ...CHROME_DEVTOOLS_MCP_PRESET }];
-    expect(buildClaudeMcpJson({ servers })).toEqual({ mcpServers: {
-      'chrome-devtools': { command: 'npx', args },
-    } });
-    expect(buildAcpMcpServers({ servers })).toEqual([
-      { type: 'stdio', name: 'chrome-devtools', command: 'npx', args, env: [] },
-    ]);
   });
 });
