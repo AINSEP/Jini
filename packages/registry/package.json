@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/registry",
   "version": "0.7.4",
-  "description": "Tool discovery catalogs and host-injected descriptor search, with optional borrowed SQLite storage.",
+  "description": "Tool catalog construction, host-defined search enrichment, and SQLite or in-memory catalog storage.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -13,7 +13,6 @@
     "kind": "registry",
     "runtime": "node",
     "entries": {
-      "./tool-catalog": "universal",
       "./tool-catalog/sqlite": "node",
       "./tool-catalog-builder": "universal",
       "./tool-catalog-builder/sqlite": "node"
@@ -31,11 +30,6 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    "./tool-catalog": {
-      "types": "./dist/tool-catalog/index.d.ts",
-      "import": "./dist/tool-catalog/index.js",
-      "default": "./dist/tool-catalog/index.js"
-    },
     "./tool-catalog/sqlite": {
       "types": "./dist/tool-catalog/sqlite.d.ts",
       "import": "./dist/tool-catalog/sqlite.js",

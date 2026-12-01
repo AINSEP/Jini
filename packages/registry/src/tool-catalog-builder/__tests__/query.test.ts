@@ -1,12 +1,12 @@
 import { expect, test, vi } from 'vitest';
-import { buildToolCatalogQuery, createSearchEnricher, createPrefixSourceClassifier, listToolCatalogEntries } from '../index.js';
+import { buildToolCatalogQuery, createSearchEnricher, listToolCatalogEntries } from '../index.js';
 import type { ToolCatalogEntry, ToolDescriptor, CatalogStoreFactory } from '../index.js';
 
 // Generalized source characterization: assembly/forwarding, live entries, and fold/strip boundaries.
 const marker = ' — also known as: ';
 const enricher = createSearchEnricher({ marker, keywords: { users_create: 'invite staff account' },
   questions: { users_create: ['How do I create a password?'] } });
-const classifier = createPrefixSourceClassifier({ separator: '_', fallbackSource: 'host' });
+const classifier = { classify: ({ id }: { id: string }) => id.split('_')[0] || 'host' };
 function fixture(descriptors: ToolDescriptor[] = [
   { id: 'users_create', description: 'Creates a human operator.', inputSchema: { type: 'object' } },
   { id: 'forms_update', description: 'Updates a form.' },
@@ -102,7 +102,6 @@ test('enricher preserves untouched descriptions and rejects unusable host polici
   expect(enricher.indexedDescription({ id: 'bare', description: 'Plain' }, { includeDoc2query: true })).toBe('Plain');
   expect(enricher.authoredDescription({ description: 'Plain' })).toBe('Plain');
   expect(() => createSearchEnricher({ marker: '', keywords: {}, questions: {} })).toThrow('marker');
-  expect(() => createPrefixSourceClassifier({ separator: '', fallbackSource: 'host' })).toThrow('separator');
 });
 
 test('search and describe project validated readOnly and sideEffects even when the store drops them', () => {

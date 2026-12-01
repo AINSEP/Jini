@@ -11,12 +11,8 @@
  * read, so the same cases hold for synchronous and task-based backends.
  */
 import type { ProviderResult } from '@jini-ai/core/provider-registry';
-import {
-  encodeSearchKey,
-  type SearchDocument, type SearchDocumentKey, type SearchPage, type SearchProvider, type SearchProviderContext,
-  type SearchQuery, type SearchRevisionState, type SearchTombstone, type SearchVisibility, type SearchWriteOutcome,
-  type SearchWriteResult, type SearchWriteStatus,
-} from '../contract.js';
+import { encodeSearchKey } from '../contract.js';
+import type { SearchDocument, SearchDocumentKey, SearchPage, SearchProvider, SearchProviderContext, SearchQuery, SearchRevisionState, SearchTombstone, SearchVisibility, SearchWriteOutcome, SearchWriteResult, SearchWriteStatus } from '@jini-ai/core/contracts/site/search';
 import { validateSearchProvider } from '../registry.js';
 import { check, SearchConformanceError } from './assert.js';
 

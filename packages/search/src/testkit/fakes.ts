@@ -4,7 +4,8 @@
  * state + target pointer store, and access ports.
  */
 import type { HttpClientPort, HttpRequest, HttpResponse, RequestRedirect } from '@jini-ai/core/primitives';
-import { encodeSearchKey, type SearchDocumentKey } from '../contract.js';
+import { encodeSearchKey } from '../contract.js';
+import type { SearchDocumentKey } from '@jini-ai/core/contracts/site/search';
 import type {
   SearchAccessPort, SearchIndexStatePort, SearchIndexStateRow, SearchIndexStatus, SearchSiteTargets,
   SearchStatusCounts, SearchTarget, SearchTargetPort,
@@ -109,7 +110,6 @@ function createTargets(initial: readonly SearchTarget[]): SearchTargetPort {
     },
     async listRetired({ siteId }) { return retired.filter(target => target.siteId === siteId); },
     async forgetRetired({ target }) { retired = retired.filter(entry => !sameTarget(entry, target)); },
-    async clearBuilding({ siteId }) { sites.set(siteId, { active: current(siteId).active, building: null }); },
   };
 }
 

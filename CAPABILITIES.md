@@ -489,9 +489,8 @@ registry · [README](packages/registry/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/registry/tool-catalog` | Shared descriptor/search query contracts for the tool catalog. | `ToolCatalogEntry`, `ToolCatalogQuery`, `ToolCatalogSearchHit` | universal | Jini: sqlite |
 | `@jini-ai/registry/tool-catalog/sqlite` | Atomic tool catalog reseeding and FTS5/BM25 search on a borrowed handle. | `ensureToolCatalogTables`, `reseedToolCatalog`, `getToolCatalogEntry` | node | Jini: server, sqlite |
-| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createLiveToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
+| `@jini-ai/registry/tool-catalog-builder` | Build/search a catalog using host sources, storage and enrichment policy. | `createRefreshingToolCatalogQuery`, `listToolCatalogEntries` | universal | Tovu: website |
 | `@jini-ai/registry/tool-catalog-builder/sqlite` | Borrowed SQLite storage factory for the catalog builder. | `createSqliteCatalogStoreFactory` | node | Tovu: website |
 
 ## capability · `@jini-ai/sandbox`
@@ -500,8 +499,6 @@ execution-adapter · [README](packages/sandbox/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/sandbox/core` | Backend-neutral boot/files/commands/process/preview/teardown contracts and categorized errors. | `SandboxProviderPort`, `SandboxSession`, `SandboxOperationError` | universal | none yet |
-| `@jini-ai/sandbox/e2b` | Remote E2B microVM adapter, binary files, processes and a Vite starter; optional SDK. | `createE2bSandboxProvider`, `wrapE2bSandbox`, `DEFAULT_VITE_REACT_TEMPLATE` | node | none yet · **AVAILABLE, unused: keep (owner 10-07)** |
 | `@jini-ai/sandbox/node-worker` | Bounded per-call worker execution with entry paths, codecs, clocks and resource budgets. | `runInWorkerSandbox`, `renderInWorkerSandbox`, `createNodeWorkerFactory` | node | Tovu: website |
 
 ## capability · `@jini-ai/search`

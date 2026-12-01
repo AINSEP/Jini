@@ -1,4 +1,4 @@
-import type { SearchProviderContext } from '../../contract.js';
+import type { SearchProviderContext } from '@jini-ai/core/contracts/site/search';
 import { createUnavailableHttpClient } from '../fakes.js';
 
 /** A working context for the in-memory provider (it ignores credentials and HTTP). */

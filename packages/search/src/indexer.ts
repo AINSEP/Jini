@@ -12,7 +12,7 @@
  * contract, and a provider that throws anyway is treated as an indeterminate (`unknown`) outcome.
  */
 import { type ProviderRegistry } from '@jini-ai/core/provider-registry';
-import { type SearchProvider, type SearchProviderContext } from './contract.js';
+import type { SearchProvider, SearchProviderContext } from '@jini-ai/core/contracts/site/search';
 import { type SearchIndexer } from './api.js';
 import { type SearchDocumentSource, type SearchIndexStatePort, type SearchSourceEvent, type SearchTarget, type SearchTargetPort } from './ports.js';
 import { createIndexerResolve, createIndexerPlanRow, createIndexerPutPlan, createIndexerFreshRecords, createIndexerSettleCall, createIndexerWriteChunks, createIndexerWriteToTarget, createIndexerCurrentTargets } from './indexer-write.js';
@@ -49,60 +49,63 @@ export function createSearchIndexer(required: SearchIndexerRequired, optional: S
   const { maxAttempts = 5, scanPageSize = 100 } = optional;
   const resolve = createIndexerResolve({ required, registry });
   const planRow = createIndexerPlanRow({ now });
-  const putPlan = createIndexerPutPlan({ state, dependencies: () => ({ planRow }) });
+  const putPlan = createIndexerPutPlan({ state, planRow });
   const settleObserved = createIndexerSettleObserved({ state });
   const freshRecords = createIndexerFreshRecords({ state });
-  const settleCall = createIndexerSettleCall({ state, dependencies: () => ({ planRow }) });
-  const writeChunks = createIndexerWriteChunks({ dependencies: () => ({ settleCall }) });
-  const writeToTarget = createIndexerWriteToTarget({ dependencies: () => ({ resolve, putPlan, freshRecords, writeChunks }) });
+  const settleCall = createIndexerSettleCall({ state, planRow });
+  const writeChunks = createIndexerWriteChunks({ settleCall });
+  const writeToTarget = createIndexerWriteToTarget({ resolve, putPlan, freshRecords, writeChunks });
   const currentTargets = createIndexerCurrentTargets({ targets });
   const settledRow = createIndexerSettledRow({ now });
-  const settleTask = createIndexerSettleTask({ dependencies: () => ({ settleObserved, settledRow }) });
-  const checkRevisions = createIndexerCheckRevisions({ dependencies: () => ({ checkChunk }) });
-  const checkChunk = createIndexerCheckChunk({ dependencies: () => ({ settleObserved, settledRow }) });
-  const settleInFlight = createIndexerSettleInFlight({ dependencies: () => ({ settleTask, checkRevisions }) });
-  const rewriteRow = createIndexerRewriteRow({ sources, now, dependencies: () => ({ settleObserved, writeToTarget, settledRow }) });
-  const reconcileTarget = createIndexerReconcileTarget({ state, maxAttempts, dependencies: () => ({ resolve, settleInFlight, rewriteRow }) });
-  const scanSource = createIndexerScanSource({ state, scanPageSize, dependencies: () => ({ writeToTarget }) });
-  const promote = createIndexerPromote({ targets, state, dependencies: () => ({ dropRetired }) });
-  const dropRetired = createIndexerDropRetired({ targets, state, dependencies: () => ({ resolve }) });
-  const backfillTarget = createIndexerBackfillTarget({ sources, dependencies: () => ({ scanSource }) });
+  const settleTask = createIndexerSettleTask({ settleObserved, settledRow });
+  const checkChunk = createIndexerCheckChunk({ settleObserved, settledRow });
+  const checkRevisions = createIndexerCheckRevisions({ checkChunk });
+  const settleInFlight = createIndexerSettleInFlight({ settleTask, checkRevisions });
+  const rewriteRow = createIndexerRewriteRow({ sources, now, settleObserved, writeToTarget, settledRow });
+  const reconcileTarget = createIndexerReconcileTarget({ state, maxAttempts, resolve, settleInFlight, rewriteRow });
+  const scanSource = createIndexerScanSource({ state, scanPageSize, writeToTarget });
+  const dropRetired = createIndexerDropRetired({ targets, state, resolve });
+  const promote = createIndexerPromote({ targets, state, dropRetired });
+  const backfillTarget = createIndexerBackfillTarget({ sources, scanSource });
   const readMarks = createIndexerReadMarks({ sources, state });
 
   return {
     eventNames: [...new Set(sources.flatMap(source => source.events))],
 
-    handleEvent: createIndexerHandleEvent({ required, sources }, () => ({ writeToTarget, currentTargets })),
+    handleEvent: createIndexerHandleEvent({ required, sources, writeToTarget, currentTargets }),
 
-    reconcile: createIndexerReconcile({ state, dependencies: () => ({ currentTargets, reconcileTarget, dropRetired }) }),
+    reconcile: createIndexerReconcile({ state, currentTargets, reconcileTarget, dropRetired }),
 
-    backfill: createIndexerBackfill({ targets, dependencies: () => ({ resolve, promote, backfillTarget, readMarks }) }),
+    backfill: createIndexerBackfill({ targets, resolve, promote, backfillTarget, readMarks }),
 
     startRebuild: createIndexerStartRebuild({ targets }),
   };
 }
 
-function createIndexerHandleEvent({ required, sources }: { required: SearchIndexerRequired; sources: SearchIndexerRequired['sources'] }, dependencies: () => { writeToTarget: ReturnType<typeof createIndexerWriteToTarget>; currentTargets: ReturnType<typeof createIndexerCurrentTargets> }): SearchIndexer['handleEvent'] {
-  const operation: SearchIndexer['handleEvent'] = async ({ event }: { event: SearchSourceEvent }) => {
-    const { writeToTarget, currentTargets } = dependencies();
-      const named = sources.flatMap(source => {
-        if (!source.events.includes(event.name)) return [];
-        const documentId = source.documentIdOf({ event });
-        return documentId === null ? [] : [{ source, documentId }];
-      });
-      if (named.length === 0) return;
-      const siteId = await required.resolveSiteId({ workspaceId: event.workspaceId });
-      if (siteId === null) return;
-      // Active AND building: that plus the backfill's watermark scan is the catch-up guarantee —
-      // a document changed mid-rebuild is either scanned later or written here, never missed.
-      const list = await currentTargets(siteId);
-      if (list.length === 0) return;
-      const occurredAtMs = Date.parse(event.occurredAt);
-      for (const { source, documentId } of named) {
-        const record = await source.load({ siteId, workspaceId: event.workspaceId, documentId, occurredAtMs });
-        for (const target of list) await writeToTarget({ target, workspaceId: event.workspaceId, records: [record], retry: false });
-      }
-    };
-  return operation;
+function createIndexerHandleEvent({ required, sources, writeToTarget, currentTargets }: {
+  required: SearchIndexerRequired;
+  sources: SearchIndexerRequired['sources'];
+  writeToTarget: ReturnType<typeof createIndexerWriteToTarget>;
+  currentTargets: ReturnType<typeof createIndexerCurrentTargets>;
+}): SearchIndexer['handleEvent'] {
+  return async ({ event }: { event: SearchSourceEvent }) => {
+    const named = sources.flatMap(source => {
+      if (!source.events.includes(event.name)) return [];
+      const documentId = source.documentIdOf({ event });
+      return documentId === null ? [] : [{ source, documentId }];
+    });
+    if (named.length === 0) return;
+    const siteId = await required.resolveSiteId({ workspaceId: event.workspaceId });
+    if (siteId === null) return;
+    // Active AND building: that plus the backfill's watermark scan is the catch-up guarantee —
+    // a document changed mid-rebuild is either scanned later or written here, never missed.
+    const list = await currentTargets(siteId);
+    if (list.length === 0) return;
+    const occurredAtMs = Date.parse(event.occurredAt);
+    for (const { source, documentId } of named) {
+      const record = await source.load({ siteId, workspaceId: event.workspaceId, documentId, occurredAtMs });
+      for (const target of list) await writeToTarget({ target, workspaceId: event.workspaceId, records: [record], retry: false });
+    }
+  };
 }
 

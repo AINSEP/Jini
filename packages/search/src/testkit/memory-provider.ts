@@ -10,12 +10,8 @@
 import {
   providerOk, providerRejected, providerUnknown, type ProviderResult,
 } from '@jini-ai/core/provider-registry';
-import {
-  encodeSearchKey,
-  type SearchCapabilities, type SearchDocument, type SearchDocumentKey, type SearchHighlight, type SearchHit,
-  type SearchPage, type SearchProvider, type SearchProviderContext, type SearchQuery, type SearchRevisionState,
-  type SearchTaskState, type SearchTombstone, type SearchWriteOutcome, type SearchWriteResult,
-} from '../contract.js';
+import { encodeSearchKey } from '../contract.js';
+import type { SearchCapabilities, SearchDocument, SearchDocumentKey, SearchHighlight, SearchHit, SearchPage, SearchProvider, SearchProviderContext, SearchQuery, SearchRevisionState, SearchTaskState, SearchTombstone, SearchWriteOutcome, SearchWriteResult } from '@jini-ai/core/contracts/site/search';
 
 interface Entry {
   readonly key: SearchDocumentKey;

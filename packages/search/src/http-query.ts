@@ -1,4 +1,4 @@
-import type { SearchQuery } from "./contract.js";
+import type { SearchQuery } from '@jini-ai/core/contracts/site/search';
 
 /** The collection grammar of `@jini-ai/search` document keys. */
 const COLLECTION = /^[a-z][a-z0-9_]{0,63}$/;
@@ -54,8 +54,6 @@ function readCursor({ raw, maxCursorLength }: { raw: unknown; maxCursorLength: n
   return value;
 }
 
-const isError = (value: unknown): value is { error: SearchQueryIssue } => typeof value === "object" && value !== null && "error" in value;
-
 /**
  * The request's query string as a service query, or the first reason it is malformed. Never reads
  * audiences or any other field from the request.
@@ -67,14 +65,17 @@ export function parseSearchRequest(required: { readonly query: Readonly<Record<s
   const collections = readCollections({ raw: query.collection, maxCollections: limits.maxCollections });
   const limit = readLimit({ raw: query.limit, maxLimit: limits.maxLimit });
   const cursor = readCursor({ raw: query.cursor, maxCursorLength: limits.maxCursorLength });
-  const failed = [text, collections, limit, cursor].find(isError);
-  if (failed) return { error: failed.error };
+  // Read every field above before returning: structural query records may expose getters.
+  if (typeof text === "object") return text;
+  if (collections !== undefined && "error" in collections) return collections;
+  if (typeof limit === "object") return limit;
+  if (typeof cursor === "object") return cursor;
   return {
     query: {
-      text: text as string,
-      ...(collections === undefined ? {} : { collections: collections as readonly string[] }),
-      ...(limit === undefined ? {} : { limit: limit as number }),
-      ...(cursor === undefined ? {} : { cursor: cursor as string }),
+      text,
+      ...(collections === undefined ? {} : { collections }),
+      ...(limit === undefined ? {} : { limit }),
+      ...(cursor === undefined ? {} : { cursor }),
     },
   };
 }

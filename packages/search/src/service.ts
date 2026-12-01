@@ -5,9 +5,11 @@
  * returned only when it belongs to this site and workspace and the host's access port confirms it
  * is visible right now. A provider's index may lag a publish/unpublish; the access port never does.
  */
+import { guarded } from './indexer-write.js';
 import type { ProviderRegistry, ProviderResult } from '@jini-ai/core/provider-registry';
-import { encodeSearchKey, type SearchPage, type SearchProvider, type SearchProviderContext, type SearchQuery } from './contract.js';
-import type { SearchService, SearchServiceResult, SearchTargetStatus } from './api.js';
+import { encodeSearchKey } from './contract.js';
+import type { SearchPage, SearchProvider, SearchProviderContext, SearchQuery, SearchServiceResult } from '@jini-ai/core/contracts/site/search';
+import type { SearchService, SearchTargetStatus } from './api.js';
 import type { SearchAccessPort, SearchIndexStatePort, SearchTarget, SearchTargetPort } from './ports.js';
 
 export interface SearchServiceRequired {
@@ -31,19 +33,10 @@ const TIMED_OUT: unique symbol = Symbol('timed-out');
 
 const defaultDelay = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
-/** A provider that throws despite the contract is as good as unreachable. */
-async function guardedQuery(call: () => Promise<ProviderResult<SearchPage>>): Promise<ProviderResult<SearchPage> | 'threw'> {
-  try {
-    return await call();
-  } catch {
-    return 'threw';
-  }
-}
-
 /** The provider's answer as a service result, or the page to revalidate. */
-function pageOrFailure(result: ProviderResult<SearchPage> | 'threw' | typeof TIMED_OUT): SearchPage | SearchServiceResult {
+function pageOrFailure(result: ProviderResult<SearchPage> | typeof TIMED_OUT): SearchPage | SearchServiceResult {
   if (result === TIMED_OUT) return { status: 'unavailable', reason: 'timeout' };
-  if (result === 'threw' || result.status === 'unknown') return { status: 'unavailable', reason: 'provider_unavailable' };
+  if (result.status === 'unknown') return { status: 'unavailable', reason: 'provider_unavailable' };
   if (result.status === 'ok') return result.value;
   if (result.error.code === 'invalid_request') return { status: 'invalid', message: result.error.message };
   return { status: 'unavailable', reason: 'provider_error' };
@@ -106,7 +99,7 @@ export function createSearchService(required: SearchServiceRequired, optional: S
       const effective = provider.capabilities.acceptsRestricted ? (audiences ?? []) : [];
       const providerQuery: SearchQuery = { ...rest, text, limit, ...(provider.capabilities.acceptsRestricted ? { audiences: effective } : {}) };
       const raced = await Promise.race([
-        guardedQuery(() => provider.query(ctx, { query: providerQuery })),
+        guarded({ call: () => provider.query(ctx, { query: providerQuery }) }),
         delay(timeoutMs).then((): typeof TIMED_OUT => TIMED_OUT),
       ]);
       const answered = pageOrFailure(raced);

@@ -257,11 +257,6 @@ function createTargets({ kernel, t, now }: { kernel: IndexKernel; t: TypedTables
       await kernel.run(db => db.deleteFrom(t.retired).where("site_id", "=", target.siteId)
         .where("provider_id", "=", target.providerId).where("generation", "=", target.generation).execute());
     },
-    async clearBuilding({ siteId }) {
-      await kernel.run(db => db.updateTable(t.targets)
-        .set({ building_provider_id: null, building_generation: null, updated_at_ms: now() })
-        .where("site_id", "=", siteId).execute());
-    },
   };
 }
 
