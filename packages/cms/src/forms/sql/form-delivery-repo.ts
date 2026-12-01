@@ -1,9 +1,7 @@
 import type { DomainEvent, OutboxRecord } from "@jini-ai/core/contracts/events";
 import type { StorageKernel } from "@jini-ai/core/contracts/storage";
-import {
-  type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort,
-  type FormDeliveryJobStatus, formDeliveryStatusFromOutbox,
-} from "../delivery/index.js";
+import { type FormDeliveryQueuedJob, type FormDeliveryPlan, type FormDeliveryPlanPort } from "../delivery/types.js";
+import { type FormDeliveryJobStatus, formDeliveryStatusFromOutbox } from "../delivery/status.js";
 import { DELIVERY_STATUS_MAX_LIMIT } from "../delivery-status-limits.js";
 import type { Generated, Insertable, Kysely } from "kysely";
 

@@ -303,7 +303,7 @@
         "src/forms/index.ts",
         "src/forms/html/index.ts",
         "src/forms/sql/index.ts",
-        "src/forms/express/index.ts",
+        "src/forms/express/handler.ts",
         "src/comments/index.ts",
         "src/comments/sql/repo.ts",
         "src/comments/express/submit-handler.ts",

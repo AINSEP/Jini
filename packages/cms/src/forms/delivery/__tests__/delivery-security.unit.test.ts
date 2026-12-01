@@ -4,17 +4,11 @@
  * destination dedupes on must not change between plans, retries or replays.
  */
 import { describe, expect, test } from "vitest";
-import {
-  deliverFormJob,
-  FormDeliveryError,
-  formDeliveryStatusFromOutbox,
-  planFormDeliveries,
-  type FormDeliveryBinding,
-  type FormDeliveryJob,
-  type FormDeliveryPlan,
-  type FormDeliveryPlanPort,
-  type FormDeliveryResult,
-} from "../index.js";
+import { deliverFormJob } from "../deliver-job.js";
+import { FormDeliveryError } from "../errors.js";
+import { formDeliveryStatusFromOutbox } from "../status.js";
+import { planFormDeliveries } from "../planner.js";
+import { type FormDeliveryBinding, type FormDeliveryJob, type FormDeliveryPlan, type FormDeliveryPlanPort, type FormDeliveryResult } from "../types.js";
 
 const binding: FormDeliveryBinding = { bindingId: "b-1", adapterId: "rows", connectionRef: "conn-1", enabled: true, config: {} };
 const job: FormDeliveryJob = {

@@ -2,7 +2,9 @@
  * @file Unit tests for the delivery retry policy the outbox resolver hands to the worker (contract §4).
  */
 import { describe, expect, test } from "vitest";
-import { FormDeliveryError, formDeliveryRetryPolicy, formDeliveryStatusFromOutbox, type FormDeliveryRetryPolicy } from "../index.js";
+import { FormDeliveryError } from "../errors.js";
+import { formDeliveryRetryPolicy, type FormDeliveryRetryPolicy } from "../retry-policy.js";
+import { formDeliveryStatusFromOutbox } from "../status.js";
 
 const hostBackoff = ({ attempts }: { attempts: number; random: () => number }) => attempts * 10_000;
 const policy = formDeliveryRetryPolicy({ backoffMs: hostBackoff, maxAttempts: 8 });

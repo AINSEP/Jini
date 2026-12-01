@@ -47,7 +47,7 @@ reports failures to `onError`, and lets shutdown wait for live pulls. There are 
 `FormDeliveryPlanPort`, `FormDeliveryResult`, `FormDeliveryErrorCode`, `FormDeliveryError`,
 `planFormDeliveries`, `deliverFormJob`,
 `createFormDeliverySubscriptions`, `formDeliveryRetryPolicy`, `formDeliveryStatusFromOutbox`,
-`withFormPullLease`, `FormPullLeasePort`, `FORM_PULL_RECENT_MS`, `createFormPullTrigger`.
+`withFormPullLease`, `FormPullLeasePort`, `createFormPullTrigger`.
 
 ## Extension points
 

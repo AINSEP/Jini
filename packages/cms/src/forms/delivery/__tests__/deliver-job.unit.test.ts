@@ -3,7 +3,9 @@
  * failure shape (result object, malformed result, throw) becomes a ledger-safe FormDeliveryError.
  */
 import { describe, expect, test } from "vitest";
-import { deliverFormJob, FormDeliveryError, type FormDeliveryJob, type FormDeliveryResult } from "../index.js";
+import { deliverFormJob } from "../deliver-job.js";
+import { FormDeliveryError } from "../errors.js";
+import { type FormDeliveryJob, type FormDeliveryResult } from "../types.js";
 
 const job: FormDeliveryJob = {
   binding: { bindingId: "b-1", adapterId: "rows", connectionRef: "conn-1", enabled: true, config: { table: "leads" } },
