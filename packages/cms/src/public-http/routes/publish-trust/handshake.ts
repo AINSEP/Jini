@@ -150,8 +150,6 @@ async function rateLimited({ limiter, clientAddress }: { limiter: PublishTrustHa
   });
 }
 
-const reply = (status: number, body: unknown): RouteReply<unknown> => routeReply<unknown>({ status, body });
-
 /** `GET /identity` — this install's id, workspace and origin. */
 export const publishTrustIdentityRoute: JsonRouteSpec<PublishTrustHandshakeInput, RouteReply<unknown>, PublishTrustIdentityRouteDeps> & { readonly requestFacts: true } = {
   method: "get",
@@ -159,8 +157,8 @@ export const publishTrustIdentityRoute: JsonRouteSpec<PublishTrustHandshakeInput
   parse: parseHandshake,
   handle: ({ input, deps }) => answered({ deps, method: "GET", path: IDENTITY_PATH, run: async () => {
     const installationId = await deps.installationId();
-    if (installationId === null) return reply(503, deps.copy.noSiteKey);
-    return reply(200, { installationId, workspaceId: deps.workspaceId, origin: input.origin });
+    if (installationId === null) return routeReply<unknown>({ status: 503, body: deps.copy.noSiteKey });
+    return routeReply<unknown>({ status: 200, body: { installationId, workspaceId: deps.workspaceId, origin: input.origin } });
   } }),
   requestFacts: true,
 };
@@ -174,11 +172,11 @@ export const publishTrustChallengeRoute: JsonRouteSpec<PublishTrustHandshakeInpu
     const limited = await rateLimited({ limiter: deps.limiter, clientAddress: input.clientAddress });
     if (limited) return limited;
     const targetInstallationId = await deps.installationId();
-    if (targetInstallationId === null) return reply(503, deps.copy.noSiteKey);
+    if (targetInstallationId === null) return routeReply<unknown>({ status: 503, body: deps.copy.noSiteKey });
     const record = await deps.issueChallenge({ targetInstallationId });
     // The audience travels with the nonce so the source can build the canonical string without a
     // second round trip. It is not a secret and is the same value `/identity` already states.
-    return reply(200, { nonce: record.nonce, targetInstallationId: record.targetInstallationId, expiresAt: record.expiresAtIso });
+    return routeReply<unknown>({ status: 200, body: { nonce: record.nonce, targetInstallationId: record.targetInstallationId, expiresAt: record.expiresAtIso } });
   } }),
   requestFacts: true,
 };
@@ -194,12 +192,12 @@ async function openSession(
   // answered with the same refusal as a bad signature so this route cannot be used to ask
   // "has anyone provisioned publishing here yet?" — nor, by naming installation ids one at a
   // time, "is THIS publisher allowed here?".
-  if (!grant || !deps.isGrantActive({ grant })) return reply(401, deps.copy.refused);
+  if (!grant || !deps.isGrantActive({ grant })) return routeReply<unknown>({ status: 401, body: deps.copy.refused });
   const verification = await deps.verifyResponse({ grant, targetInstallationId, response });
-  if (!verification.ok) return reply(401, deps.copy.refused);
+  if (!verification.ok) return routeReply<unknown>({ status: 401, body: deps.copy.refused });
   const { sourceInstallationId, capabilities, generation } = verification.verified;
   const { token, payload } = await deps.mintSession({ sourceInstallationId, targetInstallationId, capabilities, generation });
-  return reply(200, { token, expiresAt: payload.expiresAtIso, capabilities: payload.capabilities });
+  return routeReply<unknown>({ status: 200, body: { token, expiresAt: payload.expiresAtIso, capabilities: payload.capabilities } });
 }
 
 /** `POST /session` — verify the signed challenge response and mint a short-lived session token. */
@@ -211,11 +209,11 @@ export const publishTrustSessionRoute: JsonRouteSpec<PublishTrustHandshakeInput,
     const limited = await rateLimited({ limiter: deps.limiter, clientAddress: input.clientAddress });
     if (limited) return limited;
     const response = asChallengeResponse({ body: input.body });
-    if (!response) return reply(401, deps.copy.refused);
+    if (!response) return routeReply<unknown>({ status: 401, body: deps.copy.refused });
     // Before the grant lookup: a keyless site answers 503 whatever the source, so the status cannot
     // tell a prober which installation ids hold a grant.
     const targetInstallationId = await deps.installationId();
-    if (targetInstallationId === null) return reply(503, deps.copy.noSiteKey);
+    if (targetInstallationId === null) return routeReply<unknown>({ status: 503, body: deps.copy.noSiteKey });
     return openSession({ deps, response, targetInstallationId });
   } }),
   requestFacts: true,
