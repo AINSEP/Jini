@@ -32,10 +32,8 @@ need a `PtySpawn` implementation supplied by the caller — this package defines
   (cross-platform `.bat`/`.cmd` shim quoting).
 - **Shell execution** — `execFileBuffered`, `execCommandViaLoginShell` (re-enters the login shell
   so profile-only `PATH` entries are visible).
-- **Filesystem** — `pathContains`, `atomicCopyFile`, `removePathBestEffort`, `readLogTail`.
 - **HTTP readiness** — `waitForHttpOk`.
 - **Response byte limits** — `ResponseLimitExceededError` from `@jini-ai/platform/fetch-with-timeout` carries `limitBytes` and extends `RangeError` for guarded response-text overflow.
-- **Deadline signals** — `createDeadlineSignal({ waitMs }, { signal, startedAt, now, wait })` from `@jini-ai/platform/fetch-with-timeout` (also root) returns `{ signal, dispose }`. It subtracts elapsed milliseconds using the optional `now: () => number` clock (default `Date.now`) and combines the remaining budget with caller cancellation. The optional `wait({ ms, signal }): Promise<void>` timer port resolves after the delay and must release its timer and settle when its signal aborts; real timers are the default. Call idempotent `dispose()` in `finally` to cancel the pending wait and detach parent listeners without aborting the returned signal. Deadline expiry uses a `DOMException` named `TimeoutError`; parent abort preserves its reason.
 - **Toolchain discovery** — `wellKnownUserToolchainBins` (npm/pnpm/bun/cargo/deno/go/pyenv,
   asdf/volta/mise/nvm/fnm shims).
 - **Proxy-aware env** — `resolveSystemProxyEnv`, `mergeProxyAwareEnv` (macOS `scutil` / Windows
@@ -46,9 +44,6 @@ need a `PtySpawn` implementation supplied by the caller — this package defines
   `resolveProcessResourcesPath` — daemon CLI/resource-root/data-dir resolution for a packaged app.
 - **Terminal sessions** — `createTerminalService` (in-memory PTY session manager: spawn, write,
   resize, kill, `attach`/`detach` transport-neutral streaming via `TerminalSseSink`).
-- **Managed downloads** — `managedDownload`, `inspectManagedDownload`, `pruneManagedDownloads`,
-  `downloadCopyAndClear` (atomic, resumable, checksum-verified, with cross-process locking and
-  retention pruning).
 - **AWS SigV4 signing** — `signSigV4`, `encodeS3PathSegment` (no `@aws-sdk/*` dependency).
 - **Blob storage** — `LocalBlobStorage` and `S3BlobStorage`, both implementing the `BlobStorage`
   port, plus `StorageError`.
@@ -59,13 +54,9 @@ need a `PtySpawn` implementation supplied by the caller — this package defines
 ## Usage
 
 ```ts
-import { waitForHttpOk, pathContains, spawnBackgroundProcess, LocalBlobStorage } from '@jini-ai/platform';
+import { waitForHttpOk, spawnBackgroundProcess, LocalBlobStorage } from '@jini-ai/platform';
 
 await waitForHttpOk({ url: 'http://127.0.0.1:4317/api/daemon/status' }, { timeoutMs: 15000 });
-
-if (!pathContains({ root: '/workspace/project', target: requestedPath })) {
-  throw new Error('path escapes project root');
-}
 
 const proc = spawnBackgroundProcess({ command: 'node', args: ['server.js'] });
 
@@ -81,7 +72,7 @@ are ports too: `createTerminalService` takes a `loadSpawnPty: () => Promise<PtyS
 rather than importing `node-pty` directly, so a caller supplies a real adapter or a fake for
 tests. `TerminalSseSink` (`{ send, end }`) decouples terminal streaming from any specific
 transport (Express, SSE, WebSocket) — everything else (process spawning, command construction,
-the asset cache's SSRF guard chain, download resume logic) is fixed, concrete implementation.
+the asset cache's SSRF guard chain) is fixed, concrete implementation.
 
 ## Runtime
 
@@ -169,8 +160,7 @@ The filesystem's optional `fstatSync` and `constants` capabilities become requir
 unsupported flags fail closed. No-follow protects the final path component; ancestor-directory
 replacement races remain outside this guarantee. Omitting the policy retains existing reads.
 
-`@jini-ai/platform/fetch-with-timeout` also exports `TextReadOptions`,
-`readFetchResponseText({ response }, { maxResponseBytes?, strictUtf8? })`, and
+`@jini-ai/platform/fetch-with-timeout` also exports
 `fetchTextWithTimeout({ url, timeoutMs, init? }, { fetch?, maxResponseBytes?, strictUtf8? })`.
 Text defaults to unlimited bytes and replacement UTF-8 decoding. Caps must be nonnegative safe
 integers; exactly the cap is accepted, overflow throws `ResponseLimitExceededError` (a `RangeError`
@@ -183,27 +173,9 @@ and leaves the response metadata available with its body consumed. The
 `fetchWithTimeout({ url, timeoutMs, fetch? }, { init })` now accepts transport injection and still returns
 the original unconsumed response. Neither function retries.
 
-For retained-byte metadata and optional truncation, use the single-object overload:
-
-```ts
-const { text, byteLength, truncated } = await readFetchResponseText({
-  response,
-  maxResponseBytes: 1024,
-  result: "details",
-  onLimit: "truncate",
-  signal,
-});
-```
-
-This overload requires a nonnegative safe-integer cap. `onLimit` defaults to `"reject"`;
-`strictUtf8` defaults to `false`. `byteLength` counts retained source bytes before decoding,
-and `truncated` becomes true only after observing bytes beyond the cap. An exact-sized body
-(including an empty body at a zero cap) requires EOF to establish completeness. Truncation
-cancels consumption and flushes the decoder; cutting a UTF-8 character produces replacement
-text by default or throws with `strictUtf8: true`. A signal interrupts pending reads and
-preserves its abort reason. Details-mode cancellation failures are observed without waiting
-for cancellation to settle, and every acquired reader's lock is released. Existing string
-overloads, defaults, and text-fetch behavior remain unchanged.
+An exact-sized body, including an empty body at a zero cap, requires EOF. Caller cancellation
+interrupts pending reads and preserves its reason. Cancellation failures are observed without
+waiting for cleanup to settle, and every acquired reader's lock is released.
 
 The durable JSON factory requires file path, filesystem/time/sleep/liveness/random/reporting ports,
 and host notices. It preserves atomic replacement and corrupt-file states; parent-directory

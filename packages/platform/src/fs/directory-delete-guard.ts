@@ -117,7 +117,7 @@ function isStillTheRecordedDirectory(
  *
  * @complexity O(depth) — two {@link canonicalNodeDirectory} calls plus a string compare.
  */
-export function isInsideDirectory({ target, container }: { target: string; container: string }, _optional: Record<string, never> = {}): boolean {
+function isInsideDirectory({ target, container }: { target: string; container: string }, _optional: Record<string, never> = {}): boolean {
   const relative = path.relative(
     canonicalNodeDirectory({ path: path.resolve(container) }, { realpath: fs.realpathSync.native, fallbackOnAnyError: true }),
     canonicalNodeDirectory({ path: path.resolve(target) }, { realpath: fs.realpathSync.native, fallbackOnAnyError: true }),

@@ -35,7 +35,7 @@
  *
  * **Also exported as its own subpath, `@jini-ai/platform/fetch-with-timeout`, deliberately.** This
  * module has zero imports of its own — no `node:*` builtin, no `undici` — unlike the package's root
- * barrel (`index.ts`), which re-exports sibling modules (`process.ts`, `fs.ts`, `terminal.ts`,
+ * barrel (`index.ts`), which re-exports sibling modules (`process.ts`, `terminal.ts`,
  * `asset-cache.ts`, …) that import `node:child_process`, `node:fs`, etc.; the asset-cache
  * dispatcher constructs its required `undici` dependency only when its synchronous factory is called.
  * Importing from the root barrel in browser-bundled code is silently fine in a *production* build
@@ -90,140 +90,23 @@ export interface FetchWithTimeoutOptions {
   fetch?: typeof fetch;
 }
 
-/** Optional caller cancellation and elapsed-time accounting for a wait budget. */
-export interface DeadlineSignalOptions {
-  signal?: AbortSignal;
-  /** Start time in milliseconds, on the same clock as `now`. */
-  startedAt?: number;
-  /** Clock port in milliseconds; defaults to Date.now and is read only with startedAt. */
-  now?: () => number;
-  /** Resolves after ms; aborting signal must release the wait and settle its promise. */
-  wait?: (input: { ms: number; signal: AbortSignal }) => Promise<void>;
-}
+type StreamTextReadOptions = TextReadOptions & { signal: AbortSignal };
 
-/** Browser-safe timer adapter; completion and cancellation both release its listener. */
-function waitForDeadline(
-  { ms, signal }: { ms: number; signal: AbortSignal }, _options: Record<string, never> = {},
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    signal.throwIfAborted();
-    const abort = () => { clearTimeout(timer); reject(signal.reason); };
-    const timer = setTimeout(() => { signal.removeEventListener("abort", abort); resolve(); }, ms);
-    // Like native timeout signals, pending deadlines must not keep a Node process alive.
-    if (typeof timer === "object") timer.unref();
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
-
-/**
- * Creates one signal that aborts when the remaining wait budget expires or the caller cancels.
- * Spent time is subtracted once; future start times cannot increase the original budget.
- * @param input - Wait budget in milliseconds. Negative remaining budgets become zero.
- * @param options - Optional caller signal, start time, clock and cancellable wait ports.
- * @returns A signal preserving the first abort reason and an idempotent dispose function.
- * Dispose in finally to cancel the wait and detach the parent without aborting the returned signal.
- * Zero expires asynchronously,
- * following AbortSignal.timeout(0); an already-aborted caller is reflected immediately.
- * Uses real timers by default without mutating inputs or the caller's signal.
- * @throws {RangeError} If the remaining delay is invalid for AbortSignal.timeout.
- * @complexity O(1) time and space.
- * @example const { signal, dispose } = createDeadlineSignal({ waitMs: 5_000 }, { wait });
- */
-export function createDeadlineSignal(
-  { waitMs }: { waitMs: number },
-  { signal, startedAt, now = Date.now, wait = waitForDeadline }: DeadlineSignalOptions = {},
-): { signal: AbortSignal; dispose: () => void } {
-  const elapsedMs = startedAt === undefined ? 0 : Math.max(0, now() - startedAt);
-  const ms = Math.max(0, waitMs - elapsedMs);
-  if (!Number.isSafeInteger(ms)) throw new RangeError("remaining deadline must be a nonnegative safe integer");
-  const deadline = new AbortController();
-  const timer = new AbortController();
-  const dispose = () => { timer.abort(); signal?.removeEventListener("abort", onAbort); };
-  const finish = (reason: unknown) => {
-    if (!timer.signal.aborted) deadline.abort(reason);
-    dispose();
-  };
-  const onAbort = () => finish(signal!.reason);
-  if (signal?.aborted) onAbort();
-  else {
-    signal?.addEventListener("abort", onAbort, { once: true });
-    void wait({ ms, signal: timer.signal }).then(
-      () => finish(new DOMException("The operation was aborted due to timeout", "TimeoutError")), finish,
-    );
-  }
-  return { signal: deadline.signal, dispose };
-}
-
-type TextReadDetails = { text: string; byteLength: number; truncated: boolean };
-type DetailedTextReadInput = {
-  response: Response;
-  maxResponseBytes: number;
-  result: "details";
-  onLimit?: "reject" | "truncate";
-  strictUtf8?: boolean;
-  signal?: AbortSignal;
-};
-type StreamTextReadOptions = TextReadOptions & {
-  onLimit?: "reject" | "truncate";
-  signal?: AbortSignal;
-};
-
-/**
- * Consumes a response as UTF-8, checking bytes before decoding/retaining each chunk.
- * Details mode reports retained source bytes and truncates only on observed overflow;
- * reaching the cap still requires EOF to establish completeness. Defaults reject overflow
- * and replace malformed UTF-8. A supplied signal interrupts even a stalled read.
- * @throws {RangeError} An invalid cap.
- * @throws {ResponseLimitExceededError} Observed bytes exceed the cap (also a RangeError).
- * @throws {TypeError} Invalid UTF-8 when strict decoding is enabled.
- * Read failures and abort reasons propagate; acquired readers are cancelled on failure
- * and always released. Details mode observes cancellation failures without awaiting cleanup.
- * @complexity O(n) time and retained text for n bytes, bounded by the optional cap.
- * The upstream stream controls the allocation of individual incoming chunks.
- * @example readFetchResponseText({ response, maxResponseBytes: 1024, result: "details", onLimit: "truncate" })
- */
-export function readFetchResponseText(input: {
-  response: Response;
-  maxResponseBytes: number;
-  result: "details";
-  onLimit?: "reject" | "truncate";
-  strictUtf8?: boolean;
-  signal?: AbortSignal;
-}): Promise<{ text: string; byteLength: number; truncated: boolean }>;
-export function readFetchResponseText(
-  { response }: { response: Response },
-  options?: TextReadOptions,
-): Promise<string>;
-export async function readFetchResponseText(
-  input: { response: Response } | DetailedTextReadInput,
-  { maxResponseBytes, strictUtf8 = false }: TextReadOptions = {},
-): Promise<string | TextReadDetails> {
-  const details = "result" in input && input.result === "details";
-  const options = details ? input : { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8 };
-  validateTextReadOptions({ maxResponseBytes: options.maxResponseBytes, requireCap: details });
-  if (!details && options.maxResponseBytes === undefined && !options.strictUtf8) return input.response.text();
-  const result = await consumeResponseText({ response: input.response, awaitCancel: !details }, options);
-  return details ? result : result.text;
-}
-
-/** Owns reader cleanup for every caller; legacy failure cleanup keeps its awaited behavior.
- * Signal-driven callers skip that wait: a body that ignores its signal may never settle cancel. */
+/** A body may ignore its signal, so observe cleanup failures without awaiting cancellation. */
 async function consumeResponseText(
-  { response, awaitCancel }: { response: Response; awaitCancel: boolean },
-  options: StreamTextReadOptions = {},
-): Promise<TextReadDetails> {
-  options.signal?.throwIfAborted();
-  if (response.body === null) return { text: "", byteLength: 0, truncated: false };
+  { response }: { response: Response },
+  options: StreamTextReadOptions,
+): Promise<string> {
+  options.signal.throwIfAborted();
+  if (response.body === null) return "";
   const reader = response.body.getReader();
   let failed = true;
   try {
     const result = await decodeResponseStream({ reader }, options);
-    if (result.truncated) void cancelResponseReader({ reader });
     failed = false;
     return result;
   } catch (error) {
-    const cancellation = cancelResponseReader({ reader, reason: error });
-    if (awaitCancel) await cancellation;
+    void cancelResponseReader({ reader, reason: error });
     throw error;
   } finally {
     try { reader.releaseLock(); } catch (error) { if (!failed) throw error; }
@@ -240,44 +123,38 @@ function cancelResponseReader(
 
 /** Reject invalid caps before consumption, including for empty responses. */
 function validateTextReadOptions(
-  { maxResponseBytes, requireCap = false }: { maxResponseBytes: number | undefined; requireCap?: boolean },
+  { maxResponseBytes }: { maxResponseBytes: number | undefined },
 ): void {
-  if (maxResponseBytes === undefined && !requireCap) return;
+  if (maxResponseBytes === undefined) return;
   if (typeof maxResponseBytes !== "number" || !Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 0) {
     throw new RangeError("maxResponseBytes must be a nonnegative safe integer");
   }
 }
 
 /** Byte counting precedes decoding; final flush detects truncated UTF-8 in strict mode.
- * Retains only the allowed prefix, independently of upstream chunk size or headers. */
+ * Rejects overflow before retaining or decoding the incoming chunk. */
 async function decodeResponseStream(
   { reader }: { reader: ReadableStreamDefaultReader<Uint8Array> },
-  { maxResponseBytes = Infinity, strictUtf8 = false, onLimit = "reject", signal }: StreamTextReadOptions = {},
-): Promise<TextReadDetails> {
+  { maxResponseBytes = Infinity, strictUtf8 = false, signal }: StreamTextReadOptions,
+): Promise<string> {
   const decoder = new TextDecoder("utf-8", { fatal: strictUtf8 });
   let total = 0;
   let text = "";
   for (;;) {
     const { done, value } = await readResponseChunk({ reader, signal });
     if (done) break;
-    const remaining = maxResponseBytes - total;
-    if (value.byteLength > remaining) {
-      if (onLimit === "reject") throw new ResponseLimitExceededError({ limitBytes: maxResponseBytes });
-      text += decoder.decode(value.subarray(0, remaining), { stream: true });
-      return { text: text + decoder.decode(), byteLength: maxResponseBytes, truncated: true };
-    }
+    if (value.byteLength > maxResponseBytes - total) throw new ResponseLimitExceededError({ limitBytes: maxResponseBytes });
     total += value.byteLength;
     text += decoder.decode(value, { stream: true });
   }
-  return { text: text + decoder.decode(), byteLength: total, truncated: false };
+  return text + decoder.decode();
 }
 
 /** Race one read against cancellation, removing the listener on every outcome.
  * Per-read listeners avoid accumulating pending race handlers over a long response. */
 async function readResponseChunk(
-  { reader, signal }: { reader: ReadableStreamDefaultReader<Uint8Array>; signal: AbortSignal | undefined },
+  { reader, signal }: { reader: ReadableStreamDefaultReader<Uint8Array>; signal: AbortSignal },
 ): ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]> {
-  if (!signal) return reader.read();
   signal.throwIfAborted();
   // The executor initializes rejection synchronously; native abort cannot interleave before registration.
   let rejectAbort!: (reason: unknown) => void;
@@ -320,7 +197,9 @@ export async function fetchWithTimeout(
  * Fetches and consumes text inside one timeout scope. The returned response keeps its metadata
  * and has a consumed body. No retries; other fetch/read errors propagate unchanged.
  * @throws {FetchTimeoutError} The timeout ends fetch or body consumption before caller abort.
- * @throws {RangeError | TypeError} See {@link readFetchResponseText} for opt-in guards.
+ * @throws {RangeError} Invalid byte cap.
+ * @throws {ResponseLimitExceededError} Observed bytes exceed the optional cap.
+ * @throws {TypeError} Malformed UTF-8 when strict decoding is enabled.
  * @complexity O(n) time and text storage for n response bytes, optionally capped.
  */
 export async function fetchTextWithTimeout(
@@ -336,8 +215,8 @@ export async function fetchTextWithTimeout(
       validateTextReadOptions({ maxResponseBytes });
       // Always stream under the scope's signal: an injected fetch's body may ignore that signal,
       // and only racing each read lets the timeout end consumption.
-      const read = await consumeResponseText({ response, awaitCancel: false }, { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal });
-      return { response, text: read.text };
+      const text = await consumeResponseText({ response }, { ...(maxResponseBytes === undefined ? {} : { maxResponseBytes }), strictUtf8, signal });
+      return { response, text };
     },
   }, optional);
 }

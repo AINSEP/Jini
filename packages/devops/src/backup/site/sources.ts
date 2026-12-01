@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { BigIntStats, Dirent, Stats } from "node:fs";
 import { lstat, mkdtemp, readdir, readFile, realpath, rm, stat, unlink } from "node:fs/promises";
 import path from "node:path";
+import type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";
+export type { ReviewedFile, ReviewedFileHandle, ReviewedFileSystem } from "@jini-ai/platform/fs";
 import type { OwnedTempRootScope } from "./owned-temp-root.js";
 
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
@@ -65,32 +67,6 @@ export interface SiteBackupLimits {
 
 /** Where the database snapshot lives inside the backup folder (the manifest's own path is the host's). */
 export const SITE_BACKUP_DATABASE_PATH = "database/content.db";
-
-/** Structural mirror of the platform's reviewed-file contract: metadata captured when a caller reviews
- *  a file, before its later read. */
-export interface ReviewedFile {
-  readonly root: string;
-  readonly absPath: string;
-  readonly bytes: number;
-  readonly mtimeMs: number;
-  readonly identity: string | null;
-  readonly nlink: number;
-}
-
-/** Metadata and bytes must come from the same open descriptor. */
-export interface ReviewedFileHandle {
-  stat(): Promise<Pick<Stats, "isFile" | "size" | "mtimeMs">>;
-  stat(options: { bigint: true }): Promise<Pick<BigIntStats, "dev" | "ino">>;
-  readFile(): Promise<Buffer>;
-  close(): Promise<void>;
-}
-
-/** Injectable filesystem boundary for deterministic path-swap probes. */
-export interface ReviewedFileSystem {
-  open(file: string, flags: number): Promise<ReviewedFileHandle>;
-  lstat(file: string): Promise<Pick<BigIntStats, "dev" | "ino" | "nlink" | "isSymbolicLink" | "isDirectory">>;
-  realpath(file: string): Promise<string>;
-}
 
 /** What a site plugin's package lists for a valid, pinned discovery record. */
 export interface SitePluginPackageListing {

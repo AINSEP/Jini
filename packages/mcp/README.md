@@ -65,7 +65,7 @@ For an explicit UI check, pass `CHROME_DEVTOOLS_MCP_PRESET` to `planAgentInstall
 `@jini-ai/mcp/federation` optionally caps actual streamed bytes and rejects malformed UTF-8 for
 both JSON and SSE responses. Caps are nonnegative safe integers; overflow throws `RangeError` and
 strict decoding failures throw `TypeError`. Enabling either guard lazily loads the optional
-`@jini-ai/platform` peer, **0.6.15 or later** (the release introducing `readFetchResponseText`); install a
+`@jini-ai/platform` peer, **0.6.15 or later**; install a
 compatible version before opting in. With neither guard enabled, exchanges still use unlimited
 `response.text()` and work without platform installed. Headers, signals, redirect refusal and the
 separate session-level 4 MiB check retain their behavior.

@@ -7,7 +7,6 @@
  * - `command`    — cross-platform command-invocation construction.
  * - `process`    — process lifecycle, stamps, snapshots, and stop escalation.
  * - `proxy-env`  — system proxy discovery and proxy-aware env merging.
- * - `fs`         — filesystem containment, atomic copy, removal, log tails.
  * - `http`       — HTTP readiness polling.
  * - `fetch-with-timeout` — the shared `AbortSignal`-timeout wrapper every outbound `fetch()` call
  *   in this monorepo is meant to go through.
@@ -18,8 +17,6 @@
  * - `sandbox-env` — sandboxed agent-execution directory tree + env overlay.
  * - `resource-paths` — daemon CLI/resource-root/data-dir path resolution.
  * - `terminal` — in-memory interactive terminal (PTY) session manager.
- * - `download`    — managed-download engine (atomic resume, checksum, lock,
- *   manifest, retention pruning).
  * - `shell`       — buffered command execution that re-enters the login
  *   shell so profile-only `PATH` entries are visible.
  * - `aws-sigv4`   — AWS Signature V4 request signing (no `@aws-sdk/*` dependency).
@@ -70,19 +67,11 @@ export {
   waitForProcessExit,
 } from "./process.js";
 
-export type {
-  AtomicCopyFileOptions,
-  AtomicCopyFileResult,
-  RemovePathBestEffortOptions,
-  RemovePathBestEffortResult,
-} from "./fs.js";
-export { atomicCopyFile, pathContains, readLogTail, removePathBestEffort } from "./fs.js";
-
 export type { HttpWaitOptions } from "./http.js";
 export { waitForHttpOk } from "./http.js";
 
-export type { DeadlineSignalOptions, FetchWithTimeoutOptions } from "./fetch-with-timeout.js";
-export { FetchTimeoutError, ResponseLimitExceededError, createDeadlineSignal, fetchWithTimeout } from "./fetch-with-timeout.js";
+export type { FetchWithTimeoutOptions } from "./fetch-with-timeout.js";
+export { FetchTimeoutError, ResponseLimitExceededError, fetchWithTimeout } from "./fetch-with-timeout.js";
 
 export type { WellKnownUserToolchainOptions } from "./toolchain.js";
 export { wellKnownUserToolchainBins } from "./toolchain.js";
@@ -133,11 +122,6 @@ export {
 } from "./resource-paths.js";
 
 export { createTerminalService, ensureSpawnHelperExecutable, resolveShell, spawnHelperCandidatePaths, terminalSessionState } from "./terminal.js";
-
-export type { DownloadCopyAndClearOptions, DownloadCopyAndClearResult, ManagedDownloadChecksum, ManagedDownloadErrorCode, ManagedDownloadInspection, ManagedDownloadOptions, ManagedDownloadPayload, ManagedDownloadProgress, ManagedDownloadResult, PruneManagedDownloadsOptions, PruneManagedDownloadsResult, RemoveManagedDownloadOptions, RemoveManagedDownloadResult } from "./download-types.js";
-export { MANAGED_DOWNLOAD_ERROR_CODES, ManagedDownloadError } from "./download-types.js";
-export { downloadCopyAndClear, managedDownload } from "./download.js";
-export { inspectManagedDownload, pruneManagedDownloads, removeManagedDownload } from "./download-maintenance.js";
 
 export type { SigV4Credentials, SignSigV4Input, SignSigV4Result } from "./aws-sigv4.js";
 export { encodeS3PathSegment, signSigV4 } from "./aws-sigv4.js";
