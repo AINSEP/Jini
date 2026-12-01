@@ -46,36 +46,33 @@ export function armSlowRunWatchdogIfConfigured({ record, timeoutMs, onTimeout }:
 }
 
 export function createTerminalOrderRemoval({ terminalRunOrder }: { terminalRunOrder: string[] }) {
-  function removeFromTerminalOrder(runId: string): void {
+  return function removeFromTerminalOrder(runId: string): void {
     const index = terminalRunOrder.indexOf(runId);
     if (index !== -1) terminalRunOrder.splice(index, 1);
-  }
-  return removeFromTerminalOrder;
+  };
 }
 
 export function createRunErrorReporter({ input }: { input: CreateRunLifecycleInput }) {
   /** Hands `context` to `onInternalError` (or `console.error`), containing a throwing sink. */
-  function reportInternalError(context: RunLifecycleInternalErrorContext): void {
+  return function reportInternalError(context: RunLifecycleInternalErrorContext): void {
     try {
       if (input.onInternalError) input.onInternalError(context);
       else createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] internal error (${context.source}, runId=${context.runId})` }, { error: context.error });
     } catch (sinkError) {
       createConsoleLogger({ prefix: '' }).error({ message: `[@jini-ai/daemon] internal error sink failed (${context.source}, runId=${context.runId})` }, { error: sinkError });
     }
-  }
-  return reportInternalError;
+  };
 }
 
 export function createEvictedRunEventDropper({ eventLog, reportInternalError }: { eventLog: EventLog; reportInternalError: ReturnType<typeof createRunErrorReporter> }) {
   /** `evictTerminalRun`'s opt-in event drop (see `CreateRunLifecycleInput.dropEventsOnEviction`). Runs from a timer, so a failure is reported, never thrown. */
-  async function dropEvictedRunEvents(runId: string): Promise<void> {
+  return async function dropEvictedRunEvents(runId: string): Promise<void> {
     try {
       await eventLog.drop({ runId });
     } catch (error) {
       reportInternalError({ source: 'event-log-drop', runId, error });
     }
-  }
-  return dropEvictedRunEvents;
+  };
 }
 
 export function createTerminalRunEvictor({ removeFromTerminalOrder, runs, input, idempotencyIndex, dropEvictedRunEvents }: { removeFromTerminalOrder: ReturnType<typeof createTerminalOrderRemoval>; runs: Map<string, RunRecord>; input: CreateRunLifecycleInput; idempotencyIndex: Map<string, string>; dropEvictedRunEvents: ReturnType<typeof createEvictedRunEventDropper> }) {
@@ -88,7 +85,7 @@ export function createTerminalRunEvictor({ removeFromTerminalOrder, runs, input,
    * by the other path (cap eviction can race a timer for the same run — only the first wins,
    * `runs.get` returns `undefined` for the second).
    */
-  function evictTerminalRun(runId: string): void {
+  return function evictTerminalRun(runId: string): void {
     removeFromTerminalOrder(runId);
     const record = runs.get(runId);
     if (!record) return;
@@ -96,18 +93,16 @@ export function createTerminalRunEvictor({ removeFromTerminalOrder, runs, input,
     runs.delete(runId);
     clearIdempotencyIndexEntryIfMatching({ idempotencyIndex: idempotencyIndex, idempotencyKey: record.idempotencyKey, runId: runId });
     if (input.dropEventsOnEviction === true) void dropEvictedRunEvents(runId);
-  }
-  return evictTerminalRun;
+  };
 }
 
 export function createTerminalCapEnforcer({ terminalRunOrder, maxTerminalRuns, evictTerminalRun }: { terminalRunOrder: string[]; maxTerminalRuns: number; evictTerminalRun: ReturnType<typeof createTerminalRunEvictor> }) {
   /** Trims the oldest terminal records until `terminalRunOrder` is back at or under `maxTerminalRuns`. */
-  function enforceTerminalCap(): void {
+  return function enforceTerminalCap(): void {
     while (terminalRunOrder.length > maxTerminalRuns) {
       evictTerminalRun(terminalRunOrder[0]!);
     }
-  }
-  return enforceTerminalCap;
+  };
 }
 
 export function createTerminalRunTracker({ terminalRunOrder, terminalRetentionMs, evictTerminalRun, enforceTerminalCap }: { terminalRunOrder: string[]; terminalRetentionMs: number; evictTerminalRun: ReturnType<typeof createTerminalRunEvictor>; enforceTerminalCap: ReturnType<typeof createTerminalCapEnforcer> }) {
@@ -119,27 +114,25 @@ export function createTerminalRunTracker({ terminalRunOrder, terminalRetentionMs
    * this process started, and its remaining retention window must account for that instead of
    * restarting the full window on every restart.
    */
-  function trackTerminalRun(runId: string, record: RunRecord, terminalAt: number): void {
+  return function trackTerminalRun(runId: string, record: RunRecord, terminalAt: number): void {
     terminalRunOrder.push(runId);
     const delay = computeRetentionDelayMs({ terminalAt: terminalAt, retentionMs: terminalRetentionMs, now: Date.now() });
     const timer = setTimeout(() => evictTerminalRun(runId), delay);
     if (typeof timer.unref === 'function') timer.unref();
     record.retentionTimer = timer;
     enforceTerminalCap();
-  }
-  return trackTerminalRun;
+  };
 }
 
 export function createTerminalRunUntracker({ removeFromTerminalOrder }: { removeFromTerminalOrder: ReturnType<typeof createTerminalOrderRemoval> }) {
   /** Reverses `trackTerminalRun`: cancels the pending eviction and un-enrolls `runId`. Called from `resume()` so a reclaimed run cannot be evicted out from under its new, non-terminal life. */
-  function untrackTerminalRun(runId: string, record: RunRecord): void {
+  return function untrackTerminalRun(runId: string, record: RunRecord): void {
     removeFromTerminalOrder(runId);
     if (record.retentionTimer) {
       clearTimeout(record.retentionTimer);
       record.retentionTimer = undefined;
     }
-  }
-  return untrackTerminalRun;
+  };
 }
 
 export function createInactivityTimeoutHandler({ reportInternalError, getLifecycle }: { reportInternalError: ReturnType<typeof createRunErrorReporter>; getLifecycle: () => RunLifecycle }) {
@@ -167,7 +160,7 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
    * time it advances the timers, `finish()` has already cancelled the watchdog, so the callback
    * never runs at all. It still correctly asserts that no second `finish()` happens.
    */
-  async function handleInactivityTimeout(runId: string): Promise<void> {
+  return async function handleInactivityTimeout(runId: string): Promise<void> {
     try {
       // A deliberate inactivity kill is permanent for this attempt, not an auto-resume signal.
       await getLifecycle().emit({ runId, input: { event: 'agent', data: { type: 'status', label: 'Stopped by inactivity watchdog', detail: 'inactivity-watchdog' } } });
@@ -175,8 +168,7 @@ export function createInactivityTimeoutHandler({ reportInternalError, getLifecyc
     } catch (error) {
       reportInternalError({ source: 'inactivity-timeout', runId, error });
     }
-  }
-  return handleInactivityTimeout;
+  };
 }
 
 export function createSlowRunNoticeHandler({ reportInternalError, getLifecycle }: { reportInternalError: ReturnType<typeof createRunErrorReporter>; getLifecycle: () => RunLifecycle }) {
@@ -199,7 +191,7 @@ export function createSlowRunNoticeHandler({ reportInternalError, getLifecycle }
    * completes its internal `await record.startPromise`), which is exactly what the `try`/`catch`
    * below contains rather than letting escape as an unhandled rejection.
    */
-  async function handleSlowRunNotice(runId: string): Promise<void> {
+  return async function handleSlowRunNotice(runId: string): Promise<void> {
     try {
       await getLifecycle().emit({ runId: runId, input: {
         event: 'agent',
@@ -211,8 +203,7 @@ export function createSlowRunNoticeHandler({ reportInternalError, getLifecycle }
     } catch (error) {
       reportInternalError({ source: 'slow-run-notice', runId, error });
     }
-  }
-  return handleSlowRunNotice;
+  };
 }
 
 export function createRunSuspendSlowRunNoticeMethod({ runs }: { runs: Map<string, RunRecord> }): RunLifecycle["suspendSlowRunNotice"] {

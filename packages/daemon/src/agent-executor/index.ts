@@ -80,8 +80,7 @@
  * port with no default of its own in this module (`undefined` stays
  * byte-identical to pre-gap-4 behavior — every `'failed'` outcome
  * resumable:false). OD's ~20-vendor-CLI text-matching failure classifier was
- * deliberately never ported (see `run/core/failure-taxonomy.ts`'s own doc and
- * `archived provenance ledger`). The real zero-config classifier lives in `@jini-ai/daemon`'s
+ * deliberately never ported (see the `archived provenance ledger`). The real zero-config classifier lives in `@jini-ai/daemon`'s
  * `run/core/retry.ts` (`resumableFromProcessExit`)
  * and is wired in by `@jini-ai/server`'s `createLocalNodeDaemon` — see that
  * package's own archived provenance ledger, and `run/core/retry.ts`'s own doc for the

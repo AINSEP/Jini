@@ -24,7 +24,7 @@ import type {
 } from '../continuation/journal.js';
 import type {
    RunRetrySideEffectState,
-} from '../run/core/index.js';
+} from '../run/core/retry.js';
 import type {
    RunLifecycle,
 } from '../run-lifecycle.js';

@@ -88,13 +88,12 @@ export function notifySubscribers(record: RunRecord, event: RunProtocolEvent): v
 }
 
 export function createRunEventWriter({ eventLog }: { eventLog: EventLog }) {
-  async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
+  return async function appendEvent({ runId, record, event, data }: { runId: string; record: RunRecord; event: string; data: unknown }): Promise<RunProtocolEvent> {
     const entry = await eventLog.append({ runId, event, data });
     const runEvent = toRunEvent({ runId, entry });
     notifySubscribers(record, runEvent);
     return runEvent;
-  }
-  return appendEvent;
+  };
 }
 
 export function createRunEmitMethod({ requireRun, appendEvent }: { requireRun: ReturnType<typeof createRunLookup>; appendEvent: ReturnType<typeof createRunEventWriter> }): RunLifecycle["emit"] {

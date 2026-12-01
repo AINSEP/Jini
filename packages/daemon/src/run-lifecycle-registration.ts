@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { RunStartPayload } from '@jini-ai/protocol';
 import type { TerminalRunOutcome } from './close-status.js';
 import type { EventLog, EventLogEntry } from './event-log.js';
-import type { CreateRunLifecycleInput, RunLifecycle, StartRunInput, StartRunResult } from './run-lifecycle.js';
+import type { RunLifecycle, StartRunInput, StartRunResult } from './run-lifecycle.js';
 import type { createRunEventWriter } from './run-lifecycle-events.js';
 import type { RunRecord, createRunLookup } from './run-lifecycle-registry.js';
 import {
@@ -127,9 +127,9 @@ function buildNewRunRecord({ startInput, runId, now }: {
   };
 }
 
-export function createRunStartAppender({ runs, input, idempotencyIndex, appendEvent }: { runs: Map<string, RunRecord>; input: CreateRunLifecycleInput; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
+export function createRunStartAppender({ runs, idempotencyIndex, appendEvent }: { runs: Map<string, RunRecord>; idempotencyIndex: Map<string, string>; appendEvent: ReturnType<typeof createRunEventWriter> }) {
   /** `start()`'s phase 2: appends the durable `'start'` entry, rolling back the in-memory record and idempotency-index entry on failure. */
-  async function appendStartOrRollback(runId: string, record: RunRecord, startInput: StartRunInput): Promise<void> {
+  return async function appendStartOrRollback(runId: string, record: RunRecord, startInput: StartRunInput): Promise<void> {
     const startPayload = buildStartPayload({ runId: runId, startInput: startInput });
     const startPromise = appendEvent({ runId, record, event: 'start', data: startPayload }).then(() => undefined);
     record.startPromise = startPromise;
@@ -141,8 +141,7 @@ export function createRunStartAppender({ runs, input, idempotencyIndex, appendEv
       clearIdempotencyIndexEntryIfMatching({ idempotencyIndex: idempotencyIndex, idempotencyKey: startInput.idempotencyKey, runId: runId });
       throw error;
     }
-  }
-  return appendStartOrRollback;
+  };
 }
 
 export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, trackTerminalRun }: { runs: Map<string, RunRecord>; eventLog: EventLog; idempotencyIndex: Map<string, string>; trackTerminalRun: ReturnType<typeof createTerminalRunTracker> }) {
@@ -151,7 +150,7 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
    * about it: `'skipped'` for a run already resident or with no usable log, otherwise whether the
    * restored run was already terminal.
    */
-  async function rehydrateOne(runId: string): Promise<'skipped' | 'terminal' | 'non-terminal'> {
+  return async function rehydrateOne(runId: string): Promise<'skipped' | 'terminal' | 'non-terminal'> {
     if (runs.has(runId)) return 'skipped';
     const replay = await eventLog.replay({ runId: runId, afterCursor: null });
     if (replay.kind !== 'ok' || replay.entries.length === 0) return 'skipped';
@@ -166,8 +165,7 @@ export function createRunRecordRehydrator({ runs, eventLog, idempotencyIndex, tr
     if (terminalAt === undefined) return 'non-terminal';
     trackTerminalRun(runId, record, terminalAt);
     return 'terminal';
-  }
-  return rehydrateOne;
+  };
 }
 
 export function createRunRehydrateMethod({ eventLog, rehydrateOne, getLifecycle }: { eventLog: EventLog; rehydrateOne: ReturnType<typeof createRunRecordRehydrator>; getLifecycle: () => RunLifecycle }): RunLifecycle["rehydrate"] {
