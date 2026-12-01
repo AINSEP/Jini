@@ -14,7 +14,6 @@
     "runtime": "desktop",
     "entries": {
       ".": "desktop",
-      "./bridge-testing": "universal",
       "./app-version": "universal",
       "./render-bridge": "node",
       "./electron": "desktop",
@@ -54,7 +53,6 @@
     },
     "isolation": {
       "entries": {
-        "./bridge-testing": "bridge",
         "./shell/instance-presence": "electron",
         "./shell/auto-update-controller": "electron",
         "./shell/spellcheck-menu": "electron",
@@ -86,11 +84,6 @@
       "types": "./dist/bridge.d.ts",
       "import": "./dist/bridge.js",
       "default": "./dist/bridge.js"
-    },
-    "./bridge-testing": {
-      "types": "./dist/bridge-testing.d.ts",
-      "import": "./dist/bridge-testing.js",
-      "default": "./dist/bridge-testing.js"
     },
     "./app-version": {
       "types": "./dist/app-version/index.d.ts",

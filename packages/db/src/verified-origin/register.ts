@@ -3,7 +3,7 @@ import type { StorageKernel } from "@jini-ai/core/contracts/storage";
 import { createVerifiedOrigin, type VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 import type { UUID } from "@jini-ai/core/primitives";
 import { originColumns, sameOrigin, type OriginSettingsTable } from "./repo.rows.js";
-import type { OriginTables } from "./repo.sql.js";
+import { readOriginRow, type OriginTables } from "./repo.sql.js";
 
 /** What {@link registerConfiguredOriginOn} did, so the composition root can log it. */
 export type ConfiguredOriginWriteResult = "inserted" | "updated" | "unchanged";
@@ -50,9 +50,7 @@ export async function registerConfiguredOrigin(
   const view = (db: Kysely<unknown>) => db.withTables<Record<string, OriginSettingsTable>>();
   return kernel.transaction(async () => {
     await kernel.lockKey(`origin_settings:${workspaceId}`);
-    const existing = await kernel.run((db) =>
-      view(db).selectFrom(tables.origins).selectAll().where("workspace_id", "=", workspaceId).executeTakeFirst()
-    );
+    const existing = await readOriginRow({ kernel, tables, workspaceId });
     if (!existing) {
       await kernel.run((db) =>
         view(db)

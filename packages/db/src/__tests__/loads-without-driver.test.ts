@@ -64,11 +64,11 @@ const SUBPATHS: Record<string, { dirs: string[]; probe: string; kernel?: boolean
   },
   transfer: {
     dirs: ["transfer", "core"],
-    probe: `m.siteSchemaName({ site: "My Site", naming: { defaultSchema: "app", markerTable: "_app_copy", unvalidatedTable: "pg_temp._app_unvalidated", schemaPrefix: "app_" } }) === "app_my_site" && typeof m.planTransfer === "function"`,
+    probe: `typeof m.inspectTarget === "function" && m.quoteIdent({ name: "items" }) === '"items"' && typeof m.planTransfer === "function"`,
   },
   tools: {
     dirs: ["tools", "transfer", "core"],
-    probe: `m.getDatabaseAgentToolCatalog().length === 9 && m.databaseTransferAgentToolCatalog.length === 4 && typeof m.createDatabaseReadTools === "function" && typeof m.createDatabaseTransferTools === "function"`,
+    probe: `m.getDatabaseAgentToolCatalog().length === 9 && m.getDatabaseTransferAgentToolCatalog({}).length === 4 && typeof m.createDatabaseReadTools === "function" && typeof m.createDatabaseTransferTools === "function"`,
   },
   "kernel/store-copy": {
     dirs: ["kernel"], kernel: true,
@@ -210,7 +210,7 @@ SUBPATHS["transfer/confirmation-ui"] = {
 };
 SUBPATHS["transfer/destination-store"] = {
   dirs: ["transfer"],
-  probe: `typeof m.SealedDatabaseDestinationStore === "function" && typeof m.authorizeDestinationVaultContext === "function" && new m.DestinationUnreadableError() instanceof Error`,
+  probe: `typeof m.SealedDatabaseDestinationStore === "function" && new m.DestinationUnreadableError() instanceof Error`,
 };
 // Browser bindings: React is an opt-in peer, so this subpath imports in a fixture that adds only React.
 SUBPATHS["react/recovery/Recovery"] = {

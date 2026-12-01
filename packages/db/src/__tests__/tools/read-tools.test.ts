@@ -9,7 +9,6 @@ it("authorizes before every portable DB effect, preserves read flags and keeps h
       inputRecord: input => input as Record<string, unknown>, string: (input, key) => String(input[key]),
       noInput: () => {}, isRecord: (input): input is Record<string, unknown> => input !== null && typeof input === "object" && !Array.isArray(input),
       optionalString: (input, key) => input[key] as string | undefined,
-      optionalNumber: (input, key) => input[key] as number | undefined,
       optionalBoolean: (input, key) => input[key] as boolean | undefined,
     },
     workspaceId: "ws", requirePermission: async () => { throw new Error("denied"); },
@@ -36,7 +35,7 @@ it("forwards host copy through read-tool descriptors and restore-point refusals"
     readers: {
       inputRecord: () => ({}), string: () => "", noInput: () => {},
       isRecord: (input): input is Record<string, unknown> => input !== null && typeof input === "object" && !Array.isArray(input),
-      optionalString: () => undefined, optionalNumber: () => undefined, optionalBoolean: () => undefined,
+      optionalString: () => undefined, optionalBoolean: () => undefined,
     },
     introspection: { getHealth: async () => ({}), getSchemaState: async () => ({}), listPendingMigrations: async () => [] },
     ledger: { query: async () => ({ items: [], nextCursor: null }) },
@@ -59,7 +58,7 @@ it("forwards reads and persists manual restore-point provenance using host clock
     readers: {
       inputRecord: input => input as Record<string, unknown>, string: (input, key) => String(input[key]), noInput: () => {},
       isRecord: (input): input is Record<string, unknown> => input !== null && typeof input === "object" && !Array.isArray(input),
-      optionalString: (input, key) => input[key] as string | undefined, optionalNumber: (input, key) => input[key] as number | undefined, optionalBoolean: (input, key) => input[key] as boolean | undefined,
+      optionalString: (input, key) => input[key] as string | undefined, optionalBoolean: (input, key) => input[key] as boolean | undefined,
     },
     introspection: { getHealth: async () => ({ healthy: true }), getSchemaState: async () => ({ applied: 3 }), listPendingMigrations: async () => ["pending"] },
     ledger: { query: async filter => { expect(filter.kind).toBe("migration"); return { items: [], nextCursor: null }; } },
@@ -87,7 +86,7 @@ it("backup_create_restore_point persists and returns the host capability's real 
     readers: {
       inputRecord: input => input as Record<string, unknown>, string: (input, key) => String(input[key]), noInput: () => {},
       isRecord: (input): input is Record<string, unknown> => input !== null && typeof input === "object" && !Array.isArray(input),
-      optionalString: (input, key) => input[key] as string | undefined, optionalNumber: (input, key) => input[key] as number | undefined, optionalBoolean: (input, key) => input[key] as boolean | undefined,
+      optionalString: (input, key) => input[key] as string | undefined, optionalBoolean: (input, key) => input[key] as boolean | undefined,
     },
     introspection: { getHealth: async () => ({}), getSchemaState: async () => ({}), listPendingMigrations: async () => [] },
     ledger: { query: async () => ({ items: [], nextCursor: null }) },
@@ -109,7 +108,7 @@ it("database_query_timeline caps an over-max limit and refuses a non-positive on
     readers: {
       inputRecord: input => input as Record<string, unknown>, string: (input, key) => String(input[key]), noInput: () => {},
       isRecord: (input): input is Record<string, unknown> => input !== null && typeof input === "object" && !Array.isArray(input),
-      optionalString: (input, key) => input[key] as string | undefined, optionalNumber: (input, key) => input[key] as number | undefined, optionalBoolean: (input, key) => input[key] as boolean | undefined,
+      optionalString: (input, key) => input[key] as string | undefined, optionalBoolean: (input, key) => input[key] as boolean | undefined,
     },
     introspection: { getHealth: async () => ({}), getSchemaState: async () => ({}), listPendingMigrations: async () => [] },
     ledger: { query: async filter => { limits.push(filter.limit); return { items: [], nextCursor: null }; } },

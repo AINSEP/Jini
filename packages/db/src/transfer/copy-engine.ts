@@ -2,7 +2,7 @@ import { FOREIGN_SCHEMA_SIGNAL, COUNT_MISMATCH_SIGNAL } from "./signals.js";
 import { createHash } from "node:crypto";
 import { defaultDbMessages, type DbMessages } from "../core/messages.js";
 
-import { constraintSql, createTableSql, indexSql, qualified, quoteIdent, quoteLiteral, reseedIdentitySql } from "./internal-ddl.js";
+import { constraintSql, createTableSql, indexSql, qualified, quoteIdent, quoteLiteral, reseedIdentitySql, validateTransferSqlTag } from "./postgres-ddl.js";
 import type { PostgresTargetPort } from "./postgres-target.js";
 import type { TransferSource } from "./sqlite-source.js";
 import type { TableCount, TransferColumn, TransferTable } from "./types.js";
@@ -17,7 +17,7 @@ export type { TableCount } from "./types.js";
  * which hosted Postgres products such as Supabase expose through their data APIs):
  * - a site that already has a copy there keeps its schema: the marker table names the site, so a
  *   re-copy always lands in the same place, whatever other sites did since;
- * - otherwise the first free schema of the host default, {@link siteSchemaName} (the host prefix plus the site name),
+ * - otherwise the first free schema of the host default, the host prefix plus the site name,
  *   then that name plus a hash of the site name.
  *
  * What one run does, as ONE Postgres transaction (psql `ON_ERROR_STOP`, so the first error aborts it
@@ -76,9 +76,8 @@ function shortHash(text: string): string {
  *
  * @complexity O(name length).
  */
-function siteSchemaNameInternal(site: string, naming: TransferNaming): string {
+function preferredSiteSchema({ site, slug, naming }: { site: string; slug: string; naming: TransferNaming }): string {
   const SCHEMA_PREFIX = naming.schemaPrefix;
-  const slug = siteSlug(site);
   const lossless = /^[A-Za-z0-9 ._-]*$/.test(site);
   if (lossless && slug !== "" && SCHEMA_PREFIX.length + slug.length <= MAX_IDENTIFIER_BYTES) return `${SCHEMA_PREFIX}${slug}`;
   return withHash(site, slug, naming);
@@ -95,7 +94,7 @@ function withHash(site: string, slug: string, naming: TransferNaming): string {
 /** The schemas a site without a copy may take, in order. */
 function schemaCandidates(site: string, naming: TransferNaming): string[] {
   const slug = siteSlug(site);
-  return [...new Set([naming.defaultSchema, siteSchemaNameInternal(site, naming), withHash(site, slug, naming)])];
+  return [...new Set([naming.defaultSchema, preferredSiteSchema({ site, slug, naming }), withHash(site, slug, naming)])];
 }
 
 export class SourceSchemaMismatchError extends Error {}
@@ -235,10 +234,7 @@ function countCheckSql(schema: string, counts: readonly TableCount[], sqlTag: st
   return `DO $${sqlTag}$ DECLARE n bigint; BEGIN ${checks.join(" ")} END $${sqlTag}$;\n`;
 }
 
-export interface CopyMarker {
-  readonly site: string;
-  readonly snapshotAt: string;
-}
+export type CopyMarker = TransferCopyInfo;
 
 function markerSql(schema: string, marker: CopyMarker, counts: readonly TableCount[], naming: TransferNaming): string {
   const TRANSFER_MARKER_TABLE = naming.markerTable;
@@ -251,8 +247,13 @@ function markerSql(schema: string, marker: CopyMarker, counts: readonly TableCou
   );
 }
 
-function* copyScript(sources: readonly { source: TransferSource; counts: readonly TableCount[] }[], naming: TransferNaming, schema: string, counts: readonly TableCount[], marker: CopyMarker, replaceExisting: boolean): Generator<string> {
-  const sqlTag = naming.sqlTag ?? "transfer";
+function* copyScript({
+  sources, naming, schema, counts, marker, replaceExisting, sqlTag,
+}: Pick<RunCopyInput, "naming" | "schema" | "marker" | "replaceExisting"> & {
+  sources: readonly { source: TransferSource; counts: readonly TableCount[] }[];
+  counts: readonly TableCount[];
+  sqlTag: string;
+}): Generator<string> {
   yield "BEGIN;\n";
   yield guardSql(schema, marker.site, naming.markerTable, sqlTag);
   // A first copy must fail if the schema appeared since planning, never delete it.
@@ -313,7 +314,7 @@ export interface RunCopyInput {
   readonly replaceExisting: boolean;
 }
 function prepareCopy(input: Pick<RunCopyInput, "sources" | "naming" | "schema">, _optional: { messages?: Pick<DbMessages, "missingSourceTable" | "missingSourceColumn"> } = {}) {
-  if (!/^[a-z_][a-z0-9_]*$/.test(input.naming.sqlTag ?? "transfer")) throw new Error("invalid SQL dollar-quote tag");
+  const sqlTag = validateTransferSqlTag({ sqlTag: input.naming.sqlTag ?? undefined });
   const { sources } = planTransfer({ sources: input.sources });
   const counted = sources.map(entry => {
     const counts = entry.counts ?? countSourceRows({ source: entry.source, tables: entry.tables }, _optional);
@@ -330,15 +331,15 @@ function prepareCopy(input: Pick<RunCopyInput, "sources" | "naming" | "schema">,
   if (schema === "public" || !/^[a-z_][a-z0-9_]*$/.test(schema) || Buffer.byteLength(schema) > MAX_IDENTIFIER_BYTES) {
     throw new Error(`runCopy: '${schema}' is not a schema this copier may write`);
   }
-  return { counted, counts };
+  return { counted, counts, sqlTag };
 }
 
 export async function runCopy(input: RunCopyInput, _optional: { messages?: Pick<DbMessages, "missingSourceTable" | "missingSourceColumn"> } = {}): Promise<CopyResult> {
-  const { counted, counts } = prepareCopy(input, _optional);
+  const { counted, counts, sqlTag } = prepareCopy(input, _optional);
   const { schema } = input;
   let result;
   try {
-    result = await input.target.runScript(copyScript(counted, input.naming, schema, counts, input.marker, input.replaceExisting));
+    result = await input.target.runScript(copyScript({ sources: counted, naming: input.naming, schema, counts, marker: input.marker, replaceExisting: input.replaceExisting, sqlTag }));
   } catch (err) {
     if (err instanceof SourceSchemaMismatchError) return { ok: false, code: "COPY_FAILED", message: `${err.message}. Nothing was changed.` };
     throw err;
@@ -351,9 +352,4 @@ export async function runCopy(input: RunCopyInput, _optional: { messages?: Pick<
   if (mismatch) return { ok: false, code: "COUNT_MISMATCH", message: `the copy of '${mismatch[1]}' did not match, so the whole copy was thrown away. Any earlier copy is untouched.`, logDetail: result.error };
   const where = result.copyTable ? ` while copying '${result.copyTable.replace(schema + ".", "")}'` : "";
   return { ok: false, code: "COPY_FAILED", message: `the destination refused the copy${where}, so the whole copy was thrown away. Any earlier copy is untouched.`, logDetail: result.error };
-}
-
-/** Human-readable schema naming preserves the original hash/63-byte collision rationale above. */
-export function siteSchemaName({ site, naming }: { site: string; naming: TransferNaming }, _optional = {}): string {
-  return siteSchemaNameInternal(site, naming);
 }

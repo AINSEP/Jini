@@ -182,7 +182,6 @@ This entry imports neither a driver nor Kysely. All table catalogs, exclusion po
 | `planSnapshotTables` | `({ source: TransferSource, policy: SnapshotTablePolicy }, {} = {}) => SnapshotTablePlan` |
 | `planTransfer` | `({ sources: readonly TransferPlanSource[] }, {} = {}) => { sources: readonly TransferPlanSource[] }` |
 | `countSourceRows` | `({ source, tables: readonly TransferTable[] }, {} = {}) => TableCount[]` |
-| `siteSchemaName` | `({ site: string, naming: TransferNaming }, {} = {}) => string` |
 | `inspectTarget` | `({ target: PostgresTargetPort, site, naming }, {} = {}) => Promise<TargetInspection>` |
 | `runCopy` | `(input: RunCopyInput, {} = {}) => Promise<CopyResult>` |
 | `quoteIdent`, `quoteLiteral`, `qualified`, `fitIdentifier` | `({ name }, {} = {}) => string`; `({ value }, {} = {}) => string`; `({ schema, table: string }, {} = {}) => string`; `({ name }, {} = {}) => string` |
@@ -228,7 +227,7 @@ The optional concrete target uses a host-installed psql executable and parentEnv
 
 AgentToolDefinition fields name/description/sideEffects/authorization {permission}/optional actorClassRule/inputSchema; AgentToolSideEffect is none/mutates-durable-state/mints-token; AgentToolActorClassRule is confirmer-must-equal-own-delegatedBy/user-only/none. Catalog-only migrate-forward/restore-guidance entries are not handlers returned by the read factory.
 
-DatabaseReadToolPorts requires workspaceId/readers/requirePermission({principalId,permission,entityType}), introspection.getHealth/getSchemaState/listPendingMigrations, ledger, restorePoints, dbOps.getCapabilities/captureRestorePoint({scopeId}), kernel Clock.nowMs() and idGen.newId(). Restore-point timestamps use core's nowIso({clock}) helper. InputReaders supplies inputRecord/string/noInput/isRecord/optionalString/optionalNumber/optionalBoolean with positional inputs. Core registration policy allows entry; permission enforcement is in each handler before effects. Returned six IDs are database_get_health/database_get_schema_state/database_list_pending_migrations/database_query_timeline/database_list_restore_points/backup_create_restore_point. Introspection results are host-defined unknown; timeline/list/capture results use the types below.
+DatabaseReadToolPorts requires workspaceId/readers/requirePermission({principalId,permission,entityType}), introspection.getHealth/getSchemaState/listPendingMigrations, ledger, restorePoints, dbOps.getCapabilities/captureRestorePoint({scopeId}), kernel Clock.nowMs() and idGen.newId(). Restore-point timestamps use core's nowIso({clock}) helper. InputReaders supplies inputRecord/string/noInput/isRecord/optionalString/optionalBoolean with positional inputs. Core registration policy allows entry; permission enforcement is in each handler before effects. Returned six IDs are database_get_health/database_get_schema_state/database_list_pending_migrations/database_query_timeline/database_list_restore_points/backup_create_restore_point. Introspection results are host-defined unknown; timeline/list/capture results use the types below.
 
 `DatabasePermissionRequest` names principalId/permission/entityType in the required permission port.
 

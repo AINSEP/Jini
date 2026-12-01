@@ -14,7 +14,6 @@ Shell-neutral desktop ports plus separately imported shell, lifecycle and capabi
 | Import suffix after `@jini-ai/desktop-host` | Surface |
 |---|---|
 | root | Shared ports, bridge, paths, config, logging, Node sidecar and render helpers |
-| `/bridge-testing` | Mock bridge construction and scoped installation |
 | `/electron` | Electron port factories, assembly and fakes |
 | `/tauri` | Tauri port factories, assembly, unsupported-capability error and fakes |
 | `/shutdown` | Drain tracking, quit decisions and signal routing |
@@ -132,17 +131,6 @@ const lock = createSingleInstanceLockPort({ app });
 if (lock.claim({ onSecondInstance: () => windows.showMainWindow() })) {
   await windows.createWindow({ url: 'http://127.0.0.1:4100' }, { width: 1024, height: 768 });
 }
-```
-
-## `/bridge-testing`
-
-`createMockJiniHost({}, optional:MockJiniHost = {}):JiniHostBridge`; `installMockJiniHost({}, optional:MockJiniHostOptions = {}):()=>void`. Mock overrides accept partial client/shell and optional version/updater; installation options are `{host?,scope?}`. Default host has Electron type, platform `test`, and successful shell actions.
-
-```ts
-import { installMockJiniHost } from '@jini-ai/desktop-host/bridge-testing';
-const scope = {};
-const restore = installMockJiniHost({}, { scope });
-restore();
 ```
 
 ## `/electron` and `/tauri`
@@ -391,4 +379,4 @@ These names are also reachable through the current export map. Parameter declara
 
 ## Current manifest boundary
 
-The current `package.json` exposes `.`, `./bridge-testing`, `./electron`, `./tauri`, `./shutdown`, `./electron/navigation-policy`, `./electron/updates`, `./node-toolchain`, `./electron/usability`, `./speech`, `./speech/macos`, `./speech/macos/speech-helper.swift`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `.`, `./electron`, `./tauri`, `./shutdown`, `./electron/navigation-policy`, `./electron/updates`, `./node-toolchain`, `./electron/usability`, `./speech`, `./speech/macos`, `./speech/macos/speech-helper.swift`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

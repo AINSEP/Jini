@@ -8,7 +8,7 @@ import { createPsqlPostgresTarget, type PostgresTargetPort } from "../transfer/p
  * named database is ever dropped.
  */
 
-export interface TransferPgTestDb {
+interface TransferPgTestDb {
   connectionFor(database: string, password?: string): string;
   /** Runs one statement; rows joined by newlines, cells by tabs. Throws on any error. */
   sql(database: string, statement: string): Promise<string>;

@@ -428,7 +428,7 @@
    "DatabaseTransferToolPorts": "interface:7693687917",
    "DbMessages": "interface:300e688fc4",
    "DbTransferMessages": "interface:fb2e045f1f",
-   "InputReaders": "interface:87fe24aa1a",
+   "InputReaders": "interface:afec57e2ec",
    "LedgerReadPort": "interface:36e6660598",
    "LedgerRow": "interface:d61133dd1d",
    "MAX_TIMELINE_PAGE_SIZE": "variable:a73db02b83",
@@ -441,7 +441,7 @@
    "RestorePointUnavailableError": "class:c86dfb27d4",
    "SITE_DATABASE_MESSAGES": "variable:f769355f3d",
    "SITE_TRANSFER_MESSAGES": "variable:861e284720",
-   "SavedDatabaseDestination": "interface:5df08097ca",
+   "SavedDatabaseDestination": "interface:51ab36a95e",
    "SnapshotFilePort": "interface:66eb639635",
    "SurfaceExchange": "type:50ba4a0b27",
    "SurfaceMessage": "type:3b73557b7e",
@@ -451,7 +451,6 @@
    "createDatabaseReadTools": "function:9524dd5f79",
    "createDatabaseTransferTools": "function:e1d90e82c1",
    "createRestorePoint": "function:b5e2fc43ed",
-   "databaseTransferAgentToolCatalog": "variable:a17340b4a7",
    "defaultDbMessages": "variable:ea665281e7",
    "getDatabaseAgentToolCatalog": "function:03f38aca74",
    "getDatabaseTransferAgentToolCatalog": "function:2884ea14c7",
@@ -470,7 +469,7 @@
    "CatalogSchemaPorts": "interface:ab53314d19",
    "CatalogSnapshotPolicy": "interface:5e67f99a3b",
    "CatalogTableConfig": "interface:cca7330d7e",
-   "CopyMarker": "interface:191dd5c900",
+   "CopyMarker": "type:dd109ea059",
    "CopyResult": "type:07c38ca829",
    "IncompleteTransferPlanError": "class:dbe66b9d8e",
    "InvalidConnectionStringError": "class:8334b6d9e2",
@@ -529,7 +528,6 @@
    "quoteLiteral": "function:4321aea2d4",
    "reseedIdentitySql": "function:b346feb93a",
    "runCopy": "function:9b81301cc0",
-   "siteSchemaName": "function:835102398f",
    "topologicalTableCopyOrder": "function:2c3b2df947"
   }
  },
@@ -549,8 +547,7 @@
    "DatabaseTransferRunSummary": "type:c642f4d712",
    "DestinationUnreadableError": "class:3add0d942a",
    "SavedDatabaseDestination": "interface:51ab36a95e",
-   "SealedDatabaseDestinationStore": "class:a4f367c2a3",
-   "authorizeDestinationVaultContext": "function:33993f90d0"
+   "SealedDatabaseDestinationStore": "class:a4f367c2a3"
   }
  },
  "./verified-origin": {

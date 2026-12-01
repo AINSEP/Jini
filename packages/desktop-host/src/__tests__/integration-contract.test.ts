@@ -9,7 +9,6 @@ it('publishes all subpaths with explicit runtime metadata and copies the native 
   const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   const entries: Record<string, [string, string]> = {
     '.': ['index', 'desktop'],
-    './bridge-testing': ['bridge-testing', 'universal'],
     './electron': ['electron/index', 'desktop'],
     './tauri': ['tauri/index', 'desktop'],
     './shutdown': ['shutdown/index', 'node'],
@@ -24,6 +23,7 @@ it('publishes all subpaths with explicit runtime metadata and copies the native 
     expect(manifest.exports[subpath]).toEqual({ types: `./dist/${entry}.d.ts`, import: `./dist/${entry}.js`, default: `./dist/${entry}.js` });
     expect(manifest.jini.entries[subpath]).toBe(runtime);
   }
+  expect(manifest.exports).not.toHaveProperty('./bridge-testing');
   expect(manifest.exports['./speech/macos/speech-helper.swift']).toBe('./dist/speech/macos/speech-helper.swift');
   expect(manifest.jini.entries['./speech/macos/speech-helper.swift']).toBe('node');
   expect(manifest.scripts.build).toContain('cp src/speech/macos/speech-helper.swift dist/speech/macos/speech-helper.swift');

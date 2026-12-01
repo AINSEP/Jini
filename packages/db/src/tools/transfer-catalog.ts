@@ -64,6 +64,3 @@ export function getDatabaseTransferAgentToolCatalog(
     },
   ];
 }
-
-/** Default display catalog; registrations render the actual host naming instead. */
-export const databaseTransferAgentToolCatalog = getDatabaseTransferAgentToolCatalog({});

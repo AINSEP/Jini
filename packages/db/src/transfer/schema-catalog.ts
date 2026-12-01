@@ -1,4 +1,4 @@
-import { quoteIdent } from "./postgres-ddl.js";
+import { quoteIdent, quoteLiteral } from "./postgres-ddl.js";
 import { planSnapshotTables, type SnapshotTablePlan } from "./table-catalog.js";
 import type { TransferSource } from "./sqlite-source.js";
 import type { TransferColumn, TransferIndex, TransferTable } from "./types.js";
@@ -88,10 +88,6 @@ export interface CatalogSchemaPorts {
   readonly partiallyExcluded: Readonly<Record<string, { readonly keep: string } | undefined>>;
   /** Tables left out entirely, keyed by table name, valued by the disclosed reason. */
   readonly excludedTables: Readonly<Record<string, string>>;
-}
-
-function quoteLiteral({ value }: { value: string }, _options = {}): string {
-  return `'${value.replace(/'/g, "''")}'`;
 }
 
 function coreDefault({ column, introspection, schemaLabel }: { column: CatalogColumnConfig; introspection: CatalogIntrospection; schemaLabel: string }, _optional = {}): string | undefined {
