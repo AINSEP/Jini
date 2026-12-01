@@ -4,7 +4,7 @@ export interface ValueChipProps {
   value: string;
 }
 
-/** A labeled non-color value chip — the `TokenChip` sibling for numeric/string tokens (font size, radius, spacing, …). */
+/** A labeled value chip for numeric/string tokens (font size, radius, spacing, …). */
 export function ValueChip({ label, value }: ValueChipProps) {
   return (
     <span className="jini-token-chip jini-token-chip--value">

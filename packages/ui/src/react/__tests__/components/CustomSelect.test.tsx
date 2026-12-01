@@ -10,16 +10,16 @@ import {
   CUSTOM_SELECT_MAX_MENU_HEIGHT,
   CUSTOM_SELECT_MIN_MENU_HEIGHT,
   flattenCustomSelectOptions,
-  isCustomSelectEventInside,
   isCustomSelectGroup,
   nextCustomSelectActiveValue,
   reconcileCustomSelectActiveValue,
   resolveInitialCustomSelectActiveValue,
   resolveCustomSelectOriginTheme,
   useCustomSelect,
-  type CustomSelectFlatOption,
+  type CustomSelectOption,
   type CustomSelectItem,
 } from '../../components/CustomSelect.js';
+import { isSelectEventInside, useSelectPopover } from '../../components/select-popover.js';
 
 const OPTIONS = [
   { value: 'a', label: 'Alpha' },
@@ -400,15 +400,14 @@ describe('CustomSelect pure helpers', () => {
     expect(isCustomSelectGroup({ value: 'a', label: 'A' })).toBe(false);
   });
 
-  it('flattenCustomSelectOptions flattens groups and tags group labels', () => {
+  it('flattenCustomSelectOptions flattens groups in source order', () => {
     const items: CustomSelectItem[] = [
       { label: 'Group', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }] },
       { value: 'c', label: 'C' },
     ];
     const flat = flattenCustomSelectOptions(items);
     expect(flat.map((o) => o.value)).toEqual(['a', 'b', 'c']);
-    expect(flat[0]?.group).toBe('Group');
-    expect(flat[2]?.group).toBeUndefined();
+    expect(flat).toEqual([{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C' }]);
   });
 
   it('computeCustomSelectMenuPosition drops below the trigger when there is room', () => {
@@ -451,7 +450,7 @@ describe('CustomSelect pure helpers', () => {
   });
 
   it('nextCustomSelectActiveValue wraps forward and backward', () => {
-    const enabled: CustomSelectFlatOption[] = OPTIONS3;
+    const enabled: CustomSelectOption[] = OPTIONS3;
     expect(nextCustomSelectActiveValue(enabled, 'c', 1)).toBe('a'); // wrap forward
     expect(nextCustomSelectActiveValue(enabled, 'a', -1)).toBe('c'); // wrap backward
   });
@@ -465,7 +464,7 @@ describe('CustomSelect pure helpers', () => {
   });
 
   it('resolveInitialCustomSelectActiveValue falls back to the first enabled option', () => {
-    const flat: CustomSelectFlatOption[] = [
+    const flat: CustomSelectOption[] = [
       { value: 'a', label: 'A', disabled: true },
       { value: 'b', label: 'B' },
     ];
@@ -474,11 +473,11 @@ describe('CustomSelect pure helpers', () => {
   });
 
   it('resolveInitialCustomSelectActiveValue returns empty string when nothing is selectable', () => {
-    const flat: CustomSelectFlatOption[] = [{ value: 'a', label: 'A', disabled: true }];
+    const flat: CustomSelectOption[] = [{ value: 'a', label: 'A', disabled: true }];
     expect(resolveInitialCustomSelectActiveValue(flat, [], 'x')).toBe('');
   });
 
-  it('isCustomSelectEventInside detects the trigger, the menu, and outside targets', () => {
+  it('isSelectEventInside detects the trigger, the menu, and outside targets', () => {
     const button = document.createElement('button');
     const inButton = document.createElement('span');
     button.appendChild(inButton);
@@ -487,16 +486,16 @@ describe('CustomSelect pure helpers', () => {
     menu.appendChild(inMenu);
     const outside = document.createElement('div');
 
-    expect(isCustomSelectEventInside({ target: inButton, button, menu })).toBe(true); // in trigger
-    expect(isCustomSelectEventInside({ target: inMenu, button: null, menu })).toBe(true); // trigger absent, in menu
-    expect(isCustomSelectEventInside({ target: outside, button, menu })).toBe(false); // neither
-    expect(isCustomSelectEventInside({ target: outside, button: null, menu: null })).toBe(false); // both absent
+    expect(isSelectEventInside({ target: inButton, trigger: button, panel: menu })).toBe(true); // in trigger
+    expect(isSelectEventInside({ target: inMenu, trigger: null, panel: menu })).toBe(true); // trigger absent, in menu
+    expect(isSelectEventInside({ target: outside, trigger: button, panel: menu })).toBe(false); // neither
+    expect(isSelectEventInside({ target: outside, trigger: null, panel: null })).toBe(false); // both absent
   });
 });
 
 // The pure reconciler — covers the guard the effect's [open, value] flow can't reach.
 describe('reconcileCustomSelectActiveValue', () => {
-  const flat: CustomSelectFlatOption[] = OPTIONS3;
+  const flat: CustomSelectOption[] = OPTIONS3;
   const enabled = flat;
 
   it('resets tracking refs and leaves the active value alone while closed', () => {
@@ -544,12 +543,12 @@ describe('useCustomSelect', () => {
     expect(result.current.selectedLabel).toBe('Alpha');
   });
 
-  it('updatePosition is a no-op when the trigger ref is not mounted', () => {
-    const { result } = renderHook(() =>
-      useCustomSelect({ value: 'a', options: OPTIONS, onChange: vi.fn(), portal: true }),
-    );
+  it('shared popover measurement is a no-op when the trigger ref is not mounted', () => {
+    const measurePosition = vi.fn(() => ({ top: 10 }));
+    const { result } = renderHook(() => useSelectPopover({ measurePosition }));
     act(() => { result.current.updatePosition(); });
     expect(result.current.position).toBeNull();
+    expect(measurePosition).not.toHaveBeenCalled();
   });
 
   it('choose commits an enabled value even with no mounted trigger to refocus', () => {
@@ -646,7 +645,6 @@ describe('CustomSelect with hook override prop', () => {
       selectedLabel: 'Injected Label A',
       optionIdByValue: new Map([['opt1', 'opt1-id']]),
       activeOptionId: undefined,
-      updatePosition: vi.fn(),
       toggleOpen: mockToggleOpen,
       setActiveValue: vi.fn(),
       choose: vi.fn(),
@@ -689,7 +687,6 @@ describe('CustomSelect with hook override prop', () => {
         ['opt2', 'opt2-id'],
       ]),
       activeOptionId: 'opt2-id',
-      updatePosition: vi.fn(),
       toggleOpen: vi.fn(),
       setActiveValue: mockSetActiveValue,
       choose: mockChoose,
@@ -801,7 +798,6 @@ describe('CustomSelect with hook override prop', () => {
     expect(calls).toEqual([false, true]);
   });
 });
-
 
 describe('CustomSelect shared popover lifecycle', () => {
   it('portals to the nearest native dialog and consumes only the dropdown Escape', () => {

@@ -256,8 +256,7 @@ function SilentUpdatesToggle({
  * ported" means here). Diagnostics export and the onboarding-reset button
  * that OD's dialog stacks below this are separate, single-callback concerns
  * with no state machine of their own — left for whoever mounts this tab to
- * compose in (diagnostics export already exists generically as
- * `ExportDiagnosticsButton`).
+ * compose in.
  *
  * Update-control derivation is this feature's own `deriveAboutUpdateControl`/
  * `isAboutUpdateActionDisabled`; the silent-updates toggle's optimistic-

@@ -188,19 +188,8 @@ export function measureEditorBlockOffsets(
   { textarea, blockLines, text }: { textarea: HTMLTextAreaElement; blockLines: number[]; text: string },
   _optional: Record<string, never> = {},
 ): number[] | null {
-  // The `typeof document === 'undefined'` half of this guard is real,
-  // intentional SSR-safety API contract (documented in this function's own
-  // JSDoc), but is empirically unreachable through this repo's actual call
-  // graph today: its only caller (`useMarkdownScrollSync`) only ever
-  // invokes it with an already browser-mounted `HTMLTextAreaElement` ref,
-  // which cannot exist without `document` already existing. A real test
-  // would require either reintroducing this package's own documented
-  // `@vitest/coverage-v8` jsdom/node branch-merge bug (see
-  // `features/html-viewer/dependencies`'s precedent in
-  // archived UI provenance ledger) or hand-faking this function's full
-  // `innerHTML`/`querySelectorAll`/`getComputedStyle` surface under plain
-  // Node — disproportionate to a defensive guard with no reachable path.
-  // See archived UI provenance ledger's 2026-07-22 dated entry.
+  // Keep the SSR guard for direct consumers of this measurement utility, even
+  // though a real browser-mounted textarea already implies a document exists.
   if (blockLines.length === 0 || typeof document === 'undefined') return null;
   const mirror = createMirror({ textarea });
   mirror.innerHTML = buildMirrorMarkup({ blockLines, text });

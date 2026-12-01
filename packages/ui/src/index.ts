@@ -93,12 +93,6 @@ export * from './utils/polygon-selection.js';
 export * from './utils/scroll-tabs-with-wheel.js';
 export * from './utils/color-math.js';
 export * from './utils/design-md.js';
-// Promoted to the public barrel 2026-08-03: previously package-internal only, reached by
-// `useFileDropTarget.js` (also exported below) and by three in-package features via relative
-// import. `@jini-ai/chat`'s `./react` subpath needs `FILE_SYSTEM_READ_ERROR_MESSAGE` for a test
-// assertion now that it's an external package rather than living inside `ui`.
-export * from './utils/file-system-errors.js';
-
 export { useAgentHandle, type AgentControlProps } from './react/hooks/useAgentHandle.js';
 export * from './react/hooks/useInView.js';
 export * from './react/hooks/useCoalescedCallback.js';
@@ -106,7 +100,6 @@ export * from './react/hooks/useStableHandler.js';
 export * from './react/hooks/useDebouncedValue.js';
 export * from './react/hooks/useResizableSplitPane.js';
 export * from './react/hooks/useBrandFonts.js';
-export * from './react/hooks/useEdgeAutoScroll.js';
 export * from './react/hooks/usePersistedDisclosure.js';
 
 export * from './browser/useModalWindowDragGuard.js';
@@ -118,7 +111,6 @@ export * from './browser/index.js';
 // not reach this published package's public surface.
 export { Icon, type IconName } from './react/components/Icon.js';
 export { IconFrame, type IconFrameProps } from './react/components/IconFrame.js';
-export { ICON_PATH_DATA } from './react/components/icon-path-data.js';
 export * from './react/components/RemixIcon.js';
 export { SecretInput, SecretTextarea, type SecretInputProps, type SecretTextareaProps } from './react/components/SecretInput.js';
 export * from './react/components/AgentIcon.js';
@@ -126,33 +118,10 @@ export * from './react/components/Toast.js';
 export * from './react/components/Loading.js';
 export * from './react/components/TooltipLayer.js';
 export * from './react/components/CustomSelect.js';
-export type { CustomSelectProps, UseCustomSelectParams, UseCustomSelectResult } from './react/components/CustomSelect.types.js';
-export * from './react/components/KitErrorBoundary.js';
-export * from './react/components/LanguageMenu.js';
 export * from './react/components/WorkingDirPicker.js';
-export * from './react/components/AppChromeHeader.js';
-export * from './react/components/ExportDiagnosticsButton.js';
-export * from './react/components/PaletteTweaks.js';
-export * from './react/components/OptionCards.js';
-export * from './react/components/CompactToggle.js';
-export * from './react/components/ToggleRow.js';
-export * from './react/components/StatCard.js';
-export * from './react/components/Notice.js';
-export * from './react/components/ImportChoice.js';
-export * from './react/components/FileImportPanel.js';
-export * from './react/components/OnboardingPanelHeader.js';
 export * from './react/components/OnboardingChipField.js';
-export * from './react/components/OnboardingDropdown.js';
-export * from './react/components/BrandLogo.js';
-export * from './react/components/HeaderActionsMenu.js';
-export * from './react/components/EdgeScrollZones.js';
 export * from './react/components/PillButton.js';
 export * from './react/components/PopoverMenu.js';
-export * from './react/components/PopoverItem.js';
-export * from './react/components/EditorIcon.js';
-export * from './react/components/TokenChip.js';
-export * from './react/components/ValueChip.js';
-export * from './react/components/ComponentKitPreview.js';
 
 // Share the existing kit overlay context with consumers of these React primitives.
 export { useOverlayContainer, UiKitProvider, type UiKit } from './react/kit.js';

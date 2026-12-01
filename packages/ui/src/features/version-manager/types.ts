@@ -16,8 +16,7 @@ export type VersionSource = 'ai' | 'manual' | 'restore';
 
 /** The minimal version-record shape every consumer of this feature needs.
  *  A host's real version type (with e.g. author, diff stats, artifact
- *  status) is expected to widen this, not replace it — same "host widens
- *  the minimal shape" story as `ViewerFileRef` in `features/viewer-shell/`. */
+ *  status) is expected to widen this, not replace it. */
 export interface VersionRecord {
   id: string;
   version: number;
@@ -34,12 +33,8 @@ export interface VersionRecord {
 
 /**
  * Identifies which host-side entity's version history this instance shows.
- * Deliberately NOT `ViewerFileRef` (`features/viewer-shell/`'s file-ref
- * shape) — that type carries `size`/`mtime` for cache-busting a *current*
- * file body, neither of which this feature needs; this feature instead
- * needs an opaque host-scoped id (e.g. an OD project id) alongside the
- * file name, a different shape entirely. Reusing `ViewerFileRef` here
- * would force every host to fabricate a fake `size`/`mtime` pair.
+ * Carries an opaque host-scoped id and a file name. Current-file size and
+ * modification time are unnecessary for version history.
  */
 export interface VersionManagerFileRef {
   /** Opaque identifier passed through verbatim to the port — e.g. a

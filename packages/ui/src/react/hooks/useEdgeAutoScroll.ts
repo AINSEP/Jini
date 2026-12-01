@@ -3,8 +3,7 @@
 // A horizontally-scrolling rail is reachable by trackpad swipe, but a plain
 // mouse (no trackpad, no shift+wheel habit) has no easy way to scroll it.
 // This hook drives two edge zones: hover one to glide continuously, or click
-// it to jump. Pair with `EdgeScrollZones` for the rendered overlay, or wire
-// the returned handlers to your own UI.
+// it to jump. Wire the returned handlers to your own UI.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 

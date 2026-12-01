@@ -2540,21 +2540,6 @@
     "value": 1
   },
   {
-    "file": "packages/ui/src/features/viewer-shell/rules.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/react/components/ExportDiagnosticsButton.tsx",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
-    "file": "packages/ui/src/react/components/KitErrorBoundary.tsx",
-    "rule": "no-generic-failure-text",
-    "value": 1
-  },
-  {
     "file": "packages/ui/src/react/components/remixicon-font-recovery.ts",
     "rule": "catch-reads-error",
     "value": 2
