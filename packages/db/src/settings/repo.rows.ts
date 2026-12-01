@@ -1,4 +1,4 @@
-import type { Generated, Insertable, Selectable } from "kysely";
+import type { Generated, Selectable } from "kysely";
 import type { JsonValue } from "@jini-ai/core/primitives";
 import type {
   DefinitionStatus,
@@ -61,36 +61,16 @@ export interface SettingValuesGlobalTable {
   origin_plugin_id: string | null;
 }
 
-export interface SettingValuesWorkspaceTable {
-  setting_id: string;
+export interface SettingValuesWorkspaceTable extends SettingValuesGlobalTable {
   workspace_id: string;
-  value_json: string | null;
-  state: Generated<string>;
-  def_version: number;
-  seq: number;
-  updated_by: string;
-  updated_at: string;
-  origin_plugin_id: string | null;
 }
 
-export interface SettingValuesUserTable {
-  setting_id: string;
-  workspace_id: string;
+export interface SettingValuesUserTable extends SettingValuesWorkspaceTable {
   principal_id: string;
-  value_json: string | null;
-  state: Generated<string>;
-  def_version: number;
-  seq: number;
-  updated_by: string;
-  updated_at: string;
-  origin_plugin_id: string | null;
 }
 
 /** The columns every value table shares. */
-export type ValueRow = Pick<
-  Selectable<SettingValuesGlobalTable>,
-  "setting_id" | "value_json" | "state" | "def_version" | "seq" | "updated_by" | "updated_at" | "origin_plugin_id"
->;
+export type ValueRow = Selectable<SettingValuesGlobalTable>;
 
 /**
  * `coercion_json` holds the coercer tag as a JSON string (`"identity"`): the column is jsonb on
@@ -147,10 +127,6 @@ export function toDefinitionUpdate({ record }: { record: SettingDefinitionRecord
     coercion_json: record.coercionTag == null ? null : JSON.stringify(record.coercionTag),
     updated_at: record.updatedAt,
   };
-}
-
-export function toDefinitionRow({ record }: { record: SettingDefinitionRecord }, _optional: Record<string, never> = {}): Insertable<SettingDefinitionsTable> {
-  return { setting_id: record.settingId, version: record.version, created_at: record.createdAt, ...toDefinitionUpdate({ record }) };
 }
 
 export function toValueRecord(

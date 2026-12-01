@@ -218,7 +218,7 @@ export class SqlSecretsVaultRepo implements VaultRepoPort {
   private async promote({ record }: { record: VaultRecord }, _options: VaultOptions = {}): Promise<void> {
     // Let the database pick one identity; binary collation avoids locale-dependent winners.
     const promoted = await this.kernel.run(db => this.scoped({ db, input: this.group(record) })
-      .select(["id", "updated_at"]).orderBy("updated_at", "desc")
+      .select("id").orderBy("updated_at", "desc")
       .orderBy(this.kernel.dialect === "sqlite" ? sql<string>`id COLLATE BINARY` : sql<string>`id COLLATE "C"`, "desc")
       .limit(1).executeTakeFirst());
     if (promoted) await this.kernel.run(db => db.updateTable("secrets_vault")

@@ -162,9 +162,8 @@ export interface VerifyDbOptions {
 }
 
 function hasSuccessfulIntegrityResult({ rows, pragma }: { rows: Array<Record<string, unknown>>; pragma: string }, _options = {}): boolean {
-  // Exactly one row, read once: `row !== undefined` and an empty `rest` together are `rows.length === 1`.
-  const [row, ...rest] = rows;
-  return row !== undefined && rest.length === 0 && String(row[pragma] ?? Object.values(row)[0]).toLowerCase() === 'ok';
+  const row = rows[0];
+  return rows.length === 1 && row !== undefined && String(row[pragma] ?? Object.values(row)[0]).toLowerCase() === 'ok';
 }
 
 function readIntegrityIssues({ db, pragma }: { db: SqliteDb; pragma: string }, { strict = false }: { strict?: boolean } = {}): DbIntegrityIssue[] {

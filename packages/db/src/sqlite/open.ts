@@ -16,7 +16,7 @@
  *
  * So the ORM, the schema, and the migrations all stay with the host. What is genuinely reusable —
  * and what this package keeps — is the connection lifecycle: where the file is, which pragmas make
- * a single-file database viable under concurrent load, and the pre-open recovery seam.
+ * a single-file database viable under concurrent load.
  *
  * Migration running moved out with the ORM. A host wraps this handle in whatever it uses
  * (`drizzle(conn, { schema })`) and runs its own migrator; migrations are product schema, and this
@@ -56,17 +56,15 @@ export const DEFAULT_PRAGMAS: readonly string[] = [
  * Opens (or creates) a SQLite database and applies pragmas.
  *
  * Returns the exact handle supplied by the injected `open`, preserving its structural type.
- * Recovery runs before opening; pragma policy runs immediately afterwards. A pragma failure
+ * Pragma policy runs immediately after opening. A pragma failure
  * closes the partially configured handle; successful calls transfer ownership to the caller.
- * @throws Any error from the recovery hook, opener, or pragma application.
+ * @throws Any error from the opener or pragma application.
  * @complexity O(p) calls for p pragmas; storage costs belong to the injected driver.
  */
 export function openSqliteConnection<Connection extends SqliteClient>(
   required: Pick<OpenSqliteConnectionOptions<Connection>, "filePath" | "open">,
-  options: Pick<OpenSqliteConnectionOptions<Connection>, "recover" | "pragmas"> = {},
+  options: Pick<OpenSqliteConnectionOptions<Connection>, "pragmas"> = {},
 ): Connection {
-  options.recover?.({ filePath: required.filePath }, {});
-
   const connection = required.open({ filePath: required.filePath }, {});
   try {
     for (const pragma of options.pragmas ?? DEFAULT_PRAGMAS) connection.pragma(pragma);

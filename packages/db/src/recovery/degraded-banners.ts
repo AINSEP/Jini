@@ -14,28 +14,17 @@
  * not resolve schema drift against the current runtime.
  */
 
-export type DegradedBannerKind =
-  | "migration-interrupted"
-  | "pending-migration"
-  | "operation-in-flight"
-  | "cost-unavailable"
-  | "watermark-baseline-unavailable";
+import type {
+  AdminDegradedBannerKind,
+  AdminDegradedBannerActionKind,
+  AdminDegradedBannerDto,
+  AdminRecoveryCapabilities,
+} from "@jini-ai/core/contracts/site/cms-recovery";
 
-export type DegradedBannerActionKind = "deep-link-to-database-migration" | "unblock-interrupted-migration" | "none";
-
-export interface DegradedBanner {
-  kind: DegradedBannerKind;
-  accessibleText: string;
-  actionKind: DegradedBannerActionKind;
-}
-
-export interface DegradedBannerCapabilities {
-  costClass: "cheap" | "expensive" | "unavailable";
-  operationInFlight: boolean;
-  pendingMigration: boolean;
-  migrationInterrupted: boolean;
-  watermarkBaselineAvailable: boolean;
-}
+export type DegradedBannerKind = AdminDegradedBannerKind;
+export type DegradedBannerActionKind = AdminDegradedBannerActionKind;
+export type DegradedBanner = AdminDegradedBannerDto;
+export type DegradedBannerCapabilities = AdminRecoveryCapabilities;
 
 export interface ResolveDegradedBannerRequired {
   capabilities: DegradedBannerCapabilities;

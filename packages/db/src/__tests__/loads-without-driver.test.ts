@@ -202,7 +202,7 @@ SUBPATHS["site/repo.memory"] = {
 // Database tool registrations: core-only at runtime (metadata, registration kit); every db port is a type import.
 SUBPATHS["site/tool-registrations"] = {
   dirs: ["site"],
-  probe: `typeof m.buildDatabaseRegistrations === "function" && typeof m.contributeDatabaseTools === "function" && m.databaseDerivedRisk instanceof Map && m.databaseDerivedRisk.size > 0`,
+  probe: `typeof m.buildDatabaseRegistrations === "function" && m.databaseDerivedRisk instanceof Map && m.databaseDerivedRisk.size > 0`,
 };
 SUBPATHS["transfer/confirmation-ui"] = {
   dirs: ["transfer"],

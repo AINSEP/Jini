@@ -43,13 +43,12 @@ const pool = new hostPg.Pool({ connectionString, types: pgTypesFor({ pg: hostPg,
 
 | Entry point | Current signature and return |
 |---|---|
-| `openSqliteConnection` | `(options: OpenSqliteConnectionOptions<Connection>) => Connection` |
+| `openSqliteConnection` | `({ open, filePath }, { pragmas } = {}) => Connection` |
 | `SqliteDbOpsAdapter` | `new (deps: SqliteDbOpsAdapterDeps)`; implements DbOpsPort |
 | `inspectSqliteDatabase` | `({ db: SqliteDb, file: string }, {} = {}) => Promise<DaemonDbStatusReport>` |
 | `verifySqliteIntegrity` | `({ db: SqliteDb, quick?: boolean }: VerifyDbOptions) => DbIntegrityReport` |
-| `DEFAULT_PRAGMAS` | readonly `['journal_mode = WAL', 'foreign_keys = ON', 'busy_timeout = 5000']` |
 
-`OpenSqliteConnectionOptions` requires open/filePath; optional pragmas/recover are currently in that same object. `SqliteOpener(filePath, options: SqliteOpenOptions) => Connection`; options readonly?/fileMustExist?. `SqliteRecoveryHook(filePath) => void`; `SqliteBackupSource.backup(destination) => Promise<unknown>`. Restore deps require connection (backup source), filePath, readWatermark; optional now() defaults Date.now.
+`OpenSqliteConnectionOptions` describes open/filePath and optional pragmas. `openSqliteConnection` takes open/filePath in its required object and pragmas in its optional object. `SqliteOpener(filePath, options: SqliteOpenOptions) => Connection`; options readonly?/fileMustExist?. `SqliteBackupSource.backup(destination) => Promise<unknown>`. Restore deps require connection (backup source), filePath, readWatermark; optional now() defaults Date.now.
 
 `SqliteClient` structurally exposes memory/name/inTransaction, exec(sql), prepare(sql), pragma(sql), backup(path), close(). `SqliteStatement` exposes reader and positional all/run/iterate bindings; run returns changes/lastInsertRowid (number|bigint). `SqliteSyncClient` adds open, typed prepare/get/all/iterate, pragma(sql, { simple? }?), transaction(body). `SqliteSyncTransaction` is callable and supplies deferred/immediate/exclusive variants. `SqliteSyncOpener` preserves the richer host connection type; `SqliteDb` aliases SqliteSyncClient. These driver-compatible signatures remain positional.
 
