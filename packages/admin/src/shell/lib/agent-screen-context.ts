@@ -59,10 +59,6 @@ export interface ReadAgentScreenContextOptions {
   readonly hasCanvas?: () => boolean;
 }
 
-function hasPlaygroundCanvas(): boolean {
-  return getPlaygroundRenderTarget() !== null;
-}
-
 let currentRoute: AgentScreenRoute | null = null;
 let currentEntry: AgentScreenEntry | null = null;
 
@@ -95,7 +91,7 @@ export function publishAgentScreenEntry(entry: AgentScreenEntry): () => void {
  *
  * @complexity O(1).
  */
-export function readAgentScreenContext({ hasCanvas = hasPlaygroundCanvas }: ReadAgentScreenContextOptions = {}): AgentScreenContext | undefined {
+export function readAgentScreenContext({ hasCanvas = () => getPlaygroundRenderTarget() !== null }: ReadAgentScreenContextOptions = {}): AgentScreenContext | undefined {
   if (currentRoute === null) return undefined;
   return {
     path: currentRoute.path,
