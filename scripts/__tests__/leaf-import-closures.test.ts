@@ -36,6 +36,7 @@ describe('preview-modal-shell entry', () => {
     const { files } = sourceClosure('packages/ui/src/renderers/preview-modal-shell/index.ts');
     expect(files).toContain('packages/ui/src/renderers/preview-modal-shell/react/components/PreviewModalShell.tsx');
     expect(files.filter(file => /renderers\/(?:index\.|.*[Mm]arkdown|.*ArtifactView|.*annotation-canvas)/.test(file))).toEqual([]);
+    expect(files.filter(file => /features\/i18n\/(?:context\.|dictionaries\/|index\.)/.test(file))).toEqual([]);
   });
 });
 
