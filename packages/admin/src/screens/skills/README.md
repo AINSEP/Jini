@@ -13,7 +13,7 @@ hooks live here too; the data hooks over the host's skills transport stay in the
 - `skill-upload.ts` — returns `SkillInstallPayload` from `@jini-ai/core/contracts/site/skill-install`,
   the same type the host's install transport sends.
 - `skills-i18n.ts` (+ `skills-page-dictionary.ts`) — falls back to `ADMIN_COMMON_I18N`; nothing injected.
-- `skills-visuals.tsx` — draws through the injected kit `Icon`; class `jini-agent-plugin-chevron-glyph`.
+- `SkillRow.tsx` reuses the Plugins chevron through the injected kit `Icon`; class `jini-agent-plugin-chevron-glyph`.
 - `Skills.tsx` — every collaborator is a required prop: `hooks` (`SkillsScreenHooks`: the host's
   `useSkills` controller, `useLocale`, `useAdminThemeBoundary`, `useSkillsTranslator` (this
   package's `Skills.hooks.ts`), `useSkillFilesModal`, and `useSkillInstallConfirmation`),

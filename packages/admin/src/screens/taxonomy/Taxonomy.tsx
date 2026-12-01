@@ -1,4 +1,3 @@
-import type { AdminTaxonomy, AdminTerm } from "./api/taxonomy-api.types.js";
 import { useState, type JSX, type ReactNode } from "react";
 import { ConfirmDialog } from "../../react/components/ConfirmDialog/ConfirmDialog.js";
 import { agentHandle } from "@jini-ai/core/agent-handles";
@@ -8,69 +7,9 @@ import { namespaceList } from "./TaxonomyTermList.js";
 import { TermDetailPanel } from "./TermDetailPanel.js";
 
 /**
- * @file Categories & Tags screen (design-spec.md §2, ADR-044) — the `/admin/taxonomy` route.
- * Markup only.
- *
- * State and API calls live in one hook per component: `hooks/use-new-term-form.hooks.ts`,
- * `hooks/use-new-taxonomy-form.hooks.ts`, `hooks/use-merge-term-section.hooks.ts`,
- * `hooks/use-term-detail-panel.hooks.ts`, `hooks/use-taxonomy.hooks.ts` (the top-level screen).
- * `termDepth`, `otherMergeTargets`, and `findSelectedTerm` (used inside `use-taxonomy.hooks.ts`)
- * live in `rules.ts`. Every hook is a REQUIRED prop of {@link Taxonomy}: the host binds each one to
- * its live port, locale and kit, and also passes its status-label component and publish button.
- *
- * Structural reference, CORRECTED (web-design pass, 2026-08-05): the original comment here named
- * `Settings.tsx`'s two-pane namespace-list + detail-panel layout as the structural reference. That
- * was wrong on inspection — `panels.tsx` routes `/admin/settings` to `SettingsUi.tsx` (the
- * dialog-shell port), not to `Settings.tsx`, which was `features/settings-raw`'s SPEC-007 raw
- * namespace/key ledger inspector, a debug tool for engineers to browse `content.db` layer-by-layer
- * (since deleted — `/settings` was judged to cover the same rows on its own).
- * This screen DOES still borrow that debug tool's `.settings-body`/`.settings-row`/
- * `.settings-namespace-*` classes (true, unlike the old comment's framing of them as a deliberate
- * parity choice) — and that borrowing is exactly why the owner flagged this screen as looking worse
- * than `Posts.tsx`/`Media.tsx`/`Menus.tsx`: `.settings-body`'s grid permanently reserves a detail
- * column even with no term selected (a dead void `Posts.tsx`'s full-width `DataTable` never has),
- * `.settings-namespace-group`'s padding is tighter than `.card`'s, and `.settings-row-key`/
- * `.settings-detail-panel h2` render term/taxonomy names in `--font-mono` — correct for the ledger's
- * `namespace.key` strings, wrong for ordinary content names. Fixed below with three additive,
- * taxonomy-scoped overrides in `styles.css` (`jini-taxonomy-namespace-group`/`jini-taxonomy-term-list`/
- * `jini-taxonomy-term-detail`) plus one JSX change (the detail column only renders once a term is
- * selected) — the base `.settings-*` rules in `styles.css` are left untouched, since the
- * now-deleted ledger tool's own two-pane layout and monospace keys were correct for what IT showed,
- * and this screen is now their only consumer.
- *
- * Scope note (disclosed): list/create-taxonomy/create-term/rename-term/assign-terms/merge-term are
- * backed by real routes; merge-term (ADR-044, SPEC-018 C-207) is wired to the real
- * `core/gated-mutations`-backed ceremony (Session 5-6 backend gap closure). Reparent and Deprecate
- * — named in design-spec.md §2.3/§2.4 — still have no route (`renameTerm`'s own route only accepts
- * `newName`, no `parentId`; no deprecate-term route was wired). Rather than render dead buttons for
- * those two, this screen omits them entirely.
- *
- * Also disclosed: the production `Term` type (`@jini-ai/cms`'s `taxonomy/write-service.ts`) has no `slug`
- * field — design-spec.md §2.3 assumed one; this screen does not render a slug control.
- *
- * `NewTaxonomyForm` wires the previously-unused `api.createTaxonomy` — a plain
- * name + hierarchical-toggle form above the taxonomy list, reusing `NewTermForm`'s shape.
- *
- * Web-design pass (2026-08-05): both create forms used to render permanently open, which is why
- * this screen read as heavier/different from every sibling list screen (`Media.tsx`,
- * `@jini-ai/admin/comments/react`, `Menus.tsx`, `Integrations.tsx`) — those default to a compact list with the
- * create form collapsed behind a `.page-actions` header button (`Integrations.tsx`'s `formOpen`
- * idiom, reused verbatim here) or a small inline trigger. `NewTaxonomyForm` now follows that same
- * toggle idiom via `useTaxonomy`'s `formOpen`; each group's `NewTermForm` gets its own collapsed
- * trigger via `useNewTermForm`'s `open` (see that hook's own comment) since a taxonomy group has no
- * header slot to put a page-level toggle in. No new classes were introduced — this reuses
- * `.page-actions`/`.btn-secondary`/`.btn-ghost` exactly as `Integrations.tsx` does.
- *
- * Delete term/taxonomy (web-design pass, 2026-08-05): the owner's other complaint — dummy
- * categories/tags created to test creation, with no way to remove them — closes here through the
- * generic single-item Trash route. Both use the same
- * `RowMenu`("Delete …") → `ConfirmDialog` idiom `Media.tsx`/`@jini-ai/admin/comments/react`/`Menus.tsx` already use
- * for their own destructive actions — no new interaction pattern introduced. State (the pending
- * row, the busy flag, and the *blocked* outcome) lives in `useTaxonomy`; see that hook's own comment
- * for why a 409 refusal is a distinct state from a hard failure. `deleteTermBlocked`/
- * `deleteTaxonomyBlocked` render as a scoped `.notice.error` inside the specific group whose term or
- * taxonomy was refused, naming the remedy (`rules.ts`'s `describeDeleteBlocked`) — never a silent
- * disabled control.
+ * @file Categories & Tags markup. The host supplies the state hooks, status label and publish button.
+ * Merge uses separate plan, confirm and execute stages; blocked deletes show a scoped remedy.
+ * Reparent, deprecate and slug controls are omitted because their contracts are not available.
  */
 
 export interface TaxonomyProps extends TaxonomyScreenParts {
@@ -80,7 +19,7 @@ export interface TaxonomyProps extends TaxonomyScreenParts {
   publishButton: ReactNode;
 }
 
-export interface NewTaxonomyFormProps {
+interface NewTaxonomyFormProps {
   onCreated: () => void;
   /** Translator closure — see `Taxonomy()`'s own `t`. */
   t: Translate;
@@ -181,71 +120,29 @@ function TaxonomyPageHeader({ formOpen, setFormOpen, publishButton, t }: Taxonom
   );
 }
 
-interface TermDeleteDialogProps {
-  pendingDeleteTerm: AdminTerm | null;
-  deleteTermBusy: boolean;
-  confirmDeleteTerm: () => Promise<void>;
-  requestDeleteTerm: (term: AdminTerm | null) => void;
+interface TrashDialogProps {
+  target: { name: string } | null;
+  bodyKey: string;
+  handle: string;
+  pending: boolean;
+  onConfirm: () => Promise<void>;
+  onCancel: () => void;
   t: Translate;
 }
 
-/** The term-delete confirm dialog — extracted from `Taxonomy` verbatim. */
-function TermDeleteDialog({ pendingDeleteTerm, deleteTermBusy, confirmDeleteTerm, requestDeleteTerm, t }: TermDeleteDialogProps): JSX.Element {
+/** Share the destructive controls while keeping each target's warning and action separate. */
+function TrashDialog({ target, bodyKey, handle, pending, onConfirm, onCancel, t }: TrashDialogProps): JSX.Element {
   return (
     <ConfirmDialog
-      open={pendingDeleteTerm !== null}
-      agentHandle="taxonomy-delete-term"
+      open={target !== null}
+      agentHandle={handle}
       title={t("Move to trash?")}
-      body={
-        pendingDeleteTerm ? (
-          <p>{t('Move "{name}" to trash?').replace("{name}", () => pendingDeleteTerm.name)}</p>
-        ) : null
-      }
+      body={target ? <p>{t(bodyKey).replace("{name}", () => target.name)}</p> : null}
       confirmLabel={t("Move to trash")}
       destructive
-      pending={deleteTermBusy}
-      onConfirm={confirmDeleteTerm}
-      onCancel={() => requestDeleteTerm(null)}
-    />
-  );
-}
-
-interface TaxonomyDeleteDialogProps {
-  pendingDeleteTaxonomy: AdminTaxonomy | null;
-  deleteTaxonomyBusy: boolean;
-  confirmDeleteTaxonomy: () => Promise<void>;
-  requestDeleteTaxonomy: (taxonomy: AdminTaxonomy | null) => void;
-  t: Translate;
-}
-
-/** The taxonomy-delete confirm dialog — extracted from `Taxonomy` verbatim. */
-function TaxonomyDeleteDialog({
-  pendingDeleteTaxonomy,
-  deleteTaxonomyBusy,
-  confirmDeleteTaxonomy,
-  requestDeleteTaxonomy,
-  t,
-}: TaxonomyDeleteDialogProps): JSX.Element {
-  return (
-    <ConfirmDialog
-      open={pendingDeleteTaxonomy !== null}
-      agentHandle="taxonomy-delete-taxonomy"
-      title={t("Move to trash?")}
-      body={
-        pendingDeleteTaxonomy ? (
-          <p>
-            {t('Move "{name}" and its terms to trash?').replace(
-              "{name}",
-              () => pendingDeleteTaxonomy.name,
-            )}
-          </p>
-        ) : null
-      }
-      confirmLabel={t("Move to trash")}
-      destructive
-      pending={deleteTaxonomyBusy}
-      onConfirm={confirmDeleteTaxonomy}
-      onCancel={() => requestDeleteTaxonomy(null)}
+      pending={pending}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
     />
   );
 }
@@ -315,13 +212,7 @@ export function Taxonomy(props: TaxonomyProps): JSX.Element {
         />
       ) : null}
 
-      {/* Web-design pass (2026-08-05): `.settings-body` is the raw ledger's permanent two-column
-          grid (`minmax(16rem,1.1fr) minmax(20rem,1.4fr)`) — reserving that second column even with
-          no `selected` term left a large dead void on this screen (the concrete defect the owner
-          was seeing). Only wrapping in `.settings-body` once a term IS selected means the list
-          renders full-width the rest of the time, matching every reference page's full-width
-          content instead of a permanently-split master/detail pane. See this file's own header
-          comment for the fuller diagnosis. */}
+      {/* Reserve the detail column only while a term is selected; otherwise the list fills the page. */}
       {selected ? (
         <div className="jini-settings-body">
           {list}
@@ -351,18 +242,22 @@ function TaxonomyDialogs({ controller }: { controller: TaxonomyController }): JS
   const { t } = controller;
   return (
     <>
-      <TermDeleteDialog
-        pendingDeleteTerm={controller.pendingDeleteTerm}
-        deleteTermBusy={controller.deleteTermBusy}
-        confirmDeleteTerm={controller.confirmDeleteTerm}
-        requestDeleteTerm={controller.requestDeleteTerm}
+      <TrashDialog
+        target={controller.pendingDeleteTerm}
+        bodyKey={'Move "{name}" to trash?'}
+        handle="taxonomy-delete-term"
+        pending={controller.deleteTermBusy}
+        onConfirm={controller.confirmDeleteTerm}
+        onCancel={() => controller.requestDeleteTerm(null)}
         t={t}
       />
-      <TaxonomyDeleteDialog
-        pendingDeleteTaxonomy={controller.pendingDeleteTaxonomy}
-        deleteTaxonomyBusy={controller.deleteTaxonomyBusy}
-        confirmDeleteTaxonomy={controller.confirmDeleteTaxonomy}
-        requestDeleteTaxonomy={controller.requestDeleteTaxonomy}
+      <TrashDialog
+        target={controller.pendingDeleteTaxonomy}
+        bodyKey={'Move "{name}" and its terms to trash?'}
+        handle="taxonomy-delete-taxonomy"
+        pending={controller.deleteTaxonomyBusy}
+        onConfirm={controller.confirmDeleteTaxonomy}
+        onCancel={() => controller.requestDeleteTaxonomy(null)}
         t={t}
       />
     </>

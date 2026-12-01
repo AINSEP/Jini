@@ -3,17 +3,13 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { renderWithAdminKit } from "../../../react/__tests__/render-with-admin-kit.js";
 import { ChevronIcon, DocumentIcon, EyeIcon, InstalledIcon, LockIcon, MarketplaceIcon, PackageIcon, PaletteIcon, PlugIcon, RocketIcon, ShieldCheckIcon, TrashIcon, UploadIcon } from "../agent-plugins-visuals.js";
-import { SkillChevronIcon } from "../../skills/skills-visuals.js";
 
 afterEach(cleanup);
 
-it.each([["agent plugin", ChevronIcon], ["skill", SkillChevronIcon]] as const)(
-  "the %s row chevron carries the package-prefixed class a host styles its rotation by",
-  (_name, Chevron) => {
-    const view = renderWithAdminKit(<Chevron />);
-    expect(view.container.querySelector(".jini-agent-plugin-chevron-glyph")).not.toBeNull();
-  },
-);
+it("the row chevron carries the package-prefixed class a host styles its rotation by", () => {
+  const view = renderWithAdminKit(<ChevronIcon />);
+  expect(view.container.querySelector(".jini-agent-plugin-chevron-glyph")).not.toBeNull();
+});
 
 it("draws the document glyph's page outline from the shared compact path", () => {
   const view = renderWithAdminKit(<DocumentIcon />);

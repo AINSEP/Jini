@@ -51,7 +51,7 @@ Architecture: [DR-005 portable package boundaries](../../../../../docs/decisions
   write-error rule (`siteWriteErrorKey`), its shared `describeApiError` fallback, and a
   visibility-aware `startVisibleInterval`. Optional: `confirm` (defaults to the browser's),
   `visibility`, `timers`.
-- `useSitesConfig({ port, listKey, useAsyncActionHook })` — all REQUIRED: `port: SitesConfigPort`
+- `useSitesConfig({ port, listKey, useAsyncActionHook })` — all REQUIRED: `port`
   (`getSitesConfig`/`setSitesConfig`, the host's local sites settings read and write), `listKey`
   (the host's site-list cache key, invalidated after every successful write) and
   `useAsyncActionHook` (the host's saving/error action hook, e.g. the shared panel kit's
@@ -59,7 +59,7 @@ Architecture: [DR-005 portable package boundaries](../../../../../docs/decisions
 - Kit: the `Icon` slot (`flag-triangle`, `star-filled`) through `<AdminKitProvider>`.
 
 **Provides**: `AllSitesTab`, `SiteCardView`, `SiteTrashTab`, `LocalSiteConfirmDialog`,
-`useSiteConfirm`, `useSitesSnapshot`, `useLocalSites`, `useSitesConfig`, `SitesPort`, `SitesConfigPort`, the list rules and the port types.
+`useSiteConfirm`, `useSitesSnapshot`, `useLocalSites`, `useSitesConfig`, `SitesPort`, the list rules and the public controller/port types.
 
 **Classes** (host styles them): `jini-sites-grid`, `jini-sites-empty`, `jini-sites-empty-title`,
 `jini-sites-empty-lead`, `jini-sites-empty-action`, `jini-sites-trash-card`,

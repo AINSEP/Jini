@@ -3,7 +3,7 @@
 import { ADMIN_COMMON_I18N as COMMON_I18N } from "../../core/i18n-common.js";
 import { SKILLS_PAGE_DICT } from "./skills-page-dictionary.js";
 
-import { createDictionaryTranslator } from '@jini-ai/core/text';
+import { createDictionaryTranslator, mergeLocaleOverlays } from '@jini-ai/core/text';
 /**
  * @file Translations for the Skills page and skill-install confirmation, which
  * renders both on the Skills page and inside the translated chat dock. Before this existed its
@@ -35,5 +35,5 @@ const SKILLS_DICT: Record<string, Record<string, string>> = {
   "zh-TW": { Dismiss: "關閉", "Install skill": "安裝技能", "Install skill?": "要安裝技能嗎？", "Review instructions from sources you trust. Installation runs no code.": "請檢閱來自可信來源的說明。安裝不會執行任何程式碼。", "Confirm install": "確認安裝" },
 };
 
-const dictionary = Object.fromEntries(Object.entries(SKILLS_DICT).map(([locale, confirmation]) => [locale, { ...SKILLS_PAGE_DICT[locale], ...confirmation }]));
+const dictionary = mergeLocaleOverlays({ base: SKILLS_PAGE_DICT }, { overlays: [SKILLS_DICT] });
 export const t = createDictionaryTranslator({ featureDictionary: dictionary }, { commonDictionary: COMMON_I18N });

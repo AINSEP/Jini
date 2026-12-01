@@ -3,6 +3,7 @@ import type { UserFacingError } from "@jini-ai/core";
 import type { InstalledSkill } from "@jini-ai/core/contracts/site/installed-skill";
 import type { SkillInstallPayload } from "@jini-ai/core/contracts/site/skill-install";
 import type { Translate } from "@jini-ai/core/text";
+import type { InstallTabFieldRow } from "../../shell/components/InstallTabCard/InstallTabCard.js";
 import type { skillFailure } from "./skill-failure.js";
 
 /**
@@ -38,7 +39,7 @@ export interface SkillInstallView {
 }
 
 /** Escape, contained Tab navigation and focus return for one Skills dialog. */
-export interface SkillConfirmationView {
+interface SkillConfirmationView {
   readonly dialogRef: RefObject<HTMLDivElement | null>;
   readonly onDialogClick: (event: MouseEvent<HTMLDivElement>) => void;
 }
@@ -74,12 +75,7 @@ export interface SkillsScreenHooks<TFilesModal extends object> extends SkillInst
 }
 
 /** The props of the host's shared install-tab text field row the add panel reads. */
-export interface SkillsInstallFieldRowProps {
-  inputId: string; label?: string; value?: string; placeholder?: string;
-  onChange?: (event: ChangeEvent<HTMLInputElement>) => void; onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
-  action?: { label: string; disabled?: boolean; primary?: boolean };
-  inputProps?: Record<string, unknown>; actionProps?: Record<string, unknown>;
-}
+type SkillsInstallFieldRowProps = Omit<Parameters<typeof InstallTabFieldRow>[0], "disabled" | "type">;
 
 /** The host's shared list, install-tab and package-files components the screen composes. */
 export interface SkillsScreenComponents<TFilesModal extends object> {

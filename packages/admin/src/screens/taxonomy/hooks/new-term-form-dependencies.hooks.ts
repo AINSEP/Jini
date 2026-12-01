@@ -15,7 +15,7 @@ export function createNewTermFormPort({ api }: { api: TaxonomyApi }, _optional: 
 }
 
 /** Seed state for {@link createFakeNewTermFormPort}. */
-export interface FakeNewTermFormPortOptions {
+interface FakeNewTermFormPortOptions {
   /** When set, `createTerm` rejects with this message instead of succeeding. */
   createError?: string | undefined;
 }

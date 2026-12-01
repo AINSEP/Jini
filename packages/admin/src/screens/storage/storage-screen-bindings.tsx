@@ -3,7 +3,7 @@ import { StorageScreen, type StorageScreenProps } from "./StorageScreen.js";
 import type { StorageLink } from "./hooks/use-storage.hooks.js";
 
 /** The domain screens that own each category's data; labels are translated per locale. */
-export function localizeStorageLinks({ locale, deps }: { locale: string; deps: {
+function localizeStorageLinks({ locale, deps }: { locale: string; deps: {
   links: readonly { key: string; href: string; categories: readonly string[] }[];
   t: StorageScreenProps["t"];
 } }, _optional = {}): StorageLink[] {
