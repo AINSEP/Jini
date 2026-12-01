@@ -1,3 +1,4 @@
+import type { GatedPlanResult } from "@jini-ai/core/contracts/site/gated-results";
 import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
@@ -8,14 +9,11 @@ import { SameTermMergeError } from "../../../taxonomy/index.js";
 /** The merge ceremony is always run by the signed-in operator, never an agent or API key. */
 export const MERGE_PRINCIPAL_KIND = "user" as const;
 
-/** What `plan` answers: the gateway's plan and the (re-derived) disclosure details. */
-export interface MergePlanOutput { planId: string; planHash: string; details: unknown }
-
 /** The host's binding of the gateway's `plan()` (it owns the hooks, token policy and storage). */
 export type MergeGatewayPlanFn = (
   required: { principalId: string; principalKind: typeof MERGE_PRINCIPAL_KIND; fromTermId: string; intoTermId: string },
   _optional?: Record<string, never>,
-) => Promise<MergePlanOutput>;
+) => Promise<GatedPlanResult<unknown>>;
 
 /** The host's binding of the gateway's `confirm()`; answers the minted token. */
 export type MergeGatewayConfirmFn = (
@@ -32,12 +30,6 @@ export type MergeGatewayExecuteFn = (
 /** A request body read the way Express hands it over: absent means `{}`, any other value is read by property. */
 export function mergeBody({ raw }: { raw: { body?: unknown } }, _optional: Record<string, never> = {}): Record<string, unknown> {
   return (raw.body ?? {}) as Record<string, unknown>;
-}
-
-/** The source term: `:id` (`intoTermId` travels in the body).
- * @complexity O(1). */
-export function mergeFromTermId({ params }: { params: Record<string, string | undefined> }, _optional: Record<string, never> = {}): string {
-  return String(params.id);
 }
 
 /** The flat 400 every malformed merge body answers with. */

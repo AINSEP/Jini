@@ -1,6 +1,6 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { authorizeThemeExplore, findExploreTheme, themeIdParam, type ExploreTheme, type ThemeExplorePrincipal } from "./explore-shared.js";
+import { findExploreTheme, themeIdParam, type ExploreTheme, type ThemeExplorePrincipal } from "./explore-shared.js";
 
 /** The theme fields the detail response echoes, on top of {@link ExploreTheme}'s id. */
 export interface ExploreThemeDetailSource extends ExploreTheme {
@@ -65,8 +65,7 @@ export const themeDetailRoute = defineJsonRoute<{ themeId: string }, ThemeExplor
   path: "/api/admin/v1/workspaces/:workspaceId/themes/:themeId",
   parse: (raw) => ok({ value: { themeId: themeIdParam(raw.params) } }),
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     const { files, hasOriginal } = await deps.describeThemeFiles({ theme });
     const listed = [...files, ...Object.keys(theme.inheritedTemplateSources ?? {}).map(inheritedFileEntry)];
     const { manifest } = theme;

@@ -27,12 +27,11 @@ export interface WidgetDiagnoseToolResponse { tool: "widgets.diagnose"; exists: 
 /** Resolves `widgets.diagnose`'s exists/status pair for an already-fetched entry — a bare
  *  `Awaited<ReturnType<...findById>>` type keeps this tied to the repo port's own return shape
  *  rather than a hand-rolled interface. @complexity O(1). */
-function resolveWidgetStatus(entry: Awaited<ReturnType<WidgetDiagnoseToolRouteDeps["entryRepo"]["findById"]>>): {
-  exists: boolean;
-  status: string | null;
-} {
-  const isWidget = Boolean(entry) && entry?.type === WIDGET_CONTENT_TYPE;
-  if (!isWidget || !entry) return { exists: isWidget, status: null };
+function resolveWidgetStatus(
+  { entry }: { entry: Awaited<ReturnType<WidgetDiagnoseToolRouteDeps["entryRepo"]["findById"]>> },
+  _optional: Record<string, never> = {},
+): { exists: boolean; status: string | null } {
+  if (entry?.type !== WIDGET_CONTENT_TYPE) return { exists: false, status: null };
   // Fable adversarial-review fix (2026-07-21, Finding B): diagnosing a real entry id that is NOT a
   // widget instance (wrong content type, or a widget row with a malformed payload) used to 500 via
   // an uncaught `parseWidgetInstancePayload` throw — `getWidgetInstance` already guards the same
@@ -53,7 +52,7 @@ export const widgetDiagnoseToolRoute = defineJsonRoute<{ widgetInstanceId: strin
     try {
       await authorizeWidgets({ authorize, permission: "widgets.read" });
       const entry = await deps.entryRepo.findById({ workspaceId: deps.workspaceId, id: input.widgetInstanceId });
-      const { exists, status } = resolveWidgetStatus(entry);
+      const { exists, status } = resolveWidgetStatus({ entry });
       const refs = await deps.entryRefsRepo.findByTarget({ workspaceId: deps.workspaceId, targetKind: "entry", targetId: input.widgetInstanceId });
       return ok({ value: { tool: "widgets.diagnose", exists, status, whereUsed: toWhereUsedResponse({ refs }, {}) } });
     } catch (err) {

@@ -30,12 +30,12 @@ authorizer, which the specs bind to `workspaceId`), so a denial answers the flat
 
 **Needs injected**
 
-- `TaxonomyListRouteDeps` — `taxonomyRepo`, `termRepo`.
+- `taxonomyListRoute` takes `taxonomyRepo` and `termRepo`.
 - `TaxonomyDeleteRouteDeps` / `TaxonomyDeleteTermRouteDeps` — `workspaceId`, the trash read repo
   (`taxonomyRepo` / `termRepo`), the host's Trash remover (`removeTaxonomy` / `removeTerm`), `clock`.
 - `TaxonomyWriteRouteDeps` (= `TaxonomyCreateRouteDeps`, `TaxonomyCreateTermRouteDeps`) — `workspaceId`,
   `authorize`, `clock`, `idGen`, `outbox`, `taxonomyRepo`, `termRepo`, `entryTermRepo`,
-  `taxonomyRevisionRepo`, `stampWatermark`, `postRepo`. `TaxonomyRenameTermRouteDeps` adds a
+  `taxonomyRevisionRepo`, `stampWatermark`, `postRepo`. `taxonomyRenameTermRoute` adds a
   `taxonomyRepo` that opens the shared `transaction`; `TaxonomyAssignTermsRouteDeps` adds
   `entryRepo`, `contentTypeRepo` and an `entryTermRepo` that can also unassign and `listForContent`.
 

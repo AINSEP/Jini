@@ -1,19 +1,10 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { updateWidgetInstance, type WidgetInstanceEntry, type WidgetWriteServiceDeps } from "../../../widgets/index.js";
+import { updateWidgetInstance, type WidgetInstanceEntry } from "../../../widgets/index.js";
 import { rejectWidgetError, toAdminWidgetResponse } from "../../http/widgets.js";
-import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
+import type { WidgetCreateRouteDeps } from "./create.js";
 import { widgetActorId, type WidgetRoutePrincipal } from "./shared.js";
-
-/** The deps this route reads. `widgetsDeps` is built per request by the host, exactly as the
- *  hand-written route built them. */
-export interface WidgetUpdateRouteDeps {
-  /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
-  outwardErrorMessage: OutwardErrorMessage;
-  workspaceId: string;
-  widgetsDeps: () => WidgetWriteServiceDeps;
-}
 
 /** The validated PUT input: the instance id plus its OCC base version, title and config. */
 export interface WidgetUpdateInput {
@@ -37,7 +28,7 @@ function parseWidgetUpdate({ id, rawBody }: { id: string; rawBody: unknown }, _o
 }
 
 /** PUT an existing widget instance's config (SPEC-043 REQ-05/06), `widgets.update`-gated, OCC via `baseVersion`. */
-export const widgetUpdateRoute = defineJsonRoute<WidgetUpdateInput, { widget: WidgetInstanceEntry }, WidgetUpdateRouteDeps, WidgetRoutePrincipal>({
+export const widgetUpdateRoute = defineJsonRoute<WidgetUpdateInput, { widget: WidgetInstanceEntry }, WidgetCreateRouteDeps, WidgetRoutePrincipal>({
   method: "put",
   path: "/api/admin/v1/workspaces/:workspaceId/widgets/:id",
   parse: (raw) => ok({ value: parseWidgetUpdate({ id: String(raw.params.id), rawBody: raw.body }) }),

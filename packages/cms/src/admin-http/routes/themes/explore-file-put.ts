@@ -2,7 +2,7 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
-  authorizeThemeExplore, bodyRecord, bodyStringField, findExploreTheme, rejectThemeFileError, themeIdParam,
+  bodyRecord, bodyStringField, findExploreTheme, rejectThemeFileError, themeIdParam,
   type ExploreTheme, type ExploreThemeLookupDeps, type ExploreWriteScope, type ThemeExplorePrincipal, type ThemeFileErrorDeps,
 } from "./explore-shared.js";
 
@@ -65,8 +65,7 @@ export const themeFilePutRoute = defineJsonRoute<ThemeFilePutInput, { path: stri
     return ok({ value: { themeId: themeIdParam(raw.params), path: bodyStringField({ body: raw.body, field: "path" }), content: body.content, overwriteOversized: body.overwriteOversized === true } });
   },
   handle: async ({ input, deps, authorize }) => {
-    await authorizeThemeExplore({ authorize });
-    const theme = findExploreTheme({ deps, themeId: input.themeId });
+    const theme = await findExploreTheme({ deps, themeId: input.themeId, authorize });
     const { path, content } = input;
     if (typeof content !== "string") rejectRoute({ status: 400, error: "content must be a string", code: "INVALID_BODY" });
     try {
