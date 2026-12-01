@@ -110,11 +110,11 @@ export function publishPreviewFor({ context }: { context: PublishSiteContext }, 
 
 /** The registry's targets as the admin card's descriptors: ids, labels and field specs, never module paths. */
 export function describePublishTargets({ registry }: { registry: DeployTargetRegistry }, _optional = {}) {
-  return registry.list().map(({ descriptor }) => ({
+  return registry.list().map(({ descriptor, module }) => ({
     id: descriptor.id,
     label: descriptor.label,
-    defaultForNewDestination: registry.get(descriptor.id)?.module.defaultForNewDestination === true,
-    authenticatedPreview: registry.get(descriptor.id)?.module.preview !== undefined,
+    defaultForNewDestination: module.defaultForNewDestination === true,
+    authenticatedPreview: module.preview !== undefined,
     configFields: descriptor.configFields,
     ...(descriptor.projectName !== undefined ? { projectName: descriptor.projectName } : {}),
     ...(descriptor.credential !== undefined ? { credential: publicCredentialSpec(descriptor.credential) } : {}),
@@ -137,6 +137,5 @@ export function createAdminPublishRead(required: PublishSiteContext, _optional =
   return {
     readTargetConfig: (input: Omit<Parameters<typeof readTargetConfig>[0], "deps">, _optional = {}) => readTargetConfig({ ...input, deps: required.deps }),
     publishPreview: publishPreviewFor({ context: required }),
-    publishTargets: publishTargetsFor({ deps: required.deps }),
   };
 }

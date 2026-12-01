@@ -40,7 +40,7 @@ export function domainPublishTool(required: {
   return deps.approvalToolHandler({
     surfaces,
     prepare: async ({ ctx }, _options = {}) => {
-      const hooks = makeHooks({ ...required, gateway, actorId: ctx.principal.id, signal: ctx.signal, requestId: ctx.executionId });
+      const hooks = makeHooks({ ...required, actorId: ctx.principal.id, signal: ctx.signal, requestId: ctx.executionId });
       const planned = await deps.gatewayPlan({ deps: gateway, principalId: ctx.principal.id, principalKind: 'agent', hooks });
       const details = planned.details as DomainPublishDetails;
       return { hooks, planned, details };
@@ -83,7 +83,7 @@ async function executeDomainPublish(required: {
 }
 
 function makeHooks(required: {
-  deps: StaticPublishToolDeps; gateway: HostGatewayDeps; surfaces: AssistantSurfaceDeps;
+  deps: StaticPublishToolDeps;
   credentialSource: PublishCredentialSource; historyStore: PublishHistoryStore;
   config: StaticPublishConfig; projectName: string; credentialId?: string; onSettled?: () => void; actorId: string; signal: AbortSignal; requestId: string;
 }, _options = {}): GatedMutationHooks<DomainPublishDetails, PublishRunSnapshot> {

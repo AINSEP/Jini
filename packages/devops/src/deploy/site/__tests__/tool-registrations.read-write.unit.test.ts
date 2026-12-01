@@ -1,6 +1,6 @@
 import { ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
 import { expect, it, vi } from 'vitest';
-import { buildDeploymentsRegistrations, contributeDeploymentsTools, pickExportSiteOptions, type DeploymentsToolDeps } from '../tool-registrations.js';
+import { buildDeploymentsRegistrations, deploymentsDerivedRisk, pickExportSiteOptions, type DeploymentsToolDeps } from '../tool-registrations.js';
 import { createExportRunner } from '../export-run.js';
 
 function fixture() {
@@ -78,9 +78,8 @@ it('an aborted Dockerfile request never writes even with a current etag', async 
 it('omits unset export options and exposes independently classified deployment tools', () => {
   expect(pickExportSiteOptions({ outputDir: '/export', clean: undefined, basePath: undefined })).toEqual({ outputDir: '/export' });
   expect(pickExportSiteOptions({ outputDir: '/export', clean: false, basePath: '' })).toEqual({ outputDir: '/export', clean: false, basePath: '' });
-  const contribution = contributeDeploymentsTools();
-  expect(contribution.domain).toBe('deployments');
-  expect(Object.fromEntries(contribution.risk)).toEqual({
+  expect(buildDeploymentsRegistrations(fixture().deps).map(item => item.descriptor.id).sort()).toEqual([...deploymentsDerivedRisk.keys()].sort());
+  expect(Object.fromEntries(deploymentsDerivedRisk)).toEqual({
     deployment_trigger_export: 'mutates-durable-state', deployment_get_export_status: 'none', deployment_diagnose_static_export: 'none',
     deployment_get_dockerfile: 'none', deployment_set_dockerfile: 'mutates-durable-state',
   });

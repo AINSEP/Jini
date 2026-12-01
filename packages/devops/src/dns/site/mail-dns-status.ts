@@ -16,7 +16,7 @@
  */
 import { ToolInputError } from "@jini-ai/core";
 import type { DomainRecordRequirement, DomainRequirement } from "@jini-ai/core/provider-registry";
-import { normalizeDnsName, type DnsInstructions, type DnsVerification, type NameserverObservation, type PropagationState, type RecordVerification } from "../index.js";
+import { normalizeDnsName, relativeHost, type DnsInstructions, type DnsVerification, type NameserverObservation, type PropagationState, type RecordVerification } from "../index.js";
 import type { SenderDomainVerification, SenderDomainVerificationPort } from "@jini-ai/core/contracts/mail";
 import type { DomainBinding, DomainBindingStore } from "./binding.repo.js";
 import { inspectDomainDns, verifyDomainDns, type DnsChangePorts, type DomainDnsBlocker, type DomainDnsPlan } from "./dns-changes.js";
@@ -122,11 +122,6 @@ const OVERALL_ORDER: readonly MailDnsRecordStatus[] = ["Mismatch", "TimedOut", "
 /** The most actionable record status; all Matches only when every record matches. */
 function overallOf(records: readonly MailDnsRecordView[]): MailDnsRecordStatus {
   return OVERALL_ORDER.find(status => records.some(record => record.status === status)) ?? "Matches";
-}
-
-function relativeHost({ name, zone }: { name: string; zone: string }, _options = {}): string {
-  if (name === zone) return "@";
-  return name.endsWith(`.${zone}`) ? name.slice(0, -(zone.length + 1)) : name;
 }
 
 const recordKey = (record: Pick<DomainRecordRequirement, "type" | "name" | "value">): string => `${record.type} ${normalizeDnsName({ name: record.name })} ${record.value}`;

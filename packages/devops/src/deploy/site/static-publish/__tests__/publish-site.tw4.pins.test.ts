@@ -27,7 +27,7 @@ it('does not inspect a target when planning or credential readiness fails', asyn
 
 it('projects only the public target descriptor fields', () => {
   const registry = {
-    list: () => [{ descriptor: { id: 'target', label: 'Target', configFields: [], modulePath: '/private/module', credential: { tokenField: 'token', fields: [], vendorId: 'private-vendor', vendorLabel: 'Vendor' } } }],
+    list: () => [{ module: { defaultForNewDestination: true }, descriptor: { id: 'target', label: 'Target', configFields: [], modulePath: '/private/module', credential: { tokenField: 'token', fields: [], vendorId: 'private-vendor', vendorLabel: 'Vendor' } } }],
     get: () => ({ module: { defaultForNewDestination: true } }),
   } as unknown as Parameters<typeof describePublishTargets>[0]['registry'];
   expect(describePublishTargets({ registry })).toEqual([{ id: 'target', label: 'Target', defaultForNewDestination: true, authenticatedPreview: false, configFields: [], credential: { vendorLabel: 'Vendor', tokenField: 'token', fields: [] } }]);

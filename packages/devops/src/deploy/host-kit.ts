@@ -7,9 +7,8 @@
  * {@link DeployHostKit}: the outbound `fetch`, timeouts, and this package's
  * generic helpers. A module then needs no imports of its own, so it can ship
  * as a standalone file (for example inside a plugin copied verbatim to disk,
- * where no npm dependency could resolve). The resulting targets bind like any
- * other (`bindMany(DeployTargetToken, ...)` or passed straight to
- * `publishDeploy`). Nothing here names a hosting provider.
+ * where no npm dependency could resolve). The host injects the resulting target
+ * into its publish workflow. Nothing here names a hosting provider.
  */
 import type { assertNotRedirected, redirectGuardInit } from '../core/redirect-guard.js';
 import type { safeDnsLabel, safeProjectLabel } from './naming.js';

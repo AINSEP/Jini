@@ -83,8 +83,8 @@ describe('manual provider: listing', () => {
   });
 
   test('declares itself non-automatic without apply', () => {
-    const provider = createManualDnsProvider({ resolver: fakeResolver({}) }, { label: 'By hand' });
-    expect(provider).toMatchObject({ id: MANUAL_DNS_PROVIDER_ID, label: 'By hand', credentialKeys: [], capabilities: { automatic: false, apexFlattening: false, proxy: false } });
+    const provider = createManualDnsProvider({ resolver: fakeResolver({}) });
+    expect(provider).toMatchObject({ id: MANUAL_DNS_PROVIDER_ID, label: 'Manual (any DNS host)', credentialKeys: [], capabilities: { automatic: false, apexFlattening: false, proxy: false } });
     expect(provider.apply).toBeUndefined();
     expect(createManualDnsProvider({ resolver: fakeResolver({}) }).label).toBe('Manual (any DNS host)');
   });

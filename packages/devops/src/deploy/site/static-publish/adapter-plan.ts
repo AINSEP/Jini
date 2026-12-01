@@ -1,4 +1,6 @@
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import type { DeployTargetCredential } from '@jini-ai/core/contracts/site/devops-deploy';
 import type { DeployTargetRegistry, LoadedDeployTarget } from '../deploy-targets/types.js';
 import type { StaticPublishConfig, StaticPublishTargetId } from './types.js';
 import type { StaticPublishDeps, StaticPublishInput } from './adapter.js';
@@ -125,3 +127,8 @@ export async function resolvePublishPlan(deps: StaticPublishDeps, input: StaticP
   return planStaticPublish({ registry, config: input.config });
 }
 
+
+/** Review and execution bind the same projected credential, in its existing JSON field order. */
+export function credentialBindingOf({ credential }: { credential: DeployTargetCredential }, _options = {}): string {
+  return createHash("sha256").update(JSON.stringify(credential)).digest("hex");
+}
