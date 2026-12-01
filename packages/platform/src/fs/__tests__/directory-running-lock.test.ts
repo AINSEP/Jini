@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { createDirectoryRunningLock, isServeRecord, type DirectoryRunningRecord } from "../directory-running-lock.js";
+import { createDirectoryRunningLock, type DirectoryRunningRecord } from "../directory-running-lock.js";
 import type { DurableJsonFile } from "../durable-json.js";
 import type { JsonFileRead } from "@jini-ai/core/contracts/site/fs-durable-json";
 import { BOOT_CLOCK_TOLERANCE_MS } from "../boot-identity.js";
@@ -113,9 +113,6 @@ it("contested claim returns the maintenance record (incl. legacy record without 
   lock.claim({ record: maintenance });
   const contested = lock.claim({ record: { ...record, pid: 20, token: "second", purpose: "serve" } });
   expect(contested).toEqual({ acquired: false, record: maintenance });
-  expect(isServeRecord({ record: contested.record }, {})).toBe(false);
-  expect(isServeRecord({ record }, {})).toBe(true);
-  expect(isServeRecord({ record: { ...record, purpose: "serve" } }, {})).toBe(true);
   lock.release({ token: "second" });
   expect(lock.read({})).toEqual(maintenance);
   lock.release({ token: record.token });

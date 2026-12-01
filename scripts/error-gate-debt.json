@@ -1920,11 +1920,6 @@
     "value": 2
   },
   {
-    "file": "packages/platform/src/fs.ts",
-    "rule": "catch-reads-error",
-    "value": 2
-  },
-  {
     "file": "packages/platform/src/fs/atomic-write.ts",
     "rule": "catch-reads-error",
     "value": 2

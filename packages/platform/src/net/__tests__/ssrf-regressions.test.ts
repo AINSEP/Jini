@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isPrivateAddress } from '../address.js';
 import { isBlockedExternalApiHostname, isLoopbackApiHost } from '@jini-ai/core/net';
-import { classifyAddress } from '../../http/guarded/client.js';
+import { classifyAddress } from '../../http/guarded/index.js';
 
 const EMBEDDED = [
   ['0.0.0.2', 'reserved'],

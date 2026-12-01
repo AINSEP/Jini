@@ -24,11 +24,8 @@ Resource-root configuration must fall under supplied safe bases or throws. Check
 
 ## Filesystem primitives and guarded reading
 
-`pathContains` compares resolved paths lexically, includes equality, and does not detect symlink escape. `resolvePathWithin` requires a strict descendant and canonical path agreement; it returns null for root equality, escape, or incompatible input path spelling. Neither function opens files.
-
-Atomic copy creates parents and a temporary sibling; existing destinations are rejected unless overwrite is true. A same-path copy is a no-op returning the existing size and replaced true. Overwrite renames directly over the destination, keeping the old file readable until replacement and preserving it when rename fails. No race-safe no-clobber or crash-durability guarantee is supplied.
-
-Removal defaults recursive, uses force, and returns failure text instead of throwing. Missing-path removal reports success. Log tail reads the whole file, filters empty lines, and returns the last 80 by default or an empty list on errors; its returned-line limit is not an input-byte ceiling.
+`resolvePathWithin` requires a strict descendant and canonical path agreement; it returns null
+for root equality, escape, or incompatible input path spelling. It does not open files.
 
 Object-based atomic writes preserve prior permission bits or use 0600 for an absent destination. Native temporary creation is exclusive, chmod precedes rename, and chmod/rename failure triggers best-effort cleanup. Other stat failures occur before writing. File fsync precedes rename and parent-directory fsync follows it. Async writers optionally create parents. Temporary ownership is established by exclusive creation before cleanup. JSON is pretty-printed and unserializable top-level values are rejected.
 
@@ -64,11 +61,7 @@ Asset cache accepts selected HTTP(S) media extensions. It rejects invalid scheme
 
 Completed cache reads precede new network validation and byte-limit enforcement; the cache directory is trusted host-owned state. There is no expiration/pruning/global disk quota or cache-close API.
 
-## Downloads, signing, and blob storage
-
-Managed downloads require an owned empty/new store or valid ownership sentinel, safe bucket/filename, HTTP(S) URL, and valid SHA-256/SHA-512 checksum. Same-target identical identities share one in-process task; a conflicting active identity is refused. Cross-process locks refuse live holders and recover abandoned holders. Partial downloads resume with range/validator checks or restart from zero; checksum is verified before promotion. Completed matching bytes are reused.
-
-Default attempts are 3 with no delay/backoff and no built-in network deadline. The first task's fetch/headers/attempt settings govern joined callers. Caller abort cancels only that caller's wait and progress subscription; the transfer can continue and complete after abort, including a pre-aborted first caller. Progress callback exceptions are not isolated. Copy-and-clear verifies output, refuses different existing bytes, and defers cleanup while copy leases remain. Prune defaults to 24-hour age and returns warnings; it is explicitly called, not scheduled.
+## Signing and blob storage
 
 SigV4 signs supplied canonical method/path/query/body/header inputs and mutates headers with authorization/date/content hash/optional session token. Host is the caller's responsibility. No credentials lookup, request send, retry, or egress check occurs.
 

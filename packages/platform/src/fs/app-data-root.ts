@@ -15,7 +15,7 @@ const APP_DATA_ROOTS: Readonly<Partial<Record<NodeJS.Platform, AppDataRoot>>> = 
  * Returns undefined when the platform has no known convention; reads no host state or files.
  * @complexity O(1) — a fixed platform table.
  */
-export function resolveElectronAppDataRoot(
+function resolveElectronAppDataRoot(
   required: { platform: NodeJS.Platform; env: NodeJS.ProcessEnv; homeDir: string },
   _optional: Record<string, never> = {},
 ): string | undefined {

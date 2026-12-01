@@ -7,7 +7,6 @@
  * - `command`    — cross-platform command-invocation construction.
  * - `process`    — process lifecycle, stamps, snapshots, and stop escalation.
  * - `proxy-env`  — system proxy discovery and proxy-aware env merging.
- * - `fs`         — filesystem containment, atomic copy, removal, log tails.
  * - `http`       — HTTP readiness polling.
  * - `fetch-with-timeout` — the shared `AbortSignal`-timeout wrapper every outbound `fetch()` call
  *   in this monorepo is meant to go through.
@@ -60,19 +59,11 @@ export {
   waitForProcessExit,
 } from "./process.js";
 
-export type {
-  AtomicCopyFileOptions,
-  AtomicCopyFileResult,
-  RemovePathBestEffortOptions,
-  RemovePathBestEffortResult,
-} from "./fs.js";
-export { atomicCopyFile, pathContains, readLogTail, removePathBestEffort } from "./fs.js";
-
 export type { HttpWaitOptions } from "./http.js";
 export { waitForHttpOk } from "./http.js";
 
-export type { DeadlineSignalOptions, FetchWithTimeoutOptions } from "./fetch-with-timeout.js";
-export { FetchTimeoutError, ResponseLimitExceededError, createDeadlineSignal, fetchWithTimeout } from "./fetch-with-timeout.js";
+export type { FetchWithTimeoutOptions } from "./fetch-with-timeout.js";
+export { FetchTimeoutError, ResponseLimitExceededError, fetchWithTimeout } from "./fetch-with-timeout.js";
 
 export type { WellKnownUserToolchainOptions } from "./toolchain.js";
 export { wellKnownUserToolchainBins } from "./toolchain.js";
