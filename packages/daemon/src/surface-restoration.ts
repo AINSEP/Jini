@@ -11,7 +11,6 @@ interface Entry {
   endedAt?: number;
   answered: boolean;
   observers: Set<SurfaceEmitter>;
-  finish: () => void;
   ended: Promise<void>;
   restarting?: Promise<DeliverResult>;
   restartAbort?: AbortController;
@@ -149,7 +148,7 @@ export function createSurfaceRestoration(
     prune();
     let finish!: () => void;
     const ended = new Promise<void>(resolve => { finish = resolve; });
-    const entry: Entry = { binding: { ...binding }, lifetime, answered: false, observers: new Set(), finish, ended };
+    const entry: Entry = { binding: { ...binding }, lifetime, answered: false, observers: new Set(), ended };
     entries.set(id, entry);
     return {
       send: async ({ emission }: { emission: SurfaceEmission }) => {
@@ -159,7 +158,7 @@ export function createSurfaceRestoration(
       answered: () => forgetAnswered({ id }),
       end: () => {
         entry.endedAt = clock.nowMs();
-        entry.finish();
+        finish();
         // A synthetic/nested card cannot safely replay its outer tool. No emitted surface means
         // nobody saw a card to return to; retaining that call would be speculative work.
         if (!entry.emission || entry.answered || binding.toolId !== lifetime.toolId) entries.delete(id);
