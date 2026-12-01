@@ -1,5 +1,5 @@
 import { readBoolean, readString, type LedgerCandidate } from "../../../core/ledger-slice.js";
-import type { ChatDisplayPreferences, ChatToolCallDisplay } from "./hooks/use-chat-display-preferences.hooks.js";
+import type { ChatDisplayPreferences } from "./hooks/use-chat-display-preferences.hooks.js";
 
 /**
  * @file The assistant dock's Chat settings → Display choices (owner, 2026-10-11), stored per operator
@@ -19,11 +19,9 @@ export const DEFAULT_CHAT_DISPLAY: ChatDisplayPreferences = { toolCalls: "collap
 export const CHAT_DISPLAY_NAMESPACE = "core.interface";
 export const CHAT_DISPLAY_KEYS = { toolCalls: "chatToolCalls", showUsageLine: "chatShowUsageLine", showThinking: "chatShowThinking" } as const;
 
-const TOOL_CALL_MODES: readonly ChatToolCallDisplay[] = ["show", "collapsed", "hidden"];
-
 /** An unknown stored mode (an older or hand-edited value) reads as the default, never as a crash. */
-export function toChatToolCallDisplay({ value }: { value: string }): ChatToolCallDisplay {
-  return (TOOL_CALL_MODES as readonly string[]).includes(value) ? (value as ChatToolCallDisplay) : DEFAULT_CHAT_DISPLAY.toolCalls;
+export function toChatToolCallDisplay({ value }: { value: string }): ChatDisplayPreferences["toolCalls"] {
+  return CHAT_TOOL_CALL_OPTIONS.find(option => option.value === value)?.value ?? DEFAULT_CHAT_DISPLAY.toolCalls;
 }
 
 /**
@@ -58,7 +56,7 @@ export function chatDisplayCandidates({ next, previous }: { next: ChatDisplayPre
  * @complexity O(1).
  */
 export function chatPaneDisplayProps({ preferences }: { preferences: ChatDisplayPreferences }): {
-  toolCallDisplay: ChatToolCallDisplay; showUsageLine: boolean; showThinking: boolean;
+  toolCallDisplay: ChatDisplayPreferences["toolCalls"]; showUsageLine: boolean; showThinking: boolean;
 } {
   return { toolCallDisplay: preferences.toolCalls, showUsageLine: preferences.showUsageLine, showThinking: preferences.showThinking };
 }
@@ -85,7 +83,7 @@ export async function saveChatDisplayPreferences(
 }
 
 /** The tool-call control's choices, in display order; `label` is the dock dictionary's key. */
-export const CHAT_TOOL_CALL_OPTIONS: readonly { value: ChatToolCallDisplay; label: string }[] = [
+export const CHAT_TOOL_CALL_OPTIONS: readonly { value: ChatDisplayPreferences["toolCalls"]; label: string }[] = [
   { value: "show", label: "Show" },
   { value: "collapsed", label: "Collapsed" },
   { value: "hidden", label: "Hidden" },

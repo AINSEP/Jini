@@ -5973,7 +5973,6 @@
    "CHAT_AGENT_PLUGINS_KEY": "variable:293484c3b4",
    "CHAT_AGENT_PLUGIN_OPTIONS": "variable:181b2c71da",
    "ChatAgentPlugins": "type:0b95196b39",
-   "ChatAgentPluginsLedgerPort": "interface:defa41c146",
    "DEFAULT_CHAT_AGENT_PLUGINS": "variable:376c9da0d9",
    "loadChatAgentPlugins": "function:dafe2ca3e4",
    "readChatAgentPlugins": "function:cd4a97a626",
@@ -5999,8 +5998,6 @@
  "./shell/components/AssistantDock/dock-header-rules": {
   "types": "./dist/shell/components/AssistantDock/dock-header-rules.d.ts",
   "symbols": {
-   "DockChatDisplay": "interface:90cdeed04d",
-   "DockChatDisplayPreferences": "interface:fe1a1f58a3",
    "DockReplyLengthOptions": "type:1739db7ab2",
    "DockRuntimeSwitches": "type:5dfa2816b8",
    "DockSettingsMenuItem": "interface:8842fd0780",
@@ -6110,13 +6107,6 @@
    "useByokRuntime": "function:929874672f"
   }
  },
- "./shell/components/AssistantDock/hooks/chat-package-kind": {
-  "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
-  "symbols": {
-   "chatPackageKind": "function:b46a5ee845",
-   "partitionChatPackages": "function:72fe1af8ee"
-  }
- },
  "./shell/components/AssistantDock/hooks/composer-discovery.hooks": {
   "types": "./dist/shell/components/AssistantDock/hooks/composer-discovery.hooks.d.ts",
   "symbols": {
@@ -6197,7 +6187,6 @@
  "./shell/components/AssistantDock/hooks/use-assistant-runtime-preferences.hooks": {
   "types": "./dist/shell/components/AssistantDock/hooks/use-assistant-runtime-preferences.hooks.d.ts",
   "symbols": {
-   "AssistantRuntimePreferences": "interface:cfe9377891",
    "AssistantRuntimePreferencesController": "interface:c6284426d4",
    "AssistantRuntimePreferencesPort": "interface:d5f914983c",
    "useAssistantRuntimePreferences": "function:08e8d5426b"
@@ -6217,7 +6206,6 @@
    "ChatDisplayPreferences": "interface:76a146e9f4",
    "ChatDisplayPreferencesController": "interface:a95bbce645",
    "ChatDisplayPreferencesPort": "interface:6067b94c1e",
-   "ChatToolCallDisplay": "type:b24d84a26c",
    "sameChatDisplay": "function:f1fb58e083",
    "useChatDisplayPreferences": "function:825d328113"
   }

@@ -1,6 +1,5 @@
 import { orFallback } from "@jini-ai/core/errors/idioms";
 
-type ChatPackageKind = "skill" | "site-plugin" | "agent-plugin" | "attachment";
 type CentralDirectory = { count: number; offset: number; size: number };
 /** Manifest file names the host still honours as site-plugin aliases (its legacy names); matched exactly, like `jini.plugin.json`. */
 type LegacyManifestNames = readonly string[];
@@ -67,34 +66,33 @@ function readPackageMarkers({ bytes, count, legacyManifestNames }: { bytes: Uint
   return cursor === bytes.length ? names : null;
 }
 
-function kindFromMarkers({ names, legacyManifestNames }: { names: Set<string>; legacyManifestNames: LegacyManifestNames }): ChatPackageKind {
+function hasSkillMarker({ names, legacyManifestNames }: { names: Set<string>; legacyManifestNames: LegacyManifestNames }): boolean {
   // A plugin may bundle skills. Its manifest takes precedence so it can reach the assistant.
-  if (names.has("jini.plugin.json") || legacyManifestNames.some(name => names.has(name))) return "site-plugin"; // the host's legacy manifest aliases
-  if (names.has("plugin.json")) return "agent-plugin";
-  return names.has("SKILL.md") ? "skill" : "attachment";
+  if (names.has("jini.plugin.json") || names.has("plugin.json") || legacyManifestNames.some(name => names.has(name))) return false;
+  return names.has("SKILL.md");
 }
 
-async function zipPackageKind({ file, legacyManifestNames }: { file: File; legacyManifestNames: LegacyManifestNames }): Promise<ChatPackageKind> {
+async function isSkillArchive({ file, legacyManifestNames }: { file: File; legacyManifestNames: LegacyManifestNames }): Promise<boolean> {
   const tailStart = Math.max(0, file.size - END_RECORD_SEARCH_BYTES);
   const tail = new Uint8Array(await file.slice(tailStart).arrayBuffer());
   const directory = readCentralDirectory({ tail, tailStart });
-  if (!directory) return "attachment";
+  if (!directory) return false;
   const bytes = new Uint8Array(await file.slice(directory.offset, directory.offset + directory.size).arrayBuffer());
   const names = readPackageMarkers({ bytes, count: directory.count, legacyManifestNames });
-  return names ? kindFromMarkers({ names, legacyManifestNames }) : "attachment";
+  return names !== null && hasSkillMarker({ names, legacyManifestNames });
 }
 
 /** ZIP names are a routing hint, never install validation. Read only the bounded central directory:
  * deflated payloads need no decompression, and malformed/ZIP64 archives remain ordinary attachments.
  * The ZIP name inspection lives here, beside the routing it serves, rather than in a separate archive helper.
  */
-export async function chatPackageKind(
+async function isSkillPackage(
   { file, legacyManifestNames }: { file: File; legacyManifestNames: LegacyManifestNames },
   _optional: Record<string, never> = {},
-): Promise<ChatPackageKind> {
-  if (file.name === "SKILL.md") return "skill";
-  if (!file.name.toLowerCase().endsWith(".zip")) return "attachment";
-  return orFallback({ work: () => zipPackageKind({ file, legacyManifestNames }), fallback: "attachment", step: "Identify chat archive" });
+): Promise<boolean> {
+  if (file.name === "SKILL.md") return true;
+  if (!file.name.toLowerCase().endsWith(".zip")) return false;
+  return orFallback({ work: () => isSkillArchive({ file, legacyManifestNames }), fallback: false, step: "Identify chat archive" });
 }
 
 /** Jini annotates expanded browser folders with relativePath. Keep a skill's companion files
@@ -107,13 +105,13 @@ export async function partitionChatPackages(
   const roots = paths.map(value => value.includes("/") ? value.slice(0, value.indexOf("/") + 1) : "");
   const pluginRoots = new Set(roots.filter((root, index) => root && (paths[index] === `${root}plugin.json` || paths[index] === `${root}jini.plugin.json` || legacyManifestNames.some(name => paths[index] === `${root}${name}`)))); // the host's legacy manifest aliases
   const skillRoots = new Set(roots.filter((root, index) => root && files[index]?.name === "SKILL.md" && !pluginRoots.has(root)));
-  const kinds = await Promise.all(files.map(file => chatPackageKind({ file, legacyManifestNames })));
+  const skillPackages = await Promise.all(files.map(file => isSkillPackage({ file, legacyManifestNames })));
   const skills: File[] = [], attachments: File[] = [];
   files.forEach((file, index) => {
     const root = roots[index] ?? ""; // roots is index-aligned with files; "" is the same no-folder value
     const insidePlugin = Boolean(root) && pluginRoots.has(root);
     const insideSkill = Boolean(root) && skillRoots.has(root);
-    const isSkill = !insidePlugin && (insideSkill || kinds[index] === "skill");
+    const isSkill = !insidePlugin && (insideSkill || skillPackages[index] === true);
     (isSkill ? skills : attachments).push(file);
   });
   return { skills, attachments };

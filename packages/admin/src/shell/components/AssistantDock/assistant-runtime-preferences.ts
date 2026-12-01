@@ -1,5 +1,6 @@
 /** Personal assistant runtime preferences in `core.interface`; mirrors the website's
  *  `@jini-ai/cms/settings/site/admin-interface` keys and defaults. Non-UI: a later toggle only renders. */
+import { readBoolean } from '../../../core/ledger-slice.js';
 import type { ChatDisplayLedgerPort } from './chat-display-preferences.js';
 import { CHAT_DISPLAY_NAMESPACE } from './chat-display-preferences.js';
 
@@ -39,13 +40,10 @@ const KEYS: Readonly<Record<keyof AssistantRuntimePreferences, string>> = {
 
 /** Missing or invalid stored values use the registered defaults. @complexity O(1) fixed keys. */
 export function readAssistantRuntimePreferences({ values }: { values: Map<string, unknown> }, _options = {}): AssistantRuntimePreferences {
-  const read = ({ field }: { field: 'preferSubagents' | 'useClaudeInChrome' }, _options: Record<string, never> = {}): boolean => {
-    const value = values.get(KEYS[field]);
-    return typeof value === 'boolean' ? value : DEFAULT_ASSISTANT_RUNTIME_PREFERENCES[field];
-  };
   const replyLength = values.get(REPLY_LENGTH_KEY);
   return {
-    preferSubagents: read({ field: 'preferSubagents' }), useClaudeInChrome: read({ field: 'useClaudeInChrome' }),
+    preferSubagents: readBoolean({ values, key: PREFER_SUBAGENTS_KEY, fallback: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.preferSubagents }),
+    useClaudeInChrome: readBoolean({ values, key: USE_CLAUDE_IN_CHROME_KEY, fallback: DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.useClaudeInChrome }),
     replyLength: replyLength === 'short' || replyLength === 'detailed' ? replyLength : DEFAULT_ASSISTANT_RUNTIME_PREFERENCES.replyLength,
   };
 }
@@ -72,8 +70,8 @@ export interface AgentRuntimePreferenceSupport {
   supportsClaudeInChrome?: boolean;
 }
 
-/** Which preferences apply; reply length works for every runtime, while switches need support.
+/** Which runtime switches apply; reply length works for every runtime.
  *  @complexity O(1). */
-export function visibleAssistantRuntimePreferences({ agent }: { agent: AgentRuntimePreferenceSupport | undefined }, _options = {}): Record<keyof AssistantRuntimePreferences, boolean> {
-  return { preferSubagents: agent?.supportsSubagents === true, useClaudeInChrome: agent?.supportsClaudeInChrome === true, replyLength: true };
+export function visibleAssistantRuntimePreferences({ agent }: { agent: AgentRuntimePreferenceSupport | undefined }, _options = {}): Record<"preferSubagents" | "useClaudeInChrome", boolean> {
+  return { preferSubagents: agent?.supportsSubagents === true, useClaudeInChrome: agent?.supportsClaudeInChrome === true };
 }

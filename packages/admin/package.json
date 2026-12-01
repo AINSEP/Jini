@@ -401,7 +401,6 @@
       "./shell/components/AssistantDock/SubagentsIndicator": "browser",
       "./shell/components/MediaEditDialog/MediaEditDialog.hooks": "browser",
       "./shell/lib/media-embed-extension.hooks": "browser",
-      "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
       "./shell/hooks/assistant-chats-port.hooks": "browser",
       "./shell/hooks/use-assistant-chats.hooks": "browser",
       "./shell/components/AssistantDock/hooks/conversation-refresh.hooks": "browser",
@@ -775,7 +774,6 @@
       "./react/shell/appearance": "browser",
       "./shell/components/AssistantDock/hooks/execution-config-ledger.hooks": "browser",
       "./shell/components/AssistantDock/hooks/execution-config.hooks": "browser",
-      "./shell/components/AssistantDock/hooks/execution-config-refresh": "browser",
       "./shell/components/AssistantDock/hooks/byok-runtime.hooks": "browser",
       "./shell/components/AssistantDock/hooks/local-cli-selection.hooks": "browser",
       "./shell/components/AssistantDock/hooks/composer-discovery.hooks": "browser",
@@ -1018,7 +1016,6 @@
         "./shell/components/AssistantDock/SubagentsIndicator": "browser",
         "./shell/components/MediaEditDialog/MediaEditDialog.hooks": "browser",
         "./shell/lib/media-embed-extension.hooks": "browser",
-        "./shell/components/AssistantDock/hooks/chat-package-kind": "universal",
         "./shell/hooks/assistant-chats-port.hooks": "browser",
         "./shell/hooks/use-assistant-chats.hooks": "browser",
         "./shell/components/AssistantDock/hooks/conversation-refresh.hooks": "browser",
@@ -3075,11 +3072,6 @@
       "import": "./dist/shell/lib/media-embed-extension.hooks.js",
       "default": "./dist/shell/lib/media-embed-extension.hooks.js"
     },
-    "./shell/components/AssistantDock/hooks/chat-package-kind": {
-      "types": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.d.ts",
-      "import": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js",
-      "default": "./dist/shell/components/AssistantDock/hooks/chat-package-kind.js"
-    },
     "./shell/hooks/assistant-chats-port.hooks": {
       "types": "./dist/shell/hooks/assistant-chats-port.hooks.d.ts",
       "import": "./dist/shell/hooks/assistant-chats-port.hooks.js",
@@ -4897,11 +4889,6 @@
       "import": "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.js",
       "default": "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.js"
     },
-    "./shell/components/AssistantDock/hooks/execution-config-refresh": {
-      "types": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts",
-      "import": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js",
-      "default": "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.js"
-    },
     "./shell/components/AssistantDock/hooks/byok-runtime.hooks": {
       "types": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts",
       "import": "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.js",
@@ -5629,9 +5616,6 @@
       ],
       "shell/components/AssistantDock/hooks/execution-config.hooks": [
         "./dist/shell/components/AssistantDock/hooks/execution-config.hooks.d.ts"
-      ],
-      "shell/components/AssistantDock/hooks/execution-config-refresh": [
-        "./dist/shell/components/AssistantDock/hooks/execution-config-refresh.d.ts"
       ],
       "shell/components/AssistantDock/hooks/byok-runtime.hooks": [
         "./dist/shell/components/AssistantDock/hooks/byok-runtime.hooks.d.ts"

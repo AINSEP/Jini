@@ -58,7 +58,7 @@ describe("dock header rules", () => {
       runtime: {
         preferences: { preferSubagents: false, useClaudeInChrome: false, replyLength: "normal" },
         update: runtimeUpdate,
-        visible: { preferSubagents: false, useClaudeInChrome: false, replyLength: true },
+        visible: { preferSubagents: false, useClaudeInChrome: false },
       },
     });
     expect(sections.map((section) => section.key)).toEqual(["tool-calls", "transcript", "reply-length"]);
@@ -102,7 +102,7 @@ it("toggles transcript and runtime switches, selects plugin mode and opens more 
     display: { preferences: DISPLAY, update },
     runtime: {
       preferences: { preferSubagents: true, useClaudeInChrome: false, replyLength: "short" }, update: runtimeUpdate,
-      visible: { preferSubagents: true, useClaudeInChrome: true, replyLength: true },
+      visible: { preferSubagents: true, useClaudeInChrome: true },
     },
     agentPlugins: { mode: "off", update: pluginUpdate },
     onMoreSettings: more,

@@ -109,7 +109,7 @@ describe("DockHeader", () => {
 
   it("reports a failed runtime preference save in the gear menu", async () => {
     const runtime = { preferences: { ...DEFAULT_ASSISTANT_RUNTIME_PREFERENCES }, update: vi.fn(),
-      visible: { preferSubagents: true, useClaudeInChrome: false, replyLength: true }, saveFailed: true };
+      visible: { preferSubagents: true, useClaudeInChrome: false }, saveFailed: true };
     render(<DockHeader {...headerProps({ runtime })} />);
     expect(within(await openSettingsMenu()).getByRole("status")).toHaveTextContent(SAVE_FAILED);
   });

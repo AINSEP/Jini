@@ -1,9 +1,16 @@
 import { expect, it } from "vitest";
-import { chatPackageKind, partitionChatPackages } from "../chat-package-kind.js";
+import { partitionChatPackages } from "../chat-package-kind.js";
 import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 
 /** The host injects its legacy manifest alias names; any name proves the alias path. */
 const legacyManifestNames = ["legacy.plugin.json"] as const;
+
+/** Verify the whole install-versus-upload partition, including retention of the original file. */
+async function assertRouting({ file, skill }: { file: File; skill: boolean }) {
+  expect(await partitionChatPackages({ files: [file], legacyManifestNames })).toEqual({
+    skills: skill ? [file] : [], attachments: skill ? [] : [file],
+  });
+}
 
 async function archive(paths: string[]) {
   const files = paths.map(path => {
@@ -15,13 +22,13 @@ async function archive(paths: string[]) {
 }
 
 it.each([[["SKILL.md"], "skill"], [["wrapped/SKILL.md"], "skill"], [["one/two/SKILL.md"], "attachment"],
-  [["plugin.json", "SKILL.md"], "agent-plugin"], [["legacy.plugin.json", "SKILL.md"], "site-plugin"],
-  [["wrapped/plugin.json"], "agent-plugin"], [["wrapped/legacy.plugin.json"], "site-plugin"], [["README.md"], "attachment"],
-  [["jini.plugin.json", "SKILL.md"], "site-plugin"], [["wrapped/jini.plugin.json"], "site-plugin"],
-  [["jini.plugin.json", "legacy.plugin.json", "plugin.json", "SKILL.md"], "site-plugin"], // legacy alias
+  [["plugin.json", "SKILL.md"], "attachment"], [["legacy.plugin.json", "SKILL.md"], "attachment"],
+  [["wrapped/plugin.json"], "attachment"], [["wrapped/legacy.plugin.json"], "attachment"], [["README.md"], "attachment"],
+  [["jini.plugin.json", "SKILL.md"], "attachment"], [["wrapped/jini.plugin.json"], "attachment"],
+  [["jini.plugin.json", "legacy.plugin.json", "plugin.json", "SKILL.md"], "attachment"], // legacy alias
   [["one/two/jini.plugin.json"], "attachment"], [["__MACOSX/jini.plugin.json"], "attachment"],
 ] as const)("classifies %j from central-directory names as %s", async (paths, kind) => {
-  expect(await chatPackageKind({ file: await archive([...paths]), legacyManifestNames })).toBe(kind);
+  await assertRouting({ file: await archive([...paths]), skill: kind === "skill" });
 });
 
 it.each(["jini.plugin.json", "legacy.plugin.json"])("keeps %s folders and bundled skills together as attachments", async (filename) => { // legacy alias
@@ -32,18 +39,18 @@ it.each(["jini.plugin.json", "legacy.plugin.json"])("keeps %s folders and bundle
 
 it("routes truncated central directories to chat", async () => {
   const file = await archive(["SKILL.md"]);
-  expect(await chatPackageKind({ file: new File([file.slice(0, file.size - 1)], "broken.zip"), legacyManifestNames })).toBe("attachment");
+  await assertRouting({ file: new File([file.slice(0, file.size - 1)], "broken.zip"), skill: false });
 });
 
 it.each(["notes.txt", "archive.zip", "tiny.zip"])("keeps an ordinary or unreadable archive-shaped attachment (%s)", async name => {
-  expect(await chatPackageKind({ file: new File(["ordinary content"], name), legacyManifestNames })).toBe("attachment");
+  await assertRouting({ file: new File(["ordinary content"], name), skill: false });
 });
 
 it("keeps an attachment when reading its ZIP fails", async () => {
   class UnreadableZip extends File {
     override slice(): Blob { throw new Error("File is no longer readable"); }
   }
-  expect(await chatPackageKind({ file: new UnreadableZip(["zip"], "lost.zip"), legacyManifestNames })).toBe("attachment");
+  await assertRouting({ file: new UnreadableZip(["zip"], "lost.zip"), skill: false });
 });
 
 it.each([
@@ -60,12 +67,12 @@ it.each([
 ] as const)("routes %s to attachments even when a skill marker is present", async (_name, corrupt) => {
   const bytes = new Uint8Array(await (await archive(["SKILL.md"])).arrayBuffer());
   corrupt(new DataView(bytes.buffer), bytes.length - 22);
-  expect(await chatPackageKind({ file: new File([bytes], "broken.zip"), legacyManifestNames })).toBe("attachment");
+  await assertRouting({ file: new File([bytes], "broken.zip"), skill: false });
 });
 
 it("rejects a false end record whose comment length does not reach the end of the file", async () => {
   const file = await archive(["SKILL.md"]);
-  expect(await chatPackageKind({ file: new File([await file.arrayBuffer(), "trailing"], "trailing.zip"), legacyManifestNames })).toBe("attachment");
+  await assertRouting({ file: new File([await file.arrayBuffer(), "trailing"], "trailing.zip"), skill: false });
 });
 
 it("recognizes skill names with Windows separators and a leading relative marker", async () => {
@@ -73,7 +80,7 @@ it("recognizes skill names with Windows separators and a leading relative marker
   const directory = new DataView(bytes.buffer).getUint32(bytes.length - 22 + 16, true);
   // The shared packer normalizes slashes; external ZIPs can retain Windows separators.
   bytes.set(new TextEncoder().encode(".\\SKILL.md"), directory + 46);
-  expect(await chatPackageKind({ file: new File([bytes], "windows.zip"), legacyManifestNames })).toBe("skill");
+  await assertRouting({ file: new File([bytes], "windows.zip"), skill: true });
 });
 
 it("groups companion files under browser and expanded skill folders while keeping loose attachments separate", async () => {
@@ -106,5 +113,5 @@ it("does not treat an absolute legacy marker path as a package declaration", asy
   const filename = bytes.subarray(directory + 46, directory + 46 + "xlegacy.plugin.json".length);
   expect(new TextDecoder().decode(filename)).toBe("xlegacy.plugin.json");
   filename[0] = 0x2f;
-  expect(await chatPackageKind({ file: new File([bytes], "absolute-marker.zip"), legacyManifestNames })).toBe("attachment");
+  await assertRouting({ file: new File([bytes], "absolute-marker.zip"), skill: false });
 });
