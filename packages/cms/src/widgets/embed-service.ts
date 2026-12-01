@@ -36,6 +36,7 @@ import {
   type WidgetsAuthorizeFn,
 } from "./authorize-helper.js";
 import { withEntryLock, type EntryLockState } from "./concurrency.js";
+import { visitDocNodes } from "./document-walk.js";
 import { validateWidgetEmbedMutation } from "./embed-validation.js";
 import { parseWidgetInstancePayload } from "./payload-fields.js";
 import {
@@ -90,28 +91,6 @@ function widgetEmbedAttrs(node: unknown): Record<string, unknown> | undefined {
   return isNonArrayRecord(attrs) ? attrs.value : undefined;
 }
 
-/** A record node's `content` array, or `undefined` when it has none. */
-function contentOf(node: unknown): unknown[] | undefined {
-  const candidate = { value: node };
-  return isNonArrayRecord(candidate) && Array.isArray(candidate.value.content) ? candidate.value.content : undefined;
-}
-
-/** Pre-order walk over every non-array node, stopping as soon as `visit` returns true. */
-function someNode({ root, visit }: { root: unknown; visit: (node: unknown) => boolean }, _optional = {}): boolean {
-  const stack: unknown[] = [root];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (Array.isArray(node)) {
-      for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
-      continue;
-    }
-    if (visit(node)) return true;
-    const content = contentOf(node);
-    if (content) stack.push(content);
-  }
-  return false;
-}
-
 /** Counts well-formed `widgetEmbed` slots in a TipTap-shaped `bodyJson` tree. */
 function countEmbeds({ root }: { root: unknown }, _optional = {}): number {
   let count = 0;
@@ -119,7 +98,7 @@ function countEmbeds({ root }: { root: unknown }, _optional = {}): number {
   // 5000-deep body overflowed the call stack here on every embed save (same class as f646ba397's
   // GET-path walkers). Children are pushed in reverse so the walk stays pre-order — document order,
   // which `reorderWidgetEmbeds` relies on.
-  someNode({
+  visitDocNodes({
     root, visit: (node) => {
       const attrs = widgetEmbedAttrs(node);
       if (attrs && typeof attrs.placementId === "string" && typeof attrs.widgetEntryId === "string") {
@@ -156,7 +135,7 @@ function isEmbedWithPlacementId(node: unknown, placementId: UUID): boolean {
 /** Whether `removeEmbedByPlacementId` would remove anything — same match, so the two never disagree. */
 function containsEmbedWithPlacementId({ node: root, placementId }: { node: unknown; placementId: UUID }, _optional = {}): boolean {
   // Stored/imported nesting is unbounded; keep the complete walk off the JavaScript call stack.
-  return someNode({ root, visit: (node) => isEmbedWithPlacementId(node, placementId) });
+  return visitDocNodes({ root, visit: (node) => isEmbedWithPlacementId(node, placementId) });
 }
 
 type RewriteTask = { node: unknown; assign: (value: unknown) => void };
@@ -278,12 +257,6 @@ async function loadEmbedHost(deps: EmbedServiceDeps, workspaceId: UUID, hostEntr
     );
   }
   return { kind: "post", record: post };
-}
-
-/** The content/entity type `assertGuardrails` validates against — an entry's registered content
- *  type for an entries host, or the post/page `kind` for a posts-table host. */
-function hostBodyType(host: EmbedHost): string {
-  return host.kind === "entry" ? host.record.type : host.record.kind;
 }
 
 /**
@@ -496,18 +469,6 @@ async function writePostHostBody(
   }
 }
 
-/** Writes `nextBodyJson` through the chokepoint of whichever table the host lives in. */
-function writeEmbedHost({ deps, input, host, nextBodyJson }: {
-  deps: EmbedServiceDeps;
-  input: { workspaceId: UUID; actor: { principalId: UUID; kind: string }; baseVersion: number };
-  host: EmbedHost;
-  nextBodyJson: unknown;
-}, _optional: Record<string, never> = {}): Promise<EntryRecord | PostRecord> {
-  return host.kind === "entry"
-    ? writeHostBody(deps, input.workspaceId, input.actor, host.record, input.baseVersion, nextBodyJson)
-    : writePostHostBody(deps, input.workspaceId, input.actor, host.record, input.baseVersion, nextBodyJson);
-}
-
 /** One private required-object shape shared by the three embed commands. */
 type EmbedHostEditRequired<Operation> = {
   deps: EmbedServiceDeps;
@@ -538,8 +499,10 @@ async function editEmbedHostBody<R extends object>(
     fn: async () => {
       const host = await loadEmbedHost(deps, input.workspaceId, input.hostEntryId);
       const { nextBodyJson, result } = await edit({ host });
-      assertGuardrails(deps, hostBodyType(host), nextBodyJson);
-      const entry = await writeEmbedHost({ deps, input, host, nextBodyJson });
+      assertGuardrails(deps, host.kind === "entry" ? host.record.type : host.record.kind, nextBodyJson);
+      const entry = await (host.kind === "entry"
+        ? writeHostBody(deps, input.workspaceId, input.actor, host.record, input.baseVersion, nextBodyJson)
+        : writePostHostBody(deps, input.workspaceId, input.actor, host.record, input.baseVersion, nextBodyJson));
       return { ...result, entry };
     },
   }, deps.entryLocks ? { locks: deps.entryLocks } : {});

@@ -53,7 +53,7 @@ export interface ExtractEntryRefsInput {
  */
 function classifyRefFieldKey({ key }: { key: string }, _options = {}): EntryRefTargetKind | null {
   if (key.endsWith("TermId")) return "term";
-  if (key.endsWith("RefId") || key.endsWith("Ref") || key.endsWith("Id")) return "entry";
+  if (key.endsWith("Ref") || key.endsWith("Id")) return "entry";
   return null;
 }
 
