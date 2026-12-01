@@ -1,3 +1,4 @@
+import { previewImageResponse } from "../../http/preview-image.js";
 import type { JsonRouteAuthorize, RouteInputContext } from "@jini-ai/core/contracts/server";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 
@@ -150,13 +151,6 @@ export const themePreviewRoute: ThemePreviewRawRoute = {
 
     const bytes = await readThemeCapture({ theme, themeId, deps });
     if (bytes === null) return fallbackAnswer({ theme, themeId, deps });
-    return new Response(new Uint8Array(bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": deps.previewContentType,
-        "Cache-Control": "private, max-age=31536000, immutable",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return previewImageResponse({ bytes, contentType: deps.previewContentType });
   },
 };

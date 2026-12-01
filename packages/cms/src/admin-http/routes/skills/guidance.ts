@@ -7,13 +7,13 @@ import {
 } from "./shared.js";
 
 /** The one part of a skill's tool registration the preview calls: its read-only handler. */
-export interface SkillPreviewRegistration { readonly handler: (required: ToolExecutionContext) => Promise<unknown> }
+interface SkillPreviewRegistration { readonly handler: (required: ToolExecutionContext) => Promise<unknown> }
 
 /**
  * Builds the tool registration of one discovered skill. Injected: the registration carries the
  * host's tool metadata and approval policy.
  */
-export interface SkillPreviewRegistrations {
+interface SkillPreviewRegistrations {
   // Method syntax on purpose: method parameters are checked bivariantly, so the host may bind a
   // builder typed on its own richer source type (the exact objects `loadSkillSources` returned).
   build(required: { source: SkillToolSourceRef }): SkillPreviewRegistration | undefined;

@@ -1,3 +1,4 @@
+import { previewImageResponse } from "../../http/preview-image.js";
 /** Admin Sites card previews: which running sites can be captured, and the image route.
  * The capture policy lives in the host's site-preview service; this module only names the targets and
  * answers the stored bytes.
@@ -50,7 +51,7 @@ export function sitePreviewTargets(
 }
 
 /** The fields of a Node request socket {@link servingAddressOf} reads (a TLS socket sets `encrypted`). */
-export interface ServingSocketRequest { socket?: { localPort?: number; encrypted?: boolean } }
+interface ServingSocketRequest { socket?: { localPort?: number; encrypted?: boolean } }
 
 /** This server's own listening scheme and port, from the request's socket; `undefined` without one.
  * @complexity O(1). */
@@ -69,10 +70,10 @@ export interface SitePreviewRouteDeps {
 }
 
 /** The fields of the authenticated principal this route's host ports read. */
-export interface SitePreviewPrincipal { id: string }
+interface SitePreviewPrincipal { id: string }
 
 /** The server-neutral raw route (K1 §9.3), structurally an http-kit `RawRouteSpec`. */
-export interface SitePreviewRawRoute<Deps extends SitePreviewRouteDeps = SitePreviewRouteDeps> {
+interface SitePreviewRawRoute<Deps extends SitePreviewRouteDeps = SitePreviewRouteDeps> {
   readonly method: 'get';
   readonly path: string;
   readonly bufferedReply: true;
@@ -99,13 +100,6 @@ export const sitePreviewRoute: SitePreviewRawRoute = {
     await authorize({ permission: 'system.read', entityType: 'site-registry' });
     const bytes = deps.sitePreviews?.read({ name: String(raw.params.name ?? '') }) ?? null;
     if (bytes === null) return new Response(NOT_FOUND_BODY, { status: 404, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
-    return new Response(new Uint8Array(bytes), {
-      status: 200,
-      headers: {
-        'Content-Type': deps.previewContentType,
-        'Cache-Control': 'private, max-age=31536000, immutable',
-        'X-Content-Type-Options': 'nosniff',
-      },
-    });
+    return previewImageResponse({ bytes, contentType: deps.previewContentType });
   },
 };

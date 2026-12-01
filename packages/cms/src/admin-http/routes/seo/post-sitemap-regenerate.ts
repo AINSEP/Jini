@@ -8,7 +8,7 @@ type SitemapService = ReturnType<typeof createSitemapService>;
 import { authorizeSeo, type SeoRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the app's one sitemap cache (routes, tools and subscriptions share it). */
-export interface SeoPostSitemapRegenerateRouteDeps {
+interface SeoPostSitemapRegenerateRouteDeps {
   workspaceId: string;
   seoReady: PromiseLike<unknown>;
   sitemapService: Pick<SitemapService, "regenerateSitemapCache">;

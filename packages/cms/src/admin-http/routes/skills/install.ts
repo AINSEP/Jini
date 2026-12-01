@@ -6,7 +6,7 @@ import { authorizeSkills, rejectSkillInput, rejectSkillInputError, type SkillInp
 export interface SkillUploadFile { path: string; contentBase64: string }
 
 /** What the installer receives: the served workspace plus exactly one source. */
-export type SkillInstallRequest = { workspaceId: string } & ({ githubUrl: string } | { archiveBase64: string } | { files: SkillUploadFile[] });
+type SkillInstallRequest = { workspaceId: string } & ({ githubUrl: string } | { archiveBase64: string } | { files: SkillUploadFile[] });
 
 /** The installed skill as the admin client lists it. */
 export interface InstalledSkill { readonly toolId: string; readonly name: string; readonly description: string; readonly enabled: boolean; readonly source: unknown }
@@ -15,7 +15,7 @@ export interface InstalledSkill { readonly toolId: string; readonly name: string
  * Installs one skill. Injected: installation fetches/unpacks the package and writes the host's
  * skill layout. It throws the host's skill input error for an invalid package or source.
  */
-export type SkillInstallFn = (required: SkillInstallRequest) => Promise<InstalledSkill>;
+type SkillInstallFn = (required: SkillInstallRequest) => Promise<InstalledSkill>;
 
 /** The deps this route reads. */
 export interface SkillInstallRouteDeps {

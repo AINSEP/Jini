@@ -307,7 +307,7 @@ trigger answers 202, refuses a second trigger with 409 `{ error, run }` and vali
 Settings (`src/admin-http/routes/settings/{get-raw,get-effective,list-definitions,set,clear,reset,register-definitions}.ts`,
 `shared.ts`, `protected-namespaces.ts`): each body runs through `runSettingsRoute` in the order readiness
 (`settingsReady`), principal, protected-namespace write fence, body; each route's domain-error ladder is a
-`SettingsErrorRung` table and unmapped errors are rethrown to the host 500. The host injects a
+Core `SettingsErrorMapping` table and unmapped errors are rethrown to the host 500. The host injects a
 `settingsService` factory, `writeServiceDeps`, `resolveReadTarget` + `crossPrincipalReadPermission` and a
 `writeFence` (protected/code-owned namespaces with their copy); `touchesProtectedNamespaces` resolves names,
 renames, aliases and resets.

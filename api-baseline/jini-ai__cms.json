@@ -1645,29 +1645,24 @@
  "./admin-http/routes/redirects/get-by-id": {
   "types": "./dist/admin-http/routes/redirects/get-by-id.d.ts",
   "symbols": {
-   "RedirectGetRouteDeps": "interface:4448309714",
    "redirectGetRoute": "variable:89caddd5c8"
   }
  },
  "./admin-http/routes/redirects/hits": {
   "types": "./dist/admin-http/routes/redirects/hits.d.ts",
   "symbols": {
-   "RedirectHitsRouteDeps": "interface:9ec5895fb3",
    "redirectHitsRoute": "variable:41ea75b9fc"
   }
  },
  "./admin-http/routes/redirects/import": {
   "types": "./dist/admin-http/routes/redirects/import.d.ts",
   "symbols": {
-   "RedirectImportRouteDeps": "interface:bb04a37505",
    "redirectImportRoute": "variable:398c8d675a"
   }
  },
  "./admin-http/routes/redirects/list": {
   "types": "./dist/admin-http/routes/redirects/list.d.ts",
   "symbols": {
-   "RedirectListQuery": "type:b386be1af6",
-   "RedirectListRouteDeps": "interface:4f4723124f",
    "redirectListRoute": "variable:a48d758869"
   }
  },
@@ -1686,15 +1681,12 @@
  "./admin-http/routes/redirects/tombstone": {
   "types": "./dist/admin-http/routes/redirects/tombstone.d.ts",
   "symbols": {
-   "RedirectTombstoneRouteDeps": "interface:72e8d6029c",
    "redirectTombstoneRoute": "variable:6bd2554b0e"
   }
  },
  "./admin-http/routes/redirects/update": {
   "types": "./dist/admin-http/routes/redirects/update.d.ts",
   "symbols": {
-   "RedirectUpdateInput": "interface:d25891bd36",
-   "RedirectUpdateRouteDeps": "interface:3ea469c950",
    "redirectUpdateRoute": "variable:0d3eb9b724"
   }
  },
@@ -1708,67 +1700,54 @@
  "./admin-http/routes/seo/get-entry-analyze": {
   "types": "./dist/admin-http/routes/seo/get-entry-analyze.d.ts",
   "symbols": {
-   "SeoGetEntryAnalyzeRouteDeps": "interface:0c6a0b5801",
    "seoGetEntryAnalyzeRoute": "variable:bfff4abaf1"
   }
  },
  "./admin-http/routes/seo/get-settings": {
   "types": "./dist/admin-http/routes/seo/get-settings.d.ts",
   "symbols": {
-   "SeoGetSettingsRouteDeps": "interface:a4779b3ed9",
-   "SeoSettingsReadFn": "type:ef541f33ce",
    "seoGetSettingsRoute": "variable:f8792189ff"
   }
  },
  "./admin-http/routes/seo/post-sitemap-regenerate": {
   "types": "./dist/admin-http/routes/seo/post-sitemap-regenerate.d.ts",
   "symbols": {
-   "SeoPostSitemapRegenerateRouteDeps": "interface:844f659998",
    "seoPostSitemapRegenerateRoute": "variable:074875f602"
   }
  },
  "./admin-http/routes/seo/put-entry": {
   "types": "./dist/admin-http/routes/seo/put-entry.d.ts",
   "symbols": {
-   "SeoPutEntryInput": "interface:a6920fc15d",
-   "SeoPutEntryRouteDeps": "interface:c17f81a0e2",
    "seoPutEntryRoute": "variable:8290ee1edf"
   }
  },
  "./admin-http/routes/seo/put-settings": {
   "types": "./dist/admin-http/routes/seo/put-settings.d.ts",
   "symbols": {
-   "SeoPutSettingsRouteDeps": "interface:e8c308ce28",
-   "SeoSettingsWriteFn": "type:a491ff8803",
    "seoPutSettingsRoute": "variable:a6e37a579c"
   }
  },
  "./admin-http/routes/settings/clear": {
   "types": "./dist/admin-http/routes/settings/clear.d.ts",
   "symbols": {
-   "CLEAR_ERROR_MAPPINGS": "variable:d8c97adb98",
-   "SettingsClearRouteDeps": "interface:31f1c51946",
    "settingsClearRoute": "variable:04db67883f"
   }
  },
  "./admin-http/routes/settings/events": {
   "types": "./dist/admin-http/routes/settings/events.d.ts",
   "symbols": {
-   "FeedAccess": "type:1e0dbedfe4",
    "settingsEventsRoute": "variable:1aede9c204"
   }
  },
  "./admin-http/routes/settings/get-effective": {
   "types": "./dist/admin-http/routes/settings/get-effective.d.ts",
   "symbols": {
-   "SettingsGetEffectiveRouteDeps": "interface:49c018d190",
    "settingsGetEffectiveRoute": "variable:e37df8ca63"
   }
  },
  "./admin-http/routes/settings/get-raw": {
   "types": "./dist/admin-http/routes/settings/get-raw.d.ts",
   "symbols": {
-   "SettingsGetRawRouteDeps": "interface:54fee5ffa8",
    "settingsGetRawRoute": "variable:4fbbd9e85f"
   }
  },
@@ -1795,24 +1774,18 @@
  "./admin-http/routes/settings/register-definitions": {
   "types": "./dist/admin-http/routes/settings/register-definitions.d.ts",
   "symbols": {
-   "REGISTER_DEFINITIONS_ERROR_MAPPINGS": "variable:c76cf0bb16",
-   "SettingsRegisterDefinitionsRouteDeps": "interface:93ccc5ec80",
    "settingsRegisterDefinitionsRoute": "variable:cb0d9a81f5"
   }
  },
  "./admin-http/routes/settings/reset": {
   "types": "./dist/admin-http/routes/settings/reset.d.ts",
   "symbols": {
-   "RESET_ERROR_MAPPINGS": "variable:0a443eabc4",
-   "SettingsResetRouteDeps": "interface:501594bb22",
    "settingsResetRoute": "variable:1f4c5c0a68"
   }
  },
  "./admin-http/routes/settings/set": {
   "types": "./dist/admin-http/routes/settings/set.d.ts",
   "symbols": {
-   "SET_ERROR_MAPPINGS": "variable:393f9b5619",
-   "SettingsSetRouteDeps": "interface:32848dcc0f",
    "settingsSetRoute": "variable:dcf1911b6a"
   }
  },
@@ -1820,15 +1793,12 @@
   "types": "./dist/admin-http/routes/settings/shared.d.ts",
   "symbols": {
    "SETTING_SCOPES": "variable:ad50325546",
-   "SettingsErrorRung": "interface:f0a29f9129",
    "SettingsReadTargetFn": "type:39f034e36a",
    "SettingsRouteBaseDeps": "interface:9f54ae5ab7",
-   "SettingsRouteEntry": "interface:d736ffd7bc",
    "SettingsRouteInput": "interface:f19849f321",
    "SettingsRoutePrincipal": "interface:8c4ade6b80",
    "SettingsWriteFence": "interface:b803d73f46",
    "SettingsWriteRouteBaseDeps": "interface:06cdd4e721",
-   "rejectCrossPrincipalRead": "function:68ed02cf84",
    "rejectSettingsError": "function:0e83a8a00c",
    "runSettingsRoute": "function:22cdcd30f5",
    "settingsRouteInput": "function:3fa7df5e1c"
@@ -1838,10 +1808,6 @@
   "types": "./dist/admin-http/routes/site/profile.d.ts",
   "symbols": {
    "SiteProfileBuildFn": "type:dc5ca48086",
-   "SiteProfileOptions": "interface:5a3a521b3a",
-   "SiteProfileQueryInput": "interface:5db3ca6a79",
-   "SiteProfileRouteDeps": "interface:28406c5cc2",
-   "SiteProfileRoutePrincipal": "interface:01adafb525",
    "parsePageLimit": "function:a7f2111407",
    "parseSections": "function:7d648e270a",
    "siteProfileRoute": "variable:4b1b01039e"
@@ -1850,12 +1816,7 @@
  "./admin-http/routes/sites/local-sites": {
   "types": "./dist/admin-http/routes/sites/local-sites.d.ts",
   "symbols": {
-   "LocalSiteLifecycleInput": "interface:d3a56735f3",
-   "LocalSiteLifecyclePort": "interface:98f1b6e2ae",
    "LocalSiteLifecycleRouteDeps": "interface:f06c0c17d5",
-   "LocalSitePrincipal": "interface:12c3c01d2e",
-   "LocalSiteTrashPort": "interface:90486bdc98",
-   "SiteSwitchGate": "type:c4550a8a3e",
    "localSiteLifecycleRoutes": "variable:11c195b4d3",
    "localSiteStartRoute": "variable:b1d81bde7a",
    "localSiteStopRoute": "variable:11c98a5163",
@@ -1868,9 +1829,6 @@
   "types": "./dist/admin-http/routes/sites/site-previews.d.ts",
   "symbols": {
    "PreviewableLocalSite": "interface:7aa401d2cb",
-   "ServingSocketRequest": "interface:89387f4547",
-   "SitePreviewPrincipal": "interface:a9e1bc4b9d",
-   "SitePreviewRawRoute": "interface:aec99e3a59",
    "SitePreviewRouteDeps": "interface:3ddaf80464",
    "SitePreviewTarget": "interface:f6b970bc84",
    "servingAddressOf": "function:15d49881e0",
@@ -1882,13 +1840,9 @@
   "types": "./dist/admin-http/routes/sites/sites-home.d.ts",
   "symbols": {
    "SITES_SETTINGS_DISABLED_MESSAGE": "variable:e13a761496",
-   "SitesConfigReadRouteDeps": "interface:8439c3a590",
    "SitesConfigSaveRouteDeps": "interface:8511d24303",
    "SitesDirectoryProbe": "interface:88cef50949",
    "SitesHomeSetRouteDeps": "interface:ae5ca47b1b",
-   "SitesSettingsDirectoryPatch": "interface:2e2e2c6cac",
-   "SitesSettingsGateDeps": "interface:e550ffab5c",
-   "SitesSettingsPrincipal": "interface:ff718934a7",
    "parseSitesSettingsDirectory": "function:b236869161",
    "sitesConfigReadRoute": "variable:ec34edc737",
    "sitesConfigSaveRoute": "variable:3f9aa2a331",
@@ -1899,11 +1853,7 @@
  "./admin-http/routes/skills/files": {
   "types": "./dist/admin-http/routes/skills/files.d.ts",
   "symbols": {
-   "SkillFilesEnvelope": "interface:0d857b5524",
-   "SkillFilesReadFn": "type:106d3afc1d",
    "SkillFilesRouteDeps": "interface:c77ec871ca",
-   "SkillPackageFile": "interface:39bf42c881",
-   "SkillPackageFileLimits": "interface:29ad559cd1",
    "skillFilesRoute": "variable:c4badfeee0"
   }
  },
@@ -1911,8 +1861,6 @@
   "types": "./dist/admin-http/routes/skills/guidance.d.ts",
   "symbols": {
    "SkillGuidanceRouteDeps": "interface:e301dc4ff9",
-   "SkillPreviewRegistration": "interface:ed52022b9f",
-   "SkillPreviewRegistrations": "interface:776ce8a81b",
    "skillGuidanceRoute": "variable:6fc3d0b483"
   }
  },
@@ -1920,8 +1868,6 @@
   "types": "./dist/admin-http/routes/skills/install.d.ts",
   "symbols": {
    "InstalledSkill": "interface:01b5c24bdb",
-   "SkillInstallFn": "type:5257260795",
-   "SkillInstallRequest": "type:1c92331f46",
    "SkillInstallRouteDeps": "interface:d29b1f7c2a",
    "SkillUploadFile": "interface:3aa104fc59",
    "skillInstallRoute": "variable:0123bef4e6"
@@ -1930,9 +1876,6 @@
  "./admin-http/routes/skills/list": {
   "types": "./dist/admin-http/routes/skills/list.d.ts",
   "symbols": {
-   "ManagedSkillsListFn": "type:4ffb56dd27",
-   "SkillListEnvelope": "interface:b3dc41ab78",
-   "SkillListInput": "interface:afbf8c3c04",
    "SkillListRouteDeps": "interface:ae6df4c6c9",
    "skillListRoute": "variable:cc680339bd"
   }
@@ -1940,7 +1883,6 @@
  "./admin-http/routes/skills/set-enabled": {
   "types": "./dist/admin-http/routes/skills/set-enabled.d.ts",
   "symbols": {
-   "SkillSetEnabledFn": "type:03ab24a3c9",
    "SkillSetEnabledRouteDeps": "interface:51a5f0059f",
    "skillSetEnabledRoute": "variable:53cec28073"
   }
@@ -1948,7 +1890,6 @@
  "./admin-http/routes/skills/uninstall": {
   "types": "./dist/admin-http/routes/skills/uninstall.d.ts",
   "symbols": {
-   "SkillUninstallFn": "type:f7c7ac736b",
    "SkillUninstallRouteDeps": "interface:28d22f5a2d",
    "skillUninstallRoute": "variable:aa5386622b"
   }
@@ -1957,8 +1898,6 @@
   "types": "./dist/admin-http/routes/system/assistant-daemon.d.ts",
   "symbols": {
    "AdminAssistantDaemonDeps": "interface:ee04b0ce7c",
-   "AssistantDaemonPrincipal": "interface:a9c495f83b",
-   "RestartAssistantDaemonResult": "interface:abbc674caa",
    "assistantDaemonRestartRoute": "variable:30b74b9f3e"
   }
  },
@@ -1968,8 +1907,6 @@
    "AssistantOwnerGrantRouteDeps": "interface:398de22dfa",
    "OwnerGrantBody": "type:22ad31917e",
    "OwnerGrantPolicy": "interface:b242950531",
-   "OwnerGrantWriteFn": "type:a007dab44c",
-   "OwnerGrantWriteInput": "interface:e433a4946d",
    "createOwnerGrantRoutes": "function:96f319e332"
   }
  },
@@ -1978,7 +1915,6 @@
   "symbols": {
    "ASSISTANT_PERMANENT_DELETES_PATH": "variable:bfc11d727f",
    "AssistantPermanentDeletesRouteDeps": "interface:cf5a93eb49",
-   "PermanentDeletesGrant": "interface:e016db43ca",
    "assistantPermanentDeletesGrant": "function:580ccbbd91"
   }
  },

@@ -10,10 +10,10 @@ import { authorizeSeo, rejectSeoError, SEO_SETTINGS_VALIDATION, seoActorId, type
  * Injected: the settings ledger, its per-key authorization and the sitemap invalidation are the
  * host's. Throws `SeoSettingsValidationError` for a refused patch.
  */
-export type SeoSettingsWriteFn = (required: { workspaceId: string; patch: unknown; callerPrincipalId: string }) => Promise<SeoSettings>;
+type SeoSettingsWriteFn = (required: { workspaceId: string; patch: unknown; callerPrincipalId: string }) => Promise<SeoSettings>;
 
 /** The deps this route reads. */
-export interface SeoPutSettingsRouteDeps {
+interface SeoPutSettingsRouteDeps {
   workspaceId: string;
   seoReady: PromiseLike<unknown>;
   writeSeoSettings: SeoSettingsWriteFn;

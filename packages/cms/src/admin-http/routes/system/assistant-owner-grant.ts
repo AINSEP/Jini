@@ -48,13 +48,13 @@ export interface OwnerGrantPolicy<T extends { enabled: boolean }> {
 }
 
 /** The ledger write the grant performs (the receipt and the value), with the scope's identity fields. */
-export interface OwnerGrantWriteInput {
+interface OwnerGrantWriteInput {
   namespace: string; key: string; value: JsonValue; scope: "user" | "workspace"; principalId?: string;
   workspaceId: string; authWorkspaceId: string; callerPrincipalId: string;
 }
 
 /** The host's audited settings write (keeps its own inner authorization and revision). */
-export type OwnerGrantWriteFn = (
+type OwnerGrantWriteFn = (
   required: { input: OwnerGrantWriteInput },
   optional?: { expectedRevisionSeq?: number },
 ) => Promise<{ revisionSeq: number }>;

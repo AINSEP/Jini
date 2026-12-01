@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 import { InMemorySettingsPrincipalLookup } from "./principal.fixture.js";
-import { InMemorySettingsRepo, ForbiddenError, createCmsSettingsService,
+import { InMemorySettingsRepo, ForbiddenError, applyDefinitions, createCmsSettingsService,
   type AuthorizeFn, type SettingDefinitionRecord, type SettingsPermissions } from "../index.js";
 
 const permissions: SettingsPermissions = {
@@ -21,7 +21,7 @@ function setup(definitions: SettingDefinitionRecord[] = [definition()]) {
   const authorize = vi.fn<AuthorizeFn>(async () => ({ allowed: true, reason: "allowed" }));
   let id = 0;
   const deps = { repo, authorize, clock: { nowMs: () => Date.parse(NOW) }, ids: { newId: () => `new-${++id}` }, principals: new InMemorySettingsPrincipalLookup([]) };
-  return { repo, authorize, service: createCmsSettingsService({ deps, permissions }) };
+  return { repo, authorize, deps, service: createCmsSettingsService({ deps, permissions }) };
 }
 const ctx = { callerPrincipalId: "me", authWorkspaceId: "workspace-a" };
 
@@ -147,4 +147,41 @@ test("a site op item targets the auth workspace while a core op item targets the
   const f = setup([definition({ settingId: "site-color", namespace: "site.preferences", ownerKind: "site", workspaceId: "workspace-a" })]);
   await f.service.definitions({ ...ctx, items: [{ op: "tombstone", namespace: "site.preferences", key: "color", ownerKind: "site" }] });
   expect((await f.repo.findActiveDefinition({ namespace: "site.preferences", key: "color", workspaceId: "workspace-a" }))?.status).toBe("tombstone");
+});
+
+// These mixed-batch pins follow the processor shared by the CMS route and the translated service.
+test("raw definition batches keep permission names and apply rename/retype before queued registration", async () => {
+  const f = setup();
+  const result = await applyDefinitions({ deps: f.deps, ...ctx, items: [
+    { namespace: "core.preferences", key: "new", ownerKind: "core", schemaJson: { type: "string" }, defaultJson: "paper", scopes: 2 },
+    { op: "rename", namespace: "core.preferences", key: "color", ownerKind: "core", newNamespace: "core.theme", newKey: "tint" },
+    { op: "retype", namespace: "core.theme", key: "tint", ownerKind: "core", schemaJson: { type: "number" }, defaultJson: 7, coercionJson: { tag: "legacy" } },
+  ] });
+  expect(result).toEqual({ applied: [
+    { key: "core.preferences.new", op: "register", status: "applied" },
+    { key: "core.preferences.color", op: "rename", status: "applied" },
+    { key: "core.theme.tint", op: "retype", status: "applied" },
+  ] });
+  expect(f.authorize.mock.calls.map(([input]) => input.permission))
+    .toEqual(["settings.definitions.manage", "settings.definitions.manage", "settings.definitions.manage"]);
+  expect((await f.repo.listRevisionsSince({ sinceSeq: 0, workspaceId: "workspace-a", limit: 10 })).map(({ op }) => op))
+    .toEqual(["alias", "retype", "register"]);
+  expect(await f.repo.findActiveDefinition({ namespace: "core.theme", key: "tint", workspaceId: null }))
+    .toMatchObject({ schema: { type: "number" }, defaultValue: 7, coercionTag: "legacy" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.preferences", key: "color", workspaceId: null }))
+    .toMatchObject({ status: "alias", aliasOfNamespace: "core.theme", aliasOfKey: "tint" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.preferences", key: "new", workspaceId: null }))
+    .toMatchObject({ status: "active", defaultValue: "paper" });
+});
+
+test("an unknown raw definition op preserves the earlier rename and does not commit queued registrations", async () => {
+  const f = setup();
+  expect(await applyDefinitions({ deps: f.deps, ...ctx, items: [
+    { namespace: "core.preferences", key: "queued", ownerKind: "core", schemaJson: { type: "string" }, defaultJson: "paper", scopes: 2 },
+    { op: "rename", namespace: "core.preferences", key: "color", ownerKind: "core", newNamespace: "core.theme", newKey: "tint" },
+    { op: "replace", namespace: "core.preferences", key: "unused", ownerKind: "core" },
+  ] })).toEqual({ unknownOp: "replace" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.theme", key: "tint", workspaceId: null }))
+    .toMatchObject({ status: "active", defaultValue: "paper" });
+  expect(await f.repo.findActiveDefinition({ namespace: "core.preferences", key: "queued", workspaceId: null })).toBeNull();
 });
