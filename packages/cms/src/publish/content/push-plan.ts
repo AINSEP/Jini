@@ -167,55 +167,51 @@ function annotatedPeerPlan(
  * share this outbound plan builder, and the destination remains the sole import gateway.
  * Selection narrows the staged bundle, never an execute-time filter an older live could ignore. */
 export function createPlanPublishToPeer<P>(host: PlanPublishToPeerHost<P>, _optional = {}) {
-  return (required: { deps: PlanPublishToPeerDeps<P>; peer: PeerCallDeps; principalId: string }, input: PlanPublishToPeerInput = {}): Promise<PublishToPeerPlan> =>
-    planPublishToPeer({ ...required, host }, input);
-}
+  return async (
+    { deps, peer, principalId }: { deps: PlanPublishToPeerDeps<P>; peer: PeerCallDeps; principalId: string },
+    input: PlanPublishToPeerInput = {},
+  ): Promise<PublishToPeerPlan> => {
+    const selection = await selectBundleToPush({ deps, principalId, input, host });
+    const { bundle } = selection;
+    const result = await pushSelectedBundle({ deps, peer, bundle, host, overwriteEntityKeys: input.overwriteEntityKeys });
 
-async function planPublishToPeer<P>(
-  required: { deps: PlanPublishToPeerDeps<P>; peer: PeerCallDeps; principalId: string; host: PlanPublishToPeerHost<P> },
-  input: PlanPublishToPeerInput = {},
-): Promise<PublishToPeerPlan> {
-  const { deps, peer, principalId, host } = required;
-  const selection = await selectBundleToPush({ deps, principalId, input, host });
-  const { bundle } = selection;
-  const result = await pushSelectedBundle({ deps, peer, bundle, host, overwriteEntityKeys: input.overwriteEntityKeys });
+    // S-F1: `pushBundleToPeer` probes the peer's own capabilities and trims the bundle to what it
+    // accepts BEFORE staging anything, so `bundle.entities.length` (the selection this route built)
+    // can be larger than what was actually sent. `entityCount` reports what was actually sent;
+    // `notSupportedByLive` names what was not, and why — see `peer-transport.ts`'s (feature)
+    // `PushBundleResult.notSupportedByLive` doc.
+    const heldBackCount = result.notSupportedByLive.reduce((sum, entry) => sum + entry.count, 0);
 
-  // S-F1: `pushBundleToPeer` probes the peer's own capabilities and trims the bundle to what it
-  // accepts BEFORE staging anything, so `bundle.entities.length` (the selection this route built)
-  // can be larger than what was actually sent. `entityCount` reports what was actually sent;
-  // `notSupportedByLive` names what was not, and why — see `peer-transport.ts`'s (feature)
-  // `PushBundleResult.notSupportedByLive` doc.
-  const heldBackCount = result.notSupportedByLive.reduce((sum, entry) => sum + entry.count, 0);
-
-  // The peer's gated plan is SPREAD at the top level, not nested under a `plan` key: this route
-  // answers with the same `{domain, planId, planHash, details}` shape the LOCAL `/import/plan`
-  // route does, so a client renders one plan shape regardless of direction (Task 11 binds
-  // `details` as its `PublishContentReport`). The push-only fields sit alongside it.
-  //
-  // `bundleId` is load-bearing, not informational: the peer's `/import/execute` requires the
-  // same bundle it planned, so a client MUST carry this value from here into `push/execute`.
-  // Holding it server-side instead would mean remembering per-operator state between two
-  // requests, which is exactly the kind of implicit session the gated ceremony avoids.
-  return {
-    publicUrls: publicUrlsOf({ deps, peer, bundle, host }),
-    itemNames: itemNamesOf({ bundle }),
-    peerId: peer.credential.id,
-    peerLabel: peer.credential.label,
-    bundleId: result.bundleId,
-    entityCount: bundle.entities.length - heldBackCount,
-    blobsUploaded: result.blobsUploaded,
-    blobsUnavailable: result.blobsUnavailable,
-    notSupportedByLive: result.notSupportedByLive,
-    // publish-overwrite-live-plan §4/S7 — whether the peer just probed can honour a forced
-    // overwrite at all. The admin dialog and the chat tool (S8/S9) read this before ever
-    // offering an "Overwrite on live" tick.
-    liveCanOverwrite: result.liveCanOverwrite,
-    // Echoed back exactly as received — never defaulted to `[]` — so a client can carry the SAME
-    // set from this plan into `push/execute` (`ui/contract.ts`'s `PublishContentPlanResult`)
-    // without keeping its own parallel copy in sync. Omitted entirely when nothing was ticked,
-    // the same "absent, not an empty real answer" contract `selectedEntityKeys` itself reads by
-    // (the HTTP route's `readSelectedEntityKeys` doc).
-    ...(input.overwriteEntityKeys == null ? {} : { overwriteEntityKeys: input.overwriteEntityKeys }),
-    ...annotatedPeerPlan({ result, selection }),
+    // The peer's gated plan is SPREAD at the top level, not nested under a `plan` key: this route
+    // answers with the same `{domain, planId, planHash, details}` shape the LOCAL `/import/plan`
+    // route does, so a client renders one plan shape regardless of direction (Task 11 binds
+    // `details` as its `PublishContentReport`). The push-only fields sit alongside it.
+    //
+    // `bundleId` is load-bearing, not informational: the peer's `/import/execute` requires the
+    // same bundle it planned, so a client MUST carry this value from here into `push/execute`.
+    // Holding it server-side instead would mean remembering per-operator state between two
+    // requests, which is exactly the kind of implicit session the gated ceremony avoids.
+    return {
+      publicUrls: publicUrlsOf({ deps, peer, bundle, host }),
+      itemNames: itemNamesOf({ bundle }),
+      peerId: peer.credential.id,
+      peerLabel: peer.credential.label,
+      bundleId: result.bundleId,
+      entityCount: bundle.entities.length - heldBackCount,
+      blobsUploaded: result.blobsUploaded,
+      blobsUnavailable: result.blobsUnavailable,
+      notSupportedByLive: result.notSupportedByLive,
+      // publish-overwrite-live-plan §4/S7 — whether the peer just probed can honour a forced
+      // overwrite at all. The admin dialog and the chat tool (S8/S9) read this before ever
+      // offering an "Overwrite on live" tick.
+      liveCanOverwrite: result.liveCanOverwrite,
+      // Echoed back exactly as received — never defaulted to `[]` — so a client can carry the SAME
+      // set from this plan into `push/execute` (`ui/contract.ts`'s `PublishContentPlanResult`)
+      // without keeping its own parallel copy in sync. Omitted entirely when nothing was ticked,
+      // the same "absent, not an empty real answer" contract `selectedEntityKeys` itself reads by
+      // (the HTTP route's `readSelectedEntityKeys` doc).
+      ...(input.overwriteEntityKeys == null ? {} : { overwriteEntityKeys: input.overwriteEntityKeys }),
+      ...annotatedPeerPlan({ result, selection }),
+    };
   };
 }
