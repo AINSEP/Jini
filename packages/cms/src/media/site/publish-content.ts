@@ -281,10 +281,8 @@ export const contributeMediaPublish = (required: { createRepoPublishHandler: typ
     undo: {
       // An update restores the prior record verbatim; a create removes its row. The blob row and bytes
       // stay: they are append-only and content-addressed, and an orphan is reclaimable by GC.
-      restore: ({ ctx: { ports, deps }, prior }, _optional = {}) => restoreImportedMedia({ deps: { createHash: ports.createHash, mediaRepo: ports.repo,
-        assetBlobRepo: ports.assetBlobRepo, blobStore: ports.blobStore, ...ports.createBlobWriteBindings({ blobStore: ports.blobStore, bytesMatchSha256: ports.sha256.bytesMatchSha256 }), idGen: deps.idGen,
-        clock: { nowIso: () => clockNowIso({ clock: deps.clock }) }, sha256: ports.sha256,
-        outwardErrorMessage: ({ error }) => error.message }, prior }),
+      restore: ({ ctx: { ports, deps }, prior }, _optional = {}) => restoreImportedMedia({
+        deps: { mediaRepo: ports.repo, assetBlobRepo: ports.assetBlobRepo, idGen: deps.idGen }, prior }),
       remove: ({ ports, workspaceId, id }) => ports.repo.remove({ workspaceId, id }),
       summary: async ({ ports, workspaceId, id, state }) => {
         const sha256 = (state as unknown as MediaRecord).source?.sha256 ?? "";

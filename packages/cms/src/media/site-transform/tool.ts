@@ -1,5 +1,5 @@
 import { toolMetadata } from "@jini-ai/core/tool-metadata/image-transform";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, withSchemaOnRejection, type AgentToolDefinition, type DerivedRiskByToolId, type ToolContributor, type ToolExecutionContext, type ToolRegistration , type AgentToolSideEffect } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, withSchemaOnRejection, type AgentToolDefinition, type ToolContributor, type ToolExecutionContext, type ToolRegistration , type AgentToolSideEffect } from "@jini-ai/core";
 import type { AssistantSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { AssetSourceSchema, AssetTheme, PreparedAssets } from "@jini-ai/core/contracts/site/asset-transfer-tool-ports";
 import type { ImageCodecPort } from "@jini-ai/core/contracts/site/cms-media";

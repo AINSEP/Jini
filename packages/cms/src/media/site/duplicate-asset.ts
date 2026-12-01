@@ -62,7 +62,7 @@ interface DuplicateMediaInput {
 export type DeriveDuplicateName = import("../../content-duplication/derive-available-name.js").DuplicateNameSearch;
 
 /** Required args for {@link contributeMediaDuplicateHandlers}. */
-export interface ContributeMediaDuplicateHandlersArgs extends DuplicateCaps {
+interface ContributeMediaDuplicateHandlersArgs extends DuplicateCaps {
   deriveDuplicateName: DeriveDuplicateName;
 }
 

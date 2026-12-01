@@ -22,36 +22,10 @@ export function createRenditionAccess(required: {
   return { decide: (input, options = {}) => resolveMediaAccessDecision({ deps: required, ...input }, options) };
 }
 
-/** Local copy of `pages.ts`'s own (file-private) `isPlainObject`/`collectMediaRefAssetIds` walk —
- *  duplicated rather than imported, same "each side owns its own copy of a small pure helper"
- *  precedent `9bf661e9`'s content-API gating fix already followed for `readRawCookie`/
- *  `createMemberAccessResolver` below. Walks a TipTap-shaped `bodyJson` tree collecting every
- *  ref-based media node's `assetId` (ADR-027 §4's `{assetId, transformName}` shape) — both the
- *  legacy image-only ref shape and the generic `media` node (2026-09-11, `render.ts`'s
- *  `renderDocMedia`'s own doc) share this collection, since both key off the same `assetId` attr.
- *  Widened 2026-09-11 (this route's own gating-bypass fix, renamed from `collectImageAssetIds`
- *  accordingly) to match `pages.ts`'s and `resolver-service.ts`'s own collectors, which were
- *  widened the same day — before this fix, a members-only entry embedding an asset through the new
- *  `media` node (the admin composer's Media button/drag-drop/paste all insert it now) produced an
- *  EMPTY gating set here, and {@link resolveMediaAccessDecision}'s fail-open default served it to
- *  anonymous visitors with a year-long immutable CDN header. A legacy `src`-only node still
- *  contributes nothing, matching `render.ts`'s own `image` case, which never reads `src` at all once
- *  a ref shape exists. */
-function collectMediaRefAssetIds({ root, out }: { root: unknown; out: Set<string> }, _optional = {}): void {
-  // An explicit stack, not recursion: a stored document's nesting depth is attacker/import-controlled
-  // and a 5000-deep list overflowed the call stack here (GET /:slug -> 500) before `render.ts`'s own
-  // MAX_RENDER_DEPTH placeholder could ever apply. Children are pushed in reverse so the walk stays
-  // pre-order, the same visit order the recursive version had.
-  // Completeness matters most here: this set gates members-only media, so the walk must never stop
-  // early at a depth bound — an asset it misses would be served under the fail-open default.
-  // The shared authored-reference collector owns that iterative walk, including placement content.
-  for (const key of collectReferencedMediaKeys({ state: { bodyJson: root } })) out.add(key);
-}
-
 /**
  * The body formats this route's own reference scan knows how to read end to end:
- * `"doc"` through {@link collectMediaRefAssetIds}'s `bodyJson` walk, `"html"` through
- * {@link addHtmlEmbedAssetIds}'s marker scan. Deliberately a runtime set rather than a reliance on
+ * `"doc"` through the shared collector's `bodyJson` walk, `"html"` through
+ * its marker scan. Deliberately a runtime set rather than a reliance on
  * `PostBodyFormat` being a closed union at compile time — a `bodyFormat` value arrives from a
  * database column (`repo.sqlite.ts`'s `toRecord`), so a THIRD format added later reaches this
  * function as data long before any type error would point at this file. See
@@ -67,44 +41,6 @@ function isGatedEntry({ entry, deps }: { entry: AccessEvidencePost; deps: Parame
   return deps.isGated({ entry: typeof entry.memberAccessJson === "string" || entry.memberAccessJson === null ? { memberAccessJson: entry.memberAccessJson } : {} });
 }
 
-/**
- * Adds every `data-embed-config` MEDIA marker's asset id found in an `"html"`-format Page's
- * `body_html` to `out`.
- *
- * This is the second half of "which entries reference this asset", and it was missing until
- * 2026-09-05. `collectMediaRefAssetIds` walks `bodyJson` only, so it can see a `"doc"`-format entry's
- * ref-based TipTap `image` nodes and nothing else — but an `"html"`-format Page's real content
- * lives in `bodyHtml` (`post.ts`'s own doc: `bodyJson` stays an empty non-null object for those
- * rows), and video has NO TipTap node type in this codebase at all: `render.ts`'s `renderVideoTag`
- * is reached exclusively from `renderWidgetMediaImage`, i.e. from a resolved
- * `data-embed-config='{"type":"media","id":"…"}'` marker. So before this function existed, every
- * embed on an `"html"` Page and every video anywhere was invisible to the gate.
- *
- * Uses the shared authored-reference collector, backed by `scanEmbedMarkers`, rather than `widgets/`'s
- * `scanHtmlEmbeds` wrapper, for two reasons: `scanHtmlEmbeds` truncates at
- * `MAX_HTML_EMBEDS_PER_PAGE` (a render-time resource bound — a gate that stopped scanning at
- * marker 50 would hand marker 51 straight to an anonymous caller), and it discards `rejected`,
- * which is exactly the signal {@link scanEntryAssets} needs to know its own scan was incomplete.
- * `marker.type`/`marker.id` are the parsed `config.type`/`config.id` that
- * `resolver-service.ts`'s `parseMediaEmbedRef` reads as `{assetId, transformName}` — same keys,
- * same parser, so what this gate sees and what the renderer resolves cannot disagree.
- *
- * `scanEmbedMarkers`'s `rejected` list is deliberately NOT treated as "a reference I might have
- * missed" here, unlike in `entry-refs/extractor.ts` where it is the loudest failure in the file.
- * The difference is what each index is for: safe-delete's where-used check must be conservative
- * because a dropped row lets a delete proceed, whereas this gate only has to match what a visitor
- * can actually FETCH. A rejected marker resolves to nothing — `scanHtmlEmbeds` iterates `markers`
- * only, and `substituteHtmlEmbeds` cannot see a rejected one either, so its authored markup
- * survives verbatim into the page and no asset is ever served through it. It is an inert
- * reference, not a hidden one, so counting it would deny live assets to buy no security.
- *
- * @complexity O(n) over `bodyHtml`'s length (one shared regex scan), plus O(k) over the markers found.
- */
-function addHtmlEmbedAssetIds({ bodyHtml, out }: { bodyHtml: string; out: Set<string> }, _optional = {}): void {
-  // The same untruncated marker scan now includes compound media, raw tokens and content overlays.
-  for (const key of collectReferencedMediaKeys({ state: { bodyHtml } })) out.add(key);
-}
-
 /** Every asset id one entry references, across BOTH body columns, plus whether this scan knows how
  *  to read the entry's body at all. Both columns are always walked rather than switching on
  *  `bodyFormat`: a `"doc"` row's `bodyHtml` is `null` and an `"html"` row's `bodyJson` is empty, so
@@ -116,9 +52,8 @@ interface EntryAssetScan {
 }
 
 function scanEntryAssets(entry: PostRecord, savedWidgets?: ReadonlyMap<string, Record<string, unknown>>): EntryAssetScan {
-  const ids = new Set<string>();
-  collectMediaRefAssetIds({ root: entry.bodyJson, out: ids });
-  if (entry.bodyHtml !== null) addHtmlEmbedAssetIds({ bodyHtml: entry.bodyHtml, out: ids });
+  // Scan both body columns in document-before-HTML order; SEO is outside this access evidence.
+  const ids = new Set(collectReferencedMediaKeys({ state: { bodyJson: entry.bodyJson, bodyHtml: entry.bodyHtml } }));
   // Featured image (2026-10-05): a gated post's header image is gated with it, same as a body image.
   if (entry.featuredMediaId) ids.add(entry.featuredMediaId);
   const widgets = collectPlacedWidgetMediaKeys({ bodyJson: entry.bodyJson, bodyHtml: entry.bodyHtml, ...(savedWidgets === undefined ? {} : { savedWidgets }) });
@@ -230,7 +165,7 @@ type SavedWidgetRow = { id: string; slug: string; fieldsJson: unknown; deletedAt
 
 /** Indexes one saved widget's config under both its id and its slug, when it is live and active. */
 function addActiveWidgetConfig({ savedWidgets, row }: { savedWidgets: Map<string, Record<string, unknown>>; row: SavedWidgetRow }, _optional = {}): void {
-  if ((row as typeof row & { deletedAt?: string | null }).deletedAt != null) return;
+  if (row.deletedAt != null) return;
   try {
     const payload = parseWidgetInstancePayload({ fieldsJson: row.fieldsJson });
     if (payload.status !== 'active') return;

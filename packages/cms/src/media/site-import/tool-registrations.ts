@@ -4,7 +4,7 @@ import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observabi
 import type { ImageCodecPort, MediaProvenance, MediaRecord, StagedMediaFile, MediaUploadResult } from "@jini-ai/core/contracts/site/cms-media";
 import type { ImportedMediaView, MediaImportRefusalPorts, MediaImportSourcePorts, MediaLocalImportStoragePorts, MediaToolStoragePorts, MediaToolUploadInput } from "@jini-ai/core/contracts/site/media-tool-ports";
 import { toolMetadata } from "@jini-ai/core/tool-metadata/media-import";
-import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolContributor, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, optionalString, requireInputRecord, requireString, requireToolPermission, withSchemaOnRejection, type AgentToolDefinition, type AgentToolSideEffect, type ToolContributor, type ToolHandler, type ToolPermissionAuthorizationPort, type ToolRegistration } from "@jini-ai/core";
 // Leaf modules, not the media barrel (see media/site/blob-write-bindings.ts).
 import { sniffContentType } from "../content-type-sniffer.js";
 import { MediaValidationError } from "../types.js";

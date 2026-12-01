@@ -88,7 +88,7 @@ export async function registerTransform(
 // ---------------------------------------------------------------------------
 
 export interface GetLatestTransformDefinitionRequired {
-  deps: { transformRepo: TransformDefinitionRepoPort };
+  deps: { transformRepo: Pick<TransformDefinitionRepoPort, "listByName"> };
   input: { workspaceId: UUID; name: string };
 }
 
