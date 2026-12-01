@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** comments registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   comments_get_provider: { search: { keywords: 'comments provider built-in active readiness pending', queries: ['Where do my comments live?'] }, approval: { class: 'read', confirmation: 'direct' } },
   comments_set_provider: {
@@ -39,7 +38,6 @@ export const toolMetadata = {
     },
     approval: { class: 'read', confirmation: 'direct' },
   },
-  // --- comments ------------------------------------------------------------------------------
   "comments_list_moderation_queue": {
     search: {
       keywords: "comments waiting approval pending moderate moderation review queue unapproved held",

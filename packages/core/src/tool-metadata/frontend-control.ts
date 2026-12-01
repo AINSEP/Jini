@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** frontend-control registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "page.find_elements": {
     search: { keywords: "read this screen read admin UI page controls inspect current state show me discover buttons find elements open bring up go to navigate" },
@@ -68,7 +67,6 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
-  // --- agent-driven admin screen capture --------------------------------------------------------------
   "admin.capture_screenshot": {
     search: {
       keywords: "screenshot screenshots screen capture picture image photo see view look looks looking visual visually appearance " +

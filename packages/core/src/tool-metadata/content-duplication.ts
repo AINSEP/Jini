@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** content-duplication registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   // Resource nouns (form/page/post) let requests such as "copy that form" find this generic verb.
   "content_duplicate": {

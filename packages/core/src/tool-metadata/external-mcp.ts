@@ -1,7 +1,6 @@
 import type { ToolMetadataById } from '../tool-metadata-types.js';
 import type { ToolApprovalPolicy } from '../contracts/site/tool-metadata-approval-policy.js';
 
-/** external-mcp registration declarations; shared placement rationale is in the host aggregator. */
 export const toolMetadata = {
   "external_mcp_get_admissions": {
     search: {
@@ -41,7 +40,6 @@ export const toolMetadata = {
     },
     approval: { class: 'edit', confirmation: 'direct' },
   },
-  // --- external mcp (agent tool servers) ----------------------------------------------------------------
   // Operators ask to connect another AI tool/service without knowing MCP transport terminology.
   "external_mcp_probe_connection": {
     search: {
