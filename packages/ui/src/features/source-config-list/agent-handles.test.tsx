@@ -328,7 +328,6 @@ describe('handle uniqueness across a whole rendered surface', () => {
       <SourceConfigAddForm
         {...addFormProps({
           fieldSpecs: COLLIDING_SPECS,
-          trustOptions: [{ value: 'trusted', label: 'Trusted' }],
           canTest: true,
           onTest: vi.fn(),
           agentHandle: 'mcp-add',

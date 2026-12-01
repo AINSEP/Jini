@@ -12,6 +12,23 @@ afterEach(() => {
 /** A translator that is visibly not the key, so the assertion proves the injected hook ran. */
 const useQuotingT: typeof useT = () => (key) => `«${key}»`;
 
+const customNotificationCopy: Readonly<Record<string, string>> = {
+  'Completion sound': 'Custom completion title',
+  'Play a sound when a task finishes.': 'Custom completion hint',
+  'Success sound': 'Custom success label',
+  'Failure sound': 'Custom failure label',
+  'Desktop notifications': 'Custom desktop title',
+  'Show a system notification when a task finishes.': 'Custom desktop hint',
+  'Desktop notifications are not supported in this browser.': 'Custom unsupported hint',
+  'Desktop notifications are blocked. Enable them in your browser settings.': 'Custom blocked hint',
+  'Send test notification': 'Custom send test',
+  'Test notification sent.': 'Custom sent',
+  'Could not send a test notification.': 'Custom failed',
+  On: 'Custom on',
+  Off: 'Custom off',
+};
+const useCustomNotificationT: typeof useT = () => (key) => customNotificationCopy[key] ?? key;
+
 describe('NotificationsTab', () => {
   it('toggles the completion-sound master switch', async () => {
     const onChange = vi.fn();
@@ -63,27 +80,13 @@ describe('NotificationsTab', () => {
     expect(screen.getByText(/blocked/)).toBeInTheDocument();
   });
 
-  it('renders host-supplied labels instead of the built-in defaults', () => {
+  it('renders every host translation through the injected translation hook', () => {
     vi.stubGlobal('Notification', undefined);
     render(
       <NotificationsTab
         preferences={{ ...DEFAULT_NOTIFICATIONS_PREFERENCES, soundEnabled: true }}
         onChange={() => {}}
-        labels={{
-          completionSoundTitle: 'Custom completion title',
-          completionSoundHint: 'Custom completion hint',
-          successSoundLabel: 'Custom success label',
-          failureSoundLabel: 'Custom failure label',
-          desktopTitle: 'Custom desktop title',
-          desktopHint: 'Custom desktop hint',
-          desktopUnsupported: 'Custom unsupported hint',
-          desktopBlocked: 'Custom blocked hint',
-          sendTestLabel: 'Custom send test',
-          testSentLabel: 'Custom sent',
-          testFailedLabel: 'Custom failed',
-          activeLabel: 'Custom on',
-          offLabel: 'Custom off',
-        }}
+        hooks={{ ...defaultNotificationsTabHooks, useT: useCustomNotificationT }}
       />,
     );
     expect(screen.getByText('Custom completion title')).toBeInTheDocument();

@@ -2,9 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyHighlightKey, buildOptionId, computePosition, edgeHighlightIndex,
-  focusableInDomOrder, highlightedOptionOrNull, repositionOrClose, resolveTabTarget,
+  highlightedOptionOrNull,
   type SelectOption,
 } from "../components/Select/Select.hooks.js";
+import { focusableInDomOrder, repositionSelectPopover, resolveTabTarget } from "../../../react/components/select-popover.js";
 
 const FEW_OPTIONS: SelectOption[] = [
   { value: "a", label: "Alpha" },
@@ -128,7 +129,7 @@ describe("Select helper contracts", () => {
     });
   });
 
-  describe("repositionOrClose", () => {
+  describe("repositionSelectPopover", () => {
     const inView = { top: 100, bottom: 130, left: 20, right: 220, width: 200, height: 30 };
 
     it.each([
@@ -140,7 +141,7 @@ describe("Select helper contracts", () => {
       withViewport({ width: 800, height: 600 }, () => {
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        repositionOrClose({ trigger: fakeTrigger(rect), onOutOfView, setPosition });
+        repositionSelectPopover({ trigger: fakeTrigger(rect), measurePosition: computePosition, setPosition }, { onOutOfView });
         expect(onOutOfView).toHaveBeenCalledTimes(1);
         expect(setPosition).not.toHaveBeenCalled();
       });
@@ -152,7 +153,7 @@ describe("Select helper contracts", () => {
           expect(typeof document.elementFromPoint).not.toBe("function");
           const onOutOfView = vi.fn();
           const setPosition = vi.fn();
-          repositionOrClose({ trigger: fakeTrigger(inView), onOutOfView, setPosition });
+          repositionSelectPopover({ trigger: fakeTrigger(inView), measurePosition: computePosition, setPosition }, { onOutOfView });
           expect(onOutOfView).not.toHaveBeenCalled();
           expect(setPosition).toHaveBeenCalledWith({ top: 134, left: 20, width: 200, maxHeight: 462 });
         });
@@ -164,7 +165,7 @@ describe("Select helper contracts", () => {
         const trigger = fakeTrigger(inView);
         const probe = vi.fn((_x: number, _y: number) => trigger as Element);
         withElementFromPoint(probe, () => {
-          repositionOrClose({ trigger, onOutOfView: vi.fn(), setPosition: vi.fn() });
+          repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition: vi.fn() }, { onOutOfView: vi.fn() });
         });
         expect(probe).toHaveBeenCalledWith(120, 115);
       });
@@ -177,7 +178,7 @@ describe("Select helper contracts", () => {
         trigger.appendChild(label);
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        withElementFromPoint(() => label, () => repositionOrClose({ trigger, onOutOfView, setPosition }));
+        withElementFromPoint(() => label, () => repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView }));
         expect(onOutOfView).not.toHaveBeenCalled();
         expect(setPosition).toHaveBeenCalledTimes(1);
       });
@@ -190,7 +191,7 @@ describe("Select helper contracts", () => {
         wrapper.appendChild(trigger);
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        withElementFromPoint(() => wrapper, () => repositionOrClose({ trigger, onOutOfView, setPosition }));
+        withElementFromPoint(() => wrapper, () => repositionSelectPopover({ trigger, measurePosition: computePosition, setPosition }, { onOutOfView }));
         expect(onOutOfView).not.toHaveBeenCalled();
         expect(setPosition).toHaveBeenCalledTimes(1);
       });
@@ -201,7 +202,7 @@ describe("Select helper contracts", () => {
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
         withElementFromPoint(() => document.createElement("div"), () =>
-          repositionOrClose({ trigger: fakeTrigger(inView), onOutOfView, setPosition }),
+          repositionSelectPopover({ trigger: fakeTrigger(inView), measurePosition: computePosition, setPosition }, { onOutOfView }),
         );
         expect(onOutOfView).toHaveBeenCalledTimes(1);
         expect(setPosition).not.toHaveBeenCalled();
@@ -212,7 +213,7 @@ describe("Select helper contracts", () => {
       withViewport({ width: 800, height: 600 }, () => {
         const onOutOfView = vi.fn();
         const setPosition = vi.fn();
-        withElementFromPoint(() => null, () => repositionOrClose({ trigger: fakeTrigger(inView), onOutOfView, setPosition }));
+        withElementFromPoint(() => null, () => repositionSelectPopover({ trigger: fakeTrigger(inView), measurePosition: computePosition, setPosition }, { onOutOfView }));
         expect(onOutOfView).toHaveBeenCalledTimes(1);
         expect(setPosition).not.toHaveBeenCalled();
       });
