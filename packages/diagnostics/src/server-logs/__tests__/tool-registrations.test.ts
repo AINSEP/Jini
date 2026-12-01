@@ -59,7 +59,7 @@ test("description names every schema field and its exact bounds", () => {
   assert.deepEqual(entry!.inputSchema.properties.limit, { type: "integer", minimum: 1, maximum: 500, clamp: true });
 });
 
-test("the contributor reads its bound source when the deps carry none, and the deps' own source when given", async () => {
+test("each contributor reads its own bound source", async () => {
   const bound: ServerLogSourcePort = { read: () => ({ entries: [ENTRIES[0]!], capturing: true }) };
   const contributor = contributeServerLogsTools({ serverLogs: bound });
   assert.equal(contributor.domain, "system-server-logs");
@@ -67,6 +67,6 @@ test("the contributor reads its bound source when the deps carry none, and the d
   const authorize = async () => ({ allowed: true, reason: "fixture grant" });
   const [fallback] = contributor.build({ workspaceId: "ws", authorize }, undefined);
   assert.deepEqual(await fallback!.handler(ctx({})), { entries: [ENTRIES[0]], matched: 1, buffered: 1, truncated: false, capturing: true });
-  const [own] = contributor.build({ workspaceId: "ws", authorize, serverLogs: logs }, undefined);
+  const [own] = contributeServerLogsTools({ serverLogs: logs }).build({ workspaceId: "ws", authorize }, undefined);
   assert.deepEqual(await own!.handler(ctx({})), { entries: ENTRIES, matched: 2, buffered: 2, truncated: false, capturing: true });
 });

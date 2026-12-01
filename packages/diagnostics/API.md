@@ -1,50 +1,21 @@
 # Diagnostics API and migration
 
-Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Redaction export names are retained; the clock types now come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
+Public standalone functions and factories accept a required-argument object followed, when needed, by an optional-settings object. Tracker methods follow the same required/optional object rule. Clock types come from `@jini-ai/core/primitives`. The previous positional signatures have no compatibility wrappers.
 
-## Root bundle API
+## Root API
 
 | Function | Required arguments | Optional settings (argument two) |
 |---|---|---|
-| `redactJsonValue` | `{ value }` | `{ username }` |
-| `redactJsonText`, `redactText` | `{ text }` | `{ username }` |
-| `collectLogSource` | `{ source, filesystem }` | `{ username }` |
-| `collectLogSources` | `{ sources, filesystem }` | `{ username }` |
-| `findMacOSCrashReports` | `{ matchSubstrings, filesystem, clock, system }` | `{ withinDays, maxReports, searchDirs, homeDir }` |
-| `buildManifest` | `{ context, files, clock }` | — |
-| `buildMachineInfo` | `{ system }` | `{ username }` |
-| `diagnosticsFileName` | `{ prefix, clock }` | `{ now }` |
-| `buildDiagnosticsZip` | `{ context, sources, filesystem, clock, system, archiveFactory }` | `{ redaction, crashReports, crashReportOptions }` |
-| `buildRunEventLogSources` | `{ runsDir, filesystem }` | `{ maxRuns, tailBytes }` |
-| `buildAgentCliLogSources` | `{ homeDir, filesystem }` | `AgentCliLogOptions` |
-| `createNodeDiagnosticsPorts` | `{}` | — |
+| `redactText` | `{ text }` | `{ username, extraPatterns }` |
+| `maskLocalPaths` | `{ text }` | `{ keepRoots }` |
 
-The root exports `DiagnosticsPorts` and its filesystem, system, archive and archive-factory interfaces. `DiagnosticsPorts.clock` is core `Clock` (`nowMs()`); other port methods take objects. Hosts may implement those interfaces directly or explicitly opt into the Node/JSZip adapter. Each archive-factory invocation creates a fresh archive. Core bundle collection reads no ambient filesystem, clock or machine snapshot. Missing files produce placeholder entries and manifest warnings.
+The root also exports `aggregateProcessMemory`, `createMemoryGrowthDetector` and their memory
+result types. Support ZIP assembly, filesystem discovery, machine manifests, transport constants
+and recursive JSON bundle redaction were retired in [cut w2-118](../../development/cut-log/w2-118.md).
 
 ```ts
-import {
-  buildDiagnosticsZip, createNodeDiagnosticsPorts, diagnosticsFileName,
-  DIAGNOSTICS_CONTENT_TYPE, DIAGNOSTICS_FILENAME_PREFIX, redactText,
-  type LogSource,
-} from '@jini-ai/diagnostics';
-
-const ports = createNodeDiagnosticsPorts({});
-const sources: LogSource[] = [
-  { name: 'logs/daemon.log', absolutePath: '/var/log/example/daemon.log', kind: 'text' },
-];
-const { zip, manifest } = await buildDiagnosticsZip({
-  ...ports,
-  context: { app: { name: 'example', version: '1.2.3' }, source: 'daemon-http' },
-  sources,
-}, {
-  redaction: { username: 'alice' },
-  crashReports: { matchSubstrings: ['example'] },
-  crashReportOptions: { withinDays: 7, maxReports: 20, homeDir: '/Users/alice' },
-});
-const filename = diagnosticsFileName({ prefix: DIAGNOSTICS_FILENAME_PREFIX, clock: ports.clock });
-const contentType = DIAGNOSTICS_CONTENT_TYPE;
+import { redactText } from '@jini-ai/diagnostics';
 const safe = redactText({ text: 'Authorization: Bearer example123456' });
-// The host sends zip with contentType and filename and may inspect manifest.
 ```
 
 ## New subpaths
@@ -54,7 +25,7 @@ const safe = redactText({ text: 'Authorization: Bearer example123456' });
 | `redaction/secrets-only` | universal | `redactSecretShapes({ text, policy })`; also exports `SECRET_PATTERNS`, `PEM_PATTERN_NAME` and policy/rule types. Preserves paths and ordinary error prose. |
 | `observability` | universal | Explicit configuration, no-op/tracing factories and request hooks; exports structural SDK, logger, metrics and request-ID ports; clocks use core `Clock`. |
 | `observability/tool-registrations` | universal | `contributeObservabilityTools({ testErrorMessage }, options = {})` and `createObservabilityAgentToolCatalog({ testErrorMessage })`: the `observability_send_test_error` contributor over the host's injected `sendTelemetryTest`, gated by `system.write`; the host supplies the fixed diagnostic message its description names. |
-| `server-logs/tool-registrations` | universal | `contributeServerLogsTools({ serverLogs }, options = {})`: the read-only `system_read_server_logs` contributor, gated by `system.read`; reads `deps.serverLogs` when given, else the host-bound `serverLogs` source. |
+| `server-logs/tool-registrations` | universal | `contributeServerLogsTools({ serverLogs }, options = {})`: the read-only `system_read_server_logs` contributor, gated by `system.read`; reads the host-bound `serverLogs` source. |
 | `web-evidence` | universal | Bounded observation collector, same-origin helpers, the own-site path guard (`resolveSameOriginPath` with an injected pathname policy), the bounded body reader, the cookie-shape projection, browser/origin/policy ports and browser-serialized DOM structure capture. DOM capture itself runs in a page. |
 | `web-evidence/page-body` | node | Opt-in HTML/text/find projection via `readPageBodyOptions({ input }, optional = {})` and `shapePageBody({ body }, options = {})`. Exports `DEFAULT_MAX_BODY_BYTES` (20,000), `MAX_MAX_BODY_BYTES` (1,000,000), `PageBodyOptions` and `ShapedPageBody`. Requires the host to install `parse5@7.3.0`; the universal evidence entry does not load this leaf. |
 | `web-evidence/playwright` | node | Optional adapter opened with `openPlaywrightSiteEvidenceBrowser({}, options)`. Core evidence imports never load Playwright. |
@@ -73,9 +44,15 @@ const config = resolveObservabilityConfig(
 const disabledTracking = createNoopObservabilityPort({});
 ```
 
-Application credential formats belong in required `policy.additionalRules`; rule replacements receive `{ match }` and must be idempotent. Secret-only redaction and the root bundle redactor intentionally retain different policies. Telemetry configuration never reads environment variables. Enabled telemetry requires exporter/provider factories supplied by the host; request hooks require clock and ID ports and accept logger, metrics and tracing ports in argument two.
+Application credential formats belong in required `policy.additionalRules`; rule replacements receive `{ match }` and must be idempotent. Secret-only redaction and the root text redactor intentionally retain different policies. Telemetry configuration never reads environment variables. Enabled telemetry requires exporter/provider factories supplied by the host; request hooks require clock and ID ports and accept logger, metrics and tracing ports in argument two.
 
 `collectPageEvidence({ workspaceId, originRegistry, openBrowser, observationPolicy, paths }, options)` requires the host's redaction policy. `options` may supply clock, consent selector and accessibility settings. The origin port takes `{ workspaceId }`, the browser factory takes `{}`, and browser methods take `observe(request, options)` and `close({})`. Same-origin helpers take `{ raw }`, `{ origin }`, `{ baseUrl, path }` and `{ baseUrl, candidateUrl }`. `collectPageStructure(limits)` takes an object of required bounds and runs inside the browser; its body must stay self-contained for serialization.
+
+`renderPublicPage({ input, httpClient }, { browserPool, signal?, timeoutMs? })` requires the host's
+shared browser pool. It releases each lease after closing the per-call context, including leases
+that arrive after cancellation or the deadline. `renderPage` consumes a committed page with
+`session.settlingIncomplete: true` when settling reaches its soft deadline; its hard deadline and
+caller cancellation still stop the capture.
 
 `openPlaywrightSiteEvidenceBrowser({}, { moduleLoader, launchOptions })` accepts a structural loader port. With no loader it dynamically loads the host's optional `playwright` installation; missing library or browser yields an availability result. This package adds no Playwright dependency and performs no browser installation.
 
@@ -87,9 +64,9 @@ This integration pass did not run tests, typechecks, builds or packing, per owne
 
 ## Shared clock and redaction contracts
 
-Import `Clock` from `@jini-ai/core/primitives`; `ClockPort` and `DiagnosticsClockPort` are removed. Bundle collection, request hooks and evidence collection all use `clock.nowMs()` without an empty argument. `RequestIdGenerator.generate({})` stays request-scoped: hosts can preserve inbound correlation-ID policy independently of their domain ID generators.
+Import `Clock` from `@jini-ai/core/primitives`; `ClockPort` and `DiagnosticsClockPort` are removed. Request hooks and evidence collection all use `clock.nowMs()` without an empty argument. `RequestIdGenerator.generate({})` stays request-scoped: hosts can preserve inbound correlation-ID policy independently of their domain ID generators.
 
-`redactSecretShapes`, `redactText`, `redactJsonValue` and `redactJsonText` retain their argument and result shapes. `SECRET_PATTERNS`, `PEM_PATTERN_NAME` and `SecretPattern` remain available from `./redaction/secrets-only` as the existing scanner vocabulary backed by core's `SECRET_SHAPE_PATTERNS`. All eleven regex sources remain unchanged. Diagnostics imports the catalog only, preserving its own replacement and disclosure policies; it never calls core `redactSecrets`. Root text/JSON bundle redaction now also catches the eleven standalone credential formats, while identifiers, hashes, paths and model names remain readable.
+`redactSecretShapes` and `redactText` retain their argument and result shapes. `SECRET_PATTERNS`, `PEM_PATTERN_NAME` and `SecretPattern` remain available from `./redaction/secrets-only` as the existing scanner vocabulary backed by core's `SECRET_SHAPE_PATTERNS`. All eleven regex sources remain unchanged. Diagnostics imports the catalog only, preserving its own replacement and disclosure policies; it never calls core `redactSecrets`. Root text redaction now also catches the eleven standalone credential formats, while identifiers, hashes, paths and model names remain readable.
 
 Off-origin redirect messages identify "the inspected origin"; the origin boundary and discarded-content behavior are unchanged.
 

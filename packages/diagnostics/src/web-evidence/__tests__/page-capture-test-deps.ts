@@ -1,5 +1,5 @@
 import type { PageCaptureFailure, PageCaptureFailureFields } from "@jini-ai/core/contracts/site/web-screenshot";
-import type { CaptureBudgetLimits } from "../capture-budget.js";
+import type { CaptureBudgetLimits } from "@jini-ai/core/contracts/site/web-evidence-capture-budget";
 import type { CaptureChromium, CaptureHttpClient, PlaywrightPageCaptureDeps } from "../playwright-page-capture.js";
 
 /**

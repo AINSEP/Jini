@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { SECRET_SHAPE_PATTERNS } from '@jini-ai/core';
 import { SECRET_PATTERNS, redactSecretShapes } from '../redaction/secrets-only.js';
-import { redactText, redactJsonValue, redactJsonText } from '../redaction.js';
+import { redactText } from '../redaction.js';
 
 // PARITY: reviewed credential sources; PEM consumes complete or truncated bodies, not only headers.
 it('pins all eleven credential regex sources byte for byte', () => {
@@ -38,23 +38,17 @@ it.each([
 ])('preserves non-secret context: %s', text => {
   expect(redactSecretShapes({ text, policy: {} })).toEqual({ text, redactions: 0 });
   expect(redactText({ text })).toBe(text);
-  expect(redactJsonValue({ value: { context: text } })).toEqual({ context: text });
-  expect(JSON.parse(redactJsonText({ text: JSON.stringify({ context: text }) }))).toEqual({ context: text });
 });
 
 // REGRESSION: fails if redactText stops applying SECRET_SHAPE_PATTERNS.
-it('uses credential shapes throughout the text and JSON bundle policies', () => {
+it('uses credential shapes throughout the text policy', () => {
   const secret = 'AIza' + 'a'.repeat(35);
   expect(redactText({ text: 'credential ' + secret })).toBe('credential [REDACTED]');
-  expect(redactJsonValue({ value: { context: secret } })).toEqual({ context: '[REDACTED]' });
-  expect(JSON.parse(redactJsonText({ text: JSON.stringify({ context: secret }) }))).toEqual({ context: '[REDACTED]' });
 });
 
 it.each([
   '-----BEGIN RSA PRIVATE KEY-----\nYm9keQ==\n-----END RSA PRIVATE KEY-----',
   '-----BEGIN RSA PRIVATE KEY-----\nYm9keQ==',
-])('suppresses the entire private key body in text and JSON bundles: %s', block => {
+])('suppresses the entire private key body in text: %s', block => {
   expect(redactText({ text: block })).toBe('[REDACTED]');
-  expect(redactJsonValue({ value: { context: block } })).toEqual({ context: '[REDACTED]' });
-  expect(JSON.parse(redactJsonText({ text: JSON.stringify({ context: block }) }))).toEqual({ context: '[REDACTED]' });
 });

@@ -607,7 +607,7 @@ diagnostics · [README](packages/diagnostics/README.md) · [On-demand UI perform
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/diagnostics` | Collect logs and build one redacted diagnostics ZIP with machine/app manifest. | `buildDiagnosticsZip`, `redactText`, `collectLogSources` | node | none yet |
+| `@jini-ai/diagnostics` | Redact text, mask local paths and summarize process memory. | `redactText`, `maskLocalPaths`, `aggregateProcessMemory`, `createMemoryGrowthDetector` | node | Tovu: desktop memory and desktop/website path masking |
 | `@jini-ai/diagnostics/redaction/secrets-only` | Apply secret-only telemetry policy over core's canonical secret shapes. | `redactSecretShapes`, `SECRET_PATTERNS` | universal | Tovu: website; Jini: chat |
 | `@jini-ai/diagnostics/observability` | Resolve runtime telemetry configuration and track requests/spans through ports. | `createObservabilityPort`, `resolveObservabilityConfig`, `createNoopObservabilityPort` | universal | Tovu: website |
 | `@jini-ai/diagnostics/observability/node` | AsyncLocalStorage span scope for Node request tracing. | `createAsyncLocalSpanScope` | node | none yet |

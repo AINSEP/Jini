@@ -1,14 +1,13 @@
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import { createRequestRouter, fetchOwnSiteResource, type FetchedResource } from "./request-guard.js";
 import type { AbortReason } from "@jini-ai/core/contracts/site/web-evidence-playwright";
-import { renderPage, type RenderBrowser, type RenderSession } from "./render-page.js";
-import { openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS, type PlaywrightAdapterOptions } from "./playwright-runtime.js";
+import { renderPage, type RenderSession } from "./render-page.js";
 import type { RenderBrowserPool, RenderBrowserLease } from "./lazy-browser.js";
 import { PageWorkBudget, PageWorkTimeout } from "./page-work-budget.js";
 
 export interface CapturedJsonResponse { url: string; status: number; body: string; truncated: boolean }
 /** A deliberately omitted JSON body; size is the byte count observed by the bounded transport. */
-export interface UnmatchedJsonResponse { url: string; status: number; size: number }
+interface UnmatchedJsonResponse { url: string; status: number; size: number }
 export interface PublicPageInput {
   url: string; maxChars: number; waitFor?: string | number; dismissCookieBanners?: boolean; captureData?: boolean; screenshot?: boolean;
   /** URL substrings, or full-URL globs with `*` matching any characters; alternatives are ORed. */
@@ -146,8 +145,6 @@ export function publicPageExpression({ maxChars, textMode = "full" }: { maxChars
   })()`;
 }
 
-type OpenedBrowser = { browser: RenderBrowser; lease?: RenderBrowserLease };
-
 function browserUnavailable(options: ErrorOptions = {}): Error {
   return Object.assign(new Error("Headless browser is unavailable in this deployment", options), { code: "WEB_RENDER_UNAVAILABLE" });
 }
@@ -155,7 +152,7 @@ function browserUnavailable(options: ErrorOptions = {}): Error {
 /** A lease that arrives after cancellation or the deadline is handed straight back. */
 async function leaseFromPool(
   { browserPool, signal, budget, timeoutMs }: { browserPool: RenderBrowserPool; signal: AbortSignal; budget: PageWorkBudget; timeoutMs: number },
-): Promise<OpenedBrowser> {
+): Promise<RenderBrowserLease> {
   let acquired: RenderBrowserLease;
   try { acquired = await browserPool.acquire({}, { signal }); }
   catch (error) {
@@ -163,22 +160,7 @@ async function leaseFromPool(
     throw browserUnavailable({ cause: error });
   }
   if (signal.aborted || budget.remainingMs() <= 0) { acquired.release(); signal.throwIfAborted(); throw new PageWorkTimeout({ timeoutMs }); }
-  return { browser: acquired.browser, lease: acquired };
-}
-
-/** An owned launch that completes after cancellation or the deadline is closed, never leaked. */
-async function launchOwnBrowser(
-  { signal, budget, timeoutMs }: { signal: AbortSignal; budget: PageWorkBudget; timeoutMs: number },
-  launch: Pick<PlaywrightAdapterOptions, "moduleLoader">,
-): Promise<OpenedBrowser> {
-  const result = await openPlaywrightRenderBrowser({}, { ...launch, launchOptions: PUBLIC_RENDER_LAUNCH_OPTIONS });
-  if (!result.available) throw browserUnavailable();
-  if (budget.remainingMs() <= 0 || signal.aborted) {
-    void result.browser.close().catch(() => {});
-    signal.throwIfAborted();
-    throw new PageWorkTimeout({ timeoutMs });
-  }
-  return { browser: result.browser };
+  return acquired;
 }
 
 /** Evaluates the page script and takes the optional bounded screenshot inside the page budget. */
@@ -198,22 +180,20 @@ async function takeScreenshot({ page, budget }: Pick<RenderSession, "page" | "bu
 }
 
 /** Anonymous public render using the shared lifecycle and the existing pinned HTTP transport.
- * Import/launch, navigation, selector, extraction and screenshot all share one hard deadline.
- * Owned processes close, shared leases release; late launches are handled without owner storage.
+ * Pool acquisition, navigation, selector, extraction and screenshot share one hard deadline.
+ * Every acquired lease is returned, including one that arrives after cancellation.
  * @throws Error for unavailable Chromium, refused navigation or deadline exhaustion.
  * @complexity Bounded requests/bytes plus at most 5000 DOM nodes and one viewport screenshot. */
 export async function renderPublicPage(
   { input, httpClient }: { input: PublicPageInput; httpClient: HttpClientPort },
-  { signal, timeoutMs: requestedMs = 30_000, browserPool, ...launch }: { signal?: AbortSignal; timeoutMs?: number; browserPool?: RenderBrowserPool } & Pick<PlaywrightAdapterOptions, "moduleLoader"> = {},
+  { signal, timeoutMs: requestedMs = 30_000, browserPool }: { browserPool: RenderBrowserPool; signal?: AbortSignal; timeoutMs?: number },
 ): Promise<PublicPageCapture> {
   const timeoutMs = Math.min(requestedMs, 30_000);
   const abort = new AbortController();
   const deadline = AbortSignal.timeout(timeoutMs);
   const combined = AbortSignal.any([abort.signal, deadline, ...(signal ? [signal] : [])]);
   const budget = new PageWorkBudget({ timeoutMs }, { signal: combined });
-  const opened = await budget.run({ work: () => browserPool
-    ? leaseFromPool({ browserPool, signal: combined, budget, timeoutMs })
-    : launchOwnBrowser({ signal: combined, budget, timeoutMs }, launch) });
+  const lease = await budget.run({ work: () => leaseFromPool({ browserPool, signal: combined, budget, timeoutMs }) });
   // Small/batched reads keep their JSON window small too; a batch must not multiply 60k by default.
   const json = createJsonCapture({}, { perBodyChars: Math.min(8000, input.maxChars), totalChars: Math.min(60_000, input.maxChars),
     ...(input.captureDataMatch === undefined ? {} : { captureDataMatch: input.captureDataMatch }),
@@ -230,7 +210,7 @@ export async function renderPublicPage(
     },
   });
   try {
-    return await renderPage({ browser: opened.browser, url: input.url, consume: async session => {
+    return await renderPage({ browser: lease.browser, url: input.url, consume: async session => {
       const { screenshot, ...captured } = await capturePage({ session, input });
       return { ...captured, ...json.result(), blockedDataRequests: { ...blockedDataRequests }, ...(screenshot ? { screenshot } : {}) };
     } }, {
@@ -240,7 +220,6 @@ export async function renderPublicPage(
     });
   } finally {
     abort.abort();
-    if (opened.lease) opened.lease.release();
-    else await budget.release({ close: () => opened.browser.close().catch(() => {}) });
+    lease.release();
   }
 }

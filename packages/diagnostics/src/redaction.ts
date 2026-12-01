@@ -2,8 +2,6 @@ import { SECRET_SHAPE_PATTERNS, type SecretRedactionPattern } from "@jini-ai/cor
 import { pathContains } from "@jini-ai/core/primitives";
 import { posix, win32 } from "node:path";
 
-const SENSITIVE_KEY_RE = /token|password|secret|key|dsn|authorization|cookie/i;
-
 const URL_QUERY_SECRET_RE = /([?&#])(token|password|secret|key|dsn|api[_-]?key|auth|access_token|refresh_token|id_token)(=)([^&\s#"']*)/gi;
 
 // Catch loose key=value pairs in log lines that aren't inside a URL — e.g. env
@@ -41,31 +39,6 @@ function replaceAll({ text, pattern }: { text: string; pattern: RegExp }, _optio
   return text.replace(new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`), REDACTED);
 }
 
-function redactJsonObject(
-  { value }: { value: object },
-  opts: RedactionOptions = {},
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
-    if (SENSITIVE_KEY_RE.test(key) && typeof raw === "string" && raw.length > 0) {
-      out[key] = REDACTED;
-    } else {
-      out[key] = redactJsonValue({ value: raw }, opts);
-    }
-  }
-  return out;
-}
-
-/** Returns a redacted copy; the required input value is separate from optional path policy. */
-export function redactJsonValue({ value }: { value: unknown }, opts: RedactionOptions = {}): unknown {
-  if (Array.isArray(value)) return value.map((entry) => redactJsonValue({ value: entry }, opts));
-  if (value !== null && typeof value === "object") {
-    return redactJsonObject({ value }, opts);
-  }
-  if (typeof value === "string") return redactText({ text: value }, opts);
-  return value;
-}
-
 /** Redacts credentials while optional username policy masks that user's home paths. */
 export function redactText({ text }: { text: string }, opts: RedactionOptions = {}): string {
   // Run the HTTP auth scheme replacement first so the credential after
@@ -74,7 +47,7 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
   let out = text.replace(HTTP_AUTH_SCHEME_RE, (_match, scheme) => `${scheme} ${REDACTED}`);
   out = out.replace(URL_QUERY_SECRET_RE, (_match, sep, name, eq) => `${sep}${name}${eq}${REDACTED}`);
   out = out.replace(BARE_SECRET_RE, (_match, lead, name, sep) => `${lead}${name}${sep}${REDACTED}`);
-  // Bundle redaction shares only the credential catalog; diagnostic IDs and paths must remain
+  // Text redaction shares only the credential catalog; diagnostic IDs and paths must remain
   // readable, so the kernel's general-purpose redaction policy is deliberately not invoked.
   for (const { pattern } of SECRET_SHAPE_PATTERNS) out = replaceAll({ text: out, pattern });
   for (const { regex } of opts.extraPatterns ?? []) out = replaceAll({ text: out, pattern: regex });
@@ -86,17 +59,6 @@ export function redactText({ text }: { text: string }, opts: RedactionOptions = 
     out = out.replace(new RegExp(`/home/${escaped}(?=[/"\\s])`, "g"), "/home/<USER>");
   }
   return out;
-}
-
-/** Redacts valid JSON recursively and falls back to text redaction for invalid JSON. */
-export function redactJsonText({ text }: { text: string }, opts: RedactionOptions = {}): string {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return redactText({ text }, opts);
-  }
-  return JSON.stringify(redactJsonValue({ value: parsed }, opts), null, 2);
 }
 
 // Delimited stack/quoted paths may contain spaces. Other paths end at whitespace or punctuation.
