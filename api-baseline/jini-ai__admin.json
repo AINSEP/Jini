@@ -1089,49 +1089,10 @@
    "useThemePageDetailsModal": "function:b489bb64c4"
   }
  },
- "./playground": {
-  "types": "./dist/playground/index.d.ts",
-  "symbols": {
-   "PlaygroundPorts": "interface:5878976565",
-   "PlaygroundState": "interface:f34c47dd24",
-   "canMountPlayground": "function:88e2fbc1e8",
-   "createPlaygroundController": "function:485236978b",
-   "playgroundMessagesEn": "variable:1d2793d756",
-   "playgroundModule": "variable:a9ccffe0bf"
-  }
- },
- "./playground/adapters/http": {
-  "types": "./dist/playground/adapters/http.d.ts",
-  "symbols": {
-   "playgroundHttpSupport": "variable:00eb55c521"
-  }
- },
- "./playground/adapters/memory": {
-  "types": "./dist/playground/adapters/memory.d.ts",
-  "symbols": {
-   "createMemoryPlaygroundTargets": "function:c6821368fb"
-  }
- },
- "./playground/conformance": {
-  "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
-  "symbols": {
-   "runPlaygroundApiConformance": "function:3ea1431b97"
-  }
- },
- "./playground/react": {
-  "types": "./dist/playground/react/index.d.ts",
-  "symbols": {
-   "playground": "function:b4e0f6cc07",
-   "usePlaygroundPorts": "function:e0df555889"
-  }
- },
  "./posts/api/posts-api": {
   "types": "./dist/posts/api/posts-api.d.ts",
   "symbols": {
-   "PostAutosaveDraft": "type:ba7ae5e2c8",
-   "PostsApi": "type:38ad94f106",
    "PostsApiDeps": "interface:6501d0545e",
-   "PostsRequestFn": "type:fc69c7fd47",
    "createPostsApi": "function:ba932d6bb3"
   }
  },
@@ -1177,22 +1138,19 @@
  "./posts/editor/template/PostEditorTemplatePicker": {
   "types": "./dist/posts/editor/template/PostEditorTemplatePicker.d.ts",
   "symbols": {
-   "PostEditorTemplatePicker": "function:202fc03e8e",
-   "PostEditorViewTemplateButtonProps": "interface:759588ea0e"
+   "PostEditorTemplatePicker": "function:202fc03e8e"
   }
  },
  "./posts/editor/toolbar/ToolbarCharacterCount": {
   "types": "./dist/posts/editor/toolbar/ToolbarCharacterCount.d.ts",
   "symbols": {
-   "ToolbarCharacterCount": "function:0938bb591a",
-   "ToolbarCharacterCountProps": "interface:58bd8b3e07"
+   "ToolbarCharacterCount": "function:0938bb591a"
   }
  },
  "./posts/editor/toolbar/ToolbarOverflowMenu": {
   "types": "./dist/posts/editor/toolbar/ToolbarOverflowMenu.d.ts",
   "symbols": {
-   "ToolbarOverflowMenu": "function:c55e693c15",
-   "ToolbarOverflowState": "interface:6480d21a29"
+   "ToolbarOverflowMenu": "function:c55e693c15"
   }
  },
  "./posts/hooks/posts-list-port.hooks": {
@@ -1205,12 +1163,10 @@
   "types": "./dist/posts/hooks/use-post-editor-ui.hooks.d.ts",
   "symbols": {
    "PostEditorUiController": "interface:6d6e3d5ef6",
-   "PostEditorUiDependencies": "interface:31f759c8d4",
    "PostSettingsDialogController": "interface:4478dbc17f",
    "PostSettingsTab": "type:672cf3a45e",
    "TOOLBAR_PRIMARY_RANKS": "variable:68510d3b68",
    "ToolbarOverflowController": "interface:e701441df5",
-   "ToolbarSlotProps": "interface:f66a576cd5",
    "primaryControlsThatFit": "function:e07b05b28e",
    "usePostEditorUi": "function:95188589b3",
    "usePostPreviewIframeEscape": "function:292cc41817",
@@ -1248,88 +1204,10 @@
    "createPostsDictionary": "function:89d3ca74a4"
   }
  },
- "./posts/posts-i18n/posts-editor-header-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
-  "symbols": {
-   "POSTS_EDITOR_HEADER_I18N": "variable:2d74dfe4ff"
-  }
- },
- "./posts/posts-i18n/posts-errors-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
-  "symbols": {
-   "POSTS_ERRORS_I18N": "variable:0d15d28d47"
-  }
- },
- "./posts/posts-i18n/posts-list-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
-  "symbols": {
-   "POSTS_LIST_I18N": "variable:dbb03e0450"
-  }
- },
- "./posts/posts-i18n/posts-list-sort-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
-  "symbols": {
-   "POSTS_LIST_SORT_I18N": "variable:0bde3863e8"
-  }
- },
- "./posts/posts-i18n/posts-save-feedback-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
-  "symbols": {
-   "POSTS_SAVE_FEEDBACK_I18N": "variable:56bd7bb5f9"
-  }
- },
- "./posts/posts-i18n/posts-settings-dialog-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
-  "symbols": {
-   "POSTS_SETTINGS_DIALOG_I18N": "variable:c750b015d9"
-  }
- },
- "./posts/posts-i18n/posts-slug-collision-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
-  "symbols": {
-   "POSTS_SLUG_COLLISION_I18N": "variable:6a25dab7a8"
-  }
- },
- "./posts/posts-i18n/posts-template-preview-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
-  "symbols": {
-   "POSTS_TEMPLATE_PREVIEW_I18N": "variable:d7900ce8e8"
-  }
- },
- "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
-  "symbols": {
-   "POSTS_TOOLBAR_BLOCKS_I18N": "variable:f0d9682683"
-  }
- },
- "./posts/posts-i18n/posts-toolbar-marks-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
-  "symbols": {
-   "POSTS_TOOLBAR_MARKS_I18N": "variable:b093048d1a"
-  }
- },
- "./posts/posts-i18n/posts-toolbar-style-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
-  "symbols": {
-   "POSTS_TOOLBAR_STYLE_I18N": "variable:3733103454"
-  }
- },
- "./posts/posts-i18n/posts-trash-dialog-i18n": {
-  "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
-  "symbols": {
-   "POSTS_TRASH_DIALOG_I18N": "variable:07591017da"
-  }
- },
  "./posts/posts-i18n/posts-url-dialog-i18n": {
   "types": "./dist/posts/posts-i18n/posts-url-dialog-i18n.d.ts",
   "symbols": {
    "POSTS_URL_DIALOG_I18N": "variable:4b88958d3c"
-  }
- },
- "./posts/Posts.hooks": {
-  "types": "./dist/posts/Posts.hooks.d.ts",
-  "symbols": {
-   "createPostsTranslator": "function:7fcca15997"
   }
  },
  "./posts/PostSettingsDialog": {

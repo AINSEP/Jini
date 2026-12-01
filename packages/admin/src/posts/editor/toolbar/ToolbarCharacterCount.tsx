@@ -1,7 +1,7 @@
 import { type Translate } from "@jini-ai/core/text";
 
 /** What the readout needs from the host editor's toolbar state: the live character count. */
-export interface ToolbarCharacterCountProps {
+interface ToolbarCharacterCountProps {
   state: { characterCount: number };
   t: Translate;
 }

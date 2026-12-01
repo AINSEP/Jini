@@ -7,82 +7,66 @@ import type { PostsController } from "./hooks/use-posts.hooks.js";
 import type { AdminPost } from "./api/posts-api.types.js";
 import type { DataTableSortState } from "../core/data-table/types.js";
 
-const columns: readonly ((required: Pick<PostsProps, "kit" | "deps"> & Pick<PostsController, "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & { locale: string; t: (key: string) => string }, optional?: Record<string, never>) => DataTableColumn<AdminPost>)[] = [
-  ({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps }, _optional = {}) => (
-          {
-            key: "title",
-            header: t("Title"),
-            // Sortable headers (2026-08-10, Updated only; generalized to all four 2026-09-02;
-            // migrated onto `DataTable`'s own shared sort mechanism 2026-09-02) — `DataTable` now
-            // renders the button, caret, and `aria-sort` itself from this descriptor; only the
-            // domain-specific comparator and label wording live in `@jini-ai/admin/shell/lib/admin-post-list-sort`.
-            sort: { compare: deps.sorting.compareAdminPostsByTitle, label: (direction) => deps.sorting.columnSortLabel({ t: t, columnName: t("Title"), direction: direction }) },
-            cell: (post) => (
-              <a
-                href={deps.postAdminPath({ slug: post.slug })}
-                {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-edit` }, { role: "link", label: "Open this post's editor" })}
-              >
-                {post.title}
-              </a>
-            ),
-          }
-  ),
-  ({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps }, _optional = {}) => (
-          {
-            key: "slug",
-            header: "Slug",
-            sort: { compare: deps.sorting.compareAdminPostsBySlug, label: (direction) => deps.sorting.columnSortLabel({ t: t, columnName: t("Slug"), direction: direction }) },
-            cell: (post) => (
-              <a
-                href={deps.siteUrl({ path: `/${post.slug}` })}
-                target="_blank"
-                rel="noreferrer"
-                {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-view-live` }, { role: "link", label: "Open this post on the live public site" })}
-              >
-                /{post.slug}
-              </a>
-            ),
-          }
-  ),
-  ({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps }, _optional = {}) => (
-          {
-            key: "status",
-            header: t("Status"),
-            sort: { compare: deps.sorting.compareAdminPostsByStatus, label: (direction) => deps.sorting.columnSortLabel({ t: t, columnName: t("Status"), direction: direction }) },
-            cell: (post) => <span className={`status status-${post.status}`}><kit.ServerLabel value={post.status} /></span>,
-          }
-  ),
-  ({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps }, _optional = {}) => (
-          {
-            key: "updated",
-            header: t("Updated"),
-            // "desc" (newest first) is this column's own starting direction, unlike the other
-            // three's ascending default — unchanged from the pre-existing Updated-only feature.
-            sort: { compare: deps.sorting.compareAdminPostsByUpdated, defaultDirection: "desc", label: (direction) => deps.sorting.updatedColumnSortLabel({ t: t, direction: direction }) },
-            cell: (post) => formatTimestamp({ iso: post.updatedAt }, { viewerTimeZone: deps.viewerTimeZone }),
-          }
-  ),
-  ({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps }, _optional = {}) => (
-          {
-            key: "actions",
-            header: t("More"),
-            cell: (post) => (
-              <RowMenu
-                triggerLabel={t('Actions for "{title}"').replace("{title}", () => post.title)}
-                agentHandle={`${rowMenuHandleById.get(post.id)}-menu`}
-                items={deps.postRowMenuItems({ translate: deps.translate, post: post,
-                  handlers: {
-                    onEdit: ({ post }, _optional = {}) => deps.navigate({ routePath: deps.postEditorRoute({ slug: post.slug }) }),
-                    onTogglePublish: togglePostPublish,
-                    onDelete: setPendingDelete,
-                  },
-                  locale: locale },
-                )}
-              />
-            ),
-          }
-  ),
-];
+type ColumnsInput = Pick<PostsProps, "kit" | "deps"> &
+  Pick<PostsController, "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & { locale: string; t: (key: string) => string };
+
+function postColumns(input: ColumnsInput, _options = {}): DataTableColumn<AdminPost>[] {
+  const { t, rowMenuHandleById, kit, deps } = input;
+  return [
+    {
+      key: "title", header: t("Title"),
+      // DataTable owns header buttons and aria-sort; the host owns comparators and labels.
+      sort: { compare: deps.sorting.compareAdminPostsByTitle, label: (direction) => deps.sorting.columnSortLabel({ t, columnName: t("Title"), direction }) },
+      cell: (post) => (
+        <a href={deps.postAdminPath({ slug: post.slug })}
+          {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-edit` }, { role: "link", label: "Open this post's editor" })}>
+          {post.title}
+        </a>
+      ),
+    },
+    {
+      key: "slug", header: "Slug",
+      sort: { compare: deps.sorting.compareAdminPostsBySlug, label: (direction) => deps.sorting.columnSortLabel({ t, columnName: t("Slug"), direction }) },
+      cell: (post) => (
+        <a href={deps.siteUrl({ path: `/${post.slug}` })} target="_blank" rel="noreferrer"
+          {...agentHandle({ handle: `${rowMenuHandleById.get(post.id)}-view-live` }, { role: "link", label: "Open this post on the live public site" })}>
+          /{post.slug}
+        </a>
+      ),
+    },
+    {
+      key: "status", header: t("Status"),
+      sort: { compare: deps.sorting.compareAdminPostsByStatus, label: (direction) => deps.sorting.columnSortLabel({ t, columnName: t("Status"), direction }) },
+      cell: (post) => <span className={`status status-${post.status}`}><kit.ServerLabel value={post.status} /></span>,
+    },
+    {
+      key: "updated", header: t("Updated"),
+      // Updated starts newest first; the other columns start ascending.
+      sort: { compare: deps.sorting.compareAdminPostsByUpdated, defaultDirection: "desc", label: (direction) => deps.sorting.updatedColumnSortLabel({ t, direction }) },
+      cell: (post) => formatTimestamp({ iso: post.updatedAt }, { viewerTimeZone: deps.viewerTimeZone }),
+    },
+    postActionsColumn(input),
+  ];
+}
+
+function postActionsColumn({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, deps }: ColumnsInput, _options = {}): DataTableColumn<AdminPost> {
+  return {
+    key: "actions", header: t("More"),
+    cell: (post) => (
+      <RowMenu
+        triggerLabel={t('Actions for "{title}"').replace("{title}", () => post.title)}
+        agentHandle={`${rowMenuHandleById.get(post.id)}-menu`}
+        items={deps.postRowMenuItems({ translate: deps.translate, post,
+          handlers: {
+            onEdit: ({ post }, _optional = {}) => deps.navigate({ routePath: deps.postEditorRoute({ slug: post.slug }) }),
+            onTogglePublish: togglePostPublish,
+            onDelete: setPendingDelete,
+          }, locale,
+        })}
+      />
+    ),
+  };
+}
 
 export function PostsColumns({ posts, error, creating, createPost, rowMenuHandleById, togglePostPublish, setPendingDelete, locale, t, sort, setSort, kit, deps }: Pick<PostsProps, "kit" | "deps"> &
   Pick<PostsController, "error" | "creating" | "createPost" | "rowMenuHandleById" | "togglePostPublish" | "setPendingDelete"> & {
@@ -121,7 +105,7 @@ export function PostsColumns({ posts, error, creating, createPost, rowMenuHandle
             </div>
           </div>
         }
-        columns={columns.map(column => column({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps }))}
+        columns={postColumns({ t, locale, rowMenuHandleById, togglePostPublish, setPendingDelete, kit, deps })}
       />
   </>;
 }

@@ -142,18 +142,14 @@ export function usePosts({ deps, hooks, locale }: {
     rowSavingId,
     pendingDelete,
     setPendingDelete,
-    createPost: () => createPost({ deps }),
+    // First Save/Publish persists the working copy; the list only opens its editor.
+    createPost: async () => { deps.navigate(deps.createRoutePath); },
     togglePostPublish: post => togglePostPublish({ post, deps, write, setPosts, setRowSavingId, setError, t }),
     removePost: () => removePost({ pendingDelete, deps, write, setPosts, setRowSavingId, setError, t, setPendingDelete }),
     rowMenuHandleById,
   };
 }
 
-
-/** Opens a local working copy. The editor owns creation on the first Save/Publish. */
-async function createPost({ deps }: { deps: Parameters<typeof usePosts>[0]["deps"] }, _optional = {}) {
-  deps.navigate(deps.createRoutePath);
-}
 
 /** Flips a row's publish status — Unpublish (-> draft) for a published row, Publish (-> published)
  *  for a draft, matching `postRowMenuItems`'s own label for whichever direction applies. A

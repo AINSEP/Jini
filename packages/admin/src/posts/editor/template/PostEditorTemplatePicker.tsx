@@ -2,14 +2,7 @@ import { type ComponentType } from "react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { type Translate } from "@jini-ai/core/text";
 
-/** Props the host's view-template button receives — the icon-only "view this template's source"
- *  control the host shares between its post and page editors. */
-export interface PostEditorViewTemplateButtonProps {
-  disabled: boolean;
-  onClick: () => void;
-  t: Translate;
-  agentHandleId: string;
-}
+import type { ViewTemplateButtonProps } from "../../../shell/components/TemplateSource/ViewTemplateButton.js";
 
 /**
  * The post-template picker in the toolbar's right-hand group (`PostEditorToolbarEnd` above renders
@@ -60,7 +53,7 @@ export function PostEditorTemplatePicker({
   templateChoice: string | null;
   setTemplateChoice: (templateChoice: string) => void;
   onViewTemplateClick: () => void;
-  ViewTemplateButton: ComponentType<PostEditorViewTemplateButtonProps>;
+  ViewTemplateButton: ComponentType<ViewTemplateButtonProps>;
   t: Translate;
 }) {
   if ((bodyFormat ?? "doc") !== "doc") return null;

@@ -56,11 +56,6 @@
       "./security/host/Security.hooks": "browser",
       "./security/host/hooks/other-credentials-port.hooks": "universal",
       "./security/host/copy-keys-dialog.css": "browser",
-      "./playground": "universal",
-      "./playground/react": "browser",
-      "./playground/adapters/http": "universal",
-      "./playground/adapters/memory": "universal",
-      "./playground/conformance": "universal",
       "./source-control": "universal",
       "./source-control/react": "browser",
       "./source-control/adapters/http": "universal",
@@ -252,7 +247,6 @@
       "./shell/components/Select/Select.hooks": "browser",
       "./shell/lib/tab-event-source": "browser",
       "./shell/hooks/use-external-entry-refresh.hooks": "browser",
-      "./posts/Posts.hooks": "universal",
       "./pages/ThemePageDetailsModal.hooks": "browser",
       "./pages/hooks/theme-canvas-port.hooks": "universal",
       "./pages/hooks/theme-pages-port.hooks": "universal",
@@ -665,19 +659,7 @@
       "./posts/editor/toolbar/ToolbarCharacterCount": "browser",
       "./posts/post-url-dialog.css": "browser",
       "./posts/posts-i18n/create-posts-dictionary": "universal",
-      "./posts/posts-i18n/posts-list-i18n": "universal",
-      "./posts/posts-i18n/posts-list-sort-i18n": "universal",
-      "./posts/posts-i18n/posts-trash-dialog-i18n": "universal",
-      "./posts/posts-i18n/posts-editor-header-i18n": "universal",
-      "./posts/posts-i18n/posts-save-feedback-i18n": "universal",
-      "./posts/posts-i18n/posts-errors-i18n": "universal",
-      "./posts/posts-i18n/posts-settings-dialog-i18n": "universal",
-      "./posts/posts-i18n/posts-toolbar-marks-i18n": "universal",
-      "./posts/posts-i18n/posts-toolbar-blocks-i18n": "universal",
-      "./posts/posts-i18n/posts-toolbar-style-i18n": "universal",
       "./posts/posts-i18n/posts-url-dialog-i18n": "universal",
-      "./posts/posts-i18n/posts-slug-collision-i18n": "universal",
-      "./posts/posts-i18n/posts-template-preview-i18n": "universal",
       "./screens/media/hooks/use-media-card-metadata.hooks": "browser",
       "./screens/media/grid-size": "universal",
       "./screens/media/hooks/use-media-grid-size.hooks": "browser",
@@ -1380,31 +1362,6 @@
       "default": "./dist/security/host/hooks/other-credentials-port.hooks.js"
     },
     "./security/host/copy-keys-dialog.css": "./src/security/host/copy-keys-dialog.css",
-    "./playground": {
-      "types": "./dist/playground/index.d.ts",
-      "import": "./dist/playground/index.js",
-      "default": "./dist/playground/index.js"
-    },
-    "./playground/react": {
-      "types": "./dist/playground/react/index.d.ts",
-      "import": "./dist/playground/react/index.js",
-      "default": "./dist/playground/react/index.js"
-    },
-    "./playground/adapters/http": {
-      "types": "./dist/playground/adapters/http.d.ts",
-      "import": "./dist/playground/adapters/http.js",
-      "default": "./dist/playground/adapters/http.js"
-    },
-    "./playground/adapters/memory": {
-      "types": "./dist/playground/adapters/memory.d.ts",
-      "import": "./dist/playground/adapters/memory.js",
-      "default": "./dist/playground/adapters/memory.js"
-    },
-    "./playground/conformance": {
-      "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
-      "import": "./dist/playground/conformance/playground-api.conformance.js",
-      "default": "./dist/playground/conformance/playground-api.conformance.js"
-    },
     "./source-control": {
       "types": "./dist/source-control/index.d.ts",
       "import": "./dist/source-control/index.js",
@@ -2351,11 +2308,6 @@
       "types": "./dist/shell/hooks/use-external-entry-refresh.hooks.d.ts",
       "import": "./dist/shell/hooks/use-external-entry-refresh.hooks.js",
       "default": "./dist/shell/hooks/use-external-entry-refresh.hooks.js"
-    },
-    "./posts/Posts.hooks": {
-      "types": "./dist/posts/Posts.hooks.d.ts",
-      "import": "./dist/posts/Posts.hooks.js",
-      "default": "./dist/posts/Posts.hooks.js"
     },
     "./pages/ThemePageDetailsModal.hooks": {
       "types": "./dist/pages/ThemePageDetailsModal.hooks.d.ts",
@@ -4377,70 +4329,10 @@
       "import": "./dist/posts/posts-i18n/create-posts-dictionary.js",
       "default": "./dist/posts/posts-i18n/create-posts-dictionary.js"
     },
-    "./posts/posts-i18n/posts-list-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-list-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-list-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-list-i18n.js"
-    },
-    "./posts/posts-i18n/posts-list-sort-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-list-sort-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-list-sort-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-list-sort-i18n.js"
-    },
-    "./posts/posts-i18n/posts-trash-dialog-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-trash-dialog-i18n.js"
-    },
-    "./posts/posts-i18n/posts-editor-header-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-editor-header-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-editor-header-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-editor-header-i18n.js"
-    },
-    "./posts/posts-i18n/posts-save-feedback-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-save-feedback-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-save-feedback-i18n.js"
-    },
-    "./posts/posts-i18n/posts-errors-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-errors-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-errors-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-errors-i18n.js"
-    },
-    "./posts/posts-i18n/posts-settings-dialog-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-settings-dialog-i18n.js"
-    },
-    "./posts/posts-i18n/posts-toolbar-marks-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-toolbar-marks-i18n.js"
-    },
-    "./posts/posts-i18n/posts-toolbar-blocks-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-toolbar-blocks-i18n.js"
-    },
-    "./posts/posts-i18n/posts-toolbar-style-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-toolbar-style-i18n.js"
-    },
     "./posts/posts-i18n/posts-url-dialog-i18n": {
       "types": "./dist/posts/posts-i18n/posts-url-dialog-i18n.d.ts",
       "import": "./dist/posts/posts-i18n/posts-url-dialog-i18n.js",
       "default": "./dist/posts/posts-i18n/posts-url-dialog-i18n.js"
-    },
-    "./posts/posts-i18n/posts-slug-collision-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-slug-collision-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-slug-collision-i18n.js"
-    },
-    "./posts/posts-i18n/posts-template-preview-i18n": {
-      "types": "./dist/posts/posts-i18n/posts-template-preview-i18n.d.ts",
-      "import": "./dist/posts/posts-i18n/posts-template-preview-i18n.js",
-      "default": "./dist/posts/posts-i18n/posts-template-preview-i18n.js"
     },
     "./screens/media/hooks/use-media-card-metadata.hooks": {
       "types": "./dist/screens/media/hooks/use-media-card-metadata.hooks.d.ts",
