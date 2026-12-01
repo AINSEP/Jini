@@ -26,7 +26,7 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit`, `extendKit` |
 | Forms and anonymous submissions | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload` |
 | Scoped settings store and revisions | `@jini-ai/cms/settings` | `getEffective`, `SettingsRepoPort` |
-| Settings HTTP / resumable feed | `@jini-ai/cms/http/settings` | `registerSettingsRoutes` |
+| Settings HTTP / resumable feed | CMS admin HTTP settings routes | `settingsRegisterDefinitionsRoute`, `registerSettingsEventsRoute` |
 | Async query cache / mutation hooks | `@jini-ai/ui/fetch-query` | `FetchQueryProvider`, `useFetchQuery` |
 | Dirty guard / serialized writes | `@jini-ai/ui/panel-kit` | `useDirtyGuard`, `useSerialWrites` |
 | Theme and color scheme | `@jini-ai/ui/theme` | `applyAdminTheme`, `resolveColorScheme` |
