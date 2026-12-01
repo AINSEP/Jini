@@ -1,3 +1,4 @@
+import { detectLocalTimezone } from '../../../../../utils/timezone.js';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { useRecurringSchedulePicker } from '../../../react/hooks/useRecurringSchedulePicker.js';
@@ -14,15 +15,6 @@ describe('useRecurringSchedulePicker', () => {
     expect(result.current.open).toBe(true);
 
     act(() => result.current.toggleOpen());
-    expect(result.current.open).toBe(false);
-  });
-
-  it('close() forces the popover shut', () => {
-    const value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' };
-    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
-    act(() => result.current.toggleOpen());
-    expect(result.current.open).toBe(true);
-    act(() => result.current.close());
     expect(result.current.open).toBe(false);
   });
 
@@ -97,19 +89,12 @@ describe('useRecurringSchedulePicker', () => {
     });
   });
 
-  it('uses a custom timezones list when supplied, and falls back to the runtime list otherwise', () => {
+  it('uses the deduplicated runtime list including the local timezone', () => {
     const value: ScheduleValue = { kind: 'daily', time: '09:00', timezone: 'UTC' };
-    const custom = ['UTC', 'Pacific/Auckland'];
-    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn(), timezones: custom }));
-    expect(result.current.timezones).toEqual(custom);
-
-    const { result: result2 } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
-    expect(result2.current.timezones.length).toBeGreaterThan(0);
-    expect(new Set(result2.current.timezones).size).toBe(result2.current.timezones.length);
-
-    // An explicit empty array is treated the same as "no override supplied".
-    const { result: result3 } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn(), timezones: [] }));
-    expect(result3.current.timezones.length).toBeGreaterThan(0);
+    const { result } = renderHook(() => useRecurringSchedulePicker({ value, onChange: vi.fn() }));
+    expect(result.current.timezones).toContain(detectLocalTimezone());
+    expect(result.current.timezones.length).toBeGreaterThan(0);
+    expect(new Set(result.current.timezones).size).toBe(result.current.timezones.length);
   });
 
   it('closes on Escape while open', () => {

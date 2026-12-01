@@ -44,9 +44,7 @@ function useAssetGridDeletion<TAsset extends AssetGridItem>({ selectedIds, setSe
    *   `void`, so a failed delete became an unhandled rejection with no toast, no
    *   inline error, and no visual change of any kind.
    *
-   * The error is surfaced rather than swallowed. `resource-dashboard` in this
-   * same package already threads an `actionError` through for exactly this
-   * situation, so this follows the established pattern rather than inventing one.
+   * Surface the error so a failed delete leaves a visible explanation.
    */
   const runDelete = useCallback(
     async (deleteFn: ((ids: readonly string[]) => unknown) | null, ids: readonly string[], drop: () => void) => {

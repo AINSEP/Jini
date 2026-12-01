@@ -2,25 +2,16 @@ import { useT } from '../../../i18n/index.js';
 import { Icon } from '../../../../react/components/Icon.js';
 import { PillButton } from '../../../../react/components/PillButton.js';
 import { DEFAULT_SCHEDULE_KINDS, DEFAULT_WEEKDAYS } from '../../constants.js';
-import { showsWeekdayGrid } from '../../rules.js';
 import { useRecurringSchedulePicker } from '../hooks/useRecurringSchedulePicker.js';
 import { ScheduleFields } from './ScheduleFields.js';
 import { ScheduleKindTabs } from './ScheduleKindTabs.js';
 import { ScheduleSummary, translatedScheduleSummaryLabel } from './ScheduleSummary.js';
 import { WeekdayGrid } from './WeekdayGrid.js';
-import type { ScheduleKindOption, ScheduleValue, WeekdayOption } from '../../types.js';
+import type { ScheduleValue } from '../../types.js';
 
 export interface RecurringSchedulePickerProps {
   value: ScheduleValue;
   onChange: (next: ScheduleValue) => void;
-  /** Override the default Hourly/Daily/Weekdays/Weekly tab set. */
-  kinds?: ScheduleKindOption[];
-  /** Override the default Sunday-first weekday grid. */
-  weekdays?: WeekdayOption[];
-  /** Override the timezone `<select>` options. Defaults to every timezone
-   *  the runtime knows about. */
-  timezones?: string[];
-  disabled?: boolean;
   /** Custom hook override for dependency injection / testing. */
   useRecurringSchedulePicker?: typeof useRecurringSchedulePicker;
   useTHook?: typeof useT;
@@ -42,15 +33,11 @@ export interface RecurringSchedulePickerProps {
 export function RecurringSchedulePicker({
   value,
   onChange,
-  kinds = DEFAULT_SCHEDULE_KINDS,
-  weekdays = DEFAULT_WEEKDAYS,
-  timezones,
-  disabled = false,
   useRecurringSchedulePicker: useRecurringSchedulePickerHook = useRecurringSchedulePicker,
   useTHook = useT,
 }: RecurringSchedulePickerProps) {
   const t = useTHook();
-  const picker = useRecurringSchedulePickerHook({ value, onChange, timezones });
+  const picker = useRecurringSchedulePickerHook({ value, onChange });
 
   return (
     <div ref={picker.containerRef} className="jini-schedule-picker">
@@ -58,17 +45,16 @@ export function RecurringSchedulePicker({
         icon={<Icon name="history" size={12} />}
         trailingIcon={<Icon name="chevron-down" size={11} />}
         active={picker.open}
-        label={<ScheduleSummary schedule={value} weekdays={weekdays} />}
-        aria-label={translatedScheduleSummaryLabel(t, value, weekdays)}
+        label={<ScheduleSummary schedule={value} weekdays={DEFAULT_WEEKDAYS} />}
+        aria-label={translatedScheduleSummaryLabel(t, value, DEFAULT_WEEKDAYS)}
         onClick={picker.toggleOpen}
-        disabled={disabled}
       >
         {picker.open ? (
           <div className="jini-schedule-picker__popover">
-            <ScheduleKindTabs kinds={kinds} active={picker.state.kind} onChange={picker.setKind} />
+            <ScheduleKindTabs kinds={DEFAULT_SCHEDULE_KINDS} active={picker.state.kind} onChange={picker.setKind} />
 
-            {showsWeekdayGrid({ kind: picker.state.kind }) ? (
-              <WeekdayGrid weekdays={weekdays} active={picker.state.weekday} onChange={picker.setWeekday} />
+            {picker.state.kind === 'weekly' ? (
+              <WeekdayGrid weekdays={DEFAULT_WEEKDAYS} active={picker.state.weekday} onChange={picker.setWeekday} />
             ) : null}
 
             <ScheduleFields

@@ -1,5 +1,6 @@
+import { isCardOpenKey } from '../../../browser/self-activation.js';
 import { expect, it } from 'vitest';
-import { cardOpenProps, closeMenuThen, duplicateDisplayNames, isCardOpenKey } from '../rules.js';
+import { cardOpenProps, closeMenuThen, duplicateDisplayNames } from '../rules.js';
 
 // Identity alone models the two DOM nodes compared by isCardOpenKey.
 const card = { id: 'the card' } as unknown as EventTarget;

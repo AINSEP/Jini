@@ -17,10 +17,9 @@ import { RoutineForm } from "./RoutineForm.js";
 export type RoutinesKit = Readonly<{
   DataTable: typeof DataTable; RowMenu: typeof RowMenu; ConfirmDialog: typeof ConfirmDialog; RecurringSchedulePicker: ComponentType<{ value: RoutineSchedule; onChange: (next: RoutineSchedule) => void; useRecurringSchedulePicker: SchedulePickerHook }>;
 }>;
-export type SchedulePickerHook = (required: { value: RoutineSchedule; onChange: (next: RoutineSchedule) => void; timezones?: string[] | undefined }) => {
+export type SchedulePickerHook = (required: { value: RoutineSchedule; onChange: (next: RoutineSchedule) => void }) => {
   open: boolean;
   toggleOpen: () => void;
-  close: () => void;
   containerRef: RefObject<HTMLDivElement | null>;
   state: { kind: RoutineSchedule["kind"]; minute: number; time: string; weekday: Weekday; timezone: string };
   timezones: string[];
