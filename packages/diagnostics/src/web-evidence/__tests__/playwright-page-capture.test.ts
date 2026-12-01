@@ -9,6 +9,37 @@ import { MAX_REDIRECT_HOPS, type RouteLike } from "../playwright-browser.js";
 import type { PageCaptureRequest } from "@jini-ai/core/contracts/site/web-screenshot";
 import { captureDeps, EgressRefusedError, PageCaptureError, VIEWPORT_PRESETS } from "./page-capture-test-deps.js";
 
+test("the test dependency default reports an unavailable browser on every attempt without loading Playwright", async t => {
+  const httpClient = client("ok");
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient }));
+  t.onTestFinished(() => capture.close());
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await assert.rejects(capture.capture(request()), (error: unknown) => {
+      assert.ok(error instanceof PageCaptureError);
+      assert.equal(error.kind, "unavailable");
+      assert.equal(error.message, "Playwright is not loaded in this test");
+      return true;
+    });
+  }
+  assert.deepEqual(httpClient.urls, []);
+});
+
+test("a browser's redirect-limit error retains its safe message and closes the context", async t => {
+  const fake = fakeBrowser({ gotoError: new Error("too many redirects") });
+  const httpClient = client("ok");
+  const capture = createPlaywrightPageCapture(captureDeps({ httpClient }), { loadLauncher: async () => fake.launcher });
+  t.onTestFinished(() => capture.close());
+  await assert.rejects(capture.capture(request()), (error: unknown) => {
+    assert.ok(error instanceof PageCaptureError);
+    assert.equal(error.kind, "failed");
+    assert.equal(error.message, "too many redirects");
+    return true;
+  });
+  assert.equal(fake.events.filter(event => event === "context-close").length, 1);
+  assert.deepEqual(fake.screenshots, []);
+  assert.deepEqual(httpClient.urls, []);
+});
+
 /**
  * @file The Playwright adapter against a structural fake browser (no Chromium, no module mocks).
  * The fake page's `goto` drives the registered route handler with a main-frame navigation request,
