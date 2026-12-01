@@ -6,13 +6,13 @@ import { promisify } from 'node:util';
 import { copyFile, cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { computePluginIntegrity } from '@jini-ai/plugins/host/node';
 import { buildProviderPlugin } from '../../../scripts/testing/provider-plugin.js';
 
 const id = 'fixture-provider';
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
-const sourceRoot = fileURLToPath(new URL('../../provider-plugins', import.meta.url));
+const sourceRoot = packageRoot;
 const exec = promisify(execFile);
 const roots: string[] = [];
 afterEach(async () => {
@@ -26,13 +26,34 @@ it('declares only its artifact exports, build-time contracts, and publication ho
   expect(pkg.version).toBe('0.7.2');
   expect(pkg.exports).toEqual({ './package.json': './package.json', './plugins/*': './plugins/*' });
   expect(pkg.files).toEqual(['plugins', 'README.md', 'LICENSE', 'NOTICE']);
-  expect(pkg.scripts).toEqual({ build: `node --import tsx ../provider-plugins/scripts/build.ts ${id} .`,
-    prepack: `node --import tsx ../provider-plugins/scripts/build.ts ${id} .`, test: 'vitest run' });
+  expect(pkg.scripts).toEqual({ build: `node --import tsx ../provider-plugins/scripts/build.ts ${id} . .`,
+    prepack: `node --import tsx ../provider-plugins/scripts/build.ts ${id} . .`, test: 'vitest run' });
   expect(pkg.devDependencies).toEqual({ '@jini-ai/cookie-consent': 'workspace:^', '@jini-ai/plugins': 'workspace:^', 'tsx': '^4.19.0' });
   for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) expect(pkg[field] ?? {}).toEqual({});
   expect(pkg.bundledDependencies ?? []).toEqual([]);
   expect(pkg.bundleDependencies ?? []).toEqual([]);
 });
+
+/** Use Node on the extracted archive so Vite's source-module loader cannot bypass the payload. */
+async function assertPackedFixtureLifecycle({ artifact }: { artifact: string }, _optional = {}): Promise<void> {
+  const source = `
+    import assert from 'node:assert/strict';
+    const plugin = (await import(${JSON.stringify(pathToFileURL(path.join(artifact, 'server/index.mjs')).href)})).default;
+    let factory;
+    plugin.definition.setup({ providers: { register: registration => {
+      assert.deepEqual({ contract: registration.contract, id: registration.id, contractVersion: registration.contractVersion },
+        { contract: 'fixture', id: 'fixture', contractVersion: 1 });
+      factory = registration.factory;
+    } } });
+    const resource = factory({ value: 'packed fixture' });
+    assert.equal(resource.port.read({}), 'packed fixture');
+    resource.dispose({});
+    assert.equal(resource.port.read({}), undefined);
+  `;
+  const { stdout, stderr } = await exec(process.execPath, ['--input-type=module', '-e', source]);
+  expect(stdout).toBe('');
+  expect(stderr).toBe('');
+}
 
 it('packs exactly the selected versioned payload with verified integrity and retained attribution', async () => {
   const root = await mkdtemp(path.join(tmpdir(), `${id}-pack-`)); roots.push(root);
@@ -54,6 +75,7 @@ it('packs exactly the selected versioned payload with verified integrity and ret
   expect(manifest).toEqual({ ...source, version: pkg.version, integrity: expect.any(Object) });
   expect(manifest.integrity['server/index.mjs']).toMatch(/^sha256-[a-f0-9]{64}$/);
   expect(await computePluginIntegrity({ sourceDir: artifact })).toEqual(manifest.integrity);
+  await assertPackedFixtureLifecycle({ artifact });
   const expected = ['package.json', 'README.md', 'LICENSE', 'NOTICE', `${entry.path}/jini.plugin.json`,
     ...Object.keys(manifest.integrity).map(name => `${entry.path}/${name}`)];
   expect(listing.stdout.trim().split('\n').sort()).toEqual(expected.map(name => `package/${name}`).sort());

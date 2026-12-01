@@ -1,3 +1,5 @@
+import { isRecord } from './is-record.js';
+
 /**
  * @module mcp-ui-resource
  *
@@ -13,7 +15,7 @@
  * {@link UIResourceMimeType}.
  *
  * The envelope comes from protocol.ts's re-exports, so this resource layer has no parallel
- * JSON-RPC or UIActionResult definition. See
+ * JSON-RPC definition. See
  * `surfaces/bridge.ts` for why the legacy `{type:'tool', payload}` action shape is not emitted.
  */
 
@@ -38,27 +40,17 @@ export type UIResourceMimeType = 'text/html' | 'text/html;profile=mcp-app' | 'te
 export const MCP_UI_MIME_TYPE: UIResourceMimeType = 'text/html;profile=mcp-app';
 
 /** Every MIME type {@link parseUIResource} will accept, widest-first. */
-export const UI_RESOURCE_MIME_TYPES: readonly UIResourceMimeType[] = [
+const UI_RESOURCE_MIME_TYPES: readonly UIResourceMimeType[] = [
   'text/html',
   'text/html;profile=mcp-app',
   'text/html+skybridge',
 ];
 
-/**
- * `RESOURCE_URI_META_KEY` from `@modelcontextprotocol/ext-apps` — the `_meta` key a tool uses to
- * point at a *pre-registered* UI template rather than carrying the HTML inline.
- *
- * This package builds inline resources (the original mcp-ui shape), so nothing here writes this
- * key. It is exported so that a consumer adopting the template-registration flow uses the spec's
- * key rather than inventing one.
- */
-export const MCP_UI_RESOURCE_URI_META_KEY = 'ui/resourceUri';
-
 /** `UI_METADATA_PREFIX` from `@mcp-ui/server` — the namespace for mcp-ui's resource `_meta` hints. */
-export const MCP_UI_METADATA_PREFIX = 'mcpui.dev/ui-';
+const MCP_UI_METADATA_PREFIX = 'mcpui.dev/ui-';
 
 /** The `_meta` key a host reads to size the frame instead of guessing. Value is a `[width, height]` CSS-length pair. */
-export const MCP_UI_PREFERRED_FRAME_SIZE_META_KEY = `${MCP_UI_METADATA_PREFIX}preferred-frame-size`;
+const MCP_UI_PREFERRED_FRAME_SIZE_META_KEY = `${MCP_UI_METADATA_PREFIX}preferred-frame-size`;
 
 /**
  * This package's OWN `_meta` namespace, for hints that are not part of the `@mcp-ui/server` spec.
@@ -69,7 +61,7 @@ export const MCP_UI_PREFERRED_FRAME_SIZE_META_KEY = `${MCP_UI_METADATA_PREFIX}pr
  * authority to claim. Everything Jini-specific belongs here instead, where it plainly reads as this
  * package's own addition.
  */
-export const JINI_MCP_UI_METADATA_PREFIX = 'x-jini-mcp-ui/';
+const JINI_MCP_UI_METADATA_PREFIX = 'x-jini-mcp-ui/';
 
 /**
  * The `_meta` key a host reads to build a PARENT-DOM echo of a surface's action plan.
@@ -97,7 +89,7 @@ export const MCP_UI_ACTION_PLAN_META_KEY = `${JINI_MCP_UI_METADATA_PREFIX}action
 export const MCP_UI_EXPIRES_AT_META_KEY = `${JINI_MCP_UI_METADATA_PREFIX}expires-at`;
 
 /** One action in a surface's plan — the `_meta`-safe subset of `surfaces/document.ts`'s `SurfaceAction` (no `type`: that field only affects in-frame `<form>` submission, which has no parent-DOM equivalent). */
-export interface McpUiActionPlanAction {
+interface McpUiActionPlanAction {
   readonly id: string;
   readonly label: string;
   readonly variant?: 'primary' | 'danger' | 'neutral';
@@ -211,10 +203,6 @@ export function buildUIToolResult(spec: {
   };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function isUIResourceUri(value: unknown): value is UIResourceUri {
   return typeof value === 'string' && value.startsWith('ui://');
 }
@@ -232,10 +220,14 @@ function isUIResourceUri(value: unknown): value is UIResourceUri {
  * @returns The narrowed resource, or `undefined` when the value is not one.
  * @complexity O(1) — `text` is not scanned, only type-checked.
  */
-export function parseUIResource({ value }: { value: unknown }, _optional: Record<string, never> = {}): UIResource | undefined {
-  if (!isRecord(value) || value['type'] !== 'resource') return undefined;
-  const resource = value['resource'];
-  if (!isRecord(resource)) return undefined;
+export function parseUIResource({ value: input }: { value: unknown }, _optional: Record<string, never> = {}): UIResource | undefined {
+  const candidate = { value: input };
+  if (!isRecord(candidate)) return undefined;
+  const { value } = candidate;
+  if (value['type'] !== 'resource') return undefined;
+  const nested = { value: value['resource'] };
+  if (!isRecord(nested)) return undefined;
+  const resource = nested.value;
 
   const uri = resource['uri'];
   if (!isUIResourceUri(uri)) return undefined;
@@ -247,14 +239,14 @@ export function parseUIResource({ value }: { value: unknown }, _optional: Record
   const text = resource['text'];
   if (typeof text !== 'string') return undefined;
 
-  const meta = resource['_meta'];
+  const meta = { value: resource['_meta'] };
   return {
     type: 'resource',
     resource: {
       uri: uri as UIResourceUri,
       mimeType: mimeType as UIResourceMimeType,
       text,
-      ...(isRecord(meta) ? { _meta: meta } : {}),
+      ...(isRecord(meta) ? { _meta: meta.value } : {}),
     },
   };
 }
@@ -279,8 +271,9 @@ function isActionPlanVariant(value: string): value is ActionPlanVariant {
   return value === 'primary' || value === 'danger' || value === 'neutral';
 }
 
-function parseActionPlanAction(value: unknown): McpUiActionPlanAction | undefined {
-  if (!isRecord(value)) return undefined;
+function parseActionPlanAction(required: { value: unknown }, _optional: Record<string, never> = {}): McpUiActionPlanAction | undefined {
+  if (!isRecord(required)) return undefined;
+  const { value } = required;
   const id = value['id'];
   const label = value['label'];
   if (typeof id !== 'string' || id === '' || typeof label !== 'string') return undefined;
@@ -288,10 +281,6 @@ function parseActionPlanAction(value: unknown): McpUiActionPlanAction | undefine
   if (variant === undefined) return { id, label };
   if (typeof variant !== 'string' || !isActionPlanVariant(variant)) return undefined;
   return { id, label, variant };
-}
-
-function actionPlanMeta(resource: UIResource): unknown {
-  return resource.resource._meta?.[MCP_UI_ACTION_PLAN_META_KEY];
 }
 
 /**
@@ -306,8 +295,9 @@ function actionPlanMeta(resource: UIResource): unknown {
  * @returns The plan, or `undefined` when absent or malformed.
  */
 export function readActionPlan({ resource }: { resource: UIResource }, _optional: Record<string, never> = {}): McpUiActionPlan | undefined {
-  const raw = actionPlanMeta(resource);
-  if (!isRecord(raw)) return undefined;
+  const candidate = { value: resource.resource._meta?.[MCP_UI_ACTION_PLAN_META_KEY] };
+  if (!isRecord(candidate)) return undefined;
+  const raw = candidate.value;
   const title = raw['title'];
   if (typeof title !== 'string') return undefined;
   const description = raw['description'];
@@ -316,7 +306,7 @@ export function readActionPlan({ resource }: { resource: UIResource }, _optional
   if (!Array.isArray(rawActions)) return undefined;
   const actions: McpUiActionPlanAction[] = [];
   for (const rawAction of rawActions) {
-    const action = parseActionPlanAction(rawAction);
+    const action = parseActionPlanAction({ value: rawAction });
     if (action === undefined) return undefined;
     actions.push(action);
   }
@@ -334,24 +324,6 @@ export function readExpiresAt({ resource }: { resource: UIResource }, _optional:
   const raw = resource.resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY];
   return typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
 }
-
-/** Legacy host action vocabulary retained for consumers that negotiate pre-Apps messages. */
-export type UIActionType = "tool" | "prompt" | "link" | "intent" | "notify";
-
-/**
- * mcp-ui's `UIActionResult` union — the `postMessage` payload an iframe sends to the host.
- *
- * `messageId` is what makes the round trip observable: mcp-ui's client answers a message carrying
- * one with `ui-message-received` and then `ui-message-response` (same `messageId`). A host's
- * confirmation dialog sets one so the rendered UI can show "deleted" or an error instead of
- * silently appearing to do nothing.
- */
-export type UIActionResult =
-  | { messageId?: string; type: "tool"; payload: { toolName: string; params: Record<string, unknown> } }
-  | { messageId?: string; type: "prompt"; payload: { prompt: string } }
-  | { messageId?: string; type: "link"; payload: { url: string } }
-  | { messageId?: string; type: "intent"; payload: { intent: string; params: Record<string, unknown> } }
-  | { messageId?: string; type: "notify"; payload: { message: string } };
 
 /** A tool call a View asked its host to execute. */
 export interface McpUiToolCall {

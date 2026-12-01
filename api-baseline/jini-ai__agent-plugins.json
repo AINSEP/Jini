@@ -160,14 +160,6 @@
   "types": null,
   "symbols": {}
  },
- "./charts-echarts": {
-  "types": null,
-  "symbols": {}
- },
- "./charts-echarts/*": {
-  "types": null,
-  "symbols": {}
- },
  "./charts-recharts": {
   "types": null,
   "symbols": {}

@@ -8,7 +8,6 @@ import {
 import {
   MCP_UI_ACTION_PLAN_META_KEY,
   MCP_UI_EXPIRES_AT_META_KEY,
-  MCP_UI_PREFERRED_FRAME_SIZE_META_KEY,
 } from '@jini-ai/protocol/mcp-ui';
 import { SURFACE_NOT_PENDING_ERROR_CODE } from '../../surfaces/document.js';
 import { mountSurface } from './mount-surface.js';
@@ -851,7 +850,7 @@ describe('buildConfirmationSurface', () => {
       uri: 'ui://example-host/x/1',
       preferredFrameSize: ['420px', '460px'],
     });
-    expect(resource.resource._meta?.[MCP_UI_PREFERRED_FRAME_SIZE_META_KEY]).toEqual(['420px', '460px']);
+    expect(resource.resource._meta?.['mcpui.dev/ui-preferred-frame-size']).toEqual(['420px', '460px']);
     expect(resource.resource._meta).toHaveProperty(MCP_UI_ACTION_PLAN_META_KEY);
   });
 

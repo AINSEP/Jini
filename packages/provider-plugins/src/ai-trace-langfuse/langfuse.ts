@@ -89,7 +89,12 @@ function attributed({ call, attribution }: { call: LangfuseCall; attribution: { 
     tags: [...(body.tags as string[]), ...attribution.tags] } };
 }
 
-export function createLangfuseAiTraceSink({ client, attribution }: { client: LangfuseClientPort; attribution?: { attributes: Readonly<Record<string, string>>; tags: readonly string[] } }): AiTraceSink {
+export function createLangfuseAiTraceSink(
+  { client, attribution }: { client: LangfuseClientPort; attribution?: { attributes: Readonly<Record<string, string>>; tags: readonly string[] } },
+  { close = (_required: Record<string, never>, _options: Record<string, never> = {}) => client.shutdownAsync() }: {
+    close?: (required: Record<string, never>, optional?: Record<string, never>) => Promise<unknown>;
+  } = {},
+): AiTraceSink {
   return {
     record(event) {
       const call = attributed({ call: toLangfuseCall({ event }), attribution });
@@ -99,12 +104,12 @@ export function createLangfuseAiTraceSink({ client, attribution }: { client: Lan
       await client.flushAsync();
     },
     shutdown: async () => {
-      await client.shutdownAsync();
+      await close({});
     },
   };
 }
 
-export interface LangfuseSinkConfig {
+interface LangfuseSinkConfig {
   readonly publicKey: string;
   readonly secretKey: string;
   readonly baseUrl?: string;

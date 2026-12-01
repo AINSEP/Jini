@@ -1,3 +1,5 @@
+import { isRecord } from './is-record.js';
+
 /** Versioned text metadata echoed by supporting CLI clients; emission is host opt-in. */
 export interface DelegatedResultMarker {
   readonly version: 1;
@@ -9,12 +11,11 @@ export function delegatedResultMarker({ toolUseId }: { toolUseId: string }, _opt
   return { type: 'text', text: JSON.stringify({ jiniDelegatedResult: { version: 1, toolUseId } }) };
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
-function markerText(block: unknown): string | undefined {
-  if (!isRecord(block) || block.type !== 'text' || typeof block.text !== 'string' || block.text.length > 1024) return undefined;
+function markerText(required: { value: unknown }, _optional: Record<string, never> = {}): string | undefined {
+  if (!isRecord(required)) return undefined;
+  const block = required.value;
+  if (block.type !== 'text' || typeof block.text !== 'string' || block.text.length > 1024) return undefined;
   return block.text;
 }
 
@@ -24,13 +25,17 @@ function markerId(value: unknown): string | undefined {
 
 /** Parses only the exact v1 metadata shape. Untrusted metadata is a hint, never proof. */
 function parseMarker(block: unknown): DelegatedResultMarker | undefined {
-  const text = markerText(block);
+  const text = markerText({ value: block });
   if (text === undefined) return undefined;
   try {
-    const value: unknown = JSON.parse(text);
-    if (!isRecord(value) || Object.keys(value).length !== 1) return undefined;
-    const marker = value.jiniDelegatedResult;
-    if (!isRecord(marker) || Object.keys(marker).length !== 2 || marker.version !== 1) return undefined;
+    const candidate = { value: JSON.parse(text) as unknown };
+    if (!isRecord(candidate)) return undefined;
+    const value = candidate.value;
+    if (Object.keys(value).length !== 1) return undefined;
+    const nested = { value: value.jiniDelegatedResult };
+    if (!isRecord(nested)) return undefined;
+    const marker = nested.value;
+    if (Object.keys(marker).length !== 2 || marker.version !== 1) return undefined;
     const toolUseId = markerId(marker.toolUseId);
     return toolUseId === undefined ? undefined : { version: 1, toolUseId };
   } catch {

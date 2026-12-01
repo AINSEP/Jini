@@ -36,7 +36,7 @@ interface PostHogSdk { init(token: string, config: Properties, name: string): Po
 type ScriptElement = Pick<HTMLScriptElement, 'type' | 'src' | 'integrity' | 'onload' | 'onerror'>;
 /** The slice of `document` the default loader touches. Preserve its element type for native append(). */
 export interface LoaderDocument<Script extends ScriptElement = ScriptElement> { createElement(tag: 'script'): Script; head: { append(node: Script): void } }
-export interface PostHogConsentPorts {
+interface PostHogConsentPorts {
   /** Resolves the SDK only when the bytes matched `integrity`; rejects before any SDK code ran otherwise. */
   loadSdk(required: { src: string; integrity: string }, optional?: object): Promise<PostHogSdk>;
   location: { origin: string; pathname: string; hostname: string };

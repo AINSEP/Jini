@@ -89,53 +89,6 @@
   },
   {
     "kind": "agent",
-    "path": "charts-echarts",
-    "pluginVersion": "0.1.1",
-    "contract": {
-      "id": "agent-plugins",
-      "version": "1.0.0"
-    },
-    "id": "charts-echarts",
-    "publisherIdentity": "jini/charts-echarts-agent",
-    "packageName": "@jini-ai/agent-plugins",
-    "version": "0.7.4",
-    "description": "Teaches the assistant to draw bar, stacked bar, line, area, pie, donut and scatter charts in chat with the Apache ECharts chart provider: finding the chart components with search_components, the data shape each one takes, several series in one chart through the generic chart.spec entry, axis names and number formats, and what falls back to a table. Know-how only: no code, no MCP server; the ECharts provider plugin (charts-echarts) draws the charts and switches this plugin on and off.",
-    "expectedDigests": {
-      "plugin.json": "sha256-9a1df5d1da8dec27443b85b627683542bdbae567c071394fe29f8a57451b87f3",
-      "skills/charts-echarts/SKILL.md": "sha256-1f714a441aea1201b8c416e2f14c4f96e9494cf5877503958cd6c37797179760"
-    }
-  },
-  {
-    "kind": "provider",
-    "path": "plugins/charts-echarts/0.7.4",
-    "pluginVersion": "0.7.4",
-    "contract": {
-      "id": "browser-provider:chart",
-      "version": 1
-    },
-    "id": "charts-echarts",
-    "publisherIdentity": "jini/charts-echarts",
-    "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.4",
-    "description": "Apache ECharts",
-    "expectedDigests": {
-      "client/provider.js": "sha256-bf8cae1fec5d1cc75263d126bf700ccee27dde8b096011ab7edfd84a2bf15514",
-      "client/styles.css": "sha256-be5e0483f8883b44bf2319beed8ceefc7f26f74c3f2389efafb4c09aaf901d08",
-      "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
-      "licenses/echarts/LICENSE": "sha256-634293835b43a6dd2094fa39182a3d9a6b9ca43b7fdb9ac354e8037af2a3093a",
-      "licenses/echarts/NOTICE": "sha256-d491d358344f842685c1b1585970999db65fe30ecf7ef3867af8814f4016c016",
-      "licenses/echarts/package-license.json": "sha256-adef4e80c943177659d316c9b67cad6a7bacc06320d4b29984f3c0c1342ddd29",
-      "licenses/tslib/LICENSE.txt": "sha256-210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
-      "licenses/tslib/package-license.json": "sha256-0631fdf5de7edbd13866801beace40245eb32b0c432cb41785902068716c6e9e",
-      "licenses/zrender/LICENSE": "sha256-a681e9d183c72b4af4856935893805eb48c08f0f5a3f260203db7444c20fb98a",
-      "licenses/zrender/package-license.json": "sha256-6a497385161a5f04baf27548306db4bd15d3ae5efcc833d5be6ec627a14a2162",
-      "server/index.mjs": "sha256-62e0944daa1adbf19817783d9882960443a5c377e3090c2d91ad177ff0afceda"
-    }
-  },
-  {
-    "kind": "agent",
     "path": "charts-recharts",
     "pluginVersion": "0.1.1",
     "contract": {
@@ -330,26 +283,6 @@
     }
   },
   {
-    "kind": "provider",
-    "path": "plugins/fixture-provider/0.7.4",
-    "pluginVersion": "0.7.4",
-    "contract": {
-      "id": "fixture",
-      "version": 1
-    },
-    "id": "fixture-provider",
-    "publisherIdentity": "jini/fixture-provider",
-    "packageName": "@jini-ai/provider-plugins",
-    "version": "0.7.4",
-    "description": "Provider artifact fixture",
-    "expectedDigests": {
-      "licenses/_jini-ai_provider-plugins/LICENSE": "sha256-9d95806a26532623360eb84bb17d298f394b55ef73fb4c0796d99b4319b2b0da",
-      "licenses/_jini-ai_provider-plugins/NOTICE": "sha256-41f25c5b9af4c8e8e98e2a7c658b3922253c760686e17e0ef7fa003fae83cb95",
-      "licenses/_jini-ai_provider-plugins/package-license.json": "sha256-f0638b86c6a2a0413e4d1b3bdb28befee088bebeae0b5cef47b0d155aac06121",
-      "server/index.mjs": "sha256-644c4647ba4b20bf02f1e577b13cc33ffa84a8e6dce5159266bd83a4f6e76284"
-    }
-  },
-  {
     "kind": "agent",
     "path": "fly",
     "pluginVersion": "1.0.2",
@@ -426,7 +359,7 @@
     "publisherIdentity": "jini/github",
     "packageName": "@jini-ai/agent-plugins",
     "version": "0.7.4",
-    "description": "Everything a host's assistant needs to work against a GitHub repository through the workspace's own saved credentials, with no git, no gh CLI, and no token ever passing through the assistant: writing and updating files in one atomic commit, dispatching and following a GitHub Actions run, reading a failed run's logs, committing the site's rendered static export, backing up the site itself (database, media, themes, plugins, settings) to a private repository, and deploying the host's server through its GitHub Actions deploy workflow (the `github-actions` deployment ops platform). Encodes the rules that generic GitHub knowledge gets wrong here — a 204 dispatch means queued and never deployed, a workflow only fires on the branch its own trigger names, a repository secret is the human's step and never the assistant's, a 403 on an org-wide listing is a normal app-scoped-token boundary rather than a broken credential, and editing an existing file means diffing the MODIFIED files and not only the added and deleted ones.",
+    "description": "Everything a host's assistant needs to work against a GitHub repository through the workspace's own saved credentials, with no git, no gh CLI, and no token ever passing through the assistant: writing and updating files in one atomic commit, dispatching and following a GitHub Actions run, reading a failed run's logs, committing the site's rendered static export, backing up the site itself (database, media, themes, plugins, settings) to a private repository, and deploying the host's server through its GitHub Actions deploy workflow (the `github-actions` deployment ops platform). Encodes the rules that generic GitHub knowledge gets wrong here \u2014 a 204 dispatch means queued and never deployed, a workflow only fires on the branch its own trigger names, a repository secret is the human's step and never the assistant's, a 403 on an org-wide listing is a normal app-scoped-token boundary rather than a broken credential, and editing an existing file means diffing the MODIFIED files and not only the added and deleted ones.",
     "expectedDigests": {
       "deploy-ops/github-actions.mjs": "sha256-66adf13a6b9635e054b0b1647b82560be5ccc701803570328aa41861af48a28d",
       "jini-deploy-ops.json": "sha256-592ce3242c4dc5cc57a89ba5219bc7d4efabe153b4e8f5bc0ddbee38fabbb337",
@@ -653,7 +586,7 @@
     "publisherIdentity": "jini/jev",
     "packageName": "@jini-ai/agent-plugins",
     "version": "0.7.4",
-    "description": "Teaches an agent what Jev (TypeSafe's 'System One' model) is and when it belongs in a design: a fast, cheap, non-generative model that takes state plus a typed Choice/Score/Noul question and returns a typed answer with a calibrated probability distribution, for classification, routing, scoring, and confidence-gated automation — not for writing prose. Covers the three primitives' exact request/response shapes, how to read and threshold confidence, the documented architectural patterns, jev-1.13's known jaggedness (counting, dates, indirection, adversarial content, generation), and both the HTTP API and the JavaScript SDK. This plugin declares no MCP server: Jev has no official MCP integration, so a host's assistant cannot call it directly through chat yet. The skill exists for designing and writing code that calls Jev itself, authenticated with an API key (TYPESAFE_API_KEY, the documented SDK env var) the operator sets outside of chat.",
+    "description": "Teaches an agent what Jev (TypeSafe's 'System One' model) is and when it belongs in a design: a fast, cheap, non-generative model that takes state plus a typed Choice/Score/Noul question and returns a typed answer with a calibrated probability distribution, for classification, routing, scoring, and confidence-gated automation \u2014 not for writing prose. Covers the three primitives' exact request/response shapes, how to read and threshold confidence, the documented architectural patterns, jev-1.13's known jaggedness (counting, dates, indirection, adversarial content, generation), and both the HTTP API and the JavaScript SDK. This plugin declares no MCP server: Jev has no official MCP integration, so a host's assistant cannot call it directly through chat yet. The skill exists for designing and writing code that calls Jev itself, authenticated with an API key (TYPESAFE_API_KEY, the documented SDK env var) the operator sets outside of chat.",
     "expectedDigests": {
       "mcp.json": "sha256-1788697eb2d3aa1caa8da59a62331a92529e24885f0e7151418f915000fbf7fd",
       "plugin.json": "sha256-8bcc654fdd043045707e19ea57193a06208bbc7a6e0e4fcc1a199b3da611e741",

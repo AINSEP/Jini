@@ -21,20 +21,11 @@ export function createLangfuseProvider(required: Readonly<Record<string, unknown
   const extras = Object.fromEntries((['baseUrl', 'environment', 'release'] as const)
     .map((name) => [name, textOf(required[name], name, { required: false })] as const).filter(([, value]) => value !== undefined));
   const borrowed = optional.client as LangfuseClientPort | undefined;
-  const client = borrowed ? borrowedView({ client: borrowed }) : createLangfuseClient({ ...config, ...extras }, { signal: optional.signal as AbortSignal | undefined });
-  const port = createLangfuseAiTraceSink({ client, attribution: attributionOf({ value: required.attribution }) });
-  return { port, dispose: async (_required: Record<string, never>, _optional: Record<string, never> = {}) => { await client.shutdownAsync(); } };
-}
-
-/**
- * A resource owns only what its factory created (`PluginProviderResource`): a host-supplied client may
- * serve other consumers, so closing this provider (dispose, or the sink's own `shutdown`) only flushes it.
- */
-function borrowedView({ client }: { client: LangfuseClientPort }): LangfuseClientPort {
-  return {
-    trace: (body) => client.trace(body), generation: (body) => client.generation(body), span: (body) => client.span(body),
-    flushAsync: () => client.flushAsync(), shutdownAsync: () => client.flushAsync(),
-  };
+  const client = borrowed ? borrowed : createLangfuseClient({ ...config, ...extras }, { signal: optional.signal as AbortSignal | undefined });
+  // A host-supplied client may serve other consumers, so retirement only flushes it.
+  const close = (_required: Record<string, never>, _optional: Record<string, never> = {}) => borrowed ? client.flushAsync() : client.shutdownAsync();
+  const port = createLangfuseAiTraceSink({ client, attribution: attributionOf({ value: required.attribution }) }, { close });
+  return { port, dispose: async (_required: Record<string, never>, _optional: Record<string, never> = {}) => { await close({}); } };
 }
 
 export default {

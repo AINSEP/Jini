@@ -2,12 +2,12 @@ import { Cell, Pie, PieChart as RechartsPieChart, Tooltip } from 'recharts';
 import { createChartConfig, formatChartValue } from './chart-config.js';
 import { ChartContainer, ChartTooltipContent } from './chart.js';
 
-export interface PieDatum {
+interface PieDatum {
   readonly name: string;
   readonly value: number;
 }
 
-export interface PieChartProps {
+interface PieChartProps {
   readonly data: readonly PieDatum[];
   readonly color?: string;
   readonly title?: string;

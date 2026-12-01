@@ -1,5 +1,15 @@
 import { CHART_SERIES_COLORS } from './chart-tokens.js';
 
+export interface CartesianChartProps {
+  readonly data: readonly Record<string, unknown>[];
+  readonly categoryKey: string;
+  readonly valueKey: string;
+  readonly color?: string;
+  readonly label?: string;
+  readonly title?: string;
+  readonly description?: string;
+}
+
 export interface ChartSeries {
   readonly label: string;
   readonly color: string;

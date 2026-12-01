@@ -259,7 +259,7 @@ describe('moved classes in a neutral host', () => {
   });
 
   it('plugin search: finds installed plugins by the host\'s own names', async () => {
-    for (const pluginId of ['site-import', 'site-compliance', 'charts-echarts']) await installBundledPlugin({ host, pluginId });
+    for (const pluginId of ['site-import', 'site-compliance', 'charts-recharts']) await installBundledPlugin({ host, pluginId });
     const checks: string[] = [];
     const requirePermission = async ({ permission }: { permission: string }) => { checks.push(permission); };
     for (const registration of buildAgentPluginSearchRegistrations({ workspaceId: host.workspaceId, ports: host.hostTools, requirePermission })) host.dispatcher.register({ registration });
@@ -267,7 +267,7 @@ describe('moved classes in a neutral host', () => {
     expect(listed.result.status).toBe('completed');
     expect(JSON.stringify(listed.result.output)).toContain('site-compliance');
     const ranked = await host.dispatcher.dispatch({ toolId: 'search_agent_plugin_local', input: { query: 'charts', limit: 1 } });
-    expect((ranked.result.output as { matches: { pluginId: string }[] }).matches.map(match => match.pluginId)).toEqual(['charts-echarts']);
+    expect((ranked.result.output as { matches: { pluginId: string }[] }).matches.map(match => match.pluginId)).toEqual(['charts-recharts']);
     const refused = await host.dispatcher.dispatch({ toolId: 'search_agent_plugin_local', input: { offset: -1 } });
     expect(refused.result.status).not.toBe('completed');
     // dg-c J1: each completed search asked the host for the configured `use` permission first.

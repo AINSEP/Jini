@@ -10,7 +10,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 
 test('sparse server events omit empty traits, groups, and absent AI content', async () => {
   const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => {});
-  const resource = createPostHogProductAnalyticsAdapter({ config: { enabled: true, apiKey: 'phc_fixture',
+  const resource = createPostHogProductAnalyticsAdapter({ config: { apiKey: 'phc_fixture',
     host: 'https://collector.invalid', includePromptsAndResponses: true,
     attribution: { attributes: { site_id: 'site-1' }, groups: {} },
   } });

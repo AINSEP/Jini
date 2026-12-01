@@ -52,7 +52,7 @@ test('every product capture is profile-less, including attempts to override the 
 
 test("PostHog provider (real posthog-node, recording fetch): capture/identify become batch events; no GeoIP; dispose flushes", async () => {
   const { batches, fetch } = recordingFetch();
-  const { port, dispose } = createPostHogProductAnalyticsAdapter({ config: { enabled: true, apiKey: "phc_test_dummy", host: "https://posthog.invalid" } }, { fetch: fetch as never, flushAt: 1 });
+  const { port, dispose } = createPostHogProductAnalyticsAdapter({ config: { apiKey: "phc_test_dummy", host: "https://posthog.invalid" } }, { fetch: fetch as never, flushAt: 1 });
   port.identify({ userId: "u1", traits: { plan: "self-hosted" } });
   port.capture({ name: "assistant_tool_call", userId: "u1", properties: { tool_id: "pages_list", outcome: "completed" } });
   await dispose();
@@ -111,7 +111,7 @@ test("dispose never throws when the SDK shutdown fails", async () => {
 
 test("J1: server identify with or without traits must not create a person profile", async () => {
   const { batches, fetch } = recordingFetch();
-  const { port, dispose } = createPostHogProductAnalyticsAdapter({ config: { enabled: true, apiKey: "phc_test_dummy", host: "https://posthog.invalid" } }, { fetch: fetch as never });
+  const { port, dispose } = createPostHogProductAnalyticsAdapter({ config: { apiKey: "phc_test_dummy", host: "https://posthog.invalid" } }, { fetch: fetch as never });
   try {
     port.capture({ name: "theme_changed", userId: "u2" });
     port.identify({ userId: "u2" });
@@ -126,14 +126,14 @@ test("J1: server identify with or without traits must not create a person profil
 });
 
 test("without an injected fetch an idle client is built and shut down with nothing to send", async () => {
-  const { dispose } = createPostHogProductAnalyticsAdapter({ config: { enabled: true, apiKey: "phc_test_dummy", host: "https://posthog.invalid" } });
+  const { dispose } = createPostHogProductAnalyticsAdapter({ config: { apiKey: "phc_test_dummy", host: "https://posthog.invalid" } });
   await expect(dispose()).resolves.toBeUndefined();
 });
 
 test("a rejected SDK shutdown is swallowed by dispose", async () => {
   const shutdown = vi.spyOn(PostHog.prototype, "shutdown").mockRejectedValueOnce(new Error("network gone"));
   try {
-    const { dispose } = createPostHogProductAnalyticsAdapter({ config: { enabled: true, apiKey: "phc_test_dummy", host: "https://posthog.invalid" } }, { fetch: recordingFetch().fetch as never });
+    const { dispose } = createPostHogProductAnalyticsAdapter({ config: { apiKey: "phc_test_dummy", host: "https://posthog.invalid" } }, { fetch: recordingFetch().fetch as never });
     await expect(dispose()).resolves.toBeUndefined();
     expect(shutdown).toHaveBeenCalledTimes(1);
   } finally { shutdown.mockRestore(); }
@@ -239,7 +239,6 @@ test('enabled AI-content capture distinguishes omitted input from an empty assis
     output: [{ role: 'assistant', content: '' }], hasInput: false,
   }]);
 });
-
 
 test.each(['visitor:ephemeral', 'fixture-install', 'system', 'owner:1'])('server counters for %s cannot create person profiles, even through caller or attribution overrides', async userId => {
   const { batches, fetch } = recordingFetch();
