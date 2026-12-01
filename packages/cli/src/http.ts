@@ -1,3 +1,4 @@
+import { defaultWriteErr, defaultExit } from './daemon-call-deps.js';
 /**
  * @module http
  *
@@ -16,14 +17,6 @@ import { sanitizeUntrustedText } from '@jini-ai/core/text';
 export interface SurfaceFetchErrorOptions {
   /** Defaults to `process.stderr.write`; inject for tests. */
   write?: (requiredArgs: { text: string }) => void;
-}
-
-function writeToStderr({ text }: { text: string }): void {
-  process.stderr.write(text);
-}
-
-function exitProcess({ code }: { code: number }): never {
-  return process.exit(code);
 }
 
 /** `err.message` for an `Error`, `String(err)` for anything else. */
@@ -63,7 +56,7 @@ const SANDBOX_DENIAL_CODES: ReadonlySet<string> = new Set(['EPERM', 'ENETUNREACH
  * printed verbatim.
  */
 export function surfaceFetchError({ err, daemonUrl }: { err: unknown; daemonUrl: string }, options: SurfaceFetchErrorOptions = {}): void {
-  const write = options.write ?? writeToStderr;
+  const write = options.write ?? defaultWriteErr;
   const { code, detail } = describeFetchFailure(err);
   write({ text: `failed to reach daemon at ${sanitizeDaemonUrlForDisplay({ url: daemonUrl })}: ${sanitizeUntrustedText({ text: detail })}\n` });
   if (code !== null && SANDBOX_DENIAL_CODES.has(code)) {
@@ -187,8 +180,8 @@ interface StructuredExitOptions {
 
 function structuredExitOptions(options: PostJsonToDaemonOptions): StructuredExitOptions {
   return {
-    write: options.write ?? writeToStderr,
-    exit: options.exit ?? exitProcess,
+    write: options.write ?? defaultWriteErr,
+    exit: options.exit ?? defaultExit,
     ...(options.exitCodes !== undefined ? { exitCodes: options.exitCodes } : {}),
   };
 }

@@ -188,9 +188,4 @@ describe('registerVersionCommand', () => {
     expect(deps.written[0]).toBe('1.2.3\n');
   });
 
-  it('registers usage text against the registry', () => {
-    const registry = new CommandRegistry();
-    registerVersionCommand({ registry, resolveBaseUrl: (makeDeps()).resolveBaseUrl }, { ...makeDeps() });
-    expect(registry.usageFor({ name: 'version' })).toContain('Usage:');
-  });
 });

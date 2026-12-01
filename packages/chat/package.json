@@ -14,7 +14,6 @@
     "runtime": "universal",
     "entries": {
       ".": "universal",
-      "./testing": "universal",
       "./core": "universal",
       "./react": "browser",
       "./react/chat-pane": "browser",
@@ -26,8 +25,6 @@
       "./store/sqlite": "node",
       "./store/pglite": "node",
       "./store/postgres": "node",
-      "./store/legacy": "universal",
-      "./store/legacy/sqlite": "node",
       "./core/run-events": "universal",
       "./core/assistant-tool-metadata": "universal",
       "./core/ag-ui": "universal",
@@ -45,7 +42,6 @@
       "./server/durable-runs": "node",
       "./core/durable-runs/run-finalizer": "universal",
       "./store/runtime": "node",
-      "./store/attempt-base-retention": "node",
       "./vanilla": "browser",
       "./browser/lazy-loader": "browser",
       "./vanilla/style.css": "browser",
@@ -99,11 +95,6 @@
   "main": "./dist/core/index.js",
   "types": "./dist/core/index.d.ts",
   "exports": {
-    "./testing": {
-      "types": "./dist/testing/index.d.ts",
-      "import": "./dist/testing/index.js",
-      "default": "./dist/testing/index.js"
-    },
     ".": {
       "types": "./dist/core/index.d.ts",
       "import": "./dist/core/index.js",
@@ -155,16 +146,6 @@
     "./store/postgres": {
       "types": "./dist/store/postgres/index.d.ts",
       "import": "./dist/store/postgres/index.js"
-    },
-    "./store/legacy": {
-      "types": "./dist/store/legacy/index.d.ts",
-      "import": "./dist/store/legacy/index.js",
-      "default": "./dist/store/legacy/index.js"
-    },
-    "./store/legacy/sqlite": {
-      "types": "./dist/store/legacy/sqlite/index.d.ts",
-      "import": "./dist/store/legacy/sqlite/index.js",
-      "default": "./dist/store/legacy/sqlite/index.js"
     },
     "./core/run-events": {
       "types": "./dist/core/run-events/entry.d.ts",
@@ -250,11 +231,6 @@
       "types": "./dist/store/runtime/entry.d.ts",
       "import": "./dist/store/runtime/entry.js",
       "default": "./dist/store/runtime/entry.js"
-    },
-    "./store/attempt-base-retention": {
-      "types": "./dist/store/runtime/attempt-base-retention.d.ts",
-      "import": "./dist/store/runtime/attempt-base-retention.js",
-      "default": "./dist/store/runtime/attempt-base-retention.js"
     },
     "./vanilla": {
       "types": "./dist/embed-widget/vanilla/index.d.ts",
@@ -404,9 +380,6 @@
   },
   "typesVersions": {
     "*": {
-      "testing": [
-        "./dist/testing/index.d.ts"
-      ],
       "core": [
         "./dist/core/index.d.ts"
       ],
@@ -484,9 +457,6 @@
       ],
       "store/runtime": [
         "./dist/store/runtime/entry.d.ts"
-      ],
-      "store/attempt-base-retention": [
-        "./dist/store/runtime/attempt-base-retention.d.ts"
       ],
       "vanilla": [
         "./dist/embed-widget/vanilla/index.d.ts"

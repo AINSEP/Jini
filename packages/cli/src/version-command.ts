@@ -53,5 +53,5 @@ export async function versionCommand({ args, resolveBaseUrl }: { args: readonly 
 
 /** Registers `version` against `registry`. */
 export function registerVersionCommand({ registry, resolveBaseUrl }: { registry: CommandRegistry; resolveBaseUrl: VersionCommandDeps["resolveBaseUrl"] }, optionalArgs: Omit<VersionCommandDeps, "resolveBaseUrl"> = {}): void {
-  registry.add({ name: 'version', handler: ({ args }) => versionCommand({ args, resolveBaseUrl }, optionalArgs) }, { usage: VERSION_USAGE });
+  registry.add({ name: 'version', handler: ({ args }) => versionCommand({ args, resolveBaseUrl }, optionalArgs) });
 }

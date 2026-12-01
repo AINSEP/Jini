@@ -3,13 +3,12 @@
  *
  * Canonical DDL for ai_chats and ai_chat_messages. Hosts own their database,
  * migration ledger and connection configuration. A host with migrations retains its frozen
- * migration statements; a fresh fixture or host without a migrator may call the explicit helper.
- * Store construction never invokes it, chooses a file, or sets connection-wide pragmas.
+ * migration statements; fresh fixtures can execute CHAT_HISTORY_DDL on their own handle.
+ * Store construction never executes DDL, chooses a file, or sets connection-wide pragmas.
  */
 // Separate parent/message tables avoid repeating an owner's credential hash on every message,
 // permit an empty "new conversation", and let a list render without loading transcripts.
 // Retention then removes one parent and cascades its messages rather than duplicating expiry rules.
-import type { SqliteClient } from '@jini-ai/core/contracts/storage';
 
 /**
  * The canonical chat-history schema.
@@ -83,19 +82,3 @@ CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_order
 CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_active
   ON ai_chat_messages(role, run_status, id) WHERE run_status IN ('queued', 'running');
 `;
-
-/**
- * Creates the chat-history tables in the given database if they are absent.
- *
- * Idempotent, matching `ensureToolCatalogTables`'s convention. For a host whose database is
- * managed by its own migration system, prefer copying {@link CHAT_HISTORY_DDL} into a numbered
- * migration instead — see this module's header for why two migrators over one file is a hazard.
- *
- * The caller is responsible for `PRAGMA foreign_keys = ON`; without it the `ON DELETE CASCADE`
- * above is silently inert and deleting a conversation orphans its messages. This function does
- * not set it, because pragmas are connection-wide and a library has no business reconfiguring a
- * handle it was merely lent.
- */
-export function ensureChatHistoryTables({ db }: { db: Pick<SqliteClient, 'exec'> }): void {
-  db.exec(CHAT_HISTORY_DDL);
-}

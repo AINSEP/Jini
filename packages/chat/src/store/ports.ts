@@ -57,29 +57,6 @@ export interface ChatMessagePageInput {
   readonly conversationId: string;
 }
 
-export interface ChatSearchInput {
-  /** Plain human text, never an FTS expression or SQL fragment. */
-  readonly query: string;
-  readonly conversationId?: string;
-}
-
-export interface ChatSearchHit {
-  readonly conversationId: string;
-  readonly messageId: string;
-  readonly excerpt: string;
-  /** Relative relevance within this response only, never cross-provider comparable. */
-  readonly score?: number;
-}
-
-/** Optional capability. No implementation of this interface is promised in this move. */
-export interface ChatSearchCapability {
-  readonly consistency: 'immediate' | 'eventual';
-  search(
-    input: ChatSearchInput,
-    options?: ChatPageOptions,
-  ): Promise<ChatPage<ChatSearchHit>>;
-}
-
 /**
  * Every instance is permanently bound to one immutable owner scope.
  * Required identity/payload arguments and optional policy/paging arguments occupy separate bags.
@@ -104,7 +81,6 @@ export interface ChatStore {
     required: { readonly id: string; readonly title: string },
     optional?: { readonly source?: ChatTitleSource },
   ): Promise<ChatConversation | null>;
-  setPinned(required: { readonly id: string; readonly pinned: boolean }, optional?: Record<string, never>): Promise<ChatConversation | null>;
   updateConversation(required: { readonly id: string; readonly title?: string; readonly pinned?: boolean }, optional?: { readonly source?: ChatTitleSource }): Promise<ChatConversation | null>;
   touch(required: { readonly id: string }, optional?: { readonly expiresAt?: number }): Promise<void>;
   /** Cascades messages; unknown/other-owned IDs are no-ops. */
@@ -131,7 +107,6 @@ export interface ChatStore {
     input: ChatMessagePageInput,
     options?: ChatPageOptions,
   ): Promise<ChatPage<ChatMessage>>;
-  readonly search?: ChatSearchCapability;
 }
 
 /** Eight-method compatibility subset plus optional bounded history; old hosts/fakes still fit. */
@@ -154,17 +129,8 @@ export interface ChatHistoryMaintenance {
   sweepExpired(required: { readonly now: number }, optional?: { readonly limit?: number }): Promise<number>;
 }
 
-/** Bind one immutable owner scope; no per-call escape to an unscoped store. */
-export type ChatStoreFactory = (required: { readonly scope: ChatOwnerScope }, optional?: Record<string, never>) => ChatStore;
-
 export type ChatStoreErrorCode =
   | 'invalid-input'
   | 'invalid-cursor'
   | 'conflict'
   | 'unavailable';
-
-/** Runtime error class in src/store/errors.ts; preserve the original error as cause. */
-export interface ChatStoreError extends Error {
-  readonly name: 'ChatStoreError';
-  readonly code: ChatStoreErrorCode;
-}

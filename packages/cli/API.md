@@ -12,7 +12,7 @@ Introspection accepts a structural Commander tree; no runtime Commander dependen
 ```ts
 const registry = new CommandRegistry({});
 registry.add({ name: 'example', handler: ({ args }) => handleArgs(args) }, { usage: 'example' });
-await registry.dispatch({ argv }, { valueFlags });
+await registry.dispatch({ argv });
 const manifest = introspectProgram({ program, excludedCommands: ['private-command'] });
 const tools = toMcpTools({ manifest, toolNamePrefix: 'host_' });
 ```

@@ -1,3 +1,5 @@
+import type { ChatDatabase } from '../sql/tables.js';
+import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 /**
  * Owner isolation for `ai_chats` / `ai_chat_messages`.
  *
@@ -13,8 +15,8 @@
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createChatHistoryMaintenance, createChatHistoryStore } from '../sqlite/index.js';
-import { ensureChatHistoryTables } from '../sqlite/index.js';
+import { createSqliteChatMaintenance, createChatHistoryStore } from '../sqlite/index.js';
+import { CHAT_HISTORY_DDL } from '../sqlite/index.js';
 import type { SqliteDb } from '@jini-ai/core/contracts/storage';
 
 // A package test supplies its own clock port; the system clock lives in the platform package.
@@ -34,7 +36,7 @@ beforeEach(() => {
   db = new Database(':memory:');
   // Without this the `ON DELETE CASCADE` is inert and the cascade test below passes vacuously.
   db.pragma('foreign_keys = ON');
-  ensureChatHistoryTables({ db: db });
+  db.exec(CHAT_HISTORY_DDL);
 });
 
 async function seedAliceChat(id = 'chat-a') {
@@ -203,7 +205,7 @@ describe('retention sweep', () => {
     await guest.create({ id: 'guest-stale', expiresAt: 1_000 });
     await guest.create({ id: 'guest-fresh', expiresAt: 9_000 });
 
-    const deleted = await createChatHistoryMaintenance({ db: db }).sweepExpired({ now: 5_000 });
+    const deleted = await createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }) }).sweepExpired({ now: 5_000 });
 
     expect(deleted).toBe(1);
     expect(await alice.get({ id: 'admin-forever' })).not.toBeNull();
@@ -214,7 +216,7 @@ describe('retention sweep', () => {
   it('honours its chunk limit so one call cannot hold a long write lock', async () => {
     const guest = createChatHistoryStore({ db: db, scope: GUEST, clock: testClock });
     for (let i = 0; i < 5; i += 1) await guest.create({ id: `g${i}`, expiresAt: 1_000 });
-    const maintenance = createChatHistoryMaintenance({ db: db });
+    const maintenance = createSqliteChatMaintenance({ kernel: sqliteKernel<ChatDatabase>({ source: db }) });
     expect(await maintenance.sweepExpired({ now: 5_000 }, { limit: 2 })).toBe(2);
     expect(await maintenance.sweepExpired({ now: 5_000 }, { limit: 2 })).toBe(2);
     expect(await maintenance.sweepExpired({ now: 5_000 }, { limit: 2 })).toBe(1);

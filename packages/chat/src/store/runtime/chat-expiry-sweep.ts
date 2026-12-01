@@ -7,7 +7,7 @@ import { ChatStoreError } from "../errors.js";
  *
  * This is the one chat operation that legitimately spans owners (`tenant-scope.ts`'s doc), so it
  * lives here, on the raw chat kernel, and never in a scoped store. Only guest chats carry an
- * `expires_at` (`chatExpiryFor`); a NULL one never expires. Messages, agent sessions and tool
+ * host-assigned `expires_at`; a NULL one never expires. Messages, agent sessions and tool
  * approvals go with each conversation through `ON DELETE CASCADE`.
  */
 

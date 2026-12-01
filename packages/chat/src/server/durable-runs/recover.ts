@@ -1,7 +1,7 @@
 import { createConsoleLogger, type Logger } from '@jini-ai/core/primitives';
 import { recoveredRunEvents } from "../../core/index.js";
 import { classifyAgentServiceFailure, startupFailureMessage } from "@jini-ai/agent-runtime";
-import { continuationRequest } from "../../core/durable-runs/continuation.js";
+import { continuationRequest, lastIndexWhere, savedWork } from "../../core/durable-runs/continuation.js";
 import { isAwaitingAnswer } from "../../core/run-activity.js";
 import type { DurableRecovery, DurableRun, RecoveryPorts, RecoveryResult, RecoveryTrigger, RunProbe } from "../../core/durable-runs/ports.js";
 
@@ -13,14 +13,6 @@ export { RECOVERY_LIMIT, RECOVERY_WINDOW_MS, RUN_STALENESS_MS, SAVED_WORK_NOTICE
 const MCP_BRIDGE_FAILURE = /The assistant's tools did not load \(MCP bridge "jini" status: [^\r\n]*/;
 const STOPPED_NOTICE = "Stopped. Saved work is above.";
 type FailureClass = "retryable" | "permanent" | "auth-failure" | "inactivity-watchdog";
-
-/** Index of the last event matching `match`, or -1.
- * @complexity O(e) time, O(1) space, no effects. */
-function lastIndexWhere({ events, match }: { events: readonly AgentEvent[]; match: (event: AgentEvent) => boolean }, _optional = {}): number {
-  // Reverse scan preserves the last-marker rule on the desktop's ES2022 target.
-  for (let index = events.length - 1; index >= 0; index--) if (match(events[index]!)) return index;
-  return -1;
-}
 
 /** One complete stdout line's contribution to executor diagnostics. */
 function diagnosticLine({ line }: { line: string }, _optional = {}): string[] {
@@ -120,13 +112,6 @@ function budgetNotice(run: DurableRun, now: number): string | null {
 /** The exhausted notice's detail: the attempt's last diagnostic, else which budget ended. */
 function exhaustedDetail({ run }: { run: DurableRun }, _optional = {}): string {
   return attemptFailureDetail({ run }) ?? (run.recoveryCount >= RECOVERY_LIMIT ? `Tried ${RECOVERY_LIMIT} times` : "Recovery window ended");
-}
-
-/** Saved work to carry into the next attempt, seeding the saved content when no text event holds it. */
-function savedWork({ run }: { run: DurableRun }, _optional = {}): AgentEvent[] {
-  const saved = [...(run.message.events ?? [])];
-  if (!saved.some((event) => event.kind === "text") && run.message.content) saved.unshift({ kind: "text", text: run.message.content });
-  return saved;
 }
 
 /** A dead attempt continues now; a fresh queued one waits (see the caller's comment). */
@@ -237,7 +222,7 @@ async function continueDead({ ports, run }: { ports: RecoveryPorts; run: Durable
   const missingResume = run.request.agentId === 'codex' && /no rollout found for thread id/.test(attemptDiagnostics({ run }, {}));
   const native = !missingResume && await nativeAllowed({ ports, run });
   const nextRunId = ports.mintRunId();
-  const events = recoveredRunEvents({ saved: savedWork({ run }) }, { notice: missingResume ? 'silent' : 'visible' });
+  const events = recoveredRunEvents({ saved: savedWork({ message: run.message }) }, { notice: missingResume ? 'silent' : 'visible' });
   if (!await ports.store.advance({ run, nextRunId, now: ports.now(), events }, {})) return "superseded";
   const next = await ports.store.load({ messageId: run.messageId }, { includeTranscriptEvents: false });
   // Cancel/deletion can win while the old attempt is being fenced. Re-read after CAS and do

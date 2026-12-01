@@ -202,9 +202,10 @@ function fillPage(
   let remaining = HISTORY_TOTAL_CHAR_CAP - 512;
   for (const row of candidates) {
     const view = project(row);
-    if (JSON.stringify(view).length > remaining && messages.length > 0) { truncated = true; break; }
+    const serializedLength = JSON.stringify(view).length;
+    if (serializedLength > remaining && messages.length > 0) { truncated = true; break; }
     // Advance only over returned positions; the next page must include the omitted row.
-    messages.push(view); remaining -= JSON.stringify(view).length + 1;
+    messages.push(view); remaining -= serializedLength + 1;
     if (view.truncated) truncated = true;
   }
   return { messages, truncated };

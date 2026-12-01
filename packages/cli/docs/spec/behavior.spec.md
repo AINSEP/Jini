@@ -35,7 +35,7 @@ WHEN control stripping runs, it shall preserve tab/LF/CR. Redaction shall preser
 
 ## Commands and ordering
 
-The registry shall preserve insertion order and refuse duplicate registration unless override is true. Dispatch shall scan for the first token not beginning `-`, skipping known valueFlags' values, and pass every other token to the handler in original order. It shall not remove global flags for nested handlers.
+The registry shall refuse every duplicate command registration. Dispatch shall scan for the first token not beginning `-` and pass every other token to the handler in original order. The binary removes its own global flag values before dispatch.
 
 The binary shall remove --daemon-url/--data-dir/--registry-path and their values before dispatch. Root help and version aliases shall be recognized as the first token. Library import shall not execute the binary.
 

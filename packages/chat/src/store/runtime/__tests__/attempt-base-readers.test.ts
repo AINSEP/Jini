@@ -1,10 +1,9 @@
 /**
- * Reader proof for the `attempt_base_json` trim (ST-8c), plus the trim policy's own guards.
+ * Recovery and transcript reads tolerate an empty persisted attempt base.
  *
  * Every non-test reader of a run's attempt base gets one check here: it is driven with a terminal
  * attempt whose recovery deadline elapsed long ago, once with the saved base and once with `'[]'`,
- * and its observable output must be identical. `ATTEMPT_BASE_READERS` names exactly the readers this
- * file proves; the policy refuses to clean unless the host passes that same list back.
+ * and its observable output must be identical apart from the attempt base itself.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AgentEvent } from '@jini-ai/core/contracts/site/chat-core';
@@ -12,7 +11,6 @@ import type { DurableRun, RecoveryPorts, RecoveryTrigger } from '../../../core/d
 import { createDurableRecovery } from '../../../server/durable-runs/recover.js';
 import { createChatHistoryStore } from '../chat-history-store.js';
 import { createDurableRunStore } from '../durable-run-store.js';
-import { ATTEMPT_BASE_READERS, createAttemptBaseTrimPolicy } from '../attempt-base-retention.js';
 import { runtimeFixture, type RuntimeFixture } from './runtime-fixture.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -23,7 +21,6 @@ const isDaemonRunId = ({ runId }: { runId: string }) => runId.startsWith('daemon
 const BASE: AgentEvent[] = [{ kind: 'text', text: 'earlier segment' }, { kind: 'tool_use', id: 't1', name: 'search', input: { q: 'x' } },
   { kind: 'status', label: 'Recovering', code: 'run_recovering' }];
 const EVENTS: AgentEvent[] = [...BASE, { kind: 'text', text: 'final answer' }];
-const proven = { verifiedReaders: [...ATTEMPT_BASE_READERS] };
 
 let f: RuntimeFixture | undefined;
 afterEach(() => { f?.close(); f = undefined; });
@@ -165,103 +162,15 @@ describe('attempt base reader proof (terminal, past deadline)', () => {
       json: await world.history.messagesJson?.({ conversationId: 'c' }, {}),
     });
     const before = await serve();
-    const removed = await createAttemptBaseTrimPolicy({ kernel: world.fixture.kernel, now: () => NOW, readerProof: proven }).sweep({ now: NOW });
-    expect(removed.removed).toBe(1);
+    trimDirectly(world.fixture, 'a1');
     expect(await serve()).toBe(before);
   });
 
   it('messagesVersion changes on the SQLite connection-counter branch, so no stale cache can survive a trim', async () => {
     const world = await seeded([{ id: 'a1', status: 'succeeded', deadline: OLD_DEADLINE }]);
     const before = await world.history.messagesVersion?.({ conversationId: 'c' }, {});
-    await createAttemptBaseTrimPolicy({ kernel: world.fixture.kernel, now: () => NOW, readerProof: proven }).sweep({ now: NOW });
+    trimDirectly(world.fixture, 'a1');
     expect(before).toEqual(expect.any(String));
     expect(await world.history.messagesVersion?.({ conversationId: 'c' }, {})).not.toBe(before);
   });
-});
-
-describe('createAttemptBaseTrimPolicy', () => {
-  const mixed: Seed[] = [
-    { id: 'old', status: 'succeeded', deadline: OLD_DEADLINE },
-    { id: 'recent', status: 'failed', deadline: NOW - 6 * DAY },
-    { id: 'unbounded', status: 'canceled', deadline: null },
-    { id: 'running', status: 'running', deadline: OLD_DEADLINE },
-    { id: 'queued', status: 'queued', deadline: OLD_DEADLINE },
-  ];
-  const bases = (fixture: RuntimeFixture) => Object.fromEntries(rows(fixture, 'assistant_run_attempts')
-    .map((row) => [row.message_id, row.attempt_base_json]));
-
-  it('omitted reader proof stays report-only', async () => {
-    for (const verifiedReaders of [[], ATTEMPT_BASE_READERS.slice(1), [...ATTEMPT_BASE_READERS, 'host/unproven-reader']]) {
-      const { fixture } = await seeded(mixed);
-      const policy = createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: { verifiedReaders } });
-      const untouched = bases(fixture);
-      expect(policy.mode).toBe('report-only');
-      expect(await policy.measure()).toEqual({ bytes: JSON.stringify(BASE).length, items: 1 });
-      expect(await policy.sweep({ now: NOW })).toEqual({ freedBytes: 0, removed: 0 });
-      expect(bases(fixture)).toEqual(untouched);
-      fixture.close(); f = undefined;
-    }
-  });
-
-  it('recoverable attempt untouched', async () => {
-    const { fixture } = await seeded(mixed);
-    const policy = createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: proven });
-    expect(policy).toMatchObject({ id: 'attempt-base', kind: 'derived', mode: 'trim' });
-    expect(await policy.sweep({ now: NOW })).toEqual({ freedBytes: JSON.stringify(BASE).length - 2, removed: 1 });
-    const after = bases(fixture);
-    expect(after.old).toBe('[]');
-    expect(after.recent).toBe(JSON.stringify(BASE));
-    expect(after.unbounded).toBe(JSON.stringify(BASE));
-  });
-
-  it('running attempt untouched', async () => {
-    const { fixture } = await seeded(mixed);
-    await createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: proven }).sweep({ now: NOW });
-    expect(bases(fixture)).toMatchObject({ running: JSON.stringify(BASE), queued: JSON.stringify(BASE) });
-  });
-
-  it('clears only attempt_base_json and never writes events_json', async () => {
-    const { fixture } = await seeded(mixed);
-    const messages = rows(fixture, 'ai_chat_messages');
-    const attempts = rows(fixture, 'assistant_run_attempts').map(withoutBase);
-    await createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: proven }).sweep({ now: NOW });
-    expect(rows(fixture, 'ai_chat_messages')).toEqual(messages);
-    expect(rows(fixture, 'assistant_run_attempts').map(withoutBase)).toEqual(attempts);
-  });
-
-  it('bounds one pass by limit and honours a custom minimum age', async () => {
-    const { fixture } = await seeded([1, 2, 3].map((n) => ({ id: `t${n}`, status: 'succeeded', deadline: NOW - 2 * DAY })));
-    const policy = createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: proven }, { minPastDeadlineMs: DAY, limit: 2 });
-    expect((await policy.sweep({ now: NOW })).removed).toBe(2);
-    expect((await policy.sweep({ now: NOW })).removed).toBe(1);
-    expect((await policy.sweep({ now: NOW })).removed).toBe(0);
-  });
-
-  it('an aborted sweep call writes nothing and says so', async () => {
-    const { fixture } = await seeded(mixed);
-    const policy = createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: proven });
-    const controller = new AbortController();
-    controller.abort();
-    await expect(policy.sweep({ now: NOW, signal: controller.signal })).rejects.toThrow(/stopped before it changed anything/);
-    expect(bases(fixture).old).toBe(JSON.stringify(BASE));
-  });
-
-  it('rejects a limit that is not a positive whole number', () => {
-    f = runtimeFixture();
-    for (const limit of [0, -1, 1.5, Number.NaN]) {
-      expect(() => createAttemptBaseTrimPolicy({ kernel: f!.kernel, now: () => NOW, readerProof: proven }, { limit })).toThrow(/limit/);
-    }
-  });
-});
-
-it('does not claim reclaimed bytes when storage skips a chosen attempt; retries once it can be trimmed', async () => {
-  const { fixture } = await seeded([{ id: 'old', status: 'succeeded', deadline: OLD_DEADLINE }]);
-  const policy = createAttemptBaseTrimPolicy({ kernel: fixture.kernel, now: () => NOW, readerProof: proven });
-  fixture.sql(`CREATE TRIGGER keep_attempt_base BEFORE UPDATE OF attempt_base_json ON assistant_run_attempts
-    WHEN OLD.message_id = 'old' BEGIN SELECT RAISE(IGNORE); END`);
-  expect(await policy.sweep({ now: NOW })).toEqual({ freedBytes: null, removed: 0 });
-  expect(await policy.measure()).toEqual({ bytes: JSON.stringify(BASE).length, items: 1 });
-  fixture.sql('DROP TRIGGER keep_attempt_base');
-  expect(await policy.sweep({ now: NOW })).toEqual({ freedBytes: JSON.stringify(BASE).length - 2, removed: 1 });
-  expect(await policy.measure()).toEqual({ bytes: 0, items: 0 });
 });
