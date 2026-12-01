@@ -1,7 +1,7 @@
 import { createElement, useId, useRef, useState, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import type { KeyboardEvent } from 'react';
-import type { TabItem, TabsProps, MenuProps, TooltipProps } from '../types.js';
+import type { TabItem, TabsProps, MenuProps } from '../types.js';
 import { childControlAttrs, useControlAttrs } from '../agent-attrs.hooks.js';
 import { useKitContext } from '../context.js';
 function navigationIndex(required: { key: string; current: number; count: number; forward: string; backward: string }, _optional: Record<string, never> = {}): number | undefined {
@@ -84,20 +84,10 @@ export function useNativeMenu(required: MenuProps, _optional: Record<string, nev
     'data-jini-part': 'kit.menu-item', ...childControlAttrs({ parent: required, attrs, action: item.id }, { attrs: item.attrs, label: item.label }), className: `jini-row-menu-item ${item.attrs?.['data-jini-variant'] === 'danger' ? 'jini-btn-danger' : ''}`.trim(), disabled: item.disabled,
     onClick: () => { if (!item.disabled) { close(); item.onPress({}); } }, onKeyDown: (event: KeyboardEvent<HTMLElement>) => onKeyDown(event, enabled.indexOf(item)) }, item.label));
   const menuProps = { ref: menu, id, role: 'menu', 'aria-label': required.label, hidden: !open, className: 'jini-row-menu-popup', 'data-jini-part': 'kit.menu', style: { position: 'fixed' as const, ...position } };
-  return { label: '⋮', items, popup: open && container ? createPortal(createElement('div', menuProps, items), container) : null,
+  return { popup: open && container ? createPortal(createElement('div', menuProps, items), container) : null,
     triggerProps: { 'data-jini-part': 'kit.menu-trigger', ...attrs, ref: trigger, type: 'button' as const,
       className: `jini-row-menu-trigger ${required.className ?? ''}`.trim(), disabled: required.disabled, 'aria-label': required.label, 'aria-haspopup': 'menu' as const, 'aria-expanded': open, 'aria-controls': id,
       onClick: () => { if (!required.disabled) setOpen(!open); }, onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
         if (!required.disabled && ['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setOpen(true); }
-      } },
-    menuProps: { ref: menu, id, role: 'menu', 'aria-label': required.label, hidden: !open, className: 'jini-row-menu-popup', 'data-jini-part': 'kit.menu' } };
-}
-export function useNativeTooltip(required: TooltipProps, _optional: Record<string, never> = {}) {
-  const [open, setOpen] = useState(false), id = useId();
-  return { children: required.children, content: required.content,
-    triggerProps: { 'data-jini-part': 'kit.tooltip-trigger', ...required.attrs, className: `jini-tooltip-trigger ${required.className ?? ''}`.trim(), tabIndex: 0,
-      'aria-label': required.label, 'aria-describedby': open ? id : undefined,
-      onFocus: () => setOpen(true), onBlur: () => setOpen(false), onMouseEnter: () => setOpen(true), onMouseLeave: () => setOpen(false),
-      onKeyDown: (event: KeyboardEvent<HTMLSpanElement>) => { if (event.key === 'Escape') { event.preventDefault(); setOpen(false); } } },
-    tooltipProps: { id, role: 'tooltip', hidden: !open, className: 'jini-tooltip', 'data-jini-part': 'kit.tooltip' } };
+      } } };
 }

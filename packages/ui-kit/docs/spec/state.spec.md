@@ -10,7 +10,7 @@ spec_mode: implementation_spec
 
 The const spec is the source for implemented component names and parts. Contract 1.0.0 is independent of package 0.1.0. Component maps, overrides, and top-level kit objects are frozen. Each ResolvedKit retains mutable violations and failed-component collections for diagnostics. describeKit copies violation reasons into its report.
 
-The global context slot stores one React context and the set of observed package versions for contract major 1. Providers supply per-tree kit/agent/overlay/toast/cancel-label/guard values. Absent providers use native component defaults without an available toast service.
+The global context slot stores one React context and the set of observed package versions for contract major 1. Providers supply per-tree kit/agent/overlay/cancel-label/guard values. Absent providers use native component defaults.
 
 ## Confirmation transition model
 
@@ -30,11 +30,7 @@ Opening captures the opener and focuses cancel. Closing attempts focus restorati
 
 ## Local navigation
 
-Tabs selected value is host-owned; the native implementation derives its active enabled item and notifies value changes. Menu and Tooltip open state is local to each mounted component. Text/checked controls are controlled by their host values and change ports.
-
-## Toast state
-
-Each service owns immutable message snapshots, listeners, timers, sequence ids, and disposed state. Push/remove emits changes; a same-id push replaces the existing message. The injected scheduler owns timing. dispose clears owned timers and messages; future push throws. A provider-created service follows provider lifetime. Injected services follow host lifetime, including disposal.
+Tabs selected value is host-owned; the native implementation derives its active enabled item and notifies value changes. Menu open state is local to each mounted component. Text/checked controls are controlled by their host values and change ports.
 
 ## Overlay ownership
 

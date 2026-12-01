@@ -20,10 +20,10 @@ Checked 2026-10-07 against the working tree. Find the owning entry point here, t
 | Draggable tab strip | `@jini-ai/ui/tab-strip` | `TabBar`, `TabStrip` |
 | Simple select control | `@jini-ai/ui-kit/react` | `Select` |
 | Searchable / custom rich select | `@jini-ai/ui/admin-widgets` | `Select` |
-| Buttons, inputs, checkbox and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Checkbox`, `Switch` |
-| Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog`, `Overlay` |
-| Toasts and notices | `@jini-ai/ui-kit/react` | `ToastRegion`, `Notice` |
-| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit`, `extendKit` |
+| Buttons, inputs and switch | `@jini-ai/ui-kit/react` | `Button`, `TextField`, `Switch` |
+| Menus and overlays | `@jini-ai/ui-kit/react` | `Menu`, `Dialog` |
+| Notices | `@jini-ai/ui-kit/react` | `Notice` |
+| Custom host component kit | `@jini-ai/ui-kit/react` | `KitProvider`, `createKit` |
 | Forms and anonymous submissions | `@jini-ai/cms-forms` | `submitForm`, `validateSubmissionPayload` |
 | Scoped settings store and revisions | `@jini-ai/cms/settings` | `getEffective`, `SettingsRepoPort` |
 | Settings HTTP / resumable feed | `@jini-ai/cms/http/settings` | `registerSettingsRoutes` |
@@ -237,7 +237,7 @@ process-bridge · [README](packages/sidecar/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/sidecar` | Resolve runtime/IPC paths, allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
+| `@jini-ai/sidecar` | Allocate ports, supervise child processes and discover live daemons. | `allocatePort`, `createDaemonSupervisor`, `readLiveDaemonRegistryRecord` | node | Tovu: website; Jini: cli, server |
 | `@jini-ai/sidecar/respawn-policy` | Decide bounded backoff, restart or refusal after a helper-process failure. | `createRespawnPolicy` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor` | Supervise a daemon via explicit process, clock, scheduler and reporting ports. | `createDaemonSupervisor` | universal | Tovu: website |
 | `@jini-ai/sidecar/supervisor/node` | Native process, registry and scheduler adapters for the supervisor. | `createSupervisorRegistry`, `createNodeDaemonProcessAdapter`, `createNodeSupervisorScheduler` | node | Tovu: website |
@@ -367,9 +367,9 @@ state · [README](packages/ui-kit/README.md)
 
 | Entry point | What it does | Key exports / assets | Runtime | Used by |
 |---|---|---|---|---|
-| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller and toasts. | `KIT_CONTRACT`, `createConfirmController`, `createToastService`, `needs` | universal | Jini: user-management |
-| `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation and toast region. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
-| `@jini-ai/ui-kit/react/native` | Native default implementations of the 16 implemented kit controls. | `nativeKit` | browser | none yet |
+| `@jini-ai/ui-kit` | Framework-free component contract, agent attrs, guarded confirmation controller. | `KIT_CONTRACT`, `createConfirmController`, `needs` | universal | Jini: user-management |
+| `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
+| `@jini-ai/ui-kit/react/native` | Native default implementations of the 13 implemented kit controls. | `nativeKit` | browser | none yet |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native kit stylesheet in jini.kit layer; no JavaScript exports. | stylesheet | browser | none yet |
 | `@jini-ai/ui-kit/react/testing` | Conformance scenarios and React adapter driver; no browser verification implied. | `kitConformanceScenarios`, `runKitConformance`, `reactConformanceDriver` | browser | none yet |
 

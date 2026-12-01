@@ -7,6 +7,7 @@
  */
 
 import type { Server } from "node:net";
+import { errorCodeOf, errorMessageOf } from "@jini-ai/core/primitives";
 
 import { closeServer, listenOnPort } from "./net.js";
 import type { PortAllocation, PortRequest } from "./types.js";
@@ -25,36 +26,19 @@ function parsePort(value: number | string | null | undefined, label: string): nu
 }
 
 /**
- * @internal Extract a Node error `code` string from an unknown thrown value.
- */
-function errorCode(error: unknown): string | null {
-  if (typeof error !== "object" || error == null || !("code" in error)) return null;
-  const code = (error as { code?: unknown }).code;
-  return code == null ? null : String(code);
-}
-
-/**
- * @internal Extract a human-readable message from an unknown thrown value.
- */
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-/**
  * @internal Reserve a forced port after confirming it is free and unclaimed.
  */
 async function allocateForcedPort(port: number, label: string, host: string, reserved: Set<number>): Promise<PortAllocation> {
   if (reserved.has(port)) {
     throw new Error(`forced ${label} port ${port} conflicts with another managed port`);
   }
-  let server: Server | null = null;
+  let server: Server;
   try {
     server = await listenOnPort({ port, host });
   } catch (error) {
-    throw new Error(`forced ${label} port ${port} is not available (${errorCode(error) ?? errorMessage(error)})`);
-  } finally {
-    if (server) await closeServer({ server });
+    throw new Error(`forced ${label} port ${port} is not available (${errorCodeOf({ error }) ?? errorMessageOf({ error })})`);
   }
+  await closeServer({ server });
   reserved.add(port);
   return { port, source: "forced" };
 }

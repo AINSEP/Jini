@@ -1,44 +1,11 @@
 /**
  * @module @jini-ai/sidecar
  *
- * Public barrel for sidecar paths, port allocation, JSON files, daemon discovery
- * and process supervision. Every implementation lives in a concern module beside it.
+ * Public barrel for port allocation, JSON files, daemon discovery and process
+ * supervision. Every implementation lives in a concern module beside it.
  */
 
-export type {
-  AppIpcPathRequest,
-  AppRuntimePathRequest,
-  BaseResolutionOptions,
-  NamespaceResolutionOptions,
-  NamespaceOptionalArgs,
-  BaseResolutionOptionsOptionalArgs,
-  AppIpcPathRequestOptionalArgs,
-  PortAllocation,
-  PortRequest,
-  ProjectRuntimePathRequest,
-  RuntimePathRequest,
-  RuntimeRootRequest,
-  SidecarContractDescriptor,
-  SidecarRuntimeContext,
-  SidecarStampShape,
-} from "./types.js";
-export {
-  resolveAppIpcPath,
-  resolveAppRuntimeDir,
-  resolveAppRuntimePath,
-  resolveLogFilePath,
-  resolveLogsDir,
-  resolveManifestPath,
-  resolveNamespace,
-  resolveNamespaceRoot,
-  resolvePointerPath,
-  resolveProjectRoot,
-  resolveProjectTmpRoot,
-  resolveRuntimeNamespaceRoot,
-  resolveRuntimeRoot,
-  resolveSidecarBase,
-  resolveSourceRuntimeRoot,
-} from "./paths.js";
+export type { PortAllocation, PortRequest } from "./types.js";
 export { allocatePort } from "./port.js";
 export { readJsonFile, removeFile, writeJsonFile, type JsonFileWriter } from "./json-file.js";
 export type { LocalDaemonRegistryRecord } from "./daemon-registry.js";

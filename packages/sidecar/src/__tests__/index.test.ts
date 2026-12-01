@@ -1,7 +1,7 @@
 import { createServer as createNetServer } from "node:net";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,21 +9,7 @@ import {
   allocatePort,
   readJsonFile,
   removeFile,
-  resolveAppIpcPath,
-  resolveAppRuntimePath,
-  resolveLogFilePath,
-  resolveManifestPath,
-  resolveNamespace,
-  resolveNamespaceRoot,
-  resolvePointerPath,
-  resolveProjectRoot,
-  resolveRuntimeNamespaceRoot,
-  resolveRuntimeRoot,
-  resolveSidecarBase,
-  resolveSourceRuntimeRoot,
   writeJsonFile,
-  type SidecarContractDescriptor,
-  type SidecarStampShape,
 } from "../index.js";
 // net.ts is an internal module used by port.ts, not re-exported from the barrel
 // (see index.ts's own module doc) — imported directly here, matching the rest of this file's
@@ -48,58 +34,6 @@ vi.mock("node:net", async (importOriginal) => {
     createServer: vi.fn(actual.createServer),
   };
 });
-
-/**
- * A fake host contract, standing in for a real consumer's product-specific
- * defaults/env names/normalizers — proves the sidecar path surface
- * carries no hardcoded product identity.
- */
-type FakeStamp = SidecarStampShape & {
-  app: "api" | "ui";
-  mode: "dev" | "prod";
-  source: "tool" | "pack";
-};
-
-const fakeContract: SidecarContractDescriptor<FakeStamp> = {
-  defaults: {
-    host: "127.0.0.1",
-    ipcBase: "/tmp/fake-product/ipc",
-    namespace: "default",
-    projectTmpDirName: ".fake-tmp",
-    windowsPipePrefix: "fake-product",
-  },
-  env: {
-    base: "FAKE_BASE",
-    ipcBase: "FAKE_IPC_BASE",
-    ipcPath: "FAKE_IPC_PATH",
-    namespace: "FAKE_NAMESPACE",
-    source: "FAKE_SOURCE",
-  },
-  normalizeApp({ app: value }) {
-    if (value === "api" || value === "ui") return value;
-    throw new Error(`unsupported fake app: ${String(value)}`);
-  },
-  normalizeNamespace({ namespace: value }) {
-    if (typeof value !== "string" || !/^[a-z0-9-]+$/.test(value)) {
-      throw new Error("invalid fake namespace");
-    }
-    return value;
-  },
-  normalizeSource({ source: value }) {
-    if (value === "tool" || value === "pack") return value;
-    throw new Error(`unsupported fake source: ${String(value)}`);
-  },
-  normalizeStamp({ input: value }) {
-    const stamp = value as Partial<FakeStamp>;
-    return {
-      app: this.normalizeApp({ app: stamp.app }),
-      ipc: String(stamp.ipc),
-      mode: stamp.mode === "prod" ? "prod" : "dev",
-      namespace: this.normalizeNamespace({ namespace: stamp.namespace }),
-      source: this.normalizeSource({ source: stamp.source }),
-    };
-  },
-};
 
 describe("@jini-ai/sidecar — net", () => {
   it("closeServer is a no-op on a server that was never listening", async () => {
@@ -134,119 +68,6 @@ describe("@jini-ai/sidecar — net", () => {
     } finally {
       vi.restoreAllMocks();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-  });
-});
-
-describe("@jini-ai/sidecar — path boundary uses descriptor defaults, not hardcoded product constants", () => {
-  it("derives project/source/namespace roots from the contract's own defaults", () => {
-    const sourceRoot = resolveSourceRuntimeRoot({
-      contract: fakeContract,
-      projectRoot: "/repo/product",
-      source: "tool",
-    });
-
-    expect(sourceRoot).toBe(resolve("/repo/product", ".fake-tmp", "tool"));
-    expect(resolveNamespaceRoot({ base: sourceRoot, contract: fakeContract, namespace: "alpha" })).toBe(
-      join(sourceRoot, "alpha"),
-    );
-    expect(
-      resolveAppRuntimePath({
-        app: "ui",
-        contract: fakeContract,
-        fileName: "cache",
-        namespaceRoot: join(sourceRoot, "alpha"),
-      }),
-    ).toBe(join(sourceRoot, "alpha", "ui", "cache"));
-  });
-
-  it("resolves descriptor-specific IPC paths", () => {
-    expect(resolveAppIpcPath({ app: "ui", contract: fakeContract, namespace: "alpha" })).toBe(
-      process.platform === "win32" ? "\\\\.\\pipe\\fake-product-alpha-ui" : "/tmp/fake-product/ipc/alpha/ui.sock",
-    );
-  });
-
-  it("resolves namespace and base from the descriptor's own env variable names", () => {
-    const env = {
-      FAKE_BASE: "/runtime/base",
-      FAKE_NAMESPACE: "selected",
-    };
-
-    expect(resolveNamespace({ contract: fakeContract }, { env })).toBe("selected");
-    expect(
-      resolveSidecarBase({ contract: fakeContract, source: "tool" }, { env, projectRoot: "/repo/product" }),
-    ).toBe(resolve("/runtime/base"));
-  });
-
-  it("resolves the namespace root correctly for both pre-namespace (dev) and packaged bases", () => {
-    // dev: base is the pre-namespace source root, so the namespace is appended.
-    expect(
-      resolveRuntimeNamespaceRoot({
-        contract: fakeContract,
-        runtime: { base: "/runtime/base", mode: "dev", namespace: "alpha" },
-        runtimeMode: "prod",
-      }),
-    ).toBe(join(resolve("/runtime/base"), "alpha"));
-
-    // packaged: base already points into the namespace tree, so the namespace
-    // root is base's parent, and logs resolve as its sibling.
-    const runtime = { base: "/data/ns/alpha/runtime", mode: "prod", namespace: "alpha" } as const;
-    const namespaceRoot = resolveRuntimeNamespaceRoot({ contract: fakeContract, runtime, runtimeMode: "prod" });
-    expect(namespaceRoot).toBe(resolve("/data/ns/alpha"));
-    expect(resolveLogFilePath({ app: "api", contract: fakeContract, runtimeRoot: namespaceRoot })).toBe(
-      join(resolve("/data/ns/alpha"), "logs", "api", "latest.log"),
-    );
-  });
-
-  it("resolveNamespace falls back to the contract default when neither an explicit value nor the env var is set", () => {
-    expect(resolveNamespace({ contract: fakeContract }, { env: {} })).toBe("default");
-  });
-
-  it("resolveProjectRoot rejects a non-string or empty/whitespace-only value", () => {
-    expect(() => resolveProjectRoot({ projectRoot: "" })).toThrow(/non-empty string/);
-    expect(() => resolveProjectRoot({ projectRoot: "   " })).toThrow(/non-empty string/);
-    expect(() => resolveProjectRoot({ projectRoot: 42 as unknown as string })).toThrow(/non-empty string/);
-  });
-
-  it("resolveSidecarBase falls all the way through to the computed source runtime root when neither base nor env is set", () => {
-    expect(resolveSidecarBase({ contract: fakeContract, source: "tool" }, { env: {}, projectRoot: "/repo/product" })).toBe(
-      resolve("/repo/product", ".fake-tmp", "tool"),
-    );
-  });
-
-  it("resolveRuntimeRoot, resolvePointerPath, and resolveManifestPath derive the documented per-run/pointer/manifest paths", () => {
-    const base = "/runtime/base";
-    expect(resolveRuntimeRoot({ base, contract: fakeContract, namespace: "alpha", runId: "run_1" })).toBe(
-      join(resolve(base), "alpha", "runs", "run_1"),
-    );
-    expect(resolvePointerPath({ base, contract: fakeContract, namespace: "alpha" })).toBe(join(resolve(base), "alpha", "current.json"));
-    expect(resolveManifestPath({ runtimeRoot: "/runtime/base/alpha/runs/run_1" })).toBe(
-      join("/runtime/base/alpha/runs/run_1", "manifest.json"),
-    );
-  });
-
-  it("resolveAppRuntimePath rejects an empty fileName, one with a null byte, and one with a path separator", () => {
-    const namespaceRoot = "/runtime/base/alpha";
-    expect(() => resolveAppRuntimePath({ app: "ui", contract: fakeContract, fileName: "", namespaceRoot })).toThrow(
-      /simple path segment/,
-    );
-    expect(() =>
-      resolveAppRuntimePath({ app: "ui", contract: fakeContract, fileName: "a\0b", namespaceRoot }),
-    ).toThrow(/simple path segment/);
-    expect(() =>
-      resolveAppRuntimePath({ app: "ui", contract: fakeContract, fileName: "../escape", namespaceRoot }),
-    ).toThrow(/simple path segment/);
-  });
-
-  it("resolveAppIpcPath returns a Windows named pipe path on win32 instead of a unix socket path", () => {
-    const originalPlatform = process.platform;
-    Object.defineProperty(process, "platform", { configurable: true, value: "win32" });
-    try {
-      expect(resolveAppIpcPath({ app: "ui", contract: fakeContract, namespace: "alpha" })).toBe(
-        "\\\\.\\pipe\\fake-product-alpha-ui",
-      );
-    } finally {
-      Object.defineProperty(process, "platform", { configurable: true, value: originalPlatform });
     }
   });
 });

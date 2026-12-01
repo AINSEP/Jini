@@ -1,35 +1,6 @@
 /**
- * @file The one holder of "which site dirs have a LIVE child server right now" — the host's
- * `openSites` map, grown the one property it never had: it observes the child dying.
- *
- * **The defect this exists for.** `openSites` was a bare `Map`, and the audit's phrasing is
- * exact: it was "a registry of what was STARTED and not yet deliberately stopped", read everywhere
- * as "what is running". the host's server's handle was built for boot-or-fail and discarded the
- * child's exit once ready, so after a crash:
- *
- * - the host snapshot builder (the host lifecycle handler) kept reporting `status: "running"` and the old port;
- * - the host poller's 4 s re-poll — whose own comment claims it is there to catch a crash —
- *   re-read a map that never changed, so the comment was false;
- * - the host open operation (the host) returned `already.server`, so "Start site" handed back the corpse
- *   and spawned nothing. Wedged for the rest of the session.
- *
- * Nothing was wrong with any individual reader. There was simply no component that owned the
- * `running → exited` transition, so every reader of "running" was reading "was started". This is
- * that component.
- *
- * **Deliberately Map-compatible.** `get`/`set`/`has`/`delete`/`values`/`size` behave exactly as the
- * `Map` they replace, so every existing call site and every test that injects a plain `Map` keeps
- * working unchanged. What is added is invisible to those callers: `set` also attaches the exit
- * observation, `delete` also withdraws it, and an exit that arrives while an entry is still current
- * removes it and reports through `onUnexpectedExit`.
- *
- * **Why DELIBERATE closes are not this module's business.** `handleDelete` and the window `closed`
- * listener already drop the entry and the crash-safety row themselves, in that order, for reasons
- * their own comments give. Taking that over would rewrite two working paths to fix a third. This
- * module owns exactly the transition that had no owner: the one nobody asked for.
- *
- * No `electron` import, so all of it is testable under plain `node --test` — same convention as
- * the other host-independent lifecycle modules.
+ * Map-compatible live child entries: an unexpected exit removes only the current handle.
+ * Deliberate closes remain the host's responsibility; stale exits cannot clear a replacement.
  */
 
 /** How a site's child exited: the `code` and `signal` of Node's own child `exit` event. */
