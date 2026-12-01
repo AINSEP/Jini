@@ -1,19 +1,14 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
-import { reorderWidgetEmbeds, type EmbedServiceDeps } from "../../../widgets/index.js";
+import { reorderWidgetEmbeds } from "../../../widgets/index.js";
 import { rejectWidgetError } from "../../http/widgets.js";
-import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
+import type { WidgetEmbedInsertRouteDeps } from "./embed-insert.js";
 import { widgetActorId, type WidgetRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads. `widgetsDeps` is built per request by the host, exactly as the
  *  hand-written route built them. */
-export interface WidgetEmbedReorderRouteDeps {
-  /** Words a classified error for the caller (see {@link OutwardErrorMessage}). */
-  outwardErrorMessage: OutwardErrorMessage;
-  workspaceId: string;
-  widgetsDeps: () => EmbedServiceDeps;
-}
+export interface WidgetEmbedReorderRouteDeps extends WidgetEmbedInsertRouteDeps {}
 
 /** This route's validated input: the host entry from the path plus the PUT body's two fields. */
 export interface WidgetEmbedReorderInput {
