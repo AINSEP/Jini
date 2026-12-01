@@ -63,24 +63,13 @@ function collectMediaRefAssetIds({ root, out }: { root: unknown; out: Set<string
   const stack: unknown[] = [root];
   while (stack.length > 0) {
     const node = stack.pop();
-    if (Array.isArray(node)) pushReversed({ stack, items: node });
+    if (Array.isArray(node)) {
+      for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
+    }
     if (!isPlainObject(node)) continue;
-    const assetId = mediaRefAssetId(node);
-    if (assetId !== undefined) out.add(assetId);
+    if ((node.type === "image" || node.type === "media") && isPlainObject(node.attrs) && typeof node.attrs.assetId === "string") out.add(node.attrs.assetId);
     if (Array.isArray(node.content)) stack.push(node.content);
   }
-}
-
-/** Pushes `items` so they pop in their original order (the walk stays pre-order). */
-function pushReversed({ stack, items }: { stack: unknown[]; items: readonly unknown[] }, _optional = {}): void {
-  for (let i = items.length - 1; i >= 0; i--) stack.push(items[i]);
-}
-
-/** The `assetId` of a ref-based `image`/`media` node, or `undefined` for any other node. */
-function mediaRefAssetId(node: Record<string, unknown>): string | undefined {
-  if (node.type !== "image" && node.type !== "media") return undefined;
-  if (!isPlainObject(node.attrs) || typeof node.attrs.assetId !== "string") return undefined;
-  return node.attrs.assetId;
 }
 
 /** One resolved media ref's fetched row, ahead of the batched content-type lookup below — carries

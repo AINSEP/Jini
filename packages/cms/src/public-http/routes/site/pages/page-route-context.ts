@@ -20,10 +20,9 @@ export async function preparePageRouteContext<TResolver, TContext>(required: {
 }, _optional = {}) {
   const { home, ports } = required;
   const memberAccessResolver = ports.createMemberAccessResolver();
-  const readMemberContext = () => ports.resolveMemberContextForRequest({ resolver: memberAccessResolver });
   const [first, second, siteAssistantEnabled, memberContext] = home
-    ? await Promise.all([ports.listPublishedPosts(), ports.resolveRenderThemeId(), ports.resolveSiteAssistantWidgetForRequest(), readMemberContext()])
-    : await Promise.all([ports.resolveRenderThemeId(), ports.listPublishedPosts(), ports.resolveSiteAssistantWidgetForRequest(), readMemberContext()]);
+    ? await Promise.all([ports.listPublishedPosts(), ports.resolveRenderThemeId(), ports.resolveSiteAssistantWidgetForRequest(), ports.resolveMemberContextForRequest({ resolver: memberAccessResolver })])
+    : await Promise.all([ports.resolveRenderThemeId(), ports.listPublishedPosts(), ports.resolveSiteAssistantWidgetForRequest(), ports.resolveMemberContextForRequest({ resolver: memberAccessResolver })]);
   const activeThemeId = typeof first === 'string' ? first : second as string;
   const { posts } = typeof first === 'string' ? second as { posts: PublicPostRecord[] } : first;
   const visiblePosts = ports.filterVisiblePosts({ resolver: memberAccessResolver, posts, context: memberContext });
