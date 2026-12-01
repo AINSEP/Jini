@@ -6,16 +6,10 @@ describe('@jini-ai/desktop-host/electron barrel', () => {
     const expectedNames = [
       'createElectronSingleInstanceLockPort', // electron-single-instance.ts
       'createElectronWindowLifecyclePort', // electron-window-lifecycle.ts
-      'createElectronProtocolHandlerPort', // electron-protocol.ts
       'createElectronRenderService', // electron-render-service.ts
       'createElectronUrlCapturePool', // electron-url-capture.ts
       'createElectronShellPort', // electron-shell.ts
       'createElectronDesktopHost', // create-electron-desktop-host.ts
-      'createFakeElectronApp', // testing.ts
-      'createFakeBrowserWindowFactory', // testing.ts
-      'createFakeElectronDialog', // testing.ts
-      'createFakeElectronProtocol', // testing.ts
-      'createFakeElectronShell', // testing.ts
     ] as const;
 
     for (const name of expectedNames) {

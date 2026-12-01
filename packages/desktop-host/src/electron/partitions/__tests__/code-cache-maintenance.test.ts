@@ -167,7 +167,7 @@ describe('maybeClearCodeCacheAtOpen through acquireSiteSession', () => {
 
   it('T-3.3 > 64 MB cleared at open', async () => {
     const big = site(64 * MiB + 1);
-    expect(await big.interlock.acquireSiteSession({ partition: `persist:${A}`, subjectDir: '/sites/a' })).toMatchObject({ maintenance: 'ran' });
+    expect(await big.interlock.acquireSiteSession({ partition: `persist:${A}`, subjectDir: '/sites/a' })).toEqual({ state: 'held', partition: A });
     expect(big.events).toEqual(['clearCodeCaches', 'not-yet-usable', 'maintenance:cleared']);
     expect(big.settled).toEqual([A]);
     expect(big.interlock.siteSession({ partition: `persist:${A}` })).toEqual({ partition: `persist:${A}` });
@@ -180,7 +180,7 @@ describe('maybeClearCodeCacheAtOpen through acquireSiteSession', () => {
   it('T-3.6 second window of a held site does not clear', async () => {
     const s = site(200 * MiB);
     await s.interlock.acquireSiteSession({ partition: `persist:${A}`, subjectDir: '/sites/a' });
-    expect(await s.interlock.acquireSiteSession({ partition: `persist:${A}`, subjectDir: '/sites/a' })).toMatchObject({ maintenance: 'already-held' });
+    expect(await s.interlock.acquireSiteSession({ partition: `persist:${A}`, subjectDir: '/sites/a' })).toEqual({ state: 'held', partition: A });
     expect(s.events.filter(e => e === 'clearCodeCaches')).toHaveLength(1);
   });
 

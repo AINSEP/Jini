@@ -30,27 +30,8 @@ interface ElectronNavigableContents {
   on(event: "will-redirect", listener: (details: RedirectEvent) => void): unknown;
 }
 
-/** Object-shaped registration remains accepted until existing host glue is removed. */
-interface LegacyNavigableContents {
-  setWindowOpenHandler({ handler }: { handler: (details: WindowOpenDetails) => WindowOpenResponse }): void;
-  on({ event, listener }: { event: "will-navigate"; listener: (args: { event: NavigationEvent; url: string }) => void }): unknown;
-  on({ event, listener }: { event: "will-redirect"; listener: (details: RedirectEvent) => void }): unknown;
-}
-
-type NavigableContents = ElectronNavigableContents | LegacyNavigableContents;
-type WindowOpenContents = Pick<ElectronNavigableContents, "setWindowOpenHandler"> | Pick<LegacyNavigableContents, "setWindowOpenHandler">;
-
-function isNativeContents(contents: NavigableContents): contents is ElectronNavigableContents {
-  // Electron's EventEmitter takes event + listener; the old registration object takes one arg.
-  return contents.on.length !== 1;
-}
-
-/** A callable carrying its own handler supports the popup-only legacy surface as well as Electron.
- * No signature cast or Electron dependency is needed; both paths receive the identical callback.
- */
-function registerWindowOpen(contents: WindowOpenContents, handler: (details: WindowOpenDetails) => WindowOpenResponse): void {
-  contents.setWindowOpenHandler(Object.assign(handler, { handler }));
-}
+type NavigableContents = ElectronNavigableContents;
+type WindowOpenContents = Pick<ElectronNavigableContents, "setWindowOpenHandler">;
 
 interface AppWindowPolicyOptions {
 
@@ -116,7 +97,7 @@ function installNavigationBoundary(contents: NavigableContents, isInApp: (url: s
     if (isExternalBrowserUrl({ raw: url })) openExternal({ url });
   };
 
-  registerWindowOpen(contents, ({ url }) => {
+  contents.setWindowOpenHandler(({ url }) => {
     if (isInApp(url)) return { action: "allow" };
     handOff(url);
     return { action: "deny" };
@@ -133,13 +114,8 @@ function installNavigationBoundary(contents: NavigableContents, isInApp: (url: s
     details.preventDefault();
     handOff(details.url);
   };
-  if (isNativeContents(contents)) {
-    contents.on("will-navigate", onNavigate);
-    contents.on("will-redirect", onRedirect);
-  } else {
-    contents.on({ event: "will-navigate", listener: ({ event, url }) => onNavigate(event, url) });
-    contents.on({ event: "will-redirect", listener: onRedirect });
-  }
+  contents.on("will-navigate", onNavigate);
+  contents.on("will-redirect", onRedirect);
 }
 
 interface GuestWindowOpenOptions {
@@ -158,7 +134,7 @@ interface GuestWindowOpenOptions {
  */
 /** Deny every in-guest popup; forward permitted browser links through the supplied host port. Failed handoffs still deny. @complexity O(1) registration. */
 function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenOptions & { contents: WindowOpenContents }): void {
-  registerWindowOpen(contents, ({ url }) => {
+  contents.setWindowOpenHandler(({ url }) => {
     if (options.isSupervisedGuestUrl({ url }) || isExternalBrowserUrl({ raw: url })) {
       try {
         options.openExternal({ url });
@@ -172,10 +148,7 @@ function installGuestWindowOpenPolicy({ contents, ...options }: GuestWindowOpenO
 }
 
 interface ShellPages {
-
   isSupervisedSite: (args: { url: string }) => boolean;
-
-  
   rendererFileUrl: string;
 }
 
@@ -197,7 +170,7 @@ function withoutQueryOrHash(raw: string): string | null {
  * Malformed URL comparisons return false instead of throwing from the sender check.
  */
 /** Trust supervised pages, the optional attach origin or the exact renderer file for host IPC. @complexity O(n) in URL length. */
-function isShellPageUrl({ raw, pages }: { raw: string; pages: Omit<ShellPages, "attachUrl"> }, { attachUrl }: { attachUrl?: string | undefined } = {}): boolean {
+function isShellPageUrl({ raw, pages }: { raw: string; pages: ShellPages }, { attachUrl }: { attachUrl?: string | undefined } = {}): boolean {
   if (pages.isSupervisedSite({ url: raw })) return true;
   if (attachUrl && isSameOrigin({ candidate: raw, reference: attachUrl })) return true;
   const page = withoutQueryOrHash(raw);
@@ -212,4 +185,4 @@ export {
   installRendererNavigationPolicy,
   isShellPageUrl,
 };
-export type { NavigableContents, ElectronNavigableContents, LegacyNavigableContents, AppWindowPolicyOptions, GuestWindowOpenOptions, WindowOpenResponse, ShellPages };
+export type { NavigableContents, ElectronNavigableContents, AppWindowPolicyOptions, GuestWindowOpenOptions, WindowOpenResponse, ShellPages };

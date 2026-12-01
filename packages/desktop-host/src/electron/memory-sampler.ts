@@ -1,7 +1,7 @@
 /** Desktop OS adapter for the reviewed batched footprint read; no per-process probes. */
 import type { ProcessPrivateMemory, ProcessUsage } from '@jini-ai/core/contracts/site/platform-process';
 import { orFallback } from '@jini-ai/core/errors/idioms';
-import { applyElectronMemoryReadings, type ElectronProcessMemory } from './electron-process-memory.js';
+import type { ElectronProcessMemory } from './electron-process-memory.js';
 import type { MemoryMetric, ResourceProcess } from "@jini-ai/core/contracts/site/contracts-resources";
 
 /** Inject one bulk native read; null/missing/invalid readings keep that process's RSS. */
@@ -15,8 +15,8 @@ function fallbackMemory({ usages, platform, electronMetrics }: {
   usages: readonly ProcessUsage[]; platform: NodeJS.Platform; electronMetrics: readonly ElectronProcessMemory[];
 }, _options = {}): MemoryUsage[] {
   const valid = platform === 'win32' ? electronMetrics.filter(row => validBytes(row.memory.privateBytes)) : [];
-  const committed = new Set(valid.map(row => row.pid));
-  return applyElectronMemoryReadings({ processes: usages.map(row => ({ ...row, rawRssBytes: row.rssBytes })), electronMetrics: valid }).map(row => ({ ...row,
+  const committed = new Map(valid.map(row => [row.pid, row.memory.privateBytes! * 1024]));
+  return usages.map(row => ({ ...row, rawRssBytes: row.rssBytes, rssBytes: committed.get(row.pid) ?? row.rssBytes,
     memoryMetric: committed.has(row.pid) ? 'committed' : 'rss' }));
 }
 

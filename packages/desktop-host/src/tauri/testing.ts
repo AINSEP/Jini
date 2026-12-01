@@ -4,7 +4,6 @@ import type {
   TauriDialogApi,
   TauriFileInfo,
   TauriFsApi,
-  TauriShellApi,
   TauriSidecarCommandApi,
   TauriSingleInstanceApi,
   TauriWindowCreateOptions,
@@ -66,21 +65,6 @@ export function createFakeTauriWindowFactory(_requiredArgs: Record<string, never
     return win;
   };
   return { factory, windows };
-}
-
-export function createFakeTauriShellApi(_requiredArgs: Record<string, never>): TauriShellApi & { openedUrls: string[]; openedPaths: string[] } {
-  const openedUrls: string[] = [];
-  const openedPaths: string[] = [];
-  return {
-    openedUrls,
-    openedPaths,
-    async openUrl({ url }: { url: string }) {
-      openedUrls.push(url);
-    },
-    async openPath({ path }: { path: string }) {
-      openedPaths.push(path);
-    },
-  };
 }
 
 /** `directories`/`files` are absolute-path allow-lists the fake checks `exists`/`stat` against — no real filesystem I/O, matching this module's own "never a real @tauri-apps/* import" convention (and, transitively, no real `node:fs` either). */

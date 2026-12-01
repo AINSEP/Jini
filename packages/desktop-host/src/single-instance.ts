@@ -11,7 +11,7 @@ export interface SingleInstanceApp {
   onSecondInstance({ listener }: { listener: () => void }): void;
 }
 
-/** Bound to one host app instance, matching how `WindowLifecyclePort`/`ProtocolHandlerPort` are bound at construction rather than taking the host handle per call. */
+/** Bound to one host app instance, matching how `WindowLifecyclePort` are bound at construction rather than taking the host handle per call. */
 export interface SingleInstanceLockPort {
   claim({ onSecondInstance }: { onSecondInstance: () => void }): boolean;
 }

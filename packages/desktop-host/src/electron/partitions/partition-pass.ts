@@ -1,3 +1,4 @@
+import { partitionErrorCode, describePartitionError } from './partition-errors.js';
 import path from 'node:path';
 import type { PartitionFsPort } from './holder-registry.js';
 import { listCandidates } from './partition-root.js';
@@ -30,7 +31,7 @@ export interface PartitionPassRequired {
   maintenance: PartitionMaintenance; report: (required: { report: PartitionPassReport }) => void;
   scheduler: { sleep(required: { ms: number }): Promise<void> }; newToken: () => string;
 }
-export interface PartitionPassOptional { budgetMs?: number; asideDirName?: string }
+export interface PartitionPassOptional { budgetMs?: number }
 export type PartitionPassOutcome = { state: 'finished'; report: PartitionPassReport } | { state: 'continuing'; done: Promise<PartitionPassReport> };
 export interface PartitionRemovalConfirmation { partition: string; confirmed: true; evidence: 'owner-dialog' }
 export interface ManualRemovalRequired {
@@ -48,19 +49,17 @@ const CACHE_ASIDE = /^(.+)\.(?:Cache|Code Cache)\.[0-9a-f]+$/;
 const WHOLE_ASIDE = /^(.+)\.[0-9a-f]+$/;
 const HOLD_PREFIX = 'hold-';
 
-interface Shared { interlock: PartitionPassInterlock; ledger: PartitionPassLedger; fs: PartitionPassFsPort; isManaged: (name: string) => boolean; newToken: () => string; asideDirName: string }
+interface Shared { interlock: PartitionPassInterlock; ledger: PartitionPassLedger; fs: PartitionPassFsPort; isManaged: (name: string) => boolean; newToken: () => string }
 interface Pass extends Shared {
   ctx: PartitionWriterContext; root: string; asideRoot: string; records: RetirementRecord[];
   others: number[]; claimed: Set<string>; held: Set<string>; report: PartitionPassReport; deleteQueue: string[];
 }
 type Verdict = { to: 'pending' | 'invalidated'; reason: string };
 
-const code = (error: unknown) => (error as NodeJS.ErrnoException)?.code;
-const describe = (error: unknown) => String(code(error) ?? (error instanceof Error ? error.message : error));
 const emptyReport = (): PartitionPassReport => ({ result: 'done', removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
 
 async function lstatOr(fs: PartitionPassFsPort, target: string): Promise<PartitionPassStat | 'absent' | 'error'> {
-  try { return await fs.lstat({ path: target }); } catch (error) { return code(error) === 'ENOENT' ? 'absent' : 'error'; }
+  try { return await fs.lstat({ path: target }); } catch (error) { return partitionErrorCode({ error }) === 'ENOENT' ? 'absent' : 'error'; }
 }
 
 /** Absence counts only when the recorded parent is present on the recorded device and the child is ENOENT. */
@@ -116,7 +115,7 @@ async function restoreAside(S: Pass, partition: string, asidePath: string): Prom
     if (occupied === 'absent') S.report.restored.push(partition);
     else S.report.skipped.push({ name: path.basename(dest), reason: 'hold' });
   } catch (error) {
-    S.report.skipped.push({ name: path.basename(asidePath), reason: `restore-failed (${describe(error)})` });
+    S.report.skipped.push({ name: path.basename(asidePath), reason: `restore-failed (${describePartitionError({ error })})` });
   }
 }
 
@@ -136,14 +135,13 @@ async function asideAndCommit(S: Pass, rec: RetirementRecord, recheck: () => Pro
     const verdict = await recheck();
     if (verdict) settle(S, rec, verdict);
     else committed = safeTransition(S, { id: rec.id, from: 'pending', to: 'removed', asideIdentity: aside });
-  } catch (error) { S.report.skipped.push({ name: rec.partition, reason: `recheck-failed (${describe(error)})` }); }
+  } catch (error) { S.report.skipped.push({ name: rec.partition, reason: `recheck-failed (${describePartitionError({ error })})` }); }
   if (!committed) { await restoreAside(S, rec.partition, asidePath); return false; }
   S.deleteQueue.push(asidePath);
   return true;
 }
 
-async function precheck(S: Pass, rec: RetirementRecord): Promise<Verdict | null> {
-  if (rec.basis !== 'erased') return { to: 'invalidated', reason: 'owner-interrupted' };
+async function precheck({ S, rec }: { S: Pass; rec: ErasedRetirementCandidate }): Promise<Verdict | null> {
   if (rec.profile !== S.ledger.profile || rec.sessionRoot !== S.root) return { to: 'invalidated', reason: 'profile-mismatch' };
   if (S.others.length > 0) return { to: 'pending', reason: 'other-instance' };
   if (S.claimed.has(rec.partition)) return { to: 'pending', reason: S.held.has(rec.partition) ? 'held' : 'tracked' };
@@ -154,9 +152,10 @@ async function recheckRetired(S: Pass, rec: ErasedRetirementCandidate): Promise<
   return (await freshClaimVerdict(S, rec.partition)) ?? absenceVerdict(await absentForSure(S.fs, rec));
 }
 
-async function retireOne(S: Pass, rec: RetirementRecord): Promise<void> {
-  const verdict = await precheck(S, rec);
-  if (verdict || rec.basis !== 'erased') { settle(S, rec, verdict ?? { to: 'invalidated', reason: 'owner-interrupted' }); return; }
+async function retireOne({ S, rec }: { S: Pass; rec: RetirementRecord }): Promise<void> {
+  if (rec.basis !== 'erased') { settle(S, rec, { to: 'invalidated', reason: 'owner-interrupted' }); return; }
+  const verdict = await precheck({ S, rec });
+  if (verdict) { settle(S, rec, verdict); return; }
   await S.ctx.setTarget({ target: rec.partition });
   // Dekker read: the target is on disk before claims are re-read, and an acquirer publishes its intent
   // before it reads the target, so at least one side sees the other.
@@ -186,7 +185,7 @@ async function runMaintenance(S: Pass, partition: string, classification: 'track
   await S.ctx.setTarget({ target: partition });
   if (await heldNow(S, partition)) return;
   try { await maintenance({ partition, path: path.join(S.root, partition), classification, writer: S.ctx }); }
-  catch (error) { S.report.skipped.push({ name: partition, reason: `maintenance-failed (${describe(error)})` }); }
+  catch (error) { S.report.skipped.push({ name: partition, reason: `maintenance-failed (${describePartitionError({ error })})` }); }
 }
 
 async function classifyOne(S: Pass, candidate: PartitionCandidate, maintenance: PartitionMaintenance): Promise<void> {
@@ -198,7 +197,7 @@ async function classifyOne(S: Pass, candidate: PartitionCandidate, maintenance: 
     if (reason === 'tracked') await runMaintenance(S, p, 'tracked', maintenance);
     return;
   }
-  if (rec) { await retireOne(S, rec); return; }
+  if (rec) { await retireOne({ S, rec }); return; }
   if (S.others.length > 0) { S.report.kept.push({ partition: p, reason: 'other-instance' }); return; }
   await cleanAmbiguous(S, p);
   await runMaintenance(S, p, 'ambiguous', maintenance);
@@ -223,7 +222,7 @@ async function sweepAsides(S: Pass): Promise<void> {
   let names: string[];
   try { names = await S.fs.readdir({ path: S.asideRoot }); }
   catch (error) {
-    if (code(error) !== 'ENOENT') S.report.skipped.push({ name: S.asideDirName, reason: 'unreadable' });
+    if (partitionErrorCode({ error }) !== 'ENOENT') S.report.skipped.push({ name: DEFAULT_ASIDE_DIR_NAME, reason: 'unreadable' });
     return;
   }
   for (const name of names) await sweepOne(S, name);
@@ -249,7 +248,7 @@ function readRecords(shared: Shared, report: PartitionPassReport): RetirementRec
 
 function openPass(shared: Shared, ctx: PartitionWriterContext, root: string, report: PartitionPassReport, deleteQueue: string[]): Pass {
   return {
-    ...shared, ctx, root, asideRoot: path.join(root, shared.asideDirName), records: readRecords(shared, report),
+    ...shared, ctx, root, asideRoot: path.join(root, DEFAULT_ASIDE_DIR_NAME), records: readRecords(shared, report),
     others: [], claimed: new Set(), held: new Set(), report, deleteQueue,
   };
 }
@@ -272,20 +271,20 @@ async function passUnderWriter(shared: Shared, ctx: PartitionWriterContext, repo
 /** Deletion happens outside the writer lock, and only for committed or cache-only asides. */
 async function drainDeleteQueue(fs: PartitionPassFsPort, queue: readonly string[], report: PartitionPassReport): Promise<void> {
   for (const target of queue) {
-    try { await fs.rm({ path: target }); } catch (error) { report.skipped.push({ name: path.basename(target), reason: `delete-failed (${describe(error)})` }); }
+    try { await fs.rm({ path: target }); } catch (error) { report.skipped.push({ name: path.basename(target), reason: `delete-failed (${describePartitionError({ error })})` }); }
   }
 }
 
-const sharedFrom = (r: { interlock: PartitionPassInterlock; ledger: PartitionPassLedger; fs: PartitionPassFsPort; root: PartitionPassRoot; newToken: () => string }, asideDirName: string): Shared =>
-  ({ interlock: r.interlock, ledger: r.ledger, fs: r.fs, isManaged: name => r.root.isManaged(name), newToken: r.newToken, asideDirName });
+const sharedFrom = (r: { interlock: PartitionPassInterlock; ledger: PartitionPassLedger; fs: PartitionPassFsPort; root: PartitionPassRoot; newToken: () => string }): Shared =>
+  ({ interlock: r.interlock, ledger: r.ledger, fs: r.fs, isManaged: name => r.root.isManaged(name), newToken: r.newToken });
 
-async function executePass(required: PartitionPassRequired, asideDirName: string): Promise<PartitionPassReport> {
+async function executePass(required: PartitionPassRequired): Promise<PartitionPassReport> {
   const report = emptyReport(), deleteQueue: string[] = [];
-  const shared = sharedFrom(required, asideDirName);
+  const shared = sharedFrom(required);
   try {
     const outcome = await required.interlock.withPartitionWriter({ run: ctx => passUnderWriter(shared, ctx, report, deleteQueue, required.maintenance) });
     if (outcome.state === 'skipped') skip(report, outcome.reason);
-  } catch (error) { Object.assign(report, { result: 'failed', reason: describe(error) }); }
+  } catch (error) { Object.assign(report, { result: 'failed', reason: describePartitionError({ error }) }); }
   await drainDeleteQueue(required.fs, deleteQueue, report);
   required.report({ report });
   return report;
@@ -298,9 +297,9 @@ async function executePass(required: PartitionPassRequired, asideDirName: string
  */
 export async function runPartitionPass(
   required: PartitionPassRequired,
-  { budgetMs = 3000, asideDirName = DEFAULT_ASIDE_DIR_NAME }: PartitionPassOptional = {},
+  { budgetMs = 3000 }: PartitionPassOptional = {},
 ): Promise<PartitionPassOutcome> {
-  const done = executePass(required, asideDirName);
+  const done = executePass(required);
   const budget = required.scheduler.sleep({ ms: budgetMs }).then(() => ({ state: 'continuing' as const, done }));
   return Promise.race([done.then(report => ({ state: 'finished' as const, report })), budget]);
 }
@@ -355,17 +354,17 @@ async function manualUnderWriter(shared: Shared, ctx: PartitionWriterContext, pa
  */
 export async function removeAmbiguousPartition(
   required: ManualRemovalRequired,
-  { asideDirName = DEFAULT_ASIDE_DIR_NAME }: { asideDirName?: string } = {},
+  _optional: Record<string, never> = {},
 ): Promise<ManualRemovalResult> {
   const name = partitionDirName({ partition: required.partition });
   if (!isConfirmed(required.confirmation, name)) return { state: 'refused', reason: 'unconfirmed' };
   if (!required.root.isManaged(name)) return { state: 'refused', reason: 'not-managed' };
   const deleteQueue: string[] = [];
-  let result: ManualRemovalResult = { state: 'kept', reason: 'busy' };
+  let result: ManualRemovalResult;
   try {
-    const shared = sharedFrom(required, asideDirName);
-    const outcome = await required.interlock.withPartitionWriter({ run: async ctx => { result = await manualUnderWriter(shared, ctx, name, deleteQueue); } });
-    if (outcome.state === 'skipped') result = { state: 'kept', reason: 'busy' };
+    const shared = sharedFrom(required);
+    const outcome = await required.interlock.withPartitionWriter({ run: ctx => manualUnderWriter(shared, ctx, name, deleteQueue) });
+    result = outcome.state === 'skipped' ? { state: 'kept', reason: 'busy' } : outcome.value;
   } catch { result = deleteQueue.length > 0 ? { state: 'removed' } : { state: 'kept', reason: 'unknown' }; }
   await drainDeleteQueue(required.fs, deleteQueue, emptyReport());
   return result;

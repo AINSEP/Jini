@@ -1415,11 +1415,6 @@
     "value": 1
   },
   {
-    "file": "packages/desktop-host/src/config.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/desktop-host/src/electron/electron-shell.ts",
     "rule": "catch-reads-error",
     "value": 1

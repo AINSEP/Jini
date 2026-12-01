@@ -1,13 +1,9 @@
 # `@jini-ai/desktop-host`
 
-The shell-agnostic half of a desktop app: six ports covering the things every Electron or Tauri
-wrapper has to do — hold a single-instance lock, track the main window's lifecycle, handle a custom
-URL scheme, launch and supervise a sidecar process, run a headless render service, and open external
-URLs/paths/folder pickers. The root entry point is the port set plus shared utilities (paths, config
-loading, logging, the `window.__jini__` host bridge). The concrete assemblies live behind `./electron`
-and `./tauri`, so an Electron app never statically imports the Tauri implementation it will never
-call. Note that the Tauri side is genuinely partial — its render service throws
-`NotImplementedError`.
+Shared desktop ports for single-instance locking, window tracking, sidecar processes and native
+folder operations. Electron and Tauri assemblies take injected native APIs; URL screenshots use
+Electron's separately constructed capture service and shared pool. Paths and logging are available
+from the root entry. Tauri's recent-directory operation throws `NotImplementedError`.
 
 ## Install
 
@@ -23,47 +19,19 @@ regular dependency, for the DI tokens.
 
 ## What you get
 
-**The port set** — `DesktopHostPorts` (`singleInstance`, `windowLifecycle`, `protocolHandler`,
-`sidecarLauncher`, `renderService`, `shell`) and `DesktopHost` (`{ backend, ports }`), with the
-individual port types `SingleInstanceLockPort`, `WindowLifecyclePort`, `ProtocolHandlerPort`,
-`SidecarLauncherPort`, `RenderService`, `ShellPort`, plus their DI tokens
-(`SingleInstanceLockToken`, `WindowLifecycleToken`, `ProtocolHandlerToken`, `SidecarLauncherToken`,
-`RenderServiceToken`, `ShellToken`).
+**The port set** — `DesktopHostPorts` contains `singleInstance`, `windowLifecycle`, `sidecarLauncher`
+and `shell`; `DesktopHost` exposes `{ backend, ports }`. The port types are `SingleInstanceLockPort`,
+`WindowLifecyclePort`, `SidecarLauncherPort` and `ShellPort`, with corresponding DI tokens.
 
-**Shell-agnostic implementations you can use directly** — `createNodeSidecarLauncher({})` and
-`appendSidecarLifecycleLog` (a sidecar launcher needs no Electron at all),
-`claimSingleInstanceLock` / `createSingleInstanceLockPort`, and `withMainWindowTracking`.
+**Shared utilities** — `createNodeSidecarLauncher`, `appendSidecarLifecycleLog`,
+`claimSingleInstanceLock`, `createSingleInstanceLockPort`, `withMainWindowTracking`,
+`resolveDesktopHostPathRoots`, `DesktopHostPathError`, logging and Windows registry version helpers.
 
-**Protocol handling** — `buildProtocolProxyTargetUrl`, `handleProtocolProxyRequest`,
-`schemeEntryUrl` — the custom-scheme-to-local-daemon proxy every packaged app needs.
+**`./electron`** — `createElectronDesktopHost` and its instance, window and folder port factories,
+native surface types, plus the direct `createElectronRenderService` URL screenshot service and
+`createElectronUrlCapturePool`. Internal Electron test fixtures are imported directly by tests.
 
-**Paths and config** — `resolveDesktopHostPathRoots(requiredArgs, optionalArgs?)` → `DesktopHostPathRoots`,
-`DesktopHostPathError`, and `loadHostConfigFile<T>(...)`.
-
-**Logging** — `createFileLogger`, `appendLogLine`, `installFatalExceptionHandlers`, and
-`isHarmlessSocketOptionError` (the socket-teardown noise you do not want paging anyone).
-
-**The host bridge** — the `window.__jini__` contract a renderer uses to detect and call its host:
-`JINI_HOST_GLOBAL`, `JINI_HOST_VERSION`, `JINI_HOST_CLIENT_TYPES`, `JiniHostBridge`,
-`isJiniHostBridge`, `getJiniHost`, `isJiniHostAvailable`, `detectJiniHostClientType` (returns
-`'web'` when there is no host), `openHostExternalUrl`, `openHostPath`, and
-`checkJiniHostUpdaterAvailability`. A separate `./bridge-testing` entry point provides
-`createMockJiniHost` / `installMockJiniHost` for renderer tests.
-
-**Windows integration** — `syncWindowsUninstallDisplayVersion`,
-`windowsUninstallRegistryQueryArgs`, `windowsUninstallDisplayVersionRegistryArgs`.
-
-**`./electron`** — `createElectronDesktopHost(surfaces, overrides?)` plus each port factory
-individually (`createElectronSingleInstanceLockPort`, `createElectronWindowLifecyclePort`,
-`createElectronProtocolHandlerPort`, `createElectronRenderService`, `createElectronShellPort`), the
-`ElectronAppLike` / `ElectronBrowserWindowFactory` / `ElectronProtocolLike` / `ElectronShellLike` /
-`ElectronDialogLike` surface interfaces, and fakes for all of them (`createFakeElectronApp`,
-`createFakeBrowserWindowFactory`, `createFakeElectronProtocol`, `createFakeElectronShell`,
-`createFakeElectronDialog`).
-
-**`./tauri`** — `createTauriDesktopHost` and the matching per-port factories and fakes.
-`createTauriRenderService` throws `NotImplementedError` — the Tauri backend is a real but incomplete
-sibling, not a drop-in equal of the Electron one.
+**`./tauri`** — `createTauriDesktopHost`, its per-port factories and native surface types.
 
 ## Argument convention
 
@@ -92,16 +60,6 @@ const window = await host.ports.windowLifecycle.createWindow({ url: 'https://exa
 const sidecar = await host.ports.sidecarLauncher.launch({ command: '/absolute/sidecar' }, { args: ['--port', '0'] });
 ```
 
-In the renderer, detect and call the host without importing any Electron code:
-
-```ts
-import { detectJiniHostClientType, openHostExternalUrl } from '@jini-ai/desktop-host';
-
-if (detectJiniHostClientType({}) !== 'web') {
-  await openHostExternalUrl({ url: 'https://example.com' });
-}
-```
-
 Read `DesktopHostPorts` and each port interface in `src/` for the full method sets and option shapes
 before calling through. The ports are small: `SingleInstanceLockPort` is just `claim`,
 `WindowLifecyclePort` is `createWindow` / `getMainWindow` / `showMainWindow`, and
@@ -111,12 +69,10 @@ before calling through. The ports are small: `SingleInstanceLockPort` is just `c
 
 | subpath | what's behind it | extra dep it pulls in |
 |---|---|---|
-| `.` | The six port interfaces + DI tokens, the shell-agnostic implementations (sidecar launcher, single-instance, protocol proxy), paths, config, logging, Windows registry helpers, and the `window.__jini__` bridge. | none |
-| `./bridge` | The renderer-safe `window.__jini__` bridge alone (`getJiniHost`, `openHostExternalUrl`, ...): no `node:` built-in and no relative import, so a renderer bundle does not pull the sidecar or registry modules the root entry re-exports. | none |
-| `./bridge-testing` | `createMockJiniHost` / `installMockJiniHost` for testing renderer code against the host bridge. | none |
+| `.` | The four host ports + DI tokens, sidecar and instance implementations, paths, logging and Windows registry helpers. | none |
 | `./app-version` | Framework-free `useSyncExternalStore`-shaped controllers for a window's version brand (`createAppVersionLoader`) and its "check for updates" action (`createUpdateCheck`). The main-process half is `registerAppVersionBridge` under `./electron`. | none |
-| `./electron` | The full Electron assembly + per-port factories + fakes. | none — `electron` is injected, not imported |
-| `./tauri` | The full Tauri assembly + per-port factories + fakes. `createTauriRenderService` throws `NotImplementedError`. | none — the Tauri API is injected, not imported |
+| `./electron` | The Electron assembly, native surfaces and direct URL capture service. | none — `electron` is injected, not imported |
+| `./tauri` | The Tauri assembly, native surfaces and per-port factories. | none — the Tauri API is injected, not imported |
 | `./shutdown` | Pending teardown tracking, quit/drain decisions and signal routing. | none |
 | `./electron/navigation-policy` | Window/renderer origin boundaries and guest admission. | none |
 | `./electron/updates` | Updater policy/controller, the manual "Check for updates" (`createUpdateCheckNow`) and file-backed multi-instance presence. | none |
@@ -130,20 +86,19 @@ before calling through. The ports are small: `SingleInstanceLockPort` is just `c
 
 ## What's swappable
 
-Nearly all of it. Every one of the six ports is an interface with a DI token, and
+Nearly all of it. Every one of the four ports is an interface with a DI token, and
 `createElectronDesktopHost(surfaces, overrides)` takes a `Partial<DesktopHostPorts>` second argument
 so any single port can be replaced without abandoning the assembly. One level down, the *native
 surfaces* are injected too — `ElectronAppLike`, `ElectronBrowserWindowFactory`, `TauriWindowFactory`
 and friends are structural interfaces, which is why the shipped fakes can drive a complete host in a
 plain unit test. `createFileLogger` returns core `Logger` that `installFatalExceptionHandlers`
-accepts, so logging is replaceable too. Fixed: the `window.__jini__` bridge contract itself (that is a
-wire contract between host and renderer), the protocol-proxy URL construction, and the path-root
-resolution rules.
+accepts, so logging is replaceable too. Native port contracts and path-root resolution rules
+define the shared boundary.
 
 ## Runtime
 
 `jini.runtime: "desktop"` — Node built-ins (`node:fs`, `node:child_process`, `node:path`) in the host
-half; the bridge helpers are the exception and read only `globalThis`, so they run in a renderer.
+half; renderer-safe features use their explicit subpath entries.
 ESM only — ships `"type": "module"` with no CommonJS `require` build. Electron's main process must be
 configured for ESM to import it.
 

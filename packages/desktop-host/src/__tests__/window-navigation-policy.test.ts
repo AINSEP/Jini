@@ -13,11 +13,10 @@ import {
   isShellPageUrl,
 } from "../electron/navigation-policy/index.js";
 
-import type { LegacyNavigableContents as NavigableContents, WindowOpenResponse } from "../electron/navigation-policy/index.js";
+import type { NavigableContents, WindowOpenResponse } from "../electron/navigation-policy/index.js";
 
 
 const APP_ORIGIN = "http://127.0.0.1:4567";
-
 
 
 function installOnFake(
@@ -25,14 +24,14 @@ function installOnFake(
     installAppWindowNavigationPolicy({ contents, ...{ appOrigin: APP_ORIGIN, openExternal: ({ url }) => openExternal(url) } }),
 ) {
   let openHandler: ((details: { url: string }) => WindowOpenResponse) | undefined;
-  let navigateListener: ((args: { event: { preventDefault(): void }; url: string }) => void) | undefined;
+  let navigateListener: ((event: { preventDefault(): void }, url: string) => void) | undefined;
   let redirectListener: ((details: { url: string; isMainFrame: boolean; preventDefault(): void }) => void) | undefined;
   const opened: string[] = [];
   const contents: NavigableContents = {
-    setWindowOpenHandler({ handler }) {
+    setWindowOpenHandler(handler) {
       openHandler = handler;
     },
-    on({ event, listener }) {
+    on(event, listener) {
       if (event === "will-navigate") navigateListener = listener as typeof navigateListener;
       if (event === "will-redirect") redirectListener = listener as typeof redirectListener;
       return contents;
@@ -46,14 +45,14 @@ function installOnFake(
       assert.ok(openHandler, "expected a window-open handler to be registered");
       return openHandler({ url });
     },
-    
+
     navigate(url: string): boolean {
       assert.ok(navigateListener, "expected a will-navigate listener to be registered");
       let prevented = false;
-      navigateListener({ event: { preventDefault: () => (prevented = true) }, url });
+      navigateListener({ preventDefault: () => (prevented = true) }, url);
       return prevented;
     },
-    
+
     redirect(url: string, isMainFrame: boolean): boolean {
       assert.ok(redirectListener, "expected a will-redirect listener to be registered");
       let prevented = false;
@@ -148,7 +147,6 @@ test("in-window same-origin navigation is left alone — the admin has to keep w
 test("a main-frame server redirect to another origin is prevented and handed to the OS browser", () => {
 
 
-
   const fake = installOnFake();
   assert.equal(fake.redirect("https://partner.example/landing", true), true);
   assert.equal(fake.redirect("http://127.0.0.1:4567@evil.example/admin", true), true);
@@ -190,12 +188,11 @@ test("isExternalBrowserUrl admits only parseable http and https URLs", () => {
 });
 
 
-
 function installGuestPopupOnFake(isSupervisedGuestUrl: (url: string) => boolean) {
   let openHandler: ((details: { url: string }) => WindowOpenResponse) | undefined;
   const opened: string[] = [];
   const contents: Pick<NavigableContents, "setWindowOpenHandler"> = {
-    setWindowOpenHandler({ handler }) {
+    setWindowOpenHandler(handler) {
       openHandler = handler;
     },
   };
@@ -211,8 +208,6 @@ function installGuestPopupOnFake(isSupervisedGuestUrl: (url: string) => boolean)
 
 
 test("guest popup: an ordinary https(s) link is denied in-app and handed to the OS browser", () => {
-
-
 
 
   const fake = installGuestPopupOnFake(() => false); // no site this launch supervises matches
@@ -240,7 +235,7 @@ test("guest popup: a non-http(s) scheme is denied and never reaches shell.openEx
 
 test("guest popup: a throwing openExternal never escapes the handler — a guest callback throw blanks the window", () => {
   const contents: Pick<NavigableContents, "setWindowOpenHandler"> = {
-    setWindowOpenHandler({ handler }) {
+    setWindowOpenHandler(handler) {
       assert.deepEqual(
         handler({ url: "https://example.com/" }),
         { action: "deny" },
@@ -262,7 +257,7 @@ test('guest popup registration uses the supplied web contents port exactly once'
   let popup!: (details: { url: string }) => WindowOpenResponse;
   const opened: string[] = [];
   const contents: Pick<NavigableContents, 'setWindowOpenHandler'> = {
-    setWindowOpenHandler({ handler }) { registrations += 1; popup = handler; },
+    setWindowOpenHandler(handler) { registrations += 1; popup = handler; },
   };
   installGuestWindowOpenPolicy({
     contents,
@@ -329,9 +324,6 @@ test("isShellPageUrl refuses foreign pages and garbage without throwing", () => 
     assert.equal(isShellPageUrl({ raw, pages: pages({ attachUrl: "http://localhost:5173" }) }, { attachUrl: pages({ attachUrl: "http://localhost:5173" }).attachUrl }), false, raw);
   }
 });
-
-
-
 
 
 const installSitesHome = (contents: NavigableContents, openExternal: (url: string) => void) =>

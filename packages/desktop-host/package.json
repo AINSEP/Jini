@@ -1,7 +1,7 @@
 {
   "name": "@jini-ai/desktop-host",
   "version": "0.7.4",
-  "description": "Shell-agnostic desktop-host ports: single-instance lock, window lifecycle, protocol handling, sidecar launch, paths, and config. Electron and Tauri assemblies live behind ./electron and ./tauri.",
+  "description": "Shell-agnostic desktop-host ports: single-instance lock, window lifecycle, sidecar launch, folder operations, paths, and logging. Electron and Tauri assemblies live behind ./electron and ./tauri.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -14,7 +14,6 @@
     "runtime": "desktop",
     "entries": {
       ".": "desktop",
-      "./bridge-testing": "universal",
       "./app-version": "universal",
       "./render-bridge": "node",
       "./electron": "desktop",
@@ -28,7 +27,6 @@
       "./speech": "desktop",
       "./speech/macos": "node",
       "./speech/macos/speech-helper.swift": "node",
-      "./bridge": "universal",
       "./shell/find-in-page-verify": "universal",
       "./shell/js-backslide-guard": "universal",
       "./shell/pty-helpers": "node",
@@ -54,7 +52,6 @@
     },
     "isolation": {
       "entries": {
-        "./bridge-testing": "bridge",
         "./shell/instance-presence": "electron",
         "./shell/auto-update-controller": "electron",
         "./shell/spellcheck-menu": "electron",
@@ -81,16 +78,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    },
-    "./bridge": {
-      "types": "./dist/bridge.d.ts",
-      "import": "./dist/bridge.js",
-      "default": "./dist/bridge.js"
-    },
-    "./bridge-testing": {
-      "types": "./dist/bridge-testing.d.ts",
-      "import": "./dist/bridge-testing.js",
-      "default": "./dist/bridge-testing.js"
     },
     "./app-version": {
       "types": "./dist/app-version/index.d.ts",
@@ -179,9 +166,9 @@
       "default": "./dist/shell/spellcheck-menu.js"
     },
     "./electron/selftest": {
-      "types": "./dist/electron/selftest/index.d.ts",
-      "import": "./dist/electron/selftest/index.js",
-      "default": "./dist/electron/selftest/index.js"
+      "types": "./dist/electron/selftest/selftest-tracker.d.ts",
+      "import": "./dist/electron/selftest/selftest-tracker.js",
+      "default": "./dist/electron/selftest/selftest-tracker.js"
     },
     "./shell/guest-navigation": {
       "types": "./dist/shell/guest-navigation.d.ts",
@@ -209,9 +196,9 @@
       "default": "./dist/electron/handoff/index.js"
     },
     "./electron/preload": {
-      "types": "./dist/electron/preload/index.d.ts",
-      "import": "./dist/electron/preload/index.js",
-      "default": "./dist/electron/preload/index.js"
+      "types": "./dist/electron/preload/ipc-subscribe.d.ts",
+      "import": "./dist/electron/preload/ipc-subscribe.js",
+      "default": "./dist/electron/preload/ipc-subscribe.js"
     },
     "./electron/webview": {
       "types": "./dist/electron/webview/index.d.ts",
