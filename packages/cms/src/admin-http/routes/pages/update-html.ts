@@ -8,7 +8,7 @@ import { EntityNotLiveError } from "../../../core/entity-liveness.js";
 import type { AdminPageRecord, PageRoutePrincipal } from "./shared.js";
 
 /** The parsed request: the `:pageId` segment and the two body fields, still unjudged (see `parse`). */
-export interface PageUpdateHtmlInput { pageId: string; html: unknown; expectedVersion?: unknown }
+interface PageUpdateHtmlInput { pageId: string; html: unknown; expectedVersion?: unknown }
 
 /** The host's bespoke-HTML document store for one Page, as far as this route drives it. */
 export interface PageHtmlStore {
@@ -20,12 +20,12 @@ export interface PageHtmlStore {
 }
 
 /** The host's plugin-export runtime, as far as this route reads it: one HTML validation per save. */
-export interface PageHtmlValidatorPort {
+interface PageHtmlValidatorPort {
   validateHtml(required: { workspaceId: string; html: string }): Promise<unknown>;
 }
 
 /** A host error recognizer: true when `err` is the host's error of that kind. */
-export type PageHtmlErrorPredicate = (required: { err: unknown }) => boolean;
+type PageHtmlErrorPredicate = (required: { err: unknown }) => boolean;
 
 /** The deps this route reads. */
 export interface PageUpdateHtmlRouteDeps {
@@ -70,10 +70,10 @@ const STORE_ERROR_LADDER: readonly StoreErrorRung[] = [
   { matches: ({ err, deps }) => deps.isPageConcurrentEdit({ err }), status: 409, code: "CONCURRENT_EDIT" },
 ];
 
-/** Map a store-layer failure onto its HTTP refusal, or return to let the caller rethrow it. @complexity O(rungs). */
-function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, _optional: Record<string, never> = {}): void {
+/** Map a store-layer failure onto its HTTP refusal, or rethrow it unchanged. @complexity O(rungs). */
+function rejectStoreError({ err, deps }: { err: unknown; deps: PageUpdateHtmlRouteDeps }, _optional: Record<string, never> = {}): never {
   const rung = STORE_ERROR_LADDER.find((candidate) => candidate.matches({ err, deps }));
-  if (!rung) return;
+  if (!rung) throw err;
   const code = rung.code === "own" ? (err as EntityNotLiveError).code : rung.code;
   rejectRoute({ status: rung.status, error: err instanceof Error ? err.message : String(err), code });
 }
@@ -130,8 +130,7 @@ async function writePageHtml(
     if (!updated) rejectRoute({ status: 404, error: `page '${input.pageId}' was not found`, code: "ENTRY_NOT_FOUND" });
     return withEmbedWarnings({ response: deps.toAdminPageResponse({ post: updated }), store });
   } catch (err) {
-    rejectStoreError({ err, deps });
-    throw err;
+    return rejectStoreError({ err, deps });
   }
 }
 

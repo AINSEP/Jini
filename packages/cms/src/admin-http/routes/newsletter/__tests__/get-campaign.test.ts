@@ -20,6 +20,13 @@ describe("newsletterGetCampaignRoute", () => {
     expect(result).toEqual({ ok: true, value: { data: fakeCampaign() } });
   });
 
+  it("retains every data value, including false and null", async () => {
+    const campaign = { ...fakeCampaign(), enabled: false, optional: null };
+    const deps = { ...baseDeps(), newsletterCampaignRepo: { findById: async () => campaign } };
+    const result = await route.handle({ input: { id: "camp-1" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize });
+    expect(result).toEqual({ ok: true, value: { data: campaign } });
+  });
+
   it("refuses an unknown campaign with the host's exact 404 body", async () => {
     const deps = { ...baseDeps(), newsletterCampaignRepo: { findById: async () => null } };
     expect(await refusalOf(() => route.handle({ input: { id: "nope" }, deps, context: PRINCIPAL, authorize: recordingAuthorize().authorize }))).toEqual({

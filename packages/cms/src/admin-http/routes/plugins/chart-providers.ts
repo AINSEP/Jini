@@ -7,7 +7,7 @@
  */
 
 /** What every reply carries; the host writes it as-is. */
-export interface ChartProviderReply<Body> {
+interface ChartProviderReply<Body> {
   readonly status: number;
   /** Header names exactly as the host must set them. */
   readonly headers: Readonly<Record<string, string>>;
@@ -15,7 +15,7 @@ export interface ChartProviderReply<Body> {
 }
 
 /** One admitted, digest-pinned asset a browser provider retains. */
-export interface ChartProviderAsset {
+interface ChartProviderAsset {
   readonly digest: string;
   readonly path: string;
   readonly contentType: string;
@@ -30,7 +30,7 @@ export interface ChartProviderEntry {
 }
 
 /** Collaborators of {@link chartProviderMetadata}; `Snapshot` is the host's wire snapshot type. */
-export interface ChartProviderMetadataDeps<Snapshot> {
+interface ChartProviderMetadataDeps<Snapshot> {
   /** Absent on a host with no chart runtime; the reply is then {@link ChartProviderMetadataDeps.coreSnapshot}. */
   chartProviderSnapshot?(input: Record<string, never>): Promise<Snapshot>;
   /** What the admin draws when no snapshot port is composed: the core table, no providers. */
@@ -38,13 +38,13 @@ export interface ChartProviderMetadataDeps<Snapshot> {
 }
 
 /** Collaborators of {@link chartProviderAsset}. */
-export interface ChartProviderAssetDeps {
+interface ChartProviderAssetDeps {
   /** Absent on a host with no browser-provider runtime; every asset is then a 404. */
   browserProviders?(input: Record<string, never>): { readonly providers: readonly ChartProviderEntry[] };
 }
 
 /** The four URL parameters that name one asset exactly. */
-export interface ChartAssetParams { pluginId: string; version: string; digest: string; filename: string }
+interface ChartAssetParams { pluginId: string; version: string; digest: string; filename: string }
 
 /**
  * `GET …/chart-providers` — the provider snapshot, never cached.

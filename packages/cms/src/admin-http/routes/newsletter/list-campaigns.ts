@@ -1,18 +1,18 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { parseListPageRequest } from "@jini-ai/core/list-page";
 
-import { toDataResponse, type NewsletterCampaign } from "../../http/newsletter.js";
+import type { NewsletterCampaign } from "../../http/newsletter.js";
 import { admitNewsletterRequest, runNewsletterRoute, type NewsletterRouteBaseDeps, type NewsletterRoutePrincipal } from "./shared.js";
 
 /** The deps this route reads: the base newsletter deps and the campaign repo's page read. */
-export interface NewsletterListCampaignsRouteDeps extends NewsletterRouteBaseDeps {
+interface NewsletterListCampaignsRouteDeps extends NewsletterRouteBaseDeps {
   newsletterCampaignRepo: {
     list(required: { workspaceId: string }, optional?: { limit?: number; cursor?: string | null }): Promise<{ items: readonly NewsletterCampaign[]; nextCursor: string | null }>;
   };
 }
 
 /** The status filter (string-only, as Express may hand an array) and the raw query for paging. */
-export interface NewsletterListCampaignsInput { status: string | undefined; query: Record<string, unknown> }
+interface NewsletterListCampaignsInput { status: string | undefined; query: Record<string, unknown> }
 
 /**
  * `LIST_CAMPAIGNS` (api.spec.md §1) — `GET .../newsletter/campaigns`, optionally filtered by
@@ -34,6 +34,6 @@ export const newsletterListCampaignsRoute = defineJsonRoute<NewsletterListCampai
     const page = await deps.newsletterCampaignRepo.list({ workspaceId: deps.workspaceId }, paging);
     // The filter applies to this one page only (the repo has no status predicate), as before.
     const filtered = input.status ? page.items.filter((c) => c.status === input.status) : [...page.items];
-    return ok({ value: { ...toDataResponse({ data: filtered }), nextCursor: page.nextCursor } });
+    return ok({ value: { data: filtered, nextCursor: page.nextCursor } });
   } }, { listPaging: true }),
 });

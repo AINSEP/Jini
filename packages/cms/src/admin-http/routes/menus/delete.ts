@@ -4,7 +4,7 @@ import { MenuConflictError, MenuNotFoundError } from "../../../navigation/menu-s
 import type { TrashMenuInput } from "../../../navigation/site/trash-menu.js";
 import type { AdminTrashMenuEnvelope } from "@jini-ai/core/contracts/site/cms-menus";
 import { toAdminTrashMenuResponse } from "../../http/menus.js";
-import { authorizeMenus, mapMenuError, menuActorId, menuIdParam, rejectMenuError, type MenuErrorMapping, type MenuRoutePrincipal } from "./shared.js";
+import { authorizeMenus, mapMenuError, menuIdParam, rejectMenuError, type MenuErrorMapping, type MenuRoutePrincipal } from "./shared.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 
 const MENU_DELETE_ERROR_MAPPINGS: readonly MenuErrorMapping[] = [
@@ -37,7 +37,8 @@ export const menuDeleteRoute = defineJsonRoute<MenuDeleteInput, AdminTrashMenuEn
   path: "/api/admin/v1/workspaces/:workspaceId/menus/:menuId",
   parse: (raw) => ok({ value: { menuId: menuIdParam({ params: raw.params }) } }),
   handle: async ({ input, deps, context, authorize }) => {
-    const principalId = menuActorId({ context });
+    if (!context) throw new Error("menus admin route has no authenticated principal");
+    const principalId = context.id;
     await authorizeMenus({ authorize, permission: "admin.menus.delete" }, { entityId: input.menuId });
     try {
       const trashed = await deps.trashMenu({ workspaceId: deps.workspaceId, menuId: input.menuId, actor: { principalId } });

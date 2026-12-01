@@ -11,7 +11,7 @@ import { pluginActorId, type PluginsRoutePrincipal } from "./shared.js";
  */
 
 /** The project key store fields this route reads. */
-export interface ProjectKeyUsePort {
+interface ProjectKeyUsePort {
   /** The save permission of the key's kind. @throws An error named `ToolInputError` for an unknown key (answered 400). */
   permissionFor(required: { keyId: string }): Promise<string>;
   use(required: { keyId: string; use: boolean }): Promise<unknown>;
@@ -19,7 +19,6 @@ export interface ProjectKeyUsePort {
 
 /** The deps this route reads. */
 export interface ProjectKeyUseRouteDeps {
-  workspaceId: string;
   /** The installation owner's principal id (`undefined` when none is known: nobody passes the check). */
   ownerPrincipalId(): Promise<string | undefined>;
   /** The host's 403 copy for a session that is not the owner's. */

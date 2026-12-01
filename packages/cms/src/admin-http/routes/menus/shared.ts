@@ -17,7 +17,7 @@ import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 export interface MenuRoutePrincipal { id: string }
 
 /** The refusal a matched error becomes: its status and the flat `{ error, code? }` body. */
-export interface MenuErrorRefusal { status: number; error: string; code?: string }
+interface MenuErrorRefusal { status: number; error: string; code?: string }
 
 /** One entry in a menus route's `catch` table: the refusal a thrown error maps to, or `null`. The
  *  table is module-level, so the host's `outwardErrorMessage` arrives at handling time. */
@@ -88,16 +88,6 @@ export async function authorizeMenuHtml(
 ): Promise<void> {
   if (!isMenuHtmlAuthoring(authoring)) return;
   await authorizeMenus({ authorize, permission }, optional);
-}
-
-/**
- * The authenticated principal's id, recorded as the write's actor.
- *
- * @complexity O(1).
- */
-export function menuActorId({ context }: { context: MenuRoutePrincipal | undefined }, _options: Record<string, never> = {}): string {
-  if (!context) throw new Error("menus admin route has no authenticated principal");
-  return context.id;
 }
 
 /** The `:menuId` path param; `?? ""` keeps a hand-built request without it on the ordinary not-found. */
