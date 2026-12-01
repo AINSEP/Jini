@@ -1,10 +1,26 @@
 /**
  * @file The shared registry-facing view of a probed coding-agent CLI.
- * Detection and function stripping stay in Agent Runtime. Diagnostic vocabulary comes from the
- * registry contract; Core execution re-exports it with readonly diagnostic arrays.
+ * Detection and function stripping stay in Agent Runtime. This module owns the diagnostic
+ * vocabulary shared with Core execution and keeps mutable registry diagnostic arrays.
+ * Core execution re-exports the vocabulary with readonly diagnostic arrays.
  */
 import type { DefaultModelResolution, ModelCatalogSnapshot, RuntimeAgentDef, RuntimeModelOption, RuntimeModelSource } from "../agents/index.js";
 
+/**
+ * A typed "what should the UI do to fix this" intent attached to an
+ * {@link AgentDiagnostic}. The UI renders a button per intent and owns the
+ * concrete handler (open a URL, re-run detection, write an env override,
+ * launch an OAuth terminal flow). Keeping the intent typed — rather than a
+ * pre-baked button label + URL — lets multiple surfaces (a settings card,
+ * an unavailable-agents grid, a CLI healthcheck) render the same fix
+ * affordances from one source of truth instead of each re-deriving copy
+ * and wiring.
+ *
+ * Vendored (minimal, unmodified shape) from OD's
+ * `packages/contracts/src/api/registry.ts#AgentFixIntent` — see
+ * `archived provenance ledger`. `@jini-ai/agent-runtime` does not depend on OD's
+ * contracts workspace package.
+ */
 export type AgentFixIntent =
   /** Open the agent's configuration / auth docs (`AgentInfo.docsUrl`). */
   | { kind: 'openDocs' }

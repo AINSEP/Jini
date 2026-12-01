@@ -16,7 +16,7 @@
  */
 import { ToolInputError } from "@jini-ai/core";
 import type { DomainRecordRequirement, DomainRequirement } from "@jini-ai/core/provider-registry";
-import { normalizeDnsName, relativeHost, type DnsInstructions, type DnsVerification, type NameserverObservation, type PropagationState, type RecordVerification } from "../index.js";
+import { normalizeDnsName, type DnsInstructions, type DnsVerification, type NameserverObservation, type PropagationState, type RecordVerification } from "../index.js";
 import type { SenderDomainVerification, SenderDomainVerificationPort } from "@jini-ai/core/contracts/mail";
 import { relativeHost } from "../manual.js";
 import type { DomainBinding } from "./binding.repo.js";

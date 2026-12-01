@@ -7,7 +7,7 @@ import {
   parseToolsProxyRequest,
   SYSTEM_CHECK,
   toolsOption,
-  isArray,
+  TOOLS_CHECK,
   isNumber,
   isString,
   nonEmptyString,
@@ -27,10 +27,10 @@ describe('model-proxy-fields — primitive tests', () => {
     expect([' ', '', 5, null].map((value) => nonEmptyString({ value }))).toEqual([null, null, null, null]);
   });
 
-  it('isString/isNumber/isArray are plain typeof/Array.isArray tests (NaN counts as a number)', () => {
+  it('primitive checks and the canonical tools check preserve typeof/array semantics (including NaN)', () => {
     expect([isString({ value: 's' }), isString({ value: 1 })]).toEqual([true, false]);
     expect([isNumber({ value: Number.NaN }), isNumber({ value: '1' })]).toEqual([true, false]);
-    expect([isArray({ value: [] }), isArray({ value: {} })]).toEqual([true, false]);
+    expect([TOOLS_CHECK[1]([]), TOOLS_CHECK[1]({})]).toEqual([true, false]);
   });
 });
 

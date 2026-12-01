@@ -1,4 +1,3 @@
-import { escapeHtml } from '@jini-ai/core/text';
 import { htmlUrlLocations } from './html-url-locations.js';
 import { ExportPathError } from './contracts.js';
 import { cssUrlTokens } from './css-urls.js';

@@ -20,7 +20,7 @@ import { registerBuiltinVendorAdapters } from './builtin-vendors.js';
 import type { MediaModelCatalog, VendorAdapter, VendorAdapterLookup } from './types.js';
 
 export type { MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
-import { MEDIA_PROVIDER_CONTRACT_ID, type MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
+import type { MediaContributionModel as MediaProviderModel } from '@jini-ai/core/contracts/site/media-provider-contribution';
 
 /** Everything one vendor brings, registered as one unit. */
 export interface MediaProviderContribution {
@@ -37,7 +37,7 @@ export interface MediaProviderRegistry extends VendorAdapterLookup, MediaModelCa
   listProviders(_required?: Record<string, never>): readonly MediaProvider[];
 }
 
-export const MEDIA_PROVIDER_CONTRACT = MEDIA_PROVIDER_CONTRACT_ID;
+export const MEDIA_PROVIDER_CONTRACT = "media";
 
 /** The registry key for a public media provider id (aliases resolved, `-` -> `_`). @complexity O(n) in id length. */
 export function mediaProviderRegistryId({ id }: { id: string }, { aliases = {} }: { aliases?: Readonly<Record<string, string>> } = {}): string {

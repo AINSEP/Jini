@@ -80,7 +80,7 @@ describe('legacy import backfill', () => {
     expect(f.runBackfill()).toMatchObject({ state: 'cutover', backfillCount: 0 });
     const fence = [...f.fences().values()][0]!;
     expect(fence.fenceKind).toBe('origin'); expect(fence.fenceValue).toBe('https://share.example');
-    expect(sameFence({ fence: { principal_id: 'one', request_id: 'key', fence_kind: 'origin', fence_value: String(fence.fenceValue), import_id: id, accepted_ms: 0, outcome_json: String(fence.outcomeJson) }, source: { url: 'https://different.example/share' }, digestSource: () => undefined })).toBe(false);
+    expect(sameFence({ fence: { fence_kind: 'origin', fence_value: String(fence.fenceValue), import_id: id, outcome_json: String(fence.outcomeJson) }, source: { url: 'https://different.example/share' }, digestSource: () => undefined })).toBe(false);
     const outcome = JSON.parse(String(fence.outcomeJson));
     expect(outcome.source).toEqual({ url: 'https://share.example' });
     expect(outcome).not.toHaveProperty('requestId'); expect(outcome).not.toHaveProperty('creation');
@@ -150,8 +150,8 @@ it('backfills a digest fence that survives a new signed URL but rejects differen
   });
   const stored = f.fences().get(JSON.stringify(['one', 'key']))!;
   const fence = {
-    principal_id: 'one', request_id: 'key', fence_kind: 'sha256' as const,
-    fence_value: String(stored.fenceValue), import_id: id, accepted_ms: 0, outcome_json: String(stored.outcomeJson),
+    fence_kind: 'sha256' as const,
+    fence_value: String(stored.fenceValue), import_id: id, outcome_json: String(stored.outcomeJson),
   };
   const source = { url: 'https://share.example/reissued?token=new' };
   const digestSource = vi.fn<Parameters<typeof sameFence>[0]['digestSource']>(() => 'AB'.repeat(32)).mockReturnValueOnce('CD'.repeat(32));
@@ -163,7 +163,7 @@ it('backfills a digest fence that survives a new signed URL but rejects differen
 it('a digest or origin fence never matches an uploaded archive, and is decided without digesting it', () => {
   const digestSource = vi.fn<Parameters<typeof sameFence>[0]['digestSource']>(() => 'AB'.repeat(32));
   for (const fence_kind of ['sha256', 'origin'] as const) {
-    const fence = { principal_id: 'one', request_id: 'key', fence_kind, fence_value: fence_kind === 'origin' ? 'https://share.example' : 'ab'.repeat(32), import_id: 'imp', accepted_ms: 0, outcome_json: '{}' };
+    const fence = { fence_kind, fence_value: fence_kind === 'origin' ? 'https://share.example' : 'ab'.repeat(32), import_id: 'imp', accepted_ms: 0, outcome_json: '{}' };
     expect(sameFence({ fence, source: { uploadId: 'ab'.repeat(32) }, digestSource })).toBe(false);
   }
   expect(digestSource).not.toHaveBeenCalled();

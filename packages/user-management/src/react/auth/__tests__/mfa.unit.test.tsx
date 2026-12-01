@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '../../__tests__/fetch-query-support.js';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { Login } from '../Login.js';
+import { LoginHostFixture as Login } from '../../__tests__/login-host.fixture.js';
+import { useLogin } from '../hooks/use-login.hooks.js';
 import { TotpSettings } from '../TotpSettings.js';
 const translate = (key: string) => key;
 
@@ -10,7 +11,7 @@ describe('owner authenticator UI', () => {
     const user = userEvent.setup(), onLogin = vi.fn();
     const completeMfa = vi.fn().mockRejectedValueOnce(new Error('Use a fresh code.')).mockResolvedValue({ user: { id: 'owner', username: 'owner' } });
     const port = { login: vi.fn().mockResolvedValue({ mfaRequired: true, pendingToken: 'proof' }), completeMfa };
-    render(<Login port={port} translate={translate} productName="Example" onLogin={onLogin} />);
+    render(<Login useLoginHook={useLogin} port={port} translate={translate} productName="Example" onLogin={onLogin} />);
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     const input = await screen.findByLabelText('Authenticator code');
     expect(input).toHaveAttribute('autocomplete', 'one-time-code');
@@ -27,7 +28,7 @@ describe('owner authenticator UI', () => {
   });
   it('cancels a challenge and returns to password sign-in', async () => {
     const user = userEvent.setup();
-    render(<Login port={{ login: async () => ({ mfaRequired: true, pendingToken: 'proof' }) }} translate={translate} productName="Example" onLogin={vi.fn()} />);
+    render(<Login useLoginHook={useLogin} port={{ login: async () => ({ mfaRequired: true, pendingToken: 'proof' }) }} translate={translate} productName="Example" onLogin={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
     expect(screen.getByLabelText('Password', { selector: 'input' })).toHaveValue('');
