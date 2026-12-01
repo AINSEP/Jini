@@ -6,9 +6,8 @@ import { test } from "vitest";
 
 type UUID = string;
 
-import { collectPageEvidence as collect, SITE_EVIDENCE_LIMITS, type CollectPageEvidenceOptions } from "../collect-page-evidence.js";
+import { collectPageEvidence as collect } from "../collect-page-evidence.js";
 import type { VerifiedOriginPort as OriginRegistryPort, VerifiedOrigin } from "../same-origin.js";
-class OriginNotVerifiedError extends Error {}
 type CollectPageEvidenceDeps = { workspaceId: string; originRegistry: OriginRegistryPort; openBrowser: SiteEvidenceBrowserFactory; now?: () => number };
 const collectPageEvidence = (deps: CollectPageEvidenceDeps, input: { paths: readonly string[]; consentAcceptSelector?: string; collectAccessibility?: boolean }) => collect({ workspaceId: deps.workspaceId, originRegistry: deps.originRegistry, openBrowser: deps.openBrowser, paths: input.paths, observationPolicy: { redactObservation: ({ observation }) => observation, redactMessage: ({ message }) => message } }, { ...input, ...(deps.now ? { clock: { nowMs: deps.now } } : {}) });
 import { openPlaywrightSiteEvidenceBrowser } from "../playwright-browser.js";
@@ -61,7 +60,8 @@ function startFixtureServer(offsiteLocation = "https://example.invalid/landing?t
   const posts: string[] = [];
   const server = createServer((req, res) => {
     if (req.method === "POST") {
-      posts.push(req.url ?? "");
+      // Native HTTP requests supply the parsed request target before dispatching this callback.
+      posts.push(req.url!);
       res.writeHead(204).end();
       return;
     }
@@ -92,15 +92,44 @@ function originRegistry(port: number): OriginRegistryPort {
 }
 
 
+test("fixture records POSTs and serves HTML and manual redirects", async () => {
+  const { server, port, posts } = await startFixtureServer();
+  try {
+    assert.deepEqual(posts, []);
+    const html = await fetch(`http://127.0.0.1:${port}/`);
+    assert.equal(html.status, 200);
+    assert.equal(html.headers.get("x-fixture"), "yes");
+    assert.equal(html.headers.get("content-type"), "text/html; charset=utf-8");
+    assert.equal(await html.text(), PAGE_HTML);
+
+    const submitted = await fetch(`http://127.0.0.1:${port}/subscribe?source=fixture-check`, {
+      method: "POST", body: "email=fixture@example.test",
+    });
+    assert.equal(submitted.status, 204);
+    assert.equal(await submitted.text(), "");
+    assert.deepEqual(posts, ["/subscribe?source=fixture-check"]);
+
+    const redirect = await fetch(`http://127.0.0.1:${port}/offsite`, { redirect: "manual" });
+    assert.equal(redirect.status, 302);
+    assert.equal(redirect.headers.get("location"), "https://example.invalid/landing?token=SECRET");
+    assert.equal(await redirect.text(), "");
+    assert.deepEqual(posts, ["/subscribe?source=fixture-check"]);
+  } finally {
+    server.close();
+  }
+});
+
 test("observes real rendered evidence from a real page", async () => {
   const { server, port, posts } = await startFixtureServer();
   try {
     const result = await collectPageEvidence(
-      { workspaceId: WORKSPACE_ID, originRegistry: originRegistry(port), openBrowser: openPlaywrightSiteEvidenceBrowser },
+      { workspaceId: WORKSPACE_ID, originRegistry: originRegistry(port), openBrowser: openPlaywrightSiteEvidenceBrowser,
+        now: () => Date.parse("2026-11-30T12:34:56.000Z") },
       { paths: ["/"], consentAcceptSelector: "#go" },
     );
 
     assert.equal(result.browser.status, "available");
+    assert.equal(result.collectedAt, "2026-11-30T12:34:56.000Z");
     assert.equal(result.pages.length, 1, `expected one page, skipped: ${JSON.stringify(result.skipped)}`);
 
     const page = result.pages[0];
@@ -127,10 +156,11 @@ test("observes real rendered evidence from a real page", async () => {
     const blocked = page.observation.requests.filter((request) => request.blockedReason !== undefined);
     assert.ok(blocked.length > 0, "the aborted POST must still be recorded — the attempt IS the evidence");
     assert.ok(blocked.every((request) => request.method !== "GET"));
-    const subscribe = blocked.find((request) => request.method === "POST" && request.pathname === "/subscribe");
+    const subscribe = blocked.find((request) => request.pathname === "/subscribe");
     assert.ok(subscribe, "the consent click's subscribe attempt must be observed");
+    assert.equal(subscribe.method, "POST");
     assert.equal(subscribe.phase, "after");
-    assert.ok(page.observation.requests.some((request) => request.method === "GET" && request.phase === "before"));
+    assert.ok(page.observation.requests.filter((request) => request.method === "GET").some((request) => request.phase === "before"));
 
     const withoutConsent = await collectPageEvidence(
       { workspaceId: WORKSPACE_ID, originRegistry: originRegistry(port), openBrowser: openPlaywrightSiteEvidenceBrowser },
@@ -140,7 +170,9 @@ test("observes real rendered evidence from a real page", async () => {
     const before = withoutConsent.pages[0]!.observation;
     assert.ok(before.requests.length > 0);
     assert.ok(before.requests.every((request) => request.phase === "before"));
-    assert.equal(before.cookies.find((cookie) => cookie.name === "tracker_id")?.phase, "before");
+    const beforeTracker = before.cookies.find((cookie) => cookie.name === "tracker_id");
+    assert.ok(beforeTracker);
+    assert.equal(beforeTracker.phase, "before");
     assert.ok(!before.requests.some((request) => request.pathname === "/subscribe"));
     assert.deepEqual(posts, []);
 
@@ -156,17 +188,22 @@ test("observes real rendered evidence from a real page", async () => {
       { level: 1, text: "Fixture" }, { level: 3, text: "Skipped level" },
     ]);
     const unlabelledImage = accessibility.images.find((image) => image.src === "/unlabelled.png");
-    assert.equal(unlabelledImage?.alt, null, "a missing alt attribute is null");
-    assert.equal(accessibility.images.find((image) => image.src === "/decorative.png")?.alt, "", "an empty alt is not a missing one");
+    assert.ok(unlabelledImage);
+    assert.equal(unlabelledImage.alt, null, "a missing alt attribute is null");
+    const decorativeImage = accessibility.images.find((image) => image.src === "/decorative.png");
+    assert.ok(decorativeImage);
+    assert.equal(decorativeImage.alt, "", "an empty alt is not a missing one");
 
     const labelled = accessibility.formControls.find((control) => control.name === "email");
-    assert.equal(labelled?.accessibleName, "Email address");
-    assert.equal(labelled?.labelSource, "label-for");
-    assert.equal(labelled?.required, true);
+    assert.ok(labelled);
+    assert.equal(labelled.accessibleName, "Email address");
+    assert.equal(labelled.labelSource, "label-for");
+    assert.equal(labelled.required, true);
     const unlabelled = accessibility.formControls.find((control) => control.name === "unlabelled");
-    assert.equal(unlabelled?.accessibleName, null);
-    assert.equal(unlabelled?.labelSource, "none");
-    assert.ok(unlabelled?.selector && unlabelled.selector.length > 0, "every finding needs a citable selector");
+    assert.ok(unlabelled);
+    assert.equal(unlabelled.accessibleName, null);
+    assert.equal(unlabelled.labelSource, "none");
+    assert.ok(unlabelled.selector.length > 0, "every finding needs a citable selector");
 
     // Resolve the adapter's selectors in Chromium against the same fixture DOM.
     const { chromium } = await import(String("playwright"));
@@ -178,7 +215,9 @@ test("observes real rendered evidence from a real page", async () => {
         const element = dom.locator(heading.selector);
         assert.equal(await element.count(), 1);
         assert.equal(await element.evaluate((node: Element) => node.tagName.toLowerCase()), `h${heading.level}`);
-        assert.equal((await element.textContent())?.trim(), heading.text);
+        const text = await element.textContent();
+        assert.ok(text !== null);
+        assert.equal(text.trim(), heading.text);
       }
       assert.equal(accessibility.images.length, 2);
       for (const image of accessibility.images) {
@@ -192,8 +231,6 @@ test("observes real rendered evidence from a real page", async () => {
       assert.ok(main);
       assert.equal(await dom.locator(main.selector).count(), 1);
       assert.equal(await dom.locator(main.selector).evaluate((node: Element) => node.tagName.toLowerCase()), "main");
-      assert.ok(labelled);
-      assert.ok(unlabelled);
       assert.equal(await dom.locator(labelled.selector).count(), 1);
       assert.equal(await dom.locator(labelled.selector).getAttribute("id"), "email");
       assert.equal(await dom.locator(unlabelled.selector).count(), 1);
