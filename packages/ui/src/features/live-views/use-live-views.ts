@@ -20,7 +20,6 @@
  * close or limit change tries again. There is no queue, no reservation and no polling.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { arraysEqual } from '../tab-strip/rules.js';
 import { liveViewOrder, releaseCandidates, releaseExcessViews, RELEASE_PROBE_TIMEOUT_MS, type ParkedView, type LiveGuest } from './live-views.js';
 import type { useSiteViewPreference as UseSiteViewPreference, LiveViewBounds, LiveViewPreferenceBridge } from './use-site-view-preference.js';
 
@@ -35,7 +34,7 @@ function syncLiveViews({ state, focusedId, openIds }: { state: LiveViewsState; f
   const order = liveViewOrder({ order: state.order, focusedId, openIds });
   const open = new Set(openIds);
   const stale = Object.keys(state.parked).filter((id) => !open.has(id));
-  if (arraysEqual({ a: order, b: state.order }) && stale.length === 0) return state;
+  if (order.length === state.order.length && order.every((id, index) => id === state.order[index]) && stale.length === 0) return state;
   const parked = Object.fromEntries(Object.entries(state.parked).filter(([id]) => open.has(id)));
   return { order, parked };
 }

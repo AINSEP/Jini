@@ -7,7 +7,7 @@ import type { AgentAttrsPort } from '@jini-ai/ui-kit';
 import { Button, Dialog, KitProvider, Menu, Tabs } from '@jini-ai/ui-kit/react';
 import { CustomSelect } from '../../components/CustomSelect.js';
 import { PillButton } from '../../components/PillButton.js';
-import { TabStrip } from '../../../features/tab-strip/react/components/TabStrip.js';
+import { TabBar } from '../../../features/tab-strip/react/components/TabBar.js';
 
 const roots: HTMLElement[] = [];
 afterEach(() => { cleanup(); for (const root of roots.splice(0)) root.remove(); });
@@ -74,11 +74,14 @@ it('keeps select options in a supplied overlay and preserves their page identity
   expect(onChange).toHaveBeenCalledWith('b');
 });
 
-it('activates and closes tabs by id without routing close through the tab action', async () => {
+it('activates tabs by id and keeps the host close action independent', async () => {
   const { mount, driver } = scope();
   const onActivate = vi.fn(), onClose = vi.fn();
-  render(<TabStrip agentHandle="workspace" activeTabId="one" tabs={[{ id: 'one', content: 'One' }, { id: 'two', content: 'Two' }]}
-    onActivate={onActivate} onClose={onClose} onReorder={vi.fn()} />, { container: mount });
+  render(<>
+    <TabBar activeId="one" ariaLabel="Workspace" onChange={onActivate}
+      tabs={[{ id: 'one', label: 'One', handle: 'workspace-tab-one' }, { id: 'two', label: 'Two', handle: 'workspace-tab-two' }]} />
+    <PillButton agentHandle="workspace-tab-two-close" label="Close Two" onClick={() => onClose('two')} />
+  </>, { container: mount });
   await act(async () => driver.click({ handle: 'workspace-tab-two' }));
   expect(onActivate.mock.calls).toEqual([['two']]);
   await act(async () => driver.click({ handle: 'workspace-tab-two-close' }));

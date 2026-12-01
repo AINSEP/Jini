@@ -1,6 +1,6 @@
 /** Default labels preserve placeholders when no substitution is supplied. */
 type TranslationVars = Record<string, string | number>;
-function interpolate({ template, vars }: { template: string; vars?: TranslationVars }): string {
+function interpolate({ template, vars }: { template: string; vars: TranslationVars | undefined }): string {
   if (!vars) return template;
   return template.replace(/\{(\w+)\}/g, (_match, name: string) => {
     const value = vars[name];
