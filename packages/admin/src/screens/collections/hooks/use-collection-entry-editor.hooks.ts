@@ -127,7 +127,13 @@ export function useCollectionEntryEditor<TEditor extends CollectionEntryBodyEdit
   const { list, contentType, loaded, loadError } = useCollectionEntryQuery({ props, port, locale, kit });
   useCollectionEntrySeed({ setTitle, setSlug, setExtFields, editor, props, list, setEntry, navigate, slugRedirectPath });
   const { updateMutation, createMutation, lifecycleMutation } = useCollectionEntryMutations({ port, props });
-  const validateWorkingCopy = createCollectionEntryValidation({ setMessage, setValidationError, invalidFields, locale, kit });
+  function validateWorkingCopy() {
+    setMessage(null);
+    setValidationError(null);
+    if (invalidFields.size === 0) return true;
+    setValidationError(kit.translate({ locale, key: "Fix the invalid JSON before saving." }));
+    return false;
+  }
   const { saveExisting, save } = createCollectionEntrySave({
     updateMutation, title, extFields, editor, setEntry, contentType, setMessage, validateWorkingCopy, entry, createMutation, props,
     slug, navigate,
@@ -180,10 +186,6 @@ function createCollectionEntryLifecycle(
     Pick<ReturnType<typeof createCollectionEntrySave>, "saveExisting"> &
     Pick<ReturnType<typeof useCollectionEntryMutations>, "lifecycleMutation">
 ) {
-  const { publishWithSave } = createCollectionEntryPublisher({
-    setMessage, validateWorkingCopy, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry,
-  });
-
   async function toggleLifecycle({ op }: { op: "publish" | "unpublish" }, _optional = {}) {
     if (!entry) return;
     if (op === "publish") {
@@ -193,25 +195,9 @@ function createCollectionEntryLifecycle(
     setLastLifecycleOp(op);
     await writeCollectionEntryLifecycle({ current: entry, op, lifecycleMutation, setEntry, setMessage });
   }
-  return { toggleLifecycle };
-}
-
-function createCollectionEntryPublisher(
-  { setMessage, validateWorkingCopy, setLastLifecycleOp, saveExisting, lifecycleMutation, setEntry }:
-    Pick<Parameters<typeof createCollectionEntryLifecycle>[0], "setMessage" | "validateWorkingCopy" | "setLastLifecycleOp"
-    | "saveExisting" | "lifecycleMutation" | "setEntry">
-) {
-  /**
-   * H2 fix: Publish was wired straight to `lifecycleMutation`, so it published whatever was last
-   * SAVED, silently dropping any edit made since — the button's own label claims it saves "its
-   * current title, fields and body". This saves the working copy first (through `saveExisting`,
-   * shared with `save()`) and only publishes once that save lands, against the SAVE's own new
-   * version rather than the stale `entry.version` a same-tick save+publish would otherwise race.
-   * A save failure stops here (its own error already surfaces via `updateMutation.error`) and
-   * leaves the entry unpublished — the safe direction, per the plan's own fix note.
-   *
-   * @complexity Time/space: O(1) — at most two sequential mutation calls.
-   */
+  // H2: Publish saves the current title, fields and body before changing status, using the
+  // saved version for the lifecycle write. Failed saves leave the entry unpublished and
+  // surface through updateMutation.error. At most two sequential requests.
   async function publishWithSave(current: AdminEntry) {
     // No `if (!editor) return` guard here: the only caller, `toggleLifecycle`, already requires a
     // loaded `entry`, and `entry` is only ever seeded by the load effect above, which itself waits
@@ -226,7 +212,7 @@ function createCollectionEntryPublisher(
     }
     await writeCollectionEntryLifecycle({ current: saved, op: "publish", lifecycleMutation, setEntry, setMessage });
   }
-  return { publishWithSave };
+  return { toggleLifecycle };
 }
 
 async function writeCollectionEntryLifecycle(
@@ -242,20 +228,6 @@ async function writeCollectionEntryLifecycle(
   } catch {
     // The mutation retains its own error for the controller's error precedence.
   }
-}
-
-function createCollectionEntryValidation(
-  { setMessage, setValidationError, invalidFields, locale, kit }:
-    Pick<ReturnType<typeof useCollectionEntryWorkingCopy>, "setMessage" | "setValidationError" | "invalidFields"> &
-    Pick<CollectionEntryEditorDependencies, "locale" | "kit">
-) {
-  return function validateWorkingCopy() {
-    setMessage(null);
-    setValidationError(null);
-    if (invalidFields.size === 0) return true;
-    setValidationError(kit.translate({ locale, key: "Fix the invalid JSON before saving." }));
-    return false;
-  };
 }
 
 function createCollectionEntrySave(

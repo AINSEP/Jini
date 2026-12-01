@@ -4,7 +4,7 @@
  * "Session 5" backend-gap-closure pass (`progress-ledger.md`); see this file's own
  * per-method comments for exact response envelope shapes.
  */
-import type { ContentTypeFieldDef, ContentTypeStatus } from "@jini-ai/core/contracts/content-types";
+import type { ContentTypeRecord } from "@jini-ai/core/contracts/content-types";
 export type { ContentTypeFieldKind, ContentTypeFieldDef, ContentTypeStatus } from "@jini-ai/core/contracts/content-types";
 
 /** Runtime choices retain their order and the host's parity test; types come from universal core. */
@@ -12,15 +12,8 @@ export const CONTENT_TYPE_FIELD_KINDS = ["text", "integer", "real", "boolean", "
 /** A content type's lifecycle transition (`POST /content-types/:key/lifecycle`). */
 export type ContentTypeLifecycleOp = "deprecate" | "reactivate" | "tombstone";
 
-export interface AdminContentType {
-  workspaceId: string;
-  key: string;
-  label: string;
-  fields: ContentTypeFieldDef[];
-  status: ContentTypeStatus;
-  version: number;
-  tombstonedAt?: string | null;
-}
+/** Admin responses expose the shared record without its server-owned namespace policy. */
+export interface AdminContentType extends Omit<ContentTypeRecord, "owner"> {}
 
 export type EntryStatus = "draft" | "published" | "unpublished";
 
