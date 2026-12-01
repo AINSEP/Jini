@@ -1,6 +1,6 @@
 import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 import { escapeHtml } from "@jini-ai/core/text";
-import { isNonArrayRecord } from "@jini-ai/core/records";
+import { arr, obj, str } from "../core/value-readers.js";
 import { toAllowedHref } from "./href.js";
 
 /** The `class="…"` attribute from a resolved item's `attrs.cssClass`, or `""` when absent — same
@@ -84,17 +84,4 @@ export function menuLinkRelAttr({ rel, openInNewTab }: { rel?: string | undefine
   const relTokens = new Set((rel ?? "").split(/\s+/).filter(Boolean));
   if (openInNewTab) { relTokens.add("noopener"); relTokens.add("noreferrer"); }
   return relTokens.size ? ` rel="${escapeHtml({ text: [...relTokens].join(" ") })}"` : "";
-}
-
-
-function str({ value }: { value: JsonValue | undefined }, { fallback = "" }: { fallback?: string } = {}): string {
-  return typeof value === "string" ? value : fallback;
-}
-
-function arr({ value }: { value: JsonValue | undefined }, _optional = {}): JsonValue[] {
-  return Array.isArray(value) ? value : [];
-}
-
-function obj({ value }: { value: JsonValue | undefined }, _optional = {}): JsonObject | undefined {
-  return isNonArrayRecord({ value }) ? value as JsonObject : undefined;
 }

@@ -31,7 +31,7 @@ export function serializeSitemapXml({ entries }: { entries: readonly Pick<Sitema
  * `kind` that decides which section it is listed under. An `IndexableEntry` ({@link computeIndexableEntries})
  * satisfies this as-is, so the route hands its entries straight through.
  */
-export interface LlmsTxtEntry {
+interface LlmsTxtEntry {
   readonly post: Pick<SeoPostRecord, "kind">;
   readonly meta: Pick<SeoMeta, "title" | "description" | "canonical">;
 }

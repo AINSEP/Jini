@@ -1,3 +1,4 @@
+import { entityKey } from "../plan-rows.js";
 import type { PublishContentOutcomeRow, PublishContentReport } from "./contract.js";
 import { publishEntityTypeLabel, type PublishSection } from "./sections.js";
 
@@ -201,8 +202,8 @@ export function friendlyPublishReason({ reason, policy }: { reason: string; poli
 }
 
 /**
- * The shared fallback behind both {@link displayLabelFor} and {@link retiresLabelFor}: prefer a real
- * label, fall back to a short id prefix, never the full uuid.
+ * Shared display fallback for entities, retired rows and reference holders: prefer a real label,
+ * fall back to a short id prefix, never the full uuid.
  *
  * @complexity O(1).
  */
@@ -212,18 +213,8 @@ function labelOrShortId({ label, id, shortIdLength }: { label: string | null | u
 }
 
 /**
- * What to print in the entity column. Prefers the planner's own label; falls back to a short id
- * prefix, never the full uuid (`?? null` covers an older peer whose report predates the field).
- *
- * @complexity O(1).
- */
-function displayLabelFor(row: PublishContentOutcomeRow, shortIdLength: number): string {
-  return labelOrShortId({ label: row.entityLabel, id: row.entityId, shortIdLength });
-}
-
-/**
  * What the dialog names the live row an overwrite would retire, or `null` when this row retires
- * nothing. Same fallback as {@link displayLabelFor} — a `RetireTarget` carries its own
+ * nothing. Same fallback as {@link labelOrShortId} — a `RetireTarget` carries its own
  * `entityLabel`/`entityId` pair, not the row's.
  *
  * @complexity O(1).
@@ -236,7 +227,7 @@ function retiresLabelFor(row: PublishContentOutcomeRow, shortIdLength: number): 
 
 /**
  * What the dialog names every live holder still linking to this row's retire target — empty when the
- * row retires nothing, or when nothing live references it. Same fallback as {@link displayLabelFor}
+ * row retires nothing, or when nothing live references it. Same fallback as {@link labelOrShortId}
  * and {@link retiresLabelFor}, applied per holder.
  *
  * @complexity O(h) in the row's holder count.
@@ -256,14 +247,6 @@ function usedByNoteFor({ includedFor, policy }: { includedFor: readonly string[]
   if (includedFor.length === 0) return null;
   const types = new Set(includedFor.map((key) => key.slice(0, key.indexOf(":"))));
   return policy.usedByNote({ types });
-}
-
-/** The registered `PublishContentHandler.entityType` ids, named for an owner rather than a
- *  developer (`"theme-files"` reads "Theme"), from the host's one section table (`sections.ts`)
- *  the section buttons also read. An unlisted type falls back to its raw id — degraded, never wrong.
- *  @complexity O(sections). */
-function entityTypeLabelFor({ entityType, sections }: { entityType: string; sections: readonly PublishSection[] }, _optional = {}): string {
-  return publishEntityTypeLabel({ entityType, sections });
 }
 
 const DISPOSITION_BY_OUTCOME: Readonly<Record<PublishContentOutcomeRow["outcome"], PublishRowDisposition>> = {
@@ -298,7 +281,7 @@ function coreRowFor({ row, completed }: { row: PublishContentOutcomeRow; complet
   const disposition = publishRowDisposition(row);
   const includedFor = row.includedFor ?? [];
   return {
-    key: `${row.entityType}:${row.entityId}`,
+    key: entityKey({ entityType: row.entityType, entityId: row.entityId }),
     entityType: row.entityType,
     entityId: row.entityId,
     selectable: !completed && disposition === "publish" && includedFor.length === 0,
@@ -339,8 +322,8 @@ export function toPublishReportRows({ report, policy }: { report: PublishContent
     const rawReason = core.disposition === "skipped" ? (row.reason ?? copy.missingReason) : row.reason;
     return {
       ...core,
-      entityTypeLabel: entityTypeLabelFor({ entityType: row.entityType, sections: policy.sections }),
-      entityLabel: displayLabelFor(row, copy.shortIdLength),
+      entityTypeLabel: publishEntityTypeLabel({ entityType: row.entityType, sections: policy.sections }),
+      entityLabel: labelOrShortId({ label: row.entityLabel, id: row.entityId, shortIdLength: copy.shortIdLength }),
       dispositionLabel: reportDispositionLabel({ row, completed, copy }),
       reason: rawReason === null ? null : friendlyPublishReason({ reason: rawReason, policy: policy.reasons }),
       retiresLabel: retiresLabelFor(row, copy.shortIdLength),

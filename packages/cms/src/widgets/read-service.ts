@@ -29,7 +29,9 @@ import { requireWidgetPermission, type WidgetsAuthorizeFn } from "./authorize-he
 import { WidgetInstanceNotFoundError } from "./errors.js";
 import { toWidgetInstanceEntry } from "./entry-payload.js";
 import { WIDGET_CONTENT_TYPE } from "./types.js";
-import type { WidgetInstanceEntry } from "./types.js";
+import type { WidgetInstanceEntry, WidgetPlacementNode } from "./types.js";
+import type { WidgetRegionBindingRepoPort } from "./ports.js";
+import { parseWidgetAreaPayload, parseWidgetInstancePayload } from "./payload-fields.js";
 
 export interface WidgetReadServiceDeps {
   report?: Pick<Logger, "warn">;
@@ -110,7 +112,6 @@ export async function listWidgetInstances(
 
   const rows = await deps.entryRepo.listByWorkspace({ workspaceId: input.workspaceId }, { type: WIDGET_CONTENT_TYPE });
   const instances: WidgetInstanceEntry[] = [];
-  let skippedCount = 0;
   const skippedIds: string[] = [];
   for (const row of rows) {
     let instance: WidgetInstanceEntry;
@@ -128,12 +129,41 @@ export async function listWidgetInstances(
       // Deliberately logs only the malformed-row classification, never `row.fieldsJson` — a malformed payload
       // may hold arbitrary caller-supplied content, and this line is not the place to disclose it.
       (deps.report ?? createConsoleLogger({ prefix: "widgets" })).warn({ message: "Skipping malformed widget-instance row." });
-      skippedCount += 1;
       skippedIds.push(row.id);
       continue;
     }
     const matchesType = !input.widgetType || instance.widgetType === input.widgetType;
     if (matchesType && (input.includeInactive || instance.status === "active")) instances.push(instance);
   }
-  return { instances, skippedCount, skippedIds };
+  return { instances, skippedCount: skippedIds.length, skippedIds };
+}
+
+/** Resolve saved widget metadata without changing the caller's placement projection. */
+export async function resolveWidgetPlacementView({ findById, workspaceId, placement }: {
+  findById: EntryRepoPort["findById"]; workspaceId: string; placement: WidgetPlacementNode;
+}) {
+  const widget = await findById({ workspaceId, id: placement.widgetEntryId });
+  const payload = widget && widget.type === WIDGET_CONTENT_TYPE ? parseWidgetInstancePayload({ fieldsJson: widget.fieldsJson }) : null;
+  return {
+    placementId: placement.placementId,
+    widgetEntryId: placement.widgetEntryId,
+    enabled: placement.enabled,
+    ...(placement.content !== undefined ? { content: placement.content } : {}),
+    widgetTitle: widget?.title ?? null,
+    widgetType: payload?.widgetType ?? null,
+    broken: !widget || !payload || payload.status !== "active",
+  };
+}
+
+/** One binding query plus concurrent area reads, preserving binding order and parse failures. */
+export async function listWidgetRegionsWithCounts({ entryRepo, widgetBindingRepo, workspaceId }: {
+  entryRepo: Pick<EntryRepoPort, "findById">;
+  widgetBindingRepo: Pick<WidgetRegionBindingRepoPort, "listByWorkspace">; workspaceId: string;
+}) {
+  const bindings = await widgetBindingRepo.listByWorkspace({ workspaceId });
+  return Promise.all(bindings.map(async (binding) => {
+    const areaEntry = await entryRepo.findById({ workspaceId, id: binding.areaEntryId });
+    const placementCount = areaEntry ? parseWidgetAreaPayload({ fieldsJson: areaEntry.fieldsJson }).doc.placements.length : 0;
+    return { ...binding, placementCount };
+  }));
 }

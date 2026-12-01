@@ -32,7 +32,7 @@ import type { WidgetResolveResult, WidgetResolver } from "../types.js";
  * useful for diagnostics; public widget assembly omits unavailable leaves while retaining parents
  * that still contain visible descendants, matching the static menu's availability contract.
  */
-export interface MenuResolverDeps {
+interface MenuResolverDeps {
   menus: MenusPort;
   navMenuReadModel: NavMenuReadModel;
   /** Public widgets omit unavailable leaves; diagnostics may retain the complete resolved tree. */

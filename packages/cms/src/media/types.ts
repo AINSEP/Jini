@@ -23,116 +23,20 @@
  * independent of the entries model, so no scope adjustment was needed there.
  */
 import type { ISODateTime, UUID } from "@jini-ai/core/primitives";
-import { MEDIA_UPLOAD_TOO_LARGE, type VideoCodec } from "@jini-ai/core/contracts/site/cms-media";
+import { MEDIA_UPLOAD_TOO_LARGE, type VideoCodec, type MediaSource as CoreMediaSource, type MediaRecord as CoreMediaRecord } from "@jini-ai/core/contracts/site/cms-media";
 
-/** Deletion ladder status (mirrored from `navigation`'s menu ladder). */
-export type MediaStatus = "active" | "trashed";
-export type MediaKind = "media" | "document";
+export type { MediaStatus, MediaKind, MediaProvenance } from "@jini-ai/core/contracts/site/cms-media";
 
-/**
- * Write-once source binding — the edge from a media record to its bytes.
- * "Settable-once-from-absent" (absent -> set exactly once, then
- * immutable). In this bespoke-table build every `MediaRecord` gets its
- * `source` set at creation time by `uploadMedia` (never a row without bytes),
- * so in practice the absent state is transient/internal
- * to `uploadMedia`, not something the write-once guard needs to police at the
- * repo/API boundary. The guard exists anyway (`assertSourceUnchanged` in
- * `media-service.ts`) as the enforced invariant for any future write path.
- */
-export interface MediaSource {
-  /** Private ingress such as submitted files; never exposed by public media routes. */
-  private?: true;
-  sha256: string;
-  /** Sniffed media MIME (document policy MIME for private documents); absent for legacy rows. */
-  contentType?: string | undefined;
-  /** Origin of this editorial item, independent of the deduplicated blob's creator. */
-  provenance?: MediaProvenance | undefined;
+/** CMS adds a confirmed codec hint without changing Core's write-once source binding. */
+export interface MediaSource extends CoreMediaSource {
   /** Confirmed codec of these bytes from a host probe; absent when unknown or not a video. */
   videoCodec?: VideoCodec | undefined;
 }
 
-export type MediaProvenance =
-  | { kind: 'url'; url: string }
-  | { kind: 'picked-folder'; path: string }
-  | { kind: 'upload'; path?: string | undefined }
-  /** `model`/`provider` name the exact image model id and vendor id that produced the bytes, so the
-   * library and the assistant can say which generator made an asset. Optional: rows written before
-   * 2026-11-13 carry neither and still parse. */
-  | { kind: 'generated'; path?: string | undefined; model?: string | undefined; provider?: string | undefined };
-
-export interface MediaRecord {
-  /** Absent only in legacy callers/serialized records; persistent adapters default to media. */
-  kind?: MediaKind | undefined;
-  /** Immutable upload name; editable title is the display stem. Never a storage path. */
-  originalFilename?: string | null | undefined;
-  id: UUID;
-  workspaceId: UUID;
-  /** Acting principal at asset creation, independent of the producer/model and editable credit.
-   * Optional/null for records written before attribution existed. Never inferred from a shared
-   * blob's owner: identical bytes may have been uploaded by different principals. */
-  createdBy?: string | null | undefined;
-  title: string;
-  /**
-   * Human-memorable, unique-per-workspace lookup key (owner-directed, 2026-09-07) — an ADDITIONAL
-   * key alongside `id`, never a replacement: `id` stays the canonical primary key every existing
-   * embed/reference resolves by, and this column only gives a second, human-typeable way to reach
-   * the same row (`findMediaByIdOrSlug` in `media-service.ts` tries this first, `id` second).
-   *
-   * Derived from `title` at upload time (`deriveMediaSlug`), then independently editable afterward
-   * — renaming `title` does NOT recompute this field; it changes only on an explicit `slug` write.
-   * Unique per `(workspaceId, slug)`, enforced by the host's own DB index (see the host's
-   * `idx_media_workspace_slug`) — `updateMediaMetadata`'s own `findBySlug` check is a friendly-error
-   * courtesy on top of that, not the enforcement itself, the same split `posts_workspace_slug_unique`
-   * already establishes for `post`'s identical `slug` field.
-   */
-  slug: string;
-  alt: string;
-  caption: string;
-  credit: string;
-  /**
-   * Plain-language description of what the media shows, written for search (an agent can fill it in
-   * after looking at an image). Optional, unlike `caption`: absent means "never described", and a host
-   * repo adapter with no column for it keeps compiling and round-tripping its rows unchanged. Once
-   * written, an empty string is its cleared form, the same as `caption`. Bounded by
-   * `MEDIA_MAX_DESCRIPTION_LENGTH` (`media-service.ts`).
-   */
-  description?: string | undefined;
-  /** Write-once (see {@link MediaSource} doc). Always set by the time a row exists. */
+/** Shared stored fields stay in Core; CMS adds codec and optional WebVTT captions references. */
+export interface MediaRecord extends CoreMediaRecord {
   source: MediaSource;
-  status: MediaStatus;
-  createdAt: ISODateTime;
-  updatedAt: ISODateTime;
-  version: number;
-  /**
-   * Quick-and-dirty public-render sizing fields (owner-directed skip-the-ADR fix — "should we have
-   * more lines on the upload/edit media page for css tags and height and width?"). An operator-set
-   * per-asset override the public site's renderer threads onto the `<img>` tag so an inserted image
-   * stops rendering at full native pixel width with nothing constraining it. `null` means "not set"
-   * — a host renderer must omit the corresponding attribute entirely rather than emit `width="null"`
-   * or coerce to `0`. Always present (never `undefined`) so every existing `MediaRecord` construction
-   * site is forced to make an explicit choice; `uploadMedia` defaults all three to `null`.
-   */
-  width: number | null;
-  height: number | null;
-  cssClass: string | null;
-  /**
-   * Owner-directed (2026-09-07) free-text HTML attributes threaded onto this asset's public
-   * `<img>`/`<video>` tag (stated uses: animations, custom WebMCP hooks) — raw, ALREADY-VALIDATED
-   * source text (e.g. `data-motion="fade-in" loading="lazy"`), the same "one string column, `null`
-   * means not set" shape {@link cssClass} already establishes; `null` by default. This is a stored-
-   * XSS boundary: `updateMediaMetadata` validates it against `html-attributes.ts`'s allowlist before
-   * ever writing it (`on*` handlers, `javascript:` values, and any name not on the allowlist are
-   * rejected outright, never sanitized), and a host's render path must re-validate before emitting
-   * it onto a real tag rather than trusting a stored value was never written by an older code path
-   * or a direct DB edit.
-   */
-  htmlAttributes: string | null;
-  /**
-   * G7-9: optional WebVTT captions for a video/audio asset — a reference to a sibling `.vtt` media
-   * row plus its language, never the cue text itself. Optional so a host adapter with no column for it
-   * keeps compiling; `null` means "no captions". The public renderer resolves it to that asset's
-   * `/m/.../original.vtt` URL and still refuses anything that is not a same-origin `.vtt` path.
-   */
+  /** Sibling WebVTT asset; public rendering still requires a same-origin `.vtt` URL. */
   captions?: MediaCaptionsTrack | null | undefined;
 }
 

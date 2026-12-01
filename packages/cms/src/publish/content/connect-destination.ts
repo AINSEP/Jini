@@ -1,5 +1,5 @@
 import type { Clock } from "@jini-ai/core/primitives";
-import { saveConnectedDestination, removeConnectedDestination, selectConnectedDestination } from "./peer-registry.js";
+import { toPeerSummary, saveConnectedDestination, removeConnectedDestination, selectConnectedDestination } from "./peer-registry.js";
 import type { PublishContentPeerRepoPort, PublishContentPeerSummary } from "./peer-registry.js";
 import { siteLabelFor } from "./publish-readiness.js";
 
@@ -180,14 +180,7 @@ export async function disconnectAndForgetDestination(
 
   return {
     site: row
-      ? {
-          id: row.id,
-          label: row.label,
-          baseUrl: row.baseUrl,
-          remoteWorkspaceId: row.remoteWorkspaceId,
-          masked: null,
-          hasCredential: false,
-        }
+      ? toPeerSummary({ record: { ...row, masked: null } })
       : null,
     changed: reversed.changed,
     target: reversed.target,

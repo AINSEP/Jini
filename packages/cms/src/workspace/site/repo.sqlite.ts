@@ -4,7 +4,7 @@ import { SqlWorkspaceRepo, type WorkspaceSqlRequired } from "../sql/repo.js";
 export const WORKSPACE_TABLES = { workspaces: "workspaces" } as const;
 
 /** Derives the schema-erased storage kernel from whatever handle the host holds (its kernel or its db). */
-export type WorkspaceKernelFor<TStore> = (required: { store: TStore }) => WorkspaceSqlRequired["kernel"];
+type WorkspaceKernelFor<TStore> = (required: { store: TStore }) => WorkspaceSqlRequired["kernel"];
 
 /**
  * @file The workspace repo on a site's SQLite `content.db`. The one Kysely query body lives in Jini

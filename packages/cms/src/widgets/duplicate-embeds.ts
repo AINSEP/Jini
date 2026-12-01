@@ -1,11 +1,12 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { JsonObject } from "@jini-ai/core/primitives";
 
 /**
  * @file Duplicating a rich-text document that carries widget embeds.
  *
  * A document's `bodyJson` can carry `widgetEmbed` nodes. The embed write path (`embed-service.ts`'s
- * `collectEmbeds`/`widgetEmbedNode`) reads and writes nodes whose `attrs` carry BOTH `placementId`
- * AND `widgetEntryId`: `collectEmbeds` requires `typeof node.attrs.widgetEntryId === "string"` to even
+ * `countEmbeds`/`widgetEmbedNode`) reads and writes nodes whose `attrs` carry BOTH `placementId`
+ * AND `widgetEntryId`: `countEmbeds` requires `typeof node.attrs.widgetEntryId === "string"` to even
  * recognize the node as an embed.
  *
  * `placementId` is a per-document embed-SLOT identifier: it exists only so removing or reordering
@@ -28,17 +29,15 @@ import type { JsonObject } from "@jini-ai/core/primitives";
  * to close.
  */
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Refresh only addressable embed slots; malformed embeds remain structural copies. */
 function refreshEmbedPlacement(
   { node, newPlacementId }: { node: Record<string, unknown>; newPlacementId: () => string },
   _optional = {}
 ): Record<string, unknown> {
-  return node.type === "widgetEmbed" && isPlainObject(node.attrs) && typeof node.attrs.placementId === "string"
-    ? { ...node, attrs: { ...node.attrs, placementId: newPlacementId() } }
+  if (node.type !== "widgetEmbed") return node;
+  const attrs = { value: node.attrs };
+  return isNonArrayRecord(attrs) && typeof attrs.value.placementId === "string"
+    ? { ...node, attrs: { ...attrs.value, placementId: newPlacementId() } }
     : node;
 }
 
@@ -69,15 +68,16 @@ function walk({ root, newPlacementId }: { root: unknown; newPlacementId: () => s
   while (stack.length > 0) {
     const frame = stack.pop()!; // The loop only pops a non-empty stack.
     const { node, place } = frame;
+    const candidate = { value: node };
     if (Array.isArray(node)) {
       const copy: unknown[] = [];
       copy.length = node.length;
       place({ value: copy });
       for (let i = node.length - 1; i >= 0; i--) stack.push({ node: node[i], place: ({ value }, _optional = {}) => { copy[i] = value; } });
-    } else if (!isPlainObject(node)) {
+    } else if (!isNonArrayRecord(candidate)) {
       place({ value: node });
     } else {
-      queueEmbedObject({ node, place, stack, newPlacementId });
+      queueEmbedObject({ node: candidate.value, place, stack, newPlacementId });
     }
   }
   return result;

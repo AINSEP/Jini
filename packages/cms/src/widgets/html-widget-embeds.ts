@@ -84,8 +84,6 @@ function collectWidgetIdsToLoad(
       ids.add(ref.id);
     } else if (ref.slug === null) {
       widgetReport({ context }).warn({ message: 'resolveHtmlPageEmbeds: unresolved "widget" reference — missing or invalid "id"/"slug" in data-embed-config' }, { meta: { workspaceId: context.workspaceId } });
-    } else {
-      // Slug-addressed references are added from the shared batched lookup below.
     }
   }
   for (const id of idBySlug.values()) ids.add(id);
@@ -141,7 +139,7 @@ export async function resolveWidgetTypeEmbeds(
 
 /** A form slug/id is a synthetic contact-form instance, resolved through the widget pipeline. */
 export async function resolveFormTypeEmbeds(
-  { refs, _deps, context }: { refs: readonly PageHtmlEmbedRef[]; _deps: ResolveHtmlPageEmbedsDeps; context: WidgetResolveContext },
+  { refs, context }: { refs: readonly PageHtmlEmbedRef[]; context: WidgetResolveContext },
   _optional: Record<string, never> = {},
 ): Promise<ReadonlyMap<string, WidgetRenderIR>> {
   const keys = [...new Set(refs.map((ref) => ref.id ?? ref.slug).filter((key): key is string => key !== null))];

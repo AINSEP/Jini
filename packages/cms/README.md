@@ -18,7 +18,19 @@ accepts `feedback.transportFailure({ html, formHtml, failure })`, returning plai
 escapes. Hosts select the matched form's language before the document language and obtain copy
 from `formTransportFailureCopy({ locale })`, exported through the existing
 `@jini-ai/cms/public-http/http/site/form-validation-i18n` entry. Without the callback, the renderer
-uses actionable English copy. Failed decoding cannot safely recover answers or files; the copy does not promise it.
+uses actionable English copy. Hosts can supply custom transport messages through that callback
+or API `options.copy`. Failed decoding cannot safely recover answers or files; the copy does not promise it.
+
+## Forms email sender
+
+`@jini-ai/cms/forms/email-sender`: `createFormsEmailSender({ deps })`, `FormsEmailSenderDeps`, `FormEmailAction`, `FormEmailActionInput`.
+Install the optional peer `@jini-ai/platform@^0.6.15` when using this sender; that release includes
+`@jini-ai/platform/mail/senders`. The `@jini-ai/cms/forms` entry loads without platform installed.
+Tokens use stable field ids, never labels; built-in collisions use `field.<id>`.
+Built-ins: `site_name`, canonical `site_url`, and ISO `submitted_at`; templates/hosts own formatting.
+Files, hidden fields, IPs, credentials, undeclared keys, defaults and owner recipients are excluded.
+Only Email fields may supply recipients; choices export option values and booleans use "true"/"false".
+Configuration writes only through the injected guarded settings writer; no delivery effects occur here.
 
 ## Layers
 
@@ -663,4 +675,4 @@ ships no product-branded name. The host also injects `names` (`MemberAuthNames`:
 `formRangeReadoutJs({ names })`/`formRangeReadoutScript({ names })` the range-slider value readout. Wiring: the host injects `names`
 (`FormPresentationNames`: `formClass`, `errorClass`, `fieldClass`, `fieldHelpClass`, `fieldCheckboxClass`, `fieldErrorClass`, `formAttr`, `errorAttr`, `rangeValueClass`, `rangeMarkerAttr`,
 `dangerFallbackProp`, `successFallbackProp`), the class/attribute/custom-property names its themes already select; the engine ships no
-product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` and `FORM_SLUG_ATTR` are the generic names.
+product-branded name and interpolates each verbatim. `FORM_SUCCESS_CLASS` is the generic success class; form hooks use `data-form-slug`.

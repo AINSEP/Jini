@@ -1,5 +1,4 @@
 import type { MutationActor, TransactionalRepoPort } from "@jini-ai/core/contracts/events";
-import { checkedMutationActor } from "../core/mutation-actor.js";
 import { nowIso as kernelNowIso } from "@jini-ai/core/primitives";
 import { validateHierarchyAssignment } from "./validation-chain.js";
 import type { Taxonomy, Term, WriteServiceDeps } from "./write-contracts.js";
@@ -33,7 +32,7 @@ import { TermRecordNotFoundError, authorizeTaxonomyManage, requireTaxonomy, reso
  * the workspace-mismatch branch is currently unreachable via those adapters specifically; it stays
  * load-bearing for any future adapter that is not workspace-bound, and the check costs nothing to
  * keep. See `docs/decisions/taxonomy-content-type-allow-list.md` for why both this branch and
- * `TAXONOMY_ALLOWED_CONTENT_TYPES` below are permanent design choices, not stopgaps.
+ * `isContentTypeOnAllowList` are permanent design choices, not stopgaps.
  *
  * How it relates to the project:
  * Mirrors `packages/core/src/settings/write-service.ts`'s chokepoint shape (authorize -> validate ->
@@ -58,10 +57,7 @@ export async function createTaxonomy(
   _optional: Record<string, never> = {}
 ): Promise<Taxonomy> {
   const { deps, principalId, name, hierarchical } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   const now = kernelNowIso({ clock: deps.clock });
   const taxonomy: Taxonomy = {
@@ -113,10 +109,7 @@ export async function createTerm(
 ): Promise<Term> {
   const { deps, principalId, taxonomyId, name } = required;
   const { parentId } = optional;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   const taxonomy = await requireTaxonomy({ taxonomies: deps.taxonomies, taxonomyId });
 
@@ -129,7 +122,6 @@ export async function createTerm(
     candidateParentId,
     resolvedParent,
     wouldCreateCycle: () => false,
-    termId: "__new__",
   });
 
   const now = kernelNowIso({ clock: deps.clock });
@@ -178,10 +170,7 @@ export async function renameTerm(
   _optional: Record<string, never> = {}
 ): Promise<Term> {
   const { deps, principalId, termId, newName } = required;
-  // The execution channel supplies attribution, the principal ID still governs authorization, and
-  // the two are not interchangeable: refuse an actor naming someone else before any write.
-  const actor = checkedMutationActor({ principalId, actor: required.actor });
-  await authorizeTaxonomyManage({ deps, principalId });
+  const actor = await authorizeTaxonomyManage({ deps, principalId, actor: required.actor });
 
   // The narrow taxonomy repo stays independent; the host binds the shared transaction explicitly.
   const transaction = deps.transaction;

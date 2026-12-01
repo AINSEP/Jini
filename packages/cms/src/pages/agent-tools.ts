@@ -1,4 +1,4 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition } from "@jini-ai/core";
 
 /**
  * @file The Pages domain's agent-tool catalog — how the assistant authors a bespoke HTML Page.
@@ -14,20 +14,11 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
  * lives here.
  */
 
-export type AgentToolSideEffect =
-  | "none"
-  | "mutates-durable-state"
-  | "deletes-durable-state"
-  | "mints-token";
-
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
-
 const PAGE_ID_SCHEMA = {
   type: "string",
   minLength: 1,
   description: "The page's id, as returned by content_post_create (kind:'page') or the host's content read tool (kind:'page').",
 } as const;
-
 
 /**
  * The optimistic-concurrency basis, stated once for both writers.

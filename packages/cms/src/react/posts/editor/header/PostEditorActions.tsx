@@ -50,6 +50,7 @@ export function PostEditorActions({
   kindLabel: "post" | "page";
   t: Translate;
 }) {
+  const settingsLabel = t(kindLabel === "page" ? "Page settings" : "Post settings");
   return (
     <div
       className="editor-action-row content-action-row"
@@ -65,13 +66,14 @@ export function PostEditorActions({
         <PostStatusControl status={status} setStatus={setStatus} t={t} />
         <PostActionButtons status={status} saving={saving} onPublish={onPublish} onSave={onSave} onDeleteClick={onDeleteClick} t={t} />
       </div>
-      <PostSaveFeedback message={message} error={error} />
+      {message ? <span className="save-ok">{message}</span> : null}
+      {error ? <span className="save-error">{error}</span> : null}
       <button
         type="button"
         className="view-template-btn post-settings-trigger"
         onClick={onOpenSettings}
-        aria-label={t(kindLabel === "page" ? "Page settings" : "Post settings")}
-        title={t(kindLabel === "page" ? "Page settings" : "Post settings")}
+        aria-label={settingsLabel}
+        title={settingsLabel}
         {...agentHandle({ handle: "post-settings-open" }, {
           role: "button",
           label: "Open the post settings: author and show-author, publish time, and featured image",
@@ -177,15 +179,6 @@ function PostActionButtons({
       >
         {t("Delete")}
       </button>
-    </>
-  );
-}
-
-function PostSaveFeedback({ message, error }: { message: string | null; error: string | null }) {
-  return (
-    <>
-      {message ? <span className="save-ok">{message}</span> : null}
-      {error ? <span className="save-error">{error}</span> : null}
     </>
   );
 }

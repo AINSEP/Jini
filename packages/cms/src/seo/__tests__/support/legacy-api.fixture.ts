@@ -17,7 +17,6 @@ import type { GetEntryMetaInput } from "../../seo.js";
 import { buildFeed as readFeed, renderRssXml as renderRss } from "../../feed.js";
 import type { Feed } from "../../feed.js";
 import { toAbsoluteUrl as absolute, resolveWorkspaceOrigin as workspaceOrigin } from "../../absolute-url.js";
-import { resolveSeoImageRef as imageRef } from "../../media.js";
 import { buildHeadElements } from "../../page-head.js";
 import { setEntrySeoOverrides as writeOverrides } from "../../write-service.js";
 import type { SetEntrySeoOverridesDeps, SetEntrySeoOverridesInput } from "../../write-service.js";
@@ -125,7 +124,6 @@ export function getEntryMeta(deps: LegacyDeps, input: GetEntryMetaInput) { retur
 export function analyzeEntry(deps: LegacyDeps, input: GetEntryMetaInput) { return analyze({ deps: seoDeps(deps), input }); }
 export function buildFeed(deps: LegacyDeps, input: { workspaceId: string; siteTitle: string }) { return readFeed({ deps: seoDeps(deps), input }); }
 export function renderRssXml(feed: Feed) { return renderRss({ feed }); }
-export function resolveSeoImageRef(deps: LegacyMedia, input: { workspaceId: string; ref: string }) { return imageRef({ deps: mediaPort(deps), input }); }
 export function toAbsoluteUrl(origin: VerifiedOrigin | undefined, path: string) { return absolute({ origin, path }); }
 export function resolveWorkspaceOrigin(originRegistry: OriginRegistryPort, workspaceId: string, mode: () => string = () => "local") {
   return workspaceOrigin({ originRegistry, workspaceId, runtimeMode: mode() });

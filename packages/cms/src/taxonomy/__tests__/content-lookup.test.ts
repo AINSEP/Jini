@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
-  createEntryBackedContentLookup,
   createContentLookup,
   createPostBackedContentLookup,
   type EntryRecordLookupPort,
@@ -33,8 +32,9 @@ function postRepoStub(rows: Record<string, { workspaceId: string; kind: string }
   };
 }
 
-test("createEntryBackedContentLookup: resolves an entry row, mapping its 'type' field to 'kind'", async () => {
-  const lookup = createEntryBackedContentLookup({
+test("createContentLookup: resolves an entry row, mapping its 'type' field to 'kind'", async () => {
+  const lookup = createContentLookup({
+    postRepo: postRepoStub({}),
     entryRepo: entryRepoStub({ "entry-1": { workspaceId: "ws-1", type: "recipes" } }),
     workspaceId: "ws-1",
   });
@@ -43,8 +43,8 @@ test("createEntryBackedContentLookup: resolves an entry row, mapping its 'type' 
   assert.deepEqual(resolved, { workspaceId: "ws-1", kind: "recipes" });
 });
 
-test("createEntryBackedContentLookup: an unknown id resolves to null", async () => {
-  const lookup = createEntryBackedContentLookup({ entryRepo: entryRepoStub({}), workspaceId: "ws-1" });
+test("createContentLookup: an unknown id resolves to null", async () => {
+  const lookup = createContentLookup({ postRepo: postRepoStub({}), entryRepo: entryRepoStub({}), workspaceId: "ws-1" });
   assert.equal(await lookup.resolve({ contentType: "recipes", contentId: "missing" }), null);
 });
 

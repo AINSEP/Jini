@@ -3,7 +3,7 @@
  * Field names are unchanged: title, message, acceptLabel,
  * rejectLabel, preferencesLabel, privacyPolicyUrl, secondaryLink*, placement, appearance and
  * customCss map one to one. No Node, no engine state: preview, live pages and exports share it. */
-import { renderBanner, CONSENT_PLACEMENTS, type ConsentPlacement, type RenderBannerConfig, type RenderBannerOptions, type RenderedBanner } from '../render/index.js';
+import { renderBanner, CONSENT_PLACEMENTS, type ConsentPlacement, type RenderBannerConfig, type RenderBannerOptions, type RenderedBanner } from '../render/banner.js';
 import type { RawContribution } from '../contract.js';
 import type { SiteConsentBannerMode } from './config.js';
 

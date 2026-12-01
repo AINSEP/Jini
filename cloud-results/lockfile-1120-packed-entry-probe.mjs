@@ -1,6 +1,6 @@
 const core = ['./errors/idioms','./errors/sentences','./errors/bindings','./errors/catalog','./errors/reporter','./errors/approved-cause','./errors/disclosure','./errors/error-id','./errors/testing','./model-facing-tool-errors'].map(s=>'@jini-ai/core'+s.slice(1));
 const list = [
- ...['./presentation/html','./presentation/page-head','./forms/result-query','./forms/result-flash','./themes/preview/refresh','./media/cover-image','./themes/token-aliases','./seo/cover-image'].map(s=>'@jini-ai/cms'+s.slice(1)),
+ ...['./presentation/html','./presentation/page-head','./forms/result-query','./forms/result-flash','./themes/preview/refresh','./media/cover-image','./seo/cover-image'].map(s=>'@jini-ai/cms'+s.slice(1)),
  '@jini-ai/http-kit/range','@jini-ai/devops/backup/plan-store','@jini-ai/devops/backup/push-jobs', ...core];
 let bad=0;
 for (const s of list) {

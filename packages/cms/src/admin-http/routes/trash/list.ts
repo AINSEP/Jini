@@ -1,7 +1,9 @@
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
+import { loadTrashUsernames, type TrashUserLister } from "../../../trash/presentation.js";
+export type { TrashUserLister } from "../../../trash/presentation.js";
+
 import type { TrashItem, TrashPort } from "../../../trash/index.js";
-import { loadUsernamesByPrincipalId, type TrashUserLister } from "../../../trash/usernames.js";
 import { toAdminTrashResponse, type AdminTrashRow } from "../../http/trash.js";
 import {
   DEFAULT_TRASH_PAGE_SIZE, MAX_TRASH_PAGE_SIZE, requireTrashEntry, trashActorId,
@@ -84,7 +86,7 @@ export const trashListRoute = defineJsonRoute<TrashListInput, AdminTrashListEnve
     const visible = await deps.filterVisible({ principalId, items: page.items });
     // Skip the query on an empty page (nothing visible to this principal, or the Trash truly is
     // empty) rather than paying for a lookup with no rows to resolve.
-    const usernameByPrincipalId = visible.length > 0 ? await loadUsernamesByPrincipalId({ userRepo: deps.userRepo, workspaceId: deps.workspaceId }) : new Map<string, string>();
+    const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
     const postKindById = await deps.loadPostDisplayKinds({ items: visible });
     const items = visible.map((item) => {
       const displayKind = item.entityType === "post" ? postKindById.get(item.entityId) : undefined;

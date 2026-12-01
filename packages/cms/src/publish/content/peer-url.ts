@@ -1,3 +1,4 @@
+import { trimCharsEnd } from "@jini-ai/core/primitives";
 /**
  * @file Task 10 of the publish-content (Publish Content) feature —
  * `ADS-memory/reports/2026-09-18-publish-feature-implementation-plan.md` §4 task 10.
@@ -109,9 +110,7 @@ export function normalizePeerBaseUrl(
 
   const host = normalizeHost({ hostname: url.hostname });
   const authority = url.port === "" ? host : `${host}:${url.port}`;
-  let end = url.pathname.length;
-  while (end > 0 && url.pathname[end - 1] === "/") end -= 1;
-  const basePath = url.pathname.slice(0, end);
+  const basePath = trimCharsEnd({ text: url.pathname, chars: "/" });
   return { baseUrl: `https://${authority}${basePath}` };
 }
 

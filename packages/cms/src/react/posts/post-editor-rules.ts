@@ -1,5 +1,5 @@
 import { derivePostSlugBase, isAutomaticPostSlug } from "../../posts/slug.js";
-import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
+import { VERSION_CONFLICT_CODE, type SaveConflict } from "@jini-ai/core/optimistic-concurrency";
 import type { StandingDraftAutosaveInput, StandingDraftStaleBasis } from "@jini-ai/core/contracts/standing-draft";
 
 
@@ -34,17 +34,10 @@ export const POST_VERSION_CONFLICT_CODE = VERSION_CONFLICT_CODE;
 
 /** A rejected save whose basis version had already been superseded — {@link readVersionConflict}'s
  *  output, and the editor's own conflict state. */
-export interface PostSaveConflict {
-  /** The version the editor believed it was editing. `null` only if the server omitted it. */
-  expectedVersion: number | null;
-  /** The version actually stored now. `null` only if the server omitted it. */
-  currentVersion: number | null;
-  /** The status the rejected save was attempting, so an explicit retry re-runs the same intent. */
-  attemptedStatus: "draft" | "published" | undefined;
-}
+export type PostSaveConflict = SaveConflict;
 
 /** The admin post-row fields slug-following reads (structural, so this module needs no host types). */
-export interface PostSlugState {
+interface PostSlugState {
   kind: "post" | "page";
   status: "draft" | "published";
   title: string;
@@ -99,7 +92,7 @@ export function postAutosaveStaleBasisMessage(staleBasis: StandingDraftStaleBasi
 }
 
 /** The Preview tab's three mutually exclusive surfaces — see {@link resolvePostPreviewBranches}. */
-export interface PostPreviewBranches {
+interface PostPreviewBranches {
   canShowLiveSite: boolean;
   canShowTemplatePreview: boolean;
   canShowPendingContentPreview: boolean;

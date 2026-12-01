@@ -2,13 +2,13 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 
 import {
+  resolveWidgetPlacementView,
   toWidgetAreaEntry,
   WIDGET_AREA_CONTENT_TYPE,
   type WidgetAreaEntry,
   type WidgetReadServiceDeps,
   type WidgetRegionBindingRepoPort,
 } from "../../../widgets/index.js";
-import { resolveWidgetPlacementDisplay } from "../../../widgets/region-views.js";
 import { rejectWidgetError, toAdminWidgetAreaResponse } from "../../http/widgets.js";
 import type { OutwardErrorMessage } from "../../http/outward-error-message.js";
 import { authorizeWidgets, type WidgetRoutePrincipal } from "./shared.js";
@@ -46,12 +46,12 @@ export const widgetRegionGetRoute = defineJsonRoute<{ regionKey: string }, Widge
       if (!areaEntry || areaEntry.type !== WIDGET_AREA_CONTENT_TYPE) rejectRoute({ status: 404, error: `region area entry was not found`, code: "WIDGETS_AREA_NOT_FOUND" });
 
       const area = toWidgetAreaEntry({ entry: areaEntry });
-      const placements = await Promise.all(
-        area.doc.placements.map(async (placement) => {
-          const display = await resolveWidgetPlacementDisplay({ deps, widgetEntryId: placement.widgetEntryId });
-          return { ...placement, ...display };
-        })
-      );
+      const placements = await Promise.all(area.doc.placements.map(async (placement) => {
+        const { widgetTitle, widgetType, broken } = await resolveWidgetPlacementView({
+          findById: (input) => deps.entryRepo.findById(input), workspaceId: deps.workspaceId, placement,
+        });
+        return { ...placement, widgetTitle, widgetType, broken };
+      }));
 
       return ok({ value: { ...toAdminWidgetAreaResponse(area), placements } });
     } catch (err) {

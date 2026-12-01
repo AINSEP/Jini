@@ -3101,6 +3101,14 @@
    "revertChangeSet": "function:6f069c4ca2"
   }
  },
+ "./core/value-readers": {
+  "types": "./dist/core/value-readers.d.ts",
+  "symbols": {
+   "arr": "function:015b3f9738",
+   "obj": "function:2960a14d59",
+   "str": "function:c90112bb62"
+  }
+ },
  "./entries": {
   "types": "./dist/entries/index.d.ts",
   "symbols": {
@@ -4551,19 +4559,16 @@
   "symbols": {
    "ALLOWED_HREF_SHAPES_DESCRIPTION": "variable:1fc7003b00",
    "AssignLocationDeps": "interface:338a1a0265",
-   "AssignLocationInput": "interface:8ea8521761",
    "AssignLocationOptional": "interface:ddb59bc646",
    "AssignLocationRequired": "interface:be623296f0",
    "AssignLocationServiceInput": "interface:9ade9b8654",
    "CreateMenuDeps": "interface:81e3c49f33",
-   "CreateMenuInput": "interface:428e7be14e",
    "CreateMenuOptional": "interface:b659e1e837",
    "CreateMenuRequired": "interface:a47fc9ba7c",
    "CreateMenuServiceInput": "interface:baf4752046",
    "DEFAULT_MAX_ITEM_COUNT": "variable:395d29a655",
    "DEFAULT_MAX_TREE_DEPTH": "variable:b688690b9f",
    "DeleteMenuDeps": "interface:dc1a34c9de",
-   "DeleteMenuInput": "interface:1690921604",
    "DeleteMenuOptional": "interface:03c094a0f1",
    "DeleteMenuRequired": "interface:99f92d99d7",
    "DeleteMenuServiceInput": "interface:bd8f11eeb6",
@@ -4583,9 +4588,7 @@
    "MenuValidationError": "class:8c480559c5",
    "MenuVersionConflictError": "class:4e1ac49dbd",
    "MenusToolDeps": "interface:faf06a8780",
-   "NAVIGATION_AI_TOOLS": "variable:9d17fee015",
    "NAVIGATION_EVENTS": "variable:efeb1a0be2",
-   "NAVIGATION_HOOKS": "variable:cddc9eaa0c",
    "NAVIGATION_PERMISSIONS": "variable:40493eea68",
    "NAV_DOC_TYPE": "variable:64ebeaf0a8",
    "NAV_FIELD_NAMESPACE": "variable:436abbbea4",
@@ -4595,10 +4598,8 @@
    "NavItemNode": "interface:56d3f26ba5",
    "NavLocationBindingRepoPort": "interface:15ca2aaeb0",
    "NavLocationBindingRow": "interface:fc548f685a",
-   "NavLocationChangedPayload": "interface:27d4060273",
    "NavLocationDescriptor": "interface:f33f8c4656",
    "NavLocationKey": "type:d70376dd0b",
-   "NavLocationRegistry": "interface:0ed596cea4",
    "NavMenuChangedPayload": "interface:d46cf7aa4a",
    "NavMenuDoc": "interface:3076b43b6f",
    "NavMenuEntry": "interface:fae97e996f",
@@ -4610,14 +4611,9 @@
    "NavRouteTarget": "interface:3e432bf5d4",
    "NavTarget": "type:4fde5c2ac8",
    "NavTargetKind": "type:5d0052b4b1",
-   "NavTargetResolver": "interface:c3d22bb5aa",
    "NavTermTarget": "interface:cebfd0a419",
    "NavUrlTarget": "interface:ab52298588",
-   "NavWhereUsedResult": "interface:0a906a037b",
-   "NavigationAiTool": "type:a6c02eadd1",
    "NavigationEventName": "type:e5baeae87e",
-   "NavigationHookName": "type:c6d2947e7f",
-   "NavigationPermission": "type:65e203b33e",
    "RebuildNavLocationBindingsDeps": "interface:08986c0351",
    "RebuildNavLocationBindingsResult": "interface:a34bc91c83",
    "ReservedNavTargetKind": "type:22e1439930",
@@ -4630,8 +4626,6 @@
    "ResolvedNavItem": "interface:111ab85e38",
    "ResolvedTargetHref": "interface:de962e4558",
    "TreeValidationLimits": "interface:b23659aa84",
-   "UnassignLocationInput": "interface:8fb4e01fda",
-   "UpdateMenuInput": "interface:68683086d1",
    "UpdateMenuTreeDeps": "interface:505039b105",
    "UpdateMenuTreeOptional": "interface:885c7bd201",
    "UpdateMenuTreeRequired": "interface:32a07f17d0",
@@ -4687,19 +4681,16 @@
   "symbols": {
    "ALLOWED_HREF_SHAPES_DESCRIPTION": "variable:1fc7003b00",
    "AssignLocationDeps": "interface:338a1a0265",
-   "AssignLocationInput": "interface:8ea8521761",
    "AssignLocationOptional": "interface:ddb59bc646",
    "AssignLocationRequired": "interface:be623296f0",
    "AssignLocationServiceInput": "interface:9ade9b8654",
    "CreateMenuDeps": "interface:81e3c49f33",
-   "CreateMenuInput": "interface:428e7be14e",
    "CreateMenuOptional": "interface:b659e1e837",
    "CreateMenuRequired": "interface:a47fc9ba7c",
    "CreateMenuServiceInput": "interface:baf4752046",
    "DEFAULT_MAX_ITEM_COUNT": "variable:395d29a655",
    "DEFAULT_MAX_TREE_DEPTH": "variable:b688690b9f",
    "DeleteMenuDeps": "interface:dc1a34c9de",
-   "DeleteMenuInput": "interface:1690921604",
    "DeleteMenuOptional": "interface:03c094a0f1",
    "DeleteMenuRequired": "interface:99f92d99d7",
    "DeleteMenuServiceInput": "interface:bd8f11eeb6",
@@ -4719,9 +4710,7 @@
    "MenuValidationError": "class:8c480559c5",
    "MenuVersionConflictError": "class:4e1ac49dbd",
    "MenusToolDeps": "interface:faf06a8780",
-   "NAVIGATION_AI_TOOLS": "variable:9d17fee015",
    "NAVIGATION_EVENTS": "variable:efeb1a0be2",
-   "NAVIGATION_HOOKS": "variable:cddc9eaa0c",
    "NAVIGATION_PERMISSIONS": "variable:40493eea68",
    "NAV_DOC_TYPE": "variable:64ebeaf0a8",
    "NAV_FIELD_NAMESPACE": "variable:436abbbea4",
@@ -4731,10 +4720,8 @@
    "NavItemNode": "interface:56d3f26ba5",
    "NavLocationBindingRepoPort": "interface:15ca2aaeb0",
    "NavLocationBindingRow": "interface:fc548f685a",
-   "NavLocationChangedPayload": "interface:27d4060273",
    "NavLocationDescriptor": "interface:f33f8c4656",
    "NavLocationKey": "type:d70376dd0b",
-   "NavLocationRegistry": "interface:0ed596cea4",
    "NavMenuChangedPayload": "interface:d46cf7aa4a",
    "NavMenuDoc": "interface:3076b43b6f",
    "NavMenuEntry": "interface:fae97e996f",
@@ -4746,14 +4733,9 @@
    "NavRouteTarget": "interface:3e432bf5d4",
    "NavTarget": "type:4fde5c2ac8",
    "NavTargetKind": "type:5d0052b4b1",
-   "NavTargetResolver": "interface:c3d22bb5aa",
    "NavTermTarget": "interface:cebfd0a419",
    "NavUrlTarget": "interface:ab52298588",
-   "NavWhereUsedResult": "interface:0a906a037b",
-   "NavigationAiTool": "type:a6c02eadd1",
    "NavigationEventName": "type:e5baeae87e",
-   "NavigationHookName": "type:c6d2947e7f",
-   "NavigationPermission": "type:65e203b33e",
    "RebuildNavLocationBindingsDeps": "interface:08986c0351",
    "RebuildNavLocationBindingsResult": "interface:a34bc91c83",
    "ReservedNavTargetKind": "type:22e1439930",
@@ -4766,8 +4748,6 @@
    "ResolvedNavItem": "interface:111ab85e38",
    "ResolvedTargetHref": "interface:de962e4558",
    "TreeValidationLimits": "interface:b23659aa84",
-   "UnassignLocationInput": "interface:8fb4e01fda",
-   "UpdateMenuInput": "interface:68683086d1",
    "UpdateMenuTreeDeps": "interface:505039b105",
    "UpdateMenuTreeOptional": "interface:885c7bd201",
    "UpdateMenuTreeRequired": "interface:32a07f17d0",
@@ -4828,8 +4808,6 @@
  "./navigation/site/repoint-menu-refs": {
   "types": "./dist/navigation/site/repoint-menu-refs.d.ts",
   "symbols": {
-   "MenuRepointReplacement": "interface:b6d262b01c",
-   "ReferenceHolder": "interface:8693c20fc7",
    "menuHoldersReferencing": "function:5fa27ddc55",
    "repointMenuItems": "function:8c59dc0103"
   }
@@ -5484,10 +5462,7 @@
  "./public-http/http/site/render/value-readers": {
   "types": "./dist/public-http/http/site/render/value-readers.d.ts",
   "symbols": {
-   "arr": "function:015b3f9738",
-   "isObject": "function:654e395519",
-   "obj": "function:2960a14d59",
-   "str": "function:c90112bb62"
+   "isObject": "function:654e395519"
   }
  },
  "./public-http/http/site/render/widgets/media": {
@@ -5634,10 +5609,7 @@
  "./public-http/routes/api-connections/oauth-callback": {
   "types": "./dist/public-http/routes/api-connections/oauth-callback.d.ts",
   "symbols": {
-   "ApiConnectionCallbackAttempt": "interface:5753b6229b",
-   "ApiConnectionCallbackCompletion": "interface:a6d20efe84",
    "ApiConnectionCallbackFailureFacts": "interface:9959d30747",
-   "ApiConnectionCallbackHost": "interface:e2558f8c68",
    "ApiConnectionOAuthCallbackRouteDeps": "interface:d8a3913dba",
    "OAuthCallbackLimiter": "interface:2435f306cb",
    "apiConnectionOAuthCallbackRoute": "function:6e4e3be214"
@@ -5647,7 +5619,6 @@
   "types": "./dist/public-http/routes/content/posts/get-by-slug.d.ts",
   "symbols": {
    "ContentPostGetRouteDeps": "interface:9ffbeff73c",
-   "ContentPostMemberAccess": "interface:7a70268f08",
    "contentPostGetRoute": "variable:c424e32163"
   }
  },
@@ -5655,7 +5626,6 @@
   "types": "./dist/public-http/routes/external-mcp/oauth-callback.d.ts",
   "symbols": {
    "ExternalMcpOAuthCallbackRouteDeps": "interface:5d2af0f667",
-   "ExternalMcpOAuthCallbackService": "interface:5a43e47269",
    "externalMcpOAuthCallbackRoute": "function:9da010d76c"
   }
  },
@@ -5669,9 +5639,7 @@
  "./public-http/routes/members/complete-sign-in": {
   "types": "./dist/public-http/routes/members/complete-sign-in.d.ts",
   "symbols": {
-   "MemberCompleteSignInResult": "interface:c1c83ff5a7",
    "MemberCompleteSignInRouteDeps": "interface:2e8bd88fa6",
-   "MemberCompletionCredential": "type:fb4153a0a0",
    "memberCompleteSignInRoute": "variable:0e4fd665da",
    "memberCompletionCredential": "function:91fb48265a"
   }
@@ -5694,7 +5662,6 @@
   "types": "./dist/public-http/routes/members/me.d.ts",
   "symbols": {
    "MemberMeRouteDeps": "interface:a6d0c49816",
-   "PublicMemberIdentity": "interface:15f947d7dd",
    "memberMeRoute": "variable:715290c236"
   }
  },
@@ -5709,7 +5676,6 @@
  "./public-http/routes/members/oidc-start": {
   "types": "./dist/public-http/routes/members/oidc-start.d.ts",
   "symbols": {
-   "MemberOidcStartResult": "interface:88effa6488",
    "MemberOidcStartRouteDeps": "interface:a8f33b12aa",
    "memberOidcStartRoute": "variable:0b26f922fa"
   }
@@ -5726,7 +5692,6 @@
  "./public-http/routes/members/password-sign-in": {
   "types": "./dist/public-http/routes/members/password-sign-in.d.ts",
   "symbols": {
-   "MemberPasswordSignInResult": "interface:4fcabe283a",
    "MemberPasswordSignInRouteDeps": "interface:29f93c48ce",
    "memberPasswordSignInRoute": "variable:26c210d879"
   }
@@ -5768,7 +5733,6 @@
   "types": "./dist/public-http/routes/members/sign-out.d.ts",
   "symbols": {
    "MemberSignOutRouteDeps": "interface:93ac314db2",
-   "MemberSignOutSessions": "interface:0c562d832f",
    "memberSignOutRoute": "variable:6f64b3dc9c"
   }
  },
@@ -5776,7 +5740,6 @@
   "types": "./dist/public-http/routes/members/unlink-identity.d.ts",
   "symbols": {
    "MemberLoginRefusalFor": "type:372cef5c89",
-   "MemberUnlinkIdentityResult": "interface:a2abaf0342",
    "MemberUnlinkIdentityRouteDeps": "interface:85182a4f94",
    "memberUnlinkIdentityRoute": "variable:d61faf1dc3"
   }
@@ -5784,10 +5747,6 @@
  "./public-http/routes/ops/health": {
   "types": "./dist/public-http/routes/ops/health.d.ts",
   "symbols": {
-   "HealthRouteDeps": "type:c97fccb374",
-   "HealthzRouteDeps": "type:bbd8f5980a",
-   "LivenessBody": "interface:e85db5d04e",
-   "LivenessInput": "type:4717424080",
    "healthRoute": "variable:22d7ca437d",
    "healthzRoute": "variable:82e28a0166"
   }
@@ -5795,7 +5754,6 @@
  "./public-http/routes/plugin-contributions": {
   "types": "./dist/public-http/routes/plugin-contributions.d.ts",
   "symbols": {
-   "PluginHttpReply": "type:4b357fd19a",
    "invokeLivePluginRoute": "function:60386e19b7",
    "isPluginActivated": "function:c94d31d3a1"
   }
@@ -5803,17 +5761,11 @@
  "./public-http/routes/publish-trust/handshake": {
   "types": "./dist/public-http/routes/publish-trust/handshake.d.ts",
   "symbols": {
-   "PublishTrustChallengeResponse": "interface:4525504058",
    "PublishTrustChallengeRouteDeps": "interface:19b0872728",
-   "PublishTrustGrantHandle": "interface:c5ed6601d5",
    "PublishTrustHandshakeBaseDeps": "interface:bef66ae92f",
-   "PublishTrustHandshakeBody": "interface:c3940a8617",
    "PublishTrustHandshakeCopy": "interface:d62eb980ad",
-   "PublishTrustHandshakeInput": "interface:bc0a584766",
-   "PublishTrustHandshakeLimiter": "type:0920d52e23",
    "PublishTrustIdentityRouteDeps": "interface:1438912de6",
    "PublishTrustSessionRouteDeps": "interface:ac1016eb36",
-   "PublishTrustVerifiedResponse": "interface:e3f2466929",
    "asChallengeResponse": "function:c222dceeb0",
    "publishTrustChallengeRoute": "variable:580cc689cc",
    "publishTrustIdentityRoute": "variable:d5123e3bdb",
@@ -5823,7 +5775,6 @@
  "./public-http/routes/site/comments-submit": {
   "types": "./dist/public-http/routes/site/comments-submit.d.ts",
   "symbols": {
-   "CommentIngressSubmitResult": "type:0af94a3b29",
    "commentFormReturnTo": "function:0d048ef8f2",
    "commentProviderIngress": "function:d6e73d582c",
    "isSameOriginCommentPost": "function:375164bcea"
@@ -5846,7 +5797,6 @@
  "./public-http/routes/site/member-pages": {
   "types": "./dist/public-http/routes/site/member-pages.d.ts",
   "symbols": {
-   "MemberPageReply": "type:ca3abaf2da",
    "makeMemberPagePost": "function:50e0e79692",
    "memberPageRoute": "variable:ca86e963bd"
   }
@@ -5866,7 +5816,6 @@
  "./public-http/routes/site/pages/redirect-phase": {
   "types": "./dist/public-http/routes/site/pages/redirect-phase.d.ts",
   "symbols": {
-   "RedirectPhaseResponse": "interface:24920ea6b9",
    "RedirectPhaseRouting": "type:28e1813ceb",
    "tryRedirectPhase": "function:4c807920ba"
   }
@@ -5924,9 +5873,7 @@
   "types": "./dist/public-http/routes/site/products.d.ts",
   "symbols": {
    "resolveStorefrontProduct": "function:f05ad57f53",
-   "resolveStorefrontProducts": "function:7fb4c55206",
-   "storefrontProductRoute": "variable:452abbe3a9",
-   "storefrontProductsRoute": "variable:77d721a1f3"
+   "resolveStorefrontProducts": "function:7fb4c55206"
   }
  },
  "./public-http/routes/site/robots": {
@@ -5957,7 +5904,6 @@
   "types": "./dist/publish/content/agent-tools.d.ts",
   "symbols": {
    "AgentToolDefinition": "type:874696551d",
-   "AgentToolSideEffect": "type:1baebbfbe6",
    "PUBLISH_BACKSTOP_GAPS_TOOL_ID": "variable:3d1916176f",
    "PUBLISH_CONTENT_CONNECT_TOOL_ID": "variable:c2ae4bc61e",
    "PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID": "variable:94f86c9ce1",
@@ -6132,25 +6078,23 @@
    "ReferencedEntityInclusion": "interface:cf1bf85c13",
    "applyPublishScope": "function:82c6b73cfe",
    "buildExportBundle": "function:227d2e4070",
-   "collectSkippedEntities": "function:584ee7896b",
+   "collectSkippedEntities": "function:fe48adf401",
    "includeReferencedEntities": "function:5af62f1d1b",
+   "orderedBundleBlobManifest": "function:edf74108b3",
    "packAuthorizedEntities": "function:c970c2e13d",
-   "packHandlerEntities": "function:1d62979ad6",
+   "packHandlerEntities": "function:0872598d47",
    "selectBundleEntities": "function:148f5f5b80"
   }
  },
  "./publish/content/file-tree-policy": {
   "types": "./dist/publish/content/file-tree-policy.d.ts",
   "symbols": {
-   "FILE_TREE_KINDS": "variable:c299227069",
    "FILE_TREE_LIMITS": "variable:a32480a51e",
    "FileTreeFileInput": "interface:57d2f404a8",
-   "FileTreeKind": "type:8d75f89f82",
-   "FileTreeKindSpec": "interface:eaf9dafdd8",
+   "FileTreeKind": "type:407486e8bf",
    "MAX_SECRET_SCAN_BYTES": "variable:826de76636",
    "THEME_FILE_TREE_ALLOWED_EXTENSIONS": "variable:d7d4798c96",
    "TextSecretScanner": "type:77a699ee9f",
-   "checkMcpJsonSecretPlaceholders": "function:ddb2338f43",
    "checkTreeFiles": "function:8c6e208a55",
    "checkTreePath": "function:f61f588ec8",
    "credentialBaseName": "function:7d0652c553",
@@ -6164,12 +6108,14 @@
   "types": "./dist/publish/content/gated-hooks.d.ts",
   "symbols": {
    "BuildPublishContentImportHooksInput": "interface:c001827bca",
-   "PublishContentApplyPort": "interface:192b6fd8c4",
+   "PublishContentApplyPort": "interface:ddb4a09e75",
+   "PublishContentApplyResult": "interface:5af8af3466",
    "PublishContentBundleNotFoundError": "class:13b91c7ef0",
    "PublishContentDbOpsPort": "interface:6b607da782",
-   "PublishContentImportResult": "interface:adb4bd3b0c",
+   "PublishContentImportResult": "interface:678247e949",
    "PublishContentRestorePointSavePort": "interface:0867c9895e",
-   "buildPublishContentImportHooks": "function:c9b6c9b300"
+   "buildPublishContentImportHooks": "function:c9b6c9b300",
+   "requireActivePublishContentBundle": "function:6c46942c32"
   }
  },
  "./publish/content/idempotency": {
@@ -6206,10 +6152,10 @@
    "PublishContentPeerReadDeps": "interface:453bfab7ad",
    "PublishContentPeerRecord": "interface:6aad4ff47f",
    "PublishContentPeerRepoPort": "interface:df4699fadd",
-   "PublishContentPeerSummary": "interface:850f4194d6",
+   "PublishContentPeerSummary": "type:dede21a53e",
    "PublishContentPeerVaultBinding": "interface:db507fa23a",
    "PublishContentPeerWriteDeps": "interface:31eab54132",
-   "ResolvedPeerCredential": "interface:a3d19d7543",
+   "ResolvedPeerCredential": "type:727d3899ae",
    "UpdatePeerInput": "interface:76a64b289d",
    "VaultPublishContentPeerRepo": "class:3d17fd9ffd",
    "createPublishContentPeer": "function:8982cb208d",
@@ -6233,7 +6179,6 @@
    "PEER_REQUEST_TIMEOUT_MS": "variable:0043fea9ba",
    "PUBLISH_CONTENT_PULL_MAX_BLOBS": "variable:c2dfcf011c",
    "PeerBlobSink": "interface:17fa5c9732",
-   "PeerBlobSource": "interface:40fcbe66de",
    "PeerCallDeps": "interface:f096214375",
    "PeerEgressRefusal": "interface:30addf35a9",
    "PeerHttpClient": "interface:32e56eec2d",
@@ -6243,7 +6188,7 @@
    "PeerRequest": "interface:7f22315937",
    "PeerTextRedactor": "type:817d0ae5da",
    "PeerTransport": "type:0a7b965a7b",
-   "PeerTransportCredential": "interface:1813afe777",
+   "PeerTransportCredential": "type:774ca00d1f",
    "PeerTransportErrorCode": "type:5d96640e5a",
    "PeerTransportHost": "interface:25a1cbabfc",
    "PublishContentPeerTransportError": "class:4b37c4dd8d",
@@ -6290,9 +6235,9 @@
   "types": "./dist/publish/content/plan-rows.d.ts",
   "symbols": {
    "BaselineRecord": "interface:a70af54f9e",
-   "PublishContentBundle": "interface:2ac0875ed5",
-   "PublishContentOutcomeKind": "type:bc3eb16b14",
-   "PublishContentOutcomeRow": "interface:cb3a17dd5e",
+   "PublishContentBundle": "interface:ab72ebf3ad",
+   "PublishContentOutcomeKind": "type:b5d1809aae",
+   "PublishContentOutcomeRow": "interface:0e5fc16f8c",
    "PublishContentReport": "interface:f49d0ea719",
    "entityDisplayLabel": "function:d4545ae1e1",
    "entityKey": "function:9bcb6a99a1",
@@ -6476,7 +6421,6 @@
    "PublishContentHandler": "interface:17b92f33fc",
    "PublishContentReference": "interface:1a40d07428",
    "PublishContentTypeRegistry": "interface:8781b61b3e",
-   "PublishTypeStamp": "interface:4cbfc3d1f1",
    "ReferenceHolder": "interface:8693c20fc7",
    "RepointResult": "interface:c2e7706a30",
    "RetireTarget": "interface:667a3fcb82",
@@ -6492,7 +6436,6 @@
    "PublishContentConfirmResult": "interface:f9e929f850",
    "PublishContentExecuteResult": "interface:699545733a",
    "PublishContentNotSupportedByLive": "interface:30a1786ed7",
-   "PublishContentOutcomeKind": "type:b5d1809aae",
    "PublishContentOutcomeRow": "type:657ce2167a",
    "PublishContentPhase": "type:0582fe939d",
    "PublishContentPlanResult": "interface:b9af42b4a2",
@@ -6645,7 +6588,6 @@
    "PublishingCapability": "type:5555877d5a",
    "backstopGrantAllows": "function:530750acc6",
    "grantAllowsCapability": "function:a85219ba19",
-   "grantAllowsEntityType": "function:269a6cdb43",
    "isBackstopEntityType": "function:e886f4d175",
    "isGrantActive": "function:d6006599a0",
    "isPublishTrustRoute": "function:10cb24879f",
@@ -6699,7 +6641,6 @@
    "PublishTrustProvisioningPort": "interface:e177df6593",
    "PublishTrustResolution": "interface:981009d88c",
    "PublishTrustState": "type:ed1fead7d5",
-   "RENEWAL_WARNING_DAYS": "variable:f052845cbf",
    "createFileProvisioning": "function:e60071396f",
    "findGrantForSource": "function:f76743803c",
    "grantNotAfterFrom": "function:8e3d0fae64",
@@ -6708,15 +6649,6 @@
    "removeGrant": "function:042acf0e5a",
    "resolvePublishTrust": "function:6b3d4bdb67",
    "serializeGrantDocument": "function:27bee0429e"
-  }
- },
- "./publish/trust/provisioning-status": {
-  "types": "./dist/publish/trust/provisioning-status.d.ts",
-  "symbols": {
-   "ConnectionStatus": "interface:9ad6ee5dff",
-   "ConnectionVerdict": "type:3e4d1631ba",
-   "describeConnection": "function:930fe4dafb",
-   "describePublishTrustState": "function:c80f2bed77"
   }
  },
  "./publish/trust/provisioning.node-io": {
@@ -6737,8 +6669,7 @@
    "RevocationWrite": "type:3cfd6f51bd",
    "admitPublish": "function:19b57f8269",
    "createInMemoryRevocations": "function:21ddb82f3c",
-   "isRevoked": "function:4951c590d8",
-   "parseRevocationDocument": "function:0b9d2ce5fb"
+   "isRevoked": "function:4951c590d8"
   }
  },
  "./publish/trust/revocations.sql": {
@@ -6776,12 +6707,8 @@
  "./react/media": {
   "types": "./dist/react/media/index.d.ts",
   "symbols": {
-   "DescribeError": "type:25569e3be4",
-   "HeaderTipComponent": "type:44c6ef224d",
-   "ImportDialogKit": "interface:ca55dba547",
    "MediaImportPort": "interface:70a7bd95f2",
    "RemoteImageImport": "function:3f75c73825",
-   "RemoteImageImportCollaborators": "interface:9ef2d7db69",
    "useRemoteImageImport": "function:4d335ce20f"
   }
  },
@@ -6864,7 +6791,6 @@
  "./react/posts/hooks/post-editor-messages": {
   "types": "./dist/react/posts/hooks/post-editor-messages.d.ts",
   "symbols": {
-   "POST_LOAD_FAILED": "variable:ac8a9650cf",
    "POST_NOT_LOADED_SAVE_REFUSED": "variable:fa986b304d",
    "SaveStatusOverride": "type:ca13559225",
    "formatOutsideChangeMessage": "function:87d75a2934",
@@ -6878,7 +6804,6 @@
   "symbols": {
    "PostSaveWorkingCopy": "interface:f9526639b8",
    "PostUpdatePatch": "type:2d3e3e4bbd",
-   "SavedPostFields": "interface:33322a2da4",
    "authorFieldsPatch": "function:a16a29d4f1",
    "buildPostUpdatePatch": "function:f7c4979818",
    "keepNewerEdit": "function:d0cb4e3f83",
@@ -6890,8 +6815,6 @@
  "./react/posts/hooks/post-editor-state.rules": {
   "types": "./dist/react/posts/hooks/post-editor-state.rules.d.ts",
   "symbols": {
-   "ActivePostTheme": "interface:e4f1c3936f",
-   "LoadedPostHandles": "interface:4157a0aa7c",
    "PostFormState": "interface:c232193354",
    "loadedPostForm": "function:9813ffecaf",
    "loadedPostHandles": "function:35bc0a0ff0",
@@ -6967,7 +6890,6 @@
   "types": "./dist/react/widgets/EmbedInsertControl/EmbedInsertControl.hooks.d.ts",
   "symbols": {
    "EmbedEditor": "interface:2bc1bcadcc",
-   "UseWidgetAddControlHook": "type:35b172ee9d",
    "WidgetAddControlState": "interface:755f7cb6b1",
    "WidgetShortcutType": "type:1d9244a090",
    "createEmbedInsertControlTranslator": "function:36ea981204",
@@ -7041,8 +6963,6 @@
    "RedirectResolverWithRefusals": "interface:769fedab82",
    "RedirectRevision": "interface:66adeca48d",
    "RedirectSlugChangeCapture": "class:0d952d0843",
-   "RedirectSlugChangeCaptureDeps": "interface:c1d76c0341",
-   "RedirectSlugChangeCaptureReadDeps": "interface:e465aacd48",
    "RedirectSource": "type:4a22c8bbfd",
    "RedirectStatus": "type:ffc7fe88a1",
    "RedirectStatusCode": "type:28cebc2308",
@@ -7051,7 +6971,6 @@
    "RedirectValidationError": "class:a86e219d9c",
    "RedirectsPackageToolDeps": "interface:9d504b74bc",
    "RedirectsWriteDeps": "interface:ca75f2cea3",
-   "RegisterRedirectHitOutboxHandlerDeps": "interface:1feb4a4859",
    "RemoveRedirectFn": "type:1d8387a4a9",
    "RouteResolveContext": "interface:69289cdaa2",
    "RouteResolvePhaseOutcome": "type:93bb21c6ea",
@@ -7088,15 +7007,6 @@
    "tombstoneRedirect": "function:1b530e187f",
    "updateRedirect": "function:fa0ee2e7ea",
    "validatePattern": "function:b1b75e2990"
-  }
- },
- "./redirects/express": {
-  "types": "./dist/redirects/express/index.d.ts",
-  "symbols": {
-   "RedirectMiddleware": "type:95a518358d",
-   "RedirectMiddlewareContextError": "class:97105358f2",
-   "RedirectMiddlewareResult": "type:8f44124ba2",
-   "createRedirectMiddleware": "function:eb81900a29"
   }
  },
  "./redirects/host-config": {
@@ -7226,22 +7136,15 @@
   "symbols": {
    "AgentToolDefinition": "type:e8bd587e9c",
    "AgentToolSideEffect": "type:11eb2b47d7",
-   "BOOLEAN_FIELDS": "variable:e6083de3b3",
-   "ChangeFreq": "type:d2d5342d02",
    "DEFAULT_DESCRIPTION_MAX_LENGTH": "variable:bbc9c1e907",
    "DEFAULT_OG_IMAGE_MAX_LENGTH": "variable:66d56b3c08",
-   "FEED_ITEM_LIMIT": "variable:d61159084a",
    "FEED_PATH": "variable:1429f9380a",
    "Feed": "interface:52d09205e7",
-   "FeedItem": "interface:f3ffc403c7",
    "GetEntryMetaDeps": "interface:43a1113b1a",
    "GetEntryMetaInput": "interface:9022e3aeab",
    "HeadElement": "type:2f6d1074ae",
    "HeadElementKey": "type:9a761dad45",
-   "IndexableEntry": "interface:c56589bbc1",
    "JsonLd": "type:fbe51aff13",
-   "JsonLdObject": "type:a63e51a89a",
-   "LlmsTxtEntry": "interface:d343b71687",
    "MAX_ROBOTS_RULES": "variable:5038d0ca6d",
    "MAX_RULE_PATH_ENTRIES": "variable:223da46169",
    "OG_TYPE_VALUES": "variable:59ba994237",
@@ -7250,15 +7153,11 @@
    "PageHeadContext": "interface:b01348ad8e",
    "PageHeadEntryRef": "interface:b88c74dcc7",
    "PageHeadHook": "interface:6a1764f5c9",
-   "REGISTERED_KEYS": "variable:a244a7725f",
-   "ResolveSeoImageRefDeps": "type:0ee4eab413",
    "ResolveSeoImageRefInput": "interface:1bd1ea2936",
    "RobotsDirective": "interface:b16b048226",
    "RobotsPolicy": "interface:885b454ac8",
    "RobotsRule": "interface:dbd4f02d49",
-   "SEO_NAMESPACE": "variable:ce93419059",
    "SITEMAP_INVALIDATED_EVENT": "variable:cb99152798",
-   "STRING_FIELDS": "variable:670673f2fa",
    "STRING_FIELD_MAX_LENGTH": "variable:228514d8e8",
    "SeoAnalysis": "interface:44782e519f",
    "SeoConcurrentWriteError": "class:45d5e8dbc4",
@@ -7280,7 +7179,6 @@
    "SeoPostReadPort": "interface:50c82881ff",
    "SeoPostRecord": "interface:10a24c74bf",
    "SeoPostWritePort": "interface:635f640a67",
-   "SeoQueryPort": "interface:eb1090836d",
    "SeoSettingKey": "type:52eadc4855",
    "SeoSettings": "interface:670250625f",
    "SeoSettingsPort": "interface:c7f5042579",
@@ -7301,7 +7199,6 @@
    "TWITTER_SITE_MAX_LENGTH": "variable:a0d2d931e2",
    "TwitterCard": "interface:c5ca2cbfea",
    "TwitterCardKind": "type:0f75476fcd",
-   "URL_FIELDS": "variable:502f77203e",
    "URL_FIELD_MAX_LENGTH": "variable:4b27b8c4fd",
    "analyzeEntry": "function:d2e7f807b1",
    "buildFeed": "function:cf4b8c2439",
@@ -7311,7 +7208,6 @@
    "computeIndexableEntries": "function:ee59108cc3",
    "createSitemapService": "function:8bc0b0de51",
    "deriveExcerpt": "function:a461090be0",
-   "escapeXml": "function:da7d208da9",
    "extractPlainTextFromHtml": "function:c57d32b242",
    "getEntryMeta": "function:5ee5204b81",
    "getSeoAgentToolCatalog": "function:cf3664d9ae",
@@ -7319,7 +7215,6 @@
    "renderRssXml": "function:f78936e2d0",
    "requestSitemapInvalidation": "function:0bfab45470",
    "resolveSeoImageDetails": "function:1bd112c04b",
-   "resolveSeoImageRef": "function:47018d89d6",
    "resolveWorkspaceOrigin": "function:37a8e924ce",
    "seoDerivedRisk": "variable:c2c9174fa1",
    "seoImageRefRefusal": "function:aed501a614",
@@ -7411,132 +7306,6 @@
    "contributeSeoTools": "function:9ccd4e1a46"
   }
  },
- "./settings": {
-  "types": "./dist/settings/index.d.ts",
-  "symbols": {
-   "AGENT_PREFERENCE_REQUIRED_SCOPE_BIT": "variable:5ebc124b9a",
-   "AGENT_PREFERENCE_WRITE_SCOPE": "variable:4a0700ef6a",
-   "AGENT_WRITABLE_PREFERENCES": "variable:15f9c19c2c",
-   "AGENT_WRITABLE_PREFERENCE_IDS": "variable:9890d71c56",
-   "AGENT_WRITE_CONFIRMATION_SETTINGS": "variable:3e2dfea983",
-   "AGENT_WRITE_DENIED_SETTINGS": "variable:fa36c9ca60",
-   "APPEARANCE_NAMESPACE": "variable:6ff68930ca",
-   "AgentSettingWriteRule": "interface:6e9ca463aa",
-   "AgentWritablePreference": "interface:5f5e38fff4",
-   "AliasDepthExceededError": "class:0f9698e8bd",
-   "Authorize": "type:79eec872f6",
-   "AuthorizeFn": "type:7bc58b2bf4",
-   "ChangeFeedBatch": "interface:62ca41d7d3",
-   "ChangeFeedViewer": "interface:002e30cfbd",
-   "ClearValueRequired": "interface:fe2b6c40a9",
-   "DefinitionInput": "interface:995e36d0c1",
-   "DefinitionInvalidError": "class:1aa335dcc6",
-   "DefinitionNotFoundError": "class:9694c421d1",
-   "DefinitionOpContext": "interface:31246fb8c3",
-   "DefinitionOpHandler": "type:27053998cd",
-   "DefinitionOpRequestItem": "interface:0d6638d1e9",
-   "DefinitionResult": "type:84e22015fe",
-   "DefinitionStatus": "type:cd80c66835",
-   "DefinitionTombstonedError": "class:6f4a2762d6",
-   "DeprecateDefinitionRequired": "interface:626c2f567d",
-   "EffectiveSettingRow": "type:83ee7b8673",
-   "EnsureSettingDefinitionsDeps": "interface:5fe6dc9442",
-   "EnsureSettingDefinitionsInput": "type:e30870e7ff",
-   "EnsureSettingDefinitionsPort": "interface:755a0b343a",
-   "EnsureSettingsUiTabDefinitionsInput": "interface:b010de9ee4",
-   "FailClosedReadOptions": "interface:819a1142f9",
-   "ForbiddenError": "class:f9bbce103e",
-   "GetEffectivePort": "interface:506756876b",
-   "INSTRUCTIONS_NAMESPACE": "variable:4c9ddbb55d",
-   "InMemorySettingsRepo": "class:02cfe9d873",
-   "LANGUAGE_NAMESPACE": "variable:4c659ae6be",
-   "NON_REGISTER_DEFINITION_OPS": "variable:27b1be958e",
-   "NON_REGISTER_DEFINITION_OP_NAMES": "variable:57d3d2c7d2",
-   "NOTIFICATIONS_NAMESPACE": "variable:557d6bf0ea",
-   "NonRegisterDefinitionOp": "type:483e5e2fe8",
-   "PRIVACY_NAMESPACE": "variable:fa1ac7d11a",
-   "PrincipalNotFoundError": "class:8d6c95632f",
-   "PurgeRequiredError": "class:1bcfb416c5",
-   "PurgeServiceDeps": "interface:bddf9e1bed",
-   "PurgeTenantSettingsRequired": "interface:fe19313070",
-   "RawSetting": "type:a903bdb875",
-   "ReconcileDefinitionDefaultRequired": "interface:12b55d3d9d",
-   "RegisterDefinitionsRequired": "interface:0f8ef1fd6e",
-   "RenameDefinitionRequired": "interface:37d8fcd3b7",
-   "RenameRetypeConflictError": "class:32b26d1cd1",
-   "ResetNamespaceRequired": "interface:07826e2708",
-   "ResolvedSetting": "interface:ce9800c397",
-   "RetypeDefinitionRequired": "interface:241949f797",
-   "RevisionEntityKind": "type:d3fc3158e4",
-   "RevisionOp": "type:e49b9b75b2",
-   "SCOPE_BIT": "variable:ff12057551",
-   "SETTINGS_DIALOG_DICTIONARIES": "variable:47bdb6f991",
-   "ScopeNotAllowedError": "class:85b9c9eaed",
-   "SecretNotSupportedError": "class:ea4e19ca4a",
-   "SetValueRequired": "interface:c3c9b6d21c",
-   "SettingCoercer": "type:c793a5c85a",
-   "SettingDefinitionRecord": "interface:79f7b1f69c",
-   "SettingDefinitionSpec": "interface:0d33b3231d",
-   "SettingOwnerKind": "type:12d24326a4",
-   "SettingRevisionRecord": "interface:3791148975",
-   "SettingScope": "type:53a456aed6",
-   "SettingScopeContext": "interface:d5ca5e7c61",
-   "SettingValueRecord": "interface:d92bef61cf",
-   "SettingValueSchema": "type:2b1c9165e7",
-   "SettingsChangeFeed": "interface:2ae18690c2",
-   "SettingsPermissions": "interface:e6f7548c05",
-   "SettingsPrincipalLookupPort": "interface:6d07168366",
-   "SettingsRepoPort": "interface:7288fea2a9",
-   "SettingsRevisionConflictError": "class:f2babe76e9",
-   "SettingsService": "interface:c2f4676e44",
-   "SettingsToolDeps": "interface:0f50578426",
-   "SettingsValueWriteOptions": "interface:b92d74a0a8",
-   "SettingsValueWriteToolId": "type:c9baff3b09",
-   "SettingsWriteConfirmation": "interface:49227da91e",
-   "SettingsWriteServiceDeps": "interface:16fc1d4884",
-   "TargetWorkspaceResolution": "type:c19f98293c",
-   "TombstoneDefinitionRequired": "interface:1879859410",
-   "UserLayerReadTarget": "type:b2d44772bd",
-   "ValueState": "type:8be3ceea73",
-   "ValueValidationFailedError": "class:c58afba0fc",
-   "buildSettingsRegistrations": "function:54ffcd6eb4",
-   "clear": "function:d92f2799fd",
-   "collectChangedNamespaces": "function:576aad9ac8",
-   "createCmsSettingsChangeFeed": "function:737838afec",
-   "createCmsSettingsService": "function:c041c17923",
-   "deprecateDefinition": "function:2a0a8e8baf",
-   "deriveRequiredPermission": "function:2b2730dc02",
-   "ensureSettingDefinitions": "function:5dc6fd84e2",
-   "ensureSettingsUiTabDefinitions": "function:68a5d869c6",
-   "findAgentWriteRule": "function:d849630bcd",
-   "getEffective": "function:59a1602f2b",
-   "getSettingsAgentToolCatalog": "function:8880303a9a",
-   "invalidateDefinitionNamespaceCache": "function:e71c5f7b67",
-   "invalidateWorkspaceSettingsCache": "function:0fcca975e5",
-   "isRevisionVisibleTo": "function:e3b41a8f6e",
-   "parseNonRegisterDefinitionOp": "function:3929d86ec6",
-   "purgeTenantSettings": "function:38bce9dc32",
-   "readEffectiveFailClosed": "function:3dbfae9e4b",
-   "readUserLayerObject": "function:3428d00861",
-   "reconcileDefinitionDefault": "function:8b70869a17",
-   "registerDefinitions": "function:3e5fc1d943",
-   "renameDefinition": "function:9c8a3b4e57",
-   "resetNamespace": "function:91f6c6b333",
-   "resolveAgentWritablePreference": "function:a2658e911f",
-   "resolveDefinition": "function:7039764ac8",
-   "resolveDefinitionRaw": "function:22cc6b9bbb",
-   "resolveTargetWorkspaceId": "function:3b81d92502",
-   "resolveUserLayerReadTarget": "function:3337f23ab6",
-   "retypeDefinition": "function:71b0785363",
-   "set": "function:ede470745a",
-   "settingsDerivedRisk": "variable:09d6465dbd",
-   "settingsWritePermission": "function:af03e11c6a",
-   "tombstoneDefinition": "function:68e1a9a259",
-   "translateSettingsDialog": "function:287258fbdf",
-   "validateDefinitionInput": "function:60d1d6a70a",
-   "validateValueAgainstSchema": "function:3a9138d461"
-  }
- },
  "./settings/publish-ports": {
   "types": "./dist/settings/publish-ports.d.ts",
   "symbols": {
@@ -7608,7 +7377,6 @@
    "MAIL_PROVIDER_KEY": "variable:6ce9c9e8de",
    "MAIL_PROVIDER_NAMESPACE": "variable:869f0aba74",
    "MAIL_TEST_MODE_KEY": "variable:985ba593f7",
-   "MailProviderSetting": "type:03ede83b96",
    "ensureMailProviderSettings": "function:0940bc3908",
    "parseMailProviderSetting": "function:1a8c02e782",
    "parseMailTestMode": "function:e7b0cd5501",
@@ -7647,7 +7415,6 @@
    "SettingsConfirmCard": "interface:6179081d02",
    "SettingsConfirmPrepared": "interface:039b008efb",
    "SettingsConfirmWriteCopy": "interface:ca2c25b3cf",
-   "SettingsConfirmWriteFn": "type:1107848792",
    "settingsConfirmWrite": "function:e7229bf0f9"
   }
  },
@@ -7850,7 +7617,6 @@
    "SITE_PROFILE_SECTION_NAMES": "variable:3557e704c3",
    "SITE_PROFILE_SECTION_PERMISSIONS": "variable:aa3d345e73",
    "SiteProfile": "interface:ba0f58b03f",
-   "SiteProfileAuthorizeFn": "type:fc05801c9d",
    "SiteProfileContentTypeRow": "interface:f77d8516cc",
    "SiteProfileContentTypeSummary": "interface:a8ee236b36",
    "SiteProfileDeps": "interface:d65b24fc1b",
@@ -7863,7 +7629,6 @@
    "SiteProfilePostRow": "interface:9966d7780a",
    "SiteProfileSection": "type:9d591566db",
    "SiteProfileSectionName": "type:524585e414",
-   "SiteProfileSectionStatus": "type:c65eb9888d",
    "SiteProfileSettingSummary": "interface:24e5e4b869",
    "SiteProfileTheme": "interface:77a1e0db75",
    "SiteProfileThemeRow": "interface:7f6906c676",
@@ -7896,7 +7661,6 @@
    "EntryRecordLookupPort": "interface:a4bc084b2a",
    "EntryTermReadPort": "interface:bb78371b8c",
    "EntryTermRepoPort": "interface:9494fb756c",
-   "EntryTermsCleanupPort": "interface:3eb672d9d8",
    "ExecuteMergeTermRequired": "interface:4380afe962",
    "HierarchyCycleDetectedError": "class:da3f77860c",
    "HtmlTaxonomyTerm": "interface:c951a653f7",
@@ -7912,7 +7676,6 @@
    "InMemoryTermRepo": "class:49af2fded7",
    "MergeTermPlanDetails": "interface:50d7e125b4",
    "MergeableEntryTermRepoPort": "interface:af637578e9",
-   "OnContentDeletedRequired": "interface:1ad537ae37",
    "ParentCrossTaxonomyError": "class:cae238e7fa",
    "PlanMergeTermRequired": "interface:20aad3882b",
    "PurgeFollowUpHooks": "interface:d73949d69f",
@@ -7921,7 +7684,6 @@
    "RemoveTermFn": "type:3cfa44e7b1",
    "RenameTermRequired": "interface:8f43f3d340",
    "SameTermMergeError": "class:013ded0e87",
-   "TAXONOMY_ALLOWED_CONTENT_TYPES": "variable:eb689b85ee",
    "Taxonomy": "interface:de1d9b6e86",
    "TaxonomyEventOutboxPort": "interface:d6291d121d",
    "TaxonomyHasAssignedContentError": "class:09c6107db4",
@@ -7967,7 +7729,6 @@
    "contentEditPermission": "function:c919291699",
    "createContentLookup": "function:fae4060e9f",
    "createContentTargetPorts": "function:0ccf350ca1",
-   "createEntryBackedContentLookup": "function:756fb58c8c",
    "createLiveCollectionTermPolicy": "function:e7b31bfd85",
    "createPostBackedContentLookup": "function:ceaf5f39c0",
    "createTaxonomy": "function:2416293a19",
@@ -7982,11 +7743,9 @@
    "isContentTypeOnAllowList": "function:6637a17bd9",
    "listTaxonomiesWithTerms": "function:19295d7f3e",
    "noopStampWatermark": "function:71f52951da",
-   "onContentDeleted": "function:a994b1b688",
    "planMergeTerm": "function:eb6b00ef5d",
    "renameTerm": "function:77b132899b",
    "renderHtmlTaxonomy": "function:b4aa995c66",
-   "taxonomyAgentToolCatalog": "variable:22228eff9f",
    "taxonomyDerivedRisk": "variable:6f3826079b",
    "toTaxonomyOutbox": "function:002c9e9a0d",
    "trashTaxonomy": "function:e74aacf53e",
@@ -8107,7 +7866,6 @@
  "./themes/files/trash": {
   "types": "./dist/themes/files/trash.node.d.ts",
   "symbols": {
-   "ThemeTrashLocation": "interface:8b6140c11c",
    "ThemeTrashPorts": "interface:f05e63ae2d",
    "createThemeTrashAdapter": "function:96bcece94d",
    "locateThemeFolder": "function:ca83e3c413"
@@ -8171,12 +7929,6 @@
   "types": "./dist/themes/theme-slots.d.ts",
   "symbols": {
    "DEFAULT_THEME_SLOTS": "variable:0994d58123"
-  }
- },
- "./themes/token-aliases": {
-  "types": "./dist/themes/token-aliases.d.ts",
-  "symbols": {
-   "themeTokenAliasDeclarations": "function:e95bc4d07e"
   }
  },
  "./trash": {
@@ -8324,15 +8076,12 @@
  "./trash/site/directory-rollback-log": {
   "types": "./dist/trash/site/directory-rollback-log.d.ts",
   "symbols": {
-   "DirectoryRollbackLogSink": "type:c13f610e04",
    "createDirectoryRollbackReporter": "function:493d4f0dfc"
   }
  },
  "./trash/site/move-to-trash": {
   "types": "./dist/trash/site/move-to-trash.d.ts",
   "symbols": {
-   "MoveToTrashDeps": "interface:7837568b6d",
-   "MoveToTrashRequired": "interface:61e44eed10",
    "moveToTrash": "function:3d3be0b990"
   }
  },
@@ -8346,7 +8095,6 @@
  "./trash/site/remove-without-blocker": {
   "types": "./dist/trash/site/remove-without-blocker.d.ts",
   "symbols": {
-   "RemoveWithoutBlockerResult": "type:7570461ca7",
    "removeEntityWithoutBlocker": "function:dbe007671d"
   }
  },
@@ -8365,15 +8113,8 @@
  "./trash/sql": {
   "types": "./dist/trash/sql/index.d.ts",
   "symbols": {
-   "EntitySnapshotRow": "interface:65060234b6",
-   "LooseExpressionBuilder": "type:23b50344e2",
-   "LooseTables": "type:16c9c52665",
    "SqlTrashRepo": "class:538099bbf6",
-   "TableTrashRequired": "interface:d4e1a2250b",
-   "TrashCondition": "type:01e0d7d09b",
-   "TrashSqlRequired": "interface:3c74c50ec4",
    "TrashTables": "interface:eb4693295a",
-   "TrashedItemRow": "interface:cbcf945181",
    "createTableTrashAdapter": "function:af690035d0",
    "entryWhere": "function:96155df9eb",
    "isTrashedRecord": "function:d1828b763c",
@@ -8410,12 +8151,9 @@
  "./widgets": {
   "types": "./dist/widgets/index.d.ts",
   "symbols": {
-   "AdoptLegacyTrashedWidgetsRequired": "interface:8f60e6195e",
    "BeforeSaveHookPort": "type:ac7decf38c",
    "BindWidgetAreaInput": "interface:1f245a24a8",
    "BindWidgetAreaRequired": "interface:fb05b37f15",
-   "CreateWidgetInstanceInput": "interface:f6b5802ed7",
-   "CreateWidgetInstanceRequired": "interface:75faf8211b",
    "DEFAULT_SITE_TIME_ZONE": "variable:e118f9c3b0",
    "EmbedServiceDeps": "interface:716da0f8bb",
    "EntryLockState": "type:93840572e3",
@@ -8426,18 +8164,13 @@
    "ForgetRemovedPostFn": "type:f28cdf445e",
    "GetWidgetInstanceInput": "interface:514db06239",
    "GetWidgetInstanceRequired": "interface:ace4e4e679",
-   "ImportWidgetInstanceInput": "interface:c57d49648c",
-   "ImportWidgetInstanceRequired": "interface:65f155779d",
    "InMemoryEntryRefsRepo": "class:76544a3176",
    "InMemoryWidgetRegionBindingRepo": "class:7dbabfbf75",
-   "InsertWidgetEmbedInput": "interface:ddc6e60e34",
-   "InsertWidgetEmbedRequired": "interface:ec87fee6ea",
    "ListWidgetInstancesInput": "interface:4af31c75f8",
    "ListWidgetInstancesRequired": "interface:cff787487d",
    "MediaContentTypeStorePort": "interface:0577de34b4",
    "MutateWidgetAreaPlacementsInput": "interface:2f2469004a",
    "MutateWidgetAreaPlacementsRequired": "interface:b4945c1248",
-   "NormalizeWidgetSlugMarkersRequired": "interface:d204fa497c",
    "PAGE_EMBED_TYPES": "variable:f3e7616ff6",
    "PRE_AUTHORIZED": "variable:42de18fd68",
    "PageEmbedType": "type:c8cb7a0f4b",
@@ -8446,21 +8179,14 @@
    "ReconcileWidgetRegionBindingsInput": "interface:dce02b899b",
    "ReconcileWidgetRegionBindingsRequired": "interface:4e09ef008a",
    "RegionAreaServiceDeps": "interface:098013a40e",
-   "RemoveWidgetEmbedInput": "interface:f1a3be0329",
-   "RemoveWidgetEmbedRequired": "interface:fc1fb6529f",
    "RemoveWidgetFn": "type:c15816b8f8",
-   "ReorderWidgetEmbedsInput": "interface:89ec164fc5",
-   "ReorderWidgetEmbedsRequired": "interface:f9941976e1",
    "ResolvePageWidgetsDeps": "interface:b34d51ccb5",
    "ResolvePageWidgetsInput": "interface:de845ee377",
    "ResolvePageWidgetsRequired": "interface:1af669a866",
    "ResolvePageWidgetsResult": "interface:ef2f9a369d",
-   "RestoreWidgetPriorStatusRequired": "interface:9cfd96bd2c",
    "SiteTimeZonePort": "interface:fb42261721",
-   "TrashWidgetInstanceInput": "interface:be17a480d1",
    "TrashWidgetInstanceRequired": "interface:ce09542f9a",
    "UpdateWidgetInstanceInput": "interface:f014202207",
-   "UpdateWidgetInstanceRequired": "interface:e98eb955e0",
    "ValidateWidgetConfigResult": "interface:a134ebe36f",
    "ValidateWidgetEmbedMutationInput": "interface:b2402446a6",
    "ValidateWidgetEmbedMutationResult": "type:20343a149b",
@@ -8479,7 +8205,6 @@
    "WidgetAreaEntry": "interface:e744ff0ce5",
    "WidgetAreaNotFoundError": "class:a8516c2f75",
    "WidgetAreaPayload": "interface:2b0f13771d",
-   "WidgetCapability": "type:95202df621",
    "WidgetConfigFieldError": "interface:438f7b87ad",
    "WidgetConfigValidationError": "class:c5d69bb9e9",
    "WidgetEmbedGuardrailError": "class:7accdada96",
@@ -8495,7 +8220,6 @@
    "WidgetInstancePayload": "interface:b25608081f",
    "WidgetInstanceStatus": "type:c73fbe2ac4",
    "WidgetInstanceView": "interface:c45e63885c",
-   "WidgetPlacementContext": "type:f87e8b6edf",
    "WidgetPlacementNode": "interface:d77d9b30ee",
    "WidgetReadServiceDeps": "interface:c6a601f06a",
    "WidgetReferencedError": "class:62ae11df42",
@@ -8573,7 +8297,6 @@
  "./widgets/capability-card": {
   "types": "./dist/widgets/capability-card.d.ts",
   "symbols": {
-   "WidgetsCapabilityCardHost": "interface:944cd45b6f",
    "createWidgetsCapabilityCard": "function:6205d91ca0"
   }
  },
@@ -8779,14 +8502,12 @@
  "./widgets/site/declared-content-type-owners": {
   "types": "./dist/widgets/site/declared-content-type-owners.d.ts",
   "symbols": {
-   "DECLARED_CONTENT_TYPE_OWNERS": "variable:413e924240",
-   "declaredOwnerFor": "function:2cce297a7a"
+   "DECLARED_CONTENT_TYPE_OWNERS": "variable:413e924240"
   }
  },
  "./widgets/site/preview-render": {
   "types": "./dist/widgets/site/preview-render.d.ts",
   "symbols": {
-   "WidgetPreviewResolveInput": "interface:0643b08f5c",
    "resolveWidgetPreviewIr": "function:0e93f1cb74"
   }
  },
@@ -8800,24 +8521,16 @@
    "WidgetRegionBindingsTable": "interface:2dfea5ade9",
    "WidgetsDatabase": "type:f882353fa5",
    "WidgetsTables": "interface:8521a57382",
-   "entryRefsRepoFor": "function:8875c6c8f6",
    "widgetRegionBindingRepoFor": "function:6abd12bdfa"
   }
  },
  "./workspace": {
   "types": "./dist/workspace/index.d.ts",
   "symbols": {
-   "CreateWorkspaceDeps": "interface:1ecc153f11",
-   "CreateWorkspaceInput": "interface:c09180cff9",
-   "CreateWorkspaceOptional": "interface:63163f3c96",
-   "CreateWorkspaceRequired": "interface:351a584c43",
    "DeleteWorkspaceDeps": "interface:4df1e88163",
    "DeleteWorkspaceInput": "interface:4e58642845",
    "DeleteWorkspaceRequired": "interface:f49d5f1b07",
    "InMemoryWorkspaceRepo": "class:c5d34e513a",
-   "UpdateWorkspaceDeps": "interface:631466d014",
-   "UpdateWorkspaceInput": "interface:763bedbfb1",
-   "UpdateWorkspaceRequired": "interface:aaeb60f1e4",
    "WorkspaceConflictError": "class:3932ff6376",
    "WorkspaceLastRemainingError": "class:b53e5b42f0",
    "WorkspaceNotFoundError": "class:0f865d4fbe",
@@ -8830,7 +8543,6 @@
    "deleteWorkspace": "function:d13a4b6a1b",
    "getWorkspaceAgentToolCatalog": "function:8b5986f3dc",
    "updateWorkspace": "function:c774d88fa2",
-   "validateWorkspaceNameAndSlug": "function:cb18cd6a5d",
    "workspaceDerivedRisk": "variable:34fe28b376"
   }
  },
@@ -8838,8 +8550,7 @@
   "types": "./dist/workspace/site/repo.sqlite.d.ts",
   "symbols": {
    "SqliteWorkspaceRepo": "class:9e4c69ae6a",
-   "WORKSPACE_TABLES": "variable:74f62018d5",
-   "WorkspaceKernelFor": "type:0399b1ce76"
+   "WORKSPACE_TABLES": "variable:74f62018d5"
   }
  },
  "./workspace/site/tool-registrations": {

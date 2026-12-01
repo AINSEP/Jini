@@ -1,6 +1,6 @@
 import { runMemberOidcPreflight } from "./oidc-shared.js";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
-import { memberClientAddress, memberRequestLimitReply, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
+import { memberJsonResponse, memberClientAddress, memberRequestLimitReply, type MemberRequestLimiter, type PublicMemberRawRoute } from "./shared.js";
 
 /**
  * @file `POST /api/members/v1/workspaces/:workspaceId/identities/:providerId/unlink` — the PUBLIC
@@ -12,7 +12,7 @@ import { memberClientAddress, memberRequestLimitReply, type MemberRequestLimiter
  */
 
 /** What the host's unlink answers: the reissued raw session token (only ever sent in the cookie) and its expiry. */
-export interface MemberUnlinkIdentityResult {
+interface MemberUnlinkIdentityResult {
   readonly rawSessionToken: string;
   readonly session: { readonly expiresAt: string };
 }
@@ -47,11 +47,6 @@ function isEmptyObject({ body }: { body: unknown }, _optional: Record<string, ne
   return Boolean(body) && typeof body === "object" && !Array.isArray(body) && Object.keys(body as object).length === 0;
 }
 
-/** A JSON answer as Express's `res.json` wrote it: the same content type and serialized bytes. O(n) body. */
-function jsonResponse({ status, body, headers }: { status: number; body: unknown; headers: Readonly<Record<string, string>> }, _optional: Record<string, never> = {}): Response {
-  return new Response(JSON.stringify(body), { status, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
-}
-
 /** The unlink steps in the hand-written order: body, live session, strict IP/member counters, unlink, cookie.
  * @complexity O(1) plus the host's unlink.
  */
@@ -61,10 +56,10 @@ async function unlinkSteps({ raw, deps, clientAddress }: { raw: Parameters<Publi
   const memberId = await deps.currentMemberId({ cookieHeader });
   if (!memberId) throw new MemberUnlinkRequestInvalid();
   const limited = await memberRequestLimitReply({ clientAddress, ipLimiter: deps.ipLimiter, identity: { key: memberId, limiter: deps.perMemberLimiter } });
-  if (limited) return jsonResponse({ status: limited.status, body: limited.body, headers: limited.headers });
+  if (limited) return memberJsonResponse({ status: limited.status, body: limited.body, headers: limited.headers });
   const result = await deps.unlinkIdentity({ cookieHeader, providerId: raw.params.providerId, userAgent: raw.facts?.userAgent, ip: clientAddress });
   const cookie = deps.sessionCookie({ rawToken: result.rawSessionToken, expiresAtIso: result.session.expiresAt });
-  return jsonResponse({ status: 200, body: { ok: true }, headers: { "set-cookie": cookie } });
+  return memberJsonResponse({ status: 200, body: { ok: true }, headers: { "set-cookie": cookie } });
 }
 
 /** Fresh member self-service only, same-origin JSON and the existing strict IP/member counters. A raw answer,
@@ -94,7 +89,6 @@ export function bindMemberUnlinkIdentityRoute<TRequest>(required: {
   writeHeaders: (request: TRequest) => void; observe: (request: TRequest) => void; check: (request: TRequest) => boolean;
 }, _optional = {}) {
   return { spec: memberUnlinkIdentityRoute, deps: required.deps,
-    preflight: (request: TRequest, run: () => unknown) => runMemberOidcPreflight({ writeHeaders: () => required.writeHeaders(request),
-      observe: () => required.observe(request), check: () => required.check(request), run }),
+    preflight: (request: TRequest, run: () => unknown) => runMemberOidcPreflight({ request, callbacks: required, run }),
   };
 }

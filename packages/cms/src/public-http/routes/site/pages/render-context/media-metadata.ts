@@ -151,19 +151,14 @@ export async function resolveMediaAssetMetadataForRender({ deps, post }: { deps:
   });
 
   return new Map(
-    pending.map(([assetId, meta]): [string, MediaAssetRenderMeta] => [
-      assetId,
-      {
-        width: meta.width,
-        height: meta.height,
-        cssClass: meta.cssClass,
-        htmlAttributes: meta.htmlAttributes,
-        slug: meta.slug,
-        sha256: meta.sha256,
+    pending.map(([assetId, meta]): [string, MediaAssetRenderMeta] => {
+      const { captionsTrack, ...metadata } = meta;
+      return [assetId, {
+        ...metadata,
         contentType: contentTypes.get(meta.sha256) ?? null,
-        ...(meta.captionsTrack ? { captionsTrack: meta.captionsTrack } : {}),
-      },
-    ])
+        ...(captionsTrack ? { captionsTrack } : {}),
+      }];
+    })
   );
 }
 

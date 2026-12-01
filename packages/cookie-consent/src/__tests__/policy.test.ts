@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { StoredChoice } from '../contract.js';
-import { choicesFor, clamp, DAY_MS, DENIED, effective, isFlags, parseStored, regionFrom } from '../policy.js';
+import { choicesFor, clamp, DAY_MS, DENIED, effective, isFlags, parseStored, regionFrom } from '../contracts/policy.js';
 
 const NOW = 1_800_000_000_000;
 const choice = (over: Partial<StoredChoice> = {}): StoredChoice =>

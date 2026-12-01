@@ -1,5 +1,6 @@
 import { useEffect, useState, type ChangeEvent, type FocusEvent } from 'react';
-import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsPanelProps, ConsentSettingsView } from './ConsentSettingsPanel.js';
+import type { ConsentFieldsProps } from './ConsentFields.js';
+import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 
 /** Resolve host-supplied copy, falling back to the original text. */
 export function createConsentTranslator({ dictionary = {} }: { dictionary?: Readonly<Record<string, string>> | undefined }, _options = {}) {
@@ -7,7 +8,7 @@ export function createConsentTranslator({ dictionary = {} }: { dictionary?: Read
 }
 
 /** Keep value conversions and toggle behavior out of the view. React owns event signatures. */
-export function useConsentSettingsPanel({ value, onChange }: Pick<ConsentSettingsPanelProps, 'value' | 'onChange'>, _options = {}) {
+export function useConsentSettingsPanel({ value, onChange }: Pick<ConsentFieldsProps, 'value' | 'onChange'>, _options = {}) {
   return {
     toggle: () => onChange({ patch: { enabled: !value.enabled } }),
     bannerMode: ({ mode }: { mode: NonNullable<ConsentSettingsView['bannerMode']> }, _optional = {}) => () => onChange({ patch: { bannerMode: mode } }),
@@ -41,7 +42,7 @@ export function problemsFor({ problems = [], field }: { problems?: readonly Cons
 /** Keep transient empty edits local; only a valid policy version reaches autosave.
  * Native validity gives keyboard users an actionable error. Valid edits save before navigation.
  * @complexity O(version length), <=128. */
-export function usePolicyVersionInput({ value, onChange }: Pick<ConsentSettingsPanelProps, 'onChange'> & { value: string }, _options = {}) {
+export function usePolicyVersionInput({ value, onChange }: Pick<ConsentFieldsProps, 'onChange'> & { value: string }, _options = {}) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return {
@@ -60,7 +61,7 @@ export function usePolicyVersionInput({ value, onChange }: Pick<ConsentSettingsP
 export type ConsentPreviewWidth = 'phone' | 'desktop';
 
 /** The preview's own phone/desktop switch; the host never needs to own it. */
-export function useConsentPreviewWidth({ initial = 'desktop' }: { initial?: ConsentPreviewWidth } = {}, _options = {}) {
-  const [width, setWidth] = useState<ConsentPreviewWidth>(initial);
+export function useConsentPreviewWidth(_required: Record<string, never>, _options = {}) {
+  const [width, setWidth] = useState<ConsentPreviewWidth>('desktop');
   return { width, setWidth };
 }

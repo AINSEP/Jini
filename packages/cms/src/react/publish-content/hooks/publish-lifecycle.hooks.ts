@@ -72,7 +72,7 @@ export function usePublishReport(required: ReturnType<typeof usePublishLifecycle
   };
   const currentPeerLabel = peers.find((peer) => peer.id === selectedPeerId)?.label ?? t("the live site");
 
-  return { visiblePlan, rows, summary, listedRows, upToDateRows, liveGapNotices, selectableKeys, selectedKeys, selectedPublishing, carriedAlongKeys, allSelected, someSelected, upToDateExpanded, onToggleUpToDate, liveCanOverwrite, overwritableRows, overwriteOfferKeys, showOverwriteColumn, allOverwriteTicked, someOverwriteTicked, onToggleAllOverwrite, currentPeerLabel };
+  return { rows, summary, listedRows, upToDateRows, liveGapNotices, selectableKeys, selectedKeys, selectedPublishing, carriedAlongKeys, allSelected, someSelected, upToDateExpanded, onToggleUpToDate, liveCanOverwrite, overwritableRows, overwriteOfferKeys, showOverwriteColumn, allOverwriteTicked, someOverwriteTicked, onToggleAllOverwrite, currentPeerLabel };
 }
 
 export function usePublishCriteria(required: ReturnType<typeof usePublishLifecycle> & ReturnType<typeof usePublishPeers> & ReturnType<typeof usePublishPlanState> & ReturnType<typeof usePublishPlan> & ReturnType<typeof usePublishOverwrite> & ReturnType<typeof usePublishReport>, _optional = {}) {

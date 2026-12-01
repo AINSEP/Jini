@@ -1,3 +1,5 @@
+import { displaceLocation } from "../displace-location.js";
+import { buildNavigationEvent } from "../event.js";
 import { nowIso as clockNowIso } from "@jini-ai/core/primitives";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { DomainEvent, OutboxPort } from "@jini-ai/core/contracts/events";
@@ -64,30 +66,6 @@ const NAV_MENU_UPDATED_EVENT = "navigation.menu.updated";
 const NAV_LOCATION_ASSIGNED_EVENT = "navigation.location.assigned";
 const NAV_LOCATION_UNASSIGNED_EVENT = "navigation.location.unassigned";
 
-/** Same shape as `menu-service.ts`'s own module-private `buildEvent` — duplicated rather than
- *  imported (that function is not exported), the identical precedent `menu-trash-follow-ups.ts`'s
- *  own local `buildEvent` already establishes for a host-local integration against this library.
- *  @complexity O(1). */
-function buildEvent(
-  { deps, name, workspaceId, aggregateId, payload }: {
-    deps: ImportMenuEntityDeps;
-    name: string;
-    workspaceId: UUID;
-    aggregateId: UUID;
-    payload: Record<string, unknown>;
-  },
-  _optional = {}
-): DomainEvent {
-  return {
-    id: deps.idGen.newId(),
-    name,
-    occurredAt: clockNowIso({ clock: deps.clock }),
-    aggregateId,
-    workspaceId,
-    payload,
-  };
-}
-
 /**
  * Assigns ONE location to `menu` in the derived binding index only — `menu`'s own `locations` field
  * was already written, in full, by the one `repo.save()` call in {@link importMenuEntity} below, so
@@ -107,31 +85,15 @@ async function rebindLocation(
   },
   _optional = {}
 ): Promise<NavMenuEntry | null> {
-  const existingBinding = await deps.bindingRepo.findByLocation({ workspaceId, locationKey });
-  let displacedMenu: NavMenuEntry | null = null;
-
-  if (existingBinding && existingBinding.menuId !== menu.id) {
-    const displaced = await deps.repo.findById({ workspaceId, id: existingBinding.menuId });
-    if (displaced) {
-      displacedMenu = {
-        ...displaced,
-        locations: displaced.locations.filter((key) => key !== locationKey),
-        updatedAt: now,
-        version: displaced.version + 1,
-      };
-      await deps.repo.save(displacedMenu, { expectedVersion: displaced.version });
-      events.push(
-        buildEvent({ deps, name: NAV_LOCATION_UNASSIGNED_EVENT, workspaceId, aggregateId: displacedMenu.id, payload: {
-          locationKey,
-          menuId: displacedMenu.id,
-        } })
-      );
-    }
+  const displacedMenu = await displaceLocation({ deps, workspaceId, menuId: menu.id, locationKey, now });
+  if (displacedMenu) {
+    events.push(buildNavigationEvent({ deps, name: NAV_LOCATION_UNASSIGNED_EVENT, workspaceId,
+      aggregateId: displacedMenu.id, payload: { locationKey, menuId: displacedMenu.id } }));
   }
 
   await deps.bindingRepo.upsert({ workspaceId, locationKey, menuId: menu.id, boundAt: now });
   events.push(
-    buildEvent({ deps, name: NAV_LOCATION_ASSIGNED_EVENT, workspaceId, aggregateId: menu.id, payload: { locationKey, menuId: menu.id } })
+    buildNavigationEvent({ deps, name: NAV_LOCATION_ASSIGNED_EVENT, workspaceId, aggregateId: menu.id, payload: { locationKey, menuId: menu.id } })
   );
 
   return displacedMenu;
@@ -249,7 +211,7 @@ export async function importMenuEntity(required: {
     const events: DomainEvent[] = [];
     await deps.repo.save(menu, { expectedVersion: input.expectedVersion ?? null });
     events.push(
-      buildEvent({ deps, name: existing ? NAV_MENU_UPDATED_EVENT : NAV_MENU_CREATED_EVENT, workspaceId, aggregateId: menu.id, payload: {
+      buildNavigationEvent({ deps, name: existing ? NAV_MENU_UPDATED_EVENT : NAV_MENU_CREATED_EVENT, workspaceId, aggregateId: menu.id, payload: {
         menuId: menu.id,
         slug: menu.slug,
       } })

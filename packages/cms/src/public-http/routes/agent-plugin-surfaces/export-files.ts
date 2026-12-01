@@ -1,4 +1,5 @@
 import type { RateLimiter, RouteInputContext } from "@jini-ai/core/contracts/server";
+import { fileResponse, type BufferedFileRoute } from "./file-response.js";
 import type { AgentPluginExport } from "@jini-ai/core/contracts/site/agent-plugins-manifest";
 
 /**
@@ -13,14 +14,14 @@ import type { AgentPluginExport } from "@jini-ai/core/contracts/site/agent-plugi
  */
 
 /** One catalog entry: the plugin that owns the exports, whether it is enabled, and its declared exports. */
-export interface PluginExportOwner<Plugin extends { readonly pluginId: string } = { readonly pluginId: string }> {
+interface PluginExportOwner<Plugin extends { readonly pluginId: string } = { readonly pluginId: string }> {
   readonly enabled: boolean;
   readonly plugin: Plugin;
   readonly exports: Readonly<Record<string, AgentPluginExport>>;
 }
 
 /** What the host injects. `Owner.plugin` is passed back to `readAsset` untouched. */
-export interface PluginExportFilesRouteDeps<Owner extends PluginExportOwner = PluginExportOwner> {
+interface PluginExportFilesRouteDeps<Owner extends PluginExportOwner = PluginExportOwner> {
   readonly workspaceId: string;
   /** Charged once per request with the client address, before any catalog I/O. */
   readonly limiter: Pick<RateLimiter, "check">;
@@ -32,30 +33,8 @@ export interface PluginExportFilesRouteDeps<Owner extends PluginExportOwner = Pl
   };
 }
 
-/** The server-neutral raw route (K1 §9.3), structurally an http-kit `RawRouteSpec`. */
-export interface PluginExportFilesRoute<Owner extends PluginExportOwner = PluginExportOwner> {
-  readonly method: "get";
-  readonly path: string;
-  readonly requestFacts: true;
-  readonly bufferedReply: true;
-  handle(required: { readonly raw: RouteInputContext; readonly deps: PluginExportFilesRouteDeps<Owner> }, optional: { readonly signal: AbortSignal }): Promise<Response>;
-}
-
 /** The only public export file kinds: stylesheet, PNG/SVG artwork and declared scripts. */
 const EXPORT_FILE_TYPES: Readonly<Record<string, string>> = { ".css": "text/css; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml", ".js": "text/javascript; charset=utf-8" };
-
-/** Fixed refusal never exposes containment errors or local package paths. */
-function notFound(): Response {
-  return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Type": "text/plain; charset=utf-8" } });
-}
-
-/**
- * The `Content-Type` Express wrote for a text body (`res.send(string)` replaces any charset with utf-8).
- * @complexity O(n) in the header length.
- */
-function utf8ContentType(type: string): string {
-  return `${type.replace(/;\s*charset=[^;]*/i, "")}; charset=utf-8`;
-}
 
 /** The content type for a path this export declares as a servable package file; undefined refuses it.
  * @complexity O(e + a) over the export's declared scripts and assets.
@@ -87,39 +66,28 @@ async function resolveFile<Owner extends PluginExportOwner>(
   return { body: await deps.source.readAsset({ plugin: owner.plugin, filename: path }), type };
 }
 
-/** Limit, resolve, read: every refusal is the plain 404 except the limiter's own 429. */
-async function answer<Owner extends PluginExportOwner>({ raw, deps }: { readonly raw: RouteInputContext; readonly deps: PluginExportFilesRouteDeps<Owner> }): Promise<Response> {
-  const key = raw.facts?.clientAddress;
-  // A mount without the host's client address is a wiring bug: fail closed, before any plugin I/O.
-  if (key === undefined) return notFound();
-  const limit = await deps.limiter.check({ key });
-  // No content type on the refusal: Express's `res.send(string)` defaulted it to html text.
-  if (!limit.allowed) return new Response("Too many requests", { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds), "Cache-Control": "no-store", "Content-Type": "text/html; charset=utf-8" } });
+/** Preserve export isolation and binary content types after the common client/limiter gate. */
+async function readFile<Owner extends PluginExportOwner>({ raw, deps }: { readonly raw: RouteInputContext; readonly deps: PluginExportFilesRouteDeps<Owner> }) {
   const file = await resolveFile({ deps, pluginId: String(raw.params.pluginId), component: String(raw.params.component), path: String(raw.params[0]) });
-  if (!file) return notFound();
-  const text = typeof file.body === "string";
-  return new Response(file.body as BodyInit, { status: 200, headers: {
-    "Content-Type": text ? utf8ContentType(file.type) : file.type, "X-Content-Type-Options": "nosniff",
-    "Content-Security-Policy": "default-src 'none'; sandbox", "Referrer-Policy": "no-referrer", "Cache-Control": "public, max-age=60" } });
+  return file ? { body: file.body, headers: {
+    "Content-Type": file.type, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+    "Referrer-Policy": "no-referrer", "Cache-Control": "public, max-age=60",
+  } } : undefined;
 }
 
 /**
  * Rate-limit before catalog I/O. SVG is an inert image even when navigated to directly.
  * @complexity One catalog scan and one declared file read per allowed request.
  */
-export function createPluginExportFilesRoute<Owner extends PluginExportOwner = PluginExportOwner>(required: { readonly pathPrefix: string }, _optional: Record<string, never> = {}): PluginExportFilesRoute<Owner> {
+export function createPluginExportFilesRoute<Owner extends PluginExportOwner = PluginExportOwner>(required: { readonly pathPrefix: string }, _optional: Record<string, never> = {}): BufferedFileRoute<PluginExportFilesRouteDeps<Owner>> {
   return {
     method: "get",
     path: `${required.pathPrefix}/:pluginId/:component/*`,
     requestFacts: true,
     bufferedReply: true,
     async handle({ raw, deps }) {
-      try {
-        return await answer({ raw, deps });
-      } catch {
-        // A containment refusal, catalog or limiter fault names server paths; never echoed.
-        return notFound();
-      }
+      // Export throttling historically uses HTML text, without the surface refusal's nosniff.
+      return fileResponse({ raw, deps, rateLimitHeaders: { "Cache-Control": "no-store", "Content-Type": "text/html; charset=utf-8" }, readFile });
     },
   };
 }

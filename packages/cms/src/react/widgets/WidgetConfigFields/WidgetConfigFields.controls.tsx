@@ -4,25 +4,9 @@ import { type Translate, interpolate } from "@jini-ai/core/text";
 import { trimChars } from "@jini-ai/core/primitives";
 import type { WidgetConfigFieldsProps } from "./WidgetConfigFields.js";
 type CollectionOption = Awaited<ReturnType<WidgetConfigFieldsProps["port"]["listCollections"]>>[number];
-export type DisplayableField = CollectionOption["fields"][number];
-
 /** A displayable field of the chosen collection's content type (never `relation`/`json` — see
  *  `COLLECTION_DISPLAYABLE_FIELD_KINDS`), as the four sub-controls below need it. */
-
-/** `base ? agentHandle(...) : {}`, factored out so `RecentEntriesConfigFields` (four fields of its
- *  own, on top of its four sub-components) doesn't count one branch per field for this — every
- *  other sub-component in this file still writes the ternary inline, since none of them repeats it
- *  often enough to threaten the complexity ceiling. */
-export function maybeAgentHandle({ base, suffix, opts }: { base: string | undefined; suffix: string; opts: { role: "field" | "button"; label: string } }, _options: Record<string, never> = {}) {
-  return base ? agentHandle({ handle: `${base}-${suffix}` }, opts) : {};
-}
-
-/** `collections?.find((ct) => ct.key === key) ?? null`, pulled out for the same reason as
- *  {@link maybeAgentHandle} — one call site, not two branches, in `RecentEntriesConfigFields`. */
-export function findContentType({ collections, key }: { collections: CollectionOption[] | null; key: string }, _options: Record<string, never> = {}): CollectionOption | null {
-  if (collections === null) return null;
-  return collections.find((ct) => ct.key === key) ?? null;
-}
+export type DisplayableField = CollectionOption["fields"][number];
 
 /** A displayable field's name, reduced to what `agentHandle` actually accepts: lowercase letters
  *  and digits joined by single hyphens (`@jini-ai/agentic`'s `HANDLE_PATTERN`). Content-type field

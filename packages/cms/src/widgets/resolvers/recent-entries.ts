@@ -1,6 +1,6 @@
 import type { ContentTypeFieldDef, ContentTypeRecord } from "../../content-types/index.js";
 import type { CollectionListPort, EntryDisplayListPort, EntryListExcludingTypesPort, CollectionListLayout } from "./ports.js";
-import type { EntryListPort, EntryRecord } from "../../entries/index.js";
+import type { EntryRecord } from "../../entries/index.js";
 import { getWidgetTypeRegistration } from "../registry.js";
 import type { JsonObject } from "@jini-ai/core/primitives";
 import type { WidgetInstanceView, WidgetResolveResult, WidgetResolver } from "../types.js";
@@ -65,9 +65,9 @@ export interface ContentTypeLookup {
   findByKey(params: { workspaceId: string; key: string }): Promise<ContentTypeRecord | null>;
 }
 
-export interface RecentEntriesResolverDeps {
+interface RecentEntriesResolverDeps {
   collectionList: CollectionListPort;
-  entryList: EntryListPort & EntryDisplayListPort & EntryListExcludingTypesPort;
+  entryList: EntryDisplayListPort & EntryListExcludingTypesPort;
   contentTypes: ContentTypeLookup;
   /** The site's zone for item date labels (Bug D); absent renders UTC, as before it existed. */
   siteTimeZone?: SiteTimeZonePort;
@@ -86,23 +86,6 @@ interface RecentEntryItemProps {
   readonly fields: ReadonlyArray<{ readonly name: string; readonly label: string; readonly kind: string; readonly value: unknown }>;
 }
 
-const NO_DISPLAY_FIELDS: readonly RecentEntryItemProps["fields"][number][] = [];
-
-/** Prefers `publishedAt`; falls back to `updatedAt` for the rare row with no `publishedAt` yet
- *  (draft rows never reach either path — both queries filter to `status: 'published'` — but a
- *  defensive fallback costs nothing). @complexity O(1). */
-function entryDateIso(entry: EntryRecord): string {
-  return entry.publishedAt ?? entry.updatedAt;
-}
-
-/** Legacy (no-`collection`) path: no single content type is in scope, so there is no field list to
- *  display — matches today's rendering exactly (title only). The label is the short en-US date
- *  (`formatDateLabel`, shared with the host's post cards) in the site's zone. @complexity O(1). */
-function toLegacyItemProps(entry: EntryRecord, collectionList: CollectionListPort, timeZone: string): RecentEntryItemProps {
-  const dateIso = entryDateIso(entry);
-  return { title: entry.title, href: collectionList.entryPublicHref(entry.type, entry.slug), dateIso, dateLabel: formatDateLabel({ iso: dateIso }, { timeZone }), fields: NO_DISPLAY_FIELDS };
-}
-
 /** Route-layer twin of `repo.sqlite.ts`'s `json_extract($.ext.site.<name>)` / `trash-aware-memory-
  *  repo.ts`'s own private `siteFieldValue` — duplicated for the same module-boundary reason
  *  `pages.ts`'s `collectionEntryFieldValue` already documents (no barrel re-export of either
@@ -112,11 +95,13 @@ function entryFieldValue(entry: EntryRecord, name: string): unknown {
   return fields?.ext?.site?.[name];
 }
 
-/** `collection`-path item: the content type's resolved `display.fields` (already validated/ordered
- *  by `parseCollectionListConfig`) become this entry's shown field values.
+/** Both feeds share title, routing and dates; mixed feeds supply no display fields.
+ *  Prefer publishedAt, falling back to updatedAt in the same site time zone.
  *  @complexity O(f) over the displayed field count. */
-function toCollectionItemProps(entry: EntryRecord, fields: readonly ContentTypeFieldDef[], collectionList: CollectionListPort, timeZone: string): RecentEntryItemProps {
-  const dateIso = entryDateIso(entry);
+function toCollectionItemProps({ entry, fields, collectionList, timeZone }: {
+  entry: EntryRecord; fields: readonly ContentTypeFieldDef[]; collectionList: CollectionListPort; timeZone: string;
+}): RecentEntryItemProps {
+  const dateIso = entry.publishedAt ?? entry.updatedAt;
   return {
     title: entry.title,
     href: collectionList.entryPublicHref(entry.type, entry.slug),
@@ -190,7 +175,7 @@ async function resolveLegacyInstances(
       ir: {
         componentId: "recent-entries",
         props: { layout: widgetLayout(instance.config, deps.collectionList), columns: legacyColumns(instance.config), typeKey: "recent-entries" },
-        children: entries.map((entry) => toItemIr(toLegacyItemProps(entry, deps.collectionList, timeZone))),
+        children: entries.map((entry) => toItemIr(toCollectionItemProps({ entry, fields: [], collectionList: deps.collectionList, timeZone }))),
       },
       dependencyKeys: entries.map((entry) => entry.id),
     });
@@ -237,7 +222,7 @@ async function resolveCollectionInstance(
         typeKey,
         ...(parsed.display.structuredData === undefined ? {} : { structuredData: parsed.display.structuredData }),
       },
-      children: rows.map((row) => toItemIr(toCollectionItemProps(row, parsed.display.fields, deps.collectionList, timeZone))),
+      children: rows.map((row) => toItemIr(toCollectionItemProps({ entry: row, fields: parsed.display.fields, collectionList: deps.collectionList, timeZone }))),
     },
     dependencyKeys: rows.map((row) => row.id),
   };
@@ -251,8 +236,8 @@ export function createRecentEntriesResolver(deps: RecentEntriesResolverDeps, _op
       const registryMax = getWidgetTypeRegistration({ typeKey: "recent-entries" }).clamps.maxItems;
       const results = new Map<string, WidgetResolveResult>();
 
-      const legacyInstances = instances.filter((instance) => collectionKey(instance.config) === undefined);
-      const collectionInstances = instances.filter((instance) => collectionKey(instance.config) !== undefined);
+      const classified = instances.map((instance) => ({ instance, key: collectionKey(instance.config) }));
+      const legacyInstances = classified.filter(({ key }) => key === undefined).map(({ instance }) => instance);
 
       // Read once per batch, shared by every instance's date labels.
       const timeZone = await resolveSiteTimeZoneSafely({ workspaceId: context.workspaceId }, deps.siteTimeZone ? { siteTimeZone: deps.siteTimeZone } : {});
@@ -262,9 +247,8 @@ export function createRecentEntriesResolver(deps: RecentEntriesResolverDeps, _op
       // the legacy batch above, there is no single shared query, so these resolve independently and
       // concurrently (never one query per instance run serially).
       await Promise.all(
-        collectionInstances.map(async (instance) => {
-          // Safe: filtered by `collectionKey(instance.config) !== undefined` above.
-          const typeKey = collectionKey(instance.config) as string;
+        classified.map(async ({ instance, key: typeKey }) => {
+          if (typeKey === undefined) return;
           results.set(instance.id, await resolveCollectionInstance(deps, instance, context.workspaceId, registryMax, typeKey, timeZone));
         })
       );

@@ -1,3 +1,5 @@
+import type { TaxonomyRevisionRow } from "./write-contracts.js";
+
 // The trash domain owns the shared adapter/hooks; these follow-ups remain structural.
 /**
  * @file Purge-only Trash follow-ups for `term`/`taxonomy` (T6, trash parallel plan §2 step 5 /
@@ -39,15 +41,9 @@ export interface PurgeTrashLookupPort {
   }): Promise<{ actorPrincipalId: string } | null>;
 }
 
-/** `TaxonomyRevisionRepoPort` (`@jini-ai/cms/taxonomy`)'s exact shape, declared structurally. */
+/** Reuse revision fields, restricted to purge deletes; this boundary never supplies actorKind. */
 export interface TaxonomyRevisionWritePort {
-  insert(row: {
-    taxonomyId: string;
-    op: "delete";
-    previousState: Record<string, unknown> | null;
-    actorId: string;
-    recordedAt: string;
-  }): Promise<unknown>;
+  insert(row: Omit<TaxonomyRevisionRow, "op" | "actorKind"> & { op: "delete" }): Promise<unknown>;
 }
 
 /** The loose `{enqueue({event})}` shape `toTaxonomyOutbox` (`@jini-ai/cms/taxonomy`) adapts a real

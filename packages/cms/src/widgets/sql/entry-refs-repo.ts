@@ -127,11 +127,3 @@ export class SqlEntryRefsRepo implements EntryRefsRepoPort {
     await this.kernel.run((db) => db.withTables<Record<string, EntryRefsSqlRow>>().insertInto(this.tables.entryRefs).values(refs.map(toRow)).execute());
   }
 }
-
-/** The entry-refs repo for `kernel`. */
-export function entryRefsRepoFor(
-  { kernel, tables }: { kernel: StorageKernel<Kysely<unknown>, unknown>; tables: EntryRefsTables },
-  _optional: Record<string, never> = {},
-): SqlEntryRefsRepo {
-  return new SqlEntryRefsRepo({ kernel, tables });
-}

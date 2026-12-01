@@ -2,6 +2,16 @@ import { agentHandle } from "@jini-ai/core/agent-handles";
 import type { Translate } from "@jini-ai/core/text";
 import type { ComponentType } from "react";
 
+interface PostTitleSlugProps {
+  siteUrl(required: { path: string }, optional?: Record<string, never>): string;
+  title: string;
+  setTitle: (input: { next: string }) => void;
+  slug: string;
+  setSlug: (input: { value: string }) => void;
+  /** The saved identity — a local working copy has no live URL before first Save. */
+  post: { id: string; slug: string };
+  t: Translate;
+}
 
 /**
  * The editor header — the back link, the title and the slug (owner, 2026-10-10: the title and slug
@@ -28,17 +38,9 @@ export function PostEditorHeader({
   siteUrl,
 }: {
   Icon: ComponentType<{ name: "arrow-left"; size: number; "aria-hidden": "true" }>;
-  siteUrl(required: { path: string }, optional?: Record<string, never>): string;
   kindLabel: "post" | "page";
   confirmLeave: () => boolean;
-  title: string;
-  setTitle: (input: { next: string }) => void;
-  slug: string;
-  setSlug: (input: { value: string }) => void;
-  /** The saved identity — a local working copy has no live URL before first Save. */
-  post: { id: string; slug: string };
-  t: Translate;
-}) {
+} & PostTitleSlugProps) {
   return (
     // Owner, 2026-10-10: the "CONTENT / Edit post / Update this post's title, body, and publish
     // status." header told the operator nothing they couldn't see, so the title and slug took its
@@ -123,16 +125,7 @@ function PostEditorTitleSlugFields({
   post,
   t,
   siteUrl,
-}: {
-  siteUrl(required: { path: string }, optional?: Record<string, never>): string;
-  title: string;
-  setTitle: (input: { next: string }) => void;
-  slug: string;
-  setSlug: (input: { value: string }) => void;
-  /** The saved identity — a local working copy has no live URL before first Save. */
-  post: { id: string; slug: string };
-  t: Translate;
-}) {
+}: PostTitleSlugProps) {
   return (
     <>
       <label className="a11y-label-wrap content-editor-title-wrap">

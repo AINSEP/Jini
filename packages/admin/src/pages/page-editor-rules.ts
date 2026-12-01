@@ -1,3 +1,4 @@
+import type { PageEditorView } from "@jini-ai/cms/react/pages/page-editor-rules";
 import type { StandingDraftAutosaveInput } from "../react/kit.js";
 
 import type { Translate } from "@jini-ai/core/text";
@@ -13,9 +14,6 @@ import type { Translate } from "@jini-ai/core/text";
  * Product- and theme-neutral: the loaded page row, the stale-basis notice and the conflict are read
  * through the narrow structural views below, so a host's own records satisfy them with no cast.
  */
-
-/** Which tab the page editor's main pane is on. */
-export type PageEditorView = "preview" | "html" | "interactive";
 
 /** The slice of a host's loaded page record these rules read — structural, so the host's own row type
  *  (with every other field it carries) is assignable with no cast. */

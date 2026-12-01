@@ -36,7 +36,7 @@ import { insertRedirectAndRevision, type RedirectDbHandle } from "./ports.intern
 import type { RedirectMatcher, RedirectMutatedEvent, RedirectRepoPort } from "./ports.js";
 import { isReferrerAliasLocation } from "./referrer-alias.js";
 import { checkSameOriginDestination } from "./reserved-destination.js";
-import { DYNAMIC_SET_LIMIT } from "./resolver.js";
+import { DYNAMIC_SET_LIMIT } from "../core/redirect-wildcard-cap.js";
 import {
   RedirectConflictError,
   RedirectLoopError,
@@ -437,14 +437,7 @@ async function validateWriteFields(
  * cost to `createRedirect`'s own validation pass, since this runs the exact same sequence.
  */
 export async function checkRedirectFieldsWouldWrite(
-  { deps, fields }: { deps: RedirectsWriteDeps; fields: {
-    workspaceId: string;
-    matchType: RedirectMatchType;
-    fromPattern: string;
-    toTarget: string;
-    statusCode: RedirectStatusCode;
-    priority: number;
-  } },
+  { deps, fields }: { deps: RedirectsWriteDeps; fields: WriteValidatedFields & { workspaceId: string } },
   { excludeId }: { excludeId?: string } = {},
 ): Promise<string | null> {
   try {

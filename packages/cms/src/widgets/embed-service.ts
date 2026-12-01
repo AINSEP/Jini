@@ -48,7 +48,6 @@ import {
   WidgetVersionConflictError,
 } from "./errors.js";
 import { WIDGET_AREA_CONTENT_TYPE, WIDGET_CONTENT_TYPE } from "./types.js";
-import type { WidgetEmbedNode } from "./types.js";
 
 /** Matches the certified `embed-validation.unit.test.ts` suite's own value — no separate policy
  * config surface exists yet for this (OQ-level detail, same disclosure posture as OQ-01's resolver
@@ -113,8 +112,9 @@ function someNode({ root, visit }: { root: unknown; visit: (node: unknown) => bo
   return false;
 }
 
-/** Walks a TipTap-shaped `bodyJson` tree collecting every `widgetEmbed` node, in document order. */
-function collectEmbeds(root: unknown, out: WidgetEmbedNode[]): void {
+/** Counts well-formed `widgetEmbed` slots in a TipTap-shaped `bodyJson` tree. */
+function countEmbeds({ root }: { root: unknown }, _optional = {}): number {
+  let count = 0;
   // An explicit stack, not recursion: a host body's nesting depth is caller/import-controlled and a
   // 5000-deep body overflowed the call stack here on every embed save (same class as f646ba397's
   // GET-path walkers). Children are pushed in reverse so the walk stays pre-order — document order,
@@ -123,11 +123,12 @@ function collectEmbeds(root: unknown, out: WidgetEmbedNode[]): void {
     root, visit: (node) => {
       const attrs = widgetEmbedAttrs(node);
       if (attrs && typeof attrs.placementId === "string" && typeof attrs.widgetEntryId === "string") {
-        out.push({ type: "widgetEmbed", placementId: attrs.placementId, widgetEntryId: attrs.widgetEntryId });
+        count += 1;
       }
       return false;
     }
   });
+  return count;
 }
 
 function widgetEmbedNode(placementId: UUID, widgetEntryId: UUID): JsonValue {
@@ -308,11 +309,9 @@ async function assertEmbedTargetIsLiveWidget(deps: EmbedServiceDeps, workspaceId
 /** REQ-19/20: validates the resulting embed set BEFORE writing — the same guardrail the live
  * editor's own chokepoint-side hook must call (INV-04), never bypassable from this path. */
 function assertGuardrails(deps: EmbedServiceDeps, hostEntryType: string, resultingBodyJson: unknown): void {
-  const resultingEmbeds: WidgetEmbedNode[] = [];
-  collectEmbeds(resultingBodyJson, resultingEmbeds);
   const result = validateWidgetEmbedMutation({
     hostEntryType,
-    resultingEmbeds,
+    resultingEmbedCount: countEmbeds({ root: resultingBodyJson }),
     maxEmbedsPerDocument: deps.maxEmbedsPerDocument ?? DEFAULT_MAX_EMBEDS_PER_DOCUMENT,
   });
   if (!result.valid) {
@@ -393,7 +392,7 @@ function updatePostEmbedBody(deps: EmbedServiceDeps, current: PostRecord, { work
       expectedVersion: baseVersion,
       actorId: actor.principalId,
       // `actor.kind` is this call's real provenance ("user" for the admin HTTP routes,
-      // "agent" for the widget tool surface — see `InsertWidgetEmbedInput.actor`'s own
+      // "agent" for the widget tool surface — see `EmbedHostEditInput.actor`'s own
       // doc). Only a non-"user" kind is delegated — mirrors `tool-registrations.ts`'s
       // identical delegatedBy* convention for `post_revisions` attribution.
       delegatedByWorkspaceId: actor.kind === "user" ? undefined : workspaceId,
@@ -509,6 +508,12 @@ function writeEmbedHost({ deps, input, host, nextBodyJson }: {
     : writePostHostBody(deps, input.workspaceId, input.actor, host.record, input.baseVersion, nextBodyJson);
 }
 
+/** One private required-object shape shared by the three embed commands. */
+type EmbedHostEditRequired<Operation> = {
+  deps: EmbedServiceDeps;
+  input: EmbedHostEditInput & Operation;
+};
+
 /** The fields every embed mutation input shares. */
 type EmbedHostEditInput = {
   readonly workspaceId: UUID;
@@ -540,24 +545,11 @@ async function editEmbedHostBody<R extends object>(
   }, deps.entryLocks ? { locks: deps.entryLocks } : {});
 }
 
-export interface InsertWidgetEmbedInput {
-  readonly workspaceId: UUID;
-  readonly actor: { readonly principalId: UUID; readonly kind: string };
-  readonly hostEntryId: UUID;
-  readonly baseVersion: number;
-  readonly widgetEntryId: UUID;
-}
-
-export interface InsertWidgetEmbedRequired {
-  deps: EmbedServiceDeps;
-  input: InsertWidgetEmbedInput;
-}
-
 /** REQ-44/45: inserts a new `widgetEmbed` node referencing `widgetEntryId`, appended to the host
  * entry's body — one atomic, version-guarded write through the same chokepoint the live editor's
  * Save uses. Returns the newly-minted `placementId` so the caller (an agent tool, or the
  * server-side embed-mutation routes) can address this exact placement afterward. */
-export async function insertWidgetEmbed(required: InsertWidgetEmbedRequired, _optional: Record<string, never> = {}): Promise<{ entry: EntryRecord | PostRecord; placementId: UUID }> {
+export async function insertWidgetEmbed(required: EmbedHostEditRequired<{ readonly widgetEntryId: UUID; }>, _optional: Record<string, never> = {}): Promise<{ entry: EntryRecord | PostRecord; placementId: UUID }> {
   const { deps, input } = required;
   return editEmbedHostBody({
     deps, input,
@@ -569,22 +561,9 @@ export async function insertWidgetEmbed(required: InsertWidgetEmbedRequired, _op
   });
 }
 
-export interface RemoveWidgetEmbedInput {
-  readonly workspaceId: UUID;
-  readonly actor: { readonly principalId: UUID; readonly kind: string };
-  readonly hostEntryId: UUID;
-  readonly baseVersion: number;
-  readonly placementId: UUID;
-}
-
-export interface RemoveWidgetEmbedRequired {
-  deps: EmbedServiceDeps;
-  input: RemoveWidgetEmbedInput;
-}
-
 /** REQ-44/45: removes the `widgetEmbed` node matching `placementId` from the host entry's body —
  * the placement itself is removed (the widget instance it referenced is untouched). */
-export async function removeWidgetEmbed(required: RemoveWidgetEmbedRequired, _optional: Record<string, never> = {}): Promise<{ entry: EntryRecord | PostRecord }> {
+export async function removeWidgetEmbed(required: EmbedHostEditRequired<{ readonly placementId: UUID; }>, _optional: Record<string, never> = {}): Promise<{ entry: EntryRecord | PostRecord }> {
   const { deps, input } = required;
   return editEmbedHostBody({
     deps, input,
@@ -599,21 +578,6 @@ export async function removeWidgetEmbed(required: RemoveWidgetEmbedRequired, _op
       return { nextBodyJson: removeEmbedByPlacementId({ node: host.record.bodyJson, placementId: input.placementId }), result: {} };
     },
   });
-}
-
-export interface ReorderWidgetEmbedsInput {
-  readonly workspaceId: UUID;
-  readonly actor: { readonly principalId: UUID; readonly kind: string };
-  readonly hostEntryId: UUID;
-  readonly baseVersion: number;
-  /** The new widget-entry order, one id per EXISTING embed slot in the host's body, in document
-   * order — must be the same length as the number of `widgetEmbed` nodes currently present. */
-  readonly orderedWidgetEntryIds: readonly UUID[];
-}
-
-export interface ReorderWidgetEmbedsRequired {
-  deps: EmbedServiceDeps;
-  input: ReorderWidgetEmbedsInput;
 }
 
 export class WidgetEmbedReorderCountMismatchError extends Error {
@@ -631,15 +595,20 @@ export class WidgetEmbedReorderCountMismatchError extends Error {
 /** REQ-44/45: reassigns which widget occupies which existing embed slot, in document order — the
  * document's own shape (slot count/position, surrounding content) is unchanged. Rejects a count
  * mismatch before writing anything (the caller must supply exactly one id per existing slot). */
-export async function reorderWidgetEmbeds(required: ReorderWidgetEmbedsRequired, _optional: Record<string, never> = {}): Promise<{ entry: EntryRecord | PostRecord }> {
+export async function reorderWidgetEmbeds(
+  required: EmbedHostEditRequired<{
+    /** One id per existing slot, in document order; must match the current slot count. */
+    readonly orderedWidgetEntryIds: readonly UUID[];
+  }>,
+  _optional: Record<string, never> = {},
+): Promise<{ entry: EntryRecord | PostRecord }> {
   const { deps, input } = required;
   return editEmbedHostBody({
     deps, input,
     edit: async ({ host }) => {
-      const existing: WidgetEmbedNode[] = [];
-      collectEmbeds(host.record.bodyJson, existing);
-      if (existing.length !== input.orderedWidgetEntryIds.length) {
-        throw new WidgetEmbedReorderCountMismatchError({ message: `reorder must supply exactly one widgetEntryId per existing embed slot (${existing.length} present, ${input.orderedWidgetEntryIds.length} supplied)`, expectedCount: existing.length, actualCount: input.orderedWidgetEntryIds.length }
+      const existingCount = countEmbeds({ root: host.record.bodyJson });
+      if (existingCount !== input.orderedWidgetEntryIds.length) {
+        throw new WidgetEmbedReorderCountMismatchError({ message: `reorder must supply exactly one widgetEntryId per existing embed slot (${existingCount} present, ${input.orderedWidgetEntryIds.length} supplied)`, expectedCount: existingCount, actualCount: input.orderedWidgetEntryIds.length }
         );
       }
 

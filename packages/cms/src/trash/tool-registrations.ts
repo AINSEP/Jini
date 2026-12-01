@@ -31,9 +31,9 @@ import {
 } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core/tool-permissions";
+import { loadTrashUsernames, type TrashUserLister } from "./presentation.js";
 import { buildTrashAgentToolCatalog } from "./agent-tools.js";
 import { SYSTEM_ACTOR_PRINCIPAL_ID, type TrashEntityType, type TrashItem, type TrashPort } from "./ports.js";
-import { loadUsernamesByPrincipalId, type TrashUserLister } from "./usernames.js";
 
 const DEFAULT_LIST_LIMIT = 25;
 const MAX_LIST_LIMIT = 100;
@@ -142,8 +142,7 @@ const trashListItemsHandler = ({ deps }: TrashHandlerArgs): ToolHandler => async
   const visible = await deps.trashPolicy.filterVisible({ principalId: ctx.principal.id, items: page.items });
   // Skip the lookup on an empty page — nothing visible to this principal, or the Trash truly is
   // empty — same as the host admin Trash list route.
-  const usernameByPrincipalId =
-    visible.length > 0 ? await loadUsernamesByPrincipalId({ userRepo: deps.userRepo, workspaceId: deps.workspaceId }) : new Map<string, string>();
+  const usernameByPrincipalId = await loadTrashUsernames({ userRepo: deps.userRepo, workspaceId: deps.workspaceId, items: visible });
   return {
     items: visible.map((item) => toTrashToolView({ item, now, usernameByPrincipalId, daysRemaining: deps.trashPolicy.daysRemaining })),
     nextCursor: page.nextCursor,

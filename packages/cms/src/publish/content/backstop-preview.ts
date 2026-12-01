@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { normalizeMode } from "./file-tree-policy.js";
+import { sha256Hex } from "../transfer/blob-staging.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import type { BackstopPorts, RawRowSnapshot } from "../transfer/index.js";
 import type { PackedEntity } from "../transfer/index.js";
@@ -81,7 +82,7 @@ async function previewFile(
   if (denied) return { ...preview, unavailableReason: denied };
   if (!backstop.files) return { ...preview, unavailableReason: "Live file values are not available." };
   const live = await backstop.files.read({ relPath: entity.id });
-  const before = live ? { path: entity.id, sha256: createHash("sha256").update(live.bytes).digest("hex"), size: live.bytes.byteLength, mode: live.mode & 0o111 ? 0o755 : 0o644 } : null;
+  const before = live ? { path: entity.id, sha256: sha256Hex({ bytes: live.bytes }), size: live.bytes.byteLength, mode: normalizeMode({ mode: live.mode }) } : null;
   const { path, sha256, size, mode } = entity.state;
   return { ...preview, before, after: { path, sha256, size, mode } };
 }

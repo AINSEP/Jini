@@ -85,7 +85,6 @@ export function createPullAndStageFromPeer<D extends PublishContentPullDeps>({ h
         sourcePrincipalId: input.principalId,
         artifactFormatVersion: envelope.artifactFormatVersion,
         hashVersion: envelope.hashVersion,
-        sourceLabel: envelope.sourceLabel,
         entities: envelope.entities,
         blobManifest: envelope.blobManifest,
       },

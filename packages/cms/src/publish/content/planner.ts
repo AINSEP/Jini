@@ -204,17 +204,11 @@ async function planBlockedEntity<P>({ entity, handler, deps, bundleKeys, identit
   // "overwrite on live" tick, the same `forcedEntityKeys` mechanism the conflict branch below uses)
   // turns a valid target straight into `forced` with the target attached.
   const target = await handler.planRetire?.({ entity }) ?? null;
-  if (target !== null) {
-    if (bundleKeys.has(entityKey({ entityType: target.entityType, entityId: target.entityId }))) {
-      return { ...identity, outcome: "blocked", writes: false, reason: blockReason, canOverwrite: false, retires: null };
-    }
-    const forced = deps.forcedEntityKeys?.has(entityKey({ entityType: entity.entityType, entityId: entity.id })) ?? false;
-    if (forced) {
-      return { ...identity, outcome: "forced", writes: true, reason: blockReason, canOverwrite: true, retires: target };
-    }
-    return { ...identity, outcome: "blocked", writes: false, reason: blockReason, canOverwrite: true, retires: target };
+  if (target === null || bundleKeys.has(entityKey({ entityType: target.entityType, entityId: target.entityId }))) {
+    return { ...identity, outcome: "blocked", writes: false, reason: blockReason, canOverwrite: false, retires: null };
   }
-  return { ...identity, outcome: "blocked", writes: false, reason: blockReason, canOverwrite: false, retires: null };
+  const forced = deps.forcedEntityKeys?.has(entityKey({ entityType: entity.entityType, entityId: entity.id })) ?? false;
+  return { ...identity, outcome: forced ? "forced" : "blocked", writes: forced, reason: blockReason, canOverwrite: true, retires: target };
 }
 
 /** Compares checked incoming content against destination and sync memory. @complexity O(1) plus reads. */
@@ -330,7 +324,7 @@ async function attachReferencedBy(
   return rows.map((row) => {
     if (row.retires === null) return row;
     const referencedBy = holdersByReferencedId.get(row.retires.entityId);
-    return referencedBy && referencedBy.length > 0 ? { ...row, referencedBy } : row;
+    return referencedBy ? { ...row, referencedBy } : row;
   });
 }
 
@@ -346,26 +340,18 @@ async function attachReferencedBy(
  */
 export async function planImport<P>({ bundle, deps }: { bundle: PublishContentBundle; deps: PlanImportDeps<P> }, _optional = {}): Promise<PublishContentReport> {
   if (bundle.artifactFormatVersion !== PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION) {
-    return {
-      refused: true,
-      refusalReason:
-        `bundle artifact format version ${bundle.artifactFormatVersion} does not match this instance's ` +
-        `${PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION} — use an exporter/importer pair with a supported format`,
-      applyOrder: [],
-      rows: [],
-    };
+    return refusedReport({ reason:
+      `bundle artifact format version ${bundle.artifactFormatVersion} does not match this instance's ` +
+      `${PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION} — use an exporter/importer pair with a supported format`,
+    });
   }
 
   if (bundle.hashVersion !== CONTENT_HASH_VERSION) {
-    return {
-      refused: true,
-      refusalReason: `bundle content-hash version ${bundle.hashVersion} does not match this instance's ${CONTENT_HASH_VERSION} — ` +
-        (bundle.hashVersion < CONTENT_HASH_VERSION
-          ? "upgrade the exporting instance and re-export before syncing"
-          : "upgrade this importing instance before syncing"),
-      applyOrder: [],
-      rows: [],
-    };
+    return refusedReport({ reason: `bundle content-hash version ${bundle.hashVersion} does not match this instance's ${CONTENT_HASH_VERSION} — ` +
+      (bundle.hashVersion < CONTENT_HASH_VERSION
+        ? "upgrade the exporting instance and re-export before syncing"
+        : "upgrade this importing instance before syncing"),
+    });
   }
 
   // Rule 2 (this file's header): read and validate the registry FRESH, inside this call, every call.
@@ -406,6 +392,11 @@ export async function planImport<P>({ bundle, deps }: { bundle: PublishContentBu
   return { refused: false, refusalReason: null, applyOrder, rows: rowsWithReferences };
 }
 
+/** Whole-run compatibility refusals never contain a partial plan. */
+function refusedReport({ reason }: { reason: string }, _optional = {}): PublishContentReport {
+  return { refused: true, refusalReason: reason, applyOrder: [], rows: [] };
+}
+
 /** Refuses incompatible entity DTOs before any baseline reads. @complexity O(n) in entity count. */
 function checkBundleSchemas({ bundle, handlerByType }: {
   bundle: PublishContentBundle; handlerByType: ReadonlyMap<string, PublishContentHandler>;
@@ -415,14 +406,10 @@ function checkBundleSchemas({ bundle, handlerByType }: {
   for (const entity of bundle.entities) {
     const handler = handlerByType.get(entity.entityType);
     if (handler && entity.schemaVersion !== handler.schemaVersion) {
-      return {
-        refused: true,
-        refusalReason:
-          `${entity.entityType} '${entity.id}' uses schema version ${entity.schemaVersion}, but this ` +
-          `instance supports version ${handler.schemaVersion} for that type`,
-        applyOrder: [],
-        rows: [],
-      };
+      return refusedReport({ reason:
+        `${entity.entityType} '${entity.id}' uses schema version ${entity.schemaVersion}, but this ` +
+        `instance supports version ${handler.schemaVersion} for that type`,
+      });
     }
   }
 

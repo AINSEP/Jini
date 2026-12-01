@@ -149,7 +149,7 @@ export async function findBoundMenu(
   return deps.menuRepo.findById({ workspaceId: input.workspaceId, id: binding.menuId });
 }
 
-export interface ResolveMenuDocRequired {
+interface ResolveMenuDocRequired {
   doc: NavMenuDoc;
   context: NavResolveContext;
   resolveTargetHref: ResolveTargetHrefFn;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { arr, isObject, obj, str } from '../value-readers.js';
+import { isObject } from "../value-readers.js";
+import { arr, obj, str } from "../../../../../core/value-readers.js";
 
 describe('template value readers', () => {
   it('reads strings, falling back for every non-string value', () => {

@@ -1,11 +1,6 @@
-import type { PublishContentOutcomeRow, PublishContentReport, PublishContentPlanResult } from "./contract.js";
+import { entityKey } from "../plan-rows.js";
+import type { PublishContentReport, PublishContentPlanResult } from "./contract.js";
 import { rowPublishesWithSelection, selectableRowKeys, toPublishReportRowCores } from "./report-rows.js";
-
-/** `${entityType}:${entityId}` — byte-identical to `planner.ts`'s own `entityKey()` and to
- *  `report-rows.ts`'s row `key`, which is what a ticked "Overwrite on live" checkbox is keyed by. */
-function outcomeRowKey(row: Pick<PublishContentOutcomeRow, "entityType" | "entityId">): string {
-  return `${row.entityType}:${row.entityId}`;
-}
 
 /** Every key this report would actually write (`created`/`applied`/`forced`), minus `exclude` — the
  *  yardstick {@link overwriteReplanIsConsistent} uses twice, once per report, to compare "everything
@@ -14,7 +9,7 @@ function writingKeysExcluding(report: PublishContentReport, exclude: ReadonlySet
   const keys = new Set<string>();
   for (const row of report.rows) {
     if (row.outcome !== "created" && row.outcome !== "applied" && row.outcome !== "forced") continue;
-    const key = outcomeRowKey(row);
+    const key = entityKey({ entityType: row.entityType, entityId: row.entityId });
     if (!exclude.has(key)) keys.add(key);
   }
   return keys;
@@ -45,7 +40,7 @@ export function overwriteReplanIsConsistent(
   _optional: Record<string, never> = {}
 ): boolean {
   const { shown, next, tickedKeys, changing } = required;
-  const nextByKey = new Map(next.rows.map((row) => [outcomeRowKey(row), row]));
+  const nextByKey = new Map(next.rows.map((row) => [entityKey({ entityType: row.entityType, entityId: row.entityId }), row]));
   for (const key of tickedKeys) {
     const row = nextByKey.get(key);
     if (!row || row.outcome !== "forced") return false;

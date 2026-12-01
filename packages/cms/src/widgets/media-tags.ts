@@ -1,5 +1,5 @@
 import type { MarkerAttribute } from "./markers/marker.js";
-import { NO_MARKER_ATTRIBUTES, mediaAltAttrValue, mediaDimensionAttr, resolveEmbedHtmlAttributes, foldHtmlAttributesClass, mergeMediaClassAttr, attributeValueHtml, mergeMediaExtraAttributes, omitKey } from "./media-attributes.js";
+import { NO_MARKER_ATTRIBUTES, mediaAltAttrValue, mediaDimensionAttr, resolveEmbedHtmlAttributes, mergeMediaClassAttr, attributeValueHtml, mergeMediaExtraAttributes } from "./media-attributes.js";
 import { escapeHtml } from "@jini-ai/core/text";
 import { readCaptionTrackInput, renderCaptionTrack } from "./caption-track.js";
 
@@ -32,12 +32,12 @@ export function renderImageTag(props: {
   // generic tail (which already excludes it via `MEDIA_IMAGE_FIXED_ATTRIBUTE_NAMES`, same reason
   // `mergeMediaClassAttr`'s own doc gives for the marker's `class`: an addition, never a second
   // `class="..."` attribute).
-  const classAttr = foldHtmlAttributesClass({ classAttr: mergeMediaClassAttr({ assetClass: props.cssClass, markerAttributes }), extraClass: allExtra.class });
+  const classAttr = mergeMediaClassAttr({ assetClass: props.cssClass, markerAttributes, extraClass: allExtra.class });
   const markerLoading = markerAttributes.find((attr) => attr.name === "loading");
   const loadingValue = markerLoading
     ? attributeValueHtml({ value: markerLoading.value ?? "lazy", source: "marker" })
     : attributeValueHtml({ value: allExtra.loading ?? "lazy", source: "asset" });
-  const extraAttrs = mergeMediaExtraAttributes({ assetExtras: omitKey({ attributes: allExtra, key: "loading" }), markerAttributes, excludeNames: MEDIA_IMAGE_FIXED_ATTRIBUTE_NAMES });
+  const extraAttrs = mergeMediaExtraAttributes({ assetExtras: allExtra, markerAttributes, excludeNames: MEDIA_IMAGE_FIXED_ATTRIBUTE_NAMES });
   // The current media contract exposes one public rendition, not a width ladder. A real 1x
   // candidate avoids advertising nonexistent widths/transform routes; theme CSS sizes it fluidly.
   const srcset = props.responsive === true ? ` srcset="${escapeHtml({ text: props.src })} 1x"` : "";
@@ -97,7 +97,7 @@ export function renderVideoTag(props: {
   // `class` is now an allowlisted name (S1, 2026-09-23 widget-attrs plan) — folded in here, same as
   // `renderImageTag`'s own identical fold, rather than left to `mergeMediaExtraAttributes`'s generic
   // tail (already excluded via `MEDIA_VIDEO_FIXED_ATTRIBUTE_NAMES`).
-  const classAttr = foldHtmlAttributesClass({ classAttr: mergeMediaClassAttr({ assetClass: props.cssClass, markerAttributes }), extraClass: allExtra.class });
+  const classAttr = mergeMediaClassAttr({ assetClass: props.cssClass, markerAttributes, extraClass: allExtra.class });
   // No hardcoded default here to collide with (unlike `renderImageTag`'s `loading`) — every
   // allowlisted asset attribute is emitted as-is, including boolean ones (`muted`, `loop`,
   // `autoplay`, `playsinline`), which the parser records as an empty-string value; HTML treats ANY

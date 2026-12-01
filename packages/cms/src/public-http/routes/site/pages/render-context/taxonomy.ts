@@ -15,7 +15,7 @@ import type { AssignedTermView, EntryTermReadPort } from "../../../../../taxonom
  * `pageHtmlEmbeds`, …) degrades to its own empty default rather than throwing.
  *
  * `post.kind` (`"post"` | `"page"`) is passed straight through as the taxonomy `contentType` —
- * `TAXONOMY_ALLOWED_CONTENT_TYPES` (`@jini-ai/cms/taxonomy`) is exactly `{post, page}`, and
+ * `isContentTypeOnAllowList` (`@jini-ai/cms/taxonomy`) accepts exactly `post` and `page`, and
  * `assign-terms.ts` writes `entry_terms.content_type` from this same field, so no translation is
  * needed between the two vocabularies.
  *

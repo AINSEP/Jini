@@ -15,13 +15,12 @@
  * `maxEmbedsPerDocument` (REQ-20). Verified against `__tests__/unit/embed-validation.unit.test.ts`.
  */
 import { WIDGET_CONTENT_TYPE } from "./types.js";
-import type { WidgetEmbedNode } from "./types.js";
 
 export interface ValidateWidgetEmbedMutationInput {
   /** The content type of the entry the mutation would apply to (e.g. `page`, `post`, `widget`). */
   readonly hostEntryType: string;
-  /** Every `widgetEmbed` node the resulting `bodyJson` would contain after the mutation applies. */
-  readonly resultingEmbeds: readonly WidgetEmbedNode[];
+  /** Number of well-formed `widgetEmbed` slots in the resulting `bodyJson`. */
+  readonly resultingEmbedCount: number;
   /** Configured per-document maximum (feature.spec.md REQ-20 — policy-bounded, not hardcoded). */
   readonly maxEmbedsPerDocument: number;
 }
@@ -40,14 +39,14 @@ export function validateWidgetEmbedMutation(
   input: ValidateWidgetEmbedMutationInput, _optional: Record<string, never> = {}
 ): ValidateWidgetEmbedMutationResult {
   // REQ-19/INV-04: a widget instance's own bodyJson must never carry a widgetEmbed node at rest,
-  // regardless of nesting depth — the caller passes the flattened resultingEmbeds list, so depth
+  // regardless of nesting depth — the caller counts the resulting slots across the tree, so depth
   // is already erased; only "host is a widget, and at least one embed would result" matters.
-  if (input.hostEntryType === WIDGET_CONTENT_TYPE && input.resultingEmbeds.length > 0) {
+  if (input.hostEntryType === WIDGET_CONTENT_TYPE && input.resultingEmbedCount > 0) {
     return { valid: false, reason: "recursion" };
   }
 
   // REQ-20: a configured, policy-bounded per-document embed-count clamp.
-  if (input.resultingEmbeds.length > input.maxEmbedsPerDocument) {
+  if (input.resultingEmbedCount > input.maxEmbedsPerDocument) {
     return { valid: false, reason: "count-exceeded" };
   }
 

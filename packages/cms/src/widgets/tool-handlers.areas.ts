@@ -1,3 +1,4 @@
+import { resolveWidgetPlacementView, listWidgetRegionsWithCounts } from "./read-service.js";
 /**
  * @file The Widgets region and embed tools' handlers (`widgets_list_regions`, `widgets_get_region`,
  * `widgets_bind_region`, `widgets_set_region_placements`, `widgets_insert_embed`,
@@ -11,14 +12,14 @@ import { isRecord } from "@jini-ai/core/records";
 import { ToolInputError } from "@jini-ai/core/tool-input-errors";
 import type { ToolHandler } from "@jini-ai/core";
 import type { JsonObject } from "@jini-ai/core/primitives";
-import { listWidgetRegionsWithCounts, resolveWidgetPlacementDisplay } from "./region-views.js";
 import { requireWidgetPermission } from "./authorize-helper.js";
 import { insertWidgetEmbed, removeWidgetEmbed, reorderWidgetEmbeds } from "./embed-service.js";
 import { parseWidgetAreaPayload } from "./payload-fields.js";
 import { WidgetAreaNotFoundError } from "./errors.js";
 import { bindWidgetArea, mutateWidgetAreaPlacements } from "./region-area-service.js";
-import type { WidgetsHandlerArgs, WidgetsPackageToolDeps } from "./tool-handlers.types.js";
+import type { WidgetsHandlerArgs } from "./tool-handlers.types.js";
 import { WIDGET_AREA_CONTENT_TYPE, type WidgetAreaEntry, type WidgetPlacementNode } from "./types.js";
+
 
 /** What a Widgets region tool returns to the model — see {@link toWidgetAreaToolView}. `doc`/`workspaceId` are dropped: placements are returned separately, already resolved. */
 interface WidgetAreaToolView {
@@ -32,18 +33,6 @@ function toWidgetAreaToolView(area: Pick<WidgetAreaEntry, "id" | "regionKey" | "
   return { id: area.id, regionKey: area.regionKey, version: area.version, updatedAt: area.updatedAt };
 }
 
-/** Resolves one region placement's admin-facing view (widget title/type + broken flag) — mirrors the human region-read route's identical resolution. */
-async function resolveWidgetPlacementView({ deps, placement }: { deps: WidgetsPackageToolDeps; placement: WidgetPlacementNode }, _optional = {}) {
-  const display = await resolveWidgetPlacementDisplay({ deps, widgetEntryId: placement.widgetEntryId });
-  return {
-    placementId: placement.placementId,
-    widgetEntryId: placement.widgetEntryId,
-    enabled: placement.enabled,
-    ...((placement as WidgetPlacementNode & { content?: Record<string, unknown> }).content !== undefined ? { content: (placement as WidgetPlacementNode & { content?: Record<string, unknown> }).content } : {}),
-    ...display,
-  };
-}
-
 function placementContent({ content }: { content: unknown }, _options: Record<string, never> = {}): { content?: JsonObject } {
   if (content === undefined) return {};
   if (typeof content !== 'object' || content === null || Array.isArray(content)) throw new ToolInputError({ message: 'placement content must be an object' });
@@ -52,8 +41,8 @@ function placementContent({ content }: { content: unknown }, _options: Record<st
 
 export const widgetsListRegionsHandler = ({ deps }: WidgetsHandlerArgs): ToolHandler => async (ctx) => {
   await requireWidgetPermission({ authorize: deps.authorize, actor: { principalId: ctx.principal.id }, workspaceId: deps.workspaceId, permission: "widgets.read" });
-  const regions = (await listWidgetRegionsWithCounts({ deps })).map(({ regionKey, areaEntryId, updatedAt, placementCount }) =>
-    ({ regionKey, areaEntryId, updatedAt, placementCount }));
+  const bindings = await listWidgetRegionsWithCounts(deps);
+  const regions = bindings.map(({ regionKey, areaEntryId, updatedAt, placementCount }) => ({ regionKey, areaEntryId, updatedAt, placementCount }));
   return { regions };
 };
 
@@ -68,7 +57,7 @@ export const widgetsGetRegionHandler = ({ deps }: WidgetsHandlerArgs): ToolHandl
     throw new WidgetAreaNotFoundError({ message: `region area entry for '${regionKey}' was not found` });
   }
   const doc = parseWidgetAreaPayload({ fieldsJson: areaEntry.fieldsJson }).doc;
-  const placements = await Promise.all(doc.placements.map((placement) => resolveWidgetPlacementView({ deps, placement })));
+  const placements = await Promise.all(doc.placements.map((placement) => resolveWidgetPlacementView({ findById: (input) => deps.entryRepo.findById(input), workspaceId: deps.workspaceId, placement })));
   return { area: toWidgetAreaToolView({ id: areaEntry.id, regionKey, version: areaEntry.version, updatedAt: areaEntry.updatedAt }), placements };
 };
 

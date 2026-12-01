@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import type { ToolExecutionContext } from "@jini-ai/core";
 import { createPermanentDeleteAgentToolCatalog, createPermanentDeleteSpecs } from "../agent-tools.js";
-import { buildPermanentDeleteRegistrations, contributePermanentDeleteTools, type PermanentDeleteToolDeps } from "../tool-registrations.js";
+import { buildPermanentDeleteRegistrations, type PermanentDeleteToolDeps } from "../tool-registrations.js";
 
 const ctx: ToolExecutionContext = { executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: {}, signal: new AbortController().signal };
 
@@ -49,9 +49,7 @@ it("holds a fixed row through the card and does not execute after a confirmation
       return contract.run({ ctx, prepared, confirmer: { id: "owner", kind: "user" } }, executionOptions);
     },
   };
-  const buildDeps = vi.fn((_route: { site: string }) => deps);
-  const route = { site: "composed" };
-  const tools = contributePermanentDeleteTools({ buildDeps }).build(route, { surfaceExchanges: {} as never });
+  const tools = buildPermanentDeleteRegistrations(deps, { surfaceExchanges: {} as never });
   const tool = tools.find(item => item.descriptor.id === "media_purge_asset")!;
   await expect(tool.handler({ ...ctx, input: { mediaId: " asset-7 " }, signal: controller.signal }))
     .resolves.toEqual({ removed: false, cancelled: true, reason: "abandoned" });
@@ -59,7 +57,6 @@ it("holds a fixed row through the card and does not execute after a confirmation
     toolId: "media_purge_asset", errorCode: "PERMANENT_DELETE", danger: true, details,
     warning: "Permanent deletion has no undo or restore.", confirmLabel: "Permanently delete",
   })]);
-  expect(buildDeps).toHaveBeenCalledExactlyOnceWith(route);
   expect(prepare).toHaveBeenCalledExactlyOnceWith("media_purge_asset", "asset-7", "owner");
   expect(authorize.mock.calls.map(([request]) => request)).toEqual(Array.from({ length: 2 }, () => ({
     workspaceId: "w", principalId: "owner", permission: "media.delete.force", entityType: "media", entityId: "asset-7",

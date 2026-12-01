@@ -1,6 +1,6 @@
 import type { SiteRenderContext, SiteProduct } from "../render-context.js";
 import { postDisplayDateIso } from "@jini-ai/core/scheduled-publish";
-import { shortDate } from "./post-body.js";
+import { formatIsoDate } from "../../../../widgets/date-label.js";
 import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
 import type { PublicPostRecord as PostRecord } from "../../../../posts/post.js";
 import { resolveCoverImage } from "../../../../media/cover-image.js";
@@ -49,13 +49,13 @@ export function buildTemplateRenderData(
     // 2026-10-05), else `updatedAt`.
     // `featuredImage` (2026-10-05) is `{ url, alt, width, height }` or `null` — a theme renders it
     // with `{% if post.featuredImage %}<img src="{{ post.featuredImage.url }}" …>{% endif %}`.
-    posts: ctx.posts.map((p) => ({ title: p.title, slug: p.slug, date: postDisplayDateIso(p), dateShort: shortDate({ iso: postDisplayDateIso(p), timeZone: ctx.timeZone }), featuredImage: featuredImageView({ ctx, post: p }), author: postAuthorForDisplay({ post: p }), showAuthor: p.showAuthor ?? false })),
+    posts: ctx.posts.map((p) => ({ title: p.title, slug: p.slug, date: postDisplayDateIso(p), dateShort: formatIsoDate({ iso: postDisplayDateIso(p) }, ctx.timeZone === undefined ? {} : { timeZone: ctx.timeZone }), featuredImage: featuredImageView({ ctx, post: p }), author: postAuthorForDisplay({ post: p }), showAuthor: p.showAuthor ?? false })),
     post: ctx.post
       ? {
           title: ctx.post.title,
           slug: ctx.post.slug,
           date: postDisplayDateIso(ctx.post),
-          dateShort: shortDate({ iso: postDisplayDateIso(ctx.post), timeZone: ctx.timeZone }),
+          dateShort: formatIsoDate({ iso: postDisplayDateIso(ctx.post) }, ctx.timeZone === undefined ? {} : { timeZone: ctx.timeZone }),
           content: renderPostBody({ ctx, post: ctx.post }),
           featuredImage: featuredImageView({ ctx, post: ctx.post }),
           author: postAuthorForDisplay({ post: ctx.post }),

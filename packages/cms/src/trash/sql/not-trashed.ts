@@ -17,7 +17,7 @@ import type { Expression, SqlBool } from "kysely";
 
 import type { TrashEntityType } from "../ports.js";
 import type { TrashEntry, TrashHiddenWithParentSpec, TrashMarkerSpec, TrashRegistry } from "../registry-types.js";
-import type { LooseExpressionBuilder } from "./entry-sql.types.js";
+import type { LooseExpressionBuilder } from "./entry-sql.js";
 
 /** A `WHERE` condition over a registry entry's table, applied to a query's expression builder. */
 export type TrashCondition = (eb: LooseExpressionBuilder) => Expression<SqlBool>;

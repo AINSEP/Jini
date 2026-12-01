@@ -1,13 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { GALLERY_STYLE, renderGallery, type GalleryImageRenderer } from "../html/gallery-render.js";
+import { renderGallery, type GalleryImageRenderer } from "../html/gallery-render.js";
+
+// Pin every stylesheet byte and its position before the gallery markup.
+const EXPECTED_GALLERY_STYLE = `<style data-jini-gallery-style>
+.jini-gallery{gap:var(--jini-gallery-gap,1rem)}
+.jini-gallery-item{margin:0;min-width:0;break-inside:avoid}
+.jini-gallery audio{display:block;width:100%}
+.jini-gallery img,.jini-gallery video{display:block;width:100%;height:auto;aspect-ratio:var(--jini-gallery-ratio,auto);object-fit:cover}
+.jini-gallery-single{display:grid;grid-template-columns:1fr}
+.jini-gallery-grid{display:grid;grid-template-columns:repeat(var(--jini-gallery-columns,3),minmax(0,1fr))}
+.jini-gallery-masonry{columns:var(--jini-gallery-columns,3);column-gap:var(--jini-gallery-gap,1rem)}
+.jini-gallery-masonry .jini-gallery-item{margin-block-end:var(--jini-gallery-gap,1rem)}
+.jini-gallery-carousel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory}
+.jini-gallery-carousel .jini-gallery-item{flex:0 0 min(85%,36rem);scroll-snap-align:start}
+@media(max-width:48rem){.jini-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.jini-gallery-masonry{columns:2}}
+@media(max-width:30rem){.jini-gallery-grid{grid-template-columns:1fr}.jini-gallery-masonry{columns:1}}
+</style>`;
 
 /** Echoes the alt and the media record it was handed, so each pin shows what the port received. */
 const renderImage: GalleryImageRenderer = ({ image, media }) => `<img alt="${image.alt}" data-m="${media ? JSON.stringify(media) : "-"}">`;
 
 /** Every non-empty media/legacy render starts with the shared stylesheet; strip it to keep pins legible. */
 function body(html: string): string {
-  expect(html.startsWith(GALLERY_STYLE)).toBe(true);
-  return html.slice(GALLERY_STYLE.length);
+  expect(html.startsWith(EXPECTED_GALLERY_STYLE)).toBe(true);
+  return html.slice(EXPECTED_GALLERY_STYLE.length);
 }
 
 describe("renderGallery", () => {

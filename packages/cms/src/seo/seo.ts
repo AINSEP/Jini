@@ -3,10 +3,10 @@ import type {
   OriginRegistryPort,
   VerifiedOrigin,
 } from "@jini-ai/core/contracts/server/verified-origin";
-import type { SeoPostRecord as PostRecord, SeoPostReadPort, SeoSettingsReaderPort, SeoUrlsPort, SeoLivenessPort } from "./ports.js";
+import type { SeoPostRecord as PostRecord, SeoPostReadPort, SeoSettingsReaderPort, SeoUrlsPort, SeoLivenessPort, SeoMediaPort } from "./ports.js";
 import { resolveWorkspaceOrigin, toAbsoluteUrl } from "./absolute-url.js";
 import { SeoEntryNotFoundError } from "./errors.js";
-import { resolveSeoImageDetails, type SeoImageDetails, type ResolveSeoImageRefDeps } from "./media.js";
+import { resolveSeoImageDetails, type SeoImageDetails } from "./media.js";
 /** Featured image (2026-10-05) as a share-image ref: the core "public" transform every `/m/` URL
  *  already serves (`deps.ts`'s registration). */
 function featuredImageRef(post: PostRecord): string | undefined {
@@ -24,8 +24,6 @@ import type { OpenGraphType, SeoAnalysis, SeoExtFields, SeoIssue, SeoMeta } from
  * The public home render supplies its configured site title as a fallback below explicit SEO
  * overrides; consumers without that render context retain the entry-title template.
  */
-
-export const SEO_NAMESPACE = "site.seo";
 
 /** Content-type -> JSON-LD `@type` map (behavior.spec.md §1.1/§3; REQ-07). */
 const CONTENT_TYPE_SCHEMA_MAP: Record<PostRecord["kind"], string> = {
@@ -86,7 +84,7 @@ function parseOverrides(post: PostRecord): SeoExtFields {
 export interface GetEntryMetaDeps {
   postRepo: SeoPostReadPort;
   settings: SeoSettingsReaderPort;
-  media: ResolveSeoImageRefDeps;
+  media: SeoMediaPort;
   /** Host-owned share-card variant; omitted preserves persisted transform choices. */
   shareImageTransform?: string | undefined;
   /** Detached external body-cover fallback: its projected OG override must not feed Twitter. */
@@ -175,8 +173,8 @@ async function firstResolvedImage(deps: GetEntryMetaDeps, workspaceId: string, r
 }
 
 /** openGraph/twitter image refs resolve through media (fail-soft, EC-07), then joined onto the
- *  workspace's verified origin ({@link toAbsoluteUrl}) — `resolveSeoImageRef` returns either an
- *  already-absolute ref (passed through unchanged) or the site-relative `/m/{assetId}/...` URL
+ *  workspace's verified origin ({@link toAbsoluteUrl}) — `resolveSeoImageDetails` supplies either an
+ *  already-absolute URL (passed through unchanged) or the site-relative `/m/{assetId}/...` URL
  *  contract, which needs the same absolutizing every other SEO URL does; crawlers
  *  require `og:image` to be absolute, same as `og:url`. */
 async function resolveShareImages(
@@ -201,21 +199,6 @@ async function resolveShareImages(
     ogImage: ogImageResolved ? { ...ogImageResolved, url: toAbsoluteUrl({ origin, baseUrl: deps.renderBaseUrl, path: ogImageResolved.url }) } : undefined,
     twitterImage: twitterImageResolved ? { ...twitterImageResolved, url: toAbsoluteUrl({ origin, baseUrl: deps.renderBaseUrl, path: twitterImageResolved.url }) } : undefined,
   };
-}
-
-/** title: override, else titleTemplate applied to entry.title. description: override > site default >
- *  derived excerpt > omitted. */
-function resolveTitleAndDescription(
-  post: PostRecord,
-  overrides: SeoExtFields,
-  settings: ResolvedSeoSettings,
-  postRepo: SeoPostReadPort
-): { title: string; description: string | undefined } {
-  // title is never empty — entry.title is itself validated non-empty at the post write
-  // chokepoint, and %s substitution never drops it.
-  const title = overrides.title ?? settings.titleTemplate.replaceAll("%s", () => post.title);
-  const description = overrides.description ?? settings.defaultDescription ?? deriveExcerpt({ post, postRepo });
-  return { title, description };
 }
 
 /** ogType/schemaType (REQ-07): override, else derived from the entry's content kind. */
@@ -244,7 +227,6 @@ function buildOpenGraph(
     url: canonical,
     image: ogImage?.url,
     ...openGraphImageFields({ post, overrides }, { ogImage }),
-    siteName: undefined,
   };
 }
 
@@ -330,8 +312,8 @@ export async function getEntryMeta(required: { deps: GetEntryMetaDeps; input: Ge
   const settings = await deps.settings.getSeoSettings({ workspaceId: input.workspaceId });
 
   const origin = deps.renderBaseUrl ? undefined : await resolveWorkspaceOrigin({ originRegistry: deps.originRegistry, workspaceId: input.workspaceId, runtimeMode: deps.runtimeMode });
-  const { title: entryTitle, description } = resolveTitleAndDescription(post, overrides, settings, deps.postRepo);
-  const title = overrides.title ?? input.homeTitle ?? entryTitle;
+  const title = overrides.title ?? input.homeTitle ?? settings.titleTemplate.replaceAll("%s", () => post.title);
+  const description = overrides.description ?? settings.defaultDescription ?? deriveExcerpt({ post, postRepo: deps.postRepo });
   const canonical = await resolveCanonical(deps, post, overrides, input.workspaceId, origin);
   const { noindex, nofollow } = await resolveRobots(deps, post, overrides, settings, input.workspaceId);
   const { ogImage, twitterImage } = await resolveShareImages({ deps, post, overrides, settings, workspaceId: input.workspaceId, origin });
@@ -370,7 +352,8 @@ export async function analyzeEntry(
     });
   }
 
-  const score = Math.max(0, 100 - issues.length * 20);
+  // Each of the two checks above adds at most one issue, so the minimum score is 60.
+  const score = 100 - issues.length * 20;
 
   return { entryId: input.entryId, score, issues, resolved };
 }

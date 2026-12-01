@@ -1,12 +1,12 @@
 import type { ComponentType } from "react";
-import { agentHandle } from "@jini-ai/core/agent-handles";
+import { agentHandle, agentHandleProps } from "@jini-ai/core/agent-handles";
 import type { ContentTypeFieldKind } from "@jini-ai/core/contracts/content-types";
 import type { QueryKey } from "@jini-ai/core/fetch";
 import type { WidgetTypeKey as AdminWidgetType } from "../../../widgets/types.js";
 import { type Translate, interpolate, isAbortError } from "@jini-ai/core/text";
 import type { trimChars } from "@jini-ai/core/primitives";
 
-import { CollectionSelect, SortSelect, FieldsCheckboxes, FilterRow, findContentType, maybeAgentHandle, type DisplayableField } from "./WidgetConfigFields.controls.js";
+import { CollectionSelect, SortSelect, FieldsCheckboxes, FilterRow, type DisplayableField } from "./WidgetConfigFields.controls.js";
 
 type CollectionOption = { key: string; label: string; fields: { name: string; kind: ContentTypeFieldKind }[] };
 type MenuOption = { id: string; title: string; status: string };
@@ -215,18 +215,17 @@ function RecentEntriesConfigFields(props: FetchedConfigFieldsProps) {
     { errorFallback: t("failed to load collections") },
   );
   const c = useRecentEntriesConfigHook({ config: props.config, onChange: props.onChange });
-  const selectedType = findContentType({ collections, key: c.collection });
+  const selectedType = collections?.find((ct) => ct.key === c.collection) ?? null;
   const displayableFields = selectedType ? selectedType.fields.filter((f) => props.rules.COLLECTION_DISPLAYABLE_FIELD_KINDS.has(f.kind)) : [];
-  const showFieldsAndFilter = selectedType !== null && displayableFields.length > 0;
 
-  return <RecentEntriesConfigControls props={props} t={t} maxItems={maxItems} base={base} collections={collections} collectionsError={collectionsError} c={c} displayableFields={displayableFields} showFieldsAndFilter={showFieldsAndFilter} />;
+  return <RecentEntriesConfigControls props={props} t={t} maxItems={maxItems} base={base} collections={collections} collectionsError={collectionsError} c={c} displayableFields={displayableFields} />;
 }
 
-function RecentEntriesConfigControls({ props, t, maxItems, base, collections, collectionsError, c, displayableFields, showFieldsAndFilter }: {
+function RecentEntriesConfigControls({ props, t, maxItems, base, collections, collectionsError, c, displayableFields }: {
   props: FetchedConfigFieldsProps; t: Translate; maxItems: number; base: string | undefined;
   collections: CollectionOption[] | null; collectionsError: string | null;
   c: ReturnType<WidgetConfigFieldsProps["useRecentEntriesConfigHook"]>;
-  displayableFields: DisplayableField[]; showFieldsAndFilter: boolean;
+  displayableFields: DisplayableField[];
 }) {
   return (
     <div className="widget-config-fields">
@@ -239,7 +238,7 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
         step={1}
         value={maxItems}
         onChange={(e) => props.onChange({ ...props.config, maxItems: e.target.value === "" ? undefined : Number(e.target.value) })}
-        {...maybeAgentHandle({ base, suffix: "max-items", opts: { role: "field", label: "Max items" } })}
+        {...agentHandleProps({}, { base: base || undefined, action: "max-items", role: "field", label: "Max items" })}
       />
 
       <CollectionSelect collections={collections} error={collectionsError} value={c.collection} onChange={(value) => c.setCollection({ value })} base={base} t={t} />
@@ -251,7 +250,7 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
         id="widget-field-layout"
         value={c.layout}
         onChange={(e) => c.setLayout({ value: e.target.value })}
-        {...maybeAgentHandle({ base, suffix: "layout", opts: { role: "field", label: "Layout" } })}
+        {...agentHandleProps({}, { base: base || undefined, action: "layout", role: "field", label: "Layout" })}
       >
         <option value="">{t("Default (cards)")}</option>
         <option value="cards">{t("Cards")}</option>
@@ -269,16 +268,15 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
             step={1}
             value={c.columns}
             onChange={(e) => c.setColumns({ value: e.target.value })}
-            {...maybeAgentHandle({ base, suffix: "columns", opts: { role: "field", label: "Columns" } })}
+            {...agentHandleProps({}, { base: base || undefined, action: "columns", role: "field", label: "Columns" })}
           />
         </>
       )}
 
-      {showFieldsAndFilter && <FieldsCheckboxes rules={props.rules} fields={displayableFields} selected={c.fields} onToggle={(name, checked) => c.toggleField({ name, checked })} base={base} t={t} />}
-
-      {showFieldsAndFilter && (
+      {displayableFields.length > 0 && <>
+        <FieldsCheckboxes rules={props.rules} fields={displayableFields} selected={c.fields} onToggle={(name, checked) => c.toggleField({ name, checked })} base={base} t={t} />
         <FilterRow rules={props.rules} fields={displayableFields} field={c.filterField} value={c.filterValue} onFieldChange={(name) => c.setFilterField({ name })} onValueChange={(raw, kind) => c.setFilterValue({ raw, kind })} base={base} t={t} />
-      )}
+      </>}
 
       {/* REQ-32/EC-03: a documented soft reference — plain text input, no taxonomy-term picker exists yet in this admin app. */}
       <label htmlFor="widget-field-categoryTermId">{t("Category term id (optional)")}</label>
@@ -286,7 +284,7 @@ function RecentEntriesConfigControls({ props, t, maxItems, base, collections, co
         id="widget-field-categoryTermId"
         value={textValue({ config: props.config, key: "categoryTermId" })}
         onChange={(e) => props.onChange({ ...props.config, categoryTermId: e.target.value || undefined })}
-        {...maybeAgentHandle({ base, suffix: "category-term-id", opts: { role: "field", label: "Category term id" } })}
+        {...agentHandleProps({}, { base: base || undefined, action: "category-term-id", role: "field", label: "Category term id" })}
       />
     </div>
   );

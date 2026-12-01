@@ -13,7 +13,7 @@ const view: PublishContentConfirmView = {
   rows: [], listedRows: [], upToDateRows: [], upToDateLabel: null, upToDateExpanded: false,
   onToggleUpToDate: vi.fn(), columnCount: 4, summary: null,
   selectedKeys: new Set(), carriedAlongKeys: new Set(), onToggleRow: vi.fn(), onToggleAll: vi.fn(),
-  selectionEnabled: true, allSelected: false, someSelected: false, liveCanOverwrite: true,
+  selectionEnabled: true, allSelected: false, someSelected: false,
   overwriteKeys: new Set(), overwriteOfferKeys: new Set(), showOverwriteColumn: false,
   onToggleOverwrite: vi.fn(), onToggleAllOverwrite: vi.fn(), allOverwriteTicked: false,
   someOverwriteTicked: false, overwriteWarning: null, overwriteMismatch: null,

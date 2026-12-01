@@ -51,7 +51,7 @@ import { PublishContentNotices, PublishContentReport } from "./PublishContentRep
  * A skipped row whose planner said it COULD be resolved by overwriting live (`row.overwritable`,
  * `host publish policy`'s `report-rows.ts`) gets its own checkbox in a column this file adds
  * only while there is at least one such row AND the peer this plan targets can actually honour it
- * (`view.liveCanOverwrite`). Ticking one is not itself what overwrites anything — it re-plans through
+ * (`plan.liveCanOverwrite`). Ticking one is not itself what overwrites anything — it re-plans through
  * `hooks/use-publish-content-confirm.hooks.ts`'s `onToggleOverwrite`, and the row only leaves
  * `skipped` once that re-plan comes back `forced`. An older live gets one sentence under the table
  * instead of any checkbox at all (`view.overwriteUnavailable`); a live that moved between the first

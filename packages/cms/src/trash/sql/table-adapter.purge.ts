@@ -3,19 +3,12 @@
  * (decision 6) — both checked before either delete runs. Order: lock, read, live check, version check, claim, cascades,
  * delete.
  */
-import type { TrashPurgeOutcome } from "../ports.js";
+import type { TrashAdapter, TrashPurgeOutcome } from "../ports.js";
 import { entryWhere, loose, qualified } from "./entry-sql.js";
-import type { LooseExpressionBuilder } from "./entry-sql.types.js";
+import type { LooseExpressionBuilder } from "./entry-sql.js";
 import { runCascade } from "./table-adapter.cascade.js";
-import { lockRow, type MarkerRow, runOn, type TableTrashContext, VERSION_CHANGED } from "./table-adapter.context.js";
+import { lockRow, type MarkerRow, type TableTrashContext, VERSION_CHANGED } from "./table-adapter.context.js";
 import { affected, hasVersionChanged, isMarkerValueLive, readMarkerRow } from "./table-adapter.rows.js";
-
-/** What `purge` receives. */
-export interface PurgeInput {
-  workspaceId: string;
-  entityId: string;
-  expectedVersion: number | null;
-}
 
 /**
  * A domain writer does not take Trash's advisory lock. Claim the exact pre-image with a
@@ -37,8 +30,8 @@ async function claimPreImage({ ctx, workspaceId, entityId, row }: { ctx: TableTr
     }
     return eb.and(guards);
   };
-  const claimed = await runOn({ ctx, fn: (db) =>
-    loose(db).updateTable(entry.table).set({ [entry.marker.column]: row.marker }).where(claimWhere).executeTakeFirst() }
+  const claimed = await ctx.kernel().run((db) =>
+    loose(db).updateTable(entry.table).set({ [entry.marker.column]: row.marker }).where(claimWhere).executeTakeFirst()
   );
   return affected({ value: claimed.numUpdatedRows }) > 0;
 }
@@ -59,11 +52,11 @@ async function deleteClaimed({ ctx, workspaceId, entityId, expectedVersion }: { 
       ? eb.and([base, eb(qualified({ table: entry.table, column: versionColumn }), "=", expectedVersion)])
       : base;
   };
-  const result = await runOn({ ctx, fn: (db) =>
+  const result = await ctx.kernel().run((db) =>
     loose(db)
       .deleteFrom(entry.table)
       .where(deleteWhere)
-      .executeTakeFirst() }
+      .executeTakeFirst()
   );
   if (affected({ value: result.numDeletedRows }) > 0) return "purged";
   return (await readMarkerRow({ ctx, workspaceId, entityId })) ? VERSION_CHANGED : "already-gone";
@@ -76,7 +69,7 @@ async function deleteClaimed({ ctx, workspaceId, entityId, expectedVersion }: { 
  * @complexity O(k) cascades for k `purgeFirst` entries (each O(1) reads plus O(1) deletes), plus
  *             the row's own delete.
  */
-export async function purgeRow({ ctx, input }: { ctx: TableTrashContext; input: PurgeInput }, _optional = {}): Promise<TrashPurgeOutcome> {
+export async function purgeRow({ ctx, input }: { ctx: TableTrashContext; input: Parameters<TrashAdapter["purge"]>[0] }, _optional = {}): Promise<TrashPurgeOutcome> {
   const { entry } = ctx;
   return ctx.kernel().transaction(async () => {
     const { workspaceId, entityId, expectedVersion } = input;

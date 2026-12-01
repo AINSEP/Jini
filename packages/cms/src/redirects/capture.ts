@@ -40,7 +40,7 @@ import { assertRedirectSourceAllowed } from "./redirects.js";
  * injected `RedirectDbHandle`; reads go through the injected `RedirectRepoPort`.
  */
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
-import type { SlugChangeCapture, SlugChangeCaptureInput } from "./ports.js";
+import type { SlugChangeCapture, SlugChangeCaptureInput } from "../routing/index.js";
 
 import { insertRedirectAndRevision, type RedirectDbHandle } from "./ports.internal.js";
 import type { RedirectRecord, RedirectRevision } from "./types.js";
@@ -51,7 +51,7 @@ import type { RedirectRecord, RedirectRevision } from "./types.js";
  * a `Pick` rather than the full `RedirectRepoPort` so this file's dependency
  * surface documents exactly what it reads.
  */
-export interface RedirectSlugChangeCaptureReadDeps {
+interface RedirectSlugChangeCaptureReadDeps {
   lookupExact(required: {
     workspaceId: string;
     path: string;
@@ -59,7 +59,7 @@ export interface RedirectSlugChangeCaptureReadDeps {
   }, optional?: Record<string, never>): Promise<RedirectRecord | null>;
 }
 
-export interface RedirectSlugChangeCaptureDeps {
+interface RedirectSlugChangeCaptureDeps {
   /** Optional for existing hosts; route-owning hosts supply their reserved segment policy. */
   reservedSegments?: ReadonlySet<string>;
   repo: RedirectSlugChangeCaptureReadDeps;

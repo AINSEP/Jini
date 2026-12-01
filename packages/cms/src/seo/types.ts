@@ -182,7 +182,6 @@ export interface OpenGraph {
   imageWidth?: number | undefined;
   imageHeight?: number | undefined;
   imageType?: string | undefined;
-  siteName?: string | undefined;
 }
 
 export interface TwitterCard {
@@ -200,9 +199,6 @@ export interface RobotsDirective {
   nofollow: boolean;
 }
 
-/** JSON-LD is a plain JSON object graph (schema.org). */
-export type JsonLdObject = JsonObject;
-
 /**
  * The fully-resolved effective meta for one page: author overrides layered
  * over site defaults layered over derived-from-entry (behavior.spec.md §1.1).
@@ -216,21 +212,16 @@ export interface SeoMeta {
   robots: RobotsDirective;
   openGraph: OpenGraph;
   twitter: TwitterCard;
-  jsonLd: JsonLdObject[];
+  jsonLd: JsonLd[];
 }
 
 // ---------------------------------------------------------------------------
 // 3. Sitemap + robots (declarative, cache-backed outputs)
 // ---------------------------------------------------------------------------
 
-export type ChangeFreq = "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
-
 export interface SitemapEntry {
   loc: string;
   lastmod?: string | undefined;
-  changefreq?: ChangeFreq | undefined;
-  /** 0.0–1.0. */
-  priority?: number | undefined;
 }
 
 /** Context handed to the (v1 empty) `seo.sitemap.collect` hook. */

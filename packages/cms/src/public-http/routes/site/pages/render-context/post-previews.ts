@@ -18,7 +18,7 @@ export type PostPreviewsResult = { previews: readonly StaticPostPreview[]; batch
 
 /** One see-more listing's visible posts, the cursor of its next batch (`null` when none), and that
  *  batch's URL. */
-export interface KeyedPostPreviewBatch { posts: readonly PostRecord[]; next: number | null; nextHref?: string }
+interface KeyedPostPreviewBatch { posts: readonly PostRecord[]; next: number | null; nextHref?: string }
 
 /** One post as a see-more JSON batch item: public fields only, the same ones its card shows plus the
  *  excerpt, term names and a byline the post shows. */
@@ -49,17 +49,6 @@ function toListingJsonItem(
     terms: terms.map((term) => term.termName),
     ...(author !== null ? { author } : {}),
   };
-}
-
-/** Pure display formatting for a post-previews card's date — the one place this file turns
- *  the post's display date ({@link postDisplayDateIso}: `publishAt` when set, else `updatedAt`) into
- *  the short label a card shows (e.g. "Sep 3, 2026"). `PostRecord` has no `publishedAt` (see
- *  `static-render.ts`'s `StaticPostPreview.dateIso` doc for why). A malformed timestamp —
- *  should not occur for a real stored row — degrades to the raw ISO string rather than
- *  "Invalid Date", a legible if ugly output over a broken one. Bug D: the day is the site's
- *  (`timeZone`, from `core.site.timezone`), not the server's UTC. */
-export function formatPostPreviewDate({ iso, timeZone }: { iso: string; timeZone: string }, _optional = {}): string {
-  return formatDateLabel({ iso }, { timeZone });
 }
 
 /**
@@ -124,7 +113,7 @@ export async function resolvePostPreviewsForRender({ deps, pageHtml, pagePath }:
   const timeZone = await resolveSiteTimeZoneSafely({ workspaceId: deps.workspaceId }, deps.siteTimeZoneDep());
   const toPreview = (post: PostRecord): StaticPostPreview => {
     const dateIso = postDisplayDateIso(post);
-    return { title: post.title, href: deps.postPublicPath({ slug: post.slug }), dateIso, dateLabel: formatPostPreviewDate({ iso: dateIso, timeZone }), featuredImage: deps.featuredImageView({ ctx: { mediaAssetMetadata, mediaTransformVersions }, post }) };
+    return { title: post.title, href: deps.postPublicPath({ slug: post.slug }), dateIso, dateLabel: formatDateLabel({ iso: dateIso }, { timeZone }), featuredImage: deps.featuredImageView({ ctx: { mediaAssetMetadata, mediaTransformVersions }, post }) };
   };
   const batches = new Map<number, StaticListingBatch>();
   for (const [key, batch] of keyed) batches.set(key, { items: batch.posts.map(toPreview), ...(batch.nextHref !== undefined ? { nextHref: batch.nextHref } : {}) });

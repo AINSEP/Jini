@@ -7,10 +7,7 @@ import { readCoverSeoOverrides, withCoverReadDeps } from "../cover-image.js";
  * dependencies, then passed to the core-owned fold; never imported directly by render.ts.
  */
 
-/** Default contributor-level priority (irrelevant with a single v1 contributor; kept explicit for future ones). */
-const DEFAULT_CONTRIBUTOR_PRIORITY = 100;
-
-/** Bind the host's contributor priority to Jini's pure head producer.
+/** Bind SEO's head contribution at priority 100.
  * The reserved root slug identifies the content-owned home across template, generic, and bare
  * renders. Only an explicit workspace title counts, never the setting default/display fallback.
  * @example createSeoPageHeadHook({ deps: seoDeps, rootSlug, siteTitle }, {})
@@ -22,10 +19,10 @@ export function createSeoPageHeadHook(
     rootSlug: string;
     siteTitle: (required: { workspaceId: string }, optional?: Record<string, never>) => Promise<string | undefined>;
   },
-  optional: { priority?: number } = {},
+  _optional: Record<string, never> = {},
 ): PageHeadHook {
   return {
-    priority: optional.priority ?? DEFAULT_CONTRIBUTOR_PRIORITY,
+    priority: 100,
     handle: async (ctx) => {
       if (!ctx.entry) return buildHeadElements({ ...required, ctx }, {});
       const { deps, cover, rawPost } = await withCoverReadDeps({ deps: required.deps, workspaceId: ctx.workspaceId, entryId: ctx.entry.id });

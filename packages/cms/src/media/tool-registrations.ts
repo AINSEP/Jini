@@ -219,59 +219,53 @@ async function toMediaToolViewsWithPublicUrls(routeDeps: MediaToolDeps, records:
   return records.map((record) => ({ ...toMediaToolView(record), publicUrl: urls.get(record.id) ?? null }));
 }
 
-function libraryListHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
-  return {
-    library_list: async (ctx) => {
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
-      const { media, nextCursor } = await listMediaPage({ mediaRepo: routeDeps.mediaRepo, workspaceId: routeDeps.workspaceId,
-        input: requireInputRecord({ input: ctx.input ?? {} }), library: true }, { contentTypes: routeDeps.listContentTypes });
-      const documents = [];
-      for (const row of media) {
-        const blob = await routeDeps.assetBlobRepo.findByHash({ workspaceId: routeDeps.workspaceId, sha256: row.source.sha256 });
-        documents.push({ id: row.id, title: row.title, filename: documentDisplayFilename(row), originalFilename: row.originalFilename ?? null,
-          contentType: documentContentType({ filename: row.originalFilename ?? "" }),
-          byteSize: blob ? await routeDeps.blobStore.sizeOf?.({ storageKey: blob.storageKey }) ?? null : null,
-          createdAt: row.createdAt, createdBy: row.createdBy ?? null, publicUrl: null,
-          ...(row.source.provenance ? { source: row.source.provenance } : {}) });
-      }
-      return { documents, nextCursor };
-    },
+function libraryListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
+  return async (ctx) => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
+    const { media, nextCursor } = await listMediaPage({ mediaRepo: routeDeps.mediaRepo, workspaceId: routeDeps.workspaceId,
+      input: requireInputRecord({ input: ctx.input ?? {} }), library: true }, { contentTypes: routeDeps.listContentTypes });
+    const documents = [];
+    for (const row of media) {
+      const blob = await routeDeps.assetBlobRepo.findByHash({ workspaceId: routeDeps.workspaceId, sha256: row.source.sha256 });
+      documents.push({ id: row.id, title: row.title, filename: documentDisplayFilename(row), originalFilename: row.originalFilename ?? null,
+        contentType: documentContentType({ filename: row.originalFilename ?? "" }),
+        byteSize: blob ? await routeDeps.blobStore.sizeOf?.({ storageKey: blob.storageKey }) ?? null : null,
+        createdAt: row.createdAt, createdBy: row.createdBy ?? null, publicUrl: null,
+        ...(row.source.provenance ? { source: row.source.provenance } : {}) });
+    }
+    return { documents, nextCursor };
   };
 }
 
-function libraryReadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
-  return {
-    library_read: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const id = requireString({ input, key: "documentId" });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media", entityId: id });
-      return withSchemaOnRejection({ toolId: "library_read", catalog: CATALOG_BY_ID,
-        isShapeRejection: ({ error }) => error instanceof MediaValidationError || error instanceof MediaNotFoundError,
-        fn: async () => {
-          if (input.offset !== undefined && typeof input.offset !== "number") throw new MediaValidationError({ message: "offset must be a non-negative byte offset" });
-          try {
-            return await readDocumentText({ deps: { mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo,
-              blobStore: routeDeps.blobStore, documentTextExtractors: routeDeps.documentTextExtractors },
-              input: { workspaceId: routeDeps.workspaceId, id, offset: input.offset as number | undefined } }, { signal: ctx.signal });
-          } catch (error) {
-            if (!(error instanceof DocumentTextExtractionError)) throw error;
-            return { untrusted: true, error: { code: error.code, message: { DOCUMENT_TEXT_UNAVAILABLE: "No document-text extractor is installed for this file's format; see install.", DOCUMENT_TEXT_FAILED: "The document-text extractor could not read this file." }[error.code],
-              ...(error.install ? { install: error.install } : {}) } };
-          }
-        },
-      });
-    },
+function libraryReadHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const input = requireInputRecord({ input: ctx.input });
+    const id = requireString({ input, key: "documentId" });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media", entityId: id });
+    return withSchemaOnRejection({ toolId: "library_read", catalog: CATALOG_BY_ID,
+      isShapeRejection: ({ error }) => error instanceof MediaValidationError || error instanceof MediaNotFoundError,
+      fn: async () => {
+        if (input.offset !== undefined && typeof input.offset !== "number") throw new MediaValidationError({ message: "offset must be a non-negative byte offset" });
+        try {
+          return await readDocumentText({ deps: { mediaRepo: routeDeps.mediaRepo, blobRepo: routeDeps.assetBlobRepo,
+            blobStore: routeDeps.blobStore, documentTextExtractors: routeDeps.documentTextExtractors },
+            input: { workspaceId: routeDeps.workspaceId, id, offset: input.offset as number | undefined } }, { signal: ctx.signal });
+        } catch (error) {
+          if (!(error instanceof DocumentTextExtractionError)) throw error;
+          return { untrusted: true, error: { code: error.code, message: { DOCUMENT_TEXT_UNAVAILABLE: "No document-text extractor is installed for this file's format; see install.", DOCUMENT_TEXT_FAILED: "The document-text extractor could not read this file." }[error.code],
+            ...(error.install ? { install: error.install } : {}) } };
+        }
+      },
+    });
   };
 }
 
-function mediaListHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
-  return {
-    media_list_assets: async (ctx) => {
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
-      const { media, nextCursor } = await listMediaPage({ mediaRepo: routeDeps.mediaRepo, workspaceId: routeDeps.workspaceId,
-        input: requireInputRecord({ input: ctx.input ?? {} }), library: false }, { contentTypes: routeDeps.listContentTypes });
-      return { media: await toMediaToolViewsWithPublicUrls(routeDeps, media), nextCursor };
-    },
+function mediaListHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
+  return async (ctx) => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.read" }, { entityType: "media" });
+    const { media, nextCursor } = await listMediaPage({ mediaRepo: routeDeps.mediaRepo, workspaceId: routeDeps.workspaceId,
+      input: requireInputRecord({ input: ctx.input ?? {} }), library: false }, { contentTypes: routeDeps.listContentTypes });
+    return { media: await toMediaToolViewsWithPublicUrls(routeDeps, media), nextCursor };
   };
 }
 
@@ -291,54 +285,46 @@ function mediaUploadInput({ routeDeps, input, bytes, ctx }: {
   };
 }
 
-function mediaUploadHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
-  const mediaWriteDeps = () => ({
-    createHash: routeDeps.createHash,
-    clock: routeDeps.clock,
-    idGen: routeDeps.idGen,
-    mediaRepo: routeDeps.mediaRepo,
-    blobRepo: routeDeps.assetBlobRepo,
-    renditionRepo: routeDeps.assetRenditionRepo,
-    blobStore: routeDeps.blobStore,
-    imageDescription: routeDeps.imageDescription,
-  });
-
-  return {
-    media_upload_asset: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.upload" }, { entityType: "media" });
-      return withSchemaOnRejection({ toolId: "media_upload_asset", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
-        // Node's base64 decoder never throws for a string: it skips characters outside the alphabet
-        // and stops at padding, so an invalid payload decodes to fewer bytes, which the upload
-        // validator below then judges (empty/unsniffable bytes are refused there).
-        const bytes = new Uint8Array(Buffer.from(requireString({ input, key: "dataBase64" }), "base64"));
-        const { media, descriptionCapture } = await uploadMedia({
-          deps: mediaWriteDeps(),
-          input: mediaUploadInput({ routeDeps, input, bytes, ctx }),
-        }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes, signal: ctx.signal });
-        if (routeDeps.recordUploadContentType) {
-          try {
-            await routeDeps.recordUploadContentType({ media, bytes });
-          } catch (err) {
-            // The blob/media/rendition rows uploadMedia() just wrote must not survive as orphans
-            // when the caller is about to see this whole upload as failed (the fix for that gap —
-            // see rollbackUploadedMedia's own doc). The original hook error is rethrown unchanged.
-            await rollbackUploadedMedia({
-              deps: {
-                mediaRepo: routeDeps.mediaRepo,
-                blobRepo: routeDeps.assetBlobRepo,
-                renditionRepo: routeDeps.assetRenditionRepo,
-                clock: routeDeps.clock,
-              },
-              input: { workspaceId: routeDeps.workspaceId, media },
-            });
-            throw err;
-          }
+function mediaUploadHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const input = requireInputRecord({ input: ctx.input });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.upload" }, { entityType: "media" });
+    return withSchemaOnRejection({ toolId: "media_upload_asset", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
+      // Node's base64 decoder never throws for a string: it skips characters outside the alphabet
+      // and stops at padding, so an invalid payload decodes to fewer bytes, which the upload
+      // validator below then judges (empty/unsniffable bytes are refused there).
+      const bytes = new Uint8Array(Buffer.from(requireString({ input, key: "dataBase64" }), "base64"));
+      const mediaWriteDeps = {
+        createHash: routeDeps.createHash,
+        clock: routeDeps.clock,
+        idGen: routeDeps.idGen,
+        mediaRepo: routeDeps.mediaRepo,
+        blobRepo: routeDeps.assetBlobRepo,
+        renditionRepo: routeDeps.assetRenditionRepo,
+        blobStore: routeDeps.blobStore,
+        imageDescription: routeDeps.imageDescription,
+      };
+      const { media, descriptionCapture } = await uploadMedia({
+        deps: mediaWriteDeps,
+        input: mediaUploadInput({ routeDeps, input, bytes, ctx }),
+      }, { maxUploadBytes: routeDeps.maxUploadBytes, maxVideoUploadBytes: routeDeps.maxVideoUploadBytes, signal: ctx.signal });
+      if (routeDeps.recordUploadContentType) {
+        try {
+          await routeDeps.recordUploadContentType({ media, bytes });
+        } catch (err) {
+          // The blob/media/rendition rows uploadMedia() just wrote must not survive as orphans
+          // when the caller is about to see this whole upload as failed (the fix for that gap —
+          // see rollbackUploadedMedia's own doc). The original hook error is rethrown unchanged.
+          await rollbackUploadedMedia({
+            deps: mediaWriteDeps,
+            input: { workspaceId: routeDeps.workspaceId, media },
+          });
+          throw err;
         }
-        const [view] = await toMediaToolViewsWithPublicUrls(routeDeps, [media]);
-        return { media: view, ...(descriptionCapture === undefined ? {} : { descriptionCapture }) };
-      } });
-    },
+      }
+      const [view] = await toMediaToolViewsWithPublicUrls(routeDeps, [media]);
+      return { media: view, ...(descriptionCapture === undefined ? {} : { descriptionCapture }) };
+    } });
   };
 }
 
@@ -353,48 +339,44 @@ async function updateMetadataForTool(required: Parameters<typeof updateMediaMeta
   }
 }
 
-function mediaUpdateHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
-  return {
-    media_update_metadata: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const mediaId = requireString({ input, key: "mediaId" });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.update" }, { entityType: "media", entityId: mediaId });
-      return withSchemaOnRejection({ toolId: "media_update_metadata", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
-        ctx.signal.throwIfAborted();
-        const { media } = await updateMetadataForTool({
-          deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
-          input: {
-            workspaceId: routeDeps.workspaceId,
-            id: mediaId,
-            expectedVersion: parseOptionalMediaVersion({ raw: input.expectedVersion }),
-            title: typeof input.title === "string" ? input.title : undefined,
-            alt: typeof input.alt === "string" ? input.alt : undefined,
-            caption: typeof input.caption === "string" ? input.caption : undefined,
-            description: typeof input.description === "string" ? input.description : undefined,
-            credit: typeof input.credit === "string" ? input.credit : undefined,
-            slug: typeof input.slug === "string" ? input.slug : undefined,
-            cssClass: typeof input.cssClass === "string" ? input.cssClass : undefined,
-            htmlAttributes: typeof input.htmlAttributes === "string" ? input.htmlAttributes : undefined,
-          },
-        });
-        return { media: toMediaToolView(media) };
-      } });
-    },
+function mediaUpdateHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const input = requireInputRecord({ input: ctx.input });
+    const mediaId = requireString({ input, key: "mediaId" });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.update" }, { entityType: "media", entityId: mediaId });
+    return withSchemaOnRejection({ toolId: "media_update_metadata", catalog: CATALOG_BY_ID, isShapeRejection: isMediaShapeRejection, fn: async () => {
+      ctx.signal.throwIfAborted();
+      const { media } = await updateMetadataForTool({
+        deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
+        input: {
+          workspaceId: routeDeps.workspaceId,
+          id: mediaId,
+          expectedVersion: parseOptionalMediaVersion({ raw: input.expectedVersion }),
+          title: typeof input.title === "string" ? input.title : undefined,
+          alt: typeof input.alt === "string" ? input.alt : undefined,
+          caption: typeof input.caption === "string" ? input.caption : undefined,
+          description: typeof input.description === "string" ? input.description : undefined,
+          credit: typeof input.credit === "string" ? input.credit : undefined,
+          slug: typeof input.slug === "string" ? input.slug : undefined,
+          cssClass: typeof input.cssClass === "string" ? input.cssClass : undefined,
+          htmlAttributes: typeof input.htmlAttributes === "string" ? input.htmlAttributes : undefined,
+        },
+      });
+      return { media: toMediaToolView(media) };
+    } });
   };
 }
 
-function mediaTrashHandlers(routeDeps: MediaToolDeps): Record<string, ToolHandler> {
-  return {
-    media_trash_asset: async (ctx) => {
-      const mediaId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "mediaId" });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.delete" }, { entityType: "media", entityId: mediaId });
-      ctx.signal.throwIfAborted();
-      const { media } = await trashMedia({
-        deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
-        input: { workspaceId: routeDeps.workspaceId, id: mediaId },
-      });
-      return { media: toMediaToolView(media) };
-    },
+function mediaTrashHandler({ routeDeps }: { routeDeps: MediaToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const mediaId = requireString({ input: requireInputRecord({ input: ctx.input }), key: "mediaId" });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "media.delete" }, { entityType: "media", entityId: mediaId });
+    ctx.signal.throwIfAborted();
+    const { media } = await trashMedia({
+      deps: { clock: routeDeps.clock, mediaRepo: routeDeps.mediaRepo },
+      input: { workspaceId: routeDeps.workspaceId, id: mediaId },
+    });
+    return { media: toMediaToolView(media) };
   };
 }
 
@@ -414,12 +396,12 @@ export function buildMediaRegistrations(required: Omit<MediaToolDeps, "resolvePu
     ...optional,
   };
   const handlers: Record<string, ToolHandler> = {
-    ...libraryListHandlers(routeDeps),
-    ...libraryReadHandlers(routeDeps),
-    ...mediaListHandlers(routeDeps),
-    ...mediaUploadHandlers(routeDeps),
-    ...mediaUpdateHandlers(routeDeps),
-    ...mediaTrashHandlers(routeDeps),
+    library_list: libraryListHandler({ routeDeps }),
+    library_read: libraryReadHandler({ routeDeps }),
+    media_list_assets: mediaListHandler({ routeDeps }),
+    media_upload_asset: mediaUploadHandler({ routeDeps }),
+    media_update_metadata: mediaUpdateHandler({ routeDeps }),
+    media_trash_asset: mediaTrashHandler({ routeDeps }),
   };
 
   // No `unwiredToolIds`: Media wires its ENTIRE catalog, same tripwire discipline as Forms.

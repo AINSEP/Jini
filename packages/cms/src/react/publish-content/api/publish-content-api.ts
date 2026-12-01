@@ -85,11 +85,7 @@ function createPublishPushApi({ request, workspaceId }: PublishContentApiDeps) {
         ...(selectedEntityKeys === undefined && overwriteEntityKeys === undefined && scope === undefined
           ? {}
           : {
-              body: JSON.stringify({
-                ...(selectedEntityKeys === undefined ? {} : { selectedEntityKeys }),
-                ...(overwriteEntityKeys === undefined ? {} : { overwriteEntityKeys }),
-                ...(scope === undefined ? {} : { scope }),
-              }),
+              body: JSON.stringify({ selectedEntityKeys, overwriteEntityKeys, scope }),
             }),
       } }),
     confirmPublishContent: (
@@ -116,7 +112,7 @@ function createPublishPushApi({ request, workspaceId }: PublishContentApiDeps) {
     ) =>
       request<PublishContentExecuteResult>({ path: `${publishContentPeerPath({ workspaceId, peerId })}/push/execute` }, { init: {
         method: "POST",
-        body: JSON.stringify({ bundleId, confirmationToken, ...(overwriteEntityKeys === undefined ? {} : { overwriteEntityKeys }) }),
+        body: JSON.stringify({ bundleId, confirmationToken, overwriteEntityKeys }),
       } }),
   };
 }

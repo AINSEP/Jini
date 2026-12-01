@@ -73,46 +73,25 @@ function renderPublishPrimaryAction(
   { view }:
     Pick<Parameters<typeof renderPublishContentActions>[0], "view">
 , _optional = {}) {
+  const starting = view.primaryKind === "start";
+  const label = starting
+    ? (view.connectOffer
+      ? "Connect this site so it can publish, using the pre-filled site address"
+      : "Work out what would be published, without publishing anything")
+    : "Publish the checked items to the live site";
   return (
-    view.primaryKind === "start" ? (
-      <button
-        key="start"
-        type="button"
-        className="btn-primary"
-        disabled={view.primaryDisabled}
-        onClick={view.onPrimary}
-        {...agentHandle(
-          { handle: "dashboard-publish-content-plan" },
-          {
-            role: "button",
-            // While `connectOffer` is set this button connects the pre-filled site instead of
-            // planning — see this file's header.
-            label: view.connectOffer
-              ? "Connect this site so it can publish, using the pre-filled site address"
-              : "Work out what would be published, without publishing anything",
-          }
-        )}
-      >
-        {view.primaryLabel}
-      </button>
-    ) : (
-      <button
-        key="confirm"
-        type="button"
-        className="btn-primary"
-        disabled={view.primaryDisabled}
-        onClick={view.onPrimary}
-        {...agentHandle(
-          { handle: "dashboard-publish-content-confirm" },
-          {
-            role: "button",
-            label: "Publish the checked items to the live site",
-          }
-        )}
-      >
-        {view.primaryLabel}
-      </button>
-    )
+    <button
+      key={starting ? "start" : "confirm"}
+      type="button"
+      className="btn-primary"
+      disabled={view.primaryDisabled}
+      onClick={view.onPrimary}
+      {...agentHandle(
+        { handle: starting ? "dashboard-publish-content-plan" : "dashboard-publish-content-confirm" },
+        { role: "button", label }
+      )}
+    >
+      {view.primaryLabel}
+    </button>
   );
 }
-

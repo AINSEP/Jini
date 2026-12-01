@@ -62,17 +62,6 @@ function seoOverridesPatchFromInput(input: Record<string, unknown>): SeoExtField
 }
 
 /**
- * Builds `setSeoSettings`'s `patch` from `ctx.input` verbatim. `setSeoSettings`'s own
- * `validateSeoSettingsPatch` rejects both an empty patch and any key outside `SeoSettings`' own
- * 7 fields, the same "unrecognized/empty input must be rejected, not silently accepted" reasoning
- * `seoOverridesPatchFromInput`'s chokepoint (`validateSeoExtFieldsPatch`) already applies — passed
- * through as-is here either way, for the "let the chokepoint be the one validator" reason.
- */
-function seoSettingsPatchFromInput(input: Record<string, unknown>): Partial<SeoSettings> {
-  return { ...input } as Partial<SeoSettings>;
-}
-
-/**
  * This wiring layer's OWN risk classification, authored from what each handler below actually
  * calls. See `DerivedRiskByToolId` in the kit for why it is independent of the catalog's own
  * `sideEffects` declaration.
@@ -185,7 +174,7 @@ const seoGetSettingsHandler = ({ deps }: SeoHandlerArgs): ToolHandler => async (
   return { settings };
 };
 
-const seoSetSettingsHandler = ({ deps, requestInvalidation, catalog }: SeoHandlerArgs): ToolHandler => async (ctx) => {
+const seoSetSettingsHandler = ({ deps, catalog }: SeoHandlerArgs): ToolHandler => async (ctx) => {
   const input = requireInputRecord({ input: ctx.input });
   await deps.seoReady;
   // The one exception to the single-evaluator rule in the file header (2026-10-05):
@@ -196,7 +185,7 @@ const seoSetSettingsHandler = ({ deps, requestInvalidation, catalog }: SeoHandle
 
   ctx.signal.throwIfAborted();
   const settings = await withSchemaOnRejection({ toolId: "seo_set_settings", catalog, isShapeRejection: ({ error }) => error instanceof SeoSettingsValidationError, fn: () =>
-      deps.seoSettings.set({ workspaceId: deps.workspaceId, patch: seoSettingsPatchFromInput(input), callerPrincipalId: ctx.principal.id }) });
+      deps.seoSettings.set({ workspaceId: deps.workspaceId, patch: { ...input } as Partial<SeoSettings>, callerPrincipalId: ctx.principal.id }) });
   return { settings };
 };
 

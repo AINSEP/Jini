@@ -1,6 +1,6 @@
 import { ToolInputError, requireString, type ToolHandler } from "@jini-ai/core";
 import { VERSION_CONFLICT_CODE } from "@jini-ai/core/optimistic-concurrency";
-import { PageConcurrentEditError } from "./html-document-store.js";
+import { PageConcurrentEditError, PageNotFoundError } from "./html-document-store.js";
 import type { PageHtmlOperation, PageHtmlWriteOutcome, PagesHtmlDocumentStorePort } from "@jini-ai/core/contracts/site/page-html-store";
 import type { PageHtmlRegionPorts, HtmlRegionScan, ScannedRegion, RegionLookupProblem, RegionMoveProblem } from "@jini-ai/core/contracts/site/html-region-ports";
 import { toSlug } from "../html/site/slug.js";
@@ -328,3 +328,29 @@ export function embedWarningMessages({ store }: { store: PagesHtmlDocumentStoreP
   return (store.embedWarnings?.() ?? []).map(warning => warning.message);
 }
 
+/** Open an existing HTML body without conversion; callers keep their own missing-body guidance. */
+export async function openPageRegion({ store, id, expectedVersion, missingReason }: {
+  store: PagesHtmlDocumentStorePort; id: string; expectedVersion: number; missingReason: string;
+}, _options = {}): Promise<{ current: string; basis: number } | { written: false; reason: string }> {
+  let current: string;
+  try {
+    current = await store.read();
+  } catch (err) {
+    if (!(err instanceof PageNotFoundError)) throw err;
+    return { written: false, reason: missingReason };
+  }
+  const basis = requireCapturedVersion(store);
+  assertExpectedVersion({ id, expectedVersion, basis });
+  return { current, basis };
+}
+
+/** Region writes share conflict translation after planning; recording still enforces atomic Undo. */
+export async function recordPageRegionWrite<T, D extends PagesToolDeps>(
+  required: Parameters<typeof recordPageWrite<T, D>>[0], _options = {},
+) {
+  try {
+    return await recordPageWrite(required);
+  } catch (err) {
+    throw toModelFacingWriteError({ err });
+  }
+}

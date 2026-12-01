@@ -13,8 +13,8 @@ import { isNonArrayRecord } from "@jini-ai/core/records";
  * (`responseHeaders`), as the hand-written route set it before any gate.
  */
 
-/** The unsaved widget a preview renders. */
-export interface WidgetPreviewInput { widgetType: string; content: JsonObject }
+import type { WidgetPreviewInput } from "../../../widgets/types.js";
+export type { WidgetPreviewInput } from "../../../widgets/types.js";
 
 /** The preview answer: the widget fragment and the themed document that wraps it. */
 interface WidgetPreviewOutput { html: string; document: string }

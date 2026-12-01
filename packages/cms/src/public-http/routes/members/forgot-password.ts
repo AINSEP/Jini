@@ -1,4 +1,4 @@
-import { defineJsonRoute, ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec } from "@jini-ai/core/contracts/server";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import { memberClientAddress, memberRequestLimitReply, memberStringBody, refuseMemberAuthError, type MemberAuthRefusalFor, type MemberRequestLimiter } from "./shared.js";
 
@@ -27,25 +27,23 @@ interface ForgotPasswordInput { email: string; clientAddress: string }
 
 /** Public member forgot-password. O(1) setup I/O. */
 export const memberForgotPasswordRoute: JsonRouteSpec<ForgotPasswordInput, unknown, MemberForgotPasswordRouteDeps> & { readonly requestFacts: true } = {
-  ...defineJsonRoute<ForgotPasswordInput, unknown, MemberForgotPasswordRouteDeps>({
-    method: "post",
-    path: "/api/members/v1/workspaces/:workspaceId/forgot-password",
-    parse: (raw) => {
-      const body = memberStringBody({ body: raw.body, fields: ["email"] });
-      if (!body) rejectRoute({ status: 400, error: "expected email string" });
-      return ok({ value: { email: body.email, clientAddress: memberClientAddress({ raw }) } });
-    },
-    handle: async ({ input, deps }) => {
-      try {
-        const limited = await memberRequestLimitReply({ clientAddress: input.clientAddress, ipLimiter: deps.ipLimiter, email: input.email, emailLimiter: deps.emailLimiter });
-        if (limited) return ok({ value: limited });
-        const prepared = await deps.prepareReset({ workspaceId: deps.workspaceId, email: input.email });
-        deps.deliverInBackground({ deliver: () => prepared.deliver() });
-        return ok({ value: { accepted: true } });
-      } catch (error) {
-        return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
-      }
-    },
-  }),
+  method: "post",
+  path: "/api/members/v1/workspaces/:workspaceId/forgot-password",
+  parse: (raw) => {
+    const body = memberStringBody({ body: raw.body, fields: ["email"] });
+    if (!body) rejectRoute({ status: 400, error: "expected email string" });
+    return ok({ value: { email: body.email, clientAddress: memberClientAddress({ raw }) } });
+  },
+  handle: async ({ input, deps }) => {
+    try {
+      const limited = await memberRequestLimitReply({ clientAddress: input.clientAddress, ipLimiter: deps.ipLimiter, email: input.email, emailLimiter: deps.emailLimiter });
+      if (limited) return ok({ value: limited });
+      const prepared = await deps.prepareReset({ workspaceId: deps.workspaceId, email: input.email });
+      deps.deliverInBackground({ deliver: () => prepared.deliver() });
+      return ok({ value: { accepted: true } });
+    } catch (error) {
+      return refuseMemberAuthError({ error, refusalFor: deps.refusalFor });
+    }
+  },
   requestFacts: true,
 };

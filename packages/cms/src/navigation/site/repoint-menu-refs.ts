@@ -1,3 +1,4 @@
+import type { ReferenceHolder } from "../../publish/content/type-registry.js";
 import type { NavItemNode, NavMenuEntry } from "../types.js";
 
 /**
@@ -18,25 +19,9 @@ import type { NavItemNode, NavMenuEntry } from "../types.js";
  * so {@link repointMenuItems} only ever touches `entryId`.
  */
 
-/** One `entryId -> newId` swap {@link repointMenuItems} applies to a matching `entryRef` target.
- *  `entityType` is carried for the caller's own bookkeeping (e.g. matching a `RetireTarget`'s kind)
- *  — this helper does not read it, per this file's header deviation note. */
-export interface MenuRepointReplacement {
-  readonly newId: string;
-  readonly entityType: string;
-}
-
-/** A live menu holding at least one item that currently links to `referencedId`. */
-export interface ReferenceHolder {
-  readonly entityType: string;
-  readonly entityId: string;
-  readonly entityLabel: string | null;
-  readonly referencedId: string;
-}
-
 /**
  * Rewrites every `entryRef` target whose `entryId` is a key of `replacements` to that
- * replacement's `newId`, recursively through `children`. Never mutates `items` or any node in it —
+ * replacement id, recursively through `children`. Never mutates `items` or any node in it —
  * an unchanged node (and, if nothing under it changed, an unchanged array) is returned by the SAME
  * reference it was given, so a caller can tell "nothing changed" from `count === 0` without a second
  * deep-equality pass, and structural sharing keeps a no-match call's allocation cost independent of
@@ -48,30 +33,28 @@ export interface ReferenceHolder {
  * @complexity O(n) over every item in the tree (n = total item count including descendants).
  */
 export function repointMenuItems(
-  { items, replacements }: { items: readonly NavItemNode[]; replacements: ReadonlyMap<string, MenuRepointReplacement> },
+  { items, replacements }: { items: readonly NavItemNode[]; replacements: ReadonlyMap<string, string> },
   _optional: Record<string, never> = {},
 ): { items: readonly NavItemNode[]; count: number } {
   let count = 0;
   const next = items.map((item) => {
-    const repointed = repointItem(item, replacements);
+    const repointed = repointItem({ item, replacements });
     count += repointed.count;
     return repointed.item;
   });
-  const changed = next.some((item, index) => item !== items[index]);
-  return { items: changed ? next : items, count };
+  return { items: count > 0 ? next : items, count };
 }
 
 /** Repoints one node's own `entryRef` (if it matches) and recurses into its `children`. */
 function repointItem(
-  item: NavItemNode,
-  replacements: ReadonlyMap<string, MenuRepointReplacement>
+  { item, replacements }: { item: NavItemNode; replacements: ReadonlyMap<string, string> }
 ): { item: NavItemNode; count: number } {
   let count = 0;
   let target = item.target;
   if (target.kind === "entryRef") {
     const replacement = replacements.get(target.entryId);
-    if (replacement) {
-      target = { ...target, entryId: replacement.newId };
+    if (replacement !== undefined) {
+      target = { ...target, entryId: replacement };
       count += 1;
     }
   }

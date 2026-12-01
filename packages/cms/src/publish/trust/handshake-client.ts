@@ -1,3 +1,4 @@
+import { siteLabelFor } from "../content/publish-readiness.js";
 import { PublishTrustHandshakeError } from "./handshake-error.js";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
@@ -107,17 +108,6 @@ export interface HandshakeClientDeps {
   readonly protocol: PublishTrustWire;
 }
 
-/** The host part of a base URL, for a message a person reads. Falls back to the whole string when
- *  it somehow does not parse (it is normalized before it reaches here).
- *  @complexity O(n) in the URL length. */
-function siteNameOf({ baseUrl }: { baseUrl: string }, _optional = {}): string {
-  try {
-    return new URL(baseUrl).host;
-  } catch {
-    return baseUrl;
-  }
-}
-
 /** True when a destination's 503 body carries the code `handshake.ts` sends for a missing site key.
  *  Only the code is read; the destination's own wording never reaches the owner.
  *  @complexity O(n) in the body length. */
@@ -220,7 +210,7 @@ async function callHandshake(
   },
   _optional = {}
 ): Promise<Record<string, unknown>> {
-  const site = siteNameOf({ baseUrl: request.baseUrl });
+  const site = siteLabelFor({ baseUrl: request.baseUrl });
   const response = await sendHandshake({ deps, request, site });
   const refusal = statusError({ site, response, protocol: deps.protocol });
   if (refusal !== null) throw refusal;
@@ -246,7 +236,7 @@ export async function fetchDestinationIdentity(
 ): Promise<DestinationIdentity> {
   const body = await callHandshake({ deps, request: { method: "GET", baseUrl: input.baseUrl, path: "/identity" } });
   const { installationId, workspaceId, origin } = body;
-  if (!isNonEmptyString(installationId) || !isNonEmptyString(workspaceId)) throw notAPeerSite({ site: siteNameOf({ baseUrl: input.baseUrl }), protocol: deps.protocol });
+  if (!isNonEmptyString(installationId) || !isNonEmptyString(workspaceId)) throw notAPeerSite({ site: siteLabelFor({ baseUrl: input.baseUrl }), protocol: deps.protocol });
   return { installationId, workspaceId, origin: typeof origin === "string" ? origin : input.baseUrl };
 }
 
@@ -280,7 +270,7 @@ export async function openPublishSession(
 
   const challenge = await callHandshake({ deps, request: { method: "POST", baseUrl: input.baseUrl, path: "/challenge", body: {} } });
   const { nonce, targetInstallationId } = challenge;
-  if (!isNonEmptyString(nonce) || !isNonEmptyString(targetInstallationId)) throw notAPeerSite({ site: siteNameOf({ baseUrl: input.baseUrl }), protocol: deps.protocol });
+  if (!isNonEmptyString(nonce) || !isNonEmptyString(targetInstallationId)) throw notAPeerSite({ site: siteLabelFor({ baseUrl: input.baseUrl }), protocol: deps.protocol });
 
   const sourceInstallationId = await deriveInstallationId({ keyring: deps.keyring, workspaceId: input.workspaceId });
   const signingKey = await derivePublishSigningKey({
@@ -305,7 +295,7 @@ export async function openPublishSession(
     },
   });
   const token = minted.token;
-  if (!isNonEmptyString(token)) throw notAPeerSite({ site: siteNameOf({ baseUrl: input.baseUrl }), protocol: deps.protocol });
+  if (!isNonEmptyString(token)) throw notAPeerSite({ site: siteLabelFor({ baseUrl: input.baseUrl }), protocol: deps.protocol });
 
   return sessionFrom({ token, minted, requested: capabilities, identity });
 }

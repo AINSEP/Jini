@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 
 /** The host's theme-id alias table: every id a request's theme id answers to, current name first. */
-export type ThemeIdCandidates = (required: { id: string }) => readonly string[];
+type ThemeIdCandidates = (required: { id: string }) => readonly string[];
 
 /** A containment-checked `<root>/<segment>` join (the host passes `@jini-ai/platform/fs`'s
  * `resolvePathWithin`): `null` for `..`/separators/absolute segments. */
-export type ResolvePathWithin = (required: { root: string; segment: string }, optional: {}) => string | null;
+type ResolvePathWithin = (required: { root: string; segment: string }, optional: {}) => string | null;
 
 /**
  * @file Maps a request's `:themeId` to the theme folders `theme-static-assets.ts` may serve from.

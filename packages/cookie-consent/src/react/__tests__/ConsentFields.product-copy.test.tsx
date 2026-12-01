@@ -1,6 +1,7 @@
+import type { ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ConsentBannerFields, type ConsentSettingsView } from '../index.js';
+import { ConsentBannerFields } from '../index.js';
 
 const value: ConsentSettingsView = { enabled: true, regionMode: 'opt-in', policyVersion: '1', privacyPolicyUrl: '/privacy' };
 const modes = ['jini', 'headless', 'off'] as const;

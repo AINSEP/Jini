@@ -14,9 +14,9 @@
  * `RestoreOutcome`/`TrashPurgeOutcome` elsewhere in this feature, so the route (`routes/trash/
  * items.ts`) maps outcomes to status codes without a try/catch around a business decision.
  */
-import type { TrashEntityType, TrashPort, TrashMarkerResult, TrashEntry, TrashRegistry } from "../index.js";
+import type { TrashEntityType, TrashPort, TrashEntry, TrashRegistry } from "../index.js";
 import type { TrashActor, MoveToTrashOutcome, TrashKindMover } from "@jini-ai/core/contracts/site/cms-trash";
-import type { EntitySnapshotRow } from "../sql/index.js";
+import type { EntitySnapshotRow } from "../sql/entry-sql.js";
 
 /** Whether the actor holds `permission` for this one entity. @complexity O(1): one authorize call. */
 async function isAllowed(
@@ -52,7 +52,7 @@ async function isAllowed(
  *
  * @complexity O(1): one authorize call, one indexed read, one `TrashPort.trash` call (itself O(1)).
  */
-export interface MoveToTrashRequired {
+interface MoveToTrashRequired {
     workspaceId: string;
     entityType: TrashEntityType;
     entityId: string;
@@ -67,7 +67,7 @@ export interface MoveToTrashRequired {
     expectedVersion?: number | null | undefined;
   }
 
-export interface MoveToTrashDeps {
+interface MoveToTrashDeps {
     registry: TrashRegistry;
     trash: TrashPort;
     readLiveSnapshot(required: { entry: TrashEntry; workspaceId: string; entityId: string }, optional?: Record<string, never>): Promise<EntitySnapshotRow | null>;
@@ -127,12 +127,7 @@ async function trashLiveSnapshot(
     at: deps.clock.nowIso(),
     expectedVersion: entry.versionColumn ? (row.version ?? null) : null,
   });
-  return markerOutcome({ marker });
-}
-
-/** Keep adapter-only success metadata out of the generic removal result. */
-function markerOutcome(required: { marker: TrashMarkerResult }, _options: Record<string, never> = {}): MoveToTrashOutcome {
-  const { marker } = required;
+  // Keep adapter-only success metadata out of the generic removal result.
   if (marker.ok) return { ok: true, version: marker.version };
   // A race between the read above and `trash.trash` itself (someone else trashed or edited the row,
   // or a blocking child appeared, in between) — same reasons `TrashMarkerResult`'s failure branch

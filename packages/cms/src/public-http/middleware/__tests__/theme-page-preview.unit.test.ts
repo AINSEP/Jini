@@ -5,10 +5,9 @@ import {
   staticThemePartialPreview,
   templatedPreviewFailureResponse,
   templatedThemePagePreview,
-  type PreviewableTheme,
-  type TemplatedPreviewRenderInput,
 } from "../theme-page-preview.js";
 
+type PreviewableTheme = NonNullable<ReturnType<Parameters<typeof staticThemePagePreview>[0]["deps"]["findTheme"]>>;
 interface FakeTheme extends PreviewableTheme { readonly id: string }
 
 const THEMES: readonly FakeTheme[] = [
@@ -46,7 +45,7 @@ test("a liquid file's own name picks its render context; entry and post share th
     .toEqual(["home", "products", "product", "post", "post", null]);
 });
 
-type Input = TemplatedPreviewRenderInput<FakeTheme, string, string, string, string, string>;
+type Input = Parameters<Parameters<typeof templatedThemePagePreview<FakeTheme, string, string, string, string, string>>[0]["deps"]["renderSite"]>[0];
 
 function templatedDeps(calls: string[], rendered: Input[]) {
   return {

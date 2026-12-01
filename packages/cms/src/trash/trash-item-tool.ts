@@ -119,19 +119,29 @@ export interface TrashItemDelegate {
 export type TrashUserPort = (required: { principalId: string; callerPrincipalId: string }) => Promise<{ noop: boolean }>;
 
 /**
- * `trash_item`'s catalog entry, with `entityType`'s enum limited to `reachableKinds`.
+ * `trash_item`'s declared catalog: one entry, the kinds supplied by the host. The derived catalog uses the
+ * reachable delegate and registry kinds, then the user kind when the host binds {@link TrashUserPort}.
  *
- * The one source of the entry: {@link buildTrashItemAgentToolCatalog} (the declared side the assistant
- * contract tests compare against) and {@link deriveTrashItemRegistrations} (the published descriptor)
- * both build it here, so the two cannot drift apart.
+ * Deliberately NOT part of the listing/restoration catalog. That catalog is proven to hold exactly two
+ * tools by `__tests__/tool-registrations.purge-ban.test.ts`, and this tool is built by a
+ * post-processing pass, not by the trash contributor.
  *
- * @complexity O(k + a*k) for k reachable kinds and a host aliases; O(k + a) output space.
+ * @complexity O(k + a*k), for the alias membership checks.
  */
-function trashItemToolDefinition(
-  { kinds, presentation }: Parameters<typeof buildTrashItemAgentToolCatalog>[0],
+export function buildTrashItemAgentToolCatalog(
+  { kinds, presentation }: {
+    kinds: readonly TrashEntityType[];
+    presentation: {
+      description: string;
+      entityTypeDescription: string;
+      entityIdDescription: string;
+      floorPermission: string;
+      aliases: ReadonlyMap<string, TrashEntityType>;
+    };
+  },
   _optional = {},
-): AgentToolDefinition {
-  return {
+): readonly AgentToolDefinition[] {
+  return [{
     name: TRASH_ITEM_TOOL_ID,
     description: presentation.description,
     // The strongest delegate classification: this tool can reach every bound delegate.
@@ -152,33 +162,7 @@ function trashItemToolDefinition(
         entityId: { type: "string", minLength: 1, description: presentation.entityIdDescription },
       },
     },
-  };
-}
-
-/**
- * `trash_item`'s declared catalog: one entry, the kinds supplied by the host. The derived catalog uses the
- * reachable delegate and registry kinds, then the user kind when the host binds {@link TrashUserPort}.
- *
- * Deliberately NOT part of the listing/restoration catalog. That catalog is proven to hold exactly two
- * tools by `__tests__/tool-registrations.purge-ban.test.ts`, and this tool is built by a
- * post-processing pass, not by the trash contributor.
- *
- * @complexity O(k + a*k), inherited from the definition's alias membership checks.
- */
-export function buildTrashItemAgentToolCatalog(
-  required: {
-    kinds: readonly TrashEntityType[];
-    presentation: {
-      description: string;
-      entityTypeDescription: string;
-      entityIdDescription: string;
-      floorPermission: string;
-      aliases: ReadonlyMap<string, TrashEntityType>;
-    };
-  },
-  _optional = {},
-): readonly AgentToolDefinition[] {
-  return [trashItemToolDefinition(required)];
+  }];
 }
 
 /**

@@ -1,10 +1,9 @@
 import { DEFAULT_POST_LIST_LIMIT, MAX_POST_LIST_LIMIT } from "@jini-ai/cms/posts/post-read";
 import { ToolInputError } from "@jini-ai/core";
 import type { PostStatus } from "@jini-ai/cms/core";
-import { extractPlainTextFromHtml } from "../seo/html-plain-text.js";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 import { POST_LIST_FIELDS } from "@jini-ai/cms/posts/post-tool-schemas";
-import { extractPostPlainText } from "@jini-ai/cms/posts/search";
+import { extractPostBodyPlainText } from "@jini-ai/cms/posts/search";
 import { resolvePublicUrl, resolveAdminUrl, scheduleView, type PostToolViewWithPublicUrl } from "@jini-ai/cms/posts/post-tool-views";
 import type { PostToolDeps } from "./post-tool-deps.js";
 
@@ -103,10 +102,8 @@ export function excerptCharsFor({ rowCount }: { rowCount: number }, _optional: R
  *  `excerpt` and the full plain-text length as `bodyChars`. An `"html"`-format Page's text comes from
  *  `bodyHtml` — its `bodyJson` is only the empty placeholder (`repo.rows.ts`'s `toRecord`). */
 export function toPostListRow({ routeDeps, post, excerptChars }: { routeDeps: PostToolDeps; post: PostRecord; excerptChars: number }, _optional: Record<string, never> = {}): PostListRow {
-  const text =
-    post.bodyFormat === "html"
-      ? extractPlainTextFromHtml({ html: post.bodyHtml ?? "" }).replace(/\s+/g, " ").trim()
-      : extractPostPlainText({ bodyJson: post.bodyJson });
+  const rawText = extractPostBodyPlainText({ post });
+  const text = post.bodyFormat === "html" ? rawText.replace(/\s+/g, " ").trim() : rawText;
   return {
     id: post.id,
     kind: post.kind,

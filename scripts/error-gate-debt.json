@@ -800,11 +800,6 @@
     "value": 1
   },
   {
-    "file": "packages/cms/src/redirects/host-config/index.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/cms/src/redirects/redirects.ts",
     "rule": "no-generic-failure-text",
     "value": 1
@@ -818,11 +813,6 @@
     "file": "packages/cms/src/redirects/target-gate.ts",
     "rule": "catch-reads-error",
     "value": 2
-  },
-  {
-    "file": "packages/cms/src/taxonomy/content-deletion-cleanup.ts",
-    "rule": "catch-reads-error",
-    "value": 1
   },
   {
     "file": "packages/cms/src/trash/sweeper.ts",

@@ -1,13 +1,13 @@
 import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { ContentTypeFieldDef, ContentTypeRecord } from "../../content-types/types.js";
-import type { CollectionListPort, CollectionListQuery } from "../../widgets/resolvers/ports.js";
+import type { CollectionListPort } from "../../widgets/resolvers/ports.js";
 import { SYSTEM_CONTENT_TYPES } from "./system-content-types.js";
 import { COLLECTION_LIST_FAQ_PAGE, isCollectionListLayout } from "./contracts.js";
-import type { CollectionListLayout, CollectionListStructuredData } from "./contracts.js";
+import type { CollectionListLayout, CollectionListStructuredData, CollectionListQuery, CollectionWhereClause, CollectionSortBy } from "./contracts.js";
 import { COLLECTION_DISPLAYABLE_FIELD_KINDS, humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 
-export type { CollectionListQuery, EntryDisplayListPort, EntryListExcludingTypesPort } from "../../widgets/resolvers/ports.js";
-export { isCollectionListLayout } from "./contracts.js";
+export { COLLECTION_LIST_LAYOUTS, COLLECTION_LIST_FAQ_PAGE, isCollectionListLayout } from "./contracts.js";
+export type { CollectionListLayout, CollectionListStructuredData, EntryListExcludingTypesPort, CollectionListQuery, CollectionWhereClause, CollectionSortBy, EntryDisplayListPort } from "./contracts.js";
 export { humanizeFieldName } from "@jini-ai/core/contracts/content-types";
 
 /**
@@ -31,9 +31,6 @@ const MAX_COLLECTION_LIST_COLUMNS = 6;
 const DEFAULT_COLLECTION_LIST_LAYOUT = "cards";
 const DEFAULT_COLLECTION_LIST_SORT = "newest";
 
-/** Query aliases stay tied to the repository-facing contract. */
-export type CollectionWhereClause = CollectionListQuery["where"][number];
-export type CollectionSortBy = CollectionListQuery["sort"]["by"];
 
 /** Presentation-only knobs, kept separate from {@link CollectionListQuery} because they never
  * reach the query layer: `columns`/`layout`/`structuredData` only affect markup, and `fields` only

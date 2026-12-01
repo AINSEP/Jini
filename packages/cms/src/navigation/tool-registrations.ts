@@ -70,7 +70,7 @@ export const menusDerivedRisk: ReadonlyMap<string, AgentToolSideEffect> = new Ma
 ]);
 
 /** The only Menus rejection worth decorating with the published schema — a shape problem a different input would fix. */
-function isMenusShapeRejection(error: unknown): boolean {
+function isMenusShapeRejection({ error }: { error: unknown }): boolean {
   return error instanceof MenuValidationError;
 }
 
@@ -174,91 +174,85 @@ function menuReadHandlers(routeDeps: MenusToolDeps): Record<string, ToolHandler>
   };
 }
 
-function menuCreateHandlers(routeDeps: MenusToolDeps): Record<string, ToolHandler> {
-  return {
-    menus_create_menu: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.create" }, { entityType: "menu" });
-      if (input.items !== undefined && !Array.isArray(input.items)) {
-        throw new ToolInputError({ message: "'items' must be an array of nav items" });
-      }
-      const authoring = htmlAuthoring(input);
-      await requireHtmlAuthoringPermission({ routeDeps, principalId: ctx.principal.id, authoring });
-      return withSchemaOnRejection({ toolId: "menus_create_menu", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isMenusShapeRejection(error), fn: async () => {
-        ctx.signal.throwIfAborted();
-        const { menu } = await createMenu({
-          deps: menusDeps(routeDeps),
-          input: {
-            workspaceId: routeDeps.workspaceId,
-            title: requireString({ input: input, key: "title" }),
-            slug: requireString({ input: input, key: "slug" }),
-            items: Array.isArray(input.items) ? (input.items as NavItemNode[]) : undefined,
-            ...authoring,
-          },
-        });
-        return { menu: toMenuToolView(menu) };
-      } });
-    },
-  };
-}
-
-function menuUpdateHandlers(routeDeps: MenusToolDeps): Record<string, ToolHandler> {
-  return {
-    menus_update_menu_tree: async (ctx) => {
-      const { input } = normalizeMenuUpdateInput({ input: requireInputRecord({ input: ctx.input }) });
-      const menuId = requireString({ input: input, key: "id" });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.update" }, { entityType: "menu", entityId: menuId });
-      const authoring = htmlAuthoring(input);
-      if (input.items === undefined && authoring.mode === undefined && authoring.html === undefined) {
-        throw new Error("'items' (array), 'html' or 'mode' is required");
-      }
-      if (input.items !== undefined && !Array.isArray(input.items)) throw new Error("'items' must be an array of nav items");
-      await requireHtmlAuthoringPermission({ routeDeps, principalId: ctx.principal.id, authoring, menuId });
-      return withSchemaOnRejection({ toolId: "menus_update_menu_tree", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isMenusShapeRejection(error), fn: async () => {
-        ctx.signal.throwIfAborted();
-        const { menu } = await updateMenuTree({
-          deps: menusDeps(routeDeps),
-          input: {
-            workspaceId: routeDeps.workspaceId,
-            id: menuId,
-            expectedVersion: requireNumber({ input: input, key: "expectedVersion" }),
-            title: typeof input.title === "string" ? input.title : undefined,
-            slug: typeof input.slug === "string" ? input.slug : undefined,
-            items: input.items as NavItemNode[] | undefined,
-            ...authoring,
-          },
-        });
-        return { menu: toMenuToolView(menu) };
-      } });
-    },
-  };
-}
-
-function menuLocationHandlers(routeDeps: MenusToolDeps): Record<string, ToolHandler> {
-  return {
-    menus_assign_location: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const menuId = requireString({ input: input, key: "menuId" });
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.assign" }, { entityType: "menu", entityId: menuId });
-      const { menu, binding, displacedMenu } = await assignLocation({
-        deps: { ...menusDeps(routeDeps), bindingRepo: routeDeps.navLocationBindingRepo },
-        input: { workspaceId: routeDeps.workspaceId, menuId, locationKey: requireString({ input: input, key: "locationKey" }) },
+function menuCreateHandler({ routeDeps }: { routeDeps: MenusToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const input = requireInputRecord({ input: ctx.input });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.create" }, { entityType: "menu" });
+    if (input.items !== undefined && !Array.isArray(input.items)) {
+      throw new ToolInputError({ message: "'items' must be an array of nav items" });
+    }
+    const authoring = htmlAuthoring(input);
+    await requireHtmlAuthoringPermission({ routeDeps, principalId: ctx.principal.id, authoring });
+    return withSchemaOnRejection({ toolId: "menus_create_menu", catalog: CATALOG_BY_ID, isShapeRejection: isMenusShapeRejection, fn: async () => {
+      ctx.signal.throwIfAborted();
+      const { menu } = await createMenu({
+        deps: menusDeps(routeDeps),
+        input: {
+          workspaceId: routeDeps.workspaceId,
+          title: requireString({ input: input, key: "title" }),
+          slug: requireString({ input: input, key: "slug" }),
+          items: Array.isArray(input.items) ? (input.items as NavItemNode[]) : undefined,
+          ...authoring,
+        },
       });
-      return {
-        menu: toMenuToolView(menu),
-        binding: { locationKey: binding.locationKey, menuId: binding.menuId },
-        displacedMenu: displacedMenu ? toMenuToolView(displacedMenu) : null,
-      };
-    },
+      return { menu: toMenuToolView(menu) };
+    } });
+  };
+}
+
+function menuUpdateHandler({ routeDeps }: { routeDeps: MenusToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const { input } = normalizeMenuUpdateInput({ input: requireInputRecord({ input: ctx.input }) });
+    const menuId = requireString({ input: input, key: "id" });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.update" }, { entityType: "menu", entityId: menuId });
+    const authoring = htmlAuthoring(input);
+    if (input.items === undefined && authoring.mode === undefined && authoring.html === undefined) {
+      throw new Error("'items' (array), 'html' or 'mode' is required");
+    }
+    if (input.items !== undefined && !Array.isArray(input.items)) throw new Error("'items' must be an array of nav items");
+    await requireHtmlAuthoringPermission({ routeDeps, principalId: ctx.principal.id, authoring, menuId });
+    return withSchemaOnRejection({ toolId: "menus_update_menu_tree", catalog: CATALOG_BY_ID, isShapeRejection: isMenusShapeRejection, fn: async () => {
+      ctx.signal.throwIfAborted();
+      const { menu } = await updateMenuTree({
+        deps: menusDeps(routeDeps),
+        input: {
+          workspaceId: routeDeps.workspaceId,
+          id: menuId,
+          expectedVersion: requireNumber({ input: input, key: "expectedVersion" }),
+          title: typeof input.title === "string" ? input.title : undefined,
+          slug: typeof input.slug === "string" ? input.slug : undefined,
+          items: input.items as NavItemNode[] | undefined,
+          ...authoring,
+        },
+      });
+      return { menu: toMenuToolView(menu) };
+    } });
+  };
+}
+
+function menuLocationHandler({ routeDeps }: { routeDeps: MenusToolDeps }): ToolHandler {
+  return async (ctx) => {
+    const input = requireInputRecord({ input: ctx.input });
+    const menuId = requireString({ input: input, key: "menuId" });
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "admin.menus.assign" }, { entityType: "menu", entityId: menuId });
+    const { menu, binding, displacedMenu } = await assignLocation({
+      deps: { ...menusDeps(routeDeps), bindingRepo: routeDeps.navLocationBindingRepo },
+      input: { workspaceId: routeDeps.workspaceId, menuId, locationKey: requireString({ input: input, key: "locationKey" }) },
+    });
+    return {
+      menu: toMenuToolView(menu),
+      binding: { locationKey: binding.locationKey, menuId: binding.menuId },
+      displacedMenu: displacedMenu ? toMenuToolView(displacedMenu) : null,
+    };
   };
 }
 
 export function buildMenusRegistrations(routeDeps: MenusToolDeps): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     ...menuReadHandlers(routeDeps),
-    ...menuCreateHandlers(routeDeps),
-    ...menuUpdateHandlers(routeDeps),
-    ...menuLocationHandlers(routeDeps),
+    menus_create_menu: menuCreateHandler({ routeDeps }),
+    menus_update_menu_tree: menuUpdateHandler({ routeDeps }),
+    menus_assign_location: menuLocationHandler({ routeDeps }),
   };
 
   // No `unwiredToolIds`: Menus wires its ENTIRE catalog, same tripwire discipline as Forms.

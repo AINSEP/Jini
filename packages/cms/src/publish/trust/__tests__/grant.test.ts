@@ -4,7 +4,6 @@ import { test } from "vitest";
 import {
   backstopGrantAllows,
   grantAllowsCapability,
-  grantAllowsEntityType,
   isGrantActive,
   isBackstopEntityType,
   isPublishTrustRoute,
@@ -231,18 +230,6 @@ test("a grant requires bounded non-empty entity type strings", () => {
       reason: "each 'entityTypes' entry must be a non-empty string",
     });
   }
-});
-
-test("an empty entityTypes list grants NOTHING — silence is not 'all'", () => {
-  const grant = parseOrThrow(validGrantDoc({ entityTypes: [] }));
-  assert.equal(grantAllowsEntityType({ grant, entityType: "post" }), false);
-  assert.equal(grantAllowsEntityType({ grant, entityType: "media" }), false);
-});
-
-test("an entity type outside the grant is refused", () => {
-  const grant = parseOrThrow(validGrantDoc({ entityTypes: ["post"] }));
-  assert.equal(grantAllowsEntityType({ grant, entityType: "post" }), true);
-  assert.equal(grantAllowsEntityType({ grant, entityType: "media" }), false);
 });
 
 test("a capability outside the grant is refused", () => {

@@ -5,7 +5,7 @@ import { galleryMediaReferences, parseGalleryConfig, type GalleryConfig } from '
 
 export type GalleryMediaResolver = (required: { refs: readonly PageHtmlEmbedRef[] }, optional?: Record<string, never>) => Promise<ReadonlyMap<string, WidgetRenderIR>>;
 
-export type GalleryIssueReporter = (required: { key: string | null; messages: readonly string[] }, optional?: Record<string, never>) => void;
+type GalleryIssueReporter = (required: { key: string | null; messages: readonly string[] }, optional?: Record<string, never>) => void;
 
 /** Bound the media wait without taking ownership of the host repository's cancellation policy.
  * The port has no abort signal; an expired call may finish in the background but is never awaited

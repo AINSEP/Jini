@@ -69,12 +69,6 @@ export interface PublishContentConfirmView {
    *  time as `allSelected`. */
   readonly allSelected: boolean;
   readonly someSelected: boolean;
-  /**
-   * publish-overwrite-live-plan §4/S9. Whether the plan on screen came from a peer that can honour a
-   * forced overwrite at all (`plan.liveCanOverwrite`). `true` while there is no plan on screen —
-   * harmless, since {@link PublishReportRow.overwritable} rows don't exist yet either.
-   */
-  readonly liveCanOverwrite: boolean;
   /** The keys currently ticked "Overwrite on live" — a strict subset of every row's own key, never
    *  read for anything but rendering `checked`. */
   readonly overwriteKeys: ReadonlySet<string>;
@@ -360,23 +354,6 @@ export function publishOverwriteNotices(
   return { overwriteWarning, overwriteUnavailable };
 }
 
-export function publishPhaseMessages(
-  { deps,
-    phase,
-    peersError,
-    destinationError,
-    t,
-  }: { deps: Parameters<typeof usePublishContentConfirm>[0]["deps"]; phase: PublishContentPhase; peersError: string | null; destinationError: string | null; t: Translate },
-  _options: Record<string, never> = {}
-) {
-
-  return {
-    errorMessage: peersError ?? destinationError ?? (phase.kind === "failed" ? phase.message : null),
-    refusalReason: phase.kind === "planned" && phase.plan.details.refused ? phase.plan.details.refusalReason : null,
-    ...completionMessagesFor({ phase, t, deps }),
-  };
-}
-
 export function publishPrimaryDisabled(
   {
     phase,
@@ -435,13 +412,15 @@ export function publishConfirmView(required: ReturnType<typeof usePublishLifecyc
     primaryKind,
     primaryDisabled,
     onPrimary,
-    ...publishPhaseMessages({ phase, peersError, destinationError, t, deps }),
+    errorMessage: peersError ?? destinationError ?? (phase.kind === "failed" ? phase.message : null),
+    refusalReason: phase.kind === "planned" && phase.plan.details.refused ? phase.plan.details.refusalReason : null,
+    ...completionMessagesFor({ phase, t, deps }),
     liveGapNotices,
     connectOffer,
   };
 }
 function publishReportView(required: ReturnType<typeof usePublishLifecycle> & ReturnType<typeof usePublishPeers> & ReturnType<typeof usePublishPlanState> & ReturnType<typeof usePublishPlan> & ReturnType<typeof usePublishOverwrite> & ReturnType<typeof usePublishConnect> & ReturnType<typeof usePublishConfirmFailure> & ReturnType<typeof usePublishPreparedPlan> & ReturnType<typeof usePublishConfirmPlan> & ReturnType<typeof usePublishReport> & ReturnType<typeof usePublishSelection> & ReturnType<typeof usePublishPrimary>, _optional = {}) {
-  const { phase, peers, selectedPeerId, onSelectPeer, peerSelectionEnabled, dismissible, onDismiss, rows, listedRows, upToDateRows, upToDateExpanded, onToggleUpToDate, showOverwriteColumn, summary, selectedKeys, carriedAlongKeys, onToggleRow, onToggleAll, selectionEnabled, allSelected, someSelected, liveCanOverwrite, overwriteKeys, overwriteOfferKeys, onToggleOverwrite, onToggleAllOverwrite, allOverwriteTicked, someOverwriteTicked, overwriteWarning, overwriteMismatch, overwriteUnavailable, t } = required;
+  const { phase, peers, selectedPeerId, onSelectPeer, peerSelectionEnabled, dismissible, onDismiss, rows, listedRows, upToDateRows, upToDateExpanded, onToggleUpToDate, showOverwriteColumn, summary, selectedKeys, carriedAlongKeys, onToggleRow, onToggleAll, selectionEnabled, allSelected, someSelected, overwriteKeys, overwriteOfferKeys, onToggleOverwrite, onToggleAllOverwrite, allOverwriteTicked, someOverwriteTicked, overwriteWarning, overwriteMismatch, overwriteUnavailable, t } = required;
 
   return {
     phase,
@@ -467,7 +446,6 @@ function publishReportView(required: ReturnType<typeof usePublishLifecycle> & Re
     selectionEnabled,
     allSelected,
     someSelected,
-    liveCanOverwrite,
     overwriteKeys,
     overwriteOfferKeys,
     showOverwriteColumn,

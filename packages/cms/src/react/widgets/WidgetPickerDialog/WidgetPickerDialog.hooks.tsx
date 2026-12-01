@@ -81,7 +81,7 @@ export function useExistingInstances(
   return { instances, error };
 }
 
-export function useWidgetPickerDraft({ props, instances, deps }: {
+function useWidgetPickerDraft({ props, instances, deps }: {
   props: WidgetPickerDialogProps;
   instances: AdminWidget[] | null;
   deps: Pick<Parameters<typeof useWidgetPickerDialog>[0]["deps"], "defaultWidgetConfig" | "widgetTypeLabel" | "WIDGET_TYPE_OPTIONS" | "translateWidgets" | "useEffect" | "useId" | "useRef" | "useState"> & { locale: string };

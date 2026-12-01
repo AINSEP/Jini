@@ -108,21 +108,19 @@ async function duplicatePostOrPage(
       entityId: newId,
       operation: "create",
       captureInverse: async () => null,
-      execute: () => routeDeps.postRepo.transaction({ fn: async () => {
-        return createDuplicatePost(routeDeps, { source, newId, title, slug, status, bodyJsonForCreate, sourceHtml, input });
-      } }),
+      execute: () => routeDeps.postRepo.transaction({ fn: () =>
+        createDuplicatePost(routeDeps, { source, newId, title, slug, status, bodyJsonForCreate, sourceHtml, input }),
+      }),
       captureEntityVersion: ({ result }) => result.post.version,
     },
   });
-
-  const finalPost = result.post;
 
   // Mirrors content_post_create's identical inline processOutbox call — only fires an event when
   // this copy was itself created directly as `status: "published"` (the default is "draft", so the
   // common case enqueues nothing).
   await routeDeps.processOutbox({ outbox: routeDeps.outbox, bus: routeDeps.bus, clock: routeDeps.clock });
 
-  return { post: toPostWriteResultView({ deps: routeDeps.postToolViewDeps({ routeDeps }), post: finalPost }) };
+  return { post: toPostWriteResultView({ deps: routeDeps.postToolViewDeps({ routeDeps }), post: result.post }) };
 }
 
 async function createDuplicatePost(routeDeps: PostToolDeps, { source, newId, title, slug, status, bodyJsonForCreate, sourceHtml, input }: {
@@ -214,7 +212,7 @@ async function readDuplicateBody(routeDeps: PostToolDeps, source: PostRecord, so
  * `installFirstPartyToolContributors`), NOT from within this domain — see
  * `duplicate-resource-registry.ts`'s own header for why a `features/post -> assistant` VALUE edge to
  * call `registerDuplicateResourceHandler` directly from here would reopen the exact module cycle
- * this domain's own `contributePostTools` history already fought to close. This function only
+ * this domain's tool registration history already fought to close. This function only
  * returns data; it imports the registry's TYPE, never its register function.
  */
 export function contributePostDuplicateHandlers({ deriveDuplicateName }: { deriveDuplicateName: DeriveDuplicateName }, _optional = {}): DuplicateResourceHandlerContributor<PostToolDeps>[] {

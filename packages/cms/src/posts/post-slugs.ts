@@ -25,24 +25,6 @@ export interface CreateSlugInput {
 /** Published schema pattern only; the kind gate stays in validateUpdatePostInput/resolveExplicitSlug. */
 export const SLUG_OR_ROOT_PATTERN = /^(?:\/|[a-z0-9-]+)$/;
 
-/** Shared slug-format rule (`updatePost` and `createPost`'s explicit-slug path both apply it — same rule, one source of truth). */
-function isValidSlugFormat({ slug }: { slug: string }, _optional: Record<string, never> = {}): boolean {
-  return SLUG_FORMAT_PATTERN.test(slug);
-}
-
-/**
- * behavior.spec.md BR-02/BR-03 reserved-word rule — the platform owns the reserved segments. One
- * check, one message, for both `createPost`'s explicit slug and `updatePost`'s rename: the update
- * path used to check format only, so create refused `admin` and a rename onto it succeeded.
- *
- * @throws PostValidationError `slug '<slug>' is reserved`.
- */
-function assertSlugNotReserved({ slug, reservedSegments }: { slug: string; reservedSegments: ReservedSlugSegments }, _optional: Record<string, never> = {}): void {
-  if (reservedSegments.has(slug.toLowerCase())) {
-    throw new PostValidationError(`slug '${slug}' is reserved`);
-  }
-}
-
 /**
  * The whole caller-supplied slug rule, in behavior.spec.md BR-03's documented order (format, then
  * length, then reserved-word) — one validator for `createPost`'s explicit slug and `updatePost`'s
@@ -56,7 +38,7 @@ function assertSlugNotReserved({ slug, reservedSegments }: { slug: string; reser
  * @complexity O(n) in the slug's length (one regex test).
  */
 export function assertValidExplicitSlug({ slug, kind, reservedSegments }: { slug: string; kind: PostKind; reservedSegments: ReservedSlugSegments }, _optional: Record<string, never> = {}): void {
-  const validFormat = slug === ROOT_SLUG ? kind === "page" : isValidSlugFormat({ slug });
+  const validFormat = slug === ROOT_SLUG ? kind === "page" : SLUG_FORMAT_PATTERN.test(slug);
   if (!validFormat) {
     throw new PostValidationError("slug must use lowercase letters, numbers, and dashes");
   }
@@ -65,7 +47,9 @@ export function assertValidExplicitSlug({ slug, kind, reservedSegments }: { slug
   }
   // SPEC-002 REQ-04/AC-04: explicit reserved slugs are refused (BR-03); title-derived slugs
   // skip reserved candidates in availablePostSlug, using the ordinary collision suffix (BR-02).
-  assertSlugNotReserved({ slug, reservedSegments });
+  if (reservedSegments.has(slug.toLowerCase())) {
+    throw new PostValidationError(`slug '${slug}' is reserved`);
+  }
 }
 
 /**

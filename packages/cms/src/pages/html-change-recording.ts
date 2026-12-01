@@ -8,20 +8,6 @@ import { PageConcurrentEditError } from "@jini-ai/cms/pages/html-document-store"
 import { PAGE_HTML_ENTITY_TYPE, pageHtmlInverseOf } from "./html-inverse.js";
 
 
-/** The assistant tools whose real HTML changes earn a recorded Undo. */
-
-
-/** Short, HTML-free summaries: change-set summaries are listed to the model and to History. */
-
-
-/**
- * Whether this composition can run a recorded HTML write at all (FIX 11). `enabled` only where one
- * transaction spans the page write, its revisions, events and the change-set record (sqlite,
- * postgres). The in-memory composition binds `disabled`: its post snapshot does not cover the
- * change-set repo or the outbox, so a late failure would orphan the Undo record.
- */
-
-
 /** The collaborators recording needs beyond the page store the write itself closes over. */
 export interface PageHtmlRecordingDeps {
   editPermission: string;
@@ -36,9 +22,6 @@ export interface PageHtmlRecordingDeps {
   authorize: AuthorizeFn;
   postRepo: Pick<PostRepoPort, "findById" | "transaction">;
 }
-
-/** What one store operation did: `changed: false` covers refusals and unchanged normalized writes. */
-
 
 /** Carries an unchanged or refused outcome out of the command so it never reaches the record step. */
 class UnrecordedPageHtmlWrite<T> extends Error {

@@ -1,7 +1,7 @@
 import type { TrashMarkerResult } from "../index.js";
 
 /** What a blocker-free domain's `remove*` port (`RemovePostFn`, `RemoveWidgetFn`, ...) can return. */
-export type RemoveWithoutBlockerResult =
+type RemoveWithoutBlockerResult =
   | { ok: true; version: number | null }
   | { ok: false; reason: "not-found" | "version-changed" };
 

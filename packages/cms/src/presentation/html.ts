@@ -37,13 +37,6 @@ function readAttrValue({ tag, attrName }: { tag: string; attrName: string }, _op
   return match[2] ?? (match[3] as string);
 }
 
-/** `true` when the tag already carries a `target` attribute at all — the author's own explicit
- *  choice, which this rule must never override (owner instruction: "don't override an explicit
- *  target the author set"), regardless of what value it carries. */
-function hasTargetAttr({ tag }: { tag: string }, _optional = {}): boolean {
-  return /[\s"']target\s*=/i.test(` ${tag}`);
-}
-
 /** Lowercases and strips one leading `www.` label, so `www.example.com` and `example.com` compare
  *  equal — an author linking `https://www.<own-domain>/…` (or the reverse: the site itself served
  *  under `www.`, linking to its own bare-domain form) must not be treated as off-site over a `www.`
@@ -88,9 +81,9 @@ function mergeRelTokens({ existingRel, add }: { existingRel: string | undefined;
 /** Replaces an existing attribute's value in `tag`, or appends `name="value"` before the tag's own
  *  closing `>` (or `/>` for a self-closed anchor, though real markup never writes one) when the
  *  attribute is absent. @complexity O(tag length). */
-function withAttr({ tag, name, value, options }: { tag: string; name: string; value: string; options: { replaceIfPresent: boolean } }, _optional = {}): string {
+function withAttr({ tag, name, value }: { tag: string; name: string; value: string }, _optional = {}): string {
   const escaped = escapeHtml({ text: value });
-  if (options.replaceIfPresent && readAttrValue({ tag, attrName: name }) !== undefined) {
+  if (readAttrValue({ tag, attrName: name }) !== undefined) {
     return tag.replace(new RegExp(`([\\s"'])(${name})\\s*=\\s*("[^"]*"|'[^']*')`, "i"), (_match, leading: string, attribute: string) => `${leading}${attribute}="${escaped}"`);
   }
   const insertion = ` ${name}="${escaped}"`;
@@ -107,8 +100,8 @@ function withAttr({ tag, name, value, options }: { tag: string; name: string; va
  */
 function withOffSiteLinkAttrs({ tag }: { tag: string }, _optional = {}): string {
   const mergedRel = mergeRelTokens({ existingRel: readAttrValue({ tag, attrName: "rel" }), add: ["noopener", "noreferrer"] });
-  const withRel = withAttr({ tag, name: "rel", value: mergedRel, options: { replaceIfPresent: true } });
-  return hasTargetAttr({ tag: withRel }) ? withRel : withAttr({ tag: withRel, name: "target", value: "_blank", options: { replaceIfPresent: false } });
+  const withRel = withAttr({ tag, name: "rel", value: mergedRel });
+  return /[\s"']target\s*=/i.test(` ${withRel}`) ? withRel : withAttr({ tag: withRel, name: "target", value: "_blank" });
 }
 
 /**

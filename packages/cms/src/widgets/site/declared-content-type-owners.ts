@@ -20,8 +20,3 @@ export const DECLARED_CONTENT_TYPE_OWNERS: Readonly<Record<string, string>> = Ob
   [WIDGET_CONTENT_TYPE]: WIDGET_FIELD_NAMESPACE,
   [WIDGET_AREA_CONTENT_TYPE]: WIDGET_AREA_FIELD_NAMESPACE,
 });
-
-/** The declared envelope owner of `key`, or `undefined` for a `"site"`-owned type. */
-export function declaredOwnerFor(required: { key: string }, _optional: Record<string, never> = {}): string | undefined {
-  return Object.prototype.hasOwnProperty.call(DECLARED_CONTENT_TYPE_OWNERS, required.key) ? DECLARED_CONTENT_TYPE_OWNERS[required.key] : undefined;
-}

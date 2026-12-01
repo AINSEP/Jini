@@ -1,3 +1,4 @@
+import { EXT_BY_TRANSFORM_FORMAT } from "../../core/transform-format.js";
 import type { MediaRecord, TransformDefinitionRepoPort } from "../index.js";
 import { getLatestTransformDefinition } from "../transform-registry.js";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "./bootstrap.js";

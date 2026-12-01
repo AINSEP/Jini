@@ -1,8 +1,9 @@
+import type { MemberSignInResult } from "../shared.js";
 import { describe, expect, it } from "vitest";
 import type { RateLimitResult, RouteInputContext } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { memberRequestLimitReply } from "../shared.js";
-import { memberCompleteSignInRoute, type MemberCompleteSignInRouteDeps, type MemberCompleteSignInResult } from "../complete-sign-in.js";
+import { memberCompleteSignInRoute, type MemberCompleteSignInRouteDeps } from "../complete-sign-in.js";
 
 /** @file The public member complete-sign-in spec: exactly one credential form (a non-empty link token, or a
  * challenge id plus a six-digit code) or the 400 before any counter, the per-IP attempt counter before the
@@ -20,7 +21,7 @@ function limiter(result: RateLimitResult = { allowed: true } as RateLimitResult)
 const raw = (body: unknown, facts: { clientAddress: string; userAgent?: string } = FACTS): RouteInputContext =>
   ({ body, query: {}, params: { workspaceId: "ws-1" }, facts }) as RouteInputContext;
 
-const RESULT: MemberCompleteSignInResult = { rawSessionToken: "raw-token", session: { expiresAt: "2030-01-01T00:00:00.000Z" }, member: { id: "m-1", secret: "x" } };
+const RESULT: MemberSignInResult = { rawSessionToken: "raw-token", session: { expiresAt: "2030-01-01T00:00:00.000Z" }, member: { id: "m-1", secret: "x" } };
 
 function harness(over: Partial<MemberCompleteSignInRouteDeps> = {}) {
   const calls: string[] = [];

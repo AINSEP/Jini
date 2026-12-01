@@ -39,7 +39,7 @@ const PLAIN_TEXT = "text/plain";
 const PREVIEW_SANDBOX = "sandbox allow-scripts allow-forms";
 
 /** The `SiteRenderContext` shape a `.liquid` template file was authored against. */
-export type TemplatedPreviewRoute = "home" | "post" | "products" | "product";
+type TemplatedPreviewRoute = "home" | "post" | "products" | "product";
 
 /** What the host writes: `status`, then each header in order, then `type` (its content-type shorthand), then `body`. */
 export interface ThemePreviewResponse {
@@ -50,7 +50,7 @@ export interface ThemePreviewResponse {
 }
 
 /** The part of a discovered theme these decisions read: its tier and its `.liquid` template files. */
-export interface PreviewableTheme {
+interface PreviewableTheme {
   readonly manifest: { readonly tier: string };
   readonly liquidTemplates: Readonly<Record<string, unknown>>;
 }
@@ -59,14 +59,14 @@ export interface PreviewableTheme {
 export type FindPreviewTheme<Theme> = (required: { themeId: string }) => Theme | undefined;
 
 /** The host's static-tier renderers, plus its theme lookup. Each renderer answers `null` for an unknown id. */
-export interface StaticThemePreviewDeps<Theme extends PreviewableTheme> {
+interface StaticThemePreviewDeps<Theme extends PreviewableTheme> {
   readonly findTheme: FindPreviewTheme<Theme>;
   readonly renderStaticPage: (required: { theme: Theme; pageId: string }) => string | null;
   readonly renderStaticPartial: (required: { theme: Theme; partialId: string }) => string | null;
 }
 
 /** What the templated preview hands the host's site renderer. Products stay hard-coded empty (see {@link templatedThemePagePreview}). */
-export interface TemplatedPreviewRenderInput<Theme, Post, Widgets, Versions, Metadata, Embeds> {
+interface TemplatedPreviewRenderInput<Theme, Post, Widgets, Versions, Metadata, Embeds> {
   readonly theme: Theme;
   readonly route: TemplatedPreviewRoute;
   readonly siteTitle: string;
@@ -83,7 +83,7 @@ export interface TemplatedPreviewRenderInput<Theme, Post, Widgets, Versions, Met
 }
 
 /** The host's published-content reader, render-context resolvers, and site renderer for the templated preview. */
-export interface TemplatedThemePreviewDeps<Theme extends PreviewableTheme, Post, Widgets, Versions, Metadata, Embeds> {
+interface TemplatedThemePreviewDeps<Theme extends PreviewableTheme, Post, Widgets, Versions, Metadata, Embeds> {
   readonly findTheme: FindPreviewTheme<Theme>;
   /** Published posts only — the same reader the live site renders from, never a draft. */
   readonly listPublishedPosts: () => Promise<{ posts: Post[] }>;
@@ -124,17 +124,25 @@ function staticHtml(html: string): ThemePreviewResponse {
   return { status: 200, headers: [["Cache-Control", "no-store"], ["Content-Security-Policy", PREVIEW_SANDBOX]], type: "text/html", body: html };
 }
 
+/** Share the refusal and sandbox policy while keeping page and partial lookups distinct. */
+function staticResourcePreview<Theme extends PreviewableTheme>({ themeId, resourceId, kind, findTheme, render }: {
+  themeId: string; resourceId: string; kind: "page" | "partial"; findTheme: FindPreviewTheme<Theme>;
+  render: (required: { theme: Theme }) => string | null;
+}): ThemePreviewResponse {
+  const resolved = resolveStaticTheme({ findTheme, themeId });
+  if ("refusal" in resolved) return resolved.refusal;
+  const html = render({ theme: resolved.theme });
+  return html === null ? plainText(404, `${kind} '${resourceId}' was not found in theme '${themeId}'`) : staticHtml(html);
+}
+
 /** `GET /theme-explore/:themeId/:pageId` — a static theme's page, or the 404/422 refusal. Ungated. */
 export function staticThemePagePreview<Theme extends PreviewableTheme>(
   required: { themeId: string; pageId: string; deps: StaticThemePreviewDeps<Theme> },
   _optional: Record<string, never> = {}
 ): ThemePreviewResponse {
   const { themeId, pageId, deps } = required;
-  const resolved = resolveStaticTheme({ findTheme: deps.findTheme, themeId });
-  if ("refusal" in resolved) return resolved.refusal;
-  const html = deps.renderStaticPage({ theme: resolved.theme, pageId });
-  if (html === null) return plainText(404, `page '${pageId}' was not found in theme '${themeId}'`);
-  return staticHtml(html);
+  return staticResourcePreview({ themeId, resourceId: pageId, kind: "page", findTheme: deps.findTheme,
+    render: ({ theme }) => deps.renderStaticPage({ theme, pageId }) });
 }
 
 /**
@@ -147,11 +155,8 @@ export function staticThemePartialPreview<Theme extends PreviewableTheme>(
   _optional: Record<string, never> = {}
 ): ThemePreviewResponse {
   const { themeId, partialId, deps } = required;
-  const resolved = resolveStaticTheme({ findTheme: deps.findTheme, themeId });
-  if ("refusal" in resolved) return resolved.refusal;
-  const html = deps.renderStaticPartial({ theme: resolved.theme, partialId });
-  if (html === null) return plainText(404, `partial '${partialId}' was not found in theme '${themeId}'`);
-  return staticHtml(html);
+  return staticResourcePreview({ themeId, resourceId: partialId, kind: "partial", findTheme: deps.findTheme,
+    render: ({ theme }) => deps.renderStaticPartial({ theme, partialId }) });
 }
 
 /**
@@ -199,6 +204,17 @@ function resolveTemplatedPreviewTarget<Theme extends PreviewableTheme>(
 }
 
 /**
+ * Products stay hard-coded empty — a deliberate containment, not an unfinished wiring gap.
+ * `fashion-modern/templates/product.liquid:118` still contains a bare
+ * `{{ product.description | raw }}`, inert TODAY only because `description` is never a key on
+ * `SiteProduct` (`storefront.ts`/`render.ts`'s `siteProductRenderShape` both build explicit
+ * field lists with no `description` — see the 2026-08-13 security pass, Note on priority #4).
+ * Wiring a real `commerceProductRepo`/`store` into THIS route is exactly the kind of change
+ * that could someday put `description` back on this object without anyone touching that
+ * template line — do not "finish" this by adding one without re-verifying that `| raw` stays
+ * inert first. A workspace with real commerce products configured will show them on the live
+ * site but NOT in this preview — a disclosed, deliberate divergence, not a bug.
+ *
  * `GET /theme-explore/:themeId/template/:templateId` — one `.liquid` file of a templated theme,
  * rendered over real published content, or the 404/422 refusal. The host gates it (admin session,
  * then `theme.set`) BEFORE calling this, and turns a thrown error into its own reported 500 with
@@ -221,19 +237,6 @@ export async function templatedThemePagePreview<Theme extends PreviewableTheme, 
   const { posts } = await deps.listPublishedPosts();
   const post = route === "post" ? posts[0] : undefined;
 
-  // Products stay hard-coded empty — a deliberate containment, not an unfinished wiring gap.
-  // `fashion-modern/templates/product.liquid:118` still contains a bare
-  // `{{ product.description | raw }}`, inert TODAY only because `description` is never a key on
-  // `SiteProduct` (`storefront.ts`/`render.ts`'s `siteProductRenderShape` both build explicit
-  // field lists with no `description` — see the 2026-08-13 security pass, Note on priority #4).
-  // Wiring a real `commerceProductRepo`/`store` into THIS route is exactly the kind of change
-  // that could someday put `description` back on this object without anyone touching that
-  // template line — do not "finish" this by adding one without re-verifying that `| raw` stays
-  // inert first. A workspace with real commerce products configured will show them on the live
-  // site but NOT in this preview — a disclosed, deliberate divergence, not a bug.
-  const products: never[] = [];
-  const product = route === "product" ? products[0] : undefined;
-
   const [widgets, mediaTransformVersions, mediaAssetMetadata, pageHtmlEmbeds] = await Promise.all([
     deps.resolveWidgets({ theme }, { post }),
     deps.resolveMediaTransformVersions(),
@@ -248,8 +251,8 @@ export async function templatedThemePagePreview<Theme extends PreviewableTheme, 
     timeZone: await deps.resolveSiteTimeZone(),
     posts,
     post,
-    products,
-    product,
+    products: [],
+    product: undefined,
     widgets,
     mediaTransformVersions,
     mediaAssetMetadata,

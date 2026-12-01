@@ -10,6 +10,26 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
  * the mount, ahead of the spec), and the unexpected-failure 500.
  */
 
+/** A completed sign-in: only the cookie writer receives the raw token; the host projects the member. */
+export interface MemberSignInResult {
+  readonly rawSessionToken: string;
+  readonly session: { readonly expiresAt: string };
+  readonly member: unknown;
+}
+
+/** Match the member routes' JSON bytes and header casing semantics, then append cookies in order. */
+export function memberJsonResponse({ status, body, headers = {}, cookies }: {
+  status: number; body: unknown; headers?: Readonly<Record<string, string>>; cookies?: readonly string[];
+}, _optional: Record<string, never> = {}): Response {
+  // Cookie writers prepare headers before serialization; record writers serialize first.
+  if (cookies !== undefined) {
+    const responseHeaders = new Headers({ ...headers, "content-type": "application/json; charset=utf-8" });
+    for (const cookie of cookies) responseHeaders.append("set-cookie", cookie);
+    return new Response(JSON.stringify(body), { status, headers: responseHeaders });
+  }
+  return new Response(JSON.stringify(body), { status, headers: { ...headers, "content-type": "application/json; charset=utf-8" } });
+}
+
 /** A public member route answered as a web `Response` (it sets or clears a cookie), in the exact shape
  *  `@jini-ai/http-kit`'s `RawRouteSpec` mounts. Kept structural so this domain package never imports the
  *  server toolkit: the host mounts it with its raw public mount, which supplies the ports. */
