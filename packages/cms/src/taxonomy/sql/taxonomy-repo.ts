@@ -35,49 +35,34 @@ export class SqlTaxonomyRepo
   }
 
   async findById({ id }: { id: string }): Promise<{ id: string; hierarchical: boolean; allowList?: string[] } | null> {
-    const row = await this.findLive({ id });
+    const row = await this.findRow({ id, visibility: "live" });
     return row ? { id: row.id, hierarchical: row.hierarchical } : null;
   }
 
   /** `ImportableTaxonomyRepoPort` (`importTaxonomy`'s CAS read) — the full live row. */
   async findByIdFull({ id }: { id: string }): Promise<Taxonomy | null> {
-    return this.findLive({ id });
+    return this.findRow({ id, visibility: "live" });
   }
 
   /** Publish-content's read: the full row even when trashed (`status` = `"trash"`), so a precheck can
    *  refuse it instead of planning a create that would collide. */
   async findAnyById({ id }: { id: string }): Promise<Taxonomy | null> {
-    const row = await this.kernel.run((db) =>
-      db
-        .withTables<TaxonomyTableViews>()
-        .selectFrom(this.tables.taxonomies)
-        .selectAll()
-        .where("workspace_id", "=", this.workspaceId)
-        .where("id", "=", id)
-        .limit(1)
-        .executeTakeFirst()
-    );
-    return row ? toTaxonomy(row) : null;
+    return this.findRow({ id, visibility: "any-status" });
   }
 
   /** `ImportableTaxonomyRepoPort` — live rows only, same no-revive guard as `SqlTermRepo.update`. */
   async update(row: Taxonomy): Promise<unknown> {
-    await this.kernel.run((db) =>
-      db
+    await this.kernel.run((db) => {
+      const { id: _id, workspace_id: _workspaceId, ...values } = toTaxonomyRow({ workspaceId: this.workspaceId, row });
+      return db
         .withTables<TaxonomyTableViews>()
         .updateTable(this.tables.taxonomies)
-        .set({
-          name: row.name,
-          hierarchical: row.hierarchical ? 1 : 0,
-          status: row.status,
-          updated_at: row.updatedAt,
-          version: row.version,
-        })
+        .set(values)
         .where("workspace_id", "=", this.workspaceId)
         .where("id", "=", row.id)
         .where("status", "!=", TRASH_STATUS)
-        .execute()
-    );
+        .execute();
+    });
     return row;
   }
 
@@ -98,7 +83,7 @@ export class SqlTaxonomyRepo
    *  `TaxonomyRepoPort`. Excludes an already-trashed taxonomy, like every other read here.
    *  @complexity O(1) plus whatever index the workspace/id match uses. */
   async findForTrash({ id }: { id: string }): Promise<{ id: string; name: string; version: number } | null> {
-    const row = await this.findLive({ id });
+    const row = await this.findRow({ id, visibility: "live" });
     return row ? { id: row.id, name: row.name, version: row.version } : null;
   }
 
@@ -127,7 +112,7 @@ export class SqlTaxonomyRepo
     });
   }
 
-  private async findLive({ id }: { id: string }): Promise<Taxonomy | null> {
+  private async findRow({ id, visibility }: { id: string; visibility: "live" | "any-status" }): Promise<Taxonomy | null> {
     const row = await this.kernel.run((db) =>
       db
         .withTables<TaxonomyTableViews>()
@@ -135,7 +120,7 @@ export class SqlTaxonomyRepo
         .selectAll()
         .where("workspace_id", "=", this.workspaceId)
         .where("id", "=", id)
-        .where("status", "!=", TRASH_STATUS)
+        .$if(visibility === "live", (query) => query.where("status", "!=", TRASH_STATUS))
         .limit(1)
         .executeTakeFirst()
     );

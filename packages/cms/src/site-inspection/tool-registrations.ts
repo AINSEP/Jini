@@ -20,8 +20,6 @@ declare const fetchLiveUrl: (deps: FetchLiveUrlDeps, input: PageBodyOptions & { 
 import { buildDomainRegistrations, indexCatalogById, optionalNumber, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { requireToolPermission } from "@jini-ai/core";
 
-import type { ToolContributor } from "@jini-ai/core";
-
 interface FetchPublishedPageDeps {
   createSiteApp(optional?: { themeId?: string; consentAudit?: true }): RequestListener;
   readonly createServer?: (listener: RequestListener) => Server;
@@ -228,23 +226,4 @@ export function buildSiteInspectionRegistrations(routeDeps: {
     handlers,
     derivedRisk: siteInspectionDerivedRisk,
   });
-}
-
-/**
- * Contributes Site Inspection's AI tools to the assistant's catalog — called once by
- * `host src/server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`, not by importing this
- * module. Same seam every other converted domain uses; this module never imports `server/`, and
- * `assistant/tool-registrations.ts` reaches it only through a type-only import of
- * `SiteInspectionToolDeps`.
- *
- * `live` carries the guarded client plus the host's publish-peer rule (which unkeyed peer row is the
- * connected destination); the composition root binds that rule, so this feature does not import the
- * publish-content feature. Omitted (tests, older compositions): `fetch_live_url` has no live deps.
- */
-export function contributeSiteInspectionTools(live?: HostLiveUrlDeps): ToolContributor<Parameters<typeof buildSiteInspectionRegistrations>[0], unknown> {
-  return {
-    domain: "site-inspection",
-    build: deps => buildSiteInspectionRegistrations(deps, live),
-    risk: siteInspectionDerivedRisk,
-  };
 }

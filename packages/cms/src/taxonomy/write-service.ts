@@ -33,7 +33,7 @@ import { TermRecordNotFoundError, authorizeTaxonomyManage, requireTaxonomy, reso
  * the workspace-mismatch branch is currently unreachable via those adapters specifically; it stays
  * load-bearing for any future adapter that is not workspace-bound, and the check costs nothing to
  * keep. See `docs/decisions/taxonomy-content-type-allow-list.md` for why both this branch and
- * `TAXONOMY_ALLOWED_CONTENT_TYPES` below are permanent design choices, not stopgaps.
+ * `isContentTypeOnAllowList` are permanent design choices, not stopgaps.
  *
  * How it relates to the project:
  * Mirrors `packages/core/src/settings/write-service.ts`'s chokepoint shape (authorize -> validate ->
