@@ -183,7 +183,7 @@ function unreadVerification(planned: DomainDnsPlan, requirementRecords: readonly
 }
 
 type RequirementResult = { kind: "records"; requirement: DomainRequirement } | { kind: "none"; status: Pick<MailDnsStatus, "state" | "message"> };
-type Resolved = { kind: "records"; requirement: DomainRequirement; head: ReturnType<typeof headOf> } | { kind: "none"; status: MailDnsStatus };
+type Resolved = { kind: "records"; requirement: DomainRequirement; head: ReturnType<typeof headOf>; cached: MailDnsStatusPorts } | { kind: "none"; status: MailDnsStatus };
 
 const NO_RECORDS: Readonly<Record<string, { state: MailDnsState; message: string }>> = {
   no_sender: { state: "no_sender", message: "Set the site's sender address first; its domain is the one that needs mail DNS records." },
@@ -196,18 +196,14 @@ function base({ verdict }: { verdict: SenderDomainVerification | null }, _option
   return { senderDomain, providerId: verdict?.providerId ?? null, providerVerification: verdict, untrusted: true };
 }
 
-/** Preserve a caller-safe provider refusal instead of masking it with the generic unknown state. */
-function noRecordsReason({ verdict }: { verdict: SenderDomainVerification | null }, _options = {}): { state: MailDnsState; message: string } {
-  return verdict?.state === "unknown"
-    ? { state: "requirements_unavailable", message: verdict.reason }
-    : NO_RECORDS[verdict?.state ?? ""] ?? UNSUPPORTED;
-}
-
 /** The verdict's no-records reason, except that a failed records read already carries the
  * provider's own error, which must not be replaced by the domain check's generic unknown state. */
-function verdictReason(status: Pick<MailDnsStatus, "state">, verdict: SenderDomainVerification): Partial<{ state: MailDnsState; message: string }> {
-  if (verdict.state !== "unknown" && !NO_RECORDS[verdict.state]) return {};
-  return verdict.state === "unknown" && status.state === "requirements_failed" ? {} : noRecordsReason({ verdict });
+function verdictReason({ status, verdict }: { status: Pick<MailDnsStatus, "state">; verdict: SenderDomainVerification }): Partial<{ state: MailDnsState; message: string }> {
+  if (verdict.state === "unknown") {
+    return status.state === "requirements_failed" ? {} : { state: "requirements_unavailable", message: verdict.reason };
+  }
+  // Only no_sender/no_provider override the records result; all other verdicts leave it intact.
+  return NO_RECORDS[verdict.state] ?? {};
 }
 
 /** The provider's records once (the plan step asks the port again through a cached copy). */
@@ -222,20 +218,18 @@ async function resolveRequirement({ ports }: { ports: MailDnsStatusPorts }, _opt
 }
 
 /** Shared head of both operations, built once after the concurrent provider reads. */
-async function prepare({ ports }: { ports: MailDnsStatusPorts }): Promise<{ resolved: Resolved; cached: MailDnsStatusPorts }> {
+async function prepare({ ports }: { ports: MailDnsStatusPorts }): Promise<Resolved> {
   // Requirements start independently: a slow provider verdict cannot hold their lookup hostage.
   const requirementRead = resolveRequirement({ ports });
   const verdict = ports.senderDomainVerification ? await ports.senderDomainVerification() : null;
   const result = await requirementRead;
-  const requirement = result.kind === "records" ? result.requirement : null;
-  const cached = { ...ports, mailRequirements: async () => requirement };
-  if (result.kind === "none") return { cached, resolved: { kind: "none", status: {
-    ...base({ verdict }), ...result.status, ...(verdict ? verdictReason(result.status, verdict) : {}),
-  } } };
-  return { cached, resolved: { ...result, head: headOf({ verdict, requirement: result.requirement }) } };
+  if (result.kind === "none") return { kind: "none", status: {
+    ...base({ verdict }), ...result.status, ...(verdict ? verdictReason({ status: result.status, verdict }) : {}),
+  } };
+  return { ...result, head: headOf({ verdict, requirement: result.requirement }), cached: { ...ports, mailRequirements: async () => result.requirement } };
 }
 
-function headOf({ verdict, requirement }: { verdict: SenderDomainVerification | null; requirement: DomainRequirement }, _options = {}): Pick<MailDnsStatus, "senderDomain" | "providerId" | "providerVerification" | "untrusted"> {
+function headOf({ verdict, requirement }: { verdict: SenderDomainVerification | null; requirement: DomainRequirement }, _options = {}) {
   return { ...base({ verdict }), senderDomain: normalizeDnsName({ name: requirement.domain }), providerId: requirement.providerId };
 }
 
@@ -255,10 +249,10 @@ async function guarded({ head, run }: { head: ReturnType<typeof headOf>; run: ()
  * @example await readMailDnsStatus({}, ports)
  */
 export async function readMailDnsStatus(_required: Record<string, never>, ports: MailDnsStatusPorts): Promise<MailDnsStatus> {
-  const { resolved, cached } = await prepare({ ports });
+  const resolved = await prepare({ ports });
   if (resolved.kind === "none") return resolved.status;
-  const { requirement } = resolved;
-  const hostname = normalizeDnsName({ name: requirement.domain });
+  const { requirement, cached } = resolved;
+  const hostname = resolved.head.senderDomain;
   return guarded({ head: resolved.head, run: async () => {
     const inspected = await inspectDomainDns({ hostname, include: ["mail"] }, cached);
     const { planned, instructions } = inspected;
@@ -275,10 +269,10 @@ export async function readMailDnsStatus(_required: Record<string, never>, ports:
  * @example await verifyMailDnsStatus({}, ports)
  */
 export async function verifyMailDnsStatus(_required: Record<string, never>, ports: MailDnsStatusPorts): Promise<MailDnsStatus> {
-  const { resolved, cached } = await prepare({ ports });
+  const resolved = await prepare({ ports });
   if (resolved.kind === "none") return resolved.status;
-  const { requirement } = resolved;
-  const hostname = normalizeDnsName({ name: requirement.domain });
+  const { requirement, cached } = resolved;
+  const hostname = resolved.head.senderDomain;
   return guarded({ head: resolved.head, run: async () => {
     const bindings = ports.bindings;
     if (bindings === undefined) throw new ToolInputError({ message: "this site has no content database to keep the domain's tracking state in." });
