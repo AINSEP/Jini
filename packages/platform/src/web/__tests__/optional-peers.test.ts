@@ -27,25 +27,24 @@ test('root and default dispatcher use installed dependencies; web entry needs op
     const require = createRequire(import.meta.url);
     symlinkSync(dirname(require.resolve('undici/package.json')), join(fixture, 'node_modules/undici'), 'dir');
     const result = execFileSync(process.execPath, ['--input-type=module', '-e', `
-      const root = await import('@jini-ai/platform');
-      const leaf = await import('@jini-ai/platform/asset-cache');
+      await import('@jini-ai/platform');
+      const { createAssetCache } = await import('@jini-ai/platform/asset-cache');
       const { FetchTimeoutError } = await import('@jini-ai/platform/fetch-with-timeout');
       const timeout = new FetchTimeoutError('https://example.com', 10);
       let hostCloses = 0;
       const dispatcher = { close: async () => { hostCloses++; } };
-      const cache = root.createAssetCache({ cacheDir: 'unused' }, { dispatcher });
+      const cache = createAssetCache({ cacheDir: 'unused' }, { dispatcher });
       await cache.close();
       let missing;
       try { await import('@jini-ai/platform/web'); }
       catch (error) { missing = { code: error.code, peer: error.message.includes("Cannot find package 'parse5'") }; }
       process.stdout.write(JSON.stringify({ message: timeout.message, missing,
-        sameFactory: root.createAssetCacheDispatcher === leaf.createAssetCacheDispatcher, hostCloses }));
+        hostCloses }));
     // pnpm's vitest bin sets NODE_PATH to the hoisted store, which CJS require (unlike ESM import) honours.
     `], { cwd: fixture, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_PATH: '' } });
     expect(JSON.parse(result)).toEqual({
       message: 'fetch timed out after 10ms: https://example.com',
       missing: { code: 'ERR_MODULE_NOT_FOUND', peer: true },
-      sameFactory: true,
       hostCloses: 0,
     });
     // The default dispatcher uses the same required dependency installed for the root above.

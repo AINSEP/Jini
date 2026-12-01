@@ -25,28 +25,12 @@ vi.mock("node:fs/promises", async (importOriginal) => {
   };
 });
 
-import {
-  atomicCopyFile,
-  createCommandInvocation,
-  createPackageManagerInvocation,
-  createProcessStampArgs,
-  isProcessAlive,
-  matchesProcessStamp,
-  matchesStampedProcess,
-  mergeProxyAwareEnv,
-  parseMacosScutilProxyOutput,
-  parseWindowsInternetSettingsProxyOutput,
-  pathContains,
-  readFlagValue,
-  readLogTail,
-  readProcessStamp,
-  readProcessStampFromCommand,
-  removePathBestEffort,
-  resolveSystemProxyEnv,
-  waitForHttpOk,
-  wellKnownUserToolchainBins,
-  type ProcessStampContract,
-} from "../index.js";
+import { atomicCopyFile, pathContains, readLogTail, removePathBestEffort } from "../fs.js";
+import { createCommandInvocation, createPackageManagerInvocation } from "../command.js";
+import { mergeProxyAwareEnv, parseMacosScutilProxyOutput, parseWindowsInternetSettingsProxyOutput, resolveSystemProxyEnv } from "../proxy-env.js";
+import { waitForHttpOk } from "../http.js";
+import { wellKnownUserToolchainBins } from "../toolchain.js";
+import { createProcessStampArgs, isProcessAlive, matchesProcessStamp, matchesStampedProcess, readFlagValue, readProcessStamp, readProcessStampFromCommand, type ProcessStampContract } from "../process.js";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
 
 // root (CAP_DAC_OVERRIDE) always bypasses a directory's own permission bits, so `chmod(dir,

@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { DummyDriver, Kysely, SqliteAdapter, SqliteIntrospector, SqliteQueryCompiler, type RawBuilder } from "kysely";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OriginNotVerifiedError, type OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
-import type { MailerFeedbackEvent, OutboundEmail } from "../../ports.js";
+import type { MailerFeedbackEvent, OutboundEmail } from "@jini-ai/core/contracts/mail";
 import {
   createMailActivityRepo, createMailAttemptObserver, createMailCaptureRepo, createMailFeedbackInboxRepo,
   createMailSendLedgerRepo, createMailSuppressionAdminRepo, createMailSuppressionRepo, mailActivityUse,

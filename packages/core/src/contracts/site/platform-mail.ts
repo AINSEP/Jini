@@ -1,13 +1,12 @@
+import type { OriginRegistryPort } from "../server/verified-origin/index.js";
 import type { AuthorizeFn } from "../events.js";
-import type { EmailAddress, MailerFeedbackEvent, MailSuppressionScope } from "../mail.js";
+import type { EmailAddress, MailerFeedbackEvent, MailSuppressionScope, MailProviderConfigurationReport } from "../mail.js";
 
 /**
  * @file The record and port types of the mail activity ledger and the suppression admin list, as
  * the activity operations consume them. Types only: a host's SQL repos implement these ports.
  *
- * Additive copy of the declarations in `@jini-ai/platform/mail` (`activity/ports.ts`,
- * `activity/vocabulary.ts`, `activity/activity.ts`, `activity/suppressions.ts`, `feedback.ts`,
- * `sender-identity.ts`). The rest of that entry's types already live in `../mail.js`.
+ * Canonical mail storage and operation contracts. Runtime operations live in Platform.
  */
 
 /**
@@ -199,4 +198,29 @@ export interface MailLaunchGateResult {
   met: boolean;
   /** Fixed (a)->(d) order; the `NEWSLETTER_LAUNCH_GATE_BLOCKED` refusal's `unmetPreconditions`. */
   unmetPreconditions: readonly MailLaunchGatePrecondition[];
+}
+
+/** Explicit provider selection: `check` validates without sending, `select` writes both lanes. */
+export interface MailProviderControl {
+  check(required: { id: string }): Promise<{ ok: true; label: string } | { ok: false; reason: string }>;
+  select(required: { id: string; principalId: string; expectedRevisionSeq?: number }): Promise<void>;
+  /** Exact addressed setting value and revision, read before an access approval. */
+  readSelection?(): Promise<{ setting: MailProviderConfigurationReport["setting"]; revisionSeq: number }>;
+  /** The safe configuration DTO for every installed provider. Absent in older roots. */
+  describe?(): Promise<MailProviderConfigurationReport>;
+  /** Drops cached provider mailers and status so the next send and status read start fresh. */
+  invalidate?(): void;
+}
+
+export interface MailFeedbackSetupDeps<TCredentialRepo = unknown> {
+  workspaceId: string;
+  mailProviderControl?: Pick<MailProviderControl, "describe">;
+  /** The host's credential store, handed back to {@link MailFeedbackSetupDeps.listCustomCredentials}. */
+  customCredentialSetRepo?: TCredentialRepo;
+  originRegistry?: Pick<OriginRegistryPort, "canonicalOrigin">;
+  mailSuppressionAdmin?: Pick<MailSuppressionAdminRepo, "lastFeedbackEvent">;
+  /** Host: safe summaries (label + update time, never a secret) of the saved credentials. */
+  listCustomCredentials(deps: { repo: TCredentialRepo }, input: { workspaceId: string }): Promise<readonly { label: string; updatedAt: string }[]>;
+  /** Host: the persisted current/previous signing-secret labels for a provider (product-prefixed). */
+  mailWebhookSecretLabels(required: { providerLabel: string }): readonly [string, string];
 }

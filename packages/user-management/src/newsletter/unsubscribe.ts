@@ -1,3 +1,4 @@
+import { composeOriginUrl } from "@jini-ai/core/contracts/server/verified-origin";
 /**
  * @file `unsubscribe.ts` — `processUnsubscribe` (ADR-PIPE-011 C-015, REQ-14/15/30/32, INV-04/INV-09).
  *
@@ -15,7 +16,7 @@ import { timingSafeEqual } from "node:crypto";
 
 import type { UUID } from "@jini-ai/core/primitives";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
-import type { OriginRegistryPort, VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
+import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
 import { NewsletterUnsubscribeTokenInvalidError } from "./errors.js";
 import type { MembersConsentCapability, NewsletterSubscriptionRepoPort } from "./ports.js";
 import type { SubscriptionRow } from "./types.js";
@@ -42,13 +43,6 @@ export interface UnsubscribeDeps {
 const derivationInfo = (claims: UnsubscribeTokenClaims): string =>
   `${claims.subscriberId}:${claims.listId}:${claims.consentRevisionId}:${claims.campaignId ?? ""}`;
 
-/** Compose an absolute origin URL from a `VerifiedOrigin` — mirrors `redirects/phase-handler.ts`'s local `composeOriginUrl`. */
-function composeOriginUrl(origin: VerifiedOrigin): string {
-  const matchesSchemePort = (origin.scheme === "https" && origin.port === 443) || (origin.scheme === "http" && origin.port === 80);
-  const isDefaultPort = origin.port === undefined || matchesSchemePort;
-  const authority = isDefaultPort ? origin.host : `${origin.host}:${origin.port}`;
-  return `${origin.scheme}://${authority}${origin.basePath ?? ""}`;
-}
 
 async function signature(keyring: KeyringPort, claims: UnsubscribeTokenClaims): Promise<string> {
   const secret = await keyring.derive({
@@ -68,7 +62,7 @@ export async function buildUnsubscribeLink(required: {
   const sig = await signature(deps.keyring, claims);
   const token = `${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${sig}`;
   const origin = await deps.originRegistry.canonicalOrigin({ workspaceId: claims.workspaceId });
-  return `${composeOriginUrl(origin)}/newsletter/unsubscribe?token=${token}`;
+  return `${composeOriginUrl({ origin: origin })}/newsletter/unsubscribe?token=${token}`;
 }
 
 /** Decodes the claims half of a token whose two-part shape `processUnsubscribe` already checked. */

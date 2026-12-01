@@ -1,29 +1,17 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import * as platform from "../index.js";
-import * as filesystem from "../fs/index.js";
-import { createNodeGuardedHttpPorts } from "../http/guarded/index.js";
 import { SmtpMailerAdapter, createNodemailerSmtpTransport } from "../mail/smtp.js";
 
 test("each published subpath declares its intended runtime and preserves its targets", () => {
   const manifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   for (const [entry, conditions] of Object.entries(manifest.exports)) {
-    const browserSafeEntries = ["./secrets/credential-token", "./secrets/credential-sets/contracts", "./mail/senders", "./system", "./mail/email-template-agent-tools", "./web/tool-registrations", "./object-store/site/artifact-provider"];
+    const browserSafeEntries = ["./secrets/credential-token", "./secrets/credential-sets/contracts", "./system", "./mail/email-template-agent-tools", "./web/tool-registrations", "./object-store/site/artifact-provider"];
     expect(manifest.jini.entries[entry]).toBe(browserSafeEntries.includes(entry) ? "universal" : "node");
     const target = conditions as { types: string; import: string; default: string };
     expect(target.types).toBe(target.import.replace(/\.js$/, ".d.ts"));
     expect(target.default).toBe(target.import);
   }
 });
-
-test("root namespaces and filesystem barrel expose the extracted APIs", () => {
-  expect(platform.filesystem.createDurableJsonFile).toBe(filesystem.createDurableJsonFile);
-  expect(platform.filesystem.createGuardedFileReader).toBe(filesystem.createGuardedFileReader);
-  expect(platform.guardedHttp.createNodeGuardedHttpPorts).toBe(createNodeGuardedHttpPorts);
-  expect(platform.smtp.SmtpMailerAdapter).toBe(SmtpMailerAdapter);
-});
-
-
 
 test("SMTP sends call the injected object-argument transport and kernel clock", async () => {
   const payloads: unknown[] = [];

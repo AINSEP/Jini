@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { wrapMailerWithPurposeGate, type WrapMailerWithPurposeGateOptions } from "../purpose-scoped-mailer.js";
-import type { MailerPort } from "../ports.js";
+import type { MailerPort } from "@jini-ai/core/contracts/mail";
 
 /** Runtime mode validation must happen before any delivery, even for interactive lanes. */
 describe("purpose gate security defaults", () => {

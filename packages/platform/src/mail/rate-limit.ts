@@ -6,7 +6,7 @@
  * may drain the bucket to zero.
  */
 import type { MailRateLimit } from "./provider.js";
-import type { MailDeliveryLane } from "./ports.js";
+import type { MailDeliveryLane } from "@jini-ai/core/contracts/mail";
 
 export interface MailLaneLimiter {
   tryTake(required: { lane: MailDeliveryLane }): { ok: true } | { ok: false; retryAfterMs: number };

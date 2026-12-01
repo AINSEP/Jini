@@ -1,10 +1,10 @@
 import type { ProviderResult } from "@jini-ai/core/provider-registry";
 import { credentialSecrets, safeMailProviderText } from "./provider-error.js";
-import type { MailAdapterCredential } from "./adapter-module.js";
+import type { MailAdapterCredential } from "@jini-ai/core/contracts/mail";
 import type { MailProviderCallContext, MailProviderModule } from "./provider.js";
 
 import type { HttpClientPort } from "@jini-ai/core/primitives";
-import type { SenderDomainVerification, SenderDomainVerificationPort } from "./engine-contracts.js";
+import type { SenderDomainVerification, SenderDomainVerificationPort } from "@jini-ai/core/contracts/mail";
 import { isDomainReadPermissionRefused, readMailDomain, type MailDomainReadCredentialPort } from "./domain-read.js";
 
 /**

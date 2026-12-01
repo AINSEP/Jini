@@ -4,7 +4,7 @@ import { test } from "vitest";
 import {
   DEFAULT_MAIL_ACTIVITY_LIMIT, getMailActivity, listMailActivity, MailActivityForbiddenError, MailActivityUnavailableError, maskRecipient, readMailActivityId, readMailActivityQuery, resolveMailActivityAccess, type MailActivityDeps,
 } from "../activity/activity.js";
-import type { MailActivityRecord, MailActivityRepo } from "../activity/ports.js";
+import type { MailActivityRecord, MailActivityRepo } from "@jini-ai/core/contracts/site/platform-mail";
 
 /** Neutral ids: the operations are given these by their host and never spell one themselves. */
 const READ = "activity.read";
@@ -125,4 +125,3 @@ test("get returns the full item with its feedback, null when absent, and needs a
     assert.throws(() => readMailActivityId({ value }), { name: "ToolInputError", message: /activityId must be an id from mail_list_activity/ });
   }
 });
-

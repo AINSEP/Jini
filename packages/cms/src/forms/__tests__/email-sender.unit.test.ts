@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { prepareSenderEmail } from "@jini-ai/platform/mail/senders";
 import {
   EmailSenderError,
   type EmailBindingInput,
@@ -39,7 +38,7 @@ function fixture() {
 }
 const refusal = ({ code }: { code: EmailSenderError["code"] }, _optional: Record<string, never> = {}) => (error: unknown): boolean => error instanceof EmailSenderError && error.code === code;
 
-test("Forms conforms to discovery, description, sender-owned configuration and event preparation", async () => {
+test("Forms conforms to discovery, description, sender-owned configuration", async () => {
   const f = fixture();
   f.definition.fields[2]!.default = "Preview/default value must not enter mail";
   assert.deepEqual(await f.sender.listSources(context), [{ senderId: "forms", sourceId: "contact", eventName: "form.submission.received", label: "Contact" }]);
@@ -47,10 +46,6 @@ test("Forms conforms to discovery, description, sender-owned configuration and e
   await f.sender.configureEmail({ ...context, binding: input });
   assert.deepEqual(f.writes, [{ workspaceId: "w1", principalId: "owner", binding: { kind: "email", bindingId: "reply", formId: "contact", templateId: "thanks", submitterEmailFieldId: "email", replyTo: "owner@example.org", enabled: true } }]);
   assert.deepEqual(f.saved(), { ...f.writes[0]!.binding, activatedAt: "2026-10-22T19:00:00Z" });
-  const prepared = await prepareSenderEmail({ ...context, sender: f.sender, templates: f.deps.templates, eventId: "s1" });
-  assert.deepEqual(prepared, { bindingId: "reply", templateId: "thanks", templateVersion: "v1", to: { email: "ada@example.org" }, replyTo: { email: "owner@example.org" },
-    subject: "Hello Ada", html: "<p>Thanks</p>", text: "Thanks", purpose: "transactional", lane: "notification", warnings: ["message"] });
-  assert.deepEqual(f.renders[0]!.values, { person: "Ada", site_name: "Example site", message: "" });
   assert.deepEqual(f.definition.notify, { enabled: true, recipients: ["private-owner@example.org"] });
 });
 

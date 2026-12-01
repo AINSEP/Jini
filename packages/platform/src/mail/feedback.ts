@@ -7,27 +7,19 @@
  * keyed by (providerId, eventId) so provider replays are no-ops.
  *
  * The inbox row and the suppression write are separate statements with no enclosing transaction,
- * so the row is only marked complete after suppression and the subscriber succeed: a crash or error
+ * so the row is only marked complete after suppression succeeds: a crash or error
  * in between leaves it incomplete, and the provider's replay re-applies it (suppression is an upsert).
  */
 import type { MailFeedbackParser } from "./provider.js";
-import type { MailSuppressionRepoPort, MailSuppressionScope } from "./ports.js";
+import type { MailSuppressionRepoPort, MailSuppressionScope } from "@jini-ai/core/contracts/mail";
 import type { MailerFeedbackEvent } from "./types.js";
 
-export interface MailFeedbackInboxPort {
-  /**
-   * Insert-if-absent on (providerId, eventId). `duplicate` means this event was already applied
-   * (completed); `inserted` means it must be applied now: either new, or recorded earlier but never
-   * completed (the earlier attempt failed or stopped part-way).
-   */
-  record(required: { providerId: string; event: MailerFeedbackEvent & { eventId: string; recipient: string } }): Promise<"inserted" | "duplicate">;
-  /** Marks (providerId, eventId) applied; later `record` calls for it return `duplicate`. */
-  complete(required: { providerId: string; eventId: string }): Promise<void>;
-}
+import type { MailFeedbackInboxPort } from "@jini-ai/core/contracts/site/platform-mail";
+
+/** Shared body cap for raw HTTP parsing and direct ingestion. */
+export const MAIL_FEEDBACK_MAX_BODY_BYTES = 256 * 1024;
 
 export interface MailFeedbackIngestDeps {
-  /** Only providers whose module ships a parser; others 404 so the route reveals nothing else. */
-  parserFor: (required: { providerId: string }) => MailFeedbackParser | undefined;
   /** Current + previous webhook secrets from the vault; empty = not configured. */
   secretsFor: (required: { providerId: string }) => Promise<readonly string[]>;
   inbox: MailFeedbackInboxPort;
@@ -40,8 +32,6 @@ export interface MailFeedbackIngestOptions {
   maxUnverifiedPerWindow?: number;
   windowMs?: number;
   now?: () => number;
-  /** Extra subscriber after suppression (e.g. newsletter recipient status). Errors propagate. */
-  onEvent?: (required: { providerId: string; event: MailerFeedbackEvent }) => Promise<void>;
 }
 
 export interface MailFeedbackResponse {
@@ -80,11 +70,11 @@ function createUnverifiedCounter(required: { max: number; windowMs: number; now:
 
 /**
  * @complexity O(events) inbox writes per request.
- * @example createMailFeedbackIngest({ parserFor, secretsFor, inbox, suppression }).handle({...})
+ * @example createMailFeedbackIngest({ secretsFor, inbox, suppression }).handle({...})
  */
 export function createMailFeedbackIngest(required: MailFeedbackIngestDeps, optional: MailFeedbackIngestOptions = {}) {
   const now = optional.now ?? Date.now;
-  const maxBodyBytes = optional.maxBodyBytes ?? 256 * 1024;
+  const maxBodyBytes = optional.maxBodyBytes ?? MAIL_FEEDBACK_MAX_BODY_BYTES;
   const unverified = createUnverifiedCounter({ max: optional.maxUnverifiedPerWindow ?? 30, windowMs: optional.windowMs ?? 60_000, now });
 
   const apply = async (input: { providerId: string; event: KeyedEvent }): Promise<"inserted" | "duplicate"> => {
@@ -95,7 +85,6 @@ export function createMailFeedbackIngest(required: MailFeedbackIngestDeps, optio
       const reason = input.event.kind === "complained" ? "complained" : "bounced";
       await required.suppression.suppress({ workspaceId: input.event.workspaceId, normalizedAddress: input.event.recipient.trim().toLowerCase(), scope, reason });
     }
-    await optional.onEvent?.(input);
     await required.inbox.complete({ providerId: input.providerId, eventId: input.event.eventId });
     return outcome;
   };
@@ -113,8 +102,8 @@ export function createMailFeedbackIngest(required: MailFeedbackIngestDeps, optio
   };
 
   return {
-    async handle(input: { providerId: string; workspaceId: string; rawBody: Uint8Array; headers: Readonly<Record<string, string>> }): Promise<MailFeedbackResponse> {
-      const parser = required.parserFor({ providerId: input.providerId });
+    async handle(input: { providerId: string; workspaceId: string; parser?: MailFeedbackParser | undefined; rawBody: Uint8Array; headers: Readonly<Record<string, string>> }): Promise<MailFeedbackResponse> {
+      const { parser } = input;
       if (!parser) return { status: 404, body: { ok: false, error: "unknown provider" } };
       if (input.rawBody.byteLength > maxBodyBytes) return { status: 413, body: { ok: false, error: "body too large" } };
       const denied = await authenticate({ ...input, parser });
@@ -132,3 +121,5 @@ export function createMailFeedbackIngest(required: MailFeedbackIngestDeps, optio
     },
   };
 }
+
+export type { MailFeedbackInboxPort } from "@jini-ai/core/contracts/site/platform-mail";

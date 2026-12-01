@@ -16,7 +16,7 @@ import type { PinnedPeer, PinnedHttpTransport } from "@jini-ai/core/contracts/ru
 const DEFAULT_MAX_BYTES = 100 * 1024 * 1024;
 
 /** Native request effect port; peer pinning and TLS options remain owned by this adapter. */
-export interface NativeHttpTransportOptions {
+interface NativeHttpTransportOptions {
   /** Like node:http, invoke onResponse asynchronously, after returning the request handle. */
   request?: (input: { secure: boolean; options: RequestOptions; onResponse: (response: IncomingMessage) => void }, optional?: Record<string, never>) => ClientRequest;
 }
