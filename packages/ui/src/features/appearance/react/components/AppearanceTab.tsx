@@ -7,14 +7,9 @@ import {
 } from '@jini-ai/core/agent-handles';
 import { useT } from '../../../i18n/index.js';
 import { Icon } from '../../../../react/components/Icon.js';
-import {
-  ACCENT_SWATCHES,
-  DEFAULT_ACCENT_COLOR,
-  applyAppearanceToDocument,
-  normalizeAccentColor,
-  resolveAccentColor,
-} from '../../../../utils/appearance.js';
-import { ACCENT_SWATCH_PRESETS, THEME_OPTIONS } from '../../constants.js';
+import { applyAppearanceToDocument } from '../../../../utils/appearance.js';
+import { normalizeAccentColor, resolveAccentColor } from '../../rules.js';
+import { ACCENT_SWATCHES, DEFAULT_ACCENT_COLOR, ACCENT_SWATCH_PRESETS, THEME_OPTIONS } from '../../constants.js';
 import type { SettingsThemeChoice } from '../../types.js';
 
 export interface AppearanceTabProps {

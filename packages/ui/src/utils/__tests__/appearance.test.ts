@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_ACCENT_COLOR, applyAppearanceToDocument } from '../appearance.js';
+import { applyAppearanceToDocument } from '../appearance.js';
+import { DEFAULT_ACCENT_COLOR } from '../../features/appearance/constants.js';
 
 // `normalizeAccentColor`/`resolveAccentColor`/`ACCENT_SWATCHES` (and
 // `accentVars`, this function's other, DOM-free half) are pure and covered
@@ -7,7 +8,7 @@ import { DEFAULT_ACCENT_COLOR, applyAppearanceToDocument } from '../appearance.j
 // (packages/ui/src/__tests__/features/appearance/rules.test.ts). This file
 // only needs to cover the DOM write `applyAppearanceToDocument` layers on
 // top, plus that it still resolves an invalid accent color to the default —
-// re-exported here, not reimplemented.
+// imported from its pure owner.
 describe('applyAppearanceToDocument', () => {
   function installFakeDocumentElement() {
     const setAttribute = vi.fn();

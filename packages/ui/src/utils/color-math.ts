@@ -1,6 +1,6 @@
 // Small hex-color math primitives: normalization, RGB decoding, a perceptual
-// luminance heuristic, and weighted hex mixing. Used for deriving readable
-// text/border/muted shades from an arbitrary source color (e.g. a generated
+// luminance heuristic, used for deriving readable
+// text shades from an arbitrary source color (e.g. a generated
 // or user-picked accent) without a full color-management library.
 //
 // `luminance()` here is the ITU-R BT.709 luma formula applied directly to
@@ -55,29 +55,6 @@ export function luminance({ hex }: { hex: string }): number {
   const rgb = hexToRgb({ hex });
   if (!rgb) return 1;
   return (0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b) / 255;
-}
-
-/** Clamps `value` to `[0, 255]` and formats it as a 2-digit lowercase hex byte. */
-export function toHexByte({ value }: { value: number }): string {
-  return Math.max(0, Math.min(255, value)).toString(16).padStart(2, '0');
-}
-
-/**
- * Linearly mixes `hex` and `other` in RGB space. `weight` is `hex`'s share
- * of the result, clamped to `[0, 1]` (`1` returns `hex`, `0` returns
- * `other`). A color that fails to decode falls back to black (`hex`) or
- * white (`other`) respectively, so the mix is still well-defined.
- */
-export function mixHex({ hex, other, weight }: { hex: string; other: string; weight: number }): string {
-  const a = hexToRgb({ hex }) ?? { r: 0, g: 0, b: 0 };
-  const b = hexToRgb({ hex: other }) ?? { r: 255, g: 255, b: 255 };
-  const clampedWeight = Math.max(0, Math.min(1, weight));
-  const mixed = {
-    r: Math.round(a.r * clampedWeight + b.r * (1 - clampedWeight)),
-    g: Math.round(a.g * clampedWeight + b.g * (1 - clampedWeight)),
-    b: Math.round(a.b * clampedWeight + b.b * (1 - clampedWeight)),
-  };
-  return `#${toHexByte({ value: mixed.r })}${toHexByte({ value: mixed.g })}${toHexByte({ value: mixed.b })}`;
 }
 
 /** Picks `#111111` (near-black) or `#ffffff` (white) as the more readable text color for a `hex` background, using {@link luminance}. */

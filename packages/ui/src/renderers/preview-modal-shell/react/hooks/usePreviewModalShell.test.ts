@@ -23,14 +23,11 @@ describe('usePreviewModalShell — initial state', () => {
     expect(result.current.activeId).toBe('a');
   });
 
-  it('starts closed/not-fullscreen with the sidebar default', () => {
+  it('starts outside fullscreen', () => {
     const { result } = renderHook(() =>
-      usePreviewModalShell({ views, onClose: vi.fn(), sidebarDefaultOpen: true }),
+      usePreviewModalShell({ views, onClose: vi.fn() }),
     );
     expect(result.current.fullscreen).toBe(false);
-    expect(result.current.primaryMenuOpen).toBe(false);
-    expect(result.current.sidebarOpen).toBe(true);
-    expect(result.current.stageSize).toEqual({ w: 0, h: 0 });
   });
 });
 
@@ -47,43 +44,6 @@ describe('usePreviewModalShell — onView', () => {
     onView.mockClear();
     act(() => result.current.setActiveId('b'));
     expect(onView).toHaveBeenCalledWith('b');
-  });
-});
-
-describe('usePreviewModalShell — sidebar toggle notification', () => {
-  it('fires sidebarOnToggle on mount and whenever sidebarOpen or sidebarContentKey changes', () => {
-    const sidebarOnToggle = vi.fn();
-    const { result, rerender } = renderHook(
-      ({ contentKey }) => usePreviewModalShell({ views, onClose: vi.fn(), sidebarOnToggle, sidebarContentKey: contentKey }),
-      { initialProps: { contentKey: 'k1' as string | number } },
-    );
-    expect(sidebarOnToggle).toHaveBeenCalledWith(false);
-    sidebarOnToggle.mockClear();
-
-    act(() => result.current.setSidebarOpen(true));
-    expect(sidebarOnToggle).toHaveBeenCalledWith(true);
-    sidebarOnToggle.mockClear();
-
-    rerender({ contentKey: 'k2' });
-    expect(sidebarOnToggle).toHaveBeenCalledWith(true);
-  });
-
-  it('does not throw when sidebarOnToggle is omitted', () => {
-    const { result } = renderHook(() => usePreviewModalShell({ views, onClose: vi.fn() }));
-    expect(() => act(() => result.current.setSidebarOpen(true))).not.toThrow();
-  });
-
-  it('picks up a changed sidebarOnToggle identity via the latest-ref without re-firing on every render', () => {
-    const first = vi.fn();
-    const second = vi.fn();
-    const { rerender } = renderHook(
-      ({ cb }) => usePreviewModalShell({ views, onClose: vi.fn(), sidebarOnToggle: cb }),
-      { initialProps: { cb: first } },
-    );
-    expect(first).toHaveBeenCalledTimes(1);
-    rerender({ cb: second });
-    // sidebarOpen/sidebarContentKey didn't change, so the effect doesn't re-fire.
-    expect(second).not.toHaveBeenCalled();
   });
 });
 
@@ -176,50 +136,6 @@ describe('usePreviewModalShell — fullscreen', () => {
   });
 });
 
-describe('usePreviewModalShell — primary menu outside-click/Escape dismissal', () => {
-  it('does not attach listeners while closed', () => {
-    const addSpy = vi.spyOn(document, 'addEventListener');
-    renderHook(() => usePreviewModalShell({ views, onClose: vi.fn() }));
-    const mousedownCalls = addSpy.mock.calls.filter(([type]) => type === 'mousedown').length;
-    expect(mousedownCalls).toBe(0);
-    addSpy.mockRestore();
-  });
-
-  it('closes on an outside mousedown', () => {
-    const { result } = renderHook(() => usePreviewModalShell({ views, onClose: vi.fn() }));
-    act(() => result.current.setPrimaryMenuOpen(true));
-    expect(result.current.primaryMenuOpen).toBe(true);
-
-    act(() => {
-      document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    });
-    expect(result.current.primaryMenuOpen).toBe(false);
-  });
-
-  it('stays open on a click inside the menu ref element', () => {
-    const { result } = renderHook(() => usePreviewModalShell({ views, onClose: vi.fn() }));
-    const el = document.createElement('div');
-    document.body.appendChild(el);
-    result.current.primaryMenuRef.current = el;
-
-    act(() => result.current.setPrimaryMenuOpen(true));
-    act(() => {
-      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    });
-    expect(result.current.primaryMenuOpen).toBe(true);
-    el.remove();
-  });
-
-  it('closes on Escape', () => {
-    const { result } = renderHook(() => usePreviewModalShell({ views, onClose: vi.fn() }));
-    act(() => result.current.setPrimaryMenuOpen(true));
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    });
-    expect(result.current.primaryMenuOpen).toBe(false);
-  });
-});
-
 describe('usePreviewModalShell — body scroll lock', () => {
   it('locks overflow while mounted and restores the prior value on unmount', () => {
     document.body.style.overflow = 'auto';
@@ -227,13 +143,5 @@ describe('usePreviewModalShell — body scroll lock', () => {
     expect(document.body.style.overflow).toBe('hidden');
     unmount();
     expect(document.body.style.overflow).toBe('auto');
-  });
-});
-
-describe('usePreviewModalShell — stage measurement without a mounted element', () => {
-  it('leaves stageSize at {0,0} when stageFrameRef never attaches to a real element', () => {
-    const { result } = renderHook(() => usePreviewModalShell({ views, onClose: vi.fn() }));
-    expect(result.current.stageSize).toEqual({ w: 0, h: 0 });
-    expect(result.current.scale).toBe(1);
   });
 });

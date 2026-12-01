@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen } from './ui-kit-render-support.js';
 import { describe, expect, it, vi } from 'vitest';
-import { I18nProvider, useT, type useT as UseT } from '../features/i18n/index.js';
+import { I18nProvider, useT } from '../features/i18n/index.js';
 import type { I18nContextValue } from '../features/i18n/index.js';
-import { SrcDocSandbox } from '../renderers/react/components/SrcDocSandbox.js';
 import { ErrorNotice } from '../features/panel-kit/ErrorNotice.js';
 import { SeeMore } from '../features/admin-widgets/components/SeeMore/SeeMore.js';
 import { InfoTip } from '../features/admin-widgets/components/InfoTip.js';
@@ -11,7 +10,6 @@ import { ImagePreviewModal } from '../features/admin-widgets/components/ImagePre
 import { Select, defaultSelectHooks } from '../features/admin-widgets/components/Select/Select.js';
 import { SuggestInput, defaultSuggestInputHooks } from '../features/admin-widgets/components/SuggestInput/SuggestInput.js';
 import { Lightbox } from '../features/admin-widgets/components/Lightbox/Lightbox.js';
-import { ArtifactView } from '../renderers/react/components/ArtifactView.js';
 import { McpUiHost } from '../react/mcp-ui/McpUiHost.js';
 import { A2uiSurfaceRenderer } from '../features/a2ui/renderer.js';
 import { IframeKeepAliveProvider } from '../features/iframe-pool/react/components/IframeKeepAliveProvider.js';
@@ -19,16 +17,7 @@ import { PooledIframe } from '../features/iframe-pool/react/components/PooledIfr
 import type { useErrorNotice } from '../features/panel-kit/ErrorNotice.hooks.js';
 import type { useA2uiSurfaceRoot } from '../features/a2ui/use-a2ui-surface.js';
 
-/** A translator that is visibly not the key, so a test proves the injected hook (not the passthrough) ran. */
-const useQuotingT: typeof UseT = () => (key) => `«${key}»`;
 const fakeHandle = () => 'fake-handle';
-
-describe('translator-only components', () => {
-  it('SrcDocSandbox titles its frame with the injected translator', () => {
-    render(<SrcDocSandbox html="<p>x</p>" useTHook={useQuotingT} />);
-    expect(screen.getByTitle('«Artifact preview»')).toBeInTheDocument();
-  });
-});
 
 describe('ErrorNotice', () => {
   const failure = { message: 'It broke', action: 'Retry later', copyText: 'detail-text' } as never;
@@ -121,15 +110,6 @@ describe('Lightbox', () => {
     render(<Lightbox open title="Fake title" onClose={vi.fn()} useLightboxHook={useFakeLightbox as never}><img alt="shown" /></Lightbox>);
     expect(useFakeLightbox).toHaveBeenCalledWith(expect.objectContaining({ open: true }));
     expect(document.querySelector('dialog')).not.toBeNull();
-  });
-});
-
-describe('ArtifactView', () => {
-  it('shows the injected translator copy when the injected view hook finds no renderer', () => {
-    const useNoMatch = vi.fn(() => ({ match: undefined, wrap: (node: React.ReactNode) => <section data-testid="wrapped">{node}</section> }));
-    render(<ArtifactView file={{ path: 'a.xyz', content: '' } as never} registry={{} as never} hooks={{ useT: useQuotingT, useArtifactView: useNoMatch as never }} />);
-    expect(screen.getByTestId('wrapped')).toHaveTextContent('«No renderer is registered for this artifact.»');
-    expect(useNoMatch).toHaveBeenCalledWith(expect.objectContaining({ file: expect.anything() }));
   });
 });
 

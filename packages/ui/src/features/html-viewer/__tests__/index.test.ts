@@ -25,15 +25,8 @@ describe('html-viewer barrel (index.ts)', () => {
     expect(htmlViewer.zoomToScale({ zoom: 200 })).toBe(2);
   });
 
-  it('re-exports the dependency factories and hooks/components as functions', () => {
-    expect(typeof htmlViewer.createBrowserFullscreenPort).toBe('function');
-    expect(typeof htmlViewer.createBrowserNewTabPreviewPort).toBe('function');
-    expect(typeof htmlViewer.createDefaultHtmlViewerDependencies).toBe('function');
-    expect(typeof htmlViewer.defaultHtmlViewerDependencies).toBe('object');
-    expect(typeof htmlViewer.useDeckNavigation).toBe('function');
+  it('re-exports the retained hooks and components as functions', () => {
     expect(typeof htmlViewer.useZoomControl).toBe('function');
-    expect(typeof htmlViewer.usePresentMode).toBe('function');
-    expect(typeof htmlViewer.useWiredPresentMode).toBe('function');
     expect(typeof htmlViewer.DeckNavigationControls).toBe('function');
     expect(typeof htmlViewer.ZoomMenu).toBe('function');
     expect(typeof htmlViewer.PresentMenu).toBe('function');

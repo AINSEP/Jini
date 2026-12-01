@@ -473,8 +473,7 @@ export function fallbackLogoInitials({ name }: { name: string }, _optional: Reco
   // `parts.length === 1` early return above, `parts[0]` and `parts[1]` are
   // both guaranteed non-empty strings here. The `?.[0] ?? ''` defensive
   // fallbacks this used to have were dead code for every real input,
-  // removed rather than tested around (same pattern as this package's
-  // `utils/auto-open-file.ts` `basenameOf` precedent).
+  // removed rather than tested around.
   const first = parts[0]![0]!;
   const second = parts[1]![0]!;
   return (first + second).toUpperCase();

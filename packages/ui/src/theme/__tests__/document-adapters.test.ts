@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { defaultAdminTheme } from '../default.js';
-import { renderAdminThemeVariables } from '../stylesheet.js';
+import { defaultAdminTheme } from '../../core/theme/default.js';
+import { renderAdminThemeVariables } from '../../core/theme/stylesheet.js';
 import type { ColorScheme } from '../../core/theme/types.js';
 
 it('gives an isolated preview concrete values from the same theme data', () => {
