@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
-import { createChatHistoryStore, CHAT_HISTORY_DDL, createSqliteChatStore } from '../sqlite/index.js';
+import { createChatHistoryStore, ensureChatHistoryTables, createSqliteChatStore } from '../sqlite/index.js';
 import type { ChatDatabase } from '../sql/tables.js';
 import { conversationUsage } from '../../core/turn-usage.js';
 import { formatUsageCost } from '../../core/usage-format.js';
@@ -22,7 +22,7 @@ it('retains cumulative session snapshots through a real SQLite close/reopen and 
   const path = join(dir, 'chat.sqlite');
   let db = new Database(path);
   try {
-    db.exec(CHAT_HISTORY_DDL);
+    ensureChatHistoryTables({ db });
     const original = createChatHistoryStore({ db, scope, clock: testClock });
     await original.create({ id: 'c' });
     for (const [id, cumulativeCostUsd] of [['a', 2.05], ['b', 2.5]] as const) {

@@ -848,6 +848,7 @@
    "SqliteEventLogDatabase": "interface:98a52a1cdf",
    "SqliteEventLogOptions": "interface:5348bbee03",
    "SqliteEventLogWithReceipts": "interface:a437549d79",
+   "createKernelSqliteEventLog": "function:147f9c8210",
    "createSqliteEventLog": "function:63896782e9",
    "openSqliteEventLog": "function:6d897694d7"
   }

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createChatHistoryStore, createSqliteChatMaintenance } from '../sqlite/index.js';
-import { CHAT_HISTORY_DDL } from '../sqlite/index.js';
+import { ensureChatHistoryTables } from '../sqlite/index.js';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 import type { Clock } from '@jini-ai/core/primitives';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
@@ -36,7 +36,7 @@ CREATE TABLE assistant_agent_sessions (conversation_id TEXT NOT NULL REFERENCES 
 CREATE TABLE assistant_conversation_tool_approvals (conversation_id TEXT NOT NULL REFERENCES ai_chats(id) ON DELETE CASCADE, principal_id TEXT NOT NULL, connection_id TEXT NOT NULL, tool_name TEXT NOT NULL, fingerprint TEXT NOT NULL, granted_at TEXT NOT NULL);
 CREATE TABLE guard (id TEXT PRIMARY KEY, settled INTEGER NOT NULL);`;
 export async function sqliteFixture(): Promise<Fixture> {
- const db = new Database(':memory:'); db.pragma('foreign_keys = ON'); db.exec(CHAT_HISTORY_DDL); db.exec(HOST_DDL);
+ const db = new Database(':memory:'); db.pragma('foreign_keys = ON'); ensureChatHistoryTables({ db: db }); db.exec(HOST_DDL);
  const kernel=sqliteKernel<FixtureDatabase>({ source: db });
  let reads=0, rows=0;
  const prepare=db.prepare.bind(db);
@@ -60,7 +60,7 @@ export async function twoSqliteConnections() {
  const file=join(dir,'chat.sqlite');
  const dbs=[new Database(file),new Database(file)];
  for(const db of dbs){db.pragma('foreign_keys=ON');db.pragma('busy_timeout=5000');}
- dbs[0].exec(CHAT_HISTORY_DDL);dbs[0].exec(HOST_DDL);
+ ensureChatHistoryTables({ db: dbs[0] });dbs[0].exec(HOST_DDL);
  const wrap=(db:any):Fixture=>({kernel:sqliteKernel<FixtureDatabase>({ source: db }),make:(scope,clock)=>createChatHistoryStore({ db: db, scope: scope, clock: clock ?? testClock }),maintenance:createSqliteChatMaintenance({ kernel: sqliteKernel<FixtureDatabase>({ source: db }) }),messageCount:async()=>db.prepare('SELECT COUNT(*) n FROM ai_chat_messages').get().n,readCount:()=>0,readRows:()=>0,resetReadRows:()=>{},deleteMessage:async id=>{db.prepare('DELETE FROM ai_chat_messages WHERE id=?').run(id);},close:async()=>{}});
  return {a:wrap(dbs[0]),b:wrap(dbs[1]),close:async()=>{for(const db of dbs)db.close();rmSync(dir,{recursive:true,force:true});}};
 }

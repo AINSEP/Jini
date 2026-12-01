@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { createChatHistoryStore, CHAT_HISTORY_DDL, createSqliteChatStore } from '../sqlite/index.js';
+import { createChatHistoryStore, ensureChatHistoryTables, createSqliteChatStore } from '../sqlite/index.js';
 import type { ChatDatabase } from '../sql/tables.js';
 import { sqliteKernel } from '@jini-ai/db/kernel/sqlite';
 
@@ -16,7 +16,7 @@ const scope={scopeId:'ws',ownerKind:'user',ownerId:'alice'} as const;
 it('reopening existing rows leaves schema, values and host ledger untouched',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'chat-reopen-'));let db=new Database(join(dir,'chat.sqlite'));
  try{
-  db.pragma('foreign_keys=ON');db.exec(CHAT_HISTORY_DDL);
+  db.pragma('foreign_keys=ON');ensureChatHistoryTables({ db: db });
   db.exec('CREATE TABLE host_migrations (id TEXT PRIMARY KEY, checksum TEXT); INSERT INTO host_migrations VALUES (\'frozen\',\'bytes\')');
   const s=createChatHistoryStore({ db: db, scope: scope, clock: { nowMs: ()=>1790000000000 } });await s.create({id:'c',title:'retained',expiresAt:1790000000100});
   await s.appendMessage({ conversationId: 'c', message: {id:'m',role:'assistant',content:'old text',createdAt:1790000000001} });

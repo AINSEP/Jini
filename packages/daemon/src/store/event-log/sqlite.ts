@@ -41,6 +41,7 @@ export type {
   SqliteEventLog, SqliteEventLogOptions, SqliteEventLogWithReceipts,
   SqliteEventLogDatabase, SqliteEventLogAppendOptions, SqliteEventLogAppendResult,
 } from './sqlite-policy.js';
+export { createKernelSqliteEventLog } from './sqlite-kernel.js';
 
 /**
  * Borrows the caller's connection; ensures schema unless schemaSetup is 'host'.
