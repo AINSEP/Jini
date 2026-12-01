@@ -93,8 +93,8 @@ async function readStableFile(required: { target: string; info: Stats; maxFileBy
   } finally { await handle.close(); }
 }
 
-/** Retain the inspected bytes, rather than copying a mutable source after consent verification. */
-async function snapshot(sourceDir: string, limits: PluginSnapshotLimits = {}): Promise<PluginPackageSnapshot> {
+/** Retain a bounded, link-free byte snapshot for install, loader and authoring consumers. */
+export async function snapshotSitePluginPackage({ sourceDir }: { sourceDir: string }, limits: PluginSnapshotLimits = {}): Promise<PluginPackageSnapshot> {
   const { maxEntries, maxFileBytes, maxTotalBytes } = snapshotLimits(limits);
   const files = new Map<string, Buffer>();
   let entries = 0; let total = 0;
@@ -341,12 +341,7 @@ async function inspectFolder(source: string, deps: PluginInstallDeps) {
   for (const destination of [root, root + "-staging", root + "-trash"]) {
     if (inside(destination, sourceDir) || inside(sourceDir, destination)) fail("PLUGIN_SOURCE_INVALID", "Source must be separate from installed, staging and Trash folders.");
   }
-  return snapshot(sourceDir);
-}
-
-/** Loader uses the same bounded, link-free byte snapshot, then verifies the retained bytes. */
-export async function snapshotSitePluginPackage(required: { sourceDir: string }, optional: PluginSnapshotLimits = {}): Promise<PluginPackageSnapshot> {
-  return snapshot(required.sourceDir, optional);
+  return snapshotSitePluginPackage({ sourceDir });
 }
 
 /** The installer's consent digest, also used to bind site-authored provenance to exact bytes.
@@ -357,7 +352,7 @@ export function digestSitePluginSnapshot(required: { files: ReadonlyMap<string, 
 }
 
 export async function computePluginIntegrity(required: { sourceDir: string }, optional: PluginManifestReadOptions = {}): Promise<Record<string, string>> {
-  return Object.fromEntries([...await snapshot(required.sourceDir)].filter(([key]) => !pluginManifestFilenames({}, optional).includes(key)).map(([key, bytes]) => [key, hash(bytes)])); // legacy alias
+  return Object.fromEntries([...await snapshotSitePluginPackage({ sourceDir: required.sourceDir })].filter(([key]) => !pluginManifestFilenames({}, optional).includes(key)).map(([key, bytes]) => [key, hash(bytes)])); // legacy alias
 }
 export async function previewSitePluginInstall(required: PluginInstallInput & { deps: PluginInstallDeps }, _optional: Record<string, never> = {}): Promise<PluginInstallPreview> {
   return (await inspect(required, required.deps)).preview;

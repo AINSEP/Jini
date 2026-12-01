@@ -48,10 +48,6 @@ function malformed(message: string): GlueManifestValidationError {
   return { code: "MANIFEST_MALFORMED", file: null, message };
 }
 
-function validateKeys(raw: Readonly<Record<string, unknown>>): GlueManifestValidationError[] {
-  return collectManifestKeyErrors({ raw, allowedKeys: ALLOWED_KEYS, requiredKeys: REQUIRED_KEYS, malformed });
-}
-
 function validateId(raw: Readonly<Record<string, unknown>>): GlueManifestValidationError[] {
   const errors: GlueManifestValidationError[] = [];
   const id = typeof raw.id === "string" ? raw.id : undefined;
@@ -136,7 +132,7 @@ export function validateGlueManifest(
   const raw = manifest as Readonly<Record<string, unknown>>;
 
   const errors: GlueManifestValidationError[] = [
-    ...validateKeys(raw),
+    ...collectManifestKeyErrors({ raw, allowedKeys: ALLOWED_KEYS, requiredKeys: REQUIRED_KEYS, malformed }),
     ...validateId(raw),
     ...validateVersionAndSdkRange(raw),
     ...validateCapabilities(raw, vocabulary),
