@@ -53,15 +53,6 @@ function requirePrincipal(context: ObservabilityPrincipal | undefined): Observab
   return context;
 }
 
-function observabilityStatusBody(
-  { deps, enabled, testAccess }: { deps: AdminObservabilityStatusRouteDeps; enabled: boolean; testAccess: { allowed: boolean } | undefined },
-  _optional = {},
-): ObservabilityStatusBody {
-  return { enabled, serviceName: enabled ? deps.serviceName : null,
-    ...(deps.telemetryStatus ? { providers: deps.telemetryStatus({}) } : {}),
-    ...(testAccess ? { canSendTestError: testAccess.allowed } : {}) };
-}
-
 /** `GET .../system/observability-status`: `system.read`-gated provider state, never its config.
  * @complexity O(1) plus the injected authorizer and status read.
  */
@@ -79,7 +70,9 @@ export const observabilityStatusRoute = defineJsonRoute<Record<string, never>, O
     const enabled = deps.observabilityEnabled?.() ?? !isNoopObservabilityPort(deps.observability);
     const testAccess = deps.sendTelemetryTest ? await deps.authorize({ principalId: principal.id,
       permission: 'system.write', workspaceId: deps.workspaceId, entityType: 'observability' }) : undefined;
-    return ok({ value: observabilityStatusBody({ deps, enabled, testAccess }) });
+    return ok({ value: { enabled, serviceName: enabled ? deps.serviceName : null,
+      ...(deps.telemetryStatus ? { providers: deps.telemetryStatus({}) } : {}),
+      ...(testAccess ? { canSendTestError: testAccess.allowed } : {}) } });
   },
 });
 
