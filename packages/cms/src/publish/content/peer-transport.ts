@@ -2,6 +2,7 @@ import { orderedBundleBlobManifest } from "./export-bundle.js";
 import { isNonArrayRecord } from "@jini-ai/core";
 import type { PeerBlobSource } from "./composite-blob-source.js";
 import type { ResolvedDestinationCredential } from "./destination-credential.js";
+import type { PublishContentNotSupportedByLive } from "./ui/contract.js";
 import { PublishContentPeerTransportError } from "./peer-transport-error.js";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { nowIso, type Clock, type HttpRequest, type HttpResponse } from "@jini-ai/core/primitives";
@@ -353,10 +354,7 @@ function requireObject(
 
 /** One entity type this bundle held that the peer's own S-F1 capability probe said it cannot
  *  accept — see {@link PushBundleResult.notSupportedByLive}. */
-export interface NotSupportedByLiveEntry {
-  readonly entityType: string;
-  readonly count: number;
-}
+export type NotSupportedByLiveEntry = PublishContentNotSupportedByLive;
 
 export interface PushBundleResult {
   /** The bundle id the PEER minted for the staged bundle — required again at execute. */

@@ -1,3 +1,4 @@
+import { entityKey } from "./plan-rows.js";
 import { ToolInputError } from "@jini-ai/core";
 import type { Clock } from "@jini-ai/core/primitives";
 import { selectConnectedDestination, type PublishContentPeerRepoPort } from "./peer-registry.js";
@@ -245,7 +246,7 @@ function legacyResult({ summary, selectionRows, execution }: { summary: PublishS
   skipped.push(...selectionRows.filter(row => row.disposition === "skipped" && !selection.deselectedKeys.has(row.key) && !selection.overwriteKeys.has(row.key)).map(row => ({ entityKey: row.key, title: row.entityLabel, reason: row.reason ?? "The live site skipped this item." })));
   return {
     published: [], skipped, unverified: confirmed.details.rows.filter(row => row.writes).map(row => ({
-      entityKey: `${row.entityType}:${row.entityId}`, title: row.entityLabel, publicUrl: urls[`${row.entityType}:${row.entityId}`] ?? null
+      entityKey: entityKey({ entityType: row.entityType, entityId: row.entityId }), title: row.entityLabel, publicUrl: urls[entityKey({ entityType: row.entityType, entityId: row.entityId })] ?? null
     })),
     runId: execution.runId, message: "The publish run completed, but this live site's version did not return per-item results. I could not verify which items landed. Update the live site to receive those results.",
     unmatchedItems: selection.unmatchedItems, unknownTypes: selection.unknownTypes, verificationProblems: execution.verificationProblems ?? []

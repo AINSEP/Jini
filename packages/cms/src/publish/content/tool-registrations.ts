@@ -1,4 +1,4 @@
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, adaptLegacyAuthorize, requireToolPermission, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, type ToolHandler, type ToolRegistration, type ToolContributor, type HumanConfirmer, type ToolExecutionOptions } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, adaptLegacyAuthorize, requireToolPermission, ToolInputError, type AgentToolDefinition, type ToolExecutionContext, type ToolHandler, type ToolRegistration, type HumanConfirmer, type ToolExecutionOptions } from "@jini-ai/core";
 import { ForbiddenError, PlanStaleError, type plan as corePlan, type confirm as coreConfirm, type execute as coreExecute } from "@jini-ai/core/gated-mutations";
 import { nowIso } from "@jini-ai/core/primitives";
 import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confirm";
@@ -20,7 +20,7 @@ import { PUBLISH_CONTENT_PUBLISH_TOOL_ID, PUBLISH_CONTENT_CONNECT_TOOL_ID, PUBLI
 import { connectAndRecordDestination } from "./connect-destination.js";
 import { normalizePeerBaseUrl } from "./peer-url.js";
 import { hasForbiddenRawUrlCharacter } from "@jini-ai/core/contracts/server/verified-origin";
-import { selectConnectedDestination, type PublishContentPeerRecord, type PublishContentPeerRepoPort } from "./peer-registry.js";
+import { selectConnectedDestination, type PublishContentPeerRepoPort } from "./peer-registry.js";
 import { PUBLISH_CONTENT_APPLY_PERMISSION, PUBLISH_CONTENT_READ_PERMISSION } from "./permissions.js";
 import { describePublishReadiness, siteLabelFor, type PublishReadiness, type PublishReadinessCopy } from "./publish-readiness.js";
 import type { BeforeSaveHookPort } from "../../posts/post-before-save.js";
@@ -119,24 +119,12 @@ export function requirePublishTrustProvisioning({ deps }: { deps: Pick<PublishCo
   return deps.publishTrustProvisioning;
 }
 
-/** The live site this computer publishes to, if there is exactly one obvious answer.
- *
- *  A row with no stored secret is one this computer CONNECTED to; a row with one was configured by
- *  hand. The connected row wins when both exist, because it is the one the zero-setup flow made and
- *  the one a person will have meant.
+/** Reads this install's publish readiness for the status tool.
  *  @complexity O(n) in the workspace's destination count. */
-function chooseDestination(rows: readonly PublishContentPeerRecord[]): PublishContentPeerRecord | null {
-  const connected = selectConnectedDestination({ rows });
-  if (connected) return connected;
-  return rows.length === 1 ? (rows[0] as PublishContentPeerRecord) : null;
-}
-
-/** Reads this install's publish readiness — the shared first step of both handlers.
- *  @complexity O(n) in the workspace's destination count. */
-async function readReadiness({ deps, findCandidate }: { deps: PublishContentToolDeps; findCandidate: () => Promise<string | null> }, _optional = {}): Promise<{ readiness: PublishReadiness; rows: readonly PublishContentPeerRecord[] }> {
+async function readReadiness({ deps, findCandidate }: { deps: PublishContentToolDeps; findCandidate: () => Promise<string | null> }, _optional = {}): Promise<PublishReadiness> {
   const rows = await deps.publishContentPeerRepo.listByWorkspace({ workspaceId: deps.workspaceId });
   const connected = selectConnectedDestination({ rows });
-  const readiness = describePublishReadiness({
+  return describePublishReadiness({
     connectedSiteLabel: connected ? connected.label : null,
     otherSiteLabels: rows.filter((row) => row.sealed !== null).map((row) => row.label),
     // Only consulted when nothing is connected, so the file read is skipped in the common case.
@@ -144,7 +132,6 @@ async function readReadiness({ deps, findCandidate }: { deps: PublishContentTool
     publishableTypeCount: deps.listPublishContentContributors().length,
     copy: deps.readinessCopy,
   });
-  return { readiness, rows };
 }
 
 type PublishContentToolRoute = { routeDeps: PublishContentToolDeps };
@@ -311,7 +298,7 @@ function publishTrustFailure({ err, routeDeps, baseUrl }: PublishContentToolRout
         const applied = await executePublishContentImport({ workspaceId: routeDeps.workspaceId, costClass: capabilities.restorePoint.costClass,
           gatewayExecute: () => routeDeps.gateway.execute({ deps: routeDeps.gatedMutations.gatewayDeps, principalId: ctx.principal.id, principalKind: "agent", hooks, confirmationToken: token.confirmationToken, signal: ctx.signal }),
         });
-        const status = await getPublishContentRunStatus<PublishContentReport>({ repo: routeDeps.publishContentRunRepo, input: { workspaceId: routeDeps.workspaceId, runId: applied.runId } });
+        const status = await getPublishContentRunStatus({ repo: routeDeps.publishContentRunRepo, input: { workspaceId: routeDeps.workspaceId, runId: applied.runId } });
         if (!status?.report) throw new ToolInputError({ message: "The pull ran, but its report could not be loaded. Check import history before retrying." });
         // Use the persisted APPLY report, including any optimistic-concurrency downgrades.
         return { executed: true, counts: pullCounts({ report: status.report }), entities: status.report.rows.map(row => ({ entityKey: entityKey({ entityType: row.entityType, entityId: row.entityId }), title: pullTitle({ row }), outcome: row.outcome, reason: row.reason })) };
@@ -347,7 +334,7 @@ export function buildPublishContentRegistrations(
     [PUBLISH_BACKSTOP_GAPS_TOOL_ID]: async (ctx) => {
       routeDeps.refuseUnexpectedKeys(requireInputRecord({ input: ctx.input ?? {} }), []);
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }),
-        workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "publish_content.read" });
+        workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: PUBLISH_CONTENT_READ_PERMISSION });
       const audit = routeDeps.makePublishContentDeps?.().backstop?.audit;
       return { gaps: audit && await audit.ready() ? await audit.gaps({ workspaceId: routeDeps.workspaceId }) : [] };
     },
@@ -355,8 +342,7 @@ export function buildPublishContentRegistrations(
     [PUBLISH_CONTENT_EXECUTE_PULL_TOOL_ID]: createExecutePullHandler(routeDeps, surfaces),
     [PUBLISH_CONTENT_STATUS_TOOL_ID]: async (ctx) => {
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: PUBLISH_CONTENT_READ_PERMISSION });
-      const { readiness } = await readReadiness({ deps: routeDeps, findCandidate });
-      return readiness;
+      return readReadiness({ deps: routeDeps, findCandidate });
     },
 
     [PUBLISH_CONTENT_CONNECT_TOOL_ID]: (ctx) => connectPublishContentTool({ routeDeps, ctx, findCandidate }),
@@ -365,30 +351,12 @@ export function buildPublishContentRegistrations(
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "publish-content",
     catalogModule: "features/publish-content/agent-tools.ts",
-    catalog: CATALOG_BY_ID as ReadonlyMap<string, AgentToolDefinition>,
+    catalog: CATALOG_BY_ID,
     handlers,
     derivedRisk: publishContentDerivedRisk,
   });
 }
 
-
-/**
- * Contributes the publishing tools to the assistant's catalog — called once by
- * `server/runtime/composition/tool-catalog-manifest.ts`'s `installFirstPartyToolContributors()`.
- * @param options.buildPublishContentDeps - The HTTP importer's content-port projection, injected
- *   by server composition so this feature needs no server import. Explicit test ports also work.
- * @returns The existing publish-content domain, including its pull tools and risk map.
- * @example contributePublishContentTools({ buildPublishContentDeps: toPublishContentDeps });
- * @complexity O(1); registrations are built lazily by the contributor's build callback.
- */
-export function contributePublishContentTools<TDeps extends PublishContentToolDeps = PublishContentToolDeps>(options: {
-  buildPublishContentDeps?: (deps: TDeps) => PublishContentDeps<Record<string, unknown>>;
-} = {}): ToolContributor<TDeps, AssistantSurfaceDeps> {
-  return { domain: "publish-content", risk: publishContentDerivedRisk, build: (deps, surfaces) => {
-    const buildDeps = options.buildPublishContentDeps;
-    return buildPublishContentRegistrations({ routeDeps: buildDeps ? { ...deps, makePublishContentDeps: () => buildDeps(deps) } : deps, surfaces });
-  } };
-}
 
 /** A blank address uses the discovered site; other supplied types are input errors. */
 async function connectSiteUrl(

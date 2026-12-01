@@ -47,8 +47,7 @@ export interface PublishContentRunRecord {
    *  `PublishContentBaselineRecord.peerPrincipalId` (`baseline-repo.ts`'s own doc): the bundle's own
    *  `sourcePrincipalId`, never a bundle-declared identity. */
   readonly peerPrincipalId: string;
-  /** Display only — human label for the peer, never a key (mirrors `StagedBundleRecord.sourceLabel`'s
-   *  own "display-only, never used in any comparison or trust decision" rule). */
+  /** Display only — human label for the peer, never a comparison or trust key. */
   readonly peerLabel: string | null;
   readonly phase: "planned" | "applying" | "applied" | "failed" | "abandoned";
   /** Set only once the run actually captures one (`gated-hooks.ts`'s `executeMutation()`, BEFORE any
@@ -75,9 +74,8 @@ export interface PublishContentRunRepoPort {
   findById(input: { workspaceId: string; id: string }, optional?: {}): Promise<PublishContentRunRecord | null>;
 }
 
-/** `TReport` is the host's richer report type when it has one; the wire DTO otherwise. Parsing does
- *  not validate it — the JSON is whatever the host's apply loop serialized. */
-export interface PublishContentRunStatus<TReport = PublishContentReportDto> {
+/** Parsing does not validate the wire report — the JSON is whatever the apply loop serialized. */
+export interface PublishContentRunStatus {
   readonly id: string;
   readonly workspaceId: string;
   readonly direction: PublishContentRunRecord["direction"];
@@ -92,18 +90,18 @@ export interface PublishContentRunStatus<TReport = PublishContentReportDto> {
    *  building the execute response (publish-overwrite-live-plan §4) without re-deriving the filter
    *  itself. Order follows {@link items}' own order, not insertion order into any set. */
   readonly retiredChangeSetIds: readonly string[];
-  readonly report: TReport | null;
+  readonly report: PublishContentReportDto | null;
   readonly items: readonly PublishContentRunItemState[];
 }
 
 /** Read-side status lookup used by the HTTP status route and retry diagnostics. */
-export async function getPublishContentRunStatus<TReport = PublishContentReportDto>(
+export async function getPublishContentRunStatus(
   { repo, input }: {
     repo: PublishContentRunRepoPort;
     input: { workspaceId: string; runId: string };
   },
   _optional = {}
-): Promise<PublishContentRunStatus<TReport> | null> {
+): Promise<PublishContentRunStatus | null> {
   const record = await repo.findById({ workspaceId: input.workspaceId, id: input.runId });
   if (!record) return null;
   const changeSetIds = record.changeSetIdsJson ? (JSON.parse(record.changeSetIdsJson) as unknown) : [];
@@ -122,7 +120,7 @@ export async function getPublishContentRunStatus<TReport = PublishContentReportD
     retiredChangeSetIds: parsedItems
       .map((item) => item.retiredChangeSetId)
       .filter((id): id is string => typeof id === "string"),
-    report: record.reportJson ? (JSON.parse(record.reportJson) as TReport) : null,
+    report: record.reportJson ? (JSON.parse(record.reportJson) as PublishContentReportDto) : null,
     items: parsedItems,
   };
 }

@@ -24,7 +24,6 @@
 export type {
   PublishContentConfirmResult,
   PublishContentExecuteResult,
-  PublishContentOutcomeKind,
   PublishContentOutcomeRow,
   PublishContentNotSupportedByLive,
   PublishContentPlanResult,

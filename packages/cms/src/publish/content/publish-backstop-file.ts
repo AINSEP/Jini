@@ -1,11 +1,11 @@
 import fs, { constants } from "node:fs";
 import path from "node:path";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
+import { sha256Hex } from "../transfer/blob-staging.js";
 import type { RawFilePort, RawFileSnapshot } from "../transfer/index.js";
 import { BackstopRefusal, type RawFilePolicy } from "./backstop-refusal.js";
 
 function missing({ error }: { error: unknown }, _optional = {}): boolean { return (error as { code?: string })?.code === "ENOENT"; }
-function sha(bytes: Uint8Array): string { return createHash("sha256").update(bytes).digest("hex"); }
 
 const LINK_REFUSAL = "Links are never sent; choose a regular file inside the site folder.";
 const NOT_REGULAR_REFUSAL = "Choose a regular file inside the site folder.";
@@ -103,7 +103,7 @@ function createRawFileUndoReader({ openSync, closeSync, readFileSync, unlinkSync
 
   function alreadyRestored(inverse: { relPath: string; sha256: string | null }): boolean {
     const current = read({ relPath: inverse.relPath });
-    return current !== null && sha(current.bytes) === inverse.sha256;
+    return current !== null && sha256Hex({ bytes: current.bytes }) === inverse.sha256;
   }
 
   function removeCreatedFile({ relPath }: { relPath: string }, _optional = {}): void {
@@ -136,7 +136,7 @@ export function createRawFileSitePort({ siteDir, checkRawFilePath, maxBytes, nor
       writeFileSync(stage, bytes, { mode: normalizeMode({ mode }), flag: "wx" });
       // The process umask must not change the normalized mode included in the checked hash.
       chmodSync(stage, normalizeMode({ mode }));
-      if (sha(readFileSync(stage)) !== sha(bytes)) throw new BackstopRefusal({ message: "The staged file failed its checksum check." });
+      if (sha256Hex({ bytes: readFileSync(stage) }) !== sha256Hex({ bytes })) throw new BackstopRefusal({ message: "The staged file failed its checksum check." });
       parents({ relPath });
       renameSync(stage, target({ relPath }));
     } finally {
@@ -151,7 +151,7 @@ export function createRawFileSitePort({ siteDir, checkRawFilePath, maxBytes, nor
       if (!prior) return { relPath, backupName: null, sha256: null, size: null, mode: 0o644 };
       const backupName = randomUUID();
       writeFileSync(path.join(privateDir({ name: ".publish-previous" }), backupName), prior.bytes, { mode: 0o600, flag: "wx" });
-      return { relPath, backupName, sha256: sha(prior.bytes), size: prior.bytes.byteLength, mode: prior.mode };
+      return { relPath, backupName, sha256: sha256Hex({ bytes: prior.bytes }), size: prior.bytes.byteLength, mode: prior.mode };
     },
     replace: async ({ relPath, bytes, mode }) => replace({ relPath, bytes, mode }),
     restore: async ({ inverse }) => {
@@ -165,7 +165,7 @@ export function createRawFileSitePort({ siteDir, checkRawFilePath, maxBytes, nor
       // A repeated undo finds its copy already reclaimed below: done when the file holds those bytes.
       if (bytes === null && alreadyRestored(inverse)) return;
       if (bytes === null) throw new BackstopRefusal({ message: "The saved undo file is missing." });
-      if (sha(bytes) !== inverse.sha256) throw new BackstopRefusal({ message: "The saved undo file failed its checksum check." });
+      if (sha256Hex({ bytes }) !== inverse.sha256) throw new BackstopRefusal({ message: "The saved undo file failed its checksum check." });
       replace({ relPath: inverse.relPath, bytes, mode: inverse.mode });
       // The undo is spent and nothing else reads this copy; kept, every overwrite would leave up to
       // 50 MB behind for good.

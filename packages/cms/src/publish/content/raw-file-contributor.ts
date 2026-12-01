@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../transfer/blob-staging.js";
 import { executeCommand } from "../../core/index.js";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { JsonObject } from "@jini-ai/core/primitives";
@@ -30,9 +30,8 @@ type RawLimits = { readonly limits: { readonly bytes: number } };
 
 type HashInput = { relPath: string; file: RawFileSnapshot; normalizeMode: (args: { mode: number }, _optional?: object) => number };
 
-function sha(bytes: Uint8Array): string { return createHash("sha256").update(bytes).digest("hex"); }
 function stateFor({ relPath, file, normalizeMode }: HashInput, _optional = {}): Record<string, unknown> {
-  return { path: relPath, sha256: sha(file.bytes), size: file.bytes.byteLength, mode: normalizeMode({ mode: file.mode }) };
+  return { path: relPath, sha256: sha256Hex({ bytes: file.bytes }), size: file.bytes.byteLength, mode: normalizeMode({ mode: file.mode }) };
 }
 function hash({ relPath, file, normalizeMode }: HashInput, _optional = {}): string { return contentHash({ entityType: "raw-file", state: stateFor({ relPath, file, normalizeMode }) }); }
 function version({ relPath, file, normalizeMode }: HashInput, _optional = {}): number { return Number.parseInt(hash({ relPath, file, normalizeMode }).slice(0, 12), 16); }
@@ -97,7 +96,7 @@ function verifiedBytesReason<P>(
   _optional = {}
 ): string | null {
   const { sha256, size } = entity.state;
-  if (!bytes || bytes.byteLength !== size || sha(bytes) !== sha256) return "The file's verified bytes are missing on live; send it again.";
+  if (!bytes || bytes.byteLength !== size || sha256Hex({ bytes }) !== sha256) return "The file's verified bytes are missing on live; send it again.";
   return checkedBytesReason({ cfg, entity, bytes, relPath, size: size as number });
 }
 
@@ -186,7 +185,9 @@ async function inspectRawFile<P>({ env, id: relPath }: { env: RawFileEnv<P>; id:
   const { files, deps } = env;
   if (!files || pathReason({ cfg: env.cfg, deps, relPath })) return null;
   const file = await orFallback({ work: () => files.read({ relPath }), fallback: null, step: "Inspect publish file" });
-  return file ? { hash: hash({ relPath, file, normalizeMode: env.cfg.normalizeMode }), hashVersion: CONTENT_HASH_VERSION, version: version({ relPath, file, normalizeMode: env.cfg.normalizeMode }) } : null;
+  if (!file) return null;
+  const checksum = hash({ relPath, file, normalizeMode: env.cfg.normalizeMode });
+  return { hash: checksum, hashVersion: CONTENT_HASH_VERSION, version: Number.parseInt(checksum.slice(0, 12), 16) };
 }
 
 async function precheckRawFile<P>({ env, entity }: { env: RawFileEnv<P>; entity: PackedEntity }, _optional = {}): Promise<string | null> {
@@ -222,7 +223,7 @@ async function replaceRawFile<P>(
   if (state.priorVersion !== input.expectedVersion || currentVersion !== input.expectedVersion) throw new PublishContentApplyRowError({ rowOutcome: "conflict", message: "This file changed on live after it was checked." });
   // Re-read through the shared isolation guard after authorization, immediately before writing.
   const bytes = await loadBlob({ cfg: env.cfg, deps: env.deps, entity: input.entity });
-  if (!bytes || sha(bytes) !== input.entity.state.sha256) throw new Error("The raw file bytes changed before apply.");
+  if (!bytes || sha256Hex({ bytes }) !== input.entity.state.sha256) throw new Error("The raw file bytes changed before apply.");
   await files.replace({ relPath: input.entity.id, bytes, mode: input.entity.state.mode as number });
   state.written = true;
   return { version: Number.parseInt(input.entity.contentHash.slice(0, 12), 16) };
