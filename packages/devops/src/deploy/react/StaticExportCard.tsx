@@ -5,29 +5,35 @@ import type { StaticExportController } from "./hooks/use-static-export.hooks.js"
 import { exportRunStatusLabelKey, runStatusTone } from "./rules.js";
 import type { StaticSiteTabProps } from "./StaticSiteTab.js";
 
-/** The export command's copy control. Keep the injected hook and live copy feedback together. */
-function CopyExportCommand({ text, t, useCopyLine: useCopyLineHook }: {
-  text: string;
-  t: Translate;
-  useCopyLine: StaticSiteTabProps["hooks"]["useWiredCopyToClipboard"];
-}, _optional = {}) {
-  const { copied, copy } = useCopyLineHook();
+/** The export command and its copy control, with the host's injected clipboard hook. */
+function StaticExportCommand({ t, deps, hooks }: { t: Translate } & Pick<StaticSiteTabProps, "deps" | "hooks">, _optional = {}) {
+  const { copy: commandCopy } = deps;
+  const { useWiredCopyToClipboard } = hooks;
+  const { copied, copy } = useWiredCopyToClipboard();
 
   return (
-    <div className="deployment-command">
-      <code translate="no">{text}</code>
-      {/* `aria-live="polite"` on the label so the swap to "Copied!" is announced — an action whose
-          only feedback is a silent visual label change is invisible to a screen-reader user. */}
-      <button
-        type="button"
-        className="btn-secondary"
-        onClick={() => void copy(text)}
-        aria-label={t("Copy the export command")}
-        {...agentHandle({ handle: "deployment-static-site-export-command-copy" }, { role: "button", label: t("Copy the export command") })}
-      >
-        <span aria-live="polite">{copied ? t("Copied!") : t("Copy")}</span>
-      </button>
-    </div>
+    <>
+      <p className="card-lead">
+        {t(commandCopy.exportDescription)}
+      </p>
+      <div className="deployment-command">
+        <code translate="no">{commandCopy.exportCommand}</code>
+        {/* `aria-live="polite"` on the label so the swap to "Copied!" is announced — an action whose
+            only feedback is a silent visual label change is invisible to a screen-reader user. */}
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => void copy(commandCopy.exportCommand)}
+          aria-label={t("Copy the export command")}
+          {...agentHandle({ handle: "deployment-static-site-export-command-copy" }, { role: "button", label: t("Copy the export command") })}
+        >
+          <span aria-live="polite">{copied ? t("Copied!") : t("Copy")}</span>
+        </button>
+      </div>
+      <p className="deployment-action-reason">
+        {t("Replace <dir> with the folder to write into. It is a required argument — there is no default.")}
+      </p>
+    </>
   );
 }
 
@@ -211,21 +217,6 @@ function ExportTriggerAction({ controller, t: translate }: { controller: StaticE
       </button>
       <ExportRunFeedback controller={controller} t={translate} />
     </div>
-  );
-}
-
-function StaticExportCommand({ t: translate , deps, hooks }: { t: Translate } & Pick<StaticSiteTabProps, "deps" | "hooks">, _optional = {}) {
-  const { copy } = deps;
-  return (
-    <>
-        <p className="card-lead">
-          {translate(copy.exportDescription)}
-        </p>
-        <CopyExportCommand useCopyLine={hooks.useWiredCopyToClipboard} text={copy.exportCommand} t={translate} />
-        <p className="deployment-action-reason">
-          {translate("Replace <dir> with the folder to write into. It is a required argument — there is no default.")}
-        </p>
-    </>
   );
 }
 

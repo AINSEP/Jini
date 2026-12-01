@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type ts from 'typescript';
+import { packageName } from '../packaging/electron/package-name.js';
 
 export interface HardwiringViolation {
   rule: string;
@@ -44,11 +45,6 @@ const VENDOR_PACKAGES: ReadonlySet<string> = new Set([
 ]);
 const VENDOR_SCOPES = /^@(?:aws-sdk|azure|google-cloud|ai-sdk|tavily|composio|e2b)\//;
 
-/** The package a bare specifier names: its first segment, or first two for a scoped package. */
-function packageName(specifier: string): string {
-  return specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
-}
-
 function parse({ c, file, source }: { c: typeof ts; file: string; source: string }): ts.SourceFile {
   const tree = c.createSourceFile(file, source, c.ScriptTarget.Latest, true, scriptKind({ c, file }));
   const failure = syntaxError({ tree, file });
@@ -77,11 +73,6 @@ function envKey(c: typeof ts, node: ts.Node): string | undefined {
   return undefined;
 }
 
-function erasedImport(node: ts.ImportDeclaration): boolean {
-  // `import { type X }` can emit `import {}` under verbatimModuleSyntax: still a load.
-  return node.importClause?.isTypeOnly === true;
-}
-
 function kept({ literal, typeOnly, includeTypeOnly }: {
   literal: ts.Node;
   typeOnly: boolean;
@@ -95,7 +86,8 @@ function declarationLiteral({ c, node, includeTypeOnly }: {
   node: ts.Node;
   includeTypeOnly: boolean;
 }): ts.Node | undefined {
-  if (c.isImportDeclaration(node)) return kept({ literal: node.moduleSpecifier, typeOnly: erasedImport(node), includeTypeOnly });
+  // `import { type X }` can emit `import {}` under verbatimModuleSyntax: still a load.
+  if (c.isImportDeclaration(node)) return kept({ literal: node.moduleSpecifier, typeOnly: node.importClause?.isTypeOnly === true, includeTypeOnly });
   if (c.isExportDeclaration(node) && node.moduleSpecifier) return kept({ literal: node.moduleSpecifier, typeOnly: node.isTypeOnly, includeTypeOnly });
   if (c.isImportEqualsDeclaration(node) && c.isExternalModuleReference(node.moduleReference)) return kept({ literal: node.moduleReference.expression, typeOnly: node.isTypeOnly, includeTypeOnly });
   return undefined;
@@ -107,18 +99,10 @@ function loadCallLiteral(c: typeof ts, node: ts.Node): ts.Node | undefined {
   return load ? node.arguments[0] : undefined;
 }
 
-function importLiteral({ c, node, includeTypeOnly }: {
-  c: typeof ts;
-  node: ts.Node;
-  includeTypeOnly: boolean;
-}): ts.Node | undefined {
-  return loadCallLiteral(c, node) ?? declarationLiteral({ c, node, includeTypeOnly });
-}
-
 function imports({ c, tree }: { c: typeof ts; tree: ts.SourceFile }, { includeTypeOnly = false }: { includeTypeOnly?: boolean } = {}): RuntimeImport[] {
   const found: RuntimeImport[] = [];
   function visit(node: ts.Node): void {
-    const literal = importLiteral({ c, node, includeTypeOnly });
+    const literal = loadCallLiteral(c, node) ?? declarationLiteral({ c, node, includeTypeOnly });
     if (literal && c.isStringLiteralLike(literal)) found.push({ specifier: literal.text, node });
     c.forEachChild(node, visit);
   }
@@ -188,7 +172,7 @@ function urlOwner(file: string): boolean {
 
 function vendor(specifier: string): boolean {
   // A vendor scope matches any of its packages; the named packages match themselves and their subpaths.
-  return VENDOR_PACKAGES.has(packageName(specifier)) || VENDOR_SCOPES.test(specifier) ||
+  return VENDOR_PACKAGES.has(packageName({ specifier })) || VENDOR_SCOPES.test(specifier) ||
     /^(?:@[^/]+\/(?:sdk|[^/]+-sdk)|[^@/]+-sdk)(?:$|\/)/.test(specifier);
 }
 
