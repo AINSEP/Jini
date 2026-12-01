@@ -6943,5 +6943,41 @@
   "symbols": {
    "createWidgetsDictionary": "function:12b6a4eb34"
   }
+ },
+ "./playground": {
+  "types": "./dist/playground/index.d.ts",
+  "symbols": {
+   "PlaygroundPorts": "interface:5878976565",
+   "PlaygroundState": "interface:f34c47dd24",
+   "canMountPlayground": "function:88e2fbc1e8",
+   "createPlaygroundController": "function:485236978b",
+   "playgroundMessagesEn": "variable:1d2793d756",
+   "playgroundModule": "variable:a9ccffe0bf"
+  }
+ },
+ "./playground/react": {
+  "types": "./dist/playground/react/index.d.ts",
+  "symbols": {
+   "playground": "function:b4e0f6cc07",
+   "usePlaygroundPorts": "function:e0df555889"
+  }
+ },
+ "./playground/adapters/http": {
+  "types": "./dist/playground/adapters/http.d.ts",
+  "symbols": {
+   "playgroundHttpSupport": "variable:00eb55c521"
+  }
+ },
+ "./playground/adapters/memory": {
+  "types": "./dist/playground/adapters/memory.d.ts",
+  "symbols": {
+   "createMemoryPlaygroundTargets": "function:c6821368fb"
+  }
+ },
+ "./playground/conformance": {
+  "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
+  "symbols": {
+   "runPlaygroundApiConformance": "function:3ea1431b97"
+  }
  }
 }

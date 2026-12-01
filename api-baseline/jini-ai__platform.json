@@ -91,7 +91,11 @@
    "terminalSessionState": "function:857e17ecd8",
    "waitForHttpOk": "function:6a35e503cb",
    "waitForProcessExit": "function:2fc69c98e9",
-   "wellKnownUserToolchainBins": "function:3fcfc86ff3"
+   "wellKnownUserToolchainBins": "function:3fcfc86ff3",
+   "signSigV4": "function:dd449be188",
+   "SigV4Credentials": "interface:951ac1d865",
+   "SignSigV4Input": "interface:11bab35255",
+   "SignSigV4Result": "interface:0aa0d21120"
   }
  },
  "./child-environment": {

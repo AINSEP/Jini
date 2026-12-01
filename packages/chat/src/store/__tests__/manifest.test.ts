@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 const manifest=JSON.parse(readFileSync(new URL('../../../package.json',import.meta.url),'utf8'));
 it('keeps neutral and browser entries unchanged while SQL entries are explicit Node subpaths',()=>{
  for(const entry of ['.','./core'])expect(manifest.jini.entries[entry]).toBe('universal');
- for(const entry of ['./react','./react/styles/reference.css'])expect(manifest.jini.entries[entry]).toBe('browser');
+ for(const entry of ['./react','./react/chat-pane','./react/styles/reference.css'])expect(manifest.jini.entries[entry]).toBe('browser');
  for(const path of ['store','store/sqlite','store/pglite','store/postgres']){
   expect(manifest.exports[`./${path}`]).toEqual({types:`./dist/${path}/index.d.ts`,import:`./dist/${path}/index.js`});
   expect(manifest.typesVersions['*'][path]).toEqual([`./dist/${path}/index.d.ts`]);

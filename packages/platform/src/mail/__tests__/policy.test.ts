@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { createMailDeliveryPolicy, hasOneClickUnsubscribe, isMailRateLimited, laneForPurpose, MAIL_RATE_LIMITED, mailPayloadHash } from "../policy.js";
-import type { MailCapturePort, MailDeliveryLane, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
+import { createMailDeliveryPolicy, createPolicyMailer, hasOneClickUnsubscribe, isMailRateLimited, laneForPurpose, MAIL_RATE_LIMITED, mailPayloadHash } from "../policy.js";
+import type { MailCapturePort, MailDeliveryLane, MailerPort, MailSendLedgerPort, MailSuppressionRepoPort } from "@jini-ai/core/contracts/mail";
 import type { MailerSendOptions, MailerSendResult, OutboundEmail } from "@jini-ai/core/contracts/mail";
 
 const MESSAGE: OutboundEmail = { workspaceId: "ws-1", to: { email: " Reader@Example.com " }, from: { email: "news@example.com" }, subject: "Hi", text: "body" };
@@ -233,5 +233,35 @@ describe("test mode", () => {
     const policy = createMailDeliveryPolicy({ providerId: "smtp", ledger: fakeLedger().ledger, suppression: fakeSuppression(), supportsAttachments: true }, { testMode: { kind: "capture", sink } });
     const result = await policy.deliver({ message: MESSAGE, options: OPTIONS, send: async () => OK });
     assert.match(result.ok ? result.acceptedAt : "", /^\d{4}-/);
+  });
+});
+
+describe("createPolicyMailer", () => {
+  function inner(): { port: MailerPort; calls: unknown[] } {
+    const calls: unknown[] = [];
+    return {
+      calls,
+      port: {
+        capabilities: () => ({ driver: "fake", supportsIdempotencyKey: false, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: true }),
+        async send(input, optional) { calls.push({ input, optional }); return OK; },
+        async sendBatch() { throw new Error("policy must not batch"); },
+      },
+    };
+  }
+  test("send and sendBatch go recipient by recipient through the policy", async () => {
+    const { port, calls } = inner();
+    const mailer = createPolicyMailer({ inner: port, policy: build().policy });
+    assert.equal(mailer.capabilities({}).driver, "fake");
+    assert.deepEqual(await mailer.send({ ...OPTIONS, message: MESSAGE }), OK);
+    const results = await mailer.sendBatch({ ...OPTIONS, idempotencyKey: "k2", messages: [MESSAGE, { ...MESSAGE, to: { email: "b@example.com" } }] }, { purpose: "transactional" });
+    assert.deepEqual(results, [OK, OK]);
+    assert.equal(calls.length, 3);
+    assert.deepEqual((calls[2] as { optional: unknown }).optional, { purpose: "transactional" });
+  });
+  test("defaults optional to {} for single and batch sends", async () => {
+    const { port, calls } = inner();
+    const mailer = createPolicyMailer({ inner: port, policy: build().policy });
+    await mailer.sendBatch({ ...OPTIONS, messages: [MESSAGE] });
+    assert.deepEqual((calls[0] as { optional: unknown }).optional, {});
   });
 });

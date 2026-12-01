@@ -762,7 +762,12 @@
       "./shell/components/AssistantDock/AssistantDock.state.hooks": "browser",
       "./shell/components/AssistantDock/DockChatPane": "browser",
       "./screens/plugins/AgentPlugins": "browser",
-      "./screens/plugins/Plugins": "browser"
+      "./screens/plugins/Plugins": "browser",
+      "./playground": "universal",
+      "./playground/react": "browser",
+      "./playground/adapters/http": "universal",
+      "./playground/adapters/memory": "universal",
+      "./playground/conformance": "universal"
     },
     "isolation": {
       "shared": [
@@ -4783,6 +4788,31 @@
       "types": "./dist/screens/plugins/Plugins.d.ts",
       "import": "./dist/screens/plugins/Plugins.js",
       "default": "./dist/screens/plugins/Plugins.js"
+    },
+    "./playground": {
+      "types": "./dist/playground/index.d.ts",
+      "import": "./dist/playground/index.js",
+      "default": "./dist/playground/index.js"
+    },
+    "./playground/react": {
+      "types": "./dist/playground/react/index.d.ts",
+      "import": "./dist/playground/react/index.js",
+      "default": "./dist/playground/react/index.js"
+    },
+    "./playground/adapters/http": {
+      "types": "./dist/playground/adapters/http.d.ts",
+      "import": "./dist/playground/adapters/http.js",
+      "default": "./dist/playground/adapters/http.js"
+    },
+    "./playground/adapters/memory": {
+      "types": "./dist/playground/adapters/memory.d.ts",
+      "import": "./dist/playground/adapters/memory.js",
+      "default": "./dist/playground/adapters/memory.js"
+    },
+    "./playground/conformance": {
+      "types": "./dist/playground/conformance/playground-api.conformance.d.ts",
+      "import": "./dist/playground/conformance/playground-api.conformance.js",
+      "default": "./dist/playground/conformance/playground-api.conformance.js"
     }
   },
   "files": [

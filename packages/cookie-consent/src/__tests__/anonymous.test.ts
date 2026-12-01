@@ -1,10 +1,9 @@
-import { readConsent } from '../server/receipt.js';
 // @vitest-environment jsdom
 /** Owner decisions R2/R3, 2026-10-26: real render/client/server boundaries, no vendor assumptions. */
 import { afterEach, expect, test, vi } from 'vitest';
 import { boot, browserPorts, purgeStorage } from '../client/index.js';
 import { renderBanner } from '../render/index.js';
-import { handleReceipt } from '../server/index.js';
+import { readConsent, handleReceipt } from '../server/index.js';
 import type { ConsentState } from '../contract.js';
 
 const client = { contract: 1 as const, policy: 'p1', regionMode: 'auto' as const };

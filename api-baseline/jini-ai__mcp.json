@@ -17,7 +17,8 @@
    "planAgentInstall": "function:bf40fb996c",
    "searchComponentsTool": "variable:dfa413542c",
    "searchToolsTool": "variable:37f301f0c6",
-   "startMcpHttpToolServer": "function:01b4dd0d74"
+   "startMcpHttpToolServer": "function:01b4dd0d74",
+   "createMcpToolServer": "function:c6f94ee2cf"
   }
  },
  "./bin": {

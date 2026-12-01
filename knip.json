@@ -76,7 +76,12 @@
         "src/widgets/adapters/memory.ts",
         "src/consent/react/index.ts",
         "**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx}",
-        "tests/**/*.types.ts"
+        "tests/**/*.types.ts",
+        "src/playground/index.ts",
+        "src/playground/react/index.ts",
+        "src/playground/adapters/http.ts",
+        "src/playground/adapters/memory.ts",
+        "src/playground/conformance/playground-api.conformance.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
@@ -217,7 +222,8 @@
         "tests/**/*.types.ts",
         "src/store/legacy/index.ts",
         "src/store/legacy/sqlite/index.ts",
-        "src/react/features/conversation-chat-pane/index.ts"
+        "src/react/features/conversation-chat-pane/index.ts",
+        "src/react/chat-pane.ts"
       ],
       "project": [
         "src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",

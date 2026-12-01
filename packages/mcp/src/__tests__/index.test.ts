@@ -4,7 +4,7 @@ import * as mcp from '../index.js';
 describe('@jini-ai/mcp public barrel', () => {
   it('re-exports the retained hosting, catalog, and agent-install surface', () => {
     const names = [
-      'startMcpHttpToolServer', 'createMcpHttpToolServerRuntime', 'MCP_HTTP_SESSION_MODE_SUPPORTED',
+      'createMcpToolServer', 'startMcpHttpToolServer', 'createMcpHttpToolServerRuntime', 'MCP_HTTP_SESSION_MODE_SUPPORTED',
       'assembleRunToolHost', 'buildToolIndex', 'handleToolCall', 'getActiveContextTool',
       'searchToolsTool', 'searchComponentsTool', 'describeComponentTool',
       'installOwnedJsonAgent', 'planAgentInstall',

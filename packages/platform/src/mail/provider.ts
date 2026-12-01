@@ -52,6 +52,8 @@ export function createMailProviderRegistry(
 // Selection setting + status.
 // ---------------------------------------------------------------------------------------------
 
+export const MAIL_PROVIDER_SETTING_KEY = "mail.provider";
+
 function laneStatus(
   required: { lane: MailDeliveryLane; providerId: string | null; registry: MailProviderRegistry; hasCredential: (id: string) => boolean },
 ): MailLaneStatus {

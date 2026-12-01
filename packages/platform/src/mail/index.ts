@@ -1,14 +1,15 @@
 export type * from "@jini-ai/core/contracts/mail";
+export { createMailAdapterContext } from "./adapter-module.js";
 export { wrapMailerWithPurposeGate, isPurposeGateOpen } from "./purpose-scoped-mailer.js";
 export type { WrapMailerWithPurposeGateOptions, PurposeGateRequired } from "./purpose-scoped-mailer.js";
 export { isMailDeliveryAvailable } from "./delivery-availability.js";
 export { createMailSenderIdentityResolver, SenderIdentityNotConfiguredError } from "./sender-identity.js";
 export type { ConfiguredMailSender, CreateMailSenderIdentityResolverOptional, MailSenderIdentityPort } from "./sender-identity.js";
-export { createMailProviderRegistry, validateMailProvider, computeMailStatus } from "./provider.js";
+export { createMailProviderRegistry, validateMailProvider, MAIL_PROVIDER_SETTING_KEY, computeMailStatus } from "./provider.js";
 export type * from "./provider.js";
 export { createMailLaneLimiter } from "./rate-limit.js";
 export type { MailLaneLimiter } from "./rate-limit.js";
-export { createMailDeliveryPolicy, laneForPurpose, hasOneClickUnsubscribe, mailPayloadHash, MAIL_RATE_LIMITED, isMailRateLimited } from "./policy.js";
+export { createMailDeliveryPolicy, createPolicyMailer, laneForPurpose, hasOneClickUnsubscribe, mailPayloadHash, MAIL_RATE_LIMITED, isMailRateLimited } from "./policy.js";
 export type { MailDeliveryPolicy, MailDeliveryPolicyDeps, MailDeliveryPolicyOptions, MailResendPolicy, MailTestMode } from "./policy.js";
 export { createMailFeedbackIngest } from "./feedback.js";
 export type { MailFeedbackIngestDeps, MailFeedbackIngestOptions, MailFeedbackResponse } from "./feedback.js";

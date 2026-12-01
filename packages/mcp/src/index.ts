@@ -17,3 +17,5 @@ export { installOwnedJsonAgent } from './agent-install/owned-json-install.js';
 export { planAgentInstall } from './agent-install/install.js';
 export type { McpLaunchSpec, AgentSlug } from './agent-install/install.js';
 export { assembleRunToolHost } from './server/run-tool-host.js';
+
+export { createMcpToolServer } from './server/tool-server.js';

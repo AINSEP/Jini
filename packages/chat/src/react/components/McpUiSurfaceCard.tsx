@@ -72,7 +72,7 @@ import {
   type McpUiToolCallHandler,
   type UIResource,
 } from '@jini-ai/protocol/mcp-ui';
-import type { ExtEventCall, ExtEventRenderProps } from '../ext-event-renderer-registry.js';
+import { defaultExtEventRendererRegistry, type ExtEventRendererRegistry, type ExtEventCall, type ExtEventRenderProps } from '../ext-event-renderer-registry.js';
 import { useT } from '../hooks/context.js';
 import { useSurfaceExpiry, type SurfaceExpiryClock } from '../hooks/useSurfaceExpiry.js';
 import { closedSurfaceLabel, reportDeliveredAnswer } from './mcp-ui-surface-state.js';
@@ -367,4 +367,41 @@ function SurfaceCardContent({ resources, single, answerRecorded, answer, closed,
  */
 export function mcpUiSurfaceSlotKey({ data }: { data: unknown }): string | undefined {
   return parseUIResource({ value: data })?.resource.uri;
+}
+
+/**
+ * Registers {@link McpUiSurfaceCard} against the ext-event registry.
+ *
+ * @param options.sandboxProxyUrl - See {@link McpUiSurfaceCardProps.sandboxProxyUrl}. Required for
+ * the same reason it is required there — every View this registers a renderer for now mounts
+ * through a real, host-served sandbox proxy page rather than inline HTML.
+ * @param options.onToolCall - The tool executor every View in the transcript calls through. This is
+ * the one dependency a host must supply — the card cannot know what "run this tool" means, and
+ * hardcoding a transport here would make the component unusable in any host with a different one.
+ * @param options.name - Override the claimed event name. Only useful for a host multiplexing two
+ * independent MCP-UI streams.
+ * @param options.maxHeight - See {@link McpUiSurfaceCardProps.maxHeight}. A host with a fixed-width
+ * pane (a docked sidebar rather than a full-width transcript) should set this once here instead of
+ * accepting the library's full-width-oriented 720px default.
+ * @param options.registry - Owned registry bound to JiniChatProvider; omitted for the global default.
+ * @returns An unregister handle, so a test or a hot reload can dispose cleanly.
+ */
+export function registerMcpUiSurfaceRenderer(options: {
+  sandboxProxyUrl: URL;
+  onToolCall?: McpUiToolCallHandler;
+  onOpenLink?: (url: string) => void;
+  name?: string;
+  maxHeight?: number;
+  /** Register in owned state when supplied; otherwise preserve the global API. */
+  registry?: ExtEventRendererRegistry;
+}): () => void {
+  return (options.registry ?? defaultExtEventRendererRegistry).register({ name: options.name ?? MCP_UI_EXT_EVENT_NAME, renderer: (props) => (
+    <McpUiSurfaceCard
+      {...props}
+      sandboxProxyUrl={options.sandboxProxyUrl}
+      {...(options.onToolCall === undefined ? {} : { onToolCall: options.onToolCall })}
+      {...(options.onOpenLink === undefined ? {} : { onOpenLink: options.onOpenLink })}
+      maxHeight={options.maxHeight}
+    />
+  ) }, { slotKey: mcpUiSurfaceSlotKey });
 }
