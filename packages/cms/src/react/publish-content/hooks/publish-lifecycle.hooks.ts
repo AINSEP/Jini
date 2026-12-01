@@ -41,38 +41,18 @@ export function usePublishLifecycle(props: Parameters<typeof usePublishContentCo
 export function usePublishReport(required: ReturnType<typeof usePublishLifecycle> & ReturnType<typeof usePublishPeers> & ReturnType<typeof usePublishPlanState> & ReturnType<typeof usePublishOverwrite>, _optional = {}) {
   const { phase, locale, t, deselectedKeys, overwriteKeys, applyOverwriteKeys, peers, selectedPeerId, deps } = required;
 
-  const {
-    visiblePlan,
-    rows,
-    summary,
-    listedRows,
-    upToDateRows,
-    liveGapNotices,
-    selectableKeys,
-    selectedKeys,
-    selectedPublishing,
-    carriedAlongKeys,
-    allSelected,
-    someSelected,
-  } = publishReportSelection({ phase, locale, t, deselectedKeys, deps });
+  const { visiblePlan, ...selection } = publishReportSelection({ phase, locale, t, deselectedKeys, deps });
   const [upToDateExpanded, setUpToDateExpanded] = useState(false);
   const onToggleUpToDate = useCallback(() => setUpToDateExpanded((open) => !open), []);
 
-  const {
-    liveCanOverwrite,
-    overwritableRows,
-    overwriteOfferKeys,
-    showOverwriteColumn,
-    allOverwriteTicked,
-    someOverwriteTicked,
-  } = publishOverwriteSelection({ visiblePlan, rows, overwriteKeys });
+  const overwrite = publishOverwriteSelection({ visiblePlan, rows: selection.rows, overwriteKeys });
   // Ticks every offered row — earlier ticks included — or clears them all when every one already is.
   const onToggleAllOverwrite = (): void => {
-    applyOverwriteKeys(allOverwriteTicked ? new Set() : new Set(overwriteOfferKeys));
+    applyOverwriteKeys(overwrite.allOverwriteTicked ? new Set() : new Set(overwrite.overwriteOfferKeys));
   };
   const currentPeerLabel = peers.find((peer) => peer.id === selectedPeerId)?.label ?? t("the live site");
 
-  return { rows, summary, listedRows, upToDateRows, liveGapNotices, selectableKeys, selectedKeys, selectedPublishing, carriedAlongKeys, allSelected, someSelected, upToDateExpanded, onToggleUpToDate, liveCanOverwrite, overwritableRows, overwriteOfferKeys, showOverwriteColumn, allOverwriteTicked, someOverwriteTicked, onToggleAllOverwrite, currentPeerLabel };
+  return { ...selection, upToDateExpanded, onToggleUpToDate, ...overwrite, onToggleAllOverwrite, currentPeerLabel };
 }
 
 export function usePublishCriteria(required: ReturnType<typeof usePublishLifecycle> & ReturnType<typeof usePublishPeers> & ReturnType<typeof usePublishPlanState> & ReturnType<typeof usePublishPlan> & ReturnType<typeof usePublishOverwrite> & ReturnType<typeof usePublishReport>, _optional = {}) {

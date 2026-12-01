@@ -163,8 +163,8 @@ export function useWidgetPickerDialog(
   const { sharedComponentsT } = deps;
   const t: Translate = (key) => sharedComponentsT({ locale: locale, key: key });
   const { instances, error: loadError } = useExistingInstances({ widgetType: props.widgetType, deps: { ...deps, locale } });
-  const { selectedExistingId, setSelectedExistingId, newTitle, setNewTitle, newConfig, setNewConfig, error, setError,
-    existingSelectId, newTitleInputId, newTitleInputRef, typeLabel, hasExisting } = useWidgetPickerDraft({ props, instances, deps: { ...deps, locale } });
+  const { setError, ...draft } = useWidgetPickerDraft({ props, instances, deps: { ...deps, locale } });
+  const { selectedExistingId, newTitle, newConfig } = draft;
 
   function submitUseExisting(e: React.FormEvent) {
     e.preventDefault();
@@ -187,18 +187,7 @@ export function useWidgetPickerDialog(
   return {
     instances,
     loadError,
-    selectedExistingId,
-    setSelectedExistingId,
-    newTitle,
-    setNewTitle,
-    newConfig,
-    setNewConfig,
-    error,
-    existingSelectId,
-    newTitleInputId,
-    newTitleInputRef,
-    typeLabel,
-    hasExisting,
+    ...draft,
     submitUseExisting,
     submitCreateNew,
     t,
