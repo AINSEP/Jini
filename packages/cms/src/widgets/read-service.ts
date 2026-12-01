@@ -110,7 +110,6 @@ export async function listWidgetInstances(
 
   const rows = await deps.entryRepo.listByWorkspace({ workspaceId: input.workspaceId }, { type: WIDGET_CONTENT_TYPE });
   const instances: WidgetInstanceEntry[] = [];
-  let skippedCount = 0;
   const skippedIds: string[] = [];
   for (const row of rows) {
     let instance: WidgetInstanceEntry;
@@ -128,12 +127,11 @@ export async function listWidgetInstances(
       // Deliberately logs only the malformed-row classification, never `row.fieldsJson` — a malformed payload
       // may hold arbitrary caller-supplied content, and this line is not the place to disclose it.
       (deps.report ?? createConsoleLogger({ prefix: "widgets" })).warn({ message: "Skipping malformed widget-instance row." });
-      skippedCount += 1;
       skippedIds.push(row.id);
       continue;
     }
     const matchesType = !input.widgetType || instance.widgetType === input.widgetType;
     if (matchesType && (input.includeInactive || instance.status === "active")) instances.push(instance);
   }
-  return { instances, skippedCount, skippedIds };
+  return { instances, skippedCount: skippedIds.length, skippedIds };
 }

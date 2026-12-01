@@ -4,33 +4,21 @@ import type { createEntry, updateEntry, importEntry, toEntryOutbox } from "../en
 import type { registerContentType, toContentTypeOutbox, IndexProvisionerPort } from "../content-types/index.js";
 import type { findMediaByIdOrSlug, getLatestTransformDefinition } from "../media/index.js";
 import type { resolveMediaCaptionsTrack } from "../media/site/public-path.js";
-import type { PostStatus, PublicPostKind } from "../core/post-vocabulary.js";
+import type { PublicPostRecord } from "../posts/post.js";
 import type { EntryRefRow } from "./ports.js";
+import type { BeforeSaveHookPort as PostBeforeSaveHookPort } from "../posts/post-before-save.js";
+import type { MediaContentTypeStorePort as MediaContentTypeStore } from "../media/site/content-type-store.js";
+import type { ForgetRemovedEntity } from "../trash/ports.js";
 
 /** Host-owned post snapshot: only the fields the widgets services read or forward. */
-export interface PostRecord {
-  id: string;
-  workspaceId: string;
-  title: string;
-  slug: string;
-  bodyJson: JsonObject;
-  status: PostStatus;
-  kind: PublicPostKind;
-  bodyFormat: "doc" | "html";
-  updatedAt: string;
-  version: number;
-  deletedAt?: string | null;
-  publishAt?: string | null;
-  templateChoice?: string | null;
-  overridesThemePage?: boolean | null;
-  ext?: JsonObject;
-}
+export type PostRecord = Pick<PublicPostRecord,
+  | "id" | "workspaceId" | "title" | "slug" | "bodyJson" | "status" | "kind" | "bodyFormat"
+  | "updatedAt" | "version" | "deletedAt" | "publishAt" | "templateChoice" | "overridesThemePage" | "ext"
+>;
 
 /** Host-owned blob content-type lookup; absent sha256 keys mean the blob has not been sniffed yet.
  * Widgets only consumes batch reads; the host retains storage and write ownership. */
-export interface MediaContentTypeStorePort {
-  getMany(required: { workspaceId: string; sha256s: readonly string[] }): Promise<Map<string, string>>;
-}
+export type MediaContentTypeStorePort = Pick<MediaContentTypeStore, "getMany">;
 
 /** Reads stay host-owned; post writes below receive this same bound repository. */
 export interface PostRepoPort {
@@ -38,16 +26,8 @@ export interface PostRepoPort {
   findBySlug(required: { workspaceId: string; slug: string }): Promise<PostRecord | null>;
 }
 
-export type ForgetRemovedPostFn = (required: { workspaceId: string; id: string }) => Promise<void>;
-export type BeforeSaveHookPort = (entry: {
-  readonly id: string;
-  readonly workspaceId: string;
-  readonly title: string;
-  readonly slug: string;
-  readonly status: PostRecord["status"];
-  readonly bodyJson: Readonly<Record<string, unknown>>;
-  readonly ext: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-}) => Promise<JsonObject>;
+export type ForgetRemovedPostFn = ForgetRemovedEntity;
+export type BeforeSaveHookPort = PostBeforeSaveHookPort;
 
 type PostWriteDeps = { repo: PostRepoPort; clock: Clock; outbox: OutboxPort; beforeSaveHook?: BeforeSaveHookPort | undefined };
 type PostAttribution = { actorId?: string; delegatedByWorkspaceId?: string | null | undefined; delegatedById?: string | null | undefined };

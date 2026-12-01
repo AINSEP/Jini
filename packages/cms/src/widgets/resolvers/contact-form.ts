@@ -25,7 +25,7 @@ import type { WidgetResolveResult, WidgetResolver } from "../types.js";
  * that is a render-component/route concern, out of this resolver's scope (no HTTP route exists yet
  * for widgets in this slice; see the implementation report's scope-boundary notes).
  */
-export interface ContactFormResolverDeps {
+interface ContactFormResolverDeps {
   formDefinitionRepo: FormDefinitionReadPort;
   formCollectionProviders?: () => FormCollectionRegistry;
   /** Only explicit host consent-off policy enables immediate external embed delivery. */

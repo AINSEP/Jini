@@ -89,16 +89,6 @@ export class SqlWidgetRegionBindingRepo implements WidgetRegionBindingRepoPort {
     return row;
   }
 
-  async markInactive(required: { workspaceId: UUID; regionKey: WidgetRegionKey }): Promise<void> {
-    await this.kernel.run((db) =>
-      db
-        .deleteFrom(this.tables.regionBindings)
-        .where("workspace_id", "=", required.workspaceId)
-        .where("region_key", "=", required.regionKey)
-        .execute()
-    );
-  }
-
   /** Delete-then-insert in one kernel transaction, so a reader never sees the workspace half rebuilt. */
   async rebuildForWorkspace(required: { workspaceId: UUID; bindings: readonly WidgetRegionBindingRow[] }): Promise<void> {
     await this.kernel.transaction(async () => {

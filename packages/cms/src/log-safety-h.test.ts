@@ -185,7 +185,7 @@ test("H: repeated unresolved widget references share one load and produce separa
   const entryRepo = new InMemoryEntryRepo();
   const load = vi.spyOn(entryRepo, "listByWorkspace");
   const result = await resolvePageWidgets({ deps: { entryRepo, bindingRepo: {
-    findByRegion: async () => null, listByWorkspace: async () => [], markInactive: async () => {}, rebuildForWorkspace: async () => {},
+    findByRegion: async () => null, listByWorkspace: async () => [], rebuildForWorkspace: async () => {},
     upsert: async () => { throw new Error("unused"); },
   } }, input: { workspaceId: "ws", resolvedRegions: [], pageBodyJson: { type: "doc", content: ["one", "two"].map(placementId => ({
     type: "widgetEmbed", attrs: { placementId, widgetEntryId: "missing" },
