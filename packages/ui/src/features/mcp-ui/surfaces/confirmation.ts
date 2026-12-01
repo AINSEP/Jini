@@ -241,9 +241,7 @@ function confirmationBodyHtml(spec: ConfirmationSurfaceSpec, required: { affirma
   // Styled inline, from the same tokens, so the shared stylesheet (and every pinned card digest) stays as it was.
   const notice = spec.notice === undefined ? '' : `<p class="mcpui-notice" style="margin:14px 0 0;padding:9px 11px;border:1px solid var(--jini-mcpui-border);border-radius:var(--jini-mcpui-radius-md);background:var(--jini-mcpui-panel);color:var(--jini-mcpui-text)">${escapeHtml({ text: spec.notice })}</p>`;
   return [
-    renderSurfaceHeader(
-      spec.description === undefined ? { title: spec.title } : { title: spec.title, description: spec.description },
-    ),
+    renderSurfaceHeader(spec),
     renderDetailList({ details: spec.details ?? [] }),
     spec.detailDisclosure === undefined ? '' : `<details class="mcpui-detail-disclosure mcpui-technical-details"><summary aria-expanded="false">${escapeHtml({ text: spec.detailDisclosure.label })}</summary>${renderDetailList({ details: spec.detailDisclosure.details })}</details>`,
     renderChoices(spec.choices ?? [], spec.choicesLabel),

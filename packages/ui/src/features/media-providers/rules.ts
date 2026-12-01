@@ -107,17 +107,13 @@ export function mergeDaemonProviders(
   const preserveIds = options?.preserveLocalProviderIds;
   const merged: MediaProviderMap = local;
   for (const [providerId, daemonEntry] of Object.entries(daemonProviders)) {
-    if (!shouldMergeDaemonEntry({ providerId, daemonEntry, dropped })) continue;
+    if (!isEntryPresent({ entry: daemonEntry }) || dropped?.has(providerId)) continue;
     merged[providerId] = mergeDaemonEntry(
       { providerId, daemonEntry, localEntry: merged[providerId] },
       { preserveIds },
     );
   }
   return merged;
-}
-
-function shouldMergeDaemonEntry({ providerId, daemonEntry, dropped }: { providerId: string; daemonEntry: MediaProviderCredentials; dropped: ReadonlySet<string> | undefined }, _optional: Record<string, never> = {}): boolean {
-  return isEntryPresent({ entry: daemonEntry }) && !dropped?.has(providerId);
 }
 
 /** Case 3 of `mergeDaemonProviders` for one provider: the server entry wins
