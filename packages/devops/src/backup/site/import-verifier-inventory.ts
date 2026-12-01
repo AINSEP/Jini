@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { SiteShareRefusal } from "./share-refusal.js";
 import type { CredentialWarning } from "./credential-warnings.js";
 import { sharePathAlias, type PackageFileInventory, type ShareFilePolicy } from "./share-file-policy.js";
-import { ARCHIVE_MANIFEST_PATH as SITE_BACKUP_MANIFEST_PATH, ARCHIVE_DATABASE_PATH as SITE_BACKUP_DATABASE_PATH, requireArchiveFileRecord, type ArchiveManifest, type ArchivePlugin, type ArchiveSchemaIdentity } from "./archive-manifest.js";
+import { ARCHIVE_MANIFEST_PATH as SITE_BACKUP_MANIFEST_PATH, ARCHIVE_DATABASE_PATH as SITE_BACKUP_DATABASE_PATH, requireArchiveFileRecord, type ArchiveFile, type ArchiveManifest, type ArchivePlugin, type ArchiveSchemaIdentity } from "./archive-manifest.js";
 import { SAVED_KEYS_PATH } from "./saved-keys-port.js";
 import { isStaticSitePath } from "./static-copy.js";
 import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jini-ai/core/contracts/site/agent-plugins-lifecycle";
@@ -14,12 +14,6 @@ import type { AgentPluginArchiveEntry, AgentPluginArchiveReaderPort } from "@jin
  */
 
 type FileEntry = Extract<AgentPluginArchiveEntry, { kind: "file" }>;
-
-/** One manifest file record after validation: the exact bytes and hash the archive must match. */
-export interface InventoryRecord { readonly path: string; readonly bytes: number; readonly sha256: string }
-
-/** A manifest that passed the share identity contract; only the fields later steps read are typed. */
-export type SupportedShareManifest = ArchiveManifest;
 
 /** What the metadata pass learned, before any listed content is read. */
 export interface ArchiveScan {
@@ -159,7 +153,7 @@ function claimFile(required: { claims: EntryClaims; entry: FileEntry; host: Impo
  * @throws SiteShareRefusal INVALID_ARCHIVE for invalid JSON or an unsupported identity.
  * @complexity O(manifest bytes).
  */
-export function parseShareManifest(required: { manifestBytes: Buffer; schema: { index: number; tag: string }; host: ImportInventoryHost }): SupportedShareManifest {
+export function parseShareManifest(required: { manifestBytes: Buffer; schema: { index: number; tag: string }; host: ImportInventoryHost }): ArchiveManifest {
   return required.host.parseArchiveManifest({ bytes: required.manifestBytes, schema: required.schema });
 }
 
@@ -169,8 +163,8 @@ export function parseShareManifest(required: { manifestBytes: Buffer; schema: { 
  * @throws SiteShareRefusal (INVALID_ARCHIVE, UNSAFE_PATH, UNSAFE_FILE).
  * @complexity O(records × path length).
  */
-export function buildManifestInventory(required: { files: readonly unknown[]; host: ImportInventoryHost }): Map<string, InventoryRecord> {
-  const inventory = new Map<string, InventoryRecord>();
+export function buildManifestInventory(required: { files: readonly unknown[]; host: ImportInventoryHost }): Map<string, ArchiveFile> {
+  const inventory = new Map<string, ArchiveFile>();
   for (const record of required.files) {
     if (typeof (record as { path?: unknown })?.path === "string" && isStaticSitePath({ path: (record as { path: string }).path })) continue;
     const file = requireArchiveFileRecord({ file: record });
@@ -194,7 +188,7 @@ function refusedInventoryPath({ path, host }: { path: string; host: ImportInvent
  * is listed, and every directory entry has a listed file below it.
  * @complexity O(directories × records).
  */
-export function checkArchiveMatchesInventory(required: { inventory: ReadonlyMap<string, InventoryRecord>; fileAliases: ReadonlySet<string>; directories: ReadonlySet<string> }): void {
+export function checkArchiveMatchesInventory(required: { inventory: ReadonlyMap<string, ArchiveFile>; fileAliases: ReadonlySet<string>; directories: ReadonlySet<string> }): void {
   const { inventory } = required;
   if (inventory.size + 1 !== required.fileAliases.size || !inventory.has(SITE_BACKUP_DATABASE_PATH)) refuseArchive({ message: "ZIP inventory differs from the manifest." });
   for (const dir of required.directories) if (![...inventory.keys()].some(file => file.startsWith(dir + "/"))) refuseArchive({ message: "Unlisted ZIP directory." });
@@ -206,7 +200,7 @@ export function checkArchiveMatchesInventory(required: { inventory: ReadonlyMap<
  * @throws SiteShareRefusal (INVALID_ARCHIVE) or the signal's reason.
  * @complexity O(payload bytes), at most 300 MiB buffered.
  */
-export async function readListedFiles(required: { archive: Buffer; reader: AgentPluginArchiveReaderPort; inventory: ReadonlyMap<string, InventoryRecord>; manifestBytes: Buffer; wrapper?: string; manifest?: ArchiveManifest; modified?: Set<string>; host: ImportInventoryHost }, optional: { signal?: AbortSignal; packageFiles?: PackageFileInventory; bundledImportPluginIds?: ReadonlySet<string>; notices?: string[]; credentialWarnings?: CredentialWarning[] } = {}): Promise<Map<string, Buffer>> {
+export async function readListedFiles(required: { archive: Buffer; reader: AgentPluginArchiveReaderPort; inventory: ReadonlyMap<string, ArchiveFile>; manifestBytes: Buffer; wrapper?: string; manifest?: ArchiveManifest; modified?: Set<string>; host: ImportInventoryHost }, optional: { signal?: AbortSignal; packageFiles?: PackageFileInventory; bundledImportPluginIds?: ReadonlySet<string>; notices?: string[]; credentialWarnings?: CredentialWarning[] } = {}): Promise<Map<string, Buffer>> {
   const files = new Map<string, Buffer>();
   let expanded = required.manifestBytes.length;
   for await (const entry of required.reader.entries({ archive: required.archive })) {
@@ -214,7 +208,7 @@ export async function readListedFiles(required: { archive: Buffer; reader: Agent
     const entryPath = stripArchiveWrapper({ path: entry.entryPath, wrapper: required.wrapper ?? "", host: required.host });
     if (isStaticSitePath({ path: entryPath })) continue;
     if (entryPath !== SITE_BACKUP_MANIFEST_PATH) {
-      const content = await readListedFile({ entry: { ...entry, entryPath }, inventory: required.inventory, remainingBytes: required.host.limits.maxExpandedBytes - expanded, manifest: required.manifest, modified: required.modified, host: required.host }, optional);
+      const content = await readListedFile({ entry: { ...entry, entryPath }, inventory: required.inventory, remainingBytes: required.host.limits.maxExpandedBytes - expanded, modified: required.modified, host: required.host }, optional);
       expanded += content.length;
       retainListedFile({ path: entryPath, content, files, plugins: required.manifest?.plugins ?? [], host: required.host }, optional);
     }
@@ -229,7 +223,7 @@ function retainListedFile(required: { path: string; content: Buffer; files: Map<
   required.files.set(required.path, required.content);
 }
 
-async function readListedFile(required: { entry: FileEntry; inventory: ReadonlyMap<string, InventoryRecord>; remainingBytes: number; manifest?: ArchiveManifest | undefined; modified?: Set<string> | undefined; host: ImportInventoryHost }, optional: { signal?: AbortSignal; packageFiles?: PackageFileInventory; bundledImportPluginIds?: ReadonlySet<string> }): Promise<Buffer> {
+async function readListedFile(required: { entry: FileEntry; inventory: ReadonlyMap<string, ArchiveFile>; remainingBytes: number; modified?: Set<string> | undefined; host: ImportInventoryHost }, optional: { signal?: AbortSignal }): Promise<Buffer> {
   const { entry } = required;
   const expected = required.inventory.get(entry.entryPath);
   if (!expected) refuseArchive({ message: "Unlisted ZIP file." });
@@ -273,7 +267,7 @@ function claimNormalizedEntries(required: { entries: readonly AgentPluginArchive
 }
 
 /** Editable code changes disable their entire unit; data integrity failures always refuse. */
-function verifyListedIntegrity(required: { content: Buffer; expected: InventoryRecord; unit: string | undefined; modified: Set<string> | undefined; message: string }): void {
+function verifyListedIntegrity(required: { content: Buffer; expected: ArchiveFile; unit: string | undefined; modified: Set<string> | undefined; message: string }): void {
   if (required.content.length === required.expected.bytes && sha256Hex({ bytes: required.content }) === required.expected.sha256) return;
   if (!required.unit || !required.modified) refuseArchive({ message: required.message });
   required.modified.add(required.unit);

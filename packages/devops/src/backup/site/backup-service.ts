@@ -1,3 +1,4 @@
+import type { PushFailure } from "../upload.node.js";
 import type { findReservedPath } from "../../source-control/registry.js";
 import { requireInputRecord, requireString, adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -11,8 +12,6 @@ import type { BackupRepositoryState } from "../../source-control/contracts.js";
 import type { resolveDefaultForSourceControl } from "../../source-control/site/store.js";
 import type { pickSourceControlProviderForApi } from "../../source-control/registry.js";
 import type { SourceControlProviderId } from "@jini-ai/core/contracts/site/source-control-credentials";
-import type { SiteImportBackend } from "./import-backend.js";
-import type { SiteShareBackend } from "./share-backend.js";
 
 import type { ShareDatabaseSanitizer } from "./share-preparation-steps.js";
 import type { SiteBackupPlan as BaseBackupPlan, SiteBackupPlanStore } from "../plan-store.node.js";
@@ -25,7 +24,7 @@ import { PLAN_TOOL_ID, SITE_BACKUP_PUSH_TOOL_ID, PUSH_WAIT_MS, inspect } from ".
 export { PLAN_TOOL_ID, SITE_BACKUP_PUSH_TOOL_ID, PUSH_WAIT_MS } from "./backup-service.shared.js";
 import { backupTarget, resolveBackupCredential } from "./backup-service.credentials.js";
 import { requireUnreservedFolder, parsePlanInput, planResult, savePlan, prepareContent } from "./backup-service.plan.js";
-import { runObservedBackupPush, PLAN_TAKE_MESSAGES, inProgressResult, pushWaitBudget } from "./backup-service.push.js";
+import { runObservedBackupPush, PLAN_TAKE_MESSAGES, inProgressResult } from "./backup-service.push.js";
 /**
  * @file The site-backup service behind the agent tools `site_backup_plan` (read-only) and
  * `site_backup_push` (authorized, immediate) AND the admin Git backup route
@@ -88,7 +87,6 @@ export interface SiteBackupCall {
  *  `server/routes/types`. */
 export interface SiteBackupRequestDeps<TSource extends SiteBackupSources = SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent = SiteBackupRepositoryPlanContent> {
   readonly authorize: AuthorizeFn; readonly workspaceId: string;
-  readonly siteImportBackend?: SiteImportBackend; readonly siteShareBackend?: SiteShareBackend;
   readonly sourceControlCredentialSetRepo?: unknown;
   readonly observability?: ObservabilityPort;
   readonly dbOps: DbOpsPort; readonly siteBackupSources?: TSource | undefined;
@@ -158,19 +156,12 @@ export interface SiteBackupRepositoryPlanContent {
 
 export type SiteBackupPlan<TContent extends SiteBackupRepositoryPlanContent = SiteBackupRepositoryPlanContent> = BaseBackupPlan<TContent>;
 
-/** Every refusal both tools return, as `{code, message}`. */
-export interface Refusal {
-  readonly ok: false;
-  readonly code: string;
-  readonly message: string;
-}
-
 async function requireBackupPermissions<TSource extends SiteBackupSources, TContent extends SiteBackupRepositoryPlanContent, TRequest extends SiteBackupRequestDeps<TSource, TContent>>(deps: SiteBackupToolDeps<TSource, TContent, TRequest>, ctx: SiteBackupCall): Promise<void> {
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.request.authorize }), workspaceId: deps.request.workspaceId, principalId: ctx.principal.id, permission: PUSH_PERMISSION }, { entityType: DOMAIN });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.request.authorize }), workspaceId: deps.request.workspaceId, principalId: ctx.principal.id, permission: CREDENTIAL_WRITE_PERMISSION }, { entityType: "custom-credentials" });
 }
 
-const UNAVAILABLE: Refusal = { ok: false, code: "UNAVAILABLE", message: "site backup is not available in this runtime: it has no site folder on disk" };
+const UNAVAILABLE: PushFailure = { ok: false, code: "UNAVAILABLE", message: "site backup is not available in this runtime: it has no site folder on disk" };
 
 /**
  * The plan (`site_backup_plan` and `POST …/site-backups/plan`): every check that can fail, in the order that wastes the least — validate, permissions,
@@ -246,7 +237,7 @@ export async function pushSiteBackup<TSource extends SiteBackupSources, TContent
     job = jobs.start({ key, progress: deps.initialPushProgress({ plan: taken.plan }), run: ({ signal, progress }) => runObservedBackupPush({ deps, plan: taken.plan, acknowledgeCredentialWarnings, run: { signal, progress } }) });
   }
 
-  const waited = await jobs.wait({ job, signal: ctx.signal, budgetMs: pushWaitBudget({ deps, waitMs: optional.waitMs }) });
+  const waited = await jobs.wait({ job, signal: ctx.signal, budgetMs: optional.waitMs ?? deps.request.siteBackupPushWaitMs ?? PUSH_WAIT_MS });
   if (waited.state === "done") return waited.result;
   if (waited.state === "abandoned") return { pushed: false, cancelled: false, reason: "abandoned" };
   return inProgressResult({ formatByteSize: deps.formatByteSize, planId, progress: waited.progress, elapsedMs: waited.elapsedMs });

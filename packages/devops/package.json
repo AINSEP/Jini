@@ -25,7 +25,6 @@
       "./static-export/node": "node",
       "./packaging/electron": "node",
       "./packaging/electron/typescript": "node",
-      "./agent-jobs": "node",
       "./deploy": "node",
       "./deploy/react": "browser",
       "./deploy/admin-http/site-update-status": "universal",
@@ -306,11 +305,6 @@
       "types": "./dist/packaging/electron/typescript.d.ts",
       "import": "./dist/packaging/electron/typescript.js",
       "default": "./dist/packaging/electron/typescript.js"
-    },
-    "./agent-jobs": {
-      "types": "./dist/agent-jobs/entry.d.ts",
-      "import": "./dist/agent-jobs/entry.js",
-      "default": "./dist/agent-jobs/entry.js"
     },
     ".": {
       "types": "./dist/index.d.ts",

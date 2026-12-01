@@ -128,18 +128,6 @@ const report = await exportSite({ outputDir: '/srv/export/run-1', manifest,
 // Supply host routing/layout/security policy and the actual application factory.
 ```
 
-## `./agent-jobs`
-
-`parseCodexRun({ jsonl }, { decoder?: AgentEventDecoderPort } = {}) => ParsedCodexRun`; `buildCodexInvocation({ options: AgentJobOptions, prompt: string }) => CodexInvocation`; `runAgentJobs({ jobs: readonly AgentJob[], options, fs, runner }, { decoder? } = {}) => Promise<{ success: boolean; results: AgentJobResult[] }>`; `createNodeAgentCliRunner({ env: NodeJS.ProcessEnv }) => AgentCliRunnerPort`; `createNodeJobFilesystem({}) => JobFilesystemPort`; `readPromptJobs({ directory }) => Promise<AgentJob[]>`.
-
-`AgentJob = { id; prompt }`; options require repository/executable/model/effort/sandbox ('read-only'|'workspace-write')/addDirs/concurrency/dispatchPrefix/outputDirectory. Invocation requires executable/cwd/args/stdin. Filesystem mkdir/exists/read/write/remove take path objects; write also text; all async. Runner.run(invocation plus jsonlPath/stderrPath) returns Promise<{ exitCode: number | null }> after log closure. Decoder.decode({ line }) returns unknown. Parsed result is success/finalMessage/usage or false/reason; job results contain id/status skipped|succeeded|failed plus optional exitCode/reason.
-
-```ts
-import { runAgentJobs, createNodeAgentCliRunner, createNodeJobFilesystem } from '@jini-ai/devops/agent-jobs';
-const batch = await runAgentJobs({ jobs, options, fs: createNodeJobFilesystem({}), runner: createNodeAgentCliRunner({ env: approvedEnvironment }) });
-// jobs, validated absolute-path options and approvedEnvironment are supplied by the host.
-```
-
 ## `./packaging/electron` and `./packaging/electron/typescript`
 
 All signatures below take one required object unless options are shown. Filesystem/SDK/process effects must be supplied by the consumer.
@@ -265,4 +253,4 @@ Evidence: current subpath barrels/implementations and their existing tests, read
 
 ## Current manifest boundary
 
-The current `package.json` exposes `./source-control`, `./static-export`, `./static-export/node`, `./packaging/electron`, `./packaging/electron/typescript`, `./agent-jobs`, `.`, `./deploy`, `./checks/published-types`, `./checks/coverage`, `./checks/node`, `./local-dev`, `./deploy/node`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.
+The current `package.json` exposes `./source-control`, `./static-export`, `./static-export/node`, `./packaging/electron`, `./packaging/electron/typescript`, `.`, `./deploy`, `./checks/published-types`, `./checks/coverage`, `./checks/node`, `./local-dev`, `./deploy/node`. Internal source exports do not create additional supported import paths. The contracts above describe source, not generated output.

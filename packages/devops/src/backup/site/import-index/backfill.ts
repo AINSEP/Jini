@@ -2,14 +2,13 @@ import type { ImportHistoryPolicy, SiteImportRecord } from '@jini-ai/core/contra
 import type { JsonFileRead } from '@jini-ai/core/contracts/site/fs-durable-json';
 import type { SqliteSyncClient } from '@jini-ai/core/contracts/storage';
 import { isTerminal, minimalOutcome, replayFenceFor, toRowParams } from './rows.js';
-
-const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+import { IMPORT_ID } from './payload-namespace.js';
 
 export type BackfillResult = { state: 'blocked' } | { state: 'cutover'; dbId: string; cutoverAt: number; backfillCount: number };
 
 function identityChecks({ row, id }: { row: SiteImportRecord; id: string }, _optional: Record<string, never> = {}): boolean[] {
   return [
-    ID.test(row.importId), row.importId === id, typeof row.principalId === 'string', /\S/.test(row.principalId),
+    IMPORT_ID.test(row.importId), row.importId === id, typeof row.principalId === 'string', /\S/.test(row.principalId),
     ['verifying', 'needs-owner', 'creating', 'ready', 'failed'].includes(row.status),
     typeof row.createdAt === 'string', Number.isFinite(Date.parse(row.createdAt)), Number.isSafeInteger(row.expiresAt),
   ];
@@ -28,7 +27,7 @@ function optionalFieldChecks({ row }: { row: SiteImportRecord }, _optional: Reco
 function sourceChecks({ source }: { source: SiteImportRecord['source'] }, _optional: Record<string, never> = {}): boolean[] | undefined {
   if (Object.prototype.toString.call(source) !== '[object Object]') return undefined;
   const checks = [Object.keys(source).length === 1, ['url', 'uploadId'].filter(key => key in source).length === 1];
-  if (!('url' in source)) return [...checks, typeof source.uploadId === 'string', ID.test(source.uploadId)];
+  if (!('url' in source)) return [...checks, typeof source.uploadId === 'string', IMPORT_ID.test(source.uploadId)];
   try {
     const url = new URL(source.url);
     return [...checks, typeof source.url === 'string', url.protocol === 'https:', url.username === '', url.password === '', url.hash === ''];
@@ -47,18 +46,16 @@ export function scanLegacy({ root, fs, readJson }: {
   root: string; fs: { readdir(required: { dir: string }, optional?: Record<string, never>): string[] };
   readJson: (required: { file: string }, optional?: Record<string, never>) => JsonFileRead;
 }, _optional: Record<string, never> = {}) {
-  const names = fs.readdir({ dir: root }, {}).filter(name => name.endsWith('.json') && ID.test(name.slice(0, -5)));
+  const names = fs.readdir({ dir: root }, {}).filter(name => name.endsWith('.json') && IMPORT_ID.test(name.slice(0, -5)));
   const rows: SiteImportRecord[] = [];
   let unreadable = 0; let malformed = 0;
-  for (let start = 0; start < names.length; start += 500) {
-    for (const name of names.slice(start, start + 500)) {
-      const read = readJson({ file: `${root}/${name}` }, {});
-      // Bad JSON is evidence to preserve.
-      if (read.state !== 'ok') { unreadable++; continue; }
-      const row = validateLegacyRow({ value: read.value, id: name.slice(0, -5) });
-      if (row === undefined) malformed++;
-      else rows.push(row);
-    }
+  for (const name of names) {
+    const read = readJson({ file: `${root}/${name}` }, {});
+    // Bad JSON is evidence to preserve.
+    if (read.state !== 'ok') { unreadable++; continue; }
+    const row = validateLegacyRow({ value: read.value, id: name.slice(0, -5) });
+    if (row === undefined) malformed++;
+    else rows.push(row);
   }
   return { rows, unreadable, malformed };
 }

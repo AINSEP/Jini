@@ -3,26 +3,6 @@
   "types": "./dist/index.d.ts",
   "symbols": {}
  },
- "./agent-jobs": {
-  "types": "./dist/agent-jobs/entry.d.ts",
-  "symbols": {
-   "AgentCliRunnerPort": "interface:33d7df242b",
-   "AgentEventDecoderPort": "interface:8b5106e9db",
-   "AgentJob": "interface:6e1b32b7b4",
-   "AgentJobOptions": "interface:4ca3bd2293",
-   "AgentJobResult": "interface:109ca0065f",
-   "CodexInvocation": "interface:11be8186d1",
-   "JobFilesystemPort": "interface:aabe5bb8cc",
-   "ParsedCodexRun": "type:347a5607a3",
-   "PromptDirectoryPort": "interface:dad738d6a7",
-   "buildCodexInvocation": "function:b6bcc26a55",
-   "createNodeAgentCliRunner": "function:c460c13df1",
-   "createNodeJobFilesystem": "function:483daa6b12",
-   "parseCodexRun": "function:324bc1937c",
-   "readPromptJobs": "function:0da545b429",
-   "runAgentJobs": "function:21d3174cea"
-  }
- },
  "./backup/plan-store": {
   "types": "./dist/backup/plan-store.node.d.ts",
   "symbols": {
@@ -74,7 +54,6 @@
   "types": "./dist/backup/site/archive-media.d.ts",
   "symbols": {
    "ArchiveMediaCopy": "interface:72250ba212",
-   "ArchiveMediaEntry": "interface:d692660547",
    "ArchiveMediaHost": "interface:7e854366c1",
    "ArchiveMediaImageTransformer": "interface:88dd17a49a",
    "ArchiveMediaOperations": "interface:0ffe61d1b9",
@@ -335,8 +314,6 @@
   "symbols": {
    "ArchiveScan": "interface:82bce54bcc",
    "ImportInventoryHost": "interface:d304bfb63b",
-   "InventoryRecord": "interface:b7075feb90",
-   "SupportedShareManifest": "type:871bbb608c",
    "buildManifestInventory": "function:3774116df8",
    "checkArchiveMatchesInventory": "function:dcfe8cf2ec",
    "ignoredArchivePath": "function:98a5ee4af6",

@@ -1,3 +1,4 @@
+import type { PushFailure } from "../upload.node.js";
 import type { SiteBackupSources } from "./sources.js";
 
 
@@ -7,11 +8,11 @@ import type { SiteBackupPushProgress } from "../push-jobs.js";
 
 
 
-import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, SiteBackupPlan, SiteBackupPushInput, Refusal, PushResult } from "./backup-service.js";
-import { PUSH_WAIT_MS, SITE_BACKUP_PUSH_TOOL_ID, providerRefusal, inspect } from "./backup-service.shared.js";
+import type { SiteBackupRequestDeps, SiteBackupRepositoryPlanContent, SiteBackupToolDeps, SiteBackupPlan, SiteBackupPushInput, PushResult } from "./backup-service.js";
+import { SITE_BACKUP_PUSH_TOOL_ID, providerRefusal, inspect } from "./backup-service.shared.js";
 import { backupTarget, resolveBackupCredential } from "./backup-service.credentials.js";
 
-function pushRefusal(refusal: Refusal, cancelledCode: string): PushResult {
+function pushRefusal(refusal: PushFailure, cancelledCode: string): PushResult {
   return refusal.code === cancelledCode ? { pushed: false, cancelled: false, reason: "abandoned" } : { pushed: false, cancelled: false, code: refusal.code, message: refusal.message };
 }
 
@@ -19,7 +20,7 @@ function backupBlobUploadOptions(provider: { readonly backupInlineTextMaxBytes?:
   return provider.backupInlineTextMaxBytes === undefined ? {} : { inlineTextMaxBytes: provider.backupInlineTextMaxBytes };
 }
 
-function unacknowledgedCredentialWarnings({ plan, acknowledgeCredentialWarnings }: { plan: SiteBackupPlan } & Pick<SiteBackupPushInput, "acknowledgeCredentialWarnings">): Refusal | undefined {
+function unacknowledgedCredentialWarnings({ plan, acknowledgeCredentialWarnings }: { plan: SiteBackupPlan } & Pick<SiteBackupPushInput, "acknowledgeCredentialWarnings">): PushFailure | undefined {
   if (!plan.credentialWarnings?.length || acknowledgeCredentialWarnings === true) return undefined;
   // The scanner stores redacted locations and fixed kind labels, never matched secret values.
   const files = plan.credentialWarnings.map(({ path, kind }) => `${path} (${kind})`).join("; ");
@@ -100,8 +101,4 @@ export function inProgressResult({ formatByteSize, planId, progress, elapsedMs }
       `Still uploading after ${Math.round(elapsedMs / 1000)} s: ${progress.filesDone} of ${progress.filesTotal} files (${formatByteSize({ bytes: progress.bytesDone })} of ${formatByteSize({ bytes: progress.bytesTotal })}). ` +
       "Nothing is committed until every file is up. Call site_backup_push again with the same planId to keep waiting; it does not start a second upload.",
   };
-}
-
-export function pushWaitBudget({ deps, waitMs }: { deps: { request: Pick<SiteBackupRequestDeps, "siteBackupPushWaitMs"> }; waitMs: number | undefined }, _options = {}): number {
-  return waitMs ?? deps.request.siteBackupPushWaitMs ?? PUSH_WAIT_MS;
 }

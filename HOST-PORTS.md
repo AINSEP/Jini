@@ -669,10 +669,6 @@ Everything a Jini package asks its host to bind or register: `*Port`, `*Kit`, `*
 
 | Name | Category | Kind | Where |
 |---|---|---|---|
-| `PromptDirectoryPort` | port | interface | `packages/devops/src/agent-jobs/node.ts:47` |
-| `AgentCliRunnerPort` | port | interface | `packages/devops/src/agent-jobs/ports.ts:17` |
-| `JobFilesystemPort` | port | interface | `packages/devops/src/agent-jobs/ports.ts:20` |
-| `AgentEventDecoderPort` | port | interface | `packages/devops/src/agent-jobs/ports.ts:28` |
 | `DiffPort` | port | interface | `packages/devops/src/checks/coverage/diff.ts:8` |
 | `ProcessRunnerPort` | port | interface | `packages/devops/src/checks/ports.ts:15` |
 | `SourceReaderPort` | port | interface | `packages/devops/src/checks/ports.ts:19` |
