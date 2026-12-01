@@ -9,6 +9,7 @@ import { readInstalledAgentPluginIdentity } from '../../lifecycle/host-tools/ind
 import { AgentPluginUpdateError } from '../../core/update-error.js';
 import { createAgentPluginSiteLayout } from '../../lifecycle/layout.js';
 import { createAgentPluginUpload, installUploadedAgentPlugin, type InstallUploadedAgentPluginOptional } from '../install-upload.js';
+import type { AgentPluginsInstallToolDeps } from '../install-tool.js';
 
 function makeDeps({ oldInstalled, previous, candidate, order }: {
   oldInstalled: boolean; previous: InstalledAgentPlugin; candidate: InstalledAgentPlugin; order: string[];
@@ -275,6 +276,54 @@ test('update binds MCP provisioning and the publisher admission hook to the life
   };
   assert.deepEqual(await installUploadedAgentPlugin({ ...f.required, update: { pluginId: 'demo', expectedOldDigest: 'old' } }, options), result);
   assert.deepEqual(calls, [{ id: 'publisher/demo', localId: 'demo', family: 'agent-plugin' }]);
+  assert.deepEqual(f.order, []);
+});
+
+test('public update registration binds the actor, workspace and live MCP ports before installing', async () => {
+  const { buildRegistrations } = await import('../install-tool.js');
+  const f = fixture();
+  const calls: unknown[] = [];
+  const unexpected = () => { throw new Error('unexpected install-only effect'); };
+  const plugin = { ...f.previous, packageRoot: '/updated', version: '1.1.0', archiveDigest: f.required.expectedSha256 };
+  const mcp: NonNullable<AgentPluginsInstallToolDeps['mcp']> = {
+    repo: {} as NonNullable<AgentPluginsInstallToolDeps['mcp']>['repo'], saveServer: unexpected,
+  };
+  const uploadOptions: InstallUploadedAgentPluginOptional = { ...f.optional, createLifecycle: (_input, optional) => ({
+    updateAgentPlugin: async request => {
+      const { archiveReader: _reader, ...fields } = request;
+      assert.deepEqual(fields, { ...f.required, layout: f.optional.layout, pluginId: 'demo',
+        expectedOldDigest: 'a'.repeat(64), snapshotSettings: f.optional.snapshotSettings });
+      if (!optional.mcpProvisioning) throw new Error('missing update MCP effects');
+      await optional.mcpProvisioning.provision({ workspaceId: 'ws', installed: plugin });
+      await optional.mcpProvisioning.notifyRosterChanged({ workspaceId: 'ws' });
+      return { plugin, alreadyInstalled: false, enabled: true, warnings: ['Review changed tools'] };
+    },
+  }) };
+  const deps: AgentPluginsInstallToolDeps = {
+    workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'owner' }), agentPluginLayout: f.optional.layout,
+    bundledAgentPluginsSourceRoot: '/bundled', catalogModule: 'test/catalog', toolMetadata: {}, installPermission: 'plugins.install',
+    catalog: ['agent_plugins_install', 'agent_plugins_update', 'agent_plugins_customize'].map(name => ({ name, description: 'Update', sideEffects: 'mutates-durable-state',
+      authorization: { permission: 'plugins.install' }, inputSchema: { type: 'object' } })),
+    pluginInstallSource: { readRequest: () => ({ kind: 'zip', replace: false }), readArchive: async () => f.required.archive },
+    zipLocalFolder: unexpected, maxAgentPluginInstallArchiveBytes: () => 1000000, uploadOptions,
+    listInstalledPlugins: unexpected, seedBundledAgentPlugins: unexpected, listBundledAgentPluginServers: unexpected,
+    agentPluginActivations: { resolveAgentPluginActivation: unexpected, isAgentPluginRecordedAsBundled: unexpected },
+    mcp, notifyExternalMcpRosterChanged: async () => { calls.push('notify'); },
+    resolveServers: async input => { calls.push({ resolve: input }); return {}; },
+    provisionServers: async (port, input) => { assert.equal(port, mcp); calls.push({ provision: input });
+      return { provisioned: [], alreadyProvisioned: [], adopted: [], skipped: [], failed: [] }; },
+    prepareCustomizedAgentPluginArchive: unexpected,
+  };
+  const registration = buildRegistrations(deps).find(row => row.descriptor.id === 'agent_plugins_update')!;
+  const result = await registration.handler({ input: { pluginId: 'demo', expectedOldDigest: 'a'.repeat(64) },
+    principal: { id: 'owner' }, run: { id: 'run' }, executionId: 'update', signal: new AbortController().signal });
+  assert.deepEqual(result, { updated: true, alreadyInstalled: false, enabled: true, warnings: ['Review changed tools'],
+    plugin: { id: 'demo', version: '1.1.0' }, warning: 'Trust: local / unverified publisher. Uploaded Agent Plugin code is not trusted to run. Skills can guide the assistant.',
+    note: 'Updated. Memory is kept. Running chats keep the guidance they already loaded; MCP calls in progress may fail.' });
+  assert.deepEqual(calls, [
+    { resolve: { agentPluginLayout: f.optional.layout, workspaceId: 'ws', pluginId: 'demo' } },
+    { provision: { workspaceId: 'ws', pluginId: 'demo', servers: {}, principalId: 'owner' } }, 'notify',
+  ]);
   assert.deepEqual(f.order, []);
 });
 

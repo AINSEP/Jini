@@ -5,6 +5,21 @@ import type { AgUiConfirmationSessionPorts } from '../ag-ui-transport.js';
 
 const wire = { threadId: 'thread', runId: 'initial' };
 
+it.each(['stop', 'replace'] as const)('does not render an approval when host validation synchronously chooses to %s', async action => {
+  const f = setup({ ports: { acceptConfirmation: () => {
+    if (action === 'stop') f.session.stop({});
+    else f.session.beginSegment({ ...wire, runId: 'replacement' });
+    return true;
+  } } });
+  f.segment.observe({ event: started({}) });
+  expect(f.segment.observe({ event: interrupted({}) })).toBe('closed');
+  expect(await f.session.answer({ interruptId: 'challenge', allow: true })).toBe(false);
+  expect(f.onConfirmation).not.toHaveBeenCalled();
+  expect(f.resume).not.toHaveBeenCalled();
+  expect(f.cancel).not.toHaveBeenCalled();
+  f.session.dispose({});
+});
+
 function started({ runId = wire.runId }: { runId?: string }): RunStartedEvent {
   return { type: EventType.RUN_STARTED, ...wire, runId };
 }

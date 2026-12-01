@@ -3,6 +3,25 @@ import { test } from 'vitest';
 import type { LoadedDeployTarget } from '../types.js';
 import { loadDeployTargetRegistry, loadInstalledDeployTargets, loadBundledDeployTargetRegistry, loadDeployTargetRegistryFromSource } from '../registry.js';
 
+test('installed inventory parses data descriptors and retains disabled targets without loading code', async () => {
+  const descriptor = { id: 'docs-host', label: 'Docs Host', module: 'deploy.mjs', configFields: [] };
+  const activationReads: unknown[] = [];
+  const inventory = await loadInstalledDeployTargets({ workspaceId: 'ws', readEnabled: async input => { activationReads.push(input); return false; },
+    loadContributions: async ({ definition }) => {
+      assert.equal(definition.kind, 'data');
+      const parsed = definition.parse({ raw: JSON.stringify({ schemaVersion: 1, targets: [descriptor] }) });
+      assert.deepEqual(parsed, { ok: true, descriptors: [descriptor] });
+      assert.deepEqual(definition.parse({ raw: '{' }), { ok: false, reason: 'not valid JSON' });
+      if (!parsed.ok) throw new Error('valid descriptor refused');
+      return { items: await Promise.all(parsed.descriptors.map(item => definition.load({
+        plugin: { pluginId: 'publisher', packageRoot: '/publisher' }, descriptor: item,
+      }))), refusals: [] };
+    },
+  });
+  assert.deepEqual(inventory, { items: [{ descriptor, pluginId: 'publisher', enabled: false }], refusals: [] });
+  assert.deepEqual(activationReads, [{ workspaceId: 'ws', pluginId: 'publisher' }]);
+});
+
 test('disabled metadata is discoverable without executable registry admission', async () => {
   const descriptor = { id: 'host', label: 'Host' } as LoadedDeployTarget['descriptor'];
   const inventory = await loadInstalledDeployTargets({ workspaceId: 'ws', readEnabled: async () => false,

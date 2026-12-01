@@ -4,9 +4,60 @@ import { uploadMedia, updateMediaMetadata, MEDIA_MAX_DESCRIPTION_LENGTH, type Up
 import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo } from "../repo.memory.js";
 import { InMemoryBlobStore } from "../blob-store.memory.js";
 import type { MediaRecord } from "../types.js";
-import type { AutomaticImageDescriptionPort } from "../automatic-description.js";
+import { captureUploadedImageDescription, type AutomaticImageDescriptionPort } from "../automatic-description.js";
 
 const PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64"));
+
+test.each([
+  { patch: { status: 'trashed' as const }, reason: 'inactive' },
+  { patch: { kind: 'document' as const }, reason: 'not-image' },
+])('capture skips $reason records before authorization or bytes leave storage', async ({ patch, reason }) => {
+  const f = fixture();
+  const { imageDescription: _port, ...deps } = f.deps;
+  const uploaded = await uploadMedia({ deps, input: f.input });
+  const media: MediaRecord = { ...uploaded.media, ...patch };
+  await f.deps.mediaRepo.save(media);
+  expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: 'owner' })).toEqual({
+    media, descriptionCapture: { status: 'skipped', reason },
+  });
+  expect(f.authorize.mock.calls).toEqual([]);
+  expect(f.describe.mock.calls).toEqual([]);
+  expect(await onlyMedia(f)).toEqual(media);
+});
+
+test.each(['missing', 'hash-changed', 'description-added', 'invalid-version', 'fractional-version'] as const)(
+  'capture refuses a %s observation before visual inspection', async change => {
+    const f = fixture();
+    const { imageDescription: _port, ...deps } = f.deps;
+    const { media: uploaded } = await uploadMedia({ deps, input: f.input });
+    const media = change === 'invalid-version' ? { ...uploaded, version: 0 }
+      : change === 'fractional-version' ? { ...uploaded, version: 1.5 } : uploaded;
+    const stored = change === 'hash-changed' ? { ...uploaded, source: { ...uploaded.source, sha256: 'different' } }
+      : change === 'description-added' ? { ...uploaded, description: 'Human description' } : media;
+    if (change === 'missing') await f.deps.mediaRepo.remove({ workspaceId: media.workspaceId, id: media.id });
+    else await f.deps.mediaRepo.save(stored);
+    expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: 'owner' })).toEqual({
+      media, descriptionCapture: { status: 'failed', reason: 'version-conflict' },
+    });
+    expect(f.describe.mock.calls).toEqual([]);
+    expect(await f.deps.mediaRepo.findById({ workspaceId: media.workspaceId, id: media.id })).toEqual(change === 'missing' ? null : stored);
+  },
+);
+
+test('legacy media without a MIME type still requires observed image bytes before outbound disclosure', async () => {
+  const f = fixture();
+  const { imageDescription: _port, ...deps } = f.deps;
+  const { media: uploaded } = await uploadMedia({ deps, input: { ...f.input, bytes: new TextEncoder().encode('not an image') } });
+  const { contentType: _type, ...source } = uploaded.source;
+  const media = { ...uploaded, source };
+  await f.deps.mediaRepo.save(media);
+  expect(await captureUploadedImageDescription({ deps: f.deps, media, principalId: 'owner' })).toEqual({
+    media, descriptionCapture: { status: 'skipped', reason: 'not-image' },
+  });
+  expect(f.describe.mock.calls).toEqual([]);
+  expect(f.authorize.mock.calls.map(([input]) => input.permission)).toEqual(['media.read', 'media.update']);
+  expect(await onlyMedia(f)).toEqual(media);
+});
 
 function fixture() {
   let id = 0;
