@@ -16,8 +16,7 @@
       ".": "universal",
       "./react": "browser",
       "./react/native": "browser",
-      "./react/native/styles.css": "browser",
-      "./react/testing": "browser"
+      "./react/native/styles.css": "browser"
     }
   },
   "type": "module",
@@ -40,12 +39,7 @@
       "import": "./dist/react/native/index.js",
       "default": "./dist/react/native/index.js"
     },
-    "./react/native/styles.css": "./src/react/native/styles.css",
-    "./react/testing": {
-      "types": "./dist/react/testing/index.d.ts",
-      "import": "./dist/react/testing/index.js",
-      "default": "./dist/react/testing/index.js"
-    }
+    "./react/native/styles.css": "./src/react/native/styles.css"
   },
   "files": [
     "dist",

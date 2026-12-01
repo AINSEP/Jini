@@ -1,15 +1,15 @@
 import { act, createElement } from 'react';
 import type { ComponentType, Attributes } from 'react';
 import { createRoot } from 'react-dom/client';
-import { KitProvider } from '../KitProvider.js';
-import * as facades from '../facade.js';
-import { ConfirmDialog } from '../confirm/ConfirmDialog.js';
-import { describeKit } from '../kit.js';
-import type { AgentAttrsPort } from '../../attrs.js';
-import type { KitScenario, ConformanceExpectation } from '../../testing/scenarios.js';
-import { kitConformanceScenarios } from '../../testing/scenarios.js';
-import type { ImplementedComponentName } from '../../kit-contract.js';
-import type { ResolvedKit } from '../types.js';
+import { KitProvider } from '../../KitProvider.js';
+import * as facades from '../../facade.js';
+import { ConfirmDialog } from '../../confirm/ConfirmDialog.js';
+import { describeKit } from '../../kit.js';
+import type { AgentAttrsPort } from '../../../attrs.js';
+import type { KitScenario, ConformanceExpectation } from './scenarios.js';
+import { kitConformanceScenarios } from './scenarios.js';
+import type { ImplementedComponentName } from '../../../kit-contract.js';
+import type { ResolvedKit } from '../../types.js';
 export interface KitConformanceResult { readonly id: string; readonly status: 'passed' | 'failed' | 'skipped'; readonly errors: readonly string[] }
 export interface KitConformanceDriver {
   run(required: { kit: ResolvedKit; scenario: KitScenario; agent: AgentAttrsPort }, optional?: Record<string, never>): Promise<readonly string[]>;

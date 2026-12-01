@@ -18,7 +18,6 @@ import * as settingsIntegrations from '../features/integrations/index.js';
 import * as settingsExecution from '../features/execution/index.js';
 import * as settingsSkills from '../features/skills/index.js';
 import * as settingsProjectLocations from '../features/project-locations/index.js';
-import * as settingsAbout from '../features/about/index.js';
 import * as settingsMediaProviders from '../features/media-providers/index.js';
 import * as memory from '../features/memory/index.js';
 import * as resourceDashboard from '../features/resource-dashboard/index.js';
@@ -51,7 +50,6 @@ const featureModules: Record<string, object> = {
   'features/execution': settingsExecution,
   'features/skills': settingsSkills,
   'features/project-locations': settingsProjectLocations,
-  'features/about': settingsAbout,
   'features/media-providers': settingsMediaProviders,
   'features/memory': memory,
   'features/resource-dashboard': resourceDashboard,

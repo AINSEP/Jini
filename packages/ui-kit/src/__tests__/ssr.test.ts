@@ -14,5 +14,4 @@ describe('server rendering without a document', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('Archive report');
   });
-
 });

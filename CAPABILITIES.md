@@ -335,7 +335,7 @@ react-library · [README](packages/ui/README.md)
 | `@jini-ai/ui/mcp-ui/secret-card` | One shared prepare/form/save/report lifecycle for human-only secret cards. | `defineSecretCardTool` | universal | none yet |
 | `@jini-ai/ui/interactive-ui` | Render registered interactive component families with optional Radix/chart peers. | `DEFAULT_INTERACTIVE_UI_REGISTRY`, `NativeDataTable`, `ShadcnDataTable` | browser | Jini: chat |
 | `@jini-ai/ui/interactive-ui/manifests` | Framework-free component manifests and prop schemas for tool builders. | `ALL_MANIFESTS`, `InteractiveComponentManifest` | universal | Tovu: website |
-| `@jini-ai/ui/a2ui` | React A2UI rendering and interpreter/catalog integration. | `A2uiSurfaceRenderer`, `createA2uiInterpreter`, `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
+| `@jini-ai/ui/a2ui` | Build a catalog from registered UI components. | `buildA2uiCatalogFromRegistry` | browser | Jini: chat |
 | `@jini-ai/ui/renderers` | Artifact renderer registry, Markdown/media/code and sandboxed HTML previews. | `RendererRegistry`, `createDefaultRendererRegistry`, `renderMarkdownToSafeHtml` | browser | Tovu: admin |
 | `@jini-ai/ui/interactive-ui.css` | Interactive surface styling; no JavaScript exports. | stylesheet | browser | none yet |
 | `@jini-ai/ui/settings-dialog.css` | Settings-dialog shell/tab styling; no JavaScript exports. | stylesheet | browser | Tovu: admin |
@@ -371,7 +371,6 @@ state · [README](packages/ui-kit/README.md)
 | `@jini-ai/ui-kit/react` | Injectable component facades, provider, overlays, guarded confirmation. | `KitProvider`, `Button`, `Select`, `ConfirmDialog`, `Tabs`, `Menu` | browser | Tovu: admin; Jini: admin, user-management |
 | `@jini-ai/ui-kit/react/native` | Native default implementations of the 13 implemented kit controls. | `nativeKit` | browser | none yet |
 | `@jini-ai/ui-kit/react/native/styles.css` | Optional native kit stylesheet in jini.kit layer; no JavaScript exports. | stylesheet | browser | none yet |
-| `@jini-ai/ui-kit/react/testing` | Conformance scenarios and React adapter driver; no browser verification implied. | `kitConformanceScenarios`, `runKitConformance`, `reactConformanceDriver` | browser | none yet |
 
 ## capability · `@jini-ai/analytics`
 

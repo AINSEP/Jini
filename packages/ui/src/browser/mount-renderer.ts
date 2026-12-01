@@ -21,21 +21,13 @@ export interface MountRendererDeps {
   app: ReactNode;
 }
 
-/** Optional inputs. */
-export interface MountRendererOptions {
-  /** Id of the host element; the page is expected to ship `<div id="root">`. */
-  rootId?: string;
-}
-
 /**
  * Render `app` into the host element. Throws when the element is missing: a blank window with no
  * error is far harder to diagnose than an uncaught error naming the missing element.
  */
-export function mountRenderer(deps: MountRendererDeps, options: MountRendererOptions = {}): RendererRoot {
-  const { rootId = 'root' } = options;
-  const container = deps.document.getElementById(rootId);
-  if (container == null) throw new Error(`renderer: #${rootId} missing from index.html`);
+export function mountRenderer(deps: MountRendererDeps, _options: Record<string, never> = {}): void {
+  const container = deps.document.getElementById('root');
+  if (container == null) throw new Error('renderer: #root missing from index.html');
   const root = deps.createRoot(container);
   root.render(deps.app);
-  return root;
 }
