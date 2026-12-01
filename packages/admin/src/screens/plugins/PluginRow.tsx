@@ -3,7 +3,7 @@ import { useId, type ReactNode } from "react";
 
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
 import { PluginChevronIcon, PluginPackageIcon } from "./plugins-visuals.js";
-import { EyeIcon } from "./agent-plugins-visuals.js";
+import { PackageInspectButton } from "./package-inspect-button.js";
 import { pluginMetadataLabel } from "../../shell/lib/status-labels.js";
 
 import { usePluginRules } from "./rules-context.js";
@@ -167,17 +167,7 @@ export function PluginRow({ plugin, t, expanded, onToggleExpanded, agentHandleBa
               {t("Settings")}
             </button>
           ) : null}
-          <button
-            type="button"
-            className="jini-plugin-icon-btn"
-            onClick={onInspect}
-            // Same accessible name as `AgentPluginRow`'s eye button: the label reads identically on
-            // every row, so the plugin's own name has to be part of it.
-            aria-label={`${t("Inspect package files")} — ${plugin.name}`}
-            {...agentHandle({ handle: `${agentHandleBase}-inspect` }, { role: "button", label: `Inspect the "${plugin.name}" package files` })}
-          >
-            <EyeIcon />
-          </button>
+          <PackageInspectButton {...{ onInspect, t, agentHandleBase }} displayName={plugin.name} className="jini-plugin-icon-btn" />
           {action}
         </div>
       </div>

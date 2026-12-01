@@ -1,5 +1,5 @@
 import { CodeWithLines, CodeWrapToggle, PreviewModalShell, RemixIcon, useAgentPluginFileTree, useCodeWrap } from "../../react/kit.js";
-import { agentHandle, buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { agentHandle, buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import { useId, type ReactNode } from "react";
 
 
@@ -91,9 +91,10 @@ function PackageTreeIcon({ folder, expanded, name }: { folder: boolean; expanded
     <RemixIcon name={expanded ? "arrow-down-s-line" : "arrow-right-s-line"} size={16} className="jini-agent-plugin-source-tree-twistie" />
     <RemixIcon name={expanded ? "folder-open-line" : "folder-line"} className="jini-agent-plugin-source-tree-icon is-folder" />
   </>;
+  const kind = packageFileIconKind({ fileName: name });
   return <>
     <span className="jini-agent-plugin-source-tree-twistie" aria-hidden />
-    <RemixIcon name={FILE_ICON_GLYPH[packageFileIconKind({ fileName: name })]} className={`jini-agent-plugin-source-tree-icon is-${packageFileIconKind({ fileName: name })}`} />
+    <RemixIcon name={FILE_ICON_GLYPH[kind]} className={`jini-agent-plugin-source-tree-icon is-${kind}`} />
   </>;
 }
 
@@ -126,8 +127,7 @@ function PackageFileTree({
   );
   // Jini's rows carry `expanded` only on folders, so it doubles as the folder test.
   const folderPaths = tree.rows.filter((row) => row.expanded !== undefined).map((row) => row.path);
-  const folderHandles = buildAgentListHandles({ prefix: `${handlePrefix}-folder`, ids: folderPaths });
-  const folderHandleByPath = new Map(folderPaths.map((path, index) => [path, folderHandles[index]]));
+  const folderHandleByPath = buildAgentListHandleMap({ prefix: `${handlePrefix}-folder`, ids: folderPaths });
 
   return (
     <div role="tree" aria-label={label} className="jini-agent-plugin-source-tree" onKeyDown={tree.onKeyDown}>
@@ -277,10 +277,8 @@ export function PackageFilesModal({
 }: PackageFilesModalProps) {
   const selectedFileHeadingId = useId();
   // File paths are stable and unique within one package, same per-row-handle derivation every
-  // other list on this workstream uses (`buildAgentListHandles`).
-  const fileHandles = buildAgentListHandles({ prefix: handlePrefix, ids: files.map((file) => file.relativePath) }
-  );
-  const fileHandleByPath = new Map(files.map((file, index) => [file.relativePath, fileHandles[index]]));
+  // other list on this workstream uses (`buildAgentListHandleMap`).
+  const fileHandleByPath = buildAgentListHandleMap({ prefix: handlePrefix, ids: files.map((file) => file.relativePath) });
   const selectedHandle = selectedFile ? fileHandleByPath.get(selectedFile.relativePath) : undefined;
   if (selectedFile && selectedHandle === undefined) throw new Error(`package file ${selectedFile.relativePath} has no handle`);
 

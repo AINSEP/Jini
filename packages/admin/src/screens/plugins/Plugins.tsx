@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import type { AdminPluginDto } from "@jini-ai/core/contracts/site/cms-plugins";
-import { buildAgentListHandles } from "@jini-ai/core/agent-handles";
+import { buildAgentListHandleMap } from "@jini-ai/core/agent-handles";
 import { resolveActiveTabId } from "@jini-ai/core/text";
 import type { TabBarTab, TabBarProps } from "../../react/kit.js";
 import { UploadIcon } from "./agent-plugins-visuals.js";
@@ -133,12 +133,10 @@ function deriveRowHandles(
   _options: Record<string, never> = {},
 ) {
   // Plugin ids are stable and unique, same per-row-handle derivation every other list on this
-  // workstream uses (`buildAgentListHandles`), computed once from the FULL unfiltered list so a
+  // workstream uses (`buildAgentListHandleMap`), computed once from the FULL unfiltered list so a
   // plugin's handle is identical whichever tab currently lists it (mirrors `AgentPluginRow`'s own
   // reasoning for deriving from the id alone, not list position).
-  const rowHandles = buildAgentListHandles({ prefix: "plugins-row", ids: plugins.map((plugin) => plugin.id) }
-  );
-  const rowHandleById = new Map(plugins.map((plugin, index) => [plugin.id, rowHandles[index]!]));
+  const rowHandleById = buildAgentListHandleMap({ prefix: "plugins-row", ids: plugins.map((plugin) => plugin.id) });
   const settingsHandle = settingsPlugin ? rowHandleById.get(settingsPlugin.id) : undefined;
   if (settingsPlugin && settingsHandle === undefined) throw new Error(`plugin ${settingsPlugin.id} has no settings handle`);
   const removeHandle = pendingRemovePlugin ? rowHandleById.get(pendingRemovePlugin.id) : undefined;
@@ -216,19 +214,12 @@ function PluginsHeader({ controller }: { controller: PluginsController }, _optio
           </p>
         </div>
       </div>
-      {rowError ? (
-        <div className="notice error">
-          <span role="alert">{rowError}</span>
+      {/* Row failures and post-load reload failures stay independent; neither blanks the list. */}
+      {[rowError, error].map((message, index) => message ? (
+        <div className="notice error" key={index}>
+          <span role="alert">{message}</span>
         </div>
-      ) : null}
-      {/* A reload failure AFTER the list has loaded once (X1) — the list, tabs and dialogs below
-       *  stay on screen; only `error && !plugins` in `Plugins` itself is fatal. Same markup as
-       *  `rowError` above. */}
-      {error ? (
-        <div className="notice error">
-          <span role="alert">{error}</span>
-        </div>
-      ) : null}
+      ) : null)}
 
   </>;
 }

@@ -1,10 +1,9 @@
 import type { AgentPluginGlyphKind } from "../../agent-plugins/rules.js";
 import { Icon } from "../../react/kit.js";
 
-/** The shared line-icon attributes (`shell/components/line-icon.ts`), restated here as
- *  `seo/react/components/SeoIcons.tsx` does: a `screens/*` subpath may not reach into the shell's
- *  browser subpaths (guard SI-domain), and these seven attributes are the whole contract. */
-const LINE_ICON = {
+/** Shared by both plugin icon sets here, within their permitted shared domain.
+ * Screens cannot import the shell's browser-only line-icon subpath (SI-domain). */
+export const LINE_ICON = {
   viewBox: "0 0 24 24",
   fill: "none",
   stroke: "currentColor",
@@ -14,10 +13,6 @@ const LINE_ICON = {
   "aria-hidden": true,
 } as const;
 
-/** The one shared path this file draws inside its own `<svg>` (the kit `Icon` renders a whole glyph,
- *  not a path), copied from `@jini-ai/ui`'s `ICON_PATH_DATA`: this package cannot depend on the UI
- *  library, and the kit carries components, not artwork data. */
-const ICON_PATH_DATA = { "document-outline-compact": "M6.5 3.5h7.6l3.9 3.9v13.1H6.5z" } as const;
 /**
  * @file The Agent Plugins screen's icon adapters. Exact repeated shapes use Jini UI's icon
  * owner; unique artwork stays here. Importing a glyph from a sibling feature would couple
@@ -117,7 +112,7 @@ export function PlugIcon({ size = 18 }: IconProps) {
 export function DocumentIcon({ size = 18 }: IconProps) {
   return (
     <svg {...LINE_ICON} width={size} height={size}>
-      <path d={ICON_PATH_DATA["document-outline-compact"]} />
+      <path d="M6.5 3.5h7.6l3.9 3.9v13.1H6.5z" />
       <path d="M14 3.5v4h4" />
       <path d="M9.3 12.2h5.4M9.3 15.6h5.4" />
     </svg>

@@ -5,7 +5,8 @@ import { AgentPluginLinkedLock } from "./AgentPluginLinkedLock.js";
 import { AgentPluginMaturity, SOON_PLUGIN_TIP } from "./AgentPluginMaturity.js";
 
 import { PlainTextBlocks } from "../../shell/components/PlainTextBlocks.js";
-import { AGENT_PLUGIN_GLYPHS, ChevronIcon, EyeIcon, LockIcon, TrashIcon } from "./agent-plugins-visuals.js";
+import { AGENT_PLUGIN_GLYPHS, ChevronIcon, LockIcon, TrashIcon } from "./agent-plugins-visuals.js";
+import { PackageInspectButton } from "./package-inspect-button.js";
 import type { AgentPluginListRow } from "../../agent-plugins/models.js";
 import { usePluginRules } from "./rules-context.js";
 import type { PluginRules } from "./rules.js";
@@ -222,11 +223,6 @@ function DetailChips({ label, values, ownId }: { label: string; values: readonly
   );
 }
 
-/** Prefer the package's owner-facing summary while preserving its descriptor fallback. */
-function agentPluginBlurb(plugin: AgentPluginRowProps["plugin"]): string | null {
-  return plugin.summary?.trim() || plugin.description;
-}
-
 export function AgentPluginRow(props: AgentPluginRowProps) {
   const { plugin, t, locale, expanded, busy, onToggleExpanded, stateControl, onInspect, manage, uninstallNoteId, agentHandleBase, usePluginRulesHook = usePluginRules } = props;
   const rules = usePluginRulesHook();
@@ -234,7 +230,7 @@ export function AgentPluginRow(props: AgentPluginRowProps) {
   const displayName = agentPluginDisplayName(plugin);
   // The owner-facing explainer (`extensions.jini.summary`) when the package wrote one; else the
   // spec `description`, which is written for the assistant and can be dense with tool ids.
-  const blurb = agentPluginBlurb(plugin);
+  const blurb = plugin.summary?.trim() || plugin.description;
   const Glyph = AGENT_PLUGIN_GLYPHS[agentPluginGlyphKind(plugin)];
   const detailId = useId();
   const headingId = useId();
@@ -284,7 +280,7 @@ function renderAgentPluginActions(
         agentHandleBase={agentHandleBase}
         displayName={displayName}
       />
-      {renderAgentPluginInspect({ onInspect, t, displayName, agentHandleBase })}
+      <PackageInspectButton {...{ onInspect, t, displayName, agentHandleBase }} className="jini-agent-plugin-icon-btn" />
       {/* HONEST-DISABLED, not decorative, and the domain agrees.
           `features/agent-plugins/uninstall.ts`'s `uninstallAgentPlugin()` (landed 2026-09-09,
           concurrently with this redesign) REFUSES any package whose activation record says
@@ -317,29 +313,10 @@ function renderAgentPluginActions(
   );
 }
 
-function renderAgentPluginInspect(
-  { onInspect, t, displayName, agentHandleBase }:
-    Pick<Parameters<typeof renderAgentPluginActions>[0], "onInspect" | "t" | "displayName" | "agentHandleBase">
-) {
-  return (
-    <button
-      type="button"
-      className="jini-agent-plugin-icon-btn"
-      onClick={onInspect}
-      // Preserved verbatim from the text button this replaced: "Inspect package files" reads
-      // identically on every row, so the plugin's own name must stay in the accessible name.
-      aria-label={`${t("Inspect package files")} — ${displayName}`}
-      {...agentHandle({ handle: `${agentHandleBase}-inspect` }, { role: "button", label: `Inspect the "${displayName}" package files` })}
-    >
-      <EyeIcon />
-    </button>
-  );
-}
-
 function renderAgentPluginSummary(
   { expanded, detailId, headingId, onToggleExpanded, agentHandleBase, displayName, Glyph, plugin, t, blurb, rules }:
     Pick<AgentPluginRowProps, "expanded" | "onToggleExpanded" | "agentHandleBase" | "plugin" | "t"> &
-    { detailId: ReturnType<typeof useId>; headingId: ReturnType<typeof useId>; displayName: string; Glyph: (typeof AGENT_PLUGIN_GLYPHS)[keyof typeof AGENT_PLUGIN_GLYPHS]; rules: PluginRules; blurb: ReturnType<typeof agentPluginBlurb> }
+    { detailId: ReturnType<typeof useId>; headingId: ReturnType<typeof useId>; displayName: string; Glyph: (typeof AGENT_PLUGIN_GLYPHS)[keyof typeof AGENT_PLUGIN_GLYPHS]; rules: PluginRules; blurb: string | null }
 ) {
   return (
     <button

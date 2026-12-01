@@ -146,21 +146,6 @@ function registerPluginRef({ byPluginRefId, capability }: {
   byPluginRefId.set(capability.pluginRefId, capability);
 }
 
-/** The capability's group, creating and ordering it on first sight — same behavior as the
- *  inlined `let group = ...; if (!group) {...}` this replaces, extracted for the same
- *  complexity-budget reason as {@link registerItemId}/{@link registerPluginRef}. */
-function getOrCreateGroup({ itemsByGroup, capability }: {
-  itemsByGroup: Map<string, { label: string; items: ComposerDiscoveryItem[] }>,
-  capability: ComposerCapability,
-}, _optional = {}): { label: string; items: ComposerDiscoveryItem[] } {
-  let group = itemsByGroup.get(capability.groupId);
-  if (!group) {
-    group = { label: capability.groupLabel, items: [] };
-    itemsByGroup.set(capability.groupId, group);
-  }
-  return group;
-}
-
 /**
  * Composes every source's capabilities into one grouped catalog plus a selection-lookup index.
  *
@@ -180,7 +165,11 @@ export async function projectComposerCapabilities(
   for (const capability of capabilities) {
     registerItemId({ byItemId, capability });
     registerPluginRef({ byPluginRefId, capability });
-    const group = getOrCreateGroup({ itemsByGroup, capability });
+    let group = itemsByGroup.get(capability.groupId);
+    if (!group) {
+      group = { label: capability.groupLabel, items: [] };
+      itemsByGroup.set(capability.groupId, group);
+    }
     group.items.push(capability.item);
   }
 
