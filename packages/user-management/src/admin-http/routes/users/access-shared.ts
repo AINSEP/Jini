@@ -20,17 +20,11 @@ import { USER_FORBIDDEN, USER_NOT_FOUND, USER_VALIDATION, type UserErrorRung } f
  * rethrown so the host answers it as its redacted 500.
  */
 
-/**
- * Assembles the identity services' deps bag. Injected as a thunk because the bag is the host's
- * (it binds the host's rename port among others) and the hand-written routes assembled it per
- * request, inside their `try` — a failure assembling it is therefore mapped/500'd like any other.
- */
-export type IdentityServiceDepsFn = () => AuthServiceDeps;
-
 /** The two fields every service-backed role/policy route reads. */
 export interface AccessServiceRouteDeps {
   workspaceId: string;
-  identityServiceDeps: IdentityServiceDepsFn;
+  /** Assembled by the host per request inside the handler's `try`, so assembly failures are mapped too. */
+  identityServiceDeps: () => AuthServiceDeps;
 }
 
 /** A stale role/policy basis retains Core's version details; user profiles omit them. */
