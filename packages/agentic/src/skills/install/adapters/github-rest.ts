@@ -3,11 +3,6 @@ import type { SkillFetchPort } from "../ports.js";
 
 export type GitHubJson = (endpoint: string) => Promise<Record<string, unknown>>;
 
-/** The pinned REST origin for validated repository segments. */
-export function githubRepoBase({ owner, repo }: { owner: string; repo: string }, _optional: Record<string, never> = {}): string {
-  return `https://api.github.com/repos/${owner}/${repo}`;
-}
-
 /** One JSON endpoint reader sharing the redirect policy, accept header and deadline. */
 export function createGitHubJsonReader({ fetch: fetchImpl, signal }: { fetch: SkillFetchPort; signal: AbortSignal }, _optional: Record<string, never> = {}): GitHubJson {
   return async endpoint => {

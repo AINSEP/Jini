@@ -39,13 +39,8 @@ function isRegularFileEntry({ entry }: { entry: ArchiveEntry }): boolean {
 }
 
 /** Streams one file under its own 1 MiB cap and the archive-wide budget, then checks metadata. */
-/** A whole, non-negative byte count within the per-file limit. */
-function isAllowedFileSize(bytes: number): boolean {
-  return Number.isSafeInteger(bytes) && bytes >= 0 && bytes <= MAX_SKILL_FILE_BYTES;
-}
-
 async function readArchiveFile({ entry, budget }: { entry: ArchiveEntry; budget: { total: number } }): Promise<SkillUploadFile> {
-  if (!isAllowedFileSize(entry.size)) throw new SkillInputError({ message: "Skill archive file exceeds 1 MiB." });
+  if (!Number.isSafeInteger(entry.size) || entry.size < 0 || entry.size > MAX_SKILL_FILE_BYTES) throw new SkillInputError({ message: "Skill archive file exceeds 1 MiB." });
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of entry.read({})) {

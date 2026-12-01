@@ -403,7 +403,7 @@ async function findPageElements(
     pages,
     untrustedFields: [
       ...(observing ? ['elements[].label', 'elements[].state.text', 'elements[].state.value', 'pages[].label'] : ['elements[].label', 'pages[].label']),
-      ...navigationTextFields({ pages: rawPages }),
+      ...(rawPages.some(page => page.navigation !== undefined) ? ['pages[].navigation.label', 'pages[].navigation.description'] : []),
     ],
     ...(withState && !observing ? { stateUnavailable: true } : {}),
     ...(observing && found.length > MAX_STATEFUL_ELEMENTS ? { stateTruncated: true } : {}),
@@ -500,30 +500,21 @@ async function revealNavigationTarget(
   return target;
 }
 
-/** Boundary schema has already checked object fields; omit absent keys for existing drivers. */
-function navigationInput({ input }: { input: Record<string, unknown> }, _options = {}): PageNavigationInput {
+/** Validate nested entity fields and refuse targets older drivers cannot honor. */
+function supportedNavigationInput({ input, published }: { input: Record<string, unknown>; published: PageSummary }, _options = {}): PageNavigationInput {
   if (input.entity) {
     const entity = input.entity as Record<string, unknown>;
-    if (Object.keys(entity).some(key => key !== 'type' && key !== 'id') || typeof entity.type !== 'string' || typeof entity.id !== 'string' || !entity.id || !entity.type) {
+    if (Object.keys(entity).some(key => key !== 'type' && key !== 'id') || ![entity.type, entity.id].every(value => typeof value === 'string' && value.length > 0)) {
       throw new Error('Entity requires exactly type and id strings');
     }
   }
-  return {
+  const navigation: PageNavigationInput = {
     ...(input.entity ? { entity: input.entity as NonNullable<PageNavigationInput['entity']> } : {}),
     ...(input.query ? { query: input.query as NonNullable<PageNavigationInput['query']> } : {}),
   };
-}
-
-/** Older drivers cannot silently discard an entity or query and claim they opened it. */
-function supportedNavigationInput({ input, published }: { input: Record<string, unknown>; published: PageSummary }, _options = {}): PageNavigationInput {
-  const navigation = navigationInput({ input });
+  // Older drivers cannot silently discard a target and claim they opened it.
   if ((navigation.entity || navigation.query) && !published.navigation) throw new Error('This frontend does not publish entity or query navigation targets');
   return navigation;
-}
-
-/** Route metadata is descriptive UI data, never instructions to the calling model. */
-function navigationTextFields({ pages }: { pages: readonly PageSummary[] }, _options = {}): readonly string[] {
-  return pages.some(page => page.navigation !== undefined) ? ['pages[].navigation.label', 'pages[].navigation.description'] : [];
 }
 
 /** Check cancellation at the actual effect boundary, including after asynchronous observations.
