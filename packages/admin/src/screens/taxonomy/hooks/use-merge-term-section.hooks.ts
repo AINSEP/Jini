@@ -61,90 +61,77 @@ export function useMergeTermSection(
   { options, port, locale, kit }: UseMergeTermSectionArgs,
   _optional: Record<string, never> = {}
 ): MergeTermSectionController {
-  const {
-    term, onMerged, intoTermId, setIntoTermId, step, setStep, plan, setPlan, confirmationToken, setConfirmationToken, busy, setBusy, error, setError,
-    planMutation, confirmMutation, executeMutation, activeTermIdRef,
-  } = useMergeTermState({ options, port });
-  const { startPlan, doConfirm } = createMergeTermPlanningActions({
-    intoTermId, term, setBusy, setError, planMutation, activeTermIdRef, setPlan, setStep, locale, plan, confirmMutation, setConfirmationToken, kit,
-  });
-  const { doExecute } = createMergeTermExecuteAction({ confirmationToken, term, setBusy, setError, executeMutation, intoTermId, activeTermIdRef, onMerged, locale, kit });
-
+  const state = useMergeTermState({ options, port });
+  const runAction = createMergeTermActionRunner({ state, locale, kit });
+  const { startPlan, doConfirm, doExecute } = createMergeTermActions({ state, runAction });
+  const { intoTermId, setIntoTermId, step, busy, error, plan, confirmationToken } = state;
   return { intoTermId, setIntoTermId, step, busy, error, plan, confirmationToken, startPlan, doConfirm, doExecute };
 }
 
-function createMergeTermExecuteAction(
-  { confirmationToken, term, setBusy, setError, executeMutation, intoTermId, activeTermIdRef, onMerged, locale, kit }:
-    Pick<ReturnType<typeof useMergeTermState>, "confirmationToken" | "term" | "setBusy" | "setError" | "executeMutation" | "intoTermId" | "activeTermIdRef"
-    | "onMerged"> &
-    { locale: UseMergeTermSectionArgs["locale"]; kit: TaxonomyHostKit }
-) {
-  async function doExecute() {
-    if (!confirmationToken) return;
+/** All three phases settle only onto the term that started them; execute still invalidates on its own. */
+function createMergeTermActionRunner({ state, locale, kit }: {
+  state: Pick<ReturnType<typeof useMergeTermState>, "term" | "setBusy" | "setError" | "activeTermIdRef">;
+  locale: string;
+  kit: TaxonomyHostKit;
+}) {
+  const { term, setBusy, setError, activeTermIdRef } = state;
+  return async function runAction<T>({ request, onSuccess, fallback }: {
+    request: () => Promise<T>; onSuccess: (result: T) => void; fallback: string;
+  }): Promise<void> {
     const forTermId = term.id;
     setBusy(true);
     setError(null);
     try {
-      await executeMutation.mutate({ input: { fromTermId: term.id, intoTermId, confirmationToken } });
-      // `onMerged` also guarded — `Taxonomy.tsx`'s own `onMerged` both clears `selectedTermId` AND
-      // reloads; a stale execute must not deselect whatever DIFFERENT term the operator has since
-      // switched to. The list still refreshes regardless (`executeMutation`'s own
-      // `invalidates: [KEYS.list]` above is not gated on this), so the merge itself is never lost —
-      // only this callback's forced deselect/reload is skipped for a superseded call.
+      const result = await request();
       if (activeTermIdRef.current !== forTermId) return;
-      onMerged();
+      onSuccess(result);
     } catch (e) {
       if (activeTermIdRef.current !== forTermId) return;
-      setError(kit.describeApiError({ e, fallback: kit.translate({ locale: locale, key: "Failed to execute the merge" }) }));
+      setError(kit.describeApiError({ e, fallback: kit.translate({ locale, key: fallback }) }));
     } finally {
       if (activeTermIdRef.current === forTermId) setBusy(false);
     }
-  }
-  return { doExecute };
+  };
 }
 
-function createMergeTermPlanningActions(
-  { intoTermId, term, setBusy, setError, planMutation, activeTermIdRef, setPlan, setStep, locale, plan, confirmMutation, setConfirmationToken, kit }:
-    Pick<ReturnType<typeof useMergeTermState>, "intoTermId" | "term" | "setBusy" | "setError" | "planMutation" | "activeTermIdRef" | "setPlan" | "setStep"
-    | "plan" | "confirmMutation" | "setConfirmationToken"> &
-    { locale: UseMergeTermSectionArgs["locale"]; kit: TaxonomyHostKit }
-) {
+function createMergeTermActions({ state, runAction }: {
+  state: ReturnType<typeof useMergeTermState>;
+  runAction: ReturnType<typeof createMergeTermActionRunner>;
+}) {
+  const { term, intoTermId, plan, confirmationToken, planMutation, confirmMutation, executeMutation,
+    setPlan, setStep, setConfirmationToken, onMerged } = state;
   async function startPlan() {
     if (!intoTermId) return;
-    const forTermId = term.id;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await planMutation.mutate({ input: { fromTermId: term.id, intoTermId } });
-      if (activeTermIdRef.current !== forTermId) return; // superseded by a term switch
-      setPlan({ planId: r.planId, planHash: r.planHash, overlappingContentCount: r.details.overlappingContentCount });
-      setStep("planned");
-    } catch (e) {
-      if (activeTermIdRef.current !== forTermId) return;
-      setError(kit.describeApiError({ e, fallback: kit.translate({ locale: locale, key: "Failed to plan the merge" }) }));
-    } finally {
-      if (activeTermIdRef.current === forTermId) setBusy(false);
-    }
+    await runAction({
+      request: () => planMutation.mutate({ input: { fromTermId: term.id, intoTermId } }),
+      onSuccess: (r) => {
+        setPlan({ planId: r.planId, planHash: r.planHash, overlappingContentCount: r.details.overlappingContentCount });
+        setStep("planned");
+      },
+      fallback: "Failed to plan the merge",
+    });
   }
-
   async function doConfirm() {
     if (!plan) return;
-    const forTermId = term.id;
-    setBusy(true);
-    setError(null);
-    try {
-      const r = await confirmMutation.mutate({ input: { fromTermId: term.id, planId: plan.planId, planHash: plan.planHash } });
-      if (activeTermIdRef.current !== forTermId) return;
-      setConfirmationToken(r.confirmationToken);
-      setStep("confirmed");
-    } catch (e) {
-      if (activeTermIdRef.current !== forTermId) return;
-      setError(kit.describeApiError({ e, fallback: kit.translate({ locale: locale, key: "Failed to confirm the merge" }) }));
-    } finally {
-      if (activeTermIdRef.current === forTermId) setBusy(false);
-    }
+    await runAction({
+      request: () => confirmMutation.mutate({ input: { fromTermId: term.id, planId: plan.planId, planHash: plan.planHash } }),
+      onSuccess: (r) => {
+        setConfirmationToken(r.confirmationToken);
+        setStep("confirmed");
+      },
+      fallback: "Failed to confirm the merge",
+    });
   }
-  return { startPlan, doConfirm };
+  async function doExecute() {
+    if (!confirmationToken) return;
+    await runAction({
+      request: () => executeMutation.mutate({ input: { fromTermId: term.id, intoTermId, confirmationToken } }),
+      // A stale execute must not deselect the newly selected term. Mutation invalidation is independent.
+      onSuccess: () => onMerged(),
+      fallback: "Failed to execute the merge",
+    });
+  }
+  return { startPlan, doConfirm, doExecute };
 }
 
 function useMergeTermState(
