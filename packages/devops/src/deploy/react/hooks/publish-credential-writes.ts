@@ -101,7 +101,7 @@ export async function verify({ providerId, credentials, port, setCredentials, se
         // loaded, so `prev` is defined here (the old `prev ?? []` could not fire).
         setCredentials((prev) => {
           if (!prev) throw new Error("publish credentials disappeared during verification");
-          return prev.map((c) => (c.id === connected.id ? verifiedCredentialSummary({ saved: c, verification: result }) : c));
+          return prev.map((c) => (c.id === connected.id ? { ...c, accountLabel } : c));
         });
       }
       patchRow({ setFormStates, providerId, patch: (current) => ({ ...current, verifying: false, verification: result, verifyError: null }) });
@@ -114,7 +114,7 @@ export async function verify({ providerId, credentials, port, setCredentials, se
     }
   }
 
-/** Verification may heal the saved account label without erasing an absent finding. */
+/** Save results may lack verification or its label; explicit verify already guards its label. */
 function verifiedCredentialSummary({ saved, verification }: {
   saved: AdminPublishCredentialSummary; verification: AdminPublishCredentialVerification | undefined;
 }): AdminPublishCredentialSummary {
