@@ -23,6 +23,37 @@ function fixture(ids: readonly string[] = ['alpha', 'beta']) {
 }
 
 describe('automatic guidance offer and commit', () => {
+  it('refuses a non-live offer before catalog access and allows a live retry', async () => {
+    const f = fixture();
+    f.isAttemptLive.mockResolvedValue(false);
+    await expect(f.offer()).rejects.toThrow('This guidance offer is no longer current for this turn.');
+    expect(f.isAttemptLive.mock.calls).toEqual([[scope, {}]]);
+    expect(f.list).not.toHaveBeenCalled();
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(f.publish).not.toHaveBeenCalled();
+    expect(f.controller.guidanceIds({})).toEqual([]);
+    f.isAttemptLive.mockResolvedValue(true);
+    expect((await f.offer()).fullSections).toEqual([
+      { pluginId: 'alpha', text: 'Guidance for alpha' }, { pluginId: 'beta', text: 'Guidance for beta' },
+    ]);
+    expect(f.controller.guidanceIds({})).toEqual([]);
+    expect(f.publish).not.toHaveBeenCalled();
+  });
+
+  it('passes a live offer signal to the authoritative liveness check before drafting guidance', async () => {
+    const f = fixture();
+    const abort = new AbortController();
+    const offered = await f.controller.offer({ scope, offerId: 'with-signal',
+      input: { query: 'synthetic request', signal: abort.signal }, isAttemptLive: f.isAttemptLive });
+    expect(f.isAttemptLive.mock.calls).toEqual([[scope, { signal: abort.signal }]]);
+    expect(offered).toMatchObject({ offerId: 'with-signal',
+      fullSections: [{ pluginId: 'alpha', text: 'Guidance for alpha' }, { pluginId: 'beta', text: 'Guidance for beta' }],
+      fullPrefix: 'Guidance for alpha\n\nGuidance for beta',
+    });
+    expect(f.controller.guidanceIds({})).toEqual([]);
+    expect(f.publish).not.toHaveBeenCalled();
+  });
+
   it('offer records nothing', async () => {
     const f = fixture();
     const offered = await f.offer();

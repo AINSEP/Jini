@@ -13,6 +13,26 @@ const OCTETS = { 'content-type': 'application/octet-stream' };
 const ORIGIN = { originPolicy: { isSameOrigin: ({ req }: { readonly req: { readonly headers: Record<string, unknown> } }) => req.headers.origin === undefined } };
 
 describe('mountRawRoute', () => {
+  it('refuses a same-origin route without its host context before authenticating or handling', async () => {
+    const authenticate = vi.fn();
+    const handle = vi.fn(async () => new Response('protected'));
+    const onError = vi.fn<NonNullable<JsonRoutePorts<object, undefined>['onError']>>(({ res }) => {
+      res.status(500).json({ error: 'origin policy unavailable' });
+    });
+    const spec = defineRawRoute<object>({ method: 'get', path: '/missing-origin', handle }, {
+      requireSameOrigin: true, ports: { authenticate, onError },
+    });
+    const app = express();
+    mountRawRoute({ app, spec, deps: {} });
+    const response = await fetch(`${await listen({ app })}/missing-origin`);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'origin policy unavailable' });
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![0].error).toEqual(new Error('same-origin adapter context is required'));
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(handle).not.toHaveBeenCalled();
+  });
+
   it('mounts with app[method](path), never app.use', () => {
     const calls: string[] = [];
     const app = { use: () => calls.push('use'), get: (path: string) => calls.push(`get ${path}`), post: () => calls.push('post') } as unknown as Express;

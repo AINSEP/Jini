@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
 import type { ChildProcess, spawn as nodeSpawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
@@ -57,6 +58,53 @@ function createDef(overrides: Partial<RuntimeAgentDef> = {}): RuntimeAgentDef {
 const fixedLaunch = (): AgentLaunchResolution => ({
   selectedPath: '/fake/bin', pathResolvedPath: '/fake/bin', configuredOverridePath: null,
   launchPath: '/fake/bin', launchKind: 'selected', childPathPrepend: [], diagnostic: null,
+});
+
+it('uses the default bridge probe with the host spawn port and strips the run credential', async () => {
+  const eventLog = createInMemoryEventLog({});
+  const lifecycle = createRunLifecycle({ eventLog });
+  const child = createFakeChild(4396);
+  const probe = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(),
+    stderr: new PassThrough(), kill: vi.fn(() => true) });
+  const calls: SpawnRecord[] = [];
+  const spawn = ((command: string, args: readonly string[], options: { env: NodeJS.ProcessEnv }) => {
+    calls.push({ command, args, env: options.env });
+    if (command === '/fake/bin') { queueMicrotask(() => child.emit('spawn')); return child; }
+    if (command !== '/fixture/bridge') throw new Error(`Unexpected spawn: ${command}`);
+    queueMicrotask(() => { probe.stderr.write('fixture bridge startup failed'); probe.emit('exit', 17, null); });
+    return probe;
+  }) as unknown as typeof nodeSpawn;
+  const def = { ...getAgentDef({ id: 'claude' })!, ...fixtureModelDiscovery };
+  const executor = createAgentExecutor({ lifecycle, hostEnv: { PATH: '/host/bin', HOME: '/host/home' },
+    runtime: runtimeFixture({ spawn }), agentRuntime: agentRuntimeFixture({ getAgentDef: () => def,
+      resolveAgentLaunch: fixedLaunch, applyAgentLaunchEnv: ({ env }) => env,
+      resolveModelForLaunch: fixtureLaunchModel, ensureAgentCapabilities: async () => {} }),
+  }, { mcpJsonInjection: { command: '/fixture/bridge', args: ['serve.js'], daemonUrl: 'http://daemon.invalid',
+    credential: () => 'run-only-secret', readFile: async () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); },
+    writeFile: async () => {}, removeFile: async () => {},
+  } });
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+  try {
+    const { run } = await lifecycle.start({ contextRef: 'default-bridge-probe' });
+    await executor.run({ runId: run.id, agentId: 'claude', prompt: 'hello', cwd: scratch });
+    child.stdout.emit('data', JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: [{ name: 'jini', status: 'failed' }] }) + '\n');
+    child.emit('close', 1, null);
+    expect((await lifecycle.waitForTerminal({ runId: run.id })).state).toBe('failed');
+    expect(calls.map(call => call.command)).toEqual(['/fake/bin', '/fixture/bridge']);
+    expect(calls[1]!.args).toEqual(['serve.js']);
+    expect(calls[1]!.env).toMatchObject({ PATH: '/host/bin', HOME: '/host/home', JINI_RUN_ID: 'bridge-probe', JINI_DAEMON_URL: 'http://daemon.invalid' });
+    expect(calls[1]!.env).not.toHaveProperty('JINI_DAEMON_TOKEN');
+    const replay = await eventLog.replay({ runId: run.id, afterCursor: null });
+    expect(replay.kind).toBe('ok');
+    if (replay.kind !== 'ok') throw new Error('missing probe failure events');
+    const message = 'The assistant\'s tools did not load (MCP bridge "jini" status: failed). The run was stopped instead of continuing without them. Bridge exited with code 17: fixture bridge startup failed';
+    expect(replay.entries.filter(entry => entry.event === 'error').map(entry => entry.data)).toEqual([{
+      message,
+      error: { code: 'MCP_BRIDGE_UNAVAILABLE', message,
+        details: { exitCode: 17, signal: null, stderrTail: 'fixture bridge startup failed', elapsedMs: 0 } },
+    }]);
+    expect(probe.kill.mock.calls).toEqual([['SIGKILL']]);
+  } finally { clock.mockRestore(); probe.stdin.destroy(); probe.stdout.destroy(); probe.stderr.destroy(); }
 });
 
 interface SpawnRecord { command: string; args: readonly string[]; env: NodeJS.ProcessEnv }

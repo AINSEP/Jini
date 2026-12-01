@@ -174,11 +174,10 @@ function parseFence(lines: string[], i: number): ParsedBlock | null {
 function parseHeading(lines: string[], i: number): ParsedBlock | null {
   const heading = HEADING.exec(lines[i]!);
   if (!heading) return null;
-  const content = /^(.*)$/.exec(lines[i]!.slice(heading[0].length));
-  if (!content) return null;
-  // Both captures are mandatory in their respective patterns, so each successful match has a
-  // defined group 1 — same dead-fallback reasoning as the `lines[i]` accesses above.
-  return { block: { kind: 'h', level: heading[1]!.length as 1 | 2 | 3, text: content[1]! }, next: i + 1 };
+  // Lines split on LF/CRLF can still contain CR or Unicode separators. Keep those literally;
+  // a dot-regex rejection here would leave the paragraph parser at this same heading forever.
+  const content = lines[i]!.slice(heading[0].length);
+  return { block: { kind: 'h', level: heading[1]!.length as 1 | 2 | 3, text: content }, next: i + 1 };
 }
 
 function parseRule(lines: string[], i: number): ParsedBlock | null {

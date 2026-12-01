@@ -60,6 +60,22 @@ test('malformed or oversized startup credentials fail closed', async () => {
   expect(() => provideNodeStartupSecrets({ peer: parent, secrets: { HOST_SECRET: 'x'.repeat(65536) } })).toThrow('Startup credentials exceed limit');
 });
 
+test.each([
+  { label: 'null', payload: null }, { label: 'array', payload: [] },
+  { label: 'number', payload: 7 }, { label: 'string', payload: 'private-startup-value' },
+])(
+  'refuses a non-record startup reply ($label) and releases the receiver', async ({ payload }) => {
+    const parent = new Peer(); const child = new Peer(); parent.other = child; child.other = parent;
+    const delivery = createNodeIpcChannel({ peer: parent }, { channel: 'startup-secrets', handle: async () => payload });
+    try {
+      await expect(receiveNodeStartupSecrets({ peer: child })).rejects.toThrow(new Error('Invalid startup credentials'));
+      expect(child.listenerCount('message')).toBe(0);
+      expect(child.listenerCount('disconnect')).toBe(0);
+    } finally { delivery.dispose({}); }
+    expect(parent.listenerCount('message')).toBe(0);
+  },
+);
+
 test('oversized startup credentials are refused before a child is spawned', () => {
   const spawnChild = vi.fn();
   expect(() => createNodeDaemonProcessAdapter({ process: platformProcessPort, commandShell: { platform: process.platform, fallbackComSpec: undefined }, command: 'node', args: [], cwd: '.', env: {},
