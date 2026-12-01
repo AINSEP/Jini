@@ -205,11 +205,6 @@
     "value": 2
   },
   {
-    "file": "packages/admin/src/widgets/conformance/widgets-api.conformance.ts",
-    "rule": "catch-reads-error",
-    "value": 1
-  },
-  {
     "file": "packages/agent-plugins/src/admin-surfaces/external-links.ts",
     "rule": "catch-reads-error",
     "value": 1

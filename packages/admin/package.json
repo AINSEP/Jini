@@ -96,7 +96,6 @@
       "./widgets/react": "browser",
       "./widgets/adapters/http": "universal",
       "./widgets/adapters/memory": "universal",
-      "./widgets/conformance": "universal",
       "./shell/components/AssistantDock/agent-failure-scanners": "browser",
       "./shell/components/AssistantDock/hooks/use-composer-send-stop-guard.hooks": "browser",
       "./shell/components/AssistantDock/hooks/useOverflowDetection.hooks": "browser",
@@ -582,11 +581,6 @@
       "./comments/react/comments-i18n/comments-settings-i18n": "universal",
       "./comments/react/comments-i18n/comments-hooks-i18n": "universal",
       "./comments/react/comments-i18n/create-comments-dictionary": "universal",
-      "./widgets/react/widgets-i18n/widgets-regions-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-library-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-editors-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-hooks-i18n": "universal",
-      "./widgets/react/widgets-i18n/widgets-preview-i18n": "universal",
       "./widgets/react/widgets-i18n/create-widgets-dictionary": "universal",
       "./posts/api/posts-api.types": "universal",
       "./posts/api/posts-api": "universal",
@@ -1579,11 +1573,6 @@
       "types": "./dist/widgets/adapters/memory.d.ts",
       "import": "./dist/widgets/adapters/memory.js",
       "default": "./dist/widgets/adapters/memory.js"
-    },
-    "./widgets/conformance": {
-      "types": "./dist/widgets/conformance/widgets-api.conformance.d.ts",
-      "import": "./dist/widgets/conformance/widgets-api.conformance.js",
-      "default": "./dist/widgets/conformance/widgets-api.conformance.js"
     },
     "./shell/components/AssistantDock/agent-failure-scanners": {
       "types": "./dist/shell/components/AssistantDock/agent-failure-scanners.d.ts",
@@ -3965,31 +3954,6 @@
       "types": "./dist/comments/react/comments-i18n/create-comments-dictionary.d.ts",
       "import": "./dist/comments/react/comments-i18n/create-comments-dictionary.js",
       "default": "./dist/comments/react/comments-i18n/create-comments-dictionary.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-regions-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-regions-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-library-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-library-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-editors-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-editors-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-hooks-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-hooks-i18n.js"
-    },
-    "./widgets/react/widgets-i18n/widgets-preview-i18n": {
-      "types": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.d.ts",
-      "import": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js",
-      "default": "./dist/widgets/react/widgets-i18n/widgets-preview-i18n.js"
     },
     "./widgets/react/widgets-i18n/create-widgets-dictionary": {
       "types": "./dist/widgets/react/widgets-i18n/create-widgets-dictionary.d.ts",

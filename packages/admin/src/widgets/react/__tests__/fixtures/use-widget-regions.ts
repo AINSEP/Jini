@@ -4,4 +4,4 @@ import { events } from './events.js';
 import type { WidgetRegionsPort } from './legacy-ports.js';
 import type { WidgetsTranslate } from '../../../models.js';
 export type { WidgetRegionsController } from '../../hooks/use-widget-regions.hooks.js';
-export function useWidgetRegions({ port, locale, t, navigate }: { port: WidgetRegionsPort; locale: string; t: WidgetsTranslate; navigate: (path: string) => void }) { return useModule({ api: useApi(port) }, { locale, t: useTranslation(locale, t), events, navigate }); }
+export function useWidgetRegions({ port, locale, t, navigate }: { port: WidgetRegionsPort; locale: string; t: WidgetsTranslate; navigate: (path: string) => void }) { return useModule({ api: useApi(port) }, { t: useTranslation(locale, t), events, navigate }); }

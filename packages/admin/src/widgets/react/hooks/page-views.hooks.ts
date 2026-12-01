@@ -27,5 +27,5 @@ import { useWiredWidgetInstanceEditor } from './use-widget-instance-editor.hooks
 export function useWidgetInstanceEditorView({ widgetId, widgetType, widgetTypes, useWidgetInstanceEditorHook = useWiredWidgetInstanceEditor }: { widgetId: string | null; widgetType: string | null; widgetTypes: readonly WidgetTypeOption[]; useWidgetInstanceEditorHook?: typeof useWiredWidgetInstanceEditor | undefined }, _optional: Record<string, never> = {}) {
   const state = useWidgetInstanceEditorHook({ widgetId, widgetType });
   const gate = widgetEditorGate({ ...state, types: widgetTypes });
-  return { ...state, gate, guard: gate.guard, onBackClick: (event: MouseEvent<HTMLAnchorElement>) => { if (!state.confirmLeave()) event.preventDefault(); } };
+  return { ...state, gate, onBackClick: (event: MouseEvent<HTMLAnchorElement>) => { if (!state.confirmLeave()) event.preventDefault(); } };
 }

@@ -3,7 +3,7 @@ import { resolveEditorWidgetType, resolveWidgetSaveError, widgetApiError, widget
 import { widgetsEnglish } from '../messages.en.js';
 import type { AdminWidgetsPort } from '../ports.js';
 import type { AdminWidget, AdminWidgetWhereUsed, AdminWidgetType, WidgetsTranslate, WidgetEditorParams, WidgetSlugRedirectPath } from '../models.js';
-export interface WidgetInstanceEditorState {
+interface WidgetInstanceEditorState {
   isNew: boolean; widget: AdminWidget | null; whereUsed: AdminWidgetWhereUsed; title: string;
   config: Record<string, unknown>; message: string | null; error: string | null;
   fieldErrors: Array<{ field: string; reason: string }>; loading: boolean; saving: boolean;

@@ -5,7 +5,6 @@ import { useWidgetsOptions } from '../hooks/WidgetsPorts.hooks.js';
 
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { useWiredWidgetRegionEditor } from "../hooks/use-widget-region-editor.hooks.js";
-import { widgetTypeLabel } from "../../rules.js";
 
 /**
  * @file `RegionPlacementEditorScreen` + `RegionPlacementList` (`ui.spec.md` §2.5/§2.6/§3.7/§3.8/
@@ -27,10 +26,8 @@ export interface WidgetRegionEditorProps {
   useWidgetsOptionsHook?: typeof useWidgetsOptions | undefined;
 }
 
-export { WidgetRegionEditorHeaderActions } from '../components/WidgetRegionEditorHeaderActions.js';
-import { WidgetRegionEditorHeaderActions } from '../components/WidgetRegionEditorHeaderActions.js';
 
-export function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHook = useWiredWidgetRegionEditor, useWidgetRegionEditorViewHook = useWidgetRegionEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionEditorProps) {
+export default function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHook = useWiredWidgetRegionEditor, useWidgetRegionEditorViewHook = useWidgetRegionEditorView, useWidgetsOptionsHook = useWidgetsOptions }: WidgetRegionEditorProps) {
   const { slots: { AddControl: WidgetAddControl }, widgetTypes } = useWidgetsOptionsHook();
   const { area, placements, message, error, loading, saving, removeAt, moveAt, toggleEnabled, addPlacement, save, t, placementHandles } =
     useWidgetRegionEditorViewHook({ regionKey, useWidgetRegionEditorHook });
@@ -67,12 +64,10 @@ export function WidgetRegionEditor({ regionKey, useWidgetRegionEditorHook = useW
         )}
         <WidgetAddControl
           triggerLabel={t("+ Add widget")}
-          onResolved={(widgetInstanceId) => addPlacement(widgetInstanceId)}
+          onResolved={addPlacement}
           agentHandle="widget-region-add"
         />
       </div>
     </div>
   );
 }
-
-export default WidgetRegionEditor;

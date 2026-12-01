@@ -52,7 +52,6 @@ function baseController(overrides: Partial<WidgetRegionEditorController> = {}): 
     addPlacement: vi.fn(),
     save: vi.fn(async () => {}),
     t: (key: string) => key,
-    locale: "en",
     ...overrides,
   };
 }
@@ -231,26 +230,26 @@ describe("WidgetRegionEditorHeaderActions", () => {
   // three branches end-to-end through the full screen; this exercises the component's own props
   // directly.
   it("shows neither message nor error when both are null", () => {
-    const { container } = render(<WidgetRegionEditorHeaderActions message={null} error={null} saving={false} onSave={vi.fn()} />);
+    const { container } = render(<WidgetRegionEditorHeaderActions handle="widget-region-editor-save" agentLabel="Save this region's placements" message={null} error={null} saving={false} onSave={vi.fn()} />);
     expect(container.querySelector(".save-ok")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows the message and error together when both are present", () => {
-    render(<WidgetRegionEditorHeaderActions message="Saved · version 4" error="stale version" saving={false} onSave={vi.fn()} />);
+    render(<WidgetRegionEditorHeaderActions handle="widget-region-editor-save" agentLabel="Save this region's placements" message="Saved · version 4" error="stale version" saving={false} onSave={vi.fn()} />);
     expect(screen.getByText("Saved · version 4")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("stale version");
   });
 
   it("disables Save and reads 'Saving…' while saving", () => {
-    render(<WidgetRegionEditorHeaderActions message={null} error={null} saving={true} onSave={vi.fn()} />);
+    render(<WidgetRegionEditorHeaderActions handle="widget-region-editor-save" agentLabel="Save this region's placements" message={null} error={null} saving={true} onSave={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Saving…" })).toBeDisabled();
   });
 
   it("calls onSave when Save is clicked", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();
-    render(<WidgetRegionEditorHeaderActions message={null} error={null} saving={false} onSave={onSave} />);
+    render(<WidgetRegionEditorHeaderActions handle="widget-region-editor-save" agentLabel="Save this region's placements" message={null} error={null} saving={false} onSave={onSave} />);
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledTimes(1);
   });

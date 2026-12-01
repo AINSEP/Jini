@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { api, ApiError, type AdminWidgetArea, type AdminWidgetPlacement } from "./fixtures/api.js";
 import { createFakeWidgetRegionsPort } from "./fixtures/memory.js";
-import { staleRegionVersionMessage as staleVersionMessage, useWidgetRegionEditor } from "./fixtures/use-widget-region-editor.js";
+import { useWidgetRegionEditor } from "./fixtures/use-widget-region-editor.js";
 
 /**
  * @file `useWidgetRegionEditor` driven against the injected `WidgetRegionsPort`, no `fetch` stub
@@ -75,7 +75,7 @@ describe("useWidgetRegionEditor — injected port (no fetch stub, no api spy)", 
       regionKey: "footer", baseVersion: 7,
       placements: [{ placementId: "p1", widgetEntryId: "w1", enabled: false }],
     });
-    expect(result.current.error).toBe(staleVersionMessage("en"));
+    expect(result.current.error).toBe("This region changed since you loaded it, refresh and try again.");
     expect(result.current.placements).toEqual([{ ...PLACEMENT, enabled: false }]);
     expect(result.current.area?.version).toBe(7);
     expect(result.current.saving).toBe(false);
