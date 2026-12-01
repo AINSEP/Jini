@@ -52,10 +52,8 @@ export class StorageOpError extends Error {
  * A guard each op calls first: neither SQLite nor Postgres can `VACUUM` inside a transaction.
  * @throws {Error} when `kernel` is inside a transaction.
  */
-export function outsideTransactionOf({ kernel }: { kernel: KyselyKernel<unknown> }, _optional: Record<string, never> = {}): (op: keyof StorageOps) => void {
-  return (op) => {
-    if (kernel.inTransaction()) throw new Error(`storage op ${op} must be called outside a transaction`);
-  };
+export function assertOutsideTransaction({ kernel, op }: { kernel: KyselyKernel<unknown>; op: keyof StorageOps }, _optional: Record<string, never> = {}): void {
+  if (kernel.inTransaction()) throw new Error(`storage op ${op} must be called outside a transaction`);
 }
 
 /**

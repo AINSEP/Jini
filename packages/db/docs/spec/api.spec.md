@@ -15,18 +15,16 @@ Scope: all thirteen `package.json` exports, including metadata. There is no root
 |---|---|
 | `sanitizeForFilename` | `(value: string) => string` (positional exception) |
 | `restorePointFilename` | `({ scopeId: string; watermarkAtCapture: number; timestamp: number; extension?: string }) => string` (optional extension in first object) |
-| `parseInt8` | `(text: string) => number | bigint` (positional exception) |
 | `parseJsonOrUndef` | `(required: { s: unknown }, optional: Record<string, never> = {}) => any` (undefined for invalid/non-string input) |
 | `row`, `rows` | `(value: unknown) => DbRow | null`; `(value: unknown[]) => DbRow[]` (positional exceptions) |
-| `PG_OID`, `PG_PARSERS` | OIDs int8 20/json 114/jsonb 3802; readonly mapping number -> `(text: string) => unknown` |
+| `PG_PARSERS` | Readonly parser mapping for int8 20/json 114/jsonb 3802: number -> `(text: string) => unknown` |
 | `PGLITE_SOCKET_FILE` | `'.s.PGSQL.5432'` |
 
-Types: `DbRow = Record<string, any>`, `JsonObject = Record<string, unknown>`; `RestoreCostClass = 'cheap' | 'expensive'`, `RestoreKind = 'file-snapshot' | 'logical-dump'`, `RestoreCapability { costClass; kind }`, `RestorePoint { artifactRef; watermarkAtCapture }`, `WatermarkReader = () => number | Promise<number>`. `DbOpsPort` exposes getCapabilities() => Promise<{ restorePoint: RestoreCapability }>, captureRestorePoint({ scopeId }) => Promise<RestorePoint>, restoreFromArtifact({ artifactRef }) => Promise<{ restartRequired: boolean }>.
+Types: `DbRow = Record<string, any>`; `RestoreCostClass = 'cheap' | 'expensive'`, `RestoreKind = 'file-snapshot' | 'logical-dump'`, `RestoreCapability { costClass; kind }`, `RestorePoint { artifactRef; watermarkAtCapture }`, `WatermarkReader = () => number | Promise<number>`. `DbOpsPort` exposes getCapabilities() => Promise<{ restorePoint: RestoreCapability }>, captureRestorePoint({ scopeId }) => Promise<RestorePoint>, restoreFromArtifact({ artifactRef }) => Promise<{ restartRequired: boolean }>.
 
 ```ts
-import { restorePointFilename, parseInt8 } from '@jini-ai/db/core';
+import { restorePointFilename } from '@jini-ai/db/core';
 const name = restorePointFilename({ scopeId: 'workspace-1', watermarkAtCapture: 8, timestamp: 1234 });
-const integer = parseInt8('9007199254740993'); // bigint
 ```
 
 ## `./sqlite`
@@ -117,7 +115,7 @@ finally { await owner.close(); }
 | `readSchemaShape` | `({ kernel }, { exclude?: readonly string[] } = {}) => Promise<SchemaShape>` |
 | `databaseFile` | `({ kernel }, {} = {}) => Promise<string | null>` |
 | `renderDatabaseTypes` | `({ kernel, interfaceName, source, regenerate }, {} = {}) => Promise<string>` |
-| `outsideTransactionOf` | `({ kernel }, {} = {}) => (op: keyof StorageOps) => void` |
+| `assertOutsideTransaction` | `({ kernel, op: keyof StorageOps }, {} = {}) => void` |
 | `verifyLedgerReadBack` | `({ kernel, ledgerTable: string }, {} = {}) => Promise<void>` |
 | `postgresLockKey` | `(tx: Kysely<DB>, key: string) => Promise<void>` |
 

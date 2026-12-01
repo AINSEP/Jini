@@ -29,6 +29,7 @@
  */
 
 
+import type { DelegatedToolsInternalErrorContext } from "../http/delegated-tools.js";
 import type { Principal, RunRef } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
 import { decorateToolExecutor } from "./decorate-executor.js";
@@ -52,24 +53,11 @@ export function isRedactedToolFailure({ result }: { result: ToolExecutionResult 
   return result.status === "failed" && readToolErrorId({ result }, {}) !== undefined;
 }
 
-/**
- * What `@jini-ai/http-kit`'s `describeInternalError` hands its describer — declared here,
- * structurally, rather than imported as `DelegatedToolsInternalErrorContext`, so this module still
- * compiles against a published http-kit that predates `status`.
- */
-export interface DelegatedInternalErrorContext {
-  readonly recoveryMessage?: string;
+/** The route's fields, retaining the describer's broader source and status strings. */
+export type DelegatedInternalErrorContext = Omit<DelegatedToolsInternalErrorContext, "source" | "status"> & {
   readonly source: string;
-  readonly runId: string;
-  readonly toolId: string;
-  readonly error: unknown;
-  /** Set for a settled `timed-out`/`cancelled`/`failed` result; absent for a throw. */
   readonly status?: string;
-  /** The id the in-process tool stack already recorded this result under (`readToolErrorId`); absent for a throw.
-   *  There is no `correlationId` field: http-kit's own id for this failure — the one its `[@jini-ai/http-kit] internal error`
-   *  log line carries — is not handed over, because the route now asks the describer before anything is logged. */
-  readonly errorId?: string;
-}
+};
 
 /** The unredacted reason for one delegated-route internal error, before {@link redactSecretShapes}. */
 function delegatedInternalErrorReason(context: DelegatedInternalErrorContext): string {

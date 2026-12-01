@@ -27,7 +27,7 @@ export { scopeToSchema } from "./schema-scope.js";
 export { databaseFile, readSchemaShape, type SchemaShape, type TableShape } from "./schema-shape.js";
 export { renderDatabaseTypes } from "./typegen.js";
 export {
-  outsideTransactionOf,
+  assertOutsideTransaction,
   StorageOpError,
   StorageOpNotSupportedError,
   type StorageOps,

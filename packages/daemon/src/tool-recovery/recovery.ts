@@ -1,3 +1,5 @@
+import { isNonArrayRecord } from "@jini-ai/core/records";
+import { decorateToolExecutor } from "./decorate-executor.js";
 
 import type { Principal, SurfaceEmitter, ToolDescriptor, ToolRegistry } from "@jini-ai/core";
 import type { ToolExecutionResult, ToolExecutor } from "../tool-executor-types.js";
@@ -113,10 +115,6 @@ import { refuseNonReadOnlyDispatch, type ReadOnlyToolMessages } from "../core/re
 const MAX_DIAGNOSTIC_SCAN_DEPTH = 6;
 const MAX_DIAGNOSTIC_SCAN_NODES = 500;
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** The one shape this loop treats as actionable — both fields present, both non-empty strings. `hint`
  *  alone (no `remedyToolId`) is deliberately excluded; see this file's header. */
 type ActionableToolFailureDiagnostic = Required<Pick<ToolFailureDiagnostic, "hint" | "remedyToolId">> & Pick<ToolFailureDiagnostic, "setupToolId" | "prefill">;
@@ -138,8 +136,10 @@ function isActionableDiagnostic(value: Record<string, unknown>): value is Action
  * @complexity O(1).
  */
 function remedyReportedFailure(output: unknown): boolean {
-  if (!isPlainObject(output)) return false;
-  return output["saved"] === false || output["created"] === false || output["cancelled"] === true || output["connected"] === false;
+  const candidate = { value: output };
+  if (!isNonArrayRecord(candidate)) return false;
+  const record = candidate.value;
+  return record["saved"] === false || record["created"] === false || record["cancelled"] === true || record["connected"] === false;
 }
 
 /** Mutable, explicitly-threaded scan budget for {@link walkForDiagnostic} — a plain object passed down
@@ -159,7 +159,8 @@ function diagnosticScanLimitReached(depth: number, scanState: DiagnosticScanStat
 /** The children {@link walkForDiagnostic} should recurse into for `value` — an object's own values, an
  *  array's own elements, or `undefined` for anything else (a leaf, nothing to descend into). */
 function diagnosticScanChildren(value: unknown): Iterable<unknown> | undefined {
-  if (isPlainObject(value)) return Object.values(value);
+  const candidate = { value };
+  if (isNonArrayRecord(candidate)) return Object.values(candidate.value);
   if (Array.isArray(value)) return value;
   return undefined;
 }
@@ -178,8 +179,9 @@ function walkForDiagnostic(value: unknown, depth: number, scanState: DiagnosticS
   // Issued, not merely shaped like one: stored content a tool returns (a post's `bodyJson`, a
   // widget's props) is plain JSON and can carry `{hint, remedyToolId}` too. Only a diagnostic the
   // tool itself issued for a failure may raise the recovery dialog — see `issueToolFailureDiagnostic`.
-  if (isPlainObject(value) && isIssuedToolFailureDiagnostic({ value }, {}) && isActionableDiagnostic(value)) {
-    return value;
+  const candidate = { value };
+  if (isNonArrayRecord(candidate) && isIssuedToolFailureDiagnostic(candidate, {}) && isActionableDiagnostic(candidate.value)) {
+    return candidate.value;
   }
 
   const children = diagnosticScanChildren(value);
@@ -213,7 +215,6 @@ function isJsonPrimitive(value: unknown): value is JsonPrimitive {
 
 /** What this loop has worked out it can safely do about one diagnostic — see {@link planRemedyCall}. */
 interface RemedyPlan {
-  readonly remedyToolId: string;
   /** Required fields the remedy tool's own schema names that the ORIGINAL call's input already
    *  supplies, carried forward verbatim so the human is never asked to repeat something already
    *  known (e.g. the credential's `label`). Restricted to JSON primitives — see {@link planRemedyCall}. */
@@ -229,10 +230,13 @@ interface RemedyPlan {
  *  or `undefined` if the tool isn't registered or its schema isn't object-shaped at all. Split out of
  *  {@link planRemedyCall} so that function's own guard clauses read as one step per concern. */
 function resolveRemedySchemaShape(descriptor: ToolDescriptor | undefined): { required: readonly string[]; properties: Record<string, unknown> } | undefined {
-  if (!descriptor || !isPlainObject(descriptor.inputSchema)) return undefined;
-  const schema = descriptor.inputSchema;
+  if (!descriptor) return undefined;
+  const candidate = { value: descriptor.inputSchema };
+  if (!isNonArrayRecord(candidate)) return undefined;
+  const schema = candidate.value;
   const required = Array.isArray(schema["required"]) ? (schema["required"] as unknown[]).filter((k): k is string => typeof k === "string") : [];
-  const properties = isPlainObject(schema["properties"]) ? schema["properties"] : {};
+  const propertySchema = { value: schema["properties"] };
+  const properties = isNonArrayRecord(propertySchema) ? propertySchema.value : {};
   return { required, properties };
 }
 
@@ -270,10 +274,10 @@ function isTextLikeSchemaType(type: unknown): boolean {
  *  enum, or nested-object field). */
 function resolveAskFor(input: { askKey: string; properties: Record<string, unknown> }): RemedyPlan["askFor"] | undefined {
   const { askKey, properties } = input;
-  const propSchema = properties[askKey];
-  if (!isPlainObject(propSchema) || !isTextLikeSchemaType(propSchema["type"])) return undefined;
+  const candidate = { value: properties[askKey] };
+  if (!isNonArrayRecord(candidate) || !isTextLikeSchemaType(candidate.value["type"])) return undefined;
 
-  const description = propSchema["description"];
+  const description = candidate.value["description"];
   const prompt = typeof description === "string" && description.trim() !== "" ? description : askKey;
   return { key: askKey, prompt };
 }
@@ -294,23 +298,24 @@ function resolveAskFor(input: { askKey: string; properties: Record<string, unkno
  *   unfamiliar field kind).
  * @complexity O(k) in the remedy schema's own required-field count (small, fixed per tool).
  */
-function planRemedyCall(input: { remedyToolId: string; descriptor: ToolDescriptor | undefined; originalInput: unknown }): RemedyPlan | undefined {
-  const { remedyToolId, descriptor, originalInput } = input;
+function planRemedyCall(input: { descriptor: ToolDescriptor | undefined; originalInput: unknown }): RemedyPlan | undefined {
+  const { descriptor, originalInput } = input;
   const shape = resolveRemedySchemaShape(descriptor);
   if (!shape) return undefined;
 
-  const knownInput = isPlainObject(originalInput) ? originalInput : {};
+  const candidate = { value: originalInput };
+  const knownInput = isNonArrayRecord(candidate) ? candidate.value : {};
   const missingField = resolveAskKey(shape.required, knownInput);
   if (!missingField.ok) return undefined;
 
   const carryForward = buildCarryForward({ required: shape.required, askKey: missingField.askKey, knownInput });
   if (!carryForward) return undefined;
-  if (missingField.askKey === undefined) return { remedyToolId, carryForward };
+  if (missingField.askKey === undefined) return { carryForward };
 
   const askFor = resolveAskFor({ askKey: missingField.askKey, properties: shape.properties });
   if (!askFor) return undefined;
 
-  return { remedyToolId, carryForward, askFor };
+  return { carryForward, askFor };
 }
 
 /** Prefill keys that name a secret (or a carrier of one) — never accepted as card metadata. */
@@ -340,7 +345,7 @@ function planCredentialSetup(
   const allMetadata = Object.entries(prefill).every(([key, value]) => isMetadataPrefillEntry({ key, value, properties: shape.properties, deps }));
   if (!allMetadata) return undefined;
   if (shape.required.some(key => !(key in prefill))) return undefined;
-  return { remedyToolId: diagnostic.remedyToolId, carryForward: prefill };
+  return { carryForward: prefill };
 }
 
 /** What the human decided, or the fact that nothing usable came back — never a guess in either
@@ -410,7 +415,7 @@ function resolveRecoveryGate(input: {
   const descriptor = registry.list({}).find((d) => d.id === diagnostic.remedyToolId);
   const plan = diagnostic.setupToolId
     ? planCredentialSetup({ diagnostic, descriptor, deps }, {})
-    : planRemedyCall({ remedyToolId: diagnostic.remedyToolId, descriptor, originalInput });
+    : planRemedyCall({ descriptor, originalInput });
   if (!plan) return { attempt: false, outcome: result };
 
   return { attempt: true, plan };
@@ -492,7 +497,8 @@ function remedyApplied(remedyResult: ToolExecutionResult): boolean {
  *   `inner.execute` calls (the remedy, the retry) and one surface round trip.
  */
 export function withToolFailureRecovery({ inner, ...deps }: ToolFailureRecoveryDeps & { inner: ToolExecutor }, _optional = {}): ToolExecutor {
-  return {
+  return decorateToolExecutor({
+    inner,
     execute: async (required, optional = {}): Promise<ToolExecutionResult> => {
       const { principal, input } = required;
       const { signal, emitSurface } = optional;
@@ -533,8 +539,5 @@ export function withToolFailureRecovery({ inner, ...deps }: ToolFailureRecoveryD
       // success or a fresh failure — is this wrapper's final answer.
       return inner.execute(required, optional);
     },
-    resumeConfirmation: (required) => inner.resumeConfirmation(required),
-    cancel: (required) => inner.cancel(required),
-    getAuditRecord: (required) => inner.getAuditRecord(required),
-  };
+  });
 }

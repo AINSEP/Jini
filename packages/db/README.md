@@ -6,7 +6,7 @@ subpaths as deprecated re-export shims for one release; import db directly in ne
 
 | Subpath | What it holds | Needs at load |
 | --- | --- | --- |
-| `./core` | `DbOpsPort`, restore-point types and naming, `PGLITE_SOCKET_FILE`, `PG_OID`, `PG_PARSERS`, `parseInt8` | Nothing |
+| `./core` | `DbOpsPort`, restore-point types and naming, `PGLITE_SOCKET_FILE`, `PG_PARSERS` | Nothing |
 | `./sqlite` | Structural SQLite client/opener types, `openSqliteConnection`, `DEFAULT_PRAGMAS`, `SqliteDbOpsAdapter` and restore types | Nothing |
 | `./pglite` | Owner process, owner lock, private socket paths, low-memory settings, `PgliteSocketServer`, `PgliteClass` | Nothing |
 | `./postgres` | Structural pool/module types and `pgTypesFor` | Nothing |

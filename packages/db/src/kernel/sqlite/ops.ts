@@ -1,4 +1,4 @@
-import { outsideTransactionOf, StorageOpError, type KyselyKernel, type StorageOps } from "../index.js";
+import { assertOutsideTransaction, StorageOpError, type KyselyKernel, type StorageOps } from "../index.js";
 import { sqliteConnectionOf } from "./driver.js";
 
 /** Minimal borrowed synchronous read handle; the caller keeps ownership. */
@@ -122,14 +122,13 @@ export function copySqliteInto({ source, targetPath }: {
 export function sqliteOps<DB>({ kernel }: { kernel: KyselyKernel<DB> }, _optional: Record<string, never> = {}): StorageOps {
   const client = sqliteConnectionOf({ kernel });
   if (client === undefined) throw new Error("sqliteOps: this SQLite kernel was not built by the sqlite driver");
-  const outsideTransaction = outsideTransactionOf({ kernel: kernel as KyselyKernel<unknown> });
   return {
     async copyTo(targetPath) {
-      outsideTransaction("copyTo");
+      assertOutsideTransaction({ kernel: kernel as KyselyKernel<unknown>, op: "copyTo" });
       copySqliteInto({ source: client, targetPath });
     },
     async compactAndVerify() {
-      outsideTransaction("compactAndVerify");
+      assertOutsideTransaction({ kernel: kernel as KyselyKernel<unknown>, op: "compactAndVerify" });
       client.exec("VACUUM");
       // WAL switch and checkpoint BEFORE integrity_check: running the check first on a just-VACUUMed
       // connection reproducibly left a lock that failed the checkpoint with SQLITE_LOCKED.
