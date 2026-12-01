@@ -23,7 +23,7 @@ import type { ErrorCatalog, ErrorMatch } from './catalog.js';
 import { discloseIncident, type ErrorAudience } from './disclosure.js';
 import { observed } from './idioms.js';
 import { describeThrownValue } from './incident-text.js';
-import { interpolateSentence, type ErrorSentence } from './sentences.js';
+import { interpolateSentence } from './sentences.js';
 
 export interface ErrorReporterPorts {
   /** Returns a finished error ID. Hosts mint `ERR-XXXX-XXXX-XXXX-XXXX`, the one shape a reader can recover from plain text. */
