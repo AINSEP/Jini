@@ -64,17 +64,11 @@ export function resolveThemeOriginalSource(
 ): ThemeOriginalSource | null {
   const { manifest, siteThemesRoot, packageThemesRoot } = required;
 
-  const siteOriginalsRoot = join(siteThemesRoot, THEME_CATALOG_DIR);
-  const siteOriginalDir = join(siteOriginalsRoot, manifest.tier, manifest.id);
-  if (existsSync(siteOriginalDir)) {
-    return { source: "site", originalDir: siteOriginalDir, originalsRoot: siteOriginalsRoot };
-  }
-
-  if (packageThemesRoot === undefined) return null;
-  const packageOriginalsRoot = join(packageThemesRoot, THEME_CATALOG_DIR);
-  const packageOriginalDir = join(packageOriginalsRoot, manifest.tier, manifest.id);
-  if (existsSync(packageOriginalDir)) {
-    return { source: "package", originalDir: packageOriginalDir, originalsRoot: packageOriginalsRoot };
+  for (const [source, root] of [["site", siteThemesRoot], ["package", packageThemesRoot]] as const) {
+    if (root === undefined) continue;
+    const originalsRoot = join(root, THEME_CATALOG_DIR);
+    const originalDir = join(originalsRoot, manifest.tier, manifest.id);
+    if (existsSync(originalDir)) return { source, originalDir, originalsRoot };
   }
 
   return null;

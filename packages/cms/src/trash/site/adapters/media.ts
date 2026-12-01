@@ -12,7 +12,7 @@
  * orphaning bytes.
  */
 import type { TrashAdapter, TrashMarkerResult, TrashPurgeOutcome } from "../../index.js";
-import { flipMarker, lazyKernel, readVersion } from "./marker-sql.js";
+import { flipMarker, readVersion } from "./marker-sql.js";
 import type { MarkerStore } from "./marker-sql.js";
 import { loose } from "../../sql/index.js";
 
@@ -44,8 +44,8 @@ export interface MediaTrashAdapterDeps<DB> {
  * flip that moved the row reports; the marker names the version and time it wrote.
  * @complexity O(1) plus the sink.
  */
-async function flipAndReport<DB>(required: { at: string; flip: () => Promise<TrashMarkerResult>; workspaceId: string; entityId: string }, deps: { kernel: () => MarkerStore<DB>; changes?: MediaTrashAdapterDeps<DB>["changes"] }): Promise<TrashMarkerResult> {
-  const k = deps.kernel();
+async function flipAndReport<DB>(required: { at: string; flip: () => Promise<TrashMarkerResult>; workspaceId: string; entityId: string }, deps: { kernel: MarkerStore<DB>; changes?: MediaTrashAdapterDeps<DB>["changes"] }): Promise<TrashMarkerResult> {
+  const k = deps.kernel;
   return k.transaction(async () => {
     // A retry with the same `at` is a no-op flip: the version must move for it to report.
     const before = await readVersion({ table: MEDIA_TABLE, kernel: k, workspaceId: required.workspaceId, entityId: required.entityId });
@@ -63,11 +63,11 @@ async function flipAndReport<DB>(required: { at: string; flip: () => Promise<Tra
 
 /** @complexity O(1) to build. */
 export function createMediaTrashAdapter<DB>(deps: MediaTrashAdapterDeps<DB>, _optional: Record<string, never> = {}): TrashAdapter {
-  const kernel = lazyKernel({ store: deps.db });
+  const kernel = deps.db;
 
   const transition = ({ input, status }: { input: Parameters<TrashAdapter["hide"]>[0]; status: typeof MEDIA_HIDDEN_STATUS | typeof MEDIA_LIVE_STATUS }) =>
     flipAndReport({ at: input.at, workspaceId: input.workspaceId, entityId: input.entityId, flip: () => flipMarker({
-      kernel: kernel(),
+      kernel,
       table: MEDIA_TABLE,
       set: { status, updated_at: input.at },
       from: { column: "status", op: "<>", value: status },
@@ -91,7 +91,7 @@ export function createMediaTrashAdapter<DB>(deps: MediaTrashAdapterDeps<DB>, _op
      * @complexity O(1) plus `purgeAsset`.
      */
     async purge(required): Promise<TrashPurgeOutcome> {
-      const version = await readVersion({ table: MEDIA_TABLE, kernel: kernel(), workspaceId: required.workspaceId, entityId: required.entityId });
+      const version = await readVersion({ table: MEDIA_TABLE, kernel, workspaceId: required.workspaceId, entityId: required.entityId });
       if (version === undefined) return "already-gone";
       if (required.expectedVersion !== null && version !== required.expectedVersion) return "version-changed";
       try {
@@ -100,7 +100,7 @@ export function createMediaTrashAdapter<DB>(deps: MediaTrashAdapterDeps<DB>, _op
         if (deps.isReferencedError({ error })) return "still-referenced";
         throw error;
       }
-      return (await readVersion({ table: MEDIA_TABLE, kernel: kernel(), workspaceId: required.workspaceId, entityId: required.entityId })) === undefined ? "purged" : "version-changed";
+      return (await readVersion({ table: MEDIA_TABLE, kernel, workspaceId: required.workspaceId, entityId: required.entityId })) === undefined ? "purged" : "version-changed";
     },
   };
 }

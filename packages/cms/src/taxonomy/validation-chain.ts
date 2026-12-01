@@ -27,56 +27,49 @@
 
 export class TaxonomyNotApplicableError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyNotApplicableError";
   }
 }
 
 export class WorkspaceMismatchError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "WorkspaceMismatchError";
   }
 }
 
 export class ContentTypeMismatchError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "ContentTypeMismatchError";
   }
 }
 
 export class TaxonomyNotHierarchicalError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyNotHierarchicalError";
   }
 }
 
 export class ParentCrossTaxonomyError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "ParentCrossTaxonomyError";
   }
 }
 
 export class TermNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TermNotFoundError";
   }
 }
 
 export class HierarchyCycleDetectedError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "HierarchyCycleDetectedError";
   }
 }

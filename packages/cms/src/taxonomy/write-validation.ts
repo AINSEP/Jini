@@ -5,16 +5,14 @@ import type { TaxonomyRepoPort, TermRepoPort, WriteServiceDeps } from "./write-c
 
 export class TaxonomyRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyRecordNotFoundError";
   }
 }
 
 export class TermRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TermRecordNotFoundError";
   }
 }
@@ -22,8 +20,7 @@ export class TermRecordNotFoundError extends Error {
 /** Finding 1 fix — the target of an `assignTerms` call does not resolve to any real content row. */
 export class ContentRecordNotFoundError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "ContentRecordNotFoundError";
   }
 }
@@ -38,8 +35,7 @@ export class ContentRecordNotFoundError extends Error {
  */
 export class TaxonomyVersionConflictError extends Error {
   constructor(requiredArgs: { message: string }, optionalArgs: Record<string, never> = {}) {
-    const { message } = requiredArgs;
-    super(message);
+    super(requiredArgs.message);
     this.name = "TaxonomyVersionConflictError";
   }
 }
