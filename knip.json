@@ -468,7 +468,6 @@
         "src/static-export/node-adapters.ts",
         "src/packaging/electron/entry.ts",
         "src/packaging/electron/typescript.ts",
-        "src/index.ts",
         "src/deploy/index.ts",
         "src/checks/published-types/index.ts",
         "src/checks/coverage/index.ts",

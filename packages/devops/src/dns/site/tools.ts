@@ -2,7 +2,7 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
 import { toolMetadata } from '@jini-ai/core/tool-metadata/domain-dns';
 import { ToolInputError } from "@jini-ai/core";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, type AgentToolSideEffect, type ToolRegistration } from "@jini-ai/core";
-import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/core";
+import { authorizeDnsTool } from "./tool-permission.js";
 import { DomainDnsInputError, DNS_TYPES } from "@jini-ai/core/net/public-dns-vocabulary";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
@@ -78,15 +78,18 @@ export function toolInputPublicNames({ validators }: { validators: PublicNameVal
   };
 }
 
+/** Keep non-input failures unchanged, including authorization and transport errors. */
+function rethrowDnsInput({ error }: { error: unknown }): never {
+  if (error instanceof DomainDnsInputError) throw new ToolInputError({ message: error.message }, { cause: error });
+  throw error;
+}
+
 /** Converts synchronous injected validation into the model-facing tool error type; no I/O. */
 function domainInputBoundary<T>({ read }: { read: () => T }): T {
   try {
     return read();
   } catch (error) {
-    if (error instanceof DomainDnsInputError) {
-      throw new ToolInputError({ message: error.message }, { cause: error });
-    }
-    throw error;
+    rethrowDnsInput({ error });
   }
 }
 
@@ -99,9 +102,9 @@ function checksForPrincipal({ deps, principalId }: { deps: DomainDnsToolDeps; pr
   return deps.createChecks({
     authorize: async ({ operation }) => {
       const permission = operation === "check-dns" ? "deployments.read" : "content.read";
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission }, { entityType: "domain-dns" });
+      await authorizeDnsTool({ deps, principalId, permission });
       if (operation === "check-dns") {
-        await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId, permission: "publish_content.read" }, { entityType: "domain-dns" });
+        await authorizeDnsTool({ deps, principalId, permission: "publish_content.read" });
       }
     },
   });
@@ -116,10 +119,7 @@ async function toolInputBoundary<T>({ check }: { check: () => Promise<T> }): Pro
   try {
     return await check();
   } catch (error) {
-    if (error instanceof DomainDnsInputError) {
-      throw new ToolInputError({ message: error.message }, { cause: error });
-    }
-    throw error;
+    rethrowDnsInput({ error });
   }
 }
 

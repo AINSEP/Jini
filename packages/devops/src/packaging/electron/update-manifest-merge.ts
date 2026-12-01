@@ -88,12 +88,11 @@ function unionFiles({ manifests }: { manifests: readonly UpdateManifest[] }, _op
 /** @returns the one non-arm64 zip. @throws {Error} unless there is exactly one arm64 zip and one
  *  other zip — the only shape MacUpdater's arch choice is unambiguous for. @complexity O(n). */
 function onlyIntelZip({ files }: { files: readonly UpdateFileEntry[] }, _options = {}): UpdateFileEntry {
-  const zips = files.filter(isZip);
-  const arm = zips.filter(isArm64);
-  const intel = zips.filter((entry) => !isArm64(entry));
+  const arm = files.filter(isArm64);
+  const intel = files.filter((entry) => !isArm64(entry));
   const [intelZip] = intel;
   if (arm.length !== 1 || intel.length !== 1 || intelZip === undefined) {
-    throw new Error(`expected one arm64 zip and one x64 zip, got [${zips.map((entry) => entry.url).join(", ")}]`);
+    throw new Error(`expected one arm64 zip and one x64 zip, got [${files.map((entry) => entry.url).join(", ")}]`);
   }
   return intelZip;
 }

@@ -19,7 +19,6 @@
       "./source-control/site/agent-tools": "universal",
       "./source-control/site/bundled-provider-registry": "universal",
       "./static-export/site/route-manifest": "universal",
-      ".": "node",
       "./source-control": "node",
       "./static-export": "node",
       "./static-export/node": "node",
@@ -191,8 +190,6 @@
   },
   "type": "module",
   "sideEffects": false,
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
   "exports": {
     "./deploy/site/publish-tool-schema": {
       "types": "./dist/deploy/site/publish-tool-schema.d.ts",
@@ -303,11 +300,6 @@
       "types": "./dist/packaging/electron/typescript.d.ts",
       "import": "./dist/packaging/electron/typescript.js",
       "default": "./dist/packaging/electron/typescript.js"
-    },
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
     },
     "./deploy": {
       "types": "./dist/deploy/index.d.ts",

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { packageName } from './package-name.js';
 import { builtinModules } from 'node:module';
 import type { PackagingFilesystemPort, ImportReaderPort, ImportAliasPort } from './ports.js';
 // ImportAliasPort supplies each host's resolution policy without hard-coding
@@ -22,7 +23,7 @@ function localTarget(required: { specifier: string; file: string; distDir: strin
 /** The package a bare specifier names, unless it is a builtin or declared. */
 function undeclaredPackage(required: { specifier: string; declared: ReadonlySet<string> }): string | undefined {
   const { specifier, declared } = required;
-  const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+  const name = packageName({ specifier });
   return specifier.startsWith('node:') || builtins.has(name) || declared.has(name) ? undefined : name;
 }
 /**
@@ -66,8 +67,4 @@ export function undeclaredDistImports(required: DistImportInput, _optional: Reco
     else problems.push(`${relative} (entry file not found)`);
   }
   return problems;
-}
-export function assertDistImportsDeclared(required: DistImportInput, _optional: Record<string, never> = {}): void {
-  const problems = undeclaredDistImports(required);
-  if (problems.length) throw new Error(`built entry imports ${problems.length} undeclared packages or missing files:\n  ${problems.join('\n  ')}`);
 }
