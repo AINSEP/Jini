@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { FetchQueryProvider, useFetchMutation, useFetchQuery } from "@jini-ai/ui/fetch-query";
@@ -10,7 +10,7 @@ import { admissionRestartHelps } from "@jini-ai/admin/screens/settings/external-
 import { EXTERNAL_MCP_DRIFT_COPY } from "@jini-ai/admin/screens/settings/external-mcp-drift-copy";
 import { bindExternalMcpAdmissions, useExternalMcpAdmissions } from "../use-external-mcp-admissions.hooks.js";
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 it("stops automatic admissions retries at the existing bound", async () => {
   vi.useFakeTimers();
@@ -72,4 +72,31 @@ it("a resolved restart refusal preserves its reason and falls back to copy for a
   expect(result.current.restartError).toBe("the restart was refused");
   expect(result.current.restartAccepted).toBe(false);
   expect(explicit.getAdmissions).toHaveBeenCalledTimes(1);
+});
+
+it("a rejected restart exposes the translated transport failure and a retry clears it", async () => {
+  const failure = new Error("restart connection lost");
+  const restartAssistantDaemon = vi.fn<() => Promise<{ ok: boolean }>>()
+    .mockRejectedValueOnce(failure).mockResolvedValueOnce({ ok: true });
+  const describeApiError = vi.fn(({ fallback }: { e: unknown; fallback: string }) => `translated:${fallback}`);
+  const port = { getAdmissions: async () => ({ connections: [] }),
+    me: async () => ({ effectivePermissions: ["system.write"] }), restartAssistantDaemon };
+  const wrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider>{children}</FetchQueryProvider>;
+  const { result, unmount } = renderHook(() => useExternalMcpAdmissions({
+    port, savedAllowedToolNamesById: {}, t: key => key, useFetchQuery, useFetchMutation,
+    hasPermission, describeAdmissionDrift, admissionRestartHelps, driftCopy: EXTERNAL_MCP_DRIFT_COPY,
+    isApiError: (error): error is AdminHttpError => error instanceof Error && "status" in error && "code" in error,
+    apiUnreachableCode: "UNREACHABLE", requestTimeoutCode: "TIMEOUT", describeApiError,
+    setTimeout, clearTimeout, reportRestartFailure: vi.fn(),
+  }), { wrapper });
+  await act(async () => {});
+  await act(async () => { result.current.restart(); });
+  expect(result.current.restartError).toBe("translated:Could not restart the assistant.");
+  expect(describeApiError).toHaveBeenCalledWith({ e: failure, fallback: "Could not restart the assistant." });
+  expect(result.current.restartAccepted).toBe(false);
+  await act(async () => { result.current.restart(); });
+  expect(result.current.restartError).toBeNull();
+  expect(result.current.restartAccepted).toBe(true);
+  expect(restartAssistantDaemon.mock.calls).toEqual([[], []]);
+  unmount();
 });

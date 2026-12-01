@@ -49,6 +49,10 @@ it('reloads owner grants and withdraws disabled sources using frozen schemas wit
   connections = [];
   await coordinator.reload({});
   expect(registry.list({})).toEqual([]);
+  // Repeated refreshes while absent must keep the original snapshot available for restoration.
+  await coordinator.reload({});
+  expect(registry.list({})).toEqual([]);
+  expect(readNames('original-endpoint')).toEqual(['read', 'write']);
   connections = [connection];
   await coordinator.reload({});
   expect(registry.list({})).toHaveLength(2);
