@@ -33,6 +33,13 @@ function stubBoxWidth(el: Element, metrics: { scrollWidth: number; clientWidth: 
 }
 
 describe('Markdown', () => {
+  it.each(['\r', '\u2028', '\u2029'])('preserves embedded %j in a heading and continues to the next block', separator => {
+    const { container } = render(<Markdown>{`## Before${separator}after\n\nFollowing paragraph.`}</Markdown>);
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(`Before${separator}after`);
+    expect(container.querySelector('p')?.textContent).toBe('Following paragraph.');
+    expect(container.querySelectorAll('h2')).toHaveLength(1);
+  });
+
   it('renders inline code inside bold and italic without leaving backticks or losing following spans', () => {
     const { container } = render(<Markdown>{'**`theme_rescan`:** and *Home at `/`:* then **ready**.'}</Markdown>);
     expect(container.querySelector('strong code')).toHaveTextContent('theme_rescan');

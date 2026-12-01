@@ -353,6 +353,37 @@ describe('destination admission', () => {
 });
 
 describe('publication', () => {
+  it('publishes a staged package with a live cancellation signal and releases the lock', async () => {
+    const root = await tempRoot();
+    const controller = new AbortController();
+    const deps = makeDeps(root, { signal: controller.signal });
+    const source = await writePackage(path.join(root, 'src'), baseManifest('live-signal'), { 'README.md': 'verified bytes' });
+    const result = await installFrom(source, deps);
+    expect({ id: result.id, version: result.version }).toEqual({ id: 'live-signal', version: '1.0.0' });
+    expect(await readFile(path.join(deps.installDir, 'live-signal/1.0.0/README.md'), 'utf8')).toBe('verified bytes');
+    expect(await readdir(deps.installDir + '-staging')).toEqual([]);
+    await expect(filesystem.lstat(deps.installDir + '-install-lock')).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+  it('cancellation during staged admission removes staged bytes without publishing the package', async () => {
+    const root = await tempRoot();
+    const controller = new AbortController();
+    const reason = new Error('operator cancelled staged install');
+    const staging = path.join(root, 'plugins-staging');
+    await mkdir(staging);
+    const deps = makeDeps(root, { signal: controller.signal, repo: { listAll: async () => {
+      // Admission runs again with retained bytes under the lock; cancel at that public port.
+      if ((await readdir(staging)).length > 0) controller.abort(reason);
+      return [];
+    } } });
+    const source = await writePackage(path.join(root, 'src'), baseManifest('cancelled'), { 'README.md': 'do not publish' });
+    await expect(installFrom(source, deps)).rejects.toBe(reason);
+    expect(await readdir(staging)).toEqual([]);
+    expect(await readdir(deps.installDir)).toEqual([]);
+    await expect(filesystem.lstat(deps.installDir + '-install-lock')).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(path.join(source, 'README.md'), 'utf8')).toBe('do not publish');
+  });
+
   it('refuses a changed digest and non-folder roots', async () => {
     const root = await tempRoot(); const deps = makeDeps(root);
     const source = await writePackage(path.join(root, 'src'), baseManifest('demo'));

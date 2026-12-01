@@ -62,6 +62,18 @@ const bundle = (): PublishContentExportEnvelope => ({
 const pushSources = { blobSource: { exists: async () => true, get: async () => BLOB }, computeStorageKey: ({ sha256 }: { sha256: string }) => `k/${sha256}` };
 const absentSink = { blobSink: { exists: async () => false, putIfAbsent: async () => ({ storageKey: "k", written: true }) }, workspaceId: "local", computeStorageKey: pushSources.computeStorageKey };
 
+test("a capability-probe transport error without HTTP status propagates without assuming a legacy peer", async () => {
+  const failure = new PublishContentPeerTransportError({ code: "PEER_UNREACHABLE", message: "peer is offline", redact: markingHost.redact });
+  const calls: HttpRequest[] = [];
+  const httpClient: PeerHttpClient = { send: async request => { calls.push(request); throw failure; } };
+  await assert.rejects(marked.pushBundleToPeer({ deps: { httpClient, credential, ...pushSources }, required: { bundle: bundle() } }),
+    error => error === failure);
+  assert.deepEqual({ code: failure.code, peerStatus: failure.peerStatus, message: failure.message },
+    { code: "PEER_UNREACHABLE", peerStatus: undefined, message: "R(peer is offline)" });
+  assert.deepEqual(calls, [{ method: "GET", url: "https://live.example/api/admin/v1/workspaces/remote%20ws/publish-content/capabilities",
+    headers: { authorization: `Bearer ${credential.apiKey}` }, timeoutMs: 60_000, totalDeadlineMs: 60_000 }]);
+});
+
 /** Every failure class the module can emit, each reached through the public bound functions. */
 const failures: ReadonlyArray<[string, () => Promise<unknown>]> = [
   ["PEER_REJECTED", () => marked.callPeer({ deps: { ...router({}), credential }, request: { method: "GET", path: "/missing" } })],
