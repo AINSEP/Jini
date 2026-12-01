@@ -240,7 +240,6 @@ function createRoleMarkerGuard({ messageId }: { messageId: string }, _optional: 
 
 ```ts
 function antigravityAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
-function antigravityQuotaGuidance(): string;
 function classifyAgentAuthFailure({ agentId, text }: { agentId: string; text: string }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {} ): AgentAuthProbeResult | null;
 function classifyAgentServiceFailure({ text }: { text: string }, _optional: Record<string, never> = {}): AgentServiceFailureCode | null;
 function claudeAuthGuidance({ }: { }, { hostName = DEFAULT_HOST_NAME }: { hostName?: string } = {}): string;
@@ -342,12 +341,7 @@ function runtimeSupportsExternalTools({ def }: { def: Pick<RuntimeAgentDef, 'ext
 ### [defs/amr.ts](../../src/defs/amr.ts)
 
 ```ts
-function fetchVelaBillingSummary({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {} ): Promise<VelaBillingSummary>;
-function fetchVelaPresetModels({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {} ): Promise<RuntimeModelOption[]>;
-function fetchVelaRemoteModelsWithRetry({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv } ): Promise<RuntimeModelOption[]>;
-function normalizeVelaModelId({ rawId }: { rawId: string }, _optional: Record<string, never> = {}): string | null;
-function parseVelaModelJson({ stdout, expectedSource }: { stdout: string; expectedSource: VelaModelJsonSource }, _optional: Record<string, never> = {} ): RuntimeModelOption[];
-function parseVelaModels({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): RuntimeModelOption[];
+function parseVelaModelJson({ stdout }: { stdout: string }, _optional: Record<string, never> = {} ): RuntimeModelOption[];
 ```
 
 ### [defs/antigravity.ts](../../src/defs/antigravity.ts)
@@ -388,7 +382,7 @@ function normalizeAgentModelChoice({ agent, choice }: { agent: Pick<AgentDefinit
 function resolveCredentialStatus({ provider, hasStoredCredential }: { provider: Pick<ModelProvider, 'credentialsRequired'>; hasStoredCredential: boolean }, _optional: Record<string, never> = {} ): CredentialStatus;
 ```
 
-### [claude-stream.ts](../../src/claude-stream.ts)
+### [claude-stream-handler.ts](../../src/claude-stream-handler.ts)
 
 ```ts
 function createClaudeStreamHandler({ onEvent }: { onEvent: EventSink }, options: ClaudeStreamHandlerOptions = {} ): StreamParser;
@@ -700,7 +694,7 @@ Every listed name is exported from the root; source links define fields and lite
 | [registry.ts](../../src/registry.ts) | `AGENT_DEFS`, `BASE_AGENT_DEFS` |
 | [defs/aider.ts](../../src/defs/aider.ts) | `aiderAgentDef` |
 | [defs/amp.ts](../../src/defs/amp.ts) | `ampAgentDef` |
-| [defs/amr.ts](../../src/defs/amr.ts) | `VelaBillingSummary`, `VelaModelJsonSource`, `amrAgentDef` |
+| [defs/amr.ts](../../src/defs/amr.ts) | `amrAgentDef` |
 | [defs/antigravity.ts](../../src/defs/antigravity.ts) | `antigravityAgentDef` |
 | [defs/auggie.ts](../../src/defs/auggie.ts) | `auggieAgentDef` |
 | [defs/claude.ts](../../src/defs/claude.ts) | `claudeAgentDef` |

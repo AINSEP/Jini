@@ -10,7 +10,7 @@ import {
   createRecordingAiTraceSink,
   type AiTraceEvent,
 } from '@jini-ai/core/contracts/ai-trace';
-import { createClaudeStreamHandler } from '../../claude-stream.js';
+import { createClaudeStreamHandler } from '../../claude-stream-handler.js';
 import { createQoderStreamHandler } from '../../qoder-stream.js';
 import { createJsonEventStreamHandler } from '../../json-event-stream.js';
 import { handleSessionUpdate } from '../../agent-protocol/acp/session.js';

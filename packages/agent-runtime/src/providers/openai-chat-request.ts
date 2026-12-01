@@ -3,7 +3,7 @@ import { createRoleMarkerGuard } from '../role-marker-guard.js';
 import { extractProviderErrorDetail } from './response-text.js';
 import { pinnedFetch } from './connection-guard.js';
 import { decodeSseStream, type DecodedSseEvent } from './sse-decode.js';
-import { omitKeys } from '../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 import { type OpenAiCompatibleRequestInit, type OpenAiStreamState, type OpenAiTurnEvent, type OpenAiCompatibleRequestOutcome } from './openai-chat-types.js';
 import { parseOpenAiSseData, applyOpenAiStreamUsage, firstOpenAiChoice, handleOpenAiChoiceDelta, resolveOpenAiToolCalls, emitPendingOpenAiToolUseEvents } from './openai-chat-stream.js';
 const DONE_SENTINEL = '[DONE]';

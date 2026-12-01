@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createClaudeStreamHandler, type ClaudeStreamEvent } from '../claude-stream.js';
+import { createClaudeStreamHandler } from '../claude-stream-handler.js';
+import type { ClaudeStreamEvent } from '../claude-stream.js';
 
 /** mri: stream usage survives a zeroed abort result; tool identity survives repeated wrappers. */
 describe('Claude interrupted segments', () => {

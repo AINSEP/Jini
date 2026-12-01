@@ -8,7 +8,7 @@
  * Ported from OD's `apps/daemon/src/runtimes/auth.ts` with one
  * de-branding change: the five guidance-text functions
  * (`cursorAuthGuidance`, `deepseekAuthGuidance`, `antigravityAuthGuidance`,
- * `antigravityQuotaGuidance`, `reasonixAuthGuidance`, `claudeAuthGuidance`)
+ * `reasonixAuthGuidance`, `claudeAuthGuidance`)
  * and `genericAuthGuidance` took an implicit product name baked into nine
  * literal strings (e.g. "expose CURSOR_API_KEY in the <product>'s process
  * environment" — see `archived provenance ledger` for the exact original text). Each
@@ -32,7 +32,7 @@ import { reasonixAuthProfile } from './defs/reasonix/auth.js';
 export { claudeAuthGuidance, isClaudeAuthFailureText } from './defs/claude/auth.js';
 export { cursorAuthGuidance, isCursorAuthFailureText } from './defs/cursor-agent/auth.js';
 export { deepseekAuthGuidance, isDeepSeekAuthFailureText } from './defs/deepseek/auth.js';
-export { antigravityAuthGuidance, antigravityQuotaGuidance, isAntigravityAuthFailureText } from './defs/antigravity/auth.js';
+export { antigravityAuthGuidance, isAntigravityAuthFailureText } from './defs/antigravity/auth.js';
 export { reasonixAuthGuidance, isReasonixAuthFailureText } from './defs/reasonix/auth.js';
 
 

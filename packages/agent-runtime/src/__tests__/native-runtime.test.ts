@@ -1,3 +1,4 @@
+import { offlineDiscoveryDeps } from '../defs/__tests__/discovery-fakes.js';
 /** Host isolation and explicit policy tests use real runtime owners with injected ACP/probe effects. */
 import { afterEach, expect, it } from 'vitest';
 import { createNativeAgentRuntime } from '../native-runtime.js';
@@ -18,10 +19,17 @@ it('binds every ACP definition to the host probe, unaffected by the legacy sette
   const a = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-a') });
   const b = createNativeAgentRuntime({ env: {} }, { acpModelProbe: arrayProbe('host-b') });
   setAcpModelProbe({ probe: arrayProbe('legacy') });
-  // AMR lists models through Vela's own catalog command, not an ACP probe.
-  const defs = AGENT_DEFS.filter(def => def.streamFormat === 'acp-json-rpc' && def.fetchModels && def.id !== 'amr');
-  expect(defs.map(def => def.id)).toContain('kimi');
+  const defs = AGENT_DEFS.filter(def => def.streamFormat === 'acp-json-rpc' && def.id !== 'amr');
+  expect(defs.map(def => def.id)).toEqual(expect.arrayContaining(['kimi', 'auggie', 'cline']));
   for (const def of defs) {
+    const depsA = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: a.state }).acp };
+    const depsB = { ...offlineDiscoveryDeps(), acp: getRuntimeModelDiscoveryDeps({ state: b.state }).acp };
+    const first = await a.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsA });
+    const second = await b.getAgentDef({ id: def.id })!.discoverModels({ context }, { deps: depsB });
+    expect(first.models).toEqual([{ id: 'host-a', label: 'host-a', identityKind: 'concrete' }]);
+    expect(second.models).toEqual([{ id: 'host-b', label: 'host-b', identityKind: 'concrete' }]);
+    // Other ACP definitions still retain their compatibility callback.
+    if (!def.fetchModels) continue;
     const required = { resolvedBin: '/fake/cli', env: {} };
     expect(await a.getAgentDef({ id: def.id })!.fetchModels!(required)).toEqual(rows('host-a'));
     expect(await b.getAgentDef({ id: def.id })!.fetchModels!(required)).toEqual(rows('host-b'));

@@ -1,3 +1,4 @@
+import { createClaudeStreamHandler } from '../claude-stream-handler.js';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { delegatedResultMarker } from '@jini-ai/protocol';
@@ -13,7 +14,6 @@ import {
   handleSystemMessage,
   handleUserMessage,
   isFileWriteToolUse,
-  isHtmlWriteToolInput,
   isRedundantWrittenArtifact,
   isUnstreamedTextBlock,
   isUnstreamedThinkingBlock,
@@ -26,12 +26,11 @@ import {
   type TaskRegistry,
 } from '../claude-stream-frames.js';
 import {
-  createClaudeStreamHandler,
   type ClaudeStreamEvent,
 } from '../claude-stream.js';
 
 function freshTaskRegistry(): TaskRegistry {
-  return { tasks: new Map<string, RuntimeTask>(), counter: { next: 1 }, seenToolUseIds: new Set<string>() };
+  return { tasks: new Map<string, RuntimeTask>(), counter: { next: 1 } };
 }
 
 /**
@@ -907,7 +906,7 @@ describe('createClaudeStreamHandler', () => {
       expect(combined).toContain('<p>Different content</p>');
     });
 
-    it('suppresses an html artifact echo after a matching write when suppressHtmlArtifactsAfterFileWrite is set', () => {
+    it('suppresses an html artifact echo after a matching write', () => {
       const events = run(
         [
           {
@@ -928,13 +927,12 @@ describe('createClaudeStreamHandler', () => {
             },
           },
         ],
-        { suppressHtmlArtifactsAfterFileWrite: true },
       );
       const combined = events.filter((e) => e.type === 'text_delta').map((e) => e.delta as string).join('');
       expect(combined).not.toContain('<artifact');
     });
 
-    it('still suppresses a non-html artifact duplicate under suppressHtmlArtifactsAfterFileWrite via the generic body match', () => {
+    it('suppresses a non-html artifact duplicate via the generic body match', () => {
       const events = run(
         [
           {
@@ -954,7 +952,6 @@ describe('createClaudeStreamHandler', () => {
             },
           },
         ],
-        { suppressHtmlArtifactsAfterFileWrite: true },
       );
       const combined = events.filter((e) => e.type === 'text_delta').map((e) => e.delta as string).join('');
       expect(combined).not.toContain('<artifact');
@@ -1009,7 +1006,7 @@ describe('createClaudeStreamHandler', () => {
       expect(events).toEqual([{ type: 'tool_use', id: 'w9', name: 'Write', input: { file_path: 'noext' } }]);
     });
 
-    it('recognizes an html write via `filePath` and content sniffing (doctype) for isHtmlWriteToolInput', () => {
+    it('suppresses a matching HTML body written through a tool with a filePath field', () => {
       const events = run(
         [
           {
@@ -1030,7 +1027,6 @@ describe('createClaudeStreamHandler', () => {
             },
           },
         ],
-        { suppressHtmlArtifactsAfterFileWrite: true },
       );
       const combined = events.filter((e) => e.type === 'text_delta').map((e) => e.delta as string).join('');
       expect(combined).not.toContain('<artifact');
@@ -1518,12 +1514,15 @@ describe('emitCanonicalTaskSnapshot', () => {
     expect(onEvent).not.toHaveBeenCalled();
   });
 
-  it('returns true without re-emitting for a tool-use id already applied', () => {
-    const registry = freshTaskRegistry();
-    registry.seenToolUseIds.add('t1');
-    const onEvent = vi.fn();
-    expect(emitCanonicalTaskSnapshot({ toolUseId: 't1', name: 'TaskCreate', input: { subject: 'x' }, registry, onEvent })).toBe(true);
-    expect(onEvent).not.toHaveBeenCalled();
+  it('emits one canonical task snapshot when the stream repeats a tool-use id', () => {
+    const frame = { type: 'assistant', message: { id: 'm1', content: [
+      { type: 'tool_use', id: 't1', name: 'TaskCreate', input: { subject: 'Write tests' } },
+    ] } };
+    const events = run([frame, frame]);
+    expect(events).toEqual([{
+      type: 'tool_use', id: 't1:todo-task', name: 'TodoWrite',
+      input: { todos: [{ content: 'Write tests', status: 'pending' }] },
+    }]);
   });
 
   it('returns false for a tool name that is neither TaskCreate nor TaskUpdate', () => {
@@ -1538,12 +1537,11 @@ describe('emitCanonicalTaskSnapshot', () => {
     expect(onEvent).not.toHaveBeenCalled();
   });
 
-  it('applies a TaskCreate, marks the id seen, and emits a TodoWrite snapshot', () => {
+  it('applies a TaskCreate and emits a TodoWrite snapshot', () => {
     const registry = freshTaskRegistry();
     const onEvent = vi.fn();
     const applied = emitCanonicalTaskSnapshot({ toolUseId: 't1', name: 'TaskCreate', input: { subject: 'Write tests' }, registry, onEvent });
     expect(applied).toBe(true);
-    expect(registry.seenToolUseIds.has('t1')).toBe(true);
     expect(onEvent).toHaveBeenCalledWith({
       type: 'tool_use',
       id: 't1:todo-task',
@@ -1630,26 +1628,6 @@ describe('fileWriteContent', () => {
   });
 });
 
-describe('isHtmlWriteToolInput', () => {
-  it('returns true for a recognized html file_path extension', () => {
-    expect(isHtmlWriteToolInput({ input: { file_path: 'index.html' } })).toBe(true);
-    expect(isHtmlWriteToolInput({ input: { file_path: 'page.xhtml' } })).toBe(true);
-  });
-
-  it('falls back to filePath when file_path is absent', () => {
-    expect(isHtmlWriteToolInput({ input: { filePath: 'index.htm' } })).toBe(true);
-  });
-
-  it('returns true when the content looks like an HTML document', () => {
-    expect(isHtmlWriteToolInput({ input: { path: 'noext', content: '<!doctype html><html></html>' } })).toBe(true);
-    expect(isHtmlWriteToolInput({ input: { path: 'noext', content: '<html><body/></html>' } })).toBe(true);
-  });
-
-  it('returns false when neither the path nor the content indicates HTML', () => {
-    expect(isHtmlWriteToolInput({ input: { path: 'noext', content: 'plain text' } })).toBe(false);
-  });
-});
-
 describe('artifactOpenCandidateLength', () => {
   it('returns the length of the longest suffix that is a prefix of the open tag', () => {
     expect(artifactOpenCandidateLength({ text: 'hello <art', openTag: '<artifact' })).toBe(4);
@@ -1666,45 +1644,31 @@ describe('artifactOpenCandidateLength', () => {
 });
 
 describe('isRedundantWrittenArtifact', () => {
-  const baseCtx = { suppressHtmlArtifactsAfterFileWrite: false, wroteHtmlFileThisTurn: false, recentWriteContents: [] as string[] };
+  const baseCtx = { recentWriteContents: [] as string[] };
 
   it('returns false when the candidate has no `>` or no closing tag', () => {
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact', ctx: baseCtx })).toBe(false);
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>no close', ctx: baseCtx })).toBe(false);
-  });
-
-  it('returns true for an html artifact after a file write when suppression is enabled', () => {
-    const ctx = { suppressHtmlArtifactsAfterFileWrite: true, wroteHtmlFileThisTurn: true, recentWriteContents: [] };
-    const candidate = '<artifact type="text/html">whatever</artifact>';
-    expect(isRedundantWrittenArtifact({ candidate, ctx })).toBe(true);
-  });
-
-  it('does not take the html short-circuit when suppression is disabled, wroteHtmlFileThisTurn is false, or the artifact is not html', () => {
-    const candidate = '<artifact type="text/html">body</artifact>';
-    expect(isRedundantWrittenArtifact({ candidate, ctx: { ...baseCtx, suppressHtmlArtifactsAfterFileWrite: false, wroteHtmlFileThisTurn: true } })).toBe(false);
-    expect(isRedundantWrittenArtifact({ candidate, ctx: { ...baseCtx, suppressHtmlArtifactsAfterFileWrite: true, wroteHtmlFileThisTurn: false } })).toBe(false);
-    const nonHtmlCandidate = '<artifact type="text/markdown">body</artifact>';
-    expect(isRedundantWrittenArtifact({ candidate: nonHtmlCandidate, ctx: { ...baseCtx, suppressHtmlArtifactsAfterFileWrite: true, wroteHtmlFileThisTurn: true } })).toBe(false);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact', ...baseCtx })).toBe(false);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>no close', ...baseCtx })).toBe(false);
   });
 
   it('returns true when the artifact body matches a recent write, after normalization', () => {
     const ctx = { ...baseCtx, recentWriteContents: ['hello world'] };
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>hello world</artifact>', ctx })).toBe(true);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>hello world</artifact>', ...ctx })).toBe(true);
     // Normalization strips a BOM, normalizes CRLF, and trims surrounding whitespace/escaped-whitespace.
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>\r\n  hello world  \r\n</artifact>', ctx })).toBe(true);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>\r\n  hello world  \r\n</artifact>', ...ctx })).toBe(true);
   });
 
   it('trims literal \\r and \\n escapes at either end of the body but keeps those inside it', () => {
     const ctx = { ...baseCtx, recentWriteContents: ['hello\\nworld'] };
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>\uFEFF\\r\\n \\nhello\\nworld\\n\\r </artifact>', ctx })).toBe(true);
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>hello\\nworld\\</artifact>', ctx })).toBe(false);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>\uFEFF\\r\\n \\nhello\\nworld\\n\\r </artifact>', ...ctx })).toBe(true);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>hello\\nworld\\</artifact>', ...ctx })).toBe(false);
     // A body made only of padding normalizes to the empty string.
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>\\n \\r\\n</artifact>', ctx: { ...baseCtx, recentWriteContents: [''] } })).toBe(true);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>\\n \\r\\n</artifact>', recentWriteContents: [''] })).toBe(true);
   });
 
   it('returns false when the artifact body does not match any recent write', () => {
     const ctx = { ...baseCtx, recentWriteContents: ['something else'] };
-    expect(isRedundantWrittenArtifact({ candidate: '<artifact>hello world</artifact>', ctx })).toBe(false);
+    expect(isRedundantWrittenArtifact({ candidate: '<artifact>hello world</artifact>', ...ctx })).toBe(false);
   });
 });
 

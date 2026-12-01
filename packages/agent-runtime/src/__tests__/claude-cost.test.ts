@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { createClaudeStreamHandler, type ClaudeStreamEvent } from '../claude-stream.js';
+import { createClaudeStreamHandler } from '../claude-stream-handler.js';
+import type { ClaudeStreamEvent } from '../claude-stream.js';
 
 function usageFor(sessionId: string, costBasis: 'session' | 'run' = 'session', cumulativeCostUsd = 2.5) {
   const events: ClaudeStreamEvent[] = [];

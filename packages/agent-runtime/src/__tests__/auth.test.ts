@@ -31,7 +31,6 @@ vi.mock('node:child_process', () => ({
 
 import {
   antigravityAuthGuidance,
-  antigravityQuotaGuidance,
   classifyAgentAuthFailure,
   classifyAgentServiceFailure,
   claudeAuthGuidance,
@@ -82,10 +81,6 @@ describe('auth guidance de-branding', () => {
   it('antigravityAuthGuidance threads hostName through', () => {
     const message = antigravityAuthGuidance({  }, { hostName: 'Acme Studio' });
     expect(message).toContain('both terminal and Acme Studio runs');
-  });
-
-  it('antigravityQuotaGuidance takes no hostName parameter and stays constant', () => {
-    expect(antigravityQuotaGuidance()).toContain('RESOURCE_EXHAUSTED');
   });
 
   it('reasonixAuthGuidance threads hostName through both mentions', () => {

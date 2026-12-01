@@ -1,10 +1,5 @@
 import { createAgentModelDiscovery } from '../../model-discovery-native.js';
-import { execAgentFile } from '../shared.js';
 import type { RuntimeAgentDef, RuntimeModelOption } from '@jini-ai/core/contracts/agents';
-
-const AMR_MODELS_TIMEOUT_MS = 10_000;
-const AMR_MODELS_RETRY_DELAYS_MS = [250, 750] as const;
-export type VelaModelJsonSource = 'preset' | 'remote';
 
 // AMR is the vela CLI's ACP stdio mode. `vela agent run --runtime opencode`
 // starts a private OpenCode server and forwards stream-json over ACP JSON-RPC.
@@ -20,101 +15,19 @@ export type VelaModelJsonSource = 'preset' | 'remote';
 //   1. vela rejects `session/prompt` until `session/set_model` has been
 //      called, so AMR cannot accept the synthetic `default` model id —
 //      attachAcpSession skips set_model whenever model === 'default'.
-//
-//   2. Vela 0.0.1 exposes the current link-supported catalog through
-//      `vela models`, but that command prints public ids such as
-//      `public_model_deepseek_v3_2`. The ACP `session/set_model` call accepts
-//      the link-facing slug (`deepseek-v3.2` / `glm-5.1`), so this adapter
-//      normalizes those public ids at the spawn boundary until Vela exposes
-//      canonical ACP ids directly.
-export function normalizeVelaModelId({ rawId }: { rawId: string }, _optional: Record<string, never> = {}): string | null {
-  const withoutPrefix = stripPrefix({ value: stripPrefix({ value: rawId.trim(), prefix: 'vela/' }), prefix: 'public_model_' });
-  if (!withoutPrefix) return null;
-  const alias = VELA_MODEL_ID_ALIASES.find(([pattern]) => pattern.test(withoutPrefix));
-  if (alias) return alias[1];
-  return normalizeKnownVelaVersionId(withoutPrefix) ?? withoutPrefix.replace(/_/g, '-');
-}
-
-/** Compact Vela public ids whose link-facing slug is not a plain underscore-to-dash rewrite. */
-const VELA_MODEL_ID_ALIASES: ReadonlyArray<readonly [RegExp, string]> = [
-  [/^deepseek_v3_2$/i, 'deepseek-v3.2'],
-  [/^deepseek-v3-2$/i, 'deepseek-v3.2'],
-  [/^kimi_k2_6$/i, 'kimi-k2.6'],
-  [/^kimi_k2_7_code$/i, 'kimi-k2.7-code'],
-  [/^glm_5_1$/i, 'glm-5.1'],
-  [/^glm_5$/i, 'glm-5'],
-];
-
-function stripPrefix({ value, prefix }: { value: string; prefix: string }): string {
-  return value.startsWith(prefix) ? value.slice(prefix.length) : value;
-}
-
-// Every capture group below is a mandatory (non-optional) part of its
-// pattern — `(haiku|opus|sonnet)` is a required alternation and `(\d+)`
-// requires 1+ digit characters — so none can be empty/undefined when the
-// overall regex matches. `family` needs an explicit assertion because it's
-// the only capture with a method called on it directly; the others type-check
-// fine interpolated bare (`noUncheckedIndexedAccess` types them
-// `string | undefined`, but TypeScript doesn't restrict template-literal
-// interpolation the way it restricts a method call on a possibly-undefined
-// value).
-function normalizeKnownVelaVersionId(rawId: string): string | null {
-  const claude = /^claude[_-](haiku|opus|sonnet)[_-](\d+)[_-](\d+)(?!\d)(.*)$/i.exec(rawId);
-  if (claude) {
-    const [, family, major, minor, suffix = ''] = claude;
-    return `claude-${family!.toLowerCase()}-${major}.${minor}${suffix.replace(/_/g, '-')}`;
-  }
-
-  const gpt = /^gpt_(\d+)_(\d+)(?!\d)(.*)$/i.exec(rawId);
-  if (gpt) {
-    const [, major, minor, suffix = ''] = gpt;
-    return `gpt-${major}.${minor}${suffix.replace(/_/g, '-')}`;
-  }
-
-  const gemini = /^gemini_(\d+)_(\d+)(?!\d)(.*)$/i.exec(rawId);
-  if (gemini) {
-    const [, major, minor, suffix = ''] = gemini;
-    return `gemini-${major}.${minor}${suffix.replace(/_/g, '-')}`;
-  }
-
-  const minimax = /^minimax_m(\d+)_(\d+)(?!\d)(.*)$/i.exec(rawId);
-  if (minimax) {
-    const [, major, minor, suffix = ''] = minimax;
-    return `minimax-m${major}.${minor}${suffix.replace(/_/g, '-')}`;
-  }
-
-  return null;
-}
+const VELA_MEDIA_MODEL_PREFIXES = ['gpt-image-', 'seedance-', 'doubao-seedance-', 'veo-', 'imagen-'];
 
 function isVelaChatModelId(modelId: string): boolean {
   // Temporary chat-surface guard: Vela already lists media-generation models,
   // but this AMR runtime adapter currently drives only chat completions.
   // Remove this filter when AMR grows first-class image/video execution.
   const id = modelId.toLowerCase();
-  if (id.startsWith('gpt-image-')) return false;
-  if (id.startsWith('seedance-')) return false;
-  if (id.startsWith('doubao-seedance-')) return false;
-  if (id.startsWith('veo-')) return false;
-  if (id.startsWith('imagen-')) return false;
-  return true;
+  return !VELA_MEDIA_MODEL_PREFIXES.some(prefix => id.startsWith(prefix));
 }
 
-export function parseVelaModels({ stdout }: { stdout: string }, _optional: Record<string, never> = {}): RuntimeModelOption[] {
-  const ids: Array<string | null> = [];
-  for (const line of String(stdout || '').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    // `trimmed` is already non-empty and has no leading whitespace (checked
-    // above), so its first whitespace-split token is always non-empty too.
-    const rawId = trimmed.split(/\s+/)[0]!;
-    ids.push(normalizeVelaModelId({ rawId: rawId }));
-  }
-  return collectChatModels(ids);
-}
-
-export function parseVelaModelJson({ stdout, expectedSource }: { stdout: string; expectedSource: VelaModelJsonSource }, _optional: Record<string, never> = {}
+export function parseVelaModelJson({ stdout }: { stdout: string }, _optional: Record<string, never> = {}
 ): RuntimeModelOption[] {
-  const data = parseVelaModelJsonData({ stdout, expectedSource });
+  const data = parseVelaModelJsonData({ stdout });
   return collectChatModels(data.map((item) => {
     const rawId = item && typeof item === 'object'
       ? (item as { id?: unknown }).id
@@ -124,7 +37,7 @@ export function parseVelaModelJson({ stdout, expectedSource }: { stdout: string;
 }
 
 /** Validates the `{ source, data: [...] }` envelope and returns its `data` array. */
-function parseVelaModelJsonData({ stdout, expectedSource }: { stdout: string; expectedSource: VelaModelJsonSource }): unknown[] {
+function parseVelaModelJsonData({ stdout }: { stdout: string }): unknown[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -135,8 +48,8 @@ function parseVelaModelJsonData({ stdout, expectedSource }: { stdout: string; ex
     throw new Error('Invalid vela model JSON: expected object');
   }
   const source = (parsed as { source?: unknown }).source;
-  if (source !== expectedSource) {
-    throw new Error(`Invalid vela model JSON source: expected ${expectedSource}, got ${String(source)}`);
+  if (source !== 'remote') {
+    throw new Error(`Invalid vela model JSON source: expected remote, got ${String(source)}`);
   }
   const data = (parsed as { data?: unknown }).data;
   if (!Array.isArray(data)) {
@@ -154,124 +67,16 @@ function collectChatModels(ids: ReadonlyArray<string | null>): RuntimeModelOptio
     seen.add(id);
     models.push({ id, label: id });
   }
-  return orderAmrChatModels(models);
-}
-
-// Discovered order is kept; the user's saved choice is preselected elsewhere. No hard-coded preference.
-function orderAmrChatModels(
-  models: RuntimeModelOption[],
-): RuntimeModelOption[] {
-  return [...models];
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function velaModelsErrorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return String(error ?? '');
-}
-
-function isRetriableVelaModelsError(error: unknown): boolean {
-  const message = velaModelsErrorMessage(error).toLowerCase();
-  return [
-    'deadline exceeded',
-    'timed out',
-    'timeout',
-    'temporarily unavailable',
-    'temporary failure',
-    'econnreset',
-    'econnrefused',
-    'enotfound',
-    '502',
-    '503',
-    '504',
-  ].some((pattern) => message.includes(pattern));
-}
-
-export async function fetchVelaPresetModels({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {}
-): Promise<RuntimeModelOption[]> {
-  const { stdout } = await execAgentFile({ command: resolvedBin, args: ['model', 'preset', '--format', 'json'] }, { options: {
-    env,
-    timeout: AMR_MODELS_TIMEOUT_MS,
-    maxBuffer: 1024 * 1024,
-  } });
-  return parseVelaModelJson({ stdout: String(stdout), expectedSource: 'preset' });
-}
-
-export async function fetchVelaRemoteModelsWithRetry({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }
-): Promise<RuntimeModelOption[]> {
-  // One attempt per retry delay, each followed by that delay when it fails with a retriable
-  // error; a non-retriable error (including a malformed catalog) is thrown at once. The final
-  // attempt after the last delay is not retried, so whatever it throws propagates as-is.
-  for (const delayMs of AMR_MODELS_RETRY_DELAYS_MS) {
-    try {
-      return await fetchVelaRemoteModelsOnce({ resolvedBin, env });
-    } catch (error) {
-      if (!isRetriableVelaModelsError(error)) throw error;
-    }
-    await sleep(delayMs);
-  }
-  return fetchVelaRemoteModelsOnce({ resolvedBin, env });
-}
-
-async function fetchVelaRemoteModelsOnce({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }
-): Promise<RuntimeModelOption[]> {
-  const { stdout } = await execAgentFile({ command: resolvedBin, args: ['model', 'list', '--format', 'json'] }, { options: {
-    env,
-    timeout: AMR_MODELS_TIMEOUT_MS,
-    maxBuffer: 1024 * 1024,
-  } });
-  return parseVelaModelJson({ stdout: String(stdout), expectedSource: 'remote' });
-}
-
-/** Live account fields parsed from `vela billing summary --format json`. */
-export interface VelaBillingSummary {
-  /** Real subscription tier (e.g. "max"); absent for free accounts. */
-  plan?: string;
-  /** Total available balance in USD (string), or null when unavailable. */
-  balanceUsd?: string | null;
-}
-
-/**
- * Read the signed-in account's billing summary via the vela CLI — the same
- * data source used for models, so balance/tier come through the versioned CLI
- * contract rather than a separate HTTP call. Returns total available balance
- * and the real membership tier.
- */
-export async function fetchVelaBillingSummary({ resolvedBin, env }: { resolvedBin: string; env: NodeJS.ProcessEnv }, _optional: Record<string, never> = {}
-): Promise<VelaBillingSummary> {
-  const { stdout } = await execAgentFile({ command: resolvedBin, args: ['billing', 'summary', '--format', 'json'] }, { options: { env, timeout: AMR_MODELS_TIMEOUT_MS, maxBuffer: 1024 * 1024 } });
-  const data = JSON.parse(String(stdout)) as {
-    balanceUsd?: unknown;
-    totalAvailableCreditsUsd?: unknown;
-    membershipTier?: unknown;
-  };
-  // Use `balanceUsd` — the same field the console wallet page renders as the
-  // headline "余额" — so the two surfaces always agree. Fall back to the total
-  // available only if `balanceUsd` is missing.
-  const balanceUsd = [data.balanceUsd, data.totalAvailableCreditsUsd].find((value): value is string => typeof value === 'string') ?? null;
-  // `membershipTier` is omitted for free accounts. A SUCCESSFUL summary with no
-  // tier therefore means "free" — normalize to the explicit sentinel so the UI
-  // shows the plan and the Upgrade CTA for free users. "Unknown" (billing
-  // unavailable) is signalled separately by the fetch rejecting → null account,
-  // never by an absent tier on a successful read.
-  const tier =
-    typeof data.membershipTier === 'string' && data.membershipTier.trim()
-      ? data.membershipTier.trim()
-      : 'free';
-  return { plan: tier, balanceUsd };
+  return models;
 }
 
 export const amrAgentDef = {
   // UNVERIFIED live integration locally; source/category and limits are documented in model-discovery-adapters.ts.
-  ...createAgentModelDiscovery('amr', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => amrAgentDef.fallbackModels, parse: ({ stdout }) => parseVelaModelJson({ stdout, expectedSource: 'remote' }) }),
+  ...createAgentModelDiscovery('amr', { fallbackModels: (): readonly import('@jini-ai/core/contracts/agents').RuntimeModelOption[] => amrAgentDef.fallbackModels, parse: ({ stdout }) => parseVelaModelJson({ stdout: 'remote' }) }),
   id: 'amr',
   name: 'AMR',
   bin: 'vela',
   versionArgs: ['--version'],
-  fetchModels: fetchVelaRemoteModelsWithRetry,
   // Fail closed when Vela's live catalog is unavailable. Stale static
   // fallbacks let users select models that link/opencode no longer accepts.
   fallbackModels: [] as RuntimeModelOption[],

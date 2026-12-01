@@ -10,7 +10,7 @@ import { attachPiRpcSession, type PiRpcSessionOptions } from './agent-protocol/p
 import {
   claudeFilesystemRuntimePaths, claudeFilesystemSettings, createClaudeFilesystemSupportProbe, validateFilesystemLaunch, validateReadOnlyExtraDirs,
 } from './claude-filesystem-policy.js';
-import { createClaudeStreamHandler } from './claude-stream.js';
+import { createClaudeStreamHandler } from './claude-stream-handler.js';
 import { modelIdentityKind } from './core/model-discovery-shared.js';
 import { ensureAgentCapabilities } from './detection.js';
 import { startupFailureMessage } from './diagnostics.js';
@@ -90,7 +90,7 @@ function bindSessionsAndStreams({ runtime }: { runtime: NativeAgentRuntime }, _o
       attachPiRpc: (required: PiRequired, optional: Omit<PiRpcSessionOptions, keyof PiRequired | 'gracefulShutdownMs'> = {}) => attachPiRpcSession(required, { ...optional, ...piGrace }),
     },
     streams: {
-      claude: (required: { onEvent: StreamSink }, optional: { costBasis?: 'session' | 'run'; suppressHtmlArtifactsAfterFileWrite?: boolean; nowMs?: () => number } = {}) => createClaudeStreamHandler(required, optional),
+      claude: (required: { onEvent: StreamSink }, optional: { costBasis?: 'session' | 'run'; nowMs?: () => number } = {}) => createClaudeStreamHandler(required, optional),
       qoder: (required: { onEvent: StreamSink }) => createQoderStreamHandler(required),
       jsonEvents: (required: { kind: string; onEvent: StreamSink }) => createJsonEventStreamHandler(required),
     },

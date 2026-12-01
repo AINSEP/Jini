@@ -72,7 +72,7 @@ import { createTurnEndGuard } from './turn-end-guard.js';
 import type { ProviderSchemaFallback, ProviderProtocol } from './provider-tool-policy.js';
 import { trimCharsEnd } from '@jini-ai/core/text';
 import { toolLoopVerdict } from './tool-loop-verdict.js';
-import { omitKeys } from '../core/omit-keys.js';
+import { omitKeys } from '@jini-ai/core/records';
 import { type OpenAiTurnOptions, type OpenAiMessageParam, type StrictToolRetryState, type OpenAiTurnEndReason, type OpenAiCompatibleRequestOutcome, type OpenAiTurnResult, type OpenAiTurnEvent, type OpenAiToolCallParam } from './openai-chat-types.js';
 import { runOpenAiCompatibleRequest } from './openai-chat-request.js';
 import { executeOpenAiToolCalls, buildOpenAiAssistantToolCallMessage, buildOpenAiToolExchangeMessages } from './openai-chat-tool-results.js';

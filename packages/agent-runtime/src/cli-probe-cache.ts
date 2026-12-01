@@ -23,13 +23,12 @@ export function createCliProbeCache<T>(
 ) {
   let snapshot: Promise<T> | undefined;
   let pending: Promise<void> | undefined;
-  let started = false;
   let rescanQueued = false;
-  let snapshotExpiresAt = Infinity;
+  let snapshotExpiresAt: number | undefined;
 
   function refresh({ force }: { force: boolean }, _options: Record<string, never> = {}): void {
     if (pending) { rescanQueued ||= force; return; }
-    started = true;
+    snapshotExpiresAt = Infinity;
     // Let the request serialize its cached response before even launching the first CLI.
     const turn = new Promise<void>(resolve => { setImmediate(resolve); });
     pending = probeQueue.tail.then(() => turn).then(async () => {
@@ -53,7 +52,7 @@ export function createCliProbeCache<T>(
     isPending(_input: Record<string, never>, _options: Record<string, never> = {}): boolean { return pending !== undefined; },
     read({ force = false }: { force?: boolean }, _options: Record<string, never> = {}): Promise<T> {
       snapshot ??= Promise.resolve(initial());
-      if (!started || force || snapshotExpiresAt <= Date.now()) refresh({ force });
+      if (snapshotExpiresAt === undefined || force || snapshotExpiresAt <= Date.now()) refresh({ force });
       return snapshot;
     },
     /** Explicit completion port for diagnostics/tests; HTTP readers never call it. */
