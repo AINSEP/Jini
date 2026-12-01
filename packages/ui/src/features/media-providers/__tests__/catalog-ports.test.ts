@@ -2,7 +2,6 @@ import { createElement } from 'react';
 import { MediaProvidersTab } from '../react/components/MediaProvidersTab.js';
 import { act, render, renderHook, screen, waitFor } from '../../../__tests__/ui-kit-render-support.js';
 import { expect, it } from 'vitest';
-import { DEFAULT_MEDIA_PROVIDER_CATALOG } from '../constants.js';
 import { DEFAULT_BASE_URL_BY_PROTOCOL } from '../../execution/constants.js';
 import { useMediaProvidersTab } from '../react/hooks/useMediaProvidersTab.js';
 import type { MediaProviderCatalogPolicy, MediaProvidersPort } from '../ports.js';
@@ -13,7 +12,6 @@ import { findProvider, VENDOR_API_BASE_URLS, mediaProviderCatalogPolicy, DEFAULT
 const vendorPolicy: MediaProviderCatalogPolicy = mediaProviderCatalogPolicy;
 it('keeps vendor defaults explicit and generic defaults empty', () => {
   expect(DEFAULT_BASE_URL_BY_PROTOCOL.openai).toBe('');
-  expect(DEFAULT_MEDIA_PROVIDER_CATALOG).toEqual([]);
   expect(VENDOR_MEDIA_CATALOG.find(entry => entry.id === 'nanobanana')?.defaultBaseUrl).toBe(VENDOR_API_BASE_URLS.google);
   expect(VENDOR_MEDIA_CATALOG.some(entry => entry.id === 'nano-banana')).toBe(false);
   for (const entry of VENDOR_MEDIA_CATALOG) expect(entry.defaultBaseUrl).toBe(findProvider({ id: entry.id })?.defaultBaseUrl);

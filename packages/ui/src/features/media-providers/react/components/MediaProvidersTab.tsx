@@ -9,37 +9,6 @@ import { MediaProviderCard } from './MediaProviderCard.js';
 import { useMediaProviderKeyVisibility } from './MediaProvidersTab.hooks.js';
 import { resolveMediaProvidersTabLabels, type ResolvedMediaProvidersTabLabels } from './media-providers-tab-labels.js';
 
-export interface MediaProvidersTabLabels {
-  title?: string;
-  description?: string;
-  reloadLabel?: string;
-  reloadingLabel?: string;
-  unreachableLabel?: string;
-  emptyStateLabel?: string;
-  apiKeyLabel?: string;
-  apiKeyPlaceholder?: string;
-  showKeyLabel?: string;
-  hideKeyLabel?: string;
-  baseUrlLabel?: string;
-  baseUrlPlaceholder?: string;
-  /** i18n template with a `{url}` placeholder. */
-  baseUrlDefaultHintTemplate?: string;
-  /** Shown under a base URL that is not an absolute http(s) endpoint, or that points into private address space. */
-  baseUrlInvalidLabel?: string;
-  modelLabel?: string;
-  modelPlaceholder?: string;
-  /** i18n template with a `{mask}` placeholder. Always rendered WITH a mask —
-   *  see `maskedLabel`'s doc comment below for why a plain "Saved" fallback
-   *  is never reachable and so has no separate label of its own. */
-  savedWithMaskTemplate?: string;
-  unsavedLabel?: string;
-  clearLabel?: string;
-  saveChangesLabel?: string;
-  savingLabel?: string;
-  savedNoticeLabel?: string;
-  saveErrorLabel?: string;
-}
-
 export interface MediaProvidersTabProps {
   /** A whole-map `MediaProvidersPort` or a per-provider `MediaProviderRowsPort`. */
   port: AnyMediaProvidersPort;
@@ -54,7 +23,6 @@ export interface MediaProvidersTabProps {
    *  own doc. Optional; omitted (every pre-existing caller) keeps the prior
    *  configured-first/alphabetical order unchanged. */
   pinnedProviderIds?: readonly string[];
-  labels?: MediaProvidersTabLabels;
   /** This tab's own agent handle. One distinct sub-handle per provider card, derived from the
    *  provider's own catalog id via `buildAgentListHandles`. */
   agentHandle?: string;
@@ -78,7 +46,6 @@ export function MediaProvidersTab({
   catalogPolicy,
   initialProviders,
   pinnedProviderIds,
-  labels,
   agentHandle,
   useTHook = useT,
   useMediaProvidersTabHook,
@@ -89,7 +56,7 @@ export function MediaProvidersTab({
     useMediaProvidersTabHook({ port, catalogPolicy, initialProviders });
   const { canonicalMediaProviderId } = catalogPolicy;
   const { visibleApiKeys, toggleKeyVisible } = useMediaProviderKeyVisibilityHook({});
-  const resolved = resolveMediaProvidersTabLabels({ t }, { labels });
+  const resolved = resolveMediaProvidersTabLabels({ t });
 
   const canonicalPinnedIds = pinnedProviderIds?.map((id) => canonicalMediaProviderId({ id }));
   const orderedCatalog = sortProvidersByConfigured({ catalog: catalog.map((entry) => ({ ...entry, id: canonicalMediaProviderId({ id: entry.id }) })), providers }, { pinnedIds: canonicalPinnedIds });

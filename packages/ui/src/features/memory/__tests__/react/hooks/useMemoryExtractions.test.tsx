@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { MemoryPortsProvider } from '../../../react/MemoryPorts.js';
-import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../../dependencies.js';
+import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../support/legacy-ports.js';
 // Unit tests for the extraction-history hook, organized as the interleaving
 // matrix of its three event sources: live SSE frames, GET snapshots (reloads
 // and failure-recovery reads), and local optimistic mutations (delete/clear).
@@ -18,7 +18,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useMemoryExtractions, useWiredMemoryExtractions } from '../../../react/hooks/useMemoryExtractions.hooks.js';
-import { memoryExtractionsPort } from '../../../dependencies.js';
+import { memoryExtractionsPort } from '../../support/legacy-ports.js';
 import type { MemoryExtractionsPort } from '../../../ports.js';
 import type { MemoryExtractionRecord } from '../../../types.js';
 

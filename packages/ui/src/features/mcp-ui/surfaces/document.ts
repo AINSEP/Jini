@@ -284,8 +284,6 @@ export interface SurfaceDocumentSpec {
   readonly lang?: string;
   /** Base design tokens to override — see `tokens.ts`. */
   readonly tokens?: Partial<Record<SurfaceTokenName, string>>;
-  /** Extra CSS, appended after {@link SURFACE_BASE_CSS} so it can override it. */
-  readonly extraCss?: string;
 }
 
 /**
@@ -297,7 +295,6 @@ export interface SurfaceDocumentSpec {
  * @complexity O(n) in the assembled length.
  */
 export function renderSurfaceDocument(spec: SurfaceDocumentSpec): string {
-  const extraCss = spec.extraCss === undefined ? '' : `\n${spec.extraCss}`;
   const hasDisclosures = spec.bodyHtml.includes('<details class="mcpui-detail-disclosure');
   const detailCss = hasDisclosures ? STRUCTURED_DETAILS_CSS : '';
   const detailScript = hasDisclosures ? `\n${DETAIL_DISCLOSURE_SCRIPT}` : '';
@@ -310,7 +307,7 @@ export function renderSurfaceDocument(spec: SurfaceDocumentSpec): string {
 <title>${escapeHtml({ value: spec.title })}</title>
 <style>
 ${renderTokenBlock(spec.tokens)}
-${SURFACE_BASE_CSS}${detailCss}${extraCss}
+${SURFACE_BASE_CSS}${detailCss}
 </style>
 </head>
 <body>
@@ -462,12 +459,13 @@ export function renderFieldLabel(spec: {
   /** Visually hide the label (it repeats the card title); it stays the control's accessible name. */
   labelHidden?: boolean;
 }): string {
+  const fieldId = escapeHtml({ value: fieldElementId({ name: spec.name }) });
   const required = spec.required === true ? '<span class="mcpui-required" aria-hidden="true">*</span>' : '';
   const hint =
     spec.hint === undefined
       ? ''
-      : `\n<span class="mcpui-hint" id="${escapeHtml({ value: fieldElementId({ name: spec.name }) })}-hint">${escapeHtml({ value: spec.hint })}</span>`;
-  return `<label class="mcpui-label${spec.labelHidden === true ? ` ${VISUALLY_HIDDEN_CLASS}` : ''}" for="${escapeHtml({ value: fieldElementId({ name: spec.name }) })}">${escapeHtml({ value: spec.label })}${required}</label>${hint}`;
+      : `\n<span class="mcpui-hint" id="${fieldId}-hint">${escapeHtml({ value: spec.hint })}</span>`;
+  return `<label class="mcpui-label${spec.labelHidden === true ? ` ${VISUALLY_HIDDEN_CLASS}` : ''}" for="${fieldId}">${escapeHtml({ value: spec.label })}${required}</label>${hint}`;
 }
 
 /** The `aria-describedby` attribute pointing at a field's hint, or `''` when it has none. */
@@ -483,16 +481,6 @@ export interface SurfaceAction {
   readonly label: string;
   /** `primary` for the affirmative action, `danger` for a destructive one, `neutral` for cancel. */
   readonly variant?: 'primary' | 'danger' | 'neutral';
-  /**
-   * `submit` triggers native `<form>` submission on click — which every surface in this package
-   * avoids. In the sandbox these documents actually render in (`allow-scripts`, no `allow-forms`),
-   * a native form submission is blocked before the browser ever dispatches the `submit` event, so a
-   * `type="submit"` button inside a `<form>` there is inert by construction and any handler wired to
-   * `submit` is unreachable dead code — see `form.ts`'s `runSubmit`, which is called from `click`
-   * instead. Kept as an option here, not removed, for a caller embedding this HTML somewhere other
-   * than that sandbox; every current builder passes `button` (the default).
-   */
-  readonly type?: 'button' | 'submit';
   /** Renders the button `disabled`; the surface script decides when to enable it. */
   readonly disabled?: boolean;
 }
@@ -539,7 +527,7 @@ export function renderActions({ actions }: { actions: readonly SurfaceAction[] }
       // markup for a reason that can never matter to the one consumer that can actually query it.
       const addressing = humanOnly ? AGENT_PRIVATE_ATTRIBUTE
         : `${AGENT_ELEMENT_ATTRIBUTE}="mcpui-action-${escapeHtml({ value: action.id })}" ${AGENT_ROLE_ATTRIBUTE}="button" ${AGENT_LABEL_ATTRIBUTE}="${label}"`;
-      return `  <button type="${action.type ?? 'button'}" class="mcpui-button${variantClass}" data-mcpui-action="${escapeHtml({ value: action.id })}" ${addressing}${action.disabled === true ? ' disabled' : ''}>${label}</button>`;
+      return `  <button type="button" class="mcpui-button${variantClass}" data-mcpui-action="${escapeHtml({ value: action.id })}" ${addressing}${action.disabled === true ? ' disabled' : ''}>${label}</button>`;
     })
     .join('\n');
   return `<div class="mcpui-actions">\n${buttons}\n</div>`;

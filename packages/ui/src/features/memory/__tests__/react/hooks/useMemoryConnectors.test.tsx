@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { MemoryPortsProvider } from '../../../react/MemoryPorts.js';
-import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../../dependencies.js';
+import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../support/legacy-ports.js';
 // Unit tests for the connectors cluster hook — the largest, most
 // concurrency-sensitive hook in the memory feature. The port-injection
 // paradigm pays off here: we drive the whole OAuth + scan/suggest/save flow

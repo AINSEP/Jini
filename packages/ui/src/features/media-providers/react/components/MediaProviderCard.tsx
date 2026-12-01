@@ -10,7 +10,7 @@ import {
   resolveProviderBaseUrl,
 } from '../../rules.js';
 import type { MediaProviderCredentials, MediaProviderOption } from '../../types.js';
-import type { MediaProviderEditPatch } from '../hooks/useMediaProvidersTab.js';
+import type { MediaProviderFields } from '../../ports.js';
 import type { ResolvedMediaProvidersTabLabels } from './media-providers-tab-labels.js';
 
 type Translate = I18nContextValue['t'];
@@ -21,10 +21,10 @@ interface CardFieldContext {
   entry: MediaProviderCredentials;
   labels: ResolvedMediaProvidersTabLabels;
   providerHandle: string | undefined;
-  onUpdate: (patch: MediaProviderEditPatch) => void;
+  onUpdate: (patch: MediaProviderFields) => void;
 }
 
-export interface MediaProviderCardProps {
+interface MediaProviderCardProps {
   option: MediaProviderOption;
   entry: MediaProviderCredentials;
   labels: ResolvedMediaProvidersTabLabels;
@@ -33,7 +33,7 @@ export interface MediaProviderCardProps {
   keyVisible: boolean;
   showDividerBefore: boolean;
   providerHandle: string | undefined;
-  onUpdate: (patch: MediaProviderEditPatch) => void;
+  onUpdate: (patch: MediaProviderFields) => void;
   onClear: () => void;
   onToggleKeyVisible: () => void;
 }
@@ -46,6 +46,7 @@ export function MediaProviderCard(props: MediaProviderCardProps) {
   // marker is present, and `maskedKeyLabel` always resolves a string
   // for exactly that case — see both functions' doc comments.
   const maskedLabel = saved ? maskedKeyLabel({ entry })! : null;
+  const baseUrlInvalid = isProviderBaseUrlInvalid({ entry });
   const fields: CardFieldContext = { option, entry, labels, providerHandle, onUpdate };
 
   return (
@@ -56,7 +57,7 @@ export function MediaProviderCard(props: MediaProviderCardProps) {
 
       <div className="jini-media-provider-fields">
         <ApiKeyField {...fields} maskedLabel={maskedLabel} keyVisible={props.keyVisible} onToggleKeyVisible={props.onToggleKeyVisible} />
-        <BaseUrlField {...fields} />
+        <BaseUrlField {...fields} baseUrlInvalid={baseUrlInvalid} />
         {option.models && option.models.length > 0 ? <ModelField {...fields} models={option.models} /> : null}
 
         <button
@@ -71,7 +72,7 @@ export function MediaProviderCard(props: MediaProviderCardProps) {
         </button>
       </div>
 
-      <BaseUrlHint entry={entry} option={option} labels={labels} t={t} />
+      <BaseUrlHint baseUrlInvalid={baseUrlInvalid} entry={entry} option={option} labels={labels} t={t} />
       </div>
     </Fragment>
   );
@@ -145,7 +146,7 @@ function ApiKeyField({
   );
 }
 
-function BaseUrlField({ option, entry, labels, providerHandle, onUpdate }: CardFieldContext) {
+function BaseUrlField({ option, entry, labels, providerHandle, onUpdate, baseUrlInvalid }: CardFieldContext & { baseUrlInvalid: boolean }) {
   return (
     <label className="jini-media-provider-field">
       <span className="jini-field-label jini-sr-only">{labels.baseUrlLabel}</span>
@@ -157,7 +158,7 @@ function BaseUrlField({ option, entry, labels, providerHandle, onUpdate }: CardF
         placeholder={option.defaultBaseUrl || labels.baseUrlPlaceholder}
         aria-label={`${option.label} ${labels.baseUrlLabel}`}
         value={entry.baseUrl ?? ''}
-        aria-invalid={isProviderBaseUrlInvalid({ entry }) || undefined}
+        aria-invalid={baseUrlInvalid || undefined}
         onChange={(event) => onUpdate({ baseUrl: event.target.value })}
         {...agentHandleProps({}, { base: providerHandle, ...({ action: 'base-url', role: 'field', label: `${option.label} ${labels.baseUrlLabel}` }) })}
       />
@@ -191,17 +192,19 @@ function ModelField({ option, entry, labels, providerHandle, onUpdate, models }:
 
 /** The invalid-URL alert, else the "uses X by default" hint while the field is blank, else nothing. */
 function BaseUrlHint({
+  baseUrlInvalid,
   entry,
   option,
   labels,
   t,
 }: {
+  baseUrlInvalid: boolean;
   entry: MediaProviderCredentials;
   option: MediaProviderOption;
   labels: ResolvedMediaProvidersTabLabels;
   t: Translate;
 }) {
-  if (isProviderBaseUrlInvalid({ entry })) {
+  if (baseUrlInvalid) {
     return (
       <span className="jini-field-hint jini-hint-error" role="alert">
         {labels.baseUrlInvalidLabel}

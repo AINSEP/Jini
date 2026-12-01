@@ -11,13 +11,11 @@
 // plain-English default instead.
 import { connectorAppLabel } from './constants.js';
 import type {
-  ConnectorMemoryAttempt,
   ConnectorMemorySuggestionResponse,
   FlashKind,
   FriendlyExtractionFailure,
   MemoryExtractionRecord,
   MemoryExtractionSkipReason,
-  MemorySourceTab,
   MemoryType,
 } from './types.js';
 
@@ -183,31 +181,6 @@ export function describeExtractionFailure(record: MemoryExtractionRecord): Frien
         : 'Memory extraction could not run for this chat.',
     message: parsed.message,
   });
-}
-
-export function formatConnectorContextBytes({ bytes }: { bytes: number }, _optional: Record<string, never> = {}): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return 'No data';
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export function connectorAttemptName(attempt: ConnectorMemoryAttempt): string {
-  return attempt.connectorName || connectorAppLabel({ connectorId: attempt.connectorId }) || attempt.connectorId;
-}
-
-export function connectorAttemptTitle(attempt: ConnectorMemoryAttempt): string {
-  const connectorName = connectorAttemptName(attempt);
-  if (attempt.status === 'succeeded') return `Read ${connectorName}`;
-  if (attempt.status === 'failed') return `Could not read ${connectorName}`;
-  return `Skipped ${connectorName}`;
-}
-
-export function connectorAttemptDetail(attempt: ConnectorMemoryAttempt): string {
-  const parts = [attempt.toolTitle || attempt.toolName, attempt.status === 'failed' ? attempt.error : null, attempt.summary]
-    .map((part) => part?.trim())
-    .filter((part): part is string => Boolean(part));
-  return parts.join(' · ');
 }
 
 // Map a record back to a single human label for the small badge that
@@ -400,28 +373,4 @@ export function memoryFlashLabels({ t }: { t: Translate }, _optional: Record<str
     indexSaved: t('Index saved'),
     pathCopied: t('Path copied'),
   };
-}
-
-/** The add-modal source-tab bar config (profile / manual / connected). `t`-only. */
-export function memorySourceTabs({ t }: { t: Translate }, _optional: Record<string, never> = {}): readonly MemorySourceTab[] {
-  return [
-    {
-      id: 'profile',
-      label: t('Profile'),
-      caption: t('Structured facts about you'),
-      icon: 'home',
-    },
-    {
-      id: 'manual',
-      label: t('Add manually'),
-      caption: t('Write a fact or preference'),
-      icon: 'edit',
-    },
-    {
-      id: 'connected',
-      label: t('Import from apps'),
-      caption: t('Scan connected tools'),
-      icon: 'link',
-    },
-  ];
 }

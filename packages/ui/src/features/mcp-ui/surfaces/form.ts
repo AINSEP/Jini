@@ -36,12 +36,10 @@ import {
   renderSurfaceDocument,
   renderSurfaceHeader,
   type SurfaceAction,
-  type SurfaceDetail,
   type SurfaceStatusText,
 } from './document.js';
 import { renderFieldControl, toFieldReadSpecs, type SurfaceField } from './fields.js';
 import type { BridgeScriptSpec } from './bridge.js';
-import type { SurfaceTokenName } from './tokens.js';
 import { DEFAULT_SECRET_INPUT_TEXT, type SecretInputText } from './text-input.js';
 
 const DEFAULT_APP: BridgeScriptSpec = { appName: 'jini-mcp-ui-form', appVersion: '1' };

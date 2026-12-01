@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 import { MemoryPortsProvider } from '../../../react/MemoryPorts.js';
-import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../../dependencies.js';
+import { memoryConfigPort as hostConfig, memoryEntriesPort as hostEntries, memoryExtractionsPort as hostExtractions, memoryConnectorsPort as hostConnectors } from '../../support/legacy-ports.js';
 // Unit tests for the saved-memories hook. Transport is a hand-written fake
 // port (never global `fetch` mocking); runtime coordination (flash pill,
 // config hydrate, editor open/close) is a set of spies, so we assert the
@@ -21,7 +21,7 @@ import {
   useWiredMemoryEntries,
   type MemoryEntriesCoordination,
 } from '../../../react/hooks/useMemoryEntries.hooks.js';
-import { memoryEntriesPort } from '../../../dependencies.js';
+import { memoryEntriesPort } from '../../support/legacy-ports.js';
 import type { MemoryEntriesPort } from '../../../ports.js';
 import type {
   MemoryEntry,

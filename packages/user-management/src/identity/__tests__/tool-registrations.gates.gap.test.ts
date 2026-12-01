@@ -55,7 +55,7 @@ async function fixture(options: FixtureOptions = {}) {
     },
     defineSecretCardTool: <Prep, Saved, Result>(spec: SurfaceCardSecretSpec<Prep, Saved, Result>, opts: SurfaceCardSecretOptions = {}) => {
       cardOptions.push(opts);
-      return { toolId: spec.toolId, secretFieldNames: () => ["password"], handler: (cardDeps: { surfaceExchanges: unknown }) => async (ctx: ToolExecutionContext) => {
+      return { toolId: spec.toolId, handler: (cardDeps: { surfaceExchanges: unknown }) => async (ctx: ToolExecutionContext) => {
         cardSurfaces.push(cardDeps.surfaceExchanges);
         const prep = await spec.prepare({ ctx });
         forms.push(spec.form({ prep }));

@@ -141,7 +141,7 @@ function cardFlow({ values = { token: '  issued-fixture  ' } as Record<string, u
   const forms: SurfaceCardSecretForm[] = [];
   const defineSecretCardTool: SurfaceCardsPort['defineSecretCardTool'] = (required, cardOptions) => ({
     toolId: required.toolId,
-    secretFieldNames: prep => required.form({ prep }).fields.filter(field => 'secret' in field && field.secret).map(field => field.name),
+
     handler: () => async (ctx, options = {}) => {
       if (!options.emitSurface) throw new Error('expected human transport');
       const prep = await required.prepare({ ctx });

@@ -1,25 +1,14 @@
-/**
- * Explicit legacy/test transport bindings; Memory's wired hooks never select them implicitly.
- * Production hosts supply MemoryPortsProvider with authorized config/entries/extractions and
- * connector ports. createMemoryHttpPorts binds a host-selected REST contract; exported singletons
- * retain the old /api/memory* paths for compatibility only. memoryConnectorsPort is a demo catalogue
- * with sessionStorage/CustomEvent bridges and real REST memory writes, not production discovery.
- * Removal plan: migrate singleton consumers to host factories/providers, then remove deprecated
- * defaults in an owner-approved breaking release. Do not silently turn a demo into a live port.
- */
-import { fakeLatencyDelay } from '../../utils/fake-latency.js';
-import { requestWithTimeout } from '../../utils/browser-request.js';
-import type { Connector, ConnectorActionResult, ConnectorStatusMap } from '../connectors/types.js';
-import {
-  DEFAULT_CONNECTOR_PROVIDER,
-  MEMORY_CONNECTOR_PENDING_AUTH_STORAGE_KEY,
-} from './constants.js';
+// Private fixtures for the retained memory controller and transport tests.
+import { fakeLatencyDelay } from '../../../../utils/fake-latency.js';
+import { requestWithTimeout } from '../../../../utils/browser-request.js';
+import type { Connector, ConnectorActionResult, ConnectorStatusMap } from '../../../connectors/types.js';
+import { DEFAULT_CONNECTOR_PROVIDER } from '../../constants.js';
 import type {
   MemoryConfigPort,
   MemoryConnectorsPort,
   MemoryEntriesPort,
   MemoryExtractionsPort,
-} from './ports.js';
+} from '../../ports.js';
 import type {
   ConnectorMemorySuggestionResponse,
   DraftEntry,
@@ -30,7 +19,9 @@ import type {
   MemoryTreeListResponse,
   MemoryTreeNode,
   UpdateMemoryConfigRequest,
-} from './types.js';
+} from '../../types.js';
+
+const MEMORY_CONNECTOR_PENDING_AUTH_STORAGE_KEY = 'jini:memory:pending-connector-auth';
 
 // ─── Shared response-field validators ───────────────────────────────────────
 //

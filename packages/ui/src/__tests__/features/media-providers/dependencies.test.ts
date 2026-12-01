@@ -1,8 +1,9 @@
+import { createFakeMediaProviderRowsPort } from '../../../features/media-providers/__tests__/support/rows-port.js';
 import { describe, expect, it } from 'vitest';
 
 // Through the barrel — a symbol missing from `index.ts` fails here rather
 // than at some host's build.
-import { createFakeMediaProviderRowsPort, createFakeMediaProvidersPort } from '../../../features/media-providers/index.js';
+import { createFakeMediaProvidersPort } from '../../../features/media-providers/index.js';
 
 describe('createFakeMediaProvidersPort', () => {
   it('resolves an empty map by default — reached, manages nothing', async () => {
