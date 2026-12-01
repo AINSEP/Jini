@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import type { ConsentAppearanceView, ConsentFieldProblem, ConsentSettingsView } from '@jini-ai/core/contracts/site/cookie-consent-react';
 import { createConsentTranslator, pixelInputValue, problemsFor, useConsentSettingsPanel, usePolicyVersionInput } from './settings-panel.hooks.js';
+import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 
 /**
  * @file The consent settings split into the three sections a host can place on its own tabs:
@@ -134,7 +135,7 @@ export function ConsentRulesFields({ value, onChange, disabled = false, problems
 
 /** Placement, bounded appearance tokens and allowlisted custom CSS. The engine checks contrast and
  * CSS safety; its problems arrive on the `appearance` field and show under the custom CSS. */
-export function ConsentLookFields({ value, onChange, disabled = false, problems, dictionary, placements = Object.keys(PLACEMENT_LABELS), useConsentSettingsPanelHook = useConsentSettingsPanel, lightColors }: ConsentFieldsProps & { placements?: readonly string[]; lightColors: ConsentLightColors }) {
+export function ConsentLookFields({ value, onChange, disabled = false, problems, dictionary, placements = CONSENT_PLACEMENTS, useConsentSettingsPanelHook = useConsentSettingsPanel, lightColors }: ConsentFieldsProps & { placements?: readonly string[]; lightColors: ConsentLightColors }) {
   const t = createConsentTranslator({ dictionary });
   const handlers = useConsentSettingsPanelHook({ value, onChange });
   const appearance = value.appearance ?? {};

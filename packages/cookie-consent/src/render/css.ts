@@ -2,9 +2,6 @@
  * and the static export alike. Any selector under the banner scope is allowed; a bad rule is dropped and
  * reported on its own (the rest of the customization stays); the 4.5:1 contrast check and the engine
  * Reject-parity block always apply. No DOM, no I/O. */
-// MOVED-FROM: @jini-ai/cms consent/css.ts (value rules, contrast check, parity block). Changed: the selector
-// gate is "anything under the scope" instead of a fixed surface list, and problems drop one rule instead
-// of the whole customization. Follow-up (P4): delete the cms copy once the consumer reads this package.
 import { ConsentCssSyntaxError, parseConsentCss, type ConsentCssDeclaration, type ConsentCssRule } from './css-parser.js';
 import type { ConsentAppearanceTokens } from '@jini-ai/core/contracts/site/cookie-consent';
 export type { ConsentAppearanceTokens } from '@jini-ai/core/contracts/site/cookie-consent';
@@ -151,18 +148,22 @@ function declarationProblem({ declaration, selector, media }: { declaration: Con
   return null;
 }
 
-/** All problems of one rule; any problem drops that rule only. @complexity O(rule size). */
-function ruleProblems(rule: ConsentCssRule): ConsentCssProblem[] {
-  const problems: ConsentCssProblem[] = [];
+type CheckedRule = { declarations: ConsentCssDeclaration[]; media: string | undefined; selectors: string[] };
+
+/** Keep the normalized selectors only after checking every selector and declaration. @complexity O(rule size). */
+function checkRule({ rule, problems }: { rule: ConsentCssRule; problems: ConsentCssProblem[] }): CheckedRule | undefined {
+  const before = problems.length;
+  const selectors: string[] = [];
   for (const raw of rule.selector.split(',')) {
     const selector = scopedSelector({ selector: raw });
     if (!selector) { problems.push({ code: 'selector', message: `"${raw.trim()}" must start with #jini-consent and may not use attribute, structural or sibling selectors (Accept and Reject must look alike).`, offset: rule.offset, selector: raw.trim() }); continue; }
+    selectors.push(selector);
     for (const declaration of rule.declarations) {
       const problem = declarationProblem({ declaration, selector, media: rule.media });
       if (problem) problems.push(problem);
     }
   }
-  return problems;
+  return problems.length === before && rule.declarations.length ? { declarations: rule.declarations, media: rule.media, selectors } : undefined;
 }
 
 /** Convert host tokens to the same declaration AST instead of introducing another validator. @complexity O(tokens). */
@@ -174,12 +175,12 @@ function tokenRule(tokens: ConsentAppearanceTokens): ConsentCssRule {
   return { selector: CONSENT_CSS_SCOPE, declarations, offset: 0 };
 }
 
-const isRoot = (rule: ConsentCssRule) => rule.media === undefined && rule.selector.split(',').some(s => scopedSelector({ selector: s }) === CONSENT_CSS_SCOPE);
+const isRoot = (rule: CheckedRule) => rule.media === undefined && rule.selectors.includes(CONSENT_CSS_SCOPE);
 
 /** Last root color declaration wins, matching the emitted cascade. Null = no customized color, so the theme
  * colors of the base styles stay in charge; one customized side is checked against the default other side.
  * @complexity O(declarations). */
-function finalColors(rules: readonly ConsentCssRule[]): Colors | null {
+function finalColors(rules: readonly CheckedRule[]): Colors | null {
   let colors: Colors | null = null;
   for (const { property, value } of rules.filter(isRoot).flatMap(rule => rule.declarations)) {
     if (property === 'background-color') colors = { ...(colors ?? DEFAULT_COLORS), background: value };
@@ -243,15 +244,14 @@ function tokenObject(tokens: unknown): { tokens: ConsentAppearanceTokens; proble
 }
 
 /** Low contrast drops the root colors only, so the theme palette (and everything else) still applies. */
-function withoutRootColors(rules: readonly ConsentCssRule[]): ConsentCssRule[] {
+function withoutRootColors(rules: readonly CheckedRule[]): CheckedRule[] {
   return rules.map(rule => isRoot(rule) ? { ...rule, declarations: rule.declarations.filter(d => !COLOR_PROPS.has(d.property)) } : rule);
 }
 
 /** Emit only validated selectors/declarations, retaining their optional width condition. @complexity O(rule bytes). */
-function emitRule(rule: ConsentCssRule): string {
-  const selectors = rule.selector.split(',').map(s => scopedSelector({ selector: s })).join(',');
+function emitRule(rule: CheckedRule): string {
   const declarations = rule.declarations.map(({ property, value }) => `${property}:${value}`).join(';');
-  const css = `${selectors}{${declarations}}`;
+  const css = `${rule.selectors.join(',')}{${declarations}}`;
   return rule.media === undefined ? css : `@media ${rule.media}{${css}}`;
 }
 
@@ -263,12 +263,10 @@ export function compileConsentCss({ css = '', tokens = {} }: { css?: string; tok
   const owner = ownerRules(css);
   const token = tokenObject(tokens);
   const problems = [owner.problem, token.problem].filter((p): p is ConsentCssProblem => !!p);
-  let kept: ConsentCssRule[] = [];
-  for (const rule of [tokenRule(token.tokens), ...owner.rules]) {
-    const found = ruleProblems(rule);
-    problems.push(...found);
-    if (!found.length && rule.declarations.length) kept.push(rule);
-  }
+  let kept = [tokenRule(token.tokens), ...owner.rules].flatMap(rule => {
+    const checked = checkRule({ rule, problems });
+    return checked ? [checked] : [];
+  });
   let colors = finalColors(kept);
   if (colors && !hasContrast(colors)) {
     problems.push({ code: 'contrast', message: 'Banner text must have at least 4.5:1 contrast against the background and button fills. Your colors were not applied.' });

@@ -3,8 +3,9 @@ import type { ConsentConfig } from '../contract.js';
 import { compileConsentCss, CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
 import { safeHref } from '../render/banner.js';
 import { ToolInputError } from '@jini-ai/core';
-import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_REGION_MODES, SITE_CONSENT_TEXT_LIMITS, type SiteConsentSettings } from './config.js';
+import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_REGION_MODES, type SiteConsentSettings } from './config.js';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
+import { invalidConsentCopy } from './copy-validation.js';
 
 const FIELDS = [...Object.keys(SITE_CONSENT_DEFAULTS), 'appearance', 'customCss', 'allowUnsafeEval', 'reopen', 'bannerMode'];
 
@@ -33,18 +34,8 @@ export function parseConsentConfig(
 /** Host copy has bounded plain text and fixed engine-supported presets; never trusted markup. */
 function validateConsentCopy({ config }: { config: SiteConsentSettings }, _options = {}): void {
   if (!SITE_CONSENT_REGION_MODES.includes(config.regionMode) || !SITE_CONSENT_PLACEMENTS.includes(config.placement)) throw new ToolInputError({ message: 'Choose a supported region mode and placement.' });
-  if (config.policyVersion.trim().length < 1 || config.policyVersion.length > 64) throw new ToolInputError({ message: 'policyVersion must contain 1–64 characters.' });
-  validateConsentTextFields({ config });
+  for (const { field, max } of invalidConsentCopy({ config })) throw new ToolInputError({ message: `${field} must contain 1–${max} characters.` });
   if (config.privacyPolicyUrl.length > 2000 || config.secondaryLinkUrl.length > 2000) throw new ToolInputError({ message: 'Policy links must be at most 2000 characters.' });
-}
-
-/** Banner fields share copy bounds; only the secondary link label may be empty. */
-function validateConsentTextFields({ config }: { config: SiteConsentSettings }, _options = {}): void {
-  for (const [key, max] of Object.entries(SITE_CONSENT_TEXT_LIMITS)) {
-    const text = config[key as keyof typeof SITE_CONSENT_TEXT_LIMITS];
-    const emptyAllowed = key === 'secondaryLinkLabel' && text.length === 0;
-    if (text.length > max || (!emptyAllowed && !text.trim())) throw new ToolInputError({ message: `${key} must contain 1–${max} characters.` });
-  }
 }
 
 /** The engine diagnoses CSS semantics; the boundary caps its input and refuses non-object tokens. */

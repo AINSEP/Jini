@@ -4,10 +4,10 @@ import { declaredScriptDelivery } from './scripts.js';
  * preview iframe, so preview and live cannot drift. The markup is identical for every visitor: region and GPC
  * variants are toggled by CSS from <html> attributes the client sets, so pages stay cacheable. */
 import { BANNER_MODES, CONFIG_ID, type BannerMode, type Category, type ClientConfig, type Evidence, type RegionMode } from '../contract.js';
+import { CONSENT_PLACEMENTS } from '../contracts/placements.js';
 import { BASE_CSS } from './base-css.js';
 import { compileConsentCss, type ConsentAppearanceTokens, type ConsentCssProblem } from './css.js';
 
-export const CONSENT_PLACEMENTS = ['bottom-bar', 'bottom-left', 'bottom-right', 'top-bar'] as const;
 export type ConsentPlacement = typeof CONSENT_PLACEMENTS[number];
 
 /** Every visible string is owner copy; DEFAULT_COPY fills only what the host leaves out. */
@@ -43,7 +43,6 @@ export interface RenderedBanner { head: string; body: string; htmlAttrs: string;
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 const EMPTY: RenderedBanner = Object.freeze({ head: '', body: '', htmlAttrs: '', problems: [] }) as RenderedBanner;
 
-// MOVED-FROM: @jini-ai/cms consent/html/render.ts consentPolicyHref. Follow-up (P4): delete the cms copy.
 /** Refuse executable/data/protocol-relative links; local pages are the common case. @complexity O(url length). */
 export function safeHref({ url }: { url: string | undefined }, _optional: Record<string, never> = {}): string | null {
   if (!url) return null;

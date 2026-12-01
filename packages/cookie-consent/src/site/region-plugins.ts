@@ -6,7 +6,7 @@
  *
  * Trust: data-only (no plugin code runs) and loaded for ACTIVE plugins only, so switching a host
  * plugin off stops trusting its header. Kinds this file doesn't know are skipped, not refused. */
-import { consentBridgeContribution, declaredScriptsContribution, parseConsentContributions as parseConsentFile } from '../contracts/consent-file.js';
+import { consentBridgeContribution, declaredScriptsContribution, parseConsentContributions } from '../contracts/consent-file.js';
 import { REGION_SLOT } from '../server/region.js';
 import type { DeclaredScript, RawContribution, RegionResolver } from '@jini-ai/core/contracts/site/cookie-consent';
 
@@ -33,11 +33,7 @@ export type ReportConsentPluginFailure = (required: { message: string; error: un
 /** The file a plugin ships at its root to contribute cookie-consent pieces. */
 export const CONSENT_CONTRIBUTIONS_FILENAME = 'jini-consent.json';
 
-/** Parse one schema-2 file into region readers and browser bridge declarations. Pure. @complexity O(entries).
- * The rules live in `@jini-ai/cookie-consent/plugins`; this keeps the host's name and signature. */
-export function parseConsentContributions({ raw }: { raw: string }, _optional = {}): { ok: true; descriptors: RawContribution[] } | { ok: false; reason: string } {
-  return parseConsentFile({ raw });
-}
+export { parseConsentContributions };
 
 type PluginRegion = { pluginId: string; entry: RawContribution };
 const regionContribution: ConsentContributionDefinition<RawContribution, PluginRegion> = {

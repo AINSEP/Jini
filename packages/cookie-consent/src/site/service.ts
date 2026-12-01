@@ -7,12 +7,12 @@ import type { SiteConsentState, SiteConsentStore } from './revisions.js';
 import { SiteConsentConflict } from './revisions.js';
 import { consentConfigProblems, parseConsentConfig } from './validation.js';
 import type { ConsentProblem } from '@jini-ai/core/contracts/site/core-consent-refusal';
-import { CATEGORIES as CONSENT_CATEGORIES } from '../contract.js';
-import { DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
+import { consentCategoryRows, DEFAULT_MAX_AGE_MS as CONSENT_MAX_AGE_MS } from '../contracts/policy.js';
 import { CONSENT_MAX_CSS_LENGTH } from '../render/css.js';
 import { SITE_CONSENT_BANNER_MODES, SITE_CONSENT_DEFAULT_CSS, SITE_CONSENT_DEFAULTS, SITE_CONSENT_PLACEMENTS, SITE_CONSENT_TEXT_LIMITS, withSiteConsentDefaultCss } from './config.js';
 import { consentDeclarationReadiness, type ConsentDeclarationEvidence } from './readiness.js';
 import { renderSiteConsentPreview } from './cookie-consent.js';
+import { invalidConsentCopy } from './copy-validation.js';
 
 const CONSENT_CSS_SELECTORS = ['#jini-consent', '.jini-consent', '.jini-consent-reopen'];
 
@@ -55,15 +55,13 @@ export interface ConsentServicePorts {
   reportConsentFailure(required: { message: string; error: unknown }, optional?: Record<string, never>): void;
 }
 
-/** Missing declaration collection is failed evidence, never an empty protected source list. */
+/** Missing declaration collection leaves readiness blocked. */
 async function declarationDiagnostics({ ports, path, html }: { ports: ConsentServicePorts; path: string; html: string }) {
   if (!ports.declarationEvidence) return {
-    declarations: [], warnings: [], truncated: false,
-    categories: CONSENT_CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false })),
+    declarations: [], warnings: [], truncated: false, categories: consentCategoryRows({}),
     problems: [{ code: 'DECLARATIONS_UNAVAILABLE', message: 'Script declarations could not be collected. Readiness cannot be established.' }],
   };
-  const evidence = await ports.declarationEvidence({ path });
-  return consentDeclarationReadiness({ html, ...evidence });
+  return consentDeclarationReadiness({ html, ...await ports.declarationEvidence({ path }) });
 }
 
 /** Unsaved input takes precedence over the draft, then the effective published/legacy policy.
@@ -77,12 +75,8 @@ function sampleConsentConfig({ state, proposed, bannerModeRefusal }: { state: Si
  * @complexity O(n) text length across seven bounded legacy fields; no storage writes. */
 function legacyEditorConsentConfig({ config }: { config: ConsentConfig }, _options = {}): ConsentConfig {
   const normalized = { ...config };
-  const limits = { ...SITE_CONSENT_TEXT_LIMITS, policyVersion: 64 };
-  for (const key of Object.keys(limits) as (keyof typeof limits)[]) {
-    const text = normalized[key];
-    if (typeof text !== 'string') continue;
-    const emptyAllowed = key === 'secondaryLinkLabel' && text.length === 0;
-    if (text.length > limits[key] || (!emptyAllowed && !text.trim())) normalized[key] = SITE_CONSENT_DEFAULTS[key];
+  for (const { field } of invalidConsentCopy({ config: normalized })) {
+    if (typeof normalized[field] === 'string') normalized[field] = SITE_CONSENT_DEFAULTS[field];
   }
   return normalized;
 }
@@ -107,7 +101,7 @@ function createConsentReader(ports: ConsentServicePorts) {
       editor: { defaults: { ...SITE_CONSENT_DEFAULTS, customCss: SITE_CONSENT_DEFAULT_CSS }, placements: [...SITE_CONSENT_PLACEMENTS], textLimits: { ...SITE_CONSENT_TEXT_LIMITS },
         maxCssLength: CONSENT_MAX_CSS_LENGTH, cssSelectors: [...CONSENT_CSS_SELECTORS],
         regionModes: ['opt-in', 'auto'], bannerModes: [...SITE_CONSENT_BANNER_MODES],
-        categories: CONSENT_CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false })),
+        categories: consentCategoryRows({}),
         rules: { gpc: 'always-enforced', preferenceMaxAgeMs: CONSENT_MAX_AGE_MS, staticReceipts: false } } };
   };
   return { authorize, read };
@@ -139,7 +133,7 @@ function createConsentReadiness({ ports, read, problems }: { ports: ConsentServi
     } catch (error) {
       ports.reportConsentFailure({ message: 'The page could not be rendered; readiness remains unavailable.', error });
       blockingProblems.push({ code: 'RENDER_FAILED', message: 'The page could not be rendered safely. Readiness cannot be established.' });
-      return { ...metadata, ready: false, categories: CONSENT_CATEGORIES.map(id => ({ id, required: id === 'necessary', editable: false })), declarations: [], warnings: [], truncated: false, limitations: ['Rendered evidence unavailable.'] };
+      return { ...metadata, ready: false, categories: consentCategoryRows({}), declarations: [], warnings: [], truncated: false, limitations: ['Rendered evidence unavailable.'] };
     }
   };
 }
